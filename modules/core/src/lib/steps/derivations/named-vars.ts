@@ -8,7 +8,7 @@ import { DOMAIN_DURATION, DOMAIN_STATEMENT, DURATION_TERM } from "../../domains/
 import { itemAt } from "../../domains/item-at.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { holdsPlaceholder, optionalGroups, optionName, phraseParts, placeholderOf, replacePlaceholders, type TOptionalGroup } from "../domains/phrase.js";
-import { QUOTED_CHARACTER, QUOTED_SPAN, quotedTerm, quotedText } from "../domains/quoted-term.js";
+import { onOneLine, QUOTED_CHARACTER, QUOTED_SPAN, quotedTerm, quotedText } from "../domains/quoted-term.js";
 
 const TYPE_QUOTED = "q_";
 const TYPE_ENV = "e_";
@@ -261,14 +261,14 @@ export const namesInBraces = (template: string): { name: string; at: number; end
  *  run reads as a variable's value: a filled domain reads each name in braces within its term, another written domain reads none, and any other domain reads a term that
  *  is one name in braces. */
 export const statesText = (text: string, takes: Pick<TRegisteredDomain, "written" | "filled"> | undefined): boolean =>
-	!text.includes("\n") && (takes?.filled === true ? namesInBraces(text).length === 0 : takes?.written === true || bracedName(text) === undefined);
+	onOneLine(text) === text && (takes?.filled === true ? namesInBraces(text).length === 0 : takes?.written === true || bracedName(text) === undefined);
 
 /** A value as a line states it literally for a parameter of `domain`: a statement as its line, a number or a boolean as
- *  written, a composite as JSON, and text quoted, with each line break written as `\n`, so the term stays on its line. */
+ *  written, a composite as JSON, and text quoted, with each line break as its escape, so the term stays on its line. */
 export function literalTerm(value: unknown, domain: string | undefined): string {
 	if (domain === DOMAIN_STATEMENT || typeof value === "number" || typeof value === "boolean") return String(value);
-	if (typeof value === "object" && value !== null) return JSON.stringify(value);
-	return quotedTerm(String(value).replace(/\n/g, "\\n"));
+	if (typeof value === "object" && value !== null) return onOneLine(JSON.stringify(value));
+	return quotedTerm(onOneLine(String(value)));
 }
 
 /** The line a call renders as: its step's pattern with each value the call states written as a line states it literally for its

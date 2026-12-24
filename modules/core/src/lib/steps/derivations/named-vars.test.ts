@@ -2,7 +2,8 @@ import { describe, it, test, expect } from "vitest";
 
 import { OK, Origin } from "../../domains/protocol.js";
 import { AStepper } from "../domains/stepper.js";
-import { getNamedMatches, leadingLiteral, lineOfCall, mapInputToStepValues, namedInterpolation, phraseMatch, undeclaredParameterRefusal } from "./named-vars.js";
+import { getNamedMatches, leadingLiteral, lineOfCall, mapInputToStepValues, namedInterpolation, phraseMatch, statesText, undeclaredParameterRefusal } from "./named-vars.js";
+import { onOneLine } from "../domains/quoted-term.js";
 import { statementList } from "./statement-ast.js";
 import { Resolver } from "../../actuality/pipelines/resolver.js";
 import { createSteppers } from "../../domains/util.js";
@@ -151,6 +152,26 @@ describe("a quoted term", () => {
 
 	it("takes a quote without a backslash where the line reads after a later quote, as a line that quotes JSON states one", () => {
 		expect(valuesIn(ENTER, 'enter "{"a": "b"}" into "x"')).toMatchObject({ what: { term: '{"a": "b"}' }, field: { term: "x" } });
+	});
+});
+
+describe("a text with a line break", () => {
+	/** Each character that ends a line, which a feature's line or the pattern of a quoted term doesn't read within a term. */
+	const BREAKS = ["\n", "\r", "\u2028", "\u2029"];
+	const termOf = (what: unknown) => valuesIn("press {what}, twice", lineOfCall("press {what: string}, twice", { what }))?.what?.term;
+
+	it("has no term that states it", () => {
+		for (const at of BREAKS) expect(statesText(`one${at}two`, undefined), JSON.stringify(at)).toBe(false);
+		expect(statesText("one two", undefined)).toBe(true);
+	});
+
+	it("is stated on one line, with each break as its escape, in text and in JSON", () => {
+		for (const at of BREAKS) {
+			const text = `one${at}two`;
+			expect(termOf(text), JSON.stringify(at)).toBe(onOneLine(text));
+			expect(termOf({ text }), JSON.stringify(at)).toBe(onOneLine(JSON.stringify({ text })));
+			expect(JSON.parse(`"${onOneLine(text)}"`), "an escape is JSON's own").toBe(text);
+		}
 	});
 });
 

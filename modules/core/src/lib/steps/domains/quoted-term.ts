@@ -5,6 +5,12 @@
  * a later quote, as a line that quotes JSON states one.
  */
 
+/** Each character that ends a line, with the escape a line writes in its place. No character of a quoted term is one, so a text that holds one has no term. */
+const LINE_BREAKS = { "\n": "\\n", "\r": "\\r", "\u2028": "\\u2028", "\u2029": "\\u2029" };
+
+/** Returns `text` with each line break as its escape, which JSON reads back as the break. A text it returns unchanged holds none. */
+export const onOneLine = (text: string): string => Object.entries(LINE_BREAKS).reduce((line, [end, escaped]) => line.replaceAll(end, escaped), text);
+
 /** The pattern of one character of a quoted term as a line writes it: a backslash with the character after it, or any other character. */
 export const QUOTED_CHARACTER = String.raw`(?:\\.|(?!\\).)`;
 

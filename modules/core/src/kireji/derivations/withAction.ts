@@ -5,6 +5,7 @@ import { EXPR, type TExpr, type TStatementAst } from "../../lib/steps/domains/st
 import { astToLine } from "../../lib/steps/derivations/statement-ast.js";
 import { predicateOf } from "../../lib/steps/derivations/predicate-registry.js";
 import { constructorName } from "../../lib/domains/constructor-name.js";
+import { onOneLine } from "../../lib/steps/domains/quoted-term.js";
 
 type TStepWithGwta = TStepperSteps[keyof TStepperSteps] & { gwta: string };
 type TStepWithExact = TStepperSteps[keyof TStepperSteps] & { exact: string };
@@ -109,10 +110,9 @@ const resolveArgValue = (value: TNestedArgValue): string => {
 	}
 
 	// JSON, not haibun composite-literal form, Zod-validated step inputs expect JSON.
-	if (typeof value === "object") return JSON.stringify(value);
+	if (typeof value === "object") return onOneLine(JSON.stringify(value));
 
-	// Escape newlines in string values for BDD format
-	return String(value).replace(/\n/g, "\\n");
+	return onOneLine(String(value));
 };
 
 /** Why a step action doesn't convert to text: it is a function, whose text would be its source rather than a step line. */
