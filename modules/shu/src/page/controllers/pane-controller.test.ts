@@ -19,6 +19,7 @@ import * as Address from "../derivations/address.js";
 import { installConduit, installServedConduit, pagePreferences } from "../root.js";
 import { TestConduit, newPage } from "../../test/setup.js";
 import { IMPORTED_VIEWS } from "../../test/pane-requests.js";
+import { aStrip, PANE_IS, stubViews } from "../../test/pane-strip.js";
 import type { TStripElement } from "../ports.js";
 import { activePane } from "../root.js";
 import { LAYOUT_KEY, PANE_CONTEXT, paneOfEntry, activatePane, dismissPane, openStrip, relabelPane, requestPane, requestPaneFrom, restorePanes } from "./pane-controller.js";
@@ -159,6 +160,7 @@ describe("a column entry", () => {
 });
 
 describe("the page's panes", () => {
+	let strip: TStripElement;
 	/** A page loaded again: it doesn't hold the last page's panes, boot installs its conduit, and it reads its registry. */
 	const reloadPage = () => {
 		newPage();
@@ -175,74 +177,9 @@ describe("the page's panes", () => {
 		pagePreferences().forget(SHU_TAG.COLUMN_PANE, LAYOUT_KEY);
 		offline();
 		changeHash("#?", HASH_WRITE.replacement);
-		if (!customElements.get("shu-column-pane"))
-			customElements.define(
-				"shu-column-pane",
-				class extends HTMLElement {
-					setMinimized(m: boolean) {
-						this.toggleAttribute("data-minimized", m);
-					}
-					setMaximized(m: boolean) {
-						if (m === this.hasAttribute("data-maximized")) return;
-						this.toggleAttribute("data-maximized", m);
-						this.dispatchEvent(new CustomEvent("column-maximize", { detail: { maximized: m }, bubbles: true, composed: true }));
-					}
-					get docked(): boolean {
-						return this.hasAttribute("docked");
-					}
-					setDocked(d: boolean) {
-						this.toggleAttribute("docked", d);
-					}
-					setPinned(p: boolean) {
-						this.toggleAttribute("pinned", p);
-					}
-					close() {
-						this.toggleAttribute("collapsed", this.hasAttribute("docked"));
-					}
-				},
-			);
-		if (!customElements.get("shu-column-strip")) {
-			customElements.define(
-				"shu-column-strip",
-				class extends HTMLElement {
-					get panes(): HTMLElement[] {
-						return Array.from(this.querySelectorAll("shu-column-pane"));
-					}
-					addPane(p: HTMLElement) {
-						this.appendChild(p);
-					}
-					activatePane(_i: number) {
-						/* no-op: activation side-effects are not under test here */
-					}
-					applyActive() {
-						/* no-op: the active-pane signal painting is not under test here */
-					}
-					removePane(i: number) {
-						const p = this.panes[i];
-						if (!p) throw new Error(`test stub strip: removePane index ${i} out of range (have ${this.panes.length})`);
-						p.remove();
-					}
-					updateAccordion() {
-						/* no-op: layout is not under test here */
-					}
-					layoutColumns() {
-						/* no-op: layout is not under test here */
-					}
-					applyMaximize(_p: HTMLElement, _max: boolean) {
-						/* no-op: layout is not under test here */
-					}
-				},
-			);
-		}
-		if (!customElements.get("shu-unification")) customElements.define("shu-unification", class extends HTMLElement {});
-		if (!customElements.get("shu-monitor-column")) customElements.define("shu-monitor-column", class extends HTMLElement {});
-		if (!customElements.get("shu-polymorphic-graph-view")) customElements.define("shu-polymorphic-graph-view", class extends HTMLElement {});
-		if (!customElements.get("shu-entity-column")) customElements.define("shu-entity-column", class extends HTMLElement {});
-
-		const strip = document.createElement("shu-column-strip");
-		document.body.appendChild(strip);
-		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
-		openStrip(strip as any, IMPORTED_VIEWS, []);
+		stubViews(SHU_TAG.UNIFICATION, SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.ENTITY_COLUMN);
+		strip = aStrip();
+		openStrip(strip, IMPORTED_VIEWS, []);
 	});
 
 	/** Waits for a task, by which each microtask of a reconcile, its loads and its views' definitions has run. */
@@ -301,10 +238,7 @@ describe("the page's panes", () => {
 		// link, not a recreated frame. The boot must not queue the saved layout over the panes the address names.
 		pagePreferences().write(SHU_TAG.COLUMN_PANE, LAYOUT_KEY, () => ({ hash: "#?col=shu-polymorphic-graph-view&col=shu-monitor-column" }));
 		changeHash("#?col=shu-unification", HASH_WRITE.replacement);
-		const arrived = document.createElement("shu-column-strip");
-		document.body.appendChild(arrived);
-		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
-		openStrip(arrived as any, IMPORTED_VIEWS, []);
+		openStrip(aStrip(), IMPORTED_VIEWS, []);
 		restorePanes();
 		await flush();
 		const cols = new URLSearchParams(getHash().slice(2)).getAll("col");
@@ -315,10 +249,7 @@ describe("the page's panes", () => {
 	it("restores the saved layout's panes onto an arrival that names a type and no pane, and keeps the type", async () => {
 		pagePreferences().write(SHU_TAG.COLUMN_PANE, LAYOUT_KEY, () => ({ hash: "#?label=StandingQuery&col=shu-unification&active=shu-unification" }));
 		changeHash("#?label=Invalidation", HASH_WRITE.replacement);
-		const arrived = document.createElement("shu-column-strip");
-		document.body.appendChild(arrived);
-		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
-		openStrip(arrived as any, IMPORTED_VIEWS, []);
+		openStrip(aStrip(), IMPORTED_VIEWS, []);
 		restorePanes();
 		await flush();
 		const params = new URLSearchParams(getHash().slice(2));
@@ -420,15 +351,12 @@ describe("the page's panes", () => {
 	// re-`request()`s the open view-panes (app.ts) BEFORE the boot `fromHash` reads the reloaded URL. The restore must
 	// be deterministic regardless of that interleave: every col= entry in the reloaded hash mounts, and the restore doesn't drop one.
 	const liveIds = () => Array.from(document.querySelectorAll("shu-column-pane")).map((p) => (p as HTMLElement).dataset.columnKey);
-	const reloadInto = (hash: string): HTMLElement => {
+	const reloadInto = (hash: string): void => {
 		reloadPage();
 		document.body.innerHTML = "";
-		const strip = document.createElement("shu-column-strip") as HTMLElement;
-		document.body.appendChild(strip);
 		changeHash(hash, HASH_WRITE.replacement); // the reloaded URL carries the hash from the start
-		// biome-ignore lint/suspicious/noExplicitAny: test-only strip facade.
-		openStrip(strip as any, IMPORTED_VIEWS, []);
-		return strip;
+		strip = aStrip();
+		openStrip(strip, IMPORTED_VIEWS, []);
 	};
 
 	it("reload restores the Unification view from the hash it was written into during the session (13.3)", async () => {
@@ -476,7 +404,7 @@ describe("the page's panes", () => {
 	it("entity pane request → derived id, fires afterAttach hook", async () => {
 		let opened: { id: string; label: string } | null = null;
 		openStrip(
-			document.querySelector("shu-column-strip") as unknown as TStripElement,
+			strip,
 			{
 				load: () => Promise.resolve(),
 				attach: {
@@ -621,10 +549,8 @@ describe("the page's panes", () => {
 
 	/** A page with the Unification view as its pane, docked as declared and labelled Actions. */
 	const withPagePane = () => {
-		const strip = document.querySelector("shu-column-strip");
 		reloadPage();
-		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
-		openStrip(strip as any, IMPORTED_VIEWS, [{ paneType: "component", tag: "shu-unification", label: "Actions", docked: true }]);
+		openStrip(strip, IMPORTED_VIEWS, [{ paneType: "component", tag: "shu-unification", label: "Actions", docked: true }]);
 	};
 
 	it("docks a pane in the address, and docking another returns the first to the strip", async () => {
@@ -635,33 +561,31 @@ describe("the page's panes", () => {
 		dock("shu-monitor-column", true);
 		await flush();
 		expect(cols()).toEqual(["shu-monitor-column~dock", "shu-polymorphic-graph-view"]);
-		expect(paneKeyed("shu-monitor-column").hasAttribute("docked")).toBe(true);
+		expect(paneKeyed("shu-monitor-column").hasAttribute(PANE_IS.docked)).toBe(true);
 		dock("shu-polymorphic-graph-view", true);
 		await flush();
 		expect(cols(), "one pane is docked at a time").toEqual(["shu-monitor-column", "shu-polymorphic-graph-view~dock"]);
-		expect(paneKeyed("shu-monitor-column").hasAttribute("docked"), "the first pane is back in the strip").toBe(false);
-		expect(paneKeyed("shu-polymorphic-graph-view").hasAttribute("docked")).toBe(true);
+		expect(paneKeyed("shu-monitor-column").hasAttribute(PANE_IS.docked), "the first pane is back in the strip").toBe(false);
+		expect(paneKeyed("shu-polymorphic-graph-view").hasAttribute(PANE_IS.docked)).toBe(true);
 	});
 
 	it("keeps a pane a reload names docked docked, and a re-request leaves it docked", async () => {
 		changeHash("#?col=shu-monitor-column~dock", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
-		expect(paneKeyed("shu-monitor-column").hasAttribute("docked")).toBe(true);
+		expect(paneKeyed("shu-monitor-column").hasAttribute(PANE_IS.docked)).toBe(true);
 		requestPane({ paneType: "component", tag: "shu-monitor-column", label: "M" });
 		await flush();
 		expect(cols()).toEqual(["shu-monitor-column~dock"]);
 	});
 
 	it("holds a page pane as declared where the address doesn't name it, and names it in the address only where it stands otherwise", async () => {
-		const strip = document.querySelector("shu-column-strip");
 		reloadPage();
-		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
-		openStrip(strip as any, IMPORTED_VIEWS, [{ paneType: "component", tag: "shu-unification", label: "Actions", docked: true }]);
+		openStrip(strip, IMPORTED_VIEWS, [{ paneType: "component", tag: "shu-unification", label: "Actions", docked: true }]);
 		restorePanes();
 		await flush();
 		const page = paneKeyed("shu-unification");
-		expect(page.hasAttribute("docked"), "docked, as declared").toBe(true);
+		expect(page.hasAttribute(PANE_IS.docked), "docked, as declared").toBe(true);
 		expect(page.getAttribute("closable"), "and it doesn't offer a close, since the page holds it either way").toBe("false");
 		expect(cols(), "the address doesn't name a page pane that stands as declared").toEqual([]);
 		dock("shu-unification", false);
@@ -670,7 +594,7 @@ describe("the page's panes", () => {
 		changeHash("#?", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();
-		expect(paneKeyed("shu-unification").hasAttribute("docked"), "an address that doesn't name it docks it again").toBe(true);
+		expect(paneKeyed("shu-unification").hasAttribute(PANE_IS.docked), "an address that doesn't name it docks it again").toBe(true);
 	});
 
 	it("doesn't make a page pane active, at a reload or when the active pane closes", async () => {
@@ -695,8 +619,8 @@ describe("the page's panes", () => {
 		await flush();
 		const ids = Array.from(document.querySelectorAll("shu-column-pane")).map((p) => (p as HTMLElement).dataset.columnKey);
 		expect(ids).toEqual(["shu-polymorphic-graph-view", "shu-monitor-column", "shu-unification", "e:Email:msg-4"]);
-		expect(paneKeyed("shu-unification").hasAttribute("docked"), "the page pane is docked again").toBe(true);
-		expect(paneKeyed("shu-monitor-column").hasAttribute("docked"), "and the pane docked before it is back in the strip").toBe(false);
+		expect(paneKeyed("shu-unification").hasAttribute(PANE_IS.docked), "the page pane is docked again").toBe(true);
+		expect(paneKeyed("shu-monitor-column").hasAttribute(PANE_IS.docked), "and the pane docked before it is back in the strip").toBe(false);
 	});
 
 	it("returns a page pane the page closes to where it declares it, closed and unpinned, and returns the pane docked there to the strip", async () => {
@@ -712,14 +636,14 @@ describe("the page's panes", () => {
 		dismissPane("shu-unification");
 		await flush();
 		expect(page.isConnected, "it stays in the page").toBe(true);
-		expect(page.hasAttribute("docked"), "docked, as declared").toBe(true);
+		expect(page.hasAttribute(PANE_IS.docked), "docked, as declared").toBe(true);
 		expect(page.hasAttribute("pinned"), "and unpinned").toBe(false);
-		expect(paneKeyed("shu-monitor-column").hasAttribute("docked"), "the pane docked before it returns to the strip").toBe(false);
+		expect(paneKeyed("shu-monitor-column").hasAttribute(PANE_IS.docked), "the pane docked before it returns to the strip").toBe(false);
 		expect(cols(), "the address doesn't name the page pane").toEqual(["shu-monitor-column"]);
-		page.toggleAttribute("collapsed", false);
+		page.toggleAttribute(PANE_IS.collapsed, false);
 		dismissPane("shu-unification");
 		await flush();
-		expect(page.hasAttribute("collapsed"), "a page pane closed where it docks closes to its strip").toBe(true);
+		expect(page.hasAttribute(PANE_IS.collapsed), "a page pane closed where it docks closes to its strip").toBe(true);
 	});
 
 	it("an open= link adds its pane to the live state instead of replacing it (a document's view link)", async () => {

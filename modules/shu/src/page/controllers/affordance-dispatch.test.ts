@@ -7,6 +7,8 @@ import { installConduit } from "../root.js";
 import { TestConduit, newPage } from "../../test/setup.js";
 import { activePane } from "../root.js";
 import { IMPORTED_VIEWS } from "../../test/pane-requests.js";
+import { aStrip, stubViews } from "../../test/pane-strip.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { openStrip, shownPanes, showsPane } from "./pane-controller.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 
@@ -21,60 +23,8 @@ describe("dispatchAffordanceFromResponse", () => {
 			}),
 		);
 		changeHash("#?", HASH_WRITE.replacement);
-		if (!customElements.get("shu-column-pane"))
-			customElements.define(
-				"shu-column-pane",
-				class extends HTMLElement {
-					setMinimized(m: boolean) {
-						this.toggleAttribute("data-minimized", m);
-					}
-					setMaximized(m: boolean) {
-						this.toggleAttribute("data-maximized", m);
-					}
-					get docked(): boolean {
-						return this.hasAttribute("data-docked");
-					}
-					setDocked(d: boolean) {
-						this.toggleAttribute("data-docked", d);
-					}
-					setPinned(p: boolean) {
-						this.toggleAttribute("data-pinned", p);
-					}
-					close() {
-						this.remove();
-					}
-				},
-			);
-		if (!customElements.get("shu-column-strip")) {
-			customElements.define(
-				"shu-column-strip",
-				class extends HTMLElement {
-					get panes(): HTMLElement[] {
-						return Array.from(this.querySelectorAll("shu-column-pane"));
-					}
-					addPane(p: HTMLElement) {
-						this.appendChild(p);
-					}
-					activatePane(_i: number) {
-						/* no-op */
-					}
-					updateAccordion() {
-						/* no-op */
-					}
-					applyActive() {
-						/* no-op */
-					}
-					applyMaximize(_p: HTMLElement, _max: boolean) {
-						/* no-op */
-					}
-				},
-			);
-		}
-		if (!customElements.get("shu-unification")) customElements.define("shu-unification", class extends HTMLElement {});
-		const strip = document.createElement("shu-column-strip");
-		document.body.appendChild(strip);
-		// biome-ignore lint/suspicious/noExplicitAny: the test's strip implements a subset of ShuColumnStrip.
-		openStrip(strip as any, IMPORTED_VIEWS, []);
+		stubViews(SHU_TAG.UNIFICATION, SHU_TAG.MONITOR_COLUMN);
+		openStrip(aStrip(), IMPORTED_VIEWS, []);
 	});
 
 	const flush = async () => {
@@ -97,7 +47,6 @@ describe("dispatchAffordanceFromResponse", () => {
 	});
 
 	it("opens a monitor pane when products carry shu-monitor-column markers (regression: show monitor from the Unification view)", async () => {
-		if (!customElements.get("shu-monitor-column")) customElements.define("shu-monitor-column", class extends HTMLElement {});
 		const response = {
 			[HYPERMEDIA.TYPE]: "shu-monitor-column",
 			[HYPERMEDIA.COMPONENT]: "shu-monitor-column",
