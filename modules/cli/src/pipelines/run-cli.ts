@@ -312,7 +312,7 @@ async function supervisedSuite(
 ): Promise<number> {
 	const [supervisor] = createSteppers(await ports.steppers([SUPERVISOR_STEPPER]));
 	if (!supervisesSuites(supervisor)) throw new Error(`${SUPERVISOR_STEPPER} doesn't supervise a suite's runs; restore its build`);
-	// X-DECISION: a rehearsal reads no record from the suite's store and writes none to it, so it holds records in memory and leaves the store closed.
+	// X-DECISION: a rehearsal writes no record, so its supervisor holds its records in memory. Its plan given --once reads the evidence the suite's store holds.
 	const records = rehearses(args) ? undefined : ports.recordsStore(await suiteStoreOf(file, ports));
 	try {
 		// U-DECISION: the supervisor's world takes the default options, since the shell's options are the options of the runs it starts.

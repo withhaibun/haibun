@@ -842,7 +842,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	): Promise<{ refusal: TStarted } | { handed: TVerified }> {
 		let read: Awaited<ReturnType<typeof launchReadOf>>;
 		try {
-			read = await launchReadOf(command, env, ownEvidencePorts(this.getWorld().shared.getStore()), { hashed });
+			// A rehearsal's process holds no records of its own, so its plan reads the evidence its repository's store holds, and writes none.
+			const evidence = command.parsed.dryRun ? supervisorPorts : ownEvidencePorts(this.getWorld().shared.getStore());
+			read = await launchReadOf(command, env, evidence, { hashed });
 		} catch {
 			// The child's launcher reads the same options, states the error and returns 1, which the caller reads as the child's exit and output.
 			return { handed: undefined };

@@ -343,6 +343,20 @@ describe("a direct run's records", () => {
 		expect(nodeFS.existsSync(store)).toBe(false);
 	});
 
+	it("are what a suite's rehearsal given --once plans against, so it lists a config whose sources hold as they were as current, and starts nothing", async () => {
+		const { config } = aConfig();
+		const suite = path.join(path.dirname(config), "e2e.json");
+		nodeFS.writeFileSync(suite, JSON.stringify({ configs: [path.basename(config)] }));
+		expect(await runDirect(config)).toBe(0);
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
+			throw new Error("the rehearsal starts a process");
+		});
+		const printed = vi.spyOn(console, "info").mockImplementation(() => undefined);
+		expect(await runCli([suite, "--dry-run", "--once"], {}, { ...cliPorts(), steppers: () => Promise.resolve([InstanceStepper]) })).toBe(0);
+		expect(printed.mock.calls.flat().join("\n")).toContain("planned: 0 stale, 1 current");
+		expect(forked).not.toHaveBeenCalled();
+	});
+
 	it("start again in an empty store where the store's file has another layout, as they start where it isn't there", async () => {
 		const { config, store } = aConfig();
 		nodeFS.mkdirSync(path.dirname(store), { recursive: true });
