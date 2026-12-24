@@ -1,4 +1,5 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
+import { movedPort } from "@haibun/core/lib/held-module-options.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import FakeAuthorityStepper from "@haibun/core/lib/test/fake-authority.js";
 import GraphSourceStepper from "@haibun/shu/graph-source-stepper.js";
@@ -7,7 +8,7 @@ const { feature, useStoreAt } = withAction(new Haibun());
 const { presentAuthorityAs } = withAction(new FakeAuthorityStepper());
 const { clusteredGraphHoldsFromSite } = withAction(new GraphSourceStepper());
 
-const PEER_PORT = process.env.HAIBUN_REMOTE_STORE_PEER_PORT ?? "8252";
+const PEER_PORT = movedPort(8252);
 const PEER_URL = `"http://localhost:${PEER_PORT}"`;
 
 export const features: TKirejiExport = {

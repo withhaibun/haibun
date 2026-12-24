@@ -1,3 +1,4 @@
+import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
@@ -62,7 +63,6 @@ const { feature, scenario } = withAction(new Haibun());
 const { enterStepMode, passesStepForm, chooseGraphLabel, collapseActionsBar } = createStepUI(wp);
 
 const host = configuredServiceHost();
-const q = (text: string): string => `"${text}"`;
 /** This feature's name, its node and the node of the waypoint that reads a node of a graph in the domain chain. */
 const SELF_TEST = "Shu SPA Self-Test";
 const SELF_TEST_NODE = featureNodeId("/features/shu-self-test.feature.ts", SELF_TEST);
@@ -250,7 +250,7 @@ export const features: TKirejiExport = {
 		}),
 		page.waitFor(UNIFICATION_CONCERN),
 		page.waitFor(T["class-browser-declaration"]),
-		selectionOption({ option: q(STEP_DOMAINS_SAID), field: T["class-browser-mode"] }),
+		selectionOption({ option: quotedTerm(STEP_DOMAINS_SAID), field: T["class-browser-mode"] }),
 		page.waitFor(CHAIN_CONCERN),
 		page.waitFor(T["domain-chain-graph"]),
 		setAs({ what: CHAIN_GRAPH_CANVAS, domain: "page-locator", value: `"${CHAIN_GRAPH_CANVAS_SELECTOR}"` }),
@@ -262,22 +262,22 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "The domain chain draws the features of this actuality and the waypoints they use" }),
 
 		"The chain draws each feature of this actuality as a node whose type is its status, with a prov:used edge to each waypoint the feature uses. This feature reads the chain through shu's view waypoints, so its node has an edge to the waypoint that reads a node of a graph. That waypoint takes arguments, so its proof leaves it unknown until a line binds them, and its node's type states the verdict. Each node opens what it stands for: a feature's node its declaration, and a waypoint's node the Unification view at the waypoint, which states its proof and the features that use it.",
-		views.graphListsNode(CHAIN_CONCERN, q(SELF_TEST_NODE)),
-		views.graphNodeReads(CHAIN_CONCERN, q(SELF_TEST_NODE), q(`feature: ${SELF_TEST}`)),
-		views.graphListsNode(CHAIN_CONCERN, q(LISTS_NODE)),
-		views.graphNodeCarries(CHAIN_CONCERN, q(LISTS_NODE), q(waypointNodeKind(VERDICT.unknown))),
-		views.graphReadsEdge(CHAIN_CONCERN, q(WAYPOINT_TERMS.uses)),
-		views.openGraphNode(CHAIN_CONCERN, q(LISTS_NODE)),
+		views.graphListsNode(CHAIN_CONCERN, quotedTerm(SELF_TEST_NODE)),
+		views.graphNodeReads(CHAIN_CONCERN, quotedTerm(SELF_TEST_NODE), quotedTerm(`feature: ${SELF_TEST}`)),
+		views.graphListsNode(CHAIN_CONCERN, quotedTerm(LISTS_NODE)),
+		views.graphNodeCarries(CHAIN_CONCERN, quotedTerm(LISTS_NODE), quotedTerm(waypointNodeKind(VERDICT.unknown))),
+		views.graphReadsEdge(CHAIN_CONCERN, quotedTerm(WAYPOINT_TERMS.uses)),
+		views.openGraphNode(CHAIN_CONCERN, quotedTerm(LISTS_NODE)),
 		`matches BrowserPage:0.uri with "*${UNIFICATION_PARAM.WAYPOINT}=*"`,
 		"The chain lists its lint's findings above its graph, open at first, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
-		views.showsRowContaining(CHAIN_CONCERN, q(`no feature uses ${GREETED}`)),
+		views.showsRowContaining(CHAIN_CONCERN, quotedTerm(`no feature uses ${GREETED}`)),
 
 		scenario({ scenario: "A selected waypoint lights the features that use it, and a waypoint whose proof reads is watched as a standing query" }),
 
 		"Opening the waypoint's node addressed the Unification view at that waypoint, so the chain marks the waypoint as its active node and lights the features that establish it and the features that use it. This feature uses it, so this feature's node stays lit, and the greeting's waypoint, which no feature uses, is dimmed.",
-		views.graphNodeIsActive(CHAIN_CONCERN, q(LISTS_NODE)),
-		`not that ${views.graphNodeIsDimmed(CHAIN_CONCERN, q(SELF_TEST_NODE))}`,
-		views.graphNodeIsDimmed(CHAIN_CONCERN, q(waypointNodeId(GREETED))),
+		views.graphNodeIsActive(CHAIN_CONCERN, quotedTerm(LISTS_NODE)),
+		`not that ${views.graphNodeIsDimmed(CHAIN_CONCERN, quotedTerm(SELF_TEST_NODE))}`,
+		views.graphNodeIsDimmed(CHAIN_CONCERN, quotedTerm(waypointNodeId(GREETED))),
 		"A line that applies a waypoint whose proof reads registers the proof as the waypoint's standing query within the line's own call. The Unification view reads the unification again after the line's step ends, and the waypoint's entry links the standing query's record.",
 		wayfareHeading("Note the greeting"),
 		'set greeting to "hello"',
@@ -313,7 +313,7 @@ export const features: TKirejiExport = {
 		page.waitFor(T["scrollbar-cursor"]),
 		page.waitFor(T["polymorphic-graph-view-root"]),
 		"A type's pane keeps the view a reader chose. The reader puts it back on the type's declaration.",
-		selectionOption({ option: q(DECLARATION_SAID), field: T["class-browser-mode"] }),
+		selectionOption({ option: quotedTerm(DECLARATION_SAID), field: T["class-browser-mode"] }),
 		page.waitFor(T["class-browser-declaration"]),
 
 		"The show document step opens the document beside the monitor. Both views read actuality the same way. Each reads at the level it shows. Each view spans all of actuality by index and pages a region in as a person scrolls to it. The views don't request a region twice. The document opens at the live edge with its newest events. The top glyph of its rail represents actuality's first row. Pressing the top glyph loads that region. The feature's own heading then appears on the page.",
@@ -380,9 +380,9 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Domain inspection: the Domain records hold every registered domain" }),
 
 		"Each stepper can register domains at boot through its concerns, and the declarations derive a Domain record for each. The records hold the domains this feature depends on: Note, page-concern and the views.",
-		domains.hold(q(NOTE_DOMAIN)),
-		domains.hold(q(DOMAIN_PAGE_CONCERN)),
-		domains.viewOf(q(SHU_TAG.MONITOR_COLUMN), q(SHU_TAG.MONITOR_COLUMN)),
+		domains.hold(quotedTerm(NOTE_DOMAIN)),
+		domains.hold(quotedTerm(DOMAIN_PAGE_CONCERN)),
+		domains.viewOf(quotedTerm(SHU_TAG.MONITOR_COLUMN), quotedTerm(SHU_TAG.MONITOR_COLUMN)),
 
 		scenario({ scenario: "The graph view's layout settings open as one group" }),
 
@@ -394,7 +394,7 @@ export const features: TKirejiExport = {
 
 		"The gantt places each task on a linear calendar, the calendar places each task on the day of its week, and the sequence places each record against the actor it names, all from one interval model of the records the view draws. The spine places the records along the order they were made. Each layout comes to rest, and a screenshot then captures it. The view returns to the force layout the later scenarios read.",
 		...[VIEW.gantt, VIEW.calendar, VIEW.sequence, VIEW.spine, VIEW.force].flatMap((view) => [
-			inElement({ container: PANES.GRAPH, what: setValue({ what: q(view), field: T["polymorphic-view-type"] }) }),
+			inElement({ container: PANES.GRAPH, what: setValue({ what: quotedTerm(view), field: T["polymorphic-view-type"] }) }),
 			views.graphIsAtRest(PANES.GRAPH),
 			"take a screenshot",
 		]),
@@ -541,11 +541,11 @@ export const features: TKirejiExport = {
 		...chooseGraphLabel(NOTE_LABEL),
 		page.waitFor(T["query-row-first"]),
 		inElement({ container: PANES.QUERY, what: `click ${T["pane-label"]}` }),
-		`press ${q("ArrowDown")}`,
-		`press ${q("Enter")}`,
-		page.waitFor(q(ENTITY_CONCERN)),
-		`press ${q("Escape")}`,
-		page.waitForGone(q(ENTITY_CONCERN)),
+		`press ${quotedTerm("ArrowDown")}`,
+		`press ${quotedTerm("Enter")}`,
+		page.waitFor(quotedTerm(ENTITY_CONCERN)),
+		`press ${quotedTerm("Escape")}`,
+		page.waitForGone(quotedTerm(ENTITY_CONCERN)),
 		inElement({ container: PANES.QUERY, what: `variable ${readTerm(T["pane-label"])}.focused is "true"` }),
 
 		scenario({ scenario: "A primed tap action is announced and is dropped from the keyboard" }),
@@ -554,7 +554,7 @@ export const features: TKirejiExport = {
 		...tapAction(T["tap-action-minimize"]),
 		page.waitFor(T["tap-action-cancel"]),
 		textMatches(T["tap-action-notice"], "*press a target or focus it and press Enter*"),
-		`press ${q("Escape")}`,
+		`press ${quotedTerm("Escape")}`,
 		page.waitForGone(T["tap-action-cancel"]),
 	],
 };

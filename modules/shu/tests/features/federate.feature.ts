@@ -1,4 +1,5 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
+import { movedPort } from "@haibun/core/lib/held-module-options.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import FakeAuthorityStepper from "@haibun/core/lib/test/fake-authority.js";
 import GraphSourceStepper from "@haibun/shu/graph-source-stepper.js";
@@ -7,7 +8,7 @@ const { feature } = withAction(new Haibun());
 const { presentAuthorityAs } = withAction(new FakeAuthorityStepper());
 const { federateGraphReads, clusteredGraphHoldsFromSite } = withAction(new GraphSourceStepper());
 
-const PEER_PORT = process.env.HAIBUN_FEDERATE_PEER_PORT ?? "8250";
+const PEER_PORT = movedPort(8250);
 
 export const features: TKirejiExport = {
 	"Federated graph reads from a sibling instance": [
