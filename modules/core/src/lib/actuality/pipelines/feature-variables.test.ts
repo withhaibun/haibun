@@ -8,6 +8,7 @@ import {
 	SECRET_ISSUE,
 	noPropertyRefusal,
 	placeholderUnsetSaid,
+	readonlyVariableRefusal,
 	unindexedMembersRefusal,
 	unregisteredDomainRefusal,
 } from "./feature-variables.js";
@@ -20,7 +21,7 @@ import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../.
 import { Access, AccessQuery, type AccessLevel, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { EVERY_ACTION, readAction } from "../../domains/actions.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
-import { attributedCall, callerAt, runInCall, runReadingAt } from "../../domains/capability-context.js";
+import { attributedCall, callerAt, runInCall, runReadingAt, runWritingAt } from "../../domains/capability-context.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import type { IQuadStore } from "../../steps/ports.js";
@@ -469,6 +470,37 @@ describe("FeatureVariables", () => {
 			world.options.envVariables = { MAIL_PASSWORD: "the operator's own" };
 			const set = () => variables.set({ term: "MAIL_PASSWORD", value: "another", domain: DOMAIN_STRING, origin: Origin.var }, { in: "set it", seq: [1], when: "test" });
 			for (const level of [Access.private, Access.public]) await expect(runReadingAt(level, set), level).rejects.toThrow(environmentVariableRefusal("MAIL_PASSWORD"));
+		});
+	});
+
+	describe("a call from outside that doesn't read private records", () => {
+		const outside = callerAt({ held: [readAction(Access.public)], principal: "did:key:zAgent" });
+		const at = { in: "test", seq: [1], when: "test" };
+		const set = (term: string, value: string, stated: Partial<TStepValue> = {}) => variables.set({ term, value, domain: DOMAIN_STRING, origin: Origin.var, ...stated }, at);
+
+		it("leaves a secret's value as it was where its set is refused, for a secret its name marks and for one built from a secret", async () => {
+			await set("adminPassword", "the instance's");
+			await set("connection", "built from the instance's", { secret: true });
+			for (const [term, value] of [
+				["adminPassword", "the instance's"],
+				["connection", "built from the instance's"],
+			] as const) {
+				await expect(
+					runInCall(outside, () => set(term, "the caller's")),
+					term,
+				).rejects.toThrow();
+				expect(await variables.get(term, true), term).toBe(value);
+			}
+		});
+
+		it("is refused the set and the unset of a read-only variable, whether or not it reads the variable", async () => {
+			const held = { privateAddress: Access.private, publicAddress: Access.public };
+			for (const [term, level] of Object.entries(held)) await runInCall(callOfTest(), () => runWritingAt(level, () => set(term, "the instance's", { readonly: true })));
+			for (const term of Object.keys(held)) {
+				const attempts = { set: () => runWritingAt(Access.private, () => set(term, "the caller's")), unset: () => variables.unset(term) };
+				for (const [named, attempt] of Object.entries(attempts)) await expect(runInCall(outside, attempt), `${named} ${term}`).rejects.toThrow(readonlyVariableRefusal(term));
+				expect(await variables.get(term), term).toBe("the instance's");
+			}
 		});
 	});
 

@@ -99,6 +99,7 @@ describeRepositoryRules({
 		runAuthorizedWith: ["modules/core/src/lib/actuality/pipelines/executor.ts", "modules/core/src/steps/authority-stepper.ts"],
 		readerAt: ["modules/core/src/lib/records/root.ts", "modules/web-server-hono/src/adapters/server-hono.ts"],
 		runReadingAsTheInstance: [
+			"modules/core/src/lib/actuality/pipelines/feature-variables.ts",
 			"modules/core/src/lib/pipelines/session-authority.ts",
 			"modules/core/src/lib/records/pipelines/discourse-writes.ts",
 			"modules/core/src/lib/records/root.ts",

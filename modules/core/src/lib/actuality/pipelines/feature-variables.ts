@@ -31,7 +31,18 @@ import type { TSecrets } from "../../steps/ports.js";
 import { bracedName, namesInBraces } from "../../steps/derivations/named-vars.js";
 import { namesComputed, valueTerm } from "../../steps/domains/statement-ast.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
-import { accessBound, callAttribution, CALLER_KIND, callLevelOf, callStoreName, inCall, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
+import {
+	accessBound,
+	callAttribution,
+	CALLER_KIND,
+	callLevelOf,
+	callStoreName,
+	inCall,
+	readingAsStated,
+	runReadingAsTheInstance,
+	writeBound,
+	writesInFlight,
+} from "../../domains/capability-context.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { stepRecordInFlight } from "../domains/step-in-flight.js";
@@ -102,7 +113,7 @@ export const unregisteredStoreRefusal = (target: string, available: readonly str
 	`no store named "${target}" is registered${available.length === 0 ? "" : ` (registered stores: ${available.join(", ")})`}`;
 
 /** The refusal of a set of a variable that is read-only, which a feature sets under another name. */
-export const readonlyVariableRefusal = (term: string): string => `the variable "${term}" is read-only; set a variable of another name`;
+export const readonlyVariableRefusal = (term: string): string => `the variable "${term}" is read-only, so it isn't set again or unset; set a variable of another name`;
 
 /** The refusal of a set of a variable whose name the environment holds, which a feature sets under another name. */
 export const environmentVariableRefusal = (term: string): string => `the environment holds "${term}", which a feature reads and doesn't set; set a variable of another name`;
@@ -305,6 +316,7 @@ export class FeatureVariables {
 	}
 
 	async unset(name: string) {
+		await this.refuseReadonly(name);
 		await this.store.remove({ label: SHARED_GRAPH, id: name });
 		this.secretValues.delete(name);
 	}
@@ -314,9 +326,15 @@ export class FeatureVariables {
 		// C-DECISION: every caller is refused, whether or not it reads the environment, so a name never has a value of the environment for one reader
 		// and a stored value for another. The refusal shows that actuality declares the name, and never its value.
 		if (runEnvEntries(this.world).some(([name]) => name === sv.term)) throw Error(environmentVariableRefusal(sv.term));
-		const existing = await this.getStoredEntry(sv.term);
-		if (existing?.readonly) throw Error(readonlyVariableRefusal(sv.term));
+		await this.refuseReadonly(sv.term);
 		return await this._set(sv, provenance);
+	}
+
+	/** Refuses a change of a variable whose record states that it is read-only. The record is read as the instance reads it, so a caller that
+	 *  doesn't read the variable is refused too, and the refusal states only that the name is read-only. */
+	private async refuseReadonly(name: string): Promise<void> {
+		const record = await runReadingAsTheInstance(() => this.variableRecord(name));
+		if (record !== undefined && variableOf(record).readonly) throw Error(readonlyVariableRefusal(name));
 	}
 
 	/** Writes a variable's record with an edge to the step that set it, and emits the record's quads as the graph holds them. */
@@ -495,10 +513,14 @@ export class FeatureVariables {
 
 	/** Reads a variable's record, with a secret's value from `secretValues`. */
 	private async getStoredEntry(name: string): Promise<(TStepValue & { value: unknown }) | undefined> {
-		const record = await this.store.readRecord({ label: SHARED_GRAPH, schema: VariableSchema }, name, AccessQuery.all);
+		const record = await this.variableRecord(name);
 		if (!record) return undefined;
 		const variable = variableOf(record);
 		return { ...variable, value: this.valueOf(variable) };
+	}
+
+	private variableRecord(name: string) {
+		return this.store.readRecord({ label: SHARED_GRAPH, schema: VariableSchema }, name, AccessQuery.all);
 	}
 
 	/** A variable's value: the value its record holds, or a secret's value from `secretValues`. */
@@ -672,12 +694,11 @@ export class FeatureVariables {
 	/**
 	 * Writes a variable's record and an edge to each step that set it. A secret's value is held in `secretValues`, and its
 	 * record holds the obscured value. A value is secret where its name marks it or where it was built from a secret. Each
-	 * write of the in-memory store starts when it is called, so the record is written before this method first waits.
+	 * write of the in-memory store starts when it is called, so the record is written before this method first waits. The value
+	 * changes once the store wrote the record, so a write the store refuses leaves the value as it was.
 	 */
 	private async writeRecord(name: string, sv: TStepValue, generatedBy: readonly string[]): Promise<void> {
 		const secret = sv.secret === true || this.isSecret(name);
-		if (secret) this.secretValues.set(name, sv.value);
-		else this.secretValues.delete(name);
 		await this.store.merge({
 			"@type": SHARED_GRAPH,
 			accessLevel: callLevelOf(VARIABLE_LEVELS),
@@ -690,5 +711,7 @@ export class FeatureVariables {
 			[VARIABLE_FIELD.generatedAtTime]: recordTime(this.world),
 			[EDGE.wasGeneratedBy]: generatedBy.map((step) => referenceTo(SEQ_PATH_LABEL, step)),
 		});
+		if (secret) this.secretValues.set(name, sv.value);
+		else this.secretValues.delete(name);
 	}
 }
