@@ -12,7 +12,7 @@ import { BadgeDerivationSchema, stepDerivation } from "@haibun/core/lib/domains/
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
-import { failedReadSaid, FORGET_CACHED, OPEN_ADDRESS, READ_AGAIN_DO, readAgainFor, type TPageRefusal, type TPageRemedy, type TReadAgainRemedy } from "../domains/refusal.js";
+import { FORGET_CACHED, OPEN_ADDRESS, READ_AGAIN_DO, readAgainOf, type TPageRefusal, type TPageRemedy, type TReadAgainRemedy } from "../domains/refusal.js";
 import { APPROVE_CALL_LABEL, OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
@@ -35,11 +35,14 @@ const RELOAD_SAID = { client: "Reload the page", actuality: "Read actuality agai
 export const SIGN_IN_LABEL = "Sign in";
 /** The label of the control that deletes this device's cache of actuality, the remedy for a record the cache can't read. */
 export const FORGET_CACHED_LABEL = "Delete this device's cache of actuality";
-/** The label of the control that reads again the failed read it names. */
-export const readAgainSaid = (failedRead: string): string => `Read ${failedRead} again`;
-/** The refusal for a read again whose read no function was registered to repeat. */
-export const unnotedReadRefusal = (failedRead: string): string =>
-	`<shu-refusal> can't offer to read ${failedRead} again: no function that repeats the read was registered for this refusal`;
+/** The label of a remedy that opens the form of the step `method`. */
+export const callStepSaid = (method: string): string => `Call ${method}`;
+/** The label of the control that makes a failed call of the step `method` again. */
+export const callAgainSaid = (method: string): string => `${callStepSaid(method)} again`;
+/** The label of the control that reads again the page's own read `said` names. */
+export const readAgainSaid = (said: string): string => `Read ${said} again`;
+/** The refusal of a read again of the page's own read without the function that reads it, since no link opens such a read. */
+export const unnotedReadRefusal = (said: string): string => `<shu-refusal> can't offer to read ${said} again: no function that reads it was given`;
 /** The detail that names the statement which refused a call, the party that decided it, and the remedy it gives. */
 export const refusedByStatement = (statement: string, decidedBy: string, remedy: string): string => `Refused by ${statement}, determined by ${decidedBy}: ${remedy}`;
 
@@ -85,23 +88,23 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	// U-DECISION: a declaration's source is a remedy of its own, `open-declaration`, which holds the source link that sourceRef
 	// renders, as the page's own addresses are a remedy of their own. A reference kind would add a target that `<shu-ref>` opens in a
 	// pane, where a source link opens a file or a repository's page outside the page.
-	private remedyControl(remedy: TPageRemedy, refusal: TPageRefusal): TemplateResult {
+	private remedyControl(remedy: TPageRemedy): TemplateResult {
 		const concern = pageConcern("refusal-remedy");
 		if (remedy.do === OPEN_ADDRESS) return html`${remedy.addresses.map(({ label, href, concern }) => linkTpl(href, label, { concern, linkClass: "" }))}`;
 		if (remedy.do === "sign-in") return linkTpl(remedy.at, SIGN_IN_LABEL, { concern, linkClass: "" });
 		if (remedy.do === "reload") return html`<button type="button" data-concern=${concern.concern} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
 		if (remedy.do === FORGET_CACHED) return html`<button type="button" data-concern=${concern.concern} @click=${() => void forgetCached()}>${FORGET_CACHED_LABEL}</button>`;
-		if (remedy.do === READ_AGAIN_DO) return this.readAgainControl(remedy, refusal, concern);
+		if (remedy.do === READ_AGAIN_DO) return this.readAgainControl(remedy, concern);
 		if (remedy.do === "request") return refTpl({ kind: "action", target: { action: ActionSchema.parse(remedy.action) } }, `Request ${remedy.action}`, concern);
 		if (remedy.do === PROVE_KEY.do) return pageKeyControl(concern);
 		if (remedy.do === OPEN_DECLARATION) return sourceRef(remedy.source, concern);
 		if (remedy.do === REMEDY.approve)
 			return this.approval === undefined
-				? refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, concern)
+				? refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, callStepSaid(remedy.step), concern)
 				: linkTpl(this.approval, APPROVE_CALL_LABEL, { concern, linkClass: "" });
 		// A step form signs a delegate or sign remedy's document and calls its step itself, so a refusal that offers the remedy links its step.
 		if (remedy.do === REMEDY.call || remedy.do === REMEDY.delegate || remedy.do === REMEDY.sign)
-			return refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, concern);
+			return refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, callStepSaid(remedy.step), concern);
 		// U-DECISION: an edit remedy names the input field the person corrects, which the form that sent the call holds, so the
 		// refusal states the field rather than a control of its own.
 		if (remedy.do === REMEDY.edit) return html`<span data-concern=${concern.concern}>Correct ${remedy.field}</span>`;
@@ -111,14 +114,16 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		return refTpl(ref, `Open ${refLabel(ref)}`, concern);
 	}
 
-	// U-DECISION: a read again performs the read it names, since a link to the failed call's own pane re-calls nothing and leaves the
-	// refused view refused. Every read-again remedy must carry its noted read so a control never renders without one.
-	/** The control that reads again the read `remedy` names, performed by the load that made it. Throws where no read was noted. */
-	private readAgainControl(remedy: TReadAgainRemedy, refusal: TPageRefusal, concern: TPageConcern): TemplateResult {
-		const again = readAgainFor(refusal);
-		const said = readAgainSaid(failedReadSaid(remedy));
-		if (again === undefined) throw new Error(unnotedReadRefusal(failedReadSaid(remedy)));
-		return html`<button type="button" data-concern=${concern.concern} @click=${() => void again()}>${said}</button>`;
+	// U-DECISION: a read again performs the read it names where the view noted the function that makes it, since a link to the failed call's own
+	// pane leaves the refused view refused. A refusal that no view noted one for links the failed call, whose form holds the call's values.
+	/** The control that makes the call or the read `remedy` names again. Throws where the page's own read has no function that reads it. */
+	private readAgainControl(remedy: TReadAgainRemedy, concern: TPageConcern): TemplateResult {
+		const { reads } = remedy;
+		const again = readAgainOf(remedy);
+		if (again !== undefined)
+			return html`<button type="button" data-concern=${concern.concern} @click=${() => void again()}>${"ref" in reads ? callAgainSaid(reads.ref.target.method) : readAgainSaid(reads.said)}</button>`;
+		if ("said" in reads) throw new Error(unnotedReadRefusal(reads.said));
+		return refTpl(reads.ref, callStepSaid(reads.ref.target.method), concern);
 	}
 
 	/** The remedy and the statement that refused the call, in words, which a reader opens on demand. A read again and the page's
@@ -156,7 +161,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		return html`<div class="refusal">
 			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, refusal)}
 			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${line}><span class="symbol">${VERDICT_MARK.refuted}</span> ${this.#said.holds(cause)}</span>
-			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy, refusal)}
+			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
 			${this.detailTpl(refusal)}
 		</div>`;

@@ -26,6 +26,7 @@ import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { callAgainSaid } from "./shu-refusal.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const make = () => new ShuGraphQuery();
@@ -316,7 +317,7 @@ describe("shu-graph-query → viewQuery", () => {
 			await refusal.updateComplete;
 			const control = refusal.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
 			expect(control?.tagName).toBe("BUTTON");
-			expect(control?.textContent).toBe(`Read ${GRAPH_QUERY.method} again`);
+			expect(control?.textContent).toBe(callAgainSaid(GRAPH_QUERY.method));
 			control?.click();
 			await vi.waitFor(() => {
 				expect(queries).toBe(2);

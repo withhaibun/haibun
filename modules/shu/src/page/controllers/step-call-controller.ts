@@ -7,7 +7,7 @@ import type { ReactiveControllerHost } from "lit";
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { INITIAL_STEP_CALL, STEP_CALL_EVENT, STEP_CALL_STATUS, stepCallTransition, type TStepCallEvent, type TStepCallState } from "../machines/step-call.js";
-import { READ_AGAIN_DO, type TPageRefusal } from "../domains/refusal.js";
+import { noteReadAgain, READ_AGAIN_DO, type TPageRefusal } from "../domains/refusal.js";
 import { issuingCall, outcomeOf, recordingCall, type TCallOutcome } from "../pipelines/call-step.js";
 import { findStep, getAvailableSteps } from "./registry-controller.js";
 import { lacksActionCallRefused, RefusedCall, REMEDY } from "@haibun/core/lib/rpc-wire.js";
@@ -119,7 +119,7 @@ export class StepCallController {
 		// A call that holds only with the person's approval of the whole signed request is signed again, unsent, and held for the approval page.
 		const held = remedy?.do === REMEDY.approve ? await outcomeOf(() => heldForApproval(link, remedy)) : undefined;
 		if (held?.ok === true) this.approval = held.value;
-		const refusal = held?.ok === false ? held.refusal : outcome.refusal;
+		const refusal = noteReadAgain(held?.ok === false ? held.refusal : outcome.refusal, () => void this.call(method, params, concern));
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.FAIL, refusal });
 		reportRefusedCall(concern, method, refusal);
 		return true;

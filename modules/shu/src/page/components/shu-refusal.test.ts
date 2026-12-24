@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "./shu-refusal.js"; // the module defines the element
-import { readAgainSaid, refusedByStatement, unnotedReadRefusal, type ShuRefusal } from "./shu-refusal.js";
+import { callAgainSaid, callStepSaid, readAgainSaid, refusedByStatement, unnotedReadRefusal, type ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
 import { newPage } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { failedReadSaid, OPEN_ADDRESS, readAgain, readPageAgain, unnotedReadAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
+import { OPEN_ADDRESS, READ_AGAIN_DO, readAgain, readPageAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGET_DECLARATIONS, SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -88,7 +88,7 @@ describe("<shu-refusal>", () => {
 	it("offers a read again as the control that reads the failed call again, naming the call it re-calls", async () => {
 		let again = 0;
 		const remedy = remedyOf(await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL, () => again++) }));
-		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", readAgainSaid(FAILED_CALL.method)]);
+		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", callAgainSaid(FAILED_CALL.method)]);
 		remedy?.click();
 		expect(again, "pressing the control reads the failed call again").toBe(1);
 	});
@@ -101,10 +101,17 @@ describe("<shu-refusal>", () => {
 		expect(again, "pressing the control reads the device again").toBe(1);
 	});
 
-	it("refuses to render a read again with no noted read instead of showing an inert control", async () => {
-		await expect(shown({ error: "the site didn't respond", remedy: unnotedReadAgain(FAILED_CALL) })).rejects.toThrow(
-			unnotedReadRefusal(failedReadSaid(unnotedReadAgain(FAILED_CALL))),
-		);
+	it("links the failed call, with the values it was made with, where no view noted the function that makes it again", async () => {
+		const remedy = remedyOf(await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL) }));
+		expect([remedy?.getAttribute("kind"), remedy?.getAttribute("linkTarget"), remedy?.textContent]).toEqual([
+			"step",
+			JSON.stringify(FAILED_CALL),
+			callStepSaid(FAILED_CALL.method),
+		]);
+	});
+
+	it("refuses to render a read again of the page's own read without the function that reads it, since no link opens such a read", async () => {
+		await expect(shown({ error: "the database is closed", remedy: { do: READ_AGAIN_DO, reads: { said: DEVICE_READ } } })).rejects.toThrow(unnotedReadRefusal(DEVICE_READ));
 	});
 
 	it("offers a reference as a link to what it names, through the reference component", async () => {

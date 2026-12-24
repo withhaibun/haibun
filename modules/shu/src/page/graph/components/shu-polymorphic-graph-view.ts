@@ -36,7 +36,7 @@ import type { TEvent } from "../../ports.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { callStep } from "../../controllers/read-controller.js";
 import { reschedule } from "../controllers/reschedule-controller.js";
-import { noteReadAgain, readAgain, readAgainFor, type TPageRefusal } from "../../domains/refusal.js";
+import { noteReadAgain, readAgain, type TPageRefusal } from "../../domains/refusal.js";
 import { taskStatesShown } from "../../derivations/task-states.js";
 import { statedCountParts, statedDrawing, type TLatestStep } from "../derivations/summary.js";
 import { graphDrawing } from "../controllers/drawing-controller.js";
@@ -810,9 +810,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	/** The refusal `refusal`, or nothing where there isn't one. */
 	private refusalShown(refusal: TPageRefusal | undefined): TemplateResult | typeof nothing {
-		if (refusal === undefined) return nothing;
-		const noted = readAgainFor(refusal) === undefined ? noteReadAgain(refusal, () => void this.refetchVisible(this.cgState.perTypeLimit)) : refusal;
-		return refusalTpl(noted);
+		return refusal === undefined ? nothing : refusalTpl(refusal);
 	}
 
 	/** Writes each record a gantt-bar drag reschedules, through the call the record states under `edit`, then reads the graph
@@ -822,7 +820,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	// where the reader holds the write, rather than naming an application's step. A record without the link is refused by name.
 	private async applyReschedule(updates: RescheduleUpdate[]): Promise<void> {
 		const written = await reschedule(updates);
-		this.rescheduleRefusal = written.ok ? null : written.refusal;
+		this.rescheduleRefusal = written.ok ? null : noteReadAgain(written.refusal, () => void this.applyReschedule(updates));
 		await this.refetchVisible(this.cgState.perTypeLimit);
 		this.scene?.flushRepaint();
 		this.requestUpdate();

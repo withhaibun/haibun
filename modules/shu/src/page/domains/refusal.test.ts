@@ -3,7 +3,7 @@
  * read in words, and a read-again remedy built without a read fails the schema where it is built.
  */
 import { describe, expect, it } from "vitest";
-import { failedReadSaid, PageRemedySchema, READ_AGAIN_DO, ReadAgainSchema, readAgain, readAgainFor, readPageAgain } from "./refusal.js";
+import { noteReadAgain, PageRemedySchema, READ_AGAIN_DO, ReadAgainSchema, readAgain, readAgainOf, readPageAgain } from "./refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const METHOD = stepMethodName("GraphSourceStepper", "graphQuery");
@@ -15,16 +15,22 @@ describe("a read again remedy", () => {
 		const remedy = readAgain({ method: METHOD, params: { label: "Email" } }, again);
 		expect(ReadAgainSchema.safeParse(remedy).success).toBe(true);
 		expect(remedy).toEqual({ do: READ_AGAIN_DO, reads: { ref: { kind: "step", target: { method: METHOD, params: { label: "Email" } } } } });
-		expect(failedReadSaid(ReadAgainSchema.parse(remedy))).toBe(METHOD);
-		expect(readAgainFor({ error: "failed", remedy })).toBe(again);
+		expect(readAgainOf(remedy)).toBe(again);
 	});
 
 	it("names the page's own read in words where no call links it", () => {
 		const again = () => undefined;
 		const remedy = readPageAgain(DEVICE_READ, again);
-		expect(ReadAgainSchema.safeParse(remedy).success).toBe(true);
-		expect(failedReadSaid(ReadAgainSchema.parse(remedy))).toBe(DEVICE_READ);
-		expect(readAgainFor({ error: "failed", remedy })).toBe(again);
+		expect(remedy).toEqual({ do: READ_AGAIN_DO, reads: { said: DEVICE_READ } });
+		expect(readAgainOf(remedy)).toBe(again);
+	});
+
+	it("is performed by the function noted for its refusal, which a refusal rebuilt with the remedy keeps", () => {
+		const again = () => undefined;
+		const refusal = { error: "failed", remedy: readAgain({ method: METHOD, params: {} }) };
+		expect(readAgainOf(refusal.remedy)).toBeUndefined();
+		noteReadAgain(refusal, again);
+		expect(readAgainOf({ ...refusal, error: "the list: failed" }.remedy)).toBe(again);
 	});
 
 	it("is refused where it carries no read, so a read again can't be built naming nothing", () => {

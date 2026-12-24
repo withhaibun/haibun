@@ -13,7 +13,7 @@ import "./shu-step-detail.js"; // the module defines the element
 import { SHU_TAG } from "../../domains/elements.js";
 import { checkN3, CONTRACT_CHECK } from "@haibun/core/lib/steps/domains/contract.js";
 import { dataSetLabel, recordTypeNotShownRefusal, stepNotReadMessage, stepTitle, type ShuStepDetail } from "./shu-step-detail.js";
-import { readAgainSaid } from "./shu-refusal.js";
+import { callAgainSaid } from "./shu-refusal.js";
 import { Access, EDGE, SEQ_PATH_LABEL, UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import { SHARED_GRAPH } from "@haibun/core/lib/quad-types.js";
 import { VARIABLE_FIELD } from "@haibun/core/lib/records/domains/variables.js";
@@ -138,7 +138,7 @@ describe("shu-step-detail", () => {
 		const t = text(el);
 		expect(t, "a step the page cannot read reports that, rather than claiming that the step doesn't exist").toContain(stepNotReadMessage("0.2"));
 		expect(refusalOf(el)?.textContent, "a site that doesn't respond offers a read again of the very call that failed").toContain(
-			readAgainSaid("GraphSourceStepper-getIndividualWithEdges"),
+			callAgainSaid("GraphSourceStepper-getIndividualWithEdges"),
 		);
 		expect(t).not.toContain("myVar");
 	});

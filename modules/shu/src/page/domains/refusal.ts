@@ -51,44 +51,31 @@ const WITHOUT_VERDICT = { verdict: true } as const;
 export const PageRefusalSchema = z.union([StructuredRefusalSchema.omit(WITHOUT_VERDICT), FailedCallSchema.omit(WITHOUT_VERDICT).extend({ remedy: PageRemedySchema.optional() })]);
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 
-const remedyReads = new WeakMap<TReadAgainRemedy, () => void>();
+/** The read each read-again remedy performs, by the remedy, which a refusal rebuilt from another keeps. */
+const readsAgain = new WeakMap<TReadAgainRemedy, () => void>();
 
-/** Builds the remedy that calls the failed site call `call` again, binding `again` so `<shu-refusal>` performs it. */
-export const readAgain = (call: TReadAgainCall, again: () => void): TReadAgainRemedy => {
-	const remedy = ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { ref: { kind: "step", target: call } } });
-	remedyReads.set(remedy, again);
+const performedBy = (remedy: TReadAgainRemedy, again: (() => void) | undefined): TReadAgainRemedy => {
+	if (again !== undefined) readsAgain.set(remedy, again);
 	return remedy;
 };
 
-/** Builds the remedy for a call-site error that doesn't hold its view's retry handler; callers rendering `<shu-refusal>` must attach
- *  the retry via `noteReadAgain`, or `<shu-refusal>` throws. */
-export const unnotedReadAgain = (call: TReadAgainCall): TReadAgainRemedy => ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { ref: { kind: "step", target: call } } });
+/** The remedy that makes the failed site call `call` again, performed by `again` where the caller holds the function that makes it. */
+export const readAgain = (call: TReadAgainCall, again?: () => void): TReadAgainRemedy =>
+	performedBy(ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { ref: { kind: "step", target: call } } }), again);
 
-/** Builds the remedy that reads the page's own read of what `said` states again, where no site call names the read, binding `again`. */
-export const readPageAgain = (said: string, again: () => void): TReadAgainRemedy => {
-	const remedy = ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { said } });
-	remedyReads.set(remedy, again);
-	return remedy;
-};
-
-/** The words a read again names the read it re-calls by: the failed call's method, or the page's own read. */
-export const failedReadSaid = ({ reads }: TReadAgainRemedy): string => ("ref" in reads ? reads.ref.target.method : reads.said);
-
-const readAgains = new WeakMap<TPageRefusal, () => void>();
+/** The remedy that reads the page's own read of what `said` states again, where no site call names the read, performed by `again`. */
+export const readPageAgain = (said: string, again: () => void): TReadAgainRemedy => performedBy(ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { said } }), again);
 
 // U-DECISION: a read again performs the read it names, and only the read itself can be made again, so the load path notes the refusal
-// it fails with rather than every view wiring its control to its own read. A refusal rebuilt from another loses that note, so the view
-// that gives a refusal a read-again remedy of its own notes the rebuilt one as it builds it.
-/** Notes that `again` reads what `refusal` refused to read again, so the refusal's read-again control performs that read. Returns
- *  `refusal`, so a read notes its refusal as it builds one. */
+// it fails with rather than every view wiring its control to its own read.
+/** Notes that `again` performs the read-again remedy of `refusal`, where it has one. Returns `refusal`, so a read notes its refusal as it builds one. */
 export function noteReadAgain<R extends TPageRefusal>(refusal: R, again: () => void): R {
-	readAgains.set(refusal, again);
+	if (refusal.remedy?.do === READ_AGAIN_DO) performedBy(refusal.remedy, again);
 	return refusal;
 }
 
-/** The read that reads `refusal`'s refused read again, where the load or remedy that failed noted one. */
-export const readAgainFor = (refusal: TPageRefusal): (() => void) | undefined =>
-	readAgains.get(refusal) ?? (refusal.remedy?.do === READ_AGAIN_DO ? remedyReads.get(refusal.remedy) : undefined);
+/** The function that performs `remedy`, where one is noted. */
+export const readAgainOf = (remedy: TReadAgainRemedy): (() => void) | undefined => readsAgain.get(remedy);
 
 const failedReads = new WeakMap<Error, TReadAgainCall>();
 

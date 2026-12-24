@@ -15,6 +15,7 @@ import { setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { offeredStep, offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { callAgainSaid } from "./shu-refusal.js";
 import "./shu-filter-column.js";
 import "./shu-type-column.js";
 import "./shu-thread-column.js";
@@ -47,7 +48,7 @@ const ACTUALITY = "1790000000000-1";
 const UNIFICATION = offeredSteps(ACTUALITY, { forward: [offeredStep("S", "s", ["vc"])], goals: [unknownGoal("vc")] });
 
 /** Where a case serves the failed call again, `served` holds that call and what it returns; `failed` holds the call that
- *  stopped being served, which a view's read again re-calls; `answered` counts the calls served. */
+ *  failed, which a view's read again re-calls; `answered` counts the calls served. */
 let answering = false;
 let served: { method: string; answer: unknown } = { method: "", answer: undefined };
 let failed = "";
@@ -85,6 +86,7 @@ const refusing = (method: string): never => {
 	throw new RefusedCall({ error: `the site refuses ${method}`, remedy: SIGN_IN, verdict: VERDICT.refuted });
 };
 const unreachable = (method: string): never => {
+	failed = method;
 	throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));
 };
 
@@ -174,7 +176,7 @@ describe("a refused read", () => {
 			it(`offers a read again in ${name} where the read doesn't reach the site`, async () => {
 				handle = pageFailingReads(unreachable);
 				const refusal = await refusalIn(await rendered(await opened()));
-				expect(remedyIn(refusal).textContent, "the read again names the call the reader re-calls").toMatch(/^Read \S+ again$/);
+				expect(remedyIn(refusal).textContent, "the read again names the call the reader re-calls").toBe(callAgainSaid(failed));
 			});
 		}
 	}
@@ -187,7 +189,7 @@ describe("a refused read", () => {
 		const view = document.body.appendChild(document.createElement("shu-unification")) as ShuUnification;
 		const refusal = await refusalIn(await rendered(view));
 		const control = remedyIn(refusal);
-		expect(control.textContent, "the read again names the call the reader re-calls").toBe(`Read ${failed} again`);
+		expect(control.textContent, "the read again names the call the reader re-calls").toBe(callAgainSaid(failed));
 		answering = true;
 		served = { method: failed, answer: UNIFICATION };
 		control.click();

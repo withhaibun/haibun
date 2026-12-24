@@ -29,7 +29,7 @@ import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../tes
 import { NODE_KIND, nodeMissingRefusal, type TGraphNode } from "../domains/graph.js";
 import { factNodeId, waypointNodeId } from "../derivations/project-domain-chain.js";
 import { FINDINGS_SAID } from "./lint-findings.js";
-import { readAgainSaid } from "./shu-refusal.js";
+import { callAgainSaid } from "./shu-refusal.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 
 /** The actuality from which a snapshot records its facts. */
@@ -152,7 +152,7 @@ describe("step domains", () => {
 		await stated.updateComplete;
 		const remedy = stated.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
 		if (remedy === null || remedy === undefined) throw new Error("the refusal states no control that reads the failed call again");
-		expect(remedy.textContent, "the control names the read it re-calls").toBe(readAgainSaid(RPC_METHOD.SHOW_UNIFICATION));
+		expect(remedy.textContent, "the control names the call it makes again").toBe(callAgainSaid(RPC_METHOD.SHOW_UNIFICATION));
 		remedy.click();
 		await vi.waitUntil(() => host.steps.unification !== null);
 		await host.updateComplete;

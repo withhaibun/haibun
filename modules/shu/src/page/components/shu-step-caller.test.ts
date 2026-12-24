@@ -404,6 +404,23 @@ describe("shu-step-caller", () => {
 		expect(shown(caller)).not.toMatch(/class="loading"/);
 	});
 
+	it("shows a call that never reached the site with the control that calls the step again with the same values", async () => {
+		const sent: unknown[] = [];
+		restore = siteAnswering((method, params) => {
+			if (method !== ENSURE.method) return rpcAnswer({}, 200);
+			sent.push(params);
+			if (sent.length === 1) throw new TypeError("Failed to fetch");
+			return rpcAnswer({ held: true }, 200);
+		});
+		const caller = await aCaller(ENSURE);
+		await called(caller, { outcome: "the mail is read" });
+		expect(errorText(caller)).toContain("Failed to fetch");
+		const refusal = caller.shadowRoot?.querySelector(SHU_TAG.REFUSAL);
+		refusal?.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["refusal-remedy"]))?.click();
+		await vi.waitFor(() => expect(caller.getAttribute(SHU_ATTR.CALL_OUTCOME)).toBe(CALL_OUTCOME.result));
+		expect(sent).toEqual([{ outcome: "the mail is read" }, { outcome: "the mail is read" }]);
+	});
+
 	it("renders a result's rows as one table whose columns are every row's fields, a field a row lacks an empty cell", async () => {
 		restore = siteAnswering(() => rpcAnswer({ goals: [{ goal: "issued", factIds: ["f1"] }, { goal: "revoked" }, { goal: "suspended", plans: 2 }] }, 200));
 		const caller = await aCaller({
