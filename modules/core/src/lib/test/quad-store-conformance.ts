@@ -274,6 +274,22 @@ export function describeQuadStore(
 			);
 		});
 
+		it("writes the level a unit states alone into the record it holds, by a write of its own and among the units of a batch", async () => {
+			const ids = ["alone", "of-a-batch"] as const;
+			const narrowed = (id: string) => ({ "@type": GRAPH, "@id": id, accessLevel: Access.private });
+			for (const id of ids) await store.merge({ "@type": GRAPH, id, generatedAtTime: CREATED_AT, content: id, accessLevel: Access.public });
+			await store.merge(narrowed(ids[0]));
+			await store.writeMany([
+				{ verb: WRITE_VERB.merge, node: narrowed(ids[1]) },
+				{ verb: WRITE_VERB.merge, node: { "@type": GRAPH, id: "another", generatedAtTime: CREATED_AT, content: "another", accessLevel: Access.public } },
+			]);
+			const read = await Promise.all(ids.map((id) => store.query({ subject: id, namedGraph: GRAPH })));
+			expect(
+				read.flat().filter(({ accessLevel }) => accessLevel !== Access.private),
+				"a field read at the level its record was held at before",
+			).toEqual([]);
+		});
+
 		it("refuses a merge that keeps the level of a record the store doesn't hold, and writes nothing", async () => {
 			const node = { "@type": GRAPH, id: "absent", generatedAtTime: CREATED_AT, content: "new", accessLevel: keptLevel() };
 			const [ended] = await store.writeMany([{ verb: WRITE_VERB.merge, node }]);
