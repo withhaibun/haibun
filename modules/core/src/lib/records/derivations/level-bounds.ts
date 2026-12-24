@@ -5,49 +5,84 @@
  */
 import { readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
 import type { TRecordName } from "../domains/unit.js";
-import type { TPart, TUnitEdge } from "./unit-parts.js";
+import type { TPart, TStatedPart, TUnitEdge } from "./unit-parts.js";
+import { LinkRelations } from "../../domains/link-relations.js";
 import { EDGE_TARGET } from "./edge-declarations.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/references.js";
 import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 
-/** A part a write would read more widely than a record its bounding edge reaches, or whose target's level a store can't read. */
-export type TLevelBreach = { part: TRecordName; level: AccessLevel; edge: TUnitEdge; target: AccessLevel | undefined };
+/** A bounding edge a store holds of a record: its relation, the record it reaches, the level that record is held at, and whether the writer reads it. */
+export type THeldBound = TRecordName & { readonly rel: string; readonly level: AccessLevel; readonly read: boolean };
+
+/** What the bound of a write's levels reads of its store: `levelOf`, the level of a record the writer reads, or the level the write gives it,
+ *  and undefined for any other record; `heldLevelOf`, the level the store holds a part's record at; and `heldBounds`, the bounding edges it holds. */
+export type TBoundReads = {
+	readonly levelOf: (name: TRecordName) => AccessLevel | undefined;
+	readonly heldLevelOf: (name: TRecordName) => AccessLevel | undefined;
+	readonly heldBounds: (name: TRecordName) => readonly THeldBound[];
+};
+
+/** A part a write would read more widely than a record its bounding edge reaches, or whose target's level the writer doesn't read. `read` states
+ *  whether the writer reads the target of an edge the store holds. */
+export type TLevelBreach = { part: TRecordName; level: AccessLevel; edge: TRecordName & { readonly rel: string }; target: AccessLevel | undefined; read: boolean };
+
+const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
+
+/** Whether `part` is written at a level read more widely than `held`, the level its record is held at where its store holds it. */
+export const opensHeld = (part: TPart, held: AccessLevel | undefined): boolean => held !== undefined && readMoreWidely(part.fields[LEVEL], held);
+
+/** Returns the bounding edges of `parts` that reach a record none of the parts writes, whose levels a store reads for the bound. */
+export const boundingEdgesOf = (parts: readonly TStatedPart[]): TUnitEdge[] =>
+	parts.flatMap(({ edges }) => edges.filter((edge) => edge.boundsLevel === true && !parts.some(({ label, id }) => label === edge.label && id === edge.id)));
 
 /** Returns the first part of `parts` that a bounding edge's target doesn't bound: one written at a level read more widely than its
- *  target's, or whose reference's level `levelOf` can't read, which fails closed. A part whose own level isn't stated isn't bounded. */
-export async function levelBoundBreach(parts: readonly TPart[], levelOf: (name: TRecordName) => Promise<AccessLevel | undefined>): Promise<TLevelBreach | undefined> {
+ *  target's, or whose reference's level the writer doesn't read, which fails closed. A part written at a level read more widely than the one its
+ *  record is held at is compared with the targets of the bounding edges the store holds of it as well, apart from those the part replaces. */
+// C-DECISION: a record is narrowed whatever reaches it, since a read leaves an edge to a record its caller doesn't read out.
+export function levelBoundBreach(parts: readonly TPart[], { levelOf, heldLevelOf, heldBounds }: TBoundReads): TLevelBreach | undefined {
+	const writtenLevel = (name: TRecordName) => parts.find(({ label, id }) => label === name.label && id === name.id)?.fields[LEVEL];
 	for (const part of parts) {
-		const bounding = part.edges.filter((edge) => edge.boundsLevel === true);
-		const level = bounding.length === 0 ? undefined : await levelOf(part);
-		if (level === undefined) continue;
-		for (const edge of bounding) {
-			const target = await levelOf(edge);
+		const { label, id, edges } = part;
+		const level = part.fields[LEVEL];
+		for (const edge of edges.filter(({ boundsLevel }) => boundsLevel === true)) {
+			const target = writtenLevel(edge) ?? levelOf(edge);
 			// A held edge's target the store doesn't hold is refused by the write's own check of its targets, which names it.
 			const unread = target === undefined && edge.target === EDGE_TARGET.reference;
-			if (unread || (target !== undefined && readMoreWidely(level, target))) return { part: { label: part.label, id: part.id }, level, edge, target };
+			if (unread || (target !== undefined && readMoreWidely(level, target))) return { part: { label, id }, level, edge, target, read: true };
 		}
+		if (!opensHeld(part, heldLevelOf(part))) continue;
+		const replaced = new Set([...(part.removes ?? []), ...edges.filter(({ replaces }) => replaces).map(({ rel }) => rel)]);
+		const bounds = heldBounds(part)
+			.filter(({ rel }) => !replaced.has(rel))
+			.map((edge) => ({ edge, target: writtenLevel(edge) ?? edge.level }));
+		const breached = bounds.find(({ target }) => readMoreWidely(level, target));
+		if (breached !== undefined) return { part: { label, id }, level, ...breached, read: breached.edge.read };
 	}
 	return undefined;
 }
 
-/** The field a refusal of a level breach names: the level the part is written at. */
-const WRITTEN_LEVEL = "accessLevel";
 /** The phrase a refusal of a part written at a level its bounding edge's target doesn't bound states, naming the wider level. */
 export const WIDER_THAN_EDGE_TARGET = "read more widely than";
 
-/** Returns the refusal of a write for `breach`: the part's level exceeds the level of the record its edge reaches, or the store doesn't
- *  read that record's level. Its message states the part, the edge and the level to write at. */
-export const levelBreachRefused = ({ part, level, edge, target }: TLevelBreach): CausedRefusal =>
-	target === undefined
-		? new CausedRefusal(
-				{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: edge.label, id: edge.id } },
-				individualRemedy({ persistedAs: edge.label, id: edge.id }),
-				`${part.label} "${part.id}" is written at ${level} and its ${edge.rel} reaches ${edge.label} "${edge.id}", whose level the store can't read, so it is refused`,
-			)
-		: // U-DECISION: the remedy corrects the part's level, since a part written at its target's level or narrower is written.
-			new CausedRefusal(
-				{ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: level, held: target },
-				{ do: REMEDY.edit, field: WRITTEN_LEVEL },
-				`${part.label} "${part.id}" is written at ${level}, ${WIDER_THAN_EDGE_TARGET} ${edge.label} "${edge.id}", which its ${edge.rel} reaches at ${target}: write it at ${target} or narrower`,
-			);
+/** How a refusal states a record a held edge reaches that the caller doesn't read. */
+export const AN_UNREAD_RECORD = "a record this call doesn't read";
+
+/** Returns the refusal of a write for `breach`: the part's level exceeds the level of the record its edge reaches, or the writer doesn't
+ *  read that record's level. Its message states the part, the edge and the level to write at, and doesn't name a record a held edge reaches that
+ *  the writer doesn't read. */
+export const levelBreachRefused = ({ part, level, edge, target, read }: TLevelBreach): CausedRefusal => {
+	if (target === undefined)
+		return new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: edge.label, id: edge.id } },
+			individualRemedy({ persistedAs: edge.label, id: edge.id }),
+			`${part.label} "${part.id}" is written at ${level} and its ${edge.rel} reaches ${edge.label} "${edge.id}", whose level the store can't read, so it is refused`,
+		);
+	const reached = read ? `${edge.label} "${edge.id}", which its ${edge.rel} reaches at ${target}` : AN_UNREAD_RECORD;
+	// U-DECISION: the remedy corrects the part's level, since a part written at its target's level or narrower is written.
+	return new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: level, held: target },
+		{ do: REMEDY.edit, field: LEVEL },
+		`${part.label} "${part.id}" is written at ${level}, ${WIDER_THAN_EDGE_TARGET} ${reached}: write it at ${target} or narrower`,
+	);
+};

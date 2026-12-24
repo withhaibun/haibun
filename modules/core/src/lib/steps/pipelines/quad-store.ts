@@ -12,7 +12,7 @@ import { actingFor, assumedWriteRefusal, attributedFor, callAssuming, callAttrib
 import { attributedWrite, attributingRelsOf, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { automaticClaims, refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
-import { levelBoundBreach, levelBreachRefused } from "../../records/derivations/level-bounds.js";
+import { boundingEdgesOf, levelBoundBreach, levelBreachRefused, type THeldBound } from "../../records/derivations/level-bounds.js";
 import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
 import { schemaRecord } from "../../domains/json-text.js";
@@ -108,9 +108,6 @@ export const termSpansStoresRefusal = (types: readonly string[] | undefined, sto
 function unheldTarget(record: TRecordName, edge: TUnitEdge): never {
 	throw new Error(unheldTargetRefusal(record, edge.rel, edge));
 }
-
-/** A unit of a batch as a quad store routes it: through the backing store that holds it, or into its own layer at its levels. */
-type TPlannedUnit = { write: TUnitWrite; through: IQuadStore } | { own: TStatedUnit; leveled: TUnitParts };
 
 /** A record that a record of this store's own layer owns, with the backing store that holds it. */
 type TBackedPart = { backing: IQuadStore; part: TRecordName };
@@ -272,62 +269,33 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Writes each unit through its verb, in their order, and returns how each ended. Each consecutive run of units one backing store
 	 *  holds is written through that store's writeMany, in one transaction where the store offers one. A unit of this store's own
 	 *  layer is written after the units before it, with the units beside it in one transaction where the layer has transactions. */
-	async writeMany(units: readonly TUnitWrite[]): Promise<TUnitWritten[]> {
-		return writeRouted(await this.routesOf(units), this.batchCommits());
+	writeMany(units: readonly TUnitWrite[]): Promise<TUnitWritten[]> {
+		return writeRouted(
+			units.map((write) => this.unitRouteOf(write)),
+			this.batchCommits(),
+		);
 	}
 
 	/** Writes one unit as a batch of one, and returns the id of its record. Throws the unit's refusal. */
 	private async writeOne(write: TUnitWrite): Promise<string> {
-		const [route] = await this.routesOf([write]);
-		if (route === undefined) throw new Error(`the write of ${String(write.node[NODE_KEY.type])} isn't routed`);
-		return await writeRoutedOne(route);
+		return await writeRoutedOne(this.unitRouteOf(write));
 	}
 
-	/** Returns each unit of a batch with the store that writes it, or this store's own write of it, or what its refusal threw. A unit's
-	 *  target may be written by an earlier unit of the batch, so each level bound reads the levels the batch writes first. */
-	private async routesOf(units: readonly TUnitWrite[]): Promise<TRoutedUnit[]> {
-		const planned = units.map((write) => this.plannedUnitOf(write));
-		const batch = new Map<string, TPart>();
-		for (const part of planned.flatMap((plan) => ("own" in plan ? plan.leveled.parts : []))) {
-			const key = subjectKey(part.label, part.id);
-			if (!batch.has(key)) batch.set(key, part);
-		}
-		return await Promise.all(planned.map((plan) => this.writeRouteOf(plan, batch)));
-	}
-
-	/**
-	 * A unit of a batch as this store routes it: to the backing store that holds it, or to this store's own layer at its levels, or
-	 * what its refusal threw. A backing store levels and bounds the units it holds, since it reads the level it holds each record at
-	 * whatever the caller's level. A unit of this store's own layer is refused outside the call's audience before it is leveled, so a
-	 * refusal of its level doesn't name the level of a record outside the audience.
-	 */
-	private plannedUnitOf(write: TUnitWrite): TPlannedUnit | { caught: unknown } {
+	/** Returns a unit with the backing store that holds it, or this store's own write of it, or what its refusal threw. The store that writes a
+	 *  unit checks it over what the units before it left. */
+	private unitRouteOf(write: TUnitWrite): TRoutedUnit {
 		try {
 			const unit = this.unitOf(write.verb, write.node, write.verb === WRITE_VERB.update ? write.version : undefined);
 			const backing = this.backingOf(unit);
-			if (backing !== undefined) return { write, through: backing };
-			return { own: unit, leveled: this.writableOwnUnit(unit) };
-		} catch (caught) {
-			return { caught };
-		}
-	}
-
-	/** A unit of a batch with the backing store that holds it, or this store's own write of it once its level bound holds, or what its
-	 *  refusal threw. */
-	private async writeRouteOf(plan: TPlannedUnit | { caught: unknown }, batch: ReadonlyMap<string, TPart>): Promise<TRoutedUnit> {
-		if (!("own" in plan)) return plan;
-		const { own: unit, leveled } = plan;
-		try {
-			await this.refuseLevelBreach(leveled.parts, batch);
-			return { own: () => this.writeOwn(unit), atOnce: () => this.writeOwnAtOnce(unit) };
+			return backing === undefined ? { own: () => this.writeOwn(unit), atOnce: () => this.writeOwnAtOnce(unit) } : { write, through: backing };
 		} catch (caught) {
 			return { caught };
 		}
 	}
 
 	/** Returns a unit of this store's own layer with each level a merge keeps read from the layer. Refuses one that writes outside the call's
-	 *  audience, or at a level its writer may not write or other than the level the layer holds its record at. A batch checks each unit as it plans the batch, so a refused unit's levels
-	 *  aren't read as written; the write checks again in its transaction, where the levels it reads are the levels it writes over. */
+	 *  audience, or at a level its writer may not write. The audience is checked before the levels, so a refusal of a level doesn't name the
+	 *  level of a record outside it. */
 	private writableOwnUnit(unit: TStatedUnit): TUnitParts {
 		this.assertUnitInAudience(unit);
 		return this.leveledOwnUnit(unit);
@@ -358,12 +326,29 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		this.assertWritesInAudience(audienceWrites(unit.parts, audience, this.ownsEdge));
 	}
 
-	/** Refuses a part of `parts` read more widely than a record its bounding edge reaches, reading the level of a record `written`
-	 *  holds, by its key, as that write states it. A store without levels holds what was served, and doesn't bound it. */
-	private async refuseLevelBreach(parts: readonly TPart[], written: ReadonlyMap<string, TPart>): Promise<void> {
+	/** Refuses a part of `parts` read more widely than a record its bounding edge reaches, reading the level of a target a backing store holds
+	 *  from `backed`, by its typed CURIE. A store without levels holds what was served, and doesn't bound it. */
+	private assertLevelsBounded(parts: readonly TPart[], backed: ReadonlyMap<string, AccessLevel>): void {
 		if (!this.levels) return;
-		const breach = await levelBoundBreach(parts, (name) => this.boundingLevelOf(written, name));
+		const breach = levelBoundBreach(parts, {
+			levelOf: (name) => (this.holdsRead(name) ? this.heldLevelOf(name) : backed.get(curieOf(name))),
+			heldLevelOf: (name) => this.recordLevelOf(name),
+			heldBounds: (name) => this.heldBounds(name),
+		});
 		if (breach !== undefined) throw levelBreachRefused(breach);
+	}
+
+	/** The bounding edges of a unit that reach a record a backing store holds. */
+	private backedBounds = ({ parts }: TStatedUnit): TUnitEdge[] => boundingEdgesOf(parts).filter(({ label }) => this.storeFor(label) !== undefined);
+
+	/** Returns the level of each record of a backing store a unit's bounding edges reach, where the caller reads it, by its typed CURIE. */
+	private async backedLevels(unit: TStatedUnit): Promise<ReadonlyMap<string, AccessLevel>> {
+		const levels = new Map<string, AccessLevel>();
+		for (const edge of this.backedBounds(unit)) {
+			const level = await this.storeFor(edge.label)?.get(edge.id, LinkRelations.ACCESS_LEVEL.rel, edge.label);
+			if (level !== undefined && level !== null) levels.set(curieOf(edge), AccessLevelSchema.parse(level));
+		}
+		return levels;
 	}
 
 	/** Makes each removal in order, several in one transaction where this store's own layer has transactions, and returns how each ended. */
@@ -458,13 +443,15 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 * file writes nothing between them.
 	 */
 	private async writeOwn(unit: TStatedUnit): Promise<TWrittenRecord> {
+		// A unit is refused outside the caller's audience or its levels before a check that reads what the store holds.
+		this.writableOwnUnit(unit);
 		for (const check of this.awaitedChecks(unit)) await check();
-		return this.applyOwnWhole(unit);
+		return this.applyOwnWhole(unit, await this.backedLevels(unit));
 	}
 
 	/** Writes a unit as `writeOwn` does, without an await, or returns undefined where one of the unit's checks awaits a read. */
 	private writeOwnAtOnce(unit: TStatedUnit): { done: TWrittenRecord } | undefined {
-		return this.awaitedChecks(unit).next().done === true ? { done: this.applyOwnWhole(unit) } : undefined;
+		return this.backedBounds(unit).length === 0 && this.awaitedChecks(unit).next().done === true ? { done: this.applyOwnWhole(unit, new Map()) } : undefined;
 	}
 
 	/** The checks of a unit that await a read, in the order they run: the digests its anchors name, each target a backing store holds, and
@@ -481,8 +468,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (this.readsCorrections(unit.parts)) yield () => this.refuseCorrectedClaims(this.leveledOwnUnit(unit).parts);
 	}
 
-	/** Checks and applies a unit's changes in one transaction of the layer, and returns its written record. */
-	private applyOwnWhole(unit: TStatedUnit): TWrittenRecord {
+	/** Checks and applies a unit's changes in one transaction of the layer, and returns its written record. `backed` holds the level of each
+	 *  record of a backing store its bounding edges reach. */
+	private applyOwnWhole(unit: TStatedUnit, backed: ReadonlyMap<string, AccessLevel>): TWrittenRecord {
 		const recordPart = unit.parts.find(({ label, id }) => label === unit.record.label && id === unit.record.id);
 		const sets = this.declarations?.().of(unit.record.label)?.unique;
 		const taken = () =>
@@ -493,15 +481,16 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 						(field) => recordPart.fields[field],
 						(field) => this.propertyQuad(unit.record, field)?.object,
 					);
-		return this.atomically(() => this.applyOwn(unit, taken));
+		return this.atomically(() => this.applyOwn(unit, taken, backed));
 	}
 
 	/** Checks and applies a unit's changes to this store's own layer, and returns its written record: the part of `applyOwnWhole` that
 	 *  runs in the transaction. */
-	private applyOwn(stated: TStatedUnit, taken: () => ReturnType<typeof takenValues> | undefined): TWrittenRecord {
+	private applyOwn(stated: TStatedUnit, taken: () => ReturnType<typeof takenValues> | undefined, backed: ReadonlyMap<string, AccessLevel>): TWrittenRecord {
 		const unit = this.writableOwnUnit(stated);
 		this.versions.check([{ name: unit.record, version: unit.version, held: comparesHeld(stated, this.levelRule(), this.recordLevelOf(unit.record)), taken }]);
 		const parts = unit.parts.map((part) => ({ part: this.keepingForms(part), held: this.holds(part) }));
+		this.assertLevelsBounded(unit.parts, backed);
 		this.assertOpensOutsideAudiences(parts);
 		this.assertAttributionsKept(parts);
 		if (this.levels)
@@ -542,20 +531,27 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private unheldTargets({ record, parts }: TStatedUnit): TUnitEdge[] {
 		const unheld = parts
 			.flatMap(({ edges }) => edges)
-			.filter((edge) => edge.target !== EDGE_TARGET.reference && !parts.some(({ label, id }) => label === edge.label && id === edge.id) && !this.holds(edge));
+			.filter(
+				(edge) => edge.target !== EDGE_TARGET.reference && !parts.some(({ label, id }) => label === edge.label && id === edge.id) && !this.holds(edge, this.seen(AccessQuery.all)),
+			);
 		for (const edge of unheld) if (this.storeFor(edge.label) === undefined) unheldTarget(record, edge);
 		return unheld;
 	}
 
-	/** Returns the level of `name` as a write's level bound reads it: the level the write gives a part it writes, the level this store's
-	 *  own layer holds it at, or the level a backing store holds it at; undefined where a store doesn't hold it. */
-	private async boundingLevelOf(parts: ReadonlyMap<string, TPart>, name: TRecordName): Promise<AccessLevel | undefined> {
-		const written = parts.get(subjectKey(name.label, name.id));
-		if (written !== undefined) return written.fields.accessLevel;
-		const own = this.recordLevelOf(name);
-		if (own !== undefined) return own;
-		const held = await this.storeFor(name.label)?.get(name.id, LinkRelations.ACCESS_LEVEL.rel, name.label);
-		return held === undefined || held === null ? undefined : AccessLevelSchema.parse(held);
+	/** Returns the bounding edges this store's own layer holds of the record `name`, each with the level the layer holds its target at. */
+	private heldBounds({ label, id }: TRecordName): THeldBound[] {
+		const edges = this.partDeclaration(label)?.edges;
+		return [...this.quads.ofSubject(label, id)].flatMap(({ objectType, object, predicate }) => {
+			if (objectType === undefined || edges?.[predicate]?.boundsLevel !== true) return [];
+			const target = { label: objectType, id: String(object) };
+			const level = this.recordLevelOf(target);
+			return level === undefined ? [] : [{ ...target, rel: predicate, level, read: this.holdsRead(target) }];
+		});
+	}
+
+	/** Whether this store's own layer holds the record `name` and the writer of the call in progress reads it. */
+	private holdsRead(name: TRecordName): boolean {
+		return this.levels?.writeBound().readsRecords !== false && this.holds(name, this.seen(AccessQuery.all));
 	}
 
 	/** Returns the version of a record's fields: in the backing store of its type, or in this store's own layer, where the caller reads it. */

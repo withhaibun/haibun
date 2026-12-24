@@ -35,7 +35,7 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 		});
 		const first = await as(TAGGER, () => store.create(tagging(note, Access.private)));
 		expect(await as(TAGGER, () => store.merge(tagging(note, Access.private))), "the same tagger, record and concept name one tagging").toBe(first);
-		await expect(as(TAGGER, () => store.create(tagging(note, Access.public)))).rejects.toThrow("read more widely than");
+		await expect(as(TAGGER, () => store.merge(tagging(note, Access.public)))).rejects.toThrow("read more widely than");
 	});
 
 	it("lets the tagger remove their tagging, and refuses another caller, who recalls it by stating when it stopped holding", async () => {

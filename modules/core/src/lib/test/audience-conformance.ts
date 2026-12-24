@@ -36,10 +36,12 @@ import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, readAction, widenedInAudience } from "../domains/actions.js";
 import { writeOnlyToAudience } from "../records/derivations/audience-writes.js";
 import { notRecordOf } from "../domains/refusal-terms.js";
-import { callerAt, runInCall, type TCallContext } from "../domains/capability-context.js";
+import { callerAt, runInCall, WITHOUT_READ_REFUSAL, type TCallContext } from "../domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { curieOf, keptLevel, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { unreadLevelRefusal } from "../records/derivations/write-levels.js";
+import { AN_UNREAD_RECORD, levelBreachRefused, WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
+import { errorDetail } from "../domains/util.js";
 import { REFUSAL_CAUSE } from "../domains/refusal-terms.js";
 import { equalTo, readUpTo } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
@@ -447,6 +449,53 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 					id,
 				).rejects.toMatchObject({ ...refusalOf(LEDGER, id), message: expect.stringContaining(unreadLevelRefusal({ label: LEDGER, id })) });
 			expect(await store.get(SECRET, LinkRelations.NAME.rel, LEDGER)).toBe(ledgerOf(SECRET).name);
+		});
+
+		it("reads an edge to a record its writer doesn't read as an edge to an absent one, alone and in a batch", async () => {
+			const store = await make(AUDIENCE_DOMAINS);
+			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.private });
+			const { "a caller without a read action": withoutRead, ...readers } = UNREAD_BY;
+			const refusalsOf = async (call: TCallContext, target: string) => {
+				const node = noteOf("on a ledger", Access.public, undefined, { [LinkRelations.TARGET.rel]: referenceTo(LEDGER, target) });
+				const alone = await runInCall(call, () => store.merge(node)).then(
+					() => "written",
+					(err: unknown) => errorDetail(err),
+				);
+				const batched = await runInCall(call, () => store.writeMany([{ verb: WRITE_VERB.merge, node }]));
+				return [alone, ...batched.map((ended) => ("refused" in ended ? ended.refused : "written"))].map((refused) => refused.replaceAll(target, "the target"));
+			};
+			for (const [caller, call] of Object.entries(readers)) {
+				const refusals = await refusalsOf(call, SECRET);
+				expect(refusals, caller).toEqual(await refusalsOf(call, "unwritten-ledger"));
+				expect(refusals.join(), caller).toContain("the target");
+			}
+			if (withoutRead === undefined) throw new Error("the suite states a caller without a read action");
+			for (const refused of await refusalsOf(withoutRead, SECRET)) expect(refused).toContain(WITHOUT_READ_REFUSAL);
+		});
+
+		it("isn't opened past a record it targets, by a write that states its level alone, in a batch that writes it first, or with the target unread", async () => {
+			const store = await make(AUDIENCE_DOMAINS);
+			await store.merge({ ...ledgerOf(SECRET), accessLevel: Access.private });
+			const about = (text: string) => noteOf(text, Access.private, undefined, { [LinkRelations.TARGET.rel]: referenceTo(LEDGER, SECRET) });
+			const id = await store.merge(about("on a private ledger"));
+			const opened = (note: string) => ({ "@type": NOTE_LABEL, "@id": note, accessLevel: Access.public });
+			const reader = callerAt({ held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: BOB });
+			const reached = { label: LEDGER, id: SECRET, rel: LinkRelations.TARGET.rel };
+			const breach = { part: { label: NOTE_LABEL, id }, level: Access.public, edge: reached, target: Access.private, read: true };
+			await expect(runInCall(reader, () => store.merge(opened(id)))).rejects.toThrow(levelBreachRefused(breach).message);
+			// A Note's id is derived from its text, so the batch opens the Note its first unit writes by the id an earlier write of the text gave.
+			const derived = await store.merge(about("written and opened"));
+			await store.remove({ label: NOTE_LABEL, id: derived });
+			const ended = await runInCall(reader, () => store.writeMany([about("written and opened"), opened(derived)].map((node) => ({ verb: WRITE_VERB.merge, node }))));
+			expect(ended).toMatchObject([{ accessLevel: Access.private }, { refused: expect.stringContaining(WIDER_THAN_EDGE_TARGET) }]);
+			const ofNotes = callerAt({ held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: BOB, reads: [NOTE_LABEL] });
+			const refused = runInCall(ofNotes, () => store.merge(opened(id)));
+			await expect(refused).rejects.toThrow(AN_UNREAD_RECORD);
+			await expect(refused, "a writer that doesn't read the target isn't told which it is").rejects.not.toThrow(SECRET);
+			await store.merge({ "@type": LEDGER, "@id": SECRET, accessLevel: Access.public });
+			await runInCall(reader, () => store.merge(opened(id)));
+			await store.merge({ "@type": LEDGER, "@id": SECRET, accessLevel: Access.private });
+			expect(await levelsHeld(store, NOTE_LABEL, id), "a target narrowed again leaves the Note as it is").toEqual([Access.public]);
 		});
 
 		it("doesn't remove, or attribute to its writer, a record another made", async () => {
