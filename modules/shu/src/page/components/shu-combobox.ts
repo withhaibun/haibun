@@ -7,7 +7,8 @@ import { comboboxPart, roleOf, optionPart, labelledAs, decorative } from "./acce
 import { comboboxReadyKey, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
-import { SHU_TAG, CHOSEN_MARK } from "../../domains/elements.js";
+import { CHOSEN_MARK } from "@haibun/core/lib/domains/protocol.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { ComboboxSchema, type TComboboxOption } from "../../domains/schemas.js";

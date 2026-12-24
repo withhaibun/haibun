@@ -2,7 +2,8 @@
  * The string literals a repository's source writes in place of a constant, read through the TypeScript parser.
  *
  * A compact IRI (`prefix:name`) of a vocabulary that `vocabularies.ts` declares is named through a constant that module
- * declares for it, so each IRI is written once for every module that names it.
+ * declares for it, so each IRI is written once for every module that names it. The mark of an outcome is named through its
+ * constant in `protocol.ts`.
  *
  * A module specifier, a literal type and the name of a type that `typeof` returns aren't such literals: the language states
  * each of them.
@@ -11,6 +12,7 @@ import ts from "typescript";
 import { COINED_IRI_ROOTS } from "../domains/vocabularies.js";
 import * as VOCABULARY from "../domains/vocabularies.js";
 import { LinkRelations } from "../domains/link-relations.js";
+import { CHECK_NO, CHECK_YES, CHOSEN_MARK, ICON_ALLOWED, ICON_LOCKED, LOG_LEVEL_ICONS, RETURNED_TO_CALLER, STATUS_ICONS, VERDICT_MARK } from "../domains/protocol.js";
 import type { TFound } from "./baseline.js";
 import { lineOf, type TSources } from "./repository-files.js";
 
@@ -81,6 +83,39 @@ export function coinedIriFindings(sources: TSources): TFound[] {
 		VOCABULARIES.test(file)
 			? []
 			: literalsOf(source).flatMap(({ text, line }) => (COINED_IRI_ROOTS.some((root) => text.startsWith(root)) ? [{ file, finding: `${WRITES_COINED_IRI}: ${text}`, line }] : [])),
+	);
+}
+
+export const WRITES_A_MARK = "writes the mark of an outcome in place of the constant that states it";
+/** The modules that state each mark: core's table of them, and the icon each relation shows. */
+const MARK_TABLES = /(?:^|\/)lib\/domains\/(?:protocol|link-relations)\.ts$/;
+/** The marks of an outcome, a status, a log level and a lock.
+ *  C-DECISION: a bullet, a pilcrow, a question mark, and the diamond and the falsum of logic aren't among them, since prose and notation write each for itself. */
+const OUTCOME_MARKS: readonly string[] = [
+	...new Set([
+		CHECK_YES,
+		CHECK_NO,
+		RETURNED_TO_CALLER,
+		CHOSEN_MARK,
+		ICON_LOCKED,
+		ICON_ALLOWED,
+		VERDICT_MARK.proved,
+		VERDICT_MARK.refuted,
+		LOG_LEVEL_ICONS.info,
+		LOG_LEVEL_ICONS.warn,
+		LOG_LEVEL_ICONS.error,
+		STATUS_ICONS.running,
+		STATUS_ICONS.stopped,
+		STATUS_ICONS.interrupted,
+	]),
+];
+
+/** Each literal of a source that writes the mark of an outcome, apart from the tables that state the marks, so the terminal, the page and a test show one set. */
+export function markFindings(sources: TSources): TFound[] {
+	return [...sources].flatMap(([file, source]) =>
+		MARK_TABLES.test(file)
+			? []
+			: literalsOf(source).flatMap(({ text, line }) => OUTCOME_MARKS.filter((mark) => text.includes(mark)).map((mark) => ({ file, finding: `${WRITES_A_MARK}: ${mark}`, line }))),
 	);
 }
 

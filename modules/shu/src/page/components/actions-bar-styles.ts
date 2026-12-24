@@ -36,7 +36,6 @@ const STYLES = css`
 	shu-activity-history > .arrived { position: sticky; bottom: 0; align-self: center; }
 	shu-search-summary { display: block; cursor: pointer; padding: var(--shu-space-1) var(--shu-space-3); border-radius: var(--shu-radius); }
 	shu-search-summary:hover { background: var(--shu-bg-elevated); }
-	shu-search-summary .search-summary-text::before { content: "\\1F50D\\00A0"; }
 	shu-search-summary .dismiss-btn {
 		float: right; background: none; border: none; color: var(--shu-fg-faded);
 		cursor: pointer; font-size: var(--shu-font-sm);

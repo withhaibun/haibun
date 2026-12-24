@@ -10,7 +10,7 @@
 
 /** Whether the Node that runs this code narrows `--allow-net` by the entries its value names. Node v26.13.1 doesn't: node(1) and
  *  `node --help` state the flag as a boolean with no value grammar, and its `=value` form is accepted and read as nothing, so
- *  `--allow-net=example.com` holds every host. `permission.test.ts` measures the flag on the Node that runs the suite and fails
+ *  `--allow-net=example.com` holds every host. `permission.integration.test.ts` measures the flag on the Node that runs the suite and fails
  *  where this constant states otherwise, so the day Node scopes the grant the constant flips and the config's entries ride the flag.
  *  The egress gate reads the config's entries itself whatever this constant states, since Node's grant is a second limit that reaches a
  *  process under --permission alone, and so is never a widening of that check. */

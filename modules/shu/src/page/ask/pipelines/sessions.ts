@@ -7,11 +7,13 @@
  */
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { CONVERSATION_DOMAIN, SESSION_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
-import { SessionReadSchema, type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
+import { CONVERSATION_DOMAIN, FILE_PARAM, SESSION_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import { SessionListSchema, SessionReadSchema, type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import type { TEvent } from "../../ports.js";
-import { reads } from "../../domains/links.js";
+import { acts, reads } from "../../domains/links.js";
+import type { TListedSession } from "../derivations/session-label.js";
 import { SCOPE, recordOf, type TEntry, type TRecord } from "../../domains/current-subject.js";
 import type { TConversationState } from "../domains/conversation.js";
 import { asksIn } from "../machines/conversation.js";
@@ -38,6 +40,22 @@ async function readSession(scope: TConversationScope, session: string): Promise<
 	const read = scope.chosen()?.steps.session;
 	if (read === undefined) throw new Error(`the conversation's session can't be read back because actuality declares no step that returns ${CONVERSATION_DOMAIN.SESSION}`);
 	return (await scope.conduit().follow(reads(read.method, { [SESSION_PARAM]: session }), "conversation: read a session back", SessionReadSchema)).turns;
+}
+
+/** Reads the sessions the page's conversation lists, the newest first, or none where the conversation declares no step that lists them. A response that doesn't
+ *  carry a list is a failed read: the schema states what came back instead. */
+export async function listSessions(scope: TConversationScope, signal: AbortSignal): Promise<TListedSession[]> {
+	await scope.readSteps();
+	const list = scope.chosen()?.steps.sessions;
+	return list === undefined ? [] : (await scope.conduit().follow(reads(list.method), "conversation: list the sessions", SessionListSchema, signal)).sessions;
+}
+
+/** Keeps a file the reader adds to a question as a record of actuality's, which the question then names, and returns the record's address. */
+export async function keepFile(scope: TConversationScope, name: string, content: string): Promise<TIndividualAddress> {
+	const keep = scope.chosen()?.steps.file;
+	if (keep === undefined) throw new Error(`the file can't be added to the question because actuality declares no step that returns ${CONVERSATION_DOMAIN.FILE}`);
+	const params = { [FILE_PARAM.file]: content, [FILE_PARAM.name]: name };
+	return await scope.conduit().follow(acts(keep.method, params), "conversation: keep the question's file", IndividualAddressSchema);
 }
 
 /**

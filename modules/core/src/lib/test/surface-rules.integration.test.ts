@@ -32,8 +32,6 @@ import {
 	RESTATES_STEPPER,
 	routeSurfaceFindings,
 	stepperNameFindings,
-	handBuiltFindings,
-	handBuiltSaid,
 	UNHELD_LINK,
 	UNHELD_ON_BRANCH,
 	UNRESOLVED_LINK,
@@ -233,29 +231,6 @@ describe("the rules over a repository's text", () => {
 			]),
 		);
 		expect(new Set(findings.map(({ finding }) => finding))).toEqual(new Set([MOUNTS_ROUTE_OUTSIDE_SURFACE]));
-	});
-
-	it("finds a link and an option a view's template writes outside the components of each, and none in a component, a test or a file outside the views", () => {
-		const texts: Record<string, string> = {
-			"views/link.ts": "export const link = (href) => html`<a href=${href}>here</a>`;",
-			"views/plain.ts": "export const plain = html`<a>words</a>`;",
-			"views/abbr.ts": "export const abbr = html`<abbr title=${t}>x</abbr>`;",
-			"views/component.ts": "export const linkTpl = (href) => html`<a href=${href}>here</a>`;",
-			"views/select.ts": "export const select = html`<select>${levels.map((level) => html`<option value=${level}>${level}</option>`)}</select>`;",
-			"views/option.ts": "export const optionTpl = (value) => html`<option value=${value}>${value}</option>`;",
-			"views/link.test.ts": 'const shown = `<a href="#x">x</a>`;',
-			"views/failure.ts": "const shown = html`<shu-refusal .refusal=${refusal}></shu-refusal>`;",
-			"views/refusal.ts": "const shown = html`<shu-refusal .refusal=${refusal}></shu-refusal>`;",
-			"src/server.ts": 'const page = `<a href="/">home</a>`;',
-		};
-		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
-		const findings = handBuiltFindings(sources, { views: ["views"], homes: { a: ["views/component.ts"], option: ["views/option.ts"], "shu-refusal": ["views/refusal.ts"] } });
-		expect(findings.map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
-			`views/link.ts: ${handBuiltSaid("a")}`,
-			`views/plain.ts: ${handBuiltSaid("a")}`,
-			`views/select.ts: ${handBuiltSaid("option")}`,
-			`views/failure.ts: ${handBuiltSaid("shu-refusal")}`,
-		]);
 	});
 
 	it("finds each stepper's name stated beside its one exported constant, and each class name read outside constructorName", () => {

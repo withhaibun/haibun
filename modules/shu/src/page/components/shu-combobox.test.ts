@@ -7,7 +7,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { ShuCombobox } from "./shu-combobox.js";
 import { mounted, movedPageClock } from "../../test/setup.js";
 import { endPage } from "../adapters/page-held.js";
-import { CHOSEN_MARK } from "../../domains/elements.js";
+import { CHOSEN_MARK } from "@haibun/core/lib/domains/protocol.js";
 
 const OPTIONS = [
 	{ value: "email-domain", label: "Email" },

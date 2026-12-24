@@ -29,8 +29,8 @@ describe("the origin of a declaration", () => {
 });
 
 describe("the source a file is stated as", () => {
-	const file = join(import.meta.dirname, "source-files.test.ts");
-	const source = { package: "@haibun/core", path: "modules/core/src/lib/adapters/source-files.test.ts" };
+	const file = join(import.meta.dirname, "source-files.integration.test.ts");
+	const source = { package: "@haibun/core", path: "modules/core/src/lib/adapters/source-files.integration.test.ts" };
 	it("is its package and its path in its repository, and names the file again in a checkout that holds it", () => {
 		expect(sourcePathOfFile(file)).toBe(sourcePathOf(source));
 		expect(fileOfSource(source, checkoutsOf([]))).toBe(file);

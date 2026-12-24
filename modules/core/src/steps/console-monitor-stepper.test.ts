@@ -4,7 +4,7 @@ import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import ConsoleMonitorStepper, { QUIET_MS } from "./console-monitor-stepper.js";
 import { getStepperOptionName } from "../lib/domains/util.js";
-import { EVENT_KIND, EVENT_TYPE, HYPERMEDIA, LIFECYCLE_STAGE, type THaibunEvent } from "../lib/domains/protocol.js";
+import { CHECK_NO, CHECK_YES, EVENT_KIND, EVENT_TYPE, HYPERMEDIA, LIFECYCLE_STAGE, type THaibunEvent } from "../lib/domains/protocol.js";
 import { Runner } from "../lib/pipelines/runner.js";
 import { asFeatures } from "../lib/test/resolver-features.js";
 
@@ -31,7 +31,7 @@ describe("ConsoleMonitorStepper", () => {
 			expect(res.ok).toBe(true);
 
 			// At least one step completion should have been logged to console.
-			const stepLogs = consoleLogs.filter((log) => log.includes("✅") || log.includes("❌"));
+			const stepLogs = consoleLogs.filter((log) => log.includes(CHECK_YES) || log.includes(CHECK_NO));
 			expect(stepLogs.length).toBeGreaterThan(0);
 		} finally {
 			// Restore console.log

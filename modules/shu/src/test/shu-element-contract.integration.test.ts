@@ -16,7 +16,7 @@ describe("the ShuElement contract", () => {
 		await expectWithinBaseline({
 			baselineFile: BASELINE,
 			found: contractFindings(REPOSITORY, PAGE),
-			testFile: "modules/shu/src/test/shu-element-contract.test.ts",
+			testFile: "modules/shu/src/test/shu-element-contract.integration.test.ts",
 			fix: "derive the attribute from the element's state schema and its summary, read the pane through ColumnPaneContext, or declare the view's items for the column strip's keys",
 		});
 	});

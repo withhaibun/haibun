@@ -128,6 +128,11 @@ describeRepositoryRules({
 		views: ["modules/shu/src/page"],
 		homes: {
 			a: ["modules/shu/src/page/components/shu-ref.ts", "modules/shu/src/page/components/ref-navigation.ts"],
+			details: [
+				"modules/shu/src/page/components/json-disclosure.ts",
+				"modules/shu/src/page/components/styles.ts",
+				"modules/shu/src/page/graph/components/shu-polymorphic-graph-view.ts",
+			],
 			option: ["modules/shu/src/page/components/option.ts"],
 			"shu-refusal": ["modules/shu/src/page/components/load-renders.ts", "modules/shu/src/page/components/shu-refusal.ts"],
 		},

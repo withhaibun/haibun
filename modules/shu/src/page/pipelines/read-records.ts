@@ -134,6 +134,17 @@ const heldFilterable = (catalog: TCatalog): TFilterable => ({
 	fieldsOf: (label) => Object.keys(catalog.fieldRels[label] === undefined ? {} : catalog.fieldRels[label]),
 });
 
+/** Reads the rows `query` names from the site, as `rows` reads them. */
+const siteRows = <S extends z.ZodType>(scope: TReadScope, list: TStepList, query: { label?: string | undefined }, rows: S): Promise<z.output<S>> =>
+	scope.conduit().follow(reads(Steps.methodOf(list, "graphQuery"), { query }), `query: ${query.label === undefined ? "(any)" : query.label}`, rows);
+
+/** Returns every record of the type `label` that the site holds and the caller reads, each as `record` reads it. The graph the page holds isn't read, since it may
+ *  lack a record the site holds. */
+export async function recordsOnSite<T>(scope: TReadScope, label: string, record: z.ZodType<T>): Promise<T[]> {
+	const query = { label, accessLevel: AccessQuery.all, bound: pageBound(MAX_PAGE_ROWS) };
+	return (await siteRows(scope, await scope.steps(), query, GraphQueryResultSchema.extend({ vertices: z.array(record) }))).vertices;
+}
+
 /** Returns the rows a graph query names. The site reads its expression in Manchester syntax. The graph the page holds reads an
  *  expression the page built, whose parts its index runs: it doesn't read a reader's text, or a part the reasoner entails. */
 export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraphQueryResult> {
@@ -143,7 +154,7 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 		scope,
 		(list) => {
 			const read = expression === undefined ? stated : { ...stated, expression: writtenFor(expression) };
-			return scope.conduit().follow(reads(Steps.methodOf(list, "graphQuery"), { query: read }), `query: ${label === undefined ? "(any)" : label}`, PRODUCTS_OF.rows);
+			return siteRows(scope, list, read, PRODUCTS_OF.rows);
 		},
 		async () => {
 			if (typeof expression === "string") return undefined;

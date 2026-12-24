@@ -115,8 +115,8 @@ describe("the source that declares a step", () => {
 		const origin = world.domains["origin-probe"]?.origin;
 		expect(origin, "registration resolves the call site to the module's source").toMatchObject({
 			in: ORIGIN_IN.module,
-			module: "@haibun/core/steps/root.test.ts",
-			sourcePath: "@haibun/core/modules/core/src/steps/root.test.ts",
+			module: "@haibun/core/steps/root.integration.test.ts",
+			sourcePath: "@haibun/core/modules/core/src/steps/root.integration.test.ts",
 		});
 		const read = JSON.stringify([
 			stepDefinitions(world, new StepRegistry([stepper], world), RUN_AUTHORITY),
@@ -129,17 +129,22 @@ describe("the source that declares a step", () => {
 });
 
 describe("the source link of a line of a feature", () => {
-	const file = join(import.meta.dirname, "root.test.ts");
+	const file = join(import.meta.dirname, "root.integration.test.ts");
 	it("is the line's path from its repository's top under the base of its package, without the host's path", () => {
 		const base = "https://example.org/haibun/blob/main/";
 		const link = declaredSources([], { "@haibun/": base }, getDefaultWorld()).line({ path: file, lineNumber: 3 });
-		expect(link).toEqual({ package: "@haibun/core", path: "modules/core/src/steps/root.test.ts", line: 3, href: `${base}modules/core/src/steps/root.test.ts#L3` });
+		expect(link).toEqual({
+			package: "@haibun/core",
+			path: "modules/core/src/steps/root.integration.test.ts",
+			line: 3,
+			href: `${base}modules/core/src/steps/root.integration.test.ts#L3`,
+		});
 		expect(link?.href, "the host's path isn't stated").not.toContain(import.meta.dirname);
 	});
 
 	it("is the address the instance serves the file at where the bases don't name its package, and isn't linked where a package doesn't hold the file", () => {
 		const sources = declaredSources([], {}, getDefaultWorld());
-		const source = { package: "@haibun/core", path: "modules/core/src/steps/root.test.ts" };
+		const source = { package: "@haibun/core", path: "modules/core/src/steps/root.integration.test.ts" };
 		expect(sources.read(source)?.text, "the instance returns its text though it linked no line of it, as after a restart").toBe(readFileSync(file, "utf-8"));
 		expect(sources.line({ path: file, lineNumber: 3 })?.href).toBe(`${sourceAddress(UNSERVED_RECORDS, source)}#L3`);
 		expect(sources.line({ path: "/features/sent-as-text.feature", lineNumber: 1 })).toBeUndefined();

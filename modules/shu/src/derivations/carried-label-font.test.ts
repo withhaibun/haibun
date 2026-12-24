@@ -1,3 +1,4 @@
+import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { UNCOVERED_FLAGS, carriedLabelFont, codePointRanges, coveredText, rangeNotCodePointRefusal, symbolFonts } from "./carried-label-font.js";
 
@@ -30,8 +31,8 @@ describe("the font a report carries for its labels", () => {
 
 	it("keeps each symbol the symbols' font draws, and draws it from that font by its index", () => {
 		const { uncovered, symbols } = carriedLabelFont(WOFF_SIGNATURE, "U+0000-00FF", SYMBOLS);
-		const drawn = coveredText("▶ open → ✓", new RegExp(uncovered, UNCOVERED_FLAGS));
-		expect(drawn).toBe("▶ open � ✓");
+		const drawn = coveredText(`▶ open → ${VERDICT_MARK.proved}`, new RegExp(uncovered, UNCOVERED_FLAGS));
+		expect(drawn).toBe(`▶ open � ${VERDICT_MARK.proved}`);
 		expect(symbols.font).toBe("data:font/woff;base64,d09GMg==");
 		expect(symbolFonts(drawn, { font: symbols.font, drawn: new RegExp(symbols.drawn, UNCOVERED_FLAGS) })).toEqual({ 0: { font: symbols.font }, 9: { font: symbols.font } });
 	});

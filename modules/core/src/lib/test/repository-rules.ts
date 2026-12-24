@@ -14,10 +14,10 @@ import { configCredentials } from "./config-credentials.js";
 import { describe, expect, it } from "vitest";
 import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../adapters/schema-href.js";
 import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
-import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
+import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTierFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
-import { coinedIriFindings, compactIriFindings, lineMessageFindings, messageLiteralFindings, oneRelationFindings, statedPortFindings } from "./literal-rules.js";
+import { coinedIriFindings, compactIriFindings, lineMessageFindings, markFindings, messageLiteralFindings, oneRelationFindings, statedPortFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
@@ -81,9 +81,8 @@ import {
 	levelComparisonFindings,
 	type TCallPrimitives,
 	routeSurfaceFindings,
-	handBuiltFindings,
-	type TViewComponents,
 } from "./surface-rules.js";
+import { handBuiltFindings, viewFindings, viewTestFindings, type TViewComponents } from "./view-rules.js";
 
 /** What a repository's rules read, each path from its root. */
 export type TRepositoryRules = {
@@ -274,6 +273,17 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 						).toEqual([]);
 					expect(described(handBuiltFindings(sources, viewComponents)), "render the element with the component its finding names").toEqual([]);
 				});
+			if (viewComponents !== undefined)
+				it("shows a view's text in its template, bounds a host's height with its overflow, and calls the site from a pipeline", () => {
+					const fix = "write the text in the template, state the host's overflow or a shared layout of the views' styles, and call the site from a pipeline a controller runs";
+					expect(described(viewFindings(sources, viewComponents)), fix).toEqual([]);
+				});
+			it("sets a page up and mounts a view in a test through the test kit", () => {
+				expect(described(viewTestFindings(testSources())), "use setupShuTest and mounted, of shu's test/setup.ts").toEqual([]);
+			});
+			it("names the mark of each outcome through its constant", () => {
+				expect(described(markFindings(new Map([...sources, ...testSources()]))), "import the mark's constant from core's protocol.ts").toEqual([]);
+			});
 			it("never mutates process.env and reads it only in the files envReaders lists", () => {
 				if (scoped === undefined)
 					expect(
@@ -286,6 +296,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("waits on exposed state in a test, apart from the timer waits test-timer-waits.baseline.json records (review T3, T4)", async () => {
 				const fix = "wait on the state the code under test exposes, or, for a test of a timer or of something that doesn't happen, state why the span is the test";
 				await expectWithinBaseline({ baselineFile: baseline("test-timer-waits"), found: testTimerWaitFindings(testSources()), testFile, fix, ...scopedOpt });
+			});
+
+			it("names each test that performs I/O for the integration tier", () => {
+				const outside = testTierFindings(testSources()).filter(({ file }) => file !== testFile);
+				expect(described(outside), "name the test *.integration.test.ts, which runs it in the capped group").toEqual([]);
 			});
 
 			it("starts a test's server on a port that is free, which freePort returns", () => {

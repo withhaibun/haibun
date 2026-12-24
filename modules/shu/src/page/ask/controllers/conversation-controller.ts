@@ -18,6 +18,8 @@ import { delegateFromPage } from "../../authority/delegation/controllers/delegat
 import { allowanceScope, conversationMachine, heldTurn, sessionsRead } from "../root.js";
 import type { TConversationScope, TTurnScope } from "../ports.js";
 import type { TAskedTurn, TConversationEvent, TConversationState } from "../domains/conversation.js";
+import type { TListedSession } from "../derivations/session-label.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import * as Sessions from "../pipelines/sessions.js";
 import * as Turn from "../pipelines/start-turn.js";
 import * as Allowance from "../pipelines/turn-allowance.js";
@@ -67,6 +69,12 @@ export const conversationState = conversationMachine.state;
 
 /** Moves the conversation, and returns its state after the move. */
 export const dispatchConversationEvent = (event: TConversationEvent): TConversationState => conversationMachine.dispatch(event);
+
+/** Reads the sessions the page's conversation lists, the newest first. */
+export const listSessions = (signal: AbortSignal): Promise<TListedSession[]> => Sessions.listSessions(conversationScope(), signal);
+
+/** Keeps a file the reader adds to a question as a record of actuality's, and returns the record's address. */
+export const keepFile = (name: string, content: string): Promise<TIndividualAddress> => Sessions.keepFile(conversationScope(), name, content);
 
 /** Opens the conversation on a session and reads its turns back. */
 export const openConversation = (session: string, answer: "activate" | "update"): Promise<void> => Sessions.openConversation(conversationScope(), session, answer);

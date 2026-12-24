@@ -84,6 +84,9 @@ export const ICON_STEP_PROSE = "¶";
 
 export const ICON_DEFAULT = "•";
 
+/** The mark of the option a control holds, beside it in the list the control offers. */
+export const CHOSEN_MARK = "✓";
+
 /** The mark of a control whose step requires an action its reader doesn't hold. */
 export const ICON_LOCKED = "🔒";
 /** The mark of the held action that allowed a step. */

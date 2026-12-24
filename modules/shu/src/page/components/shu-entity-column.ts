@@ -15,7 +15,7 @@ import { jsonTpl, literalWithJson, RECORD_JSON } from "./json-disclosure.js";
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
 import { segmentedGroup } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
-import { disclosure, listWith, shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS } from "./styles.js";
+import { disclosure, listWith, shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS, SHU_PANE_HEIGHT_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
 import { BODY_FRAME_TITLE, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS, UNIFICATION_PARAM } from "../../domains/elements.js";
 import { unificationHref } from "../derivations/project-domain-chain.js";
@@ -200,7 +200,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// Locally-rendered (black-on-white) bodies invert in dark themes so they read natively; a text/html body is the original
 		// document with its own colours and never inverts (see renderContentIframe).
 		css`
-		:host { display: flex; flex-direction: column; height: 100%; padding: var(--shu-space-3) var(--shu-space-4); }
+		:host { ${unsafeCSS(SHU_PANE_HEIGHT_CSS)} padding: var(--shu-space-3) var(--shu-space-4); }
 		/* The record's sections keep their content's height and the column scrolls, so a body longer than the column is never squeezed
 		   under the sections after it; the content area grows to the column's height, which a framed body fills. */
 		.entity-content { display: flex; flex-direction: column; flex: 1 0 auto; }

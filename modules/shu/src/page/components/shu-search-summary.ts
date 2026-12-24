@@ -6,7 +6,7 @@
  *
  * Light DOM (an activity-history entry must be visible to page target locators and text capture).
  */
-import { labelledAs } from "./accessible-attributes.js";
+import { decorative, labelledAs } from "./accessible-attributes.js";
 import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { type TemplateResult, html } from "lit";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
@@ -14,10 +14,10 @@ import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import type { TViewQuery } from "../domains/view-query.js";
 
-/** The human-readable one-line description of a search: type, text, the class expression, non-default access. */
 /** The refusal for restoring a search entry that was appended without the query it snapshots. */
 export const QUERY_SNAPSHOT_MISSING = "<shu-search-summary> has no query snapshot to restore. Set its query property before adding the entry to the page.";
 
+/** The human-readable one-line description of a search: type, text, the class expression, non-default access. */
 export function describeSearch(q: TViewQuery): string {
 	const parts: string[] = [];
 	if (q.label) parts.push(q.label);
@@ -26,6 +26,9 @@ export function describeSearch(q: TViewQuery): string {
 	if (q.access !== AccessQuery.all) parts.push(q.access);
 	return parts.join(" · ");
 }
+
+/** The mark beside a search in the history. */
+const SEARCH_MARK = "🔍";
 
 export class ShuSearchSummary extends ShuElement<typeof EmptyStateSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -65,7 +68,7 @@ export class ShuSearchSummary extends ShuElement<typeof EmptyStateSchema> {
 	};
 
 	render(): TemplateResult {
-		return html`<button class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${this.onDismiss}>x</button><span class="search-summary-text">${this.query ? describeSearch(this.query) : ""}</span>`;
+		return html`<button class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${this.onDismiss}>x</button><span ${decorative()}>${SEARCH_MARK} </span><span class="search-summary-text">${this.query ? describeSearch(this.query) : ""}</span>`;
 	}
 }
 

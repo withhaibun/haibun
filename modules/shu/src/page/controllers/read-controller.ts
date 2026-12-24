@@ -132,6 +132,9 @@ const LIST_LIMIT = 100;
 /** Returns the rows a graph query names. */
 export const queryGraph = (query: Reads.TPageQuery): Promise<TGraphQueryResult> => Reads.queryGraph(scope(), query);
 
+/** Returns every record of the type `label` the site holds, each as `record` reads it. The page's own copy isn't read. */
+export const recordsOnSite = <T>(label: string, record: z.ZodType<T>): Promise<T[]> => Reads.recordsOnSite(scope(), label, record);
+
 /** The link grammar's vocabulary as the page's catalog states it. */
 export const linkVocabulary = (): TLinkVocabulary => catalogVocabulary(scope().catalog());
 

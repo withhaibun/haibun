@@ -22,17 +22,16 @@ import { nothing, html, css, unsafeCSS, type TemplateResult } from "lit";
 import { customElementsHtml, safeHTML } from "../../derivations/safe-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
-import { acts, actsInReplyTo, reads } from "../../domains/links.js";
-import { conduit } from "../../controllers/conduit-controller.js";
+import { actsInReplyTo } from "../../domains/links.js";
 import { readAsDataUrl } from "../../browser/controllers/file-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
-import { DENOTES, IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { DENOTES, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { noteReadAgain, PageRefused, type TPageRefusal } from "../../domains/refusal.js";
 import { refusalTpl } from "../../components/load-renders.js";
 import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
-import { chooseConversation, chosenConversation, findStep, getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
+import { chooseConversation, chosenConversation, findStep, getAvailableSteps } from "../../controllers/registry-controller.js";
 import {
 	conversationTargetTypes,
 	edgeRecordType,
@@ -42,17 +41,9 @@ import {
 	getFieldRel,
 } from "../../controllers/catalog-controller.js";
 import type { TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
-import { CONVERSATION_DOMAIN, FILE_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
-import {
-	ConversationModelSchema,
-	ConversationProviderSchema,
-	SessionListSchema,
-	type TConversationModel,
-	type TConversationProvider,
-} from "@haibun/core/lib/conversation/domains/conversation.js";
+import { ConversationModelSchema, ConversationProviderSchema, type TConversationModel, type TConversationProvider } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { anIndividual, type TContextIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { GraphQueryResultSchema, pageBound } from "@haibun/core/lib/quad-types.js";
-import { AccessQuery, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { RecordedCallSchema } from "../../derivations/step-products.js";
 import { STATUS, TRACE_RECORD } from "@haibun/core/lib/domains/protocol.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
@@ -68,6 +59,8 @@ import {
 	gainedSince,
 	sessionsRead,
 	inFlight,
+	keepFile,
+	listSessions,
 	openConversation,
 	turnEnded,
 	type TAskedTurn,
@@ -83,7 +76,6 @@ import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
 import { embeddedPageView } from "../../controllers/page-cell-controller.js";
 import { embeddedViewLd } from "../../derivations/embedding.js";
-import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { readerZone } from "../../derivations/time-format.js";
 import { sessionLabel, type TListedSession } from "../derivations/session-label.js";
@@ -95,7 +87,7 @@ import { linkCompletionTemplate } from "../../components/link-completion.js";
 import "../../components/shu-field.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { TypeChangesController } from "../../controllers/type-changes-controller.js";
-import { readOutcome } from "../../controllers/read-controller.js";
+import { readOutcome, recordsOnSite } from "../../controllers/read-controller.js";
 import { ASK_TOOL_LIMIT_MOST } from "../../../domains/hydration.js";
 import { isEntered } from "../../domains/keys.js";
 
@@ -127,17 +119,6 @@ const READS_A_TYPE = "graphQuery";
 type TAskCatalog = { models: TConversationModel[]; targetTypeOf: ReadonlyMap<string, string>; providersWithout: { type: string; providers: TConversationProvider[] }[] };
 /** The catalog of a run without a conversation target type or a step that reads one. */
 const EMPTY_CATALOG: TAskCatalog = { models: [], targetTypeOf: new Map(), providersWithout: [] };
-
-/** Returns every record of the type `label` the site holds, as `schema` reads it. The site alone is read, since a question is sent to a target the
- *  site offers, which the graph the page holds may lack. */
-const recordsOnSite = async <T>(label: string, schema: z.ZodType<T>): Promise<T[]> =>
-	(
-		await conduit().follow(
-			reads(requireStep(READS_A_TYPE), { query: { label, accessLevel: AccessQuery.all, bound: pageBound(MAX_PAGE_ROWS) } }),
-			`ask: read the records of ${label}`,
-			GraphQueryResultSchema.extend({ vertices: z.array(schema) }),
-		)
-	).vertices;
 
 /** The type under which the records of the model type `models` are grouped, as that type declares it: the provider
  *  that serves each model. */
@@ -284,7 +265,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  continues whether or not the list came back. */
 	readonly #sessions = new LoadController<TListedSession[]>(
 		this,
-		(signal) => readOutcome(() => this.listSessions(signal)),
+		(signal) => readOutcome(() => listSessions(signal)),
 		(outcome) => {
 			if (!outcome.ok) reportToRun("error", "shu-ask", `the session list was not read: ${outcome.refusal.error}`);
 		},
@@ -354,15 +335,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				label: sessionLabel(session, gainedSince(session.session, session.turns), new Date(), readerZone()),
 			})),
 		];
-	}
-
-	/** Fetch the persisted chat sessions (newest first) for the selector. */
-	private async listSessions(signal: AbortSignal): Promise<TListedSession[]> {
-		await getAvailableSteps();
-		const list = chosenConversation()?.steps.sessions;
-		if (list === undefined) return [];
-		// A response that doesn't carry a list is a failed read, not an empty one: the schema states what came back instead.
-		return (await conduit().follow(reads(list.method), "ask: list the sessions", SessionListSchema, signal)).sessions;
 	}
 
 	/** Any move clears the refusal. The page's turn that ends while the pane is mounted lists its session, and a completed
@@ -842,10 +814,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		try {
 			if (input.files === null) throw new Error("the changed input has no file list, so no file was added. Files are added only from an input of type file.");
 			for (const file of input.files) {
-				const keep = chosenConversation()?.steps.file;
-				if (keep === undefined) throw new Error(`the file can't be added to the question because actuality declares no step that returns ${CONVERSATION_DOMAIN.FILE}`);
-				const params = { [FILE_PARAM.file]: await readAsDataUrl(file), [FILE_PARAM.name]: file.name };
-				const { persistedAs, id } = await conduit().follow(acts(keep.method, params), "ask: keep the question's file", IndividualAddressSchema);
+				const { persistedAs, id } = await keepFile(file.name, await readAsDataUrl(file));
 				const shown = isImageFormat(file.type) ? URL.createObjectURL(file) : undefined;
 				this.#files = [...this.#files, { name: file.name, record: anIndividual(persistedAs, id), shown }];
 			}

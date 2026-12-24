@@ -11,7 +11,7 @@ import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { createRef, ref } from "lit/directives/ref.js";
 import * as z from "zod";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
-import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
+import { shuBaseStyles, SHU_METADATA_CSS, SHU_PANE_HEIGHT_CSS } from "./styles.js";
 import { recordsOfRows } from "../controllers/record-controller.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -70,7 +70,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		shuBaseStyles,
 		// The presenter fills all column height left by the header and description, scrolling any excess within its own box.
 		css`
-			:host { display: flex; flex-direction: column; height: 100%; }
+			:host { ${unsafeCSS(SHU_PANE_HEIGHT_CSS)} }
 			.type-desc { padding: var(--shu-space-3) var(--shu-space-4); margin: 0; color: var(--shu-fg-muted); }
 			.system-schema-note { padding: 0 var(--shu-space-4) var(--shu-space-2); margin: 0; color: var(--shu-fg-faded); font-size: 0.85em; font-style: italic; }
 			::slotted(shu-product-view) { display: block; flex: 1 1 auto; min-height: 160px; overflow: auto; border-bottom: var(--shu-border-w) solid var(--shu-border); }

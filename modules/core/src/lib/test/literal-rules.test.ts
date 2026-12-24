@@ -6,14 +6,17 @@ import {
 	compactIriFindings,
 	LINE_RETYPES_A_MESSAGE,
 	lineMessageFindings,
+	markFindings,
 	messageLiteralFindings,
 	oneRelationFindings,
 	RETYPES_A_MESSAGE,
 	statedPortFindings,
 	STATES_A_PORT,
 	TESTS_ONE_RELATION,
+	WRITES_A_MARK,
 } from "./literal-rules.js";
 import type { TSources } from "./repository-files.js";
+import { CHECK_YES, ICON_DEFAULT, VERDICT_MARK } from "../domains/protocol.js";
 
 /** The sources `files` states, each parsed under its path. */
 const sourcesOf = (files: Record<string, string>): TSources =>
@@ -114,5 +117,23 @@ describe("the port a test starts a server on", () => {
 	});
 	it("is allowed where the host states a free one", () => {
 		expect(ports("const port = await freePort(); const reported = 4;")).toEqual([]);
+	});
+});
+
+describe("the marks a source writes", () => {
+	const marks = (files: Record<string, string>) => markFindings(sourcesOf(files)).map(({ file, finding }) => `${file}: ${finding}`);
+
+	it("are found in a literal and in a template, and not in the table that states them or as a constant", () => {
+		const files = {
+			"src/says.ts": `console.log("${CHECK_YES} done");`,
+			"src/view.ts": `const shown = (n) => html\`<b>\${n} ${VERDICT_MARK.refuted}</b>\`;`,
+			"src/lib/domains/protocol.ts": `export const CHECK_YES = "${CHECK_YES}";`,
+			"src/reads.ts": "console.log(CHECK_YES);",
+		};
+		expect(marks(files)).toEqual([`src/says.ts: ${WRITES_A_MARK}: ${CHECK_YES}`, `src/view.ts: ${WRITES_A_MARK}: ${VERDICT_MARK.refuted}`]);
+	});
+
+	it("aren't a bullet, which prose writes for itself", () => {
+		expect(marks({ "src/list.ts": `const line = "${ICON_DEFAULT} one";` })).toEqual([]);
 	});
 });

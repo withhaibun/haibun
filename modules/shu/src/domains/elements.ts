@@ -361,9 +361,6 @@ export const SHU_TAG = {
 	ROW_DETAIL: "shu-row-detail",
 } as const;
 
-/** The mark of the option a control holds, beside it in the list the control offers. */
-export const CHOSEN_MARK = "✓";
-
 /** The index pane's key. Every other column is opened from the index pane, and the app builds only the index pane itself. */
 export const INDEX_PANE_KEY = "query";
 /** The number the authoring view's forms carry among the callers of their steps, which their page targets state. */

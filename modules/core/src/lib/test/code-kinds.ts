@@ -304,3 +304,29 @@ export function testTimerWaitFindings(sources: TSources): TFound[] {
 		return [...found].map((node): TFound => ({ file, finding: WAITS_ON_A_TIMER, line: lineOf(node) }));
 	});
 }
+
+/** The finding of a test that performs I/O outside the integration tier. */
+export const OUTSIDE_ITS_TIER = "uses a network, a browser, a child process, a browser store or a directory tree, and isn't named *.integration.test.ts";
+const INTEGRATION_TEST = /\.integration\.test\.tsx?$/;
+const TEST_FILE = /\.test\.tsx?$/;
+/** The modules a test performs I/O through. A test that reads one file of the source reads no tree, so the filesystem is read by what a test takes from it. */
+const TIER_MODULES = /^(?:(?:node:)?(?:child_process|net|http|https|http2|tls|dgram)|playwright|fake-indexeddb(?:\/auto)?)$/;
+const FILESYSTEM = /^(?:node:)?fs(?:\/promises)?$/;
+/** The names of the filesystem that make or list a directory. */
+const TREE_CALLS = /^(?:mkdtemp|mkdir|readdir|opendir|glob)(?:Sync)?$/;
+
+/** Returns each import of a test through which it performs I/O, where its name doesn't place it in the integration tier, which runs in a capped group of its own. */
+export function testTierFindings(tests: TSources): TFound[] {
+	return [...tests].flatMap(([file, source]) =>
+		!TEST_FILE.test(file) || INTEGRATION_TEST.test(file)
+			? []
+			: source.statements.flatMap((statement): TFound[] => {
+					if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.importClause?.isTypeOnly === true) return [];
+					const { text } = statement.moduleSpecifier;
+					const bindings = statement.importClause?.namedBindings;
+					const names = bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements.filter(({ isTypeOnly }) => !isTypeOnly) : [];
+					const performs = TIER_MODULES.test(text) || (FILESYSTEM.test(text) && names.some(({ name, propertyName }) => TREE_CALLS.test((propertyName ?? name).text)));
+					return performs ? [{ file, finding: `${OUTSIDE_ITS_TIER}: ${text}`, line: lineOf(statement) }] : [];
+				}),
+	);
+}

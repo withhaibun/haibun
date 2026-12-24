@@ -127,7 +127,6 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			.extra-fields { display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-5); margin-top: var(--shu-space-1); font-size: var(--shu-font-sm); }
 			.extra-field { color: var(--shu-fg-muted); }
 			.field-label { color: var(--shu-fg-faded); }
-			.field-label::after { content: ":"; }
 			.content-area { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 			.graph-container { flex: 1; overflow: auto; padding: var(--shu-space-4); min-height: 0; }
 			${unsafeCSS(SHU_SLOTTED_VIEW_CSS)}
@@ -338,7 +337,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			${
 				extraFields.length > 0
 					? html`<div class="extra-fields">${extraFields.map(
-							([k, val]) => html`<span class="extra-field"><span class="field-label">${k}</span> ${ellipsize(String(val), 80)}</span>`,
+							([k, val]) => html`<span class="extra-field"><span class="field-label">${k}:</span> ${ellipsize(String(val), 80)}</span>`,
 						)}</div>`
 					: ""
 			}
