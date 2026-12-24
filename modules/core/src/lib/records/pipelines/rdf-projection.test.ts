@@ -47,6 +47,7 @@ const domains = mapDefinitionsToDomains(
 				count: z.number().int(),
 				ratio: z.number().optional(),
 				tags: z.array(z.string()),
+				steps: z.array(z.string()).min(1),
 				attributedTo: z.string(),
 			}),
 			description: "A ticket",
@@ -63,6 +64,7 @@ const domains = mapDefinitionsToDomains(
 					count: LinkRelations.TAG.rel,
 					ratio: LinkRelations.TAG.rel,
 					tags: LinkRelations.TAG.rel,
+					steps: LinkRelations.TAG.rel,
 				},
 				edges: { attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: PERSON } },
 			},
@@ -121,6 +123,10 @@ describe("a type's generated shape", () => {
 	it("states a text field's pattern and lengths, requires a field the schema requires, and doesn't require a field a store states", () => {
 		expect([statedOf("name", SH.pattern), statedOf("name", SH.minLength), statedOf("name", SH.maxLength)]).toEqual([["^[A-Z]"], ["2"], ["40"]]);
 		expect([statedOf("name", SH.minCount), statedOf("ratio", SH.minCount), statedOf("generatedAtTime", SH.minCount)]).toEqual([["1"], [], []]);
+	});
+
+	it("requires a value of a list only where the schema states a least length, since an empty list states none", () => {
+		expect([statedOf("tags", SH.minCount), statedOf("steps", SH.minCount)]).toEqual([[], ["1"]]);
 	});
 
 	it("limits a scalar to one value, leaves a list unlimited, and states an edge as an IRI", () => {

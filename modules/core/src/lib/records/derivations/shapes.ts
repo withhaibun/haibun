@@ -41,21 +41,24 @@ function shapeNamespace(context: Record<string, unknown>): string {
 }
 
 const isSchema = (value: unknown): value is TJsonSchema => typeof value === "object" && value !== null && !Array.isArray(value);
-/** Returns a field's schema without the null alternative a nullable field states, and whether the field is nullable. */
+/** Returns a field's schema without the null alternative a nullable field states. */
 function unnullable(field: TJsonSchema): TJsonSchema {
 	const held = Array.isArray(field.anyOf) ? field.anyOf.filter((entry) => !(isSchema(entry) && entry.type === "null")) : [];
 	const single = held.length === 1 ? held[0] : undefined;
 	return Array.isArray(field.anyOf) && isSchema(single) ? unnullable(single) : field;
 }
 
-/** The kind of value a field's JSON Schema states: the datatype of a scalar, and whether the field holds a list of them. */
-type TValueKind = { datatype?: string; list: boolean; schema: TJsonSchema };
+/** How many values a field states: one, or a list of them, which may be empty where the schema states no least length. */
+type TValueCount = { list: boolean; mayBeEmpty: boolean };
+const ONE_VALUE: TValueCount = { list: false, mayBeEmpty: false };
+/** The kind of value a field's JSON Schema states: the datatype of a scalar, and how many of them the field holds. */
+type TValueKind = TValueCount & { datatype?: string; schema: TJsonSchema };
 const DATATYPE_OF_TYPE: Readonly<Record<string, string>> = /* @__PURE__ */ (() => ({ string: XSD.string, integer: XSD.integer, boolean: XSD.boolean }))();
 
 function valueKindOf(field: TJsonSchema): TValueKind {
 	const schema = unnullable(field);
-	if (schema.type === "array" && isSchema(schema.items)) return { ...valueKindOf(schema.items), list: true };
-	return { list: false, schema, ...(typeof schema.type === "string" && DATATYPE_OF_TYPE[schema.type] !== undefined ? { datatype: DATATYPE_OF_TYPE[schema.type] } : {}) };
+	if (schema.type === "array" && isSchema(schema.items)) return { ...valueKindOf(schema.items), list: true, mayBeEmpty: !(Number(schema.minItems) > 0) };
+	return { ...ONE_VALUE, schema, ...(typeof schema.type === "string" && DATATYPE_OF_TYPE[schema.type] !== undefined ? { datatype: DATATYPE_OF_TYPE[schema.type] } : {}) };
 }
 
 /** An RDF list of terms, as its quads and its head. */
@@ -137,24 +140,19 @@ function typeShapeQuads(
 	const required = new Set(Array.isArray(concern.jsonSchema.required) ? concern.jsonSchema.required : []);
 	const content = new Set(contentFieldsOf(topology.properties).map(({ field }) => field));
 	const states = (field: string) => isSchema(stored[field]) && !content.has(field);
-	const counts = (field: string, rel: string, list: boolean) => ({ required: required.has(field) && !SERVER_MANAGED_RELS.includes(rel), list });
+	const counts = (field: string, rel: string, { list, mayBeEmpty }: TValueCount) => ({ required: required.has(field) && !mayBeEmpty && !SERVER_MANAGED_RELS.includes(rel), list });
 	const properties = Object.entries(concern.properties).flatMap(([field, { rel }]) => {
 		const definition = fields.get(field);
 		if (definition === undefined || !states(field)) return [];
 		const kind = valueKindOf(stored[field] as TJsonSchema);
-		return propertyShape(
-			shape,
-			field,
-			definition.iri,
-			(property) => constraintsOf(property, definition, kind),
-			counts(field, rel, kind.list && definition.kind !== TERM_KIND.json),
-		);
+		const count = counts(field, rel, definition.kind === TERM_KIND.json ? ONE_VALUE : kind);
+		return propertyShape(shape, field, definition.iri, (property) => constraintsOf(property, definition, kind), count);
 	});
 	const edges = Object.entries(concern.edges).flatMap(([edge, { rel }]) => {
 		const definition = fields.get(edge);
 		if (definition === undefined) return [];
-		const list = isSchema(stored[edge]) ? valueKindOf(stored[edge]).list : true;
-		return propertyShape(shape, edge, definition.iri, (property) => [quad(property, namedNode(SH.nodeKind), namedNode(SH.IRI))], counts(edge, rel, list));
+		const count = counts(edge, rel, isSchema(stored[edge]) ? valueKindOf(stored[edge]) : { list: true, mayBeEmpty: true });
+		return propertyShape(shape, edge, definition.iri, (property) => [quad(property, namedNode(SH.nodeKind), namedNode(SH.IRI))], count);
 	});
 	const ignored = listOf(
 		`${shape.value}-ignored`,
@@ -175,7 +173,7 @@ function typeShapeQuads(
  * Returns the shape of each persisted type of `domains` as quads: a NodeShape named `<hbn><Label>Shape` that targets the type's class
  * and is closed over the type's fields and edges, with a property shape for each stored field and each edge. A field's datatype
  * is the processed context's, or else the one its JSON Schema states; a field whose values are IRIs states an IRI or a literal.
- * Fields a Body holds, and the fields a store states of each record, aren't required. `definitions` are the served context's
+ * Fields a Body holds, the fields a store states of each record, and a list that may be empty aren't required. `definitions` are the served context's
  * processed term definitions of the types.
  */
 export function projectShapeQuads(domains: Readonly<Record<string, TRegisteredDomain>>, context: Record<string, unknown>, definitions: TTermDefinitions): Quad[] {
