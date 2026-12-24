@@ -55,6 +55,7 @@ import { typeDeclarationOf, type TTypeDeclaration } from "../derivations/type-de
 import { StepDomainsController } from "../controllers/step-domains-controller.js";
 import { openChainNode, stepDomainsTpl } from "../../components/step-domains.js";
 import { STATED_ENTRY_CSS } from "../../components/stated-entry.js";
+import { optionTpl } from "../../components/option.js";
 
 /** The product an embedding view hands the class browser: the type it fits the schema around, where it names one. */
 const FocusProductsSchema = z.looseObject({ focusType: z.string().optional() });
@@ -265,8 +266,8 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			<div class="view-head">
 				<div class="view-controls">
 					<label>show
-						<select data-concern=${SHU_CONCERNS["class-browser-mode"]} .value=${mode} @change=${(e: Event) => this.setMode((e.target as HTMLSelectElement).value as ViewMode)}>
-							${MODES.map((m) => html`<option value=${m} ?selected=${mode === m}>${MODE_LABELS[m]}</option>`)}
+						<select data-concern=${SHU_CONCERNS["class-browser-mode"]} @change=${(e: Event) => this.setMode((e.target as HTMLSelectElement).value as ViewMode)}>
+							${MODES.map((m) => optionTpl(m, mode, MODE_LABELS[m]))}
 						</select>
 					</label>
 					${

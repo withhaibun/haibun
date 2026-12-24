@@ -75,6 +75,7 @@ import { accessOf, accessScope, accessScopeText, selectsLevel, type TAccessScope
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { optionTpl } from "./option.js";
 
 /** A layout as the layout control offers it, the thread layout titled with the order it states. */
 const layoutChoice = (layout: TIndexLayout): TSegmentedChoice<TIndexLayout> => ({
@@ -817,12 +818,12 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (order.kind !== INDEX_ORDER.field)
 			return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}><span tabindex="-1" data-concern=${SHU_CONCERNS["query-sort"]}>${orderText(order)}</span></shu-field>`;
 		const directions = SortOrderSchema.options.map((value) => ({ value, label: ORDER_DIRECTION[value], concern: pageConcern("query-order", value) }));
-		const fieldsOf = (fields: readonly string[], chosen: string | undefined) => fields.map((field) => html`<option value=${field} ?selected=${field === chosen}>${field}</option>`);
+		const fieldsOf = (fields: readonly string[], chosen: string | undefined) => fields.map((field) => optionTpl(field, chosen));
 		const choice = (e: Event): string | null => (e.target as HTMLSelectElement).value || null;
 		// A group orders the read, so the field the records are sorted by is offered only where they aren't grouped.
 		return html`<shu-field label=${`${GROUP_MARK} ${fieldLabel(ViewQuerySchema.shape.group)}`}
 				><select data-concern=${SHU_CONCERNS["query-group"]} @change=${(e: Event) => this.#apply({ group: choice(e) })}>
-					<option value="" ?selected=${!order.grouped}>none</option>
+					${optionTpl("", order.grouped ? undefined : "", "none")}
 					${fieldsOf(indexGroupFields(concern, categoryFieldsOf(concern.label)), order.grouped ? order.field : undefined)}
 				</select></shu-field
 			>

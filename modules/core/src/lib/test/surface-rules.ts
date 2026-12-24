@@ -409,25 +409,27 @@ export function routeSurfaceFindings(sources: TSources, allowedFiles: readonly s
 		});
 }
 
-export const HAND_BUILT_LINK = "writes an anchor element outside the page's link components";
-/** An anchor's opening tag, as a template's text writes it. */
-const ANCHOR_TAG = /<a[\s>]/;
+/** The elements a view's template writes only in the components that render each, with what a view calls in the element's place. */
+const COMPONENT_ELEMENTS = { a: "linkTpl, elementLinkTpl, externalLinkTpl or a <shu-ref>", option: "optionTpl" } as const;
+type TComponentElement = keyof typeof COMPONENT_ELEMENTS;
+/** The finding of an element a view's template writes by hand. */
+export const handBuiltSaid = (element: TComponentElement): string => `writes an <${element}> element by hand, which ${COMPONENT_ELEMENTS[element]} renders`;
 /** A test module, whose templates state what a page shows rather than render it. */
 const TEST_SOURCE = /\.test\.ts$/;
-/** The roots of a repository's views and the files that are its link components, where it renders a page. */
-export type TLinkComponents = { readonly views: readonly string[]; readonly homes: readonly string[] };
+/** The roots of a repository's views, and the files that are the components of each element, where it renders a page. */
+export type TViewComponents = { readonly views: readonly string[]; readonly homes: Readonly<Record<TComponentElement, readonly string[]>> };
 
-/** Each anchor element a view's template writes outside the link components `homes` lists, so every link of a page opens what it names
- *  the one way its components do. A view is a file under a root `views` lists, apart from its tests. */
-export function handBuiltLinkFindings(sources: TSources, { views, homes }: TLinkComponents): TFound[] {
-	const home = new Set(homes);
+/** Each link and each option of a select that a view's template writes outside the components `homes` lists for it, so every link of a page opens
+ *  what it names, and every select shows its view's choice, the one way the components do. A view is a file under a root `views` lists, apart from its tests. */
+export function handBuiltFindings(sources: TSources, { views, homes }: TViewComponents): TFound[] {
 	return [...sources]
-		.filter(([file]) => views.some((root) => file.startsWith(`${root}/`)) && !home.has(file) && !TEST_SOURCE.test(file))
+		.filter(([file]) => views.some((root) => file.startsWith(`${root}/`)) && !TEST_SOURCE.test(file))
 		.flatMap(([file, source]) => {
+			const kept = (Object.keys(COMPONENT_ELEMENTS) as TComponentElement[]).filter((element) => !homes[element].includes(file));
 			const found: TFound[] = [];
 			const visit = (node: ts.Node): void => {
-				if ((ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralToken(node)) && ANCHOR_TAG.test(node.text))
-					found.push({ file, finding: HAND_BUILT_LINK, line: lineOf(node) });
+				if (ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralToken(node))
+					for (const element of kept) if (new RegExp(`<${element}[\\s>]`).test(node.text)) found.push({ file, finding: handBuiltSaid(element), line: lineOf(node) });
 				ts.forEachChild(node, visit);
 			};
 			visit(source);

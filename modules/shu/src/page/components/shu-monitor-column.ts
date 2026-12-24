@@ -43,6 +43,7 @@ import { TimelineViewController } from "../controllers/timeline-view-controller.
 import { requestPaneFrom } from "../controllers/pane-controller.js";
 import { addsToSelection, type DesiredPane } from "../derivations/pane-kinds.js";
 import { AS_ORDERED_COLLECTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { optionTpl } from "./option.js";
 
 /** The source the monitor reports an artifact it couldn't show under. */
 const MONITOR_SOURCE = "shu-monitor-column";
@@ -394,8 +395,8 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 				spine
 					? nothing
 					: html`<div class="toolbar" data-concern=${SHU_CONCERNS["monitor-log-stream"]}>
-				<label>level <select data-action="level" @change=${this.onLevelChange}>${LEVEL_ORDER.map((l) => html`<option value=${l} ?selected=${l === level}>${l}</option>`)}</select></label>
-				<label><input type="checkbox" data-concern=${SHU_CONCERNS["monitor-substeps"]} ?checked=${this.state.substeps} @change=${this.onSubstepsChange} /> substeps</label>
+				<label>level <select data-action="level" @change=${this.onLevelChange}>${LEVEL_ORDER.map((offered) => optionTpl(offered, level))}</select></label>
+				<label><input type="checkbox" data-concern=${SHU_CONCERNS["monitor-substeps"]} .checked=${this.state.substeps} @change=${this.onSubstepsChange} /> substeps</label>
 				<span class="count">${total} rows</span>
 			</div>`
 			}

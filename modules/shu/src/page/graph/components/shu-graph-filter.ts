@@ -42,7 +42,7 @@ import {
 	filterQuadsByAccess,
 	type TRecencyFilter,
 } from "../derivations/graph-filter.js";
-import { ACCESS_SCOPE, AccessScopeSchema } from "@haibun/core/lib/records/domains/access-ring.js";
+import { ACCESS_SCOPE, AccessScopeSchema, type TAccessScope } from "@haibun/core/lib/records/domains/access-ring.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { FILTER_TERM, predicateTerm } from "../../../domains/filter-terms.js";
@@ -71,6 +71,10 @@ import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import { clamp } from "../../derivations/layout.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { optionTpl } from "../../components/option.js";
+
+/** What a reader reads of each kind of access the activity filter keeps. */
+const SCOPE_LABELS: Record<TAccessScope, string> = { both: "reads & writes", writes: "writes", reads: "reads" };
 
 /** The filter's sub-search controls of `type`: keyed by the type, a hyphen and the field, since one group's panel holds several types', and
  *  named by the field alone, since the panel that holds them is headed by the type. */
@@ -510,16 +514,14 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-limit-value"]}>${this.state.perTypeLimit}</span>
 			</shu-field>`,
 			activity: html`<shu-field label=${FILTER_TERM.activity.label} description=${FILTER_TERM.activity.iri}>
-				<select data-concern=${SHU_CONCERNS["graph-filter-recency"]} .value=${this.state.recency} @change=${this.onRecencyChange}>
-					${RECENCY_PRESETS.map((p) => html`<option value=${p.value} ?selected=${this.state.recency === p.value}>${p.label}</option>`)}
+				<select data-concern=${SHU_CONCERNS["graph-filter-recency"]} @change=${this.onRecencyChange}>
+					${RECENCY_PRESETS.map((p) => optionTpl(p.value, this.state.recency, p.label))}
 				</select>
 				${
 					this.state.recency === RECENCY_ALL
 						? ""
-						: html`<select data-concern=${SHU_CONCERNS["graph-filter-recency-scope"]} .value=${this.state.recencyScope} @change=${this.onRecencyScopeChange}>
-							<option value=${ACCESS_SCOPE.both} ?selected=${this.state.recencyScope === ACCESS_SCOPE.both}>reads &amp; writes</option>
-							<option value=${ACCESS_SCOPE.writes} ?selected=${this.state.recencyScope === ACCESS_SCOPE.writes}>writes</option>
-							<option value=${ACCESS_SCOPE.reads} ?selected=${this.state.recencyScope === ACCESS_SCOPE.reads}>reads</option>
+						: html`<select data-concern=${SHU_CONCERNS["graph-filter-recency-scope"]} @change=${this.onRecencyScopeChange}>
+							${Object.entries(SCOPE_LABELS).map(([scope, label]) => optionTpl(scope, this.state.recencyScope, label))}
 						</select>`
 				}
 			</shu-field>`,

@@ -59,6 +59,7 @@ import { AnnounceController } from "../../controllers/announce-controller.js";
 import { POLITENESS } from "../../../domains/announcement.js";
 import { RefusalSchema, refusalReason } from "@haibun/logic/domains/readings.js";
 import type { TCopied } from "../../ports.js";
+import { optionTpl } from "../../components/option.js";
 
 /** The axioms the pane shows, and the view they state where they state one. */
 const PaneAxiomsSchema = z.object({ ...GraphAxiomsSchema.shape, graphView: GraphViewSchema.optional() });
@@ -421,8 +422,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 
 	/** The formats a view's axioms read as, which a reader chooses between. */
 	private renderFormats(chosen: TSourceFormat["id"]): TemplateResult {
-		return html`<select ${labelledAs("source format")} .value=${chosen} @change=${(e: Event) => this.chooseFormat((e.target as HTMLSelectElement).value)}>
-			${SOURCE_FORMATS.map(({ id, label }) => html`<option value=${id}>${label}</option>`)}
+		return html`<select ${labelledAs("source format")} @change=${(e: Event) => this.chooseFormat((e.target as HTMLSelectElement).value)}>
+			${SOURCE_FORMATS.map(({ id, label }) => optionTpl(id, chosen, label))}
 		</select>`;
 	}
 

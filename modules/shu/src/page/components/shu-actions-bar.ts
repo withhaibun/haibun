@@ -50,6 +50,7 @@ import { getActionBarChatExtensionTags } from "../controllers/catalog-controller
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { isEntered } from "../domains/keys.js";
+import { optionTpl } from "./option.js";
 
 /** The ask pane and its chat, loaded where the bar first shows its ask mode. The element upgrades once it loads; a call
  *  into the pane waits for the load. */
@@ -271,7 +272,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 			data-concern=${SHU_CONCERNS["mode-select"]}
 			@change=${this.onModeChange}
 		>
-			${BAR_MODES.filter((mode) => mode !== "ask" || hasAsk).map((mode) => html`<option value=${mode} ?selected=${this.state.mode === mode}>${barModeLabel(mode)}</option>`)}
+			${BAR_MODES.filter((mode) => mode !== "ask" || hasAsk).map((mode) => optionTpl(mode, this.state.mode, barModeLabel(mode)))}
 		</select>`;
 	}
 

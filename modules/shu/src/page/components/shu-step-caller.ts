@@ -86,6 +86,7 @@ import type { TCallOutcome } from "../pipelines/call-step.js";
 import { filledCall, oneOpenInput } from "../derivations/record-steps.js";
 import type { TWaypointFills } from "@haibun/core/lib/domains/call-links.js";
 import { isEntered } from "../domains/keys.js";
+import { optionTpl } from "./option.js";
 
 /** A parameter of a pattern: `{name}` or `{name: domain}`. */
 const PARAM = /\{(\w+)(?::\s*[^}]*)?\}/g;
@@ -662,7 +663,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	#choice(name: string, testName: string, shown: string, names: string[], typeChoice: boolean): TemplateResult {
 		const saved = this.formValues[name];
 		return html`<select name=${name} class="inline-select" data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(testName)} @change=${typeChoice ? this.#onTypeChosen : nothing}>
-			<option value="" ?selected=${saved === undefined}>${shown}</option>${names.map((v) => html`<option value=${v} ?selected=${v === saved}>${v}</option>`)}</select>`;
+			${optionTpl("", saved ?? "", shown)}${names.map((name) => optionTpl(name, saved))}</select>`;
 	}
 
 	/** The picker of the record `paramName` takes: the records of its type by their titles, and the id a reader types. */

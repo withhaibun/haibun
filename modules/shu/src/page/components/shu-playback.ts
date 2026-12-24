@@ -19,6 +19,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { followRecordedActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
+import { optionTpl } from "./option.js";
 
 /** Playback rates. The two below 1 run slower than actuality did, for a dense burst to watch as it plays. */
 const SPEED_OPTIONS = [0.02, 0.05, 1, 2];
@@ -136,7 +137,7 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 			<button class="icon" data-concern=${SHU_CONCERNS["playback-play"]} title=${this.state.playing ? "Pause" : "Play"} @click=${this.onPlay}>${this.state.playing ? "⏸️" : "▶️"}</button>
 			<button class="icon" data-concern=${SHU_CONCERNS["playback-live"]} title="Back to now, and follow" @click=${this.onLive}>⏭</button>
 			<select data-concern=${SHU_CONCERNS["playback-speed"]} title="Playback speed" @change=${this.onSpeed}>
-				${SPEED_OPTIONS.map((s) => html`<option value=${s} ?selected=${s === this.state.speed}>${formatSpeed(s)}</option>`)}
+				${SPEED_OPTIONS.map((speed) => optionTpl(String(speed), String(this.state.speed), formatSpeed(speed)))}
 			</select>
 		`;
 	}

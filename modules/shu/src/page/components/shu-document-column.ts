@@ -40,6 +40,7 @@ import { renderRefBody } from "../derivations/markdown-render.js";
 import { unavailableOrEmpty } from "./empty-state.js";
 import { actualityStepsNext, actualityUnavailable } from "./actuality-states.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";
+import { optionTpl } from "./option.js";
 
 /** The class of a row that shows a moment of actuality: an event with blocks, which is a column item. */
 const MOMENT_CLASS = "moment";
@@ -403,7 +404,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 		return html`
 			<div class="doc-controls">
 				<label>level <select @change=${this.onLevelChange}>
-					${HAIBUN_LOG_LEVELS.map((l) => html`<option value=${l} ?selected=${l === this.state.level}>${l}</option>`)}
+					${HAIBUN_LOG_LEVELS.map((level) => optionTpl(level, this.state.level))}
 				</select></label>
 			</div>
 			${
