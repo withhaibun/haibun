@@ -9,8 +9,8 @@ import { groupKeyOf } from "./grouping.js";
 import { INTERVAL_LAYOUT, intervalModel } from "./interval-model.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { TASK_STATE, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
-import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import type { TStatesOf } from "./gantt-model.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const day = (d: string): number => Date.parse(d);
 /** A read of task states that names no subject. */
@@ -24,6 +24,8 @@ const stated = (tasks: Record<string, [states: TTaskState[], prerequisites?: str
 		]),
 	);
 const q = (subject: string, predicate: string, object: unknown, namedGraph = "Task"): TQuad => ({ subject, predicate, object, namedGraph, timestamp: 1 }) as TQuad;
+/** The status each of `ids` states, as a task does. */
+const potential = (...ids: string[]): TQuad[] => ids.map((id) => q(id, LinkRelations.ACTION_STATUS.rel, ACTION_STATUS.potential));
 
 describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper concepts)", () => {
 	const quads = [
@@ -91,7 +93,7 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 
 	it("sizes a task that states no start by its effort, so an effort-only row's bar is its effort's length", () => {
 		const states = stated({ plan: [[TASK_STATE.open]] });
-		const plan = [q("plan", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"), q("plan", LinkRelations.ESTIMATED_DURATION.rel, "P3D")];
+		const plan = [...potential("plan"), q("plan", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"), q("plan", LinkRelations.ESTIMATED_DURATION.rel, "P3D")];
 		const from = day("2026-03-04");
 		expect(quadsToGanttModel(plan, canonicalRel, states).tasks.map(({ id, start, end }) => [id, start, end])).toEqual([["plan", from, from + 3 * DAY_MS]]);
 	});
@@ -99,7 +101,11 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 	it("places a task that states no start after its prerequisites for a day, from the first start, else the first time a record was generated", () => {
 		const open = [TASK_STATE.open];
 		const states = stated({ read: [open], write: [open, ["read"]], ship: [open, ["write", "read"]] });
-		const plan = [q("read", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"), q("write", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"), q("ship", "name", "Ship")];
+		const plan = [
+			...potential("read", "write", "ship"),
+			q("read", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"),
+			q("write", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"),
+		];
 		const spans = (m: ReturnType<typeof quadsToGanttModel>) => m.tasks.map(({ id, start, end }) => [id, start, end]);
 		const from = day("2026-03-04");
 		expect(spans(quadsToGanttModel(plan, canonicalRel, states))).toEqual([
@@ -128,6 +134,7 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		const states = stated({ a: [[]], b: [[]] });
 		const start = day("2026-03-05T09:00:00Z");
 		const forecast = [
+			...potential("a", "b"),
 			q("a", LinkRelations.FORECAST_START.rel, "2026-03-05T09:00:00.000Z"),
 			q("a", LinkRelations.FORECAST_END.rel, "2026-03-05T12:00:00.000Z"),
 			q("a", LinkRelations.ESTIMATED_DURATION.rel, "PT3H"),
@@ -141,13 +148,13 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		]);
 	});
 
-	it("isGanttable is true iff some subject carries a schema:startTime-kind property or holds task states", () => {
+	it("isGanttable is true iff some subject carries a schema:startTime-kind property or is a task the read states", () => {
 		expect(isGanttable(quads, canonicalRel, NO_STATES)).toBe(true);
 		expect(isGanttable([q("x", "name", "y")], canonicalRel, NO_STATES)).toBe(false);
-		expect(isGanttable([q("x", "name", "y")], canonicalRel, stated({ x: [[]] }))).toBe(true);
-		const test: TStatesOf = new Map([["x", { persistedAs: EARL_LABEL.testCase, id: "x", states: [TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] }]]);
-		expect(isGanttable([q("x", "name", "y")], canonicalRel, test), "a test case has no work to schedule").toBe(false);
-		expect(quadsToGanttModel([q("x", "name", "y")], canonicalRel, test, []).tasks).toEqual([]);
+		expect(isGanttable(potential("x"), canonicalRel, stated({ x: [[]] }))).toBe(true);
+		const verified = stated({ x: [[TASK_STATE.verified]] });
+		expect(isGanttable([q("x", "name", "y")], canonicalRel, verified), "a record that states no actionStatus, as a test case, has no work to schedule").toBe(false);
+		expect(quadsToGanttModel([q("x", "name", "y")], canonicalRel, verified, []).tasks).toEqual([]);
 	});
 });
 

@@ -11,7 +11,6 @@ import { recordTimeMs, timeAfter } from "@haibun/core/lib/actuality/domains/reco
 import type { RescheduleUpdate } from "../domains/scene-model.js";
 import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
-import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import type { TTaskState, TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
 import { scheduleTasks, type TScheduleTask, type TSpan } from "@haibun/core/lib/records/derivations/task-schedule.js";
 import { CalendarTimeSchema, ScheduleFieldsSchema, type TScheduleFields } from "@haibun/core/lib/domains/schedule.js";
@@ -38,9 +37,9 @@ export type TGanttTask = {
  *  holds none. */
 export type TStatesOf = ReadonlyMap<string, TTaskStates>;
 
-/** Whether a schedule places the record of `read` where it states no start: a task has work to place, and a test case, which holds states by
- *  its verdict, has none. */
-const isScheduled = (read: TTaskStates | undefined): boolean => read !== undefined && read.persistedAs !== EARL_LABEL.testCase;
+/** Whether `rel` states that its subject is work a schedule places: a schema.org actionStatus. A record that holds task states without one, as
+ *  a test case does by its verdict, has no work to place. */
+const statesWork = (rel: string): boolean => isSubPropertyOf(rel, LinkRelations.ACTION_STATUS.rel);
 type TGanttModel = { tasks: TGanttTask[] };
 
 const G_START = LinkRelations.START_TIME.rel;
@@ -88,7 +87,7 @@ function schedulesOf(scheduleIds: ReadonlySet<unknown>, read: readonly TQuad[], 
 /** Build the Gantt model from quads, each task labelled by its subject and carrying the states `statesOf` holds for it. A task's bar also
  *  spans the generation times of the records it generated (`prov:generated`), such as its commits, which `read` states: every record the
  *  view read, those of a type it doesn't draw among them. A subject without a
- *  `schema:startTime` is a task where `statesOf` names it, placed at the latest end of its prerequisites, or at the first start the tasks state,
+ *  `schema:startTime` is a task where `statesOf` names it and it states a schema.org actionStatus, placed at the latest end of its prerequisites, or at the first start the tasks state,
  *  else at the first time a record of them was generated, for `UNDATED_TASK_MS`. Any other subject without a `schema:startTime` isn't a task. */
 export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TStatesOf, read: readonly TQuad[] = quads): TGanttModel {
 	const generatedTimes = generationTimes(read, relOf);
@@ -123,7 +122,7 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		// min/max keeps the true interval regardless of quad order.
 		const start = Math.min(...starts.filter((t) => !Number.isNaN(t)));
 		if (!Number.isFinite(start)) {
-			if (isScheduled(read)) undated.push({ ...task, generated, forecast });
+			if (read !== undefined && statements.some(([rel]) => statesWork(rel))) undated.push({ ...task, generated, forecast });
 			continue;
 		}
 		const endCandidates = ends.filter((t) => !Number.isNaN(t));
@@ -162,9 +161,12 @@ function placedAfterPrerequisites(
 	return undated.map(({ generated: _, forecast: __, ...task }) => ({ ...task, ...(spans.get(task.id) ?? { start: origin, end: origin + durationOf(task) }), dated: false }));
 }
 
-/** True when any subject carries a `schema:startTime`-kind property, or holds task states: the cue a paint-picker uses to offer the Gantt view. */
+/** True when any subject carries a `schema:startTime`-kind property, or is a task `statesOf` names: the cue a paint-picker uses to offer the Gantt view. */
 export function isGanttable(quads: TQuad[], relOf: RelOf, statesOf: TStatesOf): boolean {
-	return quads.some((q) => isScheduled(statesOf.get(q.subject)) || isSubPropertyOf(relOf(q.predicate, q.namedGraph), G_START));
+	return quads.some(({ subject, predicate, namedGraph }) => {
+		const rel = relOf(predicate, namedGraph);
+		return (statesWork(rel) && statesOf.has(subject)) || isSubPropertyOf(rel, G_START);
+	});
 }
 
 /** Rigid dependency shift for a dragged task: moving `draggedId` by `deltaMs` moves it and every task that transitively

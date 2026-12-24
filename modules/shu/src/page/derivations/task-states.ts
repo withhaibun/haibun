@@ -59,16 +59,18 @@ const reachingTypes = (persisted: Readonly<Record<string, Pick<THypermediaConcer
 		.map(([label]) => label);
 
 /** Whether `quads` change what `read` derived: a quad of a type whose records hold task states, of a type whose declared edges reach
- *  one through `isPartOf`, `replaces` or `hadPlan`, of an invalidation, or of an EARL assertion. A record of a type that states
- *  actionStatus without being a task, as actuality's step records, holds no states, so its type's quads don't change any. A test case's
- *  first assertion gives it its states, so a read of one changes with an assertion. Another read that holds no states, was refused, or
- *  didn't take place is read again through its remedy or the next snapshot, not on each quad. The end of a feature changes a read that
- *  states a record a later step may still write. */
-export function changesTaskStates(read: TTaskStatesRead | undefined, quads: readonly TQuad[], persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges">>>): boolean {
+ *  one through `isPartOf`, `replaces` or `hadPlan`, of an invalidation, or of an EARL assertion. A record of actuality itself, as a step's,
+ *  states an actionStatus without being a task, so its type's quads don't change any. A record without a state holds one once an assertion
+ *  gives a test of it a verdict. A read that was refused or didn't take place is read again through its remedy or the next snapshot, not on
+ *  each quad. The end of a feature changes a read that states a record a later step may still write. */
+export function changesTaskStates(
+	read: TTaskStatesRead | undefined,
+	quads: readonly TQuad[],
+	persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges" | "instrumentation">>>,
+): boolean {
 	if (read === undefined || "refused" in read) return false;
-	const taskTypes = read.tasks.filter(({ persistedAs, states }) => states.length > 0 || persistedAs === EARL_LABEL.testCase).map(({ persistedAs }) => persistedAs);
-	if (taskTypes.length === 0) return false;
-	const types = new Set<string>(taskTypes);
+	const types = new Set(read.tasks.flatMap(({ persistedAs }) => (persisted[persistedAs]?.instrumentation === true ? [] : [persistedAs])));
+	if (types.size === 0) return false;
 	const graphs = new Set<string>([INVALIDATION_LABEL, EARL_LABEL.assertion, ...types, ...reachingTypes(persisted, types)]);
 	return quads.some(({ namedGraph }) => graphs.has(namedGraph)) || (endsFeature(quads) && read.tasks.some(({ unresolved }) => unresolved.some(mayArrive)));
 }

@@ -20,9 +20,10 @@ const REFUSED: TTaskStatesRead = {
 };
 const quad = (namedGraph: string) => ({ accessLevel: Access.private, subject: "x", predicate: "p", object: "o", namedGraph, timestamp: 0 });
 const PERSISTED = {
-	Claim: { edges: { hadPlan: { term: "prov:hadPlan", rel: LinkRelations.HAD_PLAN.rel, targets: ["Action"], open: false } } },
-	Superseder: { edges: { replaces: { term: "dcterms:replaces", rel: LinkRelations.REPLACES.rel, targets: ["Action"], open: false } } },
-	Note: { edges: {} },
+	SeqPath: { edges: {}, instrumentation: true },
+	Claim: { instrumentation: false, edges: { hadPlan: { term: "prov:hadPlan", rel: LinkRelations.HAD_PLAN.rel, targets: ["Action"], open: false } } },
+	Superseder: { instrumentation: false, edges: { replaces: { term: "dcterms:replaces", rel: LinkRelations.REPLACES.rel, targets: ["Action"], open: false } } },
+	Note: { edges: {}, instrumentation: false },
 };
 
 describe("taskStatesShown", () => {
@@ -103,9 +104,9 @@ describe("changesTaskStates", () => {
 	});
 });
 
-describe("a test case no assertion states a verdict of", () => {
-	it("changes with the first assertion", () => {
-		const read: TTaskStatesRead = { tasks: [{ persistedAs: EARL_LABEL.testCase, id: "t1", states: [], prerequisites: [], waitsFor: [], unresolved: [] }] };
+describe("a record that holds no state, as a test case or a completed task whose test no assertion states a verdict of", () => {
+	it.each([EARL_LABEL.testCase, "Action"])("changes with the first assertion: %s", (persistedAs) => {
+		const read: TTaskStatesRead = { tasks: [{ persistedAs, id: "t1", states: [], prerequisites: [], waitsFor: [], unresolved: [] }] };
 		expect(changesTaskStates(read, [quad(EARL_LABEL.assertion)], PERSISTED)).toBe(true);
 		expect(changesTaskStates(read, [quad("Note")], PERSISTED)).toBe(false);
 	});
