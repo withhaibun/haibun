@@ -189,6 +189,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		},
 		startFeature: () => {
 			this.serveArtifacts(this.getWorld().runtime[WEBSERVER] as IWebServer);
+			this.leftAtClose = undefined;
 		},
 		onEvent: (event: THaibunEvent) => {
 			const queried = queriedLabelOf(event);
@@ -241,7 +242,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	private writing: Promise<unknown> = Promise.resolve();
 	/** The errors of the record writes that failed since the feature began. */
 	private unrecorded: unknown[] = [];
-	/** The records left unwritten because the store is closing, once a write receives its refusal; undefined while the store takes writes. */
+	/** The records left unwritten because the store is closing, once a write receives its refusal; undefined while the store takes writes, as it does when a feature starts. */
 	private leftAtClose: { records: number } | undefined = undefined;
 
 	/** Adds `write` to the chain as an observing write, and doesn't begin it once the store is closing. A failed write is

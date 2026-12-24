@@ -24,6 +24,7 @@ import { StoreClosingError } from "@haibun/core/lib/domains/store-closing.js";
 import MonitorStepper, { logLineOf } from "./monitor-stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { leftAtCloseSaid } from "./monitor-stepper.js";
+import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const said = (over: Partial<THaibunEvent> = {}): THaibunEvent =>
@@ -39,19 +40,22 @@ const WARNINGS = { IGNORED: "ignored", LOGGED: "logged" } as const;
 /** The monitor with a store to write to, its event hook reachable, and the end of a feature that a test awaits. Recording is
  *  started from the event hook, which returns before the store has the record; the feature ends with every record
  *  written, so a reader of the store waits until the feature ends. */
-function monitorOver(store: QuadStore, warnings: (typeof WARNINGS)[keyof typeof WARNINGS]): { onEvent: (e: THaibunEvent) => void; ended: () => Promise<void> } {
+function monitorOver(
+	store: QuadStore,
+	warnings: (typeof WARNINGS)[keyof typeof WARNINGS],
+): { started: () => void; onEvent: (e: THaibunEvent) => void; ended: () => Promise<void> } {
 	const stepper = new MonitorStepper() as unknown as {
 		getWorld: () => unknown;
-		cycles: { onEvent: (e: THaibunEvent) => void; endFeature: (ended: { shouldClose: boolean }) => Promise<void> };
+		cycles: { startFeature: () => void; onEvent: (e: THaibunEvent) => void; endFeature: (ended: { shouldClose: boolean }) => Promise<void> };
 	};
 	stepper.getWorld = () => ({
 		tag: TAG,
 		shared: { getStore: () => store },
 		eventLogger: { warn: (message: string) => (warnings === WARNINGS.LOGGED ? stepper.cycles.onEvent(said({ message })) : undefined), emit: () => undefined },
 		domains: { [asDomainKey(logMessageDomainDefinition.selectors)]: logMessageDomainDefinition, [asDomainKey(runArtifactDomainDefinition.selectors)]: runArtifactDomainDefinition },
-		runtime: {},
+		runtime: { [WEBSERVER]: { addRouteIfAbsent: () => undefined } },
 	});
-	return { onEvent: (e) => stepper.cycles.onEvent(e), ended: () => stepper.cycles.endFeature({ shouldClose: true }) };
+	return { started: () => stepper.cycles.startFeature(), onEvent: (e) => stepper.cycles.onEvent(e), ended: () => stepper.cycles.endFeature({ shouldClose: true }) };
 }
 
 describe("what a run logged, as a record", () => {
@@ -167,6 +171,26 @@ describe("what a run logged, as a record", () => {
 		expect((await readUpTo(store, { accessLevel: AccessQuery.all, label: LOG_MESSAGE_LABEL }, MAX_PAGE_ROWS)).map((r) => r[LOG_MESSAGE_FIELD.message])).toEqual([
 			"before the close",
 		]);
+		reported.mockRestore();
+	});
+
+	it("records what a feature logs where the store of the feature before it closed while a record was being written", async () => {
+		const write = store.create.bind(store);
+		let closed = true;
+		store.create = (node) => (closed ? Promise.reject(new StoreClosingError("a write")) : write(node));
+		const reported = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const monitor = monitorOver(store, WARNINGS.IGNORED);
+		monitor.started();
+		monitor.onEvent(said({ message: "as the first feature's store closes" }));
+		await monitor.ended();
+		closed = false;
+		monitor.started();
+		monitor.onEvent(said({ message: "in the second feature" }));
+		await monitor.ended();
+		expect((await readUpTo(store, { accessLevel: AccessQuery.all, label: LOG_MESSAGE_LABEL }, MAX_PAGE_ROWS)).map((r) => r[LOG_MESSAGE_FIELD.message])).toEqual([
+			"in the second feature",
+		]);
+		expect(reported.mock.calls, "the count of the first feature alone").toEqual([[leftAtCloseSaid(1)]]);
 		reported.mockRestore();
 	});
 
