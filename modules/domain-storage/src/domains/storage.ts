@@ -2,10 +2,10 @@
  * The storage a stepper keeps files and artifacts in: the abstract storage stepper over the files port a concrete storage
  * gives it, the location of actuality's captures, and the steps that create, read and list files.
  */
-import { isAbsolute, resolve, relative, sep } from "path";
+import { resolve, relative } from "path";
 import * as z from "zod";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { artifactRootOf, captureLocator } from "@haibun/core/lib/domains/capture-locator.js";
+import { artifactFileOf, artifactPathOf, artifactRootOf, captureLocator, isBelow } from "@haibun/core/lib/domains/capture-locator.js";
 import type { TModuleOptions, TBaseOptions } from "@haibun/core/lib/world.js";
 import type { TTag } from "@haibun/core/lib/domains/ttag.js";
 import type { IFile, TStorageFiles } from "../ports.js";
@@ -36,15 +36,15 @@ export const noFileRefusal = (where: string): string => `no file exists at ${whe
 export const artifactOutsideRefusal = (filename: string, dir: string): string =>
 	`an artifact can't be saved as ${JSON.stringify(filename)}, which is outside its directory ${dir}. Name a file in that directory.`;
 
-/** A saved artifact's paths, one for each reader. */
-export interface TSavedArtifact {
-	/** Absolute path where file was saved */
-	absolutePath: string;
-	/** Path relative to feature dir for serialized HTML: ./subpath/file.png or ./file.html */
-	featureRelativePath: string;
-	/** Path relative to base capture dir for live server: seq-0/featn-1/subpath/file.png */
-	baseRelativePath: string;
-}
+/** The refusal of a text that isn't an artifact path, so it names no file in the instance's artifact directory `root`. */
+export const notAnArtifactPathRefusal = (path: string, root: string): string => `${path} isn't the path of a file in the instance's artifact directory ${root}`;
+
+/** The refusal of an artifact's file that a link redirects to `real`, which can be any file of the host. */
+export const linkedArtifactRefusal = (file: string, real: string): string =>
+	`${file} is reached through a link to ${real}, and an artifact's file is in the instance's artifact directory itself`;
+
+/** A saved artifact: its file, and the artifact path by which its record and its address name the file. */
+export type TSavedArtifact = { absolutePath: string; path: string };
 
 /** What locates actuality's captures: its tag and its options. */
 type TLocationOptions = { tag: TTag; options: TBaseOptions; moduleOptions: TModuleOptions };
@@ -52,12 +52,6 @@ type TLocationOptions = { tag: TTag; options: TBaseOptions; moduleOptions: TModu
 /** What removing the file an artifact's record names did: removed it, found it already gone, or refused it, with why. Each
  *  states the file's path. */
 export type TArtifactRemoval = { removed: string } | { gone: string } | { refused: string };
-
-/** Returns whether `path` is inside the directory `dir`, both absolute: below it, and not the directory itself. */
-function inside(dir: string, path: string): boolean {
-	const below = relative(dir, path);
-	return below !== "" && below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
-}
 
 export abstract class AStorage extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
@@ -120,39 +114,39 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		return Promise.resolve(location);
 	}
 
-	/** Returns the instance's artifact directory (capture/DEST), which holds the directory of each actuality's artifacts. */
-	getArtifactRoot(): string {
-		return artifactRootOf(this.getWorld().options);
-	}
-
-	/**
-	 * Get base artifact path (capture/DEST/key) without seq/featn.
-	 * Used for HTTP servers that serve artifacts from all features.
-	 */
-	getArtifactBasePath(): string {
-		return `${this.getArtifactRoot()}/${this.getWorld().tag.key}`;
-	}
-
-	/**
-	 * Removes the file at `path` in the artifact directory of the actuality `actuality` names, as an artifact's record states
-	 * them. It removes the file only where the file is inside the instance's artifact directory: the path, resolved against
-	 * the actuality's directory, is below that directory, and so is its real path with each link followed. A file outside it
-	 * is refused and stays. A file that is already gone isn't an error.
-	 */
-	removeArtifactFile(actuality: string, path: string): TArtifactRemoval {
-		const root = resolve(this.getArtifactRoot());
-		const file = resolve(root, actuality, path);
-		const outside = (where: string): TArtifactRemoval => ({ refused: `${where} is outside the instance's artifact directory ${root}` });
-		if (!inside(root, file)) return outside(file);
+	/** Returns the file the artifact path `path` names, or where the file would be where it's gone. Refuses a text that isn't an artifact path,
+	 *  and a file a link redirects, so a record that names a file outside the instance's artifact directory reaches none. */
+	private artifactFile(path: string): { file: string } | { gone: string } | { refused: string } {
+		const { options } = this.getWorld();
+		const root = resolve(artifactRootOf(options));
+		const file = artifactFileOf(options, path);
+		if (file === undefined) return { refused: notAnArtifactPathRefusal(path, root) };
 		if (!this.exists(file)) return { gone: file };
 		const real = this.files.realpath(file);
-		if (!inside(this.files.realpath(root), real)) return outside(real);
-		this.rm(file);
-		return { removed: file };
+		return real === resolve(this.files.realpath(root), relative(root, file)) ? { file } : { refused: linkedArtifactRefusal(file, real) };
+	}
+
+	/** Removes the file an artifact's record names by its artifact path. A file that is already gone isn't an error. A path that
+	 *  `artifactFile` refuses is refused, and what it names stays. */
+	removeArtifactFile(path: string): TArtifactRemoval {
+		const found = this.artifactFile(path);
+		if (!("file" in found)) return found;
+		this.rm(found.file);
+		return { removed: found.file };
+	}
+
+	/** Returns the bytes of the file an artifact's record names by its artifact path, or undefined where the file is gone. Throws for a path that
+	 *  `artifactFile` refuses. */
+	readArtifact(path: string): Buffer | undefined {
+		const found = this.artifactFile(path);
+		if ("refused" in found) throw new Error(found.refused);
+		if ("gone" in found) return undefined;
+		const contents = this.readFile(found.file);
+		return typeof contents === "string" ? Buffer.from(contents) : contents;
 	}
 
 	/**
-	 * Save an artifact and return paths for different consumption contexts. A text artifact is saved with each of actuality's
+	 * Saves an artifact and returns its file and its artifact path. A text artifact is saved with each of actuality's
 	 * secrets obscured, as an event is, since an artifact holds what a page or a report shows, such as an accessibility report's
 	 * excerpts of a page. A name that addresses a file outside the capture directory is refused, since a caller may state it. Uses this.world for tag/options - caller must ensure storage world is in sync.
 	 * @param filename - The filename to save as
@@ -162,17 +156,9 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 	async saveArtifact(filename: string, contents: string | Buffer, subpath?: string): Promise<TSavedArtifact> {
 		const dir = await this.ensureCaptureLocation(this.getWorld(), subpath);
 		const absolutePath = resolve(dir, filename);
-		if (!inside(resolve(dir), absolutePath)) throw new Error(artifactOutsideRefusal(filename, dir));
+		if (!isBelow(resolve(dir), absolutePath)) throw new Error(artifactOutsideRefusal(filename, dir));
 		await this.writeFile(absolutePath, typeof contents === "string" ? this.getWorld().shared.obscured(contents) : contents);
-
-		// Feature-relative path for serialized HTML
-		const featureRelativePath = subpath ? `./${subpath}/${filename}` : `./${filename}`;
-
-		// Base-relative path for live server (includes featn-N)
-		const basePath = this.getArtifactBasePath();
-		const baseRelativePath = relative(resolve(basePath), absolutePath);
-
-		return { absolutePath, featureRelativePath, baseRelativePath };
+		return { absolutePath, path: artifactPathOf(this.getWorld().options, absolutePath) };
 	}
 
 	async ensureCaptureLocation(loc: TLocationOptions, app?: string | undefined) {

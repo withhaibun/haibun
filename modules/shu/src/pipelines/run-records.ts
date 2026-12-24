@@ -66,7 +66,6 @@ export async function recordProduced(world: TWorld, e: TArtifactEvent, ordinal: 
 			[RUN_ARTIFACT_FIELD.recordedAtTime]: new Date().toISOString(),
 			[RUN_ARTIFACT_FIELD.artifactType]: e.artifactType,
 			[RUN_ARTIFACT_FIELD.path]: e.path,
-			...(typeof e.featureRelativePath === "string" ? { [RUN_ARTIFACT_FIELD.featureRelativePath]: e.featureRelativePath } : {}),
 			...(typeof e.mimetype === "string" ? { [RUN_ARTIFACT_FIELD.mediaType]: e.mimetype } : {}),
 			[RUN_ARTIFACT_FIELD.generatedAtTime]: new Date(e.timestamp).toISOString(),
 			[RUN_ARTIFACT_FIELD.level]: e.level,

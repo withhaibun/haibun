@@ -12,7 +12,7 @@ import { describe, it, expect } from "vitest";
 import { CAPTURE, DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
 import { getDefaultWorld, getTestWorldWithOptions, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import { relative, resolve } from "path";
-import { artifactOutsideRefusal, type AStorage } from "../domains/storage.js";
+import { artifactOutsideRefusal, notAnArtifactPathRefusal, type AStorage } from "../domains/storage.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 
 /**
@@ -96,21 +96,22 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			expect(listed.find((f) => f.name.endsWith("one.txt"))?.isFile, "readdirStat reports the file").toBe(true);
 		});
 
-		it("removes the file an artifact's record names in the instance's artifact directory, and finds a file already gone", async () => {
+		it("reads and removes the file an artifact path names, and finds a file already gone", async () => {
 			const storage = withWorld(make());
-			const saved = await storage.saveArtifact("removed.png", Buffer.from("an artifact"), "image");
-			const key = storage.getWorld().tag.key;
-			expect(storage.removeArtifactFile(key, saved.baseRelativePath)).toEqual({ removed: resolve(saved.absolutePath) });
-			expect(storage.exists(saved.absolutePath)).toBe(false);
-			expect(storage.removeArtifactFile(key, saved.baseRelativePath), "a file already gone isn't an error").toEqual({ gone: resolve(saved.absolutePath) });
+			const { absolutePath, path } = await storage.saveArtifact("a file 100%.png", Buffer.from("an artifact"), "image");
+			expect(path, "the path is part of a web address as it is").toBe(`${storage.getWorld().tag.key}/featn-0/image/a%20file%20100%25.png`);
+			expect(storage.readArtifact(path)).toEqual(Buffer.from("an artifact"));
+			expect(storage.removeArtifactFile(path)).toEqual({ removed: absolutePath });
+			expect(storage.exists(absolutePath)).toBe(false);
+			expect(storage.readArtifact(path)).toBeUndefined();
+			expect(storage.removeArtifactFile(path), "a file already gone isn't an error").toEqual({ gone: absolutePath });
 		});
 
-		it("saves an artifact in a recording's container under the working directory, which its container mounts, and addresses and removes it there", async () => {
+		it("saves an artifact in a recording's container under the working directory, which its container mounts, and removes it there", async () => {
 			const storage = withWorld(make(), getTestWorldWithOptions({ options: { ...TEST_BASE_OPTIONS, HOST_PROJECT_DIR: "/home/person/project" }, moduleOptions: {} }));
-			const { key } = storage.getWorld().tag;
-			const saved = await storage.saveArtifact("hosted.png", Buffer.from("an artifact"), "image");
-			expect(saved.absolutePath).toBe(resolve(CAPTURE, DEFAULT_DEST, key, saved.baseRelativePath));
-			expect(storage.removeArtifactFile(key, saved.baseRelativePath)).toEqual({ removed: saved.absolutePath });
+			const { absolutePath, path } = await storage.saveArtifact("hosted.png", Buffer.from("an artifact"), "image");
+			expect(absolutePath).toBe(resolve(CAPTURE, DEFAULT_DEST, storage.getWorld().tag.key, "featn-0", "image", "hosted.png"));
+			expect(storage.removeArtifactFile(path)).toEqual({ removed: absolutePath });
 		});
 
 		it("saves a text artifact with each of actuality's secrets obscured, and a binary artifact as it is", async () => {
@@ -132,15 +133,20 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			expect(storage.readFile(at("kept.txt"), "utf-8")).toBe("kept");
 		});
 
-		it("refuses a file an artifact's record names outside the instance's artifact directory, and leaves it", () => {
+		it("refuses a path that isn't the artifact path of a file, and leaves what it names", async () => {
 			const storage = withWorld(make());
 			storage.writeFileBuffer(at("outside.png"), Buffer.from("not an artifact"));
-			const outsideFile = resolve(at("outside.png"));
-			const escaping = relative(resolve(storage.getArtifactBasePath()), outsideFile);
-			const refusal = { refused: `${outsideFile} is outside the instance's artifact directory ${resolve(storage.getArtifactRoot())}` };
-			expect(storage.removeArtifactFile(storage.getWorld().tag.key, escaping), "a path that climbs out of the directory").toEqual(refusal);
-			expect(storage.removeArtifactFile(storage.getWorld().tag.key, outsideFile), "an absolute path").toEqual(refusal);
-			expect(storage.exists(outsideFile)).toBe(true);
+			const outside = resolve(at("outside.png"));
+			const { absolutePath, path } = await storage.saveArtifact("held.png", Buffer.from("an artifact"), "image");
+			const root = resolve(CAPTURE, storage.getWorld().options.DEST);
+			const climbing = relative(root, outside);
+			const respelled = [path.replace("/image/", "/image/../image/"), path.replace("/image/", "%2Fimage%2F"), `/${path}`, `${path}/`, `${path}%`];
+			for (const text of [climbing, climbing.replaceAll("..", "%2E%2E"), outside, "", ...respelled]) {
+				const refusal = notAnArtifactPathRefusal(text, root);
+				expect(storage.removeArtifactFile(text), text).toEqual({ refused: refusal });
+				expect(() => storage.readArtifact(text), text).toThrow(refusal);
+			}
+			expect([storage.exists(outside), storage.exists(absolutePath)]).toEqual([true, true]);
 		});
 
 		it("reports which storage entries exist at their paths", () => {

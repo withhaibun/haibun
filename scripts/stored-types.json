@@ -21,9 +21,6 @@
 			"path": {
 				"type": "string"
 			},
-			"featureRelativePath": {
-				"type": "string"
-			},
 			"mediaType": {
 				"type": "string"
 			},
@@ -62,7 +59,6 @@
 			"id": "id",
 			"artifactType": "filter column",
 			"path": "source",
-			"featureRelativePath": "host only",
 			"mediaType": "text",
 			"level": "filter column",
 			"actuality": "filter column",

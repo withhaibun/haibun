@@ -8,8 +8,8 @@ import { actionNotOK, actionOK, commandOrError, getStepperOption, type TCommand 
 import { narratedAudio } from "./pipelines/narration.js";
 import { hostSpeech } from "./root.js";
 import type { TRenderedAudioMap } from "./ports.js";
-import { captureLocator } from "../lib/domains/capture-locator.js";
-import { SpeechArtifact, VideoArtifact } from "../lib/domains/protocol.js";
+import { artifactPathOf, captureLocator } from "../lib/domains/capture-locator.js";
+import { SpeechArtifact } from "../lib/domains/protocol.js";
 import { DOMAIN_TITLE } from "../lib/domains/domains.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
@@ -28,10 +28,6 @@ const cycles = (narrator: Narrator): IStepperCycles => ({
 		if (narrator.captureStop) {
 			await narrator.speech.pause(CAPTURE_TAIL_MS);
 			narrator.speech.exec(narrator.captureStop, false);
-			const world = narrator.getWorld();
-			const path = captureLocator(world.options, world.tag);
-			const artifact = VideoArtifact.parse({ id: `narrator.video`, timestamp: Date.now(), kind: "artifact", artifactType: "video", path, mimetype: MEDIA_TYPE.webm });
-			narrator.getWorld().eventLogger.emit(artifact);
 		}
 	},
 });
@@ -107,11 +103,10 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 		const world = this.getWorld();
 		const dir = captureLocator(world.options, world.tag);
 		const { path, durationS } = this.speech.copy(dir, this.renderedAudio, transcript);
-		const runtimePath = resolve(dir);
+		const audio = resolve(dir, path);
 
 		try {
-			const audioFullPath = `${runtimePath}/${path}`;
-			await this.speech.play(audioFullPath);
+			await this.speech.play(audio);
 		} catch (error: unknown) {
 			const e = error as { message: string; stderr?: unknown };
 			const stderr = e.stderr ? String(e.stderr) : "";
@@ -123,7 +118,7 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 			timestamp: Date.now(),
 			kind: "artifact",
 			artifactType: "speech",
-			path,
+			path: artifactPathOf(world.options, audio),
 			mimetype: MEDIA_TYPE.mpeg,
 			transcript,
 			durationS,

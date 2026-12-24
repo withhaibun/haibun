@@ -42,7 +42,7 @@ export type TAddressRoutes = {
 
 /** Mounts a route that reads as the reader its request proves. `respond` receives the origin the request arrived on. */
 export function mountAddress(
-	{ webserver }: TAddressRoutes,
+	{ webserver }: Pick<TAddressRoutes, "webserver">,
 	route: string,
 	description: string,
 	respond: (c: Context, baseIri: string | undefined) => Response | Promise<Response>,
@@ -92,7 +92,7 @@ export async function inAcceptedFormat(
 }
 
 /** Returns the response `respond` makes, or the statement that the server failed, whose reason is logged rather than sent. */
-export async function orFailure({ getWorld }: TAddressRoutes, c: Context, respond: () => Promise<Response>): Promise<Response> {
+export async function orFailure({ getWorld }: Pick<TAddressRoutes, "getWorld">, c: Context, respond: () => Promise<Response>): Promise<Response> {
 	try {
 		return await respond();
 	} catch (err) {

@@ -1,0 +1,124 @@
+/**
+ * An artifact at its address, read over HTTP from an instance that serves: by a reader whose proof states a private read, by one whose proof
+ * confines that read to an audience, and without a proof.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { dirname, resolve } from "node:path";
+import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
+import { READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
+import { artifactPathOf, artifactRootOf } from "@haibun/core/lib/domains/capture-locator.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
+import { ARTIFACT_POLICY, RUN_ARTIFACT_LABEL, artifactAddress } from "@haibun/core/lib/domains/run-artifact.js";
+import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
+import { findStepper } from "@haibun/core/lib/domains/util.js";
+import { FakeInvoker, SIGNING_AS_ITSELF, stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
+import { requestRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { runSteppers, type TWorld } from "@haibun/core/lib/world.js";
+import LogicStepper from "@haibun/logic/logic-stepper.js";
+import { saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
+import StorageFS from "@haibun/storage-fs/storage-fs-stepper.js";
+import { POLICY_HEADER } from "@haibun/web-server-hono/served-folder.js";
+import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/test/serving-instance.js";
+import GraphSourceStepper from "../graph-source-stepper.js";
+import MonitorStepper from "../monitor-stepper.js";
+import ShuStepper from "../shu-stepper.js";
+import { READ_FAILED_SAID } from "./address-reads.js";
+import { NO_ARTIFACT_SAID } from "./artifact-route.js";
+import { CACHED } from "./served-asset.js";
+
+const [READER, MEMBER] = ["reader", "member"];
+const PAGE = "<script>document.title = 'ran'</script>";
+const [WRITTEN, EARLIER] = ["2026-01-01T00:00:00.000Z", "1-1"];
+/** A text that names a file outside the artifact directory, as one segment of an address. */
+const OUTSIDE = "..%2F..%2Fpackage.json";
+
+/** Verifies each request as allowing the private read, confined to an audience where MEMBER sent it. */
+const verifier = stubVerifier({
+	verify: (evidence) => {
+		const confined = JSON.stringify(evidence).includes(MEMBER) ? { audience: "https://site.example/groups/one" } : {};
+		return Promise.resolve({ ok: true, principal: READER, allowedAction: [READS_THE_RUNS_ARTIFACTS], invoked: READS_THE_RUNS_ARTIFACTS, ...confined });
+	},
+});
+
+describe("an artifact at its address", () => {
+	let served: TServingInstance;
+	const paths = { own: "", earlier: "", unrecorded: "", gone: "" };
+	const at = (path: string) => `${served.origin}${artifactAddress(path)}`;
+	const readAs = async (who: string, path: string) =>
+		fetch(at(path), { headers: await new FakeInvoker(who).sign({ method: "GET", url: at(path), headers: {} }, READS_THE_RUNS_ARTIFACTS, SIGNING_AS_ITSELF) });
+	/** Records an artifact of an earlier actuality at `path`. */
+	const recordEarlier = (world: TWorld, path: string) =>
+		world.shared
+			.getStore()
+			.create({
+				"@type": RUN_ARTIFACT_LABEL,
+				accessLevel: Access.private,
+				id: `${EARLIER}.${path}`,
+				actuality: EARLIER,
+				path,
+				artifactType: "html",
+				mediaType: MEDIA_TYPE.html,
+				level: "info",
+				generatedAtTime: WRITTEN,
+			});
+
+	beforeAll(async () => {
+		served = await servingInstance({
+			steppers: [Haibun, LogicStepper, ShuStepper, MonitorStepper, StorageFS, AuthorityStepper, GraphSourceStepper],
+			lines: ['serve shu app at "/app"'],
+			holds: async (world) => {
+				heldAuthority(world.runtime, "a test's verifier").registerVerifier(verifier);
+				const storage = findStepper<StorageFS>(runSteppers(world), "StorageFS");
+				const capture = { artifactType: "html", filename: "a page.html", mimetype: MEDIA_TYPE.html } as const;
+				paths.own = (await saveStepArtifact(world, storage, [0, 1], { ...capture, contents: PAGE })).path;
+				// Each actuality numbers its features from one, so an earlier one saved the file of its first feature at the same path below its directory.
+				const earlier = resolve(artifactRootOf(world.options), EARLIER, ...decodeURIComponent(paths.own).split("/").slice(1));
+				storage.ensureDirExists(dirname(earlier));
+				await storage.writeFile(earlier, "earlier");
+				paths.earlier = artifactPathOf(world.options, earlier);
+				paths.unrecorded = (await storage.saveArtifact("unrecorded.html", PAGE)).path;
+				const gone = await storage.saveArtifact("gone.html", PAGE);
+				storage.rm(gone.absolutePath);
+				paths.gone = gone.path;
+				for (const path of [paths.earlier, paths.gone, OUTSIDE]) await recordEarlier(world, path);
+			},
+		});
+	}, 60_000);
+	afterAll(() => served.stop());
+
+	it("serves the file to a reader whose proof states a private read, so that no cache keeps it and it runs no script", async () => {
+		const response = await readAs(READER, paths.own);
+		expect([response.status, await response.text()]).toEqual([200, PAGE]);
+		expect(["content-type", "cache-control", "x-content-type-options", POLICY_HEADER].map((name) => response.headers.get(name))).toEqual([
+			MEDIA_TYPE.html,
+			CACHED.unkept,
+			"nosniff",
+			ARTIFACT_POLICY,
+		]);
+	});
+
+	it("serves the file of the actuality whose record names it, where another actuality saved one at the same path below its own directory", async () => {
+		expect(paths.earlier.split("/").slice(1)).toEqual(paths.own.split("/").slice(1));
+		expect(await (await readAs(READER, paths.earlier)).text()).toBe("earlier");
+	});
+
+	it("responds alike to a reader who may not read the record, to a file no record names, to a file that is gone and to a path nothing was saved at", async () => {
+		const refused = { error: NO_ARTIFACT_SAID, verdict: VERDICT.refuted, remedy: requestRemedy(READS_THE_RUNS_ARTIFACTS) };
+		const responses = {
+			"no proof": await fetch(at(paths.own)),
+			"a private read confined to an audience": await readAs(MEMBER, paths.own),
+			"no record": await readAs(READER, paths.unrecorded),
+			gone: await readAs(READER, paths.gone),
+			"never saved": await readAs(READER, `${paths.own}x`),
+		};
+		for (const [why, response] of Object.entries(responses)) expect([response.status, await response.json()], why).toEqual([404, refused]);
+	});
+
+	it("doesn't serve a file outside the artifact directory that a record names", async () => {
+		const response = await readAs(READER, OUTSIDE);
+		expect([response.status, await response.json()]).toEqual([500, { error: READ_FAILED_SAID, verdict: VERDICT.unknown }]);
+	});
+});

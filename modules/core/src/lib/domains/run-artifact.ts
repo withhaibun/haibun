@@ -16,7 +16,7 @@ import { ARTIFACTS_PATH } from "./served-paths.js";
 
 const RUN_ARTIFACT_DOMAIN = "run-artifact";
 
-/** The route under which actuality serves the artifacts its steps captured. */
+/** The route under which the instance serves the artifacts whose records its reader may read. */
 export const ARTIFACTS_ROUTE = stripTrailingSlash(ARTIFACTS_PATH);
 
 /** The sandbox flags of an artifact a step saved, wherever the artifact is shown. An artifact can hold the page a step
@@ -28,8 +28,12 @@ export const ARTIFACT_SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
  *  `/rpc` calls. A file opened by its address doesn't run a script on that server's origin. */
 export const ARTIFACT_POLICY = `sandbox ${ARTIFACT_SANDBOX}`;
 
-/** Returns the address of the artifact at `path` under ARTIFACTS_ROUTE. */
+/** Returns the address of the artifact whose artifact path is `path`. */
 export const artifactAddress = (path: string): string => `${ARTIFACTS_PATH}${path}`;
+
+/** Returns the artifact path an address of this instance states, or undefined for an address of something else. */
+export const artifactPathAt = (address: string): string | undefined => (address.startsWith(ARTIFACTS_PATH) ? address.slice(ARTIFACTS_PATH.length) : undefined);
+
 export const RUN_ARTIFACT_LABEL = "Artifact";
 
 /** Artifact field names. The schema, the topology and each writer of an artifact read them. */
@@ -37,10 +41,8 @@ export const RUN_ARTIFACT_FIELD = {
 	id: "id",
 	/** The artifact's kind as actuality names it, such as an image, a recording or a trace. */
 	artifactType: "artifactType",
-	/** The path under which actuality serves it. */
+	/** Its artifact path (`artifactPathOf`), which names its file in the instance's artifact directory, and its address under ARTIFACTS_ROUTE. */
 	path: "path",
-	/** Its path relative to the feature's directory, which the artifact's event states to a report opened as a file beside it. */
-	featureRelativePath: "featureRelativePath",
 	mediaType: "mediaType",
 	/** The artifact's log level. An artifact of actuality's work has the level of its steps. A trace of actuality's
 	 *  internal operations has a lower level. */
@@ -63,7 +65,6 @@ export const RunArtifactSchema = PersistedVertexSchema.extend({
 	[RUN_ARTIFACT_FIELD.id]: z.string(),
 	[RUN_ARTIFACT_FIELD.artifactType]: z.string(),
 	[RUN_ARTIFACT_FIELD.path]: z.string().optional(),
-	[RUN_ARTIFACT_FIELD.featureRelativePath]: z.string().optional(),
 	[RUN_ARTIFACT_FIELD.mediaType]: z.string().optional(),
 	[RUN_ARTIFACT_FIELD.level]: z.enum(HAIBUN_LOG_LEVELS),
 	[RUN_ARTIFACT_FIELD.generatedAtTime]: z.string(),
@@ -72,8 +73,7 @@ export const RunArtifactSchema = PersistedVertexSchema.extend({
 	/** The id of the record of the step that produced the artifact, beside which a store writes the edge to that record. */
 	[RUN_ARTIFACT_EDGE.isPartOf]: z.string().optional(),
 });
-/** An artifact as a reader names and finds it: its kind, the path under which actuality serves it, and its path relative to
- *  the feature's directory, by which a saved record of actuality references it. */
+/** An artifact as a reader names and finds it: its kind and its artifact path. */
 type TArtifactLine = { kind: string; path?: string };
 
 /** The fields an artifact's record and the artifact event it copies both hold. */
@@ -110,7 +110,6 @@ export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
 			// The type offers each artifact type as a filter because this field is `groupedAs`. A reader doesn't write a condition for it.
 			[RUN_ARTIFACT_FIELD.artifactType]: LinkRelations.CONTEXT.rel,
 			[RUN_ARTIFACT_FIELD.path]: LinkRelations.ARTIFACT_PATH.rel,
-			[RUN_ARTIFACT_FIELD.featureRelativePath]: LinkRelations.HOST_PATH.rel,
 			[RUN_ARTIFACT_FIELD.mediaType]: LinkRelations.MEDIA_TYPE.rel,
 			[RUN_ARTIFACT_FIELD.level]: LinkRelations.CONTEXT.rel,
 			[RUN_ARTIFACT_FIELD.actuality]: LinkRelations.CONTEXT.rel,

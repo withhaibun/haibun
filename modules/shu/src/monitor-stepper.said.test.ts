@@ -187,15 +187,14 @@ describe("what a run produced, as a record", () => {
 			kind: "artifact",
 			level: "info",
 			artifactType: "image",
-			path: "/artifacts/shot.png",
-			featureRelativePath: "./image/shot.png",
+			path: "1-1/featn-1/image/shot.png",
 			mimetype: "image/png",
 		} as unknown as THaibunEvent);
 		await monitor.ended();
 		const [record] = await readUpTo(store, { accessLevel: AccessQuery.all, label: RUN_ARTIFACT_LABEL }, MAX_PAGE_ROWS);
 		expect(record).toMatchObject({
 			[RUN_ARTIFACT_FIELD.artifactType]: "image",
-			[RUN_ARTIFACT_FIELD.path]: "/artifacts/shot.png",
+			[RUN_ARTIFACT_FIELD.path]: "1-1/featn-1/image/shot.png",
 			[RUN_ARTIFACT_FIELD.mediaType]: "image/png",
 			isPartOf: formatRecordName({ actuality: actualityFeatureOf(TAG), path: [0, 1, 2] }),
 		});
@@ -204,8 +203,8 @@ describe("what a run produced, as a record", () => {
 	it("keeps two produced in one millisecond apart", async () => {
 		const monitor = monitorOver(store, WARNINGS.IGNORED);
 		const shot = (path: string) => ({ id: "0.1", timestamp: 1700, kind: "artifact", level: "info", artifactType: "image", path }) as unknown as THaibunEvent;
-		monitor.onEvent(shot("/artifacts/one.png"));
-		monitor.onEvent(shot("/artifacts/two.png"));
+		monitor.onEvent(shot("1-1/featn-1/image/one.png"));
+		monitor.onEvent(shot("1-1/featn-1/image/two.png"));
 		await monitor.ended();
 		expect((await readUpTo(store, { accessLevel: AccessQuery.all, label: RUN_ARTIFACT_LABEL }, MAX_PAGE_ROWS)).length).toBe(2);
 	});

@@ -5,7 +5,6 @@
  * At endFeature, writes a standalone HTML file with embedded events, quads, and concerns.
  */
 import { CLIENT_LOG_ACTION, RECORD_BLIPS_ACTION, RECORD_BLIPS_READS_AT } from "./page/domains/page-calls.js";
-import { resolve } from "node:path";
 import * as z from "zod";
 
 import { AStepper, type IHasCycles, type IHasOptions, StepperKinds, CycleWhen, type TEndFeature, type IStepperCycles } from "@haibun/core/lib/astepper.js";
@@ -27,14 +26,12 @@ import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { IWebServer } from "@haibun/web-server-hono/defs.js";
 import { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { CLIENT_RING, SHU_TAG } from "./domains/elements.js";
+import { serveArtifactRoute } from "./pipelines/artifact-route.js";
 import { MONITOR_OPENS_AT, openedAddressOf, reportHtml } from "./pipelines/monitor-report.js";
 import { recordProduced, recordSaid } from "./pipelines/run-records.js";
 import { reportGzip, reportWriter, servedBundles, taskStatesPorts } from "./root.js";
-import { READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
-import { requiring } from "@haibun/web-server-hono/capability-auth.js";
-import { sandboxed } from "@haibun/web-server-hono/served-folder.js";
 import { logMessageDomainDefinition } from "@haibun/core/lib/domains/log-message.js";
-import { ARTIFACTS_ROUTE, runArtifactDomainDefinition } from "@haibun/core/lib/domains/run-artifact.js";
+import { runArtifactDomainDefinition } from "@haibun/core/lib/domains/run-artifact.js";
 import type ShuStepper from "./shu-stepper.js";
 import { DOMAIN_GRAPH_QUERY } from "@haibun/core/lib/quad-types.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
@@ -159,13 +156,9 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		this.getWorld().eventLogger.info(`the monitor shows actuality at ${origin}${MONITOR_PATH}`);
 	}
 
-	/** What actuality's steps captured, served on a server. A capture shows what the steps saw, so only a caller holding a
-	 *  private read is served one, and each is served sandboxed, so one opened by its address doesn't run a script here. */
+	/** Serves the files of the artifacts whose records this stepper writes, each to the readers of its record. */
 	private serveArtifacts(webserver: IWebServer): void {
-		const artifactDir = resolve(this.storage.getArtifactBasePath());
-		this.storage.ensureDirExists(artifactDir);
-		const privately = requiring(READS_THE_RUNS_ARTIFACTS, this.getWorld().runtime, webserver);
-		webserver.addKnownStaticFolder(artifactDir, ARTIFACTS_ROUTE, { description: "What actuality's steps captured, such as screenshots and videos" }, privately, sandboxed);
+		serveArtifactRoute({ getWorld: () => this.getWorld(), webserver, storage: this.storage, recorded: () => this.writing });
 	}
 
 	cycles: IStepperCycles = {

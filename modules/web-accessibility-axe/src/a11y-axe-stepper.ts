@@ -8,7 +8,7 @@ import { axePorts } from "./root.js";
 import { actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
-import { HtmlArtifact } from "@haibun/core/lib/domains/protocol.js";
+import { saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
@@ -68,18 +68,9 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 			this.getWorld().eventLogger.warn("a storage stepper isn't defined, so the accessibility report isn't saved");
 			return undefined;
 		}
-		const seqPath = formatSeqPath(featureStep.seqPath);
-		const saved = await this.storage.saveArtifact(`a11y-check-${seqPath}.html`, report);
-		const artifactEvent = HtmlArtifact.parse({
-			id: `${seqPath}.artifact.a11y`,
-			timestamp: Date.now(),
-			kind: "artifact",
-			artifactType: "html",
-			path: saved.baseRelativePath,
-			mimetype: MEDIA_TYPE.html,
-		});
-		this.getWorld().eventLogger.artifact(artifactEvent);
-		return artifactEvent;
+		const { seqPath } = featureStep;
+		const filename = `a11y-check-${formatSeqPath(seqPath)}.html`;
+		return await saveStepArtifact(this.getWorld(), this.storage, seqPath, { artifactType: "html", filename, contents: report, mimetype: MEDIA_TYPE.html });
 	}
 }
 

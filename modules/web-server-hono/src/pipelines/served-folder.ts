@@ -13,7 +13,7 @@ import type { MiddlewareHandler, TServed } from "../ports.js";
 import { requiringElse } from "./capability-verifier.js";
 
 /** The header that carries a response's policy. */
-const POLICY_HEADER = "Content-Security-Policy";
+export const POLICY_HEADER = "Content-Security-Policy";
 
 /** A response's middleware that gives the response the artifact policy as it leaves, while `holds` returns true. */
 const sandboxedWhile =
@@ -22,9 +22,6 @@ const sandboxedWhile =
 		await next();
 		if (holds()) c.res.headers.set(POLICY_HEADER, ARTIFACT_POLICY);
 	};
-
-/** A response's middleware that gives every response the artifact policy as it leaves. */
-export const sandboxed: MiddlewareHandler = sandboxedWhile(() => true);
 
 /** The refusal of a served file to a caller whose authority doesn't allow the read the file requires: its cause, the
  *  setting through which a deployment serves the files to every browser, and the request of the read as its remedy. */

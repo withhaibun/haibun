@@ -33,7 +33,7 @@ function obscuredValue(value: unknown, obscure: (text: string) => string): unkno
 /** The fields of an artifact event that identify the artifact and address its file. Every other field states what the artifact holds. */
 // C-DECISION: an artifact's address isn't obscured, since a link to an obscured address doesn't open its file. A field added to an artifact is
 // obscured unless it is named here.
-const ARTIFACT_ADDRESS: readonly string[] = ["id", "level", "accessLevel", "kind", "artifactType", "mimetype", "path", "featureRelativePath"];
+const ARTIFACT_ADDRESS: readonly string[] = ["id", "level", "accessLevel", "kind", "artifactType", "mimetype", "path"];
 
 /** An event with each secret value obscured in a log's message and its attributes, in a lifecycle event's line and error, since a step's
  *  line holds the values a call stated, and in what an artifact holds, such as the body of a request a page sent. An event of another kind

@@ -15,6 +15,9 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import WebServerStepper from "@haibun/web-server-hono/web-server-stepper.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
+import { POLICY_HEADER } from "@haibun/web-server-hono/served-folder.js";
 import StorageFS from "@haibun/storage-fs/storage-fs-stepper.js";
 import MonitorStepper, { MONITOR_PATH } from "./monitor-stepper.js";
 import { MONITOR_OPENS_AT } from "./pipelines/monitor-report.js";
@@ -44,13 +47,14 @@ class ReadsTheMonitorStepper extends AStepper {
 		readTheMonitor: {
 			description: TEST_STEP,
 			gwta: "read the monitor",
-			action: async () => {
+			action: async (_args, { seqPath }) => {
 				const response = await fetch(`${MONITOR}${MONITOR_PATH}`);
 				page = { status: response.status, body: await response.text() };
 				const reader = new RpcClient({ baseUrl: MONITOR, timing: { ...HOST_CALL_TIMING, timeoutMs: 5_000, maxAttempts: 1 }, fetchImpl: fetch });
 				read = await reader.call(RPC_METHOD.CLUSTERED_QUADS, { perTypeLimit: 100 }, ClusteredQuadsSchema, undefined);
-				const saved = await findStepper<StorageFS>(this.steppers, "StorageFS").saveArtifact("saved.html", "<script>document.title = 'ran'</script>");
-				artifactPolicy = (await fetch(`${MONITOR}${artifactAddress(saved.baseRelativePath)}`)).headers.get("Content-Security-Policy");
+				const capture = { artifactType: "html", filename: "saved.html", contents: "<script>document.title = 'ran'</script>", mimetype: MEDIA_TYPE.html } as const;
+				const saved = await saveStepArtifact(this.getWorld(), findStepper<StorageFS>(this.steppers, "StorageFS"), seqPath, capture);
+				artifactPolicy = (await fetch(`${MONITOR}${artifactAddress(saved.path)}`)).headers.get(POLICY_HEADER);
 				return OK;
 			},
 		},

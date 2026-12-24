@@ -16,7 +16,7 @@ import { type TActionResult, type TStepValue } from "@haibun/core/lib/domains/pr
 import { basicAuthorization, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
-import { saveImageArtifact } from "@haibun/domain-storage/pipelines/image-artifact.js";
+import { saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
 import { AUTHORIZATION_SCHEMES, HTTP_METHODS_WITH_BODY, type TAuthorizationScheme, type TCapturedResponse } from "../domains/web-playwright.js";
 import type { TFetchedResponse, TPageFetch } from "../ports.js";
 import type { BrowserSession } from "./browser-session.js";
@@ -82,19 +82,10 @@ export async function request(
 	if (typeof fetched === "string") return actionUnresponsive(fetched);
 	if (fetched.bytes !== undefined && fetched.mediaType !== undefined && context.storage !== undefined) {
 		const filename = payload?.saveAs !== undefined ? payload.saveAs : `http-${featureStep.seqPath.join(".")}.${extensionForMediaType(fetched.mediaType)}`;
-		const isImage = isImageFormat(fetched.mediaType);
-		const saved = isImage
-			? await saveImageArtifact(
-					context.world,
-					context.storage,
-					{ seqPath: featureStep.seqPath, in: featureStep.in, source: { path: featureStep.source?.path } },
-					filename,
-					fetched.bytes,
-					fetched.mediaType,
-				)
-			: await context.storage.saveArtifact(filename, fetched.bytes, "file");
-		const contentUrl = artifactAddress(saved.baseRelativePath);
-		return actionOKWithProducts(responseProduct(fetched.captured, { contentUrl, encodingFormat: fetched.mediaType }));
+		const artifactType = isImageFormat(fetched.mediaType) ? "image" : "file";
+		const capture = { artifactType, filename, contents: fetched.bytes, mimetype: fetched.mediaType } as const;
+		const { path } = await saveStepArtifact(context.world, context.storage, featureStep.seqPath, capture);
+		return actionOKWithProducts(responseProduct(fetched.captured, { contentUrl: artifactAddress(path), encodingFormat: fetched.mediaType }));
 	}
 	return actionOKWithProducts(responseProduct(fetched.captured));
 }

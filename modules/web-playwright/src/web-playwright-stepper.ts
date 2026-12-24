@@ -788,10 +788,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				gwta: "take a screenshot",
 				description: "Takes a screenshot of the page, saves it in actuality's storage, and returns where the image is stored and its media type.",
 				contract: { products: DOMAIN_IMAGE_REFERENCE, changes: [] },
-				action: async (_args, featureStep) =>
-					actionOKWithProducts(
-						await captureScreenshot(this.session, this.getWorld(), this.storage, "action", { seqPath: featureStep.seqPath, path: featureStep.source?.path, in: featureStep.in }),
-					),
+				action: async (_args, featureStep) => actionOKWithProducts(await captureScreenshot(this.session, this.getWorld(), this.storage, "action", featureStep)),
 			},
 			takeAccessibilitySnapshot: {
 				descriptionMedia: MEDIA_TYPE.markdown,

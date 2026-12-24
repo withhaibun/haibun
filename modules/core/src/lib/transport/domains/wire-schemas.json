@@ -209,7 +209,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 43
+				"const": 44
 			},
 			"hostId": {
 				"type": "number"
@@ -2842,9 +2842,6 @@
 								"type": "string",
 								"const": "artifact"
 							},
-							"featureRelativePath": {
-								"type": "string"
-							},
 							"artifactType": {
 								"type": "string",
 								"const": "image"
@@ -2911,9 +2908,6 @@
 							"kind": {
 								"type": "string",
 								"const": "artifact"
-							},
-							"featureRelativePath": {
-								"type": "string"
 							},
 							"artifactType": {
 								"type": "string",
@@ -2993,9 +2987,6 @@
 								"type": "string",
 								"const": "artifact"
 							},
-							"featureRelativePath": {
-								"type": "string"
-							},
 							"artifactType": {
 								"type": "string",
 								"const": "video-start"
@@ -3059,9 +3050,6 @@
 							"kind": {
 								"type": "string",
 								"const": "artifact"
-							},
-							"featureRelativePath": {
-								"type": "string"
 							},
 							"artifactType": {
 								"type": "string",
@@ -3129,9 +3117,6 @@
 							"kind": {
 								"type": "string",
 								"const": "artifact"
-							},
-							"featureRelativePath": {
-								"type": "string"
 							},
 							"artifactType": {
 								"type": "string",
@@ -3206,9 +3191,6 @@
 								"type": "string",
 								"const": "artifact"
 							},
-							"featureRelativePath": {
-								"type": "string"
-							},
 							"artifactType": {
 								"type": "string",
 								"const": "json"
@@ -3278,9 +3260,6 @@
 								"type": "string",
 								"const": "artifact"
 							},
-							"featureRelativePath": {
-								"type": "string"
-							},
 							"artifactType": {
 								"type": "string",
 								"const": "mermaid"
@@ -3344,9 +3323,6 @@
 							"kind": {
 								"type": "string",
 								"const": "artifact"
-							},
-							"featureRelativePath": {
-								"type": "string"
 							},
 							"artifactType": {
 								"type": "string",
@@ -3453,9 +3429,6 @@
 								"type": "string",
 								"const": "artifact"
 							},
-							"featureRelativePath": {
-								"type": "string"
-							},
 							"artifactType": {
 								"type": "string",
 								"const": "resolvedFeatures"
@@ -3526,9 +3499,6 @@
 							"kind": {
 								"type": "string",
 								"const": "artifact"
-							},
-							"featureRelativePath": {
-								"type": "string"
 							},
 							"artifactType": {
 								"type": "string",

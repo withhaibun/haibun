@@ -1,11 +1,11 @@
 /** A feature's end: its downloads removed, its video recorded as an artifact, and its context and browser closed. */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import type { TResolvedFeature } from "@haibun/core/lib/astepper.js";
+import { artifactPathOf } from "@haibun/core/lib/domains/capture-locator.js";
 import { featureAsData } from "@haibun/core/lib/domains/features.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { VideoArtifact } from "@haibun/core/lib/domains/protocol.js";
 import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
-import { relative, resolve } from "node:path";
 import type { TFiles } from "../ports.js";
 import type { BrowserSession } from "./browser-session.js";
 
@@ -28,8 +28,7 @@ export async function endFeature({ session, world, storage, files, captureVideo 
 	if (captureVideo) {
 		const video = (await session.page()).video();
 		if (!video) throw new Error("this feature captures video, but this page has no video recording");
-		// The path is relative to the feature's capture directory, the base of the serialized report's paths.
-		const path = relative(resolve(storage.getArtifactBasePath()), await video.path());
+		const path = artifactPathOf(world.options, await video.path());
 		const { featureNum } = world.tag;
 		const artifact = VideoArtifact.parse({
 			id: `feat-${featureNum}.video`,

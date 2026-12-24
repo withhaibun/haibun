@@ -669,9 +669,6 @@ const BaseArtifact = BaseEvent.extend({
 	/** The level of the artifact event. A view shows an artifact on the row of the step that produced it, whatever that
 	 *  step's level. This level doesn't determine whether a reader sees the artifact. */
 	level: HaibunLogLevelSchema.default(LOG_LEVEL_INFO),
-	// Path relative to the feature dir (e.g. "./image/x.png"). That dir contains the serialized report's shu.html, so the
-	// report references artifacts by this relative path. `path` holds the base-relative form for the live /artifacts route.
-	featureRelativePath: z.string().optional(),
 });
 
 // Artifact Subtypes

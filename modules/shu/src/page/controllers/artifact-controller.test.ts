@@ -12,7 +12,7 @@ import { READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
 import { artifactUrl, shownArtifact, shownOrReported } from "./artifact-controller.js";
 import { carryAnActuality, openReportingPage, reportingTo, setupShuTest, type TReportedToRun, type TShuTestHandle } from "../../test/setup.js";
 
-const SCREENSHOT = "/artifacts/featn-1/image/event-0.1.png";
+const SCREENSHOT = "/artifacts/1-1/featn-1/image/event-0.1.png";
 /** The source a view reports under. */
 const VIEW = "a view";
 /** Actuality's response to a read it allows. */
@@ -63,14 +63,16 @@ describe("where a view shows an artifact of actuality", () => {
 		expect(artifactUrl({ url: SCRIPT }), "a record's own address").toBeUndefined();
 		expect(artifactUrl({ url: "https://example.com/door.png" })).toBe("https://example.com/door.png");
 		carryAnActuality();
-		expect(artifactUrl({ url: SCRIPT, path: "featn-1/image/event-0.4.png" }), "a page opened as a file reads the artifact from its own directory").toBe("./image/event-0.4.png");
+		expect(artifactUrl({ url: SCRIPT, path: "1-1/featn-1/image/event-0.4.png" }), "a page opened as a file reads the artifact from its own directory").toBe(
+			"./image/event-0.4.png",
+		);
 	});
 
 	it("reports to actuality why an artifact it refused isn't shown, and reads it again when a view next shows it", async () => {
-		const refused = "/artifacts/featn-1/image/event-0.3.png";
-		answer = () => new Response("not a call this caller may make", { status: 403 });
+		const refused = "/artifacts/1-1/featn-1/image/event-0.3.png";
+		answer = () => new Response("no artifact this request may read", { status: 404 });
 		expect(await shownOrReported(refused, VIEW)).toBeUndefined();
-		const message = `an artifact couldn't be shown: actuality refused its artifact ${new URL(refused, location.origin).href}: 403 not a call this caller may make`;
+		const message = `an artifact couldn't be shown: actuality refused its artifact ${new URL(refused, location.origin).href}: 404 no artifact this request may read`;
 		expect(reported).toEqual([{ level: "warn", source: VIEW, message, attributes: { url: refused } }]);
 		answer = readable;
 		expect(await shownOrReported(refused, VIEW)).toBe("blob:shown-2");
