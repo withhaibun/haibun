@@ -77,6 +77,8 @@ class InstanceStepper extends AStepper implements IHasCycles {
 	output = "a line of output";
 	/** The reason the supervisor refuses the next start, as it refuses features that ran against their present dependencies. */
 	refusal: string | undefined;
+	/** The reason the next stop fails, as a store that refuses the records of the stopped levels fails it. */
+	stopFailure: string | undefined;
 	steps = declareSteps({
 		startRun: {
 			description: TEST_STEP,
@@ -120,7 +122,7 @@ class InstanceStepper extends AStepper implements IHasCycles {
 			contract: { products: RUN_DOMAIN.stopped },
 			action: (input) => {
 				this.calls.push({ step: "stopRun", input });
-				return Promise.resolve(actionOKWithProducts({ run: input.run }));
+				return Promise.resolve(this.stopFailure === undefined ? actionOKWithProducts({ run: input.run }) : actionNotOK(this.stopFailure));
 			},
 		},
 	});
@@ -208,6 +210,20 @@ describe("the test-runner agent's limits", () => {
 		const { refused, remedy } = runStateRefusal(String(first.products?.run), RUN_STATE.inFlight, RUN_STATE.ended, "TestRunnerStepper-readTestRun");
 		expect(second).toMatchObject({ ok: false, refused, remedy });
 		expect(h.supervisor.calls.filter((c) => c.step === "startRun")).toHaveLength(1);
+	});
+
+	it("starts one of two test runs requested at once, and names it to the other", async () => {
+		const [first, second] = await Promise.all([h.run("features", "first"), h.run("features", "second")]);
+		expect(first.ok).toBe(true);
+		expect(second).toMatchObject(runStateRefusal(String(h.stepper.inFlightId()), RUN_STATE.inFlight, RUN_STATE.ended, "TestRunnerStepper-readTestRun"));
+		expect(h.supervisor.calls.filter(({ step }) => step === "startRun")).toHaveLength(1);
+	});
+
+	it("releases a test run whose stop fails, so the next one can start", async () => {
+		await h.run("features", "first");
+		h.supervisor.stopFailure = "the store is closed";
+		expect(await h.stop()).toMatchObject({ ok: false, errorMessage: expect.stringContaining("the store is closed") });
+		expect((await h.run("features", "second")).ok).toBe(true);
 	});
 
 	it("runs the feature a test case names in the config that declares it, and refuses a test case that isn't a feature's", async () => {

@@ -403,9 +403,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return parsed;
 	}
 
-	/** Returns the refusal of a run where this process holds MAX_RUNNING runs that haven't ended, or undefined where it starts one. */
+	/** Returns the refusal of a run where this process holds or is starting MAX_RUNNING runs that haven't ended, or undefined where it starts one. */
 	private runningRefusal(): TCausedRefusal | undefined {
-		const started = [...this.runs.values()].filter(({ ended }) => ended === null).length + 1;
+		const started = [...this.runs.values()].filter(({ ended }) => ended === null).length + this.starting.size + 1;
 		const most = Number(getStepperOption(this, "MAX_RUNNING", this.getWorld().moduleOptions));
 		return started <= most ? undefined : boundRefusal(EXCEEDED_BOUND.runningRuns, started, most, SHOW_INSTANCES);
 	}
@@ -426,6 +426,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private spaces = new Map<string, TSpaceHeld>();
 	/** Protected so a test subclass can hold a run without a child process. Code outside the class hierarchy can't access it. */
 	protected runs = new Map<string, TRun>();
+	/** The names of the runs that startRun is starting, which hold their names and their places among MAX_RUNNING until each forks or is refused. */
+	private readonly starting = new Set<string>();
 	/** The key this process gave its last run. */
 	private lastKey = 0;
 	/** The files of the roots the configs of a suite hash, which each config of the suite shares. */
@@ -596,7 +598,6 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					const standing = hostId > 0;
 					if (standing && port <= 0)
 						return refusedResult(fieldRefusal(RUN_FIELD.port, "a run with a host id above 0 stays up, so it needs a port above 0. Pass a port, or use host 0"));
-					if (this.runs.has(run)) return refusedResult(runHeldRefusal(run));
 					const { dir, config, bases } = configIn("start run", where);
 					const runHost = standing ? hostId : DEFAULT_HOST_ID;
 					// A run's starting directory determines how its relative paths resolve, so the caller passes it, or the config whose directory it
@@ -752,13 +753,23 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return ended;
 	}
 
+	/** Starts a run, or returns why it doesn't start. It takes the name and a place among MAX_RUNNING before it first awaits, so two starts
+	 *  at once don't both take one name or the last place. */
+	private async startRun(asked: TRunRequest): Promise<TStarted> {
+		const refusal = this.runs.has(asked.run) || this.starting.has(asked.run) ? runHeldRefusal(asked.run) : this.runningRefusal();
+		if (refusal !== undefined) return notStartedFor(refusal);
+		this.starting.add(asked.run);
+		try {
+			return await this.forkedRun(asked);
+		} finally {
+			this.starting.delete(asked.run);
+		}
+	}
+
 	/** Forks the CLI with the command line `args` from `cwd`, and doesn't await the child. This process supervises the child, and readRun
 	 *  reads its output. It doesn't fork where --once finds each feature current, or, where `refusesRepeat` holds, where the features have
 	 *  a recorded outcome against their present dependencies, and returns why with the exit status the run takes. */
-	private async startRun({ run, args, cwd, port, standing, hostId, env: given, refusesRepeat, label, hashed }: TRunRequest): Promise<TStarted> {
-		if (this.runs.has(run)) return notStartedFor(runHeldRefusal(run));
-		const full = this.runningRefusal();
-		if (full !== undefined) return notStartedFor(full);
+	private async forkedRun({ run, args, cwd, port, standing, hostId, env: given, refusesRepeat, label, hashed }: TRunRequest): Promise<TStarted> {
 		// A run given a port in use fails at boot, and its own output holds the EADDRINUSE error. This refusal describes
 		// the process on the port and the remedy instead.
 		if (port > 0) {

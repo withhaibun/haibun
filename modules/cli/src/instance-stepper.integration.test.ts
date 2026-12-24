@@ -225,12 +225,7 @@ describe("watching a run", () => {
 	it("refuses to start a run under the name of a run this process holds", async () => {
 		const s = stepper();
 		s.hold("a-run");
-		const result = (await (s.steps.startRun.action as (a: { where: string; filter: string; port: number; run: string }) => Promise<TResult>)({
-			where: "/where",
-			filter: "f",
-			port: 8296,
-			run: "a-run",
-		})) as TResult;
+		const result = (await s.steps.startRun.action({ where: aGroup().dir, filter: "f", from: "", port: 8296, run: "a-run", hostId: 0 })) as TResult;
 		expect(result.ok).toBe(false);
 		expect(result).toMatchObject(runHeldRefusal("a-run"));
 	});
@@ -270,6 +265,30 @@ describe("watching a run", () => {
 			})) as TResult;
 		const refused = await start();
 		expect(refused).toMatchObject({ ok: false, ...boundRefusal(EXCEEDED_BOUND.runningRuns, 3, 2, SHOW_INSTANCES) });
+	});
+
+	it("starts one of two runs requested at once under one name, or past MAX_RUNNING, and takes neither for a start that is refused", async () => {
+		const { dir } = aGroup();
+		const child = () => aChild({ stdout: new PassThrough(), stderr: new PassThrough(), exitCode: null, signalCode: null });
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(child);
+		const s = stepper();
+		s.getWorld().moduleOptions[getStepperOptionName(s, "MAX_RUNNING")] = "1";
+		const start = (run: string, from = "") =>
+			(s.steps.startRun.action as (a: { where: string; filter: string; from: string; port: number; run: string; hostId: number }) => Promise<TResult>)({
+				where: dir,
+				filter: "",
+				from,
+				port: 0,
+				run,
+				hostId: 0,
+			});
+		expect(await start("one", path.join(dir, "absent")), "a start from a directory that isn't there").toMatchObject({ ok: false });
+		const [first, named, past] = await Promise.all([start("one"), start("one"), start("two")]);
+		expect(first).toMatchObject({ ok: true });
+		expect(named).toMatchObject(runHeldRefusal("one"));
+		expect(past).toMatchObject(boundRefusal(EXCEEDED_BOUND.runningRuns, 2, 1, SHOW_INSTANCES));
+		expect(forked).toHaveBeenCalledOnce();
+		forked.mockRestore();
 	});
 
 	it("refuses a port in use before forking a child, and describes the server on that port", async () => {

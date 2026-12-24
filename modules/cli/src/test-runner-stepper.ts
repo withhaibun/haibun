@@ -315,6 +315,8 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	/** The test run in flight, if any. One test run is in flight at a time, since a finding about two concurrent test
 	 *  runs wouldn't show which one it describes. */
 	private inFlight: TTrackedRun | undefined;
+	/** The id of the test run that askedToRun is starting, which refuses another start before the supervisor has forked this one. */
+	private starting: string | undefined;
 	/** How many test runs each question to a model started, by the question's record. MAX_RUNS caps each count. */
 	private startedByAsk = new Map<string, number>();
 	/** The last test run this stepper started. An operator's question about a test often follows the exchange that started it, so a step
@@ -516,10 +518,10 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					const tracked = this.inFlight ?? [...this.standing.values()].at(-1);
 					if (!tracked) return actionNotOK("there is no test run to stop: none is in flight and none is standing");
 					const stopped = await this.callSupervisor(z.object({ run: z.string() }), SUPERVISOR.stop, { run: tracked.id });
-					if (stopped.ok === false) return notCalledResult(stopped);
+					// The supervisor's stop ends the child before it writes the records, so a stop that fails there leaves no test run to hold.
 					this.standing.delete(tracked.id);
 					this.inFlight = this.inFlight === tracked ? undefined : this.inFlight;
-					return actionOK();
+					return stopped.ok === false ? notCalledResult(stopped) : actionOK();
 				},
 			},
 		},
@@ -529,7 +531,8 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	/** Starts a test run for runTest and runAllTests, and checks the limits for both. An empty filter runs every feature
 	 *  of the base. */
 	private async askedToRun(where: string, filter: string) {
-		if (this.inFlight) return refusedResult(runStateRefusal(this.inFlight.id, RUN_STATE.inFlight, RUN_STATE.ended, READ_TEST_RUN));
+		const running = this.starting ?? this.inFlight?.id;
+		if (running !== undefined) return refusedResult(runStateRefusal(running, RUN_STATE.inFlight, RUN_STATE.ended, READ_TEST_RUN));
 		const standingCap = this.cap("MAX_STANDING");
 		if (this.runStands() && this.standing.size >= standingCap)
 			return refusedResult(boundRefusal(EXCEEDED_BOUND.standingRuns, this.standing.size + 1, standingCap, { do: REMEDY.call, step: STOP_TEST_RUN }));
@@ -540,7 +543,10 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		if (asked >= mostAsked) return refusedResult(boundRefusal(EXCEEDED_BOUND.runsOfQuestion, asked + 1, mostAsked, { do: REMEDY.call, step: EXAMINE_TEST_RUN }));
 		// The supervisor refuses a test run of features that already ran against their present state. The supervisor
 		// holds the outcome record, so a change since that test run is read from the features' dependencies, not held here.
-		const run = await this.startRun(where, filter);
+		this.starting = runId(filter, new Date().toISOString());
+		const run = await this.startRun(this.starting, where, filter).finally(() => {
+			this.starting = undefined;
+		});
 		// Records step failure details directly so subsequent steps return this cached failure rather than re-querying.
 		if (run.ok === false) {
 			this.notStarted = run;
@@ -610,12 +616,11 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 
 	/** Starts a test run through the supervisor, as the principal that the call's boundary verified or else attributed to this agent,
 	 *  so the record of the test run's actuality names who started it. */
-	private async startRun(where: string, filter: string): Promise<{ ok: true; started: z.infer<typeof runStartedSchema> } | TNotCalled> {
+	private async startRun(id: string, where: string, filter: string): Promise<{ ok: true; started: z.infer<typeof runStartedSchema> } | TNotCalled> {
 		await this.ensureAgentPrincipal();
 		const port = this.cap("RUN_PORT", "the ports the test run's features declare");
 		const stands = this.runStands();
 		if (stands && port === 0) return { ok: false, why: STANDING_NEEDS_PORT, refusal: fieldRefusal("RUN_PORT", STANDING_NEEDS_PORT) };
-		const id = runId(filter, new Date().toISOString());
 		const from = getStepperOption(this, "RUN_FROM", this.getWorld().moduleOptions) ?? where;
 		// A standing test run takes a host id, and later calls address it by that id. A test run that ends with its features
 		// doesn't take one.
