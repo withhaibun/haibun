@@ -29,7 +29,8 @@ import { storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-type
 import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
 import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
-import { dereference, fullIdIssue, jsonLdText, recordLinkBy, type TDereferenced, type TRecordCalls, type TRefusedRead } from "./dereference.js";
+import { dereference, fullIdIssue, jsonLdText, recordLinkBy, type TDereferenced, type TRecordCalls } from "./dereference.js";
+import type { TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 
 const [LETTER, ITEM, PASSING] = ["Letter", "Item", "Passing"];
 const REPLY = LinkRelations.IN_REPLY_TO.rel;
@@ -67,7 +68,7 @@ describe("dereference", () => {
 		if ("refused" in result) throw new Error(`the read was refused: ${JSON.stringify(result.refused)}`);
 		return result;
 	};
-	const refused = async (label: string, id: string): Promise<TRefusedRead> => (await read(label, id)) as TRefusedRead;
+	const refused = async (label: string, id: string): Promise<TCausedRefusal> => (await read(label, id)) as TCausedRefusal;
 	const replied = async () => {
 		await store.merge({ "@type": LETTER, id: "l-1", name: "first", ...LEVEL });
 		await store.merge({ "@type": LETTER, id: "l/2", name: "second", ...LEVEL, [REPLY]: referenceTo(LETTER, "l-1") });

@@ -7,7 +7,7 @@ import { AccessQuery, HELD_BY, LinkRelations, contextDocumentAddress, declaredEd
 import { CallLinksSchema, RECORD_REL, type TCallLink, type TCallLinks } from "@haibun/core/lib/domains/call-links.js";
 import { typeDescribedBy } from "@haibun/core/lib/domains/hypermedia.js";
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
-import { HELD_WHILE, REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { HELD_WHILE, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
 import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { offeredLinksOf, readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
@@ -19,8 +19,7 @@ import { withReadStates } from "@haibun/core/lib/records/pipelines/read-states.j
 import { recordWithEdges, type TRecordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { readReferenceNaming } from "@haibun/core/lib/records/pipelines/reference-naming.js";
 import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
-import type { TRemedy } from "@haibun/core/lib/rpc-wire.js";
-import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { fieldRefusal, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { recordFrame } from "../derivations/record-frame.js";
 
 /** The calls of the instance that serves a record: the step that reads a record with its edges, the step that reads the records of a
@@ -37,9 +36,6 @@ export type TRecordCalls = {
 export type TDereferenced = Omit<TIndividualWithEdges, "vertex"> &
 	Pick<TRecordWithEdges, "outgoingCount"> & { vertex: Record<string, unknown> & { "@context": string; _links: TCallLinks } };
 
-/** The refusal of a read that didn't find a record, or of a read it takes: its cause and what the reader does next. */
-export type TRefusedRead = { refused: TRefusalCause; remedy: TRemedy };
-
 /** The issue of an id that is a record's full `@id`, which names the short id the read takes. */
 export const fullIdIssue = (iri: string, id: string): string => `${iri} is the record's full @id, and this read takes the short id. Read it as ${id}`;
 
@@ -51,7 +47,7 @@ const collectionLinkBy = (method: string, label: string): TCallLink => ({ method
 
 /** Returns the refusal of a read of a record the store doesn't hold: an id that is a record's `@id` names the short id, and another id
  *  states the record as unheld, with each record that names it through a declared edge, and the collection of its type as the remedy. */
-async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName): Promise<TRefusedRead> {
+async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName): Promise<TCausedRefusal> {
 	const named = recordOfIri(id);
 	if (named !== undefined && recordIri(label, named.id) === id) return fieldRefusal("id", fullIdIssue(id, named.id));
 	const ref = { persistedAs: label, id };
@@ -65,7 +61,7 @@ async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName): Prom
 
 /** Reads the named record with its edges at each level its call reads, and returns it with what it offers its reader, the terms of its
  *  context under `haibunNs`, or the refusal of a record the read didn't find. */
-export async function dereference(ports: TTaskStatesPorts, record: TRecordName, calls: TRecordCalls, haibunNs: string): Promise<TDereferenced | TRefusedRead> {
+export async function dereference(ports: TTaskStatesPorts, record: TRecordName, calls: TRecordCalls, haibunNs: string): Promise<TDereferenced | TCausedRefusal> {
 	const { store, domains } = ports;
 	const { label, id } = record;
 	const held = await recordWithEdges(store, label, id, AccessQuery.all);

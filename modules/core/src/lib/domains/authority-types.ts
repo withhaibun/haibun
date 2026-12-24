@@ -1,11 +1,11 @@
 import { VERDICT } from "./protocol.js";
 import * as z from "zod";
 import { AccessLevelSchema, PRINCIPAL_LABEL } from "./resources.js";
-import type { TRemedy, TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import type { TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import type { TCallContext } from "./capability-context.js";
 import { HOLDER_KIND, type TOpeningCaveat } from "./caveats.js";
-import { REFUSAL_CAUSE, type TRefusalCause } from "./refusal.js";
-import { REMEDY } from "./refusal-terms.js";
+import { REFUSAL_CAUSE } from "./refusal.js";
+import { REMEDY, type TCausedRefusal } from "./refusal-terms.js";
 
 /**
  * This module declares only the framework's model of authority. A step declares the action it requires, a caller
@@ -178,7 +178,7 @@ export type TVerdict =
 	| { ok: true; principal?: string; allowedAction: string[]; invoked?: string; restsOn?: TRestsOn; invocationTarget?: string; audience?: string; caveats?: TOpeningCaveat[] }
 	| { ok: false; error: string }
 	/** Evidence refused for a cause the verifier states as data, with the remedy the presenter takes. */
-	| { ok: false; error: string; refused: TRefusalCause; remedy: TRemedy };
+	| ({ ok: false; error: string } & TCausedRefusal);
 
 /** Returns the audience that a registered scope names for the capability target `target`, or undefined where the scope doesn't name it. */
 export type TAudienceScope = (target: string) => string | undefined;

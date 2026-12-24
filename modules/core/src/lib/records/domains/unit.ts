@@ -7,10 +7,8 @@
  * depending on a read. `remove` removes a record with what it owns.
  */
 import * as z from "zod";
-import { RefusalError } from "../../domains/refusal-terms.js";
-import type { TRefusalCause } from "../../domains/refusal.js";
+import { RefusalError, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import { AccessLevelSchema, type AccessLevel } from "../../domains/access-levels.js";
-import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 
 /** The JSON-LD keywords a node states: the type of its record, and the id of a record a reference names. */
 export const NODE_KEY = { type: "@type", id: "@id" } as const;
@@ -136,7 +134,7 @@ export type TUnitWrite =
 
 /** Why the store didn't write one unit of a batch, where it is the cause, that the unit's record changed since the version its update
  *  states, and the cause and the remedy of a refusal the store stated as data, such as the refusal of an attribution. */
-export type TUnitRefused = { refused: string; changedSinceRead?: true; caused?: { refused: TRefusalCause; remedy: TRemedy } };
+export type TUnitRefused = { refused: string; changedSinceRead?: true; caused?: TCausedRefusal };
 /** A record a store wrote: its id, the level the store wrote it at, and the version the store holds it at once the unit is written, which a
  *  later update of the record states as an `If-Match` request states an `ETag`. */
 export type TWrittenRecord = { id: string; accessLevel: AccessLevel; version: TReadVersion };

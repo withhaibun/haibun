@@ -29,8 +29,7 @@ import type { IQuadStore } from "../ports.js";
 import type { TEntailment } from "../../records/domains/claim.js";
 import type { TRelation, TStepContract } from "./contract.js";
 import type { TComparisonOperator } from "./statement-ast.js";
-import type { TRefusalCause } from "../../domains/refusal.js";
-import type { TRemedy } from "../../transport/domains/rpc-wire.js";
+import type { TCausedRefusal } from "../../domains/refusal-terms.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { declaringCaller, type TCallSite } from "../../domains/declared-at.js";
 import { DOMAIN_TITLE, type DOMAIN_STRING, type DOMAIN_UNION, type DomainTypes } from "../../domains/domains.js";
@@ -438,7 +437,7 @@ type TActionStep = {
  *  need for as long as its step stays open. */
 export type TStepContext = <T>(run: () => Promise<T>) => Promise<T>;
 /** Why a step that reads as within doesn't open its context: a refusal's cause and remedy, or a failure's message. */
-export type TContextRefusal = { refused: TRefusalCause; remedy: TRemedy } | { refused: string };
+export type TContextRefusal = TCausedRefusal | { refused: string };
 
 /** A step that the logic engine proves by its reading. A waypoint's step holds its rule, and a step that reads as `within`
  *  opens its context from its arguments, or refuses with the reason it can't open it. */

@@ -17,7 +17,8 @@ import {
 	type TLiteral,
 	type TRestricted,
 } from "@haibun/core/lib/records/domains/class-expression.js";
-import { REFUSAL_CAUSE, RefusalError, REMEDY } from "@haibun/core/lib/domains/refusal.js";
+import { fieldRefusal, type RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
+import { refusalError } from "@haibun/core/lib/rpc-wire.js";
 import { valueIri, type TTermDefinition } from "@haibun/core/lib/records/derivations/term-definitions.js";
 import { pattern, patternText, ruleText, type TN3Pattern } from "./n3.js";
 
@@ -39,8 +40,7 @@ const VOCABULARY_ISSUE = {
 } as const;
 
 /** Returns the refusal of a restriction over the vocabulary property `property`, whose remedy is an edit of the expression. */
-const vocabularyRefusal = (property: string, issue: string, said: string): RefusalError =>
-	new RefusalError({ cause: REFUSAL_CAUSE.invalid, field: property, issue }, { do: REMEDY.edit, field: property }, said);
+const vocabularyRefusal = (property: string, issue: string, said: string): RefusalError => refusalError(fieldRefusal(property, issue), said);
 
 /** Returns the value a restriction states of a property as the term a record states: a string of a property whose values are a
  *  vocabulary's terms as the term's IRI, as the property's definition expands it, and any other literal as an N3 literal. Throws the
@@ -147,8 +147,7 @@ function alternativesOf(part: TClassExpression): number {
  *  subsumes another where each alternative's member is a member of the other. Throws the refusal of an expression with more
  *  alternatives than `ALTERNATIVES_MOST`. */
 export function frozenMembers(expression: TClassExpression, subject: NamedNode, namespace: string, iris: TExpressionIris): TN3Pattern[][] {
-	if (alternativesOf(expression) > ALTERNATIVES_MOST)
-		throw new RefusalError({ cause: REFUSAL_CAUSE.invalid, field: "expression", issue: "too many alternatives" }, { do: REMEDY.edit, field: "expression" }, alternativesRefusal());
+	if (alternativesOf(expression) > ALTERNATIVES_MOST) throw refusalError(fieldRefusal("expression", "too many alternatives"), alternativesRefusal());
 	let count = 0;
 	const factsOf = (part: TClassExpression, of: NamedNode): TN3Pattern[][] => {
 		if ("named" in part) return [[member(of, iris.classIri(part.named))]];
