@@ -123,6 +123,21 @@ describe("the language server's diagnostics", () => {
 		expect(server.placedSteps(path)).toMatchObject([{ startOffset: text.indexOf("set x to 1"), length: "set x to 1".length }]);
 	});
 
+	it("reads a kireji string as its run does, with each escape as the text it states, and marks each line where the document writes it", async () => {
+		const path = "/tmp/escapes.feature.ts";
+		const text = String.raw`const steps: TKirejiStep = ["set x to \"1\"", "not a \"step\"", "# a comment\n  set \x79 to \u0031 "];`;
+		const { server, sent } = serverOver([new SampleStepper()]);
+		await server.processDocument(TextDocument.create(`file://${path}`, "typescript", 1, text));
+		const writtenAs = (written: string) => ({ startOffset: text.indexOf(written), length: written.length });
+		expect(server.placedSteps(path)?.map(({ step, startOffset, length }) => ({ in: step.in, startOffset, length }))).toEqual([
+			{ in: 'set x to "1"', ...writtenAs(String.raw`set x to \"1\"`) },
+			{ in: "set y to 1", ...writtenAs(String.raw`set \x79 to \u0031`) },
+		]);
+		const { startOffset, length } = writtenAs(String.raw`not a \"step\"`);
+		const range = { start: { line: 0, character: startOffset }, end: { line: 0, character: startOffset + length } };
+		expect(sent[0]?.diagnostics).toMatchObject([{ message: lineMatchesNoStepRefusal('not a "step"'), range }]);
+	});
+
 	it("sends an error across a feature's line and a kireji string whose nested statement doesn't resolve", async () => {
 		const line = 'at store "a", at store "b", not a step';
 		const { server, sent } = serverOver([new SampleStepper(), new Haibun()]);

@@ -255,10 +255,10 @@ export class LanguageServer {
 			const start = document.positionAt(line.offset);
 			try {
 				const step = resolver.parsedStep(line.text, { lineNumber: start.line + 1, path }, [0]);
-				placed.push({ step, startOffset: start.character, length: line.text.length });
+				placed.push({ step, startOffset: start.character, length: line.end - line.offset });
 				this.#log.debug(`[LspStepper] "${line.text}" resolves to ${step.action.actionName}`);
 			} catch (err) {
-				diagnostics.push(unresolvedString({ start, end: document.positionAt(line.offset + line.text.length) }, errorDetail(err)));
+				diagnostics.push(unresolvedString({ start, end: document.positionAt(line.end) }, errorDetail(err)));
 			}
 		}
 		this.#placed.set(path, placed);

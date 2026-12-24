@@ -1,36 +1,44 @@
 /**
  * The step lines a kireji document writes: each line of a string a variable typed `TKirejiStep` or `TKirejiExport` holds,
- * or a value cast to `TKirejiStep`, holds. An empty line and a line that starts with `#` aren't steps.
+ * or a value cast to `TKirejiStep`, holds. A line reads as its run reads it, with each escape of its string as the text the
+ * escape states. An empty line and a line that starts with `#` aren't steps.
  */
 import ts from "typescript";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { KIREJI_TYPE_NAMES } from "../domains/lsp.js";
 
-/** A step line of a kireji document: its text and the offset in the document where the text starts. */
-type TKirejiLine = { text: string; offset: number };
+/** A step line of a kireji document: its text, and the offsets in the document where the document starts and ends writing it. */
+type TKirejiLine = { text: string; offset: number; end: number };
 
 const [STEP_TYPE, EXPORT_TYPE] = KIREJI_TYPE_NAMES;
 const COMMENT = "#";
-const LINE_BREAK = /\r\n|\n|\r/g;
+/** A line of a text, without the white space around it. */
+const LINE = /\S(?:.*\S)?/g;
+/** An escape of a string, or any other character. */
+const WRITTEN = /\\(?:u\{[^}]*\}|u.{4}|x.{2}|\r\n|.)|./gs;
 
 type TStringNode = ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression;
 const isStringNode = (node: ts.Node): node is TStringNode => ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node);
 
-/** Each step line of a string node: its quotes are left out, and each line break ends a line. */
+const scanner = ts.createScanner(ts.ScriptTarget.Latest, false);
+/** The text an escape states, such as a quote for `\"`. */
+function escapedText(written: string): string {
+	scanner.setText(`"${written}"`);
+	scanner.scan();
+	return scanner.getTokenValue();
+}
+
+/** Each step line of a string node: its quotes are left out, and each line break of the text it states ends a line. */
 function linesOf(node: TStringNode, source: ts.SourceFile): TKirejiLine[] {
-	const written = node.getText(source);
-	if (written.length < 2) return [];
-	const inner = written.slice(1, -1);
 	const opens = node.getStart(source) + 1;
-	const found: TKirejiLine[] = [];
-	let at = 0;
-	for (const lineBreak of [...inner.matchAll(LINE_BREAK), undefined]) {
-		const end = lineBreak === undefined ? inner.length : lineBreak.index;
-		const line = inner.slice(at, end);
-		const text = line.trim();
-		if (text.length > 0 && !text.startsWith(COMMENT)) found.push({ text, offset: opens + at + line.indexOf(text) });
-		if (lineBreak !== undefined) at = end + lineBreak[0].length;
-	}
-	return found;
+	const stated = [...node.getText(source).slice(1, -1).matchAll(WRITTEN)].flatMap(({ 0: written, index }) =>
+		(written.startsWith("\\") ? escapedText(written) : written).split("").map((character) => ({ character, at: opens + index })),
+	);
+	const text = stated.map(({ character }) => character).join("");
+	const writtenAt = [...stated.map(({ at }) => at), node.getEnd() - 1];
+	return [...text.matchAll(LINE)]
+		.filter(([line]) => !line.startsWith(COMMENT))
+		.map(({ 0: line, index }) => ({ text: line, offset: itemAt(writtenAt, index), end: itemAt(writtenAt, index + line.length) }));
 }
 
 /** The step lines of a value: a string's lines, or each string's lines in an array. */
