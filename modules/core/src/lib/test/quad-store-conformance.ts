@@ -27,7 +27,7 @@ import {
 	type TQuad,
 	type TSearchCondition,
 } from "../steps/domains/quad-types.js";
-import { runReadingHostFields } from "../domains/capability-context.js";
+import { runReadingAt, runReadingHostFields } from "../domains/capability-context.js";
 import { carriedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { type IQuadStore } from "../steps/ports.js";
@@ -248,6 +248,17 @@ export function describeQuadStore(
 			const refused = store.update({ "@type": GRAPH, accessLevel: Access.public, "@id": "versioned", content: "stale" }, read);
 			await expect(refused).rejects.toThrow(new ChangedSinceRead({ label: GRAPH, id: "versioned" }, read, held).message);
 			expect(await store.get("versioned", "content", GRAPH), "the refused unit isn't written").toBe("second");
+		});
+
+		it("refuses a create of a record held above the level its caller reads at, alone and in a batch, and leaves the record as it is", async () => {
+			const create = (content: string) => ({ "@type": GRAPH, id: "unread", generatedAtTime: CREATED_AT, content, accessLevel: Access.private });
+			await store.create(create("held"));
+			await runReadingAt(Access.public, async () => {
+				await expect(store.create(create("alone")), "a create of its own").rejects.toThrow(ChangedSinceRead);
+				const wrote = await store.writeMany(["batched", "again"].map((content) => ({ verb: WRITE_VERB.create, node: create(content) })));
+				expect(wrote, "each create of a batch").toEqual([expect.objectContaining({ changedSinceRead: true }), expect.objectContaining({ changedSinceRead: true })]);
+			});
+			expect(await store.get("unread", "content", GRAPH)).toBe("held");
 		});
 
 		it("keeps the level a record is held at in a merge that states no level of its own, whatever the level was when its caller read it", async () => {
