@@ -8,7 +8,8 @@ import { AccessQuery } from "../../domains/access-levels.js";
 import { declaredEdgeRel, isSubPropertyOf } from "../../domains/link-relations.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import { edgeRanges, topologyEdges } from "../../domains/domain-topology.js";
-import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { EXCEEDED_BOUND } from "../../domains/refusal.js";
+import { boundRefusal } from "../../domains/refusal-terms.js";
 import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/references.js";
 import { holdsOneOf, type TGraphQueryFields } from "../../steps/domains/quad-types.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
@@ -52,10 +53,7 @@ export const declaredEdges = (domains: TDeclaredReadPorts["domains"]): TDeclared
 export const edgesUnder = (edges: readonly TDeclaredEdge[], ancestor: string): TDeclaredEdge[] => edges.filter(({ rel }) => isSubPropertyOf(rel, ancestor));
 
 /** The refusal of a read of `label` that holds `stated` records, past `DECLARED_READ_BOUND`, whose remedy opens the type's collection. */
-export const exceeded = (label: string, stated: number): TTaskReadRefusal => ({
-	refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: String(stated), held: String(DECLARED_READ_BOUND) },
-	remedy: typeCollectionRemedy(label),
-});
+export const exceeded = (label: string, stated: number): TTaskReadRefusal => boundRefusal(EXCEEDED_BOUND.records, stated, DECLARED_READ_BOUND, typeCollectionRemedy(label));
 
 /** Reads the records of `query`, of the type `label`, in one read of up to `DECLARED_READ_BOUND` records, or the refusal of a read that
  *  holds more. */

@@ -18,6 +18,7 @@ import { individualRemedy } from "../../domains/references.js";
 import { canonicalJson, contentAddress } from "../../domains/content-address.js";
 import { EARL_LABEL, TEST_CASE_KIND, watchedTestCase, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
+import { boundRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { VIA_FIELD } from "../../steps/domains/quad-types.js";
 import { dueAgainAt, dueAt } from "../domains/queue.js";
@@ -132,18 +133,11 @@ export function rootInvalidation(record: TRecordName, atTime: Date, level: Acces
 	};
 }
 
-/** A refusal of a set past its stated bound: the bound, the count the attempt states and the count the bound holds, and the remedy
- *  that opens the upstream record. */
-export type TBoundRefusal = { readonly refused: TRefusalCause; readonly remedy: TRemedy };
-
-/** The refusal of `stated` records past the bound `bound`, which holds `held`, with the remedy that opens `upstream`. */
-const boundRefused = (bound: (typeof EXCEEDED_BOUND)[keyof typeof EXCEEDED_BOUND], stated: number, held: number, upstream: TRecordName): TBoundRefusal => ({
-	refused: { cause: REFUSAL_CAUSE.exceeds, bound, stated: String(stated), held: String(held) },
-	remedy: individualRemedy({ persistedAs: upstream.label, id: upstream.id }),
-});
+/** The remedy of a set past its bound: it opens `upstream`, the record whose dependents or queries the set holds. */
+const opensUpstream = (upstream: TRecordName): TRemedy => individualRemedy({ persistedAs: upstream.label, id: upstream.id });
 
 /** What an invalidation's attempt writes of its dependents: an invalidation of each, or the refusal of a set past a bound. */
-export type TChildInvalidations = { readonly nodes: readonly TNode[] } | TBoundRefusal;
+export type TChildInvalidations = { readonly nodes: readonly TNode[] } | TCausedRefusal;
 
 /** The invalidations `parent`'s attempt writes of `dependents`, each at the more restricted of `upstream`, the level of what the reader of
  *  the child reads changed, and the dependent's level, and due at `now`. `reached` counts the records the read of dependents returned,
@@ -153,8 +147,8 @@ export type TChildInvalidations = { readonly nodes: readonly TNode[] } | TBoundR
 export function childInvalidations(parent: TInvalidation, upstream: AccessLevel, reached: number, dependents: readonly TDependent[], now: Date): TChildInvalidations {
 	if (reached <= INVALIDATION_FANOUT && dependents.length === 0) return { nodes: [] };
 	const invalidated = { label: parent.invalidatedType, id: parent.invalidatedId };
-	if (reached > INVALIDATION_FANOUT) return boundRefused(EXCEEDED_BOUND.dependents, reached, INVALIDATION_FANOUT, invalidated);
-	if (parent.depth + 1 > INVALIDATION_DEPTH) return boundRefused(EXCEEDED_BOUND.depth, parent.depth + 1, INVALIDATION_DEPTH, invalidated);
+	if (reached > INVALIDATION_FANOUT) return boundRefusal(EXCEEDED_BOUND.dependents, reached, INVALIDATION_FANOUT, opensUpstream(invalidated));
+	if (parent.depth + 1 > INVALIDATION_DEPTH) return boundRefusal(EXCEEDED_BOUND.depth, parent.depth + 1, INVALIDATION_DEPTH, opensUpstream(invalidated));
 	return {
 		nodes: dependents.map((dependent) => ({
 			[NODE_KEY.type]: INVALIDATION_LABEL,
@@ -265,7 +259,8 @@ export const registeredWaypointQuery = (outcome: string, statement: TStatedState
 
 /** The refusal of a match of the write of `record` against `read` standing queries, more than `STANDING_QUERY_BOUND`, with the remedy
  *  that opens the written record. */
-export const standingQueriesRefused = (record: TRecordName, read: number): TBoundRefusal => boundRefused(EXCEEDED_BOUND.standingQueries, read, STANDING_QUERY_BOUND, record);
+export const standingQueriesRefused = (record: TRecordName, read: number): TCausedRefusal =>
+	boundRefusal(EXCEEDED_BOUND.standingQueries, read, STANDING_QUERY_BOUND, opensUpstream(record));
 
 /** The refusal of the `stated`th dispatch of a step cell in one tick, past `REDISPATCH_BOUND`, with the remedy that opens the cell. */
-export const redispatchesRefused = (cell: TRecordName, stated: number): TBoundRefusal => boundRefused(EXCEEDED_BOUND.redispatches, stated, REDISPATCH_BOUND, cell);
+export const redispatchesRefused = (cell: TRecordName, stated: number): TCausedRefusal => boundRefusal(EXCEEDED_BOUND.redispatches, stated, REDISPATCH_BOUND, opensUpstream(cell));

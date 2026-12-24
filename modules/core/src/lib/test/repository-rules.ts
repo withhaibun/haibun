@@ -74,6 +74,7 @@ import {
 	oneReadFindings,
 	onePathFindings,
 	processEnvFindings,
+	boundRefusalFindings,
 	callerKindFindings,
 	callPrimitiveFindings,
 	levelComparisonFindings,
@@ -250,6 +251,9 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(described(levelComparisonFindings(sources, levelComparisons)), "decide which records a read returns with readableBy(accessBound(), level) and isReadable").toEqual(
 					[],
 				);
+			});
+			it("builds the refusal of a count past its bound with boundRefusal", () => {
+				expect(described(boundRefusalFindings(sources)), "return boundRefusal(bound, stated, held, remedy)").toEqual([]);
 			});
 			it("mounts HTTP routes and touches the web app only in the files routeMounters lists", () => {
 				if (scoped === undefined)

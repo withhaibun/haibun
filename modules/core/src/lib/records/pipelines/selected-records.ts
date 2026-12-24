@@ -7,9 +7,9 @@
  * cluster counts what the sample leaves out.
  */
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
-import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
-import { fieldRefusal } from "../../domains/refusal-terms.js";
+import { EXCEEDED_BOUND } from "../../domains/refusal.js";
+import { refusalError, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { boundRefusal, fieldRefusal } from "../../domains/refusal-terms.js";
 import { QUERIES_FIELD, type TGraphQuery, type TOnlyRecords } from "../../steps/domains/quad-types.js";
 import { readOneOver, type TRecordReader } from "./record-reads.js";
 
@@ -32,11 +32,7 @@ export async function selectedRecords(
 		if ("none" in compiled) return [label, []];
 		const { bound: _bound, ...stated } = compiled.query;
 		const selected = await readOneOver(store, { ...stated, label }, MAX_PAGE_ROWS);
-		if (selected.length > MAX_PAGE_ROWS)
-			throw new CausedRefusal(
-				{ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: String(selected.length), held: String(MAX_PAGE_ROWS) },
-				{ do: REMEDY.edit, field },
-			);
+		if (selected.length > MAX_PAGE_ROWS) throw refusalError(boundRefusal(EXCEEDED_BOUND.records, selected.length, MAX_PAGE_ROWS, { do: REMEDY.edit, field }));
 		return [label, selected.map(idOf)];
 	};
 	return Object.fromEntries(await Promise.all(Object.entries(queries).map(read)));

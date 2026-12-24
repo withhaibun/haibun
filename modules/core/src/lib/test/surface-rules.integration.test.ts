@@ -12,6 +12,8 @@ import ts from "typescript";
 import { gitEnv } from "../adapters/listed-files.js";
 import {
 	absenceCheckFindings,
+	boundRefusalFindings,
+	BUILDS_BOUND_REFUSAL,
 	downstreamNameFindings,
 	MOUNTS_ROUTE_OUTSIDE_SURFACE,
 	MUTATES_PROCESS_ENV,
@@ -115,6 +117,19 @@ describe("the rules over a repository's text", () => {
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
 		expect(callerKindFindings(sources).map(({ file }) => file)).toEqual(["src/literal.ts", "src/quoted.ts", "src/shorthand.ts", "src/assigns.ts", "src/assigns.ts"]);
 		expect(new Set(callerKindFindings(sources).map(({ finding }) => finding))).toEqual(new Set([STATES_CALLER_KIND]));
+	});
+
+	it("finds the refusal of a count past its bound built by hand, and leaves the builder, a bound that isn't a count and a test", () => {
+		const byHand = "const refused = { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: String(read), held: String(MOST) };";
+		const texts: Record<string, string> = {
+			"src/reads.ts": byHand,
+			"src/built.ts": "const refused = boundRefusal(EXCEEDED_BOUND.records, read, MOST, remedy);",
+			"src/expiry.ts": "const refused = { cause: REFUSAL_CAUSE.exceeds, bound: exceeded.kind, stated: exceeded.value, held };",
+			"src/domains/refusal-terms.ts": byHand,
+			"src/reads.test.ts": byHand,
+		};
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		expect(boundRefusalFindings(sources)).toEqual([{ file: "src/reads.ts", finding: BUILDS_BOUND_REFUSAL, line: 1 }]);
 	});
 
 	it("finds a safety check stated as an absence, and leaves a positive check and an expected refutation a line reads", () => {

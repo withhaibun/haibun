@@ -329,6 +329,34 @@ export function callerKindFindings(sources: TSources): TFound[] {
 	});
 }
 
+/** The module that builds each kind of refusal, and the tests, which state the refusal they expect. */
+const STATES_REFUSALS = /(^|\/)refusal-terms\.ts$|\.test\.ts$/;
+export const BUILDS_BOUND_REFUSAL = "builds the refusal of a count past its bound by hand";
+
+/**
+ * Returns each object that states a count as what an exceeded bound's cause states or holds. `boundRefusal` alone builds the refusal of a
+ * count, so each one states its bound, both counts and its remedy in one form. A bound that isn't a count, such as an expiry, states its
+ * own values.
+ */
+export const boundRefusalFindings = (sources: TSources): TFound[] =>
+	[...sources].flatMap(([file, source]) => {
+		if (STATES_REFUSALS.test(file)) return [];
+		const found: TFound[] = [];
+		const stating = (node: ts.ObjectLiteralElementLike, value: RegExp, ...names: readonly string[]): boolean =>
+			ts.isPropertyAssignment(node) && names.includes(node.name.getText()) && value.test(node.initializer.getText());
+		const visit = (node: ts.Node): void => {
+			if (
+				ts.isObjectLiteralExpression(node) &&
+				node.properties.some((property) => stating(property, /\bexceeds\b/, "cause")) &&
+				node.properties.some((property) => stating(property, /^String\(/, "stated", "held"))
+			)
+				found.push({ file, finding: BUILDS_BOUND_REFUSAL, line: lineOf(node) });
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	});
+
 /** Each route mount, `.app` access, or `new Hono(...)` construction outside `allowedFiles`. */
 export function routeSurfaceFindings(sources: TSources, allowedFiles: readonly string[]): TFound[] {
 	const allowed = new Set(allowedFiles);

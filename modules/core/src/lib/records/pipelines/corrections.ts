@@ -4,14 +4,13 @@
  * bounded read of each kind of record over the whole set, so a read of one record and a read of a page take the same count of reads.
  */
 import { AccessQuery, type AccessLevel } from "../../domains/access-levels.js";
-import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import { topologyEdges, type TEdgeDef } from "../../domains/domain-topology.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, type TEarlOutcome } from "../../domains/earl.js";
 import type { TVerdict } from "../../domains/protocol.js";
-import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
-import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { individualRemedy } from "../../domains/references.js";
+import { CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
 import { runReadingEveryTypeAt, type TCallAttribution } from "../../domains/capability-context.js";
 import { holdsOneOf, pageBound, type TGraphQueryFields, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { ClaimAssertionSchema, type TClaimAssertion, type THeldCorrection } from "../domains/correction.js";
@@ -22,11 +21,9 @@ import type { TPart, TStatedPart } from "../derivations/unit-parts.js";
 import type { TPartDeclaration } from "../derivations/edge-declarations.js";
 import { writesManually, type TWriter } from "../derivations/recall.js";
 import type { TRecordReader } from "./record-reads.js";
+import { DECLARED_READ_BOUND, exceeded } from "./declared-edge-reads.js";
 import { latestAssertionRecords } from "./latest-assertions.js";
 import { declaresType, type TStaleRecordsPorts } from "./stale-reads.js";
-
-/** The most records each read of corrections returns. A read that holds more is refused. */
-export const CORRECTION_READ_BOUND = MAX_PAGE_ROWS;
 
 /** A type's claim declaration with the field that identifies its records. */
 export type TClaimTopology = TClaimDeclaration & { readonly id: string; readonly edges: Readonly<Record<string, TEdgeDef>> };
@@ -38,15 +35,11 @@ export function claimDeclarationOf(domains: TStaleRecordsPorts["domains"], label
 	return topology === undefined || claim === undefined ? undefined : { claim, edges: topologyEdges(topology), id: topology.id };
 }
 
-/** Reads the records of `query`, of the type `label`, in one read of up to `CORRECTION_READ_BOUND` records, and refuses a read that holds
- *  more with the cause `exceeds`, whose remedy opens the type's collection. */
+/** Reads the records of `query`, of the type `label`, in one read of up to `DECLARED_READ_BOUND` records, and throws the refusal of a read
+ *  that holds more (`exceeded`). */
 async function readBounded(store: TRecordReader, query: Omit<TGraphQueryFields, "bound"> & { label: string }): Promise<Record<string, unknown>[]> {
-	const page = await store.readRecords({ ...query, bound: pageBound(CORRECTION_READ_BOUND) });
-	if (page.total > page.vertices.length)
-		throw new CausedRefusal(
-			{ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: String(page.total), held: String(CORRECTION_READ_BOUND) },
-			typeCollectionRemedy(query.label),
-		);
+	const page = await store.readRecords({ ...query, bound: pageBound(DECLARED_READ_BOUND) });
+	if (page.total > page.vertices.length) throw refusalError(exceeded(query.label, page.total));
 	return page.vertices;
 }
 
