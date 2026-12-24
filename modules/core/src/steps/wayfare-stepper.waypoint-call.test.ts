@@ -12,6 +12,8 @@ import Haibun from "./haibun-stepper.js";
 import { wayfareHeading } from "../lib/domains/feature-headings.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { runRegistry } from "../lib/steps/pipelines/step-registry.js";
+import { notOnePredicateRefusal } from "../lib/actuality/pipelines/resolver.js";
+import { REFUSAL_CAUSE } from "../lib/domains/refusal-terms.js";
 import { callStatedStepFrom, validatedFeatureStep } from "../lib/steps/pipelines/call-step.js";
 import { validateToolInput } from "../lib/steps/derivations/tool-validation.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "../lib/domains/capability-context.js";
@@ -64,12 +66,12 @@ describe("a waypoint call", () => {
 		expect(await world.shared.get("greeted")).toBe("Ada");
 	});
 
-	it("refuses a call of an outcome that isn't a waypoint's in scope", async () => {
+	it("refuses a call of an outcome that isn't a waypoint's in scope as it arrives, at the parameter that states it", async () => {
 		const { world, steppers } = await actuality();
-		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => world, steppers }, WAYPOINT_ENSURE_METHOD, callOf("Waved {who}", { who: "Ada" })),
-		);
-		expect(result.ok).toBe(false);
-		expect(result.ok ? undefined : result.errorMessage).toContain("its statement isn't a waypoint's outcome");
+		const called = runAuthorizedWith(RUN_AUTHORITY, () => callStatedStepFrom({ getWorld: () => world, steppers }, WAYPOINT_ENSURE_METHOD, callOf("Waved {who}", { who: "Ada" })));
+		await expect(called).rejects.toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: WAYPOINT_OUTCOME_PARAM },
+			message: expect.stringContaining(notOnePredicateRefusal("Waved {who}", 0)),
+		});
 	});
 });

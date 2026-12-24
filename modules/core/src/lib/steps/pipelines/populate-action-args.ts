@@ -101,7 +101,9 @@ async function readParams(featureStep: TFeatureStep, world: TWorld): Promise<TPa
 export function parsedStatement(featureStep: TFeatureStep, name: string): TFeatureStep[] {
 	const steps = featureStep.statements.get(name);
 	if (steps === undefined)
-		throw new Error(`\`${featureStep.in}\` holds a statement in {${name}} that wasn't parsed where it arrived; parse a call's statements with callStatements as the call arrives`);
+		throw new Error(
+			`\`${featureStep.in}\` holds a statement in {${name}} that wasn't parsed where it arrived; build a call that states one with validatedFeatureStep, which parses it as the call arrives`,
+		);
 	return [...steps];
 }
 

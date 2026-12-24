@@ -37,7 +37,7 @@ export function statementOf({ action, statements }: TFeatureStep, domains: TWorl
 
 /** Parses lines through the steps of `steppers`, each through the one step that resolves it. */
 function lineParser(world: TWorld, steppers: AStepper[]): (line: string) => TStatementAst {
-	const resolver = new Resolver(steppers, []);
+	const resolver = Resolver.within(steppers, world);
 	return (line) => statementOf(resolver.parsedStep(line, undefined, [0]), world.domains);
 }
 

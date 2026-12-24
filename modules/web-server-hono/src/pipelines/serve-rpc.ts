@@ -21,6 +21,7 @@ import {
 	carriedRefusal,
 	RPC_PROTOCOL,
 	type THandshake,
+	type TRpcRefusal,
 	type TRpcRequest,
 } from "@haibun/core/lib/rpc-wire.js";
 import { runWithRequestContext, requestBaseIri } from "@haibun/core/lib/request-context.js";
@@ -92,8 +93,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 					// hold a read action is refused each read and write of records.
 					return await runInCall(verifiedCallerAt(caller), () => runReadingAt(msg.readingAt, () => runWritingAt(msg.writingAt, () => served.handle(params))));
 				} catch (err) {
-					const { refused, remedy } = carriedRefusal(err);
-					return refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, `the served method failed: ${errorDetail(err)}`, remedy);
+					return thrownRefusal(method, err, "the served method failed");
 				}
 			}
 
@@ -124,9 +124,8 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 				const record = { persistedAs: SEQ_PATH_LABEL, id: stepRecordOf(world.tag, featureStep.seqPath) };
 				return { ...answered, [TRACE_SEQ_PATH]: featureStep.seqPath, [TRACE_RECORD]: record };
 			} catch (err) {
-				const detail = errorDetail(err);
-				world.eventLogger.error(`[RPC] ${method}: ${detail}`);
-				return callFailed(method, `the call's step didn't run: ${detail}`);
+				world.eventLogger.error(`[RPC] ${method}: ${errorDetail(err)}`);
+				return thrownRefusal(method, err, "the call's step didn't run");
 			}
 		};
 		// A client proves each send of one call anew over bytes that state one call id, so a call that outlived its client's timeout
@@ -140,6 +139,12 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		return callName === undefined ? await servedCall() : await outcomes.runs(callName, servedCall);
 	});
 	return registry;
+}
+
+/** The refusal of a call of `method` that threw `err`: the cause and the remedy it carries, or else the failure, which `said` opens. */
+function thrownRefusal(method: string, err: unknown, said: string): TRpcRefusal {
+	const { refused, remedy } = carriedRefusal(err);
+	return refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, `${said}: ${errorDetail(err)}`, remedy);
 }
 
 /** What names one call for the outcomes this instance holds: the key its verified caller proved, where a caller that proved no key is

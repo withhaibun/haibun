@@ -35,7 +35,7 @@ export const invalidInputRefusal = (method: string, fromSeqPath: TSeqPath, state
 /**
  * Returns a call's input as the domain of each parameter takes it. Each value is validated by its domain's schema as registered
  * when the call arrives, and the domain then coerces it, as it coerces a feature line's value. A statement stays its line or its
- * stated statement, which the call's step parses as the call arrives (`callStatements`). Each domain's schema accepts the forms of
+ * stated statement, which the call's step parses as the call arrives (`validatedFeatureStep`). Each domain's schema accepts the forms of
  * its value that a feature line may give, so a call may give them too. Throws an error that names every required parameter the input
  * doesn't hold, every key the step's pattern doesn't declare and every refused value, so an action receives only what its pattern
  * declares.

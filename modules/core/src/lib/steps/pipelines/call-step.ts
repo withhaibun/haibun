@@ -21,7 +21,8 @@ import { constructorName } from "../../domains/constructor-name.js";
 import { DOMAIN_STATEMENT, persistedDomainOf, registeredDomain } from "../../domains/domains.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { proveClaimed, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
-import { callStatements } from "../../actuality/pipelines/resolver.js";
+import { Resolver } from "../../actuality/pipelines/resolver.js";
+import { refuseUnqualified } from "../derivations/qualifier-refusal.js";
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
 import { runInCall, runInvoked } from "../../domains/capability-context.js";
@@ -38,17 +39,21 @@ import { writeLevels } from "../domains/contract.js";
  * built here is refused where its arguments are read.
  */
 export const buildFeatureStepForTransport = (tool: StepTool, input: Readonly<Record<string, unknown>>, seqPath: TSeqPath): TFeatureStep =>
-	featureStepOfCall(tool, input, input, seqPath, new Map());
+	featureStepOfCall(tool, input, input, seqPath);
 
 /**
  * Returns the feature step that a call from a transport runs as, with its input validated and coerced by each parameter's
  * domain, and each statement it states parsed to its steps as the call arrives. The step's line and terms state the input as the
  * call gave it, so the line states a statement as its text rather than as its resolved steps. Throws where the input doesn't
- * validate, or a read statement it states isn't a read.
+ * validate, a statement it states doesn't resolve to one step, or a read statement it states isn't a read.
  */
 export function validatedFeatureStep(tool: StepTool, input: Record<string, unknown>, seqPath: TSeqPath, world: TWorld, steppers: AStepper[]): TFeatureStep {
 	const values = validateToolInput(seqPath, tool, input, world);
-	return featureStepOfCall(tool, statedLines(tool, input, world), values, seqPath, callStatements(tool.paramDomainKeys, values, steppers, world, seqPath));
+	const step = featureStepOfCall(tool, statedLines(tool, input, world), values, seqPath);
+	// The host that runs a remote step parses the statements its call states.
+	if (tool.stepDef === undefined) return step;
+	// A call states a qualifier its step requires as a level of its envelope, and the statements it holds state theirs.
+	return refuseUnqualified(Resolver.within(steppers, world).withStatements(step), new Set(tool.stepDef.requiresQualifiers));
 }
 
 /** A call's input with each statement it states as a call stated as that call's line, so the line of the call states it. */
@@ -61,14 +66,8 @@ export const statedLines = (tool: StepTool, input: Record<string, unknown>, worl
 		),
 	);
 
-/** The feature step of a call whose line states `stated`, whose values are `values` and whose statements parsed to `statements`. */
-function featureStepOfCall(
-	tool: StepTool,
-	stated: Readonly<Record<string, unknown>>,
-	values: Readonly<Record<string, unknown>>,
-	seqPath: TSeqPath,
-	statements: ReadonlyMap<string, readonly TFeatureStep[]>,
-): TFeatureStep {
+/** The feature step of a call whose line states `stated` and whose values are `values`, without its statements' steps. */
+function featureStepOfCall(tool: StepTool, stated: Readonly<Record<string, unknown>>, values: Readonly<Record<string, unknown>>, seqPath: TSeqPath): TFeatureStep {
 	// A proxy tool (RemoteStepperProxy) dispatches out of process and doesn't hold a step definition in this process. The
 	// carrier holds the step's pattern and an action that refuses, so the handler runs.
 	const { descriptor } = tool;
@@ -89,7 +88,7 @@ function featureStepOfCall(
 		// `in` holds the feature line that states this call, so the record of a call from outside actuality is a line a feature can run.
 		in: lineOfCall(descriptor.pattern, stated),
 		action: { stepperName: descriptor.stepperName, actionName: descriptor.stepName, step, stepValuesMap: mapInputToStepValues(stated, values, descriptor.pattern) },
-		statements,
+		statements: new Map(),
 		seqPath,
 		programmatic: true,
 	};

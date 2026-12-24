@@ -24,15 +24,16 @@ import { DOMAIN_BACKGROUND_NAMES, DOMAIN_READ_STATEMENT, DOMAIN_STATEMENT, backg
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { heldPerEntries, heldPerSteps } from "../../steps/derivations/held-per-entries.js";
 import { declaredSteps, patternOfStep, predicateOf, provedPattern } from "../../steps/derivations/predicate-registry.js";
-import { astToLine, statedUnder, statementList, statementsOf, valuesOf } from "../../steps/derivations/statement-ast.js";
+import { astToLine, statedUnder, statementsOf, valuesOf } from "../../steps/derivations/statement-ast.js";
 import { refuseUnqualified } from "../../steps/derivations/qualifier-refusal.js";
 import { refuseUnlimitedWaits } from "../../steps/derivations/event-wait.js";
 import { refuseUnboundedLists } from "../../steps/derivations/list-bound.js";
 import { UNREAD_ISSUE, readCheck, unreadRefusal, type TLinkUnread, type TReadCheck } from "../../steps/derivations/read-statement.js";
 import { stepDeclaration } from "../../steps/derivations/step-tools.js";
 import { EXPR, type TStatementAst } from "../../steps/domains/statement-ast.js";
-import { StatementValueSchema, type TStatedStatement } from "../../steps/domains/statement-value.js";
-import { actionRefused, carriedRefusal, CausedRefusal } from "../../transport/domains/rpc-wire.js";
+import { lineOfStatementValue, StatedStatementSchema, type TStatedStatement, type TStatementValue } from "../../steps/domains/statement-value.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
+import { actionRefused, carriedRefusal, CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
 import { expandLine } from "../../domains/features.js";
 import { parseStatedRules, parsedRule } from "./stated-rules.js";
 
@@ -118,6 +119,8 @@ export const lineParsesToSeveralStepsRefusal = (line: string, steps: readonly st
 
 export class Resolver {
 	public backgroundWarnings: { path: string; line: string; error: string }[] = [];
+	/** The domains by which a statement a call states as data dispatches. */
+	private domains: TWorld["domains"] = {};
 
 	/**
 	 * @param offers returns whether a line may resolve to a step. A caller that holds only some steps passes it. A line may
@@ -148,6 +151,16 @@ export class Resolver {
 				}
 			}
 		}
+	}
+
+	/** A resolver of statements within the scope `world` loaded: `steppers` hold the rules its features and backgrounds state, and a `Backgrounds:` statement
+	 *  reads `world`'s backgrounds, whose own lines aren't resolved again. */
+	static within(steppers: AStepper[], world: TWorld): Resolver {
+		const resolver = new Resolver(steppers, []);
+		const { backgrounds = [] } = world.runtime;
+		resolver.backgrounds = backgrounds;
+		resolver.domains = world.domains;
+		return resolver;
 	}
 
 	// X-DECISION: the Resolver parses the rules a scope states itself, once the scope's lines have passed the hooks, through one core
@@ -374,23 +387,24 @@ export class Resolver {
 	}
 
 	/** The step a line parses to at `seqPath`, with each statement it holds parsed to its steps. Throws where the line, or a statement
-	 *  it holds at any depth, doesn't resolve to one step, or where a domain refuses a term the line writes. A call's statement parses
-	 *  here apart from the step that holds it, so the limit a list or a wait states is checked on a feature's line and by the step as it runs. */
+	 *  it holds at any depth, doesn't resolve to one step, or where a domain refuses a term the line writes. The limit a list or a wait states
+	 *  is checked on a feature's line and by the step as it runs. */
 	parsedStep(line: string, source: TFeatureStep["source"], seqPath: TSeqPath): TFeatureStep {
 		return refuseUnqualified(this.withStatements({ source, in: line, seqPath, action: this.findSingleStepAction(line) }));
 	}
 
-	/** A step with each statement a value of its line holds parsed to its steps, by its placeholder: a statement's one line, each line
-	 *  of a list of statements, or each line of the backgrounds a placeholder names, one level below the step. Throws where a statement
-	 *  doesn't resolve to one step, naming the statement. */
-	private withStatements(step: Omit<TFeatureStep, "statements">): TFeatureStep {
+	/** A step with each statement its values hold parsed to its steps, by its placeholder: a statement's one line, each line of a list of
+	 *  statements, or each line of the backgrounds a placeholder names, one level below the step. A call's value may state a statement or a list of names as
+	 *  data. Throws where a statement doesn't resolve to one step, naming the statement. */
+	withStatements(step: Omit<TFeatureStep, "statements">): TFeatureStep {
 		const { stepValuesMap } = step.action;
 		const lists = this.statementLists(this.steppers);
 		const statements = new Map(
 			Object.entries(stepValuesMap === undefined ? {} : stepValuesMap).flatMap(([name, value]) => {
-				if (value.domain === DOMAIN_BACKGROUND_NAMES) return [[name, this.backgroundSteps(value.term, step)] as const];
-				const lines = statementsOf(value, lists.has(value.domain));
-				return lines === undefined ? [] : [[name, lines.map((line, at) => this.statementStep(line, step, at))] as const];
+				if (value.domain === DOMAIN_BACKGROUND_NAMES) return [[name, this.backgroundSteps(value.value === undefined ? value.term : value.value, step)] as const];
+				const stated = value.domain === DOMAIN_STATEMENT ? StatedStatementSchema.safeParse(value.value).data : undefined;
+				const held = stated === undefined ? statementsOf(value, lists.has(value.domain)) : [stated];
+				return held === undefined ? [] : [[name, held.map((one, at) => this.statementStep(one, name, step, at))] as const];
 			}),
 		);
 		if (step.action.step.reading === READING.notThat) refuseNegatedWithoutProof(step.in, [...statements.values()].flat());
@@ -402,7 +416,7 @@ export class Resolver {
 	// it, each parsed as it loads as a statement is, so a line of a background that doesn't resolve is a Resolver error step that fails
 	// where it runs, as it did where the line was resolved as it ran.
 	/** The step each line of the backgrounds `names` names parses to, at its place below `step`, with its own source. */
-	private backgroundSteps(names: string, { seqPath }: Pick<TFeatureStep, "seqPath">): TFeatureStep[] {
+	private backgroundSteps(names: unknown, { seqPath }: Pick<TFeatureStep, "seqPath">): TFeatureStep[] {
 		const context: TFeature = { path: "", base: WITHOUT_SOURCE, name: "statement-context", content: "" };
 		return expandLine(`Backgrounds: ${backgroundNamesSchema.parse(names).join(", ")}`, undefined, this.backgrounds, context).map((expanded, at) =>
 			this.statementOfLine(expanded.line, { path: expanded.feature.base + expanded.feature.path, lineNumber: expanded.lineNumber }, [...seqPath, at]),
@@ -412,13 +426,15 @@ export class Resolver {
 	// U-DECISION: a statement a line holds resolves to one step as it loads, and its terms are held to their domains where it runs, as
 	// a line resolves then. A domain's refusal reads the world as it stands, and a statement runs after the lines before it, which can
 	// declare the class or the domain its term names, as `set of Ticket …` declares the class a later statement names.
-	/** The step a statement `step` holds parses to, at the statement's place below the step. Throws where it doesn't resolve to one step,
-	 *  naming the statement. */
-	private statementStep(line: string, { source, seqPath }: Pick<TFeatureStep, "source" | "seqPath">, at: number): TFeatureStep {
+	/** The step a statement the placeholder `name` of `step` holds parses to, at the statement's place below the step. Throws where it doesn't resolve to one
+	 *  step, naming the statement: the refusal its resolution carries, or else `invalid` at the placeholder. */
+	private statementStep(statement: TStatementValue, name: string, { source, seqPath }: Pick<TFeatureStep, "source" | "seqPath">, at: number): TFeatureStep {
+		const path = [...seqPath, at];
 		try {
-			return refuseProse(this.nestedStep(line, source, [...seqPath, at]));
+			return typeof statement === "string" ? refuseProse(this.nestedStep(statement, source, path)) : dispatchedStatement(statement, this.steppers, this.domains, source, path);
 		} catch (e) {
-			throw statedAs(e, statementDoesNotResolve(line, errorDetail(e)));
+			const detail = statementDoesNotResolve(lineOfStatementValue(statement), errorDetail(e));
+			throw carriedRefusal(e).refused === undefined ? refusalError(fieldRefusal(name, detail), detail) : statedAs(e, detail);
 		}
 	}
 
@@ -522,34 +538,10 @@ function statingDuration(line: string, action: TStepAction): TStepAction {
 	return action;
 }
 
-export function findFeatureStepsFromStatement(statement: string, steppers: AStepper[], world: TWorld, base: string | undefined, seqStart: number[]): TFeatureStep[] {
-	const featureSteps: TFeatureStep[] = [];
-	if (!world.runtime.backgrounds) {
-		throw new Error("runtime.backgrounds is undefined, so an inline Backgrounds: line can't expand. Set world.runtime.backgrounds before resolving a statement.");
-	}
-	// expandLine requires a feature context. A Backgrounds: line ignores the context and reads the named backgrounds from
-	// world.runtime.backgrounds. A regular statement takes its source path from the context. The `base` argument holds the
-	// full path. contextFeature.base holds that path, and contextFeature.path is empty. A statement passed to a step called
-	// over RPC or MCP doesn't have a source file, so its base path is empty.
-	const contextFeature: TFeature = { path: "", base: base === undefined ? WITHOUT_SOURCE : base, name: "statement-context", content: statement };
-	const expanded = expandLine(statement, undefined, world.runtime.backgrounds, contextFeature);
-	// Increments the last segment of seqStart for each expanded line that resolves to a step.
-	const prefix = seqStart.slice(0, -1);
-	let latest = itemAt(seqStart, seqStart.length - 1);
-	const resolver = new Resolver(steppers, []);
-	for (const { line, lineNumber, feature } of expanded) {
-		const source = { path: feature.base + feature.path, lineNumber };
-		const seqPath = [...prefix, latest];
-		const step = orUnresolved(line, source, seqPath, () => {
-			const parsed = resolver.parsedStep(line, source, seqPath);
-			// A line of a background the statement names may be prose, and the statement itself may not.
-			return feature === contextFeature ? refuseProse(parsed) : parsed;
-		});
-		if (!isUnresolved(step)) latest += 1;
-		featureSteps.push(step);
-	}
-	return featureSteps;
-}
+/** The step at `seqPath` that the statement `statement` of code states, such as a typed command or a line a step composes, which reads as a feature's line does within
+ *  the scope `world` loaded. `path` is the source it is stated from, where it has one. Throws where it doesn't resolve to one step. */
+export const stepOfStatement = (statement: string, steppers: AStepper[], world: TWorld, path: string | undefined, seqPath: TSeqPath): TFeatureStep =>
+	refuseProse(Resolver.within(steppers, world).parsedStep(statement, { path: path === undefined ? WITHOUT_SOURCE : path }, seqPath));
 
 /** The error that states `detail` in place of `err`'s message: the refusal `err` carries, with its cause and its remedy, or an error
  *  of the detail alone where `err` doesn't carry a refusal. A line's error names the line, and keeps what a caller reads of a refusal. */
@@ -621,45 +613,51 @@ const provingSteps = (steppers: readonly AStepper[], functor: string): TStepActi
 const heldStatements = ({ expr }: TStatementAst["args"][number]): readonly TStatementAst[] | undefined =>
 	expr.kind === EXPR.statement ? [expr.statement] : expr.kind === EXPR.statements ? expr.statements : undefined;
 
+/** The refusal of a statement whose functor `proving` steps in scope prove, where one would. */
+export const notOnePredicateRefusal = (functor: string, proving: number): string =>
+	`${proving} steps in scope prove "${functor}"; state a statement of one step's predicate or one waypoint's outcome`;
+
 // X-DECISION: a statement names its step by the predicate the step proves, a waypoint's by the outcome the waypoint states, as an offer and
 // the affordances state it, so a statement reaches the one step in scope that proves its functor, and a functor that one step doesn't
 // prove is refused.
 /** The step a statement dispatches to at `seqPath`: the one step in scope that proves the statement's functor, with each placeholder
  *  given the statement's argument, so a statement's values don't pass through a parse of its line, and each statement it holds
- *  dispatched the same way, by its placeholder. The statement's line is the step's line. A statement whose functor isn't the predicate
- *  of one step in scope, or whose arguments its step's pattern doesn't name, is a Resolver error step. */
-export function featureStepOfStatement(
+ *  dispatched the same way, by its placeholder. The statement's line is the step's line. Throws where one step in scope doesn't prove the functor of the statement,
+ *  or of one it holds, or its step's pattern doesn't name an argument. */
+function dispatchedStatement(
 	{ statement, line }: TStatedStatement,
 	steppers: AStepper[],
 	domains: Readonly<Record<string, TRegisteredDomain>>,
+	source: TFeatureStep["source"],
+	seqPath: TSeqPath,
+): TFeatureStep {
+	const [action, ...more] = provingSteps(steppers, statement.functor);
+	if (action === undefined || more.length > 0) throw new Error(notOnePredicateRefusal(statement.functor, action === undefined ? 0 : more.length + 1));
+	const patternOf = provedPattern(declaredSteps(steppers));
+	const stepValuesMap = valuesOf(statement, patternOfStep(action, action.step.rule), action.step.compares, patternOf, domains);
+	const statements = new Map(
+		statement.args.flatMap((arg) => {
+			const held = heldStatements(arg);
+			if (held === undefined) return [];
+			return [
+				[arg.name, held.map((one, at) => dispatchedStatement({ statement: one, line: astToLine(one, patternOf, domains) }, steppers, domains, source, [...seqPath, at]))] as const,
+			];
+		}),
+	);
+	return { source, in: line, seqPath, action: statedCase({ ...action, stepValuesMap, options: [...statement.options] }), statements };
+}
+
+/** The step a record's statement dispatches to (`dispatchedStatement`), or a Resolver error step where it doesn't dispatch, since a record's statement can name a
+ *  step or a waypoint that isn't in scope yet. */
+export function featureStepOfStatement(
+	stated: TStatedStatement,
+	steppers: AStepper[],
+	domains: Readonly<Record<string, TRegisteredDomain>>,
 	base: string | undefined,
-	seqPath: number[],
+	seqPath: TSeqPath,
 ): TFeatureStep {
 	const source = { path: base === undefined ? WITHOUT_SOURCE : base };
-	const applying = provingSteps(steppers, statement.functor);
-	const [action] = applying;
-	if (action === undefined || applying.length > 1)
-		return unresolvedStep(
-			line,
-			source,
-			seqPath,
-			`${applying.length} steps in scope prove "${statement.functor}"; state a statement of one step's predicate or one waypoint's outcome`,
-		);
-	const patternOf = provedPattern(declaredSteps(steppers));
-	try {
-		const stepValuesMap = valuesOf(statement, patternOfStep(action, action.step.rule), action.step.compares, patternOf, domains);
-		const statements = new Map(
-			statement.args.flatMap((arg) => {
-				const held = heldStatements(arg);
-				if (held === undefined) return [];
-				const steps = held.map((one, at) => featureStepOfStatement({ statement: one, line: astToLine(one, patternOf, domains) }, steppers, domains, base, [...seqPath, at]));
-				return [[arg.name, steps] as const];
-			}),
-		);
-		return { source, in: line, seqPath, action: statedCase({ ...action, stepValuesMap, options: [...statement.options] }), statements };
-	} catch (e) {
-		return unresolvedStep(line, source, seqPath, e);
-	}
+	return orUnresolved(stated.line, source, seqPath, () => dispatchedStatement(stated, steppers, domains, source, seqPath));
 }
 
 /** A resolver over `steppers` for reading terms against their domains, made again only where a stepper's steps change. */
@@ -674,55 +672,4 @@ export function heldToDomains(steppers: readonly AStepper[], steps: readonly TFe
 		const refused = resolver.refusalOf(step.action);
 		return refused === undefined ? step : unresolvedStep(step.in, step.source, step.seqPath, new TermRefused(step.in, refused));
 	});
-}
-
-/** The domains `steppers` declare whose value is a list of statements, by name, apart from core's read statements. */
-const listedStatementDomains = heldPerSteps(
-	(steppers: readonly AStepper[]): ReadonlySet<string> =>
-		new Set(
-			steppers.flatMap((stepper) =>
-				declaredDomains(stepper).flatMap(({ selectors, statements }) => (statements === true ? selectors.filter((selector) => selector !== DOMAIN_READ_STATEMENT) : [])),
-			),
-		),
-);
-
-/** The steps each statement a call's validated `values` state parses to, by its parameter, whose domain `domainOf` names, at `seqPath`: a
- *  line's steps, or a stated statement's step, which its functor dispatches without a parse of its line; each line of a list of
- *  statements; and the lines of the backgrounds a parameter names. Throws the refusal of a read statement that isn't a read, at its
- *  parameter. A call doesn't have a feature, so each statement resolves without a feature's path. */
-export function callStatements(
-	domainOf: ReadonlyMap<string, string>,
-	values: Readonly<Record<string, unknown>>,
-	steppers: AStepper[],
-	world: TWorld,
-	seqPath: TSeqPath,
-): Map<string, TFeatureStep[]> {
-	const lines = (written: string) => statementList(written).flatMap((line, at) => findFeatureStepsFromStatement(line, steppers, world, undefined, [...seqPath, at]));
-	const listed = listedStatementDomains(steppers);
-	return new Map(
-		Object.entries(values).flatMap(([name, value]): [string, TFeatureStep[]][] => {
-			const domain = domainOf.get(name);
-			if (domain === DOMAIN_STATEMENT) {
-				const stated = StatementValueSchema.parse(value);
-				const at = [...seqPath, 0];
-				return [
-					[
-						name,
-						typeof stated === "string"
-							? findFeatureStepsFromStatement(stated, steppers, world, undefined, at)
-							: [featureStepOfStatement(stated, steppers, world.domains, undefined, at)],
-					],
-				];
-			}
-			if (domain === DOMAIN_READ_STATEMENT) {
-				const written = String(value);
-				const steps = lines(written);
-				refuseUnread(written, name, steps, steppers);
-				return [[name, steps]];
-			}
-			if (domain === DOMAIN_BACKGROUND_NAMES)
-				return [[name, findFeatureStepsFromStatement(`Backgrounds: ${backgroundNamesSchema.parse(value).join(", ")}`, steppers, world, undefined, [...seqPath, 0])]];
-			return domain !== undefined && listed.has(domain) ? [[name, lines(String(value))]] : [];
-		}),
-	);
 }

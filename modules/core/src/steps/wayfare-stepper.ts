@@ -557,7 +557,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		const located = DeclarationOriginSchema.safeParse(origin);
 		if (!located.success) throw refusalError(fieldRefusal(SAVED_FIELD.origin, errorDetail(located.error)));
 		const world = this.getWorld();
-		const resolver = new Resolver(runSteppers(world), []);
+		const resolver = Resolver.within(runSteppers(world), world);
 		const source = { path: originPath(origin) };
 		const steps = lines.map((line, at) => {
 			try {
@@ -618,7 +618,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		const byLine = new Map(saved.flatMap(({ statements, origin }) => statements.map((one) => [one.line, { one, origin }] as const)));
 		const again = ({ in: line, source }: TStepInput): TFeatureStep => {
 			const held = byLine.get(line);
-			if (held === undefined) return new Resolver(steppers, []).statementOfLine(line, source, [0]);
+			if (held === undefined) return Resolver.within(steppers, world).statementOfLine(line, source, [0]);
 			return featureStepOfStatement(held.one, steppers, world.domains, held.origin.in === ORIGIN_IN.feature ? held.origin.path : undefined, [0]);
 		};
 		const parted = waypoints.flatMap(({ declaration, steps }) => stated(declaration, () => ({ declaration, parts: this.savedWaypointParts(steps) })));

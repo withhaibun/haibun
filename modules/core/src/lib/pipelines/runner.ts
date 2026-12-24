@@ -70,7 +70,7 @@ export class Runner {
 			if (this.steppers.some((s) => s.kind === StepperKinds.MONITOR) && !this.world.eventLogger.ndjsonForced) {
 				this.world.eventLogger.suppressConsole = true;
 			}
-			// findFeatureStepsFromStatement reads runtime.backgrounds to expand an inline `Backgrounds:` line while a feature runs.
+			// A statement of a call or of code reads runtime.backgrounds where it names a background (`Resolver.within`).
 			this.world.runtime.backgrounds = featuresBackgrounds.backgrounds;
 		});
 

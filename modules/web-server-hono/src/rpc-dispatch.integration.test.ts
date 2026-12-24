@@ -13,6 +13,7 @@ import {
 	PROVE_KEY,
 	RpcRefusalSchema,
 	rpcEnvelope,
+	REMEDY,
 } from "@haibun/core/lib/rpc-wire.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
@@ -1203,7 +1204,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succ
 		expect(rpcResponse?.pong).toBe(true);
 	});
 
-	it("dispatches a waypoint call stated by its outcome and values, which validates to its stated statement, and one stated as its line", async () => {
+	it("dispatches a waypoint call stated by its outcome and values, which validates to its stated statement, one stated as its line, and refuses one that states no waypoint", async () => {
 		const port = await freePort();
 		const outcome = "Greeted {who}";
 		const answers: Record<string, unknown>[] = [];
@@ -1216,7 +1217,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succ
 					description: TEST_STEP,
 					gwta: `rpc calls of the waypoint at {url: ${DOMAIN_LINK}} prove it`,
 					action: async ({ url }) => {
-						for (const stated of [{ waypoint: outcome, params: { who: "Ada" } }, 'Greeted "Grace"']) {
+						for (const stated of [{ waypoint: outcome, params: { who: "Ada" } }, 'Greeted "Grace"', 'Waved to "Grace"']) {
 							const body = await rpcBody(String(url), { method: WAYPOINT_ENSURE_METHOD, params: { [WAYPOINT_OUTCOME_PARAM]: stated } });
 							const res = await fetch(String(url), { method: "POST", headers: { "Content-Type": "application/json" }, body });
 							answers.push(z.record(z.string(), z.unknown()).parse(await res.json()));
@@ -1240,8 +1241,13 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succ
 		};
 		const r = await passWithDefaults([feature], [WebServerStepper, WaypointCallStepper, WayfareStepper, VariablesStepper, Haibun, LogicStepper], makeOptions(port, "*"));
 		expect(r.ok, JSON.stringify(r.failure)).toBe(true);
-		expect(answers.map(({ error }) => error)).toEqual([undefined, undefined]);
-		expect(greeted, "each call ran the waypoint's wayfare with its value").toEqual(["Ada", "Grace"]);
+		const [byValues, byLine, unresolved] = answers;
+		expect([byValues?.error, byLine?.error]).toEqual([undefined, undefined]);
+		expect(unresolved, "a line that is no waypoint's, refused at its parameter").toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: WAYPOINT_OUTCOME_PARAM },
+			remedy: { do: REMEDY.edit, field: WAYPOINT_OUTCOME_PARAM },
+		});
+		expect(greeted, "each call that resolved ran the waypoint's wayfare with its value").toEqual(["Ada", "Grace", "Grace"]);
 	});
 
 	it("registers the standing query of a waypoint whose outcome a page's call of ensure states as its line", async () => {

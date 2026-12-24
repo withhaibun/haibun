@@ -10,7 +10,7 @@ import { EVERY_ACTION } from "../domains/actions.js";
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { PROVE_KEY } from "../transport/domains/rpc-wire.js";
-import { findFeatureStepsFromStatement } from "../actuality/pipelines/resolver.js";
+import { stepOfStatement } from "../actuality/pipelines/resolver.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../test/declared-types.js";
 import { AccessQuery } from "../domains/access-levels.js";
 import Haibun from "../../steps/haibun-stepper.js";
@@ -31,7 +31,7 @@ async function watching() {
 	const store = storeOfDomains(INVALIDATION_DOMAINS, OPEN_TEST_LEVELS);
 	holdStalenessStore(world, { store, readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
 	const stepper = steppers.find((one) => one instanceof StalenessStepper) as StalenessStepper;
-	const statement = findFeatureStepsFromStatement('variable door is "open"', steppers, world, undefined, allocateSyntheticSeqPath(world));
+	const statement = [stepOfStatement('variable door is "open"', steppers, world, undefined, allocateSyntheticSeqPath(world))];
 	const watch = (call: Parameters<typeof runInCall>[0]) => runInCall(call, () => inTestStep("0.1", () => stepper.steps.watch.action({ name: "the door", statement })));
 	return { store, watch };
 }

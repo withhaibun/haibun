@@ -155,5 +155,12 @@ describe("a statement's dispatch", () => {
 		expect(unproved.action).toMatchObject(UNRESOLVED_STEP);
 		const unnamed = featureStepOfStatement({ statement: { ...READ_OF, args: [{ name: "absent", expr: literal("x") }] }, line: "read page" }, steppers(), DOMAINS, undefined, [0]);
 		expect(unnamed.action).toMatchObject(UNRESOLVED_STEP);
+		const nested = {
+			...NEGATED,
+			args: [{ name: "statements", expr: { kind: EXPR.statement, statement: { functor: "Reads-absent", args: [], options: [] } } }],
+		} satisfies TStatementAst;
+		expect(featureStepOfStatement({ statement: nested, line: "not that absent" }, steppers(), DOMAINS, undefined, [0]).action, "a statement it holds").toMatchObject(
+			UNRESOLVED_STEP,
+		);
 	});
 });

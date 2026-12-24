@@ -5,8 +5,7 @@ import { makePrompt } from "../lib/prompts/pipelines/prompter.js";
 import { formatSeqPath } from "../lib/actuality/domains/seq-path.js";
 import { actionOK, getStepperOption, stringOrError, errorDetail } from "../lib/domains/util.js";
 import { nextSeqPath, proveStep, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
-import { findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
-import { itemAt } from "../lib/domains/item-at.js";
+import { stepOfStatement } from "../lib/actuality/pipelines/resolver.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 export enum TDebuggingType {
@@ -89,7 +88,7 @@ export class DebuggerStepper extends AStepper implements IHasCycles, IHasOptions
 
 			this.prompting = true;
 			try {
-				const command = itemAt(findFeatureStepsFromStatement(responseStr, this.steppers, world, featureStep.source?.path, [0]), 0);
+				const command = stepOfStatement(responseStr, this.steppers, world, featureStep.source?.path, [0]);
 				const promptResult = await proveStep(stepperContext(world, this.steppers), { ...command, seqPath: nextSeqPath(world, featureStep.seqPath), isSubStep: true });
 				controlSignal = promptResult.controlSignal;
 			} catch (e) {

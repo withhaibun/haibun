@@ -10,7 +10,7 @@ import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOK } from "../lib/domains/util.js";
-import { findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
+import { stepOfStatement } from "../lib/actuality/pipelines/resolver.js";
 import { StepValidationSchema, VALIDATE_STEP_METHOD } from "../lib/steps/domains/step-discovery.js";
 import Haibun from "./haibun-stepper.js";
 import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
@@ -63,7 +63,7 @@ class SavedWaypointProbe extends AStepper {
 			action: async (_, featureStep) => {
 				const world = this.getWorld();
 				const steppers = world.runtime.steppers as AStepper[];
-				const statement = findFeatureStepsFromStatement(OUTCOME, steppers, world, undefined, [0]);
+				const statement = [stepOfStatement(OUTCOME, steppers, world, undefined, [0])];
 				seen.applied = statement.every((step) => step.action.actionName === "apply");
 				seen.ran = (await proveStatements(stepperContext(world, steppers), featureStep, statement)).ok;
 				return actionOK();
@@ -95,7 +95,7 @@ class SavedWaypointProbe extends AStepper {
 				const world = this.getWorld();
 				const steppers = world.runtime.steppers as AStepper[];
 				const refusing = vi.spyOn(world.shared.getStore(), "merge").mockRejectedValue(new Error("the store refuses the record"));
-				const saved = await proveStatements(stepperContext(world, steppers), featureStep, findFeatureStepsFromStatement(String(line), steppers, world, undefined, [0]));
+				const saved = await proveStatements(stepperContext(world, steppers), featureStep, [stepOfStatement(String(line), steppers, world, undefined, [0])]);
 				refusing.mockRestore();
 				if (saved.ok) return actionNotOK("the declaration was saved without its record");
 				const applied = steppers.some((stepper) => stepper instanceof WayfareStepper && stepper.waypointRules().some(({ outcome }) => outcome === OUTCOME && line === SAVE));
@@ -108,7 +108,7 @@ class SavedWaypointProbe extends AStepper {
 			action: ({ line }, featureStep) => {
 				const world = this.getWorld();
 				const steppers = world.runtime.steppers as AStepper[];
-				return proveStatements(stepperContext(world, steppers), featureStep, findFeatureStepsFromStatement(String(line), steppers, world, undefined, [0]));
+				return proveStatements(stepperContext(world, steppers), featureStep, [stepOfStatement(String(line), steppers, world, undefined, [0])]);
 			},
 		},
 	});

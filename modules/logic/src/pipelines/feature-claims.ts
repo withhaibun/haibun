@@ -15,7 +15,8 @@ import { DOMAIN_STATEMENT, DOMAIN_VARIABLE_NAME } from "@haibun/core/lib/domains
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { statementNotation, type TRelation, type TStatement } from "@haibun/core/lib/steps/domains/contract.js";
-import { findFeatureStepsFromStatement } from "@haibun/core/lib/actuality/pipelines/resolver.js";
+import { stepOfStatement } from "@haibun/core/lib/actuality/pipelines/resolver.js";
+import { parsedStatement } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
 import { claimResult, entailmentOf } from "@haibun/core/lib/records/derivations/claim.js";
 import { statementSentence } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { relationPredicate, relationsQuery, statementTriple, tripleKey, type TDerive, type TIndividualOf } from "../derivations/contract-terms.js";
@@ -117,7 +118,7 @@ function pathOf(producedBy: ReadonlyMap<string, TApplication>, from: string, to:
 export async function featureClaim(world: TWorld, steppers: AStepper[], reasoner: TReasoner, feature: string, claim: string): Promise<TActionResult> {
 	const relations = [...declaredRelations(steppers)];
 	const chain: TChain = { named: new Map(), facts: [], negations: [], producedBy: new Map(), fresh: [], steps: 0 };
-	apply(chain, findFeatureStepsFromStatement(`Backgrounds: ${feature}`, steppers, world, undefined, [0]));
+	apply(chain, parsedStatement(stepOfStatement(`Backgrounds: ${feature}`, steppers, world, undefined, [0]), "names"));
 	const form = CLAIM_FORM.exec(claim.trim());
 	const relation = form === null ? undefined : relations.find(({ name }) => name === form[2]);
 	if (form === null || relation === undefined)
