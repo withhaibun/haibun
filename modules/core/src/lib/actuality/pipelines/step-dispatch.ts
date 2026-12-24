@@ -33,9 +33,11 @@ import {
 } from "../../domains/capability-context.js";
 import { EARL_ASSERTION_LEVELS } from "../../domains/earl.js";
 import { heldAuthority } from "../../domains/session-authority.js";
-import { authorityRefusal, RefusedCall } from "../../transport/domains/rpc-wire.js";
-import { SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { SEQ_PATH_LEVELS, actualityFeatureOf, formatRecordName, type TRecordName } from "../domains/seq-path.js";
+import { authorityRefusal, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
+import { recordOf } from "../../records/pipelines/record-reads.js";
+import { AccessQuery, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { SEQ_PATH_EDGE, SEQ_PATH_LEVELS, actualityFeatureOf, formatRecordName, type TRecordName } from "../domains/seq-path.js";
 import { calledTool, listedStatement, runRegistry, type StepRegistry } from "../../steps/pipelines/step-registry.js";
 import { casedStep } from "../../steps/pipelines/populate-action-args.js";
 import type { TList } from "../../domains/lists.js";
@@ -214,15 +216,16 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 	const lapse = await lapseOf(world, call);
 	const refusal =
 		lapse === undefined
-			? refusalOf(() => {
+			? await refusalOf(async () => {
 					authorizeToolCapability(tool.descriptor, call, statedAt !== undefined && "ceiling" in statedAt ? statedAt.ceiling : undefined, world.runtime.quorum);
 					refuseUnstated(featureStep, (name) => callStates(call, name));
+					await refuseAnothersQuestion(world, call);
 				})
 			: new RefusedCall(authorityRefusal(`${method}: ${lapse}`));
 	// A feature's or a scenario's start is recorded without the step's cycles, after its caller's capability is checked.
 	if (action.actionName === FEATURE_START || action.actionName === SCENARIO_START) {
 		if (refusal !== undefined) throw refusal;
-		const started = await writeStepStart(world, featureStep, {}, { ranVia: "local" }, callOf());
+		const started = await writeStepStart(world, featureStep, {}, { ranVia: "local" }, callOf(true));
 		await writeStepEnd(world, started, { status: RECORDED_STATUS.completed });
 		return stepResultOf({ ok: true }, action, start, Timer.since(), featureStep);
 	}
@@ -233,7 +236,7 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 	let started: TStepRecord | undefined;
 	if (recorded) {
 		await moveActuality(world, stepStartEvent(stated, called, tool.isAsync, world.clock.now()));
-		started = await writeStepStart(world, stated, authorization, { ranVia: tool.transport, ranOn: tool.descriptor.remoteOrigin }, callOf());
+		started = await writeStepStart(world, stated, authorization, { ranVia: tool.transport, ranOn: tool.descriptor.remoteOrigin }, callOf(refusal === undefined));
 	}
 	// A refused call ends as failed with the refusal, so its record states why it didn't run, and the refusal reaches the caller.
 	if (refusal !== undefined) {
@@ -333,10 +336,23 @@ async function lapseOf(world: TWorld, call: TCallContext | undefined): Promise<s
 	return await heldAuthority(world.runtime, "checking the chain a nested step rests on").lapsed(call.restsOn);
 }
 
+/** Refuses a call that states it replies to a question unless its caller's key wrote that question, so a caller doesn't attach its call to
+ *  another's turn. One refusal covers a question another key wrote, one the caller may not read and one no record holds, so it doesn't
+ *  state which. The step a call names is checked, and the steps beneath it reply to the same question. */
+async function refuseAnothersQuestion(world: TWorld, call: TCallContext | undefined): Promise<void> {
+	const { repliesTo, principal } = { ...call };
+	if (repliesTo === undefined) return;
+	if (principal === undefined) throw new CausedRefusal({ cause: REFUSAL_CAUSE.unproven }, PROVE_KEY);
+	const question = await runInCall(nestedOf(call), () => recordOf(world.shared.getStore(), NOTE_LABEL, repliesTo, AccessQuery.all));
+	if (question?.[LinkRelations.AUTHOR.rel] === principal) return;
+	const ref = { persistedAs: NOTE_LABEL, id: repliesTo };
+	throw new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref, holder: principal }, { do: REMEDY.edit, field: SEQ_PATH_EDGE.askedIn });
+}
+
 /** Returns the error `authorize` throws, or undefined where it doesn't throw. Throws what isn't an Error, since a refusal is one. */
-function refusalOf(authorize: () => void): Error | undefined {
+async function refusalOf(authorize: () => Promise<void>): Promise<Error | undefined> {
 	try {
-		authorize();
+		await authorize();
 		return undefined;
 	} catch (err) {
 		if (err instanceof Error) return err;
@@ -345,15 +361,16 @@ function refusalOf(authorize: () => void): Error | undefined {
 }
 
 /** Returns the call a step's record states: the level at which the call writes a SeqPath record, which is its read level, the
- *  question the call replies to, as the model's turn that holds the call or the question a reader's call replies to, and the agent to
+ *  question the call replies to, as the model's turn that holds the call or the question a reader's call replies to, where the call was
+ *  `admitted`, since a refused call's question may be another's, and the agent to
  *  which the call is attributed, where the step that dispatched it doesn't act for that agent too, so the record of the step an agent
  *  called names the agent and the records of the steps beneath it don't. The call beneath keeps the agent. */
-function callOf(): TStepCall {
+function callOf(admitted: boolean): TStepCall {
 	const call = inCall();
-	const { ask, askedIn } = { ...call };
+	const { ask, askedIn, repliesTo } = { ...call };
 	const agent = attributedAgentOf(call);
 	const named = agent !== undefined && call?.step?.attributedTo !== agent;
-	const question = ask === undefined ? askedIn : ask;
+	const question = ask ?? askedIn ?? (admitted ? repliesTo : undefined);
 	return { accessLevel: writtenAt(undefined, SEQ_PATH_LEVELS, writeBound()), ...(question === undefined ? {} : { askedIn: question }), ...(named ? { attributedTo: agent } : {}) };
 }
 

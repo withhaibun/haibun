@@ -326,13 +326,14 @@ class TestServer extends AStepper {
 			action: async () => actionOKWithProducts({ pong: true }),
 		},
 		rpcCall: {
-			gwta: `rpc call {method: ${DOMAIN_STEP_METHOD}} to {url: ${DOMAIN_LINK}}( with {params: ${DOMAIN_JSON}})?( signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}})?`,
+			gwta: `rpc call {method: ${DOMAIN_STEP_METHOD}} to {url: ${DOMAIN_LINK}}( with {params: ${DOMAIN_JSON}})?( in reply to {question: ${DOMAIN_TEXT}})?( signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}})?`,
 			description:
-				"Calls the method over RPC at the URL, with the params and signed by the holder for the action where the line states them, as a caller outside this process, and returns what the call returned. The step is refused with the cause and the remedy of the response where the endpoint refuses the call, and fails where the endpoint refuses the call's authority or the response has another status.",
+				"Calls the method over RPC at the URL, with the params, as the reply to the question and signed by the holder for the action where the line states them, as a caller outside this process, and returns what the call returned. The step is refused with the cause and the remedy of the response where the endpoint refuses the call, and fails where the endpoint refuses the call's authority or the response has another status.",
 			contract: { products: DOMAIN_JSON_OBJECT, changes: [] },
-			action: async ({ method, url, params, holder, action }) => {
+			action: async ({ method, url, params, question, holder, action }) => {
 				const at = `${url}${method}`;
-				const response = await post(at, await rpcCall(at, "rpc-call", method, params === undefined ? {} : JsonObjectSchema.parse(params)), signerOf(holder, action));
+				const message = await rpcCall(at, "rpc-call", method, params === undefined ? {} : JsonObjectSchema.parse(params));
+				const response = await post(at, question === undefined ? message : { ...message, askedIn: question }, signerOf(holder, action));
 				const body: unknown = await response.json();
 				const refused = StructuredRefusalSchema.safeParse(body);
 				// The endpoint refused the call, so what the call states is unknown, as a call this process refuses is.

@@ -16,6 +16,9 @@ const MCP = `${localOrigin(Number(requiredModuleOption("HAIBUN_O_MCPSTEPPER_PORT
 /** The parameters of a call that composes a text from the variable `name`. */
 const composing = (name: string) => JSON.stringify({ what: "sent", template: `sent {${name}}` });
 
+/** The parameters of a call that writes a note holding `text` on a domain's record. */
+const noteSaying = (text: string) => JSON.stringify({ label: "Domain", id: "string", text });
+
 export const features: TKirejiExport = {
 	"Identity and capability authorization": [
 		feature({ feature: "Identity and capability authorization" }),
@@ -57,6 +60,17 @@ export const features: TKirejiExport = {
 		`A screenshot is a read of the page that also writes a file, so the step requires both actions, and its definition states them. The gate checks each before the step runs, so a refused call leaves no screenshot half made, and the refusal names the action the caller lacks.`,
 		'accept authority from "ranger" for "WebPlaywright:read,Read:private"',
 		`rpc call "WebPlaywright-takeScreenshotOf" to "${RPC}" with ${JSON.stringify({ what: "body", where: "ranger.png" })} signed by "ranger" for "WebPlaywright:read" is refused lacking "${WRITE_FILES_ACTION}"`,
+
+		scenario({ scenario: "A call replies only to a question its own signer wrote" }),
+		`A page's call can state the question it replies to, so the record of its step is part of that question's turn. What a caller states of its call isn't proof, so the dispatch of the step reads the question and compares its author with the key that signed the call. A reply to a question another key wrote is refused, with the question as the record the caller doesn't hold and the reply as what to correct. A question the caller can't read, and one that doesn't exist, give the same refusal, so a caller doesn't learn from it which questions exist.`,
+		'accept authority from "ranger" for "TestServer:protected,ResourcesStepper:note,Read:private"',
+		`set rangerAsks from rpc call "ResourcesStepper-note" to "${RPC}" with ${noteSaying("is the north gate open?")} signed by "ranger" for "ResourcesStepper:note"`,
+		'set hostAsks from note on "Domain" "string" with "is the south gate open?"',
+		`rpc call "TestServer-protectedRpcPing" to "${RPC}" in reply to "{rangerAsks.noteId}" signed by "ranger" for "TestServer:protected"`,
+		`set replyRefusal from unknown whether rpc call "TestServer-protectedRpcPing" to "${RPC}" in reply to "{hostAsks.noteId}" signed by "ranger" for "TestServer:protected"`,
+		`variable replyRefusal.cause is "${REFUSAL_CAUSE.unheld}"`,
+		`set absentRefusal from unknown whether rpc call "TestServer-protectedRpcPing" to "${RPC}" in reply to "no question" signed by "ranger" for "TestServer:protected"`,
+		`variable absentRefusal.cause is "${REFUSAL_CAUSE.unheld}"`,
 
 		scenario({ scenario: "The same gate enforces calls arriving over the Model Context Protocol (MCP)" }),
 		`The gate checks a capability the same way on every transport. The MCP endpoint is the tool interface an external agent uses. The endpoint verifies a request's proof against the whole request. That check includes the request's body. The endpoint runs each tool call in the request under the verified authority. The accepted holder holds a public read and the protected action. The steps shown to that holder for a text search include the protected tool. The gate refuses a call to that tool that doesn't present a proof. A call signed by that holder runs the tool. The gate still refuses the admin tool to that holder.`,

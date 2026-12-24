@@ -48,7 +48,7 @@ export function stalenessPorts(
  *  waypoints a read statement reads through. Where `askedIn` names a Note, the step cell the statement is dispatched for, each step
  *  `work` runs states that it replies to the cell. */
 export const readingThrough = <T>(through: readonly TAction[], work: () => Promise<T>, askedIn?: string): Promise<T> =>
-	runInCall(callerAt({ held: [readAction(readLevel()), ...new Set(through)], principal: undefined, ...(askedIn === undefined ? {} : { askedIn }) }), work);
+	runInCall({ ...callerAt({ held: [readAction(readLevel()), ...new Set(through)], principal: undefined }), ...(askedIn === undefined ? {} : { askedIn }) }, work);
 
 /** Runs `within` over the staleness store of `world` and returns its value with the keys of the store's reads while it ran, held apart
  *  from the trace of the feature that runs beside it. */

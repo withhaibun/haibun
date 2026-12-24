@@ -86,9 +86,10 @@ type TConfinement = { audience?: string; reads?: readonly string[] };
  *   the path of the step whose actuality a read reads.
  * - `ask` is the id of the exchange that called the step, which bounds what the call sends by the turn's reads; `remoteAsk` the id
  *   of a model's turn on another instance that made the call, which bounds what it sends the same way and which a record here
- *   doesn't name, since this instance doesn't hold that question; `askedIn` the
- *   question a reader's call replies to, as a reader runs a call its turn was refused, which the step's record names without the
- *   call running in the turn; `shown` what a listing of steps shows, `step` the step in flight, and `delegatedWrites` the writes
+ *   doesn't name, since this instance doesn't hold that question; `repliesTo` the
+ *   question a caller outside actuality states its call replies to, as a reader runs a call its turn was refused, which the dispatch of the
+ *   call's step refuses unless the caller's key wrote it; `askedIn` the question the work of a dispatched step replies to, which each
+ *   step's record names without the call running in the turn; `shown` what a listing of steps shows, `step` the step in flight, and `delegatedWrites` the writes
  *   the contract of another instance's step allows for a store call that instance sends.
  */
 const CallContextSchema = z
@@ -114,6 +115,7 @@ const CallContextSchema = z
 		storeName: z.string().min(1).optional(),
 		ask: z.string().optional(),
 		remoteAsk: z.string().optional(),
+		repliesTo: z.string().optional(),
 		askedIn: z.string().optional(),
 		shown: ActionsSchema,
 		step: z.custom<TStepInFlight>().optional(),
@@ -274,7 +276,8 @@ export type TBoundaryCaller = {
 	principal: string | undefined;
 	restsOn?: TRestsOn;
 	remoteAsk?: string;
-	askedIn?: string;
+	/** The question the call states it replies to, which the dispatch of its step checks that the caller's key wrote. */
+	repliesTo?: string;
 	caveats?: TOpeningCaveat[];
 	/** The signed request the boundary verified, which only `verifiedCallerAt` states on the call. */
 	signedRequest?: TSignedRequest;
@@ -337,7 +340,7 @@ export function runSigningAs<T>(signer: string, within: () => T): T {
 
 /** The record of the caller `caller` a boundary states, made as `callerKind` states. */
 function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallContext {
-	const { held, principal, restsOn, audience, reads, remoteAsk, askedIn, caveats } = caller;
+	const { held, principal, restsOn, audience, reads, remoteAsk, repliesTo, caveats } = caller;
 	return CallContextSchema.parse({
 		capabilityAction: caller.capabilityAction ?? held,
 		held,
@@ -345,7 +348,7 @@ function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallCo
 		outside: true,
 		...(principal === undefined ? {} : { principal }),
 		...(remoteAsk === undefined ? {} : { remoteAsk }),
-		...(askedIn === undefined ? {} : { askedIn }),
+		...(repliesTo === undefined ? {} : { repliesTo }),
 		...(caveats === undefined ? {} : { caveats }),
 		...(restsOn === undefined ? {} : { restsOn, delegation: restsOn.delegation }),
 		readScope: heldScope(
@@ -377,10 +380,16 @@ export function inStep(call: TCallContext | undefined, step: Omit<TStepInFlight,
  * state a capabilityAction, since a caller didn't name it: a step it dispatches runs under the held action that allows it, within
  * the chain the caller presented. The read scope in force is the statement's scope, and the work reads at the broadest read its
  * caller holds. The work keeps the call's kind and the agent the call is attributed to, so a write beneath an agent's call is the agent's.
+ * It replies to the question the call states, since a step is dispatched only where the caller may reply to it.
  */
 export function nestedOf(call: TCallContext | undefined, step?: Omit<TStepInFlight, "outermost">): TCallContext {
-	const { capabilityAction: _presented, ...within } = call ?? ACTUALITY_CALL;
-	const nested = { ...within, stated: call?.argumentsScope ?? { scope: call?.readScope }, readScope: heldScope(call?.readScope, call?.held) };
+	const { capabilityAction: _presented, repliesTo, ...within } = call ?? ACTUALITY_CALL;
+	const nested = {
+		...within,
+		...(repliesTo === undefined ? {} : { askedIn: repliesTo }),
+		stated: call?.argumentsScope ?? { scope: call?.readScope },
+		readScope: heldScope(call?.readScope, call?.held),
+	};
 	return step === undefined ? nested : inStep(nested, step);
 }
 

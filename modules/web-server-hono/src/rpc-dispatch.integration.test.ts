@@ -15,6 +15,7 @@ import {
 	RpcRefusalSchema,
 	rpcEnvelope,
 	REMEDY,
+	StructuredRefusalSchema,
 } from "@haibun/core/lib/rpc-wire.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
@@ -332,13 +333,12 @@ class RpcVerifyStepper extends AStepper {
 						headers: signed ? await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, REPLIES_ACTION, SIGNING_AS_ITSELF) : headers,
 						body,
 					});
-					return (await res.json()) as { error?: string };
+					return StructuredRefusalSchema.partial().parse(await res.json());
 				};
-				const outcomes = [await reply(own, true), await reply(another, true), await reply(own, false)].map(({ error }) => error);
-				const [ownReply, anothers, unsigned] = outcomes;
-				if (ownReply !== undefined) return actionNotOK(`a reply to the signer's question was refused: ${ownReply}`);
-				if (!anothers?.includes("written by another key")) return actionNotOK(`a reply to another's question wasn't refused for it: ${String(anothers)}`);
-				return unsigned === undefined ? actionNotOK("an unsigned reply wasn't refused") : OK;
+				const [toOwn, toAnothers, unsigned] = [await reply(own, true), await reply(another, true), await reply(own, false)];
+				if (toOwn.error !== undefined) return actionNotOK(`a reply to the signer's question was refused: ${toOwn.error}`);
+				if (toAnothers.refused?.cause !== REFUSAL_CAUSE.unheld) return actionNotOK(`a reply to another's question wasn't refused for it: ${String(toAnothers.error)}`);
+				return unsigned.refused?.cause === REFUSAL_CAUSE.unproven ? OK : actionNotOK(`an unsigned reply wasn't refused for its proof: ${String(unsigned.error)}`);
 			},
 		},
 		shownStepsPresentingNothing: {

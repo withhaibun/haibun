@@ -28,12 +28,12 @@ export type TCaller = TBoundaryCaller & { capabilityAction: string[]; delegate: 
 
 /** Returns the caller a boundary serves from the authority its request proved, or the refusal of the request. The caller reads within the
  *  one audience that the capability, `pathAudience` and the call's envelope name, and the private records of the types the envelope
- *  names. Two audiences refuse the call. */
+ *  names. Two audiences refuse the call. The question the envelope replies to is the caller's statement, which dispatch checks. */
 export function boundaryCaller(
 	verifier: Pick<TCapabilityVerifier, "delegateOf">,
 	authority: TRequestAuthority,
 	pathAudience?: string,
-	{ audience, reads, ask }: Pick<TRpcRequest, "audience" | "reads" | "ask"> = {},
+	{ audience, reads, ask, askedIn }: Pick<TRpcRequest, "audience" | "reads" | "ask" | "askedIn"> = {},
 ): TCaller | { refused: string } {
 	const { allowedAction, held, principal, refused, restsOn } = authority;
 	if (refused !== undefined) return { refused };
@@ -50,6 +50,7 @@ export function boundaryCaller(
 		...confined,
 		...(reads === undefined ? {} : { reads }),
 		...(ask === undefined ? {} : { remoteAsk: ask }),
+		...(askedIn === undefined ? {} : { repliesTo: askedIn }),
 	} as TCaller;
 }
 

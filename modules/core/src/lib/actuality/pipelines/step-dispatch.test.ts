@@ -10,7 +10,7 @@ import { buildFeatureStepForTransport, validatedFeatureStep } from "../../steps/
 import { authorizeToolCapability, readLevelRefusal } from "../../steps/pipelines/gate.js";
 import { DeclaredQuorumSchema, type TDeclaredQuorum } from "../../domains/quorum.js";
 import { REFUSAL_CAUSE, lacksActionSaid } from "../../domains/refusal.js";
-import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { carriedRefusal, PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { HOLDER_KIND } from "../../domains/caveats.js";
 import {
 	invalidInputRefusal,
@@ -48,8 +48,20 @@ import {
 	registerDomains,
 	unregisteredDomainUseRefusal,
 } from "../../domains/domains.js";
+import { noteDomainDefinition } from "../../domains/note-domain.js";
 import type { TWorld } from "../domains/world.js";
-import { Access, NOTE_LABEL, DOMAIN_PERSISTED_TYPE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, AccessQuery } from "../../domains/resources.js";
+import {
+	Access,
+	type AccessLevel,
+	NOTE_LABEL,
+	DOMAIN_PERSISTED_TYPE,
+	FACT_LABEL,
+	LinkRelations,
+	PersistedVertexSchema,
+	SEQ_PATH_LABEL,
+	AccessQuery,
+} from "../../domains/resources.js";
+import { recordTime } from "../domains/record-time.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, formatRecordName } from "../domains/seq-path.js";
 import { readUpTo, equalTo } from "../../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS, type TStepLink } from "../../domains/hypermedia.js";
@@ -68,6 +80,7 @@ import {
 	runInCall,
 	runReadingAt,
 	stepAttributedTo,
+	verifiedCallerAt,
 	WITHOUT_READ_REFUSAL,
 	type TCallContext,
 } from "../../domains/capability-context.js";
@@ -76,7 +89,7 @@ import { DomainKeySchema } from "../../domains/domains.js";
 import { StepMethodSchema } from "../../steps/domains/step-method.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
-import { WRITE_VERB } from "../../records/domains/unit.js";
+import { referenceTo, WRITE_VERB } from "../../records/domains/unit.js";
 import { bodyByMediaType } from "../../records/pipelines/body-reads.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
@@ -877,6 +890,54 @@ describe("step-dispatch", () => {
 			await expect(dispatchStep({ registry, world, steppers }, refused)).rejects.toThrow(lacksActionSaid("CapabilityStepper:protected"));
 			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.actionStatus), "a refused call is recorded as failed").toBe(RECORDED_STATUS.failed);
 			expect(await fieldOf([0, 30, 3], SEQ_PATH_FIELD.error), "with the refusal").toMatch(lacksActionSaid("CapabilityStepper:protected"));
+		});
+
+		it("runs a call as the reply to a question its caller's key wrote, and refuses one that names any other question with one refusal, whose record names no question", async () => {
+			registerDomains(world, [[noteDomainDefinition]]);
+			const steppers = [new PlainStepper()];
+			const registry = new StepRegistry(steppers, world);
+			const tool = registry.get("PlainStepper-greet");
+			if (tool === undefined) throw new Error("PlainStepper-greet isn't registered");
+			const store = world.shared.getStore();
+			const [asker, other] = ["did:example:asker", "did:example:other"];
+			const question = (author: string, accessLevel: AccessLevel) =>
+				store.create({
+					"@type": NOTE_LABEL,
+					author,
+					accessLevel,
+					body: `greet Ada at ${accessLevel}`,
+					generatedAtTime: recordTime(world),
+					[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "asked.0"),
+				});
+			const [own, anothers, unread] = [await question(asker, Access.private), await question(other, Access.public), await question(other, Access.private)];
+			const reply = async (path: number[], repliesTo: string, principal: string | undefined, reads: AccessLevel) => {
+				const call = verifiedCallerAt({ held: [tool.descriptor.capability, readAction(reads)], principal, repliesTo });
+				const step = validatedFeatureStep(tool, { name: "Ada" }, path, world, steppers);
+				const refused = await runInCall(call, () => dispatchStep({ registry, world, steppers }, step)).then(
+					() => undefined,
+					(err) => {
+						const refusal = carriedRefusal(err);
+						if (refusal.refused === undefined) throw err;
+						return refusal;
+					},
+				);
+				const record = formatRecordName({ actuality: actualityFeatureOf(world.tag), path });
+				return { refused: refused?.refused, remedy: refused?.remedy, named: await store.get(record, SEQ_PATH_EDGE.askedIn, SEQ_PATH_LABEL) };
+			};
+			expect(await reply([0, 31, 1], own, asker, Access.private), "a private question the caller wrote").toMatchObject({ refused: undefined, named: own });
+			const refusalOf = (id: string) => ({
+				refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: NOTE_LABEL, id }, holder: asker },
+				remedy: { do: REMEDY.edit, field: SEQ_PATH_EDGE.askedIn },
+				named: undefined,
+			});
+			expect(await reply([0, 31, 2], anothers, asker, Access.private), "a question another key wrote").toEqual(refusalOf(anothers));
+			expect(await reply([0, 31, 3], unread, asker, Access.public), "a question the caller may not read").toEqual(refusalOf(unread));
+			expect(await reply([0, 31, 4], "absent", asker, Access.public), "a question no record holds").toEqual(refusalOf("absent"));
+			expect(await reply([0, 31, 5], own, undefined, Access.private), "a caller that proved no key").toEqual({
+				refused: { cause: REFUSAL_CAUSE.unproven },
+				remedy: PROVE_KEY,
+				named: undefined,
+			});
 		});
 
 		it("states the agent of an attributed call on its step, and on a step that step dispatches beneath it, as a combinator does", async () => {
