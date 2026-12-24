@@ -14,6 +14,8 @@ import { itemAt, valueAt } from "../../domains/item-at.js";
 import { curieOf } from "../domains/unit.js";
 import { TASK_STATE, type TTaskRead, type TTaskRecord, type TTaskState, type TTaskStatesResult, type TTestVerdict } from "../domains/task-state.js";
 import { stronglyConnected } from "./strongly-connected.js";
+import { EARL_LABEL } from "../../domains/earl.js";
+import { relOfProperty } from "../../domains/domain-topology.js";
 import { ACTION_STATUS, isUnfinished } from "../../domains/action-status.js";
 
 const DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
@@ -32,6 +34,11 @@ export const verdictOfEach = (verdicts: readonly (Pick<TTestVerdict, "verdict" |
 	const hasTrue = verdicts.length > 0 && verdicts.every(told("true"));
 	return { verdict: belnapVerdict(hasTrue, verdicts.some(told("false"))), stale: verdicts.some((each) => each?.stale === true) };
 };
+
+/** Whether the records of the type `label`, which declares `properties`, hold task states: the EARL TestCase, whose own verdict verifies or refutes it, and
+ *  each type that states a schema.org actionStatus. */
+export const holdsTaskStates = (label: string, properties: Readonly<Record<string, Parameters<typeof relOfProperty>[0]>>): boolean =>
+	label === EARL_LABEL.testCase || Object.values(properties).some((def) => isSubPropertyOf(relOfProperty(def), LinkRelations.ACTION_STATUS.rel));
 
 /** Whether tests of the verdict `verdict` verify, refute or leave stale what conforms to them, a test case's own verdict among them. */
 const heldByVerdict = ({ verdict, stale }: Pick<TTestVerdict, "verdict" | "stale">) => ({

@@ -73,11 +73,6 @@ export function changesTaskStates(read: TTaskStatesRead | undefined, quads: read
 	return quads.some(({ namedGraph }) => graphs.has(namedGraph)) || (endsFeature(quads) && read.tasks.some(({ unresolved }) => unresolved.some(mayArrive)));
 }
 
-/** Whether the records of `concern` hold task states: whether it is the EARL TestCase, or declares a property whose relation is beneath
- *  schema.org actionStatus. */
-export const holdsTaskStates = (concern: Pick<THypermediaConcern, "label" | "properties">): boolean =>
-	concern.label === EARL_LABEL.testCase || Object.values(concern.properties).some(({ rel }) => isSubPropertyOf(rel, LinkRelations.ACTION_STATUS.rel));
-
 /** The types whose changes change the task states of `label`'s records: its own, any type declaring an edge beneath `isPartOf`,
  *  `replaces` or `hadPlan` to it, the invalidations and the EARL assertions. */
 export const taskStatesReads = (label: string, persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges">>>): ReadonlySet<string> =>

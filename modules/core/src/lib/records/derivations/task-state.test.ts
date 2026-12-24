@@ -9,7 +9,7 @@ import { itemAt } from "../../domains/item-at.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { InvalidationSchema } from "../domains/invalidation.js";
 import { TASK_STATE, incompleteSaid, TaskReadSchema, TaskRecordSchema, type TTaskEdge, type TTaskRead, type TTaskRecord, type TTaskStatesResult } from "../domains/task-state.js";
-import { taskStates, verdictOfEach } from "./task-state.js";
+import { holdsTaskStates, taskStates, verdictOfEach } from "./task-state.js";
 import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.js";
 
 const ACTION = "Action";
@@ -229,5 +229,13 @@ describe("verdictOfEach", () => {
 				{ verdict: VERDICT.proved, stale: false },
 			]),
 		).toEqual({ verdict: VERDICT.proved, stale: true });
+	});
+});
+
+describe("the types whose records hold task states", () => {
+	it("are those that state an actionStatus and the test case, by its verdict", () => {
+		expect(holdsTaskStates("Action", { name: LinkRelations.NAME.rel, state: { rel: LinkRelations.ACTION_STATUS.rel } })).toBe(true);
+		expect(holdsTaskStates("Note", { name: LinkRelations.NAME.rel })).toBe(false);
+		expect(holdsTaskStates(EARL_LABEL.testCase, {})).toBe(true);
 	});
 });

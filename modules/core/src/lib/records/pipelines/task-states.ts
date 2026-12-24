@@ -45,7 +45,7 @@ import { latestAssertionRecords } from "./latest-assertions.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { readReferenceNamings } from "./reference-naming.js";
 import type { TUnheldCause } from "../../domains/refusal.js";
-import { taskStates, testStates, verdictOfEach } from "../derivations/task-state.js";
+import { holdsTaskStates, taskStates, testStates, verdictOfEach } from "../derivations/task-state.js";
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
 
@@ -73,10 +73,13 @@ const fieldsUnder = (domains: TTaskStatesPorts["domains"], ancestor: string): Ma
  *  task states. */
 const statusFields = (domains: TTaskStatesPorts["domains"]): Map<string, string> => fieldsUnder(domains, LinkRelations.ACTION_STATUS.rel);
 
-/** The types of `domains` whose records hold task states: those whose records state a schema.org actionStatus, and the EARL TestCase, whose
- *  own verdict verifies or refutes it. */
+/** The types of `domains` whose records hold task states (`holdsTaskStates`). */
 export const taskTypes = (domains: TTaskStatesPorts["domains"]): ReadonlySet<string> =>
-	new Set([...statusFields(domains).keys(), ...(declaresType(domains, EARL_LABEL.testCase) ? [EARL_LABEL.testCase] : [])]);
+	new Set(
+		getPersistedDomains(domains)
+			.filter(({ topology }) => holdsTaskStates(topology.persistedAs, topology.properties))
+			.map(({ topology }) => topology.persistedAs),
+	);
 
 /** The verdict each EARL outcome states, by the outcome; an outcome such as `untested` states none. */
 const VERDICT_OF_EACH_OUTCOME: ReadonlyMap<string, TTestVerdict["verdict"]> = new Map(Object.entries(VERDICT_OF_OUTCOME));

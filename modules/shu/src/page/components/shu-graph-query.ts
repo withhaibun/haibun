@@ -5,7 +5,8 @@
 import type { LitElement } from "lit";
 import { roleOf } from "./accessible-attributes.js";
 import { endsFeature, mayArrive } from "../derivations/reference.js";
-import { holdsTaskStates, taskStatesReads, unresolvedOfRow } from "../derivations/task-states.js";
+import { taskStatesReads, unresolvedOfRow } from "../derivations/task-states.js";
+import { holdsTaskStates } from "@haibun/core/lib/records/derivations/task-state.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { categoryFieldsOf, getConcernCatalog, getTypes, hasCatalog, typeGroups, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
@@ -580,7 +581,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** Whether the indexed type's records hold task states, which the read derives beside them. */
 	#holdsTaskStates(): boolean {
 		const concern = this.indexedType;
-		return concern !== undefined && holdsTaskStates(concern);
+		return concern !== undefined && holdsTaskStates(concern.label, concern.properties);
 	}
 
 	readonly #clock = new ClockController(this);

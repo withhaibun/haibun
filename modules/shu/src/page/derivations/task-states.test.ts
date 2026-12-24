@@ -7,7 +7,7 @@ import { levelPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-pa
 import { SEQ_PATH_LABEL, LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
-import { changesTaskStates, holdsTaskStates, taskStatesReads, taskStatesShown, unresolvedOfRow } from "./task-states.js";
+import { changesTaskStates, taskStatesReads, taskStatesShown, unresolvedOfRow } from "./task-states.js";
 
 const ABSENT = { persistedAs: "Action", id: "absent" };
 /** The cause a read states of the prerequisite the store doesn't hold. */
@@ -112,11 +112,6 @@ describe("a test case no assertion states a verdict of", () => {
 });
 
 describe("the Index's derived column", () => {
-	it("is read for a type that declares a property beneath actionStatus, and not for another", () => {
-		expect(holdsTaskStates({ label: "Action", properties: { actionStatus: { term: "schema:actionStatus", rel: LinkRelations.ACTION_STATUS.rel } } })).toBe(true);
-		expect(holdsTaskStates({ label: "Note", properties: { name: { term: "as:name", rel: LinkRelations.NAME.rel } } })).toBe(false);
-		expect(holdsTaskStates({ label: EARL_LABEL.testCase, properties: {} }), "a test case, by its verdict").toBe(true);
-	});
 	it("is read again on a change to the type, a type reaching it through hadPlan or replaces, an invalidation or an assertion", () => {
 		expect([...taskStatesReads("Action", PERSISTED)]).toEqual(["Action", INVALIDATION_LABEL, EARL_LABEL.assertion, "Claim", "Superseder"]);
 	});
