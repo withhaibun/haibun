@@ -4,10 +4,11 @@
  * processed context, and a projection of records to RDF reads them, so its terms are those the records' JSON-LD states.
  */
 import { isAbsoluteIri } from "../../domains/iri.js";
+import { JSON_LD_JSON } from "../../domains/vocabularies.js";
 
 /** The kinds of RDF term a field's value is: an IRI, an IRI of a vocabulary's term, a JSON literal, or a literal. The first three are
  *  the JSON-LD keywords a term definition states as its `@type`. */
-export const TERM_KIND = { iri: "@id", vocabulary: "@vocab", json: "@json", literal: "literal" } as const;
+export const TERM_KIND = { iri: "@id", vocabulary: "@vocab", json: JSON_LD_JSON, literal: "literal" } as const;
 export type TTermKind = (typeof TERM_KIND)[keyof typeof TERM_KIND];
 
 /** What a string value of a field expands through: each term's IRI, each prefix's namespace, and the vocabulary of a bare name. */

@@ -35,12 +35,19 @@ type TReader = {
 	products: (feature: string) => Promise<THeldFact[]>;
 };
 
-/** A record a read returns as the facts of its fields, each value of a list its own fact, about the id its record IRI states. */
+/** Whether a value is a structured one, which names no record and isn't a time. */
+const isStructured = (value: unknown): boolean => typeof value === "object" && value !== null && !(value instanceof Date) && !(NODE_KEY.id in value);
+
+/** Returns the values a field states, each a fact of its own: each item of a list, and a list of structured values as one value, since
+ *  the served context states it as one JSON literal. */
+const valuesStated = (value: unknown): unknown[] => (Array.isArray(value) && !value.some(isStructured) ? value : [value]);
+
+/** A record a read returns as the facts of its fields, about the id its record IRI states. */
 export function factsOfRecord(namedGraph: string, record: Record<string, unknown>): TFact[] {
 	const named = recordOfIri(record["@id"]);
 	if (named === undefined) throw new Error(`a ${namedGraph} record a read returned has no record IRI as its @id. Read records through a store that names them.`);
 	return Object.entries(record).flatMap(([predicate, value]) =>
-		isProjectionKey(predicate) || value === undefined ? [] : (Array.isArray(value) ? value : [value]).map((object) => ({ subject: named.id, predicate, object, namedGraph })),
+		isProjectionKey(predicate) || value === undefined ? [] : valuesStated(value).map((object) => ({ subject: named.id, predicate, object, namedGraph })),
 	);
 }
 

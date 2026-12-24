@@ -3,7 +3,7 @@
  * the term and the IRI of a type's field, and the checks that hold a type's declaration to the vocabularies it binds.
  */
 import * as z from "zod";
-import { NAMESPACE, XSD_BOOLEAN, XSD_DATE_TIME, XSD_INTEGER } from "./vocabularies.js";
+import { JSON_LD_JSON, NAMESPACE, XSD_BOOLEAN, XSD_DATE_TIME, XSD_INTEGER } from "./vocabularies.js";
 import { DeclaredLevelsSchema, edgeRelOf, fieldIri, HAIBUN_NS, HAIBUN_PREFIX, LinkRelations, propertyIriOf, topologyEdges, type THypermediaTopology } from "./resources.js";
 import { relOf } from "./type-fields.js";
 
@@ -180,20 +180,22 @@ export function nameIn(context: Record<string, unknown>, iri: string): string {
 }
 
 /** The JSON Schema `type` of a field and the datatype of its values, for each type whose values the context coerces. */
-const DATATYPE_BY_JSON_TYPE: Readonly<Record<string, string>> = /* @__PURE__ */ (() => ({ integer: XSD_INTEGER, boolean: XSD_BOOLEAN }))();
+const DATATYPE_BY_JSON_TYPE: Readonly<Record<string, string>> = /* @__PURE__ */ (() => ({ integer: XSD_INTEGER, boolean: XSD_BOOLEAN, object: JSON_LD_JSON }))();
 /** The JSON Schema `format` of a text field and the datatype of its values. */
 const DATATYPE_BY_FORMAT: Readonly<Record<string, string>> = /* @__PURE__ */ (() => ({ "date-time": XSD_DATE_TIME }))();
 
-/** Returns the datatype the served context coerces a field's values to, as the field's JSON Schema states it: a date-time string
- *  as xsd:dateTime, an integer as xsd:integer and a boolean as xsd:boolean. A field of another kind, and a field that holds a
- *  list, don't coerce: a plain string is xsd:string, and a number that isn't an integer is a decimal or a double by its value. */
+/** Returns the type the served context coerces a field's values to, as the field's JSON Schema states it: a date-time string as
+ *  xsd:dateTime, an integer as xsd:integer, a boolean as xsd:boolean, and a structured value, or a list of them, as one JSON literal.
+ *  A field of another kind, and a field that holds a list of plain values, don't coerce: a plain string is xsd:string, and a number
+ *  that isn't an integer is a decimal or a double by its value. */
 export function datatypeOfField(field: unknown): string | undefined {
 	if (typeof field !== "object" || field === null) return undefined;
-	const { type, format, anyOf } = field as { type?: unknown; format?: unknown; anyOf?: unknown };
+	const { type, format, anyOf, items } = field as { type?: unknown; format?: unknown; anyOf?: unknown; items?: unknown };
 	if (Array.isArray(anyOf)) {
 		const held = anyOf.filter((entry) => !(typeof entry === "object" && entry !== null && (entry as { type?: unknown }).type === "null"));
 		return held.length === 1 ? datatypeOfField(held[0]) : undefined;
 	}
 	if (typeof format === "string" && DATATYPE_BY_FORMAT[format] !== undefined) return DATATYPE_BY_FORMAT[format];
+	if (type === "array") return datatypeOfField(items) === JSON_LD_JSON ? JSON_LD_JSON : undefined;
 	return typeof type === "string" ? DATATYPE_BY_JSON_TYPE[type] : undefined;
 }

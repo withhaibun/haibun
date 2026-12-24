@@ -192,6 +192,8 @@ export const RDF_OBJECT = "rdf:object" as const;
 export const RDFS_CLASS = "rdfs:Class" as const;
 /** A set of values, which a registered domain is. */
 export const RDFS_DATATYPE = "rdfs:Datatype" as const;
+/** The `@type` a JSON-LD term definition states for a field whose value is a JSON literal, `rdf:JSON` in RDF. */
+export const JSON_LD_JSON = "@json" as const;
 export const XSD_STRING = "xsd:string" as const;
 export const XSD_INTEGER = "xsd:integer" as const;
 export const XSD_DECIMAL = "xsd:decimal" as const;

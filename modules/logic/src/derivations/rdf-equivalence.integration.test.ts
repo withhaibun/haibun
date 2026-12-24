@@ -8,6 +8,7 @@ import * as z from "zod";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { addStepperConcerns } from "@haibun/core/lib/actuality/pipelines/executor.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { canonicalJson } from "@haibun/core/lib/domains/content-address.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { documentLoader, jsonld as jsonldRaw, registerContext } from "@haibun/core/lib/jsonld-loader.js";
@@ -19,7 +20,7 @@ import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/dom
 import { DID_DID_DOCUMENT, DID_SERVICE, DID_VERIFICATION_METHOD, EARL_OUTCOME_PROPERTY, NAMESPACE, RDF, SEC, XSD } from "@haibun/core/lib/domains/vocabularies.js";
 import { DEF_PROTO_OPTIONS, getTestWorldWithOptions } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "../logic-stepper.js";
-import { equivalenceDifferences, fieldComparisons, VALUE_FORMS, type TFieldComparison } from "../test/rdf-equivalence.js";
+import { equivalenceDifferences, fieldComparisons, STRUCTURED_FORMS, VALUE_FORMS, type TFieldComparison } from "../test/rdf-equivalence.js";
 
 const jsonld: { toRDF: (document: unknown, options: { documentLoader: typeof documentLoader }) => Promise<Quad[]> } = jsonldRaw;
 const RECORDS = recordsAt("https://records.example");
@@ -27,7 +28,7 @@ const RECORDS = recordsAt("https://records.example");
 const STANDARD_CONTEXT = "https://context.example/standard/v1";
 registerContext(STANDARD_CONTEXT, { "@context": { expires: { "@id": SEC.expires, "@type": XSD.dateTime }, controller: { "@id": SEC.controller, "@type": "@id" } } });
 
-/** A type that declares a field of each kind: text, an IRI, a term of a vocabulary, and two text fields a standard context defines. */
+/** A type that declares a field of each kind: text, an IRI, a term of a vocabulary, two text fields a standard context defines, a structured value and a list of them. */
 const KINDS = "EquivalenceKinds";
 const kindsDomain = declareDomain({
 	selectors: [KINDS],
@@ -39,6 +40,8 @@ const kindsDomain = declareDomain({
 		outcome: z.string(),
 		expires: z.string(),
 		controller: z.string(),
+		statement: z.object({ functor: z.string() }),
+		parts: z.array(z.object({ name: z.string() })),
 	}),
 	description: "A record with a field of each kind of term",
 	topology: {
@@ -54,18 +57,21 @@ const kindsDomain = declareDomain({
 			outcome: { rel: LinkRelations.CONTEXT.rel, iri: EARL_OUTCOME_PROPERTY, vocab: NAMESPACE.earl },
 			expires: LinkRelations.PUBLISHED.rel,
 			controller: LinkRelations.NAME.rel,
+			statement: LinkRelations.TAG.rel,
+			parts: LinkRelations.TAG.rel,
 		},
 	},
 });
 
+type TForm = keyof typeof VALUE_FORMS | keyof typeof STRUCTURED_FORMS;
 /** The comparison of a form of value of a field of the type of each kind. */
-const comparisonOf = (comparisons: readonly TFieldComparison[], field: string, form: keyof typeof VALUE_FORMS): TFieldComparison => {
+const comparisonOf = (comparisons: readonly TFieldComparison[], field: string, form: TForm): TFieldComparison => {
 	const compared = comparisons.find((one) => one.label === KINDS && one.field === field && one.form === form);
 	if (compared === undefined) throw new Error(`the comparisons don't hold ${KINDS}.${field} with its ${form} value`);
 	return compared;
 };
 /** The object of the field's quad a comparison's N3 states. */
-const objectIn = (comparisons: readonly TFieldComparison[], field: string, form: keyof typeof VALUE_FORMS): string | undefined =>
+const objectIn = (comparisons: readonly TFieldComparison[], field: string, form: TForm): string | undefined =>
 	comparisonOf(comparisons, field, form)
 		.n3.find((quad) => !quad.includes(`<${RDF.type}>`))
 		?.split(" ")
@@ -87,7 +93,7 @@ describe("a record's N3 quads and the quads of its JSON-LD", () => {
 		expect(equivalenceDifferences(comparisons)).toEqual([]);
 	});
 
-	it("are equal for a field of each kind: text, an IRI, a vocabulary's term, and a term a standard context defines", { timeout: 60_000 }, async () => {
+	it("are equal for a field of each kind: text, an IRI, a vocabulary's term, a term a standard context defines, and a structured value", { timeout: 60_000 }, async () => {
 		const comparisons = await fieldComparisons(mapDefinitionsToDomains([kindsDomain], resolveOrigin), RECORDS);
 		expect(equivalenceDifferences(comparisons)).toEqual([]);
 		expect(objectIn(comparisons, "name", "iri"), "a text field's value with an IRI's form is a literal").toBe(`"${VALUE_FORMS.iri}"^^<${XSD.string}>`);
@@ -99,6 +105,9 @@ describe("a record's N3 quads and the quads of its JSON-LD", () => {
 		expect(objectIn(comparisons, "outcome", "iri"), "an absolute IRI of a vocabulary field is itself").toBe(`<${VALUE_FORMS.iri}>`);
 		expect(objectIn(comparisons, "expires", "text"), "a standard context's datatype replaces the type's own text term").toBe(`"${VALUE_FORMS.text}"^^<${XSD.dateTime}>`);
 		expect(objectIn(comparisons, "controller", "iri"), "a standard context's IRI kind replaces the type's own text term").toBe(`<${VALUE_FORMS.iri}>`);
+		const json = (value: unknown) => `"${canonicalJson(value)}"^^<${RDF.JSON}>`;
+		expect(objectIn(comparisons, "statement", "object"), "a structured value is one JSON literal in canonical form").toBe(json(STRUCTURED_FORMS.object));
+		expect(objectIn(comparisons, "parts", "list"), "a list of structured values is one JSON literal, not one of each item").toBe(json(STRUCTURED_FORMS.list));
 		const predicates = comparisons.filter(({ field, form }) => field === "controller" && form === "iri").flatMap(({ n3 }) => n3);
 		expect(predicates.join("\n"), "the field's predicate is the standard's IRI").toContain(`<${SEC.controller}>`);
 	});

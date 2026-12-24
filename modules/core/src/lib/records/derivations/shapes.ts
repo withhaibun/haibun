@@ -50,7 +50,7 @@ function unnullable(field: TJsonSchema): TJsonSchema {
 
 /** The kind of value a field's JSON Schema states: the datatype of a scalar, and whether the field holds a list of them. */
 type TValueKind = { datatype?: string; list: boolean; schema: TJsonSchema };
-const DATATYPE_OF_TYPE: Readonly<Record<string, string>> = /* @__PURE__ */ (() => ({ string: XSD.string, integer: XSD.integer, boolean: XSD.boolean, object: RDF.JSON }))();
+const DATATYPE_OF_TYPE: Readonly<Record<string, string>> = /* @__PURE__ */ (() => ({ string: XSD.string, integer: XSD.integer, boolean: XSD.boolean }))();
 
 function valueKindOf(field: TJsonSchema): TValueKind {
 	const schema = unnullable(field);
@@ -95,6 +95,7 @@ function textConstraints(shape: Quad_Subject, schema: TJsonSchema): Quad[] {
  *  a named node where it expands to an absolute IRI, and a literal otherwise. A value without a datatype is a literal. */
 function constraintsOf(shape: Quad_Subject, definition: TTermDefinition, { datatype: declared, schema }: TValueKind): Quad[] {
 	if (definition.kind === TERM_KIND.iri || definition.kind === TERM_KIND.vocabulary) return [statement(shape, SH.nodeKind, namedNode(SH.IRIOrLiteral))];
+	if (definition.kind === TERM_KIND.json) return [statement(shape, SH.datatype, namedNode(RDF.JSON))];
 	const datatype = definition.datatype ?? declared;
 	if (datatype === undefined) return [statement(shape, SH.nodeKind, namedNode(SH.Literal))];
 	return [statement(shape, SH.datatype, namedNode(datatype)), ...(datatype === XSD.string ? textConstraints(shape, schema) : [])];
@@ -141,7 +142,13 @@ function typeShapeQuads(
 		const definition = fields.get(field);
 		if (definition === undefined || !states(field)) return [];
 		const kind = valueKindOf(stored[field] as TJsonSchema);
-		return propertyShape(shape, field, definition.iri, (property) => constraintsOf(property, definition, kind), counts(field, rel, kind.list));
+		return propertyShape(
+			shape,
+			field,
+			definition.iri,
+			(property) => constraintsOf(property, definition, kind),
+			counts(field, rel, kind.list && definition.kind !== TERM_KIND.json),
+		);
 	});
 	const edges = Object.entries(concern.edges).flatMap(([edge, { rel }]) => {
 		const definition = fields.get(edge);

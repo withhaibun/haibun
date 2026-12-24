@@ -13,6 +13,7 @@
  */
 import { DataFactory, Parser, Store, Writer } from "n3";
 import type { Literal, NamedNode, Quad, Quad_Object, Quad_Predicate, Quad_Subject, Term, Variable } from "@rdfjs/types";
+import { canonicalJson } from "@haibun/core/lib/domains/content-address.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { writableQuads, writableTerm } from "@haibun/core/lib/domains/iri.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -27,6 +28,9 @@ import type { TFact } from "../domains/logic.js";
 const { namedNode, literal, blankNode } = DataFactory;
 const writer = new Writer({ format: MEDIA_TYPE.n3 });
 
+/** Returns a value as a JSON literal in canonical form (RFC 8785), as the JSON-LD processor writes a value of type @json. */
+const jsonLiteral = (value: unknown): Literal => literal(canonicalJson(value), namedNode(RDF.JSON));
+
 /** Returns a value as a literal, whatever its form: a string as a string literal, a finite number, a boolean and a time as typed
  *  literals, and a structured value as a JSON literal, as JSON-LD states a value of type @json. A literal other than a JSON literal
  *  takes `datatype` where a field's definition coerces one. Throws where a value isn't one of these. */
@@ -36,7 +40,7 @@ export function literalOf(value: unknown, datatype?: string): Literal {
 	if (typeof value === "string") return datatype === undefined ? literal(value) : literal(value, namedNode(datatype));
 	if (typeof value === "number" && Number.isFinite(value)) return typed(String(value), Number.isInteger(value) ? XSD.integer : XSD.decimal);
 	if (typeof value === "boolean") return typed(String(value), XSD.boolean);
-	if (typeof value === "object" && value !== null) return literal(JSON.stringify(value), namedNode(RDF.JSON));
+	if (typeof value === "object" && value !== null) return jsonLiteral(value);
 	throw new Error(`a store's value ${JSON.stringify(value)} can't be written as an N3 term. Store a string, a finite number, a boolean, a time or a JSON value.`);
 }
 
@@ -135,7 +139,7 @@ export const quadsOf = (text: string): Quad[] => new Parser({ format: MEDIA_TYPE
  *  an IRI field that doesn't expand to an absolute IRI is a literal: the record's JSON-LD doesn't state a triple for it, and a rule
  *  reads the value. */
 function valueTerm(definition: TTermDefinition, value: unknown): NamedNode | Literal {
-	if (definition.kind === TERM_KIND.json) return literal(JSON.stringify(value), namedNode(RDF.JSON));
+	if (definition.kind === TERM_KIND.json) return jsonLiteral(value);
 	const iri = definition.kind === TERM_KIND.literal || typeof value !== "string" ? undefined : valueIri(definition, value);
 	return iri === undefined ? literalOf(value, definition.datatype) : namedNode(iri);
 }

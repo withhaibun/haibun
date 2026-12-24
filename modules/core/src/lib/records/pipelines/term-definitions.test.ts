@@ -5,7 +5,7 @@ import { Access, HAIBUN_NS, LinkRelations } from "../../domains/resources.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { getJsonLdContext } from "../../domains/hypermedia.js";
 import { datatypeOfField } from "../../domains/context-terms.js";
-import { NAMESPACE, XSD_BOOLEAN, XSD_DATE_TIME, XSD_INTEGER } from "../../domains/vocabularies.js";
+import { JSON_LD_JSON, NAMESPACE, XSD_BOOLEAN, XSD_DATE_TIME, XSD_INTEGER } from "../../domains/vocabularies.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { resolveTermDefinitions } from "./term-definitions.js";
@@ -53,10 +53,12 @@ const domains = mapDefinitionsToDomains(
 );
 
 describe("datatypeOfField", () => {
-	it("states the datatype of a date-time, an integer and a boolean field, also where the field may be null, and no datatype for any other", () => {
+	it("states the datatype of a date-time, an integer, a boolean and a structured field, also where the field may be null, and no datatype for any other", () => {
 		expect(datatypeOfField({ type: "string", format: "date-time" })).toBe(XSD_DATE_TIME);
 		expect(datatypeOfField({ type: "integer" })).toBe(XSD_INTEGER);
 		expect(datatypeOfField({ anyOf: [{ type: "boolean" }, { type: "null" }] })).toBe(XSD_BOOLEAN);
+		expect(datatypeOfField({ type: "object" })).toBe(JSON_LD_JSON);
+		expect(datatypeOfField({ anyOf: [{ type: "array", items: { type: "object" } }, { type: "null" }] }), "a list of structured values is one JSON literal").toBe(JSON_LD_JSON);
 		expect([{ type: "string" }, { type: "number" }, { type: "array", items: { type: "integer" } }, { anyOf: [{ type: "integer" }, { type: "string" }] }, undefined]).toSatisfy(
 			(fields: unknown[]) => fields.every((field) => datatypeOfField(field) === undefined),
 		);

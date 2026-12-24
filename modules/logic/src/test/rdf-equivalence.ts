@@ -2,8 +2,8 @@
  * The equivalence of a record's N3 quads and the quads of its JSON-LD, over every field and edge of every persisted type a set of
  * domains declares. A record's JSON-LD is the record a read returns under the served context, with its type's label as its
  * `@type` and each record it references named by its record IRI. For each field the comparison states one record for each form a
- * value has: text, an absolute IRI, a compact IRI of a bound prefix, a bare name, an integer and a boolean. The quads `recordTerms`
- * states for the record equal the quads the jsonld processor's toRDF states for its JSON-LD, apart from one case: the JSON-LD doesn't
+ * value has: text, an absolute IRI, a compact IRI of a bound prefix, a bare name, an integer and a boolean, and for a structured field
+ * an object and a list. The quads `recordTerms` states for the record equal the quads the jsonld processor's toRDF states for its JSON-LD, apart from one case: the JSON-LD doesn't
  * state a triple for a string of an IRI field that doesn't expand to an absolute IRI, and the N3 states it as a literal. A module's
  * test passes its own domains.
  */
@@ -18,6 +18,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { TERM_KIND, valueIri, type TTermDefinition, type TTermDefinitions } from "@haibun/core/lib/records/derivations/term-definitions.js";
 import { resolveTermDefinitions } from "@haibun/core/lib/records/pipelines/term-definitions.js";
 import { recordTerms, type TRecordTerms } from "../derivations/n3.js";
+import { factsOfRecord } from "../pipelines/reads.js";
 
 const jsonld: { toRDF: (document: unknown, options: { documentLoader: typeof documentLoader }) => Promise<Quad[]> } = jsonldRaw;
 
@@ -25,6 +26,8 @@ const jsonld: { toRDF: (document: unknown, options: { documentLoader: typeof doc
 const [SUBJECT_ID, REFERENCED_ID] = ["equivalence/subject 1", "equivalence/referenced 1"];
 /** A value of each form a field holds, by the form's name. */
 export const VALUE_FORMS = { text: "a plain value", iri: "urn:example:value", compact: "prov:value", name: "value", integer: 7, boolean: true } as const;
+/** A value of each form a structured field holds, by the form's name: an object whose keys aren't in canonical order, and a list. */
+export const STRUCTURED_FORMS = { object: { second: [2, null], first: "a plain value" }, list: [{ second: 2, first: { name: "value" } }, { first: 1.5 }] } as const;
 /** The form of an edge's value: a reference to a record. */
 export const REFERENCE_FORM = "reference";
 
@@ -50,7 +53,7 @@ async function compared({ terms, context, definitions, records }: TComparing, la
 	const referenced = referencedName(value);
 	const served = referenced === undefined ? value : { [NODE_KEY.id]: recordIri(referenced.label, referenced.id) };
 	const document = { "@context": context, [NODE_KEY.id]: recordIri(label, SUBJECT_ID), [NODE_KEY.type]: label, [field]: served };
-	const n3 = quadKeys(terms.statements(label, [{ subject: SUBJECT_ID, predicate: field, object: value, namedGraph: label }]));
+	const n3 = quadKeys(terms.statements(label, factsOfRecord(label, { [NODE_KEY.id]: recordIri(label, SUBJECT_ID), [field]: value })));
 	return { label, field, form, value, n3, jsonLd: quadKeys(await jsonld.toRDF(document, { documentLoader })), unexpanded: isUnexpanded(definitions.get(label)?.get(field), value) };
 }
 
@@ -62,7 +65,11 @@ export async function fieldComparisons(domains: Record<string, TRegisteredDomain
 	const comparing = { terms: recordTerms(catalog, context, records, definitions), context, definitions, records };
 	return Promise.all(
 		Object.values(catalog.persisted).flatMap(({ label, properties, edges }) => [
-			...Object.keys(properties).flatMap((field) => Object.entries(VALUE_FORMS).map(([form, value]) => compared(comparing, label, field, form, value))),
+			...Object.keys(properties).flatMap((field) =>
+				Object.entries(definitions.get(label)?.get(field)?.kind === TERM_KIND.json ? STRUCTURED_FORMS : VALUE_FORMS).map(([form, value]) =>
+					compared(comparing, label, field, form, value),
+				),
+			),
 			...Object.entries(edges).map(([edge, { targets }]) => compared(comparing, label, edge, REFERENCE_FORM, referenceTo(targets[0] ?? label, REFERENCED_ID))),
 		]),
 	);

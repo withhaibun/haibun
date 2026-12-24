@@ -26,6 +26,10 @@ export function referenceCauseOf(refusal: TPageRefusal | undefined): TUnheldCaus
 export const referenceRemedy = ({ ref, definedBy }: TUnheldCause): TOpenRef =>
 	definedBy === undefined ? typeCollectionRemedy(ref.persistedAs) : individualRemedy(definedBy.record);
 
+/** The document whose declaration the link that names the record names, and whether the instance holds it, or undefined where no link names
+ *  one. A view reads it here, since the cause's `definedBy` isn't a record's field of that name. */
+export const declaringDocument = ({ definedBy }: TUnheldCause): TUnheldCause["definedBy"] => definedBy;
+
 /** Whether a later step of the feature that read the link may still write the record. */
 export const mayArrive = ({ definedBy }: TUnheldCause): boolean => definedBy?.featureRuns === true;
 
