@@ -160,9 +160,11 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 	 * @param subpath - Optional directory below the feature's directory (e.g., 'json')
 	 */
 	async saveArtifact(filename: string, contents: string | Buffer, subpath?: string): Promise<TSavedArtifact> {
-		const dir = await this.ensureCaptureLocation(this.getWorld(), subpath);
+		const dir = await this.getCaptureLocation(this.getWorld(), subpath);
 		const absolutePath = resolve(dir, filename);
 		if (!isBelow(resolve(dir), absolutePath)) throw new Error(artifactOutsideRefusal(filename, dir));
+		// The directory is made and the file written in one synchronous pass, since the removal of an artifact removes a directory that it empties.
+		this.ensureDirExists(dir);
 		await this.writeFile(absolutePath, typeof contents === "string" ? this.getWorld().shared.obscured(contents) : contents);
 		return { absolutePath, path: artifactPathOf(this.getWorld().options, absolutePath) };
 	}

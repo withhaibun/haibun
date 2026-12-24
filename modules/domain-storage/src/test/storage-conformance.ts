@@ -130,6 +130,19 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 			expect(await textOf((await storage.heldArtifact(second.path))?.bytes())).toBe("second");
 		});
 
+		it("saves an artifact while the removal of its directory's last one is made, at whichever turn of the save it comes", async () => {
+			const storage = withWorld(make());
+			for (let turns = 0; turns < 10; turns++) {
+				const earlier = await storage.saveArtifact("earlier.txt", "earlier", "shared");
+				const saving = storage.saveArtifact("later.txt", "later", "shared");
+				for (let turn = 0; turn < turns; turn++) await Promise.resolve();
+				storage.removeArtifactFile(earlier.path);
+				const later = await saving;
+				expect(storage.readFile(later.absolutePath, "utf-8"), `removed after ${turns} turns`).toBe("later");
+				storage.removeArtifactFile(later.path);
+			}
+		});
+
 		it("saves an artifact in a recording's container under the working directory, which its container mounts, and removes it there", async () => {
 			const storage = withWorld(make(), getTestWorldWithOptions({ options: { ...TEST_BASE_OPTIONS, HOST_PROJECT_DIR: "/home/person/project" }, moduleOptions: {} }));
 			const { absolutePath, path } = await storage.saveArtifact("hosted.png", Buffer.from("an artifact"), "image");
