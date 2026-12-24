@@ -228,7 +228,6 @@ const startedRunProducts = (run: string, where: string, filter: string, held: TR
 	record: formatRecordName({ actuality: actualityFeatureOf({ key: held.naming.key, featureNum: 0 }), path: [] }),
 });
 
-/** The arguments with which an instance was launched. restartInstance launches the same instance again from them. */
 /** The directory a child starts in, the config.json it reads and the bases it runs. */
 type TBases = { dir: string; config: string; bases: string[] };
 /** A launch: the bases, port and host id of an instance, and the variables its child receives beside those runEnvironment passes, which
@@ -1023,14 +1022,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		});
 	}
 
-	/** Forks the CLI and waits for the action.begin handshake. startInstance and restartInstance both call it, so a
-	 *  restarted instance is launched as it was first launched. */
 	/** Returns the environment names of the options a child receives: the base options and this process's steppers' options that declare
 	 *  themselves inherited. */
 	private inheritedOptions(): string[] {
 		return [...inheritedBaseOptionNames(), ...inheritedOptionNames(this.steppers)];
 	}
 
+	/** Launches an instance and records its launch. startInstance and restartInstance both call it, so a restarted instance is launched as it was first launched. */
 	private async launchedBy(step: TFeatureStep, launch: TLaunch): Promise<TLaunched> {
 		const launched = await this.launch(launch, null);
 		await this.recordLaunch(step, launch, launched);

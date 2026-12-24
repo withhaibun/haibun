@@ -94,7 +94,6 @@ function bounded(answer: string): string {
 
 const ANSWER_LIMIT = 4000;
 
-/** The domains of the step name and the parameters a caller passes to askTestRun. */
 /** The message for a step that finds no test run to `what`, which includes the failure of the last start where one failed. */
 export const noTestRunRefusal = (what: string, notStarted: string | undefined): string =>
 	notStarted
@@ -104,6 +103,7 @@ export const noTestRunRefusal = (what: string, notStarted: string | undefined): 
 const STANDING_NEEDS_PORT = "a standing test run needs a port. Set RUN_PORT, or turn RUN_STANDS off";
 /** The fields of a call of askTestRun, which its refusals name. */
 const ASKED_FIELD = { method: "method", params: "params" } as const;
+/** The domains of the step name and the parameters a caller passes to askTestRun. */
 const DOMAIN_ASKED_STEP = "asked-step";
 const DOMAIN_ASKED_PARAMS = "asked-params";
 const AskedStepSchema = z.string().min(1, "doesn't name a step");
@@ -113,9 +113,6 @@ declare module "@haibun/core/lib/domains/domains.js" {
 		[DOMAIN_ASKED_PARAMS]: string;
 	}
 }
-/** Removes the quotes a feature line puts around an argument that contains spaces. A model writes the argument without quotes. */
-const unquote = (value: string): string => value.trim().replace(/^"(.*)"$/s, "$1");
-
 /** Returns the step that a method name addresses on a host: the step with that host-scoped method name, or else the one
  *  step on that host whose step name matches. `listTyped` selects `Something-listTyped` where that host registers one
  *  `listTyped` step. */
@@ -139,15 +136,14 @@ function recipeAtRun(atRun: TStepDescriptor[]): string {
 const LISTS_WHAT_IT_HOLDS = /\blists?\b/i;
 
 /**
- * Parses the parameters a feature line or a model passes to askTestRun: `name=value` pairs, or JSON. A quoted feature
- * line argument can't contain double quotes, so a feature line writes pairs. A step that takes one parameter also
- * accepts a bare value for it, and JSON that doesn't name that parameter is its value. A parameter whose schema type is
- * object or array accepts its JSON text, as a feature line writes it.
+ * Parses the parameters a feature line or a model passes to askTestRun: `name=value` pairs, or JSON. A step that takes
+ * one parameter also accepts a bare value for it, and JSON that doesn't name that parameter is its value. A parameter
+ * whose schema type is object or array accepts its JSON text.
  */
 export function askParams(params: string, takes: TInputSchema["properties"] = {}): Record<string, unknown> {
 	const [first, ...others] = Object.keys(takes);
 	const only = others.length === 0 ? first : undefined;
-	const text = unquote(params);
+	const text = params.trim();
 	if (text === "" || text === "{}") return {};
 	const written = (): Record<string, unknown> => {
 		if (text.startsWith("{")) {
@@ -450,8 +446,8 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					if (!tracked.host || (!this.inFlight && !this.standing.has(tracked.id)))
 						return refusedResult(runStateRefusal(tracked.id, RUN_STATE.ended, RUN_STATE.standing, EXAMINE_TEST_RUN));
 					const atRun = this.stepsAtRun(tracked.host);
-					const target = stepAtRun(atRun, tracked.host, unquote(method));
-					const scoped = target?.method ?? hostScopedMethodName(tracked.host, unquote(method));
+					const target = stepAtRun(atRun, tracked.host, method);
+					const scoped = target?.method ?? hostScopedMethodName(tracked.host, method);
 					if (atRun.length && !target)
 						return refusedResult(
 							fieldRefusal(

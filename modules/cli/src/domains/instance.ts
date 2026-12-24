@@ -7,6 +7,7 @@ import * as z from "zod";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, PRINCIPAL_LABEL, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
+import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 
 /** The type of an instance's record in the supervisor's store. */
 export const INSTANCE_LABEL = "Instance";
@@ -58,7 +59,7 @@ export const instanceRecordDomainDefinition: TDomainDefinition = declareDomain({
 export const INSTANCE_SERVES = "instance {origin} serves";
 
 /** Returns the waypoint outcome that the instance serving at `origin` proves. */
-export const instanceServes = (origin: string): string => INSTANCE_SERVES.replace("{origin}", JSON.stringify(origin));
+export const instanceServes = (origin: string): string => INSTANCE_SERVES.replace("{origin}", quotedTerm(origin));
 
 // X-DECISION: the test subject of the waypoint that a launched instance proves is the instance, by the origin it serves at, as the subject of a
 // config's run is the config by its URL.
