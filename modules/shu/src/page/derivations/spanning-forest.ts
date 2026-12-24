@@ -12,9 +12,10 @@
 import type { z } from "zod";
 import type { CardThreadParentSchema } from "@haibun/core/lib/steps/domains/card-projection.js";
 
-/** A record a record threads under: its id, its type, the rel of the edge, the edge's key, and its title where the reader reads it, as
- *  a card page states it. */
-export type TParentEdge = z.infer<typeof CardThreadParentSchema>;
+/** A record a card's record threads under, as a card page states it. */
+type TCardParent = z.infer<typeof CardThreadParentSchema>;
+/** A record a record threads under: its id, its type and the rel of the edge, with the edge's key and the record's title where a card page states it. */
+export type TParentEdge = Pick<TCardParent, "id" | "persistedAs" | "rel"> & Partial<TCardParent>;
 
 /** A record's place in the threads: its parent, and the edges it threads by apart from the one to its parent. */
 export type TForestNode<T> = { item: T; id: string; spanningParent?: TParentEdge; offPageParents: TParentEdge[]; crossParents: TParentEdge[]; cycleParents: TParentEdge[] };

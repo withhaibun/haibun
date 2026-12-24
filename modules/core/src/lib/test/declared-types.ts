@@ -3,7 +3,7 @@
  * declaration, so a test that writes records of a type it names declares that type here.
  */
 import type { z } from "zod";
-import { querySurface, REACHED_BY } from "../domains/hypermedia.js";
+import { querySurface, REACHED_BY, type TCardConcern } from "../domains/hypermedia.js";
 import { QuadStore, newStoreChain } from "../steps/pipelines/quad-store.js";
 import type { TStoreLevels } from "../steps/ports.js";
 import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
@@ -19,7 +19,7 @@ import {
 	type TOfferedCall,
 	type TRecordKey,
 } from "../domains/resources.js";
-import { accessBound, inCall, inStep, runInCall, writeBound, writesInFlight } from "../domains/capability-context.js";
+import { callerActor, accessBound, inCall, inStep, runInCall, writeBound, writesInFlight } from "../domains/capability-context.js";
 import { stepRecordInFlight } from "../actuality/domains/step-in-flight.js";
 import { formatRecordName } from "../actuality/domains/seq-path.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
@@ -54,8 +54,8 @@ export type TDeclaredType = {
 	heldBy?: THeldBy;
 	/** The calls each record of the type offers, by the rel that names each, where the type declares one. */
 	links?: Readonly<Record<string, TOfferedCall>>;
-	/** The edges that thread a record of the type under another of its type, where it threads its records. */
-	threadEdges?: readonly string[];
+	/** How the type's index shows its records, such as the edges that thread one under another, where the type states it. */
+	index?: TCardConcern["index"];
 };
 
 /** Returns read declarations of the types `types` names. Each type's id field is the one it names or `id`, its filters
@@ -85,7 +85,13 @@ export function declaredTypes(types: Record<string, TDeclaredType>): TReadDeclar
 				defaultSort: time,
 				sortable: [...new Set([...(type.sorts === undefined ? [] : type.sorts), time, LinkRelations.GENERATED_AT_TIME.rel])].sort(),
 				edges,
-				threadEdges: type.threadEdges === undefined ? [] : type.threadEdges,
+				concern: {
+					label,
+					index: type.index,
+					incomingTallies: [],
+					properties: {},
+					edges: Object.fromEntries(Object.entries(references).map(([relation, targets]) => [relation, { rel: relation, targets }])),
+				},
 				properties: new Set<string>(),
 			};
 			return {
@@ -150,6 +156,7 @@ export const TEST_LEVELS: TStoreLevels = {
 	currentStep: testCurrentStep,
 	recordTime: () => new Date().toISOString(),
 	instancePrincipal: () => undefined,
+	actorOf: (actorBy) => callerActor({}, actorBy),
 };
 
 /** A test store's levels where each type is written at any level, as a type that declares every level is. */

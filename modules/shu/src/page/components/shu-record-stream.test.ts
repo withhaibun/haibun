@@ -44,7 +44,7 @@ const note = (id: string, under: string[], card: Partial<TCardProjection> = {}) 
 	[CARD_KEY]: {
 		refs: {},
 		body: { text: `the text of ${id}`, mediaType: "text/markdown", truncated: false, totalChars: 12 },
-		threadParents: under.map((parent) => ({ id: parent, persistedAs: NOTE_LABEL, rel: REPLY, edgeLabel: REPLY })),
+		threadParents: under.map((parent) => ({ id: parent, persistedAs: NOTE_LABEL, rel: REPLY, edgeLabel: REPLY, displayLabel: parent })),
 		threadParentsTruncated: false,
 		...card,
 	},

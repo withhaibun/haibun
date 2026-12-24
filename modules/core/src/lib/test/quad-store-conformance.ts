@@ -4,7 +4,7 @@
  * each store runs these cases. Core exports the suite, since the contract is core's. A consumer runs it against its own store.
  *
  * The suite declares the types `Memo` and `Issue`, with two relations from a memo to an issue and one from an issue
- * to the issue that contains it, and builds each store over those declarations. A type states `generatedAtTime`, the time every
+ * to the issue that contains it, and `Post` and `Mark`, a post that a card shows and a mark that it counts, and builds each store over those declarations. A type states `generatedAtTime`, the time every
  * persisted type states, and `status`. The density cases group records by `status`.
  *
  * An authoritative store requires the identity field a type declares, and a page holds what it read under its `@id`. Each
@@ -42,6 +42,8 @@ import {
 	LinkRelations,
 	PROPERTY_HOLDS,
 	RESOURCE_LABEL,
+	BODY_LABEL,
+	HAS_BODY_EDGE,
 	type TEdgeDef,
 	type TRegisteredDomain,
 	type AccessLevel,
@@ -52,6 +54,10 @@ import { ChangedSinceRead, curieOf, isWritten, keptLevel, NotUnique, notUniqueRe
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain, withResolvedOrigin } from "../domains/declared-at.js";
+import { mapDefinitionsToDomains } from "../domains/domains.js";
+import { bodyDomainDefinition } from "../domains/resource-domains.js";
+import { MEDIA_TYPE } from "../domains/media-types.js";
+import { CARD_KEY, CardProjectionSchema, READ_PRESENTATION, type TCardProjection } from "../steps/domains/card-projection.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import {
 	BOUND_PER_FIELD,
@@ -81,7 +87,7 @@ import { UNADDRESSED_ID_ISSUE } from "../records/derivations/unit-parts.js";
 import type { TQuadPattern } from "../steps/domains/quad-types.js";
 
 /** The types the suite declares. */
-export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue" } as const;
+export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue", post: "Post", mark: "Mark", body: BODY_LABEL } as const;
 /** The relations from a memo to an issue, and from an issue to the issue that contains it. A memo reaches its issue
  *  through one or both. A memo's `audience` and `addressedTo` reach any record or IRI: a memo links to a record as an edge, and
  *  states an IRI that no record has as its id as the value of its field, one in `audience` and several in `addressedTo`. A memo's
@@ -102,6 +108,9 @@ const NARRATE = LinkRelations.NARRATE.rel;
 const CREATED_AT = "2026-01-01T00:00:00.000Z";
 const MEMO = CONFORMANCE_TYPES.memo;
 const ISSUE = CONFORMANCE_TYPES.issue;
+const { post: POST, mark: MARK } = CONFORMANCE_TYPES;
+/** The types every store under the suite holds, in the order its refusals name them. */
+const HELD_TYPES = Object.values(CONFORMANCE_TYPES).sort();
 const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF, audience: AUDIENCE, addressedTo: ADDRESSED_TO, inReplyTo: IN_REPLY_TO, cites: CITES } = CONFORMANCE_RELATIONS;
 
 const RecordSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape)
@@ -156,8 +165,57 @@ const domainOf = (persistedAs: string, schema: z.ZodType, edges: Record<string, 
 		resolveOrigin,
 	);
 
-/** The declarations every store under the suite holds. */
+/** The tally of a post's marks, by the name each mark states. */
+const MARKS_TALLY = "marks";
+/** The most characters of a post's body its card shows. */
+const POST_PREVIEW_CHARS = 20;
+/** A record that states its id, when it was generated and its name. */
+const NamedSchema = PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), name: z.string() });
+const NAMED_PROPERTIES = {
+	id: LinkRelations.IDENTIFIER.rel,
+	generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+	name: LinkRelations.NAME.rel,
+	accessLevel: LinkRelations.ACCESS_LEVEL.rel,
+};
+
+/** The declarations every store under the suite holds. A post owns its body, replies to posts and is addressed to issues, and its card counts its marks. */
 export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
+	...mapDefinitionsToDomains(
+		[
+			declareDomain({
+				selectors: ["conformance-post"],
+				schema: NamedSchema,
+				description: "Post of the quad store specification",
+				topology: {
+					persistedAs: POST,
+					accessLevel: ACCESS_BROADEST_FIRST,
+					id: "id",
+					properties: NAMED_PROPERTIES,
+					edges: {
+						[HAS_BODY_EDGE]: { range: BODY_LABEL, owns: true },
+						[IN_REPLY_TO]: { rel: IN_REPLY_TO, range: POST, reference: true },
+						[ADDRESSED_TO]: { rel: ADDRESSED_TO, range: ISSUE, reference: true },
+					},
+					index: { bodyPreviewChars: POST_PREVIEW_CHARS },
+					incomingTallies: [{ id: MARKS_TALLY, fromLabel: MARK, edgeRel: LinkRelations.TARGET.rel, label: "Marks", groupBy: "name" }],
+				},
+			}),
+			declareDomain({
+				selectors: ["conformance-mark"],
+				schema: NamedSchema.extend({ invalidatedAtTime: z.string().optional() }),
+				description: "Mark of the quad store specification",
+				topology: {
+					persistedAs: MARK,
+					accessLevel: ACCESS_BROADEST_FIRST,
+					id: "id",
+					properties: { ...NAMED_PROPERTIES, invalidatedAtTime: LinkRelations.INVALIDATED_AT_TIME.rel },
+					edges: { [ABOUT]: { rel: LinkRelations.TARGET.rel, range: POST } },
+				},
+			}),
+			bodyDomainDefinition,
+		],
+		resolveOrigin,
+	),
 	"conformance-memo": domainOf(MEMO, MemoSchema, {
 		[ABOUT]: { range: ISSUE },
 		[MENTIONS]: { range: ISSUE },
@@ -747,7 +805,7 @@ export function describeQuadStore(
 				await expect(store.readRecords(query({ accessLevel: AccessQuery.all }))).rejects.toThrow(NOTHING_NAMED);
 				const unlabelled = query({ accessLevel: AccessQuery.all, references: { label: ISSUE, id: "i1" }, filters: [{ predicate: "status", operator: "eq", value: "open" }] });
 				await expect(store.readRecords(unlabelled)).rejects.toThrow(UNLABELLED_COMPARE_REFUSAL);
-				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: "Unheld" }))).rejects.toThrow(notHeldTypeRefusal("Unheld", [ISSUE, MEMO]));
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: "Unheld" }))).rejects.toThrow(notHeldTypeRefusal("Unheld", HELD_TYPES));
 			});
 
 			it("refuses a filter on a field the type doesn't compare, and a sort on a field it doesn't declare a sort for, naming what it reads by", async () => {
@@ -925,6 +983,94 @@ export function describeQuadStore(
 				expect(await cited(), "a caller that reads every record").toEqual({ record: every, reached: every, quads: every });
 			});
 
+			describe("presents each record of a page as a card", () => {
+				const BODY = "A body that runs past what its card shows of it";
+				const body = (of: string, content: string) => ({
+					[HAS_BODY_EDGE]: [{ "@type": BODY_LABEL, id: `body-${of}`, generatedAtTime: CREATED_AT, accessLevel: Access.public, mediaType: MEDIA_TYPE.markdown, content }],
+				});
+				const post = (id: string, accessLevel: AccessLevel, fields: Record<string, unknown> = {}) =>
+					store.merge({ "@type": POST, id, name: `Post ${id}`, generatedAtTime: CREATED_AT, accessLevel, ...fields });
+				const mark = (id: string, name: string, of: string, fields: Record<string, unknown> = {}) =>
+					store.merge({ "@type": MARK, id, name, generatedAtTime: CREATED_AT, accessLevel: Access.public, [ABOUT]: referenceTo(POST, of), ...fields });
+				const cardsOf = async (fields: TGraphQueryFieldsInput): Promise<Record<string, TCardProjection>> => {
+					const page = await store.readRecords(query({ present: READ_PRESENTATION.card, ...fields }));
+					return Object.fromEntries(page.vertices.map((vertex) => [readIdOf(vertex), CardProjectionSchema.parse(vertex[CARD_KEY])]));
+				};
+				beforeEach(async () => {
+					for (const [id, accessLevel] of [
+						["i1", Access.public],
+						["unread", Access.private],
+					] as const)
+						await store.merge({ "@type": ISSUE, id, content: `Issue ${id}`, generatedAtTime: CREATED_AT, accessLevel });
+					await post("root", Access.public, body("root", BODY));
+					await post("draft", Access.private);
+					await post("reply", Access.public, {
+						...body("reply", "short"),
+						[IN_REPLY_TO]: [referenceTo(POST, "root"), referenceTo(POST, "draft"), referenceTo(POST, "unheld")],
+						[ADDRESSED_TO]: [referenceTo(ISSUE, "i1"), referenceTo(ISSUE, "unread"), referenceTo(ISSUE, "unheld")],
+					});
+					await mark("k1", "star", "root");
+					await mark("k2", "star", "root");
+					await mark("k3", "flag", "root");
+					await mark("k4", "star", "root", { accessLevel: Access.private });
+					await mark("k5", "flag", "root", { invalidatedAtTime: CREATED_AT });
+				});
+				const parent = (id: string, displayLabel: string) => ({ id, persistedAs: POST, rel: IN_REPLY_TO, edgeLabel: IN_REPLY_TO, displayLabel });
+				const issue = (id: string) => ({ id, persistedAs: ISSUE, displayLabel: `Issue ${id}` });
+				/** A record the store holds only a reference to has no field that titles it, so its id does. */
+				const unheld = { id: "unheld", displayLabel: "unheld" };
+
+				it("with the start of its body, the titles of the records its edges reach, the records it threads under, and the count of the records that reach it", async () => {
+					const { root, reply, draft } = await cardsOf({ accessLevel: AccessQuery.all, label: POST });
+					expect(root).toEqual({
+						body: { text: BODY.slice(0, POST_PREVIEW_CHARS), mediaType: MEDIA_TYPE.markdown, truncated: true, totalChars: BODY.length },
+						refs: { [ADDRESSED_TO]: [] },
+						threadParents: [],
+						threadParentsTruncated: false,
+						tallies: {
+							[MARKS_TALLY]: {
+								total: 4,
+								saturated: false,
+								buckets: [
+									{ key: "star", count: 3 },
+									{ key: "flag", count: 1 },
+								],
+							},
+							[IN_REPLY_TO]: { total: 1 },
+						},
+					});
+					expect(reply?.body).toEqual({ text: "short", mediaType: MEDIA_TYPE.markdown, truncated: false, totalChars: 5 });
+					expect(reply?.refs[ADDRESSED_TO]).toEqual([issue("i1"), issue("unread"), { ...unheld, persistedAs: ISSUE }]);
+					expect(reply?.threadParents, "the records it threads under, by id").toEqual([parent("draft", "Post draft"), parent("root", "Post root"), parent("unheld", "unheld")]);
+					expect(draft, "a record without a body, an edge or a mark").toMatchObject({ threadParents: [], tallies: { [MARKS_TALLY]: { total: 0 } } });
+					expect(draft?.body).toBeUndefined();
+				});
+
+				it("whichever way the read names its records, and counts the records stored at the level the read states", async () => {
+					const reaching = await cardsOf({ accessLevel: AccessQuery.all, references: { label: POST, id: "root" } });
+					expect(reaching.reply?.threadParents, "a record that reaches another").toHaveLength(3);
+					expect(reaching.k1, "a mark, whose type threads and counts nothing").toEqual({ refs: { [ABOUT]: [{ id: "root", persistedAs: POST, displayLabel: "Post root" }] } });
+					const reached = await cardsOf({ accessLevel: AccessQuery.all, referencedBy: { label: POST, id: "reply", via: [IN_REPLY_TO] } });
+					expect(reached.root?.tallies?.[MARKS_TALLY]?.total, "a record another reaches").toBe(4);
+					expect(reached.unheld, "a record the store doesn't hold").toMatchObject({ threadParents: [], tallies: { [MARKS_TALLY]: { total: 0 } } });
+					expect((await cardsOf({ accessLevel: Access.public, label: POST })).root?.tallies?.[MARKS_TALLY]?.total, "the public marks").toBe(3);
+				});
+
+				inBoundingStore("which names and counts no record its caller doesn't read", async () => {
+					const { root, reply, draft } = await runReadingAt(Access.public, () => cardsOf({ accessLevel: AccessQuery.all, label: POST }));
+					expect(draft, "a private post").toBeUndefined();
+					expect(root?.tallies?.[MARKS_TALLY], "the marks but the private one").toMatchObject({
+						total: 3,
+						buckets: [
+							{ key: "star", count: 2 },
+							{ key: "flag", count: 1 },
+						],
+					});
+					expect(reply?.refs[ADDRESSED_TO]).toEqual([issue("i1"), { ...unheld, persistedAs: ISSUE }]);
+					expect(reply?.threadParents).toEqual([parent("root", "Post root"), parent("unheld", "unheld")]);
+				});
+			});
+
 			describe("finds the memos a relation filter names", () => {
 				/** Ids an issue has: a plain id, and an IRI, as a principal's DID or another server's record has. */
 				const [PLAIN, DID] = ["i1", "did:key:z6MkHeld"];
@@ -1076,7 +1222,7 @@ export function describeQuadStore(
 					const refused = (fields: Omit<TGraphQueryFieldsInput, "accessLevel">, bound = pageBound(PAGE_ROWS)) =>
 						store.readRecords(bounded({ idPrefix: "c", accessLevel: AccessQuery.all, ...fields }, bound));
 					await expect(refused({})).rejects.toThrow(ID_PREFIX_TYPES_REFUSAL);
-					await expect(refused({ types: [MEMO, "Unheld"] })).rejects.toThrow(unheldTypesRefusal(["Unheld"], [ISSUE, MEMO]));
+					await expect(refused({ types: [MEMO, "Unheld"] })).rejects.toThrow(unheldTypesRefusal(["Unheld"], HELD_TYPES));
 					await expect(refused({ types: [MEMO] }, pageBound(MAX_ID_PREFIX_ROWS + 1))).rejects.toThrow(idPrefixLimitRefusal(MAX_ID_PREFIX_ROWS + 1));
 					await expect(refused({ types: [MEMO], label: MEMO, filters: [{ predicate: "status", operator: "eq", value: "open" }], offset: 1 })).rejects.toThrow(
 						idPrefixStatedRefusal(["label", "offset", "filters"]),

@@ -7,6 +7,7 @@ import { CARD_KEY, type TCardProjection } from "@haibun/core/lib/steps/domains/c
 import { cardMissingRefusal, cardModel, cardOf, incomingGroupOf, MAX_SUMMARY_FIELDS, outcomesOf } from "./card-model.js";
 import { ACCESS_STATE } from "./access.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition], resolveOrigin), []).persisted[NOTE_LABEL];
@@ -45,6 +46,10 @@ describe("a record's card", () => {
 			shown: { address: { persistedAs: "Group", id: "g1" }, text: "dev-group" },
 		});
 		expect(cardModel(note({}), NOTE).actor, "the author property, where the caller doesn't read the record").toEqual({ text: ME, origin: "https://site.test" });
+	});
+
+	it("addresses a record held only as a reference, which states its id in its IRI alone", () => {
+		expect(cardModel({ "@id": recordIri(NOTE_LABEL, "n1"), "@type": NOTE_LABEL, [CARD_KEY]: { refs: {} } }, NOTE).address).toEqual({ persistedAs: NOTE_LABEL, id: "n1" });
 	});
 
 	it("states the record's access against the levels its type permits, and its time and whether it was edited", () => {

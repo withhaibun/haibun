@@ -26,7 +26,8 @@ export const CardBodyExcerptSchema = /* @__PURE__ */ z
 	.object({ text: z.string(), mediaType: z.string(), truncated: z.boolean(), totalChars: z.number().int().nonnegative() })
 	.strict();
 
-/** A record a card edge reaches, which the caller reads: its id, its type, its title, and the origin of its address where it has one. */
+/** A record a card edge reaches, which the caller reads or the store holds only a reference to: its id, its type, its title, and the origin of
+ *  its address where it has one. A reference is titled by its id. */
 export const CardRefTargetSchema = /* @__PURE__ */ z
 	.object({
 		id: z.string(),
@@ -40,9 +41,9 @@ export const CardRefTargetSchema = /* @__PURE__ */ z
 	})
 	.strict();
 
-/** A record the card's record threads under: its id, its type, the edge that reaches it, and its title where the caller reads it. */
+/** A record the card's record threads under: its id, its type, the edge that reaches it, and its title. */
 export const CardThreadParentSchema = /* @__PURE__ */ z
-	.object({ id: z.string(), persistedAs: z.string(), rel: z.string(), edgeLabel: z.string().optional(), displayLabel: z.string().optional() })
+	.object({ id: z.string(), persistedAs: z.string(), rel: z.string(), edgeLabel: z.string(), displayLabel: z.string() })
 	.strict();
 
 /** One group of a grouped tally: the value its records hold, how many hold it, and the caller's own record of the group. */

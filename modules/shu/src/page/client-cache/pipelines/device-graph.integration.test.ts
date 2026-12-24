@@ -8,7 +8,7 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { Access, AccessQuery, type AccessQueryLevel, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, type AccessLevel, type AccessQueryLevel, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { ConcernCatalogSchema, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { readDeclarationsOfCatalog } from "@haibun/core/lib/records/derivations/read-records.js";
 import { equalTo, readUpTo, recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -21,12 +21,14 @@ import { GraphQuerySchema, pageBound } from "@haibun/core/lib/quad-types.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { servedTypes } from "@haibun/core/lib/test/declared-types.js";
-import { ChangedSinceRead } from "@haibun/core/lib/records/domains/unit.js";
+import { ChangedSinceRead, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { idSourceMissingRefusal } from "@haibun/core/lib/records/derivations/unit-parts.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
 /** The types these tests write, declared so the device store reads their records. */
 const declared = () => servedTypes({ Email: { filters: ["folder"] }, Note: {}, SeqPath: {} });
+
+const CITES = LinkRelations.CITES.rel;
 
 /** The device's graph of the actuality the page reads, reading the types these tests declare. */
 const servedGraph = (): DeviceGraph => new DeviceGraph(deviceQuads(servedDatabase()), declared);
@@ -53,6 +55,18 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 		expect(await sampled(AccessQuery.public)).toEqual(["a", "b", "o"]);
 		expect(await sampled(AccessQuery.private)).toEqual(["p"]);
 		expect(await sampled(AccessQuery.all)).toEqual(["a", "b", "o", "p"]);
+	});
+
+	it("names no record above the level a bounded read is within, which the page still holds", async () => {
+		const graph = new DeviceGraph(deviceQuads(servedDatabase()), () => servedTypes({ Email: {}, Note: { relations: { [CITES]: ["Email"] } } }));
+		for (const [id, accessLevel] of Object.entries({ open: Access.public, secret: Access.private }))
+			await graph.merge({ "@type": "Email", "@id": recordIri("Email", id), subject: id, accessLevel });
+		const cited = ["open", "secret", "unheld"].map((id) => referenceTo("Email", id));
+		await graph.merge({ "@type": "Note", "@id": recordIri("Note", "citing"), accessLevel: Access.public, [CITES]: cited });
+		const query = GraphQuerySchema.parse({ label: "Note", named: ["citing"], accessLevel: AccessQuery.all, bound: pageBound(1) });
+		const citedWithin = async (limit?: AccessLevel) => itemAt((await graph.within(limit).readRecords(query)).vertices, 0)[CITES];
+		expect(await citedWithin(Access.public)).toEqual([cited[0], cited[2]]);
+		expect(await citedWithin()).toEqual(cited);
 	});
 
 	it("reads a record once before it writes it", async () => {

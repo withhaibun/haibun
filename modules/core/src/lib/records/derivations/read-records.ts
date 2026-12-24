@@ -18,6 +18,7 @@ import {
 	threadEdgesOf,
 	titledByOf,
 	uniqueFieldsOf,
+	type TCardConcern,
 	type TConcernCatalog,
 	type TCounted,
 	type TQuerySurface,
@@ -113,8 +114,8 @@ export type TReadDeclaration = {
 	unique?: readonly (readonly string[])[];
 	/** Each edge the type declares, as a write reads it. */
 	edges: Readonly<Record<string, TEdgeDeclaration>>;
-	/** The edges that thread a record of the type under another of its type (`threadEdgesOf`), which a page in `THREAD_ORDER` follows. */
-	threadEdges: readonly string[];
+	/** What a card of the type reads of its concern. A page in `THREAD_ORDER` follows the edges it threads by (`threadEdgesOf`). */
+	concern: TCardConcern;
 	/** Each text field the type indexes by its digest, with the field that holds the digest. */
 	digests?: Readonly<Record<string, string>>;
 	/** The keys a record's id is derived from, where the type declares them. */
@@ -228,13 +229,15 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			countedBy: domain.topology.countedBy ?? [],
 			schema: domain.schema,
 			edges: edgeDeclarationsOf(topologyEdges(domain.topology)),
-			threadEdges: threadEdgesOf({
+			concern: {
 				label,
 				index: domain.topology.index,
+				incomingTallies: domain.topology.incomingTallies ?? [],
+				properties: domain.topology.properties,
 				edges: Object.fromEntries(
 					Object.entries(topologyEdges(domain.topology)).map(([field, edge]) => [field, { rel: declaredEdgeRel(label, field, edge), targets: edgeRanges(edge) }]),
 				),
-			}),
+			},
 			...(heldBy ? { heldBy } : {}),
 			...(title ? { title } : {}),
 			rels,
@@ -294,7 +297,7 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 			...(title ? { title } : {}),
 			rels,
 			edges,
-			threadEdges: threadEdgesOf(concern),
+			concern,
 		};
 	};
 	return {
@@ -544,7 +547,7 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	const undeclared = unique(filters.map(({ predicate }) => predicate).filter((field) => !filterable.includes(field)));
 	if (undeclared.length > 0) return undeclaredRefusal(READ_RECORDS, label, undeclared, filterable, searched);
 	if (sortBy === THREAD_ORDER) {
-		if (declared.threadEdges.length === 0) return unthreadedRefusal(label);
+		if (threadEdgesOf(declared.concern).length === 0) return unthreadedRefusal(label);
 	} else if (sortBy !== undefined && !declared.sortable.includes(sortBy)) return unsortedRefusal(label, sortBy, declared.sortable, searched);
 	const notBeneath = beneathRefusal(surface, filters);
 	if (notBeneath) return notBeneath;
@@ -763,15 +766,17 @@ function filterOf(filter: TSearchCondition, label: string, references: TQuerySur
 }
 
 /** Returns the reached records of one type in `THREAD_ORDER`, each threaded under the records of its type its thread edges reach. */
-const inThreadOrder = (reachedRecords: readonly TReached[], declared: TReadDeclaration): TReached[] =>
-	threadOrdered(
+function inThreadOrder(reachedRecords: readonly TReached[], { concern, defaultSort }: TReadDeclaration): TReached[] {
+	const threads = threadEdgesOf(concern);
+	return threadOrdered(
 		reachedRecords.map((one) => ({
 			id: one.record.id,
-			time: one.record.fields[declared.defaultSort],
-			parents: one.record.edges.filter((edge) => declared.threadEdges.includes(edge.rel) && edge.label === one.record.label).map((edge) => edge.id),
+			time: one.record.fields[defaultSort],
+			parents: one.record.edges.filter((edge) => threads.includes(edge.rel) && edge.label === one.record.label).map((edge) => edge.id),
 			one,
 		})),
 	).map(({ one }) => one);
+}
 
 /** Returns a comparison of two reached records by the read's order keys. */
 const byOrder = (keys: readonly TOrderKey[]): ((a: TReached, b: TReached) => number) =>

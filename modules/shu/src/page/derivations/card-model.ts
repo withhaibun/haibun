@@ -24,6 +24,7 @@ import {
 import { CARD_ACTOR_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
 import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
+import { idOf } from "./record-fields.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { accessOf, type TRecordAccess } from "./access.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -197,8 +198,7 @@ function outcomeOf(concern: THypermediaConcern, record: Readonly<Record<string, 
 export function cardModel(record: Readonly<Record<string, unknown>>, concern: THypermediaConcern): TCardModel {
 	const card = cardOf(record);
 	const slots = cardSlotsOf(concern);
-	const id = textOf(record[concern.idField]);
-	if (id === undefined) throw new Error(`a ${concern.label} record of a card page doesn't state its ${concern.idField}`);
+	const id = idOf(record, () => concern.idField);
 	const actor = slotOf(concern, record, card, slots.actor, CARD_ACTOR_RELS);
 	const scope = slotOf(concern, record, card, slots.scope, CARD_SCOPE_RELS);
 	const at = validTimeOf(record, concern.validTimeField);

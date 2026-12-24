@@ -38,7 +38,9 @@ import { isRefusal } from "./util.js";
 import { VERDICT, type THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
 import { refusalError, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { ACTOR_BY_CALLER } from "./index-view.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
+import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
 import { HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
@@ -829,3 +831,16 @@ export const openingOutsideCaveatRefusal = (opening: TOpening, refusing: TOpenin
 		.join(", ");
 	return `${opening.what} (${opening.action} of ${named}) ${outsideCaveatSaid(refusing.type)} ${JSON.stringify(refusing)}. Request a delegation whose caveat allows it`;
 };
+
+/** The refusal of a tally that finds who acted by a resolver no loaded stepper registers. */
+export const actorUnresolvedRefusal = (actorBy: string): string =>
+	`a tally finds who acted through the actor resolver "${actorBy}", and none of the loaded steppers registers a resolver with that name. Load the stepper that registers it`;
+
+/** Returns the actor the call in progress acts as by a tally's `actorBy`: the key it proved, or the actor the resolver of that name returns. */
+export function callerActor(resolvers: Readonly<Record<string, TActorResolver>> | undefined, actorBy: string): string | undefined {
+	const call = inCall();
+	if (actorBy === ACTOR_BY_CALLER) return call?.principal;
+	const resolver = resolvers?.[actorBy];
+	if (resolver === undefined) throw new Error(actorUnresolvedRefusal(actorBy));
+	return resolver(call);
+}

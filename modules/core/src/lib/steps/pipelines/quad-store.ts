@@ -37,13 +37,13 @@ import {
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { STORE_WIDE, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
 import { graphKeyOf, readKeysOf } from "../../actuality/derivations/store-keys.js";
-import { Access, AccessLevelSchema, AccessQuery, HELD_BY, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
+import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, HELD_BY, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
 import { outsideAudience } from "../../domains/actions.js";
 import { distinctOf, idPrefixPageOf, offeredLinksOf, readFromRecords, recordsOfQuads, type THeldRecord, type TReadDeclarations } from "../../records/derivations/read-records.js";
-import { quadsOfRead, readUpTo, type TRecordReader } from "../../records/pipelines/record-reads.js";
+import { quadsOfRead, readUpTo, withHeldCards, type TRecordReader } from "../../records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "../../records/pipelines/record-density.js";
 import { declarationSnapshotFields } from "../derivations/snapshot-fields.js";
 import { sliceOnlyPerType } from "../derivations/quad-sample.js";
@@ -817,7 +817,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 					declaration !== undefined && Object.keys(fields).every((key) => key === this.idFieldOf(label) || key === LinkRelations.ACCESS_LEVEL.rel || key in declaration.edges);
 				if (declaration?.schema !== undefined && !isRef) schemaRecord(storedFieldsOf(declaration.schema, declaration.contents, label), label, fields, false);
 			}
-		const page = readFromRecords([...held, ...elsewhere], query, declared);
+		const page = await withHeldCards(readFromRecords([...held, ...elsewhere], query, declared), query, {
+			read: (pattern) => this.query(pattern),
+			declarations: declared,
+			// Each store bounds its own reads by the caller's levels.
+			readable: { whole: ACCESS_BROADEST_FIRST },
+			actorOf: (actorBy) => this.levels?.actorOf(actorBy),
+		});
 		const vertices = page.vertices.map((vertex) => withOfferedLinks(vertex, declared));
 		if (parsed && query.label !== undefined) {
 			const now = Date.now();

@@ -233,7 +233,8 @@ export class DeviceGraph implements TDeviceGraph {
 
 	within(limit: AccessLevel | undefined): TRecordReader {
 		const readable = readableBy<never>({ ceiling: limit }, AccessQuery.all);
-		return { readRecords: (query) => readQuadRecords(query, (pattern) => this.query(pattern), this.declarations(), readable) };
+		// A page doesn't act as a caller of its device's graph, so a card it reads there states no record of the caller's own.
+		return { readRecords: (query) => readQuadRecords(query, { read: (pattern) => this.query(pattern), declarations: this.declarations(), readable, actorOf: () => undefined }) };
 	}
 
 	/** Reads a record the device holds, parsed once by its type's schema, which the device's declaration of the type registers. */

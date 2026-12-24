@@ -352,6 +352,7 @@ describe("the level each quad a run holds is written and read at", () => {
 		recordTime: () => new Date().toISOString(),
 		currentStep: () => undefined,
 		instancePrincipal: () => undefined,
+		actorOf: () => undefined,
 	};
 	const [reader, publicReader] = [[readAction(Access.private)], [readAction(Access.public)]];
 	const as = <T>(held: string[], within: () => Promise<T>): Promise<T> => runAuthorizedWith(held, () => runReadingAt(readCeilingOf(held), within));
@@ -438,6 +439,7 @@ describe("the provenance a store states for each record a unit writes", () => {
 		recordTime: () => new Date().toISOString(),
 		currentStep: () => STEP,
 		instancePrincipal: () => undefined,
+		actorOf: () => undefined,
 	};
 	const generatedBy = (store: QuadStore, label: string, id: string) => store.query({ subject: id, predicate: LinkRelations.WAS_GENERATED_BY.rel, namedGraph: label });
 

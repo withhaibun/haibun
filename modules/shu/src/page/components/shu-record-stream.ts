@@ -27,7 +27,7 @@ import { SubjectController } from "../controllers/subject-controller.js";
 import { arrayWindowedSource, residentRows, statedCountOf, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import { cardModel, cardOf, type TCardModel } from "../derivations/card-model.js";
 import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TForestNode, type TThreadRow } from "../derivations/spanning-forest.js";
-import { recordsOfRows, rowKeyOf, threadRowKey } from "../controllers/record-controller.js";
+import { idOf, recordsOfRows, rowKeyOf, threadRowKey } from "../controllers/record-controller.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 
@@ -137,7 +137,7 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		const concern = this.concern;
 		if (this.layout !== INDEX_LAYOUT.thread || concern === undefined) return;
 		this.#forest = spanningForest(residentRows(this.#source, Number.POSITIVE_INFINITY), {
-			idOf: (record) => String(record[concern.idField]),
+			idOf,
 			parentsOf: (record) => {
 				const parents = cardOf(record).threadParents;
 				return parents === undefined ? [] : parents;

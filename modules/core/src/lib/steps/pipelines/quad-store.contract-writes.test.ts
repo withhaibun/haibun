@@ -79,6 +79,7 @@ describe("a unit written in a step with a contract", () => {
 				currentStep: () => undefined,
 				recordTime: () => TIME,
 				instancePrincipal: () => undefined,
+				actorOf: () => undefined,
 			},
 		);
 	});

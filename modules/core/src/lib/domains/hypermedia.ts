@@ -95,6 +95,7 @@ export {
 	talliesOf,
 	THREAD_ORDER,
 	threadEdgesOf,
+	type TCardConcern,
 } from "./concern-tallies.js";
 export * from "./call-links.js";
 export * from "./counted-pages.js";

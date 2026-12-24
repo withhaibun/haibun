@@ -35,6 +35,7 @@ import {
 	accessBound,
 	callAttribution,
 	CALLER_KIND,
+	callerActor,
 	callLevelOf,
 	callStoreName,
 	inCall,
@@ -219,6 +220,7 @@ export class FeatureVariables {
 			currentStep: () => stepRecordInFlight(actualityFeatureOf(this.world.tag)),
 			recordTime: () => recordTime(this.world),
 			instancePrincipal: () => actingPrincipal(this.world),
+			actorOf: (actorBy: string) => callerActor(this.world.runtime.actorResolvers, actorBy),
 		};
 	}
 

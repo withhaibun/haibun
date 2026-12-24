@@ -9,7 +9,13 @@ import { persistedDomainNamed } from "./context-terms.js";
 /** An outgoing edge of a concern, as the catalog states it. */
 type TEdgeConcern = THypermediaConcern["edges"][string];
 
-/** Returns whether the edge `edge` of the type `label` reaches a record of that type, under which a record of it threads. */
+/** What a card of a type reads of its concern: its edges, its properties, how its index shows it and its tallies. A store states them of
+ *  each type it reads, and a catalog's concern states them among the rest. */
+export type TCardConcern = Pick<THypermediaConcern, "label" | "index" | "incomingTallies"> & {
+	edges: Readonly<Record<string, Pick<TEdgeConcern, "rel" | "targets">>>;
+	properties: Readonly<Record<string, unknown>>;
+};
+
 /** Whether `edge` reaches a record of the type `label`: it names the type, or reaches a record of any type. */
 export const reachesItsType = (label: string, edge: Pick<TEdgeConcern, "targets">): boolean => edge.targets.includes(label) || edge.targets.includes(RESOURCE_LABEL);
 
@@ -19,7 +25,7 @@ export const THREAD_ORDER = "lastReplyAt";
 
 /** Returns the edges that thread a record of `concern`'s type under another of its type: the edges its index declares, else each of its
  *  reply edges (`isReplyEdge`) that reaches a record of the type. */
-export function threadEdgesOf(concern: { label: string; index?: THypermediaConcern["index"]; edges: Readonly<Record<string, Pick<TEdgeConcern, "rel" | "targets">>> }): string[] {
+export function threadEdgesOf(concern: Pick<TCardConcern, "label" | "index" | "edges">): string[] {
 	const declared = concern.index?.threadEdges;
 	if (declared !== undefined) return [...declared];
 	return Object.entries(concern.edges).flatMap(([field, edge]) => (isReplyEdge(edge.rel) && reachesItsType(concern.label, edge) ? [field] : []));
@@ -35,12 +41,12 @@ export const REPLIES_TALLY_LABEL = "Replies";
 
 /** Returns the edges of `from` that a tally over `tally.edgeRel` counts: each edge of that rel, and each of a rel below it, since an
  *  edge of a sub-property is an edge of the property it is below (`rdfs:subPropertyOf`), as every other match of a rel reads it. */
-export function tallyEdgesOf(from: Pick<THypermediaConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel">): string[] {
+export function tallyEdgesOf(from: Pick<TCardConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel">): string[] {
 	return Object.entries(from.edges).flatMap(([field, edge]) => (edge.rel === tally.edgeRel || isSubPropertyOf(edge.rel, tally.edgeRel) ? [field] : []));
 }
 
 /** Returns the edges of `from` that a tally counts and that reach a record of the type `label`, so a count joins those edges alone. */
-export function tallyEdgesReaching(from: Pick<THypermediaConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel">, label: string): string[] {
+export function tallyEdgesReaching(from: Pick<TCardConcern, "edges">, tally: Pick<TIncomingTally, "edgeRel">, label: string): string[] {
 	return tallyEdgesOf(from, tally).filter((field) => {
 		const edge = from.edges[field];
 		return edge !== undefined && reachesItsType(label, edge);
@@ -50,7 +56,7 @@ export function tallyEdgesReaching(from: Pick<THypermediaConcern, "edges">, tall
 /** Returns the tallies a card of `concern`'s type counts: the ones it declares, and a tally of the records of its type that thread
  *  under it for each rel of its thread edges that a declared tally of its type doesn't count. Thread edges of one rel take one tally,
  *  named by the first of them. */
-export function talliesOf(concern: Pick<THypermediaConcern, "label" | "edges" | "index" | "incomingTallies">): TIncomingTally[] {
+export function talliesOf(concern: Pick<TCardConcern, "label" | "edges" | "index" | "incomingTallies">): TIncomingTally[] {
 	const declared = concern.incomingTallies;
 	const counted = new Set(declared.filter(({ fromLabel }) => fromLabel === concern.label).flatMap((tally) => tallyEdgesOf(concern, tally)));
 	const threads = threadEdgesOf(concern);

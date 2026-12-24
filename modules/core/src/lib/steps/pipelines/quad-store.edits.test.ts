@@ -30,6 +30,7 @@ const levelsAt = (clock: TEditClock): TStoreLevels => ({
 	currentStep: outsideStep,
 	recordTime: () => clock.now,
 	instancePrincipal: () => undefined,
+	actorOf: () => undefined,
 });
 
 describeStoreEdits("in memory, with levels", (domains, clock) => new QuadStore(newStoreChain(), levelsAt(clock), () => readDeclarationsOf(domains)));

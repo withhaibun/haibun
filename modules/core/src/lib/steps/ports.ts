@@ -90,6 +90,8 @@ export type TStoreLevels = {
 	recordTime: () => string;
 	/** The principal the instance acting as itself attributes a record to, where its type names whoever made it (`recallBy`, `attributesWriter`). */
 	instancePrincipal: () => string | undefined;
+	/** The actor the caller acts as by a tally's `actorBy`, or undefined where the caller doesn't prove a key, so a card states the caller's own record. */
+	actorOf: (actorBy: string) => string | undefined;
 };
 
 /** A store of quads: core's in-memory store, a backing store with a query engine, a page's copy of what a site served, or another

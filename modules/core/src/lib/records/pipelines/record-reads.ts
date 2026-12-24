@@ -5,7 +5,9 @@
  */
 import * as z from "zod";
 import type { TRecordType } from "../../steps/domains/quad-types.js";
-import { digestedFilters, endFieldOf, indexedFields, MAX_PAGE_ROWS, readInPages, statedTotal, type TCounted } from "../../domains/hypermedia.js";
+import { digestedFilters, endFieldOf, indexedFields, MAX_PAGE_ROWS, readInPages, statedTotal, talliesOf, tallyEdgesReaching, type TCounted } from "../../domains/hypermedia.js";
+import { itemAt } from "../../domains/item-at.js";
+import { CARD_KEY, READ_PRESENTATION } from "../../steps/domains/card-projection.js";
 import type { TListItem } from "../../domains/lists.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import {
@@ -42,12 +44,24 @@ import {
 	AccessQuery,
 	isReadable,
 	LinkRelations,
+	readableBy,
+	readsEveryRecord,
 } from "../../domains/resources.js";
 import { statedLevel } from "../../domains/access-levels.js";
-import { keysetRefusal, ownedEdges, readFromRecords, recordKeyOf, recordsOfQuads, type TReadDeclaration, type TReadDeclarations } from "../derivations/read-records.js";
+import {
+	keysetRefusal,
+	ownedEdges,
+	readFromRecords,
+	recordKeyOf,
+	recordsOfQuads,
+	type THeldRecord,
+	type TReadDeclaration,
+	type TReadDeclarations,
+} from "../derivations/read-records.js";
+import { cardConcernOf, cardReachOf, heldCard, titleEdgeOf } from "../derivations/cards.js";
 import { comparedRelations, filterTargets } from "../derivations/filter-targets.js";
-import { curieOf, type TRecordName } from "../domains/unit.js";
-import { readIdOf } from "../derivations/record-iri.js";
+import { curieOf, NODE_KEY, type TRecordName } from "../domains/unit.js";
+import { heldIdOf, readIdOf } from "../derivations/record-iri.js";
 import { unreadLevelRefusal } from "../derivations/write-levels.js";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 
@@ -76,10 +90,10 @@ const FromSchema = z.array(ReachingEdgeSchema).min(1);
 /** A record's unit, with each record it owns embedded, and its outgoing edges, each with the record it reaches. */
 export type TUnitWithEdges = { vertex: Record<string, unknown>; edges: Array<TQuadEdge & { direction: typeof EDGE_DIRECTION.out }> };
 
-/** Reads the quads of each subject of each graph that `of` names, each subject once, by a read of the subject in its graph, which a
- *  store reads through its index of subjects. */
-async function quadsOfSubjects(of: ReadonlyArray<{ graph: string; subject: string }>, read: TPatternRead): Promise<TQuad[]> {
-	const named = new Map(of.map(({ graph, subject }) => [recordKeyOf(graph, subject), { namedGraph: graph, subject }]));
+/** Reads the quads of each record `names` names, each record once, by a read of its subject in its type's graph, which a store reads
+ *  through its index of subjects. */
+async function quadsOfNames(names: readonly TRecordName[], read: TPatternRead): Promise<TQuad[]> {
+	const named = new Map(names.map(({ label, id }) => [recordKeyOf(label, id), { namedGraph: label, subject: id }]));
 	return (await Promise.all([...named.values()].map((pattern) => read(pattern)))).flat();
 }
 
@@ -131,8 +145,8 @@ async function subjectsHolding(label: string, narrowing: TNarrowing, read: TPatt
 async function quadsOfNarrowed(label: string, narrowing: readonly TNarrowing[], read: TPatternRead): Promise<TQuad[]> {
 	const [first, ...rest] = (await Promise.all(narrowing.map((ofFilter) => subjectsHolding(label, ofFilter, read)))).sort((a, b) => a.size - b.size);
 	const subjects = first === undefined ? [] : [...first].filter((subject) => rest.every((holding) => holding.has(subject)));
-	return quadsOfSubjects(
-		subjects.map((subject) => ({ graph: label, subject })),
+	return quadsOfNames(
+		subjects.map((id) => ({ label, id })),
 		read,
 	);
 }
@@ -140,10 +154,10 @@ async function quadsOfNarrowed(label: string, narrowing: readonly TNarrowing[], 
 /** Reads the quads of each record that the records of `quads` own through the edges `owns` names, transitively. */
 async function quadsOfParts(quads: readonly TQuad[], read: TPatternRead, owns: (label: string) => readonly string[]): Promise<TQuad[]> {
 	const parts = quads.flatMap((quad) =>
-		quad.objectType !== undefined && owns(quad.namedGraph).includes(quad.predicate) ? [{ graph: quad.objectType, subject: String(quad.object) }] : [],
+		quad.objectType !== undefined && owns(quad.namedGraph).includes(quad.predicate) ? [{ label: quad.objectType, id: String(quad.object) }] : [],
 	);
 	if (parts.length === 0) return [];
-	const owned = await quadsOfSubjects(parts, read);
+	const owned = await quadsOfNames(parts, read);
 	return [...owned, ...(await quadsOfParts(owned, read, owns))];
 }
 
@@ -161,16 +175,16 @@ export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, declar
 	}
 	if (references) {
 		const pointing = (await read({ object: references.id })).filter((quad) => quad.objectType === references.label);
-		return quadsOfSubjects(
-			pointing.map((quad) => ({ graph: quad.namedGraph, subject: quad.subject })),
+		return quadsOfNames(
+			pointing.map((quad) => ({ label: quad.namedGraph, id: quad.subject })),
 			read,
 		);
 	}
 	const sources = referencedBy ? [referencedBy] : reachedFrom?.records;
 	if (sources) {
 		const held = (await Promise.all(sources.map(({ label: namedGraph, id: subject }) => read({ subject, namedGraph })))).flat();
-		const targets = held.flatMap((quad) => (quad.objectType ? [{ graph: quad.objectType, subject: String(quad.object) }] : []));
-		return [...held, ...(await quadsOfSubjects(targets, read))];
+		const targets = held.flatMap((quad) => (quad.objectType ? [{ label: quad.objectType, id: String(quad.object) }] : []));
+		return [...held, ...(await quadsOfNames(targets, read))];
 	}
 	if (query.idPrefix !== undefined) return (await Promise.all((query.types ?? []).map((namedGraph) => read({ namedGraph })))).flat();
 	if (label === undefined) return [];
@@ -180,12 +194,56 @@ export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, declar
 	return narrowing.length === 0 ? read({ namedGraph: label }) : quadsOfNarrowed(label, narrowing, read);
 }
 
-/** Reads a page of the records `readable` states of a store of quads, through its pattern read and its declarations. The page's query names and
- *  follows those records alone, and selects its page from them. The quads don't state which audience holds a record, so an audience's read isn't
- *  one of these. */
-export async function readQuadRecords(query: TGraphQuery, read: TPatternRead, declarations: TReadDeclarations, readable: TReadableUnposted): Promise<TRecordsPage> {
-	const held = recordsOfQuads(await quadsOfRead(query, read, declarations)).filter((record) => isReadable(readable, record));
-	return readFromRecords(held, query, declarations);
+/** What a store of quads reads a page with: its pattern read, its declarations, the records of those it holds that its caller reads, and the actor
+ *  the caller acts as by a tally's `actorBy`. The quads don't state which audience holds a record, so an audience's read isn't one of these. */
+export type TQuadReads = { read: TPatternRead; declarations: TReadDeclarations; readable: TReadableUnposted; actorOf: (actorBy: string) => string | undefined };
+
+/** Returns the records of `quads` that the caller reads, each without its edges to a record the store holds and the caller doesn't read. An
+ *  edge to a record the store doesn't hold is kept, since it is a reference. */
+async function readableRecords(quads: readonly TQuad[], { read, readable }: Pick<TQuadReads, "read" | "readable">): Promise<THeldRecord[]> {
+	const held = recordsOfQuads(quads).filter((record) => isReadable(readable, record));
+	if (readsEveryRecord(readable)) return held;
+	const reached = recordsOfQuads(
+		await quadsOfNames(
+			held.flatMap(({ edges }) => edges),
+			read,
+		),
+	);
+	const unread = new Set(reached.filter((record) => !isReadable(readable, record)).map(({ label, id }) => recordKeyOf(label, id)));
+	return held.map((record) => ({ ...record, edges: record.edges.filter(({ label, id }) => !unread.has(recordKeyOf(label, id))) }));
+}
+
+/** Returns `page`, which `query` read, each record with its card under `CARD_KEY` where the read presents its records as cards. Reads the page's
+ *  records with their edges, the records those reach, the ones that title them, and the ones its tallies count, each once for the page. */
+export async function withHeldCards(page: TRecordsPage, query: TGraphQuery, reads: TQuadReads): Promise<TRecordsPage> {
+	if (query.present !== READ_PRESENTATION.card) return page;
+	const { read, declarations, actorOf } = reads;
+	const heldOf = async (names: readonly TRecordName[]): Promise<Map<string, THeldRecord>> =>
+		new Map((await readableRecords(await quadsOfNames(names, read), reads)).map((record) => [recordKeyOf(record.label, record.id), record]));
+	const names = page.vertices.map((vertex) => ({ label: String(vertex[NODE_KEY.type]), id: heldIdOf(vertex) }));
+	const shown = await heldOf(names);
+	const countedOf = ([label, named]: [string, TRecordName[]]): Array<Promise<TRecordName[]>> => {
+		const objects = named.map(({ id }) => id);
+		return talliesOf(cardConcernOf(declarations, label)).map(async (tally) => {
+			const reaching = tallyEdgesReaching(cardConcernOf(declarations, tally.fromLabel), tally, label).map((predicate) => ({ predicate, objects }));
+			return [...(await subjectsHolding(tally.fromLabel, reaching, read))].map((id) => ({ label: tally.fromLabel, id }));
+		});
+	};
+	const counting = Promise.all([...Map.groupBy(names, ({ label }) => label)].flatMap(countedOf)).then((counted) => heldOf(counted.flat()));
+	const ends = await heldOf([...shown.values()].flatMap((record) => cardReachOf(record, declarations)));
+	const titling = await heldOf([...ends.values()].flatMap((record) => titleEdgeOf(record, declarations) ?? []));
+	const selected = readableBy<never>({ ceiling: undefined }, query.accessLevel);
+	const counted = [...(await counting).values()].filter((record) => isReadable(selected, record));
+	const around = { declarations, reached: new Map([...titling, ...ends]), counted, actorOf };
+	const cardOf = ({ label, id }: TRecordName) => heldCard(shown.get(recordKeyOf(label, id)) ?? { id, label, fields: {}, edges: [], level: undefined }, around);
+	return { ...page, vertices: page.vertices.map((vertex, at) => ({ ...vertex, [CARD_KEY]: cardOf(itemAt(names, at)) })) };
+}
+
+/** Reads a page of the records `readable` states of a store of quads. The page's query names and follows those records alone, and selects its
+ *  page from them. */
+export async function readQuadRecords(query: TGraphQuery, reads: TQuadReads): Promise<TRecordsPage> {
+	const held = await readableRecords(await quadsOfRead(query, reads.read, reads.declarations), reads);
+	return withHeldCards(readFromRecords(held, query, reads.declarations), query, reads);
 }
 
 /** Returns a condition for each field that compares the field's value for equality. */
