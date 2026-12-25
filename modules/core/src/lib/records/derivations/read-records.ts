@@ -658,6 +658,19 @@ export function recordsOfQuads(quads: readonly TQuad[]): THeldRecord[] {
 	return [...held.values()].map((record) => ({ ...record, level: record.fields[LinkRelations.ACCESS_LEVEL.rel] ?? record.level }));
 }
 
+/** Returns `records` with each record after those among them that its edges reach, as a store that refuses an edge to a record it doesn't hold is given them.
+ *  Records whose edges reach each other in a cycle follow the order `records` states them in. */
+export function targetsFirst(records: readonly THeldRecord[]): THeldRecord[] {
+	const unplaced = new Map(records.map((record) => [recordKeyOf(record.label, record.id), record]));
+	const placed = (key: string): THeldRecord[] => {
+		const record = unplaced.get(key);
+		if (record === undefined) return [];
+		unplaced.delete(key);
+		return [...record.edges.flatMap(({ label, id }) => placed(recordKeyOf(label, id))), record];
+	};
+	return [...unplaced.keys()].flatMap(placed);
+}
+
 /** A record a read reached, with the relations that reached it on a reference read, or each edge that reached it on a
  *  `reachedFrom` read. */
 type TReached = { record: THeldRecord; via?: string[]; from?: TReachingEdge[] };

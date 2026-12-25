@@ -52,7 +52,16 @@ import { storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
 import { outsideAudience } from "../../domains/actions.js";
-import { distinctOf, idPrefixPageOf, offeredLinksOf, readFromRecords, recordsOfQuads, type THeldRecord, type TReadDeclarations } from "../../records/derivations/read-records.js";
+import {
+	distinctOf,
+	idPrefixPageOf,
+	offeredLinksOf,
+	readFromRecords,
+	recordsOfQuads,
+	targetsFirst,
+	type THeldRecord,
+	type TReadDeclarations,
+} from "../../records/derivations/read-records.js";
 import { heldLevels, quadsOfRead, recordsNamed, unreadRecords, withHeldCards, type TRecordReader } from "../../records/pipelines/record-reads.js";
 import { readIdOf } from "../../records/derivations/record-iri.js";
 import { densityOverQuadStore } from "../../records/pipelines/record-density.js";
@@ -65,7 +74,6 @@ import {
 	takenValues,
 	recordKey,
 	WRITE_VERB,
-	type TLeveledFields,
 	type TMergeNode,
 	type TNode,
 	type TReadVersion,
@@ -80,7 +88,7 @@ import {
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
 import { EDGE_TARGET, dependentEdges } from "../../records/derivations/edge-declarations.js";
-import { nodeOf, unitParts, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
+import { nodeOf, recordNode, unitParts, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { refuseEngineWrite } from "../../records/domains/engine-writes.js";
 import { refuseLocalFileIdentity } from "../../records/derivations/outside-identity.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
@@ -214,19 +222,14 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Registers a backing store for named graphs. A write of those graphs reaches it, and a read merges it. The quads this
 	 *  store's own layer holds of those graphs move into the backing store as whole records, so a later write reads them there. */
 	async registerStore(store: IQuadStore, namedGraphs: string[]): Promise<void> {
-		const bySubject = new Map<string, { ng: string; record: Record<string, unknown> & TLeveledFields }>();
-		for (const ng of namedGraphs)
-			for (const q of this.quads.ofGraph(ng)) {
-				const key = `${ng}\u0000${q.subject}`;
-				const entry = bySubject.get(key);
-				if (entry === undefined) bySubject.set(key, { ng, record: { [this.idFieldOf(ng)]: q.subject, [q.predicate]: q.object, [LinkRelations.ACCESS_LEVEL.rel]: q.accessLevel } });
-				else entry.record[q.predicate] = q.object;
-			}
+		// The store writes a reference with the edge that reaches it, so a reference this one marks isn't moved as a record.
+		const held = targetsFirst(recordsOfQuads(namedGraphs.flatMap((ng) => [...this.quads.ofGraph(ng)].filter((q) => !marksReference(q)))));
 		for (const ng of namedGraphs) this.chain.routing.set(ng, store);
 		// A store that refuses a record this one holds isn't registered: this one keeps every record it holds, so the
 		// next write of one of them reads it here, and the caller receives the store's refusal.
 		try {
-			for (const { ng, record } of bySubject.values()) await store.merge(nodeOf(ng, record));
+			for (const { label, id, fields, edges, level } of held)
+				await store.merge(nodeOf(label, { ...recordNode(fields, edges), [this.idFieldOf(label)]: id, [LinkRelations.ACCESS_LEVEL.rel]: statedLevel(level) }));
 		} catch (err) {
 			this.unregisterStore(store);
 			throw err;

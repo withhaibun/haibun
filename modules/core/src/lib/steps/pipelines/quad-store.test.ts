@@ -1,22 +1,26 @@
 import * as z from "zod";
 import { QuadStore, newStoreChain } from "./quad-store.js";
-import { OPEN_TEST_LEVELS, storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
+import { OPEN_TEST_LEVELS, storeDeclaring, TEST_LEVELS, testCurrentStep } from "../../test/declared-types.js";
 import { bucketOf } from "../derivations/quad-sample.js";
 import { GraphQuerySchema, PAGE_ROWS, pageBound } from "../domains/quad-types.js";
 import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
 import { runAuthorizedWith, runReadingAt } from "../../domains/capability-context.js";
 import { readAction, readCeilingOf, undeclaredLevelRefusal, writeAction } from "../../domains/actions.js";
-import { Access, GeneratedAtTimeTextSchema, LinkRelations, type AccessLevel, AccessQuery } from "../../domains/resources.js";
+import { Access, GeneratedAtTimeTextSchema, LinkRelations, SEQ_PATH_LABEL, type AccessLevel, AccessQuery } from "../../domains/resources.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { itemAt } from "../../domains/item-at.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { notUniqueRefusal, NotUnique, referenceTo, WRITE_VERB } from "../../records/domains/unit.js";
+import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
 import { referenceNotTypedRefusal, undeclaredEdgeRefusal } from "../../records/derivations/unit-parts.js";
 import { unfitRecordRefusal, MISSING_VALUE } from "../../domains/json-text.js";
 import { typedReadSchemaRefusal } from "../domains/quad-types.js";
 import { federatedSiteRefusal, termSpansStoresRefusal } from "./quad-store.js";
 import { recordIri } from "../../records/derivations/record-iri.js";
+
+/** The edge from a record to the step that wrote it, which no type here declares. */
+const WRITTEN_BY = LinkRelations.WAS_GENERATED_BY.rel;
 
 describe("QuadStore Contexts", () => {
 	let store: QuadStore;
@@ -128,6 +132,24 @@ describe("backing routing is shared along the store chain, and a registration ne
 		const refusing = { merge: async () => Promise.reject(refusal) } as unknown as import("../ports.js").IQuadStore;
 		await expect(store.registerStore(refusing, ["Letter"])).rejects.toBe(refusal);
 		expect(await store.get("e1", "subject", "Letter"), "the record is read where it was written").toBe("hello");
+	});
+
+	it("moves each record it holds to a store registered for its type as the record was stated, after the records its edges reach", async () => {
+		const [CITES, HOLDS] = ["cites", "holds"];
+		const types = { Letter: { edges: edgeDeclarationsOf({ [CITES]: { range: "Letter", reference: true }, [HOLDS]: { range: "Sheet" } }) }, Sheet: { edges: {} } };
+		const store = storeDeclaring(types, OPEN_TEST_LEVELS);
+		const backing = storeDeclaring(types);
+		const record = { "@type": "Letter", id: "e1", subject: "hello", accessLevel: Access.private };
+		await store.merge({ "@type": "Sheet", id: "s1", accessLevel: Access.private });
+		await store.merge({ ...record, [CITES]: [referenceTo("Letter", "e2"), referenceTo("Letter", "e3")], [HOLDS]: referenceTo("Sheet", "s1") });
+		const stated = async (held: QuadStore) => {
+			const read = await recordOf(held, "Letter", "e1", AccessQuery.all);
+			return [CITES, HOLDS, WRITTEN_BY].map((edge) => read?.[edge]);
+		};
+		const before = await stated(store);
+		expect(before).toEqual([[referenceTo("Letter", "e2"), referenceTo("Letter", "e3")], [referenceTo("Sheet", "s1")], [referenceTo(SEQ_PATH_LABEL, testCurrentStep())]]);
+		await store.registerStore(backing, ["Letter", "Sheet"]);
+		expect(await stated(backing)).toEqual(before);
 	});
 
 	it("unregisterStore removes the backing from every store in the chain at once", async () => {
