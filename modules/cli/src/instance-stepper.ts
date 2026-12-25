@@ -1089,6 +1089,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	}
 
 	/** Returns the environment of the instance `launch` starts and its web server, read as the instance reads it, once the call in force admits the start. */
+	// C-DECISION: a step admits a start before its first effect, and `launch` admits it again, since a space also starts for a request to its port.
 	private admitted({ dir, config, port, hostId, own }: TLaunch): { env: NodeJS.ProcessEnv; server: TRunServer } {
 		// The child inherits this process's environment with its own port, so it can't read the launcher's port from it.
 		// This process passes the launcher's origin as LAUNCHED_FROM in HAIBUN_ENV. A launched instance reads it as

@@ -23,6 +23,7 @@ export function endpointFetch(address: string | URL, namedBy: string): typeof fe
 
 /** Returns a fetch bound to the endpoint at `address`, which a step's argument states and `namedBy` names, where each caveat of the call in force
  *  admits a connection to it. */
+// C-DECISION: a refusal names the address by what states it and not by its text, since an address may hold a user and password.
 export function statedFetch(address: string | URL, namedBy: string): typeof fetch {
 	admitConnection(namedBy, address);
 	return endpointFetch(address, namedBy);

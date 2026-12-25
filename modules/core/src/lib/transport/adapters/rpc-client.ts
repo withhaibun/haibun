@@ -249,6 +249,7 @@ export class RpcClient {
 				return await operation(controller.signal, attempt);
 			} catch (err) {
 				lastErr = err;
+				// C-DECISION: a refusal this process makes, such as the gate's, is thrown at once, since a second attempt has the same result.
 				if (outerSignal?.aborted || err instanceof RefusalError) throw err;
 			} finally {
 				clearTimeout(timeout);

@@ -242,6 +242,8 @@ const GUARDED_WORKER = siblingModule(import.meta.url, "guarded-worker").href;
 /** The Node arguments that guard a worker this process starts, where the process is guarded: each worker thread holds its own isolate,
  *  so it installs the gate itself, held to the hosts the config names, which the address of its first module states. A process that isn't guarded
  *  starts its workers as they are. */
+// C-DECISION: the hosts are in the address of the worker's first module, which the worker reads before any other module loads. Node's environment data
+// for workers needs `node:worker_threads` here, which the `io-primitives` rule keeps to the adapter that starts workers.
 export const workerGuard = (): string[] => {
 	if (Reflect.get(globalThis, WHOLE_PROCESS_MARK) !== true) return [];
 	const guarded = new URL(GUARDED_WORKER);
@@ -495,6 +497,7 @@ export function holdDispatch<T extends TDispatcher>(dispatcher: T, through: stri
 const GLOBAL_DISPATCHER = "undici.globalDispatcher.";
 const isDispatcher = (at: unknown): at is TDispatcher => typeof at === "object" && at !== null && "dispatch" in at && typeof at.dispatch === "function";
 /** The refusal to install the gate in a process whose `fetch` sends on a dispatcher the gate doesn't find. */
+// C-DECISION: a process whose dispatcher isn't found doesn't start, since a gate that holds only the sockets admits a redirect on an open connection.
 export const DISPATCHER_UNFOUND = `the egress gate can't hold the redirects of this Node's fetch, since no global symbol whose name starts with ${GLOBAL_DISPATCHER} holds a dispatcher. Hold the dispatcher this Node's fetch sends on in egress-gate.ts.`;
 
 /** Holds each global dispatcher of the process, which Node makes as it first loads one of the classes of `fetch`. */
