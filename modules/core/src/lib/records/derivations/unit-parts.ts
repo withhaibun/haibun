@@ -254,7 +254,8 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 	const stated = statedIdOf(node, label, idField);
 	const keys = declaration?.keys;
 	// C-DECISION: an edit changes the fields a key reads and leaves the record's id, so a record that is created with the time of its last edit, as an
-	// import creates one, keeps the id it states. A merge can't state one, since it writes over a record the store holds.
+	// import creates one, keeps the id it states. A create can't replace a held record, so the id it states takes no other record's place. A merge writes
+	// over the record the store holds, so it can't state one.
 	if (verb === WRITE_VERB.create && declaration?.keepsRevisions === true && node[LinkRelations.UPDATED.rel] !== undefined && stated !== undefined) return stated;
 	const derived = keys === undefined ? stated : keyedId(label, keys, verb === WRITE_VERB.update ? node : asGenerated(node, label, activity));
 	if (keys !== undefined && derived !== undefined && stated !== undefined && stated !== derived)
