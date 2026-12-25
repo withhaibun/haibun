@@ -87,9 +87,14 @@ async function readElements(page: Page, faults: ElementHandle[], located: readon
 	}
 }
 
+/** A document a page shows: the page, and the time the document's own clock starts, which a reload starts again. */
+type TShownDocument = { page: Page; startedAt: number };
+
 /** The faults of a feature's pages, from the feature's start to its end. */
 export class PageFaults {
 	#open: TOpenFault[] = [];
+	/** The document that holds the elements of the open faults. */
+	#shown: TShownDocument | undefined;
 	/** The place of the feature's last line in the feature, while a feature runs. */
 	#lastLine: string | undefined;
 
@@ -112,17 +117,14 @@ export class PageFaults {
 
 	/** Reads `page` after `line`, which located `located`, and returns each fault no line read that the line judges: each that left
 	 *  the page during it, and at the feature's last line each still drawn. */
+	// C-DECISION: a reload or a move to another tab leaves the elements the open faults hold in a document this read can't pass them to. Such a fault stays
+	// open by what it states, so the one the new document draws with the same component and cause is that fault, as one drawn again is.
 	async afterLine(page: Page, concerns: readonly string[], located: readonly TLocatedTarget[], line: TFeatureStep): Promise<TUnreadFault[]> {
 		const elements = concerns.length === 0 ? [] : await page.locator(concerns.map((concern) => concernSelector({ concern })).join(", ")).elementHandles();
-		const read =
-			elements.length === 0
-				? []
-				: await readElements(
-						page,
-						elements,
-						located,
-						this.#open.map((fault) => fault.elements),
-					);
+		const shown: TShownDocument | undefined = elements.length === 0 ? undefined : { page, startedAt: await page.evaluate(() => performance.timeOrigin) };
+		const same = shown !== undefined && this.#shown?.page === page && this.#shown.startedAt === shown.startedAt;
+		const held = this.#open.map((fault) => (same ? fault.elements : []));
+		const read = shown === undefined ? [] : await readElements(page, elements, located, held);
 		const drawn = new Map<string, TOpenFault>();
 		read.forEach(({ held, key, ...element }, at) => {
 			const handle = elements[at];
@@ -146,6 +148,7 @@ export class PageFaults {
 		const unread = judged.flatMap((fault) => (fault.read || (!drawn.has(fault.id) && readsGone(located, fault.near)) ? [] : [fault]));
 		await this.#forget(this.#open);
 		this.#open = last ? [] : [...drawn.values()];
+		this.#shown = shown;
 		if (last) await this.#forget([...drawn.values()]);
 		return unread.map(({ cause, component, after, target }) => ({ cause, component, after, target }));
 	}

@@ -2,8 +2,8 @@
  * A fault a page draws, read after each line of a feature over a page of plain HTML that states a fault target in a panel's shadow root:
  * a fault no line reads fails the line after which it leaves, or the feature's last line where it stays; a line that locates the fault,
  * its host or another element of its shadow root reads it, a line that waits for it to be gone reads it, and a line that locates a region
- * around it doesn't; a fault whose element states its cause in other words, and a fault drawn again with the same cause, are one fault;
- * and a page the session adopted isn't read.
+ * around it doesn't; a fault whose element states its cause in other words, a fault drawn again with the same cause, and a fault a reload
+ * draws again are one fault; and a page the session adopted isn't read.
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -51,6 +51,9 @@ const PAGE = `<main data-concern="${concerns.region}"><div data-concern="${conce
 <button data-concern="${concerns.reword}" onclick="reword()">reword</button><button data-concern="${concerns.withdraw}" onclick="withdraw()">withdraw</button><button data-concern="${concerns["withdraw-later"]}" onclick="setTimeout(withdraw, 300)">later</button>
 <script>const root = document.getElementById("panel").attachShadow({ mode: "open" }); function draw() { root.innerHTML = ${JSON.stringify(drawn)}; } function reword() { root.firstChild.textContent = "the record isn't held on this page"; } function withdraw() { root.innerHTML = ""; }</script>`;
 
+/** The path of the page that draws the fault as it loads. */
+const DRAWN_AT_LOAD = "/drawn";
+
 const steppers = [WebPlaywright, VariablesStepper, StorageMem, LogicStepper, Haibun, PageTargetsStepper];
 const moduleOptions = {
 	[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
@@ -61,7 +64,7 @@ const moduleOptions = {
 let server: Server;
 let site: string;
 beforeAll(async () => {
-	server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(PAGE));
+	server = createServer(({ url }, response) => response.writeHead(200, { "content-type": "text/html" }).end(url === DRAWN_AT_LOAD ? `${PAGE}<script>draw()</script>` : PAGE));
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	site = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 });
@@ -121,6 +124,21 @@ describe("a fault a page draws", { timeout: 30_000 }, () => {
 	it("is one fault where it is drawn again with the same cause", async () => {
 		const res = await run([opened(), DRAW, `wait for ${targets["fault-cause"]}`, `click ${targets.redraw}`, WITHDRAW]);
 		expect(res.ok, JSON.stringify(failures(res))).toBe(true);
+	});
+});
+
+describe("a fault a page draws as it loads", { timeout: 30_000 }, () => {
+	const loaded = () => `go to the "${new URL(DRAWN_AT_LOAD, site)}" webpage`;
+
+	it("is one fault where a reload draws it again, though the document that held its first element is gone", async () => {
+		const res = await run([loaded(), `wait for ${targets["fault-cause"]}`, "reload page", `wait for ${targets.region}`]);
+		expect(res.ok, JSON.stringify(failures(res))).toBe(true);
+	});
+
+	it("fails the feature's last line where no line reads it before or after the reload", async () => {
+		const last = `wait for ${targets.region}`;
+		const res = await failing([loaded(), "reload page", last]);
+		expect(failures(res)).toEqual([[last, unread(loaded())]]);
 	});
 });
 
