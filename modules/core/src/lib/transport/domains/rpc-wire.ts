@@ -439,6 +439,18 @@ export const callFailed = (method: string, failure: string, remedy?: TRemedy, st
 	...(statement === undefined ? {} : { statement }),
 });
 
+/** The refusal of a call to a host that didn't serve it within the call's time, since it was starting: the host said to send it again
+ *  after `seconds`. The call didn't run. */
+export const hostStarting = (method: string, seconds: number): TRpcRefusal =>
+	callFailed(
+		method,
+		`the instance is starting, and it didn't serve the call within the call's time. It said to send the call again after ${seconds} seconds.`,
+		undefined,
+		undefined,
+		undefined,
+		VERDICT.unknown,
+	);
+
 /** Returns the refusal of a call whose response didn't come from actuality. Actuality responds to every call with JSON, so
  *  a response of another media type came from a proxy or server in front of it. The remedy of a 401 or 407 status signs
  *  in at `site` where the caller passes it. */

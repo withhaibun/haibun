@@ -7,6 +7,8 @@ import { callConfinement, callTurn, callWriteLevel, readingAt } from "../../doma
 import {
 	parsedAnswer,
 	RPC_CALL_FAILED,
+	ACTION_BEGIN,
+	RefusedCall,
 	provesNothing,
 	readNdjson,
 	readRpcAnswer,
@@ -14,9 +16,11 @@ import {
 	type TActualityId,
 	type TRpcRefusal,
 	type THandshake,
+	type TRpcCall,
 } from "../domains/rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
-import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, provedPost, rpcCallId, rpcTargetOf } from "./rpc-call.js";
+import { RELOAD } from "../../domains/refusal-terms.js";
+import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, provedPost, rpcCallId, rpcTargetOf, sendToHost } from "./rpc-call.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
 
 /**
@@ -128,27 +132,45 @@ export class RpcClient {
 	};
 
 	/** Sends a non-streaming JSON-RPC call and returns the instance's result. A call that the instance refuses or that
-	 *  doesn't reach it after every attempt throws `RpcCallFailed`, whose reason states a refusal's cause and its remedy. */
+	 *  doesn't reach it after every attempt throws `RpcCallFailed`, whose reason states a refusal's cause and its remedy. A host
+	 *  that restarted since the handshake refuses the call before its step runs, so the client handshakes again and sends it once more. */
 	async call<S extends z.ZodType>(method: string, params: Record<string, unknown>, schema: S, under: number[] | undefined, opts?: RpcCallOptions): Promise<z.output<S>> {
-		// The envelope carries the caller's read ceiling (`readingAt`) and audience. The host reads at the narrower of this ceiling and its
-		// own, within the audience, so its response stays within what the caller reads. The envelope states one call id, which every send of
-		// this call carries, and a send that fails is proved anew over those same bytes: the host verifies each proof it receives and reads
-		// the one call those bytes state. A signing refusal comes from this process and isn't a network fault, so the first send is proved
-		// before the retry loop.
-		const { url, body } = rpcTargetOf(this.baseUrl, { ...(await this.envelopeOf("rpc", method, params, under, opts?.signal)), ...(opts?.ofFeature ? { ofFeature: true } : {}) });
-		const prove = this.proving(opts?.action);
-		const firstSend = await provedPost(url, body, prove);
-		const outcome = await this.withRetry(async (signal, attempt): Promise<{ answered: unknown } | RpcError> => {
-			const call = attempt === 0 ? firstSend : await provedPost(url, body, prove);
-			const res = await this.send(call.url, { ...call.init, signal });
-			const answer = await readRpcAnswer(method, res);
-			// A refusal's remedy is stated in words beside its cause, since the error of a call doesn't offer it as a control.
-			if (answer.kind === "answered") return { answered: answer.body };
-			const { kind: _refused, ...refusal } = answer;
-			return { error: rpcRefusalSaid(refusal), answered: true, refusal };
-		}, opts?.signal);
+		let outcome = await this.sent(method, params, under, opts);
+		if ("error" in outcome && outcome.refusal?.remedy?.do === RELOAD.actuality.do && outcome.refusal.remedy.what === RELOAD.actuality.what) {
+			this.actuality = undefined;
+			outcome = await this.sent(method, params, under, opts);
+		}
 		if ("error" in outcome) throw new RpcCallFailed(method, this.baseUrl, outcome.error, outcome.answered, outcome.refusal);
 		return parsedAnswer(method, this.baseUrl, schema, outcome.answered);
+	}
+
+	/** Sends one call, and returns the instance's result or why there is none. */
+	private async sent(method: string, params: Record<string, unknown>, under: number[] | undefined, opts: RpcCallOptions | undefined): Promise<{ answered: unknown } | RpcError> {
+		try {
+			// The envelope carries the caller's read ceiling (`readingAt`) and audience. The host reads at the narrower of this ceiling and its
+			// own, within the audience, so its response stays within what the caller reads. The envelope states one call id, which every send of
+			// this call carries, and a send that fails is proved anew over those same bytes: the host verifies each proof it receives and reads
+			// the one call those bytes state. A signing refusal comes from this process and isn't a network fault, so the first send is proved
+			// before the retry loop.
+			const { url, body } = rpcTargetOf(this.baseUrl, { ...(await this.envelopeOf("rpc", method, params, under, opts?.signal)), ...(opts?.ofFeature ? { ofFeature: true } : {}) });
+			const prove = this.proving(opts?.action);
+			let unsent: TRpcCall | undefined = await provedPost(url, body, prove);
+			const proved = async () => {
+				const call = unsent ?? (await provedPost(url, body, prove));
+				unsent = undefined;
+				return call;
+			};
+			return await this.withRetry(async (signal): Promise<{ answered: unknown } | RpcError> => {
+				const answer = await readRpcAnswer(method, await sendToHost(method, proved, this.send, signal));
+				// A refusal's remedy is stated in words beside its cause, since the error of a call doesn't offer it as a control.
+				if (answer.kind === "answered") return { answered: answer.body };
+				const { kind: _refused, ...refusal } = answer;
+				return { error: rpcRefusalSaid(refusal), answered: true, refusal };
+			}, opts?.signal);
+		} catch (err) {
+			if (err instanceof RefusedCall) return { error: err.message, answered: true, refusal: err.refusal };
+			throw err;
+		}
 	}
 
 	/** Returns the envelope of a call to `method`: its call id under `idPrefix`, its params, the caller's read and write levels,
@@ -170,7 +192,8 @@ export class RpcClient {
 	/** Performs the instance's handshake and returns its hostId, site principal and actualityId. Every later call states that
 	 *  actualityId. The handshake aborts after the client's timeout, or once `signal` aborts first. */
 	async handshake(signal?: AbortSignal): Promise<THandshake> {
-		const answered = await handshakeAt(this.baseUrl, this.send, this.timeoutMs, signal);
+		const answered = await this.withRetry((attempt) => handshakeAt(this.baseUrl, this.send, this.timeoutMs, attempt), signal);
+		if ("error" in answered) throw new RpcCallFailed(ACTION_BEGIN, this.baseUrl, answered.error, answered.answered);
 		this.actuality = Promise.resolve(answered.actualityId);
 		return answered;
 	}
@@ -203,8 +226,8 @@ export class RpcClient {
 		}
 		const timeoutHandle = setTimeout(() => controller.abort(), this.timeoutMs);
 		try {
-			const call = await buildRpcCall(this.baseUrl, { ...(await this.envelopeOf("rpc-stream", method, params, under, undefined)), stream: true }, prove);
-			const res = await this.send(call.url, { ...call.init, signal: controller.signal });
+			const envelope = { ...(await this.envelopeOf("rpc-stream", method, params, under, undefined)), stream: true };
+			const res = await sendToHost(method, () => buildRpcCall(this.baseUrl, envelope, prove), this.send, controller.signal);
 			if (!res.ok || !res.body) {
 				const text = res.body ? await res.text().catch((unread: unknown) => `its body didn't read: ${errorDetail(unread)}`) : "";
 				throw new Error(streamHttpStatusRefusal(method, res.status, text));
@@ -229,28 +252,28 @@ export class RpcClient {
 	/**
 	 * Retries `operation` with exponential backoff and jitter, stating which send of the call it is, so the caller proves a
 	 * later send anew. Returns the last error as an RpcError when `maxAttempts` is exhausted. A thrown fetch network error is
-	 * retried. A refusal of this process, such as the egress gate's, isn't retried and is thrown as it is. A returned RpcError with an
-	 * `error` string isn't retried, because it is the server's response.
+	 * retried. A refusal isn't retried and is thrown as it is, one of this process, such as the egress gate's, and one a call to a
+	 * starting host ends with. A returned RpcError with an `error` string isn't retried, because it is the server's response.
 	 */
-	private async withRetry<T>(operation: (signal: AbortSignal, attempt: number) => Promise<T | RpcError>, outerSignal?: AbortSignal): Promise<T | RpcError> {
+	private async withRetry<T>(operation: (signal: AbortSignal) => Promise<T | RpcError>, outerSignal?: AbortSignal): Promise<T | RpcError> {
 		let lastErr: unknown;
 		for (let attempt = 0; attempt < this.maxAttempts; attempt++) {
 			const controller = new AbortController();
-			const abortFromOuter = () => controller.abort();
+			const abortFromOuter = () => controller.abort(outerSignal?.reason);
 			if (outerSignal) {
 				if (outerSignal.aborted) {
-					controller.abort();
+					abortFromOuter();
 				} else {
 					outerSignal.addEventListener(ABORT, abortFromOuter, { once: true });
 				}
 			}
-			const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+			const timeout = setTimeout(() => controller.abort(new DOMException(`no response within ${this.timeoutMs} ms, the call's timeout`, "TimeoutError")), this.timeoutMs);
 			try {
-				return await operation(controller.signal, attempt);
+				return await operation(controller.signal);
 			} catch (err) {
 				lastErr = err;
-				// C-DECISION: a refusal this process makes, such as the gate's, is thrown at once, since a second attempt has the same result.
-				if (outerSignal?.aborted || err instanceof RefusalError) throw err;
+				// C-DECISION: a refusal is thrown at once, since a second attempt has the same result.
+				if (outerSignal?.aborted || err instanceof RefusalError || err instanceof RefusedCall) throw err;
 			} finally {
 				clearTimeout(timeout);
 				outerSignal?.removeEventListener(ABORT, abortFromOuter);

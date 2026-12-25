@@ -12,6 +12,7 @@ import {
 	protocolRefusal,
 	provesNothing,
 	RefusedCall,
+	hostStarting,
 	RPC_PROTOCOL,
 	readRpcAnswer,
 	RPC_ROUTE,
@@ -28,6 +29,7 @@ import { readStepDefinitions, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, t
 import { VERDICT } from "../../domains/protocol.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
 import type { TProveRequest } from "../ports.js";
+import { RETRY_AFTER, retryAfter } from "../../domains/retry-after.js";
 
 /** The sign-ins this process holds by origin, as a browser holds a sign-in for a site. Every call to an origin carries
  *  its sign-in beside the call's own proof. The `Signature` header carries the proof. */
@@ -69,6 +71,49 @@ export async function provedPost(url: string, body: string, prove: TProveRequest
 	return { url, init: { method: "POST", headers: { ...(await prove({ url, method: "POST", headers, body })), ...signedIn }, body, credentials: WITH_THE_SITES_SIGN_IN } };
 }
 
+/** The status of a response a host doesn't serve while it can't, such as while it starts. */
+const SERVICE_UNAVAILABLE = 503;
+
+/** Whether `ms` passed before `signal` aborted. */
+const waited = (ms: number, signal: AbortSignal | undefined): Promise<boolean> =>
+	new Promise((resolve) => {
+		if (signal?.aborted) return resolve(false);
+		const aborted = () => {
+			clearTimeout(timer);
+			resolve(false);
+		};
+		const timer = setTimeout(() => {
+			signal?.removeEventListener("abort", aborted);
+			resolve(true);
+		}, ms);
+		signal?.addEventListener("abort", aborted, { once: true });
+	});
+
+/**
+ * Sends a call of `method` and returns the response of a host that serves it. A 503 that states Retry-After is the response of a host
+ * that isn't serving yet, such as a stopped space that the request starts: the call is sent again after the stated time, and so is one
+ * whose connection then fails, until `signal` aborts. Then the call is refused as a call to a host that is starting. `proved` gives each
+ * send its proof, since a host takes a proof once. Every send of one call states one call id, so a host serves it once.
+ */
+export async function sendToHost(method: string, proved: () => Promise<TRpcCall>, send: typeof fetch, signal: AbortSignal | undefined): Promise<Response> {
+	let waitMs: number | undefined;
+	for (;;) {
+		const { url, init } = await proved();
+		try {
+			const res = await send(url, { ...init, signal });
+			const at = res.status === SERVICE_UNAVAILABLE ? retryAfter(res.headers.get(RETRY_AFTER), new Date()) : undefined;
+			if (at === undefined) return res;
+			waitMs = Math.max(0, at.getTime() - Date.now());
+		} catch (err) {
+			if (waitMs === undefined) throw err;
+		}
+		if (!(await waited(waitMs, signal))) throw new RefusedCall(hostStarting(method, Math.ceil(waitMs / 1000)));
+	}
+}
+
+/** Sends each request through the process's fetch, read at each request, and without a receiver, since a browser's fetch refuses one. */
+const fromThisProcess: typeof fetch = (input, init) => fetch(input, init);
+
 /** How long a call to a host's `/rpc` waits before it aborts, where its caller doesn't state it. */
 export const CALL_TIMEOUT_MS = 30_000;
 
@@ -87,19 +132,19 @@ export async function postRpc(
 	prove: TProveRequest,
 	stream?: { signal: AbortSignal },
 ): Promise<Response> {
-	const call = await buildRpcCall(base, { id: rpcCallId(method), method, params, actualityId, ...(stream ? { stream: true } : {}) }, prove);
-	return await postBuilt(call, {}, stream === undefined ? AbortSignal.timeout(CALL_TIMEOUT_MS) : stream.signal);
+	const envelope = { id: rpcCallId(method), method, params, actualityId, ...(stream ? { stream: true } : {}) };
+	return await sendToHost(method, () => buildRpcCall(base, envelope, prove), fromThisProcess, stream === undefined ? AbortSignal.timeout(CALL_TIMEOUT_MS) : stream.signal);
 }
 
 /** Posts a call `buildRpcCall` built, unchanged, with `beside`: headers its proof doesn't cover, such as a person's assertion of the whole
  *  signed request, whose challenge binds the call as it was built. Aborts once `signal` does, after `CALL_TIMEOUT_MS` where it isn't stated. */
 export const postBuilt = (call: TRpcCall, beside: Record<string, string>, signal = AbortSignal.timeout(CALL_TIMEOUT_MS)): Promise<Response> =>
-	fetch(call.url, { ...call.init, headers: { ...call.init.headers, ...beside }, signal });
+	sendToHost(call.url, () => Promise.resolve({ ...call, init: { ...call.init, headers: { ...call.init.headers, ...beside } } }), fromThisProcess, signal);
 
 /** Reads `url` from the site that served the page, with `headers` and the site's sign-in, and aborts after `CALL_TIMEOUT_MS`. A page reads each address that isn't a call
  *  here, so a read states its time limit and the page's one egress carries it. */
 export const getFromSite = (url: string, headers: Record<string, string>): Promise<Response> =>
-	fetch(url, { headers, credentials: WITH_THE_SITES_SIGN_IN, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
+	fromThisProcess(url, { headers, credentials: WITH_THE_SITES_SIGN_IN, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
 
 /** How long `actualityAt` waits for a host's handshake before it aborts. */
 export const HANDSHAKE_TIMEOUT_MS = 5_000;
@@ -109,7 +154,7 @@ export const HANDSHAKE_TIMEOUT_MS = 5_000;
 export async function handshakeAt(base: string, send: typeof fetch, timeoutMs: number, signal?: AbortSignal): Promise<THandshake> {
 	const call = await buildRpcCall(base, { id: rpcCallId(ACTION_BEGIN), method: ACTION_BEGIN, params: {} }, provesNothing);
 	const bounded = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal === undefined ? [] : [signal])]);
-	const answered = await answerBody(ACTION_BEGIN, await send(call.url, { ...call.init, signal: bounded }));
+	const answered = await answerBody(ACTION_BEGIN, await sendToHost(ACTION_BEGIN, () => Promise.resolve(call), send, bounded));
 	// A response at another protocol version is refused for its version before the rest of the response is parsed.
 	const otherProtocol = protocolRefusal(RPC_PROTOCOL, StatedProtocolSchema.safeParse(answered).data?.protocol);
 	if (otherProtocol) throw new RefusedCall(otherProtocol);
@@ -117,7 +162,7 @@ export async function handshakeAt(base: string, send: typeof fetch, timeoutMs: n
 }
 
 /** Returns the actualityId of the records the host at `base` holds. */
-export const actualityAt = async (base: string): Promise<TActualityId> => (await handshakeAt(base, fetch, HANDSHAKE_TIMEOUT_MS)).actualityId;
+export const actualityAt = async (base: string): Promise<TActualityId> => (await handshakeAt(base, fromThisProcess, HANDSHAKE_TIMEOUT_MS)).actualityId;
 
 /** Calls, at the host at `base`, the step `pick` chooses among the steps the host shows, proved by `sign` for the action the step requires:
  *  the handshake, the host's step definitions, then the call. Where the host shows no such step, the call is refused as the step `wanted`. */

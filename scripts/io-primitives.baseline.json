@@ -28,7 +28,7 @@
 		"uses fetch": 1
 	},
 	"modules/core/src/lib/transport/adapters/rpc-call.ts": {
-		"uses fetch": 3
+		"uses fetch": 1
 	},
 	"modules/core/src/lib/workers/adapters/piscina-pool.ts": {
 		"uses node:worker_threads": 1

@@ -1,4 +1,4 @@
-import { answeringTheHandshake, HANDSHAKE_PATH, hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
+import { answeringTheHandshake, HANDSHAKE_PATH, HOST_ACTUALITY, hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
 import { VERDICT } from "../../domains/protocol.js";
 import {
 	streamLineNotJsonRefusal,
@@ -9,12 +9,15 @@ import {
 	provesNothing,
 	rpcRefusalSaid,
 	unprovenRefusal,
+	actualityRefusal,
+	hostStarting,
 } from "../domains/rpc-wire.js";
+import { RETRY_AFTER } from "../../domains/retry-after.js";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
 import { CALL_TIMEOUT_MS, getFromSite, postBuilt, postRpc } from "./rpc-call.js";
 import * as z from "zod";
-import { HOST_CALL_TIMING, RpcCallFailed, RpcClient, rpcFailedAfterRefusal, streamHttpStatusRefusal, unsignedActionRefusal } from "./rpc-client.js";
+import { HOST_CALL_TIMING, RpcCallFailed, RpcClient, rpcFailedAfterRefusal, streamHttpStatusRefusal, unsignedActionRefusal, type TCallTiming } from "./rpc-client.js";
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
 import { itemAt } from "../../domains/item-at.js";
 import { callerAt, runInCall } from "../../domains/capability-context.js";
@@ -358,6 +361,63 @@ describe("RpcClient's handshake", () => {
 		await expect(aborted).rejects.toThrow("the first caller stopped");
 		answerHandshake();
 		expect(await waiting).toEqual({ result: 1 });
+	});
+});
+
+/** A host's response while it starts, which states when to send again, as the listener at a stopped space's port responds. */
+const starting = (retryAfterSeconds: number): Response => new Response(null, { status: 503, headers: { [RETRY_AFTER]: String(retryAfterSeconds) } });
+
+/** A fetch that runs one step of `script` for each request, the handshake's included, and records each request's address. */
+function scripted(script: ((url: string) => Response)[]) {
+	const urls: string[] = [];
+	const fetchImpl: typeof fetch = async (input) => {
+		await Promise.resolve();
+		const url = String(input instanceof Request ? input.url : input);
+		urls.push(url);
+		const step = script[urls.length - 1];
+		if (step === undefined) throw new Error(`no response is scripted for request ${urls.length}, to ${url}`);
+		return step(url);
+	};
+	return { fetchImpl, urls };
+}
+
+const dropped = (): Response => {
+	throw new TypeError("fetch failed");
+};
+const handshakeAnswer = (): Response => rpcAnswer(hostHandshake(0, "did:site:0"), 200);
+const result = (): Response => rpcAnswer({ result: 1 }, 200);
+const RESULT = z.object({ result: z.number() });
+/** A client that retries at once. */
+const clientOver = (fetchImpl: typeof fetch, timing: Partial<TCallTiming> = {}) =>
+	new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, baseDelayMs: 0, ...timing }, fetchImpl });
+
+describe("a call to a host that doesn't serve yet", () => {
+	it("performs its handshake again where the connection drops", async () => {
+		const { fetchImpl, urls } = scripted([dropped, handshakeAnswer, result]);
+		expect(await clientOver(fetchImpl).call("Stepper-one", {}, RESULT, undefined)).toEqual({ result: 1 });
+		expect(urls).toHaveLength(3);
+	});
+
+	it("is sent again after the time a 503 states, and after it where the connection is then refused, until the host serves", async () => {
+		const { fetchImpl, urls } = scripted([() => starting(0), dropped, dropped, dropped, handshakeAnswer, () => starting(0), dropped, result]);
+		expect(await clientOver(fetchImpl, { maxAttempts: 1 }).call("Stepper-one", {}, RESULT, undefined)).toEqual({ result: 1 });
+		expect(urls).toHaveLength(8);
+	});
+
+	it("is refused once its time ends while the host still starts, saying when the host said to send it again", async () => {
+		const { fetchImpl, urls } = scripted([handshakeAnswer, () => starting(60)]);
+		const refused = clientOver(fetchImpl, { timeoutMs: 20 }).call("Stepper-one", {}, RESULT, undefined);
+		await expect(refused).rejects.toMatchObject({ answered: true, reason: hostStarting("Stepper-one", 60).error });
+		expect(urls, "the stated time isn't over, so the call isn't sent again").toHaveLength(2);
+	});
+
+	it("handshakes again where the host restarted after the handshake, and sends the call once more", async () => {
+		const restarted = () => rpcAnswer(actualityRefusal(HOST_ACTUALITY, newActualityId()), 422);
+		const { fetchImpl, urls } = scripted([handshakeAnswer, result, restarted, handshakeAnswer, result]);
+		const client = clientOver(fetchImpl);
+		await client.call("Stepper-one", {}, RESULT, undefined);
+		expect(await client.call("Stepper-one", {}, RESULT, undefined)).toEqual({ result: 1 });
+		expect(urls).toHaveLength(5);
 	});
 });
 
