@@ -358,7 +358,7 @@ A set can hold the members of the sets it names:
     declare set gourds as "cucumber" and "melon"
     declare set seasonal as berries and gourds
     given in-hand as seasonal:"cucumber"
-    variable in-hand is in seasonal
+    in-hand is in seasonal
 
 ## File organization
 

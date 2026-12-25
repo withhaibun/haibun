@@ -119,6 +119,8 @@ const READINGS: [string, string, boolean][] = [
 	["the negation of the unknown of a proved call", "not that unknown whether passes", true],
 	["existence over a domain", "given numbers as 1 and 2 and 3\nsome n in numbers is variable n is 2", true],
 	["existence over a domain without a match", "given numbers as 1 and 2 and 3\nnot that some n in numbers is variable n is 4", true],
+	["universal over a list of numbers, compared by their order", "given numbers as 1 and 2 and 10\nevery n in numbers is variable n is less than 11", true],
+	["universal over a list of numbers with a refuted member", "given numbers as 1 and 2 and 10\nnot that every n in numbers is variable n is less than 3", true],
 	["existence over an empty domain", "given nothing as []\nnot that some n in nothing is passes", true],
 	["universal over an empty domain", "given nothing as []\nevery n in nothing is fails", true],
 	["universal over a domain with a refuted member", 'given Meals as "dinner" and "lunch"\nnot that every meal in Meals is matches {meal} with "din*"', true],

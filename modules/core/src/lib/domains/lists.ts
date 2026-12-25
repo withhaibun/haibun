@@ -135,8 +135,8 @@ export const sinceItems = (at: Date): TListing => timedItems("since", "gte", at)
 /** The records whose time is before the time. */
 export const beforeItems = (at: Date): TListing => timedItems("before", "lt", at);
 
-/** The value of a variable an item binds: the item's id, or its text where it doesn't have one. */
-export const boundValue = (item: TListItem): string => (typeof item.id === "string" ? item.id : JSON.stringify(item));
+/** The value of a variable an item binds: the item's id, or its text where it doesn't have one. A number is bound as the number, so a statement compares it by its order. */
+export const boundValue = (item: TListItem): string | number => (typeof item.id === "string" || typeof item.id === "number" ? item.id : JSON.stringify(item));
 
 /** A step with an item bound to a variable within its statement: the variable holds the item's value, and the statement reads
  *  each of the item's fields as `variable.field`. */

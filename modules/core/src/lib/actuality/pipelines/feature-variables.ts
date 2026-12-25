@@ -659,7 +659,7 @@ export class FeatureVariables {
 	private async valueItems(name: string): Promise<TListItem[]> {
 		const set = await this.setMembers(name);
 		if (isRefusal(set)) throw new Error(set.refused);
-		return set.members.map((member) => ({ id: String(member) }));
+		return set.members.map((member) => ({ id: typeof member === "number" ? member : String(member) }));
 	}
 
 	// C-DECISION: a set is a list a line binds, or a domain declared with its values, and a variable's own domain doesn't add the variable to a set. A reader finds a set's members at the

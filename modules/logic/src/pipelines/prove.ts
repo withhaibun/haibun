@@ -253,7 +253,7 @@ class Proof {
 				const { what } = this.node(binding.node);
 				const item = this.memberItems.get(binding.node)?.get(binding.member);
 				if (what === undefined || item === undefined) throw this.differentBuilds("gives a value to a variable outside the line's quantifiers");
-				runtimeArgs[what] = binding.member;
+				runtimeArgs[what] = boundValue(item);
 				boundItems[what] = item;
 			} else if ("args" in binding) for (const { name, value } of binding.args) runtimeArgs[name] = value;
 		}
@@ -525,7 +525,7 @@ class Proof {
 		if (opened === undefined) throw this.differentBuilds("reads the members of a quantifier it didn't open");
 		const { domain } = quantifierOf(this.openedArgs(path));
 		const items = await this.ctx.world.shared.getDomainMembers(domain, opened.at, opened.step.listings === undefined ? [] : opened.step.listings);
-		const byMember = new Map(items.map((item) => [boundValue(item), item]));
+		const byMember = new Map(items.map((item) => [String(boundValue(item)), item]));
 		this.memberItems.set(id, byMember);
 		return [...byMember.keys()];
 	}
