@@ -7,7 +7,8 @@ import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-win
 import { arriveAt, movedPageClock, newPage, nextTask, type TManualClock } from "../../test/setup.js";
 import { aControllerHost } from "../components/controller-host.test-fake.js";
 import { EVERY_TIME } from "../domains/page-window.js";
-import { timeCursor } from "../root.js";
+import { pageClock, timeCursor } from "../root.js";
+import { LONGEST_TIMER_MS } from "@haibun/core/lib/domains/timers.js";
 import { LoadController } from "./load-controller.js";
 import { FOLLOWS_WITHIN_MS, followWindowEnd, pageSelection, pageWindow, pageWindowStated, selectWindow } from "./page-window-controller.js";
 import { route } from "./route-controller.js";
@@ -94,6 +95,23 @@ describe("a view's read and the page's window", () => {
 		time.advance(HOUR_MS);
 		await nextTask();
 		expect(windows).toHaveLength(3);
+	});
+});
+
+describe("a window that ends now, of any span an address may state", () => {
+	const readsOf = async (span: string) => {
+		const load = new LoadController<null>(aControllerHost(), () => Promise.resolve({ ok: true, value: null }), undefined, LEVEL_AND_WINDOW);
+		const waits = vi.spyOn(pageClock(), "after").mockClear();
+		arriveAt(`#?span=${span}`);
+		load.hostConnected();
+		await load.run();
+		load.hostDisconnected();
+		return waits.mock.calls.map(([ms]) => ms).filter((ms) => ms > 0);
+	};
+
+	it("is read again no more often than a playback reads, and within the longest delay a timer takes, since a longer one ends at once", async () => {
+		expect(await readsOf("1s")).toEqual([FOLLOWS_WITHIN_MS]);
+		expect(await readsOf("3650d")).toEqual([LONGEST_TIMER_MS]);
 	});
 });
 

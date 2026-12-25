@@ -3,11 +3,12 @@
  * A read made at one selection is made again once a reader chooses another, or as its view returns to a page whose selection changed. A read of a window
  * that ends now is made again as the window moves. A view that starts its own read as the route changes notes it, so the read isn't made twice.
  */
+import { LONGEST_TIMER_MS } from "@haibun/core/lib/domains/timers.js";
 import { spanMs } from "../derivations/page-window.js";
 import { pageClock } from "../root.js";
 import { routeCell } from "./route-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
-import { pageWindowStated } from "./page-window-controller.js";
+import { FOLLOWS_WITHIN_MS, pageWindowStated } from "./page-window-controller.js";
 
 /** Whether a read selects its records by the page's window as well as by its access level, asked as the read begins. */
 export type TTakesWindow = () => boolean;
@@ -18,7 +19,8 @@ export const LEVEL_ALONE: TTakesWindow = () => false;
 export const LEVEL_AND_WINDOW: TTakesWindow = () => true;
 
 // C-DECISION: a window that ends now has moved once a tenth of its span passed, so a list of the last hour holds at most six minutes too many while nothing is
-// written, and a read of a long span isn't repeated for a change its reader can't see.
+// written, and a read of a long span isn't repeated for a change its reader can't see. A short span's read waits as long as the window's end does to follow
+// the time cursor.
 const MOVES_PER_SPAN = 10;
 
 export class SelectionController {
@@ -75,6 +77,7 @@ export class SelectionController {
 		this.#still?.();
 		const stated = this.takesWindow() ? pageWindowStated() : undefined;
 		const span = stated === undefined || stated.at !== null ? undefined : spanMs(stated.span);
-		this.#still = span === undefined ? undefined : pageClock().after(span / MOVES_PER_SPAN, () => this.#unfollow !== undefined && this.again());
+		const moved = span === undefined ? undefined : Math.min(Math.max(span / MOVES_PER_SPAN, FOLLOWS_WITHIN_MS), LONGEST_TIMER_MS);
+		this.#still = moved === undefined ? undefined : pageClock().after(moved, () => this.#unfollow !== undefined && this.again());
 	}
 }

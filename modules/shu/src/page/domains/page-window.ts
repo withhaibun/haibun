@@ -11,10 +11,12 @@ export const EVERY_TIME = "all";
 export const SPANS = [EVERY_TIME, "5m", "1h", "4h", "24h", "7d"] as const;
 
 const SECOND_MS = 1000;
+/** The first instant a window begins at, since a record's times compare as text only from a year of four digits. */
+export const FIRST_INSTANT = Date.parse("0001-01-01T00:00:00.000Z");
 /** The units a span is stated in, each in milliseconds, the longest first. */
 export const SPAN_UNIT = { d: 86_400 * SECOND_MS, h: 3600 * SECOND_MS, m: 60 * SECOND_MS, s: SECOND_MS } as const;
 /** A span's text: the whole of time, or a count of a unit, such as `90m`. */
-export const SPAN_TEXT = new RegExp(`^(?:${EVERY_TIME}|(?<count>[1-9]\\d{0,8})(?<unit>[${Object.keys(SPAN_UNIT).join("")}]))$`);
+export const SPAN_TEXT = new RegExp(`^(?:${EVERY_TIME}|(?<count>[1-9]\\d{0,11})(?<unit>[${Object.keys(SPAN_UNIT).join("")}]))$`);
 
 export const PageWindowSchema = z.object({
 	at: z.iso.datetime({ offset: true }).nullable().default(null).describe("The instant the page's window of time ends at, now where it is absent"),

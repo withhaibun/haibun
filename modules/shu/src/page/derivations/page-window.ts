@@ -2,7 +2,7 @@
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { validTimeOf } from "@haibun/core/lib/domains/hypermedia.js";
 import { TIME_BASIS, WINDOW_BY, type TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
-import { EVERY_TIME, PageWindowSchema, SPAN_TEXT, SPAN_UNIT, type TPageWindow } from "../domains/page-window.js";
+import { EVERY_TIME, FIRST_INSTANT, PageWindowSchema, SPAN_TEXT, SPAN_UNIT, type TPageWindow } from "../domains/page-window.js";
 import type { TRouteState } from "../domains/route.js";
 import { formatInstant, formatInstantShort, type TReaderZone } from "./time-format.js";
 
@@ -32,7 +32,10 @@ export function spanOf(ms: number): string {
 export function windowAt({ at, span, by, basis }: TPageWindow, now: number): TTimeWindow | undefined {
 	if (!narrows({ at, span })) return undefined;
 	const length = spanMs(span);
-	const ends = { ...(length === undefined ? {} : { from: isoOf((at === null ? now : Date.parse(at)) - length) }), ...(at === null ? {} : { to: isoOf(Date.parse(at)) }) };
+	const ends = {
+		...(length === undefined ? {} : { from: isoOf(Math.max(FIRST_INSTANT, (at === null ? now : Date.parse(at)) - length)) }),
+		...(at === null ? {} : { to: isoOf(Date.parse(at)) }),
+	};
 	return by === WINDOW_BY.written ? { by, basis, ...ends } : { by, ...ends };
 }
 

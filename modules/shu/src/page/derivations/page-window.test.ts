@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
-import { EVERY_TIME, PageWindowSchema, SPANS, type TPageWindow } from "../domains/page-window.js";
+import { EVERY_TIME, FIRST_INSTANT, PageWindowSchema, SPANS, type TPageWindow } from "../domains/page-window.js";
 import { narrows, placedAt, spanMs, spanOf, windowAt, windowBetween, windowLabel, windowSaid, windowWith } from "./page-window.js";
 
 const TORONTO = { locale: "en-CA", timeZone: "America/Toronto" };
@@ -38,6 +38,14 @@ describe("the window a read selects records by", () => {
 });
 
 describe("a window a reader states by its ends", () => {
+	it("begins at a time of any past year, to the second, in a window that its address states", () => {
+		const from = Date.parse("1953-05-29T11:30:01.000Z");
+		const between = windowBetween(from, null, NOW);
+		expect(PageWindowSchema.shape.span.safeParse(between.span).success).toBe(true);
+		expect(windowAt(window(between), NOW)?.from).toBe(new Date(from).toISOString());
+		expect(windowAt(window({ span: "999999999d" }), NOW)?.from).toBe(new Date(FIRST_INSTANT).toISOString());
+	});
+
 	it("spans what lies between them, in the longest unit that states it whole", () => {
 		expect(windowBetween(Date.parse(ENDED) - 4 * HOUR_MS, Date.parse(ENDED), NOW)).toEqual({ at: ENDED, span: "4h" });
 		expect([90_000, 60_000, 86_400_000, 1500, 0].map(spanOf)).toEqual(["90s", "1m", "1d", "2s", "1s"]);
