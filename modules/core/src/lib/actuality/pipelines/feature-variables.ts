@@ -543,7 +543,7 @@ export class FeatureVariables {
 	 *  set. One name reads that variable's edges alone. */
 	private async stepsThatSet(names: readonly string[]): Promise<Map<string, string[]>> {
 		const [only] = names;
-		const edges = await this.store.query({ ...(names.length === 1 && only !== undefined ? { subject: only } : {}), predicate: EDGE.wasGeneratedBy, namedGraph: SHARED_GRAPH });
+		const edges = await this.store.query({ ...(names.length === 1 && only !== undefined ? { subject: only } : {}), predicate: EDGE.wasStatedBy, namedGraph: SHARED_GRAPH });
 		const bySubject = new Map(names.map((name): [string, string[]] => [name, []]));
 		for (const edge of edges) bySubject.get(edge.subject)?.push(String(edge.object));
 		return bySubject;
@@ -727,7 +727,7 @@ export class FeatureVariables {
 			[VARIABLE_FIELD.origin]: sv.origin,
 			[VARIABLE_FIELD.secret]: secret ? true : null,
 			[VARIABLE_FIELD.generatedAtTime]: recordTime(this.world),
-			[EDGE.wasGeneratedBy]: generatedBy.map((step) => referenceTo(SEQ_PATH_LABEL, step)),
+			[EDGE.wasStatedBy]: generatedBy.map((step) => referenceTo(SEQ_PATH_LABEL, step)),
 		});
 		if (secret) this.secretValues.set(name, sv.value);
 		else this.secretValues.delete(name);

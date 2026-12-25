@@ -47,6 +47,7 @@ import {
 	statedLevel,
 	type AccessLevel,
 	type AccessQueryLevel,
+	WRITING_ACTIVITY_RELS,
 } from "../../domains/resources.js";
 import { storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
@@ -89,11 +90,11 @@ import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../..
 import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
 import { EDGE_TARGET } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, recordNode, unitParts, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
-import { refuseEngineWrite } from "../../records/domains/engine-writes.js";
+import { refuseEngineRemoval, refuseEngineWrite, runEngineCopy } from "../../records/domains/engine-writes.js";
 import { refuseLocalFileIdentity } from "../../records/derivations/outside-identity.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
 import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
-import { writtenParts } from "../../records/derivations/provenance.js";
+import { provenanceBy, writtenParts } from "../../records/derivations/provenance.js";
 import { ACCESS_KIND, ACCESS_SCOPE, STORE_ACCESS_FIELD, storeAccessId, type THeldAccess, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
 import { marksReference, OwnLayerStore, type TStoreChain } from "./own-layer-store.js";
 
@@ -220,7 +221,10 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Registers a backing store for named graphs. A write of those graphs reaches it, and a read merges it. The quads this
-	 *  store's own layer holds of those graphs move into the backing store as whole records, so a later write reads them there. */
+	 *  store's own layer holds of those graphs move into the backing store as whole records, so a later write reads them there.
+	 *  A moved record keeps the activities that wrote it, since a move isn't a version of it. */
+	// C-DECISION: a store another instance serves states itself what writes a record there, so a record moved into one names this instance's work there as its writer, as each record this
+	// instance writes there does. It refuses a record whose key reads the step that generated it, so it isn't registered for that type once this store holds such records.
 	async registerStore(store: IQuadStore, namedGraphs: string[]): Promise<void> {
 		// The store writes a reference with the edge that reaches it, so a reference this one marks isn't moved as a record.
 		const held = targetsFirst(recordsOfQuads(namedGraphs.flatMap((ng) => [...this.quads.ofGraph(ng)].filter((q) => !marksReference(q)))));
@@ -228,8 +232,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		// A store that refuses a record this one holds isn't registered: this one keeps every record it holds, so the
 		// next write of one of them reads it here, and the caller receives the store's refusal.
 		try {
-			for (const { label, id, fields, edges, level } of held)
-				await store.merge(nodeOf(label, { ...recordNode(fields, edges), [this.idFieldOf(label)]: id, [LinkRelations.ACCESS_LEVEL.rel]: statedLevel(level) }));
+			for (const { label, id, fields, edges, level } of held) {
+				const stated = store.isRemote ? edges.filter(({ rel }) => !WRITING_ACTIVITY_RELS.has(rel)) : edges;
+				const node = nodeOf(label, { ...recordNode(fields, stated), [this.idFieldOf(label)]: id, [LinkRelations.ACCESS_LEVEL.rel]: statedLevel(level) });
+				await (store.isRemote ? store.merge(node) : runEngineCopy(() => store.merge(node)));
+			}
 		} catch (err) {
 			this.unregisterStore(store);
 			throw err;
@@ -390,7 +397,10 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** The unit a verb writes from a node, with its bodies. Throws where a part is of a type whose records this store derives. */
 	private unitOf(verb: TWriteVerb, node: TMergeNode, version: TReadVersion | undefined): TStatedUnit {
 		this.refuseAssumedWrite(String(node[NODE_KEY.type]), undefined);
-		const unit = withBodies(unitParts(verb, this.attributed(verb, node), version, this.partDeclaration, this.levels?.currentStep), this.partDeclaration);
+		const unit = withBodies(
+			unitParts(verb, this.attributed(verb, node), version, this.partDeclaration, this.levels && provenanceBy(this.levels.currentStep)),
+			this.partDeclaration,
+		);
 		for (const part of unit.parts) {
 			this.refuseDerived(part.label);
 			refuseEngineWrite(this.partDeclaration(part.label), part.label, part.id);
@@ -631,7 +641,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	// biome-ignore lint/suspicious/useAwait: a write, so a refused level rejects rather than throws, as setQuad states
 	async clear(namedGraph?: string): Promise<void> {
 		this.refuseAssumedWrite(graphKeyOf(namedGraph), undefined);
-		refuseEngineWrite(this.partDeclaration(graphKeyOf(namedGraph)), graphKeyOf(namedGraph), undefined);
+		for (const graph of namedGraph === undefined ? this.ownGraphs() : [namedGraph]) refuseEngineWrite(this.partDeclaration(graph), graph, undefined);
 		this.observer?.wrote(graphKeyOf(namedGraph), undefined);
 		if (namedGraph) {
 			// A backing store holds what persists, so a clear removes only what this store's own layer holds.
@@ -661,9 +671,10 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Refuses a removal that no caller may make of a record of its type, and records the write for the feature that observes this store. */
-	private refuseUnremovable({ label, id }: TRemoval): void {
+	private refuseUnremovable(removal: TRemoval): void {
+		const { label, id } = removal;
 		this.refuseAssumedWrite(label, id);
-		refuseEngineWrite(this.partDeclaration(label), label, id);
+		refuseEngineRemoval(this.partDeclaration(label), removal);
 		this.refuseDerived(label);
 		this.observer?.wrote(label, id);
 	}

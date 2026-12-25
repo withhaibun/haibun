@@ -5,7 +5,7 @@ import { bodyDomainDefinition, readingDomainDefinition, specificResourceDomainDe
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { readTypedLinks } from "../../records/pipelines/discourse-writes.js";
 import { RECORDED_STATUS } from "../../domains/protocol.js";
-import { aStepRecord } from "../../test/actuality-records.js";
+import { writeStepRecord } from "../../test/actuality-records.js";
 import { declaredTypeOf, storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
 
 const REPORT = "FieldReport";
@@ -39,8 +39,8 @@ describe("statementsWith", () => {
 			TEST_LEVELS,
 		);
 		// A feature of an actuality: the line `1-1.0.1.1.2` passed, and its statement `1-1.0.1.1.2.1` is running.
-		await store.merge(aStepRecord(LINE, 0));
-		await store.merge(aStepRecord(STEP, 0, { actionStatus: RECORDED_STATUS.running }));
+		await writeStepRecord(store, LINE, 0);
+		await writeStepRecord(store, STEP, 0, { actionStatus: RECORDED_STATUS.running });
 		// The cited document. The statement references a record that exists.
 		await store.merge({ accessLevel: Access.private, "@type": REPORT, id: "spec-1", generatedAtTime: "2026-07-01T00:00:00.000Z", text: "Each report shall be signed." });
 		await readTypedLinks(

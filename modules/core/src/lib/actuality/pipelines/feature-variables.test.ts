@@ -1,4 +1,4 @@
-import { aStepRecord } from "../../test/actuality-records.js";
+import { writeStepRecord } from "../../test/actuality-records.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import * as z from "zod";
 import {
@@ -77,8 +77,8 @@ describe("FeatureVariables", () => {
 		it("removes the variables and keeps the actuality's records, so the store holds every feature's levels and steps", async () => {
 			await variables.set({ term: "foo", value: "bar", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [1], when: "test.action" });
 			const store = variables.getStore();
-			await store.merge(aStepRecord("1-0.1.0", 0, { stepText: "a feature", actualityLevel: EVENT_TYPE.feature }));
-			await store.merge(aStepRecord("1-0.1.1.1", 0));
+			await writeStepRecord(store, "1-0.1.0", 0, { stepText: "a feature", actualityLevel: EVENT_TYPE.feature });
+			await writeStepRecord(store, "1-0.1.1.1", 0);
 			await variables.clear();
 			expect(await variables.all()).toEqual({});
 			expect(await variables.get("foo")).toBeUndefined();
@@ -628,7 +628,7 @@ describe("FeatureVariables", () => {
 
 		it("reads a field of the record a CURIE names, with a quoted id that holds dots, and refuses a field its domain doesn't declare", async () => {
 			const step = formatRecordName({ actuality: actualityFeatureOf(world.tag), path: [0, 1] });
-			await variables.getStore().merge(aStepRecord(step, 0, { stepText: "passes" }));
+			await writeStepRecord(variables.getStore(), step, 0, { stepText: "passes" });
 			expect((await variables.resolveVariable({ term: `${SEQ_PATH_LABEL}:"${step}".stepText`, origin: Origin.defined }, mockFeatureStep)).value).toBe("passes");
 			const state = async (path: string) => (await variables.resolveVariable({ term: `${SEQ_PATH_LABEL}:"${step}".${path}`, origin: Origin.defined }, mockFeatureStep)).value;
 			expect(await state("stale.invalidation"), "a record no invalidation names reads as current").toBeNull();

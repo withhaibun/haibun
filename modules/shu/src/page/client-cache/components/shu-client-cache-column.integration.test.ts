@@ -2,7 +2,7 @@
 // The client cache view is THE reading of what the page holds of an actuality: each source's extent, the rows it holds and the
 // cursor's row in it, the live stream by level, and the actualities this device holds; every value under its own test
 // id, so a feature reads what the page holds from here with the generic steps. It doesn't make a source of its own.
-import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
+import { writeStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec, declareRegistry, GRAPH_READ_STEPS } from "../../../test/catalog-fixture.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -76,9 +76,9 @@ describe("the client cache view", () => {
 		clearStoredFields(SHU_TAG.CLIENT_CACHE_COLUMN);
 		// The actuality feature being recorded, and an earlier actuality's this device still holds, each named by the feature it ran.
 		const store = actualityStore();
-		await store.merge(aStepRecord(`${EARLIER}.0.0`, 500, { stepText: "An earlier actuality", actualityLevel: EVENT_TYPE.feature }));
-		await store.merge(aStepRecord(`${RUN}.0.0`, 1000, { stepText: "The actuality being recorded", actualityLevel: EVENT_TYPE.feature }));
-		for (let i = 1; i < STEPS; i++) await store.merge(aStepRecord(`${RUN}.0.${i}`, 1000 + i, { stepText: `step ${i}` }));
+		await writeStepRecord(store, `${EARLIER}.0.0`, 500, { stepText: "An earlier actuality", actualityLevel: EVENT_TYPE.feature });
+		await writeStepRecord(store, `${RUN}.0.0`, 1000, { stepText: "The actuality being recorded", actualityLevel: EVENT_TYPE.feature });
+		for (let i = 1; i < STEPS; i++) await writeStepRecord(store, `${RUN}.0.${i}`, 1000 + i, { stepText: `step ${i}` });
 		installGraph(cachedGraphOver(store));
 	});
 	afterEach(() => {

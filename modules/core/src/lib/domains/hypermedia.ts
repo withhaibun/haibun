@@ -450,7 +450,7 @@ export type TConcernCatalog = z.infer<typeof ConcernCatalogSchema>;
 
 /** Whether the instance states an edge of a type itself (`EdgeConcernSchema.instanceStates`). */
 const instanceStates = ({ composed, attributesWriter, observesActuality }: TEdgeDef, rel: string): boolean =>
-	composed === true || attributesWriter === true || observesActuality === true || WRITING_ACTIVITY_RELS.has(rel);
+	composed === true || attributesWriter === true || observesActuality === true || WRITING_ACTIVITY_RELS.has(rel) || rel === LinkRelations.WAS_STATED_BY.rel;
 
 /** Refuses a type whose records state when they were generated and that doesn't declare one required field for it, and a type whose records
  *  state no such time (`statesGenerated`) and that declares a field for it. */

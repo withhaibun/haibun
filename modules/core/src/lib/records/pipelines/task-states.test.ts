@@ -469,7 +469,7 @@ describe("readTaskStates as a public reader", () => {
 			...ports.store,
 			readRecords: async (query: Parameters<typeof store.readRecords>[0]) => {
 				const read = await ports.store.readRecords(query);
-				return { ...read, vertices: read.vertices.map(({ [EARL_ASSERTION_EDGE.wasGeneratedBy]: _step, ...vertex }) => vertex) };
+				return { ...read, vertices: read.vertices.map(({ [EARL_ASSERTION_EDGE.wasStatedBy]: _step, ...vertex }) => vertex) };
 			},
 		};
 		const read = await readTaskStates({ ...ports, store: withoutStep }, [task("signed")]);

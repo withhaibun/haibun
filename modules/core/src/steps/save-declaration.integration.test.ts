@@ -15,6 +15,7 @@ import { StepValidationSchema, VALIDATE_STEP_METHOD } from "../lib/steps/domains
 import Haibun from "./haibun-stepper.js";
 import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
 import { STANDING_QUERY_LABEL } from "../lib/records/domains/invalidation.js";
+import { runEngineCopy } from "../lib/records/domains/engine-writes.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import WayfareStepper, { savedUnappliedWarning } from "./wayfare-stepper.js";
 import { EventLogger } from "../lib/steps/pipelines/event-logger.js";
@@ -259,7 +260,7 @@ const holdingSaved = (records: readonly Record<string, unknown>[]) =>
 				if (!(store instanceof QuadStore)) throw new Error("the world's store isn't a QuadStore, which routes a graph to a backing store");
 				const { domains } = this.getWorld();
 				await store.registerStore(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains)), [SAVED_DECLARATION_LABEL]);
-				for (const record of records) await store.merge({ accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, ...record });
+				for (const record of records) await runEngineCopy(() => store.merge({ accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, ...record }));
 			},
 		};
 	};

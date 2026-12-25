@@ -160,6 +160,8 @@ describeRepositoryRules({
 			"modules/core/src/lib/actuality/pipelines/feature-variables.ts",
 			"modules/core/src/lib/pipelines/session-authority.ts",
 			"modules/core/src/lib/records/pipelines/discourse-writes.ts",
+			// Who wrote a record is read whatever the caller reads, and the caller is given the activity alone where it asks for it.
+			"modules/core/src/lib/records/pipelines/writing-activities.ts",
 			"modules/core/src/lib/records/root.ts",
 		],
 		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],

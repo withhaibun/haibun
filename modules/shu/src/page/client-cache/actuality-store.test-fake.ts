@@ -14,6 +14,7 @@ import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TActualityGraph, TCachedGraph } from "./ports.js";
 import type { TCatalogSpec } from "../../test/catalog-fixture.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { runEngineCopy } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { WRITE_VERB, isWritten, referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.js";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
@@ -58,7 +59,7 @@ export function actualityGraphOver(store: IQuadStore): TActualityGraph {
 }
 
 /** A graph the page caches over a store a test wrote: what the page holds in one write is written to the store through its one write path, a
- *  merge of each record at the level its quads state, and every other call is the store's. */
+ *  merge of each record at the level its quads state, and every other call is the store's. A page's graph copies the records of the store that serves it. */
 export function cachedGraphOver(store: QuadStore): TCachedGraph {
 	const setMany = async (quads: TQuad[]): Promise<void> => {
 		const nodes = new Map<string, TNode>();
@@ -67,13 +68,13 @@ export function cachedGraphOver(store: QuadStore): TCachedGraph {
 			node[predicate] = objectType === undefined ? object : referenceTo(objectType, String(object));
 			nodes.set(subjectKey({ namedGraph, subject }), node as TNode);
 		}
-		const written = await store.writeMany([...nodes.values()].map((node) => ({ verb: WRITE_VERB.merge, node })));
+		const written = await runEngineCopy(() => store.writeMany([...nodes.values()].map((node) => ({ verb: WRITE_VERB.merge, node }))));
 		const refused = written.find((outcome) => !isWritten(outcome));
 		if (refused !== undefined) throw new Error(`a test's store refused a record the page held: ${JSON.stringify(refused)}`);
 	};
 	const held = (target: QuadStore, key: string | symbol): unknown => {
 		const value = Reflect.get(target, key);
-		return typeof value === "function" ? value.bind(target) : value;
+		return typeof value === "function" ? (...args: unknown[]) => runEngineCopy(() => value.apply(target, args)) : value;
 	};
 	const within = (limit: AccessLevel | undefined): TRecordReader => ({ readRecords: (query) => runReadingAt(limit, () => store.readRecords(query)) });
 	const own: Record<string | symbol, unknown> = { setMany, within };

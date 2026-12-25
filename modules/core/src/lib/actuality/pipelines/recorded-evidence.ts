@@ -3,6 +3,7 @@
  * each feature as the last actuality that ran it recorded it. A run given --once leaves the features that hold as they were, so a feature's
  * trace is read from the actuality that last ran it.
  */
+import { runEngineWrite } from "../../records/domains/engine-writes.js";
 import { RECORDS_STORE_BOUND } from "../../records/domains/suite.js";
 import * as z from "zod";
 import { AccessQuery } from "../../domains/access-levels.js";
@@ -195,7 +196,7 @@ export class RecordedEvidence {
 	private async mergeLatest(key: TEvidenceKey, fields: Record<string, unknown>): Promise<void> {
 		const [latest] = await this.actualitiesOf(key, 0);
 		if (latest === undefined) return;
-		await this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: latest[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), ...fields });
+		await runEngineWrite(() => this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: latest[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), ...fields }));
 	}
 
 	/** Clears the digests of the latest actuality of `key`, so it isn't evidence about the state: its dependencies changed while it ran. */
@@ -263,7 +264,7 @@ export class RecordedEvidence {
 				const id = String(level[SEQ_PATH_FIELD.id]);
 				await this.removeStoreReads(id);
 				const cleared = { [SEQ_PATH_FIELD.generatedKeys]: null, [SEQ_PATH_FIELD.recordsWhole]: null };
-				await this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: id, accessLevel: keptLevel(), ...cleared });
+				await runEngineWrite(() => this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: id, accessLevel: keptLevel(), ...cleared }));
 			}
 		}
 	}
@@ -281,7 +282,9 @@ export class RecordedEvidence {
 		for (const actuality of ofConfig) {
 			if (selects === undefined) {
 				if (actuality[SEQ_PATH_FIELD.digest] !== undefined)
-					await this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: actuality[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), [SEQ_PATH_FIELD.digest]: null });
+					await runEngineWrite(() =>
+						this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: actuality[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), [SEQ_PATH_FIELD.digest]: null }),
+					);
 				continue;
 			}
 			const within = [{ predicate: SEQ_PATH_FIELD.actuality, operator: "startsWith" as const, value: levelsOf(actuality[SEQ_PATH_FIELD.actuality]) }];
@@ -301,7 +304,8 @@ export class RecordedEvidence {
 				);
 				const own = used.filter((id) => SourceVersionSchema.parse(versions.get(curieOf({ label: SOURCE_VERSION_LABEL, id }))).source === path);
 				const id = String(feature[SEQ_PATH_FIELD.id]);
-				for (const version of own) await this.store.remove({ label: SEQ_PATH_LABEL, id, edge: { rel: LinkRelations.USED.rel, to: { label: SOURCE_VERSION_LABEL, id: version } } });
+				for (const version of own)
+					await runEngineWrite(() => this.store.remove({ label: SEQ_PATH_LABEL, id, edge: { rel: LinkRelations.USED.rel, to: { label: SOURCE_VERSION_LABEL, id: version } } }));
 			}
 		}
 	}

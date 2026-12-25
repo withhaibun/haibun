@@ -1,6 +1,6 @@
 /**
  * Declares a variable: a named value a feature sets, held in core's in-memory store. The variable's record links each step
- * that set it through `prov:wasGeneratedBy`. A secret's record holds the obscured value.
+ * that set it through `hbn:wasStatedBy`. A secret's record holds the obscured value.
  */
 import { PROV_ENTITY } from "../../domains/vocabularies.js";
 import * as z from "zod";
@@ -61,7 +61,7 @@ export const variableDomainDefinition: TDomainDefinition = declareDomain({
 		// A filter reads the variables of one domain.
 		sortColumns: { [VARIABLE_FIELD.domain]: "TEXT" },
 		edges: {
-			[EDGE.wasGeneratedBy]: { rel: LinkRelations.WAS_GENERATED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
+			[EDGE.wasStatedBy]: { rel: LinkRelations.WAS_STATED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
 			[VARIABLE_FIELD.domain]: { rel: LinkRelations.CONTEXT.rel, range: DOMAIN_LABEL, reference: true },
 		},
 	},

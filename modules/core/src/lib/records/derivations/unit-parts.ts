@@ -139,11 +139,15 @@ function statedIdOf(node: Readonly<Record<string, unknown>>, label: string, idFi
 /** Returns the record name of the activity in progress, or is undefined where the store holds copies of records and states no provenance. */
 export type TActivityInFlight = (() => string) | undefined;
 
+/** How a store states what wrote each record: the activity in progress, and whether a write leaves out what its node states as its writer, which throws where the write may not
+ *  state one (`provenanceBy`). Undefined where the store holds copies of records, whose writers the store that serves them states. */
+export type TStatesProvenance = { readonly activity: () => string; readonly leavesWriterOut: (label: string, key: string) => boolean } | undefined;
+
 /** Returns the activity that writes a `label` record, as a store's provenance states it: the one in progress, apart from an activity's own record, which states who performed it. */
 export const generatingStep = (label: string, activity: TActivityInFlight): string | undefined => (label === SEQ_PATH_LABEL ? undefined : activity?.());
 
-/** Returns a node as its keys read it on a create or a merge: with the activity in progress as its `prov:wasGeneratedBy` where the node
- *  doesn't state its own, since a store states that edge on the record's first write. An update doesn't write that edge, so its keys
+/** Returns a node as its keys read it on a create or a merge: with the activity in progress as its `prov:wasGeneratedBy`, which a store
+ *  states on the record's first write, or the one a document's record keeps. An update doesn't write that edge, so its keys
  *  read the node as stated. */
 export function asGenerated(node: Readonly<Record<string, unknown>>, label: string, activity: TActivityInFlight): Readonly<Record<string, unknown>> {
 	const generating = generatingStep(label, activity);
@@ -345,10 +349,10 @@ function partsOf(
 	label: string,
 	declarationOf: (label: string) => TPartDeclaration | undefined,
 	verb: TWriteVerb,
-	activity: TActivityInFlight,
+	provenance: TStatesProvenance,
 ): { part: TStatedPart; owned: TStatedPart[] } {
 	const declaration = declarationOf(label);
-	const id = idOf(node, label, declaration, verb, activity);
+	const id = idOf(node, label, declaration, verb, provenance?.activity);
 	if (!hasRecordAddress(id)) throw unaddressedIdRefusal(label, declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id, id);
 	const iri = node[NODE_KEY.id];
 	const part = {
@@ -362,6 +366,7 @@ function partsOf(
 	const owned: TStatedPart[] = [];
 	for (const [key, value] of Object.entries(node)) {
 		if (key === NODE_KEY.type || key === NODE_KEY.id || key === LEVEL || value === undefined) continue;
+		if (provenance?.leavesWriterOut(label, key) === true) continue;
 		const targets = [value].flat();
 		const declared = edgeOf(declaration, key, value);
 		if (declared?.composed === true && value !== null) throw composedEdgeRefusal(label, key);
@@ -395,7 +400,7 @@ function partsOf(
 			if (toLabel === undefined) throw new Error(`${label}'s edge ${key} can point to several types, so each record embedded under it must give its type in "${NODE_KEY.type}"`);
 			if (!declared.owns) throw new Error(unownedEmbeddingRefusal(toLabel, label, key));
 			if (!reaches(declared, toLabel)) throw refusalError(fieldRefusal(key, EDGE_RANGE_ISSUE), embeddedTypeRefusal(label, key, ranges, toLabel));
-			const embedded = partsOf(target, toLabel, declarationOf, verb, activity);
+			const embedded = partsOf(target, toLabel, declarationOf, verb, provenance);
 			owned.push(...embedded.owned, embedded.part);
 			addEdge(part, { rel: key, label: toLabel, id: embedded.part.id, ...edgeWriteOf({ reference: false, functional }) });
 		}
@@ -423,19 +428,19 @@ function literalsOf(label: string, key: string, literals: readonly unknown[], de
 	return literals[0];
 }
 
-/** Returns the parts of the unit a verb writes from a node, and the version of its record the verb states. `activity` returns the record
+/** Returns the parts of the unit a verb writes from a node, and the version of its record the verb states. `provenance` returns the record
  *  name of the activity in progress, which a key reads as a record's `prov:wasGeneratedBy`. */
 export function unitParts(
 	verb: TWriteVerb,
 	node: TMergeNode,
 	version: TReadVersion | undefined,
 	declarationOf: (label: string) => TPartDeclaration | undefined,
-	activity: TActivityInFlight,
+	provenance: TStatesProvenance,
 ): TStatedUnit {
 	const label = node[NODE_KEY.type];
 	if (typeof label !== "string" || label.length === 0)
 		throw new Error(`a node to write must give its record's type in "${NODE_KEY.type}", and this node has none: ${JSON.stringify(node)}`);
-	const { part, owned } = partsOf(node, label, declarationOf, verb, activity);
+	const { part, owned } = partsOf(node, label, declarationOf, verb, provenance);
 	return { verb, version: statedVersion(verb, version), record: { label, id: part.id }, parts: [...owned, part] };
 }
 

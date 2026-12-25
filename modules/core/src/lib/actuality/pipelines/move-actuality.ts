@@ -17,6 +17,7 @@ import { traceNodes } from "../derivations/trace-records.js";
 import { EVENT_TYPE, LIFECYCLE_STAGE } from "../../domains/protocol.js";
 import { performingPrincipal } from "../../pipelines/principal.js";
 import { mergeAll } from "../../records/pipelines/write-many.js";
+import { runEngineWrite } from "../../records/domains/engine-writes.js";
 
 /** The records of actuality's levels by their events' id: a level's start writes its record, and its end extends it. */
 export type TLevelRecords = Map<string, TStepRecord>;
@@ -43,9 +44,11 @@ export const startedWork = (world: TWorld, work: Parameters<typeof backgroundRec
 
 /** Writes the record of each line of another process, which `performedBy` started, whose end its events state. */
 export async function writeLineRecords(store: Pick<TWritePort, "writeMany">, lines: readonly TLineEnded[], naming: TLevelNaming, performedBy: string): Promise<void> {
-	await mergeAll(
-		store,
-		lines.map(({ ended, began }) => levelNode(lineRecord(ended, began, naming, recordedAs(performedBy)))),
+	await runEngineWrite(() =>
+		mergeAll(
+			store,
+			lines.map(({ ended, began }) => levelNode(lineRecord(ended, began, naming, recordedAs(performedBy)))),
+		),
 	);
 }
 
@@ -68,7 +71,7 @@ export async function writeLevelRecord(
 	const { trace } = move;
 	const traced = move.type === EVENT_TYPE.feature && move.stage === LIFECYCLE_STAGE.end && trace !== undefined;
 	const nodes = traced ? traceNodes(tracedFeatureOf(written), trace, as.accessLevel, new Date(timestamp).toISOString()) : [];
-	await mergeAll(store, [...nodes, levelNode(written)]);
+	await runEngineWrite(() => mergeAll(store, [...nodes, levelNode(written)]));
 	return written;
 }
 

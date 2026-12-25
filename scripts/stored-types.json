@@ -130,7 +130,7 @@
 			"subject": "edge: TestSubject",
 			"test": "edge: TestCase",
 			"result": "edge: TestResult",
-			"wasGeneratedBy": "edge: SeqPath",
+			"wasStatedBy": "edge: SeqPath",
 			"used": "edge: Resource",
 			"assumedIn": "edge: AssertionSet"
 		}
@@ -602,7 +602,7 @@
 			"id": "id",
 			"value": "text",
 			"conformsTo": "term",
-			"wasGeneratedBy": "edge: Reading"
+			"wasStatedBy": "edge: Reading"
 		}
 	},
 	"HttpClient": {
@@ -3280,7 +3280,7 @@
 			"sourceDigest": "text",
 			"hasSource": "edge: Body",
 			"hasSelector": "edge: TextQuoteSelector, FragmentSelector",
-			"wasGeneratedBy": "edge: Reading"
+			"wasStatedBy": "edge: Reading"
 		}
 	},
 	"StandingQuery": {
@@ -4619,7 +4619,7 @@
 			"cause": "text",
 			"readKeys": "text",
 			"generatedAtTime": "text",
-			"wasGeneratedBy": "edge: SeqPath"
+			"wasStatedBy": "edge: SeqPath"
 		},
 		"$defs": {
 			"__schema0": {
@@ -5198,7 +5198,7 @@
 			"exact": "text",
 			"prefix": "text",
 			"suffix": "text",
-			"wasGeneratedBy": "edge: Reading"
+			"wasStatedBy": "edge: Reading"
 		}
 	},
 	"Urakata": {

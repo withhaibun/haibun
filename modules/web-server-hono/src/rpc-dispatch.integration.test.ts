@@ -56,7 +56,6 @@ import {
 	type AccessLevel,
 	AccessQuery,
 } from "@haibun/core/lib/domains/resources.js";
-import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { SEQ_PATH_EDGE } from "@haibun/core/lib/seq-path.js";
 import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
@@ -346,7 +345,6 @@ class RpcVerifyStepper extends AStepper {
 					body: "another key's question",
 					generatedAtTime: recordTime(this.getWorld()),
 					accessLevel: Access.public,
-					[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "asked.1"),
 				});
 				const body = await rpcBody(String(url), { method: "PingStepper-ping", under: [0, 1, 1, 1], ask: note });
 				const headers = { "content-type": "application/json" };
@@ -367,14 +365,7 @@ class RpcVerifyStepper extends AStepper {
 			action: async ({ url, holder }) => {
 				const store = this.getWorld().shared.getStore();
 				const question = (author: string) =>
-					store.merge({
-						"@type": NOTE_LABEL,
-						author,
-						body: `written by ${author}`,
-						generatedAtTime: recordTime(this.getWorld()),
-						accessLevel: Access.public,
-						[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "asked.0"),
-					});
+					store.merge({ "@type": NOTE_LABEL, author, body: `written by ${author}`, generatedAtTime: recordTime(this.getWorld()), accessLevel: Access.public });
 				const [own, another] = [await question(String(holder)), await question("another-key")];
 				const reply = async (askedIn: string, signed: boolean) => {
 					const body = await rpcBody(String(url), { method: REPLIES_METHOD, under: [0, 1, 1, 1], askedIn });

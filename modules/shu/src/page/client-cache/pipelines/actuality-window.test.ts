@@ -1,7 +1,7 @@
 // Reading an actuality is a query over the records it wrote: a step and what it logged while it ran. What a reader is shown is
 // a window of a stated size around where they are, so looking takes the same whether actuality has lasted an hour or a
 // decade. These pin the place of a window, what it holds and how a level narrows it.
-import { aLogMessage, aStepRecord, anArtifactRecord } from "@haibun/core/lib/test/actuality-records.js";
+import { aLogMessage, writeStepRecord, anArtifactRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -23,7 +23,7 @@ const iso = (n: number): string => new Date(n).toISOString();
 async function anActualityOf(steps: number, saying: string = "info"): Promise<QuadStore> {
 	const store = actualityStore();
 	for (let i = 0; i < steps; i++) {
-		await store.merge(aStepRecord(`${RUN}.0.${i}`, 1000 + i * 2, { stepText: `step ${i}`, endedAtTime: iso(1001 + i * 2), recordedAtTime: iso(1001 + i * 2) }));
+		await writeStepRecord(store, `${RUN}.0.${i}`, 1000 + i * 2, { stepText: `step ${i}`, endedAtTime: iso(1001 + i * 2), recordedAtTime: iso(1001 + i * 2) });
 		await store.merge(aLogMessage(`${RUN}.0.${i}@${i}`, 1001 + i * 2, { message: `said ${i}`, level: saying, isPartOf: `${RUN}.0.${i}` }));
 	}
 	return store;
@@ -98,7 +98,7 @@ describe("the order an actuality put its records in", () => {
 	it("puts the records of one instant in the order actuality made them", async () => {
 		const store = actualityStore();
 		// Written newest first, as a store reading the newest of an actuality returns them, and all within one millisecond.
-		for (const i of [30, 29, 28, 27, 26]) await store.merge(aStepRecord(`${RUN}.0.${i}`, 1000, { stepText: `step ${i}` }));
+		for (const i of [30, 29, 28, 27, 26]) await writeStepRecord(store, `${RUN}.0.${i}`, 1000, { stepText: `step ${i}` });
 		const graph = actualityGraphOver(store);
 		const window = await windowOn(graph, { size: 10 });
 		expect(
@@ -113,7 +113,7 @@ describe("what an actuality reports outside every step", () => {
 	// statement must not name the actuality feature a window shows, or a reader watching a step fail loses what they were reading.
 	it("keeps the actuality it is read with, rather than emptying the window", async () => {
 		const store = actualityStore();
-		for (const i of [1, 2, 3]) await store.merge(aStepRecord(`${RUN}.0.${i}`, 1000 + i, { stepText: `step ${i}` }));
+		for (const i of [1, 2, 3]) await writeStepRecord(store, `${RUN}.0.${i}`, 1000 + i, { stepText: `step ${i}` });
 		await store.merge(aLogMessage(`${RUN}@0`, 1010, { message: 'create: "ee" is not a declared type', level: "error" }));
 		const graph = actualityGraphOver(store);
 		const window = await windowOn(graph, { size: 10 });
@@ -128,7 +128,7 @@ describe("following an actuality that is still happening", () => {
 	// A view holding the window reads only what was recorded since the newest recording it holds. Reading the whole
 	// window again to find a few new records is what makes following a long actuality take as long as its whole length.
 	const step = (store: QuadStore, i: number, at: number, recordedAt: number, more: Record<string, unknown> = {}) =>
-		store.merge(aStepRecord(`${RUN}.0.${i}`, at, { stepText: `step ${i}`, recordedAtTime: iso(recordedAt), ...more }));
+		writeStepRecord(store, `${RUN}.0.${i}`, at, { stepText: `step ${i}`, recordedAtTime: iso(recordedAt), ...more });
 	const newestRecording = (rows: TActualityRow[]) => Math.max(...rows.map((r) => r.recordedAt));
 
 	it("reads what was recorded since the last read, and doesn't read a record from before it", async () => {
@@ -178,7 +178,7 @@ describe("following an actuality that is still happening", () => {
 	it("names the step whose row carries what it produced, and keeps the produced row for the views that place it", async () => {
 		const store = actualityStore();
 		await step(store, 1, 1000, 1002, { stepText: "a step of the feature" });
-		await store.merge(aStepRecord(`${RUN}.0.1.-1`, 1001, { isPartOf: `${RUN}.0.1`, stepText: "take a screenshot", level: "trace" }));
+		await writeStepRecord(store, `${RUN}.0.1.-1`, 1001, { isPartOf: `${RUN}.0.1`, stepText: "take a screenshot", level: "trace" });
 		await store.merge(anArtifactRecord(`${RUN}.0.1.-1@0`, 1001, { isPartOf: `${RUN}.0.1.-1`, path: "./image/shot.png", level: "trace" }));
 		// The claim is made where a window is assembled from what more than one read returned, so this reads a window.
 		const window = await windowOn(actualityGraphOver(store), { size: 10 });
@@ -196,7 +196,7 @@ describe("following an actuality that is still happening", () => {
 		/** A hidden substep of the ensure at `index`, logging at `level`, which saved an image at `path`. */
 		const substepWithImage = async (store: QuadStore, index: number, level: string, path: string) => {
 			const id = `${RUN}.0.${ENSURE}.${index}`;
-			await store.merge(aStepRecord(id, 1001, { isPartOf: `${RUN}.0.${ENSURE}`, stepText: `substep ${index}`, level }));
+			await writeStepRecord(store, id, 1001, { isPartOf: `${RUN}.0.${ENSURE}`, stepText: `substep ${index}`, level });
 			await store.merge(anArtifactRecord(`${id}@0`, 1001, { isPartOf: id, path }));
 		};
 		/** The paths each step row of the window shows, after the substeps at `level` saved `paths`. */
@@ -230,7 +230,7 @@ describe("following an actuality that is still happening", () => {
 	it("leaves out the steps run to carry other steps out, and reads them when a reader asks for them", async () => {
 		const store = actualityStore();
 		await step(store, 1, 1000, 1002, { stepText: "a step of the feature" });
-		await store.merge(aStepRecord(`${RUN}.0.1.-1`, 1001, { isPartOf: `${RUN}.0.1`, stepText: "take a screenshot", level: "trace" }));
+		await writeStepRecord(store, `${RUN}.0.1.-1`, 1001, { isPartOf: `${RUN}.0.1`, stepText: "take a screenshot", level: "trace" });
 		const graph = actualityGraphOver(store);
 		expect(
 			(await windowOn(graph, { size: 10 })).rows.map((r) => r.text),

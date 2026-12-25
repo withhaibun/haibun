@@ -56,7 +56,7 @@ import {
 	specificResourceDomainDefinition,
 	textQuoteSelectorDomainDefinition,
 } from "./resource-domains.js";
-import { testStepRecord, storeOfDomains, TEST_LEVELS } from "../test/declared-types.js";
+import { inTestStep, storeOfDomains, TEST_LEVELS } from "../test/declared-types.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
 import { RelSchema, getJsonLdContext, buildConcernCatalog } from "./hypermedia.js";
 import { mapDefinitionsToDomains } from "./domains.js";
@@ -819,7 +819,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		return store;
 	};
 	const note = { label: BODY_LABEL, id: DOC.id, exact: "a passage", suffix: " of the document", text: "A note." };
-	const written = { author: "did:site:0", step: testStepRecord("0.1"), at: DOC.generatedAtTime, accessLevel: Access.private };
+	const written = { author: "did:site:0", at: DOC.generatedAtTime, accessLevel: Access.private };
 	const edgeOf = async (store: QuadStore, label: string, subject: string, predicate: string) => (await store.query({ subject, predicate, namedGraph: label })).at(0)?.object;
 
 	it("writes a grounded Note, hasTarget→ SpecificResource, hasSource→ the Body and hasSelector→ TextQuoteSelector without editing the Body", async () => {
@@ -847,10 +847,10 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		expect(first.specificResourceId.startsWith(NAMED_INFORMATION_SHA256)).toBe(true);
 		const selectorId = String(await edgeOf(store, SPECIFIC_RESOURCE_LABEL, first.specificResourceId, LinkRelations.HAS_SELECTOR.rel));
 		expect(selectorId.startsWith(NAMED_INFORMATION_SHA256)).toBe(true);
-		const again = await writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.2") }, note);
+		const again = await inTestStep("0.2", () => writeAnnotation(store, noLinkVocabulary, written, note));
 		expect(again.specificResourceId).toBe(first.specificResourceId);
 		await store.merge({ ...DOC, content: "Here is a passage of the document, edited." });
-		const edited = await writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.3") }, note);
+		const edited = await inTestStep("0.3", () => writeAnnotation(store, noLinkVocabulary, written, note));
 		expect(edited.specificResourceId, "an anchor into the edited text").not.toBe(first.specificResourceId);
 	});
 
@@ -878,12 +878,12 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		await store.merge({ accessLevel: Access.private, "@type": NOTE_LABEL, "@id": posted, [LinkRelations.AUDIENCE.rel]: referenceTo(NOTE_LABEL, GROUP) });
 		const reply = { label: NOTE_LABEL, id: posted, exact: "A note", text: "A reply in the group." };
 		const asCaller = <T>(write: () => Promise<T>) => runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined }), write);
-		const { noteId } = await asCaller(() => writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.2") }, { ...reply, audience: GROUP }));
+		const { noteId } = await asCaller(() => inTestStep("0.2", () => writeAnnotation(store, noLinkVocabulary, written, { ...reply, audience: GROUP })));
 		expect(await edgeOf(store, NOTE_LABEL, noteId, LinkRelations.AUDIENCE.rel), "the reply, posted where the Note is").toBe(GROUP);
-		const { noteId: kept } = await writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.3") }, { ...reply, text: "A note to myself." });
+		const { noteId: kept } = await inTestStep("0.3", () => writeAnnotation(store, noLinkVocabulary, written, { ...reply, text: "A note to myself." }));
 		expect(await edgeOf(store, NOTE_LABEL, kept, LinkRelations.AUDIENCE.rel), "a reply without an audience stays with its author").toBeUndefined();
 		await expect(
-			asCaller(() => writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.4") }, { ...reply, audience: "https://a.example/actors/other" })),
+			asCaller(() => inTestStep("0.4", () => writeAnnotation(store, noLinkVocabulary, written, { ...reply, audience: "https://a.example/actors/other" }))),
 		).rejects.toThrow(replyAudienceRefusal(NOTE_LABEL, posted, "https://a.example/actors/other", GROUP));
 	});
 

@@ -67,6 +67,7 @@ import { createNote, readProseLinks, writeAnnotation, writeTagging, type TNoteWr
 import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { DOMAIN_LINK_REL, DOMAIN_RECORD_ID, DOMAIN_TEXT, linkVocabularyFor } from "../lib/domains/domains.js";
 import { actualityFeatureOf, formatRecordName } from "../lib/actuality/domains/seq-path.js";
+import { runWritingActivity } from "../lib/records/domains/engine-writes.js";
 import { stepRecordWriting } from "../lib/actuality/domains/step-in-flight.js";
 import { logMessageDomainDefinition } from "../lib/domains/log-message.js";
 import { runArtifactDomainDefinition } from "../lib/domains/run-artifact.js";
@@ -240,7 +241,9 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		const named = formatRecordName({ actuality: actualityFeatureOf(this.getWorld().tag), path: featureStep.seqPath });
 		const { domains, shared } = this.getWorld();
 		const feature = this.feature !== undefined && declaresType(domains, FEATURE_WAYPOINTS_LABEL) ? { label: FEATURE_WAYPOINTS_LABEL, id: this.feature } : undefined;
-		this.required = await readProseLinks(shared.getStore(), this.linkVocabulary, { label: SEQ_PATH_LABEL, id: named }, text, named, recordTime(this.getWorld()), feature);
+		this.required = await runWritingActivity(named, () =>
+			readProseLinks(shared.getStore(), this.linkVocabulary, { label: SEQ_PATH_LABEL, id: named }, text, named, recordTime(this.getWorld()), feature),
+		);
 	}
 
 	// X-DECISION: a feature's prerequisites gate a run of planned features (--once) alone, and a feature a person runs directly runs on demand
@@ -258,11 +261,10 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		return incomplete.length === 0 ? undefined : { failed: incompleteSaid(incomplete), verdict: VERDICT.unknown, untested: true };
 	}
 
-	/** Returns who writes a note of a step in progress: the instance's principal, the record name of the step, the time on actuality's
-	 *  clock, and the level the call writes a note at. */
+	/** Returns who writes a note of a step in progress: the instance's principal, the time on actuality's clock, and the level the call writes a note at. */
 	private noteWriter(): TNoteWriter {
 		const world = this.getWorld();
-		return { author: requirePrincipal(world), step: stepRecordWriting(actualityFeatureOf(world.tag), "A note"), at: recordTime(world), accessLevel: callLevelOf(NOTE_LEVELS) };
+		return { author: requirePrincipal(world), at: recordTime(world), accessLevel: callLevelOf(NOTE_LEVELS) };
 	}
 
 	/** Writes the annotation of every `annotate` step, a note or a tagging of a passage, resolves its conversation root, and returns

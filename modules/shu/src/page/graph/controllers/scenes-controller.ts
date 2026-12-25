@@ -271,7 +271,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		viewType: VIEW.spine,
 		among: (label) => instrumentationTypes().has(label),
 		seeds: [[{ relation: SPINE.follows }], [{ relation: SPINE.partOf, toSelf: true }]],
-		reach: { out: () => true, into: [SPINE.partOf, LinkRelations.WAS_GENERATED_BY] },
+		reach: { out: () => true, into: [SPINE.partOf, LinkRelations.WAS_GENERATED_BY, LinkRelations.WAS_STATED_BY] },
 		state: (types) => ({
 			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: false, edgeLabels: false },
 			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: MAX_PER_TYPE_LIMIT },

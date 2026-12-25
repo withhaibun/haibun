@@ -69,9 +69,9 @@ describe("formSchemaOf", () => {
 
 	it("offers an assertion's relations to several types with each, and none a write embeds, a read composes or the instance states", () => {
 		const data = dataOf(EARL_LABEL.assertion);
-		const { assertedBy, result, assumedIn, wasGeneratedBy } = EARL_ASSERTION_EDGE;
+		const { assertedBy, result, assumedIn, wasStatedBy } = EARL_ASSERTION_EDGE;
 		expect(itemsOf(data[assertedBy])?.recordTypes).toEqual([EARL_LABEL.assertor, PRINCIPAL_LABEL]);
-		expect([result, assumedIn, wasGeneratedBy].filter((relation) => data[relation] !== undefined)).toEqual([]);
+		expect([result, assumedIn, wasStatedBy].filter((relation) => data[relation] !== undefined)).toEqual([]);
 	});
 
 	it("takes each field its data starts with, as JSON where the form asks for none by that name", () => {

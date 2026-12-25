@@ -61,5 +61,5 @@ export const quotedTaskEntity = quotedTaskReads(B1_DIGEST);
 export const QUOTED_TASK_SPEC: TCatalogSpec = {
 	rels: { Task: { title: LinkRelations.NAME.rel, status: LinkRelations.CONTEXT.rel } },
 	types: ["Task", BODY_LABEL, SPECIFIC_RESOURCE_LABEL, SEQ_PATH_LABEL, EARL_LABEL.assertion],
-	edgeRanges: { Task: { [EVIDENCE_EDGE.rel]: [SPECIFIC_RESOURCE_LABEL] }, [EARL_LABEL.assertion]: { [EARL_ASSERTION_EDGE.wasGeneratedBy]: [SEQ_PATH_LABEL] } },
+	edgeRanges: { Task: { [EVIDENCE_EDGE.rel]: [SPECIFIC_RESOURCE_LABEL] }, [EARL_LABEL.assertion]: { [EARL_ASSERTION_EDGE.wasStatedBy]: [SEQ_PATH_LABEL] } },
 };

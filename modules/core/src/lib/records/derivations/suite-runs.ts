@@ -42,7 +42,7 @@ export function suiteRunsOf(
 		if (result === undefined) throw new Error(assertionResultMissingRefusal(String(assertion.id)));
 		const { outcome, info } = result;
 		// The read leaves out an edge to a step the caller doesn't read, so an assertion may state no step here.
-		const [generatedBy] = referencedIds(assertion[EARL_ASSERTION_EDGE.wasGeneratedBy]);
+		const [generatedBy] = referencedIds(assertion[EARL_ASSERTION_EDGE.wasStatedBy]);
 		const at = String(assertion.generatedAtTime);
 		const held = tests.get(test);
 		if (held === undefined) throw new Error(`the assertion ${String(assertion.id)} links to the test case ${test}, which isn't among the test cases that were read`);

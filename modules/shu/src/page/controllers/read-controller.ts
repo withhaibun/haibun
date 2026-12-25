@@ -242,12 +242,12 @@ const ClaimResultSchema = TestResultSchema.pick({ id: true, outcome: true, info:
 const ClaimPointerSchema = PointerSchema.pick({ expression: true });
 const AssertedSchema = z.looseObject({ id: z.string() });
 
-/** The step `vertex` states generated it, or undefined where the reader may not read that step, since a read leaves its reference out. */
-const generatedBy = (vertex: Record<string, unknown>): TRecordName | undefined => referencedNames(vertex[LinkRelations.WAS_GENERATED_BY.rel])[0];
+/** The step `vertex` names through `rel`, or undefined where the reader may not read that step, since a read leaves its reference out. */
+const stepBy = (vertex: Record<string, unknown>, rel: string): TRecordName | undefined => referencedNames(vertex[rel])[0];
 
 /** Returns the claims the reasoner made about the record `label` `id`: each EARL assertion whose subject is the record's typed
  *  CURIE, with the sentence of its test case, the field its result applies at, the verdict its outcome states, its proof, and the
- *  step that generated it, or the assertion itself where the read leaves out a step the reader may not read. */
+ *  step whose outcome it states, or the assertion itself where the read leaves out a step the reader may not read. */
 export async function recordClaims(label: string, id: string): Promise<TRecordClaim[]> {
 	const { edges } = await incomingEdges(EARL_LABEL.testSubject, curieOf({ label, id }), { bound: pageBound(MAX_PAGE_ROWS), offset: 0 });
 	const asserted = edges.filter(({ type, direction }) => type === EARL_ASSERTION_EDGE.subject && direction === "in").map(({ target }) => AssertedSchema.parse(target).id);
@@ -263,7 +263,7 @@ export async function recordClaims(label: string, id: string): Promise<TRecordCl
 			const { edges: resultParts } = await readIndividual(EARL_LABEL.testResult, resultId, appAccessLevel());
 			const pointerTarget = outgoingTarget(resultParts, EARL_RESULT_EDGE.pointer);
 			const field = pointerTarget === undefined ? undefined : ClaimPointerSchema.parse(pointerTarget).expression;
-			const madeBy = generatedBy(vertex) ?? { label: EARL_LABEL.assertion, id: assertion };
+			const madeBy = stepBy(vertex, LinkRelations.WAS_STATED_BY.rel) ?? { label: EARL_LABEL.assertion, id: assertion };
 			return { test: name, ...(field === undefined ? {} : { field }), verdict: VERDICT_OF_OUTCOME[outcome], proof: info, madeBy };
 		}),
 	);
@@ -293,7 +293,7 @@ export function recordEvidence(label: string, edges: readonly { type: string; di
 			const source = reached(LinkRelations.HAS_SOURCE.rel);
 			const label = source === undefined ? undefined : persistedTypeOf(source);
 			if (source === undefined || label === undefined) throw new Error(`the passage ${passage} doesn't name the typed record its source is`);
-			const step = generatedBy(vertex);
+			const step = stepBy(vertex, LinkRelations.WAS_GENERATED_BY.rel);
 			const { [SOURCE_DIGEST]: stated } = PassageDigestSchema.parse(vertex);
 			const held = await heldDigest(label, idOf(source));
 			return {

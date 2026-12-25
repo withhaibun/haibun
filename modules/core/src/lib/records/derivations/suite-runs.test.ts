@@ -22,7 +22,7 @@ const assertion = (id: string, config: string, test: string) => ({
 	[EARL_ASSERTION_EDGE.subject]: referenceTo(EARL_LABEL.testSubject, config),
 	[EARL_ASSERTION_EDGE.test]: referenceTo(EARL_LABEL.testCase, test),
 	[EARL_ASSERTION_EDGE.result]: referenceTo(EARL_LABEL.testResult, `${id} result`),
-	[EARL_ASSERTION_EDGE.wasGeneratedBy]: referenceTo(SEQ_PATH_LABEL, `${id} step`),
+	[EARL_ASSERTION_EDGE.wasStatedBy]: referenceTo(SEQ_PATH_LABEL, `${id} step`),
 });
 
 describe("suiteRunsOf", () => {
@@ -52,7 +52,7 @@ describe("suiteRunsOf", () => {
 	});
 
 	it("states a feature without the step of its assertion where the caller doesn't read that step's record, whose edge the read leaves out", () => {
-		const { [EARL_ASSERTION_EDGE.wasGeneratedBy]: _unread, ...stepless } = assertion("1", A, `${A}#/f.feature`);
+		const { [EARL_ASSERTION_EDGE.wasStatedBy]: _unread, ...stepless } = assertion("1", A, `${A}#/f.feature`);
 		expect(suiteRunsOf([A], [stepless], results, names).features).toEqual([
 			{ config: A, path: "/f.feature", name: "f", sourcePath: SOURCE, outcome: EARL_OUTCOME.passed, at: "t", cause: CHANGED },
 		]);

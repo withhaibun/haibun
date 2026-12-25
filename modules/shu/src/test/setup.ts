@@ -411,7 +411,7 @@ export function makeEntityDispatch(over: {
 			// The assertion states its step by reference, as a store returns it, except a step the reader may not read, which a store's read leaves
 			// out: such a claim's `madeBy` names the assertion.
 			return {
-				vertex: { id: params.id, ...(madeBy.label === EARL_LABEL.assertion ? {} : { [EARL_ASSERTION_EDGE.wasGeneratedBy]: [{ "@id": curieOf(madeBy) }] }) },
+				vertex: { id: params.id, ...(madeBy.label === EARL_LABEL.assertion ? {} : { [EARL_ASSERTION_EDGE.wasStatedBy]: [{ "@id": curieOf(madeBy) }] }) },
 				edges: [
 					{ type: EARL_ASSERTION_EDGE.test, direction: "out", target: { name: test } },
 					{ type: EARL_ASSERTION_EDGE.result, direction: "out", target: { id: `${String(params.id)} result`, outcome: OUTCOME_OF_VERDICT[verdict], info: proof } },

@@ -34,7 +34,7 @@ export const STANDING_QUERY_BOUND = 100;
 export const REDISPATCH_BOUND = 20;
 
 /** The edge of a standing query to the record of the step of its last evaluation, whose record holds the proof of its verdict. */
-export const STANDING_QUERY_EDGE = { evaluatedBy: LinkRelations.WAS_GENERATED_BY.rel } as const;
+export const STANDING_QUERY_EDGE = { evaluatedBy: LinkRelations.WAS_STATED_BY.rel } as const;
 
 /** The assertor of a standing query's evaluations: the staleness engine, which evaluates each standing query again after a write it read. */
 export const STANDING_QUERY_ASSERTOR = { id: HAIBUN_URN.stalenessEngine, name: "haibun's staleness engine, which evaluates each standing query again after a write it read" };
@@ -137,13 +137,7 @@ export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
 		edges: {
-			[STANDING_QUERY_EDGE.evaluatedBy]: {
-				rel: LinkRelations.WAS_GENERATED_BY.rel,
-				iri: STANDING_QUERY_TERMS.evaluatedBy,
-				range: SEQ_PATH_LABEL,
-				reference: true,
-				functional: true,
-			},
+			[STANDING_QUERY_EDGE.evaluatedBy]: { rel: LinkRelations.WAS_STATED_BY.rel, iri: STANDING_QUERY_TERMS.evaluatedBy, range: SEQ_PATH_LABEL, reference: true, functional: true },
 		},
 		// A waypoint's entry reads the standing queries of the waypoints it lists by their names.
 		sortColumns: { ...QUEUED_SORT_COLUMNS, name: TEXT_COLUMN },

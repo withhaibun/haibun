@@ -46,7 +46,7 @@ import {
 	EARL_TEST_RESULT,
 	EARL_TEST_SUBJECT,
 	NAMESPACE,
-	PROV_WAS_GENERATED_BY,
+	WAS_STATED_BY,
 	PROV_USED,
 	PTR_EXPRESSION,
 	PTR_POINTER,
@@ -90,7 +90,7 @@ describe("EARL types", () => {
 			[EARL_ASSERTION_EDGE.subject]: { targets: [EARL_LABEL.testSubject] },
 			[EARL_ASSERTION_EDGE.test]: { targets: [EARL_LABEL.testCase] },
 			[EARL_ASSERTION_EDGE.result]: { targets: [EARL_LABEL.testResult] },
-			[EARL_ASSERTION_EDGE.wasGeneratedBy]: { targets: [SEQ_PATH_LABEL] },
+			[EARL_ASSERTION_EDGE.wasStatedBy]: { targets: [SEQ_PATH_LABEL] },
 		});
 	});
 	it("serve each class as a subclass of its EARL class, and each property as its EARL term", () => {
@@ -104,7 +104,7 @@ describe("EARL types", () => {
 			subject: EARL_SUBJECT,
 			test: EARL_TEST,
 			result: EARL_RESULT,
-			wasGeneratedBy: PROV_WAS_GENERATED_BY,
+			wasStatedBy: WAS_STATED_BY,
 			used: PROV_USED,
 			assumedIn: SCHEMA_IS_PART_OF,
 		});
@@ -179,7 +179,7 @@ describe("writeEarlAssertions", () => {
 		expect(target(EARL_ASSERTION_EDGE.assertedBy)).toMatchObject({ object: "https://example.com/checker/1.0", objectType: EARL_LABEL.assertor });
 		expect(target(EARL_ASSERTION_EDGE.subject)).toMatchObject({ object: PAGE, objectType: EARL_LABEL.testSubject });
 		expect(target(EARL_ASSERTION_EDGE.test)).toMatchObject({ object: IMAGE_ALT.id, objectType: EARL_LABEL.testCase });
-		expect(target(EARL_ASSERTION_EDGE.wasGeneratedBy)).toMatchObject({ object: STEP, objectType: SEQ_PATH_LABEL });
+		expect(target(EARL_ASSERTION_EDGE.wasStatedBy)).toMatchObject({ object: STEP, objectType: SEQ_PATH_LABEL });
 		const resultId = String(target(EARL_ASSERTION_EDGE.result)?.object);
 		expect(await recordOf(store, EARL_LABEL.testResult, resultId, AccessQuery.all)).toMatchObject({ outcome: EARL_OUTCOME.failed, info: "Fix the image", impact: "critical" });
 		const resultEdges = await store.query({ subject: resultId, namedGraph: EARL_LABEL.testResult });

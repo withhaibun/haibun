@@ -1,14 +1,14 @@
 /**
  * Writes facts: the products of steps, held in core's in-memory store. A fact's id is the record name of the step that
  * produced it, followed by the product's field where the step declares a domain for each field. So a step that runs again
- * replaces its fact. Each fact links its step's record through `prov:wasGeneratedBy`.
+ * replaces its fact. A fact is written within its step, so the store links that step through `prov:wasGeneratedBy`.
  */
-import { EDGE, FACT_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { FACT_LABEL } from "../../domains/resources.js";
 import { type IQuadStore } from "../../steps/ports.js";
-import { factIdOf, formatRecordName, type TRecordName } from "../../actuality/domains/seq-path.js";
+import { factIdOf, type TRecordName } from "../../actuality/domains/seq-path.js";
 import { FACT_FIELD, FACT_LEVELS } from "../domains/facts.js";
 import { callLevelOf } from "../../domains/capability-context.js";
-import { referenceTo, WRITE_VERB, type TUnitWrite } from "../domains/unit.js";
+import { WRITE_VERB, type TUnitWrite } from "../domains/unit.js";
 import { writeAll } from "./write-many.js";
 
 /** One product of a step: its domain, its value, and the field of the product where the step declares a domain for each field. */
@@ -26,7 +26,6 @@ const factWrite = (step: TRecordName, product: TProduct, at: string): TUnitWrite
 		[FACT_FIELD.value]: product.value,
 		[FACT_FIELD.actuality]: step.actuality,
 		[FACT_FIELD.generatedAtTime]: at,
-		[EDGE.wasGeneratedBy]: referenceTo(SEQ_PATH_LABEL, formatRecordName(step)),
 	},
 });
 

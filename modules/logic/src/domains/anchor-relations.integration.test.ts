@@ -23,7 +23,6 @@ import {
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { writeAnnotation } from "@haibun/core/lib/records/pipelines/discourse-writes.js";
-import { testStepRecord } from "@haibun/core/lib/test/declared-types.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { logicEngine, reasoner } from "../root.js";
 import { checkFrames, contractChecks, contractProofs } from "../pipelines/contract-checks.js";
@@ -76,7 +75,7 @@ describe("anchor_current", () => {
 		const { noteId, specificResourceId } = await writeAnnotation(
 			store,
 			vocabulary,
-			{ author: "did:key:zReader", step: testStepRecord("0.1"), at: BODY.generatedAtTime, accessLevel: BODY.accessLevel },
+			{ author: "did:key:zReader", at: BODY.generatedAtTime, accessLevel: BODY.accessLevel },
 			{ label: BODY_LABEL, id: BODY.id, exact: "rationale", text: note },
 		);
 		return { anchor: { label: SPECIFIC_RESOURCE_LABEL, id: specificResourceId }, note: { label: NOTE_LABEL, id: noteId } };

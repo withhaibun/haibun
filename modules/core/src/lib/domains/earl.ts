@@ -160,7 +160,7 @@ export const TEST_VERDICT_OF_OUTCOME: Record<TEarlOutcome, TVerdict> = {
 /** How a test was carried out (earl:TestMode). */
 export const EARL_MODE = { automatic: "automatic", manual: "manual", semiAuto: "semiAuto", undisclosed: "undisclosed", unknownMode: "unknownMode" } as const;
 
-/** An assertion's edges, each EARL's property of the same name, the step that made it, and each record the test read (`prov:used`),
+/** An assertion's edges, each EARL's property of the same name, the step whose verdict it states, and each record the test read (`prov:used`),
  *  through which an edit of such a record flags the assertion stale. The test case is shared by every level and states no record read.
  *  `assertedBy` names whoever made the assertion: the instance's declared assertor where the instance acts as itself, and else the
  *  principal of the call, which alone removes it. `assumedIn` names the assertion set whose member an assertion read under `assuming`
@@ -170,7 +170,7 @@ export const EARL_ASSERTION_EDGE = {
 	subject: "subject",
 	test: "test",
 	result: "result",
-	wasGeneratedBy: "wasGeneratedBy",
+	wasStatedBy: LinkRelations.WAS_STATED_BY.rel,
 	used: LinkRelations.USED.rel,
 	assumedIn: "assumedIn",
 } as const;
@@ -419,7 +419,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 				[EARL_ASSERTION_EDGE.subject]: { rel: LinkRelations.TARGET.rel, iri: EARL_SUBJECT, range: EARL_LABEL.testSubject },
 				[EARL_ASSERTION_EDGE.test]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_TEST, range: EARL_LABEL.testCase },
 				[EARL_ASSERTION_EDGE.result]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_RESULT, range: EARL_LABEL.testResult, owns: true },
-				[EARL_ASSERTION_EDGE.wasGeneratedBy]: { rel: LinkRelations.WAS_GENERATED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
+				[EARL_ASSERTION_EDGE.wasStatedBy]: { rel: LinkRelations.WAS_STATED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
 				[EARL_ASSERTION_EDGE.used]: { rel: LinkRelations.USED.rel, range: RESOURCE_LABEL, reference: true },
 				[EARL_ASSERTION_EDGE.assumedIn]: { rel: LinkRelations.PART_OF.rel, iri: SCHEMA_IS_PART_OF, range: EARL_LABEL.assertionSet, reference: true, composed: true },
 			},

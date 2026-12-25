@@ -16,12 +16,14 @@ import {
 	NoteRecord,
 	LinkRelations,
 	PersistedVertexSchema,
+	PRINCIPAL_LABEL,
 	REVISION_LABEL,
 	RevisionSchema,
 	SEQ_PATH_LABEL,
 	type TDomainDefinition,
 	type TRegisteredDomain,
 	AccessQuery,
+	WRITING_ACTIVITY_RELS,
 } from "../domains/resources.js";
 import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
 import { BODY_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "../domains/record-labels.js";
@@ -34,15 +36,21 @@ import { textDraftDomainDefinition, textDraftUpdateDomainDefinition } from "../d
 import { quotedBodiesOf } from "../records/pipelines/anchor-digests.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import type { IQuadStore } from "../steps/ports.js";
+import { newStoreChain, QuadStore } from "../steps/pipelines/quad-store.js";
+import { readDeclarationsOf } from "../records/derivations/read-records.js";
 import { readVersioned } from "../records/pipelines/record-versions.js";
-import { readUpTo } from "../records/pipelines/record-reads.js";
+import { readUpTo, recordOf } from "../records/pipelines/record-reads.js";
+import { carriedActivities, writingActivities } from "../records/pipelines/writing-activities.js";
+import { ENGINE_WRITE_ISSUE, runCarrying, runEngineWrite, WRITER_STATED_ISSUE } from "../records/domains/engine-writes.js";
+import { REFUSAL_CAUSE } from "../domains/refusal.js";
+import { carriedRefusal } from "../transport/domains/rpc-wire.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
-import { ChangedSinceRead, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
+import { ChangedSinceRead, curieOf, NODE_KEY, referencedIds, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { nameMismatchRefusal } from "../records/derivations/unit-parts.js";
 import { NOTE_TEXT_FIELD } from "../domains/note-domain.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { aStepRecord } from "./actuality-records.js";
-import { inTestStep, testStepRecord, WRITER_DEFINITIONS } from "./declared-types.js";
+import { inTestStep, OPEN_TEST_LEVELS, TEST_ACTUALITY, testStepRecord, WRITER_DEFINITIONS } from "./declared-types.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 
 export const [WRITTEN, EDITED] = ["2026-11-22T08:00:00.000Z", "2026-11-22T09:00:00.000Z"];
@@ -71,14 +79,9 @@ export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsTo
 );
 
 const DRAFT_TYPE = { label: DRAFT, schema: DraftSchema };
-/** The author of a Note the suite writes, the step that writes it, which its key reads, the time it is written at, and its level: public,
+/** The author of a Note the suite writes, the time it is written at, and its level: public,
  *  which a Note declares and each store under the suite declares for every type. An edit of the Note states the level the suite wrote it at. */
-export const WRITER = {
-	author: "did:example:a",
-	generatedAtTime: WRITTEN,
-	accessLevel: Access.public,
-	[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "actuality-1:0.1"),
-};
+export const WRITER = { author: "did:example:a", generatedAtTime: WRITTEN, accessLevel: Access.public };
 
 /** The clock of a store under the suite, whose time a case sets. */
 export type TEditClock = { now: string };
@@ -309,21 +312,166 @@ export function describeStoreEdits(
 			await done?.();
 		});
 
-		it("names the step that wrote a record beside what the record states generated it, and a record whose text alone an edit changes", async () => {
+		it("names the step that edits a record's text alone as the writer of the record", async () => {
 			const { store } = await opened();
-			const stated = [SEQ_PATH_LABEL, WRITER[LinkRelations.WAS_GENERATED_BY.rel]["@id"].slice(SEQ_PATH_LABEL.length + 1)];
 			const id = await inTestStep("1", () => store.create({ "@type": NOTE_LABEL, ...WRITER, body: "One title\nthe first text" }));
-			expect(await writersOf(store, NOTE_LABEL, id), "the writer is the step in progress, whatever the record states").toEqual([[stated], [step("1")]]);
 			const { version } = await readVersioned(store, NoteRecord, id);
 			await inTestStep("2", () => store.update({ "@type": NOTE_LABEL, "@id": id, accessLevel: WRITER.accessLevel, body: "One title\nthe second text" }, version));
-			expect(await writersOf(store, NOTE_LABEL, id)).toEqual([[stated], [step("2")]]);
+			expect(await writersOf(store, NOTE_LABEL, id)).toEqual([[step("1")], [step("2")]]);
+			await done?.();
+		});
+
+		it("keeps the activities that wrote a record as another store of the instance moves the record here", async () => {
+			const { store } = await opened();
+			const from = new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(EDITS_DOMAINS));
+			const titled = (id: string, title: string) => ({ "@type": DRAFT, id, title, generatedAtTime: WRITTEN, accessLevel: Access.public });
+			await recordStep(from, "1", "did:example:person");
+			await inTestStep("1", () => from.merge(titled("written", "First")));
+			await inTestStep("1", () => from.merge(titled("revised", "First")));
+			await inTestStep("2", () => from.merge(titled("revised", "Second")));
+			await inTestStep("3", () => from.registerStore(store, [DRAFT, SEQ_PATH_LABEL]));
+			expect(await writersOf(store, DRAFT, "written"), "a move leaves no version").toEqual([[step("1")], []]);
+			expect(await writersOf(store, DRAFT, "revised")).toEqual([[step("1")], [step("2")]]);
+			expect(await writersOf(store, SEQ_PATH_LABEL, testStepRecord("1"))).toEqual([[], []]);
+			expect(await recordOf(store, SEQ_PATH_LABEL, testStepRecord("1"), AccessQuery.all)).toMatchObject({ performedBy: "did:example:person" });
+			await done?.();
+		});
+
+		/** The refusal a write or a removal throws, as its caller reads it, or undefined where the store makes it. */
+		const refusalOf = async (write: () => Promise<unknown>) => {
+			try {
+				await write();
+				return undefined;
+			} catch (caught) {
+				return carriedRefusal(caught).refused;
+			}
+		};
+
+		it("refuses a write of each verb that states what wrote a record, alone and in a batch, and a removal of what the store states", async () => {
+			const { store } = await opened();
+			const titled = (title: string) => ({ "@type": DRAFT, title, accessLevel: Access.public });
+			await inTestStep("1", () => store.create({ ...titled("First"), id: "d1", generatedAtTime: WRITTEN }));
+			await inTestStep("2", () => store.merge({ ...titled("Second"), id: "d1" }));
+			const { version } = await readVersioned(store, DRAFT_TYPE, "d1");
+			for (const rel of WRITING_ACTIVITY_RELS) {
+				const refused = { cause: REFUSAL_CAUSE.invalid, field: rel, issue: WRITER_STATED_ISSUE };
+				const forged = { [rel]: referenceTo(SEQ_PATH_LABEL, testStepRecord("9")) };
+				const node = { ...titled("Third"), id: "d1", ...forged };
+				const writes: [string, () => Promise<unknown>][] = [
+					["a create", () => store.create({ ...titled("Another"), id: "d2", generatedAtTime: WRITTEN, ...forged })],
+					["a merge", () => store.merge(node)],
+					["an update", () => store.update(node, version)],
+					["a write of the edge alone", () => store.merge({ "@type": DRAFT, "@id": "d1", accessLevel: Access.public, ...forged })],
+					["a write that clears the edge", () => store.merge({ "@type": DRAFT, "@id": "d1", accessLevel: Access.public, [rel]: null })],
+					["a write of the step in progress itself", () => store.merge({ ...node, [rel]: referenceTo(SEQ_PATH_LABEL, testStepRecord("3")) })],
+					["a removal", () => store.remove({ label: DRAFT, id: "d1", edge: { rel, to: { label: SEQ_PATH_LABEL, id: testStepRecord("1") } } })],
+				];
+				for (const [said, write] of writes) expect(await inTestStep("3", () => refusalOf(write)), `${said} that states ${rel}`).toEqual(refused);
+				expect(await inTestStep("3", () => store.writeMany([{ verb: WRITE_VERB.merge, node }])), `a unit of a batch that states ${rel}`).toMatchObject([{ caused: { refused } }]);
+			}
+			expect(await writersOf(store, DRAFT, "d1")).toEqual([[step("1")], [step("2")]]);
+			expect(await store.versionOf({ label: DRAFT, id: "d2" })).toBeNull();
+			await done?.();
+		});
+
+		/** A step of another instance's actuality, and its record. */
+		const ELSEWHERE = "77-1.0.1";
+		const elsewhere = (stated: Record<string, unknown> = {}) => aStepRecord(ELSEWHERE, Date.parse(WRITTEN), { accessLevel: WRITER.accessLevel, ...stated });
+		/** Runs `write` as one that carries the activities `ids` names for `writer`. */
+		const carrying = async <T>(store: IQuadStore, writer: string | undefined, write: () => Promise<T>, ids: readonly string[] = [ELSEWHERE]): Promise<T> => {
+			const { allowed } = await carriedActivities(store, ids, TEST_ACTUALITY, writer);
+			return await runCarrying({ activities: allowed, keepsGeneration: false }, write);
+		};
+		/** Writes the record of a step of this instance that `performer` performed, as the engine does. */
+		const recordStep = (store: IQuadStore, seqPath: string, performer: string, stated: Record<string, unknown> = {}) =>
+			runEngineWrite(() => store.merge(aStepRecord(testStepRecord(seqPath), Date.parse(WRITTEN), { performedBy: performer, endedAtTime: WRITTEN, ...stated })));
+
+		it("keeps what a document states generated a record beside the step that imports it, and leaves out what revised it there", async () => {
+			const { store } = await opened();
+			const document = {
+				"@type": NOTE_LABEL,
+				...WRITER,
+				body: "A note from elsewhere",
+				wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, ELSEWHERE),
+				wasRevisedBy: referenceTo(SEQ_PATH_LABEL, "77-1.0.2"),
+			};
+			const id = await inTestStep("1", () => runCarrying({ activities: new Map(), keepsGeneration: true }, () => store.create(document)));
+			expect(await writersOf(store, NOTE_LABEL, id)).toEqual([[[SEQ_PATH_LABEL, ELSEWHERE]], [step("1")]]);
+			await done?.();
+		});
+
+		it("refuses a write and a removal of an activity's record outside the engine, whose performer a caller could state", async () => {
+			const { store } = await opened();
+			await recordStep(store, "1", "did:example:person");
+			const refused = { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE };
+			const id = testStepRecord("1");
+			const forged = { "@type": SEQ_PATH_LABEL, "@id": id, accessLevel: Access.private };
+			const writes: [string, () => Promise<unknown>][] = [
+				["a create", () => store.create(aStepRecord(testStepRecord("5"), Date.parse(WRITTEN)))],
+				["another performer", () => store.merge({ ...forged, performedBy: "did:example:another" })],
+				["another turn's level", () => store.merge({ ...forged, turnCeiling: Access.public })],
+				["a removal", () => store.remove({ label: SEQ_PATH_LABEL, id })],
+				["a removal of its performer", () => store.remove({ label: SEQ_PATH_LABEL, id, edge: { rel: "performedBy", to: { label: PRINCIPAL_LABEL, id: "did:example:person" } } })],
+				[
+					"a create carried from another instance",
+					() => carrying(store, "did:example:sibling", () => store.create(aStepRecord(testStepRecord("5"), Date.parse(WRITTEN))), [testStepRecord("5")]),
+				],
+			];
+			for (const [said, write] of writes) expect(await inTestStep("3", () => refusalOf(write)), said).toEqual(refused);
+			await done?.();
+		});
+
+		it("lets the principal who brought an activity's record from another instance change it, and nobody else", async () => {
+			const { store } = await opened();
+			await recordStep(store, "1", "did:example:sibling");
+			await recordStep(store, "2", "did:example:another");
+			await inTestStep("1", () => carrying(store, "did:example:sibling", () => store.merge(elsewhere())));
+			expect(await writersOf(store, SEQ_PATH_LABEL, ELSEWHERE), "a step from elsewhere names the activity that brought it").toEqual([[step("1")], []]);
+			await inTestStep("1", () => carrying(store, "did:example:sibling", () => store.merge(elsewhere({ stepText: "a step that ended" }))));
+			const change = (writer: string | undefined) => () => carrying(store, writer, () => store.merge(elsewhere({ stepText: "a forged step" })));
+			const refused = { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE };
+			for (const writer of ["did:example:another", undefined]) expect(await inTestStep("2", () => refusalOf(change(writer))), String(writer)).toEqual(refused);
+			const { allowed } = await carriedActivities(store, ["77-1.0.3"], TEST_ACTUALITY, "did:example:another");
+			await inTestStep("1", () => carrying(store, "did:example:sibling", () => store.merge(aStepRecord("77-1.0.3", Date.parse(WRITTEN))), ["77-1.0.3"]));
+			await expect(
+				inTestStep("2", () =>
+					runCarrying({ activities: allowed, keepsGeneration: false }, () => store.merge(aStepRecord("77-1.0.3", Date.parse(WRITTEN), { stepText: "a race" }))),
+				),
+				"a write allowed before another caller wrote the activity",
+			).rejects.toThrow(ChangedSinceRead);
+			expect(await recordOf(store, SEQ_PATH_LABEL, ELSEWHERE, AccessQuery.all)).toMatchObject({ stepText: "a step that ended" });
+			await done?.();
+		});
+
+		it("returns the activity that wrote a record as this instance recorded it, and none where it isn't known", async () => {
+			const { store } = await opened();
+			const titled = (id: string, title: string) => ({ "@type": DRAFT, id, title, accessLevel: Access.public, generatedAtTime: WRITTEN });
+			const names = ["ended", "revised", "running", "unrecorded", "imported"].map((id) => ({ label: DRAFT, id }));
+			await recordStep(store, "1", "did:example:person");
+			await recordStep(store, "2", "did:example:model", { turnCeiling: Access.private });
+			await runEngineWrite(() => store.merge(aStepRecord(testStepRecord("3"), Date.parse(WRITTEN), { endedAtTime: undefined })));
+			await inTestStep("1", () => store.create(titled("ended", "One")));
+			await inTestStep("1", () => store.create(titled("revised", "One")));
+			await inTestStep("2", () => store.merge(titled("revised", "Two")));
+			await inTestStep("3", () => store.create(titled("running", "One")));
+			await inTestStep("4", () => store.create(titled("unrecorded", "One")));
+			await inTestStep("4", () =>
+				runCarrying({ activities: new Map(), keepsGeneration: true }, () =>
+					store.create({ ...titled("imported", "One"), wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, testStepRecord("1")) }),
+				),
+			);
+			const written = await writingActivities(store, names);
+			expect(Object.fromEntries([...written].map(([curie, { performedBy }]) => [curie, referencedIds(performedBy)]))).toEqual({
+				[curieOf({ label: DRAFT, id: "ended" })]: ["did:example:person"],
+				[curieOf({ label: DRAFT, id: "revised" })]: ["did:example:model"],
+			});
 			await done?.();
 		});
 
 		it("names no writer beside an activity's own record, which states who performed it, nor on what that record owns", async () => {
 			const { store } = await opened();
 			const id = testStepRecord("1");
-			await inTestStep("2", () => store.create(aStepRecord(id, Date.parse(WRITTEN), { result: "what the step returned", accessLevel: WRITER.accessLevel })));
+			await inTestStep("2", () => runEngineWrite(() => store.create(aStepRecord(id, Date.parse(WRITTEN), { result: "what the step returned", accessLevel: WRITER.accessLevel }))));
 			const [body, ...others] = await store.query({ subject: id, predicate: LinkRelations.HAS_BODY.rel, namedGraph: SEQ_PATH_LABEL });
 			expect(others).toEqual([]);
 			expect([await writersOf(store, SEQ_PATH_LABEL, id), await writersOf(store, BODY_LABEL, String(body?.object))]).toEqual([

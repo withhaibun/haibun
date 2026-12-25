@@ -12,7 +12,6 @@ import {
 	statedLevel,
 	READING_LABEL,
 	ReadingSchema,
-	SEQ_PATH_LABEL,
 	SPECIFIC_RESOURCE_LABEL,
 	StatedRecordSchema,
 	anchorPart,
@@ -47,9 +46,8 @@ import { curieOf, keptLevel, referencedNames, referenceTo, WRITE_VERB, type TRec
 /** The store a reading writes and reads: the discourse writes and the read of records. */
 type TReadingStore = TDiscourseStore & TRecordReader & Pick<IQuadStore, "readRecord">;
 
-/** Who writes a note: its author, the record name of the step that writes it, the time it is written at (an ISO time), and the level
- *  it is written at. */
-export type TNoteWriter = { readonly author: string; readonly step: string; readonly at: string; readonly accessLevel: AccessLevel };
+/** Who writes a note: its author, the time it is written at (an ISO time), and the level it is written at. */
+export type TNoteWriter = { readonly author: string; readonly at: string; readonly accessLevel: AccessLevel };
 
 /** Returns a stable reading id per source, so reading the source again replaces the previous reading and doesn't add one per run. */
 export function readingIdFor(sourceLabel: string, sourceId: string): string {
@@ -69,7 +67,7 @@ export type TDeclaringText = { readonly reading: string; readonly text: TRecordN
  *  type's records and one of their readings, so a text that declares many records reads their writers at once. */
 export async function declaringTexts(store: TRecordReader, names: readonly TRecordName[]): Promise<ReadonlyMap<string, TDeclaringText>> {
 	const readingOf = [...(await recordsNamed(store, names, AccessQuery.all))].flatMap(([curie, vertex]) =>
-		referencedNames(vertex[LinkRelations.WAS_GENERATED_BY.rel]).flatMap(({ label, id }) => (label === READING_LABEL ? [[curie, { label, id }] as const] : [])),
+		referencedNames(vertex[LinkRelations.WAS_STATED_BY.rel]).flatMap(({ label, id }) => (label === READING_LABEL ? [[curie, { label, id }] as const] : [])),
 	);
 	const readings = await recordsNamed(
 		store,
@@ -158,11 +156,11 @@ function fieldOfTerm(type: TLinkedType, persistedAs: string, term: string): stri
  *
  * A record a row declares and a reference are each written at the level of the text, narrowed to the broadest level its type declares,
  * so a reader who doesn't read the text doesn't read what it states either, and each write passes the store's gate of the writer's
- * levels. A row's record names the reading as its `prov:wasGeneratedBy`, which makes the text its one writer: a row of another text
+ * levels. A row's record names the reading as its `hbn:wasStatedBy`, which makes the text its one writer: a row of another text
  * that declares it, and a row that declares a record written by hand, are refused.
  *
  * A Reading records what it read (`prov:used`), the step that read it and every statement it made, and each anchor it wrote
- * links it through `prov:wasGeneratedBy`. Reading a rewritten text then undoes the previous reading and leaves statements
+ * links it through `hbn:wasStatedBy`. Reading a rewritten text then undoes the previous reading and leaves statements
  * asserted by hand unchanged. The Reading, each anchor and each declared record state `at` (an ISO time) as their `generatedAtTime`.
  * The Reading is held at private, the one level its type declares, each anchor at the text's level, and an edge a link writes from a
  * record states the level the store holds the record at. A text read as a `document` names records by links a markdown renderer follows.
@@ -257,7 +255,7 @@ export async function readTypedLinks(
 				...partOf,
 				[LinkRelations.GENERATED_AT_TIME.rel]: at,
 				[LinkRelations.ACCESS_LEVEL.rel]: levelFor(record.persistedAs),
-				[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(READING_LABEL, readingId),
+				[LinkRelations.WAS_STATED_BY.rel]: referenceTo(READING_LABEL, readingId),
 			},
 		});
 		stated.push({ kind: "individual", label: record.persistedAs, id: record.id });
@@ -280,7 +278,7 @@ export async function readTypedLinks(
 		const { specificResourceId } = await anchorPart(store, anchorSourceOf(base, await bodiesOf(base), part), part, at, {
 			accessLevel: textLevel,
 			...(linkText ? { label: linkText } : {}),
-			generatedBy: reading,
+			statedBy: reading,
 		});
 		const written = { label: SPECIFIC_RESOURCE_LABEL, id: specificResourceId };
 		stated.push({ kind: "individual", ...written });
@@ -361,8 +359,7 @@ export async function readProseLinks(
 }
 
 /** Creates a Note individual that owns its markdown body as a Body, with the period it describes and the edges `stated` adds,
- *  and returns its id. `step` is the record name of the step that writes it, which with its author and its text is the Note's
- *  key, and `at` (an ISO time) is the Note's `generatedAtTime`. The `note` and `annotate` acts both call it. `name` titles the node by the truncated note text and not by its id. The
+ *  and returns its id, which the step in progress, its author and its text derive. `written.at` (an ISO time) is the Note's `generatedAtTime`. The `note` and `annotate` acts both call it. `name` titles the node by the truncated note text and not by its id. The
  *  note is markdown, so readTypedLinks derives the facts its links state with the Note as their subject, or records `provenance.statements`
  *  in their place. */
 export async function createNote(
@@ -378,7 +375,6 @@ export async function createNote(
 		author: written.author,
 		[LinkRelations.ACCESS_LEVEL.rel]: written.accessLevel,
 		[LinkRelations.GENERATED_AT_TIME.rel]: written.at,
-		[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, written.step),
 		body: text,
 		...(stated?.start ? { startedAtTime: stated.start } : {}),
 		...(stated?.end ? { endedAtTime: stated.end } : {}),

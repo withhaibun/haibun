@@ -25,7 +25,6 @@ import {
 	noteDomainDefinition,
 	PersistedVertexSchema,
 	REVISION_LABEL,
-	SEQ_PATH_LABEL,
 	type AccessLevel,
 	type TDomainDefinition,
 	type TRegisteredDomain,
@@ -123,7 +122,6 @@ const noteOf = (body: string, accessLevel: AccessLevel, audience: string | undef
 	body,
 	accessLevel,
 	generatedAtTime: WRITTEN,
-	[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, `audience.0.${body.length}`),
 	...(audience === undefined ? {} : { [LinkRelations.AUDIENCE.rel]: referenceTo(LEDGER, audience) }),
 	...extra,
 });

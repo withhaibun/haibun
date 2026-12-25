@@ -90,7 +90,7 @@ import { DomainKeySchema } from "../../domains/domains.js";
 import { StepMethodSchema } from "../../steps/domains/step-method.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
-import { referenceTo, WRITE_VERB } from "../../records/domains/unit.js";
+import { WRITE_VERB } from "../../records/domains/unit.js";
 import { bodyByMediaType } from "../../records/pipelines/body-reads.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
@@ -902,14 +902,7 @@ describe("step-dispatch", () => {
 			const store = world.shared.getStore();
 			const [asker, other] = ["did:example:asker", "did:example:other"];
 			const question = (author: string, accessLevel: AccessLevel) =>
-				store.create({
-					"@type": NOTE_LABEL,
-					author,
-					accessLevel,
-					body: `greet Ada at ${accessLevel}`,
-					generatedAtTime: recordTime(world),
-					[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "asked.0"),
-				});
+				store.create({ "@type": NOTE_LABEL, author, accessLevel, body: `greet Ada at ${accessLevel}`, generatedAtTime: recordTime(world) });
 			const [own, anothers, unread] = [await question(asker, Access.private), await question(other, Access.public), await question(other, Access.private)];
 			const reply = async (path: number[], repliesTo: string, principal: string | undefined, reads: AccessLevel) => {
 				const call = verifiedCallerAt({ held: [tool.descriptor.capability, readAction(reads)], principal, repliesTo });

@@ -26,7 +26,7 @@ export type TSpineRelations = { orderPredicates: ReadonlySet<string>; containmen
 export const DEFAULT_SPINE_RELATIONS: TSpineRelations = {
 	orderPredicates: new Set([LinkRelations.PRECEDED_BY.rel]),
 	containmentPredicates: new Set([LinkRelations.PART_OF.rel]),
-	attachmentPredicates: new Set([LinkRelations.WAS_GENERATED_BY.rel, LinkRelations.IN_REPLY_TO.rel]),
+	attachmentPredicates: new Set([LinkRelations.WAS_GENERATED_BY.rel, LinkRelations.WAS_STATED_BY.rel, LinkRelations.IN_REPLY_TO.rel]),
 };
 
 /** Derives spine relation sets from catalog `edgeRels`, merging sub-properties onto the default core relations. */
@@ -37,7 +37,8 @@ export function spineRelationsFrom(edgeRels: Readonly<Record<string, string>>): 
 	for (const [edgeName, rel] of Object.entries(edgeRels)) {
 		if (isSubPropertyOf(rel, LinkRelations.PRECEDED_BY.rel)) orderPredicates.add(edgeName);
 		else if (isSubPropertyOf(rel, LinkRelations.PART_OF.rel)) containmentPredicates.add(edgeName);
-		else if (isSubPropertyOf(rel, LinkRelations.WAS_GENERATED_BY.rel) || isReplyEdge(rel)) attachmentPredicates.add(edgeName);
+		else if (isSubPropertyOf(rel, LinkRelations.WAS_GENERATED_BY.rel) || isSubPropertyOf(rel, LinkRelations.WAS_STATED_BY.rel) || isReplyEdge(rel))
+			attachmentPredicates.add(edgeName);
 	}
 	return { orderPredicates, containmentPredicates, attachmentPredicates };
 }

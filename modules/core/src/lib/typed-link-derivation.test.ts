@@ -24,7 +24,7 @@ import { bodyIdOf, DEFAULT_BODY_KIND } from "./records/derivations/bodies.js";
 import { MEDIA_TYPE } from "./domains/media-types.js";
 import { readUpTo, recordOf } from "./records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "./domains/hypermedia.js";
-import { declaredTypeOf, testStepRecord, storeDeclaring, TEST_LEVELS } from "./test/declared-types.js";
+import { declaredTypeOf, storeDeclaring, TEST_LEVELS } from "./test/declared-types.js";
 import * as z from "zod";
 import { FRAGMENT_SPEC } from "./domains/media-fragments.js";
 import type { TLinkVocabulary } from "./mdld/domains/typed-links.js";
@@ -126,7 +126,7 @@ describe("readTypedLinks", () => {
 	it("marks the anchors it writes with the reading that generated them", async () => {
 		await readTypedLinks(store, vocab, source, "[that clause:cites](#FieldReport:spec-1:~:text=a%20clause)", READ_AT);
 		const anchorId = itemAt(await edgesOf(store, source.id, LinkRelations.CITES.rel), 0);
-		expect(await edgesOf(store, anchorId, LinkRelations.WAS_GENERATED_BY.rel)).toEqual([readingIdFor(REPORT, source.id)]);
+		expect(await edgesOf(store, anchorId, LinkRelations.WAS_STATED_BY.rel)).toEqual([readingIdFor(REPORT, source.id)]);
 	});
 
 	it("retracts exactly the previous reading when the text is rewritten", async () => {
@@ -162,7 +162,7 @@ describe("a note's own links", () => {
 		const store = storeDeclaring(DECLARED, TEST_LEVELS);
 		await store.merge({ accessLevel: Access.private, "@type": REPORT, id: "spec-1", generatedAtTime: READ_AT, text: REPORT_BODY });
 		const link = "Contradicts [a later clause:linksTo](#FieldReport:spec-1:~:text=a%20later%20clause).";
-		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1"), at: READ_AT, accessLevel: Access.private }, link);
+		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", at: READ_AT, accessLevel: Access.private }, link);
 		const anchorId = itemAt(await edgesOf(store, noteId, LinkRelations.LINKS_TO.rel), 0);
 		expect(await edgesOf(store, anchorId, LinkRelations.HAS_SOURCE.rel)).toEqual([reportBody("spec-1")]);
 	});
@@ -171,7 +171,7 @@ describe("a note's own links", () => {
 describe("a Note's Body", () => {
 	it("is named by the rule that names a record's Body from its declaration", async () => {
 		const store = storeDeclaring(DECLARED, TEST_LEVELS);
-		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1"), at: READ_AT, accessLevel: Access.private }, "A *note*.");
+		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", at: READ_AT, accessLevel: Access.private }, "A *note*.");
 		const bodyId = `body-${noteId}-${DEFAULT_BODY_KIND}-text-markdown`;
 		expect(await edgesOf(store, noteId, LinkRelations.HAS_BODY.rel)).toEqual([bodyId]);
 		expect(await recordOf(store, BODY_LABEL, bodyId, AccessQuery.all)).toMatchObject({ content: "A *note*.", mediaType: MEDIA_TYPE.markdown });

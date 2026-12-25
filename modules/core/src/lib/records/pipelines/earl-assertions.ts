@@ -132,7 +132,7 @@ function earlUnits(
 						? { [EARL_RESULT_EDGE.pointer]: pointers.map((expression, p) => ({ "@type": EARL_LABEL.pointer, id: `${id} pointer ${p}`, expression, generatedAtTime, accessLevel })) }
 						: {}),
 				},
-				[EARL_ASSERTION_EDGE.wasGeneratedBy]: referenceTo(SEQ_PATH_LABEL, step),
+				[EARL_ASSERTION_EDGE.wasStatedBy]: referenceTo(SEQ_PATH_LABEL, step),
 				...(used === undefined ? {} : { [EARL_ASSERTION_EDGE.used]: [...used] }),
 			},
 		});

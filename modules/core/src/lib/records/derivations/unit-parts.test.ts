@@ -24,6 +24,10 @@ import {
 	unitParts,
 } from "./unit-parts.js";
 import { contentAddress, contentHash } from "../../domains/content-address.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
+import { refusalOf } from "../../test/refusals.js";
+import { runEngineCopy, WRITER_STATED_ISSUE } from "../domains/engine-writes.js";
+import { provenanceBy } from "./provenance.js";
 import { leveledUnit, SERVED_LEVELS } from "./write-levels.js";
 
 const MESSAGE = "Message";
@@ -292,17 +296,20 @@ describe("a record of a type that declares a key", () => {
 	it("is identified by the step in progress where its key reads the step that generated it, as the store's provenance states it", () => {
 		const byStep = partDeclarationOf({ id: "id", keys: [{ address: ["wasGeneratedBy", "name"] }], schema: z.object({ id: z.string(), name: z.string() }), edges: {} });
 		const written = (step: string | undefined) =>
-			unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, name: "A" }, undefined, () => byStep, step === undefined ? undefined : () => step).record.id;
+			unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, name: "A" }, undefined, () => byStep, step === undefined ? undefined : provenanceBy(() => step))
+				.record.id;
 		expect(written("feature.0.1")).toBe(contentAddress(PERSON, [`${SEQ_PATH_LABEL}:feature.0.1`, "A"]));
 		expect(written("feature.0.2"), "a record another step writes is another record").not.toBe(written("feature.0.1"));
-		const stated = unitParts(
-			WRITE_VERB.create,
-			{ accessLevel: Access.private, "@type": PERSON, name: "A", wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, "feature.0.1") },
-			undefined,
-			() => byStep,
-			() => "feature.0.2",
-		);
-		expect(stated.record.id, "a record that states its step is identified by that step").toBe(written("feature.0.1"));
+		const stated = () =>
+			unitParts(
+				WRITE_VERB.create,
+				{ accessLevel: Access.private, "@type": PERSON, name: "A", wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, "feature.0.1") },
+				undefined,
+				() => byStep,
+				provenanceBy(() => "feature.0.2"),
+			);
+		expect(runEngineCopy(stated).record.id, "a copy of a record that states its step is identified by that step").toBe(written("feature.0.1"));
+		expect(refusalOf(stated), "a caller doesn't choose the step its record is identified by").toEqual(fieldRefusal("wasGeneratedBy", WRITER_STATED_ISSUE));
 		expect(() => written(undefined), "in a store that states no provenance").toThrow(
 			keyFieldsMissingWriteRefusal(PERSON, keysNamed([{ address: ["wasGeneratedBy", "name"] }]), "create"),
 		);
@@ -311,7 +318,7 @@ describe("a record of a type that declares a key", () => {
 			{ accessLevel: Access.private, "@type": PERSON, id: written("feature.0.1"), name: "B" },
 			undefined,
 			() => byStep,
-			() => "feature.0.2",
+			provenanceBy(() => "feature.0.2"),
 		);
 		expect(updated.record.id, "an update in a later step names the held record, since the store states its step on the first write").toBe(written("feature.0.1"));
 	});

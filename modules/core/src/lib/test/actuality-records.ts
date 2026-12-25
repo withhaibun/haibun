@@ -6,7 +6,9 @@ import { MEDIA_TYPE } from "../domains/media-types.js";
 import { EVENT_TYPE, LOG_LEVEL_INFO, RECORDED_STATUS } from "../domains/protocol.js";
 import { Access, SEQ_PATH_LABEL } from "../domains/resources.js";
 import { RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL } from "../domains/run-artifact.js";
+import { runEngineWrite } from "../records/domains/engine-writes.js";
 import { NODE_KEY } from "../records/domains/unit.js";
+import type { IQuadStore } from "../steps/ports.js";
 
 /** The fields each record of actuality states: its actuality feature, which its id begins with, and when it was written, which is the time `at`
  *  (in milliseconds) that it describes. */
@@ -29,6 +31,10 @@ export const aStepRecord = (id: string, at: number, stated: Record<string, unkno
 	[SEQ_PATH_EDGE.performedBy]: "did:example:performer",
 	...stated,
 });
+
+/** Writes the record `aStepRecord` returns, as actuality writes it: a store that reads a step record's declaration refuses it of any other writer. */
+export const writeStepRecord = (store: Pick<IQuadStore, "merge">, ...step: Parameters<typeof aStepRecord>): Promise<string> =>
+	runEngineWrite(() => store.merge(aStepRecord(...step)));
 
 /** The record of what was logged at `at`, with the fields `stated` states in place of these. */
 export const aLogMessage = (id: string, at: number, stated: Record<string, unknown> = {}) => ({

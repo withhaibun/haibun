@@ -16,13 +16,17 @@ import { recordTime } from "../../actuality/domains/record-time.js";
 import { ASSUMED_CHECK, CHECK_NAMESPACE, field } from "../../steps/domains/contract.js";
 import { actionOK } from "../../domains/util.js";
 import { passWithDefaults } from "../../test/lib.js";
-import { inTestStep, TEST_LEVELS, testServedWrite } from "../../test/declared-types.js";
+import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS, testServedWrite, testStepRecord, WRITER_DEFINITIONS } from "../../test/declared-types.js";
+import { noteDomainDefinition } from "../../domains/note-domain.js";
+import { bodyDomainDefinition } from "../../domains/resource-domains.js";
+import { SOFTWARE_AGENT_KIND } from "../../domains/principal-record.js";
+import { BODY_LABEL, NOTE_LABEL, PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { getSteppers } from "../../adapters/workspace-lib.js";
 import { LOGIC_STEPPER } from "../../domains/protocol.js";
 import { callerAt, runInCall, runWritingIn } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
-import { ChangedSinceRead, WRITE_VERB, WriteOutsideContract, type TUnitWrite } from "../../records/domains/unit.js";
+import { ChangedSinceRead, referenceTo, WRITE_VERB, WriteOutsideContract, type TUnitWrite } from "../../records/domains/unit.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
 import { unreadReferenceRefused } from "../../steps/domains/quad-types.js";
@@ -98,6 +102,31 @@ describe("RemoteQuadStore", () => {
 		const nine = { "@id": recordIri("Widget", "w-9"), "@type": "Widget", id: "w-9", name: "Nine", accessLevel: Access.private };
 		expect(await recordOf(backing, "Widget", "w-9", AccessQuery.all)).toEqual(nine);
 		expect(await readUpTo(satellite, { accessLevel: AccessQuery.all, label: "Widget", filters: equalTo({ id: "w-9" }) }, MAX_PAGE_ROWS)).toEqual([nine]);
+	});
+
+	it("states no writer of a record it moves to a served store, which names the caller's work there, and keeps a record whose key reads the step that wrote it", async () => {
+		const definitions = [noteDomainDefinition, bodyDomainDefinition, ...WRITER_DEFINITIONS];
+		const [serving, satellite] = [storeOfDomains(definitions, OPEN_TEST_LEVELS), storeOfDomains(definitions, OPEN_TEST_LEVELS)];
+		const remote = new RemoteQuadStore({
+			url: "http://main:1",
+			sign,
+			graphs: [PRINCIPAL_LABEL],
+			fetchImpl: servingPeer(serving).fetchImpl,
+			requiredReferences: serving.requiredReferences,
+		});
+		await remote.connect();
+		const stated = { accessLevel: Access.public, generatedAtTime: "2026-12-24T00:00:00.000Z" };
+		const writerOf = async (store: QuadStore, label: string, id: string) => (await recordOf(store, label, id, AccessQuery.all))?.[LinkRelations.WAS_GENERATED_BY.rel];
+		const agent = { "@type": PRINCIPAL_LABEL, id: "did:example:a", name: "a", controller: "did:example:a", kind: SOFTWARE_AGENT_KIND, ...stated };
+		await inTestStep("0.1", () => satellite.create(agent));
+		const note = await inTestStep("0.1", () => satellite.create({ "@type": NOTE_LABEL, author: agent.id, body: "Rye is a cereal.", ...stated }));
+		await inTestStep("0.2", () => satellite.registerStore(remote, [PRINCIPAL_LABEL]));
+		expect(await writerOf(serving, PRINCIPAL_LABEL, agent.id)).toEqual([referenceTo(SEQ_PATH_LABEL, testStepRecord("0.9"))]);
+		await expect(
+			inTestStep("0.2", () => satellite.registerStore(remote, [NOTE_LABEL, BODY_LABEL])),
+			"a Note's id is derived from the step that wrote it",
+		).rejects.toThrow();
+		expect(await writerOf(satellite, NOTE_LABEL, note), "the Note stays here, with its writer").toEqual([referenceTo(SEQ_PATH_LABEL, testStepRecord("0.1"))]);
 	});
 
 	it("refuses a typed record that the serving store served without a reference its schema requires", async () => {

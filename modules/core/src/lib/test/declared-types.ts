@@ -145,7 +145,7 @@ export function declaredTypeOf({ schema, topology }: TDomainDefinition): [string
 export const servedTypes = (types: Record<string, TDeclaredType>): TReadDeclarations => ({ ...declaredTypes(types), idOf: servedIdOf });
 
 /** The actuality feature of a test's steps. */
-const TEST_ACTUALITY = "1-1";
+export const TEST_ACTUALITY = "1-1";
 
 /** Runs `call` within the step at `seqPath`, as a step's dispatch runs its action, so a store states the step as the provenance of
  *  each record `call` writes. */
@@ -165,7 +165,7 @@ export const testStepRecord = (seqPath: string): string => formatRecordName({ ac
 export const testCurrentStep = (): string => (inCall()?.step === undefined ? testStepRecord("0") : activityInFlight(TEST_ACTUALITY));
 
 /** Runs a write a test makes through a served store as the serving instance runs it, in the activity of its caller's writes at `0.9`. */
-export const testServedWrite: TServedWrite = (writes, write) => runDelegatedWrites({ seqPath: "0.9", writes }, write);
+export const testServedWrite: TServedWrite = ({ writes }, write) => runDelegatedWrites({ seqPath: "0.9", writes }, write);
 
 /** The levels of a test's store that holds what a writer writes, as actuality's store does: it reads and writes within the call in
  *  progress, holds a record that doesn't state its level at private, checks each write against the step in progress, links each

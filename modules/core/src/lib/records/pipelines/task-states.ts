@@ -98,7 +98,7 @@ async function latestAssertionsIn(source: TStaleRecordsPorts, ids: readonly stri
 	for (const [test, vertex] of await latestAssertionRecords(source.store, ids)) {
 		const result = itemAt(referencedNames(vertex[EARL_ASSERTION_EDGE.result]), 0);
 		// The read leaves out an edge to a step the caller doesn't read, so an assertion may state no step here.
-		const [generatedBy] = referencedNames(vertex[EARL_ASSERTION_EDGE.wasGeneratedBy]);
+		const [generatedBy] = referencedNames(vertex[EARL_ASSERTION_EDGE.wasStatedBy]);
 		latest.set(test, { at: String(vertex.generatedAtTime), assertion: readIdOf(vertex), result, ...(generatedBy === undefined ? {} : { generatedBy: generatedBy.id }) });
 	}
 	if (latest.size === 0) return new Map();

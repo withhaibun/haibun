@@ -53,8 +53,8 @@ const selectorOf = (part: TPart): { label: string; fields: Record<string, string
  *  digest differs from the Body it holds. A quote's optional prefix and suffix let a short or repeated quote resolve
  *  to one occurrence. Returns the ids it wrote and the selector's type. A Note's oa:hasTarget (anchor) or oa:hasBody linksTo
  *  (cross-reference) points at the SpecificResource. The selector id lets a caller that owns the anchor retract the pair. `label`
- *  is the name a reader gave this part where it was referenced, so it reads as more than its selector, and `generatedBy` names the
- *  record that generated the anchor, such as the reading of a text. Both ids are content addresses of what the anchor states, its source's
+ *  is the name a reader gave this part where it was referenced, so it reads as more than its selector, and `statedBy` names the
+ *  reading of a text that states the anchor. Both ids are content addresses of what the anchor states, its source's
  *  digest among it, so anchoring the same part of the same text again writes the same records, and anchoring it after an edit of
  *  the source writes a new anchor beside the stale one. Both records state `at` (an ISO time) as their `generatedAtTime`, and the level `stated` names, the level of the record that writes the anchor. */
 export async function anchorPart(
@@ -62,7 +62,7 @@ export async function anchorPart(
 	source: TAnchorSource,
 	part: TPart,
 	at: string,
-	stated: { accessLevel: AccessLevel; label?: string; generatedBy?: TRecordName },
+	stated: { accessLevel: AccessLevel; label?: string; statedBy?: TRecordName },
 ): Promise<{ specificResourceId: string; selectorId: string; selectorLabel: string }> {
 	const selector = selectorOf(part);
 	// An anchor reads as the part it represents. Its id is a content address. Resolving the title through its selector is a hop through
@@ -71,7 +71,7 @@ export async function anchorPart(
 		label: stated.label ?? selector.reads,
 		[LinkRelations.HAS_SOURCE.rel]: referenceTo(BODY_LABEL, source.id),
 		[SOURCE_DIGEST]: source.digest,
-		...(stated.generatedBy === undefined ? {} : { [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(stated.generatedBy.label, stated.generatedBy.id) }),
+		...(stated.statedBy === undefined ? {} : { [LinkRelations.WAS_STATED_BY.rel]: referenceTo(stated.statedBy.label, stated.statedBy.id) }),
 	};
 	const specificResourceId = contentAddress(SPECIFIC_RESOURCE_LABEL, [anchor, selector.label, selector.fields]);
 	const selectorId = contentAddress(selector.label, [specificResourceId, selector.fields]);

@@ -134,8 +134,8 @@ export const bodyDomainDefinition: TDomainDefinition = declareDomain({
  */
 const TEXT_QUOTE_SELECTOR_DOMAIN = "text-quote-selector";
 
-/** The edge from an anchor to the reading that wrote it. */
-const GENERATED_BY_READING = { rel: LinkRelations.WAS_GENERATED_BY.rel, range: READING_LABEL, reference: true };
+/** The edge from an anchor to the reading that states it. */
+const STATED_BY_READING = { rel: LinkRelations.WAS_STATED_BY.rel, range: READING_LABEL, reference: true };
 
 export const textQuoteSelectorDomainDefinition: TDomainDefinition = declareDomain({
 	noun: { singular: "quote selector", plural: "quote selectors" },
@@ -150,8 +150,8 @@ export const textQuoteSelectorDomainDefinition: TDomainDefinition = declareDomai
 		type: OA_TEXT_QUOTE_SELECTOR,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, exact: LinkRelations.EXACT.rel, prefix: LinkRelations.PREFIX.rel, suffix: LinkRelations.SUFFIX.rel },
-		// The reading that wrote the selector, which a later reading of the same text retracts.
-		edges: { wasGeneratedBy: GENERATED_BY_READING },
+		// The reading that states the selector, which a later reading of the same text retracts.
+		edges: { wasStatedBy: STATED_BY_READING },
 		// The quote is the labelling property and isn't mapped to CONTENT.rel. The selector doesn't have content, and
 		// stating the quote as its content would serialize a false statement.
 		displayLabel: "exact",
@@ -174,7 +174,7 @@ export const fragmentSelectorDomainDefinition: TDomainDefinition = declareDomain
 		type: OA_FRAGMENT_SELECTOR,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, value: LinkRelations.VALUE.rel, conformsTo: { rel: LinkRelations.CONFORMS_TO.rel, holds: PROPERTY_HOLDS.address } },
-		edges: { wasGeneratedBy: GENERATED_BY_READING },
+		edges: { wasStatedBy: STATED_BY_READING },
 		displayLabel: "value",
 		sortColumns: { value: TEXT_COLUMN },
 	},
@@ -199,7 +199,7 @@ export const specificResourceDomainDefinition: TDomainDefinition = declareDomain
 			// its record's level holds, so the store bounds an annotation's passage by the record it quotes.
 			hasSource: { rel: LinkRelations.HAS_SOURCE.rel, range: BODY_LABEL, boundsLevel: true },
 			hasSelector: { rel: LinkRelations.HAS_SELECTOR.rel, range: [TEXT_QUOTE_SELECTOR_LABEL, FRAGMENT_SELECTOR_LABEL], owns: true },
-			wasGeneratedBy: GENERATED_BY_READING,
+			wasStatedBy: STATED_BY_READING,
 		},
 		// Titled through its selector where the individual doesn't carry an rdfs:label.
 		displayLabel: "hasSelector",

@@ -24,6 +24,7 @@ import {
 	KeptLevelSchema,
 	type TMergeNode,
 	type TNode,
+	type TRecordName,
 	type TRemoval,
 	type TUnitRemoved,
 	type TUnitWrite,
@@ -139,8 +140,11 @@ export function isStoreMethod(method: string): boolean {
 	return method.startsWith(STORE_METHOD_PREFIX) && method.slice(STORE_METHOD_PREFIX.length) in STORE_METHODS;
 }
 
-/** Runs a write that the caller in progress makes as the activity that records its writes here, within the writes the contract of the caller's step allows. */
-export type TServedWrite = <T>(writes: TStepWrites | undefined, write: () => Promise<T>) => Promise<T>;
+/** A write or a removal the caller in progress makes: the nodes it writes, the records it removes, and the writes the contract of the caller's step allows. */
+export type TServedCall = { readonly nodes: readonly TMergeNode[]; readonly removes: readonly TRecordName[]; readonly writes: TStepWrites | undefined };
+
+/** Runs a write or a removal that the caller in progress makes as the activity that records its writes here. */
+export type TServedWrite = <T>(call: TServedCall, write: () => Promise<T>) => Promise<T>;
 
 /** The store surface as an `/rpc` method family. Each method requires the action that `requiredStoreCapability` names.
  *  Each call runs against the store that `getStore` returns when the call arrives, and each write through `served`, so the record it writes names its writer. */
@@ -181,27 +185,28 @@ export async function handleStoreCall(store: IQuadStore, method: string, rawPara
 	switch (name) {
 		case WRITE_VERB.create: {
 			const { node, writes } = paramsOf(STORE_METHODS.create.params, rawParams);
-			return { result: await inCallerWrites(served, writes, () => store.create(node)) };
+			return { result: await inCallerWrites(served, [node], writes, () => store.create(node)) };
 		}
 		case WRITE_VERB.merge: {
 			const { node, writes } = paramsOf(STORE_METHODS.merge.params, rawParams);
-			return { result: await inCallerWrites(served, writes, () => store.merge(node)) };
+			return { result: await inCallerWrites(served, [node], writes, () => store.merge(node)) };
 		}
 		case WRITE_VERB.update: {
 			const { node, writes, version } = paramsOf(STORE_METHODS.update.params, rawParams);
-			return { result: await inCallerWrites(served, writes, () => store.update(node, version)) };
+			return { result: await inCallerWrites(served, [node], writes, () => store.update(node, version)) };
 		}
 		case "writeMany": {
 			const { units, writes } = paramsOf(STORE_METHODS.writeMany.params, rawParams);
-			return { result: await inCallerWrites(served, writes, () => store.writeMany(units)) };
+			const nodes = units.map(({ node }) => node);
+			return { result: await inCallerWrites(served, nodes, writes, () => store.writeMany(units)) };
 		}
 		case "remove": {
 			const { removal } = paramsOf(STORE_METHODS.remove.params, rawParams);
-			return { result: await store.remove(removal) };
+			return { result: await served({ nodes: [], removes: [removal], writes: undefined }, () => store.remove(removal)) };
 		}
 		case "removeMany": {
 			const { removals } = paramsOf(STORE_METHODS.removeMany.params, rawParams);
-			return { result: await store.removeMany(removals) };
+			return { result: await served({ nodes: [], removes: removals, writes: undefined }, () => store.removeMany(removals)) };
 		}
 		case "versionOf": {
 			const { name: record } = paramsOf(STORE_METHODS.versionOf.params, rawParams);
@@ -240,14 +245,14 @@ export async function handleStoreCall(store: IQuadStore, method: string, rawPara
 	}
 }
 
-/** Runs a write within the writes of the caller's step, and returns its result as a transport carries it: each record it wrote and
+/** Runs a write of `nodes` within the writes of the caller's step, and returns its result as a transport carries it: each record it wrote and
  *  each change the step's contract refused, with the write's value or the refusal the store threw. */
-async function inCallerWrites<T>(served: TServedWrite, writes: z.infer<typeof StepWritesSchema> | undefined, write: () => Promise<T>) {
+async function inCallerWrites<T>(served: TServedWrite, nodes: readonly TMergeNode[], writes: z.infer<typeof StepWritesSchema> | undefined, write: () => Promise<T>) {
 	const delegatedWrites: TStepWrites | undefined = writes === undefined ? undefined : { ...writes, typeOf: [], refused: [], written: [] };
 	// A write outside a step doesn't add to a step's writes.
 	const recorded = () => (delegatedWrites === undefined ? { written: [], refused: [] } : { written: delegatedWrites.written, refused: delegatedWrites.refused });
 	try {
-		return { ...recorded(), value: await served(delegatedWrites, write) };
+		return { ...recorded(), value: await served({ nodes, removes: [], writes: delegatedWrites }, write) };
 	} catch (error) {
 		return { ...recorded(), refusal: refusalOf(error) };
 	}

@@ -43,7 +43,7 @@ const TASK = "Task";
 const SECRET = "Secret";
 const READ_AT = "2026-07-01T00:00:00.000Z";
 const REPORT_TEXT = { field: "text", mediaType: MEDIA_TYPE.markdown };
-const { CITES, REQUIRES, PART_OF, WAS_GENERATED_BY } = LinkRelations;
+const { CITES, REQUIRES, PART_OF, WAS_STATED_BY } = LinkRelations;
 
 const TaskSchema = PersistedVertexSchema.extend({
 	id: z.string(),
@@ -458,7 +458,7 @@ describe("a text's declared rows", () => {
 
 	it("names the reading as the generator of each record the text declares", async () => {
 		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
-		expect(await edgesOf(store, TASK, "stage", WAS_GENERATED_BY.rel)).toEqual([readingIdFor(REPORT, plan.id)]);
+		expect(await edgesOf(store, TASK, "stage", WAS_STATED_BY.rel)).toEqual([readingIdFor(REPORT, plan.id)]);
 		expect(curieOf({ label: TASK, id: "stage" })).toBe("Task:stage");
 		expect(await store.query({ subject: NOTE_LABEL })).toEqual([]);
 	});

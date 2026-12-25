@@ -39,6 +39,7 @@ describe("the engine's write path", () => {
 		const [written] = await store.writeMany([{ verb: WRITE_VERB.merge, node: forged }]);
 		expect(written, "a unit of a write of several").toMatchObject({ caused: refused });
 		expect(await refusalOf(() => store.remove({ label: STANDING_QUERY_LABEL, id: ID })), "a removal").toEqual(refused);
+		for (const graph of [STANDING_QUERY_LABEL, undefined]) expect(await refusalOf(() => store.clear(graph)), `a clear of ${graph ?? "every graph"}`).toEqual(refused);
 		expect(await refusalOf(() => store.merge(rootInvalidation({ label: "Page", id: "p1" }, AT, Access.private))), "an invalidation").toMatchObject({
 			remedy: typeCollectionRemedy(INVALIDATION_LABEL),
 		});

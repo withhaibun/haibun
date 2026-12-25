@@ -69,7 +69,7 @@ page is accessible accepting serious "0" moderate "0"
 			.map(({ id }) => String(id));
 		expect(failed.length).toBeGreaterThan(0);
 		const assertion = itemAt(await store.query({ predicate: EARL_ASSERTION_EDGE.result, object: itemAt(failed, 0), namedGraph: EARL_LABEL.assertion }), 0);
-		const step = itemAt(await store.query({ subject: assertion.subject, predicate: EARL_ASSERTION_EDGE.wasGeneratedBy, namedGraph: EARL_LABEL.assertion }), 0);
+		const step = itemAt(await store.query({ subject: assertion.subject, predicate: EARL_ASSERTION_EDGE.wasStatedBy, namedGraph: EARL_LABEL.assertion }), 0);
 		// The world doesn't declare the step type, so the test reads the step's text as a quad.
 		expect(await store.get(String(step.object), "stepText", SEQ_PATH_LABEL)).toEqual(expect.stringContaining("page is accessible"));
 	});

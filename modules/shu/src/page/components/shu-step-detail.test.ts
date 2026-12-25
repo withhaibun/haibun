@@ -4,7 +4,8 @@
  * step reads again, so switching steps stops the earlier read and shows the new step's data alone. The record is read from
  * the graph; the variables come from a stubbed RPC behind LiveConduit.
  */
-import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
+import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
+import { aStepRecord, writeStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { refusalsIn, movedPageClock, type TManualClock, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { ACTUALITY_SPEC, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
@@ -47,14 +48,14 @@ describe("shu-step-detail", () => {
 				// The page reads the step's record from what it holds, as it does where the site doesn't respond.
 				if (method !== GRAPH_QUERY) throw new TypeError("the step's record is read from the page");
 				const { label, references } = params.query as { label: string; references: { id: string; via: string[] } };
-				const reached = label === SHARED_GRAPH && references.id === STEP && references.via.includes(EDGE.wasGeneratedBy);
+				const reached = label === SHARED_GRAPH && references.id === STEP && references.via.includes(EDGE.wasStatedBy);
 				return rpcAnswer({ vertices: reached ? [SET_BY_STEP] : [], total: reached ? variableCount : 0, saturated: false }, 200);
 			},
 		});
 		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		// One step of the actuality feature being read: what it requested, what ran, how it went and where.
 		store = actualityStore();
-		await store.merge(aStepRecord(STEP, 1000, { called: "S.does", ranVia: "remote", endedAtTime: new Date(1005).toISOString() }));
+		await writeStepRecord(store, STEP, 1000, { called: "S.does", ranVia: "remote", endedAtTime: new Date(1005).toISOString() });
 		installGraph(cachedGraphOver(store));
 		declareGraphSpec({ ...ACTUALITY_SPEC, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
 		noteActualityFeature(ACTUALITY_FEATURE);
@@ -87,8 +88,8 @@ describe("shu-step-detail", () => {
 
 	it("states whether the step's contract held, as a mark and a word", async () => {
 		const contracted = { called: "S.does", contract: checkN3(CONTRACT_CHECK.requires, "", UNSERVED_RECORDS) };
-		await store.merge(aStepRecord(`${ACTUALITY_FEATURE}.0.3`, 1000, contracted));
-		await store.merge(aStepRecord(`${ACTUALITY_FEATURE}.0.4`, 1000, { ...contracted, actionStatus: "failed", error: "The call is refused before its action runs" }));
+		await writeStepRecord(store, `${ACTUALITY_FEATURE}.0.3`, 1000, contracted);
+		await writeStepRecord(store, `${ACTUALITY_FEATURE}.0.4`, 1000, { ...contracted, actionStatus: "failed", error: "The call is refused before its action runs" });
 		const el = document.createElement(SHU_TAG.STEP_DETAIL) as ShuStepDetail;
 		document.body.appendChild(el);
 		const contractOf = async (path: string) => {
@@ -121,7 +122,7 @@ describe("shu-step-detail", () => {
 	it("reads a running step again as the stream opens again, since the page wasn't sent the step's end, and an ended step no more", async () => {
 		const running = aStepRecord(`${ACTUALITY_FEATURE}.0.5`, 1000, { stepText: "a slow step", actionStatus: "running", ranVia: "remote" });
 		const ended = { ...running, actionStatus: "passed", endedAtTime: new Date(1009).toISOString() };
-		await store.merge(running);
+		await runEngineWrite(() => store.merge(running));
 		const el = document.body.appendChild(document.createElement(SHU_TAG.STEP_DETAIL)) as ShuStepDetail;
 		const afterReopening = async (): Promise<string> => {
 			page.eventStream.disconnect();
@@ -131,10 +132,10 @@ describe("shu-step-detail", () => {
 			return text(el);
 		};
 		await el.open(running.id, SEQ_PATH_LABEL);
-		await store.merge(ended);
+		await runEngineWrite(() => store.merge(ended));
 		expect(text(el)).not.toContain("remote 9ms");
 		expect(await afterReopening()).toContain("remote 9ms");
-		await store.merge({ ...ended, stepText: "a changed step" });
+		await runEngineWrite(() => store.merge({ ...ended, stepText: "a changed step" }));
 		expect(await afterReopening(), "the record of a step that ended is read once").toContain("a slow step");
 	});
 

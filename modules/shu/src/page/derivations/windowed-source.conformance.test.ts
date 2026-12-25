@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Every implementation of the page's paging contract, held to one specification: a list already in memory, pages
 // fetched as a reader reaches them, and the window of a run over the records it wrote.
-import { aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
+import { writeStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { beforeEach } from "vitest";
@@ -68,7 +68,7 @@ describeWindowedSource("the window of a run", async () => {
 	declareGraphSpec(ACTUALITY_SPEC);
 	const store = actualityStore();
 	for (let i = 0; i < CONFORMANCE_ROWS; i++) {
-		await store.merge(aStepRecord(`${RUN}.0.${i}`, 1000 + i, { stepText: shouldName(i), endedAtTime: iso(1000 + i) }));
+		await writeStepRecord(store, `${RUN}.0.${i}`, 1000 + i, { stepText: shouldName(i), endedAtTime: iso(1000 + i) });
 	}
 	installGraph(cachedGraphOver(store));
 	const source = graphActualitySource("info", false);

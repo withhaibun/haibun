@@ -24,6 +24,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { installGraph } from "../client-cache/controllers/device-controller.js";
 
+import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { pagePreferences } from "../root.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -53,7 +54,7 @@ const SEQ_PATH_OPENS = { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } };
 /** Actuality in the graph, without a server to call: the views read the records. */
 async function anActuality(...records: Array<ReturnType<typeof aStepRecord | typeof aLogMessage | typeof anArtifactRecord>>): Promise<void> {
 	const store = actualityStore();
-	for (const record of records) await store.merge(record);
+	for (const record of records) await runEngineWrite(() => store.merge(record));
 	installGraph(cachedGraphOver(store));
 	declareGraphSpec({ ...ACTUALITY_SPEC, ui: SEQ_PATH_OPENS });
 }

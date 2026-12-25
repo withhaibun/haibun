@@ -121,6 +121,7 @@ import {
 	SCHEMA_START_TIME,
 	TASK_TERMS,
 	WAS_REVISED_BY,
+	WAS_STATED_BY,
 } from "./vocabularies.js";
 import { ARTIFACTS_PATH, SOURCES_PATH } from "./served-paths.js";
 import { SYMBOLS } from "./symbols.js";
@@ -278,6 +279,8 @@ export const LinkRelations = {
 	WAS_GENERATED_BY: { rel: "wasGeneratedBy", uri: PROV_WAS_GENERATED_BY, range: REL_RANGE.iri },
 	// The step that last changed a held record, whose performer wrote the version the store holds.
 	WAS_REVISED_BY: { rel: "wasRevisedBy", uri: WAS_REVISED_BY, range: REL_RANGE.iri },
+	// The activity whose outcome a record states, as its writer names it: a reading of a text, or a step. The store states what wrote the record.
+	WAS_STATED_BY: { rel: "wasStatedBy", uri: WAS_STATED_BY, range: REL_RANGE.iri },
 	// The record from whose content a record was derived: the document or the message that names a person.
 	WAS_DERIVED_FROM: { rel: "wasDerivedFrom", uri: PROV_WAS_DERIVED_FROM, range: REL_RANGE.iri },
 	// What an activity read to do its work. A Reading names the text whose links it turned into statements.
@@ -544,6 +547,7 @@ export const EdgePredicates = {
 	used: { rel: LinkRelations.USED.rel },
 	wasGeneratedBy: { rel: LinkRelations.WAS_GENERATED_BY.rel },
 	wasRevisedBy: { rel: LinkRelations.WAS_REVISED_BY.rel },
+	wasStatedBy: { rel: LinkRelations.WAS_STATED_BY.rel },
 	wasDerivedFrom: { rel: LinkRelations.WAS_DERIVED_FROM.rel },
 	sameAs: { rel: LinkRelations.SAME_AS.rel },
 	requires: { rel: LinkRelations.REQUIRES.rel },

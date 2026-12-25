@@ -1,7 +1,7 @@
 // What a device holds of the actualities it has read, and what it does when it can't hold more. A record's id names its
 // actuality feature, and the actuality feature names its actuality, so deleting an actuality reads the records rather than a second index
 // beside them.
-import { aLogMessage, aStepRecord } from "@haibun/core/lib/test/actuality-records.js";
+import { aLogMessage, aStepRecord, writeStepRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { newPage } from "../../../test/setup.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -33,8 +33,8 @@ const NEWER_SECOND = actualityFeatureOf({ key: NEWER_ACTUALITY, featureNum: 2 })
 
 /** Writes an actuality feature: its record, a step, and what that step logged. */
 const aFeature = async (store: QuadStore, actualityFeature: string, feature: string, at: number): Promise<void> => {
-	await store.merge(aStepRecord(`${actualityFeature}.0`, at, { stepText: feature, actualityLevel: EVENT_TYPE.feature }));
-	await store.merge(aStepRecord(`${actualityFeature}.0.1`, at + 100, { called: "Stepper.act" }));
+	await writeStepRecord(store, `${actualityFeature}.0`, at, { stepText: feature, actualityLevel: EVENT_TYPE.feature });
+	await writeStepRecord(store, `${actualityFeature}.0.1`, at + 100, { called: "Stepper.act" });
 	await store.merge(aLogMessage(`${actualityFeature}.0.1@0`, at + 200, { message: "it said this" }));
 };
 
@@ -46,7 +46,7 @@ const aDevice = async (): Promise<TCachedGraph> => {
 		[OLDER_ACTUALITY, 900],
 		[NEWER_ACTUALITY, 9900],
 	] as const)
-		await store.merge(aStepRecord(actualityFeatureOf({ key, featureNum: 0 }), at, { stepText: "tests", actualityLevel: "actuality" }));
+		await writeStepRecord(store, actualityFeatureOf({ key, featureNum: 0 }), at, { stepText: "tests", actualityLevel: "actuality" });
 	await aFeature(store, OLDER, "the older one", 1000);
 	await aFeature(store, NEWER, "the first of the newer", 10000);
 	await aFeature(store, NEWER_SECOND, "the second of the newer", 11000);

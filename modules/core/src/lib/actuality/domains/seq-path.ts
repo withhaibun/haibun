@@ -450,6 +450,8 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 		displayLabel: SEQ_PATH_FIELD.stepText,
 		instrumentation: true,
 		observesActuality: true,
+		// A record states who performed the activity and the level its turn reads at, so no caller writes one.
+		writtenByEngine: true,
 		// Actuality writes every step's record, so the steps' graph is complete.
 		complete: true,
 		countedBy: [SEQ_PATH_FIELD.actionStatus, SEQ_PATH_FIELD.level, ACTUALITY_FIELD],

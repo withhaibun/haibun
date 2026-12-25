@@ -16,6 +16,7 @@ import { actionNotOK } from "../../domains/util.js";
 import { isRead, leavesRecord, outlivesFeature } from "../../domains/actions.js";
 import { normalizeDomainKey } from "../../domains/domains.js";
 import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
+import { runEngineWrite } from "../../records/domains/engine-writes.js";
 import { entailmentRecorded } from "../../records/derivations/claim.js";
 import { refuseUnstated } from "../../steps/derivations/qualifier-refusal.js";
 import { doStepperCycle } from "../../steps/pipelines/stepper-cycles.js";
@@ -420,11 +421,11 @@ function productFacts(world: TWorld, step: TStepperStep, products: Record<string
  */
 async function writeStepStart(world: TWorld, featureStep: TFeatureStep, authorization: TStepAuthorization, ran: TStepRan, call: TStepCall): Promise<TStepRecord> {
 	const record = startRecord(actualityFeatureOf(world.tag), featureStep, authorization, ran, call, declaredPathOf(world, featureStep.source), recordTime(world));
-	await recordingTheCall(() => world.shared.defaultStore().create({ "@type": SEQ_PATH_LABEL, ...record }));
+	await recordingTheCall(() => runEngineWrite(() => world.shared.defaultStore().create({ "@type": SEQ_PATH_LABEL, ...record })));
 	return record;
 }
 
 /** Writes a step's record when the step ends: its start with how it ended, in one write. */
 async function writeStepEnd(world: TWorld, start: TStepRecord, ended: TStepEnded): Promise<void> {
-	await recordingTheCall(() => world.shared.defaultStore().merge({ "@type": SEQ_PATH_LABEL, ...endRecord(start, ended, recordTime(world)) }));
+	await recordingTheCall(() => runEngineWrite(() => world.shared.defaultStore().merge({ "@type": SEQ_PATH_LABEL, ...endRecord(start, ended, recordTime(world)) })));
 }

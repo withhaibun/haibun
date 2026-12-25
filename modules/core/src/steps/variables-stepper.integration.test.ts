@@ -172,22 +172,22 @@ describe("the records of variables and facts", () => {
 	const SET_SECOND = 'given a as "2"';
 	const NEXT = "Scenario: Next";
 	const SHOW = "show var a";
-	/** The text of each step a record's `wasGeneratedBy` edges reach. */
-	const generatedBy = (read: Awaited<ReturnType<typeof recordWithEdges>>) =>
-		(read?.edges ?? []).filter(({ type }) => type === EDGE.wasGeneratedBy).map(({ target }) => [target["@type"], target[SEQ_PATH_FIELD.stepText]]);
+	/** The text of each step a record's `rel` edges reach. */
+	const stepsBy = (rel: string, read: Awaited<ReturnType<typeof recordWithEdges>>) =>
+		(read?.edges ?? []).filter(({ type }) => type === rel).map(({ target }) => [target["@type"], target[SEQ_PATH_FIELD.stepText]]);
 
 	it("link a variable's record to each step that set it, and a fact's record to the step that produced it", async () => {
 		const res = await passWithDefaults([SET_FIRST, NEXT, SET_SECOND, SHOW].join("\n"), steppers);
 		expect(res.ok).toBe(true);
 		const store = res.world.shared.getStore();
-		expect(generatedBy(await recordWithEdges(store, SHARED_GRAPH, "a", AccessQuery.all))).toEqual([
+		expect(stepsBy(EDGE.wasStatedBy, await recordWithEdges(store, SHARED_GRAPH, "a", AccessQuery.all))).toEqual([
 			[SEQ_PATH_LABEL, SET_FIRST],
 			[SEQ_PATH_LABEL, SET_SECOND],
 		]);
 		const [fact, ...others] = await readUpTo(store, { accessLevel: AccessQuery.all, label: FACT_LABEL }, MAX_PAGE_ROWS);
 		if (!fact) throw new Error("the store doesn't hold the fact of show var");
 		expect(others).toEqual([]);
-		expect(generatedBy(await recordWithEdges(store, FACT_LABEL, String(fact.id), AccessQuery.all))).toEqual([[SEQ_PATH_LABEL, SHOW]]);
+		expect(stepsBy(EDGE.wasGeneratedBy, await recordWithEdges(store, FACT_LABEL, String(fact.id), AccessQuery.all))).toEqual([[SEQ_PATH_LABEL, SHOW]]);
 	});
 });
 
