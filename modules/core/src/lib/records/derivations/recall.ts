@@ -161,6 +161,33 @@ export function unattributedRefusal(name: TRecordName, edges: TAttributingEdges 
 	);
 }
 
+/** Returns the refusal of the attribution that the edges `written` of a write of `name` state, or undefined where the writer may state it: of a held record,
+ *  which names the principals `held`, a change that `acting` may not make (`reattributionRefusal`), and of a record the store doesn't hold, where `held` is
+ *  undefined, one that `writer` leaves out (`unattributedRefusal`). */
+export function misattributionRefusal(
+	name: TRecordName,
+	edges: TAttributingEdges | undefined,
+	written: readonly { readonly rel: string; readonly id: string }[],
+	held: readonly string[] | undefined,
+	{ acting, writer }: { readonly acting: TActingFor | undefined; readonly writer: TWriter },
+): CausedRefusal | undefined {
+	const rels = attributingRelsOf(edges);
+	const stated = written.filter(({ rel }) => rels.includes(rel));
+	if (held === undefined)
+		return unattributedRefusal(
+			name,
+			edges,
+			stated.map(({ rel }) => rel),
+			writer,
+		);
+	return reattributionRefusal(
+		name,
+		held,
+		stated.map(({ id }) => id),
+		acting,
+	);
+}
+
 /** The mode of an EARL assertion (earl:TestMode). */
 type TEarlMode = (typeof EARL_MODE)[keyof typeof EARL_MODE];
 

@@ -8,8 +8,8 @@
  * store with a query engine behind it reads the same records from an index, and actuality too large to hold in memory
  * reads its records through such a store.
  */
-import { actingFor, assumedWriteRefusal, attributedFor, callAssuming, callAttribution, inCall } from "../../domains/capability-context.js";
-import { attributedWrite, attributingRelsOf, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
+import { actingFor, callAttribution, inCall } from "../../domains/capability-context.js";
+import { attributingRelsOf, misattributionRefusal, recallRefusal, recallRelsOf, type TWriter } from "../../records/derivations/recall.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { automaticClaims, refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
 import { boundingEdgesOf, levelBoundBreach, levelBreachRefused, opensHeld, restrictedPart, type THeldBound } from "../../records/derivations/level-bounds.js";
@@ -39,7 +39,6 @@ import { graphKeyOf, readKeysOf } from "../../actuality/derivations/store-keys.j
 import {
 	Access,
 	ACCESS_BROADEST_FIRST,
-	AccessLevelSchema,
 	AccessQuery,
 	HELD_BY,
 	LinkRelations,
@@ -50,7 +49,6 @@ import {
 	WRITING_ACTIVITY_RELS,
 } from "../../domains/resources.js";
 import { storedFieldsOf } from "../../records/derivations/bodies.js";
-import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
 import { outsideAudience } from "../../domains/actions.js";
 import {
@@ -74,9 +72,6 @@ import {
 	NODE_KEY,
 	takenValues,
 	recordKey,
-	WRITE_VERB,
-	type TMergeNode,
-	type TNode,
 	type TReadVersion,
 	type TRecordName,
 	type TRemoval,
@@ -84,18 +79,16 @@ import {
 	type TUnitRemoved,
 	type TUnitWritten,
 	type TWrittenRecord,
-	type TWriteVerb,
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
 import { EDGE_TARGET } from "../../records/derivations/edge-declarations.js";
-import { nodeOf, recordNode, unitParts, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
-import { refuseEngineRemoval, refuseEngineWrite, runEngineCopy } from "../../records/domains/engine-writes.js";
-import { refuseLocalFileIdentity } from "../../records/derivations/outside-identity.js";
+import { nodeOf, recordNode, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
+import { runEngineCopy } from "../../records/domains/engine-writes.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
 import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
-import { provenanceBy, writtenParts } from "../../records/derivations/provenance.js";
-import { ACCESS_KIND, ACCESS_SCOPE, STORE_ACCESS_FIELD, storeAccessId, type THeldAccess, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
+import { writtenParts } from "../../records/derivations/provenance.js";
+import { ACCESS_SCOPE, STORE_ACCESS_FIELD, storeAccessId, type THeldAccess, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
 import { marksReference, OwnLayerStore, type TStoreChain } from "./own-layer-store.js";
 
 export { newStoreChain } from "./own-layer-store.js";
@@ -135,7 +128,7 @@ type TBackedPart = { backing: IQuadStore; part: TRecordName };
 export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private readonly versions = new RecordVersions();
 	/** The trace of the feature in flight, in which this store records each read and write (L5), where a feature observes it. */
-	private observer: TStoreObserver | undefined;
+	private observing: TStoreObserver | undefined;
 
 	/**
 	 * `chain` holds the backing stores and peers this store shares with its chain. `levels` classifies what this store writes
@@ -156,12 +149,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** Records each read and write this store makes from now on in `observer`, the trace of the feature whose store this is. */
 	observeWith(observer: TStoreObserver): void {
-		this.observer = observer;
+		this.observing = observer;
 	}
 
-	/** Records a read of `key` in the observer. */
-	private observeRead(key: string): void {
-		this.observer?.read(key);
+	protected observer(): TStoreObserver | undefined {
+		return this.observing;
 	}
 
 	/** Returns the reader of derived records where core derives a type's records from the declarations and this store holds
@@ -170,17 +162,16 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return this.derived && this.declarations?.().of(label)?.heldBy === HELD_BY.declarations ? this.derived : undefined;
 	}
 
-	/** Throws for a write of `label` `id` under `assuming`, since a hypothesis writes no record. Every write of this
-	 *  store and of the backing stores it routes to passes it. */
-	private refuseAssumedWrite(label: string, id: string | undefined): void {
-		const assumed = callAssuming();
-		if (assumed !== undefined) throw assumedWriteRefusal(assumed, label, id);
-	}
-
 	/** Throws for a write of a type whose records this store derives from the declarations. */
 	private refuseDerived(label: string): void {
 		if (this.derivedReaderOf(label))
 			throw new Error(`${label} records are derived from the declarations, so a write of a ${label} record is rejected. Change the declaration of the type it describes.`);
+	}
+
+	/** Refuses also a write of a type whose records this store derives (`refuseDerived`). */
+	protected override refuseUnwritable(name: { label: string; id?: string }): void {
+		super.refuseUnwritable(name);
+		this.refuseDerived(name.label);
 	}
 
 	/** Returns what reads a type's records: the reader of derived records, or the backing store registered for it. */
@@ -234,7 +225,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		try {
 			for (const { label, id, fields, edges, level } of held) {
 				const stated = store.isRemote ? edges.filter(({ rel }) => !WRITING_ACTIVITY_RELS.has(rel)) : edges;
-				const node = nodeOf(label, { ...recordNode(fields, stated), [this.idFieldOf(label)]: id, [LinkRelations.ACCESS_LEVEL.rel]: statedLevel(level) });
+				const node = nodeOf(label, { ...recordNode(fields, stated), [this.idField(label)]: id, [LinkRelations.ACCESS_LEVEL.rel]: statedLevel(level) });
 				await (store.isRemote ? store.merge(node) : runEngineCopy(() => store.merge(node)));
 			}
 		} catch (err) {
@@ -275,18 +266,6 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return [...new Set(this.chain.routing.values())];
 	}
 
-	create(node: TNode): Promise<string> {
-		return this.writeOne({ verb: WRITE_VERB.create, node });
-	}
-
-	update(node: TNode, version: TReadVersion): Promise<string> {
-		return this.writeOne({ verb: WRITE_VERB.update, node, version });
-	}
-
-	merge(node: TMergeNode): Promise<string> {
-		return this.writeOne({ verb: WRITE_VERB.merge, node });
-	}
-
 	/** Writes each unit through its verb, in their order, and returns how each ended. Each consecutive run of units one backing store
 	 *  holds is written through that store's writeMany, in one transaction where the store offers one. A unit of this store's own
 	 *  layer is written after the units before it, with the units beside it in one transaction where the layer has transactions. */
@@ -298,7 +277,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Writes one unit as a batch of one, and returns the id of its record. Throws the unit's refusal. */
-	private async writeOne(write: TUnitWrite): Promise<string> {
+	protected async writeOne(write: TUnitWrite): Promise<string> {
 		return await writeRoutedOne(this.unitRouteOf(write));
 	}
 
@@ -306,7 +285,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 *  unit checks it over what the units before it left. */
 	private unitRouteOf(write: TUnitWrite): TRoutedUnit {
 		try {
-			const unit = this.unitOf(write.verb, write.node, write.verb === WRITE_VERB.update ? write.version : undefined);
+			const unit = this.unitOf(write);
 			const backing = this.backingOf(unit);
 			return backing === undefined ? { own: () => this.writeOwn(unit), atOnce: () => this.writeOwnAtOnce(unit) } : { write, through: backing };
 		} catch (caught) {
@@ -394,31 +373,6 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		throw new Error(ownedByDifferentStoresRefusal(record, held));
 	}
 
-	/** The unit a verb writes from a node, with its bodies. Throws where a part is of a type whose records this store derives. */
-	private unitOf(verb: TWriteVerb, node: TMergeNode, version: TReadVersion | undefined): TStatedUnit {
-		this.refuseAssumedWrite(String(node[NODE_KEY.type]), undefined);
-		const unit = withBodies(
-			unitParts(verb, this.attributed(verb, node), version, this.partDeclaration, this.levels && provenanceBy(this.levels.currentStep)),
-			this.partDeclaration,
-		);
-		for (const part of unit.parts) {
-			this.refuseDerived(part.label);
-			refuseEngineWrite(this.partDeclaration(part.label), part.label, part.id);
-			refuseLocalFileIdentity(part);
-			this.observer?.wrote(part.label, part.id);
-		}
-		return unit;
-	}
-
-	/** Returns `node` attributed to its writer through each edge its type declares `recallBy` or `attributesWriter`, before its key derives its id, and an EARL
-	 *  assertion with its maker and its mode as the call attributes them (`attributedAssertion`). An update of an assertion changes neither
-	 *  where it leaves them out. A store without levels holds a copy of what a site served, as the site attributed it. */
-	private attributed(verb: TWriteVerb, node: TMergeNode): TMergeNode {
-		const { levels } = this;
-		if (levels === undefined) return node;
-		return attributedWrite(node, verb, this.partDeclaration(node["@type"]), writerOf(attributedFor(), levels.instancePrincipal), callAttribution(inCall()));
-	}
-
 	/** Refuses an automatic write of a claim of `parts` that a person corrected (`refuseCorrectedClaims`). A store without levels holds a
 	 *  copy of what a site served, and a store that doesn't declare EARL assertions holds none. */
 	private async refuseCorrectedClaims(parts: readonly TPart[]): Promise<void> {
@@ -433,35 +387,21 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** The writer of the call, or undefined in a store that doesn't check claims for corrections. */
-	private claimsWriter(): ReturnType<typeof writerOf> | undefined {
-		const { levels } = this;
-		return levels === undefined || this.declarations?.().of(EARL_LABEL.assertion) === undefined ? undefined : writerOf(attributedFor(), levels.instancePrincipal);
+	private claimsWriter(): TWriter | undefined {
+		return this.declarations?.().of(EARL_LABEL.assertion) === undefined ? undefined : this.writerOfCall();
 	}
 
 	/** Refuses a write that changes who a held record of `parts` is attributed to, for a caller the recall's rule refuses, and a new record
 	 *  that doesn't name its maker. A store without levels holds a copy of what a site served, as the site attributed it. */
 	private assertAttributionsKept(parts: readonly { part: TPart; held: boolean }[]): void {
-		const { levels } = this;
-		if (levels === undefined) return;
+		const writer = this.writerOfCall();
+		if (writer === undefined) return;
 		for (const { part, held } of parts) {
 			const edges = this.partDeclaration(part.label)?.edges;
 			const rels = attributingRelsOf(edges);
 			if (rels.length === 0) continue;
-			const written = part.edges.filter(({ rel }) => rels.includes(rel));
-			const heldIds = held ? [...this.quads.ofSubject(part.label, part.id)].filter(({ predicate }) => rels.includes(predicate)).map(({ object }) => String(object)) : [];
-			const refusal = held
-				? reattributionRefusal(
-						part,
-						heldIds,
-						written.map(({ id }) => id),
-						actingFor(),
-					)
-				: unattributedRefusal(
-						part,
-						edges,
-						written.map(({ rel }) => rel),
-						writerOf(attributedFor(), levels.instancePrincipal),
-					);
+			const heldIds = held ? [...this.quads.ofSubject(part.label, part.id)].filter(({ predicate }) => rels.includes(predicate)).map(({ object }) => String(object)) : undefined;
+			const refusal = misattributionRefusal(part, edges, part.edges, heldIds, { acting: actingFor(), writer });
 			if (refusal !== undefined) throw refusal;
 		}
 	}
@@ -640,9 +580,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	// biome-ignore lint/suspicious/useAwait: a write, so a refused level rejects rather than throws, as setQuad states
 	async clear(namedGraph?: string): Promise<void> {
-		this.refuseAssumedWrite(graphKeyOf(namedGraph), undefined);
-		for (const graph of namedGraph === undefined ? this.ownGraphs() : [namedGraph]) refuseEngineWrite(this.partDeclaration(graph), graph, undefined);
-		this.observer?.wrote(graphKeyOf(namedGraph), undefined);
+		for (const graph of namedGraph === undefined ? this.ownGraphs() : [namedGraph]) this.refuseUnwritable({ label: graph });
+		this.observing?.wrote(graphKeyOf(namedGraph), undefined);
 		if (namedGraph) {
 			// A backing store holds what persists, so a clear removes only what this store's own layer holds.
 			if (this.chain.routing.has(namedGraph)) return;
@@ -656,7 +595,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Removes what `removal` names from the backing store of its type, or from this store's own layer: a record with each record
 	 *  it owns, transitively, or one of its edges. */
 	async remove(removal: TRemoval): Promise<void> {
-		this.refuseUnremovable(removal);
+		this.assertRemovable([removal]);
 		const backing = this.storeFor(removal.label);
 		if (backing) return await backing.remove(removal);
 		for (const { backing: holder, part } of this.removeOwn(removal)) await holder.remove(part);
@@ -665,18 +604,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Makes a removal as `remove` does, without an await, or returns undefined where the removal may reach a backing store. */
 	private removeAtOnce(removal: TRemoval): { done: void } | undefined {
 		if (this.chain.routing.size > 0) return undefined;
-		this.refuseUnremovable(removal);
+		this.assertRemovable([removal]);
 		this.removeOwn(removal);
 		return { done: undefined };
-	}
-
-	/** Refuses a removal that no caller may make of a record of its type, and records the write for the feature that observes this store. */
-	private refuseUnremovable(removal: TRemoval): void {
-		const { label, id } = removal;
-		this.refuseAssumedWrite(label, id);
-		refuseEngineRemoval(this.partDeclaration(label), removal);
-		this.refuseDerived(label);
-		this.observer?.wrote(label, id);
 	}
 
 	/** Whether a removal recalls a record whose type states who may. Removing the edge that names whoever made a record would leave it
@@ -802,7 +732,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 * record that another store holds from that store.
 	 */
 	async readRecords(query: TGraphQuery): Promise<TRecordsPage> {
-		for (const key of readKeysOf(query)) this.observeRead(key);
+		this.observeRead(...readKeysOf(query));
 		const declared = this.declarations?.();
 		if (query.label !== undefined && declared?.of(query.label)?.heldBy === HELD_BY.accessRing) return await this.readStoreAccess({ ...query, label: query.label }, declared);
 		if (query.idPrefix !== undefined && query.types !== undefined) return await this.idPrefixRecords({ ...query, types: query.types });
@@ -855,7 +785,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			for (const { label, fields } of held) {
 				const declaration = declared.of(label);
 				const isRef =
-					declaration !== undefined && Object.keys(fields).every((key) => key === this.idFieldOf(label) || key === LinkRelations.ACCESS_LEVEL.rel || key in declaration.edges);
+					declaration !== undefined && Object.keys(fields).every((key) => key === this.idField(label) || key === LinkRelations.ACCESS_LEVEL.rel || key in declaration.edges);
 				if (declaration?.schema !== undefined && !isRef) schemaRecord(storedFieldsOf(declaration.schema, declaration.contents, label), label, fields, false);
 			}
 		const page = await withHeldCards(readFromRecords([...(await this.recordsRead(held)), ...elsewhere], query, declared), query, {
@@ -866,18 +796,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			actorOf: (actorBy) => this.levels?.actorOf(actorBy),
 		});
 		const vertices = page.vertices.map((vertex) => withOfferedLinks(vertex, declared));
-		if (parsed && query.label !== undefined) {
-			const now = Date.now();
-			const idField = this.idFieldOf(query.label);
-			for (const vertex of vertices) {
-				const id = vertex[idField];
-				if (typeof id !== "string" && typeof id !== "number") continue;
-				const rawLevel = vertex[LinkRelations.ACCESS_LEVEL.rel];
-				const level = AccessLevelSchema.safeParse(rawLevel);
-				const effective = level.success ? level.data : this.levels?.bound().ceiling;
-				if (effective !== undefined) this.chain.accessRing.record({ kind: ACCESS_KIND.read, label: query.label, id: String(id), accessLevel: effective, at: now });
-			}
-		}
+		this.recordReads(vertices, Date.now());
 		return { ...page, vertices };
 	}
 
@@ -889,14 +808,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const derived = this.derivedReaderOf(type.label);
 		// A reader of every record is never without a reference, so a record that lacks one is refused by its schema.
 		const references = readsEveryRecord(this.readable(AccessQuery.all)) ? [] : this.requiredReferences(type.label);
-		const record = await typedRecord(type, id, accessLevel, references, (query) => (derived ? derived.readRecords(query) : this.ownRecords(query, false)));
-		if (record !== undefined) {
-			const rawLevel = (record as Record<string, unknown>)[LinkRelations.ACCESS_LEVEL.rel];
-			const level = AccessLevelSchema.safeParse(rawLevel);
-			const effective = level.success ? level.data : this.levels?.bound().ceiling;
-			if (effective !== undefined) this.chain.accessRing.record({ kind: ACCESS_KIND.read, label: type.label, id, accessLevel: effective, at: Date.now() });
-		}
-		return record;
+		return await typedRecord(type, id, accessLevel, references, (query) => (derived ? derived.readRecords(query) : this.ownRecords(query, false)));
 	}
 
 	/** Reads the records that the records of a `referencedBy` or `reachedFrom` read of this store's own layer reference and another

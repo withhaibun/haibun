@@ -108,13 +108,12 @@ export function leavesWriterOut(label: string, key: string): boolean {
 /** Why the removal of the link from a record to what it depends on is refused. */
 export const DEPENDS_ISSUE = "depends-on-target";
 
-/** What the check of a removal reads of a type's declaration: whether the engine alone writes its records, and which edges reach what they depend on (`TEdgeDef.dependent`). */
-type TRemovalDeclaration = { readonly writtenByEngine?: true; readonly edges: Readonly<Record<string, { readonly dependent: boolean }>> };
+/** What the check of a removal reads of a type's declaration: which edges reach what a record depends on (`TEdgeDef.dependent`). */
+type TRemovalDeclaration = { readonly edges: Readonly<Record<string, { readonly dependent: boolean }>> };
 
-/** Throws for a removal no caller may make: of a record of a type the engine alone writes, outside its paths, of the link to the activity that wrote a record, and of the link to
- *  what a record depends on, through which a restriction or a removal of that target reaches the record. */
-export function refuseEngineRemoval(declaration: TRemovalDeclaration | undefined, { label, id, edge }: TRemoval): void {
-	refuseEngineWrite(declaration, label, id);
+/** Throws for the removal of a link that no caller removes alone: the one to the activity that wrote a record, and the one to what a record depends on, through which a restriction
+ *  or a removal of that target reaches the record. */
+export function refuseUnlinked(declaration: TRemovalDeclaration | undefined, { label, id, edge }: TRemoval): void {
 	if (edge === undefined) return;
 	if (WRITING_ACTIVITY_RELS.has(edge.rel)) throw writerStatedRefusal(label, edge.rel);
 	if (declaration?.edges[edge.rel]?.dependent === true)

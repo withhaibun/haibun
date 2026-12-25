@@ -38,6 +38,7 @@ import { EARL_LABEL } from "../../domains/earl.js";
 import { composedQuads, readsAssertions, replacedRecords } from "../../records/derivations/assumed-assertions.js";
 import { ACCESS_KIND, ACCESS_RING_CAPACITY } from "../../records/domains/access-ring.js";
 import { AccessRing } from "../../records/machines/access-ring.js";
+import { RecordStore } from "./record-store.js";
 
 /**
  * The backing stores and federated peers that a chain of stores shares by reference. Each store of a scenario and a
@@ -112,7 +113,7 @@ const keepsEvery = (): boolean => false;
 /** Whether a quad marks its subject as a reference. A read doesn't return it, and a write of the record removes it. */
 export const marksReference = (quad: Pick<TQuad, "predicate">): boolean => quad.predicate === REFERENCE_MARK;
 
-export abstract class OwnLayerStore {
+export abstract class OwnLayerStore extends RecordStore {
 	protected readonly quads: IQuadLayer;
 
 	constructor(
@@ -121,13 +122,23 @@ export abstract class OwnLayerStore {
 		protected readonly declarations?: () => TReadDeclarations,
 		layer?: IQuadLayer,
 	) {
+		super();
 		this.quads = layer === undefined ? new QuadLayer() : layer;
 	}
 
 	/** The field that identifies a record of a type: the one its declaration states, or `id` for a type it doesn't declare. */
-	protected idFieldOf(label: string): string {
+	idField(label: string): string {
 		const declared = this.declarations?.().of(label)?.id;
 		return declared === undefined ? UNDECLARED_ID_FIELD : declared;
+	}
+
+	/** The levels of the call, since a store that classifies what it writes attributes it to its writer. */
+	protected writing(): TStoreLevels | undefined {
+		return this.levels;
+	}
+
+	protected accesses(): AccessRing {
+		return this.chain.accessRing;
 	}
 
 	/** What a write reads of a type's declaration: its id field, its schema's fields and its edges, or the id field alone for a type
@@ -143,12 +154,12 @@ export abstract class OwnLayerStore {
 		const held = [...this.quads.ofSubject(part.label, part.id)];
 		const fields = { ...this.heldFields(part), [LinkRelations.ACCESS_LEVEL.rel]: this.heldLevelOf(part) };
 		const edges = part.edges.filter(({ rel, id }) => !held.some((q) => q.objectType !== undefined && q.predicate === rel && q.object === id)).map(({ rel }) => rel);
-		return contractChangesOf(part, [...changedFields(part, held.length === 0 ? undefined : fields, this.idFieldOf(part.label)), ...edges], this.partDeclaration, held.length === 0);
+		return contractChangesOf(part, [...changedFields(part, held.length === 0 ? undefined : fields, this.idField(part.label)), ...edges], this.partDeclaration, held.length === 0);
 	}
 
 	/** Whether a part states nothing this store's own layer doesn't hold of its record. */
 	protected restatesHeld(part: TPart): boolean {
-		return restatesHeld(part, [...this.quads.ofSubject(part.label, part.id)], this.idFieldOf(part.label));
+		return restatesHeld(part, [...this.quads.ofSubject(part.label, part.id)], this.idField(part.label));
 	}
 
 	/** Returns the level of the record `name` that this store's own layer holds, or undefined where it doesn't hold the record. */
@@ -285,7 +296,7 @@ export abstract class OwnLayerStore {
 	private recordChanges(part: TPart): TChange[] {
 		const { label, id } = part;
 		const { accessLevel } = part.fields;
-		const held = Object.fromEntries(Object.entries(wholeFields(part, this.idFieldOf(label))).filter(([, value]) => value !== null));
+		const held = Object.fromEntries(Object.entries(wholeFields(part, this.idField(label))).filter(([, value]) => value !== null));
 		const declaration = this.declarations?.().of(label);
 		const validated = declaration?.schema === undefined ? RecordSchema.parse(held) : declaredRecord(declaration.schema, declaration, label, held);
 		const replaced: TChange = { namedGraph: label, subject: id, replaces: marksReference };
