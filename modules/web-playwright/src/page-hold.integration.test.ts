@@ -18,7 +18,7 @@ import { CLICK_MODE, DOMAIN_PAGE_LOCATOR, REQUEST_STATE, USER_VERIFICATION_OUTCO
 import { WEB_PLAYWRIGHT_ACTIONS } from "./domains/actions.js";
 import { BrowserSession } from "./pipelines/browser-session.js";
 import { browserPages } from "./pipelines/browser-pages.js";
-import { goBack, goTo, reload, settle } from "./pipelines/navigation.js";
+import { goBack, goForward, goTo, noPageSaid, reload, settle } from "./pipelines/navigation.js";
 import * as input from "./pipelines/page-input.js";
 import { unheldReceiver } from "./pipelines/page-hold.js";
 import { readThePage } from "./pipelines/page-reads.js";
@@ -35,6 +35,8 @@ const ENDED = "the request ended";
 /** Why a browser without DevTools sessions refuses one. */
 const WITHOUT_SESSION = "this browser has no session";
 const [LINKED, REDIRECTED, FRAMED] = ["/linked", "/redirected", "/framed"];
+/** A file the browser saves, so asking for it opens no document in the page. */
+const SAVED = "/saved";
 const FORM = (action: string) =>
 	`<form action="${action}"><input id="field" name="q"><select id="choice"><option>${WORDS}</option></select><input id="file" type="file"><button id="go">go</button></form>`;
 
@@ -89,6 +91,7 @@ beforeAll(async () => {
 		const { pathname, searchParams } = new URL(String(request.url), own);
 		turnsOf[String(request.url)] = turnOfHeader(request.headers[TURN_HEADER]?.toString());
 		if (pathname === REDIRECTED) return void response.writeHead(302, { location: `${other}/?${WORDS}` }).end();
+		if (pathname === SAVED) return void response.setHeader("content-disposition", "attachment").end();
 		const way = searchParams.get("way");
 		const script = way === null ? "" : WAYS[way]?.(`${other}/?${WORDS}`);
 		const body =
@@ -221,11 +224,11 @@ describe("the requests of a page a model's turn that reads above public acts on"
 
 	it("are held as the turn opens a page again or moves through its history", { timeout: 30_000 }, async () => {
 		await openedAt(`${other}/?before`);
-		expect(await asPerson(() => goTo(world, session, `${own}/`))).toEqual(OK);
-		expect(await asPerson(() => goTo(world, session, `${other}/?after`))).toEqual(OK);
-		received = [];
 		await expect(inTurn(() => reload(session))).rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
-		expect(await asPerson(() => goTo(world, session, `${own}/`))).toEqual(OK);
+		expect(received).toEqual([]);
+		// The person's next move ends the hold, and with it the history before it.
+		for (const address of [`${own}/`, `${other}/?after`, `${own}/`]) expect(await asPerson(() => goTo(world, session, address))).toEqual(OK);
+		received = [];
 		await expect(inTurn(() => goBack(session))).rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
 		expect(received).toEqual([]);
 	});
@@ -236,6 +239,41 @@ describe("the requests of a page a model's turn that reads above public acts on"
 		expect(await asPerson(() => goTo(world, session, `${other}/`))).toEqual(OK);
 		expect(await asPerson(() => input.press(session, "Tab"))).toEqual(OK);
 		expect(page.url()).toBe(`${other}/`);
+	});
+
+	it.each<{ name: string; before: () => Promise<unknown>; move: () => Promise<unknown> }>([
+		{ name: "to a part of the document", before: () => Promise.resolve(), move: () => goTo(world, session, "#part") },
+		{ name: "back within the document", before: () => goTo(world, session, "#part"), move: () => goBack(session) },
+		{ name: "forward within the document", before: async () => [await goTo(world, session, "#part"), await goBack(session)], move: () => goForward(session) },
+	])("stay held as a person moves $name, which still holds what the turn put in it", { timeout: 30_000 }, async ({ before, move }) => {
+		const page = await openedAt(`${own}/?way=fetch`);
+		await asPerson(before);
+		expect(await inTurn(() => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
+		expect(await asPerson(move)).toEqual(OK);
+		expect(await page.locator("#field").inputValue()).toBe(WORDS);
+		const settled = settledRequest(page);
+		expect(await asPerson(() => input.click(session, element("#act")))).toEqual(OK);
+		await settled;
+		expect(received).toEqual([]);
+	});
+
+	it("stay held where the address a person asks for opens no document in the page", { timeout: 30_000 }, async () => {
+		const page = await openedAt(`${own}/?way=fetch`);
+		expect(await inTurn(() => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
+		expect((await asPerson(() => goTo(world, session, SAVED))).ok).toBe(false);
+		expect(await page.locator("#field").inputValue()).toBe(WORDS);
+		const settled = settledRequest(page);
+		expect(await asPerson(() => input.click(session, element("#act")))).toEqual(OK);
+		await settled;
+		expect(received).toEqual([]);
+	});
+
+	it("aren't sent from what the turn put in a page a person left, which the tab's history doesn't open again", { timeout: 30_000 }, async () => {
+		const page = await openedAt(`${own}/`);
+		expect(await inTurn(() => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
+		expect(await asPerson(() => goTo(world, session, `${own}/again`))).toEqual(OK);
+		expect(await asPerson(() => goBack(session))).toMatchObject({ ok: false, errorMessage: expect.stringContaining(noPageSaid("back")) });
+		expect(page.url()).toBe(`${own}/again`);
 	});
 
 	it("state to this instance what the turn opened at, so its routes run them in the turn, and state it no more once the page is let go", { timeout: 30_000 }, async () => {

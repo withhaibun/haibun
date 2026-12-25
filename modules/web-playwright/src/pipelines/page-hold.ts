@@ -10,8 +10,8 @@ import { limitOfBoth, type TReaderLimit } from "@haibun/core/lib/domains/readabl
 import { TURN_HEADER, turnHeader } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { ownDocumentReceiver } from "./page-opening.js";
 
-/** What an action does to its page: it reads the page and puts nothing of the call in it, it opens an address in it, or it makes an input, which puts a
- *  value in the page or triggers an event of it. */
+/** What an action does to its page: it reads the page and puts nothing of the call in it, it opens another document in it, or it makes an input, which puts a
+ *  value in the page or triggers an event of it, as a move to another part of its document does. */
 export const PAGE_USE = { read: "read", open: "open", input: "input" } as const;
 export type TPageUse = (typeof PAGE_USE)[keyof typeof PAGE_USE];
 
@@ -61,7 +61,7 @@ function requireOwnFrames(page: Page): void {
 
 /** The pages of a session that a held turn acted on (`isTurnHeld`). */
 // C-DECISION: a hold lasts after the call that starts it, since a page's timer or a slow script makes a request later. It ends as a call outside such a
-// turn opens an address in the page, which is that caller's act, or as the page closes.
+// turn opens another document in the page, which is that caller's act, or as the page closes.
 // C-DECISION: a page's requests are held in two ways, since neither holds each one: the browser's network conditions hold a redirect and a socket, which
 // Playwright's route isn't asked about, and the route holds a worker's fetch and the first request of a window the page opens.
 export class PageHold {
@@ -78,7 +78,7 @@ export class PageHold {
 		if (isTurnHeld()) {
 			if (use === PAGE_USE.input) requireOwnFrames(page);
 			await this.#hold(page, adopted);
-		} else if (use === PAGE_USE.open) await this.#release(page);
+		} else if (use === PAGE_USE.open) return await this.#leaving(page, act);
 		const held = this.#held.get(page);
 		if (held === undefined) return await act();
 		held.refused.length = 0;
@@ -99,9 +99,12 @@ export class PageHold {
 			return;
 		}
 		if (adopted) return refuseTurnOutside(unheldReceiver(ADOPTED));
-		const own = new Set(servedOrigins());
-		const end = await this.#networkHeld(page, own).catch((err: unknown) => refuseTurnOutside(unheldReceiver(errorDetail(err))));
-		if (end === undefined) return;
+		await this.#holdTo(page, { own: new Set(servedOrigins()), turn }).catch((err: unknown) => refuseTurnOutside(unheldReceiver(errorDetail(err))));
+	}
+
+	/** Holds the requests of `page` to the origins `own`, as those of a page that turns of the limit `turn` acted on. */
+	async #holdTo(page: Page, { own, turn }: Pick<THeld, "own" | "turn">): Promise<void> {
+		const end = await this.#networkHeld(page, own);
 		const [asked, opened] = [(request: Request) => this.#noteOpening(page, request), (window: Page) => void this.#windows.add(window)];
 		page.on("request", asked).on("popup", opened);
 		page.on("close", () => this.#held.delete(page));
@@ -150,11 +153,27 @@ export class PageHold {
 		if (!held.own.has(new URL(request.url()).origin)) held.refused.push(request.url());
 	}
 
-	async #release(page: Page): Promise<void> {
+	/** Runs `act`, which opens another document in `page` outside a held turn, and ends the page's hold for it. The page is held again where its document stays, as
+	 *  where the browser saves the file it opened. */
+	// C-DECISION: the tab's history forgets each document before the one opened, so a person can't go back to them, since the browser fills in the fields of a
+	// document it opens again with what the turn put in them.
+	async #leaving<T>(page: Page, act: () => T | Promise<T>): Promise<T> {
 		this.#windows.delete(page);
 		const held = this.#held.get(page);
-		if (held === undefined) return;
+		if (held === undefined) return await act();
+		const cdp = await page.context().newCDPSession(page);
+		// The browser names each document it loads, and the name stays as the page moves within the document.
+		const documentShown = async (): Promise<string> => (await cdp.send("Page.getFrameTree")).frameTree.frame.loaderId;
+		const left = await documentShown();
 		this.#held.delete(page);
 		await held.end();
+		try {
+			return await act();
+		} finally {
+			if (!page.isClosed()) {
+				await ((await documentShown()) === left ? this.#holdTo(page, held) : cdp.send("Page.resetNavigationHistory"));
+				await cdp.detach();
+			}
+		}
 	}
 }

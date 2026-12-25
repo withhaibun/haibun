@@ -8,7 +8,7 @@ import { OK, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import type { BrowserSession } from "./browser-session.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { attempted } from "./locate.js";
-import { PAGE_USE } from "./page-hold.js";
+import { PAGE_USE, type TPageUse } from "./page-hold.js";
 import { PageOpening } from "./page-opening.js";
 
 const DOM_READY_TIMEOUT_MS = 1900;
@@ -37,6 +37,9 @@ export const isFragmentNavigation = (from: string, to: URL): boolean => {
 	return to.hash !== "" && current !== null && current.origin === to.origin && current.pathname === to.pathname && current.search === to.search;
 };
 
+/** What a move does to its page: one that stays in the document is an input to it, and any other opens a document. */
+const moveUse = (inDocument: boolean): TPageUse => (inDocument ? PAGE_USE.input : PAGE_USE.open);
+
 /** Goes to `name`, resolving a relative link against the page's address, as a page's own links are written. A response that
  *  isn't OK fails the step with its status and headers. A navigation that changes only the fragment stays in the document and
  *  holds, since its response is null, and the page's own script may rewrite the fragment it reads. */
@@ -48,9 +51,9 @@ export const goTo = (world: TWorld, session: BrowserSession, name: string): Prom
 			const opening = new PageOpening(world);
 			opening.require(address);
 			const inDocument = isFragmentNavigation(page.url(), address);
-			const response = await opening.through(page, address, () => navigate(page, (options) => page.goto(address.href, options)));
-			return { response, inDocument };
-		}, PAGE_USE.open);
+			const go = () => opening.through(page, address, () => navigate(page, (options) => page.goto(address.href, options)));
+			return { response: await session.withPage(go, moveUse(inDocument)), inDocument };
+		}, PAGE_USE.read);
 		if (inDocument) return OK;
 		if (response === null) return actionNotOK(`Did not go to ${name}: the navigation returned without a response`);
 		if (response.ok()) return OK;
@@ -63,24 +66,35 @@ export const goTo = (world: TWorld, session: BrowserSession, name: string): Prom
 export const reload = (session: BrowserSession): Promise<TActionResult> =>
 	attempted("reload the page", () => session.withPage(async (page) => void (await navigate(page, (options) => page.reload(options))), PAGE_USE.open));
 
+/** The steps each way takes through the tab's history. */
+const HISTORY_STEP = { back: -1, forward: 1 } as const;
+
 /** The failure of a move through the tab's history that holds no page that way, so the tab stays at its page. */
-export const noPageSaid = (way: "back" | "forward"): string => `the tab's history holds no page to go ${way} to`;
+export const noPageSaid = (way: keyof typeof HISTORY_STEP): string => `the tab's history holds no page to go ${way} to`;
+
+/** Whether the page the tab's history holds `step` away is a place of the document the page shows. */
+const staysInDocument = (page: Page, step: number): Promise<boolean> =>
+	page.evaluate((by) => {
+		const at = navigation.currentEntry?.index;
+		return at !== undefined && navigation.entries()[at + by]?.sameDocument === true;
+	}, step);
 
 /** Moves the tab one page through its history. The browser responds null both where the history holds no page that way and where the move stays within the
  *  document, so the move is read from the navigation the page's main frame reports. */
-const goThroughHistory = (session: BrowserSession, way: "back" | "forward"): Promise<TActionResult> =>
+const goThroughHistory = (session: BrowserSession, way: keyof typeof HISTORY_STEP): Promise<TActionResult> =>
 	attempted(`go ${way}`, () =>
 		session.withPage(async (page) => {
 			const navigated: Frame[] = [];
 			const note = (frame: Frame): void => void navigated.push(frame);
 			page.on("framenavigated", note);
 			try {
-				await navigate(page, (options) => (way === "back" ? page.goBack(options) : page.goForward(options)));
+				const go = () => navigate(page, (options) => (way === "back" ? page.goBack(options) : page.goForward(options)));
+				await session.withPage(go, moveUse(await staysInDocument(page, HISTORY_STEP[way])));
 			} finally {
 				page.off("framenavigated", note);
 			}
 			if (!navigated.includes(page.mainFrame())) throw new Error(noPageSaid(way));
-		}, PAGE_USE.open),
+		}, PAGE_USE.read),
 	);
 export const goBack = (session: BrowserSession): Promise<TActionResult> => goThroughHistory(session, "back");
 export const goForward = (session: BrowserSession): Promise<TActionResult> => goThroughHistory(session, "forward");
