@@ -14,22 +14,19 @@ import type { IQuadLayer, IQuadStore } from "../../steps/ports.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
-import { earlDomainDefinitions } from "../../domains/earl.js";
 import type { TResolveOrigin } from "../../domains/declared-at.js";
-import { seqPathDomainDefinition } from "../domains/seq-path.js";
 import { equalTo, readOneOver, readUpTo, recordsNamed } from "../../records/pipelines/record-reads.js";
 import { curieOf, keptLevel, referencedIds } from "../../records/domains/unit.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { FEATURE_SEPARATOR, SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../domains/seq-path.js";
 import { ExternalSchema, READ_AS_STARTED, type TExternal, type TFeatureTrace } from "../domains/feature-trace.js";
-import type { TEvidenceKey, TRecordedEvidence, TRecordedFeature, TTraceKey, TTracedLevel } from "../domains/recorded-evidence.js";
-import { SourceVersionSchema, STORE_READ_EDGE, StoreReadSchema, TRACE_RECORD_DOMAINS, type TStoreRead } from "../domains/trace-records.js";
+import { EVIDENCE_DEFINITIONS, type TEvidenceKey, type TRecordedEvidence, type TRecordedFeature, type TTraceKey, type TTracedLevel } from "../domains/recorded-evidence.js";
+import { SourceVersionSchema, STORE_READ_EDGE, StoreReadSchema, type TStoreRead } from "../domains/trace-records.js";
 
-/** Returns a store over `layer` that reads and writes the records of a config's evidence: the levels of actuality, their traces' records,
- *  and the test subjects and assertions they name. A process that holds no actuality, such as a launcher, reads and writes a repository's
+/** Returns a store over `layer` that reads and writes the records of a config's evidence (`EVIDENCE_DEFINITIONS`). A process that holds no actuality, such as a launcher, reads and writes a repository's
  *  store through it. */
 export function evidenceStoreOver(layer: IQuadLayer, resolve: TResolveOrigin): IQuadStore {
-	const declarations = readDeclarationsOf(mapDefinitionsToDomains([seqPathDomainDefinition, ...TRACE_RECORD_DOMAINS, ...earlDomainDefinitions], resolve));
+	const declarations = readDeclarationsOf(mapDefinitionsToDomains(EVIDENCE_DEFINITIONS, resolve));
 	return new QuadStore(newStoreChain(), undefined, () => declarations, undefined, layer);
 }
 

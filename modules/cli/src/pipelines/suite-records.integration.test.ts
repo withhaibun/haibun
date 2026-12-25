@@ -187,6 +187,16 @@ describe("a suite's records", () => {
 		expect(results?.filter(({ outcome }) => outcome === EARL_OUTCOME.passed)).toHaveLength(4);
 	});
 
+	it("start again empty where the store holds a step record without a performer, which this version requires, so the suite runs", async () => {
+		const { suite, store } = aSuite();
+		expect(await runTheSuite(suite)).toBe(0);
+		const earlier = new DatabaseSync(store);
+		earlier.exec(`DELETE FROM quads WHERE predicate = '${SEQ_PATH_EDGE.performedBy}'; DELETE FROM meta WHERE key LIKE 'shape%'`);
+		earlier.close();
+		expect(await runTheSuite(suite)).toBe(0);
+		expect(performersIn((await recordsIn(store, [SEQ_PATH_LABEL]))[SEQ_PATH_LABEL]), "the store holds the later run alone").toEqual([INSTANCE]);
+	});
+
 	it("state each feature's trace as PROV records: each version of a source it used, its own file's among them, and each store read", async () => {
 		const { suite, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
@@ -216,7 +226,7 @@ describe("a suite's records", () => {
 		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
 		const bounded = (file: string) => {
 			nodeFS.mkdirSync(path.dirname(file), { recursive: true });
-			return new SqliteQuadLayer({ path: file, wal: true, disposable: true, bound: 10 });
+			return new SqliteQuadLayer({ path: file, wal: true, disposable: true, bound: 10, shapes: {} });
 		};
 		expect(await runTheSuite(suite, bounded)).toBe(1);
 		expect(said.mock.calls.flat().join("\n")).toContain(storeFullStatement(store, 10));
@@ -428,7 +438,7 @@ describe("a suite's records read by the unification", () => {
 	it("refuse a read of more than MAX_PAGE_ROWS assertions, with the exceeded bound and a remedy that opens the type", async () => {
 		const dir = testTempDir("haibun-suite-bound-");
 		const file = path.join(dir, "records.sqlite");
-		const layer = new SqliteQuadLayer({ path: file, wal: false, disposable: false, bound: 10_000_000 });
+		const layer = new SqliteQuadLayer({ path: file, wal: false, disposable: false, bound: 10_000_000, shapes: {} });
 		const world = getDefaultWorld({});
 		registerDomains(world, [earlDomainDefinitions]);
 		const store = new FeatureVariables(world, layer).getStore();

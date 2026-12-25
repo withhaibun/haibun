@@ -3,7 +3,13 @@
  * the conditions that key it, and each feature's record from the actuality that last ran it.
  */
 import * as z from "zod";
+import { earlDomainDefinitions } from "../../domains/earl.js";
 import { ExternalSchema, FeatureTraceSchema, type TFeatureTrace } from "./feature-trace.js";
+import { seqPathDomainDefinition } from "./seq-path.js";
+import { TRACE_RECORD_DOMAINS } from "./trace-records.js";
+
+/** The types of the records of a config's evidence: the levels of actuality, their traces' records, and the test subjects and assertions they name. */
+export const EVIDENCE_DEFINITIONS = [seqPathDomainDefinition, ...TRACE_RECORD_DOMAINS, ...earlDomainDefinitions];
 
 /** The class of a machine and the digest of the conditions an actuality ran under, which key a config's evidence. */
 export type TEvidenceKey = { machine: string; conditions: string };

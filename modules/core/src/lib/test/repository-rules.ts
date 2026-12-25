@@ -50,7 +50,8 @@ import { undeclaredTargets } from "../domains/property-forms.js";
 import { unexpiringTypes } from "./authority-rules.js";
 import { untitledTypes } from "./title-rules.js";
 import { builtSteppersOf, declarationsOf, type TStepperRoots } from "./built-declarations.js";
-import { storedTypeSchemas, wireSchemasText } from "./wire-schemas.js";
+import { storedTypeSchemas } from "../records/domains/stored-shapes.js";
+import { wireSchemasText } from "./wire-schemas.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
 

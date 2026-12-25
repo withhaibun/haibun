@@ -6,7 +6,7 @@ import * as z from "zod";
 import { contentFieldsOf, relOfProperty, SIGNED_BODY_KIND, topologyEdges } from "../domains/domain-topology.js";
 import { LinkRelations } from "../domains/link-relations.js";
 import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
-import { storedTypeSchemas, wireJsonSchemas } from "./wire-schemas.js";
+import { storedTypeSchemas, wireJsonSchemas } from "../records/domains/stored-shapes.js";
 
 /** The relations whose value is when a record ends. */
 const ENDS: readonly string[] = [LinkRelations.EXPIRES.rel, LinkRelations.VALID_UNTIL.rel];

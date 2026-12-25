@@ -4,6 +4,7 @@ import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/resources.js";
 import type { TQuad, TQuadPattern } from "../../steps/domains/quad-types.js";
 import type { IQuadLayer } from "../../steps/ports.js";
+import type { TStoredShapes } from "../domains/stored-shapes.js";
 
 /** Configuration for a SQLite-backed quad layer. */
 export type TSqliteQuadLayerOptions = {
@@ -12,8 +13,10 @@ export type TSqliteQuadLayerOptions = {
 	/** Enable `PRAGMA journal_mode = WAL` and `PRAGMA synchronous = FULL` for crash-safe file writes. */
 	wal: boolean;
 	/** Whether the file holds only what can be made again, such as the evidence of tests a run repeats: opening a file whose quads are laid out
-	 *  otherwise then empties it. A file that isn't disposable is refused, as it is. */
+	 *  otherwise, or that holds records of another shape, then empties it. A file that isn't disposable is refused, as it is. */
 	disposable: boolean;
+	/** The digest of the shape of each type the file's records are written and read as (`storedShapes`), which the file keeps. */
+	shapes: TStoredShapes;
 	/** The most quads the database holds. A write of a quad it doesn't hold, once it holds this many, is refused. */
 	bound: number;
 };
@@ -33,6 +36,9 @@ const HeldRowSchema = z.object({ held: z.number() });
 /** The key of the row of `meta` that holds the number of quads the file holds. Triggers keep it in the transaction of each insert and
  *  delete, so every connection to the file, in any process, reads one count. */
 const HELD_KEY = "held";
+
+/** The key of the row of `meta` that holds the digest of the shape of the records of the type `label`. */
+const shapeKey = (label: string): string => `shape:${label}`;
 
 /** How long a write waits for another connection's transaction on the file to end before it fails: two runs of one repository write one
  *  store, and a transaction of either is short. */
@@ -83,8 +89,8 @@ function ownLayout(): string {
 	}
 }
 
-// C-DECISION: a file laid out otherwise is never converted. A disposable one starts again empty, as a file that isn't there does, and one that
-// may hold the only copy of its records is refused and left as it is.
+// C-DECISION: a file laid out otherwise, or whose records have another shape, is never converted. A disposable one starts again empty, as a file that isn't
+// there does, and one that may hold the only copy of its records is refused and left as it is.
 /** Removes the tables of a file, whose triggers and indexes go with them. */
 const EMPTY_SQL = "DROP TABLE IF EXISTS quads; DROP TABLE IF EXISTS meta;";
 
@@ -130,6 +136,9 @@ export const storeLimitRefusal = (path: string, bound: number): string =>
 /** The refusal of a file whose quads are laid out otherwise than this layer reads them, where it may hold the only copy of its records. */
 export const storeLayoutRefusal = (path: string): string =>
 	`the store at ${path} has a different layout from the one this version reads, so it was left unchanged. Name another file for the store.`;
+/** The refusal of a file that holds records of another shape than this version declares, where it may hold the only copy of them, naming their types. */
+export const storeShapeRefusal = (path: string, labels: readonly string[]): string =>
+	`the store at ${path} holds ${labels.join(", ")} records of another shape than this version declares, so it was left unchanged. Name another file for the store.`;
 /** The refusal of a change in a transaction that SQLite ended after an earlier error, such as a full disk. */
 export const transactionEndedRefusal = (path: string): string =>
 	`an earlier error ended the transaction on the store at ${path}, so none of its changes were kept. Free disk space if the disk is full, then try again.`;
@@ -165,14 +174,16 @@ export class SqliteQuadLayer implements IQuadLayer {
 		this.#opts = opts;
 		this.#db = new DatabaseSync(opts.path, { timeout: STORE_BUSY_WAIT_MS });
 		if (opts.wal && opts.path !== MEMORY_PATH) this.#db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;");
-		// The layout is read, the count taken and its triggers made in one transaction, so no other connection's change falls between them.
+		// The layout and the shapes are read, the count taken and its triggers made in one transaction, so no other connection's change falls between them.
 		this.transact(() => {
 			const layout = layoutOf(this.#db);
-			if (layout !== "" && layout !== ownLayout()) {
-				if (!opts.disposable) throw new Error(storeLayoutRefusal(opts.path));
-				this.#db.exec(EMPTY_SQL);
-			}
+			if (layout !== "" && layout !== ownLayout()) this.#startAgain(storeLayoutRefusal(opts.path));
 			this.#db.exec(SCHEMA_SQL);
+			const reshaped = this.#reshaped();
+			if (reshaped.length > 0) this.#startAgain(storeShapeRefusal(opts.path, reshaped));
+			this.#db.exec(SCHEMA_SQL);
+			const state = this.#db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value");
+			for (const [label, digest] of Object.entries(opts.shapes)) state.run(shapeKey(label), digest);
 		});
 		this.#insertStmt = this.#db.prepare(
 			`INSERT INTO quads (named_graph, subject, predicate, object_json, object_type, access_level, timestamp)
@@ -193,6 +204,20 @@ export class SqliteQuadLayer implements IQuadLayer {
 		this.#selectByGraphPredicateStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND predicate = ? ORDER BY rowid ASC`);
 		this.#selectByGraphPredicateObjectStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND predicate = ? AND object_json = ? ORDER BY rowid ASC`);
 		this.#selectByGraphObjectStmt = this.#db.prepare(`${SELECT_QUADS} WHERE named_graph = ? AND object_json = ? ORDER BY rowid ASC`);
+	}
+
+	/** Empties a disposable file, and refuses any other with `refusal`. */
+	#startAgain(refusal: string): void {
+		if (!this.#opts.disposable) throw new Error(refusal);
+		this.#db.exec(EMPTY_SQL);
+	}
+
+	/** Returns the types of the records the file holds whose shape isn't the one it states for them. A type this process doesn't declare isn't compared, since it reads none
+	 *  of its records. */
+	#reshaped(): string[] {
+		const stated = this.#db.prepare("SELECT 1 FROM meta WHERE key = ? AND value = ?");
+		const holds = this.#db.prepare("SELECT 1 FROM quads WHERE named_graph = ? LIMIT 1");
+		return Object.entries(this.#opts.shapes).flatMap(([label, digest]) => (stated.get(shapeKey(label), digest) === undefined && holds.get(label) !== undefined ? [label] : []));
 	}
 
 	/** Returns the number of quads the file holds, as the last committed transaction of any connection to it left it. */

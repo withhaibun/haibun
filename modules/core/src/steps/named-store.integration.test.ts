@@ -40,7 +40,7 @@ describe("named stores and at store combinator", () => {
 			TEST_LEVELS,
 			() => readDeclarationsOf(domains),
 			undefined,
-			new SqliteQuadLayer({ path: ":memory:", wal: false, disposable: false, bound: 1_000 }),
+			new SqliteQuadLayer({ path: ":memory:", wal: false, disposable: false, bound: 1_000, shapes: {} }),
 		);
 		await archive.create({
 			"@type": PRINCIPAL_LABEL,

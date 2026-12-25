@@ -50,7 +50,7 @@ a group whose last pass holds against its present dependencies. The evidence it 
 (`capture/records.sqlite`), which each run writes and git doesn't hold, so a clean checkout runs every feature. A run that a feature
 starts, such as `run all the tests in`, is recorded in the store of the process that started it, which reads and clears its evidence
 there, so a feature's runs don't reach the repository's store. The store is a cache: a run makes it where it isn't there, and starts it
-again empty where its layout isn't the one this version reads, and nothing but `--once` reads it.
+again empty where its layout, or the shape of a type of record it holds, isn't the one this version reads, and nothing but `--once` reads it.
 
 A suite runs its configs at once where the ports they open lie more than 20 apart, and a stepper option declares a port it opens
 (`port` in its declaration). It also counts the instances a config declares: its own, beside every instance config under its directory and
