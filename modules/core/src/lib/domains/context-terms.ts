@@ -211,7 +211,7 @@ const statesClasses = (def: Parameters<typeof propertyIriOf>[0]): boolean => pro
 export function classFieldOf(topology: THypermediaTopology): TClassField | undefined {
 	const [field, def] = Object.entries(topology.properties).find(([, stated]) => statesClasses(stated)) ?? [];
 	const vocab = propertyVocabOf(def);
-	if (field === undefined || vocab === undefined || topology.persistedAs === undefined) return undefined;
+	if (field === undefined || vocab === undefined) return undefined;
 	return { field, label: topology.persistedAs, vocab, ...(topology.type === undefined ? {} : { declared: iriIn(namespacesOfType(topology), topology.type) }) };
 }
 
