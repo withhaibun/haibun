@@ -3,7 +3,7 @@
  * words of a link it types, over every type the store searches, and the records it offers. A surface reads the running instance's store
  * through its own signed call, and states why it offers nothing where it reads none.
  */
-import { AccessQuery } from "./access-levels.js";
+import type { AccessQueryLevel } from "./access-levels.js";
 import { LinkRelations } from "./link-relations.js";
 import { pageBound, type TGraphQueryResult, type TRecordQuery } from "../steps/domains/quad-types.js";
 import type { TLinkDraft, TLinkHit, TLinkVocabulary } from "../mdld/domains/typed-links.js";
@@ -23,22 +23,22 @@ export type TSearchLinkTargets = (draft: TLinkDraft) => Promise<TLinkTargets>;
 /** One read of a surface's store, which returns the page or why the store refused it. */
 export type TLinkRead = (query: TRecordQuery) => Promise<TGraphQueryResult | { readonly refused: string }>;
 
-/** The reads of a draft's targets, each at every level its reader holds, of every type apart from one whose records record actuality itself
+/** The reads of a draft's targets, each at `accessLevel`, the level the writer's surface reads records at, of every type apart from one whose records record actuality itself
  *  (`instrumentation`) unless a word of the draft names that type, or of the types the draft names: the records that hold each of its words, and, for a draft of one word,
  *  the records whose id starts with it, in one read across the types, shortest id first. */
-export function linkReads(draft: TLinkDraft, vocab: TLinkVocabulary): TRecordQuery[] {
+export function linkReads(draft: TLinkDraft, vocab: TLinkVocabulary, accessLevel: AccessQueryLevel): TRecordQuery[] {
 	const words = draft.words.split(/\s+/);
 	const named = new Set(words.map((word) => word.toLowerCase()));
 	const types = draft.types === undefined ? vocab.types().filter((type) => vocab.typeOf(type)?.instrumentation !== true || named.has(type.toLowerCase())) : [...draft.types];
-	const text = { textQuery: draft.words, types, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS) };
-	return words.length === 1 ? [text, { idPrefix: draft.words, types, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS), countTo: LINK_HITS + 1 }] : [text];
+	const text = { textQuery: draft.words, types, accessLevel, bound: pageBound(LINK_HITS) };
+	return words.length === 1 ? [text, { idPrefix: draft.words, types, accessLevel, bound: pageBound(LINK_HITS), countTo: LINK_HITS + 1 }] : [text];
 }
 
-/** Searches for a draft's targets through `read`: the records whose id the draft starts, in the order the store ranks them, each marked
+/** Searches for a draft's targets at `accessLevel` through `read`: the records whose id the draft starts, in the order the store ranks them, each marked
  *  with the part it typed, and then the other records that hold its words, the first `LINK_HITS` of them. Where a read is refused, it
  *  reads none and states why. */
-export async function searchedLinkTargets(draft: TLinkDraft, vocab: TLinkVocabulary, read: TLinkRead): Promise<TLinkTargets> {
-	const pages = await Promise.all(linkReads(draft, vocab).map(read));
+export async function searchedLinkTargets(draft: TLinkDraft, vocab: TLinkVocabulary, accessLevel: AccessQueryLevel, read: TLinkRead): Promise<TLinkTargets> {
+	const pages = await Promise.all(linkReads(draft, vocab, accessLevel).map(read));
 	const refused = pages.find((page) => "refused" in page);
 	if (refused !== undefined && "refused" in refused) return { unread: `the store refused link completion's search: ${refused.refused}` };
 	const [text, byId] = pages.flatMap((page) => ("refused" in page ? [] : [page]));

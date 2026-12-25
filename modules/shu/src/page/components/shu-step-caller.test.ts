@@ -18,6 +18,7 @@ import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { SEARCH_DEBOUNCE_MS } from "../controllers/clock-controller.js";
+import { HISTORY, navigate } from "../controllers/route-controller.js";
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
@@ -823,17 +824,21 @@ describe("shu-step-caller", () => {
 		let sent: unknown[];
 		/** The words of each search the site is sent. */
 		let searches: string[];
+		/** The access level of each read the site is sent. */
+		let levels: unknown[];
 
 		beforeEach(() => {
 			held = [...RECORDS];
 			refusing = false;
 			sent = [];
 			searches = [];
+			levels = [];
 			const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin), []);
 			page.siteAnswers((method, params) => {
 				if (method === RATE_NOTE.method) sent.push(params);
 				if (method !== GRAPH_QUERY.method) return rpcAnswer({}, 200);
-				const { textQuery, idPrefix, bound } = params.query as { textQuery?: string; idPrefix?: string; bound: { limit: number } };
+				const { textQuery, idPrefix, bound, accessLevel } = params.query as { textQuery?: string; idPrefix?: string; bound: { limit: number }; accessLevel: string };
+				levels.push(accessLevel);
 				if (textQuery !== undefined) searches.push(textQuery);
 				if (refusing && textQuery !== undefined) return rpcAnswer({ error: "the store is closed", verdict: VERDICT.refuted }, 422);
 				const matching = held.filter((record) =>
@@ -904,6 +909,14 @@ describe("shu-step-caller", () => {
 			await combo.updateComplete;
 			expect(combo.shadowRoot?.querySelectorAll("li[data-value]")).toHaveLength(2);
 			expect(searches).toEqual([]);
+		});
+
+		it("searches at the page's access level, as it reads the first records, so a page set to public offers no other record", async () => {
+			navigate({ access: Access.public }, { history: HISTORY.replace });
+			const { combo } = await picking();
+			combo.enter(CHOSEN.title);
+			await vi.waitFor(() => expect(titles(combo)).toEqual([CHOSEN.title]));
+			expect(new Set(levels)).toEqual(new Set([Access.public]));
 		});
 
 		it("reads the records of its search again as a record of the type is written", async () => {

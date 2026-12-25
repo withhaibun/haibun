@@ -1,5 +1,6 @@
 /** The store of a running instance as a typed link's completion reads it: a search over RPC, each call proved as `npm run rpc` proves its calls. */
 import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js";
+import { AccessQuery } from "@haibun/core/lib/domains/access-levels.js";
 import { searchedLinkTargets, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -29,7 +30,7 @@ export function instanceLinkTargets(base: string | undefined, remedy: string, si
 		if (sign === undefined) return { unread: unsignedSearchRefusal(base) };
 		const find = <T extends { stepName: string }>(steps: readonly T[]) => steps.find(({ stepName }) => stepName === GRAPH_QUERY_STEP);
 		try {
-			return await searchedLinkTargets(draft, vocab(), async (query) => {
+			return await searchedLinkTargets(draft, vocab(), AccessQuery.all, async (query) => {
 				const answer = await callShownStep(base, GRAPH_QUERY_STEP, find, { query }, sign);
 				return answer.kind === "refused" ? { refused: `${base} refused it: ${answer.error}` } : GraphQueryResultSchema.parse(answer.body);
 			});

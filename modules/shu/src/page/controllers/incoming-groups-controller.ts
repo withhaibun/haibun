@@ -6,7 +6,6 @@
 import type { ReactiveControllerHost } from "lit";
 import { READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { pageBound } from "@haibun/core/lib/steps/domains/quad-types.js";
-import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { incomingGroupOf, type TIncomingGroup } from "../derivations/card-model.js";
 import { refusalAmong, type TPageRefusal } from "../domains/refusal.js";
@@ -14,6 +13,7 @@ import type { TCallOutcome } from "../pipelines/call-step.js";
 import { concernOfType, incomingRelationsOf, type TIncomingRelation } from "./catalog-controller.js";
 import { FollowedReadController } from "./followed-read-controller.js";
 import { queryRead } from "./read-controller.js";
+import { appAccessLevel } from "./view-query-controller.js";
 
 /** The most cards one group shows, before its count and the link to every record that reaches the record state the rest. */
 export const INCOMING_GROUP_CARDS = 5;
@@ -23,7 +23,7 @@ async function groupRead({ label, id }: TRecordName, relation: TIncomingRelation
 	const read = await queryRead({
 		label: relation.from,
 		references: { label, id, via: [relation.edge] },
-		accessLevel: AccessQuery.all,
+		accessLevel: appAccessLevel(),
 		bound: pageBound(INCOMING_GROUP_CARDS),
 		offset: 0,
 		present: READ_PRESENTATION.card,

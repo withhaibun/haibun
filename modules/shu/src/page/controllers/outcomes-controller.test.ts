@@ -24,10 +24,10 @@ describe("OutcomesController", () => {
 		});
 	});
 
-	it("reads the records a record generated where its type states the relation", async () => {
+	it("reads the records a record generated at the page's access level where its type states the relation", async () => {
 		await new OutcomesController(host).follow({ label: "Task", id: "t1" });
 		expect(queried).toHaveBeenCalledTimes(1);
-		expect(queried.mock.calls[0]?.[0]).toMatchObject({ referencedBy: { label: "Task", id: "t1", via: [LinkRelations.GENERATED.rel] } });
+		expect(queried.mock.calls[0]?.[0]).toMatchObject({ referencedBy: { label: "Task", id: "t1", via: [LinkRelations.GENERATED.rel] }, accessLevel: "private" });
 	});
 
 	it("doesn't read the outcomes of a record whose type states the relation of no edge, though a property is named as the relation's field", async () => {

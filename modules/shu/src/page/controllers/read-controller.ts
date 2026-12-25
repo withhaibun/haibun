@@ -139,11 +139,11 @@ export const recordsOnSite = <T>(label: string, record: z.ZodType<T>): Promise<T
 /** The link grammar's vocabulary as the page's catalog states it. */
 export const linkVocabulary = (): TLinkVocabulary => catalogVocabulary(scope().catalog());
 
-/** Searches the site's store for the records a typed link's draft can name, as every read of the page reads it, signed by the page's key.
+/** Searches the site's store at the page's access level for the records a typed link's draft can name, signed by the page's key.
  *  Where the search is refused or the site doesn't respond, it reads nothing and states why. */
 export const searchLinkTargets: TSearchLinkTargets = async (draft) => {
 	try {
-		return await searchedLinkTargets(draft, linkVocabulary(), queryGraph);
+		return await searchedLinkTargets(draft, linkVocabulary(), appAccessLevel(), queryGraph);
 	} catch (err) {
 		return { unread: `link completion reads no store: ${errorDetail(err)}` };
 	}
@@ -156,7 +156,7 @@ export type TTypedRecord = { readonly type: string; readonly row: Record<string,
  *  reader typed to find them, and is empty for the first window of the types' records. */
 export type TTypeRecords = { readonly records: readonly TTypedRecord[]; readonly matched: number; readonly words: string };
 
-/** Returns the records of `types` a reader is offered, or the refusal: without `words` the first window of each type, and with words what the
+/** Returns the records of `types` a reader is offered at the page's access level, or the refusal: without `words` the first window of each type, and with words what the
  *  store finds for them, by link completion's search limited to the types. `why` states the read. */
 export async function typeRecords(types: readonly string[], words: string, why: string): Promise<CallStep.TCallOutcome<TTypeRecords>> {
 	if (words === "") {
@@ -173,7 +173,7 @@ export async function typeRecords(types: readonly string[], words: string, why: 
 	const rows: Record<string, unknown>[] = [];
 	const vocab = linkVocabulary();
 	const searched = await CallStep.outcomeOf(() =>
-		searchedLinkTargets({ from: 0, words, rel: LinkRelations.MENTIONS.rel, types }, vocab, async (query) => {
+		searchedLinkTargets({ from: 0, words, rel: LinkRelations.MENTIONS.rel, types }, vocab, appAccessLevel(), async (query) => {
 			const page = await queryGraph(query);
 			rows.push(...page.vertices);
 			return page;

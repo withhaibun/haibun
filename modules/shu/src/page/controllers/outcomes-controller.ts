@@ -6,12 +6,13 @@
 import type { ReactiveControllerHost } from "lit";
 import { READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { pageBound } from "@haibun/core/lib/steps/domains/quad-types.js";
-import { AccessQuery, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { outcomesOf, type TOutcomes } from "../derivations/card-model.js";
 import { concernOfType, getEdgeRanges, getFieldRel } from "./catalog-controller.js";
 import { FollowedReadController } from "./followed-read-controller.js";
 import { queryRead } from "./read-controller.js";
+import { appAccessLevel } from "./view-query-controller.js";
 
 /** The most outcome cards a row shows, before its count states the rest. */
 export const OUTCOME_CARDS = 10;
@@ -24,7 +25,7 @@ export class OutcomesController extends FollowedReadController<TRecordName, TOut
 		super(host, async ({ label, id }) => {
 			const read = await queryRead({
 				referencedBy: { label, id, via: [LinkRelations.GENERATED.rel] },
-				accessLevel: AccessQuery.all,
+				accessLevel: appAccessLevel(),
 				bound: pageBound(OUTCOME_CARDS),
 				offset: 0,
 				present: READ_PRESENTATION.card,

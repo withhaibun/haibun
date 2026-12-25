@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LINK_HITS, linkHitsOf, linkReads, searchedLinkTargets, type TLinkRead } from "./link-completion.js";
 import { LinkRelations } from "./link-relations.js";
-import { AccessQuery } from "./access-levels.js";
+import { Access } from "./access-levels.js";
 import { pageBound } from "../steps/domains/quad-types.js";
 import type { TLinkVocabulary } from "../mdld/domains/typed-links.js";
 
@@ -28,20 +28,23 @@ const vocab: TLinkVocabulary = {
 	locatedAt: () => undefined,
 };
 
+/** The level the surface of these searches reads records at. */
+const LEVEL = Access.opened;
+
 const draft = (words: string) => ({ from: 0, words, rel: LinkRelations.MENTIONS.rel });
 
 describe("link completion's search", () => {
-	it("searches every type but instrumentation for the draft's words, at every level its reader holds, for a page of hits", () => {
-		expect(linkReads(draft("the oven"), vocab)).toEqual([{ textQuery: "the oven", types: ["Action", "File"], accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS) }]);
+	it("searches every type but instrumentation for the draft's words, at the level its surface reads records at, for a page of hits", () => {
+		expect(linkReads(draft("the oven"), vocab, LEVEL)).toEqual([{ textQuery: "the oven", types: ["Action", "File"], accessLevel: LEVEL, bound: pageBound(LINK_HITS) }]);
 	});
 
 	it("searches an instrumentation type where a word of the draft names it", () => {
-		expect(linkReads(draft("logmessage oven"), vocab)[0]?.types).toEqual(TYPES);
+		expect(linkReads(draft("logmessage oven"), vocab, LEVEL)[0]?.types).toEqual(TYPES);
 	});
 
 	it("reads the records whose id starts with a draft of one word in one read across the same types, counting past the hits it offers", () => {
-		const [, byId] = linkReads(draft("did:key:z6Mk"), vocab);
-		expect(byId).toEqual({ idPrefix: "did:key:z6Mk", types: ["Action", "File"], accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS), countTo: LINK_HITS + 1 });
+		const [, byId] = linkReads(draft("did:key:z6Mk"), vocab, LEVEL);
+		expect(byId).toEqual({ idPrefix: "did:key:z6Mk", types: ["Action", "File"], accessLevel: LEVEL, bound: pageBound(LINK_HITS), countTo: LINK_HITS + 1 });
 	});
 
 	it("offers the records whose id the draft starts in the store's order, each marked with what was typed, then the records of its words, and states when more ids start with it", async () => {
@@ -59,7 +62,7 @@ describe("link completion's search", () => {
 			(total: number): TLinkRead =>
 			(query) =>
 				Promise.resolve(query.idPrefix === undefined ? { vertices: text, total: text.length, saturated: false } : { vertices: ids, total, saturated: false });
-		const offered = await searchedLinkTargets(draft("oven-heat"), vocab, read(ids.length));
+		const offered = await searchedLinkTargets(draft("oven-heat"), vocab, LEVEL, read(ids.length));
 		expect("hits" in offered && offered.hits.map(({ id, typed }) => `${id}${typed === undefined ? "" : ` [${typed}]`}`)).toEqual([
 			"oven-heat [oven-heat]",
 			"oven-heat-1 [oven-heat]",
@@ -68,9 +71,9 @@ describe("link completion's search", () => {
 			"warm",
 		]);
 		expect("hits" in offered && offered.more, "the ids it reads are all it offers").toBeUndefined();
-		const more = await searchedLinkTargets(draft("oven-heat"), vocab, read(LINK_HITS + 1));
+		const more = await searchedLinkTargets(draft("oven-heat"), vocab, LEVEL, read(LINK_HITS + 1));
 		expect("hits" in more && more.more).toBe(true);
-		const refused = await searchedLinkTargets(draft("oven"), vocab, async () => ({ refused: "no" }));
+		const refused = await searchedLinkTargets(draft("oven"), vocab, LEVEL, async () => ({ refused: "no" }));
 		expect(refused).toEqual({ unread: "the store refused link completion's search: no" });
 	});
 
