@@ -55,8 +55,10 @@ import {
 	recordKeys,
 	resolved,
 	rowsShown,
+	splitPath,
 	startValues,
 	takesJson,
+	textOf,
 	valuesOfRecord,
 	withoutRow,
 	type TInputProperty,
@@ -101,16 +103,6 @@ import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** A parameter of a pattern: `{name}` or `{name: domain}`. */
 const PARAM = /\{(\w+)(?::\s*[^}]*)?\}/g;
-/** The parameter a form key names and the path of the input below it. */
-function splitKey(key: string): [string, string] {
-	const at = key.indexOf(".");
-	return at < 0 ? [key, ""] : [key.slice(0, at), key.slice(at + 1)];
-}
-
-/** A value as the text it is written as: a string as it is, anything else as JSON. */
-function textOf(value: unknown): string {
-	return typeof value === "string" ? value : JSON.stringify(value);
-}
 
 /** The milliseconds after a reader's last keystroke in an input at which the form reads the input's preview. */
 const PREVIEW_AFTER_MS = 300;
@@ -340,7 +332,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const terms = new Map<string, Record<string, string>>([...phrases.keys()].map((param) => [param, {}]));
 		const entered: Record<string, string> = {};
 		for (const [key, value] of Object.entries(values)) {
-			const [parent, sub] = splitKey(key);
+			const [parent, sub] = splitPath(key);
 			const phraseTerms = terms.get(parent);
 			if (phraseTerms === undefined) entered[key] = value;
 			else phraseTerms[sub] = value;

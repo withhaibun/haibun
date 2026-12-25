@@ -147,7 +147,7 @@ export function typedValue(value: string, declared: TInputProperty | undefined):
 }
 
 /** The first field of `path` and the fields after it. */
-const split = (path: string): [string, string] => {
+export const splitPath = (path: string): [string, string] => {
 	const at = path.indexOf(PATH_SEPARATOR);
 	return at < 0 ? [path, ""] : [path.slice(0, at), path.slice(at + 1)];
 };
@@ -157,7 +157,7 @@ const split = (path: string): [string, string] => {
 function grouped(entries: Record<string, string>): Map<string, Record<string, string>> {
 	const groups = new Map<string, Record<string, string>>();
 	for (const [path, value] of Object.entries(entries)) {
-		const [first, rest] = split(path);
+		const [first, rest] = splitPath(path);
 		groups.set(first, { ...groups.get(first), [rest]: value });
 	}
 	return groups;
@@ -201,7 +201,8 @@ export function paramsFromValues(values: Record<string, string>, schema: TInputS
  *  by the path of the list. */
 export type TStartValues = { values: Record<string, string>; rows: Record<string, number> };
 
-const textOf = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
+/** A value as the text it is written as: a text as it is, anything else as JSON. */
+export const textOf = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
 /** The start of the refusal of a rows input at `path` that is given something other than a list of rows. */
 export const rowsExpectedRefusal = (path: string): string => `${path} takes a list of rows`;
@@ -263,16 +264,20 @@ export function startValues(path: string, prop: TInputProperty | undefined, held
 	return { values: { [path]: textOf(held) }, rows: {} };
 }
 
-/** The entries and row counts of a form without row `at` of the list at `path`: its entries are dropped and the rows after it move up. */
-export function withoutRow(start: TStartValues, path: string, at: number): TStartValues {
+/** The entries and row counts of a form without row `at` of the list at `path`: what the form holds of the row is dropped, and what it holds of each row
+ *  after it moves up with that row. */
+export function withoutRow({ values, rows }: TStartValues, path: string, at: number): TStartValues {
 	const prefix = pathBelow(path, "");
-	const entries = Object.entries(start.values).flatMap(([key, value]): [string, string][] => {
-		if (!key.startsWith(prefix)) return [[key, value]];
-		const [row, rest] = split(key.slice(prefix.length));
-		const index = Number(row);
-		if (index === at) return [];
-		const moved = pathBelow(path, index > at ? index - 1 : index);
-		return [[rest === "" ? moved : pathBelow(moved, rest), value]];
-	});
-	return { values: Object.fromEntries(entries), rows: { ...start.rows, [path]: Math.max((start.rows[path] ?? 0) - 1, 0) } };
+	const moved = <T>(held: Readonly<Record<string, T>>): Record<string, T> =>
+		Object.fromEntries(
+			Object.entries(held).flatMap(([key, value]): [string, T][] => {
+				if (!key.startsWith(prefix)) return [[key, value]];
+				const [row, rest] = splitPath(key.slice(prefix.length));
+				const index = Number(row);
+				if (index === at) return [];
+				const to = pathBelow(path, index > at ? index - 1 : index);
+				return [[rest === "" ? to : pathBelow(to, rest), value]];
+			}),
+		);
+	return { values: moved(values), rows: { ...moved(rows), [path]: Math.max((rows[path] ?? 0) - 1, 0) } };
 }

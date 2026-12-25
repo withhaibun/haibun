@@ -97,8 +97,9 @@ function validateAgainstSchema(value: unknown, schema: TJsonSchema, fieldPath: s
 				const subPath = fieldPath ? `${fieldPath}.${k}` : k;
 				const present = obj[k] !== undefined && obj[k] !== null && obj[k] !== "";
 				if (!present && (schema.required ?? []).includes(k)) {
-					errors.push({ field: subPath, message: FIELD_REQUIRED });
-					continue;
+					// An object left empty lacks each field it requires, so a form shows the error at the inputs a reader must fill.
+					const lacked = sub.type === "object" ? validateAgainstSchema({}, sub, subPath) : [];
+					errors.push(...(lacked.length > 0 ? lacked : [{ field: subPath, message: FIELD_REQUIRED }]));
 				}
 				if (present) errors.push(...validateAgainstSchema(obj[k], sub, subPath));
 			}

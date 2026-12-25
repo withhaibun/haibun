@@ -444,6 +444,16 @@ describe("shu-step-caller", () => {
 		expect(error?.textContent).toBe(FIELD_REQUIRED);
 	});
 
+	it("states what a form left empty lacks at the inputs that must be filled, and at no input that may be left out", async () => {
+		const { caller, sent } = await aPostForm();
+		await submitted(caller);
+		expect(sent).toEqual([]);
+		const errors = [...(caller.shadowRoot?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["field-error"] })) ?? [])];
+		expect(errors.map((error) => [error.getAttribute(CONCERN_ATTRIBUTE.key), error.textContent])).toEqual(
+			["id", "rating"].map((field) => [`create-typed-0-data-${field}`, FIELD_REQUIRED]),
+		);
+	});
+
 	it("keeps each row's value as a row before it is removed, though a reader changed the row removed", async () => {
 		const { caller } = await aPostForm({ id: "p1", rating: "low", cites: [referenceTo(PERSON, "ann"), referenceTo(PERSON, "ann")] });
 		await pickRecord(caller, "data.cites.0.@id", "bo");

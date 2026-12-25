@@ -221,6 +221,14 @@ describe("withoutRow", () => {
 		expect(withoutRow(start, "claims", 1)).toEqual({ values: { "claims.0.name": "a", "claims.1.name": "c", title: "t" }, rows: { claims: 2 } });
 	});
 
+	it("drops the row counts of the lists the row holds, and moves up those of the rows after it", () => {
+		const start = {
+			values: { "claims.0.kinds.0.name": "a", "claims.1.kinds.0.name": "b", "claims.1.kinds.1.name": "c" },
+			rows: { claims: 2, "claims.0.kinds": 1, "claims.1.kinds": 2, others: 3 },
+		};
+		expect(withoutRow(start, "claims", 0)).toEqual({ values: { "claims.0.kinds.0.name": "b", "claims.0.kinds.1.name": "c" }, rows: { claims: 1, "claims.0.kinds": 2, others: 3 } });
+	});
+
 	it("moves up a row that is one input, whose key is the row's own", () => {
 		expect(withoutRow({ values: { "days.0": "Monday", "days.1": "Tuesday" }, rows: { days: 2 } }, "days", 0)).toEqual({ values: { "days.0": "Tuesday" }, rows: { days: 1 } });
 	});
