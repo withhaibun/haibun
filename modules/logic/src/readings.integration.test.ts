@@ -141,6 +141,11 @@ const READINGS: [string, string, boolean][] = [
 		'passes\nsome step in steps is variable step.stepper is "TestSteps"\nwhose "called" is "TestSteps.passes", every step in steps is variable step.duration is less than 1000',
 		true,
 	],
+	[
+		"a member's check is a negation, whose products a combinator passes on",
+		'passes\nwhose "called" is "TestSteps.passes", every step in steps is not that variable step.stepper is "Haibun"',
+		true,
+	],
 	["a step's duration is a field of its member", 'pause for 30ms\nwhose "called" is "Haibun.pause", every step in steps is variable step.duration is more than 29', true],
 	[
 		"a waypoint states a rule for each value of its argument, which a line proves where the proof holds",

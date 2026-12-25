@@ -137,8 +137,9 @@ export const passingOnSaid = (stepperName: string, actionName: string): string =
 /**
  * Validates a step's products against the domain that holds them. That domain is the one the step's contract names. A
  * step that returns its statement's products takes the domain that the statement's last step names. A step that passes on
- * the products of another such step doesn't validate them again, since that step validated them. A step that doesn't name a domain fails
- * validation where it returns products.
+ * the products of another such step doesn't validate them again, since that step validated them. A reading that doesn't name a domain, such as
+ * `A and B` or a quantifier, returns the products of the statement it proved last, which that statement's step validated. Any other step that
+ * doesn't name a domain fails validation where it returns products.
  */
 export function validateProducts(
 	stepperName: string,
@@ -153,7 +154,7 @@ export function validateProducts(
 	if (answering.passedOn && contractProducts(answering.step).of !== undefined) return undefined;
 	const named = `step ${stepperName}.${actionName}${answering.passedOn ? ` ${passingOnSaid(answering.stepperName, answering.actionName)}` : ""}`;
 	const schema = resolveOutputSchema(answering.stepperName, answering.actionName, answering.step, world);
-	if (!schema) return products === undefined ? undefined : productsWithoutDomainRefusal(named);
+	if (!schema) return products === undefined || answering.step.reading !== undefined ? undefined : productsWithoutDomainRefusal(named);
 	if (products === undefined) return `${named} declared an output schema but its action didn't return products`;
 	// A statement step's products carry the markers its dispatch added. productData removes them, since they aren't part
 	// of the domain.
