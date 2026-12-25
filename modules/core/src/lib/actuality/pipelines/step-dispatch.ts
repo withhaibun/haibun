@@ -13,7 +13,7 @@ import { performingPrincipal } from "../../pipelines/principal.js";
 import { TRACE_SEQ_PATH, Timer, FEATURE_START, SCENARIO_START, SUBSTEP_LEVEL, STATUS, RECORDED_STATUS, verdictOf, VERDICT, type TStepEnd } from "../../domains/protocol.js";
 import { streamContext } from "../../transport/domains/step-stream-context.js";
 import { actionNotOK } from "../../domains/util.js";
-import { isRead, leavesRecord, outlivesFeature, writtenAt } from "../../domains/actions.js";
+import { isRead, leavesRecord, outlivesFeature } from "../../domains/actions.js";
 import { normalizeDomainKey } from "../../domains/domains.js";
 import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
 import { entailmentRecorded } from "../../records/derivations/claim.js";
@@ -30,7 +30,6 @@ import {
 	nestedOf,
 	recordingTheCall,
 	runInCall,
-	writeBound,
 	type TCallContext,
 } from "../../domains/capability-context.js";
 import { EARL_ASSERTION_LEVELS } from "../../domains/earl.js";
@@ -38,8 +37,8 @@ import { heldAuthority } from "../../domains/session-authority.js";
 import { authorityRefusal, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
-import { AccessQuery, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { SEQ_PATH_EDGE, SEQ_PATH_LEVELS, actualityFeatureOf, formatRecordName, type TRecordName } from "../domains/seq-path.js";
+import { type AccessLevel, AccessQuery, LinkRelations, moreRestricted, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { SEQ_PATH_EDGE, actualityFeatureOf, formatRecordName, type TRecordName } from "../domains/seq-path.js";
 import { calledTool, listedStatement, runRegistry, type StepRegistry } from "../../steps/pipelines/step-registry.js";
 import { casedStep } from "../../steps/pipelines/populate-action-args.js";
 import type { TList } from "../../domains/lists.js";
@@ -63,7 +62,7 @@ import {
 import { stepEndEvent, stepStartEvent } from "../derivations/lifecycle-events.js";
 import { statedSecrets } from "../../steps/derivations/stated-secrets.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
-import { moveActuality } from "./move-actuality.js";
+import { moveActuality, recordedAs } from "./move-actuality.js";
 import { contractProducts, stepWrites } from "../../steps/domains/contract.js";
 
 /** Where a step is proved and its calls dispatched: actuality's registry, its world and its steppers. The record of the call
@@ -72,6 +71,10 @@ export type DispatchContext = { registry: StepRegistry; world: TWorld; steppers:
 
 /** The view a step's end states it showed, where it showed one. */
 const shown = (showed: string | undefined): { showed?: string } => (showed === undefined ? {} : { showed });
+
+/** The broadest level that a model's turn a step opened reads at, which `turns` lists, where it opened one. A step's record starts before its turn opens, and the step writes
+ *  the model's answer itself, so its end states the level. */
+const openedTurn = (turns: readonly AccessLevel[] = []): { turnCeiling?: AccessLevel } => (turns.length === 0 ? {} : { turnCeiling: turns.reduce(moreRestricted) });
 
 /**
  * Returns the next path under a parent step.
@@ -269,7 +272,8 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 	};
 	let actionResult: TActionResult | undefined;
 	let lastStepResult: TStepResult | undefined;
-	await runInCall(recorded ? nestedOf(call, step) : { ...nestedOf(call, step), unrecorded: true }, () =>
+	const beneath = nestedOf(call, step);
+	await runInCall(recorded ? beneath : { ...beneath, unrecorded: true }, () =>
 		runAsWork(`the step ${step.seqPath}, ${stated.in}`, async () => {
 			let doAction = true;
 			while (doAction) {
@@ -325,6 +329,7 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 		...(actionResult.contract === undefined ? {} : { contract: actionResult.contract.checks }),
 		...shown(viewShown(actionResult.products)),
 		...result,
+		...openedTurn(beneath.step?.turns),
 	});
 	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record, as the step that made them.
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;
@@ -372,7 +377,7 @@ async function refusalOf(authorize: () => Promise<void>): Promise<Error | undefi
 }
 
 /** Returns the call a step's record states: the level at which the call writes a SeqPath record, which is its read level, the
- *  principal that performs it (`performingPrincipal`), the question the call replies to, as the model's turn that holds the call or the question a reader's call replies to, where the call was
+ *  principal that performs it (`performingPrincipal`), the level its turn reads at, the question the call replies to, as the model's turn that holds the call or the question a reader's call replies to, where the call was
  *  `admitted`, since a refused call's question may be another's, and the agent to
  *  which the call is attributed, where the step that dispatched it doesn't act for that agent too, so the record of the step an agent
  *  called names the agent and the records of the steps beneath it don't. The call beneath keeps the agent. */
@@ -382,12 +387,7 @@ function callOf(world: TWorld, admitted: boolean): TStepCall {
 	const agent = attributedAgentOf(call);
 	const named = agent !== undefined && call?.step?.attributedTo !== agent;
 	const question = ask ?? askedIn ?? (admitted ? repliesTo : undefined);
-	return {
-		accessLevel: writtenAt(undefined, SEQ_PATH_LEVELS, writeBound()),
-		performedBy: performingPrincipal(world),
-		...(question === undefined ? {} : { askedIn: question }),
-		...(named ? { attributedTo: agent } : {}),
-	};
+	return { ...recordedAs(performingPrincipal(world)), ...(question === undefined ? {} : { askedIn: question }), ...(named ? { attributedTo: agent } : {}) };
 }
 
 /**

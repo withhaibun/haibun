@@ -66,7 +66,8 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
 
 /** A step in flight: its path, the level its logs report at, the writes its contract allows, the outermost step of its call, and the
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
- *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any. */
+ *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any.
+ *  `turns` is the level each model's turn the step opens reads at, which its record states once it ends. */
 export type TStepInFlight = {
 	seqPath: string;
 	reportsAt: THaibunLogLevel | undefined;
@@ -74,7 +75,10 @@ export type TStepInFlight = {
 	outermost: string;
 	attributedTo?: string;
 	servedAt?: readonly string[];
+	turns: AccessLevel[];
 };
+/** A step as its dispatch states it, before a call runs in it. */
+type TDispatchedStep = Omit<TStepInFlight, "outermost" | "turns">;
 
 /** What a call reads. `ceiling` is the broadest level the call reads, and is undefined for the instance's own reads. A call whose
  *  caller doesn't hold a read action holds `refusal` in place of a ceiling. `from` is the list of held actions the scope was derived
@@ -384,8 +388,8 @@ export function startedCall(starter: TCallContext | undefined, held: string[]): 
 
 /** Returns `call` inside the step `step`: each write, log and record of the call names that step, and the outermost step of
  *  the call stays the first step the call ran. */
-export function inStep(call: TCallContext | undefined, step: Omit<TStepInFlight, "outermost">): TCallContext {
-	return { ...(call ?? ACTUALITY_CALL), step: { ...step, outermost: call?.step?.outermost ?? step.seqPath } };
+export function inStep(call: TCallContext | undefined, step: TDispatchedStep): TCallContext {
+	return { ...(call ?? ACTUALITY_CALL), step: { ...step, turns: [], outermost: call?.step?.outermost ?? step.seqPath } };
 }
 
 /**
@@ -395,7 +399,7 @@ export function inStep(call: TCallContext | undefined, step: Omit<TStepInFlight,
  * caller holds. The work keeps the call's kind and the agent the call is attributed to, so a write beneath an agent's call is the agent's.
  * It replies to the question the call states, since a step is dispatched only where the caller may reply to it.
  */
-export function nestedOf(call: TCallContext | undefined, step?: Omit<TStepInFlight, "outermost">): TCallContext {
+export function nestedOf(call: TCallContext | undefined, step?: TDispatchedStep): TCallContext {
 	const { capabilityAction: _presented, repliesTo, ...within } = call ?? ACTUALITY_CALL;
 	const nested = {
 		...within,
@@ -793,7 +797,9 @@ export function runInvoked<T>(invokedBy: TInvokedBy, within: () => T): T {
  *  of that turn wrote its prompt, and a call of a turn doesn't read more than its turn. */
 export function runInTurn<T>(ask: string | undefined, within: () => T): T {
 	const call = callInForce();
-	return runInCall({ ...call, ...(ask === undefined ? {} : { ask }), turn: call.turn ?? { ceiling: readCeiling(), ...audienceOf(call.readScope) } }, within);
+	const turn = call.turn ?? { ceiling: readCeiling(), ...audienceOf(call.readScope) };
+	call.step?.turns.push(turn.ceiling);
+	return runInCall({ ...call, ...(ask === undefined ? {} : { ask }), turn }, within);
 }
 
 /** Runs `within` with the writes the step in progress allows replaced by `writes`, which the step's contract states once its arguments

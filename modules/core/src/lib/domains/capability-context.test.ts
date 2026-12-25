@@ -196,7 +196,7 @@ describe("the outermost step of a call", () => {
 
 	it("is the call's first step, for every step inside the call", () => {
 		const inner = runInCall(inStep(inCall(), step("0.1")), () => runInCall(inStep(inCall(), step("0.1.1")), () => inCall()?.step));
-		expect(inner).toEqual({ seqPath: "0.1.1", reportsAt: undefined, outermost: "0.1" });
+		expect(inner).toEqual({ seqPath: "0.1.1", reportsAt: undefined, outermost: "0.1", turns: [] });
 	});
 
 	it("begins again where a call proves its principal, since that call isn't part of the step during which it arrived", async () => {

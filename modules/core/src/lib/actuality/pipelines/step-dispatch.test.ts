@@ -77,6 +77,7 @@ import {
 	readingAt,
 	RUN_AUTHORITY,
 	runAuthorizedWith,
+	runInTurn,
 	runInCall,
 	runReadingAt,
 	stepAttributedTo,
@@ -976,6 +977,34 @@ describe("step-dispatch", () => {
 			if (outer === undefined) throw new Error("the test registers its outer step");
 			await runAuthorizedWith(RUN_AUTHORITY, () => runInCall(attributedCall(inCall(), "a-model"), () => dispatchStep(caller, buildFeatureStepForTransport(outer, {}, [0, 31, 1]))));
 			expect(agents, "the agent of the call, on the step and on the step beneath it").toEqual(["a-model", "a-model"]);
+		});
+
+		it("states the level a model's turn reads at on the step that opens the turn, on the step the turn calls and on the step beneath that one, and on no step beside them", async () => {
+			let caller: { registry: StepRegistry; world: TWorld; steppers: AStepper[] } | undefined;
+			const dispatched = async (name: string, path: number[]) => {
+				const tool = caller?.registry.get(`Turning-${name}`);
+				if (caller === undefined || tool === undefined) throw new Error(`the test registers its step ${name}`);
+				await dispatchStep(caller, buildFeatureStepForTransport(tool, {}, path));
+				return actionOK();
+			};
+			const acts = { description: TEST_STEP, contract: { ...ACTS_OUTSIDE, changes: [] } };
+			const stepper = new (class Turning extends AStepper {
+				description = "A step that asks a model, whose turn calls another step.";
+				steps = declareSteps({
+					ask: { ...acts, gwta: "ask the model", action: () => runReadingAt(Access.opened, () => runInTurn(undefined, () => dispatched("called", [0, 33, 1, 1]))) },
+					called: { ...acts, gwta: "act in the turn", action: () => dispatched("beneath", [0, 33, 1, 1, 1]) },
+					beneath: { ...acts, gwta: "act beneath the turn's step", action: () => Promise.resolve(actionOK()) },
+				});
+			})();
+			caller = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
+			await runAuthorizedWith(RUN_AUTHORITY, async () => {
+				await dispatched("ask", [0, 33, 1]);
+				await dispatched("beneath", [0, 33, 2]);
+			});
+			const turnOf = (...path: number[]) =>
+				world.shared.getStore().get(formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), SEQ_PATH_FIELD.turnCeiling, SEQ_PATH_LABEL);
+			expect([await turnOf(0, 33, 1), await turnOf(0, 33, 1, 1), await turnOf(0, 33, 1, 1, 1)]).toEqual([Access.opened, Access.opened, Access.opened]);
+			expect(await turnOf(0, 33, 2), "a step beside the turn").toBeUndefined();
 		});
 
 		it("lists on the step's record each write a store refused during the step, where the step continues past the refusal", async () => {

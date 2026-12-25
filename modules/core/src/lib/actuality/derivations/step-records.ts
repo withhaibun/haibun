@@ -52,9 +52,12 @@ export function authorizationOf(call: TCallContext | undefined, required: string
 	};
 }
 
-/** The call a step's record states: the read level of the call, the principal that performs it, the ask that holds the call, and the agent that made the
- *  call, where its caller names them. */
-export type TStepCall = { accessLevel: AccessLevel; performedBy: string; askedIn?: string; attributedTo?: string };
+/** What a record of actuality states of the call that writes it: the level the record is written at, the principal that performs the activity, and the level the model's
+ *  turn that made the call reads at, where a turn made it. */
+export type TRecordedAs = { accessLevel: AccessLevel; performedBy: string; turnCeiling: AccessLevel | undefined };
+
+/** The call a step's record states: what every record of actuality states of it, the ask that holds the call, and the agent that made the call, where its caller names them. */
+export type TStepCall = TRecordedAs & { askedIn?: string; attributedTo?: string };
 
 /** Returns the text of a step's products: their `text` where they hold one, else their JSON. */
 export const resultText = (products: Record<string, unknown>): string => (typeof products.text === "string" ? products.text : JSON.stringify(products));
@@ -73,8 +76,8 @@ export type TStepRan = { ranVia: string; ranOn?: string };
 /** A step's record as its start writes it, and as its end writes it again with how it ended, at the level it states. */
 export type TStepRecord = Record<string, unknown> & TLeveledFields;
 
-/** The level a record of actuality is written at, and the principal that performs the activity it records. */
-export type TRecordedAs = { accessLevel: AccessLevel; performedBy: string };
+/** The level the model's turn of an activity reads at, as the activity's record states it, or no field outside a turn. */
+const statedTurn = (turnCeiling: AccessLevel | undefined) => (turnCeiling === undefined ? {} : { [SEQ_PATH_FIELD.turnCeiling]: turnCeiling });
 
 /** What a record of actuality states at its start, whoever writes it: its name, the level of actuality it records (`type`), its line or its heading, who
  *  may read it, the principal that performs it, who wrote each record that states the activity as its writer, and the time it began at, `at` (an ISO time). A nested step's record has the same level as its events, which is below the level of
@@ -83,7 +86,7 @@ const startedFields = (
 	name: TRecordName,
 	type: TActualityLevel,
 	text: string,
-	{ accessLevel, performedBy }: TRecordedAs,
+	{ accessLevel, performedBy, turnCeiling }: TRecordedAs,
 	at: string,
 	nested: boolean | undefined,
 ): TStepRecord => ({
@@ -98,6 +101,7 @@ const startedFields = (
 	[SEQ_PATH_FIELD.level]: stepLevel(nested),
 	[SEQ_PATH_FIELD.actualityLevel]: type,
 	[SEQ_PATH_EDGE.performedBy]: performedBy,
+	...statedTurn(turnCeiling),
 	[LinkRelations.ACCESS_LEVEL.rel]: accessLevel,
 });
 
@@ -154,7 +158,7 @@ export const backgroundRecord = (
 
 /** How a step ended, as its record states it: its status, its goal's verdict, why where it failed, a claim's result, each write a
  *  store refused during it, the checks of its contract, the view it showed where it showed one, and the whole text a call carried by a transport read back
- *  where the step produced products, which the record's result Body holds. */
+ *  where the step produced products, which the record's result Body holds. `turnCeiling` is the level the turn the step ran in, or opened, reads at. */
 export type TStepEnded = {
 	status: TRecordedStatus;
 	verdict?: TVerdict;
@@ -164,6 +168,7 @@ export type TStepEnded = {
 	contract?: string;
 	showed?: string;
 	result?: string;
+	turnCeiling?: AccessLevel;
 };
 
 /** A step's record at its end, written at `at` (an ISO time): its start with how it ended. The record's time of writing is
@@ -180,6 +185,7 @@ export const endRecord = (start: TStepRecord, ended: TStepEnded, at: string): TS
 	...(ended.contract === undefined ? {} : { [SEQ_PATH_FIELD.contract]: ended.contract }),
 	...(ended.showed ? { [SEQ_PATH_FIELD.showed]: ended.showed } : {}),
 	...(ended.result === undefined ? {} : { [SEQ_PATH_FIELD.result]: ended.result }),
+	...statedTurn(ended.turnCeiling),
 });
 
 /** What names actuality's levels: the key of the process that runs it, and the host that leads its step paths. */

@@ -1,6 +1,7 @@
 /**
  * The writes that callers make through the store this instance serves (`store-protocol.ts`), such as those of an instance that keeps its records here. Such a caller's own steps are recorded in
- * its own store, so this instance records one activity for each caller, performed by the principal the caller proved, and each record the caller writes here names it.
+ * its own store, so this instance records one activity for each caller, performed by the principal the caller proved, and each record the caller writes here names it. What a caller's
+ * model writes in a turn is an activity of its own for each level its turns read at, which states that level.
  */
 import { actualityFeatureOf, formatSeqPath } from "../actuality/domains/seq-path.js";
 import { actualityRecordOf } from "../actuality/domains/step-in-flight.js";
@@ -8,7 +9,7 @@ import { recordTime } from "../actuality/domains/record-time.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import { endRecord, type TStepRecord } from "../actuality/derivations/step-records.js";
 import { startedWork } from "../actuality/pipelines/move-actuality.js";
-import { runDelegatedWrites } from "../domains/capability-context.js";
+import { runDelegatedWrites, turnBound } from "../domains/capability-context.js";
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
 import { RECORDED_STATUS } from "../domains/protocol.js";
 import { SEQ_PATH_LABEL } from "../domains/record-labels.js";
@@ -28,7 +29,7 @@ export class ServedWrites {
 
 	/** Runs a write in the activity of the caller in progress, which the caller's first write starts. */
 	readonly run: TServedWrite = async (writes, write) => {
-		const { seqPath } = await this.workOf(performingPrincipal(this.getWorld()));
+		const { seqPath } = await this.workOf(JSON.stringify([performingPrincipal(this.getWorld()), turnBound()?.ceiling]));
 		return await runDelegatedWrites({ seqPath, writes }, write);
 	};
 
@@ -39,13 +40,14 @@ export class ServedWrites {
 		for (const { record } of works) await this.write(endRecord(record, { status: RECORDED_STATUS.completed }, recordTime(this.getWorld())));
 	}
 
-	private workOf(principal: string): Promise<TServedWork> {
-		const held = this.works.get(principal);
+	/** The work that `as` names: its caller, and the level the caller's turn reads at. */
+	private workOf(as: string): Promise<TServedWork> {
+		const held = this.works.get(as);
 		if (held !== undefined) return held;
 		const started = this.start();
-		this.works.set(principal, started);
+		this.works.set(as, started);
 		// The next write starts the activity again where its record couldn't be written.
-		started.catch(() => this.works.delete(principal));
+		started.catch(() => this.works.delete(as));
 		return started;
 	}
 

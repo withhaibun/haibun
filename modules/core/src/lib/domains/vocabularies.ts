@@ -429,6 +429,7 @@ export const TRACE_TERMS = {
 	conditions: "hbn:conditions",
 	stepCount: "hbn:stepCount",
 	external: "hbn:externalDigests",
+	turnCeiling: "hbn:turnCeiling",
 	BackgroundLines: "hbn:BackgroundLines",
 	config: "hbn:config",
 	optionsDigest: "hbn:optionsDigest",

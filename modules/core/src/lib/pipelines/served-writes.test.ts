@@ -6,7 +6,8 @@ import { callerAt, runInCall, writesInFlight } from "../domains/capability-conte
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { itemAt } from "../domains/item-at.js";
 import { RECORDED_STATUS } from "../domains/protocol.js";
-import { AccessQuery, SEQ_PATH_LABEL } from "../domains/resources.js";
+import { Access, AccessQuery, SEQ_PATH_LABEL } from "../domains/resources.js";
+import type { TReaderLimit } from "../domains/readable.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { referencedIds } from "../records/domains/unit.js";
@@ -24,7 +25,8 @@ describe("the writes of callers through a served store", () => {
 		const served = new ServedWrites(() => world);
 		const feature = actualityFeatureOf(world.tag);
 		/** The activity a write of `principal` names as its writer. */
-		const writes = (principal: string) => runInCall(callerAt({ held: [EVERY_ACTION], principal }), () => served.run(undefined, () => Promise.resolve(activityInFlight(feature))));
+		const writes = (principal: string, turn?: TReaderLimit) =>
+			runInCall(callerAt({ held: [EVERY_ACTION], principal, turn }), () => served.run(undefined, () => Promise.resolve(activityInFlight(feature))));
 		const recorded = () => readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		return { served, feature, writes, recorded };
 	};
@@ -41,6 +43,14 @@ describe("the writes of callers through a served store", () => {
 			expect(referencedIds(record[SEQ_PATH_EDGE.isPartOf])).toEqual([actualityRecordOf(feature)]);
 		}
 		expect(await writes(SIBLING), "a write after the end starts another activity").not.toBe(first);
+	});
+
+	it("are apart where a caller makes them in a model's turn, in an activity that states the level the turn reads at", async () => {
+		const { writes, recorded } = serving();
+		const [own, inTurn] = [await writes(SIBLING), await writes(SIBLING, { ceiling: Access.private })];
+		const read = Object.fromEntries((await recorded()).map((record) => [record[SEQ_PATH_FIELD.id], record[SEQ_PATH_FIELD.turnCeiling]]));
+		expect(read).toEqual({ [own]: undefined, [inTurn]: Access.private });
+		expect(await writes(SIBLING, { ceiling: Access.private })).toBe(inTurn);
 	});
 
 	it("run within the writes the contract of the caller's own step allows", async () => {
