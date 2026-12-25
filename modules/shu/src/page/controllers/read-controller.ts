@@ -224,6 +224,9 @@ export async function queryWindowRead(query: Reads.TWindowQuery): Promise<CallSt
 export const incomingRead = (label: string, id: string, window: TReachingWindow): Promise<CallStep.TCallOutcome<TIncomingEdges>> =>
 	CallStep.outcomeOf(() => incomingEdges(label, id, window));
 
+/** Whether the page can read the edges that reach a record. */
+export const readsIncoming = (): Promise<boolean> => Reads.readsIncoming(scope());
+
 /** Returns the edges that reach a record, in `window`, at the page's access level. */
 export const incomingEdges = (label: string, id: string, window: TReachingWindow): Promise<TIncomingEdges> => Reads.incomingEdges(scope(), label, id, appAccessLevel(), window);
 

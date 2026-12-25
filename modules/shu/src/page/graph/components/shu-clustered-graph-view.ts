@@ -6,12 +6,12 @@
  * (`rootConcern`) and what slice of the data its scene shows (`buildSceneModel`), and overrides a hook only where it
  * differs, so two hosts of one scene cannot drift apart.
  */
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { changesTaskStates, withTestEdges } from "../../derivations/task-states.js";
 import type { TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
-import type { TShuConcern } from "../../../domains/concern-targets.js";
+import { SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import * as z from "zod";
 import { ShuElement } from "../../components/shu-element.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
@@ -55,6 +55,8 @@ const CURSOR_PAINT = "cursor-paint";
 /** The source the clustered graph view reports under. */
 const CLUSTERED_SOURCE = "clustered-graph-view";
 const LOG_WARN = "warn";
+/** What a graph states where it draws a marked record without the edges that reach it. */
+export const INCOMING_UNSERVED_SAID = "the edges that reach a marked record aren't drawn: this site doesn't offer the step that reads them";
 
 const ClusterFieldSchema = z.object({
 	type: z.string(),
@@ -503,9 +505,12 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		if (narrowed) this.onGraphData();
 	}
 
-	/** The refusals of the view's reads, each with its remedy, which a host draws where it states how its graph stands. */
+	/** Whether a record the reader revealed is drawn without the edges that reach it, which the site offers no step to read. */
+	#incomingUnserved = false;
+
+	/** The refusals of the view's reads, each with its remedy, and what the site doesn't serve, which a host draws where it states how its graph stands. */
 	protected readRefusalsTpl(): TemplateResult {
-		return html`${loadRefusalTpl(this.snapshot)}${loadRefusalTpl(this.#recent)}`;
+		return html`${loadRefusalTpl(this.snapshot)}${loadRefusalTpl(this.#recent)}${this.#incomingUnserved ? html`<span data-concern=${SHU_CONCERNS["graph-unserved"]}>${INCOMING_UNSERVED_SAID}</span>` : nothing}`;
 	}
 
 	/** Draw `snap` with the edges its task states derive, with the `extra` fields a caller sets beside it. */
@@ -530,7 +535,11 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		if (!getRels(label)) return; // non-individual graphs (facts, observation/*, variables) don't have a neighborhood
 		this.fetchedSubjects.add(subject);
 		try {
-			const types = await this.data.expand(label, subject);
+			const { types, incoming } = await this.data.expand(label, subject);
+			if (this.#incomingUnserved === incoming) {
+				this.#incomingUnserved = !incoming;
+				this.requestUpdate();
+			}
 			if (types.size === 0) return;
 			// Expand every touched type so revealed nodes render instead of staying inside a collapsed cluster.
 			const expanded = [...new Set([...this.cgState.expandedGraphs, ...types])];

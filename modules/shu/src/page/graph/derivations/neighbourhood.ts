@@ -33,7 +33,14 @@ function endOf(target: Record<string, unknown>, idOf: TIdOf): { label: string; i
 }
 
 /** The neighbourhood of the record `label` `id` names, from the record with its edges and the edges that reach it. */
-export function neighbourhoodOf(label: string, id: string, individual: TIndividualWithEdges, incoming: TIncomingEdges, idOf: TIdOf, timestamp: number): TNeighbourhood {
+export function neighbourhoodOf(
+	label: string,
+	id: string,
+	individual: TIndividualWithEdges,
+	incoming: Pick<TIncomingEdges, "edges">,
+	idOf: TIdOf,
+	timestamp: number,
+): TNeighbourhood {
 	const quads = vertexQuads(label, individual.vertex, idOf, timestamp);
 	const pinned = new Set<string>([subjectKey({ namedGraph: label, subject: id })]);
 	const types = new Set<string>([label]);

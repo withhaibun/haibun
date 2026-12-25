@@ -18,11 +18,7 @@ describe("a record's neighbourhood", () => {
 			corrected: { correction: null },
 			taskStates: { tasks: [] },
 		};
-		const incoming = {
-			edges: [{ type: "about", direction: "in" as const, target: { "@type": "Note", id: "n1", body: "aside", accessLevel: Access.private } }],
-			total: 1,
-			saturated: false,
-		};
+		const incoming = { edges: [{ type: "about", direction: "in" as const, target: { "@type": "Note", id: "n1", body: "aside", accessLevel: Access.private } }], saturated: false };
 		const { quads, pinned, types } = neighbourhoodOf("Email", "e1", individual, incoming, idOf, 7);
 		expect(quads).toEqual([
 			{ subject: "e1", predicate: "subject", object: "Invoice", namedGraph: "Email", accessLevel: Access.private, timestamp: 7 },
@@ -47,6 +43,6 @@ describe("a record's neighbourhood", () => {
 			corrected: { correction: null },
 			taskStates: { tasks: [] },
 		};
-		expect(neighbourhoodOf("Email", "e1", individual, { edges: [], total: 0, saturated: false }, idOf, 7).quads).toEqual([]);
+		expect(neighbourhoodOf("Email", "e1", individual, { edges: [] }, idOf, 7).quads).toEqual([]);
 	});
 });

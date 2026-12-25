@@ -14,7 +14,7 @@ import { mergeAt } from "../derivations/snapshot-merge.js";
 import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
 import { getOwnedEdges, getRels, getTitledBy } from "../../controllers/catalog-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
-import { incomingEdges, readIndividual, callStep, heldSelectedRecords } from "../../controllers/read-controller.js";
+import { incomingEdges, readIndividual, readsIncoming, callStep, heldSelectedRecords } from "../../controllers/read-controller.js";
 import { StoreAccessPageSchema, storeAccessQueryJson, storeAccessToEntry, type TAccessEntry, type TRecentAccessParams } from "@haibun/core/lib/records/domains/access-ring.js";
 import { cachedGraph } from "../../client-cache/controllers/device-controller.js";
 import { holdServedOnDevice } from "../../client-cache/controllers/held-actualities-controller.js";
@@ -62,16 +62,21 @@ export class GraphDataController {
 		return pageGraphSnapshots().release(this.scope());
 	}
 
-	/** Bring the neighbourhood of the record `label` `id` names into the snapshot, pinned, and return the types it touched. It returns none where the
-	 *  reader chose another level as it was read, since the snapshot is then read at that level. */
-	async expand(label: string, id: string): Promise<Set<string>> {
+	/** Bring the neighbourhood of the record `label` `id` names into the snapshot, pinned, and return the types it touched, and whether the edges that reach the
+	 *  record were read, which a site that doesn't offer their step isn't asked for. It returns no type where the reader chose another level as it was
+	 *  read, since the snapshot is then read at that level. */
+	async expand(label: string, id: string): Promise<{ types: Set<string>; incoming: boolean }> {
 		const level = appAccessLevel();
-		const [individual, incoming] = await Promise.all([readIndividual(label, id, level), incomingEdges(label, id, { bound: pageBound(INCOMING_LIMIT), offset: 0 })]);
-		if (appAccessLevel() !== level) return new Set();
-		const { quads, pinned, types } = neighbourhoodOf(label, id, individual, incoming, idOf, Date.now());
+		const incoming = await readsIncoming();
+		const [individual, reaching] = await Promise.all([
+			readIndividual(label, id, level),
+			incoming ? incomingEdges(label, id, { bound: pageBound(INCOMING_LIMIT), offset: 0 }) : { edges: [] },
+		]);
+		if (appAccessLevel() !== level) return { types: new Set(), incoming };
+		const { quads, pinned, types } = neighbourhoodOf(label, id, individual, reaching, idOf, Date.now());
 		pinSubjects(pinned, this.scope());
 		mergeIntoSnapshots(quads);
-		return types;
+		return { types, incoming };
 	}
 
 	/** Reads recent read/write activity from the store through `graphQuery` at the page's access level. */

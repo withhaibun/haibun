@@ -397,6 +397,7 @@ export const {
 	"polymorphic-axis-figure": keyed("A figure of the axis legend, by its name, as a link to the query of the records it is read from"),
 	"polymorphic-counts": plain("The graph's status line: what it shows, what it omits and the access of its records"),
 	"polymorphic-no-adapter": plain("What the graph's status line states in place of its counts, where the browser gives the graph's renderer no WebGL2 adapter"),
+	"graph-unserved": plain("What a graph states it can't draw, where the site it reads doesn't offer the step that reads it"),
 	"polymorphic-main-cam": plain("The graph's camera"),
 	"polymorphic-view-type": plain("The choice of how the graph is drawn"),
 	"polymorphic-flatten": plain("The control that draws the graph flat"),

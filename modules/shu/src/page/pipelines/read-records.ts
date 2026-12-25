@@ -226,13 +226,18 @@ export const readIndividual = (scope: TReadScope, label: string, id: string, acc
 		},
 	);
 
+/** The step that reads the edges that reach a record. */
+export const INCOMING_READ = "getIncomingEdges";
+/** Whether the page can read the edges that reach a record: the site it reads offers the step to this caller, or the page reads the graph it holds. */
+export const readsIncoming = async (scope: TReadScope): Promise<boolean> => !scope.readsSite || Steps.stepNamed(await scope.steps(), INCOMING_READ)?.callable === true;
+
 /** Returns the edges that reach a record, in `window`. The page reads the window before it reads a record, so a hub reads a
  *  window of its edges rather than each of them. */
 export const incomingEdges = (scope: TReadScope, label: string, id: string, accessLevel: AccessQueryLevel, window: TReachingWindow): Promise<TIncomingEdges> =>
 	askElseHeld(
 		scope,
 		(list) => {
-			const read = { method: Steps.methodOf(list, "getIncomingEdges"), params: { label, id } };
+			const read = { method: Steps.methodOf(list, INCOMING_READ), params: { label, id } };
 			const windowed = { count: window.bound.limit, statement: { method: SKIPPING_METHOD, params: { count: window.offset, statement: read } } };
 			return scope.conduit().follow(atLevel(reads(LIMITED_TO_METHOD, windowed), accessLevel), `what points at ${label}:${id}`, PRODUCTS_OF.incoming);
 		},
