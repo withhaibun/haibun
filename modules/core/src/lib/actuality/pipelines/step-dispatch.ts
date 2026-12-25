@@ -262,6 +262,7 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 		seqPath: featureStep.seqPath.join("."),
 		reportsAt: featureStep.isSubStep ? SUBSTEP_LEVEL : undefined,
 		writes: stepWrites(action.step, method, persistedAsOf),
+		servedAt: world.runtime.servedAt,
 		...attributed,
 	};
 	let actionResult: TActionResult | undefined;

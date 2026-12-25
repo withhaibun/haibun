@@ -9,6 +9,7 @@ import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName, actionNotOK, inheritedOptionNames } from "@haibun/core/lib/domains/util.js";
 import WebServerStepper from "./web-server-stepper.js";
 import { BASIC_AUTH_OPTION } from "@haibun/core/lib/domains/basic-auth.js";
+import { inCall } from "@haibun/core/lib/domains/capability-context.js";
 import { DOMAIN_LINK, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { READS_A_SERVED_FOLDER, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -48,6 +49,22 @@ afterAll(() => {
 		fs.rmSync(FILES_DIR, { recursive: true, force: true });
 	}
 });
+
+/** A stepper whose one step keeps the origins its own call states. */
+class OriginsStepper extends AStepper {
+	static servedAt: readonly string[] | undefined;
+	description = "Reads the origins of the instance that runs its step.";
+	steps = declareSteps({
+		readsOrigins: {
+			description: TEST_STEP,
+			gwta: "the step reads its instance's origins",
+			action: () => {
+				OriginsStepper.servedAt = inCall()?.step?.servedAt;
+				return OK;
+			},
+		},
+	});
+}
 
 class VerifyStepper extends AStepper {
 	description = "Fetches from the web server and checks what it returns.";
@@ -154,6 +171,13 @@ describe("WebServerStepper Integration", () => {
 			"https://two.example",
 		]);
 		expect(servedOrigins({ [WEB_SERVER_PORT_OPTION]: "5556" }), "and at its own local origin where it states none").toEqual([localOrigin(5556)]);
+	});
+
+	it("are what each step the instance runs reads, by which a model's turn reaches the instance's own pages", async () => {
+		const origins = ["https://one.example", "http://localhost:8123"];
+		const moduleOptions = { [WEB_SERVER_ORIGINS_OPTION]: origins.join(",") };
+		await passWithDefaults("the step reads its instance's origins", [WebServerStepper, OriginsStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
+		expect(OriginsStepper.servedAt).toEqual(origins);
 	});
 
 	it("refuses a served file to a caller that doesn't hold the read it requires, stating the cause and the remedy", async () => {

@@ -45,6 +45,8 @@ export type TRuntime = {
 	/** The namespace of the records' IRIs. A stepper whose store serves its records under an application's namespace replaces
 	 *  it with that namespace, which the application's served context binds. */
 	records: TRecordNamespace;
+	/** The origins at which this instance is reached, which its web server states as it is set up. It is empty where the instance doesn't serve any. */
+	servedAt: readonly string[];
 	/** The levels of actuality: every lifecycle event of a level that actuality emits is a move of this machine. */
 	actuality: TActualityMachine;
 	/** The records of actuality's levels by their events' id. A level's end extends its start's record. */

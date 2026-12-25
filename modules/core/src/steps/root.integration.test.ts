@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCycles } from "../lib/steps/domains/stepper.js";
-import { caveatRefusal, ELSEWHERE_AT, ELSEWHERE_URL, getDefaultWorld, LOOPBACK_CAVEAT, underCaveat } from "../lib/test/lib.js";
+import { caveatRefusal, ELSEWHERE, ELSEWHERE_AT, ELSEWHERE_URL, getDefaultWorld, inPrivateTurn, LOOPBACK_CAVEAT, turnRefusalFrom, underCaveat } from "../lib/test/lib.js";
 import { CAVEATED_ACTION } from "../lib/domains/caveats.js";
 import { addStepperConcerns } from "../lib/actuality/pipelines/executor.js";
 import { stepDefinitions } from "../lib/steps/pipelines/discover-steps.js";
@@ -191,9 +191,10 @@ describe("the source link of a line of a feature", () => {
 });
 
 describe("the store of an instance a federate step states", () => {
-	it("is refused for an address a host caveat of its call doesn't admit, before a request is sent", async () => {
+	it("is refused for an address a host caveat of its call doesn't admit, and in a model's turn that reads above public, before a request is sent", async () => {
 		const opened = async () => remoteQuadStore({ url: ELSEWHERE_URL, sign: () => Promise.resolve({}), graphs: [], requiredReferences: () => [] });
 		const refusal = caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, ELSEWHERE_AT);
 		await expect(underCaveat(LOOPBACK_CAVEAT, [], opened)).rejects.toMatchObject(refusal);
+		await expect(inPrivateTurn(opened)).rejects.toMatchObject({ ...turnRefusalFrom(ELSEWHERE) });
 	});
 });

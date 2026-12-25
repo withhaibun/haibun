@@ -77,7 +77,8 @@ import { expectDownload, receiveDownload } from "./pipelines/downloads.js";
 import { runningExtension } from "./pipelines/extension.js";
 import { endFeature, writeFeatureArtifact } from "./pipelines/feature-end.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
-import { goBack, goForward, goTo, reload, requireOpenable, settle } from "./pipelines/navigation.js";
+import { goBack, goForward, goTo, reload, settle } from "./pipelines/navigation.js";
+import { PageOpening } from "./pipelines/page-opening.js";
 import { TRACE_MEMBER_DOMAINS } from "./pipelines/trace-members.js";
 import { documentReads, pageObserver } from "./pipelines/page-observer.js";
 import {
@@ -708,7 +709,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				description: "Opens a tab in the browser a person attached through the relay, where actuality's steps may then act as they act in the tab the person attached.",
 				contract: { products: DOMAIN_BROWSER_TAB, changes: [] },
 				action: ({ url }) => {
-					requireOpenable(this.getWorld(), new URL(url));
+					new PageOpening(this.getWorld()).requireInTab(new URL(url));
 					return this.#withRelay(async (relay) => actionOKWithProducts(await new RelayTabs(relay).open(url)));
 				},
 			},

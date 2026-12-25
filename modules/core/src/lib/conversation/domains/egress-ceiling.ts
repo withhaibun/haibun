@@ -16,7 +16,7 @@ import { isReadable, readableBy, receivedSaid, type TReaderLimit } from "../../d
 import { REFUSAL_CAUSE, REMEDY, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import { StatedRefusalError } from "../../domains/util.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
-import type { TTurnEnvelope } from "../domains/conversation.js";
+import type { TTurnEnvelope } from "./conversation.js";
 
 /** The HTTP status of a turn refused for its context: forbidden. A caller that changes the context sends the turn again. */
 export const CONTEXT_REFUSED_STATUS = 403;

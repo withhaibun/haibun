@@ -5,7 +5,7 @@ import { listenHttpOn, type THttpListener } from "../../adapters/listen.js";
 import { CAVEATED_ACTION } from "../../domains/caveats.js";
 import { destinationText, endpointAt } from "../../domains/egress.js";
 import { LOOPBACK_INTERFACE } from "../../domains/local-origin.js";
-import { caveatRefusal, ELSEWHERE_AT, ELSEWHERE_URL, LOOPBACK_CAVEAT, underCaveat } from "../../test/lib.js";
+import { caveatRefusal, ELSEWHERE, ELSEWHERE_AT, ELSEWHERE_URL, inPrivateTurn, LOOPBACK_CAVEAT, turnRefusalFrom, underCaveat } from "../../test/lib.js";
 import { endpointFetch, statedFetch } from "./endpoint-fetch.js";
 
 /** The option a test's endpoint names. */
@@ -54,5 +54,24 @@ describe("the fetch of an address a step states", () => {
 		const { origin } = await serving(reached);
 		const fetched = await underCaveat(LOOPBACK_CAVEAT, [], stated(origin));
 		expect(await (await fetched(origin)).text()).toBe("reached");
+	});
+
+	it("is refused in a model's turn that reads above public, naming the host and not what the address holds, since the model wrote the address", async () => {
+		const stated = async () => statedFetch(`http://reader:held-password@${ELSEWHERE_AT}/?private-words`, OPTION);
+		const refusal: unknown = await inPrivateTurn(stated).catch((err: unknown) => err);
+		expect(refusal).toMatchObject({ ...turnRefusalFrom(ELSEWHERE) });
+		expect(String(refusal)).not.toMatch(/held-password|private-words/);
+	});
+
+	it("reaches this instance's own origins in such a turn, and refuses a redirect from one to another host", async () => {
+		const another = await serving(reached);
+		const own = await serving((request, response) =>
+			request.url === "/away" ? response.writeHead(302, { location: `${another.origin}/?private-words` }).end() : reached(request, response),
+		);
+		const fetching = (address: string) => inPrivateTurn(async () => await statedFetch(address, OPTION)(address), ["https://records.example", own.origin]);
+		expect(await (await fetching(own.origin)).text()).toBe("reached");
+		await expect(fetching(another.origin), "another port of this machine is another receiver").rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
+		await expect(fetching(`${own.origin}/away`)).rejects.toBeInstanceOf(EgressRefused);
+		expect(another.received.count).toBe(0);
 	});
 });

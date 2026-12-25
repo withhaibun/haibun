@@ -580,6 +580,7 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 		runtime: {
 			actualityId: newActualityId(),
 			records: UNSERVED_RECORDS,
+			servedAt: [],
 			actuality: actualityMachine(),
 			levels: new Map(),
 			stepResults: [],

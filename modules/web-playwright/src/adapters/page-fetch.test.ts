@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
-import { caveatRefusal, LOOPBACK_CAVEAT, underCaveat } from "@haibun/core/lib/test/lib.js";
+import { caveatRefusal, inPrivateTurn, LOOPBACK_CAVEAT, turnRefusalFrom, underCaveat } from "@haibun/core/lib/test/lib.js";
 import { fetchInPage, PAGE_FETCH_BODY_BYTES, responseBodyTooLarge } from "./page-fetch.js";
 
 const request = { endpoint: "http://localhost:9/body", method: "GET", headers: {}, postData: undefined };
@@ -17,6 +17,14 @@ describe("a request step's address", () => {
 		const refusal: unknown = await underCaveat(LOOPBACK_CAVEAT, [], requesting).catch((err: unknown) => err);
 		expect(refusal).toMatchObject(caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, "localhost:9"));
 		expect(String(refusal)).not.toContain("held-password");
+	});
+
+	it("is refused in a model's turn that reads above public, before a request that holds what the turn read is sent", async () => {
+		const sent = vi.fn(() => Promise.resolve(new Response("reached")));
+		vi.stubGlobal("fetch", sent);
+		await expect(inPrivateTurn(() => fetchInPage({ ...request, endpoint: "http://localhost:9/?private-words" }))).rejects.toMatchObject({ ...turnRefusalFrom("localhost") });
+		expect(sent).not.toHaveBeenCalled();
+		expect((await inPrivateTurn(() => fetchInPage(request), ["http://localhost:9"])).captured.text, "a request to this instance's own origin").toBe("reached");
 	});
 });
 

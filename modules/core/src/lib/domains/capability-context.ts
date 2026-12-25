@@ -44,6 +44,7 @@ import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
 import { ReaderLimitSchema, type TReaderLimit } from "./readable.js";
+import { outsideReceiver, refuseTurnAbove, turnRefusal } from "../conversation/domains/egress-ceiling.js";
 import { connectionOf } from "./egress.js";
 import { CAVEATED_ACTION, HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
 
@@ -65,8 +66,15 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
 
 /** A step in flight: its path, the level its logs report at, the writes its contract allows, the outermost step of its call, and the
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
- *  another step didn't dispatch is its own outermost step. */
-export type TStepInFlight = { seqPath: string; reportsAt: THaibunLogLevel | undefined; writes?: TStepWrites; outermost: string; attributedTo?: string };
+ *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any. */
+export type TStepInFlight = {
+	seqPath: string;
+	reportsAt: THaibunLogLevel | undefined;
+	writes?: TStepWrites;
+	outermost: string;
+	attributedTo?: string;
+	servedAt?: readonly string[];
+};
 
 /** What a call reads. `ceiling` is the broadest level the call reads, and is undefined for the instance's own reads. A call whose
  *  caller doesn't hold a read action holds `refusal` in place of a ceiling. `from` is the list of held actions the scope was derived
@@ -236,7 +244,8 @@ function heldScope(scope: TReadScope | undefined, held: TActions): TReadScope {
 }
 
 /** The functions of this module that set or widen what a call holds, reads or writes, or restore a call: its authority, the writes
- *  its step's contract allows, the scope of its statement, its turn, its attribution and the step at which it reads actuality. A repository's
+ *  its step's contract allows, the scope of its statement, its turn, its attribution and the step at which it reads actuality, and the one that
+ *  admits a connection which its turn doesn't bound. A repository's
  *  callPrimitives rule lists the files that import each, which are the boundaries of a call. A function that only narrows a call, such
  *  as runReadingAt and runNested, is imported by any file. */
 export const CALL_PRIMITIVES = [
@@ -262,6 +271,7 @@ export const CALL_PRIMITIVES = [
 	"runAssuming",
 	"runInvoked",
 	"verifiedCallerAt",
+	"admitNamedConnection",
 ] as const;
 export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 
@@ -821,9 +831,30 @@ export function admitOpening(opening: TOpening): void {
 	);
 }
 
-/** Admits a connection to `address`, which a step's argument or another party states and `what` names: a caveat of the call in force bounds its host
- *  and port. `what` doesn't hold the address, which may state a user and a password. */
-export const admitConnection = (what: string, address: string | URL): void => admitOpening({ action: CAVEATED_ACTION.egress, what, ...connectionOf(address) });
+/** Admits a connection to `address`, which a record or another party names as `what`: a caveat of the call in force bounds its host and port.
+ *  `what` doesn't hold the address, which may state a user and a password. */
+export const admitNamedConnection = (what: string, address: string | URL): void => admitOpening({ action: CAVEATED_ACTION.egress, what, ...connectionOf(address) });
+
+/** Whether the instance that runs the step in flight serves the origin of `address`. Outside a step, it serves none. */
+const isServedHere = (address: string | URL): boolean => inCall()?.step?.servedAt?.includes(new URL(address).origin) === true;
+
+/** Admits a connection to `address`, which a step's argument states and `what` names, as `admitNamedConnection` does, and refuses it in a model's
+ *  turn that opened above what a receiver outside the instance's records receives. The refusal names the address by its host. */
+// C-DECISION: the model writes a step's arguments from what its turn reads, so an address it states carries those reads to whoever receives the request,
+// and each caller that connects to a stated address is refused here, in the one function that admits it. This instance's own origins are excepted, since
+// it holds the records. An address a stored record names isn't what the model wrote (`admitNamedConnection`), so a turn that reads at private still
+// verifies a credential.
+export function admitConnection(what: string, address: string | URL): void {
+	admitNamedConnection(what, address);
+	if (!isServedHere(address)) refuseTurnAbove(outsideReceiver(connectionOf(address).host), turnBound());
+}
+
+/** Whether something bounds where the call in force connects: a caveat of its capability, or a turn whose reads an outside receiver doesn't receive.
+ *  A client that follows redirects itself holds each one to `admitConnection` in such a call. */
+export function isConnectionBounded(): boolean {
+	const [caveats, turn] = [inCall()?.caveats, turnBound()];
+	return caveats !== undefined || (turn !== undefined && turnRefusal(outsideReceiver("another host"), turn) !== undefined);
+}
 
 /** The refusal of `opening` where `refusing`, a caveat of the call's capability, doesn't admit it: the opening, the host, port or executable it names,
  *  and the caveat that refuses it. */

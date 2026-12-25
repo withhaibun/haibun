@@ -9,7 +9,9 @@ import { getCreateSteppers, getSteppers } from "../adapters/workspace-lib.js";
 export { getCreateSteppers };
 import { actualityClock, declarationOrigins } from "../actuality/root.js";
 import { taskStatesPorts } from "../records/root.js";
-import { callerAt, CALLER_KIND, inCall, runInCall, verifiedCallerAt, type TCallContext } from "../domains/capability-context.js";
+import { callerAt, CALLER_KIND, inCall, inStep, runInCall, verifiedCallerAt, type TCallContext } from "../domains/capability-context.js";
+import { outsideReceiver, turnRefusal } from "../conversation/domains/egress-ceiling.js";
+import { readAction } from "../domains/actions.js";
 import { CAVEAT_TYPE, HOLDER_KIND, type TCaveatedAction, type TOpeningCaveat } from "../domains/caveats.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { actualityMachine } from "../actuality/machines/actuality.js";
@@ -22,7 +24,7 @@ import { Prompter } from "../prompts/pipelines/prompter.js";
 import { consolePrompter } from "../prompts/root.js";
 import type { IPrompter, TPromptResponse } from "../prompts/ports.js";
 import { getCoreDomains } from "../pipelines/core-domains.js";
-import { UNSERVED_RECORDS } from "../domains/resources.js";
+import { Access, UNSERVED_RECORDS } from "../domains/resources.js";
 import assert from "assert";
 import { createServer } from "node:net";
 import { EventLogger } from "../steps/pipelines/event-logger.js";
@@ -173,6 +175,7 @@ export function getDefaultWorld(env: NodeJS.ProcessEnv = process.env): TWorld {
 		runtime: {
 			actualityId: newActualityId(),
 			records: UNSERVED_RECORDS,
+			servedAt: [],
 			actuality: actualityMachine(),
 			levels: new Map(),
 			stepResults: [],
@@ -236,6 +239,15 @@ export const caveatRefusal = (action: TCaveatedAction, caveat: TOpeningCaveat, s
 	refused: { cause: REFUSAL_CAUSE.exceeds, bound: caveat.type, stated },
 	remedy: requestRemedy(action),
 });
+
+/** Runs `act` in a step of a model's turn that reads at private, on an instance that serves the origins of `servedAt`. */
+export const inPrivateTurn = <T>(act: () => T, servedAt: readonly string[] = []): T =>
+	runInCall(
+		inStep(callerAt({ principal: undefined, held: [readAction(Access.private)], turn: { ceiling: Access.private } }), { seqPath: "0.1", reportsAt: undefined, servedAt }),
+		act,
+	);
+/** The fields of the refusal of what a turn that reads at private sends to `to`, which receives what a public reader does. */
+export const turnRefusalFrom = (to: string) => turnRefusal(outsideReceiver(to), { ceiling: Access.private });
 
 /** The call in progress, which a test derives a call from, as a boundary or a step does, or actuality's own call outside every call. */
 export const callOfTest = (): TCallContext => inCall() ?? { callerKind: CALLER_KIND.instance };

@@ -2,7 +2,17 @@
 // edges its quads name, and the axioms of what a graph view shows.
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { caveatRefusal, getDefaultWorld, getTestWorldWithOptions, LOOPBACK_CAVEAT, testWithWorld, underCaveat, warmSteppers } from "@haibun/core/lib/test/lib.js";
+import {
+	caveatRefusal,
+	getDefaultWorld,
+	getTestWorldWithOptions,
+	inPrivateTurn,
+	LOOPBACK_CAVEAT,
+	testWithWorld,
+	turnRefusalFrom,
+	underCaveat,
+	warmSteppers,
+} from "@haibun/core/lib/test/lib.js";
 import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
@@ -249,11 +259,12 @@ describe("the clustered sample a graph view reads", () => {
 });
 
 describe("the graph reads of a peer", () => {
-	it("are refused for an address a host caveat of the call doesn't admit, as that caveat's refusal, before a request is sent", async () => {
+	it("are refused for an address a host caveat of the call doesn't admit, and in a model's turn that reads above public, before a request is sent", async () => {
 		const stepper = new GraphSourceStepper();
 		await stepper.setWorld(getDefaultWorld(), []);
 		const federating = async () => await stepper.steps.federateGraphReads.action({ where: "http://localhost:9" });
 		await expect(underCaveat(LOOPBACK_CAVEAT, [], federating)).rejects.toMatchObject(caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, "localhost:9"));
+		await expect(inPrivateTurn(federating)).rejects.toMatchObject({ ...turnRefusalFrom("localhost") });
 	});
 });
 

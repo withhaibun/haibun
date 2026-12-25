@@ -139,7 +139,9 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		this.serving = settings.serving;
 		this.rpc = settings.rpc;
 		// A record's address is under the first origin the server is reached at, whichever of its origins a reader reaches it at.
-		world.runtime.records = recordsAt(servedOrigins(world.moduleOptions)[0]);
+		const servedAt = servedOrigins(world.moduleOptions);
+		world.runtime.servedAt = servedAt;
+		world.runtime.records = recordsAt(servedAt[0]);
 		// Each feature's server serves RPC calls to actuality's steps where the option states it.
 		this.servesStepCalls = settings.rpc;
 	}
