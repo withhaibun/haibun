@@ -13,7 +13,7 @@ import { PROV_ACTIVITY } from "../../domains/vocabularies.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { referencedNames, type TRecordName } from "./unit.js";
 
-/** Maximum number of read/write access entries held in a store's in-memory ring buffer. */
+/** Maximum number of accesses of one level a store's ring holds, and of accesses a reader is given. */
 export const ACCESS_RING_CAPACITY = 1000;
 
 /** Persisted label of the in-memory store-access ring domain read through `graphQuery`. */

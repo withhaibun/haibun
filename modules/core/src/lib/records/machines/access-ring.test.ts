@@ -36,6 +36,14 @@ describe("AccessRing", () => {
 		]);
 	});
 
+	it("holds the accesses of each level apart, so private ones don't take the place of a public one, whose loss would tell a public reader how many there are", () => {
+		const ring = new AccessRing(2);
+		ring.record(entry(ACCESS_KIND.read, "pub", 100, Access.public));
+		for (const id of ["priv-1", "priv-2", "priv-3"]) ring.record(entry(ACCESS_KIND.read, id, 200));
+		expect(ring.recent({ limit: 5, scope: ACCESS_SCOPE.both, readable: PUBLIC }).map(({ id }) => id)).toEqual(["pub"]);
+		expect(ring.recent({ limit: 5, scope: ACCESS_SCOPE.both, readable: EVERY }).map(({ id }) => id)).toEqual(["priv-3", "priv-2"]);
+	});
+
 	it("filters by the records its reader reads, since timestamp, and read/write scope", () => {
 		const ring = new AccessRing(5);
 		ring.record(entry(ACCESS_KIND.write, "priv", 100, Access.private));

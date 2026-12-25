@@ -661,7 +661,7 @@ and count to the records it holds. A window states what places a record in it: w
 - **Written.** A record is placed by the time it was generated, or by its valid time, when what it records happened (`validTimeFieldOf`). A record that states
   no valid time is placed by the time it was generated, and a record that states neither isn't in a window. The field that holds a type's valid time is
   queryable by that declaration, so a store with a query engine keeps a column of it.
-- **Accessed or read.** The store's ring of recent accesses names the records. The ring is bounded and holds no access from before the process started, so a
+- **Accessed or read.** The store's ring of recent accesses names the records. The ring is bounded, each access level apart, and holds no access from before the process started, so a
   window that begins earlier holds the accesses since. A read of such a window isn't an access of what it holds, and neither is a count. The accesses of a
   page's own copy and of the records core derives aren't recorded, so a window of them is refused there. The oldest `StoreAccess` record its caller reads
   states where the accesses begin, which a view reads as a page of one record, sorted by `generatedAtTime` ascending.
