@@ -4,7 +4,7 @@
  * criterion: it is a goal of the logic program, which the reasoner proves backward over the steps' producer rules, and isn't asserted.
  */
 import { EARL_LABEL, TEST_CASE_KIND, type TTestCaseKind, TEST_VERDICT_OF_OUTCOME, watchedTestCase, waypointTestCase } from "../../domains/earl.js";
-import { CRITERION_CLASS, recordCriterionAddress, type TCriterion } from "../../domains/goal-resolution.js";
+import { CRITERION_CLASS, recordCriterionAddress, type TCriterion, type TStatingCall } from "../../domains/goal-resolution.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import type { TSourceLink } from "../../domains/source-link.js";
@@ -13,11 +13,12 @@ import type { TCriteriaVerdicts } from "../domains/task-state.js";
 import { latestFeatures } from "./suite-runs.js";
 
 /** What a unification lists that its criteria are drawn from: its waypoints and watched statements with their verdicts, and the runs of its
- *  suite's features. */
+ *  suite's features, with the call each step's record states, by the record's id, of the steps that stated their verdicts. */
 export type TCriteriaSources = {
 	readonly waypoints: readonly { readonly outcome: string; readonly verdict: TVerdict }[];
-	readonly watched: readonly { readonly standingQuery: TIndividualAddress; readonly name: string; readonly verdict: TVerdict | null }[];
+	readonly watched: readonly { readonly standingQuery: TIndividualAddress; readonly name: string; readonly evaluatedBy: string | null; readonly verdict: TVerdict | null }[];
 	readonly features: readonly TSuiteFeature[];
+	readonly calls: ReadonlyMap<string, TStatingCall>;
 };
 
 /** How the criteria link files where the instance holds them: a target a requirement conforms to, by its record, and a file
@@ -30,7 +31,7 @@ export const NO_LINKS: TCriteriaLinks = { target: () => undefined, source: () =>
  *  feature as its latest run left it, then the test cases a requirement names. A test case listed by its kind and named by a
  *  requirement is listed once, as its kind states it, stale where an invalidation flags its latest assertion. A watched statement not yet
  *  evaluated is unknown. Each file a criterion names is linked through `links`. */
-export function criteriaOf({ waypoints, watched, features }: TCriteriaSources, read: TCriteriaVerdicts, links: TCriteriaLinks = NO_LINKS): TCriterion[] {
+export function criteriaOf({ waypoints, watched, features, calls }: TCriteriaSources, read: TCriteriaVerdicts, links: TCriteriaLinks = NO_LINKS): TCriterion[] {
 	const testOf = new Map(read.tests.map((test) => [test.id, test]));
 	/** The links of a feature of a config's run: the file that declares it, and the config's file, whose id is its source path. */
 	const featureLinks = (config: string, sourcePath: string | undefined): Pick<TCriterion, "source" | "subject"> => {
@@ -41,13 +42,10 @@ export function criteriaOf({ waypoints, watched, features }: TCriteriaSources, r
 	const testCase = (id: string, kind: TTestCaseKind, name: string, verdict: TVerdict, linked: Pick<TCriterion, "source" | "subject" | "generatedBy"> = {}): TCriterion => {
 		const record = { persistedAs: EARL_LABEL.testCase, id };
 		const part = testOf.get(id);
-		const latest =
-			part?.latest === undefined
-				? {}
-				: {
-						...(part.latest.generatedBy === undefined ? {} : { generatedBy: part.latest.generatedBy }),
-						...(part.latest.invalidation === null ? {} : { invalidation: part.latest.invalidation }),
-					};
+		const { generatedBy: stated, ...links } = linked;
+		const generatedBy = part?.latest?.generatedBy ?? stated;
+		const statedBy = generatedBy === undefined ? undefined : calls.get(generatedBy);
+		const invalidation = part?.latest?.invalidation ?? null;
 		return {
 			address: recordCriterionAddress(record),
 			record,
@@ -57,8 +55,10 @@ export function criteriaOf({ waypoints, watched, features }: TCriteriaSources, r
 			verdict,
 			stale: part?.stale ?? false,
 			...NO_RELATIONS,
-			...linked,
-			...latest,
+			...links,
+			...(generatedBy === undefined ? {} : { generatedBy }),
+			...(statedBy === undefined ? {} : { statedBy }),
+			...(invalidation === null ? {} : { invalidation }),
 		};
 	};
 	const listed: TCriterion[] = [
@@ -83,7 +83,9 @@ export function criteriaOf({ waypoints, watched, features }: TCriteriaSources, r
 			};
 		}),
 		...waypoints.map(({ outcome, verdict }) => testCase(waypointTestCase(outcome).id, TEST_CASE_KIND.waypoint, outcome, verdict)),
-		...watched.map(({ standingQuery, name, verdict }) => testCase(watchedTestCase(standingQuery.id).id, TEST_CASE_KIND.watchedStatement, name, verdict ?? VERDICT.unknown)),
+		...watched.map(({ standingQuery, name, evaluatedBy, verdict }) =>
+			testCase(watchedTestCase(standingQuery.id).id, TEST_CASE_KIND.watchedStatement, name, verdict ?? VERDICT.unknown, evaluatedBy === null ? {} : { generatedBy: evaluatedBy }),
+		),
 		...latestFeatures(features).map(({ config, path, sourcePath, outcome, generatedBy }) =>
 			testCase(featureTestId(config, path), TEST_CASE_KIND.feature, path, TEST_VERDICT_OF_OUTCOME[outcome], { ...featureLinks(config, sourcePath), generatedBy }),
 		),

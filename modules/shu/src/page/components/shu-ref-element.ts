@@ -26,7 +26,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { JsonObjectTextSchema } from "@haibun/core/lib/domains/json-text.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { elementLinkTpl, externalLinkTpl, linkTpl, refHref } from "./ref-navigation.js";
-import { elementOf, externalOf, refOf, unresolvedOf, type TRef } from "../derivations/markdown.js";
+import { elementOf, externalOf, refIdentifier, refOf, unresolvedOf, type TRef } from "../derivations/markdown.js";
 import { fileCallOf, hasCatalog, type TFileCall } from "../controllers/catalog-controller.js";
 import { loadRefusalTpl } from "./load-renders.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -77,6 +77,12 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	/** Whether the store holds the record `ref` names only as a reference, by the read of the record whose view holds the reference. */
 	#unheld(ref: TRef | undefined): boolean {
 		return ref?.kind === REF_DENOTES.individual && this.#record.value?.unheld.has(recordKey({ label: ref.target.persistedAs, id: ref.target.id })) === true;
+	}
+
+	/** The identifier of what the reference names, where its words don't state it. */
+	#title(ref: TRef | undefined): string | undefined {
+		const identifier = ref === undefined ? undefined : refIdentifier(ref);
+		return identifier === this.text ? undefined : identifier;
 	}
 
 	/** Shows `url` as the image, and lets go of the bytes of the one it replaces. */
@@ -146,7 +152,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 					? externalLinkTpl(external, words)
 					: unresolved !== undefined
 						? html`<span class="unresolved" title=${unresolved} ${labelledAs(`${this.text}: ${unresolved}`)}>${words}</span>`
-						: linkTpl(ref === undefined ? undefined : refHref(ref), words, { unheld: this.#unheld(ref) });
+						: linkTpl(ref === undefined ? undefined : refHref(ref), words, { title: this.#title(ref), unheld: this.#unheld(ref) });
 		if (!this.inlineImage || this.#image === undefined) return link;
 		const image = this.#blobUrl === undefined ? nothing : html`<img class="ref-inline-image" src=${this.#blobUrl} alt=${this.text} />`;
 		const refusal = loadRefusalTpl(this.#image);

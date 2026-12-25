@@ -48,6 +48,10 @@ import type { TUnheldCause } from "../../domains/refusal.js";
 import { holdsTaskStates, taskStates, testStates, verdictOfEach } from "../derivations/task-state.js";
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
+import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
+import { calledParts, SEQ_PATH_FIELD, SeqPathSchema } from "../../actuality/domains/seq-path.js";
+import { stepMethodName } from "../../steps/domains/step-method.js";
+import type { TStatingCall } from "../../domains/goal-resolution.js";
 
 /** What the read runs with: the store's read function, a read as the instance, and the domains whose declarations it reads. */
 export type TTaskStatesPorts = TStaleRecordsPorts & {
@@ -117,6 +121,27 @@ async function latestAssertionsIn(source: TStaleRecordsPorts, ids: readonly stri
 			const outcome = outcomes.get(result.id);
 			const invalidation = flagged.get(curieOf({ label: EARL_LABEL.assertion, id: assertion })) ?? null;
 			return outcome === undefined ? [] : [[id, { ...stated, assertion, result: result.id, outcome, invalidation }] as const];
+		}),
+	);
+}
+
+/** Reads the call each record of `ids`, the records of the steps that stated verdicts, holds, by the record's id. A record that states no step, such as a feature's, and one
+ *  the caller doesn't read hold none. */
+export async function readStatingCalls(ports: TTaskStatesPorts, ids: readonly string[]): Promise<ReadonlyMap<string, TStatingCall> | TTaskReadRefusal> {
+	if (ids.length === 0 || !declaresType(ports.domains, SEQ_PATH_LABEL)) return new Map();
+	const activities = await readNamed(
+		ports,
+		ids.map((id) => ({ persistedAs: SEQ_PATH_LABEL, id })),
+	);
+	if ("refused" in activities) return activities;
+	return new Map(
+		activities.flatMap(({ address, vertex }) => {
+			const { [SEQ_PATH_FIELD.called]: called, [SEQ_PATH_FIELD.stepText]: line } = SeqPathSchema.pick({ [SEQ_PATH_FIELD.called]: true, [SEQ_PATH_FIELD.stepText]: true }).parse(
+				vertex,
+			);
+			if (called === undefined) return [];
+			const { stepperName, actionName } = calledParts(called);
+			return [[address.id, { method: stepMethodName(stepperName, actionName), line }] as const];
 		}),
 	);
 }

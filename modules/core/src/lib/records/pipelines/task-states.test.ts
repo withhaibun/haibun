@@ -8,7 +8,9 @@ import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
-import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
+import { OPEN_TEST_LEVELS, storeOfDomains, WRITER_DEFINITIONS } from "../../test/declared-types.js";
+import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
+import { stepMethodName } from "../../steps/domains/step-method.js";
 import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, type AccessLevel } from "../../domains/resources.js";
 import { readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
 import {
@@ -33,7 +35,7 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { GraphQuerySchema, MAX_REACHING_RECORDS, PAGE_ROWS, pageBound } from "../../steps/domains/quad-types.js";
 import { EDGES_FIELD } from "../domains/individual-with-edges.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
-import { incompleteTasks, readCriteria, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
+import { incompleteTasks, readCriteria, readStatingCalls, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
 import { DECLARED_READ_BOUND, exceeded } from "./declared-edge-reads.js";
 import { EARL_TEST_REQUIREMENT } from "../../domains/vocabularies.js";
 import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
@@ -542,6 +544,30 @@ describe("readTaskStates as a public reader", () => {
 		expect(privately, "a private reader reads the private invalidation").toStrictEqual({
 			tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready, TASK_STATE.stale], prerequisites: [], waitsFor: [], unresolved: [], tests: [] }],
 		});
+	});
+});
+
+describe("readStatingCalls", () => {
+	const STATED = { actionStatus: RECORDED_STATUS.completed, level: "info", actuality: "1", generatedAtTime: AT, recordedAtTime: AT, performedBy: "urn:test:person" };
+	const activity = (id: string, accessLevel: AccessLevel, stated: { actualityLevel: string; stepText: string; called?: string }) => ({
+		[NODE_KEY.type]: SEQ_PATH_LABEL,
+		id,
+		accessLevel,
+		...STATED,
+		...stated,
+	});
+
+	it("reads the method and the line of each step, and none of a record that states no step or that the caller doesn't read", async () => {
+		const definitions = [...WRITER_DEFINITIONS];
+		const store = storeOfDomains(definitions, OPEN_TEST_LEVELS);
+		const ports: TTaskStatesPorts = { ...directStaleRecordsPorts(store, mapDefinitionsToDomains(definitions, resolveOrigin)), files: undefined };
+		await runEngineWrite(async () => {
+			await store.merge(activity("1.1", Access.public, { actualityLevel: "step", stepText: "attest the door", called: "Doors.attest" }));
+			await store.merge(activity("1.2", Access.private, { actualityLevel: "step", stepText: "attest the key", called: "Doors.attest" }));
+			await store.merge(activity("1", Access.public, { actualityLevel: "feature", stepText: "The doors" }));
+		});
+		const read = await runInCall(readerAt(Access.public), () => readStatingCalls(ports, ["1", "1.1", "1.2"]));
+		expect(read).toEqual(new Map([["1.1", { method: stepMethodName("Doors", "attest"), line: "attest the door" }]]));
 	});
 });
 

@@ -33,7 +33,7 @@ const door = criterion("Action:door", { class: "TestRequirement", kind: undefine
 const opens = criterion("TestCase:opens", { record: TESTED, verdict: VERDICT.proved });
 const hinge = criterion("Action:hinge", { class: "TestRequirement", kind: undefined });
 const listed = new Map([door, opens, hinge].map((one) => [one.address, one]));
-const run: TCriterionRun = { said: "Run its tests", method: RUN, args: { where: "tests" }, judges: [opens.address] };
+const run: TCriterionRun = { said: { text: "Run its tests" }, method: RUN, args: { where: "tests" }, judges: [opens.address] };
 
 describe("projectCriterionPath", () => {
 	const graph = projectCriterionPath(door, listed, [run], links);

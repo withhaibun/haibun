@@ -162,7 +162,13 @@ describe("a surface whose declaration states no media", () => {
 		page = pageWithGoal();
 		// The catalog declares the Action description markdown, while the goal's domain and the step state no description media,
 		// so a surface that reads the catalog's media shows markdown where its own declaration states none.
-		declareRegistry(stepsShown([{ ...STEP, descriptionMedia: undefined }, SHOW_UNIFICATION], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED } }, catalogOf(SPEC)));
+		declareRegistry(
+			stepsShown(
+				[{ ...STEP, descriptionMedia: undefined }, SHOW_UNIFICATION],
+				{ ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED, persistedAs: ACTION } },
+				catalogOf(SPEC),
+			),
+		);
 	});
 
 	it("leaves a goal's description in its column plain, where the domain states no description media", async () => {

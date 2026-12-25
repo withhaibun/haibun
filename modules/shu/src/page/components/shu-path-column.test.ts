@@ -22,13 +22,14 @@ import { entryHref } from "../derivations/project-domain-chain.js";
 import { refOf } from "../derivations/markdown.js";
 import type { DesiredPane } from "../derivations/pane-kinds.js";
 import { criterionNodeId } from "../derivations/project-criterion-path.js";
-import { ENTRY_RELATION } from "../derivations/unification-entries.js";
-import { noPathSaid, producedDirectlySaid, RUN_AGAIN_SAID, waysToReach } from "../derivations/unification-plan.js";
+import { factSaid } from "../derivations/record-said.js";
+import { ENTRY_RELATION, noStepReturnsSaid } from "../derivations/unification-entries.js";
+import { noPathSaid, producedDirectlySaid, RUN_AGAIN_SAID, startPathSaid, waysToReach } from "../derivations/unification-plan.js";
 import { VIEW } from "../graph/domains/views.js";
 import { pagePreferences } from "../root.js";
 import { desiredPaneFor } from "./ref-navigation.js";
 import "./shu-column-pane.js";
-import { ENTRY_PART, PATHS_OF_NOW_SAID, ShuPathColumn, startPathSaid } from "./shu-path-column.js";
+import { ENTRY_PART, PATHS_OF_NOW_SAID, ShuPathColumn } from "./shu-path-column.js";
 
 const ACTUALITY = "1790000000000-1";
 const GRAPH_SLOT = "path-graph";
@@ -152,9 +153,16 @@ describe("shu-path-column", () => {
 		expect(read === undefined ? undefined : desiredPaneFor(read)).toEqual({ paneType: "step", method: stepMethodName("Issue", "issueReport") });
 	});
 
+	it("says what a goal lacks that no declared step returns, and draws no graph of the goal alone", async () => {
+		const view = await opened("report", { goals: [goal([], { unmet: "no step returns it", unmetChain: ["report"] })] });
+		expect(at(view, SHU_TARGETS["path-part"]("reach"))?.textContent).toContain(noStepReturnsSaid("report"));
+		expect(at(view, SHU_TARGETS["path-graph"])).toBeNull();
+		expect(starts(view)).toEqual([]);
+	});
+
 	it("offers to produce a proved goal again beside the facts that prove it", async () => {
 		const view = await opened("report", { goals: [goal([plan("issueReport")], { verdict: VERDICT.proved, factIds: [`${ACTUALITY}.1.2`] })] });
-		expect(at(view, SHU_TARGETS["path-relation"](ENTRY_RELATION.provedBy))?.textContent).toContain(`${ACTUALITY}.1.2`);
+		expect(at(view, SHU_TARGETS["path-relation"](ENTRY_RELATION.provedBy))?.textContent).toContain(factSaid(`${ACTUALITY}.1.2`));
 		expect(view.shadowRoot?.textContent).toContain(RUN_AGAIN_SAID);
 		expect(starts(view)).toHaveLength(1);
 	});

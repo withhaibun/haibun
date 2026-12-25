@@ -24,7 +24,18 @@ import { entryHref, nodeLinks } from "../derivations/project-domain-chain.js";
 import { pathNodeIds } from "../derivations/project-goal-paths.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import type { TEntry, TEntryPath, TEntryReach, TEntryRelation, TEntryStatement, TRelated } from "../derivations/unification-entries.js";
-import { needsSaid, NO_PATH_SAID, noPathSaid, pathSaid, PICK_ONE_SAID, producedDirectlySaid, producersOf, RUN_AGAIN_SAID, waysToReach } from "../derivations/unification-plan.js";
+import {
+	needsSaid,
+	NO_PATH_SAID,
+	noPathSaid,
+	pathSaid,
+	PICK_ONE_SAID,
+	producedDirectlySaid,
+	producersOf,
+	RUN_AGAIN_SAID,
+	startPathSaid,
+	waysToReach,
+} from "../derivations/unification-plan.js";
 import { nodeIn, type TGraph } from "../domains/graph.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import { chainLinks } from "../graph/controllers/step-domains-controller.js";
@@ -61,9 +72,6 @@ const FILLED = "data-graph-fills";
 
 /** What the column states where the page states a window of time, which the reasoner doesn't plan in. */
 export const PATHS_OF_NOW_SAID = "These paths are of what actuality holds now, and not of the window of time the page shows";
-
-/** The label of the control that starts the path at `index`. */
-export const startPathSaid = (index: number): string => `Start path ${index + 1}`;
 
 const StateSchema = z.object({ plan: z.string(), closedBindings: z.array(z.string()).describe("The inputs of a path whose fields a reader closed") });
 
@@ -165,16 +173,22 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 	#entryTpl(shown: TShown | undefined): TemplateResult {
 		if (shown === undefined) return html`<div class="text-part">${this.#unplannedTpl()}</div>`;
 		const { address, name, state, why, derivation, about, states, relations } = shown.entry;
-		const { paths } = shown.reach;
+		const { paths, none } = shown.reach;
 		const badge = stateBadgeTpl({ badge: { state, derivation }, concern: pageConcern("path-state", address), sentence: `${name}: ${why}`, about });
 		return html`<div class="text-part">
-				${this.#partTpl("verdict", html`<div>${badge} ${why}</div>`)}
-				${this.#partTpl("states", ...states.map((stated) => this.#statementTpl(stated)))}
-				${this.#partTpl("relations", ...relations.map((relation) => this.#relationTpl(relation)))}
+				${this.#partTpl("verdict", [html`<div>${badge} ${why}</div>`])}
+				${this.#partTpl(
+					"states",
+					states.map((stated) => this.#statementTpl(stated)),
+				)}
+				${this.#partTpl(
+					"relations",
+					relations.map((relation) => this.#relationTpl(relation)),
+				)}
 			</div>
 			<div class="text-part">
 				${pageWindowSaid() === undefined ? nothing : scopeNoticeTpl(SCOPE_NOTICE.current, html`${PATHS_OF_NOW_SAID}: ${pageWindowSaid()?.said}.`)}
-				${this.#partTpl("reach", ...(paths.length === 0 ? [] : [html`${waysToReach(paths.length)}. ${this.#startsSaid(paths, state === BADGE_STATE.proved ? RUN_AGAIN_SAID : PICK_ONE_SAID)}`]))}
+				${this.#partTpl("reach", paths.length === 0 ? [] : [html`${waysToReach(paths.length)}. ${this.#startsSaid(paths, state === BADGE_STATE.proved ? RUN_AGAIN_SAID : PICK_ONE_SAID)}`], none)}
 			</div>
 			${drawsPaths(shown.reach.graph) ? html`<div class="graph-part" data-concern=${SHU_CONCERNS["path-graph"]}><slot name=${GRAPH.slot}></slot></div>` : nothing}
 			${paths.length === 0 ? nothing : html`<div class="text-part">${paths.map((path, i) => this.#cardTpl(path, i))}</div>`}`;
@@ -191,11 +205,11 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 	}
 
 	/** A part of the entry under its heading: each thing it states, or that it has nothing to state, so the column of each entry holds the same parts. */
-	#partTpl(part: TEntryPart, ...stated: readonly TemplateResult[]): TemplateResult {
-		const { heading, none } = ENTRY_PART[part];
+	#partTpl(part: TEntryPart, stated: readonly TemplateResult[], none?: string): TemplateResult {
+		const { heading } = ENTRY_PART[part];
 		const { concern, key } = pageConcern("path-part", part);
 		return html`<section data-concern=${concern} data-concern-key=${key}><h3>${heading}</h3>${
-			stated.length === 0 ? html`<div class="none">${none}</div>` : html`<ul class="stated">${stated.map((said) => html`<li>${said}</li>`)}</ul>`
+			stated.length === 0 ? html`<div class="none">${none ?? ENTRY_PART[part].none}</div>` : html`<ul class="stated">${stated.map((said) => html`<li>${said}</li>`)}</ul>`
 		}</section>`;
 	}
 
@@ -215,7 +229,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 		if ("entry" in related) return linkTpl(entryHref(related.entry), related.name, { concern: pageConcern("path-related", related.entry) });
 		if ("record" in related) return recordRef(related.record, related.name, pageConcern("path-related", recordCriterionAddress(related.record)));
 		if ("source" in related) return sourceRef(related.source, pageConcern("path-related", related.source.href), related.name);
-		return "type" in related ? typeRef(related.type, pageConcern("path-related", related.name), related.name) : html`${safeHTML(factIdRef(related.fact))}`;
+		return "type" in related ? typeRef(related.type, pageConcern("path-related", related.type), related.name) : html`${safeHTML(factIdRef(related.fact))}`;
 	}
 
 	/** What the column states of a record it plans no path to: the steps that each produce a record of its type, where the page may call one,

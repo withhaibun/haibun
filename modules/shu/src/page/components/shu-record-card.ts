@@ -63,7 +63,7 @@ function slotTpl(slot: TCardRef | { text: string; origin?: string }): TemplateRe
 }
 
 /** Returns a record a thread edge reaches, as a link to it. */
-const parentTpl = (edge: TParentEdge): TemplateResult => recordRef({ persistedAs: edge.persistedAs, id: edge.id }, edge.displayLabel ?? edge.id);
+const parentTpl = (edge: TParentEdge): TemplateResult => recordRef({ persistedAs: edge.persistedAs, id: edge.id }, edge.displayLabel);
 
 /** The records a card marks as absent. */
 // C-DECISION: a card's read states the label of each record it names, and not whether the store holds the record, so a card marks none. The record's view does.

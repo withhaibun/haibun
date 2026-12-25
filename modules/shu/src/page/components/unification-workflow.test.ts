@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Every kind of entry of the unification is listed, opened, stated and started in one way, so a reader who has used one has used them all. */
+import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
@@ -16,10 +17,10 @@ import { arriveAt, clearStoredFields, setupShuTest, stepNames, stepsShown, type 
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { requiredActionOf } from "../controllers/registry-controller.js";
 import { criterionNodeId } from "../derivations/project-criterion-path.js";
-import { NO_PATH_SAID, PICK_ONE_SAID } from "../derivations/unification-plan.js";
+import { NO_PATH_SAID, PICK_ONE_SAID, startPathSaid } from "../derivations/unification-plan.js";
 import { paneHref } from "../derivations/pane-kinds.js";
 import type { TEvent } from "../ports.js";
-import { ENTRY_PART, ShuPathColumn, startPathSaid } from "./shu-path-column.js";
+import { ENTRY_PART, ShuPathColumn } from "./shu-path-column.js";
 import { ShuUnification } from "./shu-unification.js";
 
 const ACTUALITY = "1790000000000-1";
@@ -101,34 +102,36 @@ describe("the unification's one workflow", () => {
 			).toEqual(Object.entries(ENTRY_PART).map(([key, { heading }]) => [key, heading]));
 			for (const part of parts) expect(part.querySelector("ul > li, .none")?.textContent.trim()).not.toBe("");
 			const controls = [...(column.shadowRoot?.querySelectorAll<HTMLButtonElement>(concernSelector({ concern: SHU_CONCERNS["start-path"] })) ?? [])];
-			expect(controls.map((control) => control.textContent.trim())).toEqual(starts === undefined ? [] : [startPathSaid(0)]);
+			expect(controls.map((control) => control.textContent.trim())).toEqual([startPathSaid(0)]);
 			const chosen: TStepChoice[] = [];
 			document.addEventListener(SHU_EVENT.STEP_CHOOSE, (e) => chosen.push((e as CustomEvent<TStepChoice>).detail), { once: true });
 			controls[0]?.click();
-			expect(chosen.map(({ method }) => method)).toEqual(starts === undefined ? [] : [starts]);
+			expect(chosen.map(({ method }) => method)).toEqual([starts]);
 			column.remove();
 		}
 	});
 
-	it("draws the path to each entry up to the step that gives its verdict, through the test case that decides it, and says so where nothing is known to reach it", async () => {
+	it("draws the path to each entry up to the step that gives its verdict, through the test case that decides it", async () => {
 		for (const [kind, { address, starts, through }] of kinds) {
 			const column = await opened(address);
 			const cards = [...(column.shadowRoot?.querySelectorAll(".plan-steps") ?? [])];
 			expect(
 				cards.map((card) => [...card.querySelectorAll(SHU_TAG.REF)].at(-1)?.getAttribute("linkTarget")),
 				`the last step of a ${kind}'s path`,
-			).toEqual(starts === undefined ? [] : [JSON.stringify({ method: starts })]);
-			const reach = column.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["path-part"]("reach")))?.textContent;
-			if (starts === undefined) {
-				expect(reach).toContain(NO_PATH_SAID);
-				expect(column.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["path-graph"])), "one entry alone isn't drawn as a graph").toBeNull();
-			} else {
-				const presenter = await mountedPresenter(column, "path-graph");
-				await vi.waitUntil(() => presenter.quads.length > 0);
-				if (through !== undefined) expect(new Set(presenter.quads.map(({ subject }) => subject))).toContain(criterionNodeId(through));
-			}
+			).toEqual([JSON.stringify({ method: starts })]);
+			const presenter = await mountedPresenter(column, "path-graph");
+			await vi.waitUntil(() => presenter.quads.length > 0);
+			if (through !== undefined) expect(new Set(presenter.quads.map(({ subject }) => subject))).toContain(criterionNodeId(through));
 			column.remove();
 		}
+	});
+
+	it("says that nothing is known to reach an entry that no declared step works toward, and offers no start", async () => {
+		declareRegistry(stepsShown([SHOW_UNIFICATION]));
+		declareFakeGraphPresenter({ [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } }, [SEQ_PATH_LABEL]);
+		const column = await opened(ENTRY_OF[TEST_CASE_KIND.claim].address);
+		expect(column.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["path-part"]("reach")))?.textContent).toContain(NO_PATH_SAID);
+		expect(column.shadowRoot?.querySelector(concernSelector({ concern: SHU_CONCERNS["start-path"] }))).toBeNull();
 	});
 
 	it("names the action the page lacks in place of a path's control, where the page may not call the path's step", async () => {
@@ -138,10 +141,10 @@ describe("the unification's one workflow", () => {
 			const column = await opened(address);
 			expect(column.shadowRoot?.querySelector(concernSelector({ concern: SHU_CONCERNS["start-path"] }))).toBeNull();
 			const requested = [...(column.shadowRoot?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["path-lacks"] })) ?? [])].map((link) => link.getAttribute("linkTarget"));
-			expect(requested, `the column of a ${kind} requests the action once`).toEqual(starts === undefined ? [] : [JSON.stringify({ action: requiredActionOf(starts) })]);
-			if (starts !== undefined) expect(column.shadowRoot?.textContent, "it doesn't offer to start what it can't").not.toContain(PICK_ONE_SAID);
+			expect(requested, `the column of a ${kind} requests the action once`).toEqual([JSON.stringify({ action: requiredActionOf(starts) })]);
+			expect(column.shadowRoot?.textContent, "it doesn't offer to start what it can't").not.toContain(PICK_ONE_SAID);
 			expect(column.shadowRoot?.querySelector(SHU_TAG.REFUSAL), "a path the page may not start is refused nothing").toBeNull();
-			if (starts !== undefined) expect(column.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["path-graph"])), "its paths are drawn").not.toBeNull();
+			expect(column.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["path-graph"])), "its paths are drawn").not.toBeNull();
 			column.remove();
 		}
 	});

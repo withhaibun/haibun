@@ -34,15 +34,18 @@ import {
 	sectionsOf,
 	STALE_SAID,
 	type TEntry,
+	noStepReturnsSaid,
 } from "./unification-entries.js";
+import { factSaid } from "./record-said.js";
 
 const ACTUALITY = "1790000000000-1";
 const CONFIG = "suite/tests/config.json";
 const NO_RELATIONS = { tests: [], targets: [], parts: [], wholes: [] };
 const typeOf = (domain: string): string => domain.replace(/-vertex$/, "");
+const declaredOf = (domain: string) => ({ persistedAs: typeOf(domain) });
 
 const readOf = (offered: Partial<TOffered>, read?: TCriteriaVerdicts, links?: TCriteriaLinks) => UnificationSchema.parse(offeredSteps(ACTUALITY, offered, read, links));
-const entriesIn = (...stated: Parameters<typeof readOf>): TEntry[] => entriesOf(readOf(...stated), { typeOf, mediaOf: () => undefined, steps: [] });
+const entriesIn = (...stated: Parameters<typeof readOf>): TEntry[] => entriesOf(readOf(...stated), { typeOf, declaredOf, steps: [] });
 const only = (...stated: Parameters<typeof readOf>): TEntry => itemAt(entriesIn(...stated), 0);
 const relation = ({ relations }: TEntry, name: string) => relations.find((stated) => stated.relation === name);
 const requirement = (id: string, stated: Partial<TCriteriaVerdicts["requirements"][number]> = {}): TCriteriaVerdicts["requirements"][number] => ({
@@ -113,7 +116,7 @@ describe("the entries of the unification", () => {
 		const features = (path: string) => [{ record: { persistedAs: FEATURE_WAYPOINTS_LABEL, id: path }, name: path }];
 		expect(relation(held, ENTRY_RELATION.establishedBy)).toMatchObject({ term: WAYPOINT_TERMS.establishes, to: features("/features/establishes.feature.ts") });
 		expect(relation(held, ENTRY_RELATION.usedBy)).toMatchObject({ term: WAYPOINT_TERMS.uses, to: features("/features/uses.feature.ts") });
-		expect(relation(held, ENTRY_RELATION.watchedAs)?.to).toEqual([{ record: query("report"), name: "report" }]);
+		expect(relation(held, ENTRY_RELATION.watchedAs)?.to).toEqual([{ record: query("report"), name: "StandingQuery report" }]);
 	});
 
 	it("states why a waypoint isn't watched where its proof isn't a read, and not of one that takes arguments, whose cause states it", () => {
@@ -176,6 +179,14 @@ describe("the entries of the unification", () => {
 		expect(judged && relation(judged, ENTRY_RELATION.tests)?.to).toEqual(names.map((name, i) => ({ entry: recordCriterionAddress(itemAt(tests, i)), name })));
 	});
 
+	it("tells a waypoint that another run stated apart from a requirement of its name by its kind, in place of its URN", () => {
+		const stated = { ...waypointTestCase("hang"), name: "hang", kind: TEST_CASE_KIND.waypoint, verdict: VERDICT.proved, stale: false };
+		expect(entriesIn({}, { requirements: [requirement("a-1", { name: "hang" })], tests: [stated] }).map(({ name }) => name)).toEqual([
+			"hang (a-1)",
+			`hang (${TEST_CASE_KIND.waypoint})`,
+		]);
+	});
+
 	it("states of a requirement what judges it, its task states and each relation, and stands it in the group of the first requirement it is part of", () => {
 		const plan = { persistedAs: "File", id: "docs/plan.md" };
 		const source: TSourceLink = { package: "p", path: "docs/plan.md", line: 1, href: "https://example.org/docs/plan.md#L1" };
@@ -216,8 +227,8 @@ describe("the entries of the unification", () => {
 		const step = `${ACTUALITY}.1.4`;
 		const tests = [test("decided", { generatedBy: step, invalidation: null }), test("flagged", { generatedBy: step, invalidation }), test("open")];
 		const [decided, flagged, open] = entriesIn({}, { requirements: [], tests });
-		expect(decided).toMatchObject({ state: VERDICT.proved, why: `asserted by the step ${step}`, derivation: stepDerivation(step) });
-		expect(flagged).toMatchObject({ state: BADGE_STATE.stale, why: `${STALE_SAID}; asserted by the step ${step}`, derivation: invalidationDerivation(invalidation) });
+		expect(decided).toMatchObject({ state: VERDICT.proved, why: `asserted by ${factSaid(step)}`, derivation: stepDerivation(step) });
+		expect(flagged).toMatchObject({ state: BADGE_STATE.stale, why: `${STALE_SAID}; asserted by ${factSaid(step)}`, derivation: invalidationDerivation(invalidation) });
 		expect(open).toMatchObject({ why: NOT_ASSERTED, derivation: individualRemedy({ persistedAs: EARL_LABEL.testCase, id: "open" }) });
 	});
 
@@ -236,9 +247,10 @@ describe("the entries of the unification", () => {
 			states: [{ text: "Audit report" }],
 		});
 		expect(relation(held, ENTRY_RELATION.provedBy)?.to).toEqual([{ fact: "f-1" }, { fact: "f-2" }]);
-		const lacking = only({ goals: [goal({ unmet: "no step makes a key", unmetChain: ["key-vertex"] })] });
-		expect(lacking.why).toBe("no step makes a key");
-		expect(relation(lacking, ENTRY_RELATION.lacks)?.to).toEqual([{ type: "key", name: "key-vertex" }]);
+		const lacking = only({ goals: [goal({ unmet: "no step makes a key", unmetChain: ["report-vertex", "key-vertex"] })] });
+		expect([lacking.name, lacking.why]).toEqual(["report", "no step this page may call returns key-vertex, which it needs"]);
+		expect(lacking.reach(nodeLinks(new Set(), { typeOf, stepShownAs: () => "Step" }))).toMatchObject({ paths: [], none: noStepReturnsSaid("key-vertex") });
+		expect(relation(lacking, ENTRY_RELATION.lacks)?.to).toEqual([{ type: "key", name: "key" }]);
 		const steps = [{ stepperName: "Issue", stepName: "issueReport", gwta: "issue a report", produces: "report" }];
 		const planned = only({ goals: [goal({ plans: [{ steps, bindings: [{ kind: "argument", domain: "issuer" }] }] })] });
 		const links = nodeLinks(new Set(), { typeOf, stepShownAs: () => "Step" });
@@ -257,7 +269,7 @@ describe("the sections of the unification", () => {
 			},
 			{ requirements: [requirement("hang", { tests: [watchedTestCase("open")] })], tests: [] },
 		);
-		const sections = sectionsOf(stated, entriesOf(stated, { typeOf, mediaOf: () => undefined, steps: [] }));
+		const sections = sectionsOf(stated, entriesOf(stated, { typeOf, declaredOf, steps: [] }));
 		expect(sections.map(({ key, types, entries }) => [key, types, entries.map(({ name }) => name)])).toEqual([
 			[CRITERION_CLASS.requirement, ["Action"], ["hang"]],
 			[TEST_CASE_KIND.watchedStatement, [], ["the broken", "the held", "the open"]],
@@ -270,11 +282,6 @@ describe("the entry an address names", () => {
 	it("is the entry of that address, or the goal of a record's type", () => {
 		const entries = entriesIn({ waypoints: [waypoint("report")], goals: [unknownGoal("Report-vertex")] });
 		const at = (named: string) => entryAt(entries, named, typeOf, (stated) => itemAt(stated.split(":"), 0))?.name;
-		expect([at(recordCriterionAddress(waypointTestCase("report"))), at("Report-vertex"), at("Report:r1"), at("Other:x")]).toEqual([
-			"report",
-			"Report-vertex",
-			"Report-vertex",
-			undefined,
-		]);
+		expect([at(recordCriterionAddress(waypointTestCase("report"))), at("Report-vertex"), at("Report:r1"), at("Other:x")]).toEqual(["report", "Report", "Report", undefined]);
 	});
 });

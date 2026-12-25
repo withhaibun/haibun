@@ -71,3 +71,6 @@ export function testsRunsOf(tests: readonly Pick<TCriterion, "address" | "kind" 
 		return { config, method: runner.method, judges: run.map(({ address }) => address), args: { [paramOf(DOMAIN_FILE_PATH)]: where, [paramOf(RUN_DOMAIN.featureFilter)]: filter } };
 	});
 }
+
+/** The label of the control that starts the path at `index`. */
+export const startPathSaid = (index: number): string => `Start path ${index + 1}`;

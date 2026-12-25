@@ -16,6 +16,7 @@ import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js"
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import * as z from "zod";
 import type { TPropertyDefinition } from "./catalog.js";
+import { recordSaid } from "./record-said.js";
 import { escAttr, safeMarkup, type TSafeHtml } from "./safe-html.js";
 
 export { esc, escAttr };
@@ -24,8 +25,8 @@ export { esc, escAttr };
 const STEP_PATH_KIND = "seqPath";
 
 /** A kind of reference: the schema of the target it names, read at the boundary where a reference arrives as text, an
- *  element's attributes, an event's detail or a remedy, and the words it reads as where its text isn't given. */
-const refKind = <S extends z.ZodType<Record<string, unknown>>>(target: S, label: (named: z.infer<S>) => string) => ({ target, label });
+ *  element's attributes, an event's detail or a remedy, and its identifier. */
+const refKind = <S extends z.ZodType<Record<string, unknown>>>(target: S, identifier: (named: z.infer<S>) => string) => ({ target, identifier });
 
 /** The kinds of reference that open no pane: an element of the text the link is in, which the page scrolls to, an address outside the
  *  store, which the browser opens apart from the page, and a link that opens nothing a reader follows, with why (the mdld area's `LINK_TARGET`). */
@@ -79,8 +80,11 @@ export const stepPathOf = (ref: TRef): number[] | undefined => (ref.kind === STE
 /** A reference to the step at `path` within the actuality feature the page reads. */
 export const stepPathRef = (path: readonly number[]): TRef => ({ kind: STEP_PATH_KIND, target: { seqPath: [...path] } });
 
-/** The words a reference reads as where its text isn't given. */
-export const refLabel = ({ kind, target }: TRef): string => (REF_KINDS[kind].label as (named: TRef["target"]) => string)(target);
+/** The identifier of what a reference names, whole. */
+export const refIdentifier = ({ kind, target }: TRef): string => (REF_KINDS[kind].identifier as (named: TRef["target"]) => string)(target);
+
+/** The words a reference reads as where its text isn't given: a record's as `recordSaid` states them, and else the identifier. */
+export const refLabel = (ref: TRef): string => (ref.kind === REF_DENOTES.individual ? recordSaid(ref.target) : refIdentifier(ref));
 
 /** Returns a reference's markup. The words are also its child text, so a surface where the element isn't defined shows them; the
  *  defined element's shadow root doesn't have a slot, so they never show twice. */

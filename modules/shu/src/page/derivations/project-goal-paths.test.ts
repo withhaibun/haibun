@@ -25,7 +25,7 @@ const planB: TPlan = { steps: [{ stepperName: "OrderStepper", stepName: "importO
 
 describe("projectGoalPaths", () => {
 	it("renders the goal as a single reachable node and connects every path to it", () => {
-		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [planA, planB] }, LINKS);
+		const g = projectGoalPaths({ goal: "order", name: "order", verdict: "unknown", factIds: [], plans: [planA, planB] }, LINKS);
 		const goalNode = g.nodes.find((n) => n.id === "goal:order");
 		expect(goalNode?.kind).toBe("reachable");
 		const incomingToGoal = g.edges.filter((e) => e.to === "goal:order");
@@ -33,7 +33,7 @@ describe("projectGoalPaths", () => {
 	});
 
 	it("tags each path's edges with its own pathId so consumers can highlight one path at a time", () => {
-		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [planA, planB] }, LINKS);
+		const g = projectGoalPaths({ goal: "order", name: "order", verdict: "unknown", factIds: [], plans: [planA, planB] }, LINKS);
 		const pathAEdges = g.edges.filter((e) => e.paths?.includes(pathId(0)));
 		const pathBEdges = g.edges.filter((e) => e.paths?.includes(pathId(1)));
 		expect(pathAEdges.length).toBeGreaterThan(0);
@@ -42,13 +42,13 @@ describe("projectGoalPaths", () => {
 
 	it("renders argument bindings as separate `argument`-kind nodes that share between paths if the domain matches", () => {
 		const sharedArg: TPlan = { steps: [{ stepperName: "OrderStepper", stepName: "noteOrder", produces: "order" }], bindings: [{ kind: "argument", domain: d("buyer") }] };
-		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [planA, sharedArg] }, LINKS);
+		const g = projectGoalPaths({ goal: "order", name: "order", verdict: "unknown", factIds: [], plans: [planA, sharedArg] }, LINKS);
 		const argNodes = g.nodes.filter((n) => n.kind === "argument" && n.label === "buyer");
 		expect(argNodes.length).toBe(1);
 	});
 
 	it("flags a proved goal with the satisfied kind so it renders distinctly", () => {
-		const g = projectGoalPaths({ goal: "order", verdict: "proved", factIds: [], plans: [] }, LINKS);
+		const g = projectGoalPaths({ goal: "order", name: "order", verdict: "proved", factIds: [], plans: [] }, LINKS);
 		expect(g.nodes.find((n) => n.id === "goal:order")?.kind).toBe("satisfied");
 	});
 
@@ -66,7 +66,7 @@ describe("projectGoalPaths", () => {
 				},
 			],
 		};
-		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [compositePlan] }, LINKS);
+		const g = projectGoalPaths({ goal: "order", name: "order", verdict: "unknown", factIds: [], plans: [compositePlan] }, LINKS);
 		expect(g.nodes.some((n) => n.id === "composite:order-input")).toBe(true);
 		expect(g.nodes.some((n) => n.id === "field:order-input#customer")).toBe(true);
 		expect(g.nodes.some((n) => n.id === "field:order-input#note")).toBe(true);
@@ -101,7 +101,7 @@ describe("projectGoalPaths", () => {
 				},
 			],
 		};
-		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [nested] }, LINKS);
+		const g = projectGoalPaths({ goal: "order", name: "order", verdict: "unknown", factIds: [], plans: [nested] }, LINKS);
 		const form = (stepper: string, step: string) => ({ method: stepMethodName(stepper, step) });
 		const type = (domain: string) => ({ href: paneHref({ paneType: "type", persistedAs: `T-${domain}` }) });
 		expect(Object.fromEntries(g.nodes.map(({ id, link }) => [id, link]))).toEqual({

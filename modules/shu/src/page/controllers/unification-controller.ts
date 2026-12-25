@@ -68,7 +68,7 @@ export class UnificationController extends LoadController<TUnification> {
 		if (page === undefined) return { entries: [], sections: [] };
 		const steps = heldDeclaredStepsOf();
 		if (this.#derived === undefined || this.#derived.from[0] !== page || this.#derived.from[1] !== steps) {
-			const entries = entriesOf(page, { typeOf: persistedTypeOf, mediaOf: (domain) => findDomain(domain)?.descriptionMedia, steps });
+			const entries = entriesOf(page, { typeOf: persistedTypeOf, declaredOf: findDomain, steps });
 			this.#derived = { from: [page, steps], entries, sections: sectionsOf(page, entries) };
 		}
 		return this.#derived;

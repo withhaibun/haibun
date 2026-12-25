@@ -194,7 +194,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return statedEntryTpl({
 			concern: pageConcern("unification-entry", address),
 			badge: { badge: { state, derivation }, concern: pageConcern("unification-entry-state", address), sentence: `${name}: ${why}`, about },
-			subject: linkTpl(entryHref(address), name, { concern: pageConcern("unification-entry-link", address), current }),
+			subject: linkTpl(entryHref(address), name, { concern: pageConcern("unification-entry-link", address), title: address, current }),
 			said: why,
 			selected: current,
 		});

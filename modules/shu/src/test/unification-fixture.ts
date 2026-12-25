@@ -4,7 +4,7 @@
  */
 import type { z } from "zod";
 import { UnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
-import { criteriaOf, NO_LINKS, type TCriteriaLinks } from "@haibun/core/lib/records/derivations/criteria.js";
+import { criteriaOf, NO_LINKS, type TCriteriaLinks, type TCriteriaSources } from "@haibun/core/lib/records/derivations/criteria.js";
 import type { TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
 import { HYPERMEDIA, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 
@@ -19,9 +19,15 @@ type TOfferedStep = TOffered["forward"][number];
 export const NO_CRITERIA: TCriteriaVerdicts = { requirements: [], tests: [] };
 
 /** Returns the unification of the actuality `actuality`, empty except what `offered` states, with the criteria `criteriaOf` derives from
- *  its waypoints, watched statements, suite's features and goals and from `read`, each file linked through `links`, where `offered`
+ *  its waypoints, watched statements, suite's features and goals and from `read`, each file linked through `links` and each step's call from `calls`, where `offered`
  *  doesn't state its criteria. */
-export const offeredSteps = (actuality: string, offered: Partial<TOffered> = {}, read: TCriteriaVerdicts = NO_CRITERIA, links: TCriteriaLinks = NO_LINKS): TOffered => {
+export const offeredSteps = (
+	actuality: string,
+	offered: Partial<TOffered> = {},
+	read: TCriteriaVerdicts = NO_CRITERIA,
+	links: TCriteriaLinks = NO_LINKS,
+	calls: TCriteriaSources["calls"] = new Map(),
+): TOffered => {
 	const stated = {
 		actuality,
 		findings: [],
@@ -40,7 +46,7 @@ export const offeredSteps = (actuality: string, offered: Partial<TOffered> = {},
 	};
 	if (offered.criteria !== undefined) return stated;
 	const { waypoints, watched, suite } = UnificationSchema.parse(stated);
-	return { ...stated, criteria: criteriaOf({ waypoints, watched, features: suite.features }, read, links) };
+	return { ...stated, criteria: criteriaOf({ waypoints, watched, features: suite.features, calls }, read, links) };
 };
 
 /** Returns the step `stepperName`'s `stepName` as the unification offers it: ready to run, with an empty list of inputs, returning `outputs`. */

@@ -23,6 +23,7 @@ import { markdownTpl } from "./shu-markdown.js";
 import { externalLinkTpl, linkTpl } from "./ref-navigation.js";
 import { paneHref, sourcePane } from "../derivations/pane-kinds.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { stepSaid } from "../derivations/record-said.js";
 import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
@@ -59,7 +60,7 @@ export const countRef = (stated: string, href: string, concern?: TPageConcern): 
 
 /** A record, by its address, as a link to its view. */
 export const recordRef = (address: TIndividualAddress, text?: string, concern?: TPageConcern): TemplateResult =>
-	refTpl({ kind: REF_DENOTES.individual, target: address }, text ?? address.id, concern);
+	refTpl({ kind: REF_DENOTES.individual, target: address }, text, concern);
 
 /** A feature, by its path, as a link to the record of the waypoints it reaches, which names its file. */
 export const featureRef = (path: string, concern?: TPageConcern): TemplateResult => recordRef(featureAddress(path), path, concern);
@@ -67,13 +68,13 @@ export const featureRef = (path: string, concern?: TPageConcern): TemplateResult
 /** A record that carries bytes (`fileCallOf` names the call), as the page shows it: its view's link, and the image its bytes are, read by
  *  the file's own access rules through the one reference component (`renderRef`'s `inlineImage`). */
 export const fileRef = (address: TIndividualAddress, text?: string, concern?: TPageConcern): TemplateResult =>
-	refTpl({ kind: REF_DENOTES.individual, target: address }, text ?? address.id, concern, true);
+	refTpl({ kind: REF_DENOTES.individual, target: address }, text, concern, true);
 
 /** What a field of `label` holds: a link to the record it names where the type declares the field an edge, its markdown rendered
  *  inline where the type declares the field's media markdown, and its text otherwise. */
 export const fieldRef = (label: string | undefined, field: string, value: string, concern?: TPageConcern): TemplateResult | string => {
 	const persistedAs = catalog().type(label)?.reachedBy(field);
-	if (persistedAs) return recordRef({ persistedAs, id: value }, value, concern);
+	if (persistedAs) return recordRef({ persistedAs, id: value }, undefined, concern);
 	return catalog().type(label)?.mediaOf(field) === MEDIA_TYPE.markdown ? markdownTpl(value) : value;
 };
 
@@ -128,11 +129,10 @@ export const stepPathTpl = (path: readonly number[], text: string, concern?: TPa
 
 export const refDomain = (domain: string, text?: string): TSafeHtml => renderRef({ kind: REF_DENOTES.type, target: { domain } }, text);
 
-/** A fact's id as a link to the step that produced it: a fact's id is that step's seqPath, and for one field of its
- *  product, the field. Any other id is text. */
+/** A fact as a link to the step that produced it, which its id names with the field where it is one field of the step's product. Any other id is text. */
 export const factIdRef = (id: string): TSafeHtml => {
 	const seqPath = factSeqPath(id);
-	return seqPath ? refSeqPath(seqPath, id) : safeMarkup`<code>${id}</code>`;
+	return seqPath ? refSeqPath(seqPath, stepSaid(id)) : safeMarkup`<code>${id}</code>`;
 };
 
 /** A step completed successfully: formatted with `SYMBOLS.passed.glyph` (the green check), its statement linked to its definition

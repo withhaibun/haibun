@@ -116,7 +116,7 @@ export class ShuAuthoring extends ShuElement<typeof EmptyStateSchema> {
 		if (records.length === 0) return emptyState({ message: NONE_SAVED, next: html`A form above saves one as a ${typeRef(persistedAs)}.` });
 		return html`<ul>${records.map(({ row }) => {
 			const id = idOf(row);
-			return html`<li>${recordRef({ persistedAs, id }, id, pageConcern("authoring-saved-row", id))}</li>`;
+			return html`<li>${recordRef({ persistedAs, id }, undefined, pageConcern("authoring-saved-row", id))}</li>`;
 		})}</ul>`;
 	}
 

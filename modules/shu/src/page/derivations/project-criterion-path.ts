@@ -9,6 +9,7 @@ import { criterionNodeKind, EDGE_KIND, NODE_KIND, type TGraph, type TGraphNode }
 import { decidingWays, type TCriterionRun } from "./criterion-runs.js";
 import { entryHref, type TNodeLinks } from "./project-domain-chain.js";
 import { EdgeBag, pathId } from "./project-goal-paths.js";
+import { factSaid } from "./record-said.js";
 
 /** What an edge of a criterion's path states of the node it starts at. */
 export const CRITERION_EDGE = { test: "tests", part: "part of", run: "gives the verdict of", evidence: "asserts" } as const;
@@ -49,13 +50,18 @@ export function projectCriterionPath(criterion: TCriterion, criteria: ReadonlyMa
 	relate(criterion.tests, CRITERION_EDGE.test);
 	if (criterion.generatedBy !== undefined) {
 		const id = `fact:${criterion.generatedBy}`;
-		nodes.set(id, { id, label: criterion.generatedBy, kind: NODE_KIND.factInstance, link: links.fact(criterion.generatedBy) });
+		nodes.set(id, { id, label: factSaid(criterion.generatedBy), kind: NODE_KIND.factInstance, link: links.fact(criterion.generatedBy) });
 		edges.add({ from: id, to: toward, kind: EDGE_KIND.ready, label: CRITERION_EDGE.evidence });
 	}
 	runs.forEach(({ said, method, args, judges }, index) => {
 		const id = `run:${index}`;
 		const paths = [pathId(index)];
-		nodes.set(id, { id, label: said, kind: NODE_KIND.step, link: { method: StepMethodSchema.parse(method), args } });
+		nodes.set(id, {
+			id,
+			label: "line" in said ? said.line : said.text,
+			kind: NODE_KIND.step,
+			link: { method: StepMethodSchema.parse(method), ...(args === undefined ? {} : { args }) },
+		});
 		for (const judged of judges) {
 			edges.add({ from: id, to: criterionNodeId(judged), kind: EDGE_KIND.ready, label: CRITERION_EDGE.run, paths });
 			const way = ways.get(judged) ?? [];

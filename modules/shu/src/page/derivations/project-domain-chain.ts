@@ -16,6 +16,7 @@ import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js"
 import { featureAddress } from "./feature-address.js";
 import { stepLabelOf } from "./steps.js";
 import { paneHref } from "./pane-kinds.js";
+import { factSaid } from "./record-said.js";
 
 /** The address of the column of the unification's entry at `address`: a criterion's address, or a goal's domain. */
 export const entryHref = (address: string): string => paneHref({ paneType: "path", plan: address });
@@ -270,8 +271,7 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 			if (!domains.has(domain)) continue;
 			for (const factId of factIds) {
 				const id = factNodeId(factId);
-				const label = factId.length > 24 ? `${factId.slice(0, 12)}…${factId.slice(-10)}` : factId;
-				nodes.push({ id, label, kind: NODE_KIND.factInstance, link: factLink(factId) });
+				nodes.push({ id, label: factSaid(factId), kind: NODE_KIND.factInstance, link: factLink(factId) });
 				edges.push({ from: domain, to: id, label: undefined, kind: EDGE_KIND.default });
 			}
 		}

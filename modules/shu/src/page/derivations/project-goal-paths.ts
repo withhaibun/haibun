@@ -44,6 +44,7 @@ import type { TBinding, TFieldBinding, TGoalResolution } from "@haibun/core/lib/
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { EDGE_KIND, NODE_KIND, kindOfEdge, type TGraph, type TGraphEdge, type TGraphNode, type TNodeLink } from "../domains/graph.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { factSaid } from "./record-said.js";
 import { stepLabelOf } from "./steps.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TNodeLinks } from "./project-domain-chain.js";
@@ -120,7 +121,7 @@ function emitBinding(binding: TBinding, taker: TStepNode, ctx: TEmitContext): st
 	}
 	if (binding.kind === "fact") {
 		const id = `fact:${binding.domain}#${binding.factId}`;
-		if (!ctx.nodes.has(id)) ctx.nodes.set(id, { id, label: `${binding.domain}#${binding.factId}`, kind: NODE_KIND.satisfied, link: ctx.links.fact(binding.factId) });
+		if (!ctx.nodes.has(id)) ctx.nodes.set(id, { id, label: `${binding.domain}: ${factSaid(binding.factId)}`, kind: NODE_KIND.satisfied, link: ctx.links.fact(binding.factId) });
 		return id;
 	}
 	// Composite binding: emit a structural node for the composite, recurse into
@@ -159,7 +160,8 @@ function emitField(field: TFieldBinding, parentDomain: string, parentPath: strin
 		}
 	} else if (field.kind === "fact") {
 		const factId = `fact:${field.fieldDomain}#${field.factId}`;
-		if (!ctx.nodes.has(factId)) ctx.nodes.set(factId, { id: factId, label: `${field.fieldDomain}#${field.factId}`, kind: NODE_KIND.satisfied, link: ctx.links.fact(field.factId) });
+		if (!ctx.nodes.has(factId))
+			ctx.nodes.set(factId, { id: factId, label: `${field.fieldDomain}: ${factSaid(field.factId)}`, kind: NODE_KIND.satisfied, link: ctx.links.fact(field.factId) });
 		ctx.edges.add({ from: factId, to: fieldId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldName });
 	} else {
 		// Composite field. If a step in this plan produces the field's
@@ -178,9 +180,9 @@ function emitField(field: TFieldBinding, parentDomain: string, parentPath: strin
 	ctx.edges.add({ from: fieldId, to: parentNodeId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldName });
 }
 
-/** A goal's verdict, its plans, and the facts that prove it. Each fact renders as a node that points at the goal, so a proved
+/** A goal's name, its verdict, its plans, and the facts that prove it. Each fact renders as a node that points at the goal, so a proved
  *  goal without plans doesn't project to a lone goal node. */
-type TGoalPathsInput = Pick<TGoalResolution, "goal" | "verdict" | "plans" | "factIds">;
+type TGoalPathsInput = Pick<TGoalResolution, "goal" | "verdict" | "plans" | "factIds"> & { readonly name: string };
 
 /** The graph of the plans that prove a goal, each node with what `links` gives it. */
 // C-DECISION: the goal leads to its type's view, since its entry of the Unification view is where a reader opens this graph from.
@@ -189,11 +191,11 @@ export function projectGoalPaths(input: TGoalPathsInput, links: TNodeLinks): TGr
 	const edges = new EdgeBag();
 	const goalId = `goal:${input.goal}`;
 	const goalKind = input.verdict === VERDICT.proved ? NODE_KIND.satisfied : NODE_KIND.reachable;
-	nodes.set(goalId, { id: goalId, label: input.goal, kind: goalKind, link: links.type(input.goal) });
+	nodes.set(goalId, { id: goalId, label: input.name, kind: goalKind, link: links.type(input.goal) });
 
 	for (const factId of input.factIds) {
 		const id = `fact:${input.goal}#${factId}`;
-		if (!nodes.has(id)) nodes.set(id, { id, label: `${input.goal}#${factId}`, kind: NODE_KIND.satisfied, link: links.fact(factId) });
+		if (!nodes.has(id)) nodes.set(id, { id, label: `${input.goal}: ${factSaid(factId)}`, kind: NODE_KIND.satisfied, link: links.fact(factId) });
 		edges.add({ from: id, to: goalId, kind: EDGE_KIND.ready, label: "satisfies" });
 	}
 
