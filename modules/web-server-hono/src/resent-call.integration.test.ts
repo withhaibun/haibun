@@ -38,6 +38,7 @@ import { HOST_CALL_TIMING, RpcClient } from "@haibun/core/lib/transport/adapters
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { RPC_ROUTE, readRpcAnswer, rpcEnvelope, type TActualityId } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { PRESENTED_AUTHORITY_HEADER } from "./domains/web-server.js";
+import { streamServedRefusal } from "./pipelines/serve-rpc.js";
 import WebServerStepper from "./web-server-stepper.js";
 
 /** The key that signs the calls, another key that holds the same action, and a key whose delegation a case revokes. */
@@ -207,6 +208,23 @@ class ResendStepper extends AStepper {
 				return OK;
 			},
 		},
+		streamOneCallTwice: {
+			description: TEST_STEP,
+			gwta: `this instance streams {callId: ${DOMAIN_LINK}} at {url: ${DOMAIN_LINK}} twice, each send under its own proof`,
+			action: async ({ url, callId }) => {
+				const base = String(url);
+				const actualityId = await actualityAt(base);
+				for (const label of ["first-stream", "second-stream"]) {
+					const res = await fetch(`${base}${RPC_ROUTE}${encodeURIComponent(HOLD_METHOD)}`, {
+						method: "POST",
+						headers: { "content-type": "application/json", [PRESENTED_AUTHORITY_HEADER]: presentedBy(CALLER), signature: proofOf(CALLER, label) },
+						body: rpcEnvelope({ id: String(callId), method: HOLD_METHOD, params: { hold: 0 }, actualityId, stream: true }),
+					});
+					SENT.push({ label, kind: "stream", said: await res.text(), count: undefined });
+				}
+				return OK;
+			},
+		},
 		carryProofToOtherParameters: {
 			description: TEST_STEP,
 			gwta: `this instance presents {proof: ${DOMAIN_LINK}} at {url: ${DOMAIN_LINK}} for {callId: ${DOMAIN_LINK}} holding longer`,
@@ -290,6 +308,16 @@ describe("a call the client sends again", () => {
 		expect(arrivals, "the client sent the call again under a proof of its own").toBeGreaterThan(1);
 		expect(HELD, "the holding step's action ran once for one call").toHaveLength(1);
 		expect(ANSWERED, "the client read the outcome of the call that ran").toEqual([{ count: 1 }]);
+	});
+
+	it("runs a streamed call's step once, and refuses a later send of it, whose chunks went to the first", async () => {
+		const port = await freePort();
+		forgetServedCalls();
+		const result = await serveCalls(port, [`this instance streams "call-streamed" at "http://localhost:${port}" twice, each send under its own proof`]);
+		expect(result.ok, refusedSteps(result)).toBe(true);
+		expect(HELD, "the holding step's action ran once for one call").toHaveLength(1);
+		expect(said("first-stream")?.said).toBe("");
+		expect(JSON.parse(said("second-stream")?.said ?? "")).toEqual({ error: streamServedRefusal(HOLD_METHOD).error });
 	});
 
 	it("refuses a repeat of a served proof, rather than returning the outcome it holds", async () => {

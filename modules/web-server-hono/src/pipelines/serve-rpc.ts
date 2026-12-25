@@ -15,9 +15,11 @@ import {
 	OF_FEATURE_ACTION,
 	parseRpcRequest,
 	authorityRefusal,
+	callFailed,
 	callRefused,
 	RPC_PROTOCOL,
 	type THandshake,
+	type TRpcRefusal,
 	type TRpcRequest,
 } from "@haibun/core/lib/rpc-wire.js";
 import { runWithRequestContext, requestBaseIri } from "@haibun/core/lib/request-context.js";
@@ -118,16 +120,20 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		// arrives again under a proof this instance hasn't taken. Only a caller whose proof this instance verified reaches the hold, and
 		// only under its own key, that call id and the other fields the call stated: a captured proof, a proof whose delegation no longer
 		// holds, a proof carried over other fields, and another key's call of the same id each read nothing they aren't owed.
-		// A streamed call holds its response open for its chunks and the client sends it once, so it isn't held.
-		const callName = msg.stream === true ? undefined : servedCallName(caller, msg);
+		const callName = servedCallName(caller, msg);
+		// The chunks of a streamed call went to its first send, so a later send is refused rather than given an empty stream.
+		if (msg.stream === true && outcomes.reads(callName) !== undefined) return streamServedRefusal(method);
 		// A call's step runs once for the call this instance is serving or has served under that name: a later send of the same call
 		// reads that outcome rather than running the step again, and waits for it where it is still running.
 		// What the instance does for this request from here is for the key it proved, so what it logs is that caller's.
-		const provedCall = (): Promise<unknown> => runInCall({ ...REQUEST_CALL, principal: caller.principal, restsOn: caller.restsOn }, servedCall);
-		return callName === undefined ? await provedCall() : await outcomes.runs(callName, provedCall);
+		return await outcomes.runs(callName, () => runInCall({ ...REQUEST_CALL, principal: caller.principal, restsOn: caller.restsOn }, servedCall));
 	});
 	return registry;
 }
+
+/** The refusal of a later send of a streamed call this instance took. */
+export const streamServedRefusal = (method: string): TRpcRefusal =>
+	callFailed(method, "this instance took an earlier send of this streamed call, and sent its chunks to that one. Read what the call recorded, or make a new call.");
 
 /** What names one call for the outcomes this instance holds: the key its verified caller proved, where a caller that proved no key is
  *  named by that fact, the id the call states in the bytes its proof covers, and the digest of every other field the call stated: its
