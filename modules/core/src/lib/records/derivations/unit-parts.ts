@@ -36,6 +36,7 @@ import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { textDigestOf } from "../../domains/body-digest.js";
+import { normalizeGeoFields, SPATIAL_CELL_FIELD } from "./spatial-cell.js";
 import { AccessLevelSchema, LinkRelations, SEQ_PATH_LABEL, textName, type AccessLevel, type TRecordKey } from "../../domains/resources.js";
 import { ACCESS_BROADEST_FIRST, statedLevel } from "../../domains/access-levels.js";
 
@@ -361,20 +362,27 @@ function partsOf(
 	provenance: TStatesProvenance,
 ): { part: TStatedPart; owned: TStatedPart[] } {
 	const declaration = declarationOf(label);
-	const id = idOf(node, label, declaration, verb, provenance);
+	const normalizedNode = normalizeGeoFields(node, declaration?.rels);
+	const id = idOf(normalizedNode, label, declaration, verb, provenance);
 	if (!hasRecordAddress(id)) throw unaddressedIdRefusal(label, declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id, id);
-	const iri = node[NODE_KEY.id];
+	const iri = normalizedNode[NODE_KEY.id];
 	const part = {
 		label,
 		id,
-		fields: { [LEVEL]: partLevelOf(node, label, id, verb) } as Record<string, unknown> & TStatedPart["fields"],
+		fields: { [LEVEL]: partLevelOf(normalizedNode, label, id, verb) } as Record<string, unknown> & TStatedPart["fields"],
 		edges: [] as TUnitEdge[],
 		...(typeof iri === "string" ? { iri } : {}),
 	};
 	const removes: string[] = [];
 	const owned: TStatedPart[] = [];
-	for (const [key, value] of Object.entries(node)) {
+	for (const [key, value] of Object.entries(normalizedNode)) {
 		if (key === NODE_KEY.type || key === NODE_KEY.id || key === LEVEL || value === undefined) continue;
+		if (key === SPATIAL_CELL_FIELD) {
+			throw refusalError(
+				fieldRefusal(SPATIAL_CELL_FIELD, "derived"),
+				`a ${label} states ${SPATIAL_CELL_FIELD}, which is derived as an index key from latitude and longitude. Leave ${SPATIAL_CELL_FIELD} out`,
+			);
+		}
 		if (provenance?.leavesWriterOut(label, key) === true) continue;
 		const targets = [value].flat();
 		const declared = edgeOf(declaration, key, value);
@@ -419,7 +427,7 @@ function partsOf(
 		const text = part.fields[field];
 		if (typeof text === "string") part.fields[digest] = textDigestOf(text);
 	}
-	const named = declaration?.nameFrom === undefined ? undefined : node[declaration.nameFrom];
+	const named = declaration?.nameFrom === undefined ? undefined : normalizedNode[declaration.nameFrom];
 	if (typeof named === "string") {
 		const name = textName(named);
 		// An export states the name a record's text gave it, so an import that restates it is admitted, and another name is refused.
@@ -575,6 +583,7 @@ export function partDeclarationOf({
 	claim,
 	idNamesNode,
 	classes,
+	rels,
 }: Pick<
 	TReadDeclaration,
 	| "id"
@@ -592,6 +601,7 @@ export function partDeclarationOf({
 	| "claim"
 	| "idNamesNode"
 	| "classes"
+	| "rels"
 >): TPartDeclaration {
 	const digested = {
 		...(digests === undefined ? {} : { digests }),
@@ -606,6 +616,7 @@ export function partDeclarationOf({
 		...(claim === undefined ? {} : { claim }),
 		...(idNamesNode === undefined ? {} : { idNamesNode }),
 		...(classes === undefined ? {} : { classes }),
+		...(rels === undefined ? {} : { rels }),
 	};
 	if (schema === undefined) return { id, fields: undefined, lists: new Set(), required: new Set(), edges, ...digested };
 	let held = schemaFields.get(schema);

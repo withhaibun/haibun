@@ -12,6 +12,7 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { CONFORMANCE_DOMAINS, CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
 import { describeStoreWriters } from "../../test/store-writers-conformance.js";
 import { OPEN_TEST_LEVELS, TEST_LEVELS } from "../../test/declared-types.js";
+import { runSpatialConformance } from "../../test/spatial-conformance.js";
 import { describeEngineFields, ENGINE_FIELDS_DOMAINS } from "../../test/engine-fields-conformance.js";
 import { SqliteQuadLayer, storeFullStatement, storeLimitRefusal, storeLayoutRefusal, storeShapeRefusal } from "./sqlite-quad-layer.js";
 import { UNITS_PER_TRANSACTION } from "../pipelines/write-many.js";
@@ -37,6 +38,18 @@ describeStoreWriters("SqliteQuadLayer (:memory:)", (domains) => {
 });
 
 describeEngineFields("SQLite", () => storeOver(new SqliteQuadLayer({ path: ":memory:", wal: false, disposable: false, bound: BOUND, shapes: {} }), ENGINE_FIELDS_DOMAINS));
+
+runSpatialConformance("SqliteQuadLayer (:memory:)", (spatialDomains) =>
+	Promise.resolve(
+		new QuadStore(
+			newStoreChain(),
+			{ ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(spatialDomains, label)) },
+			() => readDeclarationsOf(spatialDomains),
+			undefined,
+			new SqliteQuadLayer({ path: ":memory:", wal: false, disposable: false, bound: BOUND, shapes: {} }),
+		),
+	),
+);
 
 describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 	const tempDirs: string[] = [];

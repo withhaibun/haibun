@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { GEO_LAT, GEO_LONG, NAMESPACE } from "../../domains/vocabularies.js";
+import { LinkRelations } from "../../domains/resources.js";
+import { satisfies } from "../../steps/domains/quad-types.js";
+import { SPATIAL_CELL_FIELD, boxCondition, cellBoundsOf, cellKeyOf, cellsCoveringBox, coarserCellOf, normalizeGeoFields, positionFromFields } from "./spatial-cell.js";
+
+describe("spatial-cell", () => {
+	it("encodes coordinates into hierarchical geohash cell keys where shorter prefixes contain longer ones", () => {
+		const toronto = cellKeyOf(43.6532, -79.3832);
+		const nearby = cellKeyOf(43.654, -79.384);
+		expect(toronto).toHaveLength(12);
+		expect(coarserCellOf(toronto, 5)).toBe(toronto.slice(0, 5));
+		expect(coarserCellOf(toronto, 5)).toBe(coarserCellOf(nearby, 5));
+		const bounds = cellBoundsOf(coarserCellOf(toronto, 5));
+		expect(bounds.south).toBeLessThanOrEqual(43.6532);
+		expect(bounds.north).toBeGreaterThanOrEqual(43.6532);
+		expect(bounds.west).toBeLessThanOrEqual(-79.3832);
+		expect(bounds.east).toBeGreaterThanOrEqual(-79.3832);
+	});
+
+	it("handles the poles and both sides of the 180th meridian without throwing or returning invalid cells", () => {
+		const northPole = cellKeyOf(90, 0, 6);
+		const southPole = cellKeyOf(-90, 0, 6);
+		const westOfLine = cellKeyOf(0, -180, 6);
+		const eastOfLine = cellKeyOf(0, 180, 6);
+		const justWest = cellKeyOf(0, -179.9999, 6);
+		const justEast = cellKeyOf(0, 179.9999, 6);
+
+		for (const key of [northPole, southPole, westOfLine, eastOfLine, justWest, justEast]) {
+			expect(key).toMatch(/^[0-9bcdefghjkmnpqrstuvwxyz]{6}$/);
+		}
+		expect(cellBoundsOf(northPole).north).toBe(90);
+		expect(cellBoundsOf(southPole).south).toBe(-90);
+		expect(westOfLine[0]).not.toBe(eastOfLine[0]);
+		expect(justWest[0]).toBe(westOfLine[0]);
+		expect(justEast[0]).toBe(eastOfLine[0]);
+	});
+
+	it("rejects out-of-range or non-finite coordinates and invalid boxes", () => {
+		expect(() => cellKeyOf(91, 0)).toThrow();
+		expect(() => cellKeyOf(-90.1, 0)).toThrow();
+		expect(() => cellKeyOf(0, 181)).toThrow();
+		expect(() => cellKeyOf(0, -181)).toThrow();
+		expect(() => cellKeyOf(Number.NaN, 0)).toThrow();
+		expect(() => cellKeyOf(0, Number.POSITIVE_INFINITY)).toThrow();
+		expect(() => cellsCoveringBox({ south: 10, north: 5, west: 0, east: 10 })).toThrow();
+		expect(() => coarserCellOf("dpz83", 0)).toThrow();
+		expect(() => coarserCellOf("dpz83", 9)).toThrow();
+	});
+
+	it("covers a normal box and a box crossing the 180th meridian with bounded whole-cell prefixes", () => {
+		const normal = { south: 43.6, north: 43.7, west: -79.45, east: -79.35 };
+		const normalCells = cellsCoveringBox(normal, { maxCells: 32 });
+		expect(normalCells.length).toBeGreaterThan(0);
+		expect(normalCells.length).toBeLessThanOrEqual(32);
+		const insideNormal = cellKeyOf(43.6532, -79.3832);
+		const outsideNormal = cellKeyOf(45.5017, -73.5673);
+		expect(normalCells.some((prefix) => insideNormal.startsWith(prefix))).toBe(true);
+		expect(normalCells.some((prefix) => outsideNormal.startsWith(prefix))).toBe(false);
+
+		const acrossMeridian = { south: -20, north: -15, west: 175, east: -175 };
+		const acrossCells = cellsCoveringBox(acrossMeridian, { maxCells: 32 });
+		expect(acrossCells.length).toBeGreaterThan(1);
+		expect(acrossCells.length).toBeLessThanOrEqual(32);
+		const fijiEast = cellKeyOf(-18, 178);
+		const fijiWest = cellKeyOf(-17, -178);
+		const farAway = cellKeyOf(43.6532, -79.3832);
+		const condition = boxCondition(acrossMeridian, { maxCells: 32 });
+		expect(condition.predicate).toBe(SPATIAL_CELL_FIELD);
+		expect(condition.operator).toBe("startsWith");
+		expect(satisfies(fijiEast, condition)).toBe(true);
+		expect(satisfies(fijiWest, condition)).toBe(true);
+		expect(satisfies(farAway, condition)).toBe(false);
+	});
+
+	it("normalizes geo:lat and geo:long aliases into canonical schema:latitude and schema:longitude and rejects conflicts", () => {
+		const fromCompact = normalizeGeoFields({ [GEO_LAT]: 43.65, [GEO_LONG]: -79.38, name: "Harbour" });
+		expect(fromCompact).toEqual({ [LinkRelations.LATITUDE.rel]: 43.65, [LinkRelations.LONGITUDE.rel]: -79.38, name: "Harbour" });
+		expect(GEO_LAT in fromCompact).toBe(false);
+		expect(GEO_LONG in fromCompact).toBe(false);
+
+		const fromExpanded = normalizeGeoFields({ [`${NAMESPACE.geo}lat`]: "43.65", [`${NAMESPACE.geo}long`]: "-79.38" });
+		expect(fromExpanded).toEqual({ [LinkRelations.LATITUDE.rel]: 43.65, [LinkRelations.LONGITUDE.rel]: -79.38 });
+
+		const matching = normalizeGeoFields({ [LinkRelations.LATITUDE.rel]: 43.65, [GEO_LAT]: 43.65 });
+		expect(matching).toEqual({ [LinkRelations.LATITUDE.rel]: 43.65 });
+
+		expect(() => normalizeGeoFields({ [LinkRelations.LATITUDE.rel]: 43.65, [GEO_LAT]: 44.0 })).toThrow();
+	});
+
+	it("derives position from declared schema:latitude and schema:longitude fields", () => {
+		const pos = positionFromFields({ lat: 43.6532, lng: -79.3832 }, { lat: LinkRelations.LATITUDE.rel, lng: LinkRelations.LONGITUDE.rel });
+		expect(pos).toEqual({ latitude: 43.6532, longitude: -79.3832, cellKey: cellKeyOf(43.6532, -79.3832) });
+		expect(positionFromFields({ lat: 43.6532 }, { lat: LinkRelations.LATITUDE.rel, lng: LinkRelations.LONGITUDE.rel })).toBeUndefined();
+	});
+});

@@ -5,10 +5,15 @@ import { bucketOf } from "../../steps/derivations/quad-sample.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readUpTo, type TRecordReader } from "./record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
+import { positionFromFields, SPATIAL_CELL_FIELD } from "../derivations/spatial-cell.js";
 
-/** The group a record counts under: how it turned out, or the empty group where it doesn't state it, so a bucket's counts
- *  add up to what it holds. */
-const groupOf = (value: unknown): string => (value === undefined || value === null ? "" : String(value));
+/** The group a record counts under: how it turned out, truncated to `prefixLength` where stated, or the empty group where it
+ *  doesn't state it, so a bucket's counts always add up to what it holds. */
+const groupOf = (value: unknown, prefixLength: number | undefined): string => {
+	if (value === undefined || value === null) return "";
+	const text = String(value);
+	return prefixLength === undefined || text.length === 0 ? text : text.slice(0, prefixLength);
+};
 
 /** The condition that keeps the records whose time is within the span. */
 const spanOf = ({ timeField, from, to }: TDensitySpan): TSearchCondition => ({ predicate: timeField, operator: "between", value: from, value2: to });
@@ -18,7 +23,7 @@ const spanOf = ({ timeField, from, to }: TDensitySpan): TSearchCondition => ({ p
  * records. An in-memory store and the store a page holds both count through this function, since counting is reading what each
  * already holds. A store with a query engine counts in the engine.
  */
-export async function densityOverQuadStore(store: TRecordReader, query: TDensityQuery): Promise<TDensityResult> {
+export async function densityOverQuadStore(store: TRecordReader, query: TDensityQuery, rels?: Readonly<Record<string, string>>): Promise<TDensityResult> {
 	const { span } = query;
 	const bucketOfRecord = span === undefined ? () => 0 : spanBuckets(span);
 	const buckets: Record<string, number>[] = Array.from({ length: bucketsOf(query) }, () => ({}));
@@ -26,7 +31,8 @@ export async function densityOverQuadStore(store: TRecordReader, query: TDensity
 	for (const individual of await readUpTo(store, { accessLevel: query.accessLevel, label: query.label, filters, window: query.window }, MAX_PAGE_ROWS)) {
 		const bucket = bucketOfRecord(individual);
 		if (bucket < 0) continue;
-		const group = groupOf(individual[query.groupBy]);
+		const raw = query.groupBy === SPATIAL_CELL_FIELD ? positionFromFields(individual, rels)?.cellKey : individual[query.groupBy];
+		const group = groupOf(raw, query.prefixLength);
 		const counts = itemAt(buckets, bucket);
 		const counted = counts[group];
 		counts[group] = counted === undefined ? 1 : counted + 1;

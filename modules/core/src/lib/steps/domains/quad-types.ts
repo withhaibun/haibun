@@ -37,8 +37,7 @@ export const SearchConditionSchema = z
 		operator: z.enum(FILTER_OPERATORS),
 		value: z.string(),
 		value2: z.string().optional(),
-		/** The values of an `in` condition: the field holds any one of them. A view of three levels sends one condition with
-		 *  three values in place of three conditions. */
+		/** The values of an `in` or multi-prefix `startsWith` condition: the field holds or starts with any one of them. */
 		values: z.array(z.string()).optional(),
 		/** The relations beneath the relation `predicate` (`rdfs:subPropertyOf`) that the condition compares as well: a link of one of them is a link of
 		 *  `predicate`, so a record that states either satisfies it. A condition without them compares the relation `predicate` alone. */
@@ -53,6 +52,14 @@ export const holdsOneOf = (predicate: string, values: readonly string[]): TSearc
 	operator: "in",
 	value: itemAt(values, 0),
 	values: [...new Set(values)],
+});
+
+/** The condition that the text field `predicate` starts with any one of `prefixes`, each stated once. Throws where `prefixes` is empty. */
+export const startsWithOneOf = (predicate: string, prefixes: readonly string[]): TSearchCondition => ({
+	predicate,
+	operator: "startsWith",
+	value: itemAt(prefixes, 0),
+	values: [...new Set(prefixes)],
 });
 
 /** How the words of a term combine. `every` reads the records that hold every word of the term, and `any` reads the records
@@ -261,6 +268,8 @@ export const DensityQuerySchema = z
 		/** The field a bucket's counts are grouped by. A record that doesn't state it counts under the empty group, so a
 		 *  bucket's counts always add up to what it holds. */
 		groupBy: z.string().min(1),
+		/** When stated, counts each non-empty `groupBy` value under its first `prefixLength` characters, grouping cell keys into larger cells. */
+		prefixLength: z.number().int().positive().optional(),
 		/** The conditions each counted record satisfies. A read without conditions counts every record of its type. */
 		filters: z.array(SearchConditionSchema).optional(),
 		/** The window of time each counted record is in, beside the span whose divisions the counts fall in. */
@@ -587,9 +596,9 @@ export function compareHeld(a: unknown, b: unknown): number {
 	return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/** Returns the values an equality condition names: each value of an `in` that states a list, and otherwise its one value. */
+/** Returns the values an equality or multi-prefix condition names: each value of an `in` or `startsWith` that states a list, and otherwise its one value. */
 export const valuesNamed = ({ operator, value, values }: Pick<TSearchCondition, "operator" | "value" | "values">): string[] =>
-	operator === "in" && values !== undefined ? values : [value];
+	(operator === "in" || operator === "startsWith") && values !== undefined ? values : [value];
 
 /** Returns true where a held value satisfies one condition. Numbers compare as numbers where both sides are numbers, and other
  *  values compare as text, which orders an ISO instant by time. A value the record doesn't hold doesn't satisfy a condition. */
@@ -610,7 +619,7 @@ export function satisfies(held: unknown, condition: TSearchCondition): boolean {
 		case "contains":
 			return String(held).includes(condition.value);
 		case "startsWith":
-			return String(held).startsWith(condition.value);
+			return valuesNamed(condition).some((prefix) => String(held).startsWith(prefix));
 		case "gt":
 			return order(condition.value) > 0;
 		case "gte":

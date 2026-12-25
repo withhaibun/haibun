@@ -105,7 +105,13 @@ const FACET_OF: Readonly<Record<TOrderingOperator, TFacet>> = { gte: FACET.atLea
 export function conditionExpression({ predicate, operator, value, value2, values }: TSearchCondition): TClassExpression | undefined {
 	if (operator === "eq") return hasValue(predicate, value);
 	if (operator === "in") return anyOf((values === undefined ? [value] : values).map((each) => hasValue(predicate, each)));
-	if (operator === "contains" || operator === "startsWith") return rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, value))]);
+	if (operator === "contains") return rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, value))]);
+	if (operator === "startsWith") {
+		const prefixes = values === undefined ? [value] : values;
+		return prefixes.length === 1
+			? rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, prefixes[0] ?? value))])
+			: anyOf(prefixes.map((each) => rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, each))])));
+	}
 	const bounds =
 		operator === "between"
 			? [
