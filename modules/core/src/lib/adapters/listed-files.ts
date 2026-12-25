@@ -3,10 +3,13 @@
  * rule and the group runner each read a repository through this one listing, so what git ignores is never read.
  */
 import { shellEnvironment } from "../actuality/domains/held-module-options.js";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { errorDetail } from "../domains/util.js";
+
+/** The directory or file git holds a repository's data in; a linked worktree holds a file of that name. */
+export const GIT_DIR = ".git";
 
 /** A path from the root, as git reads one: the root itself is `.`. */
 const ROOT = ".";
@@ -43,6 +46,15 @@ function lsFiles(root: string, flags: readonly string[], paths: readonly string[
 export function listedFiles(root: string, paths: readonly string[]): string[] {
 	const listed = lsFiles(root, ["--cached", "--others", "--exclude-standard"], paths);
 	return [...new Set(listed.filter((file) => existsSync(join(root, file))))].sort();
+}
+
+/** Returns whether git would list a file made at `path` of the repository at `root`: git doesn't ignore it, and it isn't in the directory of git's own data,
+ *  which a file system may name in another case. Throws where git can't tell. */
+export function listsNewFile(root: string, path: string): boolean {
+	if (path.split(sep).some((segment) => segment.toLowerCase() === GIT_DIR)) return false;
+	const { status, stderr, error } = spawnSync("git", ["check-ignore", "--quiet", "--", `${ROOT}${sep}${path}`], { cwd: root, encoding: "utf-8", env: gitEnv() });
+	if (status !== 0 && status !== 1) throw new Error(`git couldn't tell whether it ignores ${path} of ${root}: ${error === undefined ? stderr.trim() : errorDetail(error)}`);
+	return status === 1;
 }
 
 /** The files under `path` of the repository at `root` that git tracks, by their paths from `root`. */

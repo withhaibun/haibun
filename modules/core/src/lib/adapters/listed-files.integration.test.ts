@@ -1,10 +1,10 @@
 // Tests that a command run through runInRepository reads the repository it names, not the repository the hook's environment holds.
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitEnv, runInRepository } from "./listed-files.js";
+import { gitEnv, listsNewFile, runInRepository } from "./listed-files.js";
 
 describe("runInRepository", () => {
 	it("reads the repository the command names, not the hook's, where the environment holds another repository's", () => {
@@ -26,6 +26,21 @@ describe("runInRepository", () => {
 			}
 			rmSync(here, { recursive: true, force: true });
 			rmSync(elsewhere, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("whether git would list a new file", () => {
+	it("is stated for a path git doesn't ignore, and never for one in git's own directory, in any case", () => {
+		const here = mkdtempSync(join(tmpdir(), "listed-files-"));
+		try {
+			expect(() => listsNewFile(here, "a.ts"), "outside a checkout").toThrow(here);
+			runInRepository("git", here, ["init", "--quiet"]);
+			writeFileSync(join(here, ".gitignore"), "*.key\nbuild\n");
+			const listed = (paths: string[]) => paths.filter((path) => listsNewFile(here, path));
+			expect(listed(["a.ts", ":a.ts", "src/new/a.ts", "a.key", "build/a.ts", ".git/hooks/pre-commit", ".GIT/config", "src/.git"])).toEqual(["a.ts", ":a.ts", "src/new/a.ts"]);
+		} finally {
+			rmSync(here, { recursive: true, force: true });
 		}
 	});
 });

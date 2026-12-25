@@ -7,15 +7,13 @@ import nodeFS from "node:fs";
 import path from "node:path";
 import { SourceMap } from "node:module";
 import { fileURLToPath } from "node:url";
-import { listedFiles, trackedFiles, untrackedFiles } from "./listed-files.js";
+import { GIT_DIR, listedFiles, listsNewFile, trackedFiles, untrackedFiles } from "./listed-files.js";
 import { isFeaturePath } from "../domains/features.js";
 import { moduleDirsOf, moduleRootOf } from "./dependency-state.js";
 import { readableSegments, sourcePathOf, type TDeclaredLine, type TDeclaredSource, type TSourceName } from "../domains/source-link.js";
 import { ORIGIN_IN, type TCallSite, type TModuleOrigin, type TResolveOrigin } from "../domains/declared-at.js";
 import { packageLocation, packageNameOf } from "./workspace-lib.js";
 
-/** The directory or file git holds a repository's data in; a linked worktree holds a file of that name. */
-const GIT_DIR = ".git";
 const UTF8 = "utf-8";
 
 /** The scheme of a module named by its URL, as a stack and a source map name a module. */
@@ -208,12 +206,13 @@ export function isServableSource(file: string, checkouts: ReadonlySet<string>): 
 	return held !== undefined && checkouts.has(held.top) && SOURCE_FILE.test(held.path) && isListedIn(held.top, held.path);
 }
 
-/** Returns whether git tracks `file` or lists it as new in the checkout that holds it. What git ignores, such as a file of credentials, isn't
- *  listed, and neither is a file outside a checkout. A symbolic link is judged by the file it reaches. Git is asked at each call, so a file
- *  made since the instance started is listed. */
+/** Returns whether git tracks `file` or lists it as new in the checkout that holds it, or would list it once it is made. What git ignores, such
+ *  as a file of credentials, isn't listed, and neither is a file outside a checkout. A symbolic link is judged by the file it reaches. Git is
+ *  asked at each call, so a file made since the instance started is listed. */
 export function isListedByGit(file: string): boolean {
-	const held = nodeFS.existsSync(file) ? repositoryLocationOf(file) : undefined;
-	return held !== undefined && listedFiles(held.top, [held.path]).includes(held.path);
+	const held = repositoryLocationOf(file);
+	if (held === undefined) return false;
+	return nodeFS.existsSync(file) ? listedFiles(held.top, [held.path]).includes(held.path) : listsNewFile(held.top, held.path);
 }
 
 /** The directory a package manager installs packages in. */
