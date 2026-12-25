@@ -5,6 +5,7 @@
  * waypoint whose proof isn't a read isn't registered, and the read rule's typed cause states why.
  */
 import type { TWorld } from "../domains/world.js";
+import { recordTime } from "../domains/record-time.js";
 import { isUnresolved, type AStepper, type TWaypointRule } from "../../steps/domains/stepper.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import { phraseParts } from "../../steps/domains/phrase.js";
@@ -13,7 +14,6 @@ import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import { ACCESS_BROADEST_FIRST, AccessQuery, statedLevel } from "../../domains/access-levels.js";
 import { writeBound } from "../../domains/capability-context.js";
 import { writtenAt } from "../../domains/actions.js";
-import { getPersistedDomains } from "../../domains/domains.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -27,6 +27,7 @@ import { mergeAll } from "../../records/pipelines/write-many.js";
 import { runEngineWrite } from "../../records/domains/engine-writes.js";
 import { StatementLines, statementOf } from "../../steps/pipelines/statement-asts.js";
 import { heldToDomains } from "./resolver.js";
+import { declaredPathOf } from "./waypoint-cycles.js";
 import type { TWaypointVerdict } from "./prove-waypoint.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 
@@ -40,51 +41,14 @@ export type TWaypointQuery = { readonly statement: TStatedStatement } | { readon
  *  line binds them. A waypoint that states no proof states the read rule's `unproved`. */
 export const UNWATCHED_ISSUE = { takesArguments: "takes-arguments" } as const;
 
-/** How `rule` stands as a standing query: its one proof statement where the read rule accepts it, or the typed cause of why it isn't
- *  watched: it takes arguments, it states no proof, or its proof isn't a read. */
-export function waypointQuery(world: TWorld, steppers: AStepper[], rule: TWaypointRule): TWaypointQuery {
-	if (phraseParts(rule.pattern).length > 0) return { refused: { cause: REFUSAL_CAUSE.invalid, field: PROOF, issue: UNWATCHED_ISSUE.takesArguments } };
-	if (rule.proof.length === 0) return { refused: { cause: REFUSAL_CAUSE.invalid, field: PROOF, issue: UNREAD_ISSUE.unproved } };
-	const proof = heldToDomains(steppers, rule.proof);
-	const unresolved = proof.find(isUnresolved);
-	const checked = unresolved === undefined ? readCheck(PROOF, proof) : { unread: { line: unresolved.in, issue: UNREAD_ISSUE.unresolved, path: [PROOF] } };
-	if ("unread" in checked) return { refused: unreadCause(checked.unread) };
-	return { statement: new StatementLines(world, steppers).stated(statementOf(itemAt(proof, 0), world.domains)) };
-}
-
-/** The statement of each rule of `rules` whose proof the read rule accepts, as `waypointQuery` states it. */
-export const declaredStatementsOf = (world: TWorld, steppers: AStepper[], rules: readonly TWaypointRule[]): TStatedStatement[] =>
-	rules.flatMap((rule) => [waypointQuery(world, steppers, rule)].flatMap((query) => ("statement" in query ? [query.statement] : [])));
-
-/** Whether `world` declares the standing query's type, so its store holds standing queries. */
-export const holdsStandingQueries = (world: TWorld): boolean => getPersistedDomains(world.domains).some(({ topology }) => topology.persistedAs === STANDING_QUERY_LABEL);
-
-/** Whether the standing query `held` evaluates `statement`, the statement a waypoint's rule states. */
-export const evaluatesStatement = (statement: TStatedStatement, held: Pick<TStandingQuery, "statement">): boolean => declaredWaypointStatement([statement], held) !== undefined;
-
 /** The staleness engine: the stepper that holds the standing queries a store's records are and evaluates one as it is registered.
  *  `holdsStalenessEngine` guards for it among a world's steppers, as `providesWaypoints` does for the waypoints a stepper declares. */
-export type TStandingQueryEngine = { readonly evaluateRegisteredQuery: (id: string) => Promise<void> };
-export const holdsStalenessEngine = <T>(stepper: T): stepper is T & TStandingQueryEngine =>
+type TStandingQueryEngine = { readonly evaluateRegisteredQuery: (id: string) => Promise<void> };
+const holdsStalenessEngine = <T>(stepper: T): stepper is T & TStandingQueryEngine =>
 	typeof stepper === "object" && stepper !== null && "evaluateRegisteredQuery" in stepper && typeof stepper.evaluateRegisteredQuery === "function";
 
-/** Registers `statement` as the standing query of the waypoint `outcome` at the read level of the call in force, unless `store` holds it
- *  for that statement already, whose evaluation would be the same, then has the staleness `engine` evaluate the query on the path of the call
- *  that registered it, so the line that applies a waypoint reads a verdict rather than an unevaluated query. A world that loads no engine
- *  registers the query as a store that holds none, for the tick of an engine that comes later. */
-export async function registerWaypointQuery(
-	store: IQuadStore,
-	{ outcome, statement, sourcePath }: { outcome: string; statement: TStatedStatement; sourcePath: string | undefined },
-	now: Date,
-	engine?: TStandingQueryEngine,
-): Promise<void> {
-	const level = writtenAt(undefined, STANDING_QUERY_LEVELS, writeBound());
-	const id = waypointQueryIdOf(outcome, level);
-	const held = await recordOf(store, STANDING_QUERY_LABEL, id, AccessQuery.all);
-	if (held === undefined || !evaluatesStatement(statement, StandingQuerySchema.parse(held)))
-		await runEngineWrite(() => mergeAll(store, [registeredWaypointQuery(outcome, statement, level, now, sourcePath)]));
-	await engine?.evaluateRegisteredQuery(id);
-}
+/** Whether the standing query `held` evaluates `statement`, the statement a waypoint's rule states. */
+const evaluatesStatement = (statement: TStatedStatement, held: Pick<TStandingQuery, "statement">): boolean => declaredWaypointStatement([statement], held) !== undefined;
 
 /** The standing query a waypoint is registered as: its address, the statement it holds, the step record of its last evaluation and the
  *  verdict that evaluation stated, each null before its first. */
@@ -116,18 +80,79 @@ export async function watchedQueries(store: IQuadStore): Promise<TWatchedQuery[]
 	});
 }
 
-/** The standing query each waypoint of `outcomes` is registered as, by its outcome, among those the call in force reads, in one read of
- *  at most `MAX_PAGE_ROWS` standing queries. A waypoint registered at more than one level is read by its query at the narrowest level the call
- *  reads, whose evaluation read the most. A standing query `watch` registers under a waypoint's outcome isn't the waypoint's. */
-export async function waypointQueries(store: IQuadStore, outcomes: readonly string[]): Promise<Map<string, TWaypointStandingQuery>> {
-	if (outcomes.length === 0) return new Map();
-	const filters = [{ predicate: "name", operator: "in" as const, value: itemAt(outcomes, 0), values: [...new Set(outcomes)] }];
-	const { vertices } = await store.readRecords({ label: STANDING_QUERY_LABEL, filters, bound: pageBound(MAX_PAGE_ROWS), skipCount: true, accessLevel: AccessQuery.all });
-	const queries = vertices.map((vertex) => ({ vertex, query: StandingQuerySchema.parse(vertex) })).filter(({ query }) => isWaypointQuery(query));
-	const placeOf = ({ vertex }: { vertex: Readonly<Record<string, unknown>> }) => ACCESS_BROADEST_FIRST.indexOf(statedLevel(vertex.accessLevel));
-	// The query at the narrowest level is last, so the map holds it in place of the others of its outcome.
-	queries.sort((one, other) => placeOf(other) - placeOf(one));
-	return new Map(queries.map(({ vertex, query }) => [query.name, standingQueryRead(vertex, query)]));
+/** A waypoint's rule with the standing query it is registered as, null where the store holds none that evaluates the statement the rule states, and the typed cause of a proof
+ *  that isn't watched, null where it is. */
+export type TStandingWaypoint = { readonly rule: TWaypointRule; readonly registered: TWaypointStandingQuery | null; readonly refused: TRefusalCause | null };
+
+/** The standing queries of the waypoints the steppers of one world declare, in the world's store. */
+export class WaypointQueries {
+	constructor(
+		private readonly world: TWorld,
+		private readonly steppers: AStepper[],
+	) {}
+
+	/** How `rule` stands as a standing query: its one proof statement where the read rule accepts it, or the typed cause of why it isn't
+	 *  watched: it takes arguments, it states no proof, or its proof isn't a read. */
+	queryOf(rule: TWaypointRule): TWaypointQuery {
+		if (phraseParts(rule.pattern).length > 0) return { refused: { cause: REFUSAL_CAUSE.invalid, field: PROOF, issue: UNWATCHED_ISSUE.takesArguments } };
+		if (rule.proof.length === 0) return { refused: { cause: REFUSAL_CAUSE.invalid, field: PROOF, issue: UNREAD_ISSUE.unproved } };
+		const proof = heldToDomains(this.steppers, rule.proof);
+		const unresolved = proof.find(isUnresolved);
+		const checked = unresolved === undefined ? readCheck(PROOF, proof) : { unread: { line: unresolved.in, issue: UNREAD_ISSUE.unresolved, path: [PROOF] } };
+		if ("unread" in checked) return { refused: unreadCause(checked.unread) };
+		return { statement: new StatementLines(this.world, this.steppers).stated(statementOf(itemAt(proof, 0), this.world.domains)) };
+	}
+
+	/** The statement of each rule of `rules` whose proof the read rule accepts. */
+	statementsOf(rules: readonly TWaypointRule[]): TStatedStatement[] {
+		return rules.map((rule) => this.queryOf(rule)).flatMap((query) => ("statement" in query ? [query.statement] : []));
+	}
+
+	/** Registers the waypoint of `rule`, where its proof reads, as a standing query at the read level of the call in force, unless the store holds
+	 *  it for that statement already, whose evaluation would be the same. The staleness engine among the steppers then evaluates the query on the
+	 *  path of the call that registered it, so the line that applies a waypoint reads a verdict rather than an unevaluated query. A world that
+	 *  loads no engine registers the query for the tick of an engine that comes later. */
+	async register(rule: TWaypointRule): Promise<void> {
+		const query = this.queryOf(rule);
+		if ("refused" in query) return;
+		const { world } = this;
+		const store = world.shared.getStore();
+		const level = writtenAt(undefined, STANDING_QUERY_LEVELS, writeBound());
+		const id = waypointQueryIdOf(rule.outcome, level);
+		const held = await recordOf(store, STANDING_QUERY_LABEL, id, AccessQuery.all);
+		if (held === undefined || !evaluatesStatement(query.statement, StandingQuerySchema.parse(held))) {
+			const registered = registeredWaypointQuery(rule.outcome, query.statement, level, new Date(recordTime(world)), declaredPathOf(world, rule.source));
+			await runEngineWrite(() => mergeAll(store, [registered]));
+		}
+		await this.steppers.find(holdsStalenessEngine)?.evaluateRegisteredQuery(id);
+	}
+
+	/** Each rule of `rules` as it stands in the store. A standing query whose statement a rule doesn't state isn't that rule's, so its verdict
+	 *  isn't read as the rule's. */
+	async standing(rules: readonly TWaypointRule[]): Promise<TStandingWaypoint[]> {
+		const held = await this.registeredFor(rules.map(({ outcome }) => outcome));
+		return rules.map((rule) => {
+			const query = this.queryOf(rule);
+			if ("refused" in query) return { rule, registered: null, refused: query.refused };
+			const registered = held.get(rule.outcome);
+			return { rule, registered: registered !== undefined && evaluatesStatement(query.statement, registered) ? registered : null, refused: null };
+		});
+	}
+
+	/** The standing query each waypoint of `outcomes` is registered as, by its outcome, among those the call in force reads, in one read of
+	 *  at most `MAX_PAGE_ROWS` standing queries. A waypoint registered at more than one level is read by its query at the narrowest level the call
+	 *  reads, whose evaluation read the most. A standing query `watch` registers under a waypoint's outcome isn't the waypoint's. */
+	private async registeredFor(outcomes: readonly string[]): Promise<Map<string, TWaypointStandingQuery>> {
+		if (outcomes.length === 0) return new Map();
+		const filters = [{ predicate: "name", operator: "in" as const, value: itemAt(outcomes, 0), values: [...new Set(outcomes)] }];
+		const read = { label: STANDING_QUERY_LABEL, filters, bound: pageBound(MAX_PAGE_ROWS), skipCount: true, accessLevel: AccessQuery.all };
+		const { vertices } = await this.world.shared.getStore().readRecords(read);
+		const queries = vertices.map((vertex) => ({ vertex, query: StandingQuerySchema.parse(vertex) })).filter(({ query }) => isWaypointQuery(query));
+		const placeOf = ({ vertex }: { vertex: Readonly<Record<string, unknown>> }) => ACCESS_BROADEST_FIRST.indexOf(statedLevel(vertex.accessLevel));
+		// The query at the narrowest level is last, so the map holds it in place of the others of its outcome.
+		queries.sort((one, other) => placeOf(other) - placeOf(one));
+		return new Map(queries.map(({ vertex, query }) => [query.name, standingQueryRead(vertex, query)]));
+	}
 }
 
 /** The verdict a standing query's last evaluation stated, with its cause where it isn't proved, or null before its first. The schema

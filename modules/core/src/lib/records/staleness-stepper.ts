@@ -45,7 +45,7 @@ import {
 import type { TQueueAt } from "./pipelines/queue.js";
 import { earlDomainDefinitions } from "../domains/earl.js";
 import { providesWaypoints } from "../domains/goal-resolution.js";
-import { declaredStatementsOf } from "../actuality/pipelines/waypoint-queries.js";
+import { WaypointQueries } from "../actuality/pipelines/waypoint-queries.js";
 import { declaredPathOf } from "../actuality/pipelines/waypoint-cycles.js";
 import { VERDICT, verdictOf, type TActionResult } from "../domains/protocol.js";
 import { holdWriteQueue } from "./domains/write-queues.js";
@@ -142,7 +142,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		const rules = (outcome: string) => this.steppers.filter(providesWaypoints).flatMap((stepper) => stepper.declaredWaypointRules(outcome));
 		return stalenessPorts(world, {
 			evaluate: (query) => this.evaluated(query),
-			declaredStatements: (outcome) => declaredStatementsOf(world, this.steppers, rules(outcome)),
+			declaredStatements: (outcome) => new WaypointQueries(world, this.steppers).statementsOf(rules(outcome)),
 			redispatch: (cell) => this.redispatched(cell),
 		});
 	}

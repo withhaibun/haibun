@@ -55,7 +55,7 @@ import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { packageOf } from "./root.js";
 import { FEATURE_HEADING, FEATURE_HEADING_LINE, WAYFARE_HEADING_LINE } from "../lib/domains/feature-headings.js";
 import { itemAt } from "../lib/domains/item-at.js";
-import { declaredPathOf, refuseWaypointCycles } from "../lib/actuality/pipelines/waypoint-cycles.js";
+import { refuseWaypointCycles } from "../lib/actuality/pipelines/waypoint-cycles.js";
 import {
 	chainLint,
 	featureEntries,
@@ -66,15 +66,7 @@ import {
 	writeUnheldFeatureWaypoints,
 } from "../lib/actuality/pipelines/feature-chain.js";
 import { featureWaypointsDomainDefinition } from "../lib/actuality/domains/feature-waypoints.js";
-import {
-	evaluatesStatement,
-	holdsStalenessEngine,
-	holdsStandingQueries,
-	registerWaypointQuery,
-	waypointQueries,
-	waypointQuery,
-	type TWaypointStandingQuery,
-} from "../lib/actuality/pipelines/waypoint-queries.js";
+import { WaypointQueries } from "../lib/actuality/pipelines/waypoint-queries.js";
 import { STANDING_QUERY_LABEL, standingQueryDomainDefinition } from "../lib/records/domains/invalidation.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
@@ -362,23 +354,13 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		const ctx = stepperContext(world, this.steppers);
 		const features = await this.featureEntries();
 		const rules = this.waypointRules();
-		const queries = holdsStandingQueries(world)
-			? await waypointQueries(
-					world.shared.getStore(),
-					rules.map(({ outcome }) => outcome),
-				)
-			: new Map<string, TWaypointStandingQuery>();
 		const asserted = await latestAssertionOfTests(
 			world.shared.getStore(),
 			rules.map(({ outcome }) => waypointTestCase(outcome).id),
 		);
 		const waypoints: TWaypointEntry[] = [];
-		for (const rule of rules) {
+		for (const { rule, registered, refused } of await new WaypointQueries(world, this.steppers).standing(rules)) {
 			const { outcome, description, source } = rule;
-			const stood = waypointQuery(world, this.steppers, rule);
-			// A standing query whose statement the rule doesn't state isn't this rule's, so its verdict isn't read as the rule's.
-			const held = queries.get(outcome);
-			const registered = held !== undefined && "statement" in stood && evaluatesStatement(stood.statement, held) ? held : undefined;
 			const entry = {
 				outcome,
 				description,
@@ -390,9 +372,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				source,
 				isBackground: rule.scope === undefined,
 				...waypointRelations(features, outcome),
-				standingQuery: registered === undefined ? null : registered.address,
-				evaluatedBy: registered === undefined ? null : registered.evaluatedBy,
-				readRefusal: "refused" in stood ? stood.refused : null,
+				standingQuery: registered === null ? null : registered.address,
+				evaluatedBy: registered === null ? null : registered.evaluatedBy,
+				readRefusal: refused,
 			};
 			// X-DECISION: a waypoint's verdict is the engine's latest EARL assertion of its test case, which a run wrote when it reached the
 			// waypoint, so the entry reads the store and changes as the engine asserts the waypoint again; a reader proves the waypoint itself
@@ -412,17 +394,10 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 
 	/** Registers the waypoint the line `featureStep` applies, where its proof reads, as a standing query at the caller's read level, within
 	 *  the call of the line, whose `apply` contract states the standing query's change, and has the world's staleness engine evaluate it
-	 *  there. A store whose domains don't declare standing queries doesn't hold them. */
+	 *  there. */
 	private async registerApplied(featureStep: TFeatureStep): Promise<void> {
-		const world = this.getWorld();
-		if (!holdsStandingQueries(world)) return;
-		const engine = this.steppers.find(holdsStalenessEngine);
-		for (const rule of this.appliedRules(featureStep)) {
-			const query = waypointQuery(world, this.steppers, rule);
-			if ("refused" in query) continue;
-			const registered = { outcome: rule.outcome, statement: query.statement, sourcePath: declaredPathOf(world, rule.source) };
-			await registerWaypointQuery(world.shared.getStore(), registered, new Date(recordTime(world)), engine);
-		}
+		const queries = new WaypointQueries(this.getWorld(), this.steppers);
+		for (const rule of this.appliedRules(featureStep)) await queries.register(rule);
 	}
 
 	/** The rules of the waypoints a line applies: the rule an `apply` line holds, or the rule of each waypoint an `ensure` line states as its outcome. */
