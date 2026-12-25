@@ -131,6 +131,8 @@ export type TRepositoryRules = {
 	codeRoots: readonly string[];
 	/** Files of the code roots the read holds, which show it reads each root. */
 	codeSamples: readonly string[];
+	/** The types of the repository that are ports though no `ports.ts` declares them, such as a store's class (CR9). */
+	ports: readonly string[];
 	/** The workspace packages by name, through which one package imports another. */
 	packages: TPackages;
 	/** Each module private to an adapter, such as a store's writer, with the modules that may import it. */
@@ -270,7 +272,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					return held;
 				};
 				const fix = "move the functions that take the port into one class that receives it in its constructor, and name the class for what it does";
-				await expectWithinBaseline({ baselineFile: baseline("port-functions"), found: repeatedPortFindings(sources, moduleOf), testFile, fix, ...scopedOpt });
+				await expectWithinBaseline({ baselineFile: baseline("port-functions"), found: repeatedPortFindings(sources, moduleOf, rules.ports), testFile, fix, ...scopedOpt });
 			});
 			it("states what bounds what each file sends that opens a connection through an exit", () => {
 				const { exits } = rules;

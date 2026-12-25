@@ -39,6 +39,7 @@ describeRepositoryRules({
 		"modules/shu/waypoints/backgrounds/views.feature.ts",
 		"modules/shu/scripts/bundles.ts",
 	],
+	ports: [],
 	packages,
 	stepperRoots: sources,
 	declaredWith: [],
