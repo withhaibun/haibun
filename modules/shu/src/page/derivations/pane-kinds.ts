@@ -9,7 +9,7 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { SourceLinkSchema, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PART_DIRECTIVE, partDirectiveFor, splitPart } from "@haibun/core/lib/mdld/domains/typed-links.js";
-import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG, threadPaneLabel } from "../../domains/elements.js";
 import { LINE_ENDING, hashWithColumns, splitPaneEntry } from "./address.js";
 import { objectId } from "./record-fields.js";
 import { PageRefusalSchema, type TPageRefusal } from "../domains/refusal.js";
@@ -216,7 +216,7 @@ export const PANE_KINDS = {
 		address: (d) => `${d.persistedAs}:${d.subject}`,
 		entry: byId,
 		tag: () => SHU_TAG.THREAD_COLUMN,
-		label: (d) => `Replies: ${d.subject}`,
+		label: (d) => threadPaneLabel(d.subject),
 		column: () => "thread",
 		parse: ofType("subject"),
 	},

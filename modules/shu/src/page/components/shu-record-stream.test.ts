@@ -109,7 +109,7 @@ describe("the records of the index as cards and threads", () => {
 			countsOf(first)
 				?.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["card-count"](cardCountKey(REPLY))))
 				?.textContent.trim(),
-		).toBe("Replies 2");
+		).toBe(statedCount(REPLIES_TALLY_LABEL, 2));
 	});
 
 	it("shows each group of a grouped tally by its value, and marks the group of the caller's own record", async () => {

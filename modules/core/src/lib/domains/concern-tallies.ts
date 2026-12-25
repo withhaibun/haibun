@@ -37,7 +37,7 @@ export function threadEdgesOf(concern: Pick<TCardConcern, "label" | "index" | "e
 export const cardSlotsOf = (concern: { index?: THypermediaConcern["index"] }): NonNullable<NonNullable<THypermediaConcern["index"]>["cardSlots"]> => concern.index?.cardSlots ?? {};
 
 /** The label of the tally of a type's replies, which the index counts where a type threads by a reply edge. */
-export const REPLIES_TALLY_LABEL = "Replies";
+export const REPLIES_TALLY_LABEL = "Responses";
 
 /** Returns the edges of `from` that a tally over `tally.edgeRel` counts: each edge of that rel, and each of a rel below it, since an
  *  edge of a sub-property is an edge of the property it is below (`rdfs:subPropertyOf`), as every other match of a rel reads it. */

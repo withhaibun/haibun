@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { buildConcernCatalog, REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, LinkRelations, NOTE_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
@@ -109,7 +109,7 @@ describe("a record's card", () => {
 
 	it("counts each tally that holds a record, and marks the caller's own", () => {
 		const model = cardModel(note({ tallies: { narrate: { total: 2 }, measure: { total: 0 } } }), NOTE);
-		expect(model.counts).toEqual([{ id: "narrate", threads: true, label: "Replies", total: 2, saturated: false, mine: false, buckets: undefined }]);
+		expect(model.counts).toEqual([{ id: "narrate", threads: true, label: REPLIES_TALLY_LABEL, total: 2, saturated: false, mine: false, buckets: undefined }]);
 	});
 
 	it("refuses a record that doesn't carry its card", () => {

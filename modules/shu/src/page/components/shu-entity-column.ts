@@ -17,7 +17,7 @@ import { segmentedGroup } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 import { disclosure, listWith, shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS, SHU_PANE_HEIGHT_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
-import { BODY_FRAME_TITLE, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS, UNIFICATION_PARAM } from "../../domains/elements.js";
+import { BODY_FRAME_TITLE, OPEN_THREAD_LABEL, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS, UNIFICATION_PARAM } from "../../domains/elements.js";
 import { unificationHref } from "../derivations/project-domain-chain.js";
 import { recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
@@ -942,7 +942,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// alone, so a reader doesn't read an incoming link as a reply.
 		const threads = threadEdgesOfType(persistedAs).length > 0;
 		const hasReplies = threads && (this.edges.some((e) => isReplyEdge(e.type)) || this.incomingCount.total > 0);
-		const replies = hasReplies ? linkTpl(paneHref({ paneType: "thread", persistedAs, subject }), "View replies", { linkClass: "section-label thread-link" }) : nothing;
+		const replies = hasReplies ? linkTpl(paneHref({ paneType: "thread", persistedAs, subject }), OPEN_THREAD_LABEL, { linkClass: "section-label thread-link" }) : nothing;
 		const links = linksHere === nothing && replies === nothing ? nothing : html`<nav class="ref-links">${linksHere}${replies}</nav>`;
 
 		return html`<div class="references" data-concern=${SHU_CONCERNS["ref-section"]}>${groups}${links}</div>`;

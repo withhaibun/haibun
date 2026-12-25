@@ -12,7 +12,7 @@ import { categoryFieldsOf, fieldIri, getConcernCatalog, getTypes, hasCatalog, ty
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { ifDefined } from "lit/directives/if-defined.js";
-import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
+import { INDEX_LAYOUT_LABEL, SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { fieldLabel } from "../../domains/aria.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import { defineElement, loadedOnFirstUse, refusalShown } from "../controllers/element-controller.js";
@@ -83,7 +83,7 @@ import { SHU_SYMBOLS } from "../../domains/symbols.js";
 /** A layout as the layout control offers it, the thread layout titled with the order it states. */
 const layoutChoice = (layout: TIndexLayout): TSegmentedChoice<TIndexLayout> => ({
 	value: layout,
-	label: layout,
+	label: INDEX_LAYOUT_LABEL[layout],
 	title: layout === INDEX_LAYOUT.thread ? THREAD_ORDER_STATED : undefined,
 	concern: pageConcern("query-layout", layout),
 });
@@ -425,7 +425,11 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				error: layout.reason,
 				remedy: {
 					do: OPEN_ADDRESS,
-					addresses: layout.remedies.map((shown) => ({ label: shown, href: viewQuery.hashWith({ layout: shown }), concern: pageConcern("query-layout", shown) })),
+					addresses: layout.remedies.map((shown) => ({
+						label: INDEX_LAYOUT_LABEL[shown],
+						href: viewQuery.hashWith({ layout: shown }),
+						concern: pageConcern("query-layout", shown),
+					})),
 				},
 			});
 		// A thread layout reads whole threads, newest activity first, so a thread stands together across pages; the reader's sort

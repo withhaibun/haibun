@@ -3,6 +3,7 @@ import * as z from "zod";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { CRITERION_CLASS, type TCriterionFacet } from "@haibun/core/lib/domains/goal-resolution.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
+import { INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 
 /** The author of a chat message: the reader's question or the model's reply. */
 export const ChatRoleSchema = z.enum(["user", "llm"]);
@@ -133,7 +134,19 @@ export const screenshotLabel = (position: number | string): string => `Screensho
 
 /** The order the thread layout reads in (`THREAD_ORDER`), which its layout control states as its title, since the reader's sort
  *  doesn't apply to it. */
-export const THREAD_ORDER_STATED = "Threads by their latest reply, newest first";
+export const THREAD_ORDER_STATED = "Threads by their latest response, newest first";
+
+/** The display label of each index layout control. */
+export const INDEX_LAYOUT_LABEL: Readonly<Record<TIndexLayout, string>> = { [INDEX_LAYOUT.table]: "Table", [INDEX_LAYOUT.cards]: "Cards", [INDEX_LAYOUT.thread]: "Threaded" };
+
+/** The title of a thread pane for `subject`. */
+export const threadPaneLabel = (subject: string): string => `Thread: ${subject}`;
+
+/** The label of the link on a record that opens its thread pane. */
+export const OPEN_THREAD_LABEL = "Open thread";
+
+/** The label before the record a message or turn replies to (`as:inReplyTo`). */
+export const IN_REPLY_TO_LABEL = "In reply to";
 
 /** The title and accessible name of the frame that shows a record's body, which a reader's assistive technology states. */
 export const BODY_FRAME_TITLE = "The record's body";
