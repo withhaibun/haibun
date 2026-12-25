@@ -33,7 +33,6 @@ import {
 	tallyTypeUndeclaredRefusal,
 	tallyUnofferedLinkRefusal,
 	tallyWhere,
-	undoWaypointRefusal,
 	waypointValueRefusal,
 } from "./concern-tallies.js";
 import { ACTOR_BY_NEEDS_ACTOR_EDGE, ACTOR_EDGE_NEEDS_ACTOR_BY, IncomingTallySchema } from "./index-view.js";
@@ -573,14 +572,15 @@ describe("a type's tallies", () => {
 	const LIKE = "Like";
 	const ids = { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel };
 	const own = { id: z.string(), generatedAtTime: z.string(), name: z.string() };
-	/** The calls of library waypoints a Post offers: a like, an emoji's reaction, whose emoji is open, and the recall of a tagging. */
+	/** The calls of library waypoints a Post offers: a like, and an emoji's reaction, whose emoji is open. */
 	const WAYPOINT_LINKS = {
 		likeIt: { waypoint: "like {label} {id}", record: { label: "label", id: "id" }, summary: "Like", changedBy: [] },
 		reactTo: { waypoint: "react {emoji} to {label} {id}", record: { label: "label", id: "id" }, summary: "React", changedBy: [] },
-		recall: { waypoint: "recall tagging {id} at {at}", selection: "at", summary: "Recall", changedBy: [] },
 	};
-	/** A Post that replies to a Post and offers a like and the calls of library waypoints, and a Like of a Post by an actor, with the
-	 *  tallies the case declares on the Post. */
+	/** The link by which a Like offers its removal. */
+	const REMOVE = "remove";
+	/** A Post that replies to a Post and offers a like and the calls of library waypoints, and a Like of a Post by an actor, which offers its
+	 *  removal, with the tallies the case declares on the Post. */
 	const catalogOf = (incomingTallies: TIncomingTally[]) =>
 		buildConcernCatalog(
 			mapDefinitionsToDomains(
@@ -609,6 +609,7 @@ describe("a type's tallies", () => {
 							id: "id",
 							properties: ids,
 							edges: { object: { rel: LinkRelations.TARGET.rel, range: POST, functional: true }, actor: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: "Actor" } },
+							links: { [REMOVE]: { method: "Likes-remove", params: ["id"], summary: "Remove", changedBy: [] } },
 						},
 					}),
 				],
@@ -656,7 +657,14 @@ describe("a type's tallies", () => {
 		expect(cardReadsOf(post), "the types a card of a Post reads: its own, and its likes").toEqual([POST, LIKE]);
 	});
 
-	it("refuses a tally of a type, an edge, a group, an actor edge or a link the catalog doesn't hold, or a second tally of one id", () => {
+	it("takes the act of a tally from the type that counts, and its undo from the type it counts", () => {
+		const where = tallyWhere(LIKES.id, POST);
+		expect(() => catalogOf([{ ...LIKES, undoLink: REMOVE }]), "the removal a Like offers").not.toThrow();
+		expect(() => catalogOf([{ ...LIKES, undoLink: "like" }]), "a call the Post offers").toThrow(tallyUnofferedLinkRefusal(where, "like", LIKE));
+		expect(() => catalogOf([{ ...LIKES, actLink: REMOVE }]), "a call the Like offers").toThrow(tallyUnofferedLinkRefusal(where, REMOVE, POST));
+	});
+
+	it("refuses a tally of a type, an edge, a group or an actor edge the catalog doesn't hold, or a second tally of one id", () => {
 		const where = tallyWhere(LIKES.id, POST);
 		expect(() => catalogOf([{ ...LIKES, fromLabel: "Boost" }])).toThrow(tallyTypeUndeclaredRefusal(where, "Boost"));
 		expect(() => catalogOf([{ ...LIKES, edgeRel: LinkRelations.IN_REPLY_TO.rel }])).toThrow(tallyNoEdgeRefusal(where, LIKE, LinkRelations.IN_REPLY_TO.rel, POST));
@@ -664,7 +672,6 @@ describe("a type's tallies", () => {
 		expect(() => catalogOf([{ ...LIKES, groupBy: "actor" }]), "an edge that reaches more than one record").toThrow(tallyGroupByRefusal(where, "actor", LIKE));
 		expect(() => catalogOf([{ ...LIKES, groupBy: "object" }]), "a functional edge").not.toThrow();
 		expect(() => catalogOf([{ ...LIKES, actorEdgeRel: LinkRelations.AUDIENCE.rel }])).toThrow(tallyActorEdgeRefusal(where, LinkRelations.AUDIENCE.rel, LIKE));
-		expect(() => catalogOf([{ ...LIKES, undoLink: "unlike" }])).toThrow(tallyUnofferedLinkRefusal(where, ["unlike"], POST));
 		expect(() => catalogOf([LIKES, LIKES])).toThrow(tallyIdUsedTwiceRefusal("likes", POST));
 		expect(() => catalogOf([{ ...LIKES, id: "inReplyTo" }]), "the id of the replies the type threads by").toThrow(tallyIdUsedTwiceRefusal("inReplyTo", POST));
 		const { actorEdgeRel: _unnamed, ...unlinked } = LIKES;
@@ -673,15 +680,14 @@ describe("a type's tallies", () => {
 		expect(IncomingTallySchema.safeParse(unattributed).error?.issues[0]?.message, "an actor edge without who resolves the caller's actor").toBe(ACTOR_EDGE_NEEDS_ACTOR_BY);
 	});
 
-	it("sends a value to an act whose call leaves an input open, and the caller's own record to an undo", () => {
+	it("sends a value to an act whose call leaves an input open", () => {
 		const { groupBy: _grouped, ...ungrouped } = LIKES;
 		const where = tallyWhere(LIKES.id, POST);
-		expect(() => catalogOf([{ ...ungrouped, actLink: "likeIt", undoLink: "recall" }]), "a like's waypoint, which the record fills").not.toThrow();
+		expect(() => catalogOf([{ ...ungrouped, actLink: "likeIt" }]), "a like's waypoint, which the record fills").not.toThrow();
 		expect(() => catalogOf([{ ...LIKES, actLink: "reactTo" }]), "an emoji's reaction, which takes its group's emoji").not.toThrow();
 		expect(() => catalogOf([{ ...ungrouped, actLink: "likeIt", actValue: "like" }])).toThrow(waypointValueRefusal(where, true, "like {label} {id}"));
 		expect(() => catalogOf([{ ...ungrouped, actLink: "reactTo" }])).toThrow(waypointValueRefusal(where, false, "react {emoji} to {label} {id}"));
 		expect(() => catalogOf([{ ...ungrouped, actLink: "like" }]), "a step's call, whose open input takes the value").toThrow(tallyActLinkWithoutValueRefusal(where));
-		expect(() => catalogOf([{ ...LIKES, undoLink: "likeIt" }])).toThrow(undoWaypointRefusal(where, "like {label} {id}"));
 	});
 });
 

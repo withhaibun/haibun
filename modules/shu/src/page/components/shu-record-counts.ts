@@ -1,9 +1,9 @@
 /**
  * <shu-record-counts>: the counts of the records that reach a record, as its card shows them: a grouped tally by each group's value,
- * another by its glyph or label, each marked where the caller holds a record it counts. On a selected card each count is a control:
- * a press adds the caller's record of it through the record's act link, or removes the caller's own record through its undo link. The
- * links are the record's, which the view that shows the record provides (`RecordContext`), and a press fills the link's one open input
- * as a reader's inline input does (`filledCall`): a waypoint's call takes the value in its open placeholder.
+ * another by its glyph or label, each marked where the caller holds a record it counts. On a selected card each count is a control: a press
+ * adds the caller's record of it through the act link of the record, which the view that shows the record provides (`RecordContext`), and takes
+ * the count's value in the link's one open input (`filledCall`). A press on a count the caller holds a record of follows the undo link that
+ * record offers: it removes the record at once, or, where the link leaves an input open, as the reason of a recall, opens the link's form.
  *
  * Events dispatched:
  *   step-success: the result of a press's call, after which the index reads its records again
@@ -12,7 +12,7 @@ import { cardCountKey, pageConcern, SHU_CONCERNS, type TPageConcern } from "../.
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
 import { html, css, nothing, type TemplateResult } from "lit";
-import { property } from "lit/decorators.js";
+import { property, state } from "lit/decorators.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
@@ -26,11 +26,13 @@ import { pageLacks } from "../controllers/authority-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { callRefusalTpl } from "./load-renders.js";
+import { offeredCallForm } from "./offered-call.js";
+import { offeredCallOf } from "../controllers/catalog-controller.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
-/** What a press on a count does: the call that removes the caller's record of it where the caller holds one, else the call that adds
- *  one, each with its one open input filled, and the action the call requires. */
-type TToggle = { method: string; params: Record<string, unknown>; requires: TRequirements };
+/** What a press on a count does: the call it makes, or the link whose form it opens for the one input a reader states, what that does, and the action the
+ *  call requires. */
+type TToggle = { summary: string; requires: TRequirements } & ({ call: { method: string; params: Record<string, unknown> } } | { form: TCallLink; verb: string });
 
 /** The class of a count, marked held where the caller holds a record it counts. */
 const countClass = (held: boolean): string => (held ? "count held" : "count");
@@ -43,21 +45,15 @@ const countIds = (id: string, bucket?: string): TCountIds => ({ concern: pageCon
 const countTpl = (text: string, mine: boolean, { concern }: TCountIds): TemplateResult =>
 	html`<span class=${countClass(mine)} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing}>${text}</span>`;
 
-/** Returns the call a press on a count makes with `link`, its open input taking `value` where the press holds one. Throws as the count
- *  renders where the link leaves another number of inputs open than the press fills. */
-// U-DECISION: a count whose call the page may not make, or whose step it doesn't hold yet, shows as text, and the counts render again as the page reads its steps,
-// so a count a card renders before the steps arrive becomes a control once they do.
-function toggleOf(link: TCallLink, value: string | undefined): TToggle | undefined {
-	const step = findStep(link.method);
-	if (step?.callable !== true) return undefined;
-	// A count without a value, as a grouped tally at 0 is while its groups are empty, is a control only where its call leaves its
-	// inputs filled; a count that holds a value fills the call's one open input.
-	if (value === undefined && openInputsOf(step, link).length > 0) return undefined;
-	return { method: link.method, params: filledCall(step, link, value, `a card's count calls ${link.method}, which`), requires: requirementsOf(step) };
-}
+/** Returns the call of `link` with its open input taking `value`. Throws, naming the count, where the link leaves another number of inputs open than the press
+ *  fills. */
+const callOf = (step: Parameters<typeof filledCall>[0], link: TCallLink, value: string | undefined) => ({
+	method: link.method,
+	params: filledCall(step, link, value, `a card's count calls ${link.method}, which`),
+});
 
-// U-DECISION: the counts are the first reader of RecordContext. A count names its tally's act and undo links by rel, and the counts read
-// the links from the record the card provides, so the card doesn't copy a link into each count.
+// U-DECISION: the counts are the first reader of RecordContext. A count names its tally's act link by rel, and the counts read the link from the
+// record the card provides, so the card doesn't copy a link into each count.
 export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	/** The counts are part of the card that shows them, which summarizes its record for a conversation. */
 	summarizeForContext(): TLinkedData | null {
@@ -71,6 +67,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 			button { font: inherit; color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
 			button:hover { color: var(--shu-fg); text-decoration: underline; }
 			.count.held { color: var(--shu-accent); font-weight: 600; }
+			.undo { flex-basis: 100%; }
 		`,
 	];
 
@@ -78,6 +75,8 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: false }) accessor counts: TCardCount[] = [];
 	/** Whether the card is selected, where its counts are controls. */
 	@property({ type: Boolean }) accessor selected = false;
+	/** The caller's record whose undo's form is open, by its id, or undefined while none is. */
+	@state() private accessor undoing: string | undefined = undefined;
 
 	/** The record the card shows, whose links a press follows. */
 	readonly #record = consumeRecord(this);
@@ -91,15 +90,23 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 		super(EmptyStateSchema);
 	}
 
-	/** Returns what a press on `count` does: undo the caller's record `mineId` where it holds one and the record offers the undo, else
-	 *  add one with `value`, where the record offers the act. */
+	// U-DECISION: a count whose call the page may not make, or whose step it doesn't hold yet, shows as text, and the counts render again as the page reads
+	// its steps, so a count a card renders before the steps arrive becomes a control once they do.
+	/** Returns what a press on `count` does: it removes the caller's record `mineId` where the caller holds one, else it adds one with `value`, each where the
+	 *  record that offers the link does. */
 	#toggleFor(count: TCardCount, mineId: string | undefined, value: string | undefined): TToggle | undefined {
-		const links = this.#record.value?.links;
-		const linked = (rel: string | undefined) => (rel === undefined || links === undefined ? undefined : links[rel]);
-		const undo = linked(count.undoLink);
-		if (mineId !== undefined) return undo === undefined ? undefined : toggleOf(undo, mineId);
-		const act = linked(count.actLink);
-		return act === undefined ? undefined : toggleOf(act, value);
+		const rel = mineId === undefined ? count.actLink : count.undoLink;
+		if (rel === undefined) return undefined;
+		const link = mineId === undefined ? this.#record.value?.links[rel] : offeredCallOf(count.from, mineId, rel);
+		const step = link === undefined ? undefined : findStep(link.method);
+		if (link === undefined || step?.callable !== true) return undefined;
+		const { label } = count;
+		const does = { summary: link.summary === undefined ? label : `${label}: ${link.summary}`, requires: requirementsOf(step) };
+		const opens = openInputsOf(step, link).length > 0;
+		if (mineId !== undefined) return opens ? { ...does, form: link, verb: link.summary ?? label } : { ...does, call: callOf(step, link, undefined) };
+		// A count without a value, as a grouped tally at 0 is while its groups are empty, is a control only where its call leaves its
+		// inputs filled; a count that holds a value fills the call's one open input.
+		return value === undefined && opens ? undefined : { ...does, call: callOf(step, link, value) };
 	}
 
 	render(): TemplateResult {
@@ -111,7 +118,17 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 						...(count.saturated ? [countTpl(`+ ${count.label}`, false, countIds(count.id))] : []),
 					],
 		);
-		return html`${counts}${callRefusalTpl(this.#call, SHU_CONCERNS["card-refusal"])}`;
+		return html`${counts}${this.#undoForm()}${callRefusalTpl(this.#call, SHU_CONCERNS["card-refusal"])}`;
+	}
+
+	/** The form of the undo a reader opened, beside the count it was opened from. It closes where the card isn't selected any more, or doesn't count the
+	 *  caller's record. */
+	#undoForm(): TemplateResult | typeof nothing {
+		const undone = this.counts.find((count) => (count.buckets ?? [count]).some(({ mineId }) => mineId !== undefined && mineId === this.undoing));
+		const toggle = undone === undefined || !this.selected ? undefined : this.#toggleFor(undone, this.undoing, undefined);
+		if (toggle === undefined || !("form" in toggle)) return nothing;
+		const close = (): void => void (this.undoing = undefined);
+		return html`<div class="undo">${offeredCallForm(toggle.form, toggle.verb, { succeeded: close, cancelled: close })}</div>`;
 	}
 
 	/** A count as text, or on a selected card, the control a press on which adds or removes the caller's record of it. */
@@ -119,18 +136,21 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 		const toggle = this.selected ? this.#toggleFor(count, mineId, value) : undefined;
 		if (toggle === undefined) return countTpl(text, mineId !== undefined, ids);
 		const lacks = pageLacks(toggle.requires);
-		const summary = mineId === undefined ? count.label : `Undo ${count.label}`;
+		const { summary } = toggle;
 		const busy = this.#call.calling;
+		const press =
+			"form" in toggle ? () => void (this.undoing = this.undoing === mineId ? undefined : mineId) : () => void this.#call.call(toggle.call.method, toggle.call.params, ids.concern);
 		return html`<button
 			type="button"
 			class=${countClass(mineId !== undefined)}
 			data-concern=${ids.concern.concern}
 			data-concern-key=${ids.concern.key ?? nothing}
 			${controlState(ARIA_PARTS.pressed, mineId !== undefined)}
+			${"form" in toggle ? controlState(ARIA_PARTS.expanded, this.undoing === mineId) : nothing}
 			${controlState(ARIA_PARTS.busy, busy)}
 			?disabled=${busy}
 			title=${lacks === undefined ? summary : lockedStepTitle(summary, lacks)}
-			@click=${() => void this.#call.call(toggle.method, toggle.params, ids.concern)}
+			@click=${press}
 		>${lacks === undefined ? "" : `${SYMBOLS.locked.glyph} `}${text}</button>`;
 	}
 }

@@ -48,10 +48,12 @@ export type TCardCount = {
 	buckets: NonNullable<TCardProjection["tallies"]>[string]["buckets"];
 	/** The caller's own record of an ungrouped tally, which its undo takes. */
 	mineId?: string;
-	/** The rels of the record's links that add and remove the caller's record of the tally, where the record offers them, and the
-	 *  value its act sends where it doesn't group. A count's control reads the links from the record its view shows (`RecordContext`). */
+	/** The rel of the record's link that adds the caller's record of the tally, where the record offers it, and the value it sends where the tally
+	 *  doesn't group. A count's control reads the link from the record its view shows (`RecordContext`). */
 	actLink?: string;
 	actValue?: string;
+	/** The type the tally counts, and the rel of the link by which a record of it, such as the caller's own, offers its removal. */
+	from: string;
 	undoLink?: string;
 };
 
@@ -124,14 +126,14 @@ function linksOf(record: Readonly<Record<string, unknown>>): Record<string, TCal
 	return stated === undefined ? {} : CallLinksSchema.parse(stated);
 }
 
-/** Returns the rels of the links that add and remove the caller's record of `tally`, each where the record offers it, and the value
- *  the act sends. */
-function togglesOf(links: Readonly<Record<string, TCallLink>>, tally: TIncomingTally): Pick<TCardCount, "actLink" | "actValue" | "undoLink"> {
-	const offered = (rel: string | undefined): rel is string => rel !== undefined && links[rel] !== undefined;
-	return {
-		...(offered(tally.actLink) ? { actLink: tally.actLink, ...(tally.actValue === undefined ? {} : { actValue: tally.actValue }) } : {}),
-		...(offered(tally.undoLink) ? { undoLink: tally.undoLink } : {}),
-	};
+/** Returns the rel of the link that adds the caller's record of `tally`, where the record offers it, with the value it sends, and the type and the
+ *  rel of the link that removes the caller's record. */
+function togglesOf(
+	links: Readonly<Record<string, TCallLink>>,
+	{ fromLabel, actLink, actValue, undoLink }: TIncomingTally,
+): Pick<TCardCount, "actLink" | "actValue" | "from" | "undoLink"> {
+	const acts = actLink !== undefined && links[actLink] !== undefined;
+	return { ...(acts ? { actLink, ...(actValue === undefined ? {} : { actValue }) } : {}), from: fromLabel, ...(undoLink === undefined ? {} : { undoLink }) };
 }
 
 /** The refusal of a record of a card page that doesn't carry its card, which names the record. */

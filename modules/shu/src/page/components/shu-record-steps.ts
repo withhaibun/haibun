@@ -37,7 +37,7 @@ import { saveFile, showFile } from "../controllers/file-controller.js";
 import { STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { onStepsChanged } from "../controllers/registry-controller.js";
 import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
-import "./shu-step-caller.js";
+import { offeredCallForm } from "./offered-call.js";
 import { callRefusalTpl, refusalTpl } from "./load-renders.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
@@ -340,24 +340,19 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		const step = steps.find((s) => stepKeyOf(s) === activeStep);
 		if (!step) return nothing;
 
-		const params = step.params === undefined ? {} : step.params;
 		const of = this.#recordKey();
+		const close = (): void => this.#hold({ activeStep: undefined }, of);
 		return html`
 			<div class="record-step-caller-box">
-				<shu-step-caller
-					step=${step.method}
-					params=${JSON.stringify(params)}
-					?inline=${step.invoke === CALL_INVOKE.inline}
-					verb=${step.verb}
-					.fills=${step.waypointFills}
-					@step-success=${(e: CustomEvent<unknown>) => {
+				${offeredCallForm(step, step.verb, {
+					succeeded: (e) => {
 						// The record's steps report each success once, in their own event, whether a form or a press made the call.
 						e.stopPropagation();
-						this.#hold({ activeStep: undefined }, of);
+						close();
 						this.#onStepSuccess(step, e.detail, of);
-					}}
-					@step-cancel=${() => this.#hold({ activeStep: undefined }, of)}
-				></shu-step-caller>
+					},
+					cancelled: close,
+				})}
 			</div>
 		`;
 	}

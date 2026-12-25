@@ -25,6 +25,8 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import type { LitElement } from "lit";
 import { HYDRATION_ID, RPC_METHOD, SHU_TAG } from "../domains/elements.js";
+import { pageConcern } from "../domains/concern-targets.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ASK_TOOL_LIMIT, RESPONSE_TIMEOUT_MS, type TDeploymentSettings } from "../domains/hydration.js";
 import { RECONNECT_DELAY_MS } from "@haibun/core/lib/domains/pacing.js";
 import { installAuthority, installConduit, installHydration, installCarriedEventStream, installServedConduit, pagePreferences, installClock } from "../page/root.js";
@@ -451,6 +453,24 @@ export async function mounted<T extends HTMLElement & { readonly updateComplete:
 /** The refusals `view` draws, each the object it hands to `<shu-refusal>`. What the element draws of one is stated in `shu-refusal.test.ts`. */
 export const refusalsIn = (view: Element): TPageRefusal[] =>
 	[...(view.shadowRoot ?? view).querySelectorAll<HTMLElement & { refusal: TPageRefusal }>(SHU_TAG.REFUSAL)].map(({ refusal }) => refusal);
+
+/** The form of a call that `view` shows, or null while none is open. */
+export const callFormIn = (view: Element): Element | null => (view.shadowRoot ?? view).querySelector(SHU_TAG.STEP_CALLER);
+
+/** States `value` in the open input of the form `view` shows and sends it, as a reader does, once the form has read the step it calls. Returns the input. */
+export async function stateInline(view: Element, value: string): Promise<HTMLInputElement | HTMLTextAreaElement> {
+	const field = await vi.waitFor(() => {
+		const shown = callFormIn(view)?.shadowRoot?.querySelector<HTMLInputElement | HTMLTextAreaElement>(concernSelector(pageConcern("step-inline-field")));
+		if (shown === null || shown === undefined) throw new Error("the view doesn't show the input of a call's form");
+		return shown;
+	});
+	field.value = value;
+	field
+		.closest("form")
+		?.querySelector<HTMLButtonElement>(concernSelector(pageConcern("step-inline-send")))
+		?.click();
+	return field;
+}
 
 /** A report the page sent actuality through the monitor's client-log step. */
 export type TReportedToRun = { level: THaibunLogLevel; source: string; message: string; attributes?: Record<string, unknown> };

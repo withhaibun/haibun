@@ -11,14 +11,13 @@ import { LinkRelations, TAGGING_LABEL, noteAnnotation, type TAnnotationView } fr
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
-import type { ShuStepCaller } from "./shu-step-caller.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { holdAnnotatorRedraws } from "../../test/jsdom-layout.js";
-import { stepsShown, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { callFormIn, stateInline, stepsShown, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { provideRecord } from "../controllers/record-context.js";
-import { SHU_TARGETS, pageConcern } from "../../domains/concern-targets.js";
-import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const EMAIL = "Email";
@@ -118,7 +117,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 	it("shows a chip of the concept of each tagging that holds, with the recall its read offers, and the concept alone where its read offers none", async () => {
 		const chips = await placed();
 		expect(chips.map((chip) => chip.textContent.replace(/\s+/g, " ").trim())).toEqual([`verified ${SYMBOLS.revoked.glyph}`, "unlinked"]);
-		expect(body.querySelector(SHU_TAG.STEP_CALLER), "a recall's form is closed until its control is pressed").toBeNull();
+		expect(callFormIn(body), "a recall's form is closed until its control is pressed").toBeNull();
 	});
 
 	it("recalls a tagging through the call its read offers, with the reason the reader states in its form, and not through the record's undo", async () => {
@@ -129,25 +128,13 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		recall?.click();
 		await body.updateComplete;
 		expect(recall?.getAttribute("aria-expanded")).toBe("true");
-		const form = body.querySelector<ShuStepCaller>(SHU_TAG.STEP_CALLER);
-		if (form === null) throw new Error("the chip doesn't open its recall's form");
-		const reason = await vi.waitFor(() => {
-			const shown = form.shadowRoot?.querySelector<HTMLTextAreaElement | HTMLInputElement>(concernSelector(pageConcern("step-inline-field")));
-			if (shown === null || shown === undefined) throw new Error("the recall's form doesn't show its reason's input");
-			return shown;
-		});
-		expect(reason.name).toBe("reason");
-		reason.value = "the passage names another trail";
-		reason
-			.closest("form")
-			?.querySelector<HTMLButtonElement>(concernSelector(pageConcern("step-inline-send")))
-			?.click();
+		expect((await stateInline(body, "the passage names another trail")).name).toBe("reason");
 		await vi.waitFor(() => expect(followed.filter(({ method }) => method === WAYPOINT_ENSURE_METHOD)).toHaveLength(1));
 		expect(followed.find(({ method }) => method === WAYPOINT_ENSURE_METHOD)).toEqual({
 			method: WAYPOINT_ENSURE_METHOD,
 			params: outcome(RECALL, { label: TAGGING_LABEL, id: "t-1", reason: "the passage names another trail" }),
 		});
-		await vi.waitFor(() => expect(body.querySelector(SHU_TAG.STEP_CALLER), "a recall that returns closes its form").toBeNull());
+		await vi.waitFor(() => expect(callFormIn(body), "a recall that returns closes its form").toBeNull());
 	});
 
 	/** Selects "hiking" in the body, without the release of a mouse. */

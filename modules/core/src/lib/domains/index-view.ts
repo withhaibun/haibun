@@ -52,13 +52,15 @@ export const ACTOR_EDGE_NEEDS_ACTOR_BY = `a tally with actorEdgeRel also needs a
 /** The statement that a tally with an actorBy names no actor edge, which says whose records the actor is. */
 export const ACTOR_BY_NEEDS_ACTOR_EDGE = "a tally with actorBy also needs actorEdgeRel, the edge to its records' actor";
 
+// C-DECISION: an undo is a link of the counted record and not of the record the card shows, so a record offers calls on itself alone, and a count, the
+// record's own card and a passage's chip follow one link.
 /**
  * The records of type `fromLabel` whose `edgeRel` edges reach a record, which a card counts: grouped where `groupBy` names a property
  * of `fromLabel`, by its values, or a functional edge of it, by the id of the record the edge reaches, each group up to
  * `MAX_TALLY_BUCKETS`. Where `actorEdgeRel` names the edge that attributes a record to its actor, the tally states the caller's own
- * record, by the actor `actorBy` resolves from the verified caller. `actLink` and `undoLink` name the type's links that add and remove
- * the caller's record: the act's open input takes `actValue`, or the group's value where the tally groups, and the undo's open input
- * takes the caller's own record. `assertTallies` holds each link to the input it takes.
+ * record, by the actor `actorBy` resolves from the verified caller. `actLink` names the type's link that adds the caller's record, whose
+ * open input takes `actValue`, or the group's value where the tally groups. `undoLink` names the link of `fromLabel`'s type that removes
+ * the caller's record, which that record offers as it offers its other calls. `assertTallies` holds each link to the type that offers it.
  */
 export const IncomingTallySchema = /* @__PURE__ */ z
 	.object({
@@ -100,8 +102,8 @@ export type TCallInvoke = z.infer<typeof CallInvokeSchema>;
 const CallPresentationFields = { invoke: CallInvokeSchema.optional(), primary: z.literal(true).optional() };
 
 /** The parameters a call states with fixed values beside the ones the record fills, such as the type a typed delete takes. */
-// U-DECISION: a call fixes a parameter the record doesn't hold, so a typed delete of the caller's own Like states its type, and a
-// count's undo fills the id.
+// U-DECISION: a call fixes a parameter the record doesn't hold, so the typed delete a Like offers states the Like's type, and the Like fills
+// the id.
 const FixedValuesSchema = z.record(z.string(), z.string()).readonly().optional();
 
 /** The placeholders of a waypoint's outcome that take the record's type and its id, where the outcome names the record that offers the call. */
@@ -130,7 +132,7 @@ function waypointOfferRefusals(call: TFilledPlaceholders & { waypoint: string })
 /** A call of a library waypoint (`WAYPOINT_ENSURE_METHOD`): its outcome, the outcome's placeholders that take the record, and the placeholder
  *  that takes a passage a reader selects. The outcome's one other placeholder, where it names one, is the call's open input. */
 // U-DECISION: a waypoint's call names the outcome's placeholders that take the record, rather than reading `{label}` and `{id}` by their
-// names, since the recall's `{id}` names the caller's tagging, which the count's undo fills.
+// names, so an outcome names its placeholders as its sentence reads.
 const WaypointOfferSchema = z
 	.object({
 		waypoint: z.string().min(1),

@@ -16,6 +16,8 @@ import {
 	type TTypeGroup,
 } from "@haibun/core/lib/domains/hypermedia.js";
 import { isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { CallLinksSchema, type TCallLink } from "@haibun/core/lib/domains/call-links.js";
+import { offeredLinksOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import { pageRegistry, selectValues } from "../root.js";
 import * as Catalog from "../derivations/catalog.js";
 import { targetTypes } from "../ask/derivations/ask-steps.js";
@@ -260,6 +262,14 @@ export const refContext: TRefContext = {
 /** The field whose value, a path or a web address, names a record of `persistedAs`, where its type names its records so. */
 /** The media type a type declares for a content field, where the field is one. */
 export const fieldMediaOf = (persistedAs: string, field: string): string | undefined => catalog("the media type of a content field").fieldMedia[persistedAs]?.[field];
+
+/** Returns the call that the record `id` of `label` offers under `rel`, as its type declares it, bound to the record by its type and its id, or undefined where
+ *  the type doesn't declare one. */
+export function offeredCallOf(label: string, id: string, rel: string): TCallLink | undefined {
+	const { links, idField } = concernOfType(label);
+	const call = links[rel];
+	return call === undefined ? undefined : CallLinksSchema.parse(offeredLinksOf({ [rel]: call }, label, id, { [idField]: id }))[rel];
+}
 
 /** A record's own bytes as the page reads them: the call its type declares, bound to the record, with what the call is for. */
 export type TFileCall = { method: string; params: Record<string, unknown>; summary: string };

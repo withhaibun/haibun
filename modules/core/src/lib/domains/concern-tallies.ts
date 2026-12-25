@@ -99,9 +99,8 @@ export const tallyGroupByRefusal = (where: string, groupBy: string, fromLabel: s
 export const tallyActorEdgeRefusal = (where: string, actorEdgeRel: string, fromLabel: string): string =>
 	`${where} uses the actor edge ${actorEdgeRel}, which ${fromLabel} doesn't declare`;
 
-/** The refusal of a tally whose links the concern doesn't declare in its links. */
-export const tallyUnofferedLinkRefusal = (where: string, links: readonly string[], label: string): string =>
-	`${where} uses the link ${links.join(", ")}, which ${label} doesn't declare in its links`;
+/** The refusal of a tally that names a link the type `label` doesn't declare in its links. */
+export const tallyUnofferedLinkRefusal = (where: string, link: string, label: string): string => `${where} uses the link ${link}, which ${label} doesn't declare in its links`;
 
 /** The refusal of an act link a tally names with no value to send, which says how to send one. */
 export const tallyActLinkWithoutValueRefusal = (where: string): string =>
@@ -110,10 +109,6 @@ export const tallyActLinkWithoutValueRefusal = (where: string): string =>
 /** The refusal of a tally whose value doesn't fit its waypoint's call, which says whether the call has an input to take it. */
 export const waypointValueRefusal = (where: string, sends: boolean, waypoint: string): string =>
 	`${where} ${sends ? "sends a value to" : "sends no value to"} the waypoint "${waypoint}", whose call ${sends ? "has no unfilled input to take it" : "has an unfilled input that needs one"}`;
-
-/** The refusal of an undo a tally names through a waypoint whose call has no input to take the caller's own record. */
-export const undoWaypointRefusal = (where: string, waypoint: string): string =>
-	`${where} undoes through the waypoint "${waypoint}", whose call has no unfilled input to take the caller's own record`;
 
 /** The refusal of a thread edge the type doesn't declare among its edges. */
 export const threadUnknownEdgeRefusal = (label: string, domainKey: string, field: string): string =>
@@ -139,8 +134,8 @@ export const recordPaneUnknownRefusal = (label: string, domainKey: string, field
 export const recordFieldTwiceRefusal = (label: string, domainKey: string): string =>
 	`${persistedDomainNamed(label, domainKey)} lists a field twice in index.record. List each field once`;
 
-/** Throws where a tally of `concern`'s type names a type, an edge or a property the catalog doesn't hold, a link the type doesn't
- *  offer, or an id another of its tallies holds, the replies `talliesOf` adds among them. */
+/** Throws where a tally of `concern`'s type names a type, an edge or a property the catalog doesn't hold, an act the type doesn't offer, an
+ *  undo the type it counts doesn't offer, or an id another of its tallies holds, the replies `talliesOf` adds among them. */
 export function assertTallies(concern: THypermediaConcern, persisted: Readonly<Record<string, THypermediaConcern>>): void {
 	const seen = new Set<string>();
 	for (const { id } of talliesOf(concern)) {
@@ -157,22 +152,20 @@ export function assertTallies(concern: THypermediaConcern, persisted: Readonly<R
 			throw new Error(tallyGroupByRefusal(where, tally.groupBy, tally.fromLabel));
 		if (tally.actorEdgeRel !== undefined && tallyEdgesOf(from, { edgeRel: tally.actorEdgeRel }).length === 0)
 			throw new Error(tallyActorEdgeRefusal(where, tally.actorEdgeRel, tally.fromLabel));
-		const unoffered = [tally.actLink, tally.undoLink].filter((link): link is string => link !== undefined && concern.links[link] === undefined);
-		if (unoffered.length > 0) throw new Error(tallyUnofferedLinkRefusal(where, unoffered, concern.label));
-		assertTallyInputs(where, concern, tally);
+		for (const [link, of] of [[tally.actLink, concern] as const, [tally.undoLink, from] as const])
+			if (link !== undefined && of.links[link] === undefined) throw new Error(tallyUnofferedLinkRefusal(where, link, of.label));
+		assertActInput(where, concern, tally);
 	}
 }
 
-/** Throws where a tally's act link doesn't take the value the tally sends, or its undo link doesn't take the caller's own record. An
- *  act sends `actValue`, or the group's value where the tally groups. A waypoint's call takes a value where its outcome leaves an input
- *  open; another call's step takes the value in its open input, so a tally that names it states the value. */
-function assertTallyInputs(where: string, concern: Pick<THypermediaConcern, "links">, tally: TIncomingTally): void {
+/** Throws where a tally's act link doesn't take the value the tally sends: `actValue`, or the group's value where the tally groups. A
+ *  waypoint's call takes a value where its outcome leaves an input open; another call's step takes the value in its open input, so a tally
+ *  that names it states the value. */
+function assertActInput(where: string, concern: Pick<THypermediaConcern, "links">, tally: TIncomingTally): void {
 	const act = tally.actLink === undefined ? undefined : concern.links[tally.actLink];
 	const sends = tally.actValue !== undefined || tally.groupBy !== undefined;
 	if (act !== undefined && isWaypointOffer(act) && sends !== (waypointInputOf(act) !== undefined)) throw new Error(waypointValueRefusal(where, sends, act.waypoint));
 	if (act !== undefined && !isWaypointOffer(act) && !sends) throw new Error(tallyActLinkWithoutValueRefusal(where));
-	const undo = tally.undoLink === undefined ? undefined : concern.links[tally.undoLink];
-	if (undo !== undefined && isWaypointOffer(undo) && waypointInputOf(undo) === undefined) throw new Error(undoWaypointRefusal(where, undo.waypoint));
 }
 
 /** Throws where the index declaration of the type `label` names a thread edge or a card slot the type doesn't declare, a thread edge

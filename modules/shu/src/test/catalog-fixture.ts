@@ -3,6 +3,7 @@
  * into the concern catalog a site returns, and declared as the page's step registry, as a read of actuality's steps holds it.
  */
 import { DEFAULT_SORT_ORDER, edgeReach, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TOfferedCall } from "@haibun/core/lib/domains/index-view.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pageRegistry } from "../page/root.js";
@@ -39,7 +40,7 @@ export type TCatalogSpec = {
 	/** Each type's superclasses, as its topology states them. */
 	subClassOf?: Record<string, string[]>;
 	/** The calls each type's records offer, by the rel that names each, as its topology states them. */
-	links?: Record<string, Record<string, { method: string; param: string; summary: string }>>;
+	links?: Record<string, Record<string, TOfferedCall>>;
 	/** The media type of each content field of each type, as its topology declares it. */
 	fieldMedia?: Record<string, Record<string, string>>;
 };

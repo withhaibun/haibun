@@ -72,10 +72,10 @@ import { ClockController } from "../controllers/clock-controller.js";
 import { findStep } from "../controllers/registry-controller.js";
 import { pageLacks } from "../controllers/authority-controller.js";
 import { refreshAnnotations } from "../controllers/entity-controller.js";
-import { filledCall, lockedStepTitle, openInputsOf } from "../derivations/record-steps.js";
+import { filledCall, lockedStepTitle } from "../derivations/record-steps.js";
 import { requirementsOf, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
-import "./shu-step-caller.js";
+import { offeredCallForm } from "./offered-call.js";
 import { callRefusalTpl } from "./load-renders.js";
 import { isEntered } from "../domains/keys.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -956,22 +956,14 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	/** The form of the recall `recall` names, whose one open input, the reason, a reader states in place. A recall that returns closes
 	 *  the form and reads the record's annotations again, so a tagging that stopped holding isn't shown. */
 	#recallForm({ link, summary }: TOfferedControl): TemplateResult {
-		const step = findStep(link.method);
-		const inline = step !== undefined && openInputsOf(step, link).length === 1;
-		return html`<shu-step-caller
-			step=${link.method}
-			params=${JSON.stringify(link.params === undefined ? {} : link.params)}
-			?inline=${inline}
-			verb=${summary}
-			.fills=${link.waypointFills}
-			@step-success=${() => {
-				this.recalling = undefined;
+		const close = (): void => void (this.recalling = undefined);
+		return offeredCallForm(link, summary, {
+			succeeded: () => {
+				close();
 				void refreshAnnotations(this.sourceLabel, this.sourceId);
-			}}
-			@step-cancel=${() => {
-				this.recalling = undefined;
-			}}
-		></shu-step-caller>`;
+			},
+			cancelled: close,
+		});
 	}
 }
 
