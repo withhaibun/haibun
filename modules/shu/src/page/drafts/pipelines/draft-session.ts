@@ -193,11 +193,19 @@ export class DraftSession {
 		return !updates.ok ? updates : this.#take({ ...read, ids: new Set([...read.ids, ...updates.value.map(({ id }) => id)]), updates: updates.value });
 	}
 
-	/** Adds what a read found to the document. Where the draft no longer holds what the page typed on, as where its text was saved, the document starts
-	 *  again from it with the words the instance doesn't hold. */
+	/** Takes what a read found. The device then keeps the words the instance doesn't hold, and no others, since a later session would add the others to a text that holds them. */
 	#take(read: TDraftRead): TReached<void> {
 		for (const written of read.updates) this.#updates.set(written.id, written);
+		const unsent = !this.#unsent.none;
 		this.#unsent.drop(read.ids);
+		const taken = this.#follow(read);
+		if (unsent) void this.#keep();
+		return taken;
+	}
+
+	/** Adds what a read found to the document. Where the draft no longer holds what the page typed on, as where its text was saved, the document starts
+	 *  again from it with the words the instance doesn't hold. */
+	#follow(read: TDraftRead): TReached<void> {
 		const added = this.#added(read);
 		const state = added === undefined ? sharedState(read.texts, [...this.#updates.values()]) : added;
 		if ("refused" in state) return refusedHere(state.refused);
@@ -323,6 +331,8 @@ export class DraftSession {
 		this.#restart(octets, { base: octets, state: Y.mergeUpdates([octets, ...this.#unsent.changes]) });
 		this.#unsent.toSend([octets]);
 		this.document.get().clientID = this.#unsent.client;
+		// The device keeps the words under the id they are sent by, so a page that closes before the instance responds leaves none under another.
+		void this.#keep();
 	}
 
 	async #sendWords(words: TTypedWords, most: number): Promise<TReached<void>> {
@@ -336,9 +346,7 @@ export class DraftSession {
 		const written = await this.ports.records.send(draft.value, { nonce: id, sourceDigest: itemAt(texts, texts.length - 1).digest, update: base64url(change) });
 		if (!written.ok) return written;
 		// The page reads the update as every page does, with its time and its writer, which the instance states.
-		const read = await this.#readNamed(this.#followed ?? followed, [id]);
-		await this.#keep();
-		return read;
+		return await this.#readNamed(this.#followed ?? followed, [id]);
 	}
 
 	#keep(): Promise<void> {

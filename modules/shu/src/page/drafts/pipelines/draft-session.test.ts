@@ -10,6 +10,7 @@ import { base64url } from "@haibun/core/lib/domains/base64.js";
 import { draftClientOf } from "@haibun/core/lib/domains/draft-change.js";
 import { TEXT_DRAFT_UPDATE_CHANGES } from "@haibun/core/lib/domains/text-draft.js";
 import { CLASHING_NONCES, statedChange, updateWriting } from "@haibun/core/lib/test/draft-changes.js";
+import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { manualClock } from "../../../test/setup.js";
 import { DraftInstance, KeptInMemory, namesOf } from "../draft-instance.test-fake.js";
 import { draftText } from "../derivations/draft-state.js";
@@ -222,6 +223,60 @@ describe("a page's session of a draft", () => {
 		expect(reloaded.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false });
 		kept.fail();
 		expect(await kept.session().takeLeft(), "the device keeps nothing once the instance holds the words").toEqual([]);
+	});
+
+	/** Ada's page of `text`, whose first send of an update reaches the instance and whose reply is lost. */
+	const losingAReply = (instance: DraftInstance, text: TDraftedText, kept: KeptInMemory) => {
+		const calls = instance.callsOf(ADA);
+		let lost = false;
+		const write: typeof calls.write = async (link) => {
+			const id = await calls.write(link);
+			if (lost || link.params?.label !== TEXT_DRAFT_UPDATE_LABEL) return id;
+			lost = true;
+			throw new ServerUnreachable("/rpc", new TypeError("Failed to fetch"));
+		};
+		return new Page(instance, text, ADA, kept, { ...calls, write });
+	};
+	/** What a page of `text` shows that opens on the device of `kept` once its other pages have failed. */
+	const reopened = async (instance: DraftInstance, text: TDraftedText, kept: KeptInMemory): Promise<string> => {
+		kept.fail();
+		const page = new Page(instance, text, ADA, kept);
+		await page.session.open();
+		return page.text;
+	};
+
+	it("keeps no words on the device that the instance holds, where a reply was lost and another person saved the text", async () => {
+		const { instance, text } = await noteOf("Text");
+		const kept = new KeptInMemory();
+		const ada = losingAReply(instance, text, kept);
+		await ada.session.open();
+		await ada.send("once ");
+		expect(ada.view.status).toBe(DRAFT_STATUS.unreachable);
+		await ada.pause();
+		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false });
+		const ben = new Page(instance, text, BEN);
+		await ben.session.open();
+		expect(await ben.session.save()).toBe(true);
+		expect(await reopened(instance, text, kept)).toBe("once Text");
+	});
+
+	it("keeps words on the device under the id they were sent by, where the page changed them to fit the text or an update", async () => {
+		const parts = TEXT_DRAFT_UPDATE_CHANGES + 1;
+		const rewritten = await noteOf("one two three");
+		const long = await noteOf("a.".repeat(parts));
+		const [first, second] = [new KeptInMemory(), new KeptInMemory()];
+		const [ada, other] = [losingAReply(rewritten.instance, rewritten.text, first), losingAReply(long.instance, long.text, second)];
+		await ada.session.open();
+		ada.type("once ");
+		await rewritten.instance.write(rewritten.text, { body: "one 2 three" });
+		await ada.session.again();
+		expect(ada.view.status).toBe(DRAFT_STATUS.unreachable);
+		expect(await reopened(rewritten.instance, rewritten.text, first)).toBe("once one 2 three");
+		await other.session.open();
+		for (let at = parts - 1; at >= 0; at--) other.typeAt(at * 2 + 1, "x");
+		await other.pause();
+		expect(other.view.status).toBe(DRAFT_STATUS.unreachable);
+		expect(await reopened(long.instance, long.text, second)).toBe("ax.".repeat(parts));
 	});
 
 	it("carries words typed without the instance into the draft that a restarted text began", async () => {
