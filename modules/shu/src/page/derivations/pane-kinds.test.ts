@@ -2,6 +2,7 @@
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { describe, expect, it } from "vitest";
+import { PANE_ENDING } from "./address.js";
 import type { TPart } from "@haibun/core/lib/domains/resources.js";
 import { malformedHrefRefusal, partNotValidRefusal } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import {
@@ -92,6 +93,11 @@ describe("the kinds of pane", () => {
 	])("refuses an entry that names $names as a pane, where the entry places it", ({ entry }) => {
 		expect(parseColEntry(`${entry}~min`, CONTEXT)).toEqual({ paneType: "refused", entry, refusal: refusedFor(entryWithoutPaneRefusal(entry)), flag: "min" });
 		expect(paneIdOfEntry(`${entry}~min`), "the entry names the pane the page holds").toBe(paneIdOf(parseColEntry(entry, CONTEXT)));
+	});
+
+	it.each(Object.values(PANE_ENDING))("refuses the entry %s, an ending that follows no pane, as the entry states it", (ending) => {
+		expect(parseColEntry(ending, CONTEXT)).toEqual({ paneType: "refused", entry: ending, refusal: refusedFor(entryWithoutPaneRefusal(ending)) });
+		expect(paneIdOfEntry(ending)).toBe(paneIdOf(parseColEntry(ending, CONTEXT)));
 	});
 
 	it.each([

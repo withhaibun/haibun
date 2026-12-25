@@ -126,7 +126,9 @@ export const atLine = (entry: string, line: number): string => `${entry}#L${line
 export const PANE_ENDING = { dock: "~dock", min: "~min", max: "~max" } as const;
 type TPaneEnding = keyof typeof PANE_ENDING;
 
-const endingOf = (entry: string): TPaneEnding | undefined => (Object.keys(PANE_ENDING) as TPaneEnding[]).find((name) => entry.endsWith(PANE_ENDING[name]));
+/** The ending of an entry, which follows a pane, so an entry that is an ending alone has none and names itself. */
+const endingOf = (entry: string): TPaneEnding | undefined =>
+	(Object.keys(PANE_ENDING) as TPaneEnding[]).find((name) => entry !== PANE_ENDING[name] && entry.endsWith(PANE_ENDING[name]));
 
 /** Returns an entry's pane id and the endings that follow it, in any order. */
 export function splitPaneEntry(entry: string): { id: string; endings: Set<TPaneEnding> } {
