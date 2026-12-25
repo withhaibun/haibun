@@ -3,7 +3,7 @@
  * reviewer, and a store kept in a file states their digests, so an opened file is compared with the types it is read as.
  */
 import * as z from "zod";
-import { contentHash } from "../../domains/content-address.js";
+import { canonicalJson, contentHash } from "../../domains/content-address.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";
 import { isPersisted, type THypermediaTopology } from "../../domains/domain-topology.js";
 import { fieldFormsOf } from "../../domains/property-forms.js";
@@ -11,9 +11,12 @@ import { fieldFormsOf } from "../../domains/property-forms.js";
 /** The digest of the shape of each type, by its label. */
 export type TStoredShapes = Readonly<Record<string, string>>;
 
+/** How a schema is stated as the JSON Schema of its input. */
+const AS_INPUT = { io: "input", unrepresentable: "any" } as const;
+
 /** The JSON Schema of each of `schemas`, by its name, as a host reads its input. */
 export const wireJsonSchemas = (schemas: Readonly<Record<string, z.ZodType>>): Record<string, unknown> =>
-	Object.fromEntries(Object.entries(schemas).map(([name, schema]) => [name, z.toJSONSchema(schema, { io: "input", unrepresentable: "any" })]));
+	Object.fromEntries(Object.entries(schemas).map(([name, schema]) => [name, z.toJSONSchema(schema, AS_INPUT)]));
 
 /** The schema of each type of `definitions` whose records a store holds, by its label, in the order of their names, with the form of each field and
  *  edge (`fieldFormsOf`) beside it, so a reviewer sees which values link. Throws where two schemas
@@ -31,6 +34,17 @@ export function storedTypeSchemas(definitions: readonly Pick<TDomainDefinition, 
 	);
 }
 
-/** Returns the digest of the shape of each type of `definitions` whose records a store holds. */
+/** The JSON Schema of `schema` without its descriptions, and with the names of its required fields in order. */
+const comparable = (schema: z.ZodType): unknown =>
+	z.toJSONSchema(schema, {
+		...AS_INPUT,
+		override: ({ jsonSchema }) => {
+			delete jsonSchema.description;
+			jsonSchema.required?.sort();
+		},
+	});
+
+/** Returns the digest of the shape of each type of `definitions` whose records a store holds. The words of a description and the order of the fields don't change it, since
+ *  a held record is read as before. */
 export const storedShapes = (definitions: readonly Pick<TDomainDefinition, "topology" | "schema">[]): TStoredShapes =>
-	Object.fromEntries(Object.entries(wireJsonSchemas(storedTypeSchemas(definitions))).map(([label, schema]) => [label, contentHash(JSON.stringify(schema))]));
+	Object.fromEntries(Object.entries(storedTypeSchemas(definitions)).map(([label, schema]) => [label, contentHash(canonicalJson(comparable(schema)))]));

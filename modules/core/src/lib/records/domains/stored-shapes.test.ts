@@ -27,4 +27,10 @@ describe("storedShapes", () => {
 		expect(shapesOf(optional)).toBe(shapesOf(z.object({ id: z.string(), name: z.string().optional() })));
 		expect(shapesOf(z.object({ id: z.string(), name: z.string() }))).not.toBe(shapesOf(optional));
 	});
+
+	it("states the same digest where a description's words or the order of the fields change, since each held record is read as before", () => {
+		const described = z.object({ name: z.string().describe("The name a person reads"), id: z.string() }).describe("A person");
+		expect(shapesOf(described)).toBe(shapesOf(z.object({ id: z.string(), name: z.string() })));
+		expect(shapesOf(z.object({ id: z.string(), name: z.string(), description: z.string() })), "a field named as a description is a field").not.toBe(shapesOf(described));
+	});
 });
