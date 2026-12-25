@@ -16,11 +16,13 @@ import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 export type THeldBound = TRecordName & { readonly rel: string; readonly level: AccessLevel; readonly read: boolean };
 
 /** What the bound of a write's levels reads of its store: `levelOf`, the level of a record the writer reads, or the level the write gives it,
- *  and undefined for any other record; `heldLevelOf`, the level the store holds a part's record at; and `heldBounds`, the bounding edges it holds. */
+ *  and undefined for any other record; `heldLevelOf`, the level the store holds a part's record at; `heldBounds`, the bounding edges it holds; and `copies`, whether the write copies
+ *  records of another store of the instance. */
 export type TBoundReads = {
 	readonly levelOf: (name: TRecordName) => AccessLevel | undefined;
 	readonly heldLevelOf: (name: TRecordName) => AccessLevel | undefined;
 	readonly heldBounds: (name: TRecordName) => readonly THeldBound[];
+	readonly copies: boolean;
 };
 
 /** A part a write would read more widely than a record its bounding edge reaches, or whose target's level the writer doesn't read. `read` states
@@ -50,7 +52,10 @@ export const boundingEdgesOf = (parts: readonly TStatedPart[]): TUnitEdge[] =>
  *  record is held at is compared with the targets of the bounding edges the store holds of it as well, apart from those the part replaces. */
 // C-DECISION: a record is narrowed whatever reaches it, since a read leaves an edge to a record its caller doesn't read out, and the records that
 // depend on it are narrowed with it (`restrictedPart`).
-export function levelBoundBreach(parts: readonly TPart[], { levelOf, heldLevelOf, heldBounds }: TBoundReads): TLevelBreach | undefined {
+// C-DECISION: a copy isn't bounded again. The store its record comes from bounded it by records that the store that takes the copy may not hold, so a bound read here would refuse
+// a record at the level its own store holds it at.
+export function levelBoundBreach(parts: readonly TPart[], { levelOf, heldLevelOf, heldBounds, copies }: TBoundReads): TLevelBreach | undefined {
+	if (copies) return undefined;
 	const writtenLevel = (name: TRecordName) => parts.find(({ label, id }) => label === name.label && id === name.id)?.fields[LEVEL];
 	for (const part of parts) {
 		const { label, id, edges } = part;

@@ -19,6 +19,7 @@ const targetAt = (level: AccessLevel | undefined): TBoundReads => ({
 	heldBounds: () => {
 		throw new Error("a new record's held edges aren't read");
 	},
+	copies: false,
 });
 
 describe("the bound a record's level takes from its bounding edge's target", () => {
@@ -37,6 +38,11 @@ describe("the bound a record's level takes from its bounding edge's target", () 
 		expect(levelBoundBreach([referenced], targetAt(undefined))).toMatchObject({ target: undefined });
 		expect(levelBoundBreach([tagging(true)], targetAt(undefined))).toBeUndefined();
 		expect(levelBoundBreach([tagging(false, Access.public)], targetAt(Access.private))).toBeUndefined();
+	});
+
+	it("doesn't bound a copy again, whose own store bounded it by records this one may not hold", () => {
+		const copied = { ...tagging(true, Access.public), edges: tagging(true).edges.map((edge) => ({ ...edge, target: EDGE_TARGET.reference })) };
+		for (const level of [undefined, Access.private]) expect(levelBoundBreach([copied], { ...targetAt(level), copies: true })).toBeUndefined();
 	});
 
 	it("compares a record a write opens with the targets of the edges its store holds, apart from those the write replaces or opens as well", () => {

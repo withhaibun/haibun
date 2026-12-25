@@ -12,9 +12,9 @@ import { refuseLocalFileIdentity } from "../../records/derivations/outside-ident
 import { attributedWrite, writerOf, type TWriter } from "../../records/derivations/recall.js";
 import { provenanceBy } from "../../records/derivations/provenance.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
-import { unitParts, type TStatedUnit } from "../../records/derivations/unit-parts.js";
+import { copiedUnit, unitParts, type TStatedUnit } from "../../records/derivations/unit-parts.js";
 import { ACCESS_KIND, ACCESS_RING_CAPACITY, ACCESS_SCOPE } from "../../records/domains/access-ring.js";
-import { refuseEngineWrite, refuseRemoval } from "../../records/domains/engine-writes.js";
+import { copiesRecords, refuseEngineWrite, refuseRemoval } from "../../records/domains/engine-writes.js";
 import { NODE_KEY, WRITE_VERB, type TMergeNode, type TNode, type TReadVersion, type TRemoval, type TUnitWrite, type TWriteVerb } from "../../records/domains/unit.js";
 import type { AccessRing } from "../../records/machines/access-ring.js";
 import { WINDOW_BY, type TTimeWindow } from "../../records/domains/time-window.js";
@@ -107,7 +107,8 @@ export abstract class RecordStore {
 		const version = write.verb === WRITE_VERB.update ? write.version : undefined;
 		const writing = this.writing();
 		const provenance = writing === undefined ? undefined : provenanceBy(writing.currentStep);
-		const unit = withBodies(unitParts(verb, this.attributed(verb, node), version, declarationOf, provenance), this.partDeclaration);
+		const stated = withBodies(unitParts(verb, this.attributed(verb, node), version, declarationOf, provenance), this.partDeclaration);
+		const unit = copiesRecords() ? copiedUnit(stated) : stated;
 		for (const part of unit.parts) {
 			this.refuseUnwritable(part);
 			refuseLocalFileIdentity(part);

@@ -86,7 +86,7 @@ import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../..
 import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
 import { EDGE_TARGET } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, recordNode, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
-import { runEngineCopy } from "../../records/domains/engine-writes.js";
+import { copiesRecords, runEngineCopy } from "../../records/domains/engine-writes.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
 import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
 import { influenceParts, influencesOfWrite, writtenParts } from "../../records/derivations/provenance.js";
@@ -336,6 +336,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			levelOf: (name) => (this.holdsRead(name) ? this.heldLevelOf(name) : backed.get(curieOf(name))),
 			heldLevelOf: (name) => this.recordLevelOf(name),
 			heldBounds: (name) => this.heldBounds(name, backed),
+			copies: copiesRecords(),
 		});
 		if (breach !== undefined) throw levelBreachRefused(breach);
 	}

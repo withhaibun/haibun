@@ -56,6 +56,12 @@ import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "../steps/domains/card-pro
 import { GraphQuerySchema, pageBound, type TClusteredQuads, type TDensityResult, type TGraphQuery, type TRecordsPage } from "../steps/domains/quad-types.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain } from "../domains/declared-at.js";
+import type { TTurn } from "../domains/turn.js";
+import { influenceDomainDefinition } from "../records/domains/influence.js";
+import { influencesOf } from "../records/derivations/stated-influences.js";
+import { Influences } from "../records/pipelines/influences.js";
+import { VERDICT } from "../domains/protocol.js";
+import { aTurn } from "./lib.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 
 /** A record kept at any level outside every audience. A Note's audience edge names its audience as a Ledger. */
@@ -92,9 +98,9 @@ const markDefinition: TDomainDefinition = declareDomain({
 });
 
 /** The declarations every store under the suite holds: a Note with the Body it owns, the Revision that keeps an earlier state of it, the step a
- *  Note names as its writer, a Ledger and a Mark. */
+ *  Note names as its writer, the influence of a model on a record, a Ledger and a Mark. */
 export const AUDIENCE_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains(
-	[noteDomainDefinition, bodyDomainDefinition, revisionDomainDefinition, seqPathDomainDefinition, ledgerDefinition, markDefinition],
+	[noteDomainDefinition, bodyDomainDefinition, revisionDomainDefinition, seqPathDomainDefinition, influenceDomainDefinition, ledgerDefinition, markDefinition],
 	resolveOrigin,
 );
 
@@ -104,13 +110,14 @@ const SECRET = "secret";
 /** The time each Ledger and each Note states it was written. */
 const WRITTEN = "2026-11-27T08:00:00.000Z";
 
-/** Runs `within` as a caller that reads private records and writes at each level, confined to `audience` where it is stated. */
-const callingAs = <T>(audience: string | undefined, within: () => Promise<T>): Promise<T> =>
+/** Runs `within` as a caller that reads private records and writes at each level, confined to `audience` and in the model's turn `turn` where each is stated. */
+const callingAs = <T>(audience: string | undefined, within: () => Promise<T>, turn?: TTurn): Promise<T> =>
 	runInCall(
 		callerAt({
 			held: [readAction(Access.private), ...actionsToReadAndWrite(Access.private, [Access.public, Access.private])],
 			principal: undefined,
 			...(audience === undefined ? {} : { audience }),
+			...(turn === undefined ? {} : { turn }),
 		}),
 		within,
 	);
@@ -300,6 +307,14 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			// A new private Note posted in the audience holds an edge to the Body it owns, which its unit writes.
 			const posted = await callingAs(CIRCLE, () => store.merge(noteOf("posted in the circle", Access.private, CIRCLE, {})));
 			expect(await idsOf(store, NOTE_LABEL, CIRCLE), "the new Note of the audience").toContain(posted);
+		});
+
+		it("writes into a record of its audience in a model's turn, and links the turn's influence, a private record no audience holds, as each other call of the turn does", async () => {
+			const { store, ids } = await held();
+			const turn = aTurn(Access.private);
+			for (const body of ["the turn's text", "the turn's second text"]) await callingAs(CIRCLE, () => edit(store, ids.inCircle, Access.private, body), turn);
+			const linked = await callingAs(undefined, () => new Influences(store).of([{ label: NOTE_LABEL, id: ids.inCircle }]));
+			expect(linked).toEqual([{ verdict: VERDICT.proved, influences: influencesOf(turn).map(({ id, agent }) => ({ id, agent })) }]);
 		});
 
 		it("refuses a private record outside its audience and a record the store doesn't hold with one refusal", async () => {

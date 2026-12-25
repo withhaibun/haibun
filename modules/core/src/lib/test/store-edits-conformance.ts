@@ -60,6 +60,7 @@ import { declareDomain } from "../domains/declared-at.js";
 import { EVERY_ACTION, readAction } from "../domains/actions.js";
 import { callerAt, runInCall } from "../domains/capability-context.js";
 import { itemAt } from "../domains/item-at.js";
+import { SEQ_PATH_EDGE } from "../actuality/domains/seq-path.js";
 import { aStepRecord } from "./actuality-records.js";
 import { inTestStep, OPEN_TEST_LEVELS, TEST_ACTUALITY, testStepRecord, WRITER_DEFINITIONS, writersOf } from "./declared-types.js";
 import { TURN_MODEL } from "./lib.js";
@@ -362,6 +363,18 @@ export function describeStoreEdits(
 			expect(await writersOf(store, DRAFT, "revised")).toEqual([[step("1")], [step("2")]]);
 			expect(await writersOf(store, SEQ_PATH_LABEL, testStepRecord("1"))).toEqual([[], []]);
 			expect(await recordOf(store, SEQ_PATH_LABEL, testStepRecord("1"), AccessQuery.all)).toMatchObject({ performedBy: "did:example:person" });
+			await done?.();
+		});
+
+		it("takes a record that another store of the instance moves here with its edge to a record that stays there, which a caller's write can't state", async () => {
+			const { store } = await opened();
+			const from = new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(EDITS_DOMAINS));
+			const question = await from.merge({ "@type": NOTE_LABEL, ...WRITER, body: "the question" });
+			const asks = { [SEQ_PATH_EDGE.askedIn]: [referenceTo(NOTE_LABEL, question)] };
+			await expect(recordStep(store, "1", "did:example:person", asks)).rejects.toThrow(question);
+			await recordStep(from, "1", "did:example:person", asks);
+			await from.registerStore(store, [SEQ_PATH_LABEL]);
+			expect(await recordOf(store, SEQ_PATH_LABEL, testStepRecord("1"), AccessQuery.all)).toMatchObject(asks);
 			await done?.();
 		});
 

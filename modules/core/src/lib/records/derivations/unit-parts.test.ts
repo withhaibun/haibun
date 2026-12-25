@@ -5,6 +5,7 @@ import { EDGE_TARGET, edgeDeclarationsOf, type TPartDeclaration } from "./edge-d
 import { Access, LinkRelations, RESOURCE_LABEL, SEQ_PATH_LABEL, type TRecordKey } from "../../domains/resources.js";
 import {
 	changedFields,
+	copiedUnit,
 	derivedId,
 	derivedIdMismatchRefusal,
 	edgeFieldOf,
@@ -22,6 +23,7 @@ import {
 	undeclaredEdgeRefusal,
 	unownedEmbeddingRefusal,
 	unitParts,
+	type TStatedUnit,
 } from "./unit-parts.js";
 import { contentAddress, contentHash } from "../../domains/content-address.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
@@ -82,6 +84,31 @@ describe("the parts of a unit", () => {
 			["repliesTo", "m0", EDGE_TARGET.reference, false],
 			["thread", "t0", EDGE_TARGET.reference, true],
 			["from", "alice", EDGE_TARGET.held, false],
+		]);
+	});
+
+	it("writes each record a copy names as one the store may not hold, and the record it embeds as one the unit writes", () => {
+		const message = {
+			accessLevel: Access.private,
+			"@type": MESSAGE,
+			id: "m1",
+			subject: "a message",
+			hasBody: { id: "b1", content: "the text", accessLevel: Access.private },
+			folder: referenceTo(FOLDER, "inbox"),
+			from: "alice",
+		};
+		const targetsOf = ({ parts }: TStatedUnit) => parts.at(-1)?.edges.map(({ rel, target, replaces }) => [rel, target, replaces]);
+		const unit = unitParts(WRITE_VERB.merge, message, undefined, declarationOf, undefined);
+		const { held, reference } = EDGE_TARGET;
+		expect(targetsOf(unit)).toEqual([
+			["hasBody", held, false],
+			["folder", held, true],
+			["from", held, true],
+		]);
+		expect(targetsOf(copiedUnit(unit))).toEqual([
+			["hasBody", held, false],
+			["folder", reference, true],
+			["from", reference, true],
 		]);
 	});
 

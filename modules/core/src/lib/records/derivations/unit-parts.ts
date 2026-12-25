@@ -13,7 +13,7 @@ import type { z } from "zod";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 import type { TReadDeclaration, TReadDeclarations } from "./read-records.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
-import { edgeWriteOf, reaches, type TEdgeDeclaration, type TEdgeWrite, type TPartDeclaration } from "./edge-declarations.js";
+import { EDGE_TARGET, edgeWriteOf, reaches, type TEdgeDeclaration, type TEdgeWrite, type TPartDeclaration } from "./edge-declarations.js";
 import type { TPartChanges } from "./contract-writes.js";
 import {
 	NODE_KEY,
@@ -447,6 +447,16 @@ export function unitParts(
 	const { part, owned } = partsOf(node, label, declarationOf, verb, provenance);
 	return { verb, version: statedVersion(verb, version), record: { label, id: part.id }, parts: [...owned, part] };
 }
+
+/** Returns a unit as the store that takes a copy of another store's record writes it: each edge to a record the unit doesn't write is a reference. The store the record comes from
+ *  admitted its edges, and the store that takes the copy may not hold the records they reach. */
+export const copiedUnit = ({ parts, ...unit }: TStatedUnit): TStatedUnit => ({
+	...unit,
+	parts: parts.map((part) => ({
+		...part,
+		edges: part.edges.map((edge) => (parts.some(({ label, id }) => label === edge.label && id === edge.id) ? edge : { ...edge, target: EDGE_TARGET.reference })),
+	})),
+});
 
 /** Whether a stated value changes the value a store holds of a field: a null changes a field the store holds, and any other value
  *  changes it where it differs from the held value. Each store's merge of a record compares its fields through it. */
