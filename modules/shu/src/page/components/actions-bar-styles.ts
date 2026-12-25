@@ -9,9 +9,9 @@ import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 // The view of its pane: the pane places it, docked along the bottom or as a column, and gives it its size.
 // Inputs/selects style is centralised in SHU_BASE (above). The actions-bar only adds layout.
 // THE shared output region: every mode's activity records scroll here; the input line beneath is what changes.
-// The output region fills from the BOTTOM: a lone entry rests at the bottom edge, new entries land beneath the last, older
-// ones scroll up. margin-top:auto on the first entry claims the free space above when the content is short, and collapses
-// to 0 once it overflows so the scroll (pinned to the newest by keepNewestInView) reaches every entry.
+// The output region is laid out from its end (column-reverse over the one child that holds the entries): a lone entry rests at
+// the bottom edge, new entries are placed beneath the last, and older ones scroll up. Its scroll is zero at the end, where the browser keeps it
+// as the entries or the region change size.
 // The control that returns the reader to the end stays at the bottom of the scrolled region.
 // The same x affordance a step result carries (shu-step-caller .dismiss-btn): the entry is light DOM, so its host scope
 // styles it.
@@ -30,10 +30,9 @@ const STYLES = css`
 		background: var(--shu-bg-elevated); border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border);
 	}
 	.mode-select { flex-shrink: 0; width: auto; min-width: 5em; }
-	shu-activity-history { display: flex; flex-direction: column; font-size: inherit; padding: var(--shu-space-3) var(--shu-space-4); width: 100%; min-width: 0; flex: 1; min-height: 0; overflow-y: auto; }
-	shu-activity-history > * { flex-shrink: 0; }
-	shu-activity-history > :first-child { margin-top: auto; }
-	shu-activity-history > .arrived { position: sticky; bottom: 0; align-self: center; }
+	shu-activity-history { display: flex; flex-direction: column-reverse; font-size: inherit; padding: var(--shu-space-3) var(--shu-space-4); width: 100%; min-width: 0; flex: 1; min-height: 0; overflow-y: auto; }
+	shu-activity-history > .entries { display: flex; flex-direction: column; flex-shrink: 0; }
+	shu-activity-history .arrived { position: sticky; bottom: 0; align-self: center; }
 	shu-search-summary { display: block; cursor: pointer; padding: var(--shu-space-1) var(--shu-space-3); border-radius: var(--shu-radius); }
 	shu-search-summary:hover { background: var(--shu-bg-elevated); }
 	shu-search-summary .dismiss-btn {

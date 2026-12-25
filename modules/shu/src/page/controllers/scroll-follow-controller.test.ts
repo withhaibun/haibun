@@ -105,6 +105,15 @@ describe("ScrollFollowController: the follow decision, wired to a host jump-to-e
 		expect(c.arrived, "and doesn't state a count once they are back at the end").toBe(0);
 	});
 
+	it("states what its host holds after the place the address opens it at, whose reader hasn't scrolled", () => {
+		const { c } = mount(() => 3);
+		c.view.hold(PAST);
+		expect(c.isFollowing).toBe(true);
+		expect(c.arrived).toBe(3);
+		c.resume();
+		expect(c.arrived, "and none once the reader returns to the end").toBe(0);
+	});
+
 	it("holds the place its host states, so a view leaving the live edge holds an instant rather than null", () => {
 		const { c } = mount(undefined, () => PAST);
 		expect(timeCursor.get(), "the page is at the live edge, where its cursor doesn't state an instant").toBe(null);

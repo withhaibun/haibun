@@ -247,7 +247,7 @@ function inside<T extends Element>(root: ParentNode | null | undefined, selector
 const chatInput = (pane: Driven) => inside<HTMLTextAreaElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-input"]));
 const refusalOn = (pane: Driven) => refusalsIn(pane)[0]?.error ?? null;
 const hidden = (pane: Driven, selector: string) => inside<HTMLElement>(pane.shadowRoot, selector).style.display === "none";
-const onHistory = (history: HTMLElement) => Array.from(history.querySelectorAll(`:scope > ${SHU_TAG.CHAT_MESSAGE}`)) as Array<HTMLElement & { message: TChatMessage }>;
+const onHistory = (history: HTMLElement) => Array.from(history.querySelectorAll(SHU_TAG.CHAT_MESSAGE)) as Array<HTMLElement & { message: TChatMessage }>;
 const answers = (history: HTMLElement) => onHistory(history).filter((el) => el.message.role === "llm");
 const turnsShown = (history: HTMLElement) => [
 	...new Set(
@@ -752,7 +752,7 @@ describe("the ask and the active record", () => {
 		await submit(pane, "what does this say");
 		stream.finish?.();
 		await nextTask();
-		const question = history.querySelector(`:scope > ${SHU_TAG.CHAT_MESSAGE}[data-record='question-0.1.2']`) as HTMLElement;
+		const question = history.querySelector(`${SHU_TAG.CHAT_MESSAGE}[data-record='question-0.1.2']`) as HTMLElement;
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		inside<HTMLElement>(question, ".msg").click();
 		expect(currentSubject(currentSubjectState.get())).toEqual({ id: "question-0.1.2", label: "Note" });

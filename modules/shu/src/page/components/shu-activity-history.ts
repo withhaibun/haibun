@@ -6,9 +6,10 @@
  * the bar removes when it closes. Each message is placed where it first appeared and updated in place, which keeps the
  * records in time order. The actions bar holds ONE instance for its lifetime.
  *
- * The history follows the live edge through the shared scroll controller: it scrolls to the newest entry while the
- * reader is at the end, holds their place once they scroll away, and states what arrived since on a control that
- * returns them to the end.
+ * The history follows the live edge through the shared scroll controller. Its scroller is laid out from its end
+ * (`actions-bar-styles.ts`), so the browser itself keeps the newest entry shown as entries arrive, as their text is drawn
+ * and as the bar changes size, and a scroll away from the end is the reader's. The history holds their place once they
+ * scroll up or open a part that doesn't fit, and states what arrived since on a control that returns them to the end.
  *
  * Light DOM: entries are real children (a page target locator and text capture read them), styled by the host scope.
  * Carries the `shu:chat-output` page target: the one output surface that every mode's assertions read.
@@ -21,7 +22,7 @@ import { ShuChatMessage } from "../ask/components/shu-chat-message.js";
 import { CHAT_VIEW_PARAM, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ScrollFollowController } from "../controllers/scroll-follow-controller.js";
-import { FOLLOW_EDGE_SLACK_PX } from "../domains/scroll-follow.js";
+import { arrivedStatement, AT_END_PX } from "../domains/scroll-follow.js";
 import { SignalController } from "../controllers/signal-controller.js";
 import { SubjectController } from "../controllers/subject-controller.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
@@ -44,16 +45,14 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	/** The chat's place on actuality's timeline, written to the address beside the session so a reload opens where the
 	 *  reader was reading. */
 	#view = new TimelineViewController(this, { name: CHAT_VIEW_PARAM, onMove: () => this.syncTranscript() });
-	#follow = new ScrollFollowController(this, () => this.#jumpToEnd(), {
+	#follow = new ScrollFollowController(this, () => this.#showEnd(), {
 		view: this.#view,
 		arrivedAfter: () => this.#turnsAfterThePlace,
 		// The reader's place is the newest turn they have been shown, so a turn asked after they stopped following is one
-		// they haven't read. A turn shown before its record is read leaves the place open until the record states its time.
+		// they haven't read. A question the reader sent leaves the place open until its record states its time, whichever branch is shown.
 		placeNow: () => (this.#awaitsTime ? null : this.#newestShown),
 	});
-	/** Where this view's last jump to the end set its scroll, which a scroll event at that place reports. */
-	#jumpedTo: number | undefined;
-	/** When the newest turn this view shows was sent, and whether it shows a turn that awaits its time. */
+	/** When the newest turn this view shows was sent, and whether a turn of the conversation awaits its time. */
 	#newestShown: number | null = null;
 	#awaitsTime = false;
 	/** The turns sent after the place this reader holds, which the history offers as a place to scroll. */
@@ -62,6 +61,8 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	#stated = -1;
 	/** The press a reader who scrolled away takes back to the end, which states what arrived meanwhile. */
 	#arrived = this.#arrivedControl();
+	/** The entries in the order they arrived, and the control after them. The scroller lays its children out from its end, so it holds this one alone. */
+	#entries = this.#entriesHeld();
 	#conversation = new SignalController(this, conversationState, () => this.syncTranscript());
 	/** The current message is the active record, and the branch shown ends at the turn to which the next question replies. */
 	#subject = new SubjectController(
@@ -79,31 +80,37 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	protected onConnected(): void {
-		this.#arrived.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["chat-arrived"]);
-		this.appendChild(this.#arrived);
-		// The place a reader scrolls sets the follow: short of the end pauses it, and the end resumes it, whether by wheel, key,
-		// touch or scrollbar. A wheel that doesn't move the view, at the end or over a transcript too short to scroll, leaves it
-		// following. A scroll event at the place this view's own jump set is that jump, read after the content grew under it.
-		this.autoListen(
-			this,
-			"scroll",
-			() => this.scrollTop !== this.#jumpedTo && this.#follow.setAtBottom(this.scrollHeight - (this.scrollTop + this.clientHeight) <= FOLLOW_EDGE_SLACK_PX),
-			{ passive: true },
-		);
+		if (this.#entries.parentNode !== this) this.appendChild(this.#entries);
+		// The end is at zero, and each place above it is less than zero.
+		this.autoListen(this, "scroll", () => this.#follow.setAtBottom(-this.scrollTop <= AT_END_PX), { passive: true });
+		this.autoListen(this, "click", (e) => {
+			const part = e.composedPath().find((at): at is Element => at instanceof Element && at.matches("summary"))?.parentElement;
+			if (part && this.#follow.isFollowing) requestAnimationFrame(() => this.#showStartOf(part));
+		});
 		for (const settled of [SHU_EVENT.STEP_SUCCESS, SHU_EVENT.STEP_ERROR]) {
 			this.autoListen(this, settled, (e: Event) => {
 				const caller = (e.target as HTMLElement | null)?.closest("[data-entry-at]") as HTMLElement | null;
 				if (caller !== null) caller.dataset.entryAt = String(Date.now());
-				this.keepNewestInView();
+				this.syncTranscript();
 			});
 		}
 	}
 
-	/** Append an activity record and keep the newest entry in view where the reader is at the end. */
+	/** Show `part`, which the reader opened at the end, from its start where it doesn't fit above the end. Short of the end the reader reads the part there. */
+	#showStartOf(part: Element): void {
+		this.scrollTop += Math.min(0, part.getBoundingClientRect().top - this.getBoundingClientRect().top);
+	}
+
+	/** Append an activity record, which arrived after the place of a reader who scrolled away. */
 	append(entry: HTMLElement): void {
 		if (!entry.dataset.entryAt) entry.dataset.entryAt = String(Date.now());
-		this.insertBefore(entry, this.#arrived.parentNode === this ? this.#arrived : null);
-		this.keepNewestInView();
+		this.#place(entry);
+		this.syncTranscript();
+	}
+
+	/** Place an entry after the others and before the control the reader returns by. */
+	#place(entry: HTMLElement): void {
+		this.#entries.insertBefore(entry, this.#arrived);
 	}
 
 	/** Return to the newest entry and follow from there, as the reader's own question does. */
@@ -111,25 +118,18 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		this.#follow.resume();
 	}
 
-	/** Pin the scroll to the newest entry, also called by a producer whose entry grows in place (a step's result). */
-	keepNewestInView(): void {
-		this.#recomputePlace(transcript(this.#conversation.state, nextQuestion(this.#subject.state).repliesTo?.turn, appAccessLevel()));
-		this.#follow.stick();
-	}
-
-	/** Scroll to the end immediately and on the next frame while following. A plain container holds every row it renders, so the jump always reaches its end. */
-	#jumpToEnd(): boolean {
-		this.#scrollToEnd();
-		requestAnimationFrame(() => {
-			if (this.#follow.isFollowing && this.#view.atLiveEdge) this.#scrollToEnd();
-		});
+	/** Scroll to the end. A plain container holds every row it renders, so the scroll always reaches its end. */
+	#showEnd(): boolean {
+		this.scrollTop = 0;
 		return true;
 	}
 
-	/** Scroll to the end, noting the place the scroller settled, which the scroll event this jump raises reports. */
-	#scrollToEnd(): void {
-		this.scrollTop = this.scrollHeight;
-		this.#jumpedTo = this.scrollTop;
+	/** The element that holds the entries, with the control as its last child. */
+	#entriesHeld(): HTMLElement {
+		const entries = document.createElement("div");
+		entries.className = "entries";
+		entries.append(this.#arrived);
+		return entries;
 	}
 
 	/** This control returns a paused reader to the end. It exists for the view's life and stays hidden while the view follows. */
@@ -137,6 +137,7 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		const control = document.createElement("button");
 		control.type = "button";
 		control.className = "arrived";
+		control.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["chat-arrived"]);
 		control.hidden = true;
 		control.addEventListener("click", () => this.#follow.resume());
 		return control;
@@ -148,7 +149,7 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		if (arrived === this.#stated) return;
 		this.#stated = arrived;
 		this.#arrived.hidden = arrived === 0;
-		this.#arrived.textContent = arrived === 0 ? "" : `${arrived} ${arrived === 1 ? "turn" : "turns"} arrived, return to the newest`;
+		this.#arrived.textContent = arrived === 0 ? "" : arrivedStatement(arrived);
 	}
 
 	#recomputePlace(entries: ReturnType<typeof transcript>): void {
@@ -160,12 +161,12 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		this.#turnsAfterThePlace = afterTurns + afterAppended;
 		const turnTimes = entries.flatMap((entry) => (entry.askedAt !== undefined ? [entry.askedAt] : []));
 		this.#newestShown = [...turnTimes, ...appended].reduce<number | null>((at, entryAt) => (this.#view.shows(entryAt) ? Math.max(at ?? 0, entryAt) : at), null);
-		this.#awaitsTime = entries.some(({ shown, awaitsTime }) => shown && awaitsTime);
+		this.#awaitsTime = entries.some(({ awaitsTime }) => awaitsTime);
 		if (!this.#view.tracking && this.#view.cursor === null && !this.#awaitsTime) this.#view.hold(this.#newestShown);
 	}
 
 	/** Place the transcript's messages: remove the ones it no longer holds, update the ones that changed, and append new
-	 *  ones. The newest entry is kept in view when a message is added or updated while following. */
+	 *  ones. What arrived after the reader's place is read again. */
 	private syncTranscript(): void {
 		const entries = transcript(this.#conversation.state, nextQuestion(this.#subject.state).repliesTo?.turn, appAccessLevel());
 		const keys = new Set(entries.map(({ message }) => message.id));
@@ -176,31 +177,24 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		}
 		const current = this.#subject.record?.id;
 		this.#recomputePlace(entries);
-		let pin = false;
 		for (const { message, shown, askedAt } of entries) {
 			const visible = shown && this.#view.shows(askedAt);
 			let held = this.#messages.get(message.id);
 			if (!held) {
 				held = { el: new ShuChatMessage(), given: "" };
 				this.#messages.set(message.id, held);
-				// The control the reader returns by stays last, and is placed only once this element holds it.
-				this.insertBefore(held.el, this.#arrived.parentNode === this ? this.#arrived : null);
-				if (visible) pin = true;
+				this.#place(held.el);
 			}
 			const given = JSON.stringify(message);
 			if (held.given !== given) {
-				if (visible) pin = true;
 				held.el.message = message;
 				held.given = given;
-				if (visible) {
-					void held.el.updateComplete.then(() => this.#follow.stick());
-				}
 			}
 			// A view holding a place on the timeline shows the turns asked at or before it and hides the rest.
 			held.el.hidden = !visible;
 			ariaFlag(held.el, SHU_ATTR.ARIA_CURRENT, current !== undefined && message.recordId === current);
 		}
-		if (pin) this.#follow.stick();
+		this.requestUpdate();
 	}
 
 	render(): TemplateResult {

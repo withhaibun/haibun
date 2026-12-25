@@ -18,7 +18,7 @@ import type { ShuStepCaller } from "./shu-step-caller.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import { REMEDY, requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
-import { ANY_TYPE_LABEL, CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG, STEP_TYPE_LABEL } from "../../domains/elements.js";
+import { ANY_TYPE_LABEL, CALL_OUTCOME, SHU_ATTR, SHU_TAG, STEP_TYPE_LABEL } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle, refusalsIn, nextTask } from "../../test/setup.js";
@@ -60,13 +60,12 @@ const LIST = step(stepMethodName("GraphStepper", "listTypes"), "list types");
 const ASK = step(stepMethodName(CHAT_STEPPER, CHAT_STEP.ask), "ask {prompt}", CHAT_DECLARED[CHAT_STEP.ask]);
 
 /** The history callers open in, as the steps address it. */
-type THistory = HTMLElement & { keepNewestInView: ReturnType<typeof vi.fn>; append: ReturnType<typeof vi.fn> };
+type THistory = HTMLElement & { append: ReturnType<typeof vi.fn> };
 
 async function aStepsPage(selectedLabel = "") {
 	const host = aControllerHost();
 	const held = document.createElement("div");
-	// The history places an entry and keeps the newest in view through one method, as the element states it.
-	const history = Object.assign(held, { keepNewestInView: vi.fn(), append: vi.fn((entry: HTMLElement) => held.appendChild(entry)) }) as THistory;
+	const history = Object.assign(held, { append: vi.fn((entry: HTMLElement) => held.appendChild(entry)) }) as THistory;
 	host.append(history);
 	const steps = new ActionsBarSteps(host, { selectedLabel: () => selectedLabel, history: history as never });
 	host.connect();
@@ -238,13 +237,6 @@ describe("the actions bar's step mode", () => {
 			[second, third].map((caller) => caller.getAttribute(SHU_ATTR.CALL_OUTCOME) !== null),
 			"each caller that stands states the outcome of its own call",
 		).toEqual([true, true]);
-	});
-
-	it("keeps the newest output in view when a caller's step succeeds or fails", async () => {
-		const { host, history } = await aStepsPage();
-		host.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS));
-		host.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR));
-		expect(history.keepNewestInView).toHaveBeenCalledTimes(2);
 	});
 });
 

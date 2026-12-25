@@ -5,7 +5,8 @@
  *  - The view scrolls to its end only while it shows the live edge and the reader hasn't scrolled away from it.
  *  - Reader input pauses following, and the view holds the place it was showing.
  *  - Reaching the end, or the page going live, resumes following and returns the view to the page's cursor.
- *  - A paused view states what arrived after the reader's place, and shows a control that returns the reader to the end.
+ *  - A view that holds a place, where its reader stopped or where the address opened it, states what arrived after it, and shows a
+ *    control that returns the reader to the end.
  *
  * The controller holds the follow decision and the timeline wiring. The host holds how its own scroller reports its
  * end, because that differs: a plain container reads pixel geometry, and a virtualizer reports through its window
@@ -64,9 +65,10 @@ export class ScrollFollowController implements ReactiveController {
 		return this.#following;
 	}
 
-	/** How many entries arrived after the reader's place. A view at the end states zero. */
+	/** How many entries arrived after the place the view holds, whether its reader stopped there or the address opened it there. A view that shows the live edge
+	 *  states zero. */
 	get arrived(): number {
-		return this.#following ? 0 : this.#arrivedAfter();
+		return this.view.tracking ? 0 : this.#arrivedAfter();
 	}
 
 	/** The host reports the reader reaching the end (`true`, resume) or scrolling away from it (`false`, pause), read

@@ -7,8 +7,8 @@
  * the callers of its method, so the keys of its page targets stay unique across repeated calls.
  */
 import { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";
-import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
-import { ANY_TYPE_LABEL, RPC_METHOD, SHU_EVENT, SHU_TAG, STEP_INPUT_PLACEHOLDER, STEP_TYPE_LABEL, STEP_TYPE_TITLE } from "../../domains/elements.js";
+import { html, nothing, type TemplateResult } from "lit";
+import { ANY_TYPE_LABEL, RPC_METHOD, SHU_TAG, STEP_INPUT_PLACEHOLDER, STEP_TYPE_LABEL, STEP_TYPE_TITLE } from "../../domains/elements.js";
 import { prettifyGwta, VALIDATE_STEP_METHOD, waypointMark, type TPredicate, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { actionsRequired } from "@haibun/core/lib/domains/actions.js";
 import { contractLines, contractProducts } from "@haibun/core/lib/contract.js";
@@ -111,7 +111,7 @@ const STATEMENT_CONCERN = pageConcern("step-select");
 /** What the steps read from the bar: the selected type, and the history in which callers open. */
 type TActionsBarStepsDeps = { selectedLabel: () => string; history: ShuActivityHistory };
 
-export class ActionsBarSteps implements ReactiveController {
+export class ActionsBarSteps {
 	readonly #host: TControllerHost;
 	readonly #deps: TActionsBarStepsDeps;
 	/** Every step actuality declares, those the page may not call among them. */
@@ -142,18 +142,7 @@ export class ActionsBarSteps implements ReactiveController {
 			const { error, remedy } = validation;
 			this.#statement.refuseInput(VALIDATE_STEP_METHOD, STATEMENT_CONCERN, { error, ...(remedy === undefined ? {} : { remedy }) });
 		});
-		host.addController(this);
 		new StepsChangedController(host, () => this.load());
-	}
-
-	hostConnected(): void {
-		this.#host.addEventListener(SHU_EVENT.STEP_SUCCESS, this.#onSettled);
-		this.#host.addEventListener(SHU_EVENT.STEP_ERROR, this.#onSettled);
-	}
-
-	hostDisconnected(): void {
-		this.#host.removeEventListener(SHU_EVENT.STEP_SUCCESS, this.#onSettled);
-		this.#host.removeEventListener(SHU_EVENT.STEP_ERROR, this.#onSettled);
 	}
 
 	/** Whether actuality offers the step that sends a turn, which states whether a chosen Ask mode renders. A page that carries a
@@ -291,10 +280,5 @@ export class ActionsBarSteps implements ReactiveController {
 		if (!this.#steps.some((step) => step.method === method)) return void this.#statement.call(VALIDATE_STEP_METHOD, { text: method }, STATEMENT_CONCERN);
 		this.#chosen = method;
 		this.open(method, {});
-	};
-
-	/** A caller's result lands after it was opened and grows it in place, so the newest output is kept in view. */
-	#onSettled = (): void => {
-		this.#deps.history.keepNewestInView();
 	};
 }

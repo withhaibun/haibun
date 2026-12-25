@@ -65,7 +65,7 @@ describe("shu-activity-history", () => {
 		history.append(b);
 		history.requestUpdate();
 		await history.updateComplete;
-		const children = Array.from(history.children).filter((c) => c === a || c === b);
-		expect(children).toEqual([a, b]);
+		expect(history.contains(a)).toBe(true);
+		expect(a.nextElementSibling).toBe(b);
 	});
 });

@@ -168,14 +168,14 @@ export const recordLinksNamed: TKirejiStep[] = [
 export const followFirstLink: TKirejiStep[] = [...recordLinksNamed, `in ${RECORD_LINKS.SECTION}, click ${RECORD_LINKS.FIRST}`];
 
 /** The messages of the transcript a feature names, each a variable `chatMessagesNamed` sets, which a feature reads with `in`,
- *  `holdsText` and `carries`: the first and the last completed reply, and the first and the last question. */
+ *  `holdsText` and `carries`: the first and the last completed reply, and the first and the last question, of those the transcript shows. */
 export const CHAT_MESSAGES = { FIRST_REPLY: "first reply", LAST_REPLY: "last reply", FIRST_QUESTION: "first question", LAST_QUESTION: "last question" } as const;
 /** Sets the variables `CHAT_MESSAGES` names. */
 export const chatMessagesNamed: TKirejiStep[] = [
-	setAs({ what: `"${CHAT_MESSAGES.FIRST_REPLY}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${nthChatMessage(CHAT_MESSAGE_MATCH.COMPLETED_REPLY, 1)}"` }),
-	setAs({ what: `"${CHAT_MESSAGES.LAST_REPLY}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${lastChatMessage(CHAT_MESSAGE_MATCH.COMPLETED_REPLY)}"` }),
-	setAs({ what: `"${CHAT_MESSAGES.FIRST_QUESTION}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${nthChatMessage(CHAT_MESSAGE_MATCH.QUESTION, 1)}"` }),
-	setAs({ what: `"${CHAT_MESSAGES.LAST_QUESTION}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${lastChatMessage(CHAT_MESSAGE_MATCH.QUESTION)}"` }),
+	setAs({ what: `"${CHAT_MESSAGES.FIRST_REPLY}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${nthChatMessage(CHAT_MESSAGE_MATCH.SHOWN_REPLY, 1)}"` }),
+	setAs({ what: `"${CHAT_MESSAGES.LAST_REPLY}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${lastChatMessage(CHAT_MESSAGE_MATCH.SHOWN_REPLY)}"` }),
+	setAs({ what: `"${CHAT_MESSAGES.FIRST_QUESTION}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${nthChatMessage(CHAT_MESSAGE_MATCH.SHOWN_QUESTION, 1)}"` }),
+	setAs({ what: `"${CHAT_MESSAGES.LAST_QUESTION}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${lastChatMessage(CHAT_MESSAGE_MATCH.SHOWN_QUESTION)}"` }),
 ];
 /** A value of each parameter of a step's form, by the parameter's test name. */
 type TByParam = Record<string, string>;

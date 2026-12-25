@@ -455,15 +455,16 @@ export const tapUndoTitle = (action: TTapAction): string => `${TAP_ACTION_STATE[
 export const paneStateTitle = (label: string, held: readonly TTapAction[]): string =>
 	held.length === 0 ? label : `${label}: ${held.map((action) => TAP_ACTION_STATE[action]).join(", ")}`;
 
+/** A response whose turn completed. */
+const COMPLETED_REPLY = `[${SHU_ATTR.DATA_ROLE}='${ChatRoleSchema.enum.llm}'][${SHU_ATTR.DATA_STATUS}='${ChatStatusSchema.enum.completed}']`;
 /** The selectors a transcript's chat message matches, by the attributes it reflects. A selector places one of them in
  *  the transcript (`:nth-child(n of match)`), since a message's tag doesn't distinguish a question from a response.
+ *  A message the transcript hides is one of a branch the reader isn't on, or one that arrived after their place.
  *  Single quotes let a feature embed a selector in a quoted step argument. */
 export const CHAT_MESSAGE_MATCH = {
-	QUESTION: `[${SHU_ATTR.DATA_ROLE}='${ChatRoleSchema.enum.user}']`,
-	/** A question on the branch the transcript shows. */
 	SHOWN_QUESTION: `[${SHU_ATTR.DATA_ROLE}='${ChatRoleSchema.enum.user}']:not([hidden])`,
-	/** A response whose turn completed. */
-	COMPLETED_REPLY: `[${SHU_ATTR.DATA_ROLE}='${ChatRoleSchema.enum.llm}'][${SHU_ATTR.DATA_STATUS}='${ChatStatusSchema.enum.completed}']`,
+	COMPLETED_REPLY,
+	SHOWN_REPLY: `${COMPLETED_REPLY}:not([hidden])`,
 } as const;
 
 /** The methods a view names when it requests the service's whole graph grouped into clusters, or the unification on
