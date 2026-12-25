@@ -91,17 +91,20 @@ import {
 	runAtStore,
 	runWritingAt,
 	shownTo,
+	accessBound,
 } from "../lib/domains/capability-context.js";
 import { readAction, READS_NOTHING_ITSELF, requiredAction } from "../lib/domains/actions.js";
 import type { TAsOf } from "../lib/domains/value-schemas.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/references.js";
-import { actionRefused, carriedRefusal } from "../lib/transport/domains/rpc-wire.js";
+import { actionRefused, carriedRefusal, lacksActionRefused } from "../lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "../lib/domains/refusal.js";
 import { assumedSetOf } from "../lib/records/pipelines/assertion-sets.js";
 import type { TContextRefusal, TStepContext } from "../lib/steps/domains/stepper.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { heldOfCall, writingPrincipal } from "../lib/pipelines/principal.js";
 import { conceptComparison } from "../lib/pipelines/concepts.js";
+import { AccessQuery, accessLevelOrError } from "../lib/domains/access-levels.js";
+import { isReadable, readableBy } from "../lib/domains/readable.js";
 import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -135,6 +138,9 @@ const refusedContext = (caught: unknown): TContextRefusal => {
 	return { refused, remedy };
 };
 
+/** The option that states the access level of the source files an instance serves. */
+export const SOURCES_LEVEL = "SOURCES_LEVEL";
+
 class Haibun extends AStepper implements IHasCycles {
 	description = "Core steps for features, scenarios, backgrounds, and prose";
 
@@ -146,6 +152,11 @@ class Haibun extends AStepper implements IHasCycles {
 				const parsed = SourceBasesTextSchema.safeParse(input);
 				return parsed.success ? { result: input } : { parseError: `SOURCE_BASES isn't a JSON object of package prefixes and IRIs: ${z.prettifyError(parsed.error)}` };
 			},
+		},
+		[SOURCES_LEVEL]: {
+			desc: `The access level of the source files the instance serves, those its declarations name and the features, modules, documents and rule sets git lists: ${Access.public} where its checkouts are public, so a page without a key opens them`,
+			default: Access.private,
+			parse: accessLevelOrError,
 		},
 	};
 
@@ -345,13 +356,14 @@ class Haibun extends AStepper implements IHasCycles {
 			stepDefinitions(this.getWorld(), runRegistry(this.getWorld()), shownTo()),
 		),
 		showSource: {
-			// A source states how the instance works, so reading one requires the private read action.
-			capability: readAction(Access.private),
+			readsAt: Access.public,
 			gwta: `show the source {path: ${DOMAIN_TEXT}} of {package: ${DOMAIN_TEXT}}`,
 			description:
-				"Returns the text of a source file this instance links: a feature, module, document or rule set that git lists in a checkout the instance was loaded from. The path is from the top of its repository, and the package is the one that holds the file, as a source link states them. The step refuses any other file.",
+				"Returns the text of a source file this instance links: a feature, module, document or rule set that git lists in a checkout the instance was loaded from. The path is from the top of its repository, and the package is the one that holds the file, as a source link states them. The step refuses any other file, and a caller that doesn't read the level the option SOURCES_LEVEL states of the sources.",
 			contract: { products: DOMAIN_SOURCE_FILE },
 			action: ({ path, package: pkg }) => {
+				const level = AccessLevelSchema.parse(getStepperOption(this, SOURCES_LEVEL, this.getWorld().moduleOptions));
+				if (!isReadable(readableBy(accessBound(), AccessQuery.all), { level }, () => false)) return lacksActionRefused(readAction(level));
 				const source = this.getWorld().runtime.declaredSources?.read({ package: pkg, path });
 				if (source === undefined)
 					return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: "path", issue: sourceNotLinkedRefusal(path, pkg) }, { do: REMEDY.call, step: SHOW_STEP_DEFINITIONS_METHOD });

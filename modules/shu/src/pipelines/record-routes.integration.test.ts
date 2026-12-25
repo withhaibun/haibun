@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
-import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import Haibun, { SOURCES_LEVEL } from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
@@ -307,6 +307,20 @@ describe("a record and a source at their addresses", () => {
 			const opening = HydrationSchema.parse(JSON.parse(String(page.getElementById(HYDRATION_ID)?.textContent)));
 			expect(opening.named?.hash).toBe(paneHref({ paneType: "source", ...SOURCE }));
 		});
+
+		it("serves a source to a reader without a proof where the instance states that its sources are public, and no config even then", async () => {
+			const open = await servingInstance({
+				steppers: [Haibun, ShuStepper],
+				options: { [getStepperOptionName(Haibun, SOURCES_LEVEL)]: Access.public },
+				lines: ['serve shu app at "/app"'],
+			});
+			try {
+				const [source, config] = [SOURCE.path, "package.json"].map((path) => read(sourceAddress(recordsAt(open.origin), { ...SOURCE, path }), as(MEDIA_TYPE.plain)));
+				expect([(await source)?.status, (await (await source)?.text())?.includes("showSource: {"), (await config)?.status]).toEqual([200, true, 404]);
+			} finally {
+				await open.stop();
+			}
+		}, 60_000);
 
 		it("responds to a reader without a proof, and to a file no declaration links, as to no source", async () => {
 			const unlinked = ["package.json", ".env", "../sibling/.env", "modules/core/src/steps/../../package.json", "/etc/hostname"].map((path) => sourceAt({ ...SOURCE, path }));

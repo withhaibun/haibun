@@ -52,7 +52,7 @@
 	"Haibun.pause": "Haibun:pause",
 	"Haibun.prose": "Haibun:prose",
 	"Haibun.scenario": "Haibun:scenario",
-	"Haibun.showSource": "Read:private",
+	"Haibun.showSource": "Read:public",
 	"Haibun.showStepDefinitions": "Read:public",
 	"Haibun.showSteps": "Read:public",
 	"Haibun.since": "Read:public",
