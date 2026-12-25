@@ -11,9 +11,9 @@ import { blockLinks, parsedText, type TMdldToken } from "./markdown.js";
 import { markdownOf, type TMarkdownProfile } from "../../domains/markdown-parser.js";
 import { resolvedLink, type TDocumentLocation, type TLinkLocator } from "./link-resolution.js";
 
-/** A link of a rendered text: what it denotes, its text as written, which a typed text writes as words, a colon and a rel, and whether
- *  it is an image whose source names a record. */
-export type TLinkNode = { readonly resolved: TResolvedLink; readonly text: string; readonly image?: true };
+/** A link of a rendered text: what it denotes, its text as written, which a typed text writes as words, a colon and a rel, whether
+ *  it is an image whose source names a record, and whether its text is a record's name in brackets, which isn't a typed text. */
+export type TLinkNode = { readonly resolved: TResolvedLink; readonly text: string; readonly image?: true; readonly bracketed?: true };
 
 /** The markup the caller's link component writes for a node. */
 export type TLinkRender = (node: TLinkNode) => string;
@@ -55,7 +55,7 @@ function bracketed(state: TParse, text: string, context: TRenderContext): Array<
 		const resolved = resolvedLink(state.md.normalizeLink(`#${itemAt(match, 1)}`), context.vocab);
 		if (resolved.kind === LINK_TARGET.element) continue;
 		if (match.index > from) parts.push(text.slice(from, match.index));
-		parts.push({ resolved, text: itemAt(match, 1) });
+		parts.push({ resolved, text: itemAt(match, 1), bracketed: true });
 		from = match.index + match[0].length;
 	}
 	if (parts.length === 0) return undefined;

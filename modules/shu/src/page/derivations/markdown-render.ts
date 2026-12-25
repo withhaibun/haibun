@@ -18,10 +18,11 @@ import { parsedHtml, safeMarkup, type TSafeHtml } from "./safe-html.js";
 import { sanitizedHtml } from "./sanitized-html.js";
 import { FONT_STACK } from "../../domains/typography.js";
 
-/** A typed link renders its link text. A typed link without link text (`[:cites](…)`) renders the relation's declared
- *  display name and icon. */
-function displayForLinkText(text: string, refs: TRefContext): string {
-	const typed = typedText(text);
+/** Returns the words a link node shows, or undefined for a node without text, which shows the reference's own. A typed link shows its link
+ *  text, and one without link text (`[:cites](…)`) the relation's declared display name and icon. */
+function displayOf({ text, bracketed }: TLinkNode, refs: TRefContext): string | undefined {
+	if (text === "") return undefined;
+	const typed = bracketed ? undefined : typedText(text);
 	if (typed === undefined) return text;
 	if (typed.linkText !== undefined) return typed.linkText;
 	const { rel } = typed;
@@ -41,8 +42,8 @@ function refOfNode({ resolved }: TLinkNode): TRef {
 	return { kind: LINK_TARGET.unresolved, target: { href: resolved.href, reason: resolved.reason } };
 }
 
-/** Returns the `<shu-ref>` markup of a link node, its text as `displayForLinkText` reads it. */
-const linkMarkup = (node: TLinkNode, refs: TRefContext): string => renderRef(refOfNode(node), node.text === "" ? undefined : displayForLinkText(node.text, refs), node.image);
+/** Returns the `<shu-ref>` markup of a link node, its text as `displayOf` reads it. */
+const linkMarkup = (node: TLinkNode, refs: TRefContext): string => renderRef(refOfNode(node), displayOf(node, refs), node.image);
 
 /** Returns a text rendered in `profile` with each link as a `<shu-ref>`, read as the document at `document` where it is one, and sanitized. */
 const renderedWithRefs = (markdown: string, profile: TMarkdownProfile, refs: TRefContext, document?: TDocumentLocation): TSafeHtml =>

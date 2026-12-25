@@ -108,6 +108,11 @@ describe("renderRefAnswer", () => {
 		expect(html).toContain('<shu-ref kind="entity"');
 	});
 
+	it("shows a link's words where they start as an address does, and a record named in brackets by the name as written", () => {
+		const html = renderRefAnswer("[Re: the roof](#SiteSurvey:s1), [SiteSurvey:survey-1] and [SiteSurvey:roof].", refs);
+		for (const words of ["Re: the roof", "SiteSurvey:survey-1", "SiteSurvey:roof"]) expect(html).toContain(` text="${words}"`);
+	});
+
 	it("leaves a record named in brackets within an external link as its text, so the link doesn't show a record's reference", () => {
 		const html = renderRefAnswer("See [[SiteSurvey:survey-1]](https://example.com/elsewhere), then [SiteSurvey:survey-2].", refs);
 		expect(html).toContain('kind="external" linktarget="{&quot;href&quot;:&quot;https://example.com/elsewhere&quot;}" text="[SiteSurvey:survey-1]"');
