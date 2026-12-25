@@ -26,9 +26,9 @@ export class AccessRing {
 		if (this.filled < this.capacity) this.filled++;
 	}
 
-	/** Returns up to `limit` matching entries of the records `readable` states, newest first, within the optional `since` and `scope`. An entry
+	/** Returns up to `limit` matching entries of the records `readable` states, newest first, from the optional `since` to the optional `until`, of `scope`. An entry
 	 *  doesn't state its record's audience, so a read confined to an audience returns none of its private entries. */
-	recent(opts: { limit: number; since?: number; scope: TAccessScope; readable: TReadable<unknown> }): THeldAccess[] {
+	recent(opts: { limit: number; since?: number; until?: number; scope: TAccessScope; readable: TReadable<unknown> }): THeldAccess[] {
 		const out: THeldAccess[] = [];
 		for (let offset = 1; offset <= this.filled && out.length < opts.limit; offset++) {
 			const idx = (this.next - offset + this.capacity) % this.capacity;
@@ -36,6 +36,7 @@ export class AccessRing {
 			if (entry === undefined) continue;
 			if (!isReadable(opts.readable, { level: entry.accessLevel, label: entry.label }, () => false)) continue;
 			if (opts.since !== undefined && entry.at < opts.since) continue;
+			if (opts.until !== undefined && entry.at > opts.until) continue;
 			if (opts.scope === ACCESS_SCOPE.reads && entry.kind !== ACCESS_KIND.read) continue;
 			if (opts.scope === ACCESS_SCOPE.writes && entry.kind !== ACCESS_KIND.write) continue;
 			out.push(entry);

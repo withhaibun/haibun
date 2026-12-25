@@ -653,6 +653,22 @@ Every store runs `describeAudience` (`modules/core/src/lib/test/audience-conform
 store's port. A read added to the port compiles once it has one. The suite reads as a public caller before and after the store holds a
 private record, by each entry, and the two outcomes are equal, refusals included. A record that names the private one then doesn't name it.
 
+## A window of time
+
+A page of records, a count and a graph's sample each take a `window` (`modules/core/src/lib/records/domains/time-window.ts`), which narrows what they return
+and count to the records it holds. A window states what places a record in it: when it was written, or when a caller of the store accessed it or read it.
+
+- **Written.** A record is placed by the time it was generated, or by its valid time, when what it records happened (`validTimeFieldOf`). A record that states
+  no valid time is placed by the time it was generated, and a record that states neither isn't in a window. The field that holds a type's valid time is
+  queryable by that declaration, so a store with a query engine keeps a column of it.
+- **Accessed or read.** The store's ring of recent accesses names the records. The ring is bounded and holds no access from before the process started, so a
+  window that begins earlier holds the accesses since. A read of such a window isn't an access of what it holds, and neither is a count. The accesses of a
+  page's own copy and of the records core derives aren't recorded, so a window of them is refused there.
+- The window narrows what a read selects. The records a card names and the ends of a record's edges are read whatever their time.
+- A read of `reachedFrom` takes no narrowing, and refuses a window.
+
+`windowed` (`modules/core/src/lib/records/derivations/time-window.ts`) derives the conditions, which each store compares as it compares a read's filters.
+Every store runs `describeTimeWindow` (`modules/core/src/lib/test/time-window-conformance.ts`).
 ## Running for years
 
 An actuality that serves requests runs until it is stopped, so each thing it does again and again touches as many rows

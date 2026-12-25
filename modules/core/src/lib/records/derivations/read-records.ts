@@ -18,6 +18,7 @@ import {
 	threadEdgesOf,
 	titledByOf,
 	uniqueFieldsOf,
+	validTimeFieldOf,
 	type TCardConcern,
 	type TConcernCatalog,
 	type TCounted,
@@ -83,9 +84,11 @@ import { edgeDeclarationsOf, type TEdgeDeclaration } from "./edge-declarations.j
 import { threadOrdered } from "./thread-order.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordNode } from "./unit-parts.js";
+import { inWindow, type TAccessed } from "./time-window.js";
 import { relOf } from "../../domains/type-fields.js";
 
 import type { TFilterable } from "./compiled-expression.js";
+import type { TTimeWindow } from "../domains/time-window.js";
 
 /** The name a refusal and a rejected bound state for the read function. */
 export const READ_RECORDS = "readRecords";
@@ -104,8 +107,10 @@ export type TReadDeclaration = {
 	/** The fields a read may order the type's records by (`sortableFields`). */
 	sortable: readonly string[];
 	/** The field that holds the time each record of the type was generated (`createdField`), which a graph snapshot states to place
-	 *  the record's node. Absent where the declarations come from a concern catalog, which states no generated field. */
+	 *  the record's node, and which places the record in a window of time. */
 	created?: string;
+	/** The field that holds when what a record records happened (`validTimeFieldOf`), which places it in a window by that basis. */
+	validTimeField?: string;
 	/** The fields a store counts the type's records by (`countedBy`): the state and the level of a record, which a graph snapshot
 	 *  states as the marks it draws. Absent where the declarations come from a concern catalog, which states no categories. */
 	countedBy?: readonly string[];
@@ -207,6 +212,9 @@ function withUniversalLabel(rels: Record<string, string>): Record<string, string
 	return rels;
 }
 
+/** The field that `rels` states holds the time a record was generated. */
+const createdIn = (rels: Readonly<Record<string, string>>): string | undefined => Object.entries(rels).find(([, rel]) => rel === LinkRelations.GENERATED_AT_TIME.rel)?.[0];
+
 /** The read declarations derived from a set of domains, and the count of registrations into the domains when they were derived. */
 const declarationsFor = new WeakMap<Record<string, TRegisteredDomain>, { registration: number; declarations: TReadDeclarations }>();
 
@@ -236,7 +244,8 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			surface: querySurface(domain),
 			defaultSort: sortFieldOf(domain.topology),
 			sortable: sortableFields(domain),
-			created: Object.entries(rels).find(([, rel]) => rel === LinkRelations.GENERATED_AT_TIME.rel)?.[0],
+			created: createdIn(rels),
+			validTimeField: validTimeFieldOf(domain.topology),
 			countedBy: domain.topology.countedBy ?? [],
 			schema: domain.schema,
 			edges: edgeDeclarationsOf(topologyEdges(domain.topology)),
@@ -307,6 +316,8 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 			id: concern.idField,
 			surface: { label, properties, references, rels: classified },
 			defaultSort: concern.defaultOrder.field,
+			created: createdIn(rels),
+			validTimeField: concern.validTimeField,
 			sortable: concern.sortable,
 			...(title ? { title } : {}),
 			rels,
@@ -483,11 +494,19 @@ function reachingRefusal(query: TStatedQuery): string | undefined {
 	const { reachedFrom } = query;
 	if (!reachedFrom) return undefined;
 	if (reachedFrom.records.length > MAX_REACHING_RECORDS) return reachingOverLimitRefusal(reachedFrom.records.length);
-	const { label, filters, textQuery, sortBy, named, references, referencedBy } = query;
+	const { label, filters, window, textQuery, sortBy, named, references, referencedBy } = query;
 	const perType = query.bound.per === BOUND_PER.type ? query.bound : undefined;
-	const stated = Object.entries({ label, textQuery, sortBy, [BOUND_PER_FIELD]: perType, named, references, referencedBy, ...(filters.length > 0 ? { filters } : {}) }).flatMap(
-		([field, value]) => (value === undefined ? [] : [field]),
-	);
+	const stated = Object.entries({
+		label,
+		window,
+		textQuery,
+		sortBy,
+		[BOUND_PER_FIELD]: perType,
+		named,
+		references,
+		referencedBy,
+		...(filters.length > 0 ? { filters } : {}),
+	}).flatMap(([field, value]) => (value === undefined ? [] : [field]));
 	return stated.length === 0 ? undefined : reachingStatedRefusal(stated);
 }
 
@@ -696,6 +715,17 @@ export function recordsOfQuads(quads: readonly TQuad[]): THeldRecord[] {
 	return [...held.values()].map((record) => ({ ...record, level: record.fields[LinkRelations.ACCESS_LEVEL.rel] ?? record.level }));
 }
 
+/** Returns `quads` without those of a record outside `window`. */
+export function quadsInWindow(quads: readonly TQuad[], window: TTimeWindow | undefined, declarations: Pick<TReadDeclarations, "of">, accessed?: TAccessed): readonly TQuad[] {
+	if (window === undefined) return quads;
+	const held = new Set(
+		recordsOfQuads(quads)
+			.filter(inWindow(window, declarations, accessed))
+			.map(({ label, id }) => recordKeyOf(label, id)),
+	);
+	return quads.filter(({ namedGraph, subject }) => held.has(recordKeyOf(namedGraph, subject)));
+}
+
 /** Returns `records` with each record after those among them that its edges reach, as a store that refuses an edge to a record it doesn't hold is given them.
  *  Records whose edges reach each other in a cycle follow the order `records` states them in. */
 export function targetsFirst(records: readonly THeldRecord[]): THeldRecord[] {
@@ -858,9 +888,10 @@ export function idPrefixPageOf(pages: readonly TRecordsPage[], read: TGraphQuery
 /**
  * Returns a page of the records a set of held records holds for a read. The in-memory store and the device store read
  * through this derivation, so their pages hold the same records in the same order. Throws the text of `readRefusal` for a
- * read the declarations don't reach, and a store of held records doesn't search text.
+ * read the declarations don't reach, and a store of held records doesn't search text. `accessed` names the records of a window of
+ * accesses, where the store records them.
  */
-export function readFromRecords(records: readonly THeldRecord[], read: TGraphQuery, declarations: TReadDeclarations): TRecordsPage {
+export function readFromRecords(records: readonly THeldRecord[], read: TGraphQuery, declarations: TReadDeclarations, accessed?: TAccessed): TRecordsPage {
 	const query = statedQuery(read);
 	const refusal = readRefusal(query, declarations, { search: false, types: declarations.types, relations: declarations.relations });
 	if (refusal) throw new Error(refusal);
@@ -869,6 +900,7 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 	const declared = query.label === undefined ? undefined : declarations.of(query.label);
 	const { label } = query;
 	const filters = label === undefined || declared === undefined ? [] : query.filters.map((filter) => filterOf(filter, label, declared.surface.references, declarations.types));
+	const within = query.window === undefined ? () => true : inWindow(query.window, declarations, accessed);
 	const order = readOrder(query, declared?.defaultSort);
 	// The caller's bound already applies to `records`, among them the records the read names or follows, so the level the read states selects its page alone.
 	const selected = readableBy<never>({ ceiling: undefined }, query.accessLevel);
@@ -876,6 +908,7 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 		({ record }) =>
 			(query.label === undefined || record.label === query.label) &&
 			filters.every((holds) => holds(record)) &&
+			within(record) &&
 			isReadable(selected, { level: record.level, label: record.label }) &&
 			(query.after === undefined || compareHeld(record.id, query.after) > 0),
 	);

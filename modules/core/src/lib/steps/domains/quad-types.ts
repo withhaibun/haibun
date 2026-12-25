@@ -18,6 +18,7 @@ import { curieOf, recordKey, referencedName, type TRecordName } from "../../reco
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 import { uiOnly } from "../../domains/json-schema-of.js";
 import { ReadPresentationSchema } from "./card-projection.js";
+import { TimeWindowSchema, type TTimeWindow } from "../../records/domains/time-window.js";
 import { FILTER_OPERATORS } from "./filter-operators.js";
 
 /**
@@ -90,6 +91,8 @@ export const GraphQueryFieldsSchema = z
 		label: z.string().optional(),
 		/** The conditions each record of the page satisfies. A read without conditions reads every record of its type. */
 		filters: z.array(SearchConditionSchema).optional(),
+		/** The window of time that narrows the read to the records it holds, whatever type each is, beside the read's filters. */
+		window: TimeWindowSchema.optional(),
 		textQuery: z.string().optional(),
 		/** The types a text query without a label reads, or the types an id prefix reads. A text query that doesn't name one reads every
 		 *  type the store searches, as a query without a label doesn't name one type. */
@@ -252,6 +255,8 @@ export const DensityQuerySchema = z
 		groupBy: z.string().min(1),
 		/** The conditions each counted record satisfies. A read without conditions counts every record of its type. */
 		filters: z.array(SearchConditionSchema).optional(),
+		/** The window of time each counted record is in, beside the span whose divisions the counts fall in. */
+		window: TimeWindowSchema.optional(),
 		accessLevel: AccessQueryLevelSchema,
 	})
 	.strict();
@@ -465,6 +470,8 @@ export type TClusteredQuadsOpts = {
 	records: TSampledRecords;
 	scope?: "own" | "federated";
 	only?: TOnlyRecords;
+	/** The window of time that narrows the sample and each type's count to the records it holds. */
+	window?: TTimeWindow;
 };
 
 /** The records a clustered read samples of each type it names: the class expression that selects them, and the ids it selected in the store that

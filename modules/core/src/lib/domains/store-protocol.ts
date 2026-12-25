@@ -10,6 +10,7 @@ import { ActionSchema, type TAction } from "./actions.js";
 import { parseRefused, RemedySchema } from "../transport/domains/rpc-wire.js";
 import { RefusalCauseSchema } from "./refusal.js";
 import { DensityQuerySchema, GraphQuerySchema, SAMPLED_RECORDS } from "../steps/domains/quad-types.js";
+import { TimeWindowSchema } from "../records/domains/time-window.js";
 import * as z from "zod";
 import { AccessLevelSchema, AccessQueryLevelSchema, LinkRelations } from "./resources.js";
 import type { IQuadStore } from "../steps/ports.js";
@@ -130,6 +131,7 @@ const STORE_METHODS = {
 			accessLevel: AccessQueryLevelSchema,
 			records: z.enum(SAMPLED_RECORDS),
 			scope: z.enum(["own", "federated"]).optional(),
+			window: TimeWindowSchema.optional(),
 		}),
 	},
 } as const;
@@ -239,8 +241,8 @@ export async function handleStoreCall(store: IQuadStore, method: string, rawPara
 			return { result: await store.density(query) };
 		}
 		case "getClusteredQuads": {
-			const { perTypeLimit, types, accessLevel, records, scope } = paramsOf(STORE_METHODS.getClusteredQuads.params, rawParams);
-			return { result: await store.getClusteredQuads({ perTypeLimit, types, accessLevel, records, scope }) };
+			const { perTypeLimit, types, accessLevel, records, scope, window } = paramsOf(STORE_METHODS.getClusteredQuads.params, rawParams);
+			return { result: await store.getClusteredQuads({ perTypeLimit, types, accessLevel, records, scope, window }) };
 		}
 	}
 }

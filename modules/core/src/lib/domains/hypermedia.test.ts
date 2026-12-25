@@ -239,6 +239,16 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 		sortColumns: { receivedAt: "TIMESTAMPTZ" },
 	};
 
+	it("includes the field that states when what a record records happened, which places it in a window of time", () => {
+		const started = {
+			persistedAs: "Visit",
+			accessLevel: Access.public,
+			id: "id",
+			properties: { id: LinkRelations.IDENTIFIER.rel, began: LinkRelations.STARTED_AT_TIME.rel },
+		} as const;
+		expect(queryableFields({ schema: z.object({ id: z.string(), began: z.string() }), topology: { ...started, properties: { ...started.properties } } })).toEqual(["began"]);
+	});
+
 	it("returns declared sortColumns, CONTEXT facets, the record-time field and bounded primitives, and leaves out plain strings and the identifier", () => {
 		expect(queryableFields({ schema, topology })).toEqual(["flagged", "folder", "generatedAtTime", "receivedAt", "size"]);
 	});
@@ -248,9 +258,9 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 		expect(queryableFields({ schema, topology: withBody })).not.toContain("body");
 	});
 
-	it("derives the fields of a `declare type` prose declaration from its sortColumns when it doesn't have a schema shape", () => {
+	it("derives the fields of a `declare type` prose declaration from its sortColumns and the time each record was generated when it doesn't have a schema shape", () => {
 		const proseTopology: THypermediaTopology = { persistedAs: "Recipe", accessLevel: Access.private, id: "name", properties: {}, sortColumns: { servings: "DOUBLE PRECISION" } };
-		expect(queryableFields({ schema: undefined, topology: proseTopology })).toEqual(["servings"]);
+		expect(queryableFields({ schema: undefined, topology: proseTopology })).toEqual(["generatedAtTime", "servings"]);
 	});
 });
 

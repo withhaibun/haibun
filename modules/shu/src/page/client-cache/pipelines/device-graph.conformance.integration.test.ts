@@ -9,6 +9,7 @@ import "fake-indexeddb/auto";
 import { beforeAll } from "vitest";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { describeQuadStore } from "@haibun/core/lib/test/quad-store-conformance.js";
+import { describeTimeWindow } from "@haibun/core/lib/test/time-window-conformance.js";
 import { readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import { DeviceGraph } from "./device-graph.js";
 import { deviceQuads, servedDatabase } from "../root.js";
@@ -18,3 +19,4 @@ beforeAll(serveThePage);
 
 describeQuadStore("in memory", (domains) => new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains)));
 describeQuadStore("IndexedDB", (domains) => new DeviceGraph(deviceQuads(servedDatabase()), () => readDeclarationsOf(domains)), { nature: { copies: true } });
+describeTimeWindow("IndexedDB", (domains) => new DeviceGraph(deviceQuads(servedDatabase()), () => readDeclarationsOf(domains)), { accesses: false });

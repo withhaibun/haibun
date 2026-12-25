@@ -54,6 +54,7 @@ import { outsideAudience } from "../../domains/actions.js";
 import {
 	distinctOf,
 	idPrefixPageOf,
+	quadsInWindow,
 	offeredLinksOf,
 	readFromRecords,
 	recordsOfQuads,
@@ -785,6 +786,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const declarations = this.declarations;
 		if (!declarations) throw new Error("this store doesn't hold the declarations of its types, so it doesn't read records by type; build it with the declarations it reads");
 		const declared = declarations();
+		const inWindow = this.accessedIn(query.window, query.accessLevel);
 		const held = recordsOfQuads(await quadsOfRead(query, (pattern) => Promise.resolve(this.seenQuads(pattern)), declared));
 		const elsewhere = await this.referencedElsewhere(held, query);
 		if (parsed)
@@ -794,7 +796,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 					declaration !== undefined && Object.keys(fields).every((key) => key === this.idField(label) || key === LinkRelations.ACCESS_LEVEL.rel || key in declaration.edges);
 				if (declaration?.schema !== undefined && !isRef) schemaRecord(storedFieldsOf(declaration.schema, declaration.contents, label), label, fields, false);
 			}
-		const page = await withHeldCards(readFromRecords([...(await this.recordsRead(held)), ...elsewhere], query, declared), query, {
+		const page = await withHeldCards(readFromRecords([...(await this.recordsRead(held)), ...elsewhere], query, declared, inWindow), query, {
 			read: (pattern) => this.query(pattern),
 			declarations: declared,
 			// Each store bounds its own reads by the caller's levels.
@@ -802,7 +804,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			actorOf: (actorBy) => this.levels?.actorOf(actorBy),
 		});
 		const vertices = page.vertices.map((vertex) => withOfferedLinks(vertex, declared));
-		if (accessed) this.recordReads(vertices, Date.now());
+		// A read of what was accessed in a window isn't an access of it, so the window holds what it held before the read.
+		if (accessed && inWindow === undefined) this.recordReads(vertices, Date.now());
 		return { ...page, vertices };
 	}
 
@@ -903,8 +906,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 						return declaration === undefined ? undefined : declarationSnapshotFields(type, declaration);
 					}
 				: undefined;
-		const read = await this.asRead(held.filter(seen));
-		const localClustered = sliceOnlyPerType(read, opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type), opts.only, statedFields);
+		const declared = { of: (type: string) => this.declarations?.().of(type) };
+		const read = quadsInWindow(await this.asRead(held.filter(seen)), opts.window, declared, this.accessedIn(opts.window, opts.accessLevel));
+		const localClustered = sliceOnlyPerType(read, opts.perTypeLimit, allQuads, declared.of, opts.only, statedFields);
 		allQuads.push(...localClustered.quads);
 		for (const c of localClustered.clusters) mergeCluster(c);
 
@@ -930,7 +934,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	async recentAccess(opts: TRecentAccessOpts): Promise<THeldAccess[]> {
 		this.observeRead(STORE_WIDE);
-		const own = this.chain.accessRing.recent({ limit: opts.limit, since: opts.since, scope: opts.scope, readable: this.readable(opts.accessLevel) });
+		const own = this.chain.accessRing.recent({ limit: opts.limit, since: opts.since, until: opts.until, scope: opts.scope, readable: this.readable(opts.accessLevel) });
 		const backing = await Promise.all(this.allStores.map((store) => (store.recentAccess ? store.recentAccess(opts) : Promise.resolve([]))));
 		return [...own, ...backing.flat()].sort((a, b) => b.at - a.at).slice(0, opts.limit);
 	}

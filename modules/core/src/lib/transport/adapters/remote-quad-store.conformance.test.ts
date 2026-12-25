@@ -6,7 +6,9 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { RemoteQuadStore } from "./remote-quad-store.js";
 import { handleStoreCall, isStoreMethod } from "../../domains/store-protocol.js";
 import { callInForce, runInCall } from "../../domains/capability-context.js";
-import { CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
+import { describeQuadStore } from "../../test/quad-store-conformance.js";
+import { describeTimeWindow } from "../../test/time-window-conformance.js";
+import type { TRegisteredDomain } from "../../domains/resources.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { testServedWrite } from "../../test/declared-types.js";
 import { hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
@@ -32,20 +34,21 @@ function servedBy(store: QuadStore): typeof fetch {
 	}) as unknown as typeof fetch;
 }
 
-// The store connects before use, as an instance that mounts it does, so it holds the serving site's principal.
-describeQuadStore(
-	"served by another instance",
-	async (domains) => {
-		const serving = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains));
-		const remote = new RemoteQuadStore({
-			url: "http://serving.example",
-			sign: new FakeInvoker("delegated").signer,
-			graphs: Object.values(CONFORMANCE_TYPES),
-			fetchImpl: servedBy(serving),
-			requiredReferences: serving.requiredReferences,
-		});
-		await remote.connect();
-		return remote;
-	},
-	{ nature: { apart: true } },
-);
+/** The store another instance serves of every type of `domains`. It connects before use, as an instance that mounts it does, so it holds the serving site's principal. */
+async function mounted(domains: Record<string, TRegisteredDomain>): Promise<RemoteQuadStore> {
+	const declarations = readDeclarationsOf(domains);
+	const serving = new QuadStore(newStoreChain(), undefined, () => declarations);
+	const remote = new RemoteQuadStore({
+		url: "http://serving.example",
+		sign: new FakeInvoker("delegated").signer,
+		graphs: [...declarations.types],
+		fetchImpl: servedBy(serving),
+		requiredReferences: serving.requiredReferences,
+	});
+	await remote.connect();
+	return remote;
+}
+
+const SERVED_ELSEWHERE = "served by another instance";
+describeQuadStore(SERVED_ELSEWHERE, mounted, { nature: { apart: true } });
+describeTimeWindow(SERVED_ELSEWHERE, mounted, { accesses: true });

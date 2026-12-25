@@ -95,10 +95,11 @@ export function storeAccessToEntry(vertex: TStoreAccessVertex): TAccessEntry {
 	};
 }
 
-/** Parameters of a recent-access read: how many entries, earliest epoch ms, which kinds, and the caller's access level. */
+/** Parameters of a recent-access read: how many entries, the earliest and the latest epoch ms, which kinds, and the caller's access level. */
 export const RecentAccessOptsSchema = z.object({
 	limit: z.number().int().positive(),
 	since: z.number().int().nonnegative().optional(),
+	until: z.number().int().nonnegative().optional(),
 	scope: AccessScopeSchema,
 	accessLevel: AccessQueryLevelSchema,
 });

@@ -17,7 +17,7 @@ import type {
 	TRecordType,
 } from "@haibun/core/lib/quad-types.js";
 import { requiredReferencesOf } from "@haibun/core/lib/records/derivations/named-records.js";
-import { distinctOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
+import { distinctOf, quadsInWindow, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
 import { assertRegisteredSchema, leveledQuad, subjectKey, typedRecord } from "@haibun/core/lib/quad-types.js";
 import { readQuadRecords, type TRecordReader } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "@haibun/core/lib/records/pipelines/record-density.js";
@@ -261,7 +261,7 @@ export class DeviceGraph implements TDeviceGraph {
 	 * reader sets means the same whether or not a site serves the page. Each subject's level is read from one map, built in one pass. A type `only` names samples the records it
 	 * names, as the site's store samples them. `records` states which of each record the site served for this read: the device holds
 	 * each record in the form its site's read stated it, so the sample states what the device holds and doesn't name the fields a view
-	 * draws a second time.
+	 * draws a second time. A window of time narrows the sample and its counts to the held records it holds.
 	 */
 	async getClusteredQuads(opts: TClusteredQuadsOpts): Promise<TClusteredQuads> {
 		const types = opts.types;
@@ -270,7 +270,11 @@ export class DeviceGraph implements TDeviceGraph {
 		const selects = selectsLevel(opts.accessLevel);
 		const declarations = this.declarations();
 		return sliceOnlyPerType(
-			named.filter((q) => selects({ accessLevel: levels.get(subjectKey(q)) })),
+			quadsInWindow(
+				named.filter((q) => selects({ accessLevel: levels.get(subjectKey(q)) })),
+				opts.window,
+				declarations,
+			),
 			opts.perTypeLimit,
 			[],
 			(type) => declarations.of(type),

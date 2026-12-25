@@ -13,10 +13,14 @@ import { attributedWrite, writerOf, type TWriter } from "../../records/derivatio
 import { provenanceBy } from "../../records/derivations/provenance.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { unitParts, type TStatedUnit } from "../../records/derivations/unit-parts.js";
-import { ACCESS_KIND } from "../../records/domains/access-ring.js";
+import { ACCESS_KIND, ACCESS_RING_CAPACITY, ACCESS_SCOPE } from "../../records/domains/access-ring.js";
 import { refuseEngineWrite, refuseUnlinked } from "../../records/domains/engine-writes.js";
 import { NODE_KEY, WRITE_VERB, type TMergeNode, type TNode, type TReadVersion, type TRemoval, type TUnitWrite, type TWriteVerb } from "../../records/domains/unit.js";
 import type { AccessRing } from "../../records/machines/access-ring.js";
+import { WINDOW_BY, type TTimeWindow } from "../../records/domains/time-window.js";
+import type { TAccessed } from "../../records/derivations/time-window.js";
+import type { TReadable } from "../../domains/readable.js";
+import type { AccessQueryLevel } from "../../domains/resources.js";
 import type { TStoreLevels } from "../ports.js";
 
 /** What a store that writes records as their record reads of the call in progress: the activity each version names, and the principal the instance acts as. */
@@ -31,6 +35,8 @@ export abstract class RecordStore {
 	protected abstract observer(): TStoreObserver | undefined;
 	/** The ring of the store's recent reads and writes. */
 	protected abstract accesses(): AccessRing;
+	/** The records that a read stating the level `stated` returns to its caller. */
+	protected abstract readable(stated: AccessQueryLevel): TReadable<unknown>;
 	/** The field that identifies a record of the type `label`. */
 	abstract idField(label: string): string;
 	/** Writes one unit, and returns the id of its record. Throws the unit's refusal. */
@@ -110,6 +116,17 @@ export abstract class RecordStore {
 	protected observeRead(...keys: readonly string[]): void {
 		const observer = this.observer();
 		for (const key of keys) observer?.read(key);
+	}
+
+	/** The records of each type that the accesses of `window` name, among those a read stating the level `stated` returns, or undefined where the window
+	 *  isn't one of accesses. */
+	protected accessedIn(window: TTimeWindow | undefined, stated: AccessQueryLevel): TAccessed | undefined {
+		if (window === undefined || window.by === WINDOW_BY.written) return undefined;
+		const [since, until] = [window.from, window.to].map((end) => (end === undefined ? undefined : Date.parse(end)));
+		const scope = window.by === WINDOW_BY.read ? ACCESS_SCOPE.reads : ACCESS_SCOPE.both;
+		const byType = Map.groupBy(this.accesses().recent({ limit: ACCESS_RING_CAPACITY, since, until, scope, readable: this.readable(stated) }), ({ label }) => label);
+		const ids = new Map([...byType].map(([label, entries]) => [label, new Set(entries.map(({ id }) => id))]));
+		return (label) => ids.get(label) ?? new Set();
 	}
 
 	/** Records in the ring the read of each of `records` at the time `at`. A reference states no level, and isn't a record read. */

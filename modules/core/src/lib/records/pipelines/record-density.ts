@@ -23,7 +23,7 @@ export async function densityOverQuadStore(store: TRecordReader, query: TDensity
 	const bucketOfRecord = span === undefined ? () => 0 : spanBuckets(span);
 	const buckets: Record<string, number>[] = Array.from({ length: bucketsOf(query) }, () => ({}));
 	const filters = [...(query.filters === undefined ? [] : query.filters), ...(span === undefined ? [] : [spanOf(span)])];
-	for (const individual of await readUpTo(store, { accessLevel: query.accessLevel, label: query.label, filters }, MAX_PAGE_ROWS)) {
+	for (const individual of await readUpTo(store, { accessLevel: query.accessLevel, label: query.label, filters, window: query.window }, MAX_PAGE_ROWS)) {
 		const bucket = bucketOfRecord(individual);
 		if (bucket < 0) continue;
 		const group = groupOf(individual[query.groupBy]);

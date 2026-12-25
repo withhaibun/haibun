@@ -180,7 +180,8 @@ function schemaShape(schema: z.ZodType | undefined): Record<string, z.ZodType> {
 }
 
 /** The queryable surface of a persisted type, from its declaration alone: declared sortColumns, CONTEXT facets,
- *  the GENERATED_AT_TIME field, and bounded primitive schema fields. The identifier is excluded: an id
+ *  the GENERATED_AT_TIME field, the field that states when what a record records happened (`validTimeFieldOf`), which places it in a
+ *  window of time, and bounded primitive schema fields. The identifier is excluded: an id
  *  dereferences, it is not searched. Every layer that offers or accepts field queries reads this one derivation,
  *  so what a client is offered is what a store accepts. */
 export function queryableFields(domain: { schema: z.ZodType | undefined; topology: THypermediaTopology }): string[] {
@@ -190,6 +191,8 @@ export function queryableFields(domain: { schema: z.ZodType | undefined; topolog
 		const rel = relOf(def);
 		if (rel === LinkRelations.CONTEXT.rel || rel === LinkRelations.GENERATED_AT_TIME.rel) out.add(field);
 	}
+	const validTime = validTimeFieldOf(topology);
+	if (validTime !== undefined) out.add(validTime);
 	for (const [field, zodField] of Object.entries(schemaShape(domain.schema))) if (boundedPrimitiveKind(zodField) !== undefined) out.add(field);
 	for (const field of [topology.id, ...hostOnlyFieldsOf(topology.properties)]) out.delete(field);
 	return [...out].sort();
