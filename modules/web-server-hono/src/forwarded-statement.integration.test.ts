@@ -7,6 +7,7 @@
 import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { DEF_PROTO_OPTIONS, freePort, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
@@ -26,8 +27,18 @@ import { OF_FEATURE_ACTION, PROVE_KEY } from "@haibun/core/lib/transport/domains
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { SHOW_STEPS_ACTION } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { ASSUMING_MODE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
-import { Access, ACCESS_BROADEST_FIRST, AccessQuery, NOTE_LABEL, noteDomainDefinition, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import {
+	Access,
+	ACCESS_BROADEST_FIRST,
+	AccessQuery,
+	LinkRelations,
+	NOTE_LABEL,
+	noteDomainDefinition,
+	PersistedVertexSchema,
+	PRINCIPAL_LABEL,
+} from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { OK, VERDICT, verdictOf, type THaibunEvent, type TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import { callLevelOf } from "@haibun/core/lib/domains/capability-context.js";
@@ -42,7 +53,7 @@ const PAGE = "urn:example:page";
 const CRITERION = "urn:example:criterion";
 const AT = "2026-12-06T00:00:00.000Z";
 /** The actions the stand-in's steps require. */
-const PROBE = { a: "Probe:a", b: "Probe:b" } as const;
+const PROBE = { a: "Probe:a", b: "Probe:b", posts: "Probe:posts" } as const;
 /** Each holder the launcher signs as, and what the host grants it. Each holds the read of the host's steps and the statement of a feature's step. */
 const HOLDER = {
 	every: { name: "launcher", grant: ["*"] },
@@ -69,6 +80,15 @@ class Hypotheses extends AStepper {
 	});
 }
 
+/** A type whose records every reader reads. */
+const POSTING = "Posting";
+const postingDomain = declareDomain({
+	selectors: ["test-posting"],
+	schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string() }),
+	description: "A record every reader reads",
+	topology: { persistedAs: POSTING, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } },
+});
+
 /** The value each `probe reads` received, as the host that ran it read it. */
 const READ: string[] = [];
 /** The id `probe supplies` gives, which the launcher holds as a variable the host doesn't hold. */
@@ -77,7 +97,7 @@ const SUPPLIED = "urn:example:supplied";
 /** Steps that each require an action of their own. */
 class Probe extends AStepper {
 	description = "Steps that require an action each.";
-	cycles = { getConcerns: () => ({ domains: [noteDomainDefinition] }) };
+	cycles = { getConcerns: () => ({ domains: [noteDomainDefinition, postingDomain] }) };
 	steps = declareSteps({
 		supplies: {
 			capability: READS_NOTHING_ITSELF,
@@ -113,6 +133,18 @@ class Probe extends AStepper {
 					.getStore()
 					.create({ "@type": NOTE_LABEL, body: value, author: "probe", generatedAtTime: AT, accessLevel: callLevelOf({ type: NOTE_LABEL, levels: ACCESS_BROADEST_FIRST }) });
 				world.eventLogger.info(`${value} is kept`);
+				return OK;
+			},
+		},
+		posts: {
+			description: TEST_STEP,
+			gwta: `probe posts {value: ${DOMAIN_TEXT}}`,
+			contract: { changes: [recordChange(POSTING)] },
+			action: async ({ value }: { value: string }) => {
+				this.getWorld().eventLogger.info(`${value} is posted`);
+				await this.getWorld()
+					.shared.getStore()
+					.create({ "@type": POSTING, id: value, generatedAtTime: AT, accessLevel: callLevelOf({ type: POSTING, levels: [Access.public] }) });
 				return OK;
 			},
 		},
@@ -259,6 +291,23 @@ describe("a statement on another host", () => {
 		const last = await lastOf(HOLDER.every, [`on host ${HOST}, probe notes because "its key was revoked"`]);
 		expect(last.ok, JSON.stringify(last)).toBe(true);
 		expect(READ).toEqual(["its key was revoked"]);
+	});
+
+	it.each([
+		["refuses, where the launcher states no level,", "", false],
+		["writes, at the level the launcher states,", `at access "${Access.public}", `, true],
+	])("%s a public record that a statement holding no read there derives from a private argument", async (_name, stated, written) => {
+		const id = `posting ${written}`;
+		const last = await lastOf(HOLDER.every, [`given word as "${id}"`, `on host ${HOST}, ${stated}holding only "${PROBE.posts}", probe posts word`]);
+		expect(last.ok, JSON.stringify(last)).toBe(written);
+		const postings = await readUpTo(host.shared.getStore(), { accessLevel: AccessQuery.public, label: POSTING }, MAX_PAGE_ROWS);
+		expect(postings.filter((posting) => posting.id === id)).toHaveLength(written ? 1 : 0);
+		const events = logged.filter((event) => JSON.stringify(event).includes(id));
+		expect(events.length).toBeGreaterThan(0);
+		expect(
+			events.filter(({ accessLevel }) => accessLevel !== Access.private).map(({ kind }) => kind),
+			"the events that quote it",
+		).toEqual([]);
 	});
 
 	it.each([

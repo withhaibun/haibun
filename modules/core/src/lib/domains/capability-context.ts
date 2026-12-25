@@ -657,9 +657,9 @@ export const callTurn = (): { turn?: TReaderLimit } => {
 };
 
 /** Returns the bound of the writes and events of the call in progress: the call's ceiling, what its caller holds, whether it reads records, and
- *  what confines its private reads, with the level its arguments were read at where that is above the ceiling. The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't
- *  read a record, so a ceiling doesn't bound its writes. Its write is gated by the write's own action, and `writtenAt` writes it at the level it
- *  states or its type declares. */
+ *  what confines its private reads, with the level its arguments were read at where the call itself doesn't read that level. The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't
+ *  read a record, so a ceiling doesn't bound its writes, and the level its arguments were read at does, since its statement's author or the instance that sent the call read them. Its write is gated by the
+ *  write's own action, and `writtenAt` writes it at the level it states or its type declares. */
 // C-DECISION: `reading at` narrows what a step reads and states no level to write at, and the step still reads its arguments as its author does. So what the step writes and states no level for, a record
 // or an event, is at least as private as those arguments, and a line that writes a private value at a wider level states that level (`at access`).
 export function writeBound(): TWriteBound {
@@ -667,7 +667,7 @@ export function writeBound(): TWriteBound {
 	const refused = scope !== undefined && "refusal" in scope;
 	const ceiling = refused ? undefined : scope?.ceiling;
 	const readAt = callArgumentsAt();
-	const argumentsAt = ceiling !== undefined && readAt !== undefined && readMoreWidely(ceiling, readAt) ? readAt : undefined;
+	const argumentsAt = refused || (ceiling !== undefined && readAt !== undefined && readMoreWidely(ceiling, readAt)) ? readAt : undefined;
 	return { ceiling, held, readsRecords: !refused, argumentsAt, ...confinementOf(scope) };
 }
 

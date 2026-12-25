@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { AStepper, READING } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { ActionSchema, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, derivedUndeclaredLevelRefusal, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { getDefaultWorld, warmPipeline } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { StepRegistry } from "@haibun/core/lib/step-registry.js";
@@ -11,7 +11,8 @@ import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { callWriteLevel } from "@haibun/core/lib/domains/capability-context.js";
+import { callLevelOf, callWriteLevel, type TEnvelopeLevels } from "@haibun/core/lib/domains/capability-context.js";
+import type { TReaderLimit } from "@haibun/core/lib/domains/readable.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { boundaryCaller, calledStep, dispatchCall, NOT_RUN, recordedRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -41,18 +42,26 @@ class RelayStepper extends AStepper {
 		},
 		guarded: { description: TEST_STEP, gwta: "guarded", capability: GUARDED, action: () => Promise.resolve(OK) },
 		notesItsWriteLevel: { description: TEST_STEP, gwta: "note the write level", capability: RELAY, action: () => (WRITTEN_AT.push(callWriteLevel()), Promise.resolve(OK)) },
+		notesItsDerivedLevel: {
+			description: TEST_STEP,
+			gwta: "note the derived level",
+			capability: RELAY,
+			action: () => (WRITTEN_AT.push(callLevelOf(PUBLISHED)), Promise.resolve(OK)),
+		},
 	});
 }
 
-/** The write level each call of the noting step read. */
+/** The levels of a type that declares more than one. */
+const PUBLISHED = { type: "Published", levels: [Access.opened, Access.public] };
+/** The level each call of a noting step read. */
 const WRITTEN_AT: Array<string | undefined> = [];
 
 const CALLER = "did:example:caller";
 const ROOT_KEY = "did:example:root";
 const REVOKED = "urn:cap:revoked";
 /** Returns a branded caller from boundaryCaller for dispatch tests. */
-const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn): TCaller => {
-	const caller = boundaryCaller({ delegateOf: () => CALLER }, { allowedAction, held, principal: CALLER, restsOn });
+const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn, turn?: TReaderLimit): TCaller => {
+	const caller = boundaryCaller({ delegateOf: () => CALLER }, { allowedAction, held, principal: CALLER, restsOn }, undefined, { turn });
 	if ("refused" in caller) throw new Error(caller.refused);
 	return caller;
 };
@@ -171,20 +180,41 @@ describe("a call that doesn't prove a key", () => {
 });
 
 describe("a call's write level", () => {
-	it("is the level its envelope states to write at, and not the level its arguments were read at, which limits what the call derives", async () => {
+	/** The levels a noting step reads, as `method`, in a call of `caller` whose envelope states each of `envelopes`. */
+	const notedBy = async (method: string, caller: TCaller, envelopes: TEnvelopeLevels[]) => {
 		const world = getDefaultWorld();
 		world.runtime.backgrounds = [];
 		const stepper = new RelayStepper();
 		await stepper.setWorld(world, [stepper]);
 		const within = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
-		const caller = callerOf([RELAY], ["*"]);
 		WRITTEN_AT.length = 0;
-		for (const levels of [{ writingAt: Access.opened }, { argumentsAt: Access.opened }, {}]) {
-			const called = calledStep(within, { method: "RelayStepper-notesItsWriteLevel", params: {}, asks: undefined, under: undefined }, caller);
+		for (const levels of envelopes) {
+			const called = calledStep(within, { method: `RelayStepper-${method}`, params: {}, asks: undefined, under: undefined }, caller);
 			if ("refused" in called) throw new Error(called.refused.error);
-			expect((await dispatchCall(within, caller, called.featureStep, levels)).ok).toBe(true);
+			const result = await dispatchCall(within, caller, called.featureStep, levels);
+			if (!result.ok) throw new Error(result.errorMessage);
 		}
-		expect(WRITTEN_AT).toEqual([Access.opened, undefined, undefined]);
+		return [...WRITTEN_AT];
+	};
+
+	it("is the level its envelope states to write at, and not the level its arguments were read at, which limits what the call derives", async () => {
+		const noted = await notedBy("notesItsWriteLevel", callerOf([RELAY], ["*"]), [{ writingAt: Access.opened }, { argumentsAt: Access.opened }, {}]);
+		expect(noted).toEqual([Access.opened, undefined, undefined]);
+	});
+
+	it("is refused where a caller without a read derives a record from arguments more private than its type, unless its envelope states a level", async () => {
+		const writesOnly = callerOf([RELAY], [RELAY]);
+		await expect(notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.private }])).rejects.toThrow(
+			derivedUndeclaredLevelRefusal(PUBLISHED.type, Access.private, PUBLISHED.levels),
+		);
+		expect(await notedBy("notesItsDerivedLevel", writesOnly, [{ argumentsAt: Access.private, writingAt: Access.public }, {}])).toEqual([Access.public, Access.opened]);
+	});
+
+	it("is no wider than its arguments where a turn that reads less makes the call, unless its envelope states a level", async () => {
+		const inPublicTurn = callerOf([RELAY], ["*"], undefined, { ceiling: Access.public });
+		const readingAt = Access.public;
+		const envelopes = [{ readingAt }, { readingAt, argumentsAt: Access.opened }, { readingAt, argumentsAt: Access.opened, writingAt: Access.public }];
+		expect(await notedBy("notesItsDerivedLevel", inPublicTurn, envelopes)).toEqual([Access.public, Access.opened, Access.public]);
 	});
 });
 

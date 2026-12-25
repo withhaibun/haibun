@@ -295,7 +295,7 @@ export type TAccessBound = TReadBound & { held: string | string[] | undefined };
 
 /** The bounds on a writer: those on the caller, and `readsRecords`, whether it reads any record. A ceiling bounds neither the instance's own
  *  writes nor those of a caller without a read action, and the instance reads every record and that caller none. `argumentsAt` is the level the
- *  step that writes read its arguments at, where that is above the level its call reads at. */
+ *  step that writes read its arguments at, where its call doesn't read that level itself. */
 export type TWriteBound = TAccessBound & { readonly readsRecords: boolean; readonly argumentsAt?: AccessLevel | undefined };
 
 /** The types a component's delegation names, as a refusal states them. */
