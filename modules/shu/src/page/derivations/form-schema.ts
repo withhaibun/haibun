@@ -32,7 +32,8 @@ const linkProperty = (of: string, relation: string, { label = relation, open, ta
 	type: "array",
 	...(functional === true ? { maxItems: 1 } : {}),
 	items: { type: "object", properties: { [NODE_KEY.id]: { type: "string" } }, required: [NODE_KEY.id], recordTypes: open ? declared : targets },
-	link: { of, label },
+	of,
+	link: label,
 });
 
 /** A field whose value the form takes as JSON. */
@@ -48,7 +49,7 @@ function recordDataProperty({ label, idField, keys, jsonSchema, properties, edge
 	const fields = stated.map(([field, prop]): [string, TInputProperty] => {
 		const edge = edges[field];
 		// A field of a relation whose range is open holds an IRI as its text, so only a closed range names the type of the record its id is of.
-		return [field, edge === undefined || edge.open ? prop : namingRecords(prop, edge.targets)];
+		return [field, { ...(edge === undefined || edge.open ? prop : namingRecords(prop, edge.targets)), of: label }];
 	});
 	const links = Object.entries(edges)
 		.filter(([relation, { owns, instanceStates }]) => schema.properties?.[relation] === undefined && owns !== true && instanceStates !== true)

@@ -24,8 +24,8 @@ const RECORDS: TInputSchema = {
 		readers: { type: "array", items: { type: "string", recordTypes: [PERSON] } },
 		about: { type: "object", properties: { persistedAs: text, id: text }, recordTypes: [PERSON, GROUP] },
 		note: { type: "object", properties: { id: text }, recordTypes: [PERSON] },
-		actor: { type: "array", maxItems: 1, items: reference(PERSON, GROUP), link: { of: "Post", label: "actor" } },
-		cites: { type: "array", items: reference(PERSON), link: { of: "Post", label: "cites" } },
+		actor: { type: "array", maxItems: 1, items: reference(PERSON, GROUP), of: "Post", link: "actor" },
+		cites: { type: "array", items: reference(PERSON), of: "Post", link: "cites" },
 	},
 };
 const SCHEMA: TInputSchema = {

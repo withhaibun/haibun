@@ -20,6 +20,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { SEARCH_DEBOUNCE_MS } from "../controllers/clock-controller.js";
 import { HISTORY, navigate } from "../controllers/route-controller.js";
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
+import { fieldIri } from "../controllers/catalog-controller.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
@@ -112,6 +113,12 @@ function control<T extends HTMLElement>(caller: ShuStepCaller, name: string): T 
 	return found;
 }
 
+/** The visible name of the control named `name`: the name of the nearest field that holds it, and the term the name links to. */
+const named = (caller: ShuStepCaller, name: string): (string | null)[] => {
+	const field = control(caller, name).closest(SHU_TAG.FIELD);
+	return [field?.getAttribute("label") ?? null, field?.getAttribute("term") ?? null];
+};
+
 /** Chooses `option` in the form's select `select`, as a reader does. */
 async function choose(caller: ShuStepCaller, select: HTMLSelectElement, option: string): Promise<void> {
 	select.value = option;
@@ -187,6 +194,25 @@ describe("shu-step-caller", () => {
 		expect(shown(caller), "the chosen type's fields").toContain('name="data.title"');
 		expect(shown(caller)).toContain('name="data.id"');
 		expect(shown(caller), "the step that writes the record states its time").not.toContain('name="data.generatedAtTime"');
+	});
+
+	it("states a visible name for each input, the parameter's or the field's declared one, which links to the term the field declares", async () => {
+		const greet = await aCaller(GREET);
+		expect(named(greet, "name")).toEqual(["name", null]);
+		const issuer = await aCaller(ISSUER);
+		expect([named(issuer, "issuer.did"), named(issuer, "issuer.name")]).toEqual([
+			["did", null],
+			["name", null],
+		]);
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin), []);
+		const create = await aCaller(CREATE_TYPED, {}, concerns, { label: NOTE });
+		expect([named(create, "label"), named(create, "data.title"), named(create, "data.id")]).toEqual([
+			["label", null],
+			["title", fieldIri(NOTE, "title")],
+			["id", fieldIri(NOTE, "id")],
+		]);
+		expect(fieldIri(NOTE, "title"), "the title declares a term").toBeDefined();
+		expect(control<HTMLInputElement>(create, "data.title").getAttribute("aria-label"), "the accessible name is the visible one").toBe("title");
 	});
 
 	it("renders the fields of a Note, whose statement names a definition its schema holds, as a line and its JSON", async () => {
@@ -305,6 +331,7 @@ describe("shu-step-caller", () => {
 			return caller;
 		};
 		const rated = await inPlace({ label: NOTE, rating: "high" });
+		expect(named(rated, "id"), "an input filled in place states its parameter's name").toEqual(["id", null]);
 		await vi.waitFor(() => expect(control<ShuCombobox>(rated, "id").options.map(({ label }) => label)).toEqual(["Shopping list"]));
 		await pickRecord(rated, "id", "Shopping list");
 		await submitted(rated);
@@ -751,6 +778,10 @@ describe("shu-step-caller", () => {
 		});
 		const caller = await aCaller(ISSUE, {}, undefined, { claims: '[{"name":"first"}]', subject: '{"sector":"unlicensed"}' });
 		const input = (name: string) => caller.shadowRoot?.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+		expect(
+			["claims.0.name", "subject.0.name", "subject.0.value"].map((name) => named(caller, name)[0]),
+			"each input of a row states its name",
+		).toEqual(["name", "name", "value"]);
 		expect([input("claims.0.name")?.value, input("subject.0.name")?.value, input("subject.0.value")?.value], "the inputs start with the structures given").toEqual([
 			"first",
 			"sector",

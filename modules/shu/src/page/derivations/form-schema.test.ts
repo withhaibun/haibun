@@ -63,7 +63,7 @@ describe("formSchemaOf", () => {
 
 	it("offers each relation that no field states as a list of references to its range, one at most where the relation is functional", () => {
 		const { object } = dataOf(POST);
-		expect(object).toMatchObject({ maxItems: 1, items: { recordTypes: DECLARED }, link: { of: POST, label: "About" } });
+		expect(object).toMatchObject({ maxItems: 1, items: { recordTypes: DECLARED }, of: POST, link: "About" });
 		expect(inputKindOf(object)).toBe(INPUT_KIND.rows);
 	});
 

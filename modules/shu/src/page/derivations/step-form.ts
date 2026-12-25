@@ -28,8 +28,11 @@ export type TInputProperty = {
 	$ref?: string;
 	/** The types whose records the property names, where it names a record. The form states them from the page's catalog (`form-schema.ts`). */
 	recordTypes?: readonly string[];
-	/** The relation the property writes, where a person adds it to a record beside the fields its schema states: the type that declares it, and its label. */
-	link?: { readonly of: string; readonly label: string };
+	/** The type that declares the property, where it is a field or a relation of a record. The form states it from the page's catalog, and names the property's
+	 *  input by the term the type declares. */
+	of?: string;
+	/** The label of the relation the property writes, where a person adds it to a record beside the fields its schema states. */
+	link?: string;
 	[key: string]: unknown;
 };
 export type TInputSchema = { properties?: Record<string, TInputProperty>; required?: string[] };
