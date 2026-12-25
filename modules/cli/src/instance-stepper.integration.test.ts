@@ -68,7 +68,7 @@ import { asStated, RECORDED_CALL, recordRun, recordRunIn, type TFeatureRun } fro
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome, lineNotStartedRefusal } from "./pipelines/run-outcome.js";
-import { caveatRefusal, freePort, getDefaultWorld, LOOPBACK_CAVEAT, underCaveat } from "@haibun/core/lib/test/lib.js";
+import { callOfTest, caveatRefusal, freePort, getDefaultWorld, inPrivateTurn, LOOPBACK_CAVEAT, underCaveat } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { activeSitePrincipal, DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
@@ -896,6 +896,8 @@ describe("a run's feature filter", () => {
 
 /** The line of a feature that launches an instance, as the step receives it. */
 const LAUNCHING_LINE = { seqPath: [0, 1, 1, 1] };
+/** Runs `act` in a model's turn that reads at private and holds every action, so what refuses it is the turn alone. */
+const inHeldTurn = <T>(act: () => T): T => inPrivateTurn(() => runInCall({ ...callOfTest(), capabilityAction: RUN_AUTHORITY, held: RUN_AUTHORITY }, act));
 
 /** An instance that serves, which has served no request and serves none now. */
 const SERVES = (hostId: number): THandshake => ({
@@ -1170,6 +1172,41 @@ describe("a start under a capability's caveats", () => {
 	});
 });
 
+describe("a start in a model's turn that reads above public", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it("is refused for each step that starts a haibun process, before one is forked or ended", async () => {
+		const supervisor: AStepper = stepper();
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild());
+		const terminated = vi.spyOn(supervisorPorts.processes, "terminate").mockResolvedValue();
+		vi.spyOn(supervisorPorts.processes, "occupant").mockResolvedValue(undefined);
+		vi.spyOn(supervisorPorts.hosts, "begin").mockResolvedValue(SERVES(9));
+		const where = testTempDir("haibun-turn-start-");
+		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [] }));
+		const [port, hostId] = [8051, 9];
+		const run = (name: string, args: TStepArgs) => {
+			const action = supervisor.steps[name]?.action;
+			if (action === undefined) throw new Error(`the supervisor has no step ${name}`);
+			return action(args, { seqPath: [0, 1, 1, 1] } as TFeatureStep) as Promise<TResult>;
+		};
+		expect(await runInCall(callerAt({ principal: undefined, held: RUN_AUTHORITY }), () => run("startInstance", { where, port, hostId }))).toMatchObject({ ok: true });
+		forked.mockClear();
+		const starts: [string, TStepArgs][] = [
+			["startInstance", { where, port: port + 1, hostId }],
+			["startInstances", { launches: [{ where, port: port + 1, hostId }] }],
+			["restartInstance", { port }],
+			["startRun", { where, filter: "", from: "", port: 0, hostId: 0, run: "matching" }],
+			["startRunStating", { where, statements: ["private-words"], run: "stating" }],
+		];
+		for (const [name, args] of starts)
+			await expect(
+				inHeldTurn(() => run(name, args)),
+				name,
+			).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.sendsAbove } });
+		expect([forked.mock.calls, terminated.mock.calls]).toEqual([[], []]);
+	});
+});
+
 describe("provisioning a peer space", () => {
 	afterEach(() => vi.restoreAllMocks());
 	const [KEIKO, TAMPOPO] = ["did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK", "did:key:z6MkfrQREj6ptzHkmGc9ky7Q5EbYsdYdZ3drC6iXk9gjUJxa"];
@@ -1277,6 +1314,12 @@ describe("provisioning a peer space", () => {
 		await expect(underCaveat(ports, held, () => provision())).rejects.toMatchObject(caveatRefusal(CAVEATED_ACTION.spawn, ports, "8466"));
 		expect([nodeFS.existsSync(spacesDir), forked.mock.calls.length]).toEqual([false, 0]);
 		expect(await provision()).toMatchObject({ ok: true });
+	});
+
+	it("refuses a space in a model's turn that reads above public, before it writes the space's directory", async () => {
+		const { spacesDir, forked, provision } = supervising(8467);
+		await expect(inHeldTurn(() => provision())).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.sendsAbove } });
+		expect([nodeFS.existsSync(spacesDir), forked.mock.calls.length]).toEqual([false, 0]);
 	});
 
 	it("writes the option a template's stepper declares for the space's quorum", async () => {

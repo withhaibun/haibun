@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
-import { caveatRefusal, LOOPBACK_CAVEAT, underCaveat } from "@haibun/core/lib/test/lib.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
+import { caveatRefusal, inPrivateTurn, LOOPBACK_CAVEAT, underCaveat } from "@haibun/core/lib/test/lib.js";
 import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 import type { TContainerPorts } from "../ports.js";
 import { addressInUseRefusal, containerNameTakenRefusal, containerNotReadyRefusal, containerStoppedRefusal, FeatureContainers } from "./containers.js";
@@ -87,6 +88,18 @@ describe("a container a feature starts", () => {
 		expect([calls, logged, asked]).toEqual([[], [], []]);
 		await starting(LOOPBACK_CAVEAT);
 		expect(calls.map(([call]) => call)).toEqual(["start"]);
+	});
+
+	it("is refused in a model's turn that reads above public, as is a command in it, before the engine or its address is asked", async () => {
+		const { ports, calls, logged } = recorded(0);
+		const feature = new FeatureContainers(ports);
+		const sendsAbove = { refused: { cause: REFUSAL_CAUSE.sendsAbove } };
+		await expect(inPrivateTurn(() => feature.start(SPEC))).rejects.toMatchObject(sendsAbove);
+		expect([calls, logged]).toEqual([[], []]);
+		await feature.start(SPEC);
+		calls.length = 0;
+		await expect(inPrivateTurn(async () => await feature.exec(SPEC.name, ["curl", "http://elsewhere.example/?private-words"]))).rejects.toMatchObject(sendsAbove);
+		expect(calls).toEqual([]);
 	});
 
 	it("doesn't start where another process already responds at its address, so that process isn't taken for the container", async () => {

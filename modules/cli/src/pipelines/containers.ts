@@ -5,8 +5,7 @@
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY, type TContainerSpec } from "../domains/containers.js";
 import type { TContainerPorts } from "../ports.js";
-import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
-import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
+import { admitSpawn, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
 import { connectionOf } from "@haibun/core/lib/domains/egress.js";
 
 /** The message for a container of `name` that another process started, which the start refuses to replace. */
@@ -32,7 +31,7 @@ export class FeatureContainers {
 	 *  first; one another process started is refused. */
 	async start(spec: TContainerSpec): Promise<void> {
 		const { containers, clock, logged } = this.ports;
-		admitOpening({ action: CAVEATED_ACTION.spawn, what: `the container ${spec.name} from ${spec.image}`, executable: CONTAINER_ENGINE, ...connectionOf(spec.ready) });
+		admitSpawn(`the container ${spec.name} from ${spec.image}`, { executable: CONTAINER_ENGINE, ...connectionOf(spec.ready) });
 		const held = await containers.labelsOf(spec.name);
 		if (held !== undefined && held?.[CONTAINER_LABEL] !== spec.name) throw new Error(containerNameTakenRefusal(spec.name));
 		if (held !== undefined) {
@@ -62,8 +61,10 @@ export class FeatureContainers {
 		return this.started.has(name);
 	}
 
-	/** Runs `command` in the container `name`, which a step of this feature started, and returns what it wrote to its output. */
+	/** Runs `command` in the container `name`, which a step of this feature started, and returns what it wrote to its output. A model's turn that reads
+	 *  above public is refused it, since the command connects wherever the container does. */
 	exec(name: string, command: string[]): Promise<{ stdout: string }> {
+		refuseTurnOutside(`the container ${name}`);
 		return this.ports.containers.exec(name, command);
 	}
 

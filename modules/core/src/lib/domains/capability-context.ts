@@ -866,6 +866,15 @@ export function admitConnection(what: string, address: string | URL): void {
 	refuseTurnAt(address);
 }
 
+/** Admits the start of `what`, a process outside this one, from `executable`, which serves at `host` and `port`, where a caveat of the call in force allows
+ *  it, and refuses it in a model's turn that `isTurnHeld` holds. */
+// C-DECISION: the model states what is started and what it runs, and a started process connects wherever it chooses outside the turn. A child takes no bound
+// from the call that starts it, so the start is refused, whatever the process is.
+export function admitSpawn(what: string, { executable, host, port }: { executable: string; host: string; port: number }): void {
+	admitOpening({ action: CAVEATED_ACTION.spawn, what, executable, host, port });
+	refuseTurnOutside(what);
+}
+
 /** Whether something bounds where the call in force connects: a caveat of its capability, or a turn whose reads an outside receiver doesn't receive.
  *  A client that follows redirects itself holds each one to `admitConnection` in such a call. */
 export const isConnectionBounded = (): boolean => inCall()?.caveats !== undefined || isTurnHeld();
