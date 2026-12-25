@@ -369,7 +369,7 @@ class Haibun extends AStepper implements IHasCycles {
 		),
 		limitedPer: this.listCombinator(
 			`limited to {count: ${DOMAIN_NUMBER}} per {field: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_CLAUSE}}`,
-			"Keeps the first items of the statement's list for each value of a field they hold, up to the count. The count of the whole list stays.",
+			"Keeps the first items of the statement's list for each value of a field they hold, up to the count, and counts what it keeps, so a count of 1 for each value counts the values.",
 			{ transformsList: ({ count, field }) => perFieldItems(count, field) },
 		),
 		whose: this.listCombinator(
@@ -392,7 +392,7 @@ class Haibun extends AStepper implements IHasCycles {
 		),
 		atLeast: this.listCombinator(
 			`at least {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_CLAUSE}}`,
-			"Returns the statement's list where it holds at least the count of items, and is refused with the count it holds otherwise. Under until, it waits for the count.",
+			"Returns the statement's list where it holds at least the count of items, and is refused with the count it holds otherwise. Whether a list that was read in part holds that many is unknown. Under until, it waits for the count.",
 			{ transformsList: ({ count }) => atLeastItems(count) },
 		),
 		since: this.listCombinator(

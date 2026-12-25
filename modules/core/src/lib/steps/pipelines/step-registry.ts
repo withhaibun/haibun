@@ -6,7 +6,7 @@
 import { READING, type AStepper, type TStepperStep, type TFeatureStep } from "../domains/stepper.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import { ControlEvent, STEPS_CHANGED, type TActionResult, type TStepArgs } from "../../domains/protocol.js";
-import { actionNotOK, errorDetail, StatedRefusalError } from "../../domains/util.js";
+import { actionNotOK, actionUnknown, errorDetail, StatedRefusalError } from "../../domains/util.js";
 import { listQueries, listedProducts, type TListDeclaration, type TListStage } from "../../domains/lists.js";
 import { stepList } from "../derivations/step-hypermedia.js";
 import { withoutListLimit } from "../domains/query-bound.js";
@@ -243,7 +243,8 @@ function listedCall(world: TWorld, stepDef: TStepperStep, featureStep: TFeatureS
 function listedResult(result: TActionResult & { ok: true }, declared: TListDeclaration, stages: readonly TListStage[]): TActionResult {
 	if (result.products === undefined) return actionNotOK(NOT_A_LIST);
 	const listed = listedProducts(result.products, declared, stages);
-	return "refused" in listed ? actionNotOK(listed.refused) : { ...result, products: listed.products };
+	if ("refused" in listed) return listed.verdict === undefined ? actionNotOK(listed.refused) : actionUnknown(listed.refused);
+	return { ...result, products: listed.products };
 }
 
 /** The statement of a step that threw an error other than a refusal, which carries the error's message. */

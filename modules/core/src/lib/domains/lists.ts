@@ -13,6 +13,7 @@ import { CONCEPT_OPERATOR, EXPR, notComparison, WHOSE_OPERATOR, whoseComparison 
 import { actionList } from "./actions.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
 import { namesOf, referencedName } from "../records/domains/unit.js";
+import { VERDICT } from "./protocol.js";
 
 /** An item of a list. */
 export type TListItem = Record<string, unknown>;
@@ -50,8 +51,12 @@ export const keptEntries = <T>(record: Record<string, T>, kept: ReadonlySet<stri
 /** A list as a listing reads it: its items, how many there are, whether that count is a floor, and the field of each item
  *  that states its time, where its domain declares one. */
 export type TList = { items: TListItem[]; total: number; saturated: boolean; time?: string; fields?: readonly string[]; matched?: readonly string[] };
+/** Why a combinator makes no list: the refusal, and that its verdict is unknown where the items the list left out could change it. */
+export type TListRefusal = { refused: string; verdict?: typeof VERDICT.unknown };
 /** What a combinator makes of a list: another list, or why it can't. */
-export type TListing = (list: TList) => TList | { refused: string };
+export type TListing = (list: TList) => TList | TListRefusal;
+/** The list with only `items` of its items, counted. The count is a floor where the list held fewer items than it counted, since an item it left out could be kept. */
+const narrowedTo = (list: TList, items: TListItem[]): TList => ({ ...list, items, total: items.length, saturated: list.saturated || list.items.length < list.total });
 
 /** The filters, order, offset and limit of a list that a read which takes them applies at its source, in place of the listings
  *  that state them, so the count of the whole list stays the source's count. */
@@ -83,7 +88,7 @@ export const matchingItems =
 	(text: string): TListing =>
 	(list) => {
 		const items = list.items.filter((item) => containsText(valueTexts(item), text));
-		return { ...list, items, total: items.length, matched: [...(list.matched ?? []), text] };
+		return { ...narrowedTo(list, items), matched: [...(list.matched ?? []), text] };
 	};
 
 /** The count of the list without its items. */
@@ -127,7 +132,7 @@ const timedItems =
 		const { time } = list;
 		if (time === undefined) return { refused: timedItemsRefusal(combinator) };
 		const items = list.items.filter((item) => satisfies(item[time], { predicate: time, operator, value: at.toISOString() }));
-		return { ...list, items, total: items.length };
+		return narrowedTo(list, items);
 	};
 
 /** The records whose time is at or after the time. */
@@ -237,10 +242,10 @@ export const whoseItems =
 				? held !== undefined && held !== null && containsText([String(held)], value)
 				: satisfies(held, { predicate: field, operator, value, ...(values === undefined ? {} : { values }) });
 		const items = list.items.filter((item) => comparedValues(heldAt(item, field)).some(kept));
-		return { ...list, items, total: items.length };
+		return narrowedTo(list, items);
 	};
 
-/** The first `count` items of each value of a field. The count of the whole list stays. */
+/** The first `count` items of each value of a field, counted, so `at least 2, limited to 1 per "subject", …` holds over two subjects and not over two records of one. */
 export const perFieldItems =
 	(count: number, field: string): TListing =>
 	(list) => {
@@ -249,13 +254,13 @@ export const perFieldItems =
 		if (unheld !== undefined) return unheld;
 		const kept = new Map<string, number>();
 		const items = list.items.filter((item) => {
-			const value = String(item[field]);
+			const value = JSON.stringify(comparedValues(item[field]));
 			const held = kept.get(value);
 			const now = held === undefined ? 1 : held + 1;
 			kept.set(value, now);
 			return now <= count;
 		});
-		return { ...list, items };
+		return narrowedTo(list, items);
 	};
 
 /** The refusal of a list that holds `total` items where a statement states exactly `count`. */
@@ -269,15 +274,21 @@ export const exactlyItems =
 		if (list.saturated)
 			return {
 				refused: `the list has ${list.total} or more items and its exact count wasn't computed, so it can't be checked for exactly ${count}. Check for at least ${count} instead`,
+				...(list.total > count ? {} : { verdict: VERDICT.unknown }),
 			};
 		return list.total === count ? list : { refused: listCountRefusal(list.total, count) };
 	};
 
-/** The list unchanged where it holds at least `count` items, and otherwise how many it holds. */
+/** The list unchanged where it holds at least `count` items, and otherwise how many it holds. A count that is a floor below `count` leaves unknown whether the list holds
+ *  that many, so `not that at least 1, …` doesn't prove that a list whose read left records out holds none. */
 export const atLeastItems =
 	(count: number): TListing =>
 	(list) =>
-		list.total >= count ? list : { refused: `the list has ${list.total} items, fewer than ${count}` };
+		list.total >= count
+			? list
+			: list.saturated
+				? { refused: `the list has ${list.total} or more items and its exact count wasn't computed, so it can't be checked for at least ${count}`, verdict: VERDICT.unknown }
+				: { refused: `the list has ${list.total} items, fewer than ${count}` };
 
 /** The query that states `query` and then the stage's query. Returns undefined where the stage doesn't have a query, or
  *  where it orders a list whose order, offset or limit `query` already states. */
@@ -312,16 +323,12 @@ export function listQueries(stages: readonly TListStage[], pushesFilters = true)
 }
 
 /** Returns the list the stages make of a list, in order, or the refusal of the first stage that refuses. */
-export const listed = (list: TList, stages: readonly TListStage[]): TList | { refused: string } =>
-	stages.reduce<TList | { refused: string }>((held, { listing }) => ("refused" in held ? held : listing(held)), list);
+export const listed = (list: TList, stages: readonly TListStage[]): TList | TListRefusal =>
+	stages.reduce<TList | TListRefusal>((held, { listing }) => ("refused" in held ? held : listing(held)), list);
 
 /** Returns products with the list the stages made of the list they hold, in order, and each companion field narrowed to the
  *  items kept, or why they can't: products that don't hold the counted list their domain declares, or a stage that refuses. */
-export function listedProducts(
-	products: Record<string, unknown>,
-	declared: TListDeclaration,
-	stages: readonly TListStage[],
-): { products: Record<string, unknown> } | { refused: string } {
+export function listedProducts(products: Record<string, unknown>, declared: TListDeclaration, stages: readonly TListStage[]): { products: Record<string, unknown> } | TListRefusal {
 	const { items: field, fields, time, narrows } = declared;
 	const items = ItemsSchema.safeParse(products[field]);
 	const counted = CountedSchema.safeParse(products);

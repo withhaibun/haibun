@@ -23,12 +23,16 @@ import {
 	sinceItems,
 	skippedItems,
 	type TList,
+	type TListing,
 	type TListStage,
 } from "./lists.js";
 import { counted } from "./hypermedia.js";
+import { VERDICT } from "./protocol.js";
 import { notComparison } from "../steps/domains/statement-ast.js";
 import * as z from "zod";
 
+/** A list that holds each item it counts. */
+const whole = (items: TList["items"]): TList => ({ items, total: items.length, saturated: false, time: "generatedAtTime" });
 const records: TList = {
 	items: [
 		{ name: "Ada", generatedAtTime: "2026-02-01T00:00:00.000Z", count: 3, _links: { read: "zed" } },
@@ -155,12 +159,15 @@ describe("the combinators that keep items by a field's value", () => {
 		expect(fieldComparisonSchema.safeParse("holds 3").error?.issues[0]?.message).toBe(notComparison("holds 3"));
 	});
 
-	it("keep the first items of each value of a field, with the count of the whole list", () => {
+	it("keep the first items of each value of a field, and count what they keep, as a floor where the list held fewer items than it counted", () => {
 		const people: TList = { ...records, items: [...records.items, { name: "Di", role: "dancer" }, { name: "Ed", role: "dancer" }] };
 		expect(names(perFieldItems(1, "role")(people)), "an item without the field holds a value of its own").toEqual(["Ada", "Bea"]);
 		expect(names(perFieldItems(2, "role")(people))).toEqual(["Ada", "Bea", "Cy", "Di"]);
 		const limited = perFieldItems(1, "role")(people);
-		expect("refused" in limited ? limited : limited.total).toBe(3);
+		expect(limited).toMatchObject({ total: 2, saturated: true });
+		expect(atLeastItems(3)(perFieldItems(1, "role")(whole(people.items)) as TList), "four people of two roles aren't three roles").toEqual({
+			refused: "the list has 2 items, fewer than 3",
+		});
 		expect(perFieldItems(-1, "role")(people)).toEqual({ refused: "can't limit each value to -1 items. Give a count of 0 or more" });
 	});
 });
@@ -172,6 +179,7 @@ describe("the combinators that state how many items a list holds", () => {
 		expect(exactlyItems(2)(exact)).toEqual({ refused: "the list has 3 items, not exactly 2" });
 		expect(exactlyItems(3)(records)).toEqual({
 			refused: "the list has 3 or more items and its exact count wasn't computed, so it can't be checked for exactly 3. Check for at least 3 instead",
+			verdict: VERDICT.unknown,
 		});
 	});
 
@@ -179,6 +187,28 @@ describe("the combinators that state how many items a list holds", () => {
 		expect(atLeastItems(3)(records)).toEqual(records);
 		expect(atLeastItems(1)(exact)).toEqual(exact);
 		expect(atLeastItems(4)(exact)).toEqual({ refused: "the list has 3 items, fewer than 4" });
+	});
+});
+
+describe("a filter of a list that holds fewer items than it counts", () => {
+	/** A page of three records of a list that counted fifty. */
+	const page: TList = { ...whole(records.items), total: 50 };
+
+	it.each<[string, TListing]>([
+		["matching", matchingItems("Dee")],
+		["whose", whoseItems("name", { operator: "eq", value: "Dee" })],
+		["since", sinceItems(new Date("2027-01-01T00:00:00.000Z"))],
+		["limited to 1 per", perFieldItems(1, "name")],
+	])("%s counts a floor, so that the list holds fewer than a count is unknown and not refuted", (_combinator, filter) => {
+		const kept = filter(page) as TList;
+		expect(kept.saturated).toBe(true);
+		expect(atLeastItems(4)(kept), "a record past the page could be kept").toHaveProperty("verdict", VERDICT.unknown);
+		expect(exactlyItems(kept.items.length)(kept)).toHaveProperty("verdict", VERDICT.unknown);
+	});
+
+	it("is refuted of a floor that already passes an exact count, and of a list that holds each item it counts", () => {
+		expect(exactlyItems(2)(perFieldItems(1, "name")(page) as TList)).not.toHaveProperty("verdict");
+		expect(atLeastItems(1)(whoseItems("name", { operator: "eq", value: "Dee" })(whole(records.items)) as TList)).not.toHaveProperty("verdict");
 	});
 });
 

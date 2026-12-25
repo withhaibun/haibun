@@ -552,7 +552,8 @@ step's line.
   such as `whose "folder" is "INBOX", list Email`. `falls under {concept}` equals the concept, a concept whose chain of broader
   concepts (`skos:broader`) reaches it, or a concept that matches one of those exactly (`skos:exactMatch`), which the step reads
   from the store's concepts as it runs, up to `MAX_EXPANDED_CONCEPTS`, such as `whose "hasBody" falls under "baking", list "Tagging"`. `limited to {count} per {field}, {statement}` keeps the first items of each
-  value of a field
+  value of a field and counts what it keeps, so `at least 2, limited to 1 per "subject", …` holds over two subjects. A filter of a list that was read
+  in part, as one stated outside `limited to`, counts a floor, and a count above the floor is unknown
 - `exactly {count}, {statement}` and `at least {count}, {statement}` return the list where it holds that many items, and are
   refused with the count it holds otherwise, so `until` waits for a count
 
