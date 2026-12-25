@@ -121,6 +121,15 @@ describe("the route a page opens at", () => {
 		expect([queried.open(undefined), queried.route().label, queried.at()]).toEqual([false, "Researcher", "/spa?label=Researcher#?label=Researcher"]);
 	});
 
+	it("shows no type at a hash without parameters, whatever its query names, so a type a reader cleared stays cleared as they reload", () => {
+		const opened = aPage("/spa?label=Researcher");
+		opened.open(undefined);
+		opened.navigate({ label: null }, { history: HISTORY.push });
+		expect(opened.at()).toBe("/spa?label=Researcher#?");
+		const reloaded = aPage(opened.at());
+		expect([reloaded.open(undefined), reloaded.route().label]).toEqual([true, null]);
+	});
+
 	it("refuses a query with a malformed parameter", () => {
 		const page = aPage("/spa?access=root&q=door");
 		page.open(undefined);
