@@ -3,11 +3,14 @@
  * changes a held part of a record whose type keeps its revisions (`THypermediaTopology.keepsRevisions`) stamps `updated` on the record,
  * so a reader reads that it was edited and when, and states a `Revision` of each part it changes: the part's earlier fields, naming the
  * part by `revisionOf`, at the more restricted of the level the store held the part at and the level the write gives it, so an edit
- * that opens a record doesn't open its earlier text. Each store calls it in its one write, so each path that edits a record, a step's,
- * a page's call's and an inbound activity's, is stamped and kept alike.
+ * that opens a record doesn't open its earlier text. A write that changes a record of a type whose records are written once
+ * (`THypermediaTopology.writtenOnce`) is refused. Each store calls it in its one write, so each path that edits a record, a step's,
+ * a page's call's and an inbound activity's, is stamped, kept and refused alike.
  */
 import { contentAddress } from "../../domains/content-address.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { type AccessLevel, LinkRelations, moreRestricted, REVISION_LABEL } from "../../domains/resources.js";
+import { refusalError } from "../../transport/domains/rpc-wire.js";
 import type { TRecordName } from "../domains/unit.js";
 import { EDGE_TARGET, type TPartDeclaration } from "./edge-declarations.js";
 import { changedFields, statesOnlyId, UNDECLARED_ID_FIELD, type TPart } from "./unit-parts.js";
@@ -65,13 +68,33 @@ function revisionOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>, at
 	return reads.unheld(revision);
 }
 
+/** Why a write that changes a record of a type whose records are written once is refused. */
+export const WRITTEN_ONCE_ISSUE = "written-once";
+/** The refusal of a write that states another value of the fields `fields` than the record `name` was written with. */
+export const writtenOnceRefusal = ({ label, id }: TRecordName, fields: readonly string[]): string =>
+	`the ${label} "${id}" isn't changed once it is written, and this write states another ${fields.join(" and ")}. Write another record`;
+
+/** Returns `held` as a write of it leaves it where its type's records are written once: with the time it was first written at. Refuses a write that changes
+ *  another of its fields, or that opens it to more readers. */
+function writtenOnce<T extends { part: TPart }>(held: T, reads: TEditReads<T>): T {
+	const earlier = reads.declarationOf(held.part.label)?.writtenOnce === true ? reads.heldOf(held) : undefined;
+	if (earlier === undefined) return held;
+	const time = LinkRelations.GENERATED_AT_TIME.rel;
+	const { accessLevel } = held.part.fields;
+	const opened = moreRestricted(accessLevel, earlier.level) === accessLevel ? [] : [LinkRelations.ACCESS_LEVEL.rel];
+	const [changed, ...others] = [...editedFieldsOf(held, reads).filter((field) => field !== time), ...opened];
+	if (changed !== undefined) throw refusalError(fieldRefusal(changed, WRITTEN_ONCE_ISSUE), writtenOnceRefusal(held.part, [changed, ...others]));
+	return held.part.fields[time] === undefined ? held : { ...held, part: { ...held.part, fields: { ...held.part.fields, [time]: earlier.fields[time] } } };
+}
+
 /**
  * Returns a unit's parts as its write states them where it edits `record`: where the record's type keeps its revisions and the write
  * changes a held part, the record is stamped `updated` at the write's time, and a Revision of each changed part follows the parts.
  * Returns the parts unchanged where the type doesn't keep its revisions, or the write leaves each held part as the store holds it.
- * Throws where the type keeps its revisions and the unit doesn't hold the record's part.
+ * Throws where the type keeps its revisions and the unit doesn't hold the record's part, or where the write changes a record that is written once.
  */
-export function editedParts<T extends { part: TPart }>(record: TRecordName, parts: readonly T[], reads: TEditReads<T>): T[] {
+export function editedParts<T extends { part: TPart }>(record: TRecordName, stated: readonly T[], reads: TEditReads<T>): T[] {
+	const parts = stated.map((held) => writtenOnce(held, reads));
 	if (reads.declarationOf(record.label)?.keepsRevisions !== true) return [...parts];
 	const changed = parts.filter((held) => editedFieldsOf(held, reads).length > 0);
 	if (changed.length === 0) return [...parts];

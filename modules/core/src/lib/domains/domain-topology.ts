@@ -397,6 +397,12 @@ export type THypermediaTopology = {
 	 * unit. A type that states it declares `updated` in its schema. Absent means a write replaces what the store holds without a stamp.
 	 */
 	keepsRevisions?: true;
+	/**
+	 * Set where a record of the type isn't changed once it is written, since what others wrote depends on what it states: a store refuses a write
+	 * that states another value of a field than the record holds (`editedParts`). A write leaves the record's time as it was first written, and
+	 * restricts its level and never opens it, so a reader of a wider level writes another record. Absent means a write changes the fields it states.
+	 */
+	writtenOnce?: true;
 	/** The content field whose text names each record, which a write states as the record's `name`, so an edit of the text renames
 	 *  the record. */
 	nameFrom?: string;

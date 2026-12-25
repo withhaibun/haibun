@@ -10,8 +10,17 @@ import { bodyDigestOf, formsOfBody, keptBodyFields } from "@haibun/core/lib/reco
 import { BodyTextSchema } from "@haibun/core/lib/records/domains/body.js";
 import { AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { BODY_LABEL, REVISION_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
-import { DRAFT_SOURCE, DRAFT_UPDATE_LINK, TextDraftSchema, TextDraftUpdateSchema, UPDATE_DRAFT, UPDATE_WRITER } from "@haibun/core/lib/domains/text-draft.js";
-import { BODY_DIGEST, LinkRelations, RevisionSchema, SOURCE_DIGEST, statedLevel } from "@haibun/core/lib/domains/resources.js";
+import {
+	changeOfUpdate,
+	DRAFT_LINK,
+	DRAFT_SOURCE,
+	TextDraftSchema,
+	TextDraftUpdateSchema,
+	UPDATE_DRAFT,
+	UPDATE_WRITER,
+	type TTextDraftUpdate,
+} from "@haibun/core/lib/domains/text-draft.js";
+import { LinkRelations, RevisionSchema, SOURCE_DIGEST, statedLevel } from "@haibun/core/lib/domains/resources.js";
 import { MAX_PAGE_ROWS, RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { MODIFIER } from "@haibun/core/lib/domains/modifiers.js";
 import { MAX_REACHING_RECORDS, pageBound, recordFieldsOf } from "@haibun/core/lib/quad-types.js";
@@ -25,7 +34,7 @@ import { refusalOf } from "../../derivations/refusal.js";
 import type { TPageQuery } from "../../pipelines/read-records.js";
 import type { TDraftedText } from "../domains/draft-session.js";
 import type { THeldText } from "../derivations/draft-state.js";
-import type { TDraftRead, TDraftRecordsPort, TReached, TWrittenUpdate } from "../ports.js";
+import type { TDraftRead, TDraftRecordsPort, TReached, TSentUpdate, TWrittenUpdate } from "../ports.js";
 
 /** The page's calls that a draft's records are read and written by. Each throws the instance's refusal, or the failure to reach it. */
 export type TDraftCalls = {
@@ -53,6 +62,18 @@ export const tooManyRefusal = (label: string, body: string): string => `the text
 
 /** What a row states of each edge of its record (`EDGES_FIELD`). */
 const EdgesSchema = z.array(z.object({ type: z.string(), target: z.record(z.string(), z.unknown()) }));
+
+/** What a list of updates states of each. */
+const ListedSchema = z.object({ id: z.string(), [SOURCE_DIGEST]: z.string() });
+/** What the page reads of an update that its type may refuse. */
+const WrittenSchema = ListedSchema.extend({ [UPDATE_DRAFT]: z.string(), [DRAFT_SOURCE]: z.string(), generatedAtTime: z.string() });
+
+/** Returns the change an update states, or the save. */
+function statedBy({ nonce, update, digest, saved }: TTextDraftUpdate): Pick<TWrittenUpdate, "change" | "save"> {
+	if (update === undefined) return digest === undefined || saved === undefined ? {} : { save: { digest, holds: new Set(saved) } };
+	const change = changeOfUpdate({ nonce, update });
+	return "refused" in change ? {} : { change };
+}
 
 /** The text a record holds: its Body's fields, the form a person edits and its digest, and the level it is held at. */
 type TBodyRead = { readonly fields: Readonly<Record<string, unknown>>; readonly text: THeldText; readonly accessLevel: AccessLevel };
@@ -85,7 +106,7 @@ export class DraftRecords implements TDraftRecordsPort {
 	read(held: ReadonlySet<string>): Promise<TReached<TDraftRead>> {
 		return reached(async () => {
 			for (let body = await this.#readBody(); ; ) {
-				const found = await this.#readDraft(body.text, held);
+				const found = await this.#readDrafts(body.text, held);
 				// A write of the text between the reads leaves them of two texts, so they are read again.
 				const after = await this.#readBody();
 				if (after.text.digest === body.text.digest) return found;
@@ -94,15 +115,15 @@ export class DraftRecords implements TDraftRecordsPort {
 		});
 	}
 
-	updates(draft: string, ids: readonly string[]): Promise<TReached<readonly TWrittenUpdate[]>> {
-		return reached(() => this.#updatesNamed(draft, ids));
+	updates(ids: readonly string[]): Promise<TReached<readonly TWrittenUpdate[]>> {
+		return reached(() => this.#updatesNamed(ids));
 	}
 
-	start(sourceDigest: string): Promise<TReached<void>> {
-		return reached(async () => void (await this.#create(TEXT_DRAFT_LABEL, { [SOURCE_DIGEST]: sourceDigest })));
+	start(id: string, sourceDigest: string): Promise<TReached<void>> {
+		return reached(() => this.#create(TEXT_DRAFT_LABEL, { id, [SOURCE_DIGEST]: sourceDigest }));
 	}
 
-	send(draft: string, update: Pick<TWrittenUpdate, "sourceDigest" | "digest" | "update">): Promise<TReached<string>> {
+	send(draft: string, update: TSentUpdate): Promise<TReached<void>> {
 		return reached(() => this.#create(TEXT_DRAFT_UPDATE_LABEL, { [UPDATE_DRAFT]: draft, ...update }));
 	}
 
@@ -117,8 +138,8 @@ export class DraftRecords implements TDraftRecordsPort {
 
 	remove(id: string): Promise<TReached<void>> {
 		return reached(async () => {
-			const remove = this.calls.offered(TEXT_DRAFT_UPDATE_LABEL, id, DRAFT_UPDATE_LINK.remove);
-			if (remove === undefined) throw new PageRefused({ error: unofferedRefusal(DRAFT_UPDATE_LINK.remove, { label: TEXT_DRAFT_UPDATE_LABEL, id }) });
+			const remove = this.calls.offered(TEXT_DRAFT_LABEL, id, DRAFT_LINK.remove);
+			if (remove === undefined) throw new PageRefused({ error: unofferedRefusal(DRAFT_LINK.remove, { label: TEXT_DRAFT_LABEL, id }) });
 			await this.calls.write(remove);
 		});
 	}
@@ -147,27 +168,18 @@ export class DraftRecords implements TDraftRecordsPort {
 		return form === undefined ? undefined : { digest: bodyDigestOf(BodyTextSchema.parse(fields)), content: form.content };
 	}
 
-	/** Reads the draft of the text `current`, with the updates `held` doesn't hold. The text's earlier versions are read only where a draft started from
+	/** Reads the drafts of the text `current`, with the updates `held` doesn't hold. The text's earlier versions are read only where an update was written on
 	 *  one. */
-	async #readDraft(current: THeldText, held: ReadonlySet<string>): Promise<TDraftRead> {
+	async #readDrafts(current: THeldText, held: ReadonlySet<string>): Promise<TDraftRead> {
 		const { body, accessLevel } = this.text;
-		const source = { label: BODY_LABEL, id: body, via: [DRAFT_SOURCE] };
-		const drafts = inWrittenOrder((await this.#every({ label: TEXT_DRAFT_LABEL, accessLevel, references: source })).map((fields) => TextDraftSchema.parse(fields)));
-		const texts = drafts.every(({ sourceDigest }) => sourceDigest === current.digest) ? [current] : [...(await this.#earlierTexts()), current];
-		const draft = drafts.find(({ sourceDigest }) => texts.some(({ digest }) => digest === sourceDigest));
-		if (draft === undefined) return { texts, others: drafts.length, updates: [] };
-		const part = { label: TEXT_DRAFT_LABEL, id: draft.id, via: [UPDATE_DRAFT] };
-		const listed = await this.#every({ label: TEXT_DRAFT_UPDATE_LABEL, accessLevel, references: part, fields: [LinkRelations.IDENTIFIER.rel, "id"] });
-		const ids = listed.map((fields) => z.object({ id: z.string() }).parse(fields).id);
-		return {
-			texts,
-			draft,
-			others: drafts.length - 1,
-			updates: await this.#updatesNamed(
-				draft.id,
-				ids.filter((id) => !held.has(id)),
-			),
-		};
+		const ofText = { accessLevel, references: { label: BODY_LABEL, id: body, via: [DRAFT_SOURCE] } };
+		const drafts = (await this.#every({ ...ofText, label: TEXT_DRAFT_LABEL })).map((fields) => TextDraftSchema.parse(fields));
+		const listed = (await this.#every({ ...ofText, label: TEXT_DRAFT_UPDATE_LABEL, fields: [LinkRelations.IDENTIFIER.rel, "id", SOURCE_DIGEST] })).map((fields) =>
+			ListedSchema.parse(fields),
+		);
+		const texts = listed.every(({ sourceDigest }) => sourceDigest === current.digest) ? [current] : [...(await this.#earlierTexts()), current];
+		const ids = listed.map(({ id }) => id);
+		return { texts, drafts: drafts.sort((a, b) => (a.id < b.id ? -1 : 1)), ids: new Set(ids), updates: await this.#updatesNamed(ids.filter((id) => !held.has(id))) };
 	}
 
 	/** Reads the texts the record held before, in the order they were replaced. */
@@ -187,30 +199,33 @@ export class DraftRecords implements TDraftRecordsPort {
 		return rows.map(recordFieldsOf);
 	}
 
-	async #updatesNamed(draft: string, ids: readonly string[]): Promise<TWrittenUpdate[]> {
+	async #updatesNamed(ids: readonly string[]): Promise<TWrittenUpdate[]> {
 		const groups = Array.from({ length: Math.ceil(ids.length / MAX_REACHING_RECORDS) }, (_, at) => ids.slice(at * MAX_REACHING_RECORDS, (at + 1) * MAX_REACHING_RECORDS));
 		const read: TWrittenUpdate[] = [];
 		for (const named of groups) {
 			const query = { label: TEXT_DRAFT_UPDATE_LABEL, accessLevel: this.text.accessLevel, named, withEdges: named.length, skipCount: true, bound: pageBound(named.length) };
-			read.push(...(await this.calls.rows(query)).flatMap((row) => this.#updateOf(draft, row)));
+			read.push(...(await this.calls.rows(query)).flatMap((row) => this.#updateOf(row)));
 		}
 		return read;
 	}
 
-	/** Returns the update a row holds, or none where it is of another draft. */
-	#updateOf(draft: string, row: Record<string, unknown>): TWrittenUpdate[] {
-		const { [UPDATE_DRAFT]: part, id, sourceDigest, digest, update, generatedAtTime } = TextDraftUpdateSchema.parse(recordFieldsOf(row));
-		if (part !== draft) return [];
-		const writer = EdgesSchema.parse(row[EDGES_FIELD]).find(({ type }) => type === UPDATE_WRITER);
-		const named = writer === undefined ? undefined : this.calls.idOf(writer.target);
-		return [{ id, sourceDigest, update, generatedAtTime, ...(digest === undefined ? {} : { [BODY_DIGEST]: digest }), ...(named === undefined ? {} : { writer: named }) }];
+	/** Returns the update a row holds, or none where it is of another text. An update that its type refuses, as another program could have written it, is returned
+	 *  without what it states. */
+	#updateOf(row: Record<string, unknown>): TWrittenUpdate[] {
+		const fields = recordFieldsOf(row);
+		const { id, isPartOf: draft, hasSource, sourceDigest, generatedAtTime } = WrittenSchema.parse(fields);
+		if (hasSource !== this.text.body) return [];
+		const edge = EdgesSchema.parse(row[EDGES_FIELD]).find(({ type }) => type === UPDATE_WRITER);
+		const writer = edge === undefined ? undefined : this.calls.idOf(edge.target);
+		const stated = TextDraftUpdateSchema.safeParse(fields);
+		return [{ id, draft, sourceDigest, generatedAtTime, ...(writer === undefined ? {} : { writer }), ...(stated.success ? statedBy(stated.data) : {}) }];
 	}
 
-	/** Creates a record of the draft at the draft's level, and returns its id. */
-	async #create(label: string, fields: Readonly<Record<string, unknown>>): Promise<string> {
+	/** Creates a record of the draft at the draft's level. */
+	async #create(label: string, fields: Readonly<Record<string, unknown>>): Promise<void> {
 		const create = await this.#call(RECORD_REL.create);
 		const data = { ...fields, [DRAFT_SOURCE]: this.text.body, [LinkRelations.ACCESS_LEVEL.rel]: this.text.accessLevel };
-		return await this.calls.write({ ...create, params: { ...create.params, [CREATE_PARAM.label]: label, [CREATE_PARAM.data]: data } });
+		await this.calls.write({ ...create, params: { ...create.params, [CREATE_PARAM.label]: label, [CREATE_PARAM.data]: data } });
 	}
 
 	/** Returns the call the text's record offers under `rel`. */

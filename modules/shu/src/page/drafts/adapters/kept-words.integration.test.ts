@@ -8,7 +8,11 @@ import { KEPT_DATABASE, KEPT_LAYOUT, KeptWords } from "./kept-words.js";
 const report = { warn: (message: string) => expect.unreachable(message), failure: (message: string, err: unknown) => expect.unreachable(`${message}: ${String(err)}`) };
 const database = deviceDatabase(KEPT_DATABASE, { opened: new Map(), report }, KEPT_LAYOUT);
 const sessionOf = (text: string) => new KeptWords({ database, locks: navigator.locks, report }, text);
-const wordsOf = (octet: number): TKeptWords => ({ base: Uint8Array.of(octet, 0), state: Uint8Array.of(octet, 1), unsent: Uint8Array.of(octet, 2) });
+const wordsOf = (octet: number): TKeptWords => ({
+	base: Uint8Array.of(octet, 0),
+	sent: [{ id: `sent-${octet}`, change: Uint8Array.of(octet, 1) }],
+	typed: { id: `typed-${octet}`, change: Uint8Array.of(octet, 2) },
+});
 
 describe("the words a page keeps on the device", () => {
 	it("gives the words of a session that ended to the next of the same text, and to none after it", async () => {

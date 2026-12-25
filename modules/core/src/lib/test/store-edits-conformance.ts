@@ -2,8 +2,9 @@
  * The specification of an edit, which each store that holds its records as their record runs: core's store with levels, and a
  * consumer's graph engine. A write that changes a held record of a type that keeps its revisions stamps `updated` and keeps the earlier
  * state as a Revision, which is read no more widely than that state was, a type named from its text is renamed, a write that restates
- * what the store holds isn't an edit, the later of two edits from one read is refused, and a removed record's revisions and drafts are
- * removed with it. Each version a write leaves names the activity that wrote it, whose record states who performed it.
+ * what the store holds isn't an edit, the later of two edits from one read is refused, a record that is written once isn't changed, and a
+ * removed record's revisions and drafts are removed with it. Each version a write leaves names the activity that wrote it, whose record
+ * states who performed it.
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -24,7 +25,11 @@ import {
 } from "../domains/resources.js";
 import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
 import { BODY_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "../domains/record-labels.js";
-import { DRAFT_SOURCE, UPDATE_DRAFT } from "../domains/text-draft.js";
+import { ANOTHERS_CLIENT } from "../domains/draft-change.js";
+import { fieldRefusal } from "../domains/refusal-terms.js";
+import { DRAFT_SOURCE, TextDraftUpdateSchema, UPDATE_DRAFT, UPDATE_NONCE } from "../domains/text-draft.js";
+import { updateWriting } from "./draft-changes.js";
+import { WRITTEN_ONCE_ISSUE } from "../records/derivations/record-edits.js";
 import { textDraftDomainDefinition, textDraftUpdateDomainDefinition } from "../domains/text-draft-domains.js";
 import { quotedBodiesOf } from "../records/pipelines/anchor-digests.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
@@ -178,8 +183,8 @@ export function describeStoreEdits(
 			const [body] = await quotedBodiesOf(store, { label: NOTE_LABEL, id });
 			if (body === undefined) throw new Error("a written Note holds its text in a Body, and this one holds none");
 			const source = { accessLevel: WRITER.accessLevel, [DRAFT_SOURCE]: body.id, sourceDigest: body.digest, generatedAtTime: EDITED };
-			const draft = await store.merge({ "@type": TEXT_DRAFT_LABEL, ...source });
-			await store.merge({ "@type": TEXT_DRAFT_UPDATE_LABEL, ...source, [UPDATE_DRAFT]: draft, update: "AAA" });
+			const draft = await store.merge({ "@type": TEXT_DRAFT_LABEL, id: `draft-${text}`, ...source });
+			await store.merge({ "@type": TEXT_DRAFT_UPDATE_LABEL, [UPDATE_NONCE]: `update-${text}`, ...source, [UPDATE_DRAFT]: draft, update: updateWriting(`update-${text}`, "Rye") });
 			return id;
 		};
 
@@ -207,6 +212,32 @@ export function describeStoreEdits(
 			expect(await sorted()).toEqual(after);
 			await store.merge({ "@type": NOTE_LABEL, "@id": restricted, accessLevel: open });
 			expect(await sorted(), "a draft holds what its writers deleted, so a record that is opened again doesn't open it").toEqual(after);
+			await done?.();
+		});
+
+		it("writes a record of a type that is written once again as it is held, at its first time and at the level a write restricts it to, and refuses another value of it", async () => {
+			const { store } = await opened();
+			await editedAndDrafted(store, "One");
+			const [held] = await readUpTo(store, { accessLevel: AccessQuery.all, label: TEXT_DRAFT_UPDATE_LABEL }, MAX_PAGE_ROWS);
+			const { id, nonce, isPartOf, hasSource, sourceDigest, update, generatedAtTime } = TextDraftUpdateSchema.parse(held);
+			const stated = { "@type": TEXT_DRAFT_UPDATE_LABEL, nonce, accessLevel: Access.public, isPartOf, hasSource, sourceDigest, update };
+			const read = async () => TextDraftUpdateSchema.parse(await store.readRecord({ label: TEXT_DRAFT_UPDATE_LABEL, schema: TextDraftUpdateSchema }, id, AccessQuery.all));
+			expect(await store.merge({ ...stated, generatedAtTime: WRITTEN })).toBe(id);
+			expect((await read()).generatedAtTime).toBe(generatedAtTime);
+			await expect(store.merge({ ...stated, update: updateWriting(id, "Barley") })).rejects.toMatchObject(fieldRefusal("update", WRITTEN_ONCE_ISSUE));
+			await store.merge({ ...stated, accessLevel: Access.private });
+			expect(await read()).toMatchObject({ update, accessLevel: Access.private });
+			await expect(store.merge(stated), "a write that opens it to more readers").rejects.toMatchObject(fieldRefusal(LinkRelations.ACCESS_LEVEL.rel, WRITTEN_ONCE_ISSUE));
+			await done?.();
+		});
+
+		it("refuses an update of a draft that writes as the client of another update, whose place each page would give to the update it reads first", async () => {
+			const { store } = await opened();
+			await editedAndDrafted(store, "One");
+			const [held] = await readUpTo(store, { accessLevel: AccessQuery.all, label: TEXT_DRAFT_UPDATE_LABEL }, MAX_PAGE_ROWS);
+			const { id: _held, ...stated } = { "@type": TEXT_DRAFT_UPDATE_LABEL, ...TextDraftUpdateSchema.parse(held) };
+			await expect(store.merge({ ...stated, [UPDATE_NONCE]: "update-forged" })).rejects.toThrow(ANOTHERS_CLIENT);
+			expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: TEXT_DRAFT_UPDATE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(1);
 			await done?.();
 		});
 

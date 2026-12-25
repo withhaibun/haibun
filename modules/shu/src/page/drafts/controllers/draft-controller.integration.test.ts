@@ -15,7 +15,7 @@ import { manualClock, movedPageClock, newPage, setupShuTest, stepsShown, type TM
 import type { TEvent } from "../../ports.js";
 import { draftText } from "../derivations/draft-state.js";
 import { DRAFT_STATUS, type TDraftedText } from "../domains/draft-session.js";
-import { DraftInstance, KeptInMemory } from "../draft-instance.test-fake.js";
+import { DraftInstance, KeptInMemory, namesOf } from "../draft-instance.test-fake.js";
 import { DraftRecords } from "../pipelines/draft-records.js";
 import { DraftSession } from "../pipelines/draft-session.js";
 import { DraftController, notATextRefusal } from "./draft-controller.js";
@@ -61,7 +61,12 @@ describe("a view's session of a text", () => {
 
 		draftText(session.document.get()).insert(4, "black ");
 		await time.idle();
-		const other = new DraftSession({ records: new DraftRecords(instance.callsOf(BEN), text), kept: new KeptInMemory().session(), clock: manualClock(0).clock });
+		const other = new DraftSession({
+			records: new DraftRecords(instance.callsOf(BEN), text),
+			kept: new KeptInMemory().session(),
+			clock: manualClock(0).clock,
+			newName: namesOf("ben"),
+		});
 		await other.open();
 		draftText(other.document.get()).insert(0, "Look: ");
 		other.end();

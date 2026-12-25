@@ -39,3 +39,14 @@ export const textChanges = (before: string, after: string, parts: readonly RegEx
 			}),
 		[{ at: 0, removed: before, inserted: after }],
 	);
+
+/** Returns the one change that turns `before` into `after`: the text from the first character that differs to the last. */
+export function replacedPart(before: string, after: string): TTextChange {
+	const [was, is] = [[...before], [...after]];
+	const shorter = Math.min(was.length, is.length);
+	let [first, last] = [0, 0];
+	while (first < shorter && was[first] === is[first]) first++;
+	while (last < shorter - first && was[was.length - 1 - last] === is[is.length - 1 - last]) last++;
+	const between = (characters: readonly string[]) => characters.slice(first, characters.length - last).join("");
+	return { at: was.slice(0, first).join("").length, removed: between(was), inserted: between(is) };
+}

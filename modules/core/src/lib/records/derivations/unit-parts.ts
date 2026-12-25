@@ -514,12 +514,13 @@ export function partDeclarationOf({
 	observesActuality,
 	writtenByEngine,
 	keepsRevisions,
+	writtenOnce,
 	nameFrom,
 	claim,
 	idNamesNode,
 }: Pick<
 	TReadDeclaration,
-	"id" | "keys" | "schema" | "edges" | "digests" | "contents" | "observesActuality" | "writtenByEngine" | "keepsRevisions" | "nameFrom" | "claim" | "idNamesNode"
+	"id" | "keys" | "schema" | "edges" | "digests" | "contents" | "observesActuality" | "writtenByEngine" | "keepsRevisions" | "writtenOnce" | "nameFrom" | "claim" | "idNamesNode"
 >): TPartDeclaration {
 	const digested = {
 		...(digests === undefined ? {} : { digests }),
@@ -528,6 +529,7 @@ export function partDeclarationOf({
 		...(observesActuality === undefined ? {} : { observesActuality }),
 		...(writtenByEngine === undefined ? {} : { writtenByEngine }),
 		...(keepsRevisions === undefined ? {} : { keepsRevisions }),
+		...(writtenOnce === undefined ? {} : { writtenOnce }),
 		...(nameFrom === undefined ? {} : { nameFrom }),
 		...(claim === undefined ? {} : { claim }),
 		...(idNamesNode === undefined ? {} : { idNamesNode }),

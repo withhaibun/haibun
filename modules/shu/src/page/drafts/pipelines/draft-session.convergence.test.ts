@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { manualClock } from "../../../test/setup.js";
-import { DraftInstance, KeptInMemory } from "../draft-instance.test-fake.js";
+import { DraftInstance, KeptInMemory, namesOf } from "../draft-instance.test-fake.js";
 import { draftText } from "../derivations/draft-state.js";
 import type { TDraftedText } from "../domains/draft-session.js";
 import { DraftRecords } from "./draft-records.js";
@@ -32,6 +32,7 @@ class Page {
 	#time = manualClock(0);
 	readonly #kept = new KeptInMemory();
 	readonly #principal: string;
+	readonly #newName: () => string;
 	session: DraftSession;
 
 	constructor(
@@ -40,11 +41,17 @@ class Page {
 		name: string,
 	) {
 		this.#principal = `did:example:${name}`;
+		this.#newName = namesOf(name);
 		this.session = this.#opened();
 	}
 
 	#opened(): DraftSession {
-		return new DraftSession({ records: new DraftRecords(this.instance.callsOf(this.#principal), this.text), kept: this.#kept.session(), clock: this.#time.clock });
+		return new DraftSession({
+			records: new DraftRecords(this.instance.callsOf(this.#principal), this.text),
+			kept: this.#kept.session(),
+			clock: this.#time.clock,
+			newName: this.#newName,
+		});
 	}
 
 	get holds(): string {

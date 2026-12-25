@@ -12,6 +12,7 @@ import { sourcePathOf } from "../domains/source-link.js";
 import { stepRecordOf } from "../actuality/domains/seq-path.js";
 import { bodyDigestOf } from "../records/derivations/bodies.js";
 import { featureTestId } from "../records/domains/suite.js";
+import { updateWriting } from "./draft-changes.js";
 import type { TStatedFields } from "./every-type.js";
 
 /** The principal that writes a record of every type, which the Principal's record is of. */
@@ -21,6 +22,9 @@ export const EVERY_TYPE_WRITER = "did:web:principal.example";
 const BODY_TEXT = { content: "the text of a Body", mediaType: MEDIA_TYPE.plain, representations: undefined };
 /** What a record of a part of a Body's text states of the text: its digest. */
 const OF_BODY_TEXT = { sourceDigest: bodyDigestOf(BODY_TEXT) };
+
+/** The id of a draft's update, which names the client that writes its change. */
+const DRAFT_UPDATE_ID = "update-every-type";
 
 /** The step the records name, by its record's id. */
 export const EVERY_TYPE_STEP = stepRecordOf({ key: "every-type", featureNum: 1 }, [1, 1]);
@@ -62,5 +66,5 @@ export const HAIBUN_STATED: TStatedFields = {
 	SpecificResource: OF_BODY_TEXT,
 	StandingQuery: { verdict: VERDICT.proved, cause: undefined, refused: undefined, remedy: undefined },
 	[TEXT_DRAFT_LABEL]: OF_BODY_TEXT,
-	[TEXT_DRAFT_UPDATE_LABEL]: { ...OF_BODY_TEXT, update: "AA" },
+	[TEXT_DRAFT_UPDATE_LABEL]: { ...OF_BODY_TEXT, nonce: DRAFT_UPDATE_ID, update: updateWriting(DRAFT_UPDATE_ID, "Rye"), digest: undefined, saved: undefined },
 };

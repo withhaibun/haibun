@@ -3,10 +3,10 @@
  * session keeps its own under a name it holds as a Web Lock, which the browser releases where the page is closed or fails, so a later
  * session of the same text finds the words of the sessions that have ended and none of one that is open.
  */
-import { base64url } from "@haibun/core/lib/domains/base64.js";
 import type { TDeviceDatabase, TDeviceReport } from "../../client-cache/ports.js";
 import { done, type TDatabaseLayout } from "../../client-cache/adapters/device-store.js";
 import type { TKeptWords, TKeptWordsPort } from "../ports.js";
+import { newName } from "./random-name.js";
 
 // C-DECISION: the words are kept apart from the databases of the actualities a page read. An actuality's id names one process of the instance, and its database
 // is a cache a person may delete, while the words belong to the site and exist nowhere else, so a restart of the instance leaves them to be found.
@@ -25,7 +25,7 @@ export type TKeptWordsUses = { readonly database: TDeviceDatabase; readonly lock
 export const NOT_KEPT = "the words typed since the last update weren't kept on this device, so they are lost if this page closes before the instance holds them";
 
 export class KeptWords implements TKeptWordsPort {
-	readonly #session = `text-draft/${base64url(crypto.getRandomValues(new Uint8Array(16)))}`;
+	readonly #session = `text-draft/${newName()}`;
 	#release: () => void = () => undefined;
 	readonly #open: Promise<void>;
 

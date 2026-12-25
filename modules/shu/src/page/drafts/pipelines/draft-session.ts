@@ -9,12 +9,29 @@
 import * as Y from "yjs";
 import { base64url } from "@haibun/core/lib/domains/base64.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { TEXT_DRAFT_UPDATE_OCTETS } from "@haibun/core/lib/domains/text-draft.js";
+import { TEXT_DRAFT_UPDATE_CHANGES, TEXT_DRAFT_UPDATE_OCTETS } from "@haibun/core/lib/domains/text-draft.js";
+import { draftChangeIn, draftClientOf } from "@haibun/core/lib/domains/draft-change.js";
 import { Cell, type ICell } from "@haibun/core/lib/machines/cell.js";
 import type { TClock } from "../../ports.js";
-import { carriedChange, collectedState, draftDocument, draftText, holdsChangesOf, lacksChange, lineFeeds, sharedState, updateOctets } from "../derivations/draft-state.js";
+import {
+	carryInto,
+	clashingIn,
+	DRAFT_CHANGES,
+	DRAFT_OCTETS,
+	draftDocument,
+	holdsChangesOf,
+	lacksChange,
+	lineFeeds,
+	PAST_COMPUTED,
+	REPLACED_CHANGES,
+	sharedState,
+	unsavedIn,
+	wordsOf,
+	type TSharedState,
+} from "../derivations/draft-state.js";
 import { DRAFT_STATUS, type TDraftView } from "../domains/draft-session.js";
-import type { TDraftRead, TDraftRecordsPort, TKeptWords, TKeptWordsPort, TNotTaken, TReached, TWrittenUpdate } from "../ports.js";
+import type { TDraftRead, TDraftRecordsPort, TKeptWords, TKeptWordsPort, TNotTaken, TReached, TTypedWords, TWrittenUpdate } from "../ports.js";
+import { UnsentWords } from "./unsent-words.js";
 
 /** How long a person's typing pauses before the page sends it as one update, in milliseconds. */
 export const TYPING_PAUSE_MS = 1_000;
@@ -22,62 +39,63 @@ export const TYPING_PAUSE_MS = 1_000;
 export const TYPING_OCTETS = 4_096;
 /** How long the page waits before it calls an instance again that didn't respond, in milliseconds. */
 export const CALL_AGAIN_MS = 5_000;
-/** The most updates of one draft. A page that would write one more offers to save the text, which removes the updates it saves. */
-export const TEXT_DRAFT_UPDATES = 1_000;
+/** The most changes of a draft that a page adds to. A page that would add one more offers to save the text, which ends the draft. Pages that write at
+ *  the same time pass it by what each sends, and a page that saves sends its last words past it. */
+export const SENT_CHANGES = 600;
+/** The parts of a text that words typed on another state of the draft change, which one update holds. */
+const CARRIED_PARTS = Math.floor(TEXT_DRAFT_UPDATE_CHANGES / REPLACED_CHANGES);
 /** How often a call is made again where the text or its draft changed since the page read them. */
 const MOST_CALLS = 5;
 
 /** The origin of a change that the page read or computed, and that nobody typed in it. */
 const READ = Symbol("read");
 
-/** What a session calls: the draft's records, the device's store of unsent words, and the page's clock. */
-export type TDraftSessionPorts = { readonly records: TDraftRecordsPort; readonly kept: TKeptWordsPort; readonly clock: TClock };
+/** What a session calls: the draft's records, the device's store of unsent words, the page's clock, and the names of the records it writes. */
+export type TDraftSessionPorts = { readonly records: TDraftRecordsPort; readonly kept: TKeptWordsPort; readonly clock: TClock; readonly newName: () => string };
 
-const OPENING: TDraftView = { status: DRAFT_STATUS.opening, held: false, writers: [], unsent: false, unsaved: false, unreadable: [], incomplete: false, others: 0 };
+const OPENING: TDraftView = { status: DRAFT_STATUS.opening, held: false, writers: [], unsent: false, unsaved: false, unreadable: [], incomplete: false };
 
-/** The refusal of a draft whose first text, or the text a saved state was written on, the caller may not read. */
-export const UNREAD_START = "this draft starts from an earlier text that your key may not read, so its text can't be shown";
-/** The refusal of a draft that holds the most updates a draft may. The words stay on the device until a person saves the text. */
-export const MOST_UPDATES = `this draft holds the most updates a draft may, ${TEXT_DRAFT_UPDATES}. Save the text, which removes the updates it holds`;
-/** The refusal of a change, or of a draft's whole text with its changes, that holds more octets than an update may. */
+/** The refusal of a draft that holds the most changes a page adds to. The words stay on the device until a person saves the text. */
+export const MOST_CHANGES = `this draft holds ${SENT_CHANGES} changes, the most before its text is saved. Save the text, and the words you typed are sent`;
+/** The refusal of a change that holds more octets than an update may. */
 export const MOST_OCTETS = `this change of the draft holds more than ${TEXT_DRAFT_UPDATE_OCTETS} bytes, the most an update may. Copy the text, and write it in parts`;
 /** The refusal of a text whose draft changed with each call the page made. */
 export const CHANGED_EACH_TIME = `the text changed each of the ${MOST_CALLS} times this page wrote to it. Try again`;
+
+/** What the page read of the draft, with the state it computed of it, and that state's octets. */
+type TFollowed = { readonly read: TDraftRead; readonly state: TSharedState; readonly octets: Uint8Array };
 
 export class DraftSession {
 	/** What an editor states of the draft. */
 	readonly view: ICell<TDraftView> = new Cell(OPENING);
 	/** The document an editor edits. A draft that starts again from a saved text is a new document, which holds what the person typed. */
-	readonly document: ICell<Y.Doc> = new Cell(this.#held(new Y.Doc()));
-	/** The shared state the document holds, which each page computes alike, or undefined where the page hasn't read the draft. */
-	#base: Uint8Array | undefined;
-	#read: TDraftRead | undefined;
-	/** The updates the page read, by their ids, each with its change, or without one where its octets aren't a change of the text. */
-	readonly #updates = new Map<string, { readonly written: TWrittenUpdate; readonly change: Uint8Array | undefined }>();
-	/** What was typed in the page, or kept by an ended session, that no update the instance holds states. */
-	#unsent: Uint8Array[] = [];
+	readonly document: ICell<Y.Doc>;
+	#followed: TFollowed | undefined;
+	/** The state of the draft that the document holds beside what the person typed, or undefined where the page has read no text. */
+	#shared: Uint8Array | undefined;
+	/** The updates the page read, by their ids. */
+	readonly #updates = new Map<string, TWrittenUpdate>();
+	readonly #unsent: UnsentWords;
 	#calls: Promise<unknown> = Promise.resolve();
 	#cancelNext: (() => void) | undefined;
 	#ended = false;
 
-	constructor(private readonly ports: TDraftSessionPorts) {}
+	constructor(private readonly ports: TDraftSessionPorts) {
+		this.#unsent = new UnsentWords(ports.newName);
+		this.document = new Cell(this.#held(new Y.Doc()));
+	}
 
 	/** Reads the draft, and adds the words that ended sessions of this text left on the device. Where the instance doesn't respond, the page edits the
 	 *  words the last session left. */
 	open(): Promise<void> {
 		return this.#next(async () => {
-			const [first, ...rest] = await this.ports.kept.takeLeft();
+			const left = await this.ports.kept.takeLeft();
 			const read = await this.#readAgain();
-			if (first === undefined) return;
-			if (!read && this.#base === undefined) {
-				this.#base = first.base;
-				this.#unsent = [first.unsent];
-				this.#replace(draftDocument([first.state]));
-			} else this.#carry(first);
-			for (const words of rest) this.#carry(words);
+			if (left.length === 0) return;
+			for (const words of left) this.#carry(words);
 			await this.#keep();
 			this.#show({});
-			if (read) await this.#send();
+			if (read) await this.#send(SENT_CHANGES);
 		});
 	}
 
@@ -85,11 +103,9 @@ export class DraftSession {
 	heard(ids: readonly string[]): Promise<void> {
 		return this.#next(async () => {
 			const unheld = ids.filter((id) => !this.#updates.has(id));
-			const read = this.#read;
-			if (unheld.length === 0 || read?.draft === undefined) return;
-			const updates = await this.ports.records.updates(read.draft.id, unheld);
-			if (updates.ok) this.#take({ ...read, updates: updates.value });
-			else this.#refuse(updates);
+			if (unheld.length === 0 || this.#followed === undefined) return;
+			const taken = await this.#readNamed(this.#followed, unheld);
+			if (!taken.ok) this.#refuse(taken);
 		});
 	}
 
@@ -97,33 +113,29 @@ export class DraftSession {
 	 *  stream opens again, and where the person asks for it after a refusal. */
 	again(): Promise<void> {
 		return this.#next(async () => {
-			if (await this.#readAgain()) await this.#send();
+			if (await this.#readAgain()) await this.#send(SENT_CHANGES);
 		});
 	}
 
-	/** Writes the draft's text as the record's. The page first writes the draft's whole state, which takes the place of the updates it holds, and
-	 *  removes those updates once the text is written. Returns whether the record holds the text. */
+	/** Writes the draft's text as the record's. The page first sends what the person typed, and states which updates the text holds, so a page that reads an
+	 *  update the text lacks adds its words to the text. It then removes the drafts whose words the text holds. Returns whether the record holds the text. */
 	// C-DECISION: a person saves a draft, and a timer never does, since a write states who made it.
+	// C-DECISION: a save states the updates it holds and no state of the draft. Each page computes the draft of the saved text from that text, so a writer
+	// can't give a page a state of their own, and a page adopts no save whose updates don't make the text.
 	save(): Promise<boolean> {
 		return this.#next(async () => {
 			// The page reads the text first, so it writes the level the record is held at now.
-			if (!(await this.#readAgain())) return false;
-			return await this.#whileCurrent(async (read) => {
-				const text = draftText(this.document.get()).toString();
-				const [{ digest: source }, digest] = [itemAt(read.texts, read.texts.length - 1), this.ports.records.digestOf(text)];
+			if (!(await this.#readAgain()) || !(await this.#send(DRAFT_CHANGES))) return false;
+			const saved = await this.#whileCurrent(async ({ read, state }) => {
+				const [{ digest: source }, text] = [itemAt(read.texts, read.texts.length - 1), wordsOf(state.shown)];
+				const digest = this.ports.records.digestOf(text);
 				if (digest === source) return { ok: true, value: undefined };
-				const draft = await this.#started(read);
+				const draft = await this.#started();
 				if (!draft.ok) return draft;
-				const [merged, sent] = [[...this.#updates.keys()], this.#unsent.length];
-				const state = collectedState([Y.encodeStateAsUpdate(this.document.get())]);
-				if (state.length > TEXT_DRAFT_UPDATE_OCTETS) return refusedHere(MOST_OCTETS);
-				const stated = await this.ports.records.send(draft.value, { sourceDigest: source, digest, update: base64url(state) });
-				if (!stated.ok) return stated;
-				const saved = await this.ports.records.save(text, source);
-				if (!saved.ok) return saved;
-				await this.#hold(sent);
-				return await this.#removeSaved(merged.filter((id) => id !== stated.value));
+				const stated = await this.ports.records.send(draft.value, { nonce: this.ports.newName(), sourceDigest: source, digest, saved: unsavedIn(state) });
+				return stated.ok ? await this.ports.records.save(text, source) : stated;
 			});
+			return saved && (await this.#removeSaved());
 		});
 	}
 
@@ -131,7 +143,7 @@ export class DraftSession {
 	end(): void {
 		this.#ended = true;
 		this.#cancelNext?.();
-		void this.#next(() => this.#send()).then(() => this.ports.kept.end());
+		void this.#next(() => this.#send(SENT_CHANGES)).then(() => this.ports.kept.end());
 	}
 
 	/** Makes `call` once each earlier one has ended. */
@@ -142,20 +154,17 @@ export class DraftSession {
 		return made;
 	}
 
-	/** Returns `doc`, which passes on what a person types in it. */
+	/** Returns `doc`, in which the person types as the client of the next update, and which passes on what they type. */
 	#held(doc: Y.Doc): Y.Doc {
+		doc.clientID = this.#unsent.client;
 		doc.on("update", (change: Uint8Array, origin: unknown) => {
 			if (origin === READ) return;
-			this.#unsent.push(change);
+			this.#unsent.type(change);
 			void this.#keep();
 			this.#show({});
-			if (this.view.get().status !== DRAFT_STATUS.refused) this.#sendAfter(this.#unsent.reduce((octets, { length }) => octets + length, 0) < TYPING_OCTETS ? TYPING_PAUSE_MS : 0);
+			if (this.view.get().status !== DRAFT_STATUS.refused) this.#sendAfter(this.#unsent.octets < TYPING_OCTETS ? TYPING_PAUSE_MS : 0);
 		});
 		return doc;
-	}
-
-	#replace(doc: Y.Doc): void {
-		this.document.set(this.#held(doc));
 	}
 
 	/** Sends the unsent words `ms` milliseconds after the last call of this. */
@@ -164,122 +173,189 @@ export class DraftSession {
 		if (this.#ended) return;
 		this.#cancelNext = this.ports.clock.after(ms, () => {
 			this.#cancelNext = undefined;
-			void this.#next(() => this.#send());
+			void this.#next(() => this.#send(SENT_CHANGES));
 		});
 	}
 
-	/** Reads the draft whole, apart from the updates the page holds. Returns whether the instance returned it. */
+	/** Reads the text and its drafts, with the updates the page doesn't hold. Returns whether the page follows what it read. */
 	async #readAgain(): Promise<boolean> {
 		const read = await this.ports.records.read(new Set(this.#updates.keys()));
-		if (!read.ok) return this.#refuse(read);
-		return this.#take(read.value);
+		if (read.ok) for (const id of this.#updates.keys()) if (!read.value.ids.has(id)) this.#updates.delete(id);
+		const taken = read.ok ? this.#take(read.value) : read;
+		return taken.ok || this.#refuse(taken);
 	}
 
-	/** Adds what a read found to the document. Where the draft's shared state no longer holds the one the page typed on, as where a text another
-	 *  page wrote starts the draft again, the document starts again from it with the words the instance doesn't hold. */
-	#take(read: TDraftRead): boolean {
-		const current = itemAt(read.texts, read.texts.length - 1);
-		if (this.#read?.draft !== undefined && this.#read.draft.id !== read.draft?.id) this.#updates.clear();
-		for (const written of read.updates) this.#updates.set(written.id, { written, change: updateOctets(written) });
-		const draft = read.draft ?? { sourceDigest: current.digest, generatedAtTime: new Date(this.ports.clock.now()).toISOString() };
-		const next = sharedState(read.texts, { draft, updates: [...this.#updates.values()].map(({ written }) => written) });
-		if (next === undefined) return this.#refuse(refusedHere(UNREAD_START));
-		this.#read = read;
-		const doc = this.document.get();
-		if (this.#base !== undefined && !holdsChangesOf(next, this.#base)) {
-			this.#unsent = this.#unsent.length === 0 ? [] : [carriedChange({ base: this.#base, state: Y.encodeStateAsUpdate(doc) }, next)];
-			this.#replace(draftDocument([next, ...this.#unsent]));
-		}
-		this.#base = next;
-		this.#apply([next, ...[...this.#updates.values()].flatMap(({ change }) => change ?? [])]);
+	/** Reads the updates `ids` name, and adds them to what `followed` read. */
+	async #readNamed({ read }: TFollowed, ids: readonly string[]): Promise<TReached<void>> {
+		const updates = await this.ports.records.updates(ids);
+		return !updates.ok ? updates : this.#take({ ...read, ids: new Set([...read.ids, ...updates.value.map(({ id }) => id)]), updates: updates.value });
+	}
+
+	/** Adds what a read found to the document. Where the draft no longer holds what the page typed on, as where its text was saved, the document starts
+	 *  again from it with the words the instance doesn't hold. */
+	#take(read: TDraftRead): TReached<void> {
+		for (const written of read.updates) this.#updates.set(written.id, written);
+		this.#unsent.drop(read.ids);
+		const added = this.#added(read);
+		const state = added === undefined ? sharedState(read.texts, [...this.#updates.values()]) : added;
+		if ("refused" in state) return refusedHere(state.refused);
+		const [octets, before] = [Y.encodeStateAsUpdate(state.shown), this.#shared];
+		this.#followed = { read, state, octets };
+		if (before === undefined || holdsChangesOf(octets, before)) this.#apply(octets);
+		else this.#restart(octets, { base: before, state: Y.mergeUpdates([before, ...this.#unsent.changes]) });
+		this.#shared = octets;
 		// A refusal of the words the page holds stays shown until the instance takes them.
-		this.#show(this.#unsent.length > 0 && this.view.get().status === DRAFT_STATUS.refused ? {} : { status: DRAFT_STATUS.following, refusal: undefined });
-		return true;
+		this.#show(!this.#unsent.none && this.view.get().status === DRAFT_STATUS.refused ? {} : { status: DRAFT_STATUS.following, refusal: undefined });
+		return { ok: true, value: undefined };
 	}
 
-	#apply(changes: readonly Uint8Array[]): void {
-		const doc = this.document.get();
-		doc.transact(() => {
-			for (const change of changes) Y.applyUpdate(doc, change, READ);
-		}, READ);
+	/** Returns the state the page follows with the updates of `read` added, or undefined where they change more than what was typed on the last text, so the state is
+	 *  computed again. A page that hears of many updates computes each once. */
+	#added({ texts, ids, updates }: TDraftRead): TSharedState | { readonly refused: string } | undefined {
+		if (this.#followed === undefined) return undefined;
+		const { read, state } = this.#followed;
+		const [{ digest }, last] = [itemAt(texts, texts.length - 1), read.texts.at(-1)];
+		if (digest !== last?.digest || texts.length !== read.texts.length || [...read.ids].some((id) => !ids.has(id))) return undefined;
+		if (updates.some(({ sourceDigest }) => sourceDigest !== digest) || clashingIn(this.#updates.values()).size > 0) return undefined;
+		const changes = updates.flatMap(({ id, change }) => (change === undefined ? [] : [{ id, change }]));
+		const held = [...this.#updates.values()].reduce((octets, { change }) => octets + (change === undefined ? 0 : change.octets.length), 0);
+		const counted = changes.reduce((sum, { change }) => sum + change.changes, state.changes);
+		if (counted > DRAFT_CHANGES || held > DRAFT_OCTETS) return { refused: PAST_COMPUTED };
+		for (const { change } of changes) Y.applyUpdate(state.shown, change.octets);
+		return { ...state, changes: counted, open: [...state.open, ...changes] };
 	}
 
-	/** Adds the words an ended session left: its change, where the draft still holds the state they were typed on, and otherwise the same words changed
-	 *  in the state the draft holds now. */
-	#carry(words: TKeptWords): void {
-		if (this.#base === undefined) return;
-		const change = holdsChangesOf(this.#base, words.base) ? words.unsent : carriedChange(words, this.#base);
-		this.#unsent.push(change);
-		this.#apply([change]);
+	#apply(change: Uint8Array): void {
+		Y.applyUpdate(this.document.get(), change, READ);
 	}
 
-	/** Calls `call` with what the page read last, and reads again and repeats it where it is refused and the text or its draft has changed since.
+	/** Starts the document again from the draft's state `next`, with the words that `typed` adds to its base. */
+	#restart(next: Uint8Array, typed: { readonly base: Uint8Array; readonly state: Uint8Array }): void {
+		const doc = draftDocument([next]);
+		if (!this.#unsent.none) this.#unsent.replace((client) => carryInto(doc, typed, client, CARRIED_PARTS).change);
+		this.document.set(this.#held(doc));
+	}
+
+	/** Adds the words an ended session left: as it wrote them, where the draft still holds the state they were typed on, and otherwise the same words changed
+	 *  in the state the draft holds now. A page that has read no text edits them on the state the session left. */
+	#carry({ base, sent, typed }: TKeptWords): void {
+		const shared = this.#shared;
+		const [arrived, left] = [sent.filter(({ id }) => this.#updates.has(id)), sent.filter(({ id }) => !this.#updates.has(id))];
+		const words = { sent: left, ...(typed === undefined ? {} : { typed }) };
+		if (shared === undefined || holdsChangesOf(shared, base)) {
+			this.#shared = shared ?? base;
+			this.#unsent.add(words, [this.#shared]);
+			for (const change of [this.#shared, ...this.#unsent.changes]) this.#apply(change);
+			return;
+		}
+		const from = Y.mergeUpdates([base, ...arrived.map(({ change }) => change)]);
+		const [doc, name] = [draftDocument([shared, ...this.#unsent.changes]), new UnsentWords(this.ports.newName)];
+		name.type(
+			carryInto(doc, { base: from, state: Y.mergeUpdates([from, ...left.map(({ change }) => change), ...(typed === undefined ? [] : [typed.change])]) }, name.client, CARRIED_PARTS)
+				.change,
+		);
+		this.#unsent.add({ sent: name.toSend([shared, ...this.#unsent.changes]) }, []);
+		this.#apply(Y.encodeStateAsUpdate(doc));
+	}
+
+	/** Calls `call` with what the page follows, and reads again and repeats it where it is refused and the text or its draft has changed since.
 	 *  Returns whether the instance took it. */
-	async #whileCurrent(call: (read: TDraftRead) => Promise<TReached<void>>): Promise<boolean> {
-		if (this.#read === undefined && !(await this.#readAgain())) return false;
+	async #whileCurrent(call: (followed: TFollowed) => Promise<TReached<void>>): Promise<boolean> {
+		if (this.#followed === undefined && !(await this.#readAgain())) return false;
 		for (let made = 0; made < MOST_CALLS; made++) {
-			const read = this.#read;
-			if (read === undefined) return false;
-			const outcome = await call(read);
+			const followed = this.#followed;
+			if (followed === undefined) return false;
+			const outcome = await call(followed);
 			if (outcome.ok) return true;
 			if (!outcome.reached) return this.#refuse(outcome);
 			if (!(await this.#readAgain())) return false;
-			if (sameDraft(read, this.#read)) return this.#refuse(outcome);
+			if (sameText(followed.read, this.#followed?.read)) return this.#refuse(outcome);
 		}
 		return this.#refuse(refusedHere(CHANGED_EACH_TIME));
 	}
 
-	/** Returns the id of the draft, which is created on the text the page read where nobody has started one. */
-	async #started({ draft, texts }: TDraftRead): Promise<TReached<string>> {
-		if (draft !== undefined) return { ok: true, value: draft.id };
-		const started = await this.ports.records.start(itemAt(texts, texts.length - 1).digest);
+	/** Returns the id of the draft that takes the page's updates: the first whose words the text lacks or that was started on it, or one the page starts. */
+	async #started(): Promise<TReached<string>> {
+		const open = this.#drafts().open[0];
+		if (open !== undefined) return { ok: true, value: open };
+		const followed = this.#followed;
+		if (followed === undefined) throw new Error("the page starts a draft of a text before it has read it");
+		const { read } = followed;
+		const [id, { digest: sourceDigest }] = [this.ports.newName(), itemAt(read.texts, read.texts.length - 1)];
+		const started = await this.ports.records.start(id, sourceDigest);
 		if (!started.ok) return started;
-		if (!(await this.#readAgain()) || this.#read?.draft === undefined) return { ok: false, reached: true, refusal: this.view.get().refusal ?? { error: UNREAD_START } };
-		return { ok: true, value: this.#read.draft.id };
+		this.#followed = { ...followed, read: { ...read, drafts: [...read.drafts, { id, sourceDigest }] } };
+		return { ok: true, value: id };
 	}
 
-	/** Sends the words the instance doesn't hold as one update. */
-	async #send(): Promise<void> {
-		if (this.#unsent.length === 0) return;
-		await this.#whileCurrent(async (read) => {
-			const draft = await this.#started(read);
-			if (!draft.ok) return draft;
-			const sent = this.#unsent.length;
-			const update = Y.mergeUpdates(this.#unsent);
-			if (update.length > TEXT_DRAFT_UPDATE_OCTETS) return refusedHere(MOST_OCTETS);
-			if (this.#updates.size >= TEXT_DRAFT_UPDATES) return refusedHere(MOST_UPDATES);
-			const written = await this.ports.records.send(draft.value, { sourceDigest: itemAt(read.texts, read.texts.length - 1).digest, update: base64url(update) });
-			if (!written.ok) return written;
-			await this.#hold(sent);
+	/** Returns the ids of the drafts the page reads: those that take updates, and those whose every word the record's text holds. */
+	#drafts(): { readonly open: readonly string[]; readonly ended: readonly string[] } {
+		if (this.#followed === undefined) return { open: [], ended: [] };
+		const { read, state } = this.#followed;
+		const texts = new Set(read.texts.slice(state.from).map(({ digest }) => digest));
+		const unsaved = new Set(state.open.map(({ id }) => this.#updates.get(id)?.draft));
+		const takes = ({ id, sourceDigest }: TDraftRead["drafts"][number]) => texts.has(sourceDigest) || unsaved.has(id);
+		const [open, ended] = [read.drafts.filter(takes), read.drafts.filter((draft) => !takes(draft))];
+		return { open: open.map(({ id }) => id), ended: ended.map(({ id }) => id) };
+	}
+
+	/** Sends the words the instance doesn't hold, to a draft that then holds at most `most` changes. Returns whether the instance holds them. */
+	async #send(most: number): Promise<boolean> {
+		if (this.#unsent.none) return true;
+		return await this.#whileCurrent(async ({ octets }) => {
+			this.#joinTyped(octets);
+			for (const words of [...this.#unsent.toSend([octets])]) {
+				const written = await this.#sendWords(words, most);
+				if (!written.ok) return written;
+			}
 			return { ok: true, value: undefined };
 		});
 	}
 
-	/** Notes that the instance holds the first `count` of the unsent changes. */
-	async #hold(count: number): Promise<void> {
-		this.#unsent.splice(0, count);
+	/** Takes what the person typed as one change, and types what comes next as another client. Where it replaces more parts of the text than an update may, the document
+	 *  starts again with the text from the first to the last as one part. */
+	#joinTyped(octets: Uint8Array): void {
+		const words = this.#unsent.toSend([octets]);
+		this.document.get().clientID = this.#unsent.client;
+		if (words.every((typed) => changesIn(typed) <= TEXT_DRAFT_UPDATE_CHANGES)) return;
+		this.#restart(octets, { base: octets, state: Y.mergeUpdates([octets, ...this.#unsent.changes]) });
+		this.#unsent.toSend([octets]);
+		this.document.get().clientID = this.#unsent.client;
+	}
+
+	async #sendWords(words: TTypedWords, most: number): Promise<TReached<void>> {
+		const { id, change } = words;
+		if (change.length > TEXT_DRAFT_UPDATE_OCTETS) return refusedHere(MOST_OCTETS);
+		const followed = this.#followed;
+		if (followed === undefined || followed.state.changes + changesIn(words) > most) return refusedHere(MOST_CHANGES);
+		const draft = await this.#started();
+		if (!draft.ok) return draft;
+		const { texts } = followed.read;
+		const written = await this.ports.records.send(draft.value, { nonce: id, sourceDigest: itemAt(texts, texts.length - 1).digest, update: base64url(change) });
+		if (!written.ok) return written;
+		// The page reads the update as every page does, with its time and its writer, which the instance states.
+		const read = await this.#readNamed(this.#followed ?? followed, [id]);
 		await this.#keep();
-		this.#show({ status: DRAFT_STATUS.following, refusal: undefined });
+		return read;
 	}
 
 	#keep(): Promise<void> {
-		const base = this.#base;
-		const words = this.#unsent.length === 0 || base === undefined ? undefined : { base, state: Y.encodeStateAsUpdate(this.document.get()), unsent: Y.mergeUpdates(this.#unsent) };
-		return this.ports.kept.keep(words);
+		return this.ports.kept.keep(this.#shared === undefined ? undefined : this.#unsent.keptOn(this.#shared));
 	}
 
-	/** Reads the text the page saved, and removes the updates it holds. Where the instance refuses a removal, the text stays saved and the refusal is shown. */
-	async #removeSaved(ids: readonly string[]): Promise<TReached<void>> {
-		await this.#readAgain();
-		for (const id of ids) {
+	/** Reads the text the page saved, and removes the drafts whose words it holds, each with its updates. Where the instance refuses a removal, the text stays saved
+	 *  and the refusal is shown. */
+	async #removeSaved(): Promise<boolean> {
+		if (!(await this.#readAgain())) return true;
+		for (const id of this.#drafts().ended) {
 			const removed = await this.ports.records.remove(id);
 			if (!removed.ok) {
 				this.#show({ refusal: removed.refusal });
-				break;
+				return true;
 			}
-			this.#updates.delete(id);
 		}
-		return { ok: true, value: undefined };
+		await this.#readAgain();
+		return true;
 	}
 
 	/** Shows why the instance didn't take a call, and calls it again later where it wasn't reached. Returns false, as the call's outcome. */
@@ -295,26 +371,35 @@ export class DraftSession {
 	}
 
 	#show(changed: Partial<TDraftView>): void {
-		const updates = [...this.#updates.values()].sort((a, b) => a.written.generatedAtTime.localeCompare(b.written.generatedAtTime));
+		const updates = [...this.#updates.values()].sort((a, b) => a.generatedAtTime.localeCompare(b.generatedAtTime));
 		const doc = this.document.get();
-		const texts = this.#read?.texts;
+		const [texts, clashing] = [this.#followed?.read.texts, this.#followed?.state.clashing];
 		this.view.set({
 			...this.view.get(),
-			held: this.#base !== undefined,
-			writers: [...new Set(updates.flatMap(({ written }) => written.writer ?? []))],
-			unsent: this.#unsent.length > 0,
-			unsaved: texts !== undefined && draftText(doc).toString() !== lineFeeds(itemAt(texts, texts.length - 1).content),
-			unreadable: updates.filter(({ change }) => change === undefined).map(({ written }) => written.id),
+			held: this.#shared !== undefined,
+			writers: [...new Set(updates.flatMap(({ change, writer }) => (change === undefined ? [] : (writer ?? []))))],
+			unsent: !this.#unsent.none,
+			unsaved: texts !== undefined && wordsOf(doc) !== lineFeeds(itemAt(texts, texts.length - 1).content),
+			unreadable: updates.filter(({ id, change, save }) => (change === undefined && save === undefined) || clashing?.has(id) === true).map(({ id }) => id),
 			incomplete: lacksChange(doc),
-			others: this.#read?.others ?? 0,
 			...changed,
 		});
 	}
 }
 
+/** Returns how many changes the words of an update hold. Throws where the page typed something that isn't a change of the text. */
+function changesIn({ id, change }: TTypedWords): number {
+	const stated = draftChangeIn(change, draftClientOf(id), Number.MAX_SAFE_INTEGER);
+	if ("refused" in stated) throw new Error(`the page typed what isn't a change of the draft's text: ${stated.refused}`);
+	return stated.changes;
+}
+
 /** The refusal of a call the page doesn't make, for the reason `error` states. */
 const refusedHere = (error: string): TNotTaken => ({ ok: false, reached: true, refusal: { error } });
 
-/** Whether two reads found the same text and the same draft of it, so a call that the first read made wasn't refused for a change between them. */
-const sameDraft = (one: TDraftRead, other: TDraftRead | undefined): boolean =>
-	other !== undefined && one.draft?.id === other.draft?.id && one.texts.length === other.texts.length && one.texts.at(-1)?.digest === other.texts.at(-1)?.digest;
+/** Whether two reads found the same texts and the same drafts of them, so a call that the first read made wasn't refused for a change between them. */
+const sameText = (one: TDraftRead, other: TDraftRead | undefined): boolean =>
+	other !== undefined &&
+	one.texts.length === other.texts.length &&
+	one.texts.at(-1)?.digest === other.texts.at(-1)?.digest &&
+	one.drafts.map(({ id }) => id).join() === other.drafts.map(({ id }) => id).join();

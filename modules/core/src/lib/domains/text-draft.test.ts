@@ -1,6 +1,6 @@
 /**
- * What a store holds of a draft and of its updates by their types' declarations: who reads them, on which text they are written, and that a
- * draft and an update are each one record however often they are written.
+ * What a store holds of a draft and of its updates by their types' declarations: who reads them, on which text they are written, that a
+ * draft and an update are each one record however often they are written, and which octets an update may state.
  */
 import { describe, expect, it } from "vitest";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../test/declared-types.js";
@@ -14,7 +14,11 @@ import { BODY_LABEL, PRINCIPAL_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL 
 import { EXCEEDED_BOUND } from "./refusal.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
 import { bodyDomainDefinition, principalDomainDefinition } from "./resource-domains.js";
-import { DRAFT_SOURCE, UPDATE_DRAFT, UPDATE_WRITER } from "./text-draft.js";
+import { DRAFT_SOURCE, SAVED, TEXT_DRAFT_UPDATE_CHANGES, TextDraftUpdateSchema, UPDATE_DRAFT, UPDATE_NONCE, UPDATE_WRITER } from "./text-draft.js";
+import { draftClientOf } from "./draft-change.js";
+import { base64url } from "./base64.js";
+import { statedChange, updateWriting } from "../test/draft-changes.js";
+import { WRITTEN_ONCE_ISSUE } from "../records/derivations/record-edits.js";
 import { textDraftDomainDefinition, textDraftUpdateDomainDefinition } from "./text-draft-domains.js";
 import { BODY_DIGEST, SOURCE_DIGEST, SOURCE_DIGEST_ISSUE } from "./web-annotation.js";
 
@@ -31,9 +35,13 @@ async function holdingText(level: AccessLevel) {
 		as([EVERY_ACTION], () => store.merge({ "@type": BODY_LABEL, "@id": BODY, ...fields }));
 	await write({ content: "The cat sat.", mediaType: MEDIA_TYPE.markdown, generatedAtTime: AT, accessLevel: level });
 	const text = { [DRAFT_SOURCE]: BODY, [SOURCE_DIGEST]: String(await store.get(BODY, BODY_DIGEST, BODY_LABEL)), generatedAtTime: AT };
-	const draft = (accessLevel: AccessLevel) => as([EVERY_ACTION], () => store.merge({ "@type": TEXT_DRAFT_LABEL, ...text, accessLevel }));
-	const update = (of: string, accessLevel: AccessLevel, principal?: string) =>
-		as([EVERY_ACTION], () => store.merge({ "@type": TEXT_DRAFT_UPDATE_LABEL, [UPDATE_DRAFT]: of, ...text, update: "AQ", accessLevel }), principal);
+	const draft = (accessLevel: AccessLevel, id = "d1") => as([EVERY_ACTION], () => store.merge({ "@type": TEXT_DRAFT_LABEL, id, ...text, accessLevel }));
+	const update = (of: string, accessLevel: AccessLevel, words = "Rye", principal = WRITER) =>
+		as(
+			[EVERY_ACTION],
+			() => store.merge({ "@type": TEXT_DRAFT_UPDATE_LABEL, [UPDATE_NONCE]: "u1", [UPDATE_DRAFT]: of, ...text, update: updateWriting("u1", words), accessLevel }),
+			principal,
+		);
 	const updatesReadBy = (held: string[]) => as(held, () => readUpTo(store, { accessLevel: AccessQuery.all, label: TEXT_DRAFT_UPDATE_LABEL }, MAX_PAGE_ROWS));
 	return { store, write, draft, update, updatesReadBy };
 }
@@ -73,10 +81,11 @@ describe("a draft of a text", () => {
 		await write({ accessLevel: Access.public });
 		expect(await updatesReadBy([readAction(Access.public)])).toEqual([]);
 		expect(await updatesReadBy([readAction(Access.private)])).toHaveLength(1);
-		expect(await draft(Access.public)).not.toBe(started);
+		expect(await draft(Access.public, "d2")).not.toBe(started);
+		await expect(draft(Access.public), "the id of a draft of the narrower level").rejects.toMatchObject(fieldRefusal("accessLevel", WRITTEN_ONCE_ISSUE));
 	});
 
-	it("is one record however often it is started at one level, and an update names its writer and is one record however often it is sent", async () => {
+	it("is one record however often it is started, as an update is however often it is sent, whose words and writer don't change", async () => {
 		const { store, draft, update, updatesReadBy } = await holdingText(Access.private);
 		const started = await draft(Access.private);
 		expect(await draft(Access.private)).toBe(started);
@@ -85,5 +94,59 @@ describe("a draft of a text", () => {
 		expect(await updatesReadBy([EVERY_ACTION])).toHaveLength(1);
 		const [writer] = await store.query({ subject: sent, predicate: UPDATE_WRITER, namedGraph: TEXT_DRAFT_UPDATE_LABEL });
 		expect([writer?.objectType, writer?.object]).toEqual([PRINCIPAL_LABEL, WRITER]);
+		await expect(update(started, Access.private, "Barley"), "other words under its client").rejects.toMatchObject(fieldRefusal("update", WRITTEN_ONCE_ISSUE));
+		await expect(update(started, Access.private, "Barley", "did:key:zOther"), "another writer's words").rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+	});
+});
+
+describe("the update of a draft", () => {
+	const [ID, OWN] = ["u1", draftClientOf("u1")];
+	const record = (fields: Record<string, unknown>) => ({
+		id: ID,
+		[UPDATE_NONCE]: ID,
+		accessLevel: Access.private,
+		[UPDATE_DRAFT]: "d1",
+		[DRAFT_SOURCE]: BODY,
+		[SOURCE_DIGEST]: "digest",
+		generatedAtTime: AT,
+		...fields,
+	});
+	/** The fields of an update that its schema refuses. */
+	const refusedFields = (fields: Record<string, unknown>) => {
+		const read = TextDraftUpdateSchema.safeParse(record(fields));
+		return read.success ? [] : read.error.issues.map(({ path }) => path.join("."));
+	};
+	const change = (octets: Uint8Array) => ({ update: base64url(octets) });
+	const inserts = (count: number) => Array.from({ length: count }, () => ({ text: "x", before: [99, 0] as const }));
+
+	it("is a change of the text by the client its nonce names, or a save of a text with the updates it holds", () => {
+		expect(refusedFields(change(statedChange(OWN, [{ text: "Rye 🌾" }, { text: "!", before: [OWN, 3], after: [99, 2] }], [{ client: 99, clock: 4, length: 2 }], 0)))).toEqual([]);
+		expect(refusedFields(change(statedChange(OWN, [], [{ client: 99, clock: 4, length: 2 }], 0)))).toEqual([]);
+		expect(refusedFields({ [BODY_DIGEST]: "saved", [SAVED]: ["u0"] })).toEqual([]);
+		expect(refusedFields({ [UPDATE_NONCE]: '["text"]', [BODY_DIGEST]: "saved", [SAVED]: [] }), "a nonce that names a change each page computes").toEqual([UPDATE_NONCE]);
+		expect(refusedFields({ [BODY_DIGEST]: "saved" }), "a save that names no updates").toEqual(["update"]);
+		expect(refusedFields({ ...change(statedChange(OWN, [{ text: "Rye" }], [], 0)), [BODY_DIGEST]: "saved", [SAVED]: [] })).toEqual([BODY_DIGEST]);
+	});
+
+	it.each<[string, Uint8Array]>([
+		["another client's words", statedChange(draftClientOf("u2"), [{ text: "Rye" }], [], 0)],
+		["words after those it leaves out", statedChange(OWN, [{ text: "Rye" }], [], 1)],
+		["words beside one it hasn't written yet", statedChange(OWN, [{ text: "Rye", before: [OWN, 0] }], [], 0)],
+		["the deletion of words its client didn't write", statedChange(OWN, [{ text: "Rye" }], [{ client: OWN, clock: 2, length: 2 }], 0)],
+		["a piece without characters", statedChange(OWN, [{ text: "" }], [], 0)],
+		["nothing", statedChange(OWN, [], [], 0)],
+		["octets after the change", Uint8Array.from([...statedChange(OWN, [{ text: "Rye" }], [], 0), 0])],
+		["octets that end within a piece", statedChange(OWN, [{ text: "Rye" }], [], 0).slice(0, -3)],
+		["more clients than its own", Uint8Array.from([2, 0, 0])],
+		["more changes than one update may", statedChange(OWN, inserts(TEXT_DRAFT_UPDATE_CHANGES + 1), [], 0)],
+	])("isn't %s", (_, octets) => {
+		expect(refusedFields(change(octets))).toEqual(["update"]);
+	});
+
+	it("is read in a time that grows as its size, so an update of many changes is refused before any is applied", () => {
+		const many = change(statedChange(OWN, inserts(100_000), [], 0));
+		const began = performance.now();
+		expect(refusedFields(many)).toEqual(["update"]);
+		expect(performance.now() - began).toBeLessThan(500);
 	});
 });

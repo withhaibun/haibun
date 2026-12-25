@@ -74,6 +74,8 @@ export type TPartDeclaration = {
 	readonly writtenByEngine?: true;
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
 	readonly keepsRevisions?: true;
+	/** Set where a record isn't changed once it is written. */
+	readonly writtenOnce?: true;
 	/** The content field whose text names each record. */
 	readonly nameFrom?: string;
 	/** Set where the context of a record's document names the record by its id field, so the document states the id as `@id` alone. */

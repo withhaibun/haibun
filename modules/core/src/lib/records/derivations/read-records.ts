@@ -133,6 +133,8 @@ export type TReadDeclaration = {
 	writtenByEngine?: true;
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
 	keepsRevisions?: true;
+	/** Set where a record isn't changed once it is written. */
+	writtenOnce?: true;
 	/** The content field whose text names each record, where the type states it. */
 	nameFrom?: string;
 	/** Set where a published context the type conforms to (`standardContexts`) names the record by the type's id field, as the W3C's does by `id`. */
@@ -213,7 +215,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 	const declarationOf = (label: string): TReadDeclaration | undefined => {
 		const domain = persistedDomainOf(domains, label);
 		if (!domain) return undefined;
-		const { id, heldBy, digests, keys, claim, links, observesActuality, writtenByEngine, keepsRevisions, nameFrom, standardContexts = [] } = domain.topology;
+		const { id, heldBy, digests, keys, claim, links, observesActuality, writtenByEngine, keepsRevisions, writtenOnce, nameFrom, standardContexts = [] } = domain.topology;
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
 		const contents = contentFieldsOf(domain.topology.properties);
@@ -250,6 +252,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			...(observesActuality === undefined ? {} : { observesActuality }),
 			...(writtenByEngine === undefined ? {} : { writtenByEngine }),
 			...(keepsRevisions === undefined ? {} : { keepsRevisions }),
+			...(writtenOnce === undefined ? {} : { writtenOnce }),
 			...(nameFrom === undefined ? {} : { nameFrom }),
 			...(standardContexts.length > 0 && id === STANDARD_ID ? { idNamesNode: true as const } : {}),
 		};

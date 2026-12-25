@@ -25,10 +25,8 @@ export type TDraftView = {
 	readonly unsent: boolean;
 	/** Whether the text of the draft differs from the text the record holds. */
 	readonly unsaved: boolean;
-	/** The ids of the updates whose octets aren't a change of the text, which the page left out. */
+	/** The ids of the updates that the page left out: those that aren't a change of the text by the client their id names, and those whose ids name one client. */
 	readonly unreadable: readonly string[];
 	/** Whether the draft lacks a change that another was made on, so some of its words aren't shown. */
 	readonly incomplete: boolean;
-	/** How many other drafts of the text the page reads at the draft's level, each started from another text. */
-	readonly others: number;
 };

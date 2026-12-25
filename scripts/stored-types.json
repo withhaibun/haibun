@@ -5091,6 +5091,11 @@
 			"id": {
 				"type": "string"
 			},
+			"nonce": {
+				"type": "string",
+				"pattern": "^[\\w-]+$",
+				"description": "Random text its writer chose, which is the update's id and names the Yjs client that wrote its change. It holds no quote, so it isn't the name of a change each page computes."
+			},
 			"isPartOf": {
 				"type": "string",
 				"minLength": 1,
@@ -5107,15 +5112,23 @@
 				"description": "The digest of the Body's text as the writer read it, which a store compares with the text it holds."
 			},
 			"update": {
+				"description": "The change as the octets of a Yjs update, in base64url.",
 				"type": "string",
 				"maxLength": 1398102,
-				"pattern": "^[\\w-]+$",
-				"description": "The change as the octets of a Yjs update, in base64url."
+				"pattern": "^(?:[\\w-]{4})*(?:[\\w-]{2,3})?$"
 			},
 			"digest": {
-				"description": "The digest of the text a person saves, where the update holds the whole state of the draft at that text. An update without it holds words nobody has saved.",
+				"description": "The digest of the text a person saves. A save states it with the updates it holds, and no change.",
 				"type": "string",
 				"minLength": 1
+			},
+			"saved": {
+				"description": "The ids of the updates whose words the saved text holds.",
+				"maxItems": 2000,
+				"type": "array",
+				"items": {
+					"type": "string"
+				}
 			},
 			"generatedAtTime": {
 				"type": "string"
@@ -5124,17 +5137,19 @@
 		"required": [
 			"accessLevel",
 			"id",
+			"nonce",
 			"isPartOf",
 			"hasSource",
 			"sourceDigest",
-			"update",
 			"generatedAtTime"
 		],
 		"forms": {
 			"id": "id",
 			"sourceDigest": "text",
+			"nonce": "name",
 			"update": "text",
 			"digest": "text",
+			"saved": "text",
 			"isPartOf": "edge: TextDraft",
 			"hasSource": "edge: Body",
 			"wasAttributedTo": "edge: Principal"
