@@ -17,7 +17,7 @@ import "./domains/graph-blips.js";
 import { type TWorld } from "@haibun/core/lib/world.js";
 import { OK, type THaibunEvent, EVENT_KIND, HAIBUN_LOG_LEVELS } from "@haibun/core/lib/domains/protocol.js";
 import { actionOKWithProducts, stringOrError, intOrError, findStepper, findStepperFromOptionOrKind, getStepperOption, errorDetail } from "@haibun/core/lib/domains/util.js";
-import { inUnprovedRequest } from "@haibun/core/lib/domains/capability-context.js";
+import { inUnprovedRequest, readCeiling, resumingCall } from "@haibun/core/lib/domains/capability-context.js";
 import { isObserving, observing } from "@haibun/core/lib/domains/observation.js";
 import { isStoreClosing } from "@haibun/core/lib/domains/store-closing.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
@@ -34,6 +34,7 @@ import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { CLIENT_RING, SHU_TAG } from "./domains/elements.js";
 import { serveArtifactRoute } from "./pipelines/artifact-route.js";
 import { MONITOR_OPENS_AT, openedAddressOf, reportHtml } from "./pipelines/monitor-report.js";
+import { OPENS_AT, ReportOpening } from "./pipelines/report-opening.js";
 import { recordProduced, recordSaid } from "./pipelines/run-records.js";
 import { reportGzip, reportWriter, servedBundles, taskStatesPorts } from "./root.js";
 import { logMessageDomainDefinition } from "@haibun/core/lib/domains/log-message.js";
@@ -114,16 +115,11 @@ const UNCOMPRESSED = "uncompressed";
 
 export default class MonitorStepper extends AStepper implements IHasCycles, IHasOptions {
 	description = "Records what a run logs and produces, and serves the shu views what it holds";
-	/** The type a reader is looking at: the last one a graph query named, so a record of this actuality opens where
-	 *  actuality left off. Per feature, like everything else a report carries. */
-	private queriedLabel: string | undefined = undefined;
-	/** The page address a navigation step opened last, at which a standalone report opens where the page didn't report its own. */
-	private openedAddress: string | undefined = undefined;
-	/** The hash the actuality's page held last, as its address blips state it, at which a standalone report opens. */
-	private pageHash: string | undefined = undefined;
+	/** What the calls of this feature stated of where its report opens. */
+	private opening = new ReportOpening();
 	private storage!: AStorage;
-	/** The path a step of this feature saved a compressed report to, which is written again as the feature ends. */
-	private outputPath: string | undefined = undefined;
+	/** Each path a step of this feature saved a compressed report to, with the call that named it last, in the order they were named. */
+	private saved = new Map<string, ReturnType<typeof resumingCall>>();
 	// A record write ends before the stepper that owns the store closes it, so what a feature logged is written while the
 	// store still accepts writes.
 	cyclesWhen = { startFeature: CycleWhen.LAST, endFeature: CycleWhen.LAST - 1 };
@@ -192,10 +188,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			this.leftAtClose = undefined;
 		},
 		onEvent: (event: THaibunEvent) => {
-			const queried = queriedLabelOf(event);
-			if (queried !== undefined) this.queriedLabel = queried;
-			const openedAddress = openedAddressOf(event);
-			if (openedAddress !== undefined) this.openedAddress = openedAddress;
+			this.opening.state(OPENS_AT.queriedLabel, queriedLabelOf(event), event.accessLevel);
+			this.opening.state(OPENS_AT.openedAddress, openedAddressOf(event), event.accessLevel);
 			// A quad announced is a quad the store holds, so the graph a view reads is read from the store rather than
 			// held again here. The live page still receives the announcement over the stream.
 			// What an observing write logs is observation, not actuality's activity, so it isn't recorded, and neither is what a request
@@ -207,21 +201,24 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			this.monitorTransport?.sendEvent(event);
 		},
 		endFeature: async ({ shouldClose }: TEndFeature) => {
-			// An explicit `saves shu to <path>` step is honored regardless of HAIBUN_STAY (shouldClose=false).
-			const writesReport = this.outputPath !== undefined || (shouldClose && !!this.storage);
-			if (writesReport) await this.writeStandaloneReport({ fixedPath: this.outputPath, compressed: true });
+			// C-DECISION: the instance keeps its own report of a feature that closes, whichever paths the feature's steps saved a report to, since a
+			// caller that reads less than the instance may have named them.
+			const keepsReport = shouldClose && !!this.storage;
+			if (keepsReport) await this.writeStandaloneReport({ compressed: true });
+			// A saved file is written again in the call that named its path, so it holds what that call reads and no more. A path a step named is
+			// written regardless of HAIBUN_STAY (shouldClose=false).
+			const saved = [...this.saved];
+			this.saved.clear();
+			for (const [where, inItsCall] of saved) await inItsCall(() => this.writeStandaloneReport({ fixedPath: where, compressed: true }));
 			// The stepper that owns the store closes it as the feature ends, so a record write begun during the feature
 			// finishes here, while the store still accepts writes.
 			await this.written();
-			if (!writesReport) return;
+			if (!keepsReport && saved.length === 0) return;
 			// Each feature's report stands alone: the per-feature buffers are cleared so the next feature's report holds
 			// only its own, and serialized artifacts resolve from the report's own directory. The stream is unaffected.
 			this.saidCount = 0;
 			this.producedCount = 0;
-			this.outputPath = undefined;
-			this.queriedLabel = undefined;
-			this.openedAddress = undefined;
-			this.pageHash = undefined;
+			this.opening = new ReportOpening();
 		},
 	};
 
@@ -283,17 +280,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			.filter(([, { contract }]) => contract.actionType === OUTSIDE_ACTION.view)
 			.map(([name, step]): [string, () => unknown] => [name, step.action as () => unknown]);
 		const world = this.getWorld();
-		const html = await reportHtml({
-			world,
-			viewSteps,
-			queriedLabel: this.queriedLabel,
-			openedAddress: this.openedAddress,
-			pageHash: this.pageHash,
-			taskStates: taskStatesPorts(world),
-			bundles: servedBundles,
-			gzip: reportGzip,
-			compressed,
-		});
+		const html = await reportHtml({ world, viewSteps, opening: this.opening, taskStates: taskStatesPorts(world), bundles: servedBundles, gzip: reportGzip, compressed });
 		if (fixedPath !== undefined) reportWriter.write(fixedPath, html);
 		const written = fixedPath ?? (await saveFeatureArtifact(world, this.storage, { artifactType: "html", filename: "shu.html", contents: html, mimetype: MEDIA_TYPE.html }));
 		world.eventLogger.info(`shu standalone report: ${actualURI(world.options, written).href}`);
@@ -311,8 +298,9 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			action: async ({ where }, featureStep) => {
 				const compressed = !statedOptions(featureStep.action).includes(UNCOMPRESSED);
 				const written = await this.writeStandaloneReport({ fixedPath: where, compressed });
-				// The feature's end writes under actuality's own authority, so it writes only where this call's caller could.
-				if (compressed) this.outputPath = where;
+				// The feature's end writes a path in the order the calls named it, so the last call to name a file decides what it holds.
+				this.saved.delete(where);
+				if (compressed) this.saved.set(where, resumingCall());
 				return actionOKWithProducts({ path: written });
 			},
 		},
@@ -361,7 +349,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 				const world = this.getWorld();
 				for (const blip of batch.blips) {
 					recordBlip(world, blip.name, blip.value, { ...blip.attributes, at: blip.at });
-					if (blip.name === PAGE_ADDRESS_BLIP) this.pageHash = PageAddressAttributesSchema.parse(blip.attributes).hash;
+					if (blip.name === PAGE_ADDRESS_BLIP) this.opening.state(OPENS_AT.pageHash, PageAddressAttributesSchema.parse(blip.attributes).hash, readCeiling());
 				}
 				if (batch.dropped > 0) world.eventLogger.debug(droppedSaid(batch.dropped));
 				return OK;

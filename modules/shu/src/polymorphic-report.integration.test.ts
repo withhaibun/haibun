@@ -3,7 +3,7 @@
 // A report is the page with the actuality it reports held inside it: actuality in the client cache, the site's declarations
 // beside it, and the one bundle that defines the page and the views that were open. It doesn't carry the responses a live page happened to
 // receive, since every read a view makes is served from what the page holds.
-import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
+import { BUILT_IN_SCENE, FACT_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { describe, it, expect, beforeAll } from "vitest";
 import { chromium, type Page } from "playwright";
 import * as z from "zod";
@@ -13,10 +13,25 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { getDefaultWorld, testWithWorld } from "@haibun/core/lib/test/lib.js";
+import TestSteps from "@haibun/core/lib/test/TestSteps.js";
+import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
+import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
+import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
+import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
+import { writeEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
+import { OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { EARL_LABEL, waypointAssertions } from "@haibun/core/lib/domains/earl.js";
+import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
+import LogicStepper from "@haibun/logic/logic-stepper.js";
+import WebServerStepper from "@haibun/web-server-hono/web-server-stepper.js";
 import { DOMAIN_LINK, registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { openRunRegistry } from "@haibun/core/lib/step-registry.js";
-import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
+import { RUN_AUTHORITY, runAsInstance, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { DOMAIN_GRAPH_QUERY } from "@haibun/core/lib/quad-types.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
@@ -72,9 +87,9 @@ beforeAll(async () => {
 
 /** The report's payload: the bundle and hydration it carries, read back out of the file's compressed envelope. */
 function reportPayload<T>(html: string): T {
-	const b64 = html.match(/<script[^>]*id="shu-payload"[^>]*>([^<]+)<\/script>/)?.[1];
-	if (!b64) throw new Error("shu-payload script not found in report HTML");
-	return JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf-8")) as T;
+	const text = html.match(/<script[^>]*id="shu-payload"[^>]*>([^<]+)<\/script>/)?.[1];
+	if (!text) throw new Error("shu-payload script not found in report HTML");
+	return JSON.parse(text.startsWith("{") ? text : gunzipSync(Buffer.from(text, "base64")).toString("utf-8")) as T;
 }
 
 /** The name of the one bundle whose file the report states and whose code its payload holds. */
@@ -437,6 +452,104 @@ const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent
 		pageHash,
 	);
 };
+
+describe("a saved report holds what the call that named its path reads", () => {
+	const PROVED = "Names are read";
+	/** Asserts the waypoint's verdict as a supervisor's run does, with a result that names a private value. */
+	class AssertsTheWaypoint extends AStepper {
+		description = TEST_STEP;
+		steps = declareSteps({
+			assertsWaypoint: {
+				description: TEST_STEP,
+				exact: "assert the waypoint",
+				action: async (_args, { seqPath }) => {
+					const world = this.getWorld();
+					const asserted = {
+						step: seqPath.join("."),
+						outcome: PROVED,
+						verdict: VERDICT.refuted,
+						info: "Ada isn't one",
+						used: [],
+						accessLevel: Access.private,
+						testCaseLevel: Access.private,
+					};
+					const { store, at } = { store: world.shared.getStore(), at: new Date(world.clock.now()).toISOString() };
+					await runAsInstance(() => writeEarlAssertions(store, waypointAssertions({ id: "urn:haibun:test:assertor", name: "assertor" }, { id: "the run" }, asserted), at));
+					return OK;
+				},
+			},
+		});
+	}
+	/** Every stepper that writes what a proof records, beside those that write the report. */
+	const STEPPERS = [
+		Haibun,
+		TestSteps,
+		VariablesStepper,
+		ResourcesStepper,
+		AuthorityStepper,
+		LogicStepper,
+		WayfareStepper,
+		AssertsTheWaypoint,
+		WebServerStepper,
+		ShuStepper,
+		GraphSourceStepper,
+		MonitorStepper,
+		StorageMem,
+	];
+	const OPENED = hashWithColumns([GRAPH_VIEW], { [SCENE_PARAM]: "letter-of-ada" });
+	/** The type of each fact `html` carries, and the text of everything it carries of actuality but the label font. */
+	const carriedBy = (html: string) => {
+		const { labelFont: _font, ...held } = reportHydration(html) as ReturnType<typeof reportHydration> & { labelFont: unknown; cache: { quads: TQuad[] } };
+		const { quads } = held.cache;
+		const named = (predicate: string) => quads.filter((quad) => quad.predicate === predicate);
+		return { quads, named, types: new Set(quads.map(({ namedGraph }) => namedGraph)), text: JSON.stringify([held, reportPayload<{ documents: unknown }>(html).documents]) };
+	};
+
+	it("at the call and once its feature ended, for a proof that read private values and an address a private call opened", { timeout: 60_000 }, async () => {
+		const [atTheCall, atTheEnd, whole] = [reportPath("reader-at-the-call"), reportPath("reader-at-the-end"), reportPath("whole")];
+		const proved = `Wayfare: Read
+waypoint ${PROVED} with every name in names is variable count is "one"
+
+given count as "one"
+given names as "Ada" and "Grace"
+given opened as "http://localhost/app${OPENED}"
+ensure ${PROVED}
+assert the waypoint
+every name in names is reading at "public", passes
+saves shu to "${whole}"
+reading at "public", saves shu to "${atTheEnd}"
+reading at "public", saves shu uncompressed to "${atTheCall}"
+passes`;
+		const { ok, failure } = await testWithWorld(getDefaultWorld(), proved, STEPPERS);
+		expect(ok, JSON.stringify(failure)).toBe(true);
+
+		for (const path of [atTheCall, atTheEnd]) {
+			const reader = carriedBy(readFileSync(path, "utf-8"));
+			expect(
+				reader.named(SEQ_PATH_FIELD.stepText).map(({ object }) => object),
+				"the public steps",
+			).toContain("passes");
+			expect(reader.quads.filter(({ accessLevel }) => accessLevel !== Access.public)).toEqual([]);
+			expect(reader.text).not.toMatch(/Ada|Grace|letter-of-ada/);
+			expect(reader.named(SEQ_PATH_FIELD.bindings)).toEqual([]);
+			const carried = new Set(reader.quads.map(({ subject }) => subject));
+			expect(
+				reader.named(SEQ_PATH_EDGE.premises).filter(({ object }) => !carried.has(String(object))),
+				"a premise the reader doesn't read",
+			).toEqual([]);
+			expect(
+				[EARL_LABEL.assertion, EARL_LABEL.testResult].filter((type) => reader.types.has(type)),
+				"the private results",
+			).toEqual([]);
+		}
+
+		const instance = carriedBy(readFileSync(whole, "utf-8"));
+		for (const type of [EARL_LABEL.assertion, EARL_LABEL.testResult, FACT_LABEL, SEQ_PATH_LABEL]) expect([...instance.types], "the instance reads each").toContain(type);
+		for (const field of [SEQ_PATH_FIELD.bindings, SEQ_PATH_EDGE.premises]) expect(instance.named(field).length, `the instance reads the ${field} of a step`).toBeGreaterThan(0);
+		expect(instance.text).toMatch(/Ada.*Grace/);
+		expect(instance.text).toContain(OPENED);
+	});
+});
 
 describe("a report opens on the type the reader was looking at", () => {
 	// Switching type in the actions bar runs a graph query, and actuality records that step. The type is read from the

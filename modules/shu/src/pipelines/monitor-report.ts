@@ -31,6 +31,7 @@ import { MATH_CODE_POINTS } from "../derivations/label-font-fallback.js";
 import { BUNDLE_NAMES, bundleFileName } from "../domains/bundle-files.js";
 import { POLYMORPHIC_VIEW_JS } from "../domains/serving.js";
 import type { TBundleFile, TGzipText } from "../ports.js";
+import { OPENS_AT, type ReportOpening } from "./report-opening.js";
 
 /** What the monitor's page shows a reader who arrives without an address: the monitor, beside the actuality features this device
  *  holds, where the reader opens an earlier feature. */
@@ -94,16 +95,12 @@ export function openedAddressOf(event: THaibunEvent): string | undefined {
 /** A step's action as the report runs it: without arguments, returning the products it read. */
 type TReadStep = () => Promise<unknown> | unknown;
 
-/** What a report is built from: actuality's world, the monitor's view steps by name, the type a graph query read last,
- *  the page address a navigation step opened last, the hash the actuality's page held last, the built bundles (report bundle and label font), and whether the payload is compressed. */
+/** What a report is built from: actuality's world, the monitor's view steps by name, what actuality's calls stated of where it opens, the
+ *  built bundles (report bundle and label font), and whether the payload is compressed. */
 type TReportScope = {
 	world: TWorld;
 	viewSteps: [string, TReadStep][];
-	queriedLabel: string | undefined;
-	/** The page address a navigation step opened last, as a hash. */
-	openedAddress?: string;
-	/** The hash the actuality's page held last, where a page reported one. */
-	pageHash?: string;
+	opening: ReportOpening;
 	/** The task-state reads through which the report carries the states of its graph's tasks. */
 	taskStates: TTaskStatesPorts;
 	bundles: TBundleFile;
@@ -209,7 +206,11 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	const shown = await world.shared.getStore().distinctPropertyValues(SEQ_PATH_LABEL, SEQ_PATH_FIELD.showed);
 	const savedScene = latestSceneId(graph.quads);
 	const graphShown = shown.values.some((view) => componentOfView(world.domains, view) === SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
-	const viewHash = scope.pageHash ?? openedAt(scope.openedAddress, savedScene) ?? reportOpensAt(scope.queriedLabel, graphShown ? savedScene : undefined);
+	const { opening } = scope;
+	const viewHash =
+		opening.last(OPENS_AT.pageHash) ??
+		openedAt(opening.last(OPENS_AT.openedAddress), savedScene) ??
+		reportOpensAt(opening.last(OPENS_AT.queriedLabel), graphShown ? savedScene : undefined);
 	// The report's bundle defines each view actuality showed, and each view its address opens, so each opens from the file.
 	const opened = (viewHash === undefined ? [] : (statedBy(viewHash).patch[COLUMN_PARAM] ?? [])).map((entry) => splitPaneEntry(entry).id);
 	const components = new Set([...shown.values, ...opened].map((view) => componentOfView(world.domains, view)));

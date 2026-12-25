@@ -1,8 +1,10 @@
-// The file a `saves shu to` step names: it is written once more as its feature ends, where the step wrote it, and by that feature alone.
+// The file a `saves shu to` step names: it is written once more as its feature ends, in the call that named it, where the step wrote it, and by that feature alone.
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { asExpandedFeatures } from "@haibun/core/lib/test/resolver-features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { readerAt, readingAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import MonitorStepper from "./monitor-stepper.js";
 
@@ -18,7 +20,7 @@ describe("the file a step saves the report to", () => {
 		const { featureSteps } = itemAt(new Resolver([monitor], []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "f", content: line }])), 0);
 		return monitor.steps.savesShuTo.action({ where }, itemAt(featureSteps, 0));
 	};
-	const ends = () => monitor.cycles.endFeature?.({ shouldClose: false } as Parameters<NonNullable<typeof monitor.cycles.endFeature>>[0]);
+	const ends = (shouldClose = false) => monitor.cycles.endFeature?.({ shouldClose } as Parameters<NonNullable<typeof monitor.cycles.endFeature>>[0]);
 
 	beforeEach(() => {
 		monitor = new MonitorStepper();
@@ -33,6 +35,33 @@ describe("the file a step saves the report to", () => {
 		expect(written(), "by the step, and at the feature's end").toEqual([WHERE, WHERE]);
 		await ends();
 		expect(written(), "after a later feature").toEqual([WHERE, WHERE]);
+	});
+
+	it("is written again in the call that named it last, beside each other file, and beside the instance's own report of a feature that closes", async () => {
+		const [mine, theirs] = ["/reports/mine.html", "/reports/theirs.html"];
+		const named = (level: AccessLevel, where: string) => runInCall(readerAt(level), () => saves(where));
+		await named(Access.private, theirs);
+		await named(Access.private, mine);
+		await named(Access.public, theirs);
+		const read: [string, AccessLevel | undefined][] = [];
+		writes.mockImplementation(({ fixedPath }) => {
+			read.push([String(fixedPath), readingAt()]);
+			return Promise.resolve(String(fixedPath));
+		});
+		(monitor as unknown as { storage: object }).storage = {};
+		await ends(true);
+		expect(read).toEqual([
+			["undefined", undefined],
+			[mine, Access.private],
+			[theirs, Access.public],
+		]);
+	});
+
+	it("isn't written again compressed where a later call saved it as plain JSON", async () => {
+		await saves();
+		await saves(WHERE, `saves shu uncompressed to "${WHERE}"`);
+		await ends();
+		expect(writes.mock.calls.map(([{ compressed }]) => compressed)).toEqual([true, false]);
 	});
 
 	it("is plain JSON where the line states the option, and not where its path holds the option's words", async () => {

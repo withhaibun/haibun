@@ -178,7 +178,8 @@ describeRepositoryRules({
 			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
 			"modules/logic/src/pipelines/prove.ts",
 		],
-		resumingCall: ["modules/logic/src/pipelines/prove.ts"],
+		// A proof performs a line's work, and the monitor writes a saved report again as its feature ends, each in the call that began it.
+		resumingCall: ["modules/logic/src/pipelines/prove.ts", "modules/shu/src/monitor-stepper.ts"],
 		runAttributedTo: ["modules/cli/src/test-runner-stepper.ts"],
 		runAsOf: ["modules/core/src/steps/haibun-stepper.ts"],
 		// A hypothesis runs its statements as a reader under its assertion set.
