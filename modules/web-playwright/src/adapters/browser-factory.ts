@@ -18,12 +18,10 @@ selectors.setTestIdAttribute(CONCERN_ATTRIBUTE.key);
 
 /** The browsers actuality launches, by name. */
 const BROWSERS: Record<TBrowserOptions["browserType"], BrowserType> = { firefox, chromium, webkit };
-/** Launches a browser, Chromium rendering WebGL on the machine's GPU where it reaches one (`launchRendering`) before the caller's own
- *  arguments, and another browser with its arguments as they are. */
-const launched = <T extends TLaunched>(browserType: TBrowserOptions["browserType"], options: { args?: string[] }, launch: (args: string[]) => Promise<T>): Promise<T> => {
-	const own = options.args === undefined ? [] : options.args;
-	return browserType === "chromium" ? launchRendering(process.platform, (glArgs) => launch([...glArgs, ...own])) : launch(own);
-};
+/** Launches a browser with `options`: Chromium rendering WebGL on the machine's GPU where it reaches one (`launchRendering`), and
+ *  another browser with its options as they are. */
+const launched = <O extends LaunchOptions, T extends TLaunched>(browserType: TBrowserOptions["browserType"], options: O, launch: (options: O) => Promise<T>): Promise<T> =>
+	browserType === "chromium" ? launchRendering(process.platform, options, launch) : launch(options);
 /** The tab whose page a connected browser's owner holds open. */
 const ADOPTED_TAB = 0;
 
@@ -71,7 +69,7 @@ export class BrowserFactory implements TBrowserPages {
 		const launch: LaunchOptions = { ...options, ...launchOptions };
 		const browser =
 			cdp === undefined
-				? await launched(this.#options.browserType, launch, (args) => BROWSERS[this.#options.browserType].launch({ ...launch, args }))
+				? await launched(this.#options.browserType, launch, (own) => BROWSERS[this.#options.browserType].launch(own))
 				: typeof cdp === "string"
 					? await overCdp(cdp)
 					: // A transport the caller holds carries the protocol in this process, so it doesn't open a connection.
@@ -189,7 +187,7 @@ export class BrowserFactory implements TBrowserPages {
 			holding.adopted();
 		} else if (persistentDirectory !== undefined) {
 			this.#makes.log.debug(`creating new persistent context ${featureNum} ${browserType}, ${persistentDirectory}`);
-			context = await launched(browserType, contextOptions, (args) => BROWSERS[browserType].launchPersistentContext(persistentDirectory, { ...contextOptions, args }));
+			context = await launched(browserType, contextOptions, (own) => BROWSERS[browserType].launchPersistentContext(persistentDirectory, own));
 			holding.opened();
 		} else {
 			this.#makes.log.debug(`creating new context ${featureNum} ${browserType}`);

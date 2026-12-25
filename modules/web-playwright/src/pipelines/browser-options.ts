@@ -6,12 +6,11 @@ import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util
 import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import * as z from "zod";
 import { extensionIdOf } from "../derivations/extension.js";
+import { WHOLE_CHROMIUM } from "../domains/web-playwright.js";
 import type { TBrowserOptions, TFiles } from "../ports.js";
 
 /** The profile Playwright makes for the browser and removes when it closes, where a persistent directory isn't named. */
 const TEMPORARY_PROFILE = "";
-/** The Chromium build that loads extensions in its headless mode, where the headless shell doesn't. */
-const EXTENSION_CHANNEL = "chromium";
 const EXTENSION_SCHEME = "chrome-extension://";
 
 /** What a manifest declares of an extension: the key that pins its id, its worker, and its side panel. */
@@ -57,7 +56,8 @@ export function loadingExtension(files: TFiles, options: TBrowserOptions, where:
 	const id = extensionIdOf(key);
 	const launchOptions = {
 		...options.launchOptions,
-		channel: EXTENSION_CHANNEL,
+		// The headless shell loads no extension.
+		channel: WHOLE_CHROMIUM,
 		args: [...options.launchOptions.args, `--disable-extensions-except=${directory}`, `--load-extension=${directory}`],
 	};
 	const persistentDirectory = options.persistentDirectory === undefined ? TEMPORARY_PROFILE : options.persistentDirectory;

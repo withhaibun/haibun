@@ -448,18 +448,27 @@ export const ELEMENT_STATES = {
 } as const;
 export type TElementState = keyof typeof ELEMENT_STATES;
 const ELEMENT_STATE_NAMES = Object.keys(ELEMENT_STATES) as TElementState[];
-/** The Chromium arguments that render WebGL on the machine's GPU through ANGLE, by the platform's own graphics API: EGL on
- *  Linux, which follows the GPU driving the display, Metal on macOS and Direct3D 11 on Windows. Vulkan on Linux ranks devices
- *  and takes a discrete GPU before an integrated one, but on a hybrid machine that GPU cannot present to a display driven by
- *  the integrated one: ANGLE reports `BindToCurrentSequence failed`, the context is lost and the GPU process crashes. A
- *  platform the table doesn't name renders in software. */
-export const GPU_GL_ARGS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
-	linux: ["--use-gl=angle", "--use-angle=gl-egl"],
-	darwin: ["--use-gl=angle", "--use-angle=metal"],
-	win32: ["--use-gl=angle", "--use-angle=d3d11"],
+/** Playwright's channel for the whole Chromium build, which a headless launch takes in place of its headless shell. */
+export const WHOLE_CHROMIUM = "chromium";
+/** How a launch of Chromium renders WebGL: its arguments, and the build it launches where that isn't Playwright's own choice. */
+export type TRendering = { args: readonly string[]; channel?: string };
+/** The launch that renders WebGL on the machine's GPU through ANGLE, by the platform's own graphics API: EGL on Linux, which
+ *  follows the GPU driving the display, Metal on macOS and Direct3D 11 on Windows. Vulkan on Linux ranks devices and takes a
+ *  discrete GPU before an integrated one, but on a hybrid machine that GPU cannot present to a display driven by the integrated
+ *  one: ANGLE reports `BindToCurrentSequence failed`, the context is lost and the GPU process crashes. A platform the table
+ *  doesn't name renders in software.
+ *
+ *  Linux launches the whole build. The headless shell's GPU process stops drawing 120 seconds after its launch on a machine that
+ *  offers the EGL libraries of both Mesa and NVIDIA: each framebuffer is then incomplete, and a page that opens a graph reads
+ *  that the browser has no WebGL2 adapter. Measured with Playwright's Chromium build 1259, the shell stopped in each of seven launches, and the whole
+ *  build drew without an error in each of four, three of them for seven minutes. */
+export const GPU_RENDERING: Partial<Record<NodeJS.Platform, TRendering>> = {
+	linux: { args: ["--use-gl=angle", "--use-angle=gl-egl"], channel: WHOLE_CHROMIUM },
+	darwin: { args: ["--use-gl=angle", "--use-angle=metal"] },
+	win32: { args: ["--use-gl=angle", "--use-angle=d3d11"] },
 };
-/** The Chromium arguments that render WebGL in software, where the browser can't reach the machine's GPU through its platform's arguments. */
-export const SOFTWARE_GL_ARGS: readonly string[] = ["--enable-unsafe-swiftshader"];
+/** The launch that renders WebGL in software, where the browser can't reach the machine's GPU through its platform's launch. */
+export const SOFTWARE_RENDERING: TRendering = { args: ["--enable-unsafe-swiftshader"] };
 /** The fate of the requests a page makes to a URL: refused, held without a response, or allowed. */
 export const REQUEST_STATE = { blocked: "blocked", unanswered: "unanswered", allowed: "allowed" } as const;
 export const DOMAIN_REQUEST_STATE = "request-state";
