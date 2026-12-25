@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { Access } from "../../domains/resources.js";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { VERDICT } from "../../domains/protocol.js";
+import { conceptDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { REMEDY } from "../../domains/refusal-terms.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
 import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
@@ -10,7 +12,7 @@ import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { registeredWaypointQuery, rootInvalidation, waypointQueryIdOf } from "../derivations/dependencies.js";
 import { mergeAll } from "../pipelines/write-many.js";
 import { recordOf } from "../pipelines/record-reads.js";
-import { ENGINE_WRITE_ISSUE, runEngineWrite, runOutsideEngineWrite } from "./engine-writes.js";
+import { ENGINE_WRITE_ISSUE, runEngineWrite, runOutsideEngineWrite, runWritingOf, STEPS_WRITE_ISSUE } from "./engine-writes.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL, STANDING_QUERY_LABEL } from "./invalidation.js";
 import { NODE_KEY, WRITE_VERB } from "./unit.js";
 
@@ -47,5 +49,22 @@ describe("the engine's write path", () => {
 		await runEngineWrite(() => runOutsideEngineWrite(async () => expect(await refusalOf(() => store.merge(forged)), "a step the engine runs").toEqual(refused)));
 		await runEngineWrite(() => store.merge(forged));
 		expect(await recordOf(store, STANDING_QUERY_LABEL, ID, AccessQuery.all), "the engine's own write").toMatchObject({ verdict: VERDICT.proved });
+	});
+
+	it("opens a type its own steps write to a write of that type alone, and refuses any other write with one of those steps as its remedy", async () => {
+		const WRITERS = ["ConceptStepper-propose", "ConceptStepper-withdraw"] as const;
+		const { topology } = conceptDomainDefinition;
+		if (topology?.persistedAs === undefined) throw new Error("a concept is a stored type");
+		const store = storeOfDomains([...INVALIDATION_DOMAINS, { ...conceptDomainDefinition, topology: { ...topology, writtenByEngine: WRITERS } }], OPEN_TEST_LEVELS);
+		const concept = { [NODE_KEY.type]: topology.persistedAs, id: "trust", prefLabel: "trust", generatedAtTime: AT.toISOString(), accessLevel: Access.private };
+		const refused = { refused: { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: STEPS_WRITE_ISSUE }, remedy: { do: REMEDY.call, step: WRITERS[0] } };
+		expect(await refusalOf(() => store.create(concept)), "a generic write").toEqual(refused);
+		await expect(store.create(concept), "the message names each step").rejects.toThrow(WRITERS.join(" or "));
+		await runWritingOf(topology.persistedAs, () => store.create(concept));
+		expect(await refusalOf(() => store.remove({ label: String(topology.persistedAs), id: "trust" })), "a removal").toEqual(refused);
+		const forged = { [NODE_KEY.type]: STANDING_QUERY_LABEL, id: ID, accessLevel: Access.private, verdict: VERDICT.proved, readKeys: [] };
+		expect(await refusalOf(() => runWritingOf(topology.persistedAs, () => store.merge(forged))), "a record of another type on that path").toMatchObject({
+			refused: { issue: ENGINE_WRITE_ISSUE },
+		});
 	});
 });

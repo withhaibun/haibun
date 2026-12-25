@@ -1,6 +1,7 @@
 /** Declares what a write reads of a type's declaration. A store derives a unit's parts from it. */
 import type { TClassField } from "../../domains/context-terms.js";
 import { RESOURCE_LABEL, type TContentField, type TRecordKey } from "../../domains/resources.js";
+import type { TWrittenByEngine } from "../../domains/domain-topology.js";
 
 /** Whether an edge's target is a record the store holds or the unit writes, or a record the store may not hold yet. A store
  *  refuses a unit whose edge to a held target reaches a record the store doesn't hold and the unit doesn't write. */
@@ -71,8 +72,8 @@ export type TPartDeclaration = {
 	readonly contents?: readonly TContentField[];
 	/** Set where the type's records record what actuality did, which a step's contract doesn't list. */
 	readonly observesActuality?: true;
-	/** Set where the type's records are written by the engine that keeps them alone. */
-	readonly writtenByEngine?: true;
+	/** Who alone writes the type's records, where the type states it. */
+	readonly writtenByEngine?: TWrittenByEngine;
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
 	readonly keepsRevisions?: true;
 	/** Set where a record isn't changed once it is written. */

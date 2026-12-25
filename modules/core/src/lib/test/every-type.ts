@@ -204,7 +204,7 @@ export async function writeEveryType(
 	const ids = new Map<string, string>();
 	const write = (type: TMade, node: Record<string, unknown>): Promise<string> => {
 		const merged = () => store.merge({ [NODE_KEY.type]: type.label, ...node } as TNode);
-		return type.topology.writtenByEngine === true ? runEngineWrite(merged) : merged();
+		return type.topology.writtenByEngine !== undefined ? runEngineWrite(merged) : merged();
 	};
 	const targetOf = ({ ranges }: TEdgeDeclaration): string => ranges[0] ?? anyType;
 	const referencesOf = ({ edges, listing }: TMade, keys: readonly string[]): Record<string, unknown> =>

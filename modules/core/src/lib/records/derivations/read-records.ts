@@ -75,6 +75,7 @@ import {
 	type TRegisteredDomain,
 	declaredEdgeRel,
 } from "../../domains/resources.js";
+import type { TWrittenByEngine } from "../../domains/domain-topology.js";
 import { classFieldOf, type TClassField } from "../../domains/context-terms.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { readIdOf, recordIri } from "./record-iri.js";
@@ -137,8 +138,8 @@ export type TReadDeclaration = {
 	links?: Readonly<Record<string, TOfferedCall>>;
 	/** Set where the type's records record what actuality did, which a step's contract doesn't list. */
 	observesActuality?: true;
-	/** Set where the type's records are written by the engine that keeps them alone. */
-	writtenByEngine?: true;
+	/** Who alone writes the type's records, where the type states it. */
+	writtenByEngine?: TWrittenByEngine;
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
 	keepsRevisions?: true;
 	/** Set where a record isn't changed once it is written. */

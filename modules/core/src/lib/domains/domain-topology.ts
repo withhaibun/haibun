@@ -227,6 +227,10 @@ export const locatingField = (keys: readonly TRecordKey[] | undefined, relOf: (f
 			return rel !== undefined && LOCATING_RELS.includes(rel);
 		});
 
+/** Who alone writes a type's records: `true` for an engine's own work, as actuality's step records and the staleness engine's invalidations are written, or the methods of
+ *  the steps that check what a record states before it is written, where a check of authority or identity trusts the record. A refusal names those steps. */
+export type TWrittenByEngine = true | readonly [string, ...string[]];
+
 /**
  * The hypermedia topology that describes a persisted domain. `persistedAs`, `id` and `properties` are required
  * together. The hypermedia builder validates them, such as the presence of an identifier rel and a published rel.
@@ -322,9 +326,8 @@ export type THypermediaTopology = {
 	/** Set where the type's records are what a protocol or a store keeps to do its work, which a person doesn't read for itself, as a
 	 *  Body that holds a record's text or a key a session keeps is. A reader doesn't react to or tag them (`annotatableTypes`). */
 	plumbing?: true;
-	/** Set where the type's records are written by the engine that keeps them alone, as actuality's step records and the
-	 *  staleness engine's invalidations and standing queries are: every store refuses a write or a removal of one outside the engine's write path (`refuseEngineWrite`). */
-	writtenByEngine?: true;
+	/** Set where the type's records are written by the code that keeps them alone: every store refuses a write or a removal of one outside its write path (`refuseEngineWrite`). */
+	writtenByEngine?: TWrittenByEngine;
 	/**
 	 * Set where the type's records record what actuality did, and not a feature's data: a step's record, a fact it asserts, a
 	 * variable it sets, a message it logs and an HTTP exchange observed on the network. Actuality writes them while any step is

@@ -6,6 +6,9 @@
  * state or a performer that no engine recorded. The path is its own asynchronous context, apart from the call in force, so a step the engine
  * runs, as an evaluation's statement, writes outside it (`runOutsideEngineWrite`).
  *
+ * The type can also be one whose records a check of authority or identity trusts, as a capability or a passkey is. The steps its declaration names then write its
+ * records, each once it has checked what the record states, on a path that is open for that type alone (`runWritingOf`).
+ *
  * The records of activities have two narrower paths. A reading of a feature's line writes the line's links into the record of its step alone, and a
  * write that carries another instance's records here writes those of its activities that `carriedActivities` allows.
  */
@@ -13,7 +16,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { LinkRelations, WRITING_ACTIVITY_RELS } from "../../domains/link-relations.js";
-import { fieldRefusal } from "../../domains/refusal-terms.js";
+import type { TWrittenByEngine } from "../../domains/domain-topology.js";
+import { fieldRefusal, REMEDY } from "../../domains/refusal-terms.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
 import { NODE_KEY, type TRemoval } from "./unit.js";
@@ -22,8 +26,9 @@ import { NODE_KEY, type TRemoval } from "./unit.js";
  *  records the write carries keep what their own store states generated them, as the records of a document do. */
 export type TCarried = { readonly activities: ReadonlyMap<string, boolean>; readonly keepsGeneration: boolean };
 
-/** What the write in progress may write of the types the engine alone writes: every record, copied from another of its stores where `copies` is set, the record of one activity, or the activities it carries. */
-type TWritePath = { readonly engine: true; readonly copies?: true } | { readonly activity: string } | TCarried | undefined;
+/** What the write in progress may write of the types the engine alone writes: every record, copied from another of its stores where `copies` is set, the records of one type, the record
+ *  of one activity, or the activities it carries. */
+type TWritePath = { readonly engine: true; readonly copies?: true } | { readonly only: string } | { readonly activity: string } | TCarried | undefined;
 
 const writePath = new AsyncLocalStorage<TWritePath>();
 
@@ -36,6 +41,9 @@ export const runEngineCopy = <T>(within: () => T): T => writePath.run({ engine: 
 
 /** Runs `within` off the engine's write path, as a step the engine runs does. */
 export const runOutsideEngineWrite = <T>(within: () => T): T => writePath.run(undefined, within);
+
+/** Runs `within` where a store writes and removes records of the type `label`, and no other record of a type the engine alone writes. */
+export const runWritingOf = <T>(label: string, within: () => T): T => writePath.run({ only: label }, within);
 
 /** Runs `within` where a store writes the record of the activity `id`, and no other record of a type the engine alone writes. */
 export const runWritingActivity = <T>(id: string, within: () => T): T => writePath.run({ activity: id }, within);
@@ -67,21 +75,33 @@ function writesHere(label: string, id: string | undefined): boolean {
 	const path = writePath.getStore();
 	if (path === undefined) return false;
 	if ("engine" in path) return true;
+	if ("only" in path) return path.only === label;
 	if (label !== SEQ_PATH_LABEL || id === undefined) return false;
 	return "activity" in path ? path.activity === id : path.activities.has(id);
 }
 
-/** Why a write of a record of a type the engine alone writes is refused outside the engine's path. */
+/** Why a write of a record of a type the engine alone writes is refused outside the engine's path, and one of a type the steps its declaration names write. */
 export const ENGINE_WRITE_ISSUE = "written-by-engine";
+export const STEPS_WRITE_ISSUE = "written-by-its-steps";
 
 /** Throws for a write or a removal of the `label` record `id` outside the paths that write it, where its type's declaration states
- *  `writtenByEngine`. The remedy opens the type's records, which a reader reads. */
-export function refuseEngineWrite(declaration: { readonly writtenByEngine?: true } | undefined, label: string, id: string | undefined): void {
-	if (declaration?.writtenByEngine !== true || writesHere(label, id)) return;
+ *  `writtenByEngine`. Where the declaration names the steps that write it, the refusal names each and the remedy calls the first. The remedy otherwise opens the
+ *  type's records, which a reader reads. */
+export function refuseEngineWrite(declaration: { readonly writtenByEngine?: TWrittenByEngine } | undefined, label: string, id: string | undefined): void {
+	const writers = declaration?.writtenByEngine;
+	if (writers === undefined || writesHere(label, id)) return;
+	const record = `a ${label}${id === undefined ? "" : ` "${id}"`}`;
+	const refused = (issue: string) => ({ cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue });
+	if (writers === true)
+		throw new CausedRefusal(
+			refused(ENGINE_WRITE_ISSUE),
+			typeCollectionRemedy(label),
+			`${record} is written by the engine that keeps it alone, so a write or a removal of one is refused. Read ${label} records, and change what the engine reads`,
+		);
 	throw new CausedRefusal(
-		{ cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE },
-		typeCollectionRemedy(label),
-		`a ${label}${id === undefined ? "" : ` "${id}"`} is written by the engine that keeps it alone, so a write or a removal of one is refused. Read ${label} records, and change what the engine reads`,
+		refused(STEPS_WRITE_ISSUE),
+		{ do: REMEDY.call, step: writers[0] },
+		`${record} is written only by the steps that check what it states, so another write or a removal of one is refused. Call ${writers.join(" or ")} instead`,
 	);
 }
 
