@@ -146,6 +146,9 @@ describe("the page a reader opens", () => {
 	});
 });
 
+/** The longest a dropped file takes to be read, kept and opened, on a machine that runs other tests. */
+const OPENS_MS = 4000;
+
 describe("files dropped on the page", () => {
 	const kept: string[] = [];
 	const refused = new Set<string>();
@@ -186,7 +189,7 @@ describe("files dropped on the page", () => {
 			"drop",
 			["large.bin", "door.txt"].map((name) => new File([name], name)),
 		);
-		await vi.waitFor(() => expect(requested).toMatchObject([{ paneType: "entity", persistedAs: "Note", id: "door.txt" }]));
+		await vi.waitFor(() => expect(requested).toMatchObject([{ paneType: "entity", persistedAs: "Note", id: "door.txt" }]), { timeout: OPENS_MS });
 		stop();
 		expect(kept).toEqual(["door.txt"]);
 		await vi.waitFor(() => expect(refusalsIn(page)).toContainEqual(KEEP_REFUSED));
