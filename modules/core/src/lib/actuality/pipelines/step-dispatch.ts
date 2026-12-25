@@ -27,7 +27,6 @@ import {
 	callStates,
 	inCall,
 	inStep,
-	isNested,
 	nestedOf,
 	readingAsStated,
 	recordingTheCall,
@@ -36,7 +35,7 @@ import {
 	type TCallContext,
 } from "../../domains/capability-context.js";
 import { EARL_ASSERTION_LEVELS } from "../../domains/earl.js";
-import { heldAuthority } from "../../domains/session-authority.js";
+import { lapseOf } from "../../domains/session-authority.js";
 import { authorityRefusal, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
@@ -237,7 +236,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	// authorizeToolCapability refuses a step that reads above its ceiling. A nested step is refused first where the chain its
 	// call rests on lapsed since the call began.
 	const statedAt = call?.readScope;
-	const lapse = await lapseOf(world, call);
+	const lapse = await lapseOf(world.runtime, call);
 	const refusal =
 		lapse === undefined
 			? await refusalOf(async () => {
@@ -382,14 +381,6 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 			),
 		);
 	return lastStepResult;
-}
-
-/** Returns why the chain a nested step's call rests on doesn't hold now, as actuality's authority reads its expiry and its
- *  revocation records at the time of the step, or undefined where it holds or the step isn't nested in a call that rests on a
- *  chain. A call that outlives its chain stops at its next nested step. */
-async function lapseOf(world: TWorld, call: TCallContext | undefined): Promise<string | undefined> {
-	if (!isNested(call) || call?.restsOn === undefined) return undefined;
-	return await heldAuthority(world.runtime, "checking the chain a nested step rests on").lapsed(call.restsOn);
 }
 
 /** Refuses a call that states it replies to a question unless its caller's key wrote that question, so a caller doesn't attach its call to

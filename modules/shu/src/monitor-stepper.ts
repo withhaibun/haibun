@@ -17,7 +17,8 @@ import "./domains/graph-blips.js";
 import { type TWorld } from "@haibun/core/lib/world.js";
 import { OK, type THaibunEvent, EVENT_KIND, HAIBUN_LOG_LEVELS } from "@haibun/core/lib/domains/protocol.js";
 import { actionOKWithProducts, stringOrError, intOrError, findStepper, findStepperFromOptionOrKind, getStepperOption, errorDetail } from "@haibun/core/lib/domains/util.js";
-import { inUnprovedRequest, readCeiling, resumingCall } from "@haibun/core/lib/domains/capability-context.js";
+import { lapseOf } from "@haibun/core/lib/domains/session-authority.js";
+import { inCall, inUnprovedRequest, readCeiling, resumingCall } from "@haibun/core/lib/domains/capability-context.js";
 import { isObserving, observing } from "@haibun/core/lib/domains/observation.js";
 import { isStoreClosing } from "@haibun/core/lib/domains/store-closing.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
@@ -209,7 +210,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			// written regardless of HAIBUN_STAY (shouldClose=false).
 			const saved = [...this.saved];
 			this.saved.clear();
-			for (const [where, inItsCall] of saved) await inItsCall(() => this.writeStandaloneReport({ fixedPath: where, compressed: true }));
+			for (const [where, inItsCall] of saved) await inItsCall(() => this.saveAgain(where));
 			// The stepper that owns the store closes it as the feature ends, so a record write begun during the feature
 			// finishes here, while the store still accepts writes.
 			await this.written();
@@ -271,6 +272,14 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		const [first, ...more] = this.unrecorded.splice(0);
 		if (first !== undefined)
 			throw new Error(`[monitor] ${more.length + 1} records of what actuality logged or produced weren't written. The first write failed: ${errorDetail(first)}`, { cause: first });
+	}
+
+	/** Writes the report at `where` again in the call in progress, which named that path. Where the delegation the call rests on was revoked or expired since, the file stays as
+	 *  the call wrote it, and the log states why. */
+	private async saveAgain(where: string): Promise<void> {
+		const lapse = await lapseOf(this.getWorld().runtime, inCall());
+		if (lapse === undefined) await this.writeStandaloneReport({ fixedPath: where, compressed: true });
+		else this.getWorld().eventLogger.warn(`the report at ${where} isn't written again as its feature ends: ${lapse}`);
 	}
 
 	/** Writes the standalone report of actuality at `fixedPath`, or as an artifact of the feature where a path isn't

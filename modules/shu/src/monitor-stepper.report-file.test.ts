@@ -4,11 +4,18 @@ import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { asExpandedFeatures } from "@haibun/core/lib/test/resolver-features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
-import { readerAt, readingAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
+import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
+import { actualityClock } from "@haibun/core/lib/actuality/root.js";
+import { CAPABILITY_LABEL } from "@haibun/core/lib/domains/actions.js";
+import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
+import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
+import { nestedOf, readerAt, readingAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import MonitorStepper from "./monitor-stepper.js";
 
 const WHERE = "/reports/shu.html";
+const CALLER = "did:example:caller";
 
 describe("the file a step saves the report to", () => {
 	let monitor: MonitorStepper;
@@ -55,6 +62,23 @@ describe("the file a step saves the report to", () => {
 			[mine, Access.private],
 			[theirs, Access.public],
 		]);
+	});
+
+	it("stays as its call wrote it where the delegation the call rests on was revoked before the feature ends", async () => {
+		const authority = new SessionAuthority(actualityClock());
+		const { runtime } = monitor.getWorld();
+		runtime.keys = { ...runtime.keys, [AUTHORITY_KEY]: authority };
+		const delegated = (id: string, where: string) => {
+			const restsOn = { capabilities: [id], controllers: [CALLER], delegators: [], delegation: { label: CAPABILITY_LABEL, id }, holder: HOLDER_KIND.agent };
+			return runInCall(nestedOf({ ...readerAt(Access.public), principal: CALLER, restsOn }), () => saves(where));
+		};
+		const revokedIn = (ids: readonly string[]) => Promise.resolve(ids.includes("urn:cap:revoked") ? "urn:cap:revoked was revoked" : undefined);
+		authority.registerVerifier(stubVerifier({ verify: () => Promise.resolve({ ok: true, allowedAction: [] }), revokedIn }));
+		await delegated("urn:cap:revoked", "/reports/revoked.html");
+		await delegated("urn:cap:held", WHERE);
+		writes.mockClear();
+		await ends();
+		expect(writes.mock.calls.map(([{ fixedPath }]) => fixedPath)).toEqual([WHERE]);
 	});
 
 	it("isn't written again compressed where a later call saved it as plain JSON", async () => {
