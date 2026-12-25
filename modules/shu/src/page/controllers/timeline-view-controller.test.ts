@@ -25,7 +25,7 @@ function mount(name?: TInstantParam, onMove?: () => void) {
 describe("a view's place on the timeline", () => {
 	beforeEach(() => {
 		newPage();
-		navigate({ [CHAT_VIEW_PARAM]: null }, { history: HISTORY.replace });
+		navigate({ [CHAT_VIEW_PARAM]: null, q: null }, { history: HISTORY.replace });
 		timeCursor.set(null);
 	});
 
@@ -47,6 +47,16 @@ describe("a view's place on the timeline", () => {
 		expect(view.cursor, "the place the reader held").toBe(PAST);
 		view.track();
 		expect(view.cursor, "and the page's again once they return to the live edge").toBe(LATER);
+	});
+
+	it("keeps a place held without an instant while another parameter of the route changes, and while its own is cleared", () => {
+		const view = mount(CHAT_VIEW_PARAM);
+		view.hold(null);
+		navigate({ q: "crumb" }, { history: HISTORY.replace });
+		expect(view.tracking, "another parameter changed").toBe(false);
+		view.hold(PAST);
+		view.hold(null);
+		expect(view.tracking, "the place held no longer has an instant").toBe(false);
 	});
 
 	it("notifies its host that the page's cursor moved only while it tracks, so playing a run leaves a held view alone", () => {

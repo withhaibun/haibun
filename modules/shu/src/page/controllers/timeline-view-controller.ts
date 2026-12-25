@@ -130,13 +130,13 @@ export class TimelineViewController implements ReactiveController {
 		if (this.#name) navigate({ [this.#name]: this.#tracking ? null : this.#held }, { history: HISTORY.replace });
 	}
 
-	/** Reads the place the route states. A place this view already shows doesn't change the view. */
+	/** Reads the place the route states, which is the instant this view holds until the reader arrives at another address. A view held without an instant
+	 *  states none, as a tracking view does, so a change of another parameter leaves it held. */
 	#readRoute(): void {
 		if (!this.#name) return;
 		const stated = route()[this.#name];
-		const tracking = stated === null;
-		if (tracking === this.#tracking && stated === this.#held) return;
-		this.#tracking = tracking;
+		if (stated === this.#held) return;
+		this.#tracking = stated === null;
 		this.#held = stated;
 		this.#moved();
 	}
