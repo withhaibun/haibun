@@ -29,6 +29,9 @@ export type TContextRecord = { label: string; id: string; accessLevel: AccessLev
  *  receives, where it states one. */
 export type TEgressTarget = TReaderLimit & { name: string };
 
+/** A party outside the instance whose delegation the instance doesn't hold, such as the reader of a mail, as a target: it receives what a public reader does. */
+export const outsideReceiver = (name: string): TEgressTarget => ({ name, ceiling: Access.public });
+
 /** The level a record leaves the instance at: an opened record, a private one widened, leaves as a public one does, and every other
  *  record at its own level. */
 const egressLevel = (level: AccessLevel): AccessLevel => (level === Access.opened ? Access.public : level);

@@ -244,6 +244,10 @@ export const guardProcess = (): void => void Reflect.set(globalThis, WHOLE_PROCE
 /** Runs `act` inside the exit for `destination`: a connection it opens is admitted to that destination's host and port alone. */
 export const egress = <T>(destination: TDestination, act: () => T): T => zone.run({ destination: DestinationSchema.parse(destination) }, act);
 
+/** A socket for a library that connects one it is given. The library connects it by the host's name, which an exit admits, where it would
+ *  connect a socket of its own to an address it resolved itself. */
+export const unconnectedSocket = (): net.Socket => new net.Socket();
+
 /** The kinds of destination, as a refusal lists them. */
 const KINDS = Object.values(DESTINATION_KIND).join(", ");
 /** A stack line of the gate itself, of Node, of a library or of code without a file, which doesn't name the code that opened a connection. */
