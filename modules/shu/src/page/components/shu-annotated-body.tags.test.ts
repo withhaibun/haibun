@@ -6,7 +6,6 @@
  * shows the record provides through RecordContext.
  */
 import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
-import { LitElement } from "lit";
 import { LinkRelations, TAGGING_LABEL, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
@@ -15,7 +14,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { holdAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { callFormIn, stateInline, stepsShown, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
-import { provideRecord } from "../controllers/record-context.js";
+import { RecordHost } from "../controllers/record-context.test-fake.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -51,15 +50,6 @@ const tagging = (id: string, concept: string, more: Record<string, unknown> = {}
 	record: { [LinkRelations.HAS_BODY.rel]: [{ "@id": `Concept:${concept}` }], ...more },
 });
 
-/** Shows a record to the controls inside it, as a record's view does. */
-class RecordHost extends LitElement {
-	readonly record = provideRecord(this);
-	protected override createRenderRoot(): HTMLElement {
-		return this;
-	}
-}
-customElements.define("test-record-host", RecordHost);
-
 describe("shu-annotated-body's taggings and calls on a passage", () => {
 	let followed: Array<{ method: string; params: Record<string, unknown> }>;
 	let body: ShuAnnotatedBody;
@@ -92,7 +82,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		);
 		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalog, predicates: [] });
 		const host = new RecordHost();
-		host.record.setValue({ address: { persistedAs: EMAIL, id: "e1" }, links: LINKS });
+		host.record.setValue({ address: { persistedAs: EMAIL, id: "e1" }, links: LINKS, unheld: new Set() });
 		document.body.appendChild(host);
 		body = new ShuAnnotatedBody();
 		Object.assign(body, { content: CONTENT, mediaType: "text/plain", sourceId: "e1", sourceLabel: EMAIL, quoted: SHOWN });

@@ -113,7 +113,10 @@ import type { TCallOutcome, TWritten } from "../pipelines/call-step.js";
 import { readPageAgain, refusedRead, refusalAmong, type TPageRefusal } from "../domains/refusal.js";
 import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import { referenceTpl } from "./reference-statement.js";
-import { referenceCauseOf } from "../derivations/reference.js";
+import { referenceCauseOf, unheldTargets } from "../derivations/reference.js";
+import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { remedyCallForm } from "./offered-call.js";
 import { pairingForRefusalTpl } from "./pairing-link.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
 import { waitingTpl } from "./empty-state.js";
@@ -528,16 +531,21 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return steps === null ? [] : steps.offers();
 	}
 
-	/** Provides the record the column shows, by its address and the calls it offers, where it shows one record. */
+	/** The records the column's record names that the store holds only as references. */
+	// C-DECISION: a copy the page reads offline states only what the page holds, so a record it lacks may still be in the store, and its link isn't marked.
+	#unheld: ReadonlySet<string> = new Set();
+
+	/** Provides the record the column shows, by its address, the calls it offers and the records it names that the store doesn't hold, where it shows one record. */
 	protected override willUpdate(changed: PropertyValues): void {
 		super.willUpdate(changed);
-		const { persistedAs, individualId } = this.state;
+		const { persistedAs, individualId, fromStore } = this.state;
 		const vertex = this.vertex;
+		this.#unheld = fromStore === "offline" ? new Set() : unheldTargets(this.edges);
 		const from = this.#providedFrom;
 		if (from !== undefined && from.vertex === vertex && from.persistedAs === persistedAs && from.individualId === individualId) return;
 		this.#providedFrom = { vertex, persistedAs, individualId };
 		const address = this.#address;
-		this.#record.setValue(vertex === null || address === undefined ? undefined : { address, links: callsAmongLinksOf(vertex) });
+		this.#record.setValue(vertex === null || address === undefined ? undefined : { address, links: callsAmongLinksOf(vertex), unheld: this.#unheld });
 	}
 
 	/** Scrolls to the element of the body a reference names, once the body shows it. */
@@ -554,7 +562,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (loading) return waitingTpl(html`Reading ${persistedAs} ${individualId}…`);
 		const refusal = this.#refusal;
 		const reference = referenceCauseOf(refusal);
-		if (reference !== undefined) return referenceTpl(reference);
+		if (reference !== undefined) return html`${referenceTpl(reference)}${refusal?.remedy?.do === REMEDY.call ? remedyCallForm(refusal.remedy, this.#onStepSuccess) : nothing}`;
 		if (refusal !== undefined) return html`${refusalTpl(refusal)}${pairingForRefusalTpl(refusal)}`;
 		if (!this.vertex) {
 			if (individualId === "") return waitingTpl(nothing);
@@ -702,7 +710,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const through = getTitledBy(persistedAs)?.through === true;
 		const reached = (k: string): TShown => {
 			const target = this.edges.find((edge) => edge.type === k)?.target;
-			return target === undefined ? this.fieldValueTpl(copyTextOf(fields[k]), k) : linkTpl(this.edgeTargetHref(k, target), instanceLabel(target));
+			return target === undefined ? this.fieldValueTpl(copyTextOf(fields[k]), k) : this.edgeTargetLink(k, target, instanceLabel(target));
 		};
 		const titled = titles.map(
 			(k) =>
@@ -796,7 +804,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const concern = pageConcern("edge", edgeType);
 		const address = this.edgeTargetAddress(edgeType, target);
 		return address === undefined || fileCallOf(address.persistedAs, address.id) === undefined
-			? linkTpl(this.edgeTargetHref(edgeType, target), instanceLabel(target), { concern })
+			? this.edgeTargetLink(edgeType, target, instanceLabel(target), concern)
 			: fileRef(address, instanceLabel(target), concern);
 	}
 
@@ -807,9 +815,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return persistedAs === undefined ? undefined : { persistedAs, id: idOf(target) };
 	}
 
-	private edgeTargetHref(edgeType: string, target: VertexData): string | undefined {
+	/** A link named `text` to an edge's target, an absent target where the store holds it only as a reference. */
+	private edgeTargetLink(edgeType: string, target: VertexData, text: string, concern?: TPageConcern): TShown {
 		const address = this.edgeTargetAddress(edgeType, target);
-		return address === undefined ? undefined : refHref({ kind: REF_DENOTES.individual, target: address });
+		if (address === undefined) return text;
+		const unheld = this.#unheld.has(recordKey({ label: address.persistedAs, id: address.id }));
+		return linkTpl(refHref({ kind: REF_DENOTES.individual, target: address }), text, { concern, unheld });
 	}
 
 	/** Plain-language names for the roles CORE's own general rels name. A consumer edge's phrase comes from its declared
@@ -1301,7 +1312,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  holds the same value. */
 	private valueLink(value: string, propertyName: string): TShown {
 		const target = rangeOf(this.state.persistedAs, propertyName) === "iri" ? this.edges.find((e) => e.type === propertyName && e.direction === "out")?.target : undefined;
-		if (target) return linkTpl(this.edgeTargetHref(propertyName, target), value);
+		if (target) return this.edgeTargetLink(propertyName, target, value);
 		return linkTpl(paneHref({ paneType: "filter-eq", persistedAs: this.state.persistedAs, predicate: propertyName, value }), value);
 	}
 

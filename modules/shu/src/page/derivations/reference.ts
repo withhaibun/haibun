@@ -7,9 +7,11 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { individualRemedy, typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE, type TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
 import { parseRecordName, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
-import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { isProjectionKey, type TQuad, type TQuadEdge } from "@haibun/core/lib/quad-types.js";
+import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
 import type { TOpenRef } from "@haibun/core/lib/rpc-wire.js";
 import type { TPageRefusal } from "../domains/refusal.js";
+import { referenceOf } from "./record-fields.js";
 
 /** The property of a graph's reference node that holds the cause its read states. */
 export const REFERENCE_CAUSE_FIELD = "_referenceCause";
@@ -20,6 +22,16 @@ export function referenceCauseOf(refusal: TPageRefusal | undefined): TUnheldCaus
 	const refused = refusal !== undefined && "refused" in refusal ? refusal.refused : undefined;
 	return refused?.cause === REFUSAL_CAUSE.unheld && (refused.namedBy !== undefined || refused.definedBy !== undefined) ? refused : undefined;
 }
+
+/** Returns the records that `edges` reach and the store holds only as references, by `recordKey`. A read states such a target by its `@id` and its `@type`
+ *  alone, and a record with its fields. A read leaves out an edge to a record its caller may not read, so none of these is a private record. */
+export const unheldTargets = (edges: readonly Pick<TQuadEdge, "target">[]): ReadonlySet<string> =>
+	new Set(
+		edges.flatMap(({ target }) => {
+			const named = Object.keys(target).every(isProjectionKey) ? referenceOf(target)?.name : undefined;
+			return named === undefined ? [] : [recordKey(named)];
+		}),
+	);
 
 /** The remedy of a reference: it opens the File of the document that declares the record, whose links offer the step that reads it, or, where
  *  no link names a document, the type's records, where the record is created. */

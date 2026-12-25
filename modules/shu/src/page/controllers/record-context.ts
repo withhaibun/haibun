@@ -1,6 +1,6 @@
 /**
- * The record a view shows, as the view provides it to the controls inside it (`RecordContext`): its address and the calls it offers,
- * so a control reads the record through the shadow roots between them rather than through attributes each view repeats. The context's
+ * The record a view shows, as the view provides it to the controls inside it (`RecordContext`): its address, the calls it offers and
+ * which of the records it names the store doesn't hold, so a control reads the record through the shadow roots between them rather than through attributes each view repeats. The context's
  * key is `Symbol.for`'s, so a control of each bundle finds the record of the view that holds it.
  */
 import { ContextConsumer, ContextProvider, createContext } from "@lit/context";
@@ -8,8 +8,9 @@ import type { ReactiveControllerHost } from "lit";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 
-/** A record a view shows: its address, and the calls it offers (`_links`), by rel. */
-export type TShownRecord = { address: TIndividualAddress; links: Readonly<Record<string, TCallLink>> };
+/** A record a view shows: its address, the calls it offers (`_links`), by rel, and the records its edges reach that the store holds only as references, by
+ *  `recordKey` (`unheldTargets`), each link to which a control draws as an absent target. */
+export type TShownRecord = { address: TIndividualAddress; links: Readonly<Record<string, TCallLink>>; unheld: ReadonlySet<string> };
 
 export const RecordContext = createContext<TShownRecord | undefined>(Symbol.for("haibun.shu.record"));
 

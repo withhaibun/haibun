@@ -65,6 +65,10 @@ function slotTpl(slot: TCardRef | { text: string; origin?: string }): TemplateRe
 /** Returns a record a thread edge reaches, as a link to it. */
 const parentTpl = (edge: TParentEdge): TemplateResult => recordRef({ persistedAs: edge.persistedAs, id: edge.id }, edge.displayLabel ?? edge.id);
 
+/** The records a card marks as absent. */
+// C-DECISION: a card's read states the label of each record it names, and not whether the store holds the record, so a card marks none. The record's view does.
+const NONE_UNHELD: ReadonlySet<string> = new Set();
+
 export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	/** The card is part of the stream that shows it, which summarizes the records it shows for a conversation. */
 	summarizeForContext(): TLinkedData | null {
@@ -139,7 +143,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		super.willUpdate(changed);
 		if (!changed.has("model")) return;
 		const model = this.model;
-		this.#record.setValue(model === undefined ? undefined : { address: model.address, links: model.links });
+		this.#record.setValue(model === undefined ? undefined : { address: model.address, links: model.links, unheld: NONE_UNHELD });
 	}
 
 	#onPress = (e: MouseEvent): void => {

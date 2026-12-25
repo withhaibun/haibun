@@ -15,7 +15,7 @@ import { subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { selectsLevel } from "../derivations/access.js";
-import { endsFeature, mayArrive, referenceCauseOf } from "../derivations/reference.js";
+import { endsFeature, mayArrive, referenceCauseOf, unheldTargets } from "../derivations/reference.js";
 import { unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
 import { LOAD_STATUS } from "../domains/load.js";
 import { annotationsHeld, annotationsOnSite, type TAnnotationScope } from "./annotations.js";
@@ -134,7 +134,8 @@ function awaitsStep({ view: { refusal, entity } }: TEntry): boolean {
  *  doesn't return, so each is read again. An invalidation's edge to a held record states that record stale, so it is read again too. A record
  *  whose read was refused is read again as it is written, and one that awaits a step of a running feature as a feature ends. An edge quad of a record the page
  *  holds or reads changes what the record links, as its bodies, so the record is read again: a read that started before the
- *  edge was written doesn't hold it. An `oa:hasSource` quad whose object is a Body of a held record, and an edge to a passage
+ *  edge was written doesn't hold it. A record a view shows that names a written record as a reference is read again too, so its link to that record
+ *  resolves. An `oa:hasSource` quad whose object is a Body of a held record, and an edge to a passage
  *  a held record's notes are anchored in, which another record now links, read that record's notes again. */
 function onQuads(scope: TOpenScope, quads: TQuad[]): void {
 	const touched = new Set<TEntry>();
@@ -162,6 +163,9 @@ function onQuads(scope: TOpenScope, quads: TQuad[]): void {
 		entity.vertex[q.predicate] = q.object;
 		touched.add(entry);
 	}
+	const written = new Set(quads.map(subjectKey));
+	for (const entry of shownEntries(scope.store))
+		if (entry.view.entity !== undefined && [...unheldTargets(entry.view.entity.edges)].some((named) => written.has(named))) restructured.add(entry);
 	if (endsFeature(quads)) for (const entry of shownEntries(scope.store).filter(awaitsStep)) restructured.add(entry);
 	for (const entry of touched) notify(scope, entry);
 	for (const entry of restructured) readChanged(scope, entry);

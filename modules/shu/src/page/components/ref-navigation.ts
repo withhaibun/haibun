@@ -26,6 +26,8 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
 import { revealInDocument } from "./reveal.js";
 import { HEADING_ANCHOR_ATTRIBUTE } from "@haibun/core/lib/domains/markdown-parser.js";
+import { UNHELD_LINK } from "./link-styles.js";
+import { unheldMark } from "./unheld-mark.js";
 
 /** The class of a link that opens a pane in the column browser. */
 const COL_LINK = "col-link";
@@ -110,17 +112,20 @@ export const passageName = (what: string, { source, extractedBy }: TEvidence): s
 	`${what} as ${source.label} ${source.id} quotes it${extractedBy === undefined ? "" : `, which step ${extractedBy} extracted`}`;
 
 /** What a link states beside its address: its page target, its accessible name where its text alone doesn't state where it goes, its
- *  title, and its class where it isn't a column link. */
-export type TLinkAttributes = { readonly concern?: TPageConcern; readonly label?: string; readonly title?: string; readonly linkClass?: string };
+ *  title, its class where it isn't a column link, and whether the store holds its target only as a reference. */
+export type TLinkAttributes = { readonly concern?: TPageConcern; readonly label?: string; readonly title?: string; readonly linkClass?: string; readonly unheld?: boolean };
 
 /** A link the page follows in its own tab: an anchor whose href is a pane's address, which the page opens as a column
  *  (`followPaneLink`), or another of the page's addresses, such as its sign-in. Without an address, the content alone. Every link of a view is this anchor, `elementLinkTpl`'s or `externalLinkTpl`'s. */
+// C-DECISION: a link to a record the store holds only as a reference stays a link, as a wiki's link to an unwritten page does, marked with a
+// symbol and a dashed line, so its colour isn't its only signal and a reader reaches the statement of the reference and its form through it.
 export function linkTpl(href: string, content: string | TemplateResult, attributes?: TLinkAttributes): TemplateResult;
 export function linkTpl<C extends string | TemplateResult>(href: string | undefined, content: C, attributes?: TLinkAttributes): TemplateResult | C;
 export function linkTpl<C extends string | TemplateResult>(href: string | undefined, content: C, attributes?: TLinkAttributes): TemplateResult | C {
 	if (href === undefined) return content;
 	const linkClass = attributes?.linkClass === undefined ? COL_LINK : attributes.linkClass;
-	return html`<a class=${linkClass} href=${href} title=${attributes?.title ?? nothing} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} ${labelledAs(attributes?.label)}>${content}</a>`;
+	const unheld = attributes?.unheld === true;
+	return html`<a class=${unheld ? `${linkClass} ${UNHELD_LINK}` : linkClass} href=${href} title=${attributes?.title ?? nothing} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} ${labelledAs(attributes?.label)}>${unheld ? html`${unheldMark()} ` : nothing}${content}</a>`;
 }
 
 /** Reveals the element a text names by `id` (a heading's `data-heading`, or an element's id), found from `from` outward through each

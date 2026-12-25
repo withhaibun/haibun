@@ -7,7 +7,11 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render, type TemplateResult } from "lit";
-import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
+import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
+import type { TShownRecord } from "../controllers/record-context.js";
+import { RecordHost } from "../controllers/record-context.test-fake.js";
+import { UNHELD_LINK } from "./link-styles.js";
 import { passedStatementTpl, recordRef } from "./shu-ref.js";
 import "./shu-ref-element.js";
 import type { ShuRef } from "./shu-ref-element.js";
@@ -36,11 +40,18 @@ vi.mock("../controllers/file-controller.js", () => ({
 }));
 
 /** The File the reference names, and the words it shows it by. */
-const SHOT: TRef = { kind: REF_DENOTES.individual, target: { persistedAs: "File", id: "docs/shot.png" } };
+const SHOT = { kind: REF_DENOTES.individual, target: { persistedAs: "File", id: "docs/shot.png" } } satisfies TRef;
 const WORDS = "the shot";
 
 /** The catalog the file references are read against: a File's records carry bytes, read by the file stepper's `contentOf`. */
 const FILE_SPEC: TCatalogSpec = { types: ["File"], links: { File: { content: { method: CONTENT_OF, param: "file", summary: "Open the file" } } } };
+
+/** A record a view shows, which names `unheld`, each a record the store holds only as a reference. */
+const naming = (...unheld: TIndividualAddress[]): TShownRecord => ({
+	address: { persistedAs: "Task", id: "t0" },
+	links: {},
+	unheld: new Set(unheld.map(({ persistedAs, id }) => recordKey({ label: persistedAs, id }))),
+});
 
 /** Opens a reference in a page that holds the catalog and steps above, and waits until it shows the image it read, or the refusal of that read. A
  *  reference that only links the file reads nothing. */
@@ -66,6 +77,20 @@ describe("<shu-ref>", () => {
 		const shown = ref.shadowRoot;
 		expect(shown?.querySelector("code")?.textContent).toBe("the second");
 		expect(shown?.querySelector("a")?.getAttribute("href")).toContain("t2");
+	});
+
+	it("draws a record that the view's record names and the store doesn't hold as an absent target, and as any link once the store holds it", async () => {
+		const host = document.body.appendChild(new RecordHost());
+		host.record.setValue(naming({ persistedAs: "Task", id: "t1" }));
+		render(recordRef({ persistedAs: "Task", id: "t1" }, "the first"), host);
+		const ref = host.querySelector(SHU_TAG.REF) as ShuRef | null;
+		if (ref === null) throw new Error("the template doesn't render a reference");
+		await ref.updateComplete;
+		expect(ref.shadowRoot?.querySelector("a")?.classList.contains(UNHELD_LINK)).toBe(true);
+		expect(ref.shadowRoot?.querySelector("a")?.getAttribute("href"), "a reader still follows it").toContain("t1");
+		host.record.setValue(naming());
+		await ref.updateComplete;
+		expect(ref.shadowRoot?.querySelector("a")?.classList.contains(UNHELD_LINK)).toBe(false);
 	});
 
 	it("passedStatementTpl formats SYMBOLS.passed.glyph with statement and links method and path", () => {
@@ -103,6 +128,16 @@ describe("a reference to a record that carries bytes", () => {
 		const image = ref.shadowRoot?.querySelector("img");
 		expect(image?.getAttribute("src"), "the image shows the bytes read, not the words the link names").toBe(FILE_BYTES);
 		expect(image?.getAttribute("alt")).toBe(WORDS);
+	});
+
+	it("reads no bytes of a file that the store holds only as a reference, whose link stays", async () => {
+		const host = document.body.appendChild(new RecordHost());
+		host.record.setValue(naming(SHOT.target));
+		render(html`${safeHTML(renderRef(SHOT, WORDS, true))}`, host);
+		const ref = host.querySelector(SHU_TAG.REF) as ShuRef;
+		await ref.updateComplete;
+		expect(fileReads.calls).toEqual([]);
+		expect(ref.shadowRoot?.querySelector("a")?.getAttribute("href")).toBe(refHref(SHOT));
 	});
 
 	it("reads the image again where the reference moves in the page, and lets go of bytes that come after it left", async () => {

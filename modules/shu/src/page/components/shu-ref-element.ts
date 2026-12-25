@@ -13,6 +13,8 @@
  *   inline-image: show the bytes the record carries as an image, which is how a markdown image link and a record's attached file read
  *   data-concern, data-concern-key: the page target the reference is, which the host keeps in place of its element's concern
  *
+ * A reference to a record that the view's record names and the store holds only as a reference is an absent target (`linkTpl`), still a link.
+ *
  * A reference to a record whose type declares a `content` call (a File's record) links the record's view, which saves the file, and
  * where it shows the record's image it reads the bytes by the file's own access rules, showing them or the refusal that kept them.
  */
@@ -32,6 +34,8 @@ import { readOutcome } from "../controllers/read-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { SHU_LINK_CSS } from "./link-styles.js";
 import { loadedOnFirstUse } from "../controllers/element-controller.js";
+import { consumeRecord } from "../controllers/record-context.js";
+import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
 
 /** The reads of a ref's file, which a page that shows no file ref doesn't load. */
 const fileController = loadedOnFirstUse(() => import("../controllers/file-controller.js"));
@@ -63,8 +67,16 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	/** The address of the image's bytes, which the page holds until it lets go of them. */
 	#blobUrl: string | undefined = undefined;
 
+	/** The record of the view that holds the reference, which states the records it names that the store doesn't hold. */
+	readonly #record = consumeRecord(this);
+
 	constructor() {
 		super(EmptyStateSchema);
+	}
+
+	/** Whether the store holds the record `ref` names only as a reference, by the read of the record whose view holds the reference. */
+	#unheld(ref: TRef | undefined): boolean {
+		return ref?.kind === REF_DENOTES.individual && this.#record.value?.unheld.has(recordKey({ label: ref.target.persistedAs, id: ref.target.id })) === true;
 	}
 
 	/** Shows `url` as the image, and lets go of the bytes of the one it replaces. */
@@ -97,7 +109,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 
 	protected override updated(): void {
 		const key = `${this.kind}:${this.linkTarget}:${String(this.inlineImage)}`;
-		if (!this.isConnected || !this.inlineImage || key === this.#loadedImageKey) return;
+		if (!this.isConnected || !this.inlineImage || key === this.#loadedImageKey || this.#unheld(this.parsedRef())) return;
 		this.#loadedImageKey = key;
 		this.#showImage(undefined);
 		this.#image ??= new LoadController(
@@ -134,7 +146,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 					? externalLinkTpl(external, words)
 					: unresolved !== undefined
 						? html`<span class="unresolved" title=${unresolved} ${labelledAs(`${this.text}: ${unresolved}`)}>${words}</span>`
-						: linkTpl(ref === undefined ? undefined : refHref(ref), words);
+						: linkTpl(ref === undefined ? undefined : refHref(ref), words, { unheld: this.#unheld(ref) });
 		if (!this.inlineImage || this.#image === undefined) return link;
 		const image = this.#blobUrl === undefined ? nothing : html`<img class="ref-inline-image" src=${this.#blobUrl} alt=${this.text} />`;
 		const refusal = loadRefusalTpl(this.#image);
