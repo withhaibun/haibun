@@ -27,7 +27,7 @@ import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-type
 import { REFUSED_INVOCATION, RELOAD, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
-import { admitOpening, callerAt, openingOutsideCaveatRefusal, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { admitOpening, callerAt, openingOutsideCaveatRefusal, runInCall, runReadingAt, turnBound } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 import { boundaryCaller } from "./dispatch-call.js";
 import { currentPrincipal } from "@haibun/core/lib/pipelines/principal.js";
@@ -142,6 +142,15 @@ describe("what a request carries to a boundary", () => {
 		const opening = { action: CAVEATED_ACTION.listen, what: "the web server for a caller", host: "0.0.0.0", port: 8080 };
 		expect(() => runInCall(callerAt(caller), () => admitOpening(opening))).toThrow(openingOutsideCaveatRefusal(opening, LOOPBACK));
 		expect(() => runInCall(callerAt(caller), () => admitOpening({ ...opening, host: "127.0.0.1" }))).not.toThrow();
+	});
+
+	it("bounds what a call sends by what the turn its envelope states opened at, though the call itself reads at a narrower level", async () => {
+		const authority = new SessionAuthority(actualityClock());
+		authority.registerVerifier(readerVerifier());
+		const turn = { ceiling: Access.private };
+		const caller = boundaryCaller({ delegateOf: () => READER }, await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(authority), PUBLIC_SITE), undefined, { turn });
+		if ("refused" in caller) throw new Error(caller.refused);
+		expect(await runInCall(callerAt(caller), () => runReadingAt(Access.public, () => Promise.resolve(turnBound())))).toEqual(turn);
 	});
 
 	it("grants what the deployment allows without a delegation beside what a proof invokes", async () => {

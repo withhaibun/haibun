@@ -8,13 +8,26 @@
  * more readers read. The level a read states is a selection: the read returns the records stored at exactly that level, and at `all` the
  * records of every level within the limit.
  */
-import { ACCESS_BROADEST_FIRST, Access, AccessQuery, levelsWithin, statedLevel, type AccessLevel, type AccessQueryLevel } from "./access-levels.js";
+import * as z from "zod";
+import { ACCESS_BROADEST_FIRST, Access, AccessLevelSchema, AccessQuery, levelsWithin, statedLevel, type AccessLevel, type AccessQueryLevel } from "./access-levels.js";
 
 /** What bounds a caller's reads. `ceiling` is the broadest level it may read, and is undefined where a ceiling doesn't bound the caller.
  *  `audience`, where it is stated, is the one audience, such as a group, whose private records the caller reads. `reads`, where it is
  *  stated, is the types a component's delegation names, whose private records alone it reads. A store that finds an audience's records in
  *  its own way names the audience as `A`. */
 export type TReadBound<A = string> = { ceiling: AccessLevel | undefined; audience?: A; reads?: readonly string[] };
+
+/** What a reader receives, as a call's envelope and a refusal state it: `ceiling`, the broadest level of the records it receives, and
+ *  `audience`, the one audience whose private records it receives, where it receives one audience's alone. */
+export const ReaderLimitSchema = z.object({ ceiling: AccessLevelSchema, audience: z.string().min(1).optional() }).strict();
+export type TReaderLimit = z.infer<typeof ReaderLimitSchema>;
+/** Returns the limit as a refusal states it: the level, and the audience where it has one. */
+export const limitSaid = ({ ceiling, audience }: TReaderLimit): string => `${ceiling}${audience === undefined ? "" : ` within ${audience}`}`;
+/** Returns the records a reader of the limit receives, as a refusal states them. */
+export function receivedSaid({ ceiling, audience }: TReaderLimit): string {
+	const levels = `records at ${levelsWithin(ceiling).join(", ")}`;
+	return audience === undefined ? levels : `${levels}, and private records only from ${audience}`;
+}
 
 /** The records a read returns: every record stored at one of the levels `whole`, and, of the records stored at the level `confined` states,
  *  those posted in its `audience` and of its `types`, where each is stated. */

@@ -100,18 +100,18 @@ describe("RpcClient.call", () => {
 			{ ok: true, bodyText: "{}" },
 		]);
 		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
-		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, reads: [NOTE_LABEL], remoteAsk: "turn-1" });
+		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, reads: [NOTE_LABEL], turn: { ceiling: Access.private } });
 		await runInCall(confined, () => client.call("Stepper-read", {}, z.object({}), undefined));
 		await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => client.call("Stepper-read", {}, z.object({}), undefined));
 		expect(JSON.parse(String(itemAt(calls, 0).init?.body)), "a model's turn confined to an audience and to a type").toMatchObject({
 			readingAt: Access.private,
 			audience: CIRCLE,
 			reads: [NOTE_LABEL],
-			ask: "turn-1",
+			turn: { ceiling: Access.private },
 		});
 		const unconfined = Object.keys(JSON.parse(String(itemAt(calls, 1).init?.body)));
 		expect(
-			unconfined.filter((field) => ["audience", "reads", "ask"].includes(field)),
+			unconfined.filter((field) => ["audience", "reads", "turn"].includes(field)),
 			"a caller outside a turn, which nothing confines",
 		).toEqual([]);
 	});

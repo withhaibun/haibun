@@ -11,6 +11,7 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/resources.js";
+import { ReaderLimitSchema } from "../../domains/readable.js";
 import { VERDICT, type TActionResult, type TArtifactEvent, type TContractRefusal, type TStatedRefusal, type TVerdict } from "../../domains/protocol.js";
 import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
@@ -45,7 +46,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 45;
+export const RPC_PROTOCOL = 46;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -79,9 +80,9 @@ export const RpcEnvelopeSchema = z.object({
 	// C-DECISION: a call states its types beside its audience, so a component reads no more through another instance than it reads here. The
 	// server only narrows by them: a call that states no types reads what its proof and its level allow.
 	reads: z.array(z.string().min(1)).readonly().optional(),
-	/** The id of the model's turn that makes the call. The server runs the call as that turn, so a post the call makes is checked against
-	 *  the turn's read ceiling and audience, which `readingAt` and `audience` state. */
-	ask: z.string().min(1).optional(),
+	/** What the model's turn that makes the call opened at. The server runs the call as a call of that turn, so what the call sends outside
+	 *  the server is checked against it. `readingAt` and `audience` state what the call itself reads, which a qualifier inside the turn narrows. */
+	turn: ReaderLimitSchema.optional(),
 	/** The question a reader's call replies to, as a reader runs a call its turn was refused with the page's own key. The server records
 	 *  the step as a reply to it where the caller is the question's author, and doesn't run the call in the turn. */
 	askedIn: z.string().min(1).optional(),

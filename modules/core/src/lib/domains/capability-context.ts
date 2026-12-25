@@ -43,6 +43,7 @@ import { PRINCIPAL_LABEL } from "./record-labels.js";
 import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
+import { ReaderLimitSchema, type TReaderLimit } from "./readable.js";
 import { HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
 
 /** The actions a call names: one, several, or undefined where the call doesn't state any. */
@@ -86,9 +87,8 @@ type TConfinement = { audience?: string; reads?: readonly string[] };
  *   call is attributed, such as the model whose turn made it. A call derived from it keeps the agent.
  * - `readScope` bounds what the call reads. `stated` holds the read scope of the statement a dispatch states, and `asOf`
  *   the path of the step whose actuality a read reads.
- * - `ask` is the id of the exchange that called the step, which bounds what the call sends by the turn's reads; `remoteAsk` the id
- *   of a model's turn on another instance that made the call, which bounds what it sends the same way and which a record here
- *   doesn't name, since this instance doesn't hold that question; `repliesTo` the
+ * - `turn` is what the model's turn that makes the call opened at, on this instance or on another one, which bounds what the call sends
+ *   outside (`turnBound`). `ask` is the id of the question that turn replies to, where this instance holds it; `repliesTo` the
  *   question a caller outside actuality states its call replies to, as a reader runs a call its turn was refused, which the dispatch of the
  *   call's step refuses unless the caller's key wrote it; `askedIn` the question the work of a dispatched step replies to, which each
  *   step's record names without the call running in the turn; `shown` what a listing of steps shows, `step` the step in flight, and `delegatedWrites` the writes
@@ -116,7 +116,7 @@ const CallContextSchema = z
 		/** The named store targeted by `at store {store}, {statement}` for the duration of the call. */
 		storeName: z.string().min(1).optional(),
 		ask: z.string().optional(),
-		remoteAsk: z.string().optional(),
+		turn: ReaderLimitSchema.optional(),
 		repliesTo: z.string().optional(),
 		askedIn: z.string().optional(),
 		shown: ActionsSchema,
@@ -277,7 +277,8 @@ export type TBoundaryCaller = {
 	capabilityAction?: string[];
 	principal: string | undefined;
 	restsOn?: TRestsOn;
-	remoteAsk?: string;
+	/** What the model's turn that made the call opened at, where a turn on another instance made it. */
+	turn?: TReaderLimit;
 	/** The question the call states it replies to, which the dispatch of its step checks that the caller's key wrote. */
 	repliesTo?: string;
 	caveats?: TOpeningCaveat[];
@@ -342,14 +343,14 @@ export function runSigningAs<T>(signer: string, within: () => T): T {
 
 /** The record of the caller `caller` a boundary states, made as `callerKind` states. */
 function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallContext {
-	const { held, principal, restsOn, audience, reads, remoteAsk, repliesTo, caveats } = caller;
+	const { held, principal, restsOn, audience, reads, turn, repliesTo, caveats } = caller;
 	return CallContextSchema.parse({
 		capabilityAction: caller.capabilityAction ?? held,
 		held,
 		callerKind,
 		outside: true,
 		...(principal === undefined ? {} : { principal }),
-		...(remoteAsk === undefined ? {} : { remoteAsk }),
+		...(turn === undefined ? {} : { turn }),
 		...(repliesTo === undefined ? {} : { repliesTo }),
 		...(caveats === undefined ? {} : { caveats }),
 		...(restsOn === undefined ? {} : { restsOn, delegation: restsOn.delegation }),
@@ -599,19 +600,6 @@ export function readingAsStated<T>(within: () => Promise<T>): Promise<T> {
  *  the envelope to another instance. */
 export const callConfinement = (): TConfinement => confinementOf(inCall()?.readScope);
 
-/** Returns the model's turn the call in progress runs in, here or on the instance that sent the call, as the field of an envelope
- *  that carries it to another instance. */
-export const callAsk = (): { ask?: string } => {
-	const ask = turnAsk();
-	return ask === undefined ? {} : { ask };
-};
-
-/** The model's turn the call in progress runs in: this instance's own, or the one on another instance that made the call. */
-const turnAsk = (): string | undefined => {
-	const call = inCall();
-	return call?.ask === undefined ? call?.remoteAsk : call.ask;
-};
-
 /** Returns the bound of the call in progress: its ceiling, what its caller holds, and the audience it reads, where its scope names one.
  *  Throws the scope's refusal where the caller doesn't hold a read action. */
 export function accessBound(): TAccessBound {
@@ -619,9 +607,16 @@ export function accessBound(): TAccessBound {
 	return { ceiling: readingAt(), held: call?.held, ...confinementOf(call?.readScope) };
 }
 
-/** Returns the access bound of the call in progress when it runs in a model's turn, and undefined outside a turn. The model writes its
- *  text from what the turn's calls read. */
-export const turnBound = (): TAccessBound | undefined => (turnAsk() === undefined ? undefined : accessBound());
+/** Returns what the model's turn the call in progress runs in opened at, here or on the instance that sent the call, and undefined outside a
+ *  turn. The model writes each argument of its calls from what the turn reads, so this bounds what a call of the turn sends outside, whatever
+ *  level, actions or audience a qualifier around the call narrows it to. */
+export const turnBound = (): TReaderLimit | undefined => inCall()?.turn;
+
+/** Returns `turnBound`, as the field of an envelope that carries it to another instance. */
+export const callTurn = (): { turn?: TReaderLimit } => {
+	const turn = turnBound();
+	return turn === undefined ? {} : { turn };
+};
 
 /** Returns the bound of the writes and events of the call in progress: the call's ceiling, what its caller holds, whether it reads records, and
  *  what confines its private reads. The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't
@@ -784,9 +779,14 @@ export function runInvoked<T>(invokedBy: TInvokedBy, within: () => T): T {
 	return runInCall({ ...callInForce(), invokedBy: InvokedBySchema.parse(invokedBy) }, within);
 }
 
-/** Runs `within` in the model's turn `ask`, so each step it calls records the exchange that holds it. */
-export function runInTurn<T>(ask: string, within: () => T): T {
-	return runInCall({ ...callInForce(), ask }, within);
+// C-DECISION: a turn's audience is recorded with its level where the turn opens, since `holding capability` narrows a call's audience as `reading at`
+// narrows its level. A turn that opened outside an audience therefore doesn't post to the readers of one audience under a capability over it.
+/** Runs `within` in a model's turn, so each step it calls records `ask`, the question the turn replies to, where one is recorded. The turn opens at
+ *  the level and the audience the call in force reads at. A turn that a call of another turn opens keeps what that turn opened at, since the model
+ *  of that turn wrote its prompt, and a call of a turn doesn't read more than its turn. */
+export function runInTurn<T>(ask: string | undefined, within: () => T): T {
+	const call = callInForce();
+	return runInCall({ ...call, ...(ask === undefined ? {} : { ask }), turn: call.turn ?? { ceiling: readCeiling(), ...audienceOf(call.readScope) } }, within);
 }
 
 /** Runs `within` with the writes the step in progress allows replaced by `writes`, which the step's contract states once its arguments

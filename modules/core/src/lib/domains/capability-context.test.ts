@@ -12,7 +12,7 @@ import {
 	runActingFor,
 	actingFor,
 	attributedFor,
-	callAsk,
+	callTurn,
 	actsAsItself,
 	callConfinement,
 	callerAt,
@@ -31,6 +31,8 @@ import {
 	runAuthorizedWith,
 	RUN_AUTHORITY,
 	runInCall,
+	runInTurn,
+	runStatementReadingAt,
 	readCeilingWithin,
 	readLevelWithin,
 	runReadingAt,
@@ -64,6 +66,7 @@ import { writerOf, writesManually } from "../records/derivations/recall.js";
 import { ASSUMING_MODE, EARL_LABEL, EARL_MODE } from "./earl.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
 import { REFUSAL_CAUSE } from "./refusal.js";
+import { isRefusal } from "./util.js";
 import { CausedRefusal, PROVE_KEY } from "../transport/domains/rpc-wire.js";
 import { callOfTest } from "../test/lib.js";
 import { ActionSchema, readAction, writeAction } from "./actions.js";
@@ -262,10 +265,28 @@ describe("the audience and the types a call reads and writes within", () => {
 	});
 
 	it("runs a boundary caller that states a model's turn inside that turn's bound", async () => {
-		const turn = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, remoteAsk: "turn-1" });
-		expect(await runInCall(turn, () => Promise.resolve(turnBound()))).toMatchObject({ ceiling: Access.private, audience: CIRCLE });
-		expect(await runInCall(turn, () => Promise.resolve(callAsk())), "and sends that turn on to the next instance").toEqual({ ask: "turn-1" });
+		const opened = { ceiling: Access.private, audience: CIRCLE };
+		const turn = callerAt({ held: [readAction(Access.public)], principal: undefined, turn: opened });
+		expect(await runInCall(turn, () => Promise.resolve(turnBound()))).toEqual(opened);
+		expect(await runInCall(turn, () => Promise.resolve(callTurn())), "and sends that turn on to the next instance").toEqual({ turn: opened });
 		expect(await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => Promise.resolve(turnBound())), "a caller outside a turn").toBeUndefined();
+	});
+
+	it("bounds a turn by what it opened at, whichever qualifier a call inside the turn states", async () => {
+		const reader = callerAt({ held: [readAction(Access.private)], principal: undefined });
+		const inTurn = <T>(within: () => Promise<T>): Promise<T> => runInCall(reader, () => runReadingAt(Access.private, () => runInTurn("turn-1", within)));
+		const bound = () => Promise.resolve(turnBound());
+		const opened = { ceiling: Access.private };
+		expect(await inTurn(bound)).toMatchObject(opened);
+		expect(await inTurn(() => runStatementReadingAt(Access.public, bound)), "reading at public").toMatchObject(opened);
+		expect(await inTurn(() => runAuthorizedWith([readAction(Access.public)], () => runNested(bound))), "holding only a public read").toMatchObject(opened);
+		expect(await inTurn(() => runReadingAt(Access.public, () => runInTurn("turn-2", bound))), "a turn the first one asked").toMatchObject(opened);
+		const overCircle = (within: () => Promise<unknown>) => {
+			const confined = confinedCall(inCall(), { audience: CIRCLE });
+			if (isRefusal(confined)) throw new Error(confined.refused);
+			return runInCall(confined, within);
+		};
+		expect(await inTurn(() => overCircle(bound)), "holding a capability over one audience").not.toHaveProperty("audience");
 	});
 
 	it("keeps the audience of a caller that doesn't hold a read action, in its write bound and in the work beneath it", async () => {

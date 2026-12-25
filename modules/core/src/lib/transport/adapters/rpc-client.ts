@@ -2,7 +2,7 @@ import * as z from "zod";
 import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { errorDetail } from "../../domains/util.js";
 import { backoffMs } from "../../domains/pacing.js";
-import { callAsk, callConfinement, callWriteLevel, readingAt } from "../../domains/capability-context.js";
+import { callConfinement, callTurn, callWriteLevel, readingAt } from "../../domains/capability-context.js";
 import {
 	parsedAnswer,
 	RPC_CALL_FAILED,
@@ -161,7 +161,7 @@ export class RpcClient {
 			readingAt: readingAt(),
 			writingAt: callWriteLevel(),
 			...callConfinement(),
-			...callAsk(),
+			...callTurn(),
 			actualityId: await this.actualityId(signal),
 		};
 	}

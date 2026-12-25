@@ -22,6 +22,7 @@ export const REFUSAL_CAUSE = {
 	cycle: "cycle",
 	corrected: "corrected",
 	quorum: "quorum",
+	sendsAbove: "sends-above",
 } as const;
 /** The name of a refusal's cause. */
 export type TRefusalCauseName = (typeof REFUSAL_CAUSE)[keyof typeof REFUSAL_CAUSE];

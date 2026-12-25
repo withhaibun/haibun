@@ -1570,6 +1570,68 @@
 							"attested"
 						],
 						"additionalProperties": false
+					},
+					{
+						"type": "object",
+						"properties": {
+							"cause": {
+								"type": "string",
+								"const": "sends-above"
+							},
+							"to": {
+								"type": "string",
+								"minLength": 1
+							},
+							"receives": {
+								"type": "object",
+								"properties": {
+									"ceiling": {
+										"type": "string",
+										"enum": [
+											"private",
+											"public",
+											"opened"
+										]
+									},
+									"audience": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"required": [
+									"ceiling"
+								],
+								"additionalProperties": false
+							},
+							"turn": {
+								"type": "object",
+								"properties": {
+									"ceiling": {
+										"type": "string",
+										"enum": [
+											"private",
+											"public",
+											"opened"
+										]
+									},
+									"audience": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"required": [
+									"ceiling"
+								],
+								"additionalProperties": false
+							}
+						},
+						"required": [
+							"cause",
+							"to",
+							"receives",
+							"turn"
+						],
+						"additionalProperties": false
 					}
 				]
 			},
@@ -3999,6 +4061,68 @@
 							"record",
 							"required",
 							"attested"
+						],
+						"additionalProperties": false
+					},
+					{
+						"type": "object",
+						"properties": {
+							"cause": {
+								"type": "string",
+								"const": "sends-above"
+							},
+							"to": {
+								"type": "string",
+								"minLength": 1
+							},
+							"receives": {
+								"type": "object",
+								"properties": {
+									"ceiling": {
+										"type": "string",
+										"enum": [
+											"private",
+											"public",
+											"opened"
+										]
+									},
+									"audience": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"required": [
+									"ceiling"
+								],
+								"additionalProperties": false
+							},
+							"turn": {
+								"type": "object",
+								"properties": {
+									"ceiling": {
+										"type": "string",
+										"enum": [
+											"private",
+											"public",
+											"opened"
+										]
+									},
+									"audience": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"required": [
+									"ceiling"
+								],
+								"additionalProperties": false
+							}
+						},
+						"required": [
+							"cause",
+							"to",
+							"receives",
+							"turn"
 						],
 						"additionalProperties": false
 					}

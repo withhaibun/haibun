@@ -8,6 +8,7 @@ import * as z from "zod";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema, statedBySaid } from "../records/domains/axioms.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 import { VERDICT } from "./protocol.js";
+import { limitSaid, ReaderLimitSchema, receivedSaid } from "./readable.js";
 import { notRecordOf, REFUSAL_CAUSE } from "./refusal-terms.js";
 
 export { CAUSED_REFUSAL, REFUSAL_CAUSE, RefusalError, RELOAD, REMEDY } from "./refusal-terms.js";
@@ -108,6 +109,8 @@ export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	 *  attestation counts toward it. */
 	// X-DECISION: `required` is at least 1, not 2, since a quorum of 1 is refused too where no principal that holds the grant action attests.
 	z.object({ cause: z.literal(REFUSAL_CAUSE.quorum), record: IndividualAddressSchema, required: z.number().int().min(1), attested: z.array(z.string().min(1)) }).strict(),
+	/** A call of a model's turn sends to a receiver that doesn't receive what the turn reads: the receiver, what it receives and what the turn opened at. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.sendsAbove), to: z.string().min(1), receives: ReaderLimitSchema, turn: ReaderLimitSchema }).strict(),
 ]);
 export type TRefusalCause = z.infer<typeof RefusalCauseSchema>;
 
@@ -185,5 +188,7 @@ export function causeSaid(refused: TRefusalCause): string {
 			return `a person corrected ${addressSaid(refused.claim)} in ${addressSaid(refused.correction)}, so an automatic writer can't write that claim again`;
 		case REFUSAL_CAUSE.quorum:
 			return `${addressSaid(refused.record)} needs a quorum of ${refused.required}, and ${refused.attested.length === 0 ? "no principal that is allowed the grant action has attested" : `only ${refused.attested.join(", ")} attested`}`;
+		case REFUSAL_CAUSE.sendsAbove:
+			return `the model's turn reads at ${limitSaid(refused.turn)}, and ${refused.to} receives ${receivedSaid(refused.receives)}. A model writes what it sends from what its turn reads. Ask the question again at ${limitSaid(refused.receives)}`;
 	}
 }

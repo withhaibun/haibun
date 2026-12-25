@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Access } from "../../domains/resources.js";
 import { StatedRefusalError } from "../../domains/util.js";
+import { causeSaid, REFUSAL_CAUSE, RefusalCauseSchema, REMEDY } from "../../domains/refusal.js";
 import {
 	CONTEXT_REFUSED_STATUS,
 	contextAbove,
@@ -55,18 +56,18 @@ describe("the egress rule of a conversation target", () => {
 		expect((thrown as StatedRefusalError).message).toBe(contextRefusal(target(Access.public), [at("d", Access.private)]));
 	});
 
-	it("refuses a turn's post to a target that doesn't receive what the turn reads", () => {
+	it("refuses what a turn sends to a target that doesn't receive what the turn reads, with the level as what the person corrects", () => {
 		expect(turnRefusal(target(Access.public), { ceiling: Access.opened }), "a public target and a turn that reads opened records").toBeUndefined();
 		expect(turnRefusal(target(Access.private, CIRCLE), { ceiling: Access.private, audience: CIRCLE }), "a turn within the target's audience").toBeUndefined();
-		expect(turnRefusal(target(Access.public), { ceiling: Access.private })).toBe(
-			"the turn reads at private, and the group Circle receives records at public. The model writes its post from what the turn reads. Run the turn at public",
+		const refused = { cause: REFUSAL_CAUSE.sendsAbove, to: "the group Circle", receives: { ceiling: Access.public }, turn: { ceiling: Access.private } };
+		expect(turnRefusal(target(Access.public), { ceiling: Access.private })).toEqual({ refused, remedy: { do: REMEDY.edit, field: "readingAt" } });
+		expect(causeSaid(RefusalCauseSchema.parse(refused))).toBe(
+			"the model's turn reads at private, and the group Circle receives records at public. A model writes what it sends from what its turn reads. Ask the question again at public",
 		);
-		expect(turnRefusal(target(Access.private, CIRCLE), { ceiling: undefined }), "a turn that the instance runs reads every level").toContain("the turn reads at private,");
-		expect(turnRefusal(target(Access.private, CIRCLE), { ceiling: Access.private, audience: "https://a.example/federation/actors/other" })).toContain(
-			`Run the turn at private within ${CIRCLE}`,
-		);
+		const elsewhere = turnRefusal(target(Access.private, CIRCLE), { ceiling: Access.private, audience: "https://a.example/federation/actors/other" });
+		expect(elsewhere?.refused).toMatchObject({ receives: { ceiling: Access.private, audience: CIRCLE }, turn: { audience: "https://a.example/federation/actors/other" } });
 		expect(() => refuseTurnAbove(target(Access.public), undefined), "a post outside a turn").not.toThrow();
-		expect(() => refuseTurnAbove(target(Access.public), { ceiling: Access.private })).toThrow(StatedRefusalError);
+		expect(() => refuseTurnAbove(target(Access.public), { ceiling: Access.private })).toThrow(expect.objectContaining({ refused }));
 	});
 });
 
@@ -108,22 +109,21 @@ describe("exhaustive egress matrix", () => {
 		expect(openedPairs).toBe(27);
 	});
 
-	it("evaluates all 108 turnRefusal combinations across target and turn bounds", () => {
+	it("evaluates all 81 turnRefusal combinations across target and turn bounds", () => {
 		let checked = 0;
 		for (const ceiling of LEVELS) {
 			for (const tAud of AUDIENCES) {
 				const tgt = target(ceiling, tAud);
-				for (const bCeiling of [...LEVELS, undefined]) {
+				for (const turnLevel of LEVELS) {
 					for (const bAud of AUDIENCES) {
 						checked++;
-						const turnLevel = bCeiling ?? Access.private;
 						const expectedAdmitted = levelAdmitted(turnLevel, ceiling) && (tAud === undefined || turnLevel !== Access.private || bAud === tAud);
-						const refusal = turnRefusal(tgt, { ceiling: bCeiling, ...(bAud === undefined ? {} : { audience: bAud }) });
-						expect(refusal === undefined, `${ceiling}/${String(tAud)} <- turn ${String(bCeiling)}/${String(bAud)}`).toBe(expectedAdmitted);
+						const refusal = turnRefusal(tgt, { ceiling: turnLevel, ...(bAud === undefined ? {} : { audience: bAud }) });
+						expect(refusal === undefined, `${ceiling}/${String(tAud)} <- turn ${turnLevel}/${String(bAud)}`).toBe(expectedAdmitted);
 					}
 				}
 			}
 		}
-		expect(checked).toBe(108);
+		expect(checked).toBe(81);
 	});
 });
