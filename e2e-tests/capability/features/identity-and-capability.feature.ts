@@ -15,8 +15,10 @@ const { feature, scenario } = withAction(new Haibun());
 const RPC = `${WEB_SERVER}${RPC_ROUTE}`;
 const MCP = `${localOrigin(Number(requiredModuleOption("HAIBUN_O_MCPSTEPPER_PORT")))}/mcp`;
 
-/** The parameters of a call that composes a text from the variable `name`. */
-const composing = (name: string) => JSON.stringify({ what: "sent", template: `sent {${name}}` });
+/** The parameters of a call that matches `value` with `pattern`. */
+const matching = (value: string, pattern: string) => JSON.stringify({ value, pattern });
+/** The parameters of a call that compares the variable `what` with `value`. */
+const comparing = (what: string, value: string) => JSON.stringify({ what, value });
 
 /** The parameters of a call that writes a note holding `text` on a domain's record. */
 const noteSaying = (text: string) => JSON.stringify({ label: "Domain", id: "string", text });
@@ -52,11 +54,17 @@ export const features: TKirejiExport = {
 		'given harbourPassword as "low tide at the north pier"',
 		'given harbourName as "the north pier"',
 		'given harbourLogin as "sign in with {harbourPassword}"',
-		'accept authority from "ranger" for "VariablesStepper:given,Read:private"',
-		`rpc call "VariablesStepper-given" to "${RPC}" with ${composing("harbourName")} signed by "ranger" for "VariablesStepper:given"`,
-		`given secretRefusal as unknown whether rpc call "VariablesStepper-given" to "${RPC}" with ${composing("harbourPassword")} signed by "ranger" for "VariablesStepper:given"`,
+		'accept authority from "ranger" for "Read:private"',
+		"A text a call states is data, and the name in its braces isn't read. A pattern is filled by the variables it names, so a caller could guess at a secret by matching its guesses with it.",
+		`rpc call "VariablesStepper-matches" to "${RPC}" with ${matching("the north pier", "{harbourName}")} signed by "ranger" for "Read:private"`,
+		`given secretRefusal as unknown whether rpc call "VariablesStepper-matches" to "${RPC}" with ${matching("low tide at the north pier", "{harbourPassword}")} signed by "ranger" for "Read:private"`,
 		`variable secretRefusal.cause is "${REFUSAL_CAUSE.invalid}"`,
-		'variable secretRefusal.field is "template"',
+		'variable secretRefusal.field is "pattern"',
+		"A comparison of the variable itself would answer the same guess, and it is refused too.",
+		`rpc call "VariablesStepper-is" to "${RPC}" with ${comparing("harbourName", "the north pier")} signed by "ranger" for "Read:private"`,
+		`given comparedRefusal as unknown whether rpc call "VariablesStepper-is" to "${RPC}" with ${comparing("harbourPassword", "low tide at the north pier")} signed by "ranger" for "Read:private"`,
+		`variable comparedRefusal.cause is "${REFUSAL_CAUSE.invalid}"`,
+		'variable comparedRefusal.field is "what"',
 		`A caller that may read the records of the steps doesn't read the secret there. The declaration of the step that sets the variable says which of its values is the secret, so the step's events and its record state the line with that value obscured.`,
 		`some SeqPath and stepText value ${quotedTerm(`given harbourPassword as ${quotedTerm(OBSCURED_VALUE)}`)}`,
 
