@@ -144,7 +144,9 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			const height = el.getBoundingClientRect().height;
 			const before = this.#rowHeights.get(el);
 			this.#rowHeights.set(el, height);
-			if (before !== undefined && before !== height) this.#virt.value?.requestUpdate();
+			if (before === undefined || before === height) continue;
+			this.#virt.value?.requestUpdate();
+			this.#showReturned();
 		}
 	});
 
@@ -158,6 +160,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		this.autoListen(this, "wheel", this.#onUserScroll, { passive: true });
 		this.autoListen(this, "touchmove", this.#onUserScroll, { passive: true });
 		this.autoListen(this, "pointerdown", this.#onPress);
+		this.autoListen(this, "keydown", this.#readerMoves, { passive: true });
 		// Scroll does not bubble but is capturable, so one listener here sees the virtualizer scroller move.
 		this.autoListen(this, "scroll", this.#onAnyScroll, { passive: true, capture: true });
 	}
@@ -189,7 +192,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	#keepPlace(): void {
 		const scroller = this.#virt.value;
 		const held = this.#held;
-		if (!scroller || !held || !held.row.isConnected || this.#wantedFirst !== null || (this.follow && this.#follow.isFollowing)) return;
+		if (!scroller || !held || !held.row.isConnected || this.#place !== null || (this.follow && this.#follow.isFollowing)) return;
 		const drift = held.row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - held.from;
 		if (Math.abs(drift) >= 1) scroller.scrollTop += drift;
 	}
@@ -232,13 +235,11 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		// than to the live edge.
 		// Lit records a changed entry only when the value changed, so an old `true` is already a new `false`.
 		if (changed.get("spine") === true && this.#window.visible > 0) {
-			// The virtualizer was just rendered again and hasn't measured a row, so one scroll lands short. The row is cached
-			// and re-driven by #onVisibility until the window reports it, on the same bound as the live-edge convergence.
-			// Only RECORDED here, never scrolled: the virtualizer has just been created and doesn't have a layout yet, and a request that it
+			// Only stated here, never scrolled: the virtualizer has just been created and doesn't have a layout yet, and a request that it
 			// scroll before it has one throws inside its own internals. #onVisibility drives it instead: the first
 			// report is the first moment a layout exists.
-			this.#wantedFirst = this.#window.first;
-			this.#wantedCount = 0;
+			this.#returned = this.#window.first;
+			this.#passes = 0;
 		}
 	}
 
@@ -256,12 +257,22 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 				const moved = count !== lastCount;
 				lastCount = count;
 				if (moved && this.follow) void this.updateComplete.then(() => this.#follow.stick());
-				if (moved) this.#showReturned();
+				this.#showReturned();
 			}) ?? null;
 	}
 
-	/** The row the page returned the reader to, until they move. A read that ends later brings the rows again, and they are shown from it too. */
+	/** The row the reader was returned to, by the page or as the rows return from the strip, until they move. The rows are shown from it each time they
+	 *  arrive, change size or are laid out elsewhere: a list estimates the height of the rows it hasn't drawn, so a row it reached moves as they are
+	 *  measured, and a row past the end of the rows drawn so far is reached once more are. */
 	#returned: number | null = null;
+	/** The jumps to that row since rows last arrived or changed size, at most MAX_CONVERGE, as the live-edge convergence is bounded: a row that can't be shown
+	 *  first (a log that has since been trimmed) is given up rather than scrolled to for ever. */
+	#passes = 0;
+
+	/** The row to show first, or null where the reader moved by themselves, and until the source holds the row. */
+	get #place(): number | null {
+		return this.#returned !== null && this.#returned < this.#rowCount() ? this.#returned : null;
+	}
 
 	protected override scrolledPart(): TScrolledPart {
 		return { at: () => (this.follow && this.#follow.isFollowing ? undefined : (this.#returned ?? this.#window.first)), put: (row) => this.#returnTo(row) };
@@ -273,11 +284,16 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		this.#showReturned();
 	}
 
+	/** The reader moves, so the rows are no longer shown from the row they returned to. */
+	#readerMoves = (): void => {
+		this.#returned = null;
+		this.#readerInputAt = Date.now();
+	};
+
 	/** Shows the rows from the one the reader returned to, once the source holds it. */
 	#showReturned(): void {
-		if (this.#returned === null || this.#returned >= this.#rowCount()) return;
-		this.#wantedFirst = this.#returned;
-		this.#wantedCount = 0;
+		if (this.#place === null) return;
+		this.#passes = 0;
 		if (this.#window.visible > 0) void this.updateComplete.then(() => this.#rowsTakenIn());
 	}
 
@@ -332,7 +348,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		const { first, visible } = this.#window;
 		const last = first + visible - 1;
 		const short = this.follow && this.#follow.isFollowing && last < this.#rowCount() - 1;
-		if (visible > 0 && (short || this.#wantedFirst !== null || this.#lastShown(last) > last)) this.#showWindow(first, last);
+		if (visible > 0 && (short || this.#place !== null || this.#lastShown(last) > last)) this.#showWindow(first, last);
 		this.#follow.rowsArrived();
 	}
 
@@ -355,12 +371,6 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		return this.#items;
 	}
 
-	/** The row the reader should be put back at once the rows return from the strip, and the passes used getting there.
-	 *  Bounded by MAX_CONVERGE, as the live-edge convergence below is: a row the content can never reach (a log that has
-	 *  since been trimmed) gives up rather than re-scrolling for ever. */
-	#wantedFirst: number | null = null;
-	#wantedCount = 0;
-
 	/** Set while the reader has pressed a row or the rail to a moment of their choosing, so arriving at the last row does not
 	 *  read as "scrolled back to the live edge" and quietly resume the tail. Cleared by a scroll, or by going live. */
 	#pressedAway = false;
@@ -370,18 +380,15 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	/** Shows the window from its first visible row to its last, `last` before `first` where the viewport is empty. */
 	#showWindow(first: number, last: number): void {
 		this.#window = visibleWindow(first, last < first ? last : this.#lastShown(last));
-		if (this.#wantedFirst !== null) {
-			// Deferred, never called from inside this notification: the virtualizer is mid-update here and the row being
-			// requested may not have an element yet, which throws inside its own scrollIntoView. The follow kit waits for the
-			// update to settle for the same reason, and this waits with it.
-			if (this.#window.first === this.#wantedFirst || this.#wantedCount++ >= MAX_CONVERGE) this.#wantedFirst = null;
-			else {
-				const wanted = this.#wantedFirst;
-				void this.updateComplete.then(() => {
-					if (this.#wantedFirst === wanted) this.#scrollToRow(wanted, ROW_PLACE.START);
-				});
-			}
-		}
+		if (this.follow && this.#follow.isFollowing) this.#returned = null; // the live edge is where the reader is
+		const place = this.#place;
+		// Deferred, never called from inside this notification: the virtualizer is mid-update here and the row being
+		// requested may not have an element yet, which throws inside its own scrollIntoView. The follow kit waits for the
+		// update to settle for the same reason, and this waits with it.
+		if (place !== null && this.#window.first !== place && this.#passes++ < MAX_CONVERGE)
+			void this.updateComplete.then(() => {
+				if (this.#place === place) this.#scrollToRow(place, ROW_PLACE.START);
+			});
 		if (this.source && last >= first) void this.source.ensureRange(first, last + 1);
 		const count = this.#rowCount();
 		const short = Math.max(0, count - (this.#window.first + this.#window.visible));
@@ -445,7 +452,6 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	 *  press, since a press is meant to stay where it was put. */
 	goLive(): void {
 		this.#pressedAway = false;
-		this.#wantedFirst = null;
 		this.#returned = null;
 		if (this.follow) {
 			this.#follow.setAtBottom(true);
@@ -455,8 +461,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	#onUserScroll = (): void => {
-		this.#returned = null;
-		this.#readerInputAt = Date.now();
+		this.#readerMoves();
 		this.#pressedAway = false; // scrolling is moving through the log again, so the tail may resume as it always did
 		if (this.follow) this.#follow.setAtBottom(false);
 	};
@@ -465,8 +470,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	 *  short of the last row back to the bottom. The follow stays paused where the row picked is the last one, so a later press
 	 *  isn't undone by a jump back to the live edge. A scroll or a request to go live resumes it. */
 	#readerPicks(): void {
-		this.#returned = null;
-		this.#readerInputAt = Date.now();
+		this.#readerMoves();
 		if (this.follow) this.#follow.setAtBottom(false);
 		this.#pressedAway = true;
 	}

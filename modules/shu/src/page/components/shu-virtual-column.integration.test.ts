@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RAIL_POSITION_MAX } from "../derivations/rail.js";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
-import { VIRTUAL_COLUMN_PAGE } from "../../test/virtual-column-routes.js";
+import { VIRTUAL_COLUMN_PAGE, type TReturned } from "../../test/virtual-column-routes.js";
 
 const ENTRY_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "test", "virtual-column-page-entry.ts");
 /** The page: the column fills a box of a fixed size, as a column fills its pane. */
@@ -109,5 +109,56 @@ test("leaves the document while its virtualizer lays out rows it took, without a
 	});
 	await append([true]);
 	await returned;
+	expect(opened.pageErrors).toEqual([]);
+});
+
+/** The height of the box the column fills, as PAGE states it. */
+const BOX_PX = 400;
+/** The first row a column of `rows` rows of the height `px` shows at its end. */
+const firstAtEnd = (rows: number, px: number): number => rows - BOX_PX / px;
+/** Mounts a column whose pane returns the reader to a row of it. */
+const returnTo = (to: TReturned) =>
+	opened.page.evaluate(({ call, stated }) => (globalThis as unknown as Record<string, (to: TReturned) => void>)[call]?.(stated), {
+		call: VIRTUAL_COLUMN_PAGE.returnTo,
+		stated: to,
+	});
+/** Lets each read of the column end. */
+const endReads = () => opened.page.evaluate((call) => (globalThis as unknown as Record<string, () => void>)[call]?.(), VIRTUAL_COLUMN_PAGE.endReads);
+/** Waits until the first row the column shows is one from `from` to `to`, at the height of a row read or not. */
+const firstRowShown = (px: number, from: number, to = from) =>
+	opened.page.waitForFunction(
+		({ least, most, height }) => {
+			const scroller = document.querySelector("lit-virtualizer");
+			const top = scroller?.getBoundingClientRect().top ?? 0;
+			const shown = [...(scroller?.children ?? [])].map((el) => ({ el, box: el.getBoundingClientRect() })).filter(({ box }) => box.bottom > top + 1);
+			const [first] = shown.sort((a, b) => a.box.top - b.box.top);
+			const row = Number(first?.el.textContent);
+			return row >= least && row <= most && first?.box.height === height;
+		},
+		{ least: from, most: to, height: px },
+		{ timeout: SHOWS_MS },
+	);
+
+test.each([
+	{ rows: 53, row: firstAtEnd(53, VIRTUAL_COLUMN_PAGE.rowPx) },
+	{ rows: 400, row: 200 },
+])("returns the reader to row $row of $rows, though a row is higher once it is read", { timeout: TEST_MS }, async (returned) => {
+	await returnTo(returned);
+	await firstRowShown(VIRTUAL_COLUMN_PAGE.unreadPx, Math.min(returned.row, firstAtEnd(returned.rows, VIRTUAL_COLUMN_PAGE.unreadPx)));
+	await endReads();
+	await firstRowShown(VIRTUAL_COLUMN_PAGE.rowPx, returned.row);
+	expect(opened.pageErrors).toEqual([]);
+});
+
+test("doesn't take a reader who moves by the keyboard back to the row they were returned to, as rows are read", { timeout: TEST_MS }, async () => {
+	const returned: TReturned = { rows: 400, row: 200 };
+	await returnTo(returned);
+	const scroller = opened.page.locator("lit-virtualizer");
+	await scroller.evaluate((el) => el.setAttribute("tabindex", "0"));
+	await firstRowShown(VIRTUAL_COLUMN_PAGE.unreadPx, returned.row);
+	await scroller.press("Home");
+	await firstRowShown(VIRTUAL_COLUMN_PAGE.unreadPx, 0, returned.row / 2);
+	await endReads();
+	await firstRowShown(VIRTUAL_COLUMN_PAGE.rowPx, 0, returned.row / 2);
 	expect(opened.pageErrors).toEqual([]);
 });
