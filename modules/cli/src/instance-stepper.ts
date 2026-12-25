@@ -87,7 +87,7 @@ import {
 } from "./pipelines/run-command.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { JSON_FILE } from "./domains/config-file.js";
-import { configFileFrom } from "./pipelines/specl.js";
+import { ConfigReader } from "./pipelines/specl.js";
 import { actualityEnded, INITIAL_ACTUALITY, transition, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
@@ -802,7 +802,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// This process reads what the child's launcher reads before its features run, from the environment the child receives, so it
 		// determines as that launcher would whether a run given --once starts, and a run that wouldn't start doesn't fork a process.
 		const command = runCommandOf(args, cwd, supervisorPorts.fs);
-		const config = configFileFrom(command.configBases, supervisorPorts.fs);
+		const config = new ConfigReader(supervisorPorts.fs).fileFrom(command.configBases);
 		const refusal = await this.repeatRefusal(run, command, env, config, refusesRepeat, naming, hashed, label);
 		if ("refusal" in refusal) return refusal.refusal;
 		if (feature.aborted) return notStartedFor(fieldRefusal(RUN_FIELD.port, STARTED_FEATURE_ENDED));

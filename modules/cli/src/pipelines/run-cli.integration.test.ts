@@ -21,7 +21,7 @@ import type { TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import * as lib from "./run-cli.js";
 import * as command from "./run-command.js";
-import { extendsItselfRefusal, getConfigFromBase, readsDotenv, repeatedStepperRefusal } from "./specl.js";
+import { ConfigReader, extendsItselfRefusal, readsDotenv, repeatedStepperRefusal } from "./specl.js";
 import { notAnOptionRefusal, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { lineMatchesNoStepRefusal } from "@haibun/core/lib/actuality/pipelines/resolver.js";
@@ -296,13 +296,13 @@ describe("runCli", () => {
 	});
 });
 
-describe("resolveRunPolicy", () => {
+describe("RunConfig.policy", () => {
 	it("injects appParameters into protoOptions.options.envVariables", () => {
 		const protoOptions = { options: { envVariables: {} }, moduleOptions: {} } as TProtoOptions;
 		const specl = { steppers: [], runPolicy: "test-policy.json", appParameters: { prod: { API_KEY: "secret-123", TIMEOUT: "5000" } } } as TSpecl;
 		const policyConfig = { place: "prod", dirFilters: [] } as TRunPolicyConfig;
 
-		command.resolveRunPolicy(policyConfig, protoOptions, specl, fileSystem, process.cwd());
+		new command.RunConfig(fileSystem, specl, process.cwd()).policy(policyConfig, protoOptions);
 
 		expect(protoOptions.options.envVariables?.API_KEY).toBe("secret-123");
 		expect(protoOptions.options.envVariables?.TIMEOUT).toBe("5000");
@@ -315,7 +315,7 @@ describe("runBases", () => {
 	});
 });
 
-describe("getConfigFromBase with extends", () => {
+describe("ConfigReader.ofBases with extends", () => {
 	const BASE = {
 		steppers: ["variables-stepper", "haibun-stepper"],
 		options: { LOG_LEVEL: "debug" },
@@ -334,10 +334,9 @@ describe("getConfigFromBase with extends", () => {
 	};
 
 	it("adds the config's steppers after the base's, and lets the config's keys replace the base's", () => {
-		const specl = getConfigFromBase(
-			[group({ extends: "../base.json", steppers: ["logic-stepper"], options: { LOG_LEVEL: "info" }, moduleOptions: { [`${OTHER_OPTION}2`]: "own" } })],
-			fileSystem,
-		);
+		const specl = new ConfigReader(fileSystem).ofBases([
+			group({ extends: "../base.json", steppers: ["logic-stepper"], options: { LOG_LEVEL: "info" }, moduleOptions: { [`${OTHER_OPTION}2`]: "own" } }),
+		]);
 		expect(specl.steppers).toEqual(["variables-stepper", "haibun-stepper", "logic-stepper"]);
 		expect(specl.options).toEqual({ LOG_LEVEL: "info" });
 		expect(specl.moduleOptions).toEqual({ [OTHER_OPTION]: "base", [`${OTHER_OPTION}2`]: "own" });
@@ -348,35 +347,41 @@ describe("getConfigFromBase with extends", () => {
 		const root = testTempDir("extends-run-");
 		writeFileSync(join(root, "base.json"), JSON.stringify({ ...BASE, bases: [".", "@haibun/shu/waypoints"], filter: ["a-"], clears: ["capture/profile"] }));
 		writeFileSync(join(root, "refined.json"), JSON.stringify({ extends: "./base.json", steppers: [], filter: ["b-"], clears: [] }));
-		expect(getConfigFromBase([join(root, "refined.json")], fileSystem)).toMatchObject({ bases: [".", "@haibun/shu/waypoints"], filter: ["b-"], clears: [] });
+		expect(new ConfigReader(fileSystem).ofBases([join(root, "refined.json")])).toMatchObject({ bases: [".", "@haibun/shu/waypoints"], filter: ["b-"], clears: [] });
 	});
 
 	it("reads a base's dependsOn path from the config that extends it", () => {
-		expect(getConfigFromBase([group({ extends: "../base.json", steppers: [] })], fileSystem).dependsOn).toEqual(["../shared"]);
+		expect(new ConfigReader(fileSystem).ofBases([group({ extends: "../base.json", steppers: [] })]).dependsOn).toEqual(["../shared"]);
 	});
 
 	it("reads the .env file of a run's directory only where the config or its base states dotenv", () => {
-		expect(readsDotenv(getConfigFromBase([group({ extends: "../base.json", steppers: [] })], fileSystem))).toBe(true);
-		expect(readsDotenv(getConfigFromBase([group({ extends: "../base.json", steppers: [], dotenv: false })], fileSystem))).toBe(false);
+		expect(readsDotenv(new ConfigReader(fileSystem).ofBases([group({ extends: "../base.json", steppers: [] })]))).toBe(true);
+		expect(readsDotenv(new ConfigReader(fileSystem).ofBases([group({ extends: "../base.json", steppers: [], dotenv: false })]))).toBe(false);
 		expect(readsDotenv(NO_CONFIG)).toBe(false);
 	});
 
 	it("refuses a stepper the base lists", () => {
 		const dir = group({ extends: "../base.json", steppers: ["haibun-stepper"] });
-		expect(() => getConfigFromBase([dir], fileSystem)).toThrow(repeatedStepperRefusal(`${dir}/config.json`, ["haibun-stepper"], path.resolve(dir, "..", "base.json")));
+		expect(() => new ConfigReader(fileSystem).ofBases([dir])).toThrow(repeatedStepperRefusal(`${dir}/config.json`, ["haibun-stepper"], path.resolve(dir, "..", "base.json")));
 	});
 
 	it("extends a config named by its package's export, which it finds from its own directory", () => {
 		const dir = group({ extends: "@haibun/cli/config.base.json", steppers: ["wayfare-stepper"] });
 		mkdirSync(join(dir, "node_modules", "@haibun"), { recursive: true });
 		symlinkSync(join(import.meta.dirname, "..", ".."), join(dir, "node_modules", "@haibun", "cli"));
-		expect(getConfigFromBase([dir], fileSystem).steppers).toEqual(["variables-stepper", "resources-stepper", "@haibun/logic/logic-stepper", "haibun-stepper", "wayfare-stepper"]);
+		expect(new ConfigReader(fileSystem).ofBases([dir]).steppers).toEqual([
+			"variables-stepper",
+			"resources-stepper",
+			"@haibun/logic/logic-stepper",
+			"haibun-stepper",
+			"wayfare-stepper",
+		]);
 	});
 
 	it("refuses a config that extends itself", () => {
 		const dir = group({ extends: "config.json", steppers: [] });
 		const config = path.resolve(dir, "config.json");
-		expect(() => getConfigFromBase([dir], fileSystem)).toThrow(extendsItselfRefusal(config, [config, config]));
+		expect(() => new ConfigReader(fileSystem).ofBases([dir])).toThrow(extendsItselfRefusal(config, [config, config]));
 	});
 });
 

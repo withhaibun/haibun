@@ -56,7 +56,7 @@ import { execFileSync } from "node:child_process";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import nodeFS from "node:fs";
 import path from "node:path";
-import { getConfigFromBase } from "./pipelines/specl.js";
+import { ConfigReader } from "./pipelines/specl.js";
 import { processBaseEnvToOptionsAndErrors } from "./domains/base-options.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { verificationOf, type TVerification } from "./adapters/actualities.js";
@@ -424,11 +424,11 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 		const env = runEnvironment({}, 0, false, undefined, []);
 		expect(await outcomeAt(config, dir, "", env)).toBeUndefined();
 		// v() computes the verification that the child would record from the same environment.
-		const { options, moduleOptions } = processBaseEnvToOptionsAndErrors(env, getConfigFromBase([dir], fileSystem));
+		const { options, moduleOptions } = processBaseEnvToOptionsAndErrors(env, new ConfigReader(fileSystem).ofBases([dir]));
 		const v = async () =>
 			(await verificationOf({
 				configPath: config,
-				specl: getConfigFromBase([dir], fileSystem),
+				specl: new ConfigReader(fileSystem).ofBases([dir]),
 				bases: [dir],
 				cwd: dir,
 				filter: [],
@@ -451,11 +451,11 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 		const { dir, config } = aGroup();
 		const env = runEnvironment({}, 0, false, undefined, []);
 		const passed = async () => {
-			const { options, moduleOptions } = processBaseEnvToOptionsAndErrors(env, getConfigFromBase([dir], fileSystem));
+			const { options, moduleOptions } = processBaseEnvToOptionsAndErrors(env, new ConfigReader(fileSystem).ofBases([dir]));
 			await recordOutcome(
 				(await verificationOf({
 					configPath: config,
-					specl: getConfigFromBase([dir], fileSystem),
+					specl: new ConfigReader(fileSystem).ofBases([dir]),
 					bases: [dir],
 					cwd: dir,
 					filter: [],

@@ -14,7 +14,7 @@ import { CLI } from "../domains/help.js";
 import { SUITE_KEY, SuiteSchema } from "@haibun/core/lib/records/domains/suite.js";
 import { laneStartCost, lanesCollide, OPTION_LIST, rehearses, startOrder, type TLane } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
-import { configFileFrom, getConfigFromBase, locatedBases, namedConfig, statedSpecl } from "./specl.js";
+import { ConfigReader } from "./specl.js";
 import { STAY_ENV } from "../domains/run.js";
 import { offsetPorts } from "../domains/listening-ports.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -52,7 +52,8 @@ export function suiteOf(file: string, fs: TConfigFiles): TSuiteRead | undefined 
 	const parsed = SuiteSchema.safeParse(read);
 	if (!parsed.success) throw new Error(`${suiteEntryMismatch(file)}: ${z.prettifyError(parsed.error)}`);
 	const configs = parsed.data.configs.map((config) => path.join(path.dirname(file), config));
-	const unnamed = configs.filter((config) => namedConfig(config, fs) === undefined);
+	const reader = new ConfigReader(fs);
+	const unnamed = configs.filter((config) => reader.named(config) === undefined);
 	if (unnamed.length > 0) throw new Error(suiteListsNotConfig(file, unnamed));
 	return { configs };
 }
@@ -67,15 +68,16 @@ const rehearsalLanes = (configs: readonly string[]): TLane[] => configs.map((con
  *  Throws where a port option doesn't state a port. */
 function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite }: Pick<TCliPorts, "fs" | "suite">): Promise<TLane[]> {
 	const byDirectory = new Map<string, string[]>();
+	const reader = new ConfigReader(fs);
 	for (const config of configs) {
-		const directory = path.dirname(configFileFrom([config], fs));
+		const directory = path.dirname(reader.fileFrom([config]));
 		const held = byDirectory.get(directory);
 		if (held === undefined) byDirectory.set(directory, [config]);
 		else held.push(config);
 	}
 	return Promise.all(
 		[...byDirectory].map(async ([directory, laneConfigs]) => {
-			const listed = laneConfigs.map((config) => configFileFrom([config], fs));
+			const listed = laneConfigs.map((config) => reader.fileFrom([config]));
 			// Every config the directory declares besides the lane's own: an instance a feature launches, or the template of the instances it provisions.
 			const declared = configsUnder(directory, fs).filter((file) => !listed.includes(file));
 			// A feature also launches an instance whose config the group's directory declares besides the group's own, whose ports follow from
@@ -87,7 +89,7 @@ function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite
 					...listed.map((file) => ({ file, launched: false })),
 					...declared.filter((file) => STARTED_CONFIG_FILE.test(path.basename(file))).map((file) => ({ file, launched: true })),
 				].map(async ({ file, launched }) => {
-					const { steppers, moduleOptions } = getConfigFromBase([file], fs);
+					const { steppers, moduleOptions } = reader.ofBases([file]);
 					// A feature launches an instance with the ports it derives from its own, so an instance's unset port isn't its stepper's.
 					const declared = (await suite.portOptions(steppers)).map((port) => (launched ? { option: port.option } : port));
 					const stated = Object.fromEntries(
@@ -102,8 +104,8 @@ function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite
 			);
 			// The directories the lane's configs state they write, by their paths, so two configs that name one directory differently collide.
 			const writes = listed.flatMap((file) => {
-				const stated = getConfigFromBase([file], fs).writes;
-				return stated === undefined ? [] : locatedBases(stated, fs, directory).map((written) => path.resolve(directory, written));
+				const stated = reader.ofBases([file]).writes;
+				return stated === undefined ? [] : reader.locate(stated, directory).map((written) => path.resolve(directory, written));
 			});
 			return { configs: laneConfigs, ports: ports.flat(), writes, instances: laneConfigs.length + declared.length + beside.length };
 		}),
@@ -127,7 +129,7 @@ const configsBeside = (directory: string, listed: readonly string[], fs: TConfig
 	// A base a package names isn't a file of this directory, so only a base named by its path excludes one.
 	const extended = new Set(
 		held.flatMap((file) => {
-			const { extends: base } = statedSpecl(file, fs);
+			const { extends: base } = new ConfigReader(fs).stated(file);
 			return base === undefined || namesPackage(base) ? [] : [path.resolve(path.dirname(file), base)];
 		}),
 	);
@@ -229,5 +231,6 @@ export async function runSuite(
 export function suiteConfigFiles(file: string, fs: TConfigFiles): string[] {
 	const suite = suiteOf(file, fs);
 	if (suite === undefined) throw new Error(notASuite(file));
-	return suite.configs.map((config) => configFileFrom([config], fs));
+	const reader = new ConfigReader(fs);
+	return suite.configs.map((config) => reader.fileFrom([config]));
 }

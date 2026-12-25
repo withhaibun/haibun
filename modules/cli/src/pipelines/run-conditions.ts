@@ -7,13 +7,13 @@ import { BASIC_AUTH_OPTION, basicAuthUsers, type TBasicAuthUser } from "@haibun/
 import type { TGroupEnded } from "../adapters/actualities.js";
 import type { TSupervisorPorts } from "../ports.js";
 import { outcomeOf } from "./plan-features.js";
-import { configuredEnvironment, type TVerified } from "./run-command.js";
-import { getConfigFromBase } from "./specl.js";
+import { RunConfig, type TVerified } from "./run-command.js";
+import { ConfigReader } from "./specl.js";
 
 /** Returns the first user that the BASIC_AUTH option lists for the web server of a run of `bases`, or undefined when the option is unset.
  *  It reads the option as a run does, started in `cwd` with the environment `env`. */
 export function signInOf(ports: TSupervisorPorts, bases: string[], cwd: string, env: NodeJS.ProcessEnv): TBasicAuthUser | undefined {
-	const listed = configuredEnvironment(getConfigFromBase(bases, ports.fs), cwd, env, ports.fs).stated.moduleOptions[BASIC_AUTH_OPTION];
+	const listed = new RunConfig(ports.fs, new ConfigReader(ports.fs).ofBases(bases), cwd).environment(env).stated.moduleOptions[BASIC_AUTH_OPTION];
 	return listed ? basicAuthUsers(String(listed))[0] : undefined;
 }
 

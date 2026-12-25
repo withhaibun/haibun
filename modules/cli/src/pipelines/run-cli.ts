@@ -37,7 +37,7 @@ import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibu
 import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { configFileFrom, getConfigFromBase, locatedBases } from "./specl.js";
+import { ConfigReader } from "./specl.js";
 import { EVENTS_CHANNEL, resolvedSiteKey, SUPERVISOR_STEPPER, unreadInherited } from "../domains/run.js";
 import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/event-loop.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
@@ -50,6 +50,7 @@ import { OPTION_LIST, rehearses } from "../domains/suite.js";
 import { runSuite, suiteOf, type TSuiteRead } from "./suite.js";
 import {
 	commandOf,
+	RunConfig,
 	heldStatus,
 	launchReadOf,
 	onceOf,
@@ -109,7 +110,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	}
 	const specl = await speclOf(configBases, ports);
 	if (typeof specl === "number") return specl;
-	const command: TRunCommand = { ...line, specl };
+	const command: TRunCommand = { ...line, config: new RunConfig(ports.fs, specl, runDir) };
 	// Whether a config's steppers open a port is whether it serves, and a run that serves binds one, which the model refuses a process that
 	// holds no network. The launcher reads it from the same declarations PORT_OFFSET moves, so a config's grant and its server state one
 	// thing about its port.
@@ -125,7 +126,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const sources = {
 			configDir: runDir,
 			clears: specl.clears === undefined ? [] : specl.clears,
-			writes: locatedBases(specl.writes === undefined ? [] : specl.writes, ports.fs, runDir),
+			writes: new ConfigReader(ports.fs).locate(specl.writes === undefined ? [] : specl.writes, runDir),
 			hosts: specl.readsHosts === undefined ? [] : specl.readsHosts,
 			serves,
 			codeRoots: ports.permission.codeRoots(shell),
@@ -282,7 +283,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
  *  child's: the actuality's record states this instance as its performer and the verification `v` it ran against, and its assertions name the config `configBases` reads. The
  *  records of its levels are named by the actuality's id, which names one actuality in every store, as a supervisor names each run it starts. */
 function directRecording(world: TWorld, store: IQuadStore, v: NonNullable<TVerified>, configBases: TBase, ports: TCliPorts): RunRecording {
-	const file = path.resolve(configFileFrom(configBases, ports.fs));
+	const file = path.resolve(new ConfigReader(ports.fs).fileFrom(configBases));
 	const subject = ports.runSubject(file, TEST_SUBJECT_KIND.config);
 	const naming = { key: world.runtime.actualityId, hostId: world.tag.hostId };
 	const recording = new RunRecording(
@@ -352,13 +353,13 @@ function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean):
  *  that holds other than the state that config left, so `r` reads what that config leaves. Returns the exit status of the first of them
  *  that fails, 0 where each that ran passed, and undefined where none ran. A run that holds as it was, or that isn't given --once, runs none. */
 async function informantsRun(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<number | undefined> {
-	if (r.specl.informedBy === undefined || r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return undefined;
+	if (r.config.specl.informedBy === undefined || r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return undefined;
 	const read = await launchRead(r, shell, ports, share);
 	if ("status" in read) return read.status;
 	const { verification, held, start } = read;
 	if (held !== undefined || verification === undefined || !runsOnce(r.parsed, start.stated.options)) return undefined;
 	let ran: number | undefined;
-	for (const informant of r.specl.informedBy) {
+	for (const informant of r.config.specl.informedBy) {
 		const at = path.resolve(r.runDir, informant);
 		const informing = runCommandOf([at], r.runDir, ports.fs);
 		const { verificationInput } = await runStartOf(informing, shell, ports);
@@ -441,7 +442,7 @@ async function launched(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPor
 
 /** Holds the options of a run's start for its steppers and features to read, with its ports moved by its offset and its site key resolved,
  *  and returns them. */
-async function heldOptions({ specl, parsed }: TRunCommand, { stated, env }: TRunStart, ports: TCliPorts): Promise<TProtoOptions> {
+async function heldOptions({ config: { specl }, parsed }: TRunCommand, { stated, env }: TRunStart, ports: TCliPorts): Promise<TProtoOptions> {
 	const offset = stated.options[PORT_OFFSET];
 	// A feature reads its ports from the held module options, so the offset moves them before they are held.
 	const protoOptions =
@@ -504,7 +505,7 @@ async function reportedGrants(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: T
 		const start = await runStartOf(r, shell, ports, false);
 		const world = getCliWorld(await heldOptions(r, start, ports), start.bases, ports, undefined);
 		const featuresBackgrounds = await collect(ports, start.bases, start.featureFilter, r.parsed.statements, start.policyConfig);
-		const csteppers = await ports.steppers([...r.specl.steppers, ...r.parsed.withSteppers]);
+		const csteppers = await ports.steppers([...r.config.specl.steppers, ...r.parsed.withSteppers]);
 		ports.permission.reportGrants(report, { grants: await new Runner(world).processGrants(csteppers, featuresBackgrounds) });
 		return 0;
 	} catch (error) {
@@ -605,7 +606,7 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 async function speclOf(bases: TBase, ports: TCliPorts): Promise<TSpecl | number> {
 	let specl: TSpecl;
 	try {
-		specl = getConfigFromBase(bases, ports.fs);
+		specl = new ConfigReader(ports.fs).ofBases(bases);
 	} catch (e: unknown) {
 		const refusal = bases.length < 1 ? "the command doesn't name a base" : `${errorDetail(e)}; the bases are ${bases.join(", ")} in ${process.cwd()}`;
 		return await usageStatus(getDefaultOptions(), ports.steppers, refusal);

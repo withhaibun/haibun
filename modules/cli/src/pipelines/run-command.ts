@@ -17,7 +17,7 @@ import { OPTION_LIST } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { planOf } from "./plan-features.js";
-import { configFileFrom, DOTENV, getConfigFromBase, locatedBases, namedConfig, readsDotenv } from "./specl.js";
+import { ConfigReader, DOTENV, readsDotenv } from "./specl.js";
 import { externalDirectoriesOf } from "../domains/external-directories.js";
 import { obscuredSetting } from "@haibun/core/lib/steps/derivations/setting-secrets.js";
 import { dotenvRedactions } from "../derivations/dotenv-redactions.js";
@@ -53,18 +53,73 @@ export const GRANTS_REPORT = "HAIBUN_GRANTS_REPORT";
 /** The ports a command line is read through: the file system that holds its configs, the steppers it loads, and its group's evidence. */
 type TCommandPorts = Pick<TCliPorts, "steppers"> & TEvidencePorts;
 
+/** One config read for actuality in one directory: the environment it gives its steppers and the policy it takes. */
+export class RunConfig {
+	constructor(
+		private readonly fs: TConfigFiles,
+		readonly specl: TSpecl,
+		readonly runDir: string,
+	) {}
+
+	/** Returns the environment of a run of `specl` in the directory `runDir`: a copy of the shell's, so a subprocess doesn't receive what the config
+	 *  states, with each variable of the config's .env file and env that the shell leaves unstated; `environment`, each variable those state, at the value its
+	 *  features read, which a read of its backgrounds' lines loads them with; the values of the .env file its output redacts; and the options it states. */
+	environment(shell: NodeJS.ProcessEnv) {
+		const { fs, specl, runDir } = this;
+		const env: NodeJS.ProcessEnv = { ...shell };
+		const environment: Record<string, string> = {};
+		const states = (configured: Readonly<Record<string, string | undefined>>) => {
+			for (const [name, value] of Object.entries(configured)) {
+				env[name] ??= value;
+				const read = env[name];
+				if (read !== undefined) environment[name] = read;
+			}
+		};
+		const at = path.join(runDir, DOTENV);
+		const dotenv = readsDotenv(specl) && fs.existsSync(at) ? parseEnv(String(fs.readFileSync(at))) : {};
+		states(dotenv);
+		if (specl.env !== undefined) states(specl.env);
+		return { env, environment, redactions: dotenvRedactions(dotenv), stated: processBaseEnvToOptionsAndErrors(env, specl) };
+	}
+
+	/** Returns the policy a run takes, from --run-policy or the RUN_POLICY option, and gives the features the parameters its config
+	 *  states for the policy's place. The config's `runPolicy` names the policy's schema by its path or by a package's export. Throws where
+	 *  a run has a policy and its config doesn't name a schema, or where the policy doesn't satisfy the schema. */
+	policy(cliPolicyConfig: TRunPolicyConfig | undefined, protoOptions: TProtoOptions): TRunPolicyConfig | undefined {
+		const { fs, specl, runDir } = this;
+		let policyConfig = cliPolicyConfig;
+		const stated = protoOptions.options.RUN_POLICY;
+		if (!policyConfig && stated !== undefined) policyConfig = parseRunPolicyOption(stated);
+		if (policyConfig) {
+			if (!specl.runPolicy) {
+				throw new Error(`a run policy needs a "runPolicy" entry in the config that ${NAMES_POLICY_SCHEMA}. Add it, or run without ${OPTION_RUN_POLICY} and RUN_POLICY`);
+			}
+			const appParameters = specl.appParameters?.[policyConfig.place];
+			if (appParameters) {
+				protoOptions.options.envVariables = {
+					...protoOptions.options.envVariables,
+					...Object.fromEntries(Object.entries(appParameters).map(([key, value]) => [key, String(value)])),
+				};
+			}
+
+			loadAndValidateRunPolicy(policyConfig, namesPackage(specl.runPolicy) ? fs.packageLocation(specl.runPolicy, runDir) : path.resolve(runDir, specl.runPolicy), fs);
+		}
+		return policyConfig;
+	}
+}
+
 /** A command line as the cli reads it, with the config it names and the directory where its features run. */
 export type TParsed = ReturnType<typeof processArgs>;
 /** A command line's words and options, the config it names directly, if it does, the directory its features run in, and its config's bases. */
 export type TCommandLine = { parsed: TParsed; configBases: string[]; direct: string | undefined; first: string | undefined; runDir: string };
-export type TRunCommand = TCommandLine & { specl: TSpecl };
+export type TRunCommand = TCommandLine & { config: RunConfig };
 
 /** Returns the command line `args` given in `started`: its first word names a config, which runs from its own directory, or, after
  *  `--config`, the bases a run reads with that config, from the directory --cwd names or `started`. Throws where an option lacks its value. */
 export function commandOf(args: readonly string[], started: string, fs: TConfigFiles): TCommandLine {
 	const parsed = processArgs([...args]);
 	const first = parsed.params[0]?.replace(/\/$/, "");
-	const direct = parsed.configLoc === undefined && first !== undefined ? namedConfig(first, fs) : undefined;
+	const direct = parsed.configLoc === undefined && first !== undefined ? new ConfigReader(fs).named(first) : undefined;
 	// The directory a run reads as its working directory: its config's, for a config named directly, or the one --cwd names. The
 	// process that runs the features starts there, so a run doesn't change the directory of a process that steps share (review C18).
 	const runDir = direct !== undefined ? path.resolve(path.dirname(direct)) : parsed.cwd !== undefined ? path.resolve(parsed.cwd) : started;
@@ -75,79 +130,31 @@ export function commandOf(args: readonly string[], started: string, fs: TConfigF
 /** Returns the command line `args` given in `started` with the config it reads. Throws where an option lacks its value or the config doesn't read. */
 export function runCommandOf(args: readonly string[], started: string, fs: TConfigFiles): TRunCommand {
 	const line = commandOf(args, started, fs);
-	return { ...line, specl: getConfigFromBase(line.configBases, fs) };
+	return { ...line, config: new RunConfig(fs, new ConfigReader(fs).ofBases(line.configBases), line.runDir) };
 }
 
 /** What the refusal of a run policy whose config names no schema states the config's `runPolicy` entry does. */
 export const NAMES_POLICY_SCHEMA = "names the policy's schema";
 
-/** Returns the policy a run takes, from --run-policy or the RUN_POLICY option, and gives the features the parameters its config
- *  states for the policy's place. The config's `runPolicy` names the policy's schema by its path or by a package's export. Throws where
- *  a run has a policy and its config doesn't name a schema, or where the policy doesn't satisfy the schema. */
-export function resolveRunPolicy(
-	cliPolicyConfig: TRunPolicyConfig | undefined,
-	protoOptions: TProtoOptions,
-	specl: TSpecl,
-	fs: TConfigFiles,
-	runDir: string,
-): TRunPolicyConfig | undefined {
-	let policyConfig = cliPolicyConfig;
-	const stated = protoOptions.options.RUN_POLICY;
-	if (!policyConfig && stated !== undefined) policyConfig = parseRunPolicyOption(stated);
-	if (policyConfig) {
-		if (!specl.runPolicy) {
-			throw new Error(`a run policy needs a "runPolicy" entry in the config that ${NAMES_POLICY_SCHEMA}. Add it, or run without ${OPTION_RUN_POLICY} and RUN_POLICY`);
-		}
-		const appParameters = specl.appParameters?.[policyConfig.place];
-		if (appParameters) {
-			protoOptions.options.envVariables = {
-				...protoOptions.options.envVariables,
-				...Object.fromEntries(Object.entries(appParameters).map(([key, value]) => [key, String(value)])),
-			};
-		}
-
-		loadAndValidateRunPolicy(policyConfig, namesPackage(specl.runPolicy) ? fs.packageLocation(specl.runPolicy, runDir) : path.resolve(runDir, specl.runPolicy), fs);
-	}
-	return policyConfig;
-}
-
-/** Returns the environment of a run of `specl` in the directory `runDir`: a copy of the shell's, so a subprocess doesn't receive what the config
- *  states, with each variable of the config's .env file and env that the shell leaves unstated; `environment`, each variable those state, at the value its
- *  features read, which a read of its backgrounds' lines loads them with; the values of the .env file its output redacts; and the options it states. */
-export function configuredEnvironment(specl: TSpecl, runDir: string, shell: NodeJS.ProcessEnv, fs: TConfigFiles) {
-	const env: NodeJS.ProcessEnv = { ...shell };
-	const environment: Record<string, string> = {};
-	const states = (configured: Readonly<Record<string, string | undefined>>) => {
-		for (const [name, value] of Object.entries(configured)) {
-			env[name] ??= value;
-			const read = env[name];
-			if (read !== undefined) environment[name] = read;
-		}
-	};
-	const at = path.join(runDir, DOTENV);
-	const dotenv = readsDotenv(specl) && fs.existsSync(at) ? parseEnv(String(fs.readFileSync(at))) : {};
-	states(dotenv);
-	if (specl.env !== undefined) states(specl.env);
-	return { env, environment, redactions: dotenvRedactions(dotenv), stated: processBaseEnvToOptionsAndErrors(env, specl) };
-}
-
 /** What a run reads before its features run, from its directory `runDir`: its bases and filter, its environment and
- *  options (`configuredEnvironment`), its run policy, and the input of its verification,
+ *  options (`RunConfig.environment`), its run policy, and the input of its verification,
  *  which a run of statements and a rehearsal leave undefined, as `runsRegardless` states, and the input a rehearsal given --once plans against. The launcher and the process it starts read it
  *  alike. `withInput` false leaves the input undefined, as for a process whose launcher handed over what the input reads, so it doesn't load
  *  the steppers to find the directories they keep. Throws where an option or its run policy doesn't read. */
 export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick<TCliPorts, "fs" | "steppers">, withInput = true) {
-	const { parsed, specl, configBases, direct, first, runDir } = r;
-	const bases = direct === undefined ? runBases(first, ports.fs, runDir) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs, runDir);
+	const { parsed, config, configBases, direct, first, runDir } = r;
+	const { specl } = config;
+	const reader = new ConfigReader(ports.fs);
+	const bases = direct === undefined ? runBases(first, ports.fs, runDir) : reader.locate(specl.bases === undefined ? DIRECT_BASES : specl.bases, runDir);
 	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
-	const { env, environment, redactions, stated } = configuredEnvironment(specl, runDir, shell, ports.fs);
-	const policyConfig = resolveRunPolicy(parsed.policyConfig, stated, specl, ports.fs, runDir);
+	const { env, environment, redactions, stated } = config.environment(shell);
+	const policyConfig = config.policy(parsed.policyConfig, stated);
 	const featureFilter = filter ? filter.split(",") : undefined;
 	const declared = { ...baseOptionsByName(), ...(withInput ? optionsByName(createSteppers(await ports.steppers([...specl.steppers, ...parsed.withSteppers]))) : {}) };
 	const input =
 		withInput && parsed.statements.length === 0
 			? {
-					configPath: configFileFrom(configBases, ports.fs),
+					configPath: reader.fileFrom(configBases),
 					specl,
 					bases,
 					cwd: runDir,
@@ -219,7 +226,7 @@ function verified(bases: TBase, results: ReturnType<TCliPorts["actualities"]["la
 
 /** Returns the bases a command line names, comma-separated: each a directory by its path, or by a package's export, such as
  *  `@haibun/shu/waypoints`, which is found from the working directory as Node finds a package. */
-export const runBases = (named: string | undefined, fs: TConfigFiles, from: string): TBase => locatedBases(basesFrom(named?.replace(/\/$/, "")), fs, from);
+export const runBases = (named: string | undefined, fs: TConfigFiles, from: string): TBase => new ConfigReader(fs).locate(basesFrom(named?.replace(/\/$/, "")), from);
 
 /** A base a command names, read from `runDir`: a package's export found from there, and a path joined to it. */
 const inRunDir = (base: string, runDir: string, fs: TConfigFiles): string =>

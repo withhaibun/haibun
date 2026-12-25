@@ -12,7 +12,7 @@ import type { AStepper, IHasOptions } from "@haibun/core/lib/astepper.js";
 import { PEER_SPACE_LEVEL, QUORUM_OPTION, SPACE_CONFIG, SPACE_FIELD, SPACE_STATUS, type TPeerSpace, type TPeerSpaceRequest } from "../domains/peer-space.js";
 import { isIdle, quorumOptionOf, spaceConfigOf, spaceDirectory, type TServingSpace, type TSpaceRefusal } from "../derivations/peer-spaces.js";
 import type { TSupervisorPorts } from "../ports.js";
-import { getConfigFromBase } from "./specl.js";
+import { ConfigReader } from "./specl.js";
 
 /** The issue of a template whose config doesn't read or whose steppers don't load. */
 export const TEMPLATE_UNREAD = "template-unread";
@@ -38,7 +38,7 @@ export async function provisionSpace(
 ): Promise<TProvisioned | TSpaceRefusal> {
 	let declaring: string[];
 	try {
-		const specl: TSpecl = getConfigFromBase([template.config], ports.fs);
+		const specl: TSpecl = new ConfigReader(ports.fs).ofBases([template.config]);
 		const steppers = createSteppers(await ports.steppers(specl.steppers.filter((entry) => typeof entry === "string")));
 		declaring = steppers
 			.filter((stepper) => (stepper as AStepper & IHasOptions).options?.[QUORUM_OPTION] !== undefined)

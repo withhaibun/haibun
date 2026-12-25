@@ -8,7 +8,6 @@ import { CONFIG_JSON } from "../domains/config-file.js";
 import type { TConfigFiles } from "../ports.js";
 import type { TBase } from "@haibun/core/lib/world.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import type { TFileSystem } from "@haibun/core/lib/adapters/workspace-lib.js";
 
 /** The file of a run's starting directory that holds the values of the external services its features use. */
 export const DOTENV = ".env";
@@ -16,18 +15,6 @@ export const DOTENV = ".env";
 /** Returns whether a run reads the .env file of its starting directory: where its configuration states `dotenv`. A configuration
  *  that doesn't state it runs the same with or without the file. */
 export const readsDotenv = (specl: TSpecl): boolean => specl.dotenv === true;
-
-/** Returns the config file a word names: a JSON file that exists, or the config.json of a directory. Returns undefined where the
- *  word names a different path. */
-export const namedConfig = (word: string, fs: TFileSystem): string | undefined =>
-	word.endsWith("json") && fs.existsSync(word) ? word : fs.existsSync(`${word}/${CONFIG_JSON}`) ? `${word}/${CONFIG_JSON}` : undefined;
-
-/** Returns the configuration file a run reads. The first base that names a config gives that file. The working directory's
- *  config.json is the fallback. */
-export function configFileFrom(bases: TBase, fs: TFileSystem): string {
-	const found = bases.map((base) => namedConfig(base, fs)).find((config) => config !== undefined);
-	return found === undefined ? `./${CONFIG_JSON}` : found;
-}
 
 const sameEntry = (a: TStepperEntry, b: TStepperEntry): boolean => JSON.stringify(a) === JSON.stringify(b);
 const withoutExtends = (specl: TSpecl): TSpecl => Object.fromEntries(Object.entries(specl).filter(([key]) => key !== "extends")) as TSpecl;
@@ -61,36 +48,55 @@ function extendedSpecl(base: TSpecl, own: TSpecl, ownFile: string, baseFile: str
 	return merged;
 }
 
-/** Returns the configuration `file` states itself, without the one it extends. Throws where it doesn't read or parse. */
-export function statedSpecl(file: string, fs: TConfigFiles): TSpecl {
-	try {
-		const { $schema: _schema, ...stated } = SpeclSchema.parse(JSON.parse(fs.readFileSync(file, "utf-8")));
-		return stated;
-	} catch (e: unknown) {
-		throw new Error(`the configuration ${file} couldn't be read or parsed: ${errorDetail(e)}`);
+/** Reads configs through one file system: the config a word or the bases name, with the config it extends, and the bases by their paths. */
+export class ConfigReader {
+	constructor(private readonly fs: TConfigFiles) {}
+
+	/** Returns the config file a word names: a JSON file that exists, or the config.json of a directory. Returns undefined where the
+	 *  word names a different path. */
+	named(word: string): string | undefined {
+		return word.endsWith("json") && this.fs.existsSync(word) ? word : this.fs.existsSync(`${word}/${CONFIG_JSON}`) ? `${word}/${CONFIG_JSON}` : undefined;
+	}
+
+	/** Returns the configuration file a run reads. The first base that names a config gives that file. The working directory's
+	 *  config.json is the fallback. */
+	fileFrom(bases: TBase): string {
+		const found = bases.map((base) => this.named(base)).find((config) => config !== undefined);
+		return found === undefined ? `./${CONFIG_JSON}` : found;
+	}
+
+	/** Returns the configuration `file` states itself, without the one it extends. Throws where it doesn't read or parse. */
+	stated(file: string): TSpecl {
+		try {
+			const { $schema: _schema, ...stated } = SpeclSchema.parse(JSON.parse(this.fs.readFileSync(file, "utf-8")));
+			return stated;
+		} catch (e: unknown) {
+			throw new Error(`the configuration ${file} couldn't be read or parsed: ${errorDetail(e)}`);
+		}
+	}
+
+	/** Returns the configuration a file states, with the configuration it extends: a config named by its path from the file, or by a
+	 *  package's export, such as `@haibun/cli/config.base.json`, which is found from the file's directory as Node finds a package. Throws
+	 *  where a configuration doesn't read or parse, or where the extends chain returns to a file already in the chain. */
+	private extended(file: string, passed: readonly string[]): TSpecl {
+		const at = path.resolve(file);
+		if (passed.includes(at)) throw new Error(extendsItselfRefusal(file, [...passed, at]));
+		const own = this.stated(file);
+		if (own.extends === undefined) return own;
+		const baseFile = namesPackage(own.extends) ? this.fs.packageLocation(own.extends, path.dirname(file)) : path.resolve(path.dirname(file), own.extends);
+		return extendedSpecl(this.extended(baseFile, [...passed, at]), own, file, baseFile);
+	}
+
+	/** Returns the configuration the bases name: a JSON config file, or the config.json of a directory. Throws where the bases
+	 *  name more than one configuration, or where the configuration doesn't read or parse. */
+	ofBases(bases: TBase): TSpecl {
+		const found = bases.filter((base) => this.named(base) !== undefined);
+		if (found.length > 1) throw new Error(`the bases contain several configurations: ${found.join(", ")}. Choose one of them with --config.`);
+		return this.extended(this.fileFrom(bases), []);
+	}
+
+	/** Returns each base by its path, with a base a package's export names found from `from` as Node finds a package. */
+	locate(bases: readonly string[], from: string): TBase {
+		return bases.map((base) => (namesPackage(base) ? this.fs.packageLocation(base, from) : base));
 	}
 }
-
-/** Returns the configuration a file states, with the configuration it extends: a config named by its path from the file, or by a
- *  package's export, such as `@haibun/cli/config.base.json`, which is found from the file's directory as Node finds a package. Throws
- *  where a configuration doesn't read or parse, or where the extends chain returns to a file already in the chain. */
-function readSpecl(file: string, fs: TConfigFiles, passed: readonly string[]): TSpecl {
-	const at = path.resolve(file);
-	if (passed.includes(at)) throw new Error(extendsItselfRefusal(file, [...passed, at]));
-	const own = statedSpecl(file, fs);
-	if (own.extends === undefined) return own;
-	const baseFile = namesPackage(own.extends) ? fs.packageLocation(own.extends, path.dirname(file)) : path.resolve(path.dirname(file), own.extends);
-	return extendedSpecl(readSpecl(baseFile, fs, [...passed, at]), own, file, baseFile);
-}
-
-/** Returns the configuration the bases name: a JSON config file, or the config.json of a directory. Throws where the bases
- *  name more than one configuration, or where the configuration doesn't read or parse. */
-export function getConfigFromBase(bases: TBase, fs: TConfigFiles): TSpecl {
-	const found = bases.filter((base) => namedConfig(base, fs) !== undefined);
-	if (found.length > 1) throw new Error(`the bases contain several configurations: ${found.join(", ")}. Choose one of them with --config.`);
-	const f = configFileFrom(bases, fs);
-	return readSpecl(f, fs, []);
-}
-
-/** Returns each base by its path, with a base a package's export names found from `from` as Node finds a package. */
-export const locatedBases = (bases: readonly string[], fs: TConfigFiles, from: string): TBase => bases.map((base) => (namesPackage(base) ? fs.packageLocation(base, from) : base));

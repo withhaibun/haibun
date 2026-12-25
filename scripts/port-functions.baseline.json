@@ -4,9 +4,6 @@
 		"takes TContainerPorts, as 2 or more other exported functions of the file do": 3
 	},
 	"modules/cli/src/pipelines/run-command.ts": {
-		"takes TConfigFiles, as 2 or more other exported functions of the file do": 5
-	},
-	"modules/cli/src/pipelines/specl.ts": {
 		"takes TConfigFiles, as 2 or more other exported functions of the file do": 3
 	},
 	"modules/core/src/lib/actuality/domains/world.ts": {
