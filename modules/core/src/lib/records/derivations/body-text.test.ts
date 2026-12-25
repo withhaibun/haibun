@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
+import { slowOver } from "../../test/linear-time.js";
 import { htmlText, indexedText, maximalText, termWords, textOfForm } from "./body-text.js";
 
 const HTML = [
@@ -26,6 +27,15 @@ describe("the text of an HTML form", () => {
 		expect(htmlText(HTML)).toBe(
 			["Survey", "The lagoon survey & its map", "Station", "Brackish", "Unsubscribe heron", "https://maps.example/lagoon", "Quarterly salinity chart"].join("\n"),
 		);
+	});
+
+	it("holds the text after a script or a style sheet, whatever tags and quotes either holds, and the markup a title states as its text", () => {
+		expect(htmlText(`before <script>a = "<a title='";</script>after<style>b::before { content: "<p>" }</style> it<title>a <b> c</title>`)).toBe("before after it\na <b> c");
+	});
+
+	it("is read however deeply the elements nest, in time that grows with its length", () => {
+		expect(htmlText(`${"<div>".repeat(20_000)}deep`)).toBe("deep");
+		expect(slowOver(htmlText, ["<div>", "<b>", "<p>", "<table><tr><td>", "<template>", "<svg>", "</div>", "<", "&", "<!--", "<a b='"])).toEqual([]);
 	});
 
 	it("is read for an HTML form alone, and another form's text is read as it is", () => {

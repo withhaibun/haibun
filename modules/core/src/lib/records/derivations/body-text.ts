@@ -4,18 +4,22 @@
  * form can hold words the others don't. The index holds the text of every form. The maximal text holds the Body's text, then
  * each line of another form that holds a word the text before it doesn't.
  */
-import { defaultTreeAdapter, parse, type DefaultTreeAdapterMap } from "parse5";
+import { type Token, Tokenizer, TokenizerMode } from "parse5";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import type { TRepresentation } from "../../domains/resources.js";
 import type { TBodyText } from "../domains/body.js";
 import { BODY_PREFERENCE } from "./bodies.js";
 
-type THtmlNode = DefaultTreeAdapterMap["node"];
-type THtmlElement = DefaultTreeAdapterMap["element"];
-type THtmlTemplate = DefaultTreeAdapterMap["template"];
-
 /** The elements whose content a page doesn't render as text: a script and a style sheet. */
 const NOT_TEXT = new Set(["script", "style"]);
+
+/** The elements whose content holds no elements, each with the mode its content is read in up to its end tag (HTML §13.2.6.2). */
+const CONTENT_MODE = new Map([
+	["script", TokenizerMode.SCRIPT_DATA],
+	["style", TokenizerMode.RAWTEXT],
+	["title", TokenizerMode.RCDATA],
+	["textarea", TokenizerMode.RCDATA],
+]);
 
 /** The elements a page renders within a line of text. Every other element ends the line before it and the line it holds. */
 const INLINE = new Set([
@@ -35,37 +39,53 @@ export const termWords = (text: string): string[] => text.split(/[^\p{L}\p{N}]+/
 /** Returns the words of a text as a comparison of words reads them, in lower case. */
 const comparedWords = (text: string): string[] => termWords(text).map((word) => word.toLowerCase());
 
-const isTemplate = (element: THtmlElement): element is THtmlTemplate => "content" in element;
+const ignored = (): void => undefined;
 
 /**
  * Returns the text of an HTML document: each line of the text it renders, then the value of each attribute of
  * `TEXT_ATTRIBUTES` once, on a line of its own, such as an image's alternative text and a link's target. Text the page hides,
  * such as an element styled `display: none`, is text the document holds, and is returned. A script and a style sheet aren't.
+ * The document may be from anyone, such as the sender of a mail. It is read from its tokens and not as a tree, whose build and walk take
+ * time and stack that grow with how deeply its elements nest.
  */
 export function htmlText(html: string): string {
 	const lines: string[] = [];
 	const attributes = new Set<string>();
 	let line = "";
+	let rendered = true;
 	const endLine = (): void => {
 		const text = line.replace(/\s+/g, " ").trim();
 		if (text.length > 0) lines.push(text);
 		line = "";
 	};
-	const visitElement = (element: THtmlElement): void => {
-		const tag = defaultTreeAdapter.getTagName(element);
-		if (NOT_TEXT.has(tag)) return;
-		for (const { name, value } of defaultTreeAdapter.getAttrList(element)) if (TEXT_ATTRIBUTES.has(name) && value.trim().length > 0) attributes.add(value.trim());
-		const block = !INLINE.has(tag);
-		if (block) endLine();
-		(isTemplate(element) ? defaultTreeAdapter.getTemplateContent(element).childNodes : defaultTreeAdapter.getChildNodes(element)).forEach(visit);
-		if (block) endLine();
+	const readText = ({ chars }: Token.CharacterToken): void => {
+		if (rendered) line += chars;
 	};
-	const visit = (node: THtmlNode): void => {
-		if (defaultTreeAdapter.isTextNode(node)) line += defaultTreeAdapter.getTextNodeContent(node);
-		else if (defaultTreeAdapter.isElementNode(node)) visitElement(node);
-		else if ("childNodes" in node) node.childNodes.forEach(visit);
-	};
-	visit(parse(html));
+	const tokens: Tokenizer = new Tokenizer(
+		{ sourceCodeLocationInfo: false },
+		{
+			onStartTag({ tagName, attrs }) {
+				const mode = CONTENT_MODE.get(tagName);
+				if (mode !== undefined) tokens.state = mode;
+				rendered = !NOT_TEXT.has(tagName);
+				if (!rendered) return;
+				for (const { name, value } of attrs) if (TEXT_ATTRIBUTES.has(name) && value.trim().length > 0) attributes.add(value.trim());
+				if (!INLINE.has(tagName)) endLine();
+			},
+			onEndTag({ tagName }) {
+				rendered = true;
+				if (!INLINE.has(tagName) && !NOT_TEXT.has(tagName)) endLine();
+			},
+			onCharacter: readText,
+			onWhitespaceCharacter: readText,
+			onNullCharacter: ignored,
+			onComment: ignored,
+			onDoctype: ignored,
+			onEof: ignored,
+			onParseError: null,
+		},
+	);
+	tokens.write(html, true);
 	endLine();
 	return [...lines, ...attributes].join("\n");
 }
