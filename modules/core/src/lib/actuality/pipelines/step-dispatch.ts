@@ -29,8 +29,10 @@ import {
 	inStep,
 	isNested,
 	nestedOf,
+	readingAsStated,
 	recordingTheCall,
 	runInCall,
+	runWritingAt,
 	type TCallContext,
 } from "../../domains/capability-context.js";
 import { EARL_ASSERTION_LEVELS } from "../../domains/earl.js";
@@ -38,11 +40,12 @@ import { heldAuthority } from "../../domains/session-authority.js";
 import { authorityRefusal, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
-import { AccessQuery, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { AccessQuery, LinkRelations, moreRestricted, NOTE_LABEL, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { SEQ_PATH_EDGE, actualityFeatureOf, formatRecordName, type TRecordName } from "../domains/seq-path.js";
 import { listedStatement, runRegistry, type StepRegistry } from "../../steps/pipelines/step-registry.js";
 import type { TList } from "../../domains/lists.js";
 import { stepMethodName, hostScopedMethodName } from "../../steps/domains/step-method.js";
+import { StepArguments } from "../../steps/pipelines/populate-action-args.js";
 import { authorizeToolCapability } from "../../steps/pipelines/gate.js";
 import { augmentViewHypermedia, isViewOnlyDomain, productsRetained } from "../../steps/derivations/step-hypermedia.js";
 import { RESULTS_READ_IN_FULL, afterStepOutcome, endedProducts, foldStep, retainedProducts, stepResultOf } from "../derivations/step-results.js";
@@ -51,6 +54,7 @@ import {
 	authorizationOf,
 	endRecord,
 	openedTurn,
+	recordedResult,
 	resultText,
 	startRecord,
 	viewShown,
@@ -63,7 +67,7 @@ import {
 import { stepEndEvent, stepStartEvent } from "../derivations/lifecycle-events.js";
 import { statedSecrets } from "../../steps/derivations/stated-secrets.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
-import { moveActuality, recordedAs } from "./move-actuality.js";
+import { moveActuality, recordedAs, recordLevel } from "./move-actuality.js";
 import { contractProducts, stepWrites } from "../../steps/domains/contract.js";
 
 /** Where a step is proved and its calls dispatched: actuality's registry, its world and its steppers. The record of the call
@@ -147,6 +151,25 @@ export const proveStep = (ctx: DispatchContext, featureStep: TFeatureStep): Prom
  * performs `perform`, whose result is the node's verdict.
  */
 export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureStep, perform?: TPerform): Promise<TStepResult> {
+	try {
+		return await dispatched(ctx, featureStep, perform);
+	} finally {
+		ctx.world.runtime.stepLevels.end(featureStep.seqPath);
+	}
+}
+
+/** Returns the level that the record and the events of `featureStep` state: the level its call reads at, or, where that is more private, the level of the values it reads: those the statement above it binds,
+ *  and those its terms name, which it reads as its author does. `node` states whether the step proves its statements as steps of their own. */
+// C-DECISION: a step that names such a value is recorded at the value's level whether or not its result quotes the value, since its start is written before it reads one and a result can quote any argument.
+async function levelOfValues(world: TWorld, featureStep: TFeatureStep, node: boolean): Promise<AccessLevel> {
+	const { bound } = featureStep;
+	const level = bound === undefined ? recordLevel() : moreRestricted(recordLevel(), bound.readAt);
+	if (!new StepArguments(world, featureStep).readsNames(node)) return level;
+	return moreRestricted(level, await runInCall(nestedOf(inCall()), () => readingAsStated(async () => recordLevel())));
+}
+
+/** Dispatches `dispatchStep`'s call while its level is held. */
+async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perform: TPerform | undefined): Promise<TStepResult> {
 	const { registry, world, steppers } = ctx;
 	const call = inCall();
 	const { action } = featureStep;
@@ -234,11 +257,22 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	const secretsStated = statedSecrets(featureStep);
 	const secrets = () => [...world.shared.secretTexts(), ...secretsStated];
 	const stated = asRecorded(featureStep, world.domains, secrets());
-	const called = { stepperName: action.stepperName, actionName: action.actionName, stepValuesMap: stated.action.stepValuesMap };
+	const accessLevel = recorded ? await levelOfValues(world, featureStep, perform !== undefined) : undefined;
+	const narrowed = accessLevel === undefined || accessLevel === recordLevel() ? undefined : accessLevel;
+	const called = { stepperName: action.stepperName, actionName: action.actionName, stepValuesMap: stated.action.stepValuesMap, accessLevel };
+	/** The step's result as its record, its events and its facts state it. */
+	const recordable = (result: TActionResult): TActionResult => recordedResult(result, world.runtime.stepLevels.quotes(featureStep.seqPath));
 	let started: TStepRecord | undefined;
-	if (recorded) {
+	if (accessLevel !== undefined) {
+		world.runtime.stepLevels.begin(featureStep.seqPath, accessLevel, narrowed !== undefined);
 		await moveActuality(world, stepStartEvent(stated, called, tool.isAsync, world.clock.now()));
-		started = await writeStepStart(world, stated, authorization, { ranVia: tool.transport, ranOn: tool.descriptor.remoteOrigin }, callOf(world, refusal === undefined));
+		started = await writeStepStart(
+			world,
+			stated,
+			authorization,
+			{ ranVia: tool.transport, ranOn: tool.descriptor.remoteOrigin },
+			{ ...callOf(world, refusal === undefined), accessLevel },
+		);
 	}
 	// A refused call ends as failed with the refusal, so its record states why it didn't run, and the refusal reaches the caller.
 	if (refusal !== undefined) {
@@ -280,7 +314,9 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 					if (actionResult.products && recorded) actionResult = { ...actionResult, products: { ...actionResult.products, [TRACE_SEQ_PATH]: featureStep.seqPath } };
 					actionResult = augmentViewHypermedia(world, action.step, actionResult, steppers);
 					// A fact is a record of actuality. Actuality doesn't record a read over a transport as a step or assert its products.
-					if (recorded) await autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, actionResult);
+					const { products } = recordable(actionResult);
+					if (recorded)
+						await runWritingAt(narrowed, () => autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, products));
 				}
 				// A nested call's failure is part of its line's proof, so only a line's failure is logged as an error.
 				if (!actionResult.ok && featureStep.isSubStep !== true) {
@@ -305,34 +341,37 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// A step that doesn't pass while its caller's stream is aborted ends as stopped. The caller stopped it, so the step didn't fail.
 	const ended: TStepEnd = ok ? STATUS.completed : streamContext.getStore()?.signal.aborted ? STATUS.stopped : STATUS.failed;
 	if (!started) throw new Error(`${action.stepperName}.${action.actionName} ended, but there is no record of its start`);
-	const error = actionResult.ok ? undefined : actionResult.errorMessage;
-	const verdict = verdictOf(actionResult);
+	const result = recordable(actionResult);
+	const error = result.ok ? undefined : result.errorMessage;
+	const verdict = verdictOf(result);
 	await moveActuality(
 		world,
-		stepEndEvent(stated, called, { status: ended, verdict, error, products: endedProducts(actionResult.products, productsRetained(world, action.step)) }, world.clock.now()),
+		stepEndEvent(stated, called, { status: ended, verdict, error, products: endedProducts(result.products, productsRetained(world, action.step)) }, world.clock.now()),
 	);
 	// A call a transport carries states what it read back, since its caller reads the result and not a line.
-	const result = featureStep.programmatic === true && actionResult.products !== undefined ? { result: resultText(actionResult.products) } : {};
+	const readBack = featureStep.programmatic === true && result.products !== undefined ? { result: resultText(result.products) } : {};
 	await writeStepEnd(world, started, {
 		status: RECORDED_STATUS[ended],
 		verdict,
 		...(error === undefined ? {} : { error }),
-		...entailmentRecorded(actionResult.products),
+		...entailmentRecorded(result.products),
 		...(step.writes === undefined ? {} : { refusedWrites: step.writes.refused }),
-		...(actionResult.contract === undefined ? {} : { contract: actionResult.contract.checks }),
-		...(actionResult.premises === undefined ? {} : { premises: actionResult.premises }),
-		...shown(viewShown(actionResult.products)),
-		...result,
+		...(result.contract === undefined ? {} : { contract: result.contract.checks }),
+		...(result.premises === undefined ? {} : { premises: result.premises }),
+		...shown(viewShown(result.products)),
+		...readBack,
 		...openedTurn(beneath.step?.turns),
 	});
 	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record, as the step that made them.
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;
 	if (claims !== undefined)
 		await runInCall(inStep(call, { seqPath: step.seqPath, reportsAt: step.reportsAt }), () =>
-			writeEachEarlAssertions(
-				world.shared.defaultStore(),
-				claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims, callLevelOf(EARL_ASSERTION_LEVELS)),
-				recordTime(world),
+			runWritingAt(narrowed, () =>
+				writeEachEarlAssertions(
+					world.shared.defaultStore(),
+					claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims, callLevelOf(EARL_ASSERTION_LEVELS)),
+					recordTime(world),
+				),
 			),
 		);
 	return lastStepResult;
@@ -391,14 +430,14 @@ function callOf(world: TWorld, admitted: boolean): TStepCall {
  * The products of a view-only domain aren't asserted. The `shu-monitor-column` products of `show monitor` are one example.
  * `isViewOnlyDomain` states why.
  */
-async function autoAssertProducts(world: TWorld, stepName: TRecordName, step: TStepperStep, actionResult: TActionResult): Promise<void> {
-	await recordingTheCall(() => assertProducts(world, stepName, step, actionResult));
+async function autoAssertProducts(world: TWorld, stepName: TRecordName, step: TStepperStep, stated: TActionResult["products"]): Promise<void> {
+	await recordingTheCall(() => assertProducts(world, stepName, step, stated));
 }
 
 /** Writes the facts of `autoAssertProducts`, inside actuality's record of the call. */
-async function assertProducts(world: TWorld, stepName: TRecordName, step: TStepperStep, actionResult: TActionResult): Promise<void> {
+async function assertProducts(world: TWorld, stepName: TRecordName, step: TStepperStep, stated: TActionResult["products"]): Promise<void> {
 	// Actuality holds a fact for as long as it runs, so the fact holds only what the step retains, as the step's end event does.
-	const products = retainedProducts(actionResult.products, productsRetained(world, step));
+	const products = retainedProducts(stated, productsRetained(world, step));
 	if (!products) return;
 	await assertFacts(world.shared.defaultStore(), stepName, productFacts(world, step, products), recordTime(world));
 }

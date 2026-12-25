@@ -17,6 +17,7 @@ import { causesOf, planOf, plannedLine } from "./plan-features.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
+import { StepLevels } from "@haibun/core/lib/actuality/machines/step-levels.js";
 import type { AStepper } from "@haibun/core/lib/astepper.js";
 import type InstanceStepper from "../instance-stepper.js";
 import { activeSitePrincipal, HAIBUN_SITE_KEY_ENV, resolveHostId, resolveSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
@@ -586,6 +587,7 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 			stepResults: [],
 			steps: { count: 0 },
 			seqPaths: new Map(),
+			stepLevels: new StepLevels(),
 			keys: { principal: resolveSitePrincipal() },
 		},
 		prompter: new Prompter(ports.prompter),

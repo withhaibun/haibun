@@ -12,7 +12,7 @@ import { refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { dispatchStep, nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
-import { resumingCall, runBefore, runNested } from "@haibun/core/lib/domains/capability-context.js";
+import { readingAsStated, resumingCall, runBefore, runNested } from "@haibun/core/lib/domains/capability-context.js";
 import { isSafe } from "@haibun/core/lib/domains/actions.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
@@ -141,7 +141,7 @@ class Proof {
 	private readonly proofLines = new Map<string, readonly TProofLine[]>();
 	/** The waypoint scope of the line's proof. */
 	private readonly enclosing: TWaypointScope;
-	/** The level the line reads the values it binds at. */
+	/** The level the call that proves the line reads at, at which the line read each value it binds for the statements a step places under it, as `for each` reads its items. */
 	private readonly readAt = recordLevel();
 	/** The segments of the parts that each open node's verdict is judged by, by the node's position: its statements' parts, and those of the last of its proofs where it proves them again. */
 	private readonly judgedBy = new Map<string, number[]>();
@@ -279,9 +279,11 @@ class Proof {
 		return { runtimeArgs, argDomains, boundItems };
 	}
 
-	/** The names of `args` that the statement right above a position binds, and the level it read them at, or undefined where it binds none. It binds each value that its own step doesn't hold. */
+	/** The names of `args` that the statement right above a position binds, and the level it read them at, or undefined where it binds none. It binds each value that its own step doesn't hold.
+	 *  A statement's arguments are read in its author's scope, so the level is that scope's, which `reading at` around the statement doesn't narrow. A line opens as each statement within it does, and
+	 *  only a line that places its statements binds them without opening. */
 	private boundAbove(path: readonly number[], args: Record<string, string | number>): TFeatureStep["bound"] {
-		const above = path.length === 1 ? { step: this.line, readAt: this.readAt } : this.opened.get(keyOf(path.slice(0, -1)));
+		const above = path.length === 1 && this.placed !== undefined ? { step: this.line, readAt: this.readAt } : this.opened.get(keyOf(path.slice(0, -1)));
 		if (above === undefined) throw this.differentBuilds("reaches a part of a step it didn't open");
 		const { runtimeArgs, bindsWithin } = above.step;
 		const names = Object.keys(args).filter((name) => runtimeArgs?.[name] !== args[name] || bindsWithin?.includes(name));
@@ -415,10 +417,10 @@ class Proof {
 		const node = this.node(request.node);
 		const step = this.instance(node, path, request.bindings);
 		// A node reads its arguments and opens its context inside the contexts that enclose it, so a statement holds less than its
-		// caller, and never more.
-		const opening = await this.withinContexts(request.bindings, () => runNested(async () => ({ ...(await this.contextOf(node, step)), readAt: recordLevel() }))).catch(
-			(caught: unknown) => ({ refused: errorDetail(caught) }),
-		);
+		// caller, and never more. It reads the arguments in its author's scope, so `readAt` is that scope's level.
+		const opening = await this.withinContexts(request.bindings, () =>
+			runNested(async () => ({ ...(await this.contextOf(node, step)), readAt: await readingAsStated(async () => recordLevel()) })),
+		).catch((caught: unknown) => ({ refused: errorDetail(caught) }));
 		const at = this.ctx.world.clock.now();
 		const begun = Promise.withResolvers<"begun">();
 		const closed = Promise.withResolvers<TActionResult>();

@@ -121,6 +121,22 @@ export class StepArguments {
 		return Object.fromEntries(sent);
 	}
 
+	/** Whether the step reads a value that its line doesn't state, such as a variable's. A step that proves its statements as steps of their own reads its own terms alone, and
+	 *  any other step reads the terms of its statements too, at any depth, since it states or sends them. */
+	readsNames(provesStatements: boolean): boolean {
+		if (this.terms().some(([, stated]) => this.namesValue(stated))) return true;
+		return !provesStatements && [...this.featureStep.statements.values()].flat().some((step) => new StepArguments(this.world, step).readsNames(false));
+	}
+
+	/** Whether a term names what holds its value, such as a variable, and doesn't state the value itself. */
+	private namesValue({ term, domain, origin, value }: TStepValue): boolean {
+		if (value !== undefined) return false;
+		const takes = paramDomainKey(domain);
+		if (takes === DOMAIN_FIELD_COMPARISON) return whoseComparison(term)?.value.kind === EXPR.term;
+		const reads = this.world.domains[takes];
+		return (origin !== Origin.quoted && reads?.written !== true) || !statesText(term, reads);
+	}
+
 	/** Each parameter's name and the term it is stated by. */
 	private terms(): [string, TStepValue][] {
 		const { stepValuesMap } = this.featureStep.action;

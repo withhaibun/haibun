@@ -8,10 +8,12 @@ import {
 	RECORDED_STATUS,
 	STATUS,
 	stepLevel,
+	verdictOf,
 	type TActualityLevel,
 	type TSeqPath,
 	type TRecordedStatus,
 	type TStepEndEvent,
+	type TActionResult,
 	type TStepValue,
 	type TVerdict,
 	EVENT_TYPE,
@@ -130,11 +132,9 @@ export function startRecord(
 ): TStepRecord {
 	const params = paramsOf(featureStep);
 	const { bound } = featureStep;
-	// The record of the statement above states no value it binds, and a record states one it is bound at no wider a level than the value was read at.
-	const as = bound === undefined ? call : { ...call, accessLevel: moreRestricted(call.accessLevel, bound.readAt) };
 	const name: TRecordName = { actuality: actualityFeature, path: featureStep.seqPath };
 	const record: TStepRecord = {
-		...startedFields(name, EVENT_TYPE.step, featureStep.in, as, at, featureStep.isSubStep),
+		...startedFields(name, EVENT_TYPE.step, featureStep.in, call, at, featureStep.isSubStep),
 		// The stepper and action that ran, beside the line's text. Without this field a step's record states only the
 		// words of the line.
 		[SEQ_PATH_FIELD.called]: calledOf(featureStep.action.stepperName, featureStep.action.actionName),
@@ -187,6 +187,18 @@ export type TStepEnded = {
 /** The broadest level that a model's turn a step opened reads at, which `turns` lists, where it opened one. A step's record starts before its turn opens, and the step writes
  *  the model's answer itself, so its end states the level. So does the end of a ticker's work, whose ticks open turns. */
 export const openedTurn = (turns: readonly AccessLevel[] = []): Pick<TStepEnded, "turnCeiling"> => (turns.length === 0 ? {} : { turnCeiling: turns.reduce(moreRestricted) });
+
+/** The error of a step's record where its reason quotes a value read at `level`, which is more private than the record. */
+export const quotedReason = (level: AccessLevel): string => `the reason quotes a value read at ${level}, so the record of the step beneath it that read the value states it`;
+
+/** What the record and the events of a step state of its result `result`: the whole of it, or, where it quotes a value read at the more private level `quotes`, how the step ended and the parts its verdict
+ *  is judged by. */
+export function recordedResult(result: TActionResult, quotes: AccessLevel | undefined): TActionResult {
+	if (quotes === undefined) return result;
+	const { premises } = result;
+	const judged = { verdict: verdictOf(result), ...(premises === undefined ? {} : { premises }) };
+	return result.ok ? { ok: true, ...judged } : { ok: false, errorMessage: quotedReason(quotes), ...judged };
+}
 
 /** A reference to the record of the part of `whole` whose path ends at `segment`. */
 function partOf(whole: TStepRecord, segment: number) {

@@ -66,13 +66,12 @@ describe("a step as its records state it", () => {
 		expect(asRecorded(held, domains, [SECRET]).runtimeArgs).toEqual({ pass: "/door", who: OBSCURED_VALUE, count: 2 });
 	});
 
-	it("states the values that the statement right above a step binds, at no wider a level than that statement read them at, and no value that one further up binds", () => {
+	it("states the values that the statement right above a step binds, and no value that one further up binds", () => {
 		const call = { accessLevel: Access.public, performedBy: "did:example:a", turnCeiling: undefined };
 		const step = { ...recorded("enter hall with my ticket"), runtimeArgs: { name: "Ada", count: 2 } };
 		const started = (bound?: TFeatureStep["bound"]) =>
 			startRecord("1-1", { ...step, ...(bound === undefined ? {} : { bound }) }, {}, { ranVia: "local" }, call, undefined, "2026-12-25T00:00:00.000Z");
-		expect(started()).toMatchObject({ accessLevel: Access.public });
 		expect(started()).not.toHaveProperty(SEQ_PATH_FIELD.bindings);
-		expect(started({ names: ["name"], readAt: Access.private })).toMatchObject({ accessLevel: Access.private, [SEQ_PATH_FIELD.bindings]: '{"name":"Ada"}' });
+		expect(started({ names: ["name"], readAt: Access.private })).toMatchObject({ [SEQ_PATH_FIELD.bindings]: '{"name":"Ada"}' });
 	});
 });

@@ -16,6 +16,7 @@ import { CAVEAT_TYPE, HOLDER_KIND, type TCaveatedAction, type TOpeningCaveat } f
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { ActionSchema, EVERY_ACTION } from "../domains/actions.js";
 import { actualityMachine } from "../actuality/machines/actuality.js";
+import { StepLevels } from "../actuality/machines/step-levels.js";
 import { asFeatures, TEST_BASE } from "./resolver-features.js";
 import TestSteps from "./TestSteps.js";
 import { Runner } from "../pipelines/runner.js";
@@ -182,6 +183,7 @@ export function getDefaultWorld(env: NodeJS.ProcessEnv = process.env): TWorld {
 			stepResults: [],
 			steps: { count: 0 },
 			seqPaths: new Map(),
+			stepLevels: new StepLevels(),
 			steppers: [],
 			feature: "test-feature",
 			stepUsage: new Map(),

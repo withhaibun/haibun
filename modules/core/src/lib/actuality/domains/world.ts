@@ -14,6 +14,7 @@ import type { StepRegistry } from "../../steps/pipelines/step-registry.js";
 import type { TFeature } from "./actuality.js";
 import type { AStepper, TActorResolver } from "../../steps/domains/stepper.js";
 import type { TActualityMachine } from "../machines/actuality.js";
+import type { StepLevels } from "../machines/step-levels.js";
 import type { TLevelRecords } from "../pipelines/move-actuality.js";
 import type { TDigest } from "../../domains/digest.js";
 import type { TClock, TProver, TRecordStatesPorts } from "../ports.js";
@@ -90,6 +91,8 @@ export type TRuntime = {
 	steps: TFeatureSteps;
 	/** The last index allocated under each parent path, per direction. The next path under that parent counts from it. */
 	seqPaths: Map<string, number>;
+	/** The levels of the steps in progress that leave a record. */
+	stepLevels: StepLevels;
 	/** The steppers of this actuality. The Executor sets them, and the read of a step's arguments and domain coercion read them. */
 	steppers?: AStepper[];
 	/** Shared step registry. Set by Executor, used for dynamic step registration. */

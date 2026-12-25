@@ -2,11 +2,12 @@
 import { describe, expect, it } from "vitest";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { STATUS, VERDICT } from "../../domains/protocol.js";
+import { Access } from "../../domains/resources.js";
 import { actualityEvent, featureEvent, scenarioEvent, stepEndEvent, stepStartEvent } from "./lifecycle-events.js";
 
 // The step is partial, so it is cast through unknown to TFeatureStep.
 const featureStep = { source: { path: "/test/feature.ts", lineNumber: 1 }, in: 'given username as "testuser"', seqPath: [1, 1, 1] } as unknown as TFeatureStep;
-const called = (stepValuesMap: Record<string, unknown> | undefined) => ({ stepperName: "VariablesStepper", actionName: "set", stepValuesMap });
+const called = (stepValuesMap: Record<string, unknown> | undefined) => ({ stepperName: "VariablesStepper", actionName: "set", stepValuesMap, accessLevel: Access.public });
 const valuesOf = (event: unknown) => (event as { stepValuesMap?: Record<string, unknown> }).stepValuesMap;
 
 describe("a step's lifecycle events", () => {
@@ -14,6 +15,7 @@ describe("a step's lifecycle events", () => {
 		const values = { username: { term: "testuser", domain: "string", origin: "quoted" } };
 		const ended = { status: STATUS.completed, verdict: VERDICT.proved, error: undefined, products: undefined };
 		for (const event of [stepStartEvent(featureStep, called(values), false, 1), stepEndEvent(featureStep, called(values), ended, 2)]) expect(valuesOf(event)).toEqual(values);
+		expect(stepStartEvent(featureStep, called(undefined), false, 1), "the level its record states").toMatchObject({ accessLevel: Access.public });
 		expect(valuesOf(stepStartEvent(featureStep, called(undefined), false, 1))).toBeUndefined();
 	});
 

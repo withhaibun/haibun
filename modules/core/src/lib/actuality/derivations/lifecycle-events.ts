@@ -3,6 +3,7 @@
  * its end. Each is the move the actuality machine takes and the event the stream carries, built here once.
  */
 import { LifecycleEvent, STATUS, stepLevel, type TLifecycleEvent, type TStepEnd, type TVerdict, LIFECYCLE_STAGE } from "../../domains/protocol.js";
+import type { AccessLevel } from "../../domains/resources.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { errorDetail } from "../../domains/util.js";
 import { formatSeqPath } from "../domains/seq-path.js";
@@ -53,8 +54,8 @@ export const featureEvent = (featureNum: number, feature: TFeatureStated, at: TA
 export const scenarioEvent = (featureNum: number, scenarioNum: number, scenarioName: string, at: TAtStage, timestamp: number): TLifecycleEvent =>
 	LifecycleEvent.parse({ id: scenarioEventId(featureNum, scenarioNum), timestamp, kind: "lifecycle", type: "scenario", scenarioName, ...statusAt(at) });
 
-/** What a step's events state of what ran it: the stepper and its action, and the step's values. */
-type TStepCalled = { stepperName: string; actionName: string; stepValuesMap: Record<string, unknown> | undefined };
+/** What a step's events state of what ran it: the stepper and its action, the step's values, and the level its record states, at which a follower reads them. */
+type TStepCalled = { stepperName: string; actionName: string; stepValuesMap: Record<string, unknown> | undefined; accessLevel: AccessLevel | undefined };
 
 /** The fields a step's events share: its id, its line and where it is stated, its level and what ran it. */
 const stepFields = (featureStep: TFeatureStep, called: TStepCalled, timestamp: number) => ({
@@ -69,6 +70,7 @@ const stepFields = (featureStep: TFeatureStep, called: TStepCalled, timestamp: n
 	stepperName: called.stepperName,
 	actionName: called.actionName,
 	stepValuesMap: called.stepValuesMap,
+	accessLevel: called.accessLevel,
 });
 
 /** A step's start. `isAsync` states whether its action runs apart from the step that called it. */
