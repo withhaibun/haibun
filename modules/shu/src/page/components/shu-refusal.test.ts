@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./shu-refusal.js"; // the module defines the element
 import { callAgainSaid, callStepSaid, FORGET_CACHED_LABEL, readAgainSaid, refusedByStatement, unnotedReadRefusal, type ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
-import { newPage, mounted } from "../../test/setup.js";
+import { carryAnActuality, newPage, mounted, serveThePage } from "../../test/setup.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { StepChoiceSchema } from "../../domains/schemas.js";
 import { ActionSchema, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
@@ -12,7 +12,7 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGET_DECLARATIONS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { OPEN_DECLARATION, PROVE_KEY, RELOAD, REMEDY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
@@ -157,6 +157,27 @@ describe("<shu-refusal>", () => {
 		expect([refused?.querySelector("code")?.textContent, refused?.getAttribute(SHU_ATTR.DATA_COPY)]).toEqual([key, key]);
 		expect(named(await shown(gateRefusal(stepMethodName("Pool", "drain"), "Pool:drain", { delegate: caller }))), "a caller whose delegation states none").toBeNull();
 		expect(named(await shown(gateRefusal(stepMethodName("Pool", "drain"), "Pool:drain", { delegate: undefined, restsOn }))), "a caller without a delegation").toBeNull();
+	});
+
+	it("offers no control that calls a site on a page that carries a record of actuality, and keeps the ones that open what the page holds", async () => {
+		carryAnActuality();
+		const step = stepMethodName("Pool", "open");
+		const calls: TPageRefusal["remedy"][] = [
+			readAgain(FAILED_CALL, () => undefined),
+			readAgain(FAILED_CALL),
+			{ do: REMEDY.call, step },
+			{ do: REMEDY.approve, step, page: "/approve" },
+			RELOAD.actuality,
+			PROVE_KEY,
+		];
+		for (const remedy of calls) expect(remedyOf(await shown({ error: "refused", remedy } as TPageRefusal)), JSON.stringify(remedy)).toBeNull();
+		const works: TPageRefusal["remedy"][] = [
+			readPageAgain(DEVICE_READ, () => undefined),
+			{ do: "open", ref: { kind: "domain", target: { domain: "Email" } } },
+			{ do: REMEDY.edit, field: "name" },
+		];
+		for (const remedy of works) expect(remedyOf(await shown({ error: "refused", remedy } as TPageRefusal)), JSON.stringify(remedy)).not.toBeNull();
+		serveThePage();
 	});
 
 	it("opens the form of a call its remedy names with the values the remedy states", async () => {

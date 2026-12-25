@@ -12,9 +12,10 @@ import { BadgeDerivationSchema, stepDerivation } from "@haibun/core/lib/domains/
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
-import { FORGET_CACHED, OPEN_ADDRESS, READ_AGAIN_DO, readAgainOf, type TPageRefusal, type TPageRemedy, type TReadAgainRemedy } from "../domains/refusal.js";
+import { FORGET_CACHED, needsSite, OPEN_ADDRESS, READ_AGAIN_DO, readAgainOf, type TPageRefusal, type TPageRemedy, type TReadAgainRemedy } from "../domains/refusal.js";
 import { APPROVE_CALL_LABEL, OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { chooseRemedyCall } from "../controllers/step-choice.js";
+import { isOffline } from "../controllers/hydration-controller.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -163,14 +164,16 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const { refusal } = this;
 		if (refusal === undefined) throw new Error("<shu-refusal> has no refusal to render. Set its refusal property.");
+		// C-DECISION: a saved report has no site to call, so it draws no control for a remedy that needs one. The remedy stays in the refusal's detail, in words.
+		const offered: TPageRefusal = refusal.remedy !== undefined && isOffline() && needsSite(refusal.remedy) ? { ...refusal, remedy: undefined } : refusal;
 		const cause = causeLineOf(refusal);
 		const delegator = delegatorNamed(refusal);
 		// The mark states the verdict, so a reader hears it and a copy of the cause takes it with the cause.
 		const line = `${SYMBOLS.refuted.glyph} ${cause}`;
 		return html`<div class="refusal">
-			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, refusal)}
+			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, offered)}
 			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${line}><span class="symbol">${SYMBOLS.refuted.glyph}</span> ${this.#said.holds(cause)}</span>
-			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy)}
+			${offered.remedy === undefined ? nothing : this.remedyControl(offered.remedy)}
 			${delegator === undefined ? nothing : delegatorTpl(delegator)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
 			${this.detailTpl(refusal)}

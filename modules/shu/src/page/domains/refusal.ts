@@ -4,7 +4,8 @@
  * didn't reach the site, or the page's own addresses where the page refuses a query before it reads.
  */
 import * as z from "zod";
-import { FailedCallSchema, RemedySchema, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { FailedCallSchema, OPEN_DECLARATION, REMEDY, RemedySchema, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { OPEN_REF } from "@haibun/core/lib/domains/references.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PageConcernSchema } from "../../domains/concern-targets.js";
 
@@ -49,6 +50,13 @@ export type TPageRemedy = z.infer<typeof PageRemedySchema>;
 const WITHOUT_VERDICT = { verdict: true } as const;
 export const PageRefusalSchema = z.union([StructuredRefusalSchema.omit(WITHOUT_VERDICT), FailedCallSchema.omit(WITHOUT_VERDICT).extend({ remedy: PageRemedySchema.optional() })]);
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
+
+/** The remedies a page performs without a site: it opens an address or a reference of its own, or a declaration's source, or names a field. */
+const NEEDS_NO_SITE: ReadonlySet<TPageRemedy["do"]> = new Set([OPEN_ADDRESS, OPEN_DECLARATION, REMEDY.edit, OPEN_REF]);
+
+/** Whether `remedy` calls a site, or signs in at it or loads from it, which a page that carries a record of actuality has none of. The page's own read, which
+ *  names no call, reads what the page holds. */
+export const needsSite = (remedy: TPageRemedy): boolean => (remedy.do === READ_AGAIN_DO ? "ref" in remedy.reads : !NEEDS_NO_SITE.has(remedy.do));
 
 /** The read each read-again remedy performs, by the remedy, which a refusal rebuilt from another keeps. */
 const readsAgain = new WeakMap<TReadAgainRemedy, () => void>();
