@@ -20,7 +20,6 @@ import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
-import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import * as z from "zod";
 import { Access, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
@@ -287,7 +286,6 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		},
 		ensure: {
 			gwta: `ensure {goal: ${DOMAIN_DOMAIN_GOAL}}`,
-			precludes: [`${WAYFARE_STEPPER}.ensure`],
 			unique: true,
 			description:
 				"Proves a domain goal, and where only its plan would prove it, calls each step of its first plan under this step and proves the goal again. A plan whose steps take a value from the caller is advanced one step at a time with plan. A line that states a waypoint's outcome ensures the waypoint.",

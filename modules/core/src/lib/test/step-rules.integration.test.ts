@@ -79,7 +79,7 @@ class DemoStepper extends AStepper {
 		fetchPageAgain: { gwta: "fetch page {page: string} again", ...ACTS },
 		fetchAnyPage: { gwta: "fetch any page {page: string}", ...ACTS },
 		fetchOther: { gwta: "fetch {page: string} {other: string}", ...ACTS },
-		precluding: { gwta: "fetch page {page: string} twice", precludes: ["DemoStepper.fetchPage"], ...ACTS },
+		fetchPageTwice: { gwta: "fetch page {page: string} twice", ...ACTS },
 		blank: { exact: "", ...ACTS },
 		quiet: { exact: "quiet", ...ACTS },
 		heading: { gwta: "Heading: {title: string}", ...ACTS },
@@ -127,7 +127,7 @@ describe("the steps a repository exercises", () => {
 		// fetchOther, whose pattern the test's line matches too.
 		expect(flagged, "code that calls a step isn't a test of it, a test that doesn't name the stepper doesn't count, and the empty line's step isn't flagged").toEqual([
 			"DemoStepper.openStore",
-			"DemoStepper.precluding",
+			"DemoStepper.fetchPageTwice",
 			"DemoStepper.quiet",
 			"DemoStepper.heading",
 		]);

@@ -221,7 +221,7 @@ describe("domainOptions", () => {
 });
 
 describe("the step a name indexes where two steppers offer it", () => {
-	const read = (stepperName: string, more: { fallback?: boolean; precludes?: string[]; callable?: boolean }) => ({
+	const read = (stepperName: string, more: { fallback?: boolean; callable?: boolean }) => ({
 		method: `${stepperName}-readRecord`,
 		stepperName,
 		stepName: "readRecord",
@@ -231,19 +231,11 @@ describe("the step a name indexes where two steppers offer it", () => {
 		...more,
 	});
 	const core = read("Core", { fallback: true });
-	const application = read("Application", { fallback: true, precludes: ["Core.readRecord"] });
 	/** The list a page holds of the steps a site shows. */
 	const listOf = (steps: Parameters<typeof stepsShown>[0]) => {
 		const shown = stepsShown(steps);
 		return { ...shown, declared: shown.steps };
 	};
-
-	it.each([
-		{ order: "first", steps: [application, core] },
-		{ order: "last", steps: [core, application] },
-	])("is the step that precludes the other, as a line resolves to it, where the site lists it $order", ({ steps }) => {
-		expect(methodOf(listOf(steps), "readRecord")).toBe(application.method);
-	});
 
 	it("names a declared step the page may not call, which states that it isn't callable", () => {
 		const shown = stepsShown([read("Own", { callable: false })]);

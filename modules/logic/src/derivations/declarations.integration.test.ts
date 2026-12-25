@@ -35,10 +35,18 @@ const REFUSED: [string, AStepper["steps"][], string][] = [
 		DUPLICATE_PATTERN,
 	],
 	[
-		"a pattern whose own line parses to another step",
+		"a pattern two steps declare, each as a fallback",
 		[
-			declareSteps({ open: { description: TEST_STEP, gwta: "open the {door: page-locator}", action } }),
-			declareSteps({ any: { description: TEST_STEP, gwta: "open {what: page-locator}", action } }),
+			declareSteps({ open: { description: TEST_STEP, gwta: "open {door: page-locator}", fallback: true, action } }),
+			declareSteps({ unlock: { description: TEST_STEP, gwta: "open {gate: page-locator}", fallback: true, action } }),
+		],
+		DUPLICATE_PATTERN,
+	],
+	[
+		"a pattern whose own line another step's pattern matches as closely",
+		[
+			declareSteps({ opens: { description: TEST_STEP, gwta: "{door: page-locator} opens", action } }),
+			declareSteps({ any: { description: TEST_STEP, gwta: "{what: page-locator} {does: page-locator}", action } }),
 		],
 		PARSES_TWO_WAYS,
 	],
@@ -57,6 +65,13 @@ describe("one declaration", () => {
 			rest: { description: TEST_STEP, gwta: "rest", action },
 		});
 		expect(() => refuseDeclarations([declaring(binding)])).not.toThrow();
+	});
+
+	it("start-up admits a pattern two steps declare where one leaves its lines to the other, or one takes them", () => {
+		const opens = { description: TEST_STEP, gwta: "open {door: page-locator}", action };
+		const steppers = (more: { fallback: true } | { unique: true }) => [declaring(declareSteps({ open: opens })), declaring(declareSteps({ unlock: { ...opens, ...more } }))];
+		expect(() => refuseDeclarations(steppers({ fallback: true }))).not.toThrow();
+		expect(() => refuseDeclarations(steppers({ unique: true }))).not.toThrow();
 	});
 
 	it("start-up holds a reading as a step's functor", () => {

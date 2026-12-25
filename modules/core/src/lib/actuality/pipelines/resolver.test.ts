@@ -7,7 +7,7 @@ import { asExpandedFeatures } from "../../test/resolver-features.js";
 import TestSteps from "../../test/TestSteps.js";
 import { createSteppers } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
-import { lineMatchesNoStepRefusal, Resolver } from "./resolver.js";
+import { lineMatchesNoStepRefusal, lineParsesToSeveralStepsRefusal, Resolver } from "./resolver.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
@@ -96,25 +96,36 @@ describe("unique stepper", () => {
 		expect(itemAt(itemAt(steps, 0).featureSteps, 0).action.stepperName).toBe("UniqueStepper");
 	});
 });
-describe("preclude stepper", () => {
-	class PrecludedStepper extends AStepper {
-		description = "A step another stepper precludes.";
-		steps = declareSteps({ doesSomething: { description: TEST_STEP, gwta: "does {something}", action: async () => Promise.resolve(OK) } });
+describe("a line the patterns of several steps match", () => {
+	const action = () => Promise.resolve(OK);
+	const STEPS = {
+		named: { description: TEST_STEP, gwta: "{dish} of {place}", action },
+		serve: { description: TEST_STEP, gwta: "serve {dish}", fallback: true, action },
+		serveWarm: { description: TEST_STEP, gwta: "serve warm {dish}", fallback: true, action },
+		serveTo: { description: TEST_STEP, gwta: "serve {dish} to {who}", action },
+		pour: { description: TEST_STEP, gwta: "pour {drink}", action },
+		pourAgain: { description: TEST_STEP, gwta: "pour {drink}", action },
+	};
+	class DishStepper extends AStepper {
+		description = "Steps whose patterns match some of the same lines.";
+		steps = declareSteps(STEPS);
 	}
-	class PrecluderStepper extends AStepper {
-		description = "A step that precludes PrecludedStepper.doesSomething.";
-		steps = declareSteps({
-			doesSomething: { description: TEST_STEP, gwta: "does {something} else", precludes: ["PrecludedStepper.doesSomething"], action: async () => Promise.resolve(OK) },
-		});
+	class ReversedStepper extends AStepper {
+		description = "The same steps in the reverse order.";
+		steps = declareSteps(Object.fromEntries(Object.entries(STEPS).reverse()));
 	}
-	test("precludes stepper", () => {
-		const features = asExpandedFeatures([{ path: "l1", content: "does something else" }]);
-		const steppers = createSteppers([PrecludedStepper, PrecluderStepper]);
-		const resolver = new Resolver(steppers, []);
-		const steps = resolver.resolveStepsFromFeatures(features);
-		expect(steps.length).toBe(1);
-		expect(itemAt(steps, 0).featureSteps.length).toBe(1);
-		expect(itemAt(itemAt(steps, 0).featureSteps, 0).action.stepperName).toBe("PrecluderStepper");
+	const resolved = (line: string, stepper: AStepper = new DishStepper()) => new Resolver([stepper], []).findSingleStepAction(line).actionName;
+
+	it.each([
+		{ line: "serve soup of noon", is: "serve", why: "opens with a word of the line, where another opens with a term" },
+		{ line: "serve warm soup to Ada", is: "serveWarm", why: "opens with the most of the line's words, though it is a fallback" },
+		{ line: "serve soup to Ada", is: "serveTo", why: "isn't a fallback" },
+	])("is the step that $why, in any order of the steps: $line", ({ line, is }) => {
+		expect([resolved(line), resolved(line, new ReversedStepper())]).toEqual([is, is]);
+	});
+
+	it("is refused with each step where they are alike", () => {
+		expect(() => resolved("pour tea")).toThrow(lineParsesToSeveralStepsRefusal("pour tea", ["DishStepper.pour", "DishStepper.pourAgain"]));
 	});
 });
 
@@ -152,8 +163,8 @@ describe("prose", () => {
 		});
 	}
 	class SpokenProse extends AStepper {
-		description = "A prose step that precludes Haibun.prose.";
-		steps = declareSteps({ prose: { description: TEST_STEP, prose: true, precludes: ["Haibun.prose"], action: async () => Promise.resolve(OK) } });
+		description = "A prose step that takes each prose line.";
+		steps = declareSteps({ prose: { description: TEST_STEP, prose: true, unique: true, action: async () => Promise.resolve(OK) } });
 	}
 	const resolvedTo = (line: string, ...steppers: CStepper[]) => {
 		const { stepperName, actionName } = new Resolver(createSteppers([Haibun, ...steppers]), []).findSingleStepAction(line);
@@ -173,7 +184,7 @@ describe("prose", () => {
 		expect(resolvedTo('"flatten" the graph layout', LineStepper)).toBe("LineStepper.layout");
 		expect(resolvedTo("- a list item", LineStepper)).toBe(PROSE);
 	});
-	it("resolves prose to the prose step that precludes another", () => {
+	it("resolves prose to the prose step that states it is unique", () => {
 		expect(resolvedTo(ARTICLE_SENTENCE, SpokenProse)).toBe("SpokenProse.prose");
 	});
 });

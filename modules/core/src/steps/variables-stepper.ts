@@ -297,6 +297,8 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.is,
+			// The value of this pattern takes the words of `is less than` and `is more than` too, whose steps take their lines.
+			fallback: true,
 			description: "Holds where the variable's value equals the value, comparing them by the variable's domain. It refuses where the variable isn't set or the values differ.",
 			action: async ({ what: term, value }, featureStep) => {
 				const inPlace = await this.inPlace(featureStep, term, COMPARES.is.operator, String(value.value));
@@ -318,7 +320,6 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is less than {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.lessThan,
-			precludes: ["VariablesStepper.is"],
 			description: "Holds where the order of the variable's domain puts its value before the value, precedes(D, x, v): an ordered set's order, a number's or a date's.",
 			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, COMPARES.lessThan.operator),
 		},
@@ -327,7 +328,6 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is more than {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.moreThan,
-			precludes: ["VariablesStepper.is"],
 			description: "Holds where the order of the variable's domain puts the value before its value, precedes(D, v, x): an ordered set's order, a number's or a date's.",
 			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, COMPARES.moreThan.operator),
 		},

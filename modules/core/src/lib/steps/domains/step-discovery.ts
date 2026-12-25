@@ -112,11 +112,8 @@ export const StepDescriptorSchema = z
 		/** The access levels of the records the step writes, where it states them for a route that calls it. */
 		/** Whether the step is a kaname step of the types it takes, shown and listed first. */
 		kaname: z.boolean(),
-		/** Whether the resolver drops the step from a line's candidates where a step that isn't a fallback also matches the line. */
+		/** Whether the step leaves a line, and its step's name, to another step whose pattern opens with the same words or that has the same name, where that one isn't a fallback. */
 		fallback: z.boolean(),
-		/** The steps the resolver drops from a line's candidates where this step also matches the line, each by its stepper and its step's name
-		 *  with a point between them. A caller that names a step two steppers offer takes the one that precludes the other. */
-		precludes: z.array(z.string()).optional(),
 		/** The formats the step states its result as text in, each by its media type, which a call names under `as`, and the type it is limited
 		 *  to where it states that type's records alone. */
 		formats: z.array(StepFormatSchema).min(1).optional(),

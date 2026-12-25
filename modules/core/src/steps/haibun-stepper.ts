@@ -272,12 +272,7 @@ class Haibun extends AStepper implements IHasCycles {
 	private listCombinator<const P extends string>(
 		gwta: P,
 		description: string,
-		stage: {
-			transformsList(values: TArgsOf<P>): TListing;
-			listQuery?(values: TArgsOf<P>): TListQuery;
-			resolvesValues?(values: TArgsOf<P>): Promise<TArgsOf<P>>;
-			precludes?: string[];
-		},
+		stage: { transformsList(values: TArgsOf<P>): TListing; listQuery?(values: TArgsOf<P>): TListQuery; resolvesValues?(values: TArgsOf<P>): Promise<TArgsOf<P>> },
 	) {
 		return {
 			readsAt: Access.public,
@@ -365,7 +360,7 @@ class Haibun extends AStepper implements IHasCycles {
 		orderedByDescending: this.listCombinator(
 			`ordered by {field: ${DOMAIN_TEXT}} descending, {statement: ${DOMAIN_CLAUSE}}`,
 			"Orders the items of the statement's list by the values of a field they hold, the greatest first, with an item that doesn't hold the field last.",
-			{ transformsList: ({ field }) => orderedItems(field, true), listQuery: ({ field }) => ({ order: { field, descending: true } }), precludes: ["Haibun.orderedBy"] },
+			{ transformsList: ({ field }) => orderedItems(field, true), listQuery: ({ field }) => ({ order: { field, descending: true } }) },
 		),
 		skipping: this.listCombinator(
 			`skipping {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_CLAUSE}}`,
@@ -375,7 +370,7 @@ class Haibun extends AStepper implements IHasCycles {
 		limitedPer: this.listCombinator(
 			`limited to {count: ${DOMAIN_NUMBER}} per {field: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Keeps the first items of the statement's list for each value of a field they hold, up to the count. The count of the whole list stays.",
-			{ transformsList: ({ count, field }) => perFieldItems(count, field), precludes: ["Haibun.limitedTo"] },
+			{ transformsList: ({ count, field }) => perFieldItems(count, field) },
 		),
 		whose: this.listCombinator(
 			`whose {field: ${DOMAIN_TEXT}} {comparison: ${DOMAIN_FIELD_COMPARISON}}, {statement: ${DOMAIN_CLAUSE}}`,

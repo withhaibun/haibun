@@ -557,7 +557,6 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 			clickBy: {
 				processGrants: LAUNCHES_BROWSER,
-				precludes: [`${constructorName(this)}.click`],
 				gwta: `click {target: ${DOMAIN_PAGE_TARGET}} by {method: ${DOMAIN_FIND_WAY}}`,
 				description: "Clicks the element found by the way named, such as its role, its label or its text.",
 				contract: { changes: [] },
@@ -912,6 +911,8 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 				gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_METHOD}} to {endpoint: ${DOMAIN_LINK}}`,
+				// The step that only reads takes the line of a safe method, and the step with a payload the line that states one.
+				fallback: true,
 				description:
 					"Makes the HTTP request of the method to the endpoint inside the page and returns its response as the step's product. A method that sends a body sends an empty JSON body where the step omits it.",
 				contract: { products: DOMAIN_HTTP_RESPONSE, changes: [] },
@@ -920,7 +921,6 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			readEndpoint: {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
-				precludes: [`${constructorName(this)}.restEndpointRequest`],
 				gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_SAFE_METHOD}} to {endpoint: ${DOMAIN_LINK}}`,
 				description:
 					"Makes the request of a safe method, GET or HEAD, to the endpoint and returns its response as the step's product. It only reads, so a waypoint's proof can use it. When the endpoint doesn't respond, the step is refused with the cause of the failed fetch.",
@@ -930,7 +930,6 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			restEndpointRequestWithPayload: {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
-				precludes: [`${constructorName(this)}.restEndpointRequest`],
 				gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_METHOD_WITH_BODY}} to {endpoint: ${DOMAIN_LINK}} with {payload: ${DOMAIN_JSON}}`,
 				description: "Makes the HTTP request of the method to the endpoint inside the page with the JSON payload and returns its response as the step's product.",
 				contract: { products: DOMAIN_HTTP_RESPONSE, changes: [] },

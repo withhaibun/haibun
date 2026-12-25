@@ -234,7 +234,6 @@ type TStepperStepBase = TStepReads & {
 	/** The comparison the step's pattern states of one of its placeholders, such as `is less than` of `{value}`. The statement of
 	 *  a line of the step holds that placeholder's value as a comparison by the operator. */
 	compares?: TStepComparison;
-	precludes?: string[];
 	/** The step waits for an event, within the limit the `until` around it states: `until` calls it once, and it returns when its event arrives or the
 	 *  limit passes (`remainingWait`). A line that states it outside `until` is refused as it loads, so no call waits without a limit. */
 	waitsForEvent?: true;
@@ -250,7 +249,10 @@ type TStepperStepBase = TStepReads & {
 	/** A waypoint's proof judges this step by the statements it holds alone: it is a read where each of them is one. The step's own contract,
 	 *  action and dispatch are unchanged. */
 	purityOfStatement?: boolean;
+	/** The step takes each line its pattern matches from every other step, where no other of them states so too, as the narrator takes a heading that core gives as well. */
 	unique?: boolean;
+	/** The step leaves a line to another step whose pattern opens with the same words, where that one isn't a fallback. It states so where another step's line matches its pattern too:
+	 *  its own value is wider, or it gives a line that a deployment's stepper may give itself. */
 	fallback?: boolean;
 	/** The formats the step states its result as text in, beside its products, each of which a call names by its media type under `as`. */
 	formats?: readonly TStepFormat[];

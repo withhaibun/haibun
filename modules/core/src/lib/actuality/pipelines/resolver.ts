@@ -134,14 +134,24 @@ export const notJoinedRefusal = (text: string, words: string): string => `"${tex
 export const statementDoesNotResolve = (line: string, detail: string): string => `statement '${line}' doesn't resolve: ${detail}`;
 /** The message of a feature's line that fails to load, which begins with the feature's path and the line's number. */
 export const featureLineRefusal = (path: string, lineNumber: number | undefined, message: string): string => `${path}:${lineNumber}: ${message}`;
-/** Those of `candidates` whose first term ends first, where the patterns of all of them open with the same words: a line is read from its start, so
- *  a term ends at the first words with which one of the patterns goes on, and doesn't run over them. A step without a term is the line itself. */
-function firstTermsFirst(candidates: TStepAction[]): TStepAction[] {
-	const openings = new Set(candidates.map(({ step }) => (step.gwta === undefined ? undefined : leadingLiteral(step.gwta).trimEnd())));
-	const [opening, ...others] = openings;
-	if (opening === undefined || opening === "" || others.length > 0) return candidates;
-	const ends = candidates.map(({ stepValuesMap }) => Object.values({ ...stepValuesMap })[0]?.term.length ?? 0);
-	return candidates.filter((_, at) => ends[at] === Math.min(...ends));
+/** The words a step's pattern opens with, ahead of its first term. An exact line is all of them, and a pattern that isn't written as words has none. */
+const openingWords = ({ exact, gwta }: TStepperStep): string => (gwta === undefined ? (exact ?? "") : leadingLiteral(gwta).trimEnd());
+
+/** Those of `items` that `measure` gives the greatest number. */
+function greatest<T>(items: readonly T[], measure: (item: T) => number): T[] {
+	const most = Math.max(...items.map(measure));
+	return items.filter((item) => measure(item) === most);
+}
+
+// C-DECISION: a line resolves by what its patterns state, and no step names another step that it takes a line from. Every pattern a line matches opens with words of the line's start, so the
+// longest opening states the most of the line. A step whose pattern another step's line matches too, such as `variable x is {value}` beside `variable x is less than {value}`, states so itself, as a fallback.
+/** Those of `candidates` a line is closest to: those that open with the most of its words, then those that aren't a fallback, then those whose first term ends first, since a line is
+ *  read from its start, so a term ends at the first words with which one of the patterns goes on. */
+function closest(candidates: readonly TStepAction[]): TStepAction[] {
+	const opening = greatest(candidates, ({ step }) => openingWords(step).length);
+	const stated = greatest(opening, ({ step }) => (step.fallback === true ? 0 : 1));
+	if (stated.some(({ step }) => openingWords(step) === "")) return stated;
+	return greatest(stated, ({ stepValuesMap }) => -(Object.values({ ...stepValuesMap })[0]?.term.length ?? 0));
 }
 
 /** The refusal of a line that parses to more than one step, which names each step it parses to. */
@@ -421,41 +431,20 @@ export class Resolver {
 			),
 	);
 
-	/** Selects one step from the steps a line matched. It returns the unique step when exactly one candidate is unique.
-	 *  Otherwise it keeps the candidates that read a closing reading's words as the reading, removes fallback steps when a non-fallback step
-	 *  remains, and keeps those whose first term ends first. It then removes each step that another candidate precludes. It throws unless
-	 *  exactly one step remains. */
+	/** Selects one step from the steps a line matched: the unique one where exactly one candidate is, and otherwise the closest of those that remain once a closing reading's
+	 *  words are read as the reading. Throws unless exactly one step remains. */
 	private selectStep(line: string, candidates: TStepAction[]): TStepAction {
-		let stepActions = candidates;
-		if (stepActions.length > 1) {
-			const unique = stepActions.filter((a) => a.step.unique);
-			if (unique.length === 1) {
-				return itemAt(unique, 0);
-			}
-			stepActions = this.readingClosingWords(stepActions);
-			// Removes fallback steps when a non-fallback step remains.
-			const nonFallback = stepActions.filter((a) => !a.step.fallback);
-			if (nonFallback.length > 0) {
-				stepActions = nonFallback;
-			}
-			stepActions = firstTermsFirst(stepActions);
-			// Removes each step that another candidate precludes when several candidates remain.
-			if (stepActions.length > 1) {
-				const precludes = stepActions.flatMap((a) => (a.step.precludes === undefined ? [] : a.step.precludes));
-				stepActions = stepActions.filter((a) => !precludes.includes(`${a.stepperName}.${a.actionName}`));
-			}
-			if (stepActions.length !== 1) {
-				throw Error(
-					lineParsesToSeveralStepsRefusal(
-						line,
-						stepActions.map((a) => `${a.stepperName}.${a.actionName}`),
-					),
-				);
-			}
-		} else if (stepActions.length < 1) {
-			throw Error(lineMatchesNoStepRefusal(line));
-		}
-		return itemAt(stepActions, 0);
+		if (candidates.length === 0) throw Error(lineMatchesNoStepRefusal(line));
+		if (candidates.length === 1) return itemAt(candidates, 0);
+		const unique = candidates.filter(({ step }) => step.unique);
+		const selected = unique.length === 1 ? unique : closest(this.readingClosingWords(candidates));
+		if (selected.length === 1) return itemAt(selected, 0);
+		throw Error(
+			lineParsesToSeveralStepsRefusal(
+				line,
+				selected.map(({ stepperName, actionName }) => `${stepperName}.${actionName}`),
+			),
+		);
 	}
 
 	/** The candidates of a line that closes with the words of the reading `refused`, which no other step states. The reading reads a

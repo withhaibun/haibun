@@ -47,7 +47,7 @@ import { WAYPOINT_LABEL_PATTERN, WAYPOINT_PROOF_PART, WAYPOINT_WITH_PROOF_PATTER
 import { statementOf, waypointDeclared } from "../lib/steps/pipelines/statement-asts.js";
 import { refDomainKey } from "../lib/domains/domains.js";
 import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
-import { WAYFARE_STEPPER, WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
+import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { latestAssertionOfTests } from "../lib/records/pipelines/corrections.js";
 import { waypointTestCase } from "../lib/domains/earl.js";
@@ -295,7 +295,6 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			// C-DECISION: a rule over each value of a domain is a waypoint whose placeholder names the domain, `waypoint {meal: Meals} is edible with …`, so one step states every rule.
 			waypointWithProof: {
 				gwta: WAYPOINT_WITH_PROOF_PATTERN,
-				precludes: [`${WAYFARE_STEPPER}.waypointLabel`],
 				description: "States a waypoint's rule, whose outcome holds where its proof holds. Where a feature reaches the line, its proof is proved.",
 				contract: { changes: [] },
 				reading: READING.waypoint,
@@ -335,7 +334,6 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				description:
 					"Proves a waypoint's outcome: where its proof doesn't hold, its wayfare runs and its proof is proved again, P ∨ (¬P ∧ [A]P). The record of the waypoint states each part of the proof.",
 				gwta: `${ENSURE} {${WAYPOINT_OUTCOME_PARAM}: ${DOMAIN_CLAUSE}}`,
-				unique: true,
 				// An ensure of a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
 				contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },
 				reading: READING.ensure,

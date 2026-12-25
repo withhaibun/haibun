@@ -148,6 +148,16 @@ For `every request in http-trace is variable request.status is less than 400`:
 - Pattern: LogicStepper's universal quantifier (see Logic System below)
 - Parses: the domain (`http-trace`), bound variable (`request`), nested statement
 
+### A line several patterns match
+
+A line goes to one step by what the patterns state, and a step doesn't name another whose line it takes (`closest`, `modules/core/src/lib/actuality/pipelines/resolver.ts`):
+
+1. The step whose pattern opens with the most of the line's words: `create edge from …` goes to `create edge from {…} …` and not to `create {label} {data}`.
+2. Of those, a step that isn't a `fallback`. A step states `fallback` where another step's line matches its pattern too: `variable {what} is {value}` leaves `variable x is less than 3` to the step of `is less than`, and core's read of a record leaves its line to a deployment's read.
+3. Of those, the step whose first term ends first: `limited to 5 per kind, …` goes to `limited to {count} per {field}, …`.
+
+A step that states `unique` takes its lines ahead of these, as the narrator's headings do. A line that several steps match alike is refused with their names, and the logic stepper refuses, as actuality starts, a pattern that two steps declare unless one of them leaves its lines to the other.
+
 ### Conditions on a line
 
 A line states a condition in one of three forms, and core declares each form once, so no step states a condition in words of its own.
@@ -160,7 +170,7 @@ A line states a condition in one of three forms, and core declares each form onc
 
 ### The statements a line joins
 
-Three connectives join the statements of one line: `A and B`, `A or B` and `if A then B` (`modules/core/src/lib/steps/domains/connectives.ts`). `and` joins more tightly than `or`, and `or` more tightly than `if … then`, so `A and B or C` holds where A and B do, or where C does, and a line doesn't state a parenthesis. A connective joins statements where it is outside a quoted term and a JSON value and where the text on each side of it reads as a statement, so the words of a pattern may hold ` and `. `LineReadings` (`modules/core/src/lib/steps/derivations/line-readings.ts`) returns each reading of a line, and the resolver refuses a line that reads in several ways, stating two of them or more. It holds two ways to divide a text and reads a text once however many divisions share it, and it refuses a line whose texts hold more characters than its bound, so the time to read a line that a call states is bounded. A statement isn't written in quotes, and a term that isn't quoted doesn't hold a connective, apart from a title and a domain that declares `holdsConnectives`, as a class expression's does.
+Three connectives join the statements of one line: `A and B`, `A or B` and `if A then B` (`modules/core/src/lib/steps/domains/connectives.ts`). `and` joins more tightly than `or`, and `or` more tightly than `if … then`, so `A and B or C` holds where A and B do, or where C does, and a line doesn't state a parenthesis. A connective joins statements where it is outside a quoted term and a JSON value and where the text on each side of it reads as a statement, so a waypoint's outcome may hold ` and `, as `capture the page in the light and dark themes` does. `LineReadings` (`modules/core/src/lib/steps/derivations/line-readings.ts`) returns each reading of a line, and the resolver refuses a line that reads in several ways, stating two of them or more. It holds two ways to divide a text and reads a text once however many divisions share it, and it refuses a line whose texts hold more characters than its bound, so the time to read a line that a call states is bounded. A statement isn't written in quotes, and a term that isn't quoted doesn't hold a connective, apart from a title and a domain that declares `holdsConnectives`, as a class expression's does.
 
 Each place of a pattern states by its domain how loosely its statement may hold together. A place of the domain `clause` takes one clause, so its words bind more tightly than each connective: `not that`, `unknown whether`, a quantifier's check, a list combinator and `ensure` take one, and `not that A and B` joins `not that A` to B. A place of the domain `statement` takes statements a connective joins, as a qualifier, `until`, a waypoint's proof and both places of `if … then` do. So `on host 9, A and B` reads in two ways and is refused: a line states the qualified clause last, or names the joined statements as a waypoint and applies its outcome. A step's pattern doesn't hold a connective as a word, nor open with a connective's word in another form, which the step rule `ungrammaticalPatterns` holds.
 

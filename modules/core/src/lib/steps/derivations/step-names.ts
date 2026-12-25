@@ -4,20 +4,14 @@
  */
 import type { TStepDescriptor } from "../domains/step-discovery.js";
 
-/** What names a step, and what it states of the steps it takes a name from. */
-type TNamedStep = { method: string } & Pick<TStepDescriptor, "stepperName" | "stepName"> & Partial<Pick<TStepDescriptor, "fallback" | "precludes">>;
+/** What names a step, and whether it leaves the name to another step. */
+type TNamedStep = { method: string } & Pick<TStepDescriptor, "stepperName" | "stepName"> & Partial<Pick<TStepDescriptor, "fallback">>;
 
-/** Whether `step` precludes `other`, as the resolver reads a step's `precludes`: by the other's stepper and step name. */
-const precludes = (step: TNamedStep, other: TNamedStep): boolean => step.precludes !== undefined && step.precludes.includes(`${other.stepperName}.${other.stepName}`);
-
-/** Whether `step` takes the name `current` holds: where no step holds it, where `current` alone is a fallback, and where both are alike and
- *  `step` precludes `current`. */
-const takesName = (current: TNamedStep | undefined, step: TNamedStep): boolean =>
-	current === undefined || (current.fallback === true && step.fallback !== true) || (current.fallback === step.fallback && precludes(step, current));
+/** Whether `step` takes the name `current` holds: where no step holds it, and where `current` alone is a fallback. */
+const takesName = (current: TNamedStep | undefined, step: TNamedStep): boolean => current === undefined || (current.fallback === true && step.fallback !== true);
 
 /** Returns `steps` by each step's name and by its method. Two steppers may offer one step name, and the name names the step a line of both
- *  resolves to: the one that isn't a fallback, then the one that precludes the other; where both are alike, the first of `steps`. A
- *  method names its stepper, so it names one step. */
+ *  resolves to: the one that isn't a fallback. Where both are alike, it names the first of `steps`. A method names its stepper, so it names one step. */
 export function stepsByName<T extends TNamedStep>(steps: Iterable<T>): Map<string, T> {
 	const byName = new Map<string, T>();
 	for (const step of steps) {

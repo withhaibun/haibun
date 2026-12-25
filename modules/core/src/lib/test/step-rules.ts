@@ -80,7 +80,6 @@ export type TDeclaredStep = {
 	/** Whether it states the level of the store records it reads. */
 	readsRecords: boolean;
 	products: boolean;
-	precludes: readonly string[];
 	/** Whether the step applies a listing to its statement's list: a list combinator. */
 	combinator: boolean;
 	/** The domains its products are, by name. */
@@ -166,7 +165,6 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 			return [
 				{
 					...declared,
-					precludes: step.precludes ?? [],
 					combinator,
 					productDomains: declaredDomains,
 					listsChanges: forms.every((form) => form.contract?.changes !== undefined),
