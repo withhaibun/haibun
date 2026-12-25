@@ -46,7 +46,7 @@ import { referencedIds, referenceTo, WRITE_VERB, type TUnitWrite } from "@haibun
 import { EARL_ASSERTION_EDGE, EARL_MODE } from "@haibun/core/lib/domains/earl.js";
 import InstanceStepper from "../instance-stepper.js";
 import { evidenceAgainst, evidenceFrom, lastResultsAgainst, selectedOf, type TVerification } from "../adapters/actualities.js";
-import { recordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
+import { RecordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { planOf } from "./plan-features.js";
 import { cliPorts, supervisorPorts } from "../root.js";
@@ -309,7 +309,7 @@ describe("a direct run's records", () => {
 			"each feature's result",
 		).toEqual([{ path: FEATURE, status: RECORDED_STATUS.completed }]);
 		const layer = cliPorts().recordsStore(store);
-		const latest = await recordedEvidence(new FeatureVariables(getDefaultWorld({}), layer).getStore(), v, selectedOf(v));
+		const latest = await new RecordedEvidence(new FeatureVariables(getDefaultWorld({}), layer).getStore()).read(v, selectedOf(v));
 		layer.close?.();
 		expect(latest?.age, "the second run's actuality is the latest").toBeGreaterThan(evidence.age);
 	});

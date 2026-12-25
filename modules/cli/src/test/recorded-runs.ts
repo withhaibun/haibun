@@ -15,7 +15,7 @@ import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { selectedOf, type TVerification, type verificationOf } from "../adapters/actualities.js";
 import type { TSettingText } from "../domains/base-options.js";
-import { evidenceStoreOver, recordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
+import { evidenceStoreOver, RecordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import type { TRecordedEvidence } from "@haibun/core/lib/actuality/domains/recorded-evidence.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { verifiedWithEvidence } from "../pipelines/group-evidence.js";
@@ -139,7 +139,7 @@ export async function recordRunIn(store: IQuadStore, v: TVerification, config: s
 }
 
 /** Returns the evidence the store `v` names holds of `v`'s conditions, as the next verification reads it, or undefined where it holds none. */
-export const recordedIn = (v: TVerification): Promise<TRecordedEvidence | undefined> => inStoreOf(v, (store) => recordedEvidence(store, v, selectedOf(v)));
+export const recordedIn = (v: TVerification): Promise<TRecordedEvidence | undefined> => inStoreOf(v, (store) => new RecordedEvidence(store).read(v, selectedOf(v)));
 
 /** Opens the store `v` names as the store of a config's evidence, runs `use` with it, and closes it. */
 export async function inStoreOf<T>(v: TVerification, use: (store: IQuadStore) => Promise<T>): Promise<T> {

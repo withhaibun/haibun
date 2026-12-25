@@ -65,126 +65,8 @@ const ActualityLevelSchema = z.object({
 /** The start of the actuality feature of each level of the actuality whose own record states `actuality`. */
 const levelsOf = (actuality: string): string => `${actuality.slice(0, actuality.lastIndexOf(FEATURE_SEPARATOR))}${FEATURE_SEPARATOR}`;
 
-/** Reads the actualities of `key`, the last written first, from the `offset`th. An actuality's record is written again at its end, so one
- *  that started after another ended is read first, whether or not it ended. */
-const actualitiesOf = async (store: IQuadStore, key: TEvidenceKey, offset: number) =>
-	(
-		await store.readRecords({
-			label: SEQ_PATH_LABEL,
-			filters: equalTo({ [SEQ_PATH_FIELD.machine]: key.machine, [SEQ_PATH_FIELD.conditions]: key.conditions, [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.actuality }),
-			sortBy: SEQ_PATH_FIELD.recordedAtTime,
-			sortOrder: "desc",
-			offset,
-			bound: pageBound(ACTUALITY_PAGE),
-			skipCount: true,
-			accessLevel: AccessQuery.all,
-		})
-	).vertices.map((vertex) => ActualityLevelSchema.parse(vertex));
-
-// C-DECISION: a feature's store reads are read whole, a page at a time, up to as many as a store of records holds: its trace is what a rerun is decided from,
-// and refusing a trace that haibun wrote left its config unable to start. They are read by their link to the feature's level record through a
-// filter, since a store that serves a graph reads quads by a link up to a ceiling.
-/** Reads each store read of the feature whose level record is `level`. */
-const storeReadsOf = async (store: IQuadStore, level: string): Promise<TStoreRead[]> =>
-	(
-		await readUpTo(store, { label: STORE_READ_LABEL, filters: equalTo({ [STORE_READ_EDGE.isPartOf]: level }), sortOrder: "asc", accessLevel: AccessQuery.all }, RECORDS_STORE_BOUND)
-	).map((read) => StoreReadSchema.parse(read));
-
-/** Reads the traced features of the actuality whose own record states `actuality`, each with its trace, in the order it ran them. */
-async function tracedFeaturesOf(store: IQuadStore, actuality: string): Promise<TRecordedFeature[]> {
-	const prefix = levelsOf(actuality);
-	const within = [{ predicate: SEQ_PATH_FIELD.actuality, operator: "startsWith" as const, value: prefix }];
-	const levels = await readUpTo(
-		store,
-		{ label: SEQ_PATH_LABEL, filters: [...within, ...equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature })], accessLevel: AccessQuery.all },
-		MAX_PAGE_ROWS,
-	);
-	const traced = levels.filter((level) => level[SEQ_PATH_FIELD.recordsWhole] !== undefined);
-	if (traced.length === 0) return [];
-	const versions = await recordsNamed(
-		store,
-		traced.flatMap((level) => referencedIds(level[SEQ_PATH_EDGE.used]).map((id) => ({ label: SOURCE_VERSION_LABEL, id }))),
-		AccessQuery.all,
-	);
-	const reads = new Map<string, TStoreRead[]>();
-	for (const level of traced) reads.set(String(level[SEQ_PATH_FIELD.id]), await storeReadsOf(store, String(level[SEQ_PATH_FIELD.id])));
-	return traced
-		.map((level) => ({ level, record: FeatureLevelSchema.parse(level) }))
-		.sort((a, b) => featureNumOf(a.record[SEQ_PATH_FIELD.actuality]) - featureNumOf(b.record[SEQ_PATH_FIELD.actuality]))
-		.map(({ level, record }) => {
-			const path = record[SEQ_PATH_FIELD.path];
-			const used = referencedIds(level[SEQ_PATH_EDGE.used]).map((id) => {
-				const version = versions.get(curieOf({ label: SOURCE_VERSION_LABEL, id }));
-				if (version === undefined) throw new Error(`the feature ${path} used the source version ${id}, which the store doesn't hold`);
-				return SourceVersionSchema.parse(version);
-			});
-			const own = used.find(({ source }) => source === path);
-			const line = record[SEQ_PATH_FIELD.untestedLine];
-			const why = record[SEQ_PATH_FIELD.untestedWhy];
-			const status = record[SEQ_PATH_FIELD.actionStatus];
-			const trace: TFeatureTrace = {
-				path,
-				passed: status === RECORDED_STATUS.completed,
-				source: own?.digest,
-				sources: Object.fromEntries(used.filter((version) => version !== own).map(({ source, digest }) => [source, digest])),
-				used: Object.fromEntries((reads.get(record[SEQ_PATH_FIELD.id]) ?? []).map((read) => [read.key, read.writtenBy ?? READ_AS_STARTED])),
-				generated: record[SEQ_PATH_FIELD.generatedKeys] ?? [],
-				recorded: record[SEQ_PATH_FIELD.recordsWhole] === true,
-				untested: line === undefined || why === undefined ? undefined : { line, why },
-			};
-			const tookMs = Date.parse(record[SEQ_PATH_FIELD.endedAtTime]) - Date.parse(record[SEQ_PATH_FIELD.generatedAtTime]);
-			return { trace, status, steps: record[SEQ_PATH_FIELD.steps], tookMs };
-		});
-}
-
 /** The number of a level's feature in its actuality, from the actuality feature its record states. */
 const featureNumOf = (actuality: string): number => Number(actuality.slice(actuality.lastIndexOf(FEATURE_SEPARATOR) + FEATURE_SEPARATOR.length));
-
-/** Returns a config's evidence under `key` as the store holds it, or undefined where its latest actuality didn't end, its digests were
- *  cleared, or none of its features ran with a trace: an actuality that ended in an error, or ran no feature, isn't evidence about the
- *  state. Each feature `wanted` names is read from the actuality that last ran it, reading back through the actualities of `key` that ended,
- *  newest first, until each is found or none is left. */
-export async function recordedEvidence(store: IQuadStore, key: TEvidenceKey, wanted: readonly string[]): Promise<TRecordedEvidence | undefined> {
-	const [latest] = await actualitiesOf(store, key, 0);
-	const ended = latest?.[SEQ_PATH_FIELD.endedAtTime];
-	const digest = latest?.[SEQ_PATH_FIELD.digest];
-	if (latest === undefined || ended === undefined || digest === undefined) return undefined;
-	const found = new Map<string, TRecordedFeature>();
-	const missing = () => wanted.some((path) => !found.has(path));
-	const take = async (actuality: z.infer<typeof ActualityLevelSchema>) => {
-		for (const feature of await tracedFeaturesOf(store, actuality[SEQ_PATH_FIELD.actuality])) if (!found.has(feature.trace.path)) found.set(feature.trace.path, feature);
-	};
-	await take(latest);
-	if (found.size === 0) return undefined;
-	// The actualities before the latest that ended are read, a page at a time, while a feature `wanted` names isn't found.
-	for (let offset = 1; missing(); offset += ACTUALITY_PAGE) {
-		const page = await actualitiesOf(store, key, offset);
-		if (page.length === 0) break;
-		for (const actuality of page) if (missing() && actuality[SEQ_PATH_FIELD.endedAtTime] !== undefined) await take(actuality);
-	}
-	const external = latest[SEQ_PATH_FIELD.external];
-	return {
-		features: [...found.values()],
-		outcome: latest[SEQ_PATH_FIELD.actionStatus],
-		age: Date.parse(ended),
-		digest,
-		...(external === undefined ? {} : { external: ExternalSchema.parse(JSON.parse(external)) }),
-	};
-}
-
-/** Merges `fields` into the record of the latest actuality of `key`, where the store holds one. A field null removes it. */
-async function mergeLatest(store: IQuadStore, key: TEvidenceKey, fields: Record<string, unknown>): Promise<void> {
-	const [latest] = await actualitiesOf(store, key, 0);
-	if (latest === undefined) return;
-	await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: latest[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), ...fields });
-}
-
-/** Clears the digests of the latest actuality of `key`, so it isn't evidence about the state: its dependencies changed while it ran. */
-export const forgetLatest = (store: IQuadStore, key: TEvidenceKey): Promise<void> => mergeLatest(store, key, { [SEQ_PATH_FIELD.digest]: null });
-
-/** States on the latest actuality of `key` the digest of each directory outside the repository its steppers keep, as it left them. */
-export const stateExternal = (store: IQuadStore, key: TEvidenceKey, external: TExternal): Promise<void> =>
-	mergeLatest(store, key, { [SEQ_PATH_FIELD.external]: JSON.stringify(external) });
 
 /** The traced level records one read reads at a time. */
 const TRACED_LEVEL_PAGE = 100;
@@ -198,100 +80,232 @@ export const storeReadKeptRefusal = (level: string, why: string): string => `a s
 export const tracedLevelsOverRefusal = (held: number): string =>
 	`the store holds ${held} feature records with a trace, more than the ${MAX_PAGE_ROWS} that a removal of superseded traces reads. Remove the store's file, so the next actuality records each feature again.`;
 
-/** Reads the level records `ids` name, each by its id, with one read. */
-async function levelsNamed(store: IQuadStore, ids: readonly string[]): Promise<Record<string, unknown>[]> {
-	if (ids.length === 0) return [];
-	return (await store.readRecords({ label: SEQ_PATH_LABEL, named: [...ids], bound: pageBound(ids.length), skipCount: true, accessLevel: AccessQuery.all })).vertices;
-}
+/** A config's evidence in one records store. */
+export class RecordedEvidence {
+	constructor(private readonly store: IQuadStore) {}
 
-/** Removes each store read of the feature whose level record is `level`. */
-async function removeStoreReads(store: IQuadStore, level: string): Promise<void> {
-	const removed = await store.removeMany((await storeReadsOf(store, level)).map(({ id }) => ({ label: STORE_READ_LABEL, id })));
-	for (const one of removed) if ("refused" in one) throw new Error(storeReadKeptRefusal(level, one.refused));
-}
-
-/** Reads the level record of each feature that states a trace: one that states `recordsWhole`, whichever it states. Throws where the
- *  store holds more than `MAX_PAGE_ROWS` of them. */
-async function tracedLevels(store: IQuadStore): Promise<Record<string, unknown>[]> {
-	const traced: Record<string, unknown>[] = [];
-	for (const whole of RECORDS_WHOLE_VALUES) {
-		const filters = equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature, [SEQ_PATH_FIELD.recordsWhole]: whole });
-		traced.push(...(await readOneOver(store, { label: SEQ_PATH_LABEL, filters, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS)));
-		if (traced.length > MAX_PAGE_ROWS) throw new Error(tracedLevelsOverRefusal(traced.length));
+	/** Reads the actualities of `key`, the last written first, from the `offset`th. An actuality's record is written again at its end, so one
+	 *  that started after another ended is read first, whether or not it ended. */
+	private async actualitiesOf(key: TEvidenceKey, offset: number) {
+		return (
+			await this.store.readRecords({
+				label: SEQ_PATH_LABEL,
+				filters: equalTo({ [SEQ_PATH_FIELD.machine]: key.machine, [SEQ_PATH_FIELD.conditions]: key.conditions, [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.actuality }),
+				sortBy: SEQ_PATH_FIELD.recordedAtTime,
+				sortOrder: "desc",
+				offset,
+				bound: pageBound(ACTUALITY_PAGE),
+				skipCount: true,
+				accessLevel: AccessQuery.all,
+			})
+		).vertices.map((vertex) => ActualityLevelSchema.parse(vertex));
 	}
-	return traced;
-}
 
-/**
- * Removes the trace of each earlier level record of each feature `latest` records, among the actualities of `key`: its store reads, the
- * keys it generated, and its statement that it records them. A config's evidence reads a feature's trace from the actuality that last ran
- * it with one, so an earlier trace is never read again, whether the later feature passed or failed. An earlier record keeps its other
- * fields, the versions of the sources it used and its assertions. A record without a trace is read as a feature that ran without one, which
- * runs again, so the evidence of the config's other conditions doesn't state a trace the store no longer holds. The records with a trace
- * are read by the `recordsWhole` they state, through the store's paged read, so the removal reads the traces the store holds and
- * not every level record. Throws where the store holds more than `MAX_PAGE_ROWS` of them.
- */
-export async function removeSupersededTraces(store: IQuadStore, key: TTraceKey, latest: readonly TTracedLevel[]): Promise<void> {
-	if (latest.length === 0) return;
-	const [paths, own] = [new Set(latest.map(({ path }) => path)), new Set(latest.map(({ id }) => id))];
-	const earlier = (await tracedLevels(store)).filter((level) => !own.has(String(level[SEQ_PATH_FIELD.id])) && paths.has(String(level[SEQ_PATH_FIELD.path])));
-	for (let from = 0; from < earlier.length; from += TRACED_LEVEL_PAGE) {
-		const page = earlier.slice(from, from + TRACED_LEVEL_PAGE);
-		const actualities = new Map(
-			(await levelsNamed(store, [...new Set(page.flatMap((level) => referencedIds(level[SEQ_PATH_EDGE.isPartOf])))])).map((actuality) => [
-				String(actuality[SEQ_PATH_FIELD.id]),
-				actuality,
-			]),
-		);
-		const superseded = page.filter((level) =>
-			referencedIds(level[SEQ_PATH_EDGE.isPartOf]).some((id) => {
-				const actuality = actualities.get(id);
-				return actuality?.[SEQ_PATH_FIELD.machine] === key.machine && referencedIds(actuality[SEQ_PATH_EDGE.config]).includes(key.config);
-			}),
-		);
-		for (const level of superseded) {
-			const id = String(level[SEQ_PATH_FIELD.id]);
-			await removeStoreReads(store, id);
-			const cleared = { [SEQ_PATH_FIELD.generatedKeys]: null, [SEQ_PATH_FIELD.recordsWhole]: null };
-			await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: id, accessLevel: keptLevel(), ...cleared });
-		}
+	// C-DECISION: a feature's store reads are read whole, a page at a time, up to as many as a store of records holds: its trace is what a rerun is decided from,
+	// and refusing a trace that haibun wrote left its config unable to start. They are read by their link to the feature's level record through a
+	// filter, since a store that serves a graph reads quads by a link up to a ceiling.
+	/** Reads each store read of the feature whose level record is `level`. */
+	private async storeReadsOf(level: string): Promise<TStoreRead[]> {
+		return (
+			await readUpTo(
+				this.store,
+				{ label: STORE_READ_LABEL, filters: equalTo({ [STORE_READ_EDGE.isPartOf]: level }), sortOrder: "asc", accessLevel: AccessQuery.all },
+				RECORDS_STORE_BOUND,
+			)
+		).map((read) => StoreReadSchema.parse(read));
 	}
-}
 
-/** Clears what the actualities of the config whose test subject is `config` hold of the features `selects` selects, so a run given --once
- *  runs them again in any state, and the features that read what they wrote: each such feature's record no longer states that it used its
- *  own file. Where `selects` is absent, it clears each actuality's digests, so every feature runs again. */
-export async function forgetConfig(store: IQuadStore, config: string, selects?: (path: string) => boolean): Promise<void> {
-	const all = await readUpTo(
-		store,
-		{ label: SEQ_PATH_LABEL, filters: equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.actuality }), accessLevel: AccessQuery.all },
-		MAX_PAGE_ROWS,
-	);
-	const ofConfig = all.filter((vertex) => referencedIds(vertex[SEQ_PATH_EDGE.config]).includes(config)).map((vertex) => ActualityLevelSchema.parse(vertex));
-	for (const actuality of ofConfig) {
-		if (selects === undefined) {
-			if (actuality[SEQ_PATH_FIELD.digest] !== undefined)
-				await store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: actuality[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), [SEQ_PATH_FIELD.digest]: null });
-			continue;
-		}
-		const within = [{ predicate: SEQ_PATH_FIELD.actuality, operator: "startsWith" as const, value: levelsOf(actuality[SEQ_PATH_FIELD.actuality]) }];
-		const features = await readUpTo(
-			store,
+	/** Reads the traced features of the actuality whose own record states `actuality`, each with its trace, in the order it ran them. */
+	private async tracedFeaturesOf(actuality: string): Promise<TRecordedFeature[]> {
+		const prefix = levelsOf(actuality);
+		const within = [{ predicate: SEQ_PATH_FIELD.actuality, operator: "startsWith" as const, value: prefix }];
+		const levels = await readUpTo(
+			this.store,
 			{ label: SEQ_PATH_LABEL, filters: [...within, ...equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature })], accessLevel: AccessQuery.all },
 			MAX_PAGE_ROWS,
 		);
-		for (const feature of features) {
-			const path = feature[SEQ_PATH_FIELD.path];
-			if (typeof path !== "string" || !selects(path)) continue;
-			const used = referencedIds(feature[SEQ_PATH_EDGE.used]);
-			const versions = await recordsNamed(
-				store,
-				used.map((id) => ({ label: SOURCE_VERSION_LABEL, id })),
-				AccessQuery.all,
+		const traced = levels.filter((level) => level[SEQ_PATH_FIELD.recordsWhole] !== undefined);
+		if (traced.length === 0) return [];
+		const versions = await recordsNamed(
+			this.store,
+			traced.flatMap((level) => referencedIds(level[SEQ_PATH_EDGE.used]).map((id) => ({ label: SOURCE_VERSION_LABEL, id }))),
+			AccessQuery.all,
+		);
+		const reads = new Map<string, TStoreRead[]>();
+		for (const level of traced) reads.set(String(level[SEQ_PATH_FIELD.id]), await this.storeReadsOf(String(level[SEQ_PATH_FIELD.id])));
+		return traced
+			.map((level) => ({ level, record: FeatureLevelSchema.parse(level) }))
+			.sort((a, b) => featureNumOf(a.record[SEQ_PATH_FIELD.actuality]) - featureNumOf(b.record[SEQ_PATH_FIELD.actuality]))
+			.map(({ level, record }) => {
+				const path = record[SEQ_PATH_FIELD.path];
+				const used = referencedIds(level[SEQ_PATH_EDGE.used]).map((id) => {
+					const version = versions.get(curieOf({ label: SOURCE_VERSION_LABEL, id }));
+					if (version === undefined) throw new Error(`the feature ${path} used the source version ${id}, which the store doesn't hold`);
+					return SourceVersionSchema.parse(version);
+				});
+				const own = used.find(({ source }) => source === path);
+				const line = record[SEQ_PATH_FIELD.untestedLine];
+				const why = record[SEQ_PATH_FIELD.untestedWhy];
+				const status = record[SEQ_PATH_FIELD.actionStatus];
+				const trace: TFeatureTrace = {
+					path,
+					passed: status === RECORDED_STATUS.completed,
+					source: own?.digest,
+					sources: Object.fromEntries(used.filter((version) => version !== own).map(({ source, digest }) => [source, digest])),
+					used: Object.fromEntries((reads.get(record[SEQ_PATH_FIELD.id]) ?? []).map((read) => [read.key, read.writtenBy ?? READ_AS_STARTED])),
+					generated: record[SEQ_PATH_FIELD.generatedKeys] ?? [],
+					recorded: record[SEQ_PATH_FIELD.recordsWhole] === true,
+					untested: line === undefined || why === undefined ? undefined : { line, why },
+				};
+				const tookMs = Date.parse(record[SEQ_PATH_FIELD.endedAtTime]) - Date.parse(record[SEQ_PATH_FIELD.generatedAtTime]);
+				return { trace, status, steps: record[SEQ_PATH_FIELD.steps], tookMs };
+			});
+	}
+
+	/** Returns a config's evidence under `key` as the store holds it, or undefined where its latest actuality didn't end, its digests were
+	 *  cleared, or none of its features ran with a trace: an actuality that ended in an error, or ran no feature, isn't evidence about the
+	 *  state. Each feature `wanted` names is read from the actuality that last ran it, reading back through the actualities of `key` that ended,
+	 *  newest first, until each is found or none is left. */
+	async read(key: TEvidenceKey, wanted: readonly string[]): Promise<TRecordedEvidence | undefined> {
+		const [latest] = await this.actualitiesOf(key, 0);
+		const ended = latest?.[SEQ_PATH_FIELD.endedAtTime];
+		const digest = latest?.[SEQ_PATH_FIELD.digest];
+		if (latest === undefined || ended === undefined || digest === undefined) return undefined;
+		const found = new Map<string, TRecordedFeature>();
+		const missing = () => wanted.some((path) => !found.has(path));
+		const take = async (actuality: z.infer<typeof ActualityLevelSchema>) => {
+			for (const feature of await this.tracedFeaturesOf(actuality[SEQ_PATH_FIELD.actuality])) if (!found.has(feature.trace.path)) found.set(feature.trace.path, feature);
+		};
+		await take(latest);
+		if (found.size === 0) return undefined;
+		// The actualities before the latest that ended are read, a page at a time, while a feature `wanted` names isn't found.
+		for (let offset = 1; missing(); offset += ACTUALITY_PAGE) {
+			const page = await this.actualitiesOf(key, offset);
+			if (page.length === 0) break;
+			for (const actuality of page) if (missing() && actuality[SEQ_PATH_FIELD.endedAtTime] !== undefined) await take(actuality);
+		}
+		const external = latest[SEQ_PATH_FIELD.external];
+		return {
+			features: [...found.values()],
+			outcome: latest[SEQ_PATH_FIELD.actionStatus],
+			age: Date.parse(ended),
+			digest,
+			...(external === undefined ? {} : { external: ExternalSchema.parse(JSON.parse(external)) }),
+		};
+	}
+
+	/** Merges `fields` into the record of the latest actuality of `key`, where the store holds one. A field null removes it. */
+	private async mergeLatest(key: TEvidenceKey, fields: Record<string, unknown>): Promise<void> {
+		const [latest] = await this.actualitiesOf(key, 0);
+		if (latest === undefined) return;
+		await this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: latest[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), ...fields });
+	}
+
+	/** Clears the digests of the latest actuality of `key`, so it isn't evidence about the state: its dependencies changed while it ran. */
+	forgetLatest(key: TEvidenceKey): Promise<void> {
+		return this.mergeLatest(key, { [SEQ_PATH_FIELD.digest]: null });
+	}
+
+	/** States on the latest actuality of `key` the digest of each directory outside the repository its steppers keep, as it left them. */
+	stateExternal(key: TEvidenceKey, external: TExternal): Promise<void> {
+		return this.mergeLatest(key, { [SEQ_PATH_FIELD.external]: JSON.stringify(external) });
+	}
+
+	/** Reads the level records `ids` name, each by its id, with one read. */
+	private async levelsNamed(ids: readonly string[]): Promise<Record<string, unknown>[]> {
+		if (ids.length === 0) return [];
+		return (await this.store.readRecords({ label: SEQ_PATH_LABEL, named: [...ids], bound: pageBound(ids.length), skipCount: true, accessLevel: AccessQuery.all })).vertices;
+	}
+
+	/** Removes each store read of the feature whose level record is `level`. */
+	private async removeStoreReads(level: string): Promise<void> {
+		const removed = await this.store.removeMany((await this.storeReadsOf(level)).map(({ id }) => ({ label: STORE_READ_LABEL, id })));
+		for (const one of removed) if ("refused" in one) throw new Error(storeReadKeptRefusal(level, one.refused));
+	}
+
+	/** Reads the level record of each feature that states a trace: one that states `recordsWhole`, whichever it states. Throws where the
+	 *  store holds more than `MAX_PAGE_ROWS` of them. */
+	private async tracedLevels(): Promise<Record<string, unknown>[]> {
+		const traced: Record<string, unknown>[] = [];
+		for (const whole of RECORDS_WHOLE_VALUES) {
+			const filters = equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature, [SEQ_PATH_FIELD.recordsWhole]: whole });
+			traced.push(...(await readOneOver(this.store, { label: SEQ_PATH_LABEL, filters, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS)));
+			if (traced.length > MAX_PAGE_ROWS) throw new Error(tracedLevelsOverRefusal(traced.length));
+		}
+		return traced;
+	}
+
+	/**
+	 * Removes the trace of each earlier level record of each feature `latest` records, among the actualities of `key`: its store reads, the
+	 * keys it generated, and its statement that it records them. A config's evidence reads a feature's trace from the actuality that last ran
+	 * it with one, so an earlier trace is never read again, whether the later feature passed or failed. An earlier record keeps its other
+	 * fields, the versions of the sources it used and its assertions. A record without a trace is read as a feature that ran without one, which
+	 * runs again, so the evidence of the config's other conditions doesn't state a trace the store no longer holds. The records with a trace
+	 * are read by the `recordsWhole` they state, through the store's paged read, so the removal reads the traces the store holds and
+	 * not every level record. Throws where the store holds more than `MAX_PAGE_ROWS` of them.
+	 */
+	async removeSupersededTraces(key: TTraceKey, latest: readonly TTracedLevel[]): Promise<void> {
+		if (latest.length === 0) return;
+		const [paths, own] = [new Set(latest.map(({ path }) => path)), new Set(latest.map(({ id }) => id))];
+		const earlier = (await this.tracedLevels()).filter((level) => !own.has(String(level[SEQ_PATH_FIELD.id])) && paths.has(String(level[SEQ_PATH_FIELD.path])));
+		for (let from = 0; from < earlier.length; from += TRACED_LEVEL_PAGE) {
+			const page = earlier.slice(from, from + TRACED_LEVEL_PAGE);
+			const actualities = new Map(
+				(await this.levelsNamed([...new Set(page.flatMap((level) => referencedIds(level[SEQ_PATH_EDGE.isPartOf])))])).map((actuality) => [
+					String(actuality[SEQ_PATH_FIELD.id]),
+					actuality,
+				]),
 			);
-			const own = used.filter((id) => SourceVersionSchema.parse(versions.get(curieOf({ label: SOURCE_VERSION_LABEL, id }))).source === path);
-			const id = String(feature[SEQ_PATH_FIELD.id]);
-			for (const version of own) await store.remove({ label: SEQ_PATH_LABEL, id, edge: { rel: LinkRelations.USED.rel, to: { label: SOURCE_VERSION_LABEL, id: version } } });
+			const superseded = page.filter((level) =>
+				referencedIds(level[SEQ_PATH_EDGE.isPartOf]).some((id) => {
+					const actuality = actualities.get(id);
+					return actuality?.[SEQ_PATH_FIELD.machine] === key.machine && referencedIds(actuality[SEQ_PATH_EDGE.config]).includes(key.config);
+				}),
+			);
+			for (const level of superseded) {
+				const id = String(level[SEQ_PATH_FIELD.id]);
+				await this.removeStoreReads(id);
+				const cleared = { [SEQ_PATH_FIELD.generatedKeys]: null, [SEQ_PATH_FIELD.recordsWhole]: null };
+				await this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: id, accessLevel: keptLevel(), ...cleared });
+			}
+		}
+	}
+
+	/** Clears what the actualities of the config whose test subject is `config` hold of the features `selects` selects, so a run given --once
+	 *  runs them again in any state, and the features that read what they wrote: each such feature's record no longer states that it used its
+	 *  own file. Where `selects` is absent, it clears each actuality's digests, so every feature runs again. */
+	async forgetConfig(config: string, selects?: (path: string) => boolean): Promise<void> {
+		const all = await readUpTo(
+			this.store,
+			{ label: SEQ_PATH_LABEL, filters: equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.actuality }), accessLevel: AccessQuery.all },
+			MAX_PAGE_ROWS,
+		);
+		const ofConfig = all.filter((vertex) => referencedIds(vertex[SEQ_PATH_EDGE.config]).includes(config)).map((vertex) => ActualityLevelSchema.parse(vertex));
+		for (const actuality of ofConfig) {
+			if (selects === undefined) {
+				if (actuality[SEQ_PATH_FIELD.digest] !== undefined)
+					await this.store.merge({ "@type": SEQ_PATH_LABEL, [SEQ_PATH_FIELD.id]: actuality[SEQ_PATH_FIELD.id], accessLevel: keptLevel(), [SEQ_PATH_FIELD.digest]: null });
+				continue;
+			}
+			const within = [{ predicate: SEQ_PATH_FIELD.actuality, operator: "startsWith" as const, value: levelsOf(actuality[SEQ_PATH_FIELD.actuality]) }];
+			const features = await readUpTo(
+				this.store,
+				{ label: SEQ_PATH_LABEL, filters: [...within, ...equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature })], accessLevel: AccessQuery.all },
+				MAX_PAGE_ROWS,
+			);
+			for (const feature of features) {
+				const path = feature[SEQ_PATH_FIELD.path];
+				if (typeof path !== "string" || !selects(path)) continue;
+				const used = referencedIds(feature[SEQ_PATH_EDGE.used]);
+				const versions = await recordsNamed(
+					this.store,
+					used.map((id) => ({ label: SOURCE_VERSION_LABEL, id })),
+					AccessQuery.all,
+				);
+				const own = used.filter((id) => SourceVersionSchema.parse(versions.get(curieOf({ label: SOURCE_VERSION_LABEL, id }))).source === path);
+				const id = String(feature[SEQ_PATH_FIELD.id]);
+				for (const version of own) await this.store.remove({ label: SEQ_PATH_LABEL, id, edge: { rel: LinkRelations.USED.rel, to: { label: SOURCE_VERSION_LABEL, id: version } } });
+			}
 		}
 	}
 }

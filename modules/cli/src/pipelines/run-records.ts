@@ -16,7 +16,7 @@ import { ACCESS_BROADEST_FIRST, type AccessLevel } from "@haibun/core/lib/domain
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
-import { removeSupersededTraces } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
+import { RecordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import { writeLevelRecord, writeLineRecords, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { lineRecordId, type TLevelNaming, type TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { callLevelOf, runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
@@ -193,7 +193,7 @@ export class RunRecording {
 		if (move.type !== EVENT_TYPE.actuality || move.stage !== LIFECYCLE_STAGE.end || machine === undefined) return;
 		const traced = [...this.levels.values()].filter((level) => level[SEQ_PATH_FIELD.actualityLevel] === EVENT_TYPE.feature && level[SEQ_PATH_FIELD.recordsWhole] !== undefined);
 		const latest = traced.map((level) => FeatureLevelSchema.parse(level)).map((level) => ({ id: level[SEQ_PATH_FIELD.id], path: level[SEQ_PATH_FIELD.path] }));
-		await removeSupersededTraces(this.store(), { machine, config: this.subject.id }, latest);
+		await new RecordedEvidence(this.store()).removeSupersededTraces({ machine, config: this.subject.id }, latest);
 	}
 }
 

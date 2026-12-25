@@ -8,7 +8,7 @@
 import path from "node:path";
 import { TEST_SUBJECT_KIND } from "@haibun/core/lib/domains/earl.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
-import { evidenceStoreOver, forgetConfig, forgetLatest, recordedEvidence, stateExternal } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
+import { evidenceStoreOver, RecordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import { RecordedEvidenceSchema } from "@haibun/core/lib/actuality/domains/recorded-evidence.js";
 import { heldBackgroundLines, holdBackgroundLines } from "@haibun/core/lib/actuality/pipelines/background-lines.js";
 import { BACKGROUND_LINES } from "@haibun/core/lib/domains/digest.js";
@@ -75,19 +75,20 @@ export async function verifiedWithEvidence(
 ): Promise<TVerification | undefined> {
 	const v = await verifiedDependencies(ports, readOnly, input, hashed);
 	if (v === undefined) return undefined;
-	const recorded = await inEvidenceStore(ports, v.store, (store) => recordedEvidence(store, v, ports.actualities.selectedOf(v)));
+	const recorded = await inEvidenceStore(ports, v.store, (store) => new RecordedEvidence(store).read(v, ports.actualities.selectedOf(v)));
 	return recorded === undefined ? v : { ...v, recorded: RecordedEvidenceSchema.parse(recorded) };
 }
 
 /** Clears the digests of the group's last actuality under `v`'s conditions on this machine, so it isn't evidence about the state: its
  *  dependencies changed while it ran. */
-export const forgetOutcome = async (ports: TEvidencePorts, v: TVerification): Promise<void> => void (await inEvidenceStore(ports, v.store, (store) => forgetLatest(store, v)));
+export const forgetOutcome = async (ports: TEvidencePorts, v: TVerification): Promise<void> =>
+	void (await inEvidenceStore(ports, v.store, (store) => new RecordedEvidence(store).forgetLatest(v)));
 
 /** States the digest of each directory the steppers keep outside the repository, as `v` reads them once an actuality ended, on the group's
  *  last actuality under `v`'s conditions on this machine. The directories change while features run, so the record states them as the
  *  actuality left them. */
 export const recordExternal = async (ports: TEvidencePorts, v: TVerification): Promise<void> =>
-	void (await inEvidenceStore(ports, v.store, (store) => stateExternal(store, v, v.external)));
+	void (await inEvidenceStore(ports, v.store, (store) => new RecordedEvidence(store).stateExternal(v, v.external)));
 
 /** Clears what the evidence's store holds of the actualities of the config at `configFile` of the features `filter` selects, so they run
  *  again in any state, and the features that read what they wrote. Without a filter, it clears each actuality's digests, so every feature
@@ -95,8 +96,8 @@ export const recordExternal = async (ports: TEvidencePorts, v: TVerification): P
 export async function forgetOutcomes(ports: TEvidencePorts, configFile: string, filter?: string): Promise<void> {
 	const config = ports.runSubject(path.resolve(configFile), TEST_SUBJECT_KIND.config).id;
 	const selects = filter === undefined ? undefined : ports.actualities.selectorOf(filter);
-	if (ports.ownEvidence !== undefined) return await forgetConfig(ports.ownEvidence, config, selects);
+	if (ports.ownEvidence !== undefined) return await new RecordedEvidence(ports.ownEvidence).forgetConfig(config, selects);
 	const store = await ports.actualities.recordsStoreAt(path.dirname(configFile));
 	if (store === undefined) return;
-	await inEvidenceStore(ports, store, (opened) => forgetConfig(opened, config, selects));
+	await inEvidenceStore(ports, store, (opened) => new RecordedEvidence(opened).forgetConfig(config, selects));
 }
