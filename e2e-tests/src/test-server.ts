@@ -1,3 +1,4 @@
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import nodeFS, { appendFileSync, rmSync, writeFileSync, readFileSync } from "fs";
 import { packageLocation } from "@haibun/core/lib/adapters/workspace-lib.js";
@@ -301,6 +302,7 @@ class TestServer extends AStepper {
 
 	steps = declareSteps({
 		placeNode: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: `place a node under {parent: ${DOMAIN_NODE}}`,
 			description: "Returns a node placed under the parent, whose contract states that the node is below the parent.",
 			contract: { products: DOMAIN_PLACED_NODE, states: [holds(BELOW, PRODUCTS, parameter("parent"))] },
@@ -320,12 +322,14 @@ class TestServer extends AStepper {
 			action: async () => OK,
 		},
 		rpcPing: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: "rpc ping",
 			description: "Returns a pong of true to a caller over RPC.",
 			contract: { products: TEST_DOMAIN.pong },
 			action: async () => actionOKWithProducts({ pong: true }),
 		},
 		rpcCall: {
+			capability: "TestServer:calls",
 			gwta: `rpc call {method: ${DOMAIN_STEP_METHOD}} to {url: ${DOMAIN_LINK}}( with {params: ${DOMAIN_JSON}})?( in reply to {question: ${DOMAIN_TEXT}})?( signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}})?`,
 			description:
 				"Calls the method over RPC at the URL, with the params, as the reply to the question and signed by the holder for the action where the line states them, as a caller outside this process, and returns what the call returned. The step is refused with the cause and the remedy of the response where the endpoint refuses the call, and fails where the endpoint refuses the call's authority or the response has another status.",
@@ -344,6 +348,7 @@ class TestServer extends AStepper {
 			},
 		},
 		mcpCall: {
+			capability: "TestServer:calls",
 			gwta: `mcp call {toolName: ${DOMAIN_STEP_METHOD}} to {url: ${DOMAIN_LINK}}( signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}})?`,
 			description:
 				"Calls the tool of the MCP endpoint at the URL, signed by the holder for the action where the line states them, as a caller outside this process, and returns what the tool returned. Fails with the text of the tool's result where the result is an error.",
@@ -354,6 +359,7 @@ class TestServer extends AStepper {
 			},
 		},
 		mcpShownSteps: {
+			capability: "TestServer:calls",
 			gwta: `mcp steps shown by {url: ${DOMAIN_LINK}} to {holder: ${DOMAIN_FAKE_HOLDER}}`,
 			description: "Lists the tools the MCP endpoint at the URL holds, and returns the steps the endpoint shows to the holder that the holder may call.",
 			contract: { products: DOMAIN_STEP_SUMMARIES },

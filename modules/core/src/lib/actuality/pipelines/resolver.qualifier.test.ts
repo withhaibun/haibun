@@ -5,6 +5,7 @@
  * A qualifier around a statement in which no step reads it is likewise refused as its line loads, with the cause `invalid` at the
  * qualifier's step and an edit remedy naming it.
  */
+import { READS_NOTHING_ITSELF } from "../../domains/actions.js";
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps } from "../../steps/domains/stepper.js";
 import { OK } from "../../domains/protocol.js";
@@ -27,6 +28,7 @@ class Writing extends AStepper {
 	description = "A step that writes at the access level a call states";
 	steps = declareSteps({
 		writeNote: {
+			capability: READS_NOTHING_ITSELF,
 			description: TEST_STEP,
 			gwta: "write the note",
 			requiresQualifiers: ["atAccess"],
@@ -34,8 +36,8 @@ class Writing extends AStepper {
 			contract: { changes: [] },
 			action: () => OK,
 		},
-		writeOnly: { description: TEST_STEP, gwta: "write only", requiresQualifiers: ["atAccess"], contract: { changes: [] }, action: () => OK },
-		plainStep: { description: TEST_STEP, gwta: "plain step", contract: { changes: [] }, action: () => OK },
+		writeOnly: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "write only", requiresQualifiers: ["atAccess"], contract: { changes: [] }, action: () => OK },
+		plainStep: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "plain step", contract: { changes: [] }, action: () => OK },
 	});
 }
 

@@ -1,3 +1,4 @@
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -35,6 +36,7 @@ class ProbeStepper extends AStepper {
 	cycles = { getConcerns: () => ({ domains: [declareDomain({ selectors: [PROBE_FIRED], schema: z.object({ firedAfter: z.number() }), description: "When the probe fired" })] }) };
 	steps = declareSteps({
 		fired: {
+			capability: READS_NOTHING_ITSELF,
 			exact: "the probe has fired",
 			description: "Holds once the probe's event arrives, and fails where the limit passes first",
 			waitsForEvent: true,

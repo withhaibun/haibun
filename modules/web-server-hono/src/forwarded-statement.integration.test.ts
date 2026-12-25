@@ -4,6 +4,7 @@
  * this process, each with its own world and store: the host serves RPC under a stand-in authority, and the launcher reaches it through a
  * remote proxy that signs as one holder.
  */
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEF_PROTO_OPTIONS, freePort, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
@@ -75,6 +76,7 @@ class Probe extends AStepper {
 	description = "Steps that require an action each.";
 	steps = declareSteps({
 		supplies: {
+			capability: READS_NOTHING_ITSELF,
 			description: TEST_STEP,
 			gwta: "probe supplies",
 			contract: { changes: [], products: DOMAIN_INDIVIDUAL_ADDRESS },

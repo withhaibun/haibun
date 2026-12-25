@@ -11,7 +11,7 @@ import { DOMAIN_JSON, DOMAIN_NUMBER, getPersistedDomains } from "@haibun/core/li
 import { recordOf } from "@haibun/core/lib/domains/json-text.js";
 import { egress } from "@haibun/core/lib/adapters/egress-gate.js";
 import { connectionOf, DESTINATION_KIND } from "@haibun/core/lib/domains/egress.js";
-import { AccessQuery, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { haibunNsForHost } from "@haibun/core/lib/domains/resource-identity.js";
 import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { recordAddress, recordOfAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
@@ -71,6 +71,7 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 			},
 		},
 		walkAddresses: {
+			readsAt: Access.private,
 			description: TEST_STEP,
 			gwta: `every address of the instance leads where it says, following at most {limit: ${DOMAIN_NUMBER}}`,
 			contract: { products: ADDRESSES_WALKED, changes: [] },

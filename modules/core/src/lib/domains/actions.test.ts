@@ -21,7 +21,9 @@ import {
 	narrowing,
 	readAction,
 	readCeilingOf,
+	READS_NOTHING_ITSELF,
 	requiredAction,
+	unstatedReadRefusal,
 	stepRequirements,
 	actionsRequired,
 	isRead,
@@ -41,8 +43,10 @@ import { Access, type AccessLevel, levelsWithin, withinAccess } from "./resource
 import { REFUSAL_CAUSE } from "./refusal.js";
 import { OUTSIDE_ACTION } from "./vocabularies.js";
 import { recordChange } from "../steps/domains/contract.js";
-import { PROCESS_GRANT } from "../steps/domains/stepper.js";
+import { declareSteps, PROCESS_GRANT } from "../steps/domains/stepper.js";
 import { refusalOf } from "../test/refusals.js";
+import { TEST_STEP } from "../test/test-step.js";
+import { OK } from "./protocol.js";
 
 /** The time the tests read delegations at: after every expiry in the past the tests state, and before every expiry in the future. */
 const NOW = Date.parse("2050-01-01T00:00:00Z");
@@ -52,9 +56,32 @@ describe("what a step requires", () => {
 		expect(requiredAction("Pool", "swim", { capability: ActionSchema.parse("Pool:enter") })).toBe("Pool:enter");
 	});
 
-	it("is a read at the level a read of records states, and the least read for a read that reads no records itself", () => {
+	it("is a read at the level a read states", () => {
 		expect(requiredAction("Pool", "hours", { contract: {}, readsAt: Access.private })).toBe("Read:private");
-		expect(requiredAction("Pool", "showPool", { contract: { products: "pool-view", changes: [] } }), "a view whose data loads through its own reads").toBe("Read:public");
+	});
+
+	it("refuses a read that states neither the level it reads at nor an action, so no level is taken in its place", () => {
+		const unstated = [{ contract: {} }, { contract: { products: "pool-view", changes: [] } }, { contract: { actionType: OUTSIDE_ACTION.view, products: "pool-view" } }];
+		for (const step of unstated) expect(() => requiredAction("Pool", "hours", step)).toThrow(unstatedReadRefusal("Pool", "hours"));
+	});
+
+	it("doesn't compile a declared read that states neither, whatever its contract states beside the read", () => {
+		const read = { description: TEST_STEP, action: () => OK };
+		const declared = () => [
+			// @ts-expect-error a read without a level or an action
+			declareSteps({ hours: { ...read, exact: "hours", contract: {} } }),
+			// @ts-expect-error a read that returns products
+			declareSteps({ hours: { ...read, exact: "hours", contract: { products: "pool-hours" } } }),
+			// @ts-expect-error a view, by the Action type its stepper states for each step
+			declareSteps({ hours: { ...read, exact: "hours", contract: {} } }, OUTSIDE_ACTION.view),
+			declareSteps({ hours: { ...read, exact: "hours", contract: {}, readsAt: Access.public } }),
+			declareSteps({ hours: { ...read, exact: "hours", contract: {}, capability: READS_NOTHING_ITSELF } }),
+			declareSteps({ drain: { ...read, exact: "drain", contract: { actionType: OUTSIDE_ACTION.update } } }),
+			declareSteps({ drain: { ...read, exact: "drain", contract: {} } }, OUTSIDE_ACTION.update),
+			declareSteps({ fill: { ...read, exact: "fill", contract: { changes: [recordChange("Lane")] } } }),
+			declareSteps({ drain: { ...read, exact: "drain" } }),
+		];
+		expect(declared).toBeTypeOf("function");
 	});
 
 	it("is the step's own name for a step without a contract, or one that writes or acts outside the store", () => {
@@ -111,7 +138,7 @@ describe("whether a step is a read", () => {
 	});
 
 	it("leaves a record of a ViewAction, which stays a read that a caller holding a read calls, as its descriptor states", () => {
-		const opened = { contract: { actionType: OUTSIDE_ACTION.view, products: "pool-view" } } as const;
+		const opened = { capability: READS_NOTHING_ITSELF, contract: { actionType: OUTSIDE_ACTION.view, products: "pool-view" } } as const;
 		expect([isRead(opened), isSafe(opened), leavesRecord(opened), outlivesFeature(opened)]).toEqual([true, true, true, false]);
 		expect(requiredAction("Pool", "showPool", opened), "the least read, as an unrecorded view's").toBe("Read:public");
 		expect(leavesRecord({ contract: { read: true, actionType: OUTSIDE_ACTION.view } }), "the descriptor a page and an RPC caller read").toBe(true);

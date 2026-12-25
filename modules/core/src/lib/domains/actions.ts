@@ -84,7 +84,7 @@ type TReadStated = { contract?: TStepContract | TContractSentences | TStatedCont
  *    steps declares one action, so a delegation can name them together.
  *  - `alsoRequires`: the actions a caller must hold beside that one, as an upload to a page also requires the read of the host's files.
  *  - `readsAt`: the level of the store's records the step reads. A gate refuses the step to a caller that doesn't hold a read at
- *    this level. A read that reads no records doesn't state it. */
+ *    this level. A read that reads no records itself, such as a combinator, states `READS_NOTHING_ITSELF` as its `capability` in its place. */
 // U-DECISION: a step states every action it requires, so the gate refuses a caller that lacks one before the step runs, and a listing states it. A
 // step checks an action itself only where an argument of the call determines whether it is required, such as a page's address that opens a file.
 export type TStepReads = TReadStated & { capability?: string; readsAt?: AccessLevel; alsoRequires?: readonly TAction[] };
@@ -166,19 +166,25 @@ export function outlivesFeature({ contract, processGrants }: TReadStated): boole
 /** The action of a step by its own name, which a step that doesn't declare a capability and doesn't read requires. */
 export const namedStepAction = (stepperName: string, stepName: string): TAction => `${stepperName}:${stepName}` as TAction;
 
+/** Why a read is refused as its step is declared: it states neither the level of the records it reads nor an action. */
+export const unstatedReadRefusal = (stepperName: string, stepName: string): string =>
+	`${stepperName}.${stepName} is a read and states neither \`readsAt\`, the level of the records it reads, nor \`capability\`, the action a caller holds to call it. State \`readsAt\`, or \`capability: READS_NOTHING_ITSELF\` where the step reads nothing itself`;
+
 /**
- * Returns the action a step requires. A step that declares a capability requires that action. A read without one requires a
- * read at its `readsAt` level, or the least read where it reads no records itself, as a view whose data loads through its own
- * gated reads. Any other step requires its own name, so a gate refuses a step that doesn't declare a requirement to every caller
- * that doesn't hold that name.
+ * Returns the action a step requires. A step that declares a capability requires that action. A read without one requires a read at its
+ * `readsAt` level, and is refused where it states neither. Any other step requires its own name, so a gate refuses a step that doesn't
+ * declare a requirement to every caller that doesn't hold that name.
  */
 export function requiredAction(stepperName: string, stepName: string, step: TStepReads): TAction {
 	if (step.capability !== undefined) return ActionSchema.parse(step.capability);
 	if (!isRead(step)) return namedStepAction(stepperName, stepName);
-	// X-DECISION: a read that reads no records itself requires the least read, so any caller holding a read may call it; a read of
-	// records states readsAt, and the store bounds every read to the caller's read ceiling besides.
-	return readAction(step.readsAt === undefined ? Access.public : step.readsAt);
+	if (step.readsAt === undefined) throw new Error(unstatedReadRefusal(stepperName, stepName));
+	return readAction(step.readsAt);
 }
+
+/** The action of a read that reads nothing itself, which any caller holding a read holds: a combinator, whose statement's steps each pass their
+ *  own gate, and a view, whose data loads through its own gated reads. */
+export const READS_NOTHING_ITSELF = readAction(Access.public);
 
 /** The fields that state what a call of a step requires, which its descriptor and its signature state. */
 export const RequirementFields = {

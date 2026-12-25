@@ -3,6 +3,7 @@
  * and states the gap of a goal that a step the caller may call doesn't return or that its own proof takes again, which leaves it
  * unknown. The step graph's lint reads the same signatures.
  */
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -90,9 +91,15 @@ describe("goals over producer rules", () => {
 		class Forms extends AStepper {
 			description = "Returns a cart, an order and its receipt by field, and the products of a statement it runs.";
 			steps = declareSteps({
-				one: { description: TEST_STEP, gwta: "fill one cart", contract: { products: "cart" }, action },
-				byField: { description: TEST_STEP, gwta: "order from {cart: cart}", contract: { products: { order: "order", receipt: "receipt" } }, action },
-				passOn: { description: TEST_STEP, gwta: "pass on {what: statement}", contract: { products: { of: "what" } }, action },
+				one: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "fill one cart", contract: { products: "cart" }, action },
+				byField: {
+					capability: READS_NOTHING_ITSELF,
+					description: TEST_STEP,
+					gwta: "order from {cart: cart}",
+					contract: { products: { order: "order", receipt: "receipt" } },
+					action,
+				},
+				passOn: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "pass on {what: statement}", contract: { products: { of: "what" } }, action },
 			});
 		}
 		const after = stepSignatures([new Forms()]);

@@ -4,6 +4,7 @@
  * source doesn't write, and a soft line break keeps the line break the source writes rather than collapsing to a space. An image a
  * markdown image link names shows its bytes, read through the file the link names, as the page's one file reference shows them.
  */
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
 import { newPage, stepsShown, stepNames } from "../../test/setup.js";
@@ -31,7 +32,13 @@ vi.mock("../controllers/file-controller.js", () => ({
 
 /** The catalog the text's image is read against, and the step its File's records offer. */
 const FILE_SPEC: TCatalogSpec = { types: ["File"], links: { File: { content: { method: CONTENT_OF, param: "file", summary: "Open the file" } } } };
-const FILE_STEP = { ...stepNames("FileStepper", "contentOf"), pattern: "the bytes of {file}", contract: { read: true }, paramDomains: { file: "muskeg-file" } };
+const FILE_STEP = {
+	...stepNames("FileStepper", "contentOf"),
+	pattern: "the bytes of {file}",
+	contract: { read: true },
+	readsAt: Access.public,
+	paramDomains: { file: "muskeg-file" },
+};
 
 /** Renders `text` as markdown on a page that holds that catalog, and returns the element that shows it. */
 async function renderMarkdown(text: string): Promise<ShuMarkdown> {

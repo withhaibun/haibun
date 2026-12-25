@@ -67,7 +67,7 @@ import { readUpTo, equalTo } from "../../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS, type TStepLink } from "../../domains/hypermedia.js";
 import { factDomainDefinition } from "../../records/domains/facts.js";
 import { streamContext, streamOver } from "../../transport/domains/step-stream-context.js";
-import { actionsRequired, capabilityAllows } from "../../domains/actions.js";
+import { actionsRequired, capabilityAllows, READS_NOTHING_ITSELF } from "../../domains/actions.js";
 import { WRITE_FILES_ACTION } from "../../domains/storage-port.js";
 import {
 	attributedCall,
@@ -181,11 +181,18 @@ class PassesOn extends AStepper implements IHasCycles {
 	}
 	private ran = ({ what }: { what: TFeatureStep[] }, featureStep: TFeatureStep) => proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, what);
 	steps = declareSteps({
-		counts: { description: TEST_STEP, gwta: COUNT, contract: { products: TEST_DOMAIN.count }, action: async () => actionOKWithProducts({ count: 1 }) },
+		counts: {
+			capability: READS_NOTHING_ITSELF,
+			description: TEST_STEP,
+			gwta: COUNT,
+			contract: { products: TEST_DOMAIN.count },
+			action: async () => actionOKWithProducts({ count: 1 }),
+		},
 		unnamed: { description: TEST_STEP, gwta: COUNT_UNNAMED, action: async () => actionOKWithProducts({ count: 1 }) },
-		answersAs: { description: TEST_STEP, gwta: `${ANSWER_AS} {what: statement}`, contract: { products: { of: "what" } }, action: this.ran },
+		answersAs: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: `${ANSWER_AS} {what: statement}`, contract: { products: { of: "what" } }, action: this.ran },
 		passesOn: { description: TEST_STEP, gwta: `${PASS_ON} {what: statement}`, action: this.ran },
 		answersWrongly: {
+			capability: READS_NOTHING_ITSELF,
 			description: TEST_STEP,
 			gwta: `${ANSWER_WRONGLY} {what: statement}`,
 			contract: { products: { of: "what" } },
@@ -721,6 +728,7 @@ describe("step-dispatch", () => {
 				description = "A step that filters by a value its domain validates.";
 				steps = declareSteps({
 					filters: {
+						capability: READS_NOTHING_ITSELF,
 						description: TEST_STEP,
 						gwta: `filter by {filter: ${FILTER}}`,
 						contract: { products: TEST_DOMAIN.echoed },
@@ -763,7 +771,9 @@ describe("step-dispatch", () => {
 		it("refuses a step that names a parameter that isn't a statement", () => {
 			const naming = new (class extends AStepper {
 				description = "A step that passes on the products of a parameter that isn't a statement.";
-				steps = declareSteps({ names: { description: TEST_STEP, gwta: "name {n: number}", contract: { products: { of: "n" } }, action: async () => OK } });
+				steps = declareSteps({
+					names: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "name {n: number}", contract: { products: { of: "n" } }, action: async () => OK },
+				});
 			})();
 			expect(() => new StepRegistry([naming], world), "a step naming a parameter that doesn't take a statement").toThrow(productsOfNotStatementRefusal("n"));
 		});
@@ -773,6 +783,7 @@ describe("step-dispatch", () => {
 				description = "A step that reads a record by its type and id.";
 				steps = declareSteps({
 					readsRecord: {
+						capability: READS_NOTHING_ITSELF,
 						description: TEST_STEP,
 						gwta: `read {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}`,
 						recordIds: { id: "label" },
@@ -941,6 +952,7 @@ describe("step-dispatch", () => {
 				description = "A step that dispatches another beneath it, and one that reads the agent it acts as.";
 				steps = declareSteps({
 					inner: {
+						capability: READS_NOTHING_ITSELF,
 						description: TEST_STEP,
 						gwta: "act as the agent",
 						contract: { changes: [] },
@@ -950,6 +962,7 @@ describe("step-dispatch", () => {
 						},
 					},
 					outer: {
+						capability: READS_NOTHING_ITSELF,
 						description: TEST_STEP,
 						gwta: "act as the agent beneath",
 						contract: { changes: [] },
@@ -1222,6 +1235,7 @@ describe("step-dispatch", () => {
 				description = "A view a person opens.";
 				steps = declareSteps({
 					showCount: {
+						capability: READS_NOTHING_ITSELF,
 						description: TEST_STEP,
 						gwta: "show count",
 						contract: { actionType: OUTSIDE_ACTION.view, products: TEST_DOMAIN.count },
@@ -1286,7 +1300,13 @@ describe("step-dispatch", () => {
 			const stepper = new (class extends AStepper {
 				description = "An act that counts.";
 				steps = declareSteps({
-					counts: { description: TEST_STEP, gwta: "counts", contract: { products: TEST_DOMAIN.count }, action: async () => actionOKWithProducts({ count: 7 }) },
+					counts: {
+						capability: READS_NOTHING_ITSELF,
+						description: TEST_STEP,
+						gwta: "counts",
+						contract: { products: TEST_DOMAIN.count },
+						action: async () => actionOKWithProducts({ count: 7 }),
+					},
 				});
 			})();
 			const steppers = [stepper];
@@ -1313,8 +1333,15 @@ describe("step-dispatch", () => {
 			const stepper = new (class extends AStepper {
 				description = "Steps whose products are retained and not retained.";
 				steps = declareSteps({
-					counted: { description: TEST_STEP, gwta: "counted", contract: { products: TEST_DOMAIN.count }, action: async () => actionOKWithProducts({ count: 4 }) },
+					counted: {
+						capability: READS_NOTHING_ITSELF,
+						description: TEST_STEP,
+						gwta: "counted",
+						contract: { products: TEST_DOMAIN.count },
+						action: async () => actionOKWithProducts({ count: 4 }),
+					},
 					notRetained: {
+						capability: READS_NOTHING_ITSELF,
 						description: TEST_STEP,
 						gwta: "not retained",
 						contract: { products: TEST_DOMAIN.count },
@@ -1452,9 +1479,21 @@ describe("step-dispatch", () => {
 		class DomainEchoStepper extends AStepper {
 			description = "A step that produces a test letter, and steps that declare domains wrongly.";
 			steps = declareSteps({
-				produceEmail: { description: TEST_STEP, gwta: "produce an letter", contract: { products: "test-letter" }, action: () => actionOKWithProducts({ id: "e1", subject: "hi" }) },
+				produceEmail: {
+					capability: READS_NOTHING_ITSELF,
+					description: TEST_STEP,
+					gwta: "produce an letter",
+					contract: { products: "test-letter" },
+					action: () => actionOKWithProducts({ id: "e1", subject: "hi" }),
+				},
 				unregisteredInput: { description: TEST_STEP, gwta: "consume {who: no-such-domain}", action: () => OK },
-				unknownDomain: { description: TEST_STEP, gwta: "produce a ghost", contract: { products: "not-registered" }, action: () => actionOKWithProducts({}) },
+				unknownDomain: {
+					capability: READS_NOTHING_ITSELF,
+					description: TEST_STEP,
+					gwta: "produce a ghost",
+					contract: { products: "not-registered" },
+					action: () => actionOKWithProducts({}),
+				},
 			});
 		}
 
@@ -1581,7 +1620,12 @@ describe("step-dispatch", () => {
 		});
 
 		it("states in a link's summary that actuality records each call of a ViewAction step, and not of a ReadAction step", async () => {
-			const reads = (actionType: TOutsideAction) => ({ description: TEST_STEP, contract: { actionType, products: "demo-permit" }, action: () => OK });
+			const reads = (actionType: TOutsideAction) => ({
+				capability: READS_NOTHING_ITSELF,
+				description: TEST_STEP,
+				contract: { actionType, products: "demo-permit" },
+				action: () => OK,
+			});
 			class ReaderStepper extends AStepper {
 				description = "Steps that view and read a demo permit.";
 				steps = declareSteps({
@@ -1604,7 +1648,13 @@ describe("step-dispatch", () => {
 			class IsolatedStepper extends AStepper {
 				description = "A step whose product the other steps don't take.";
 				steps = declareSteps({
-					produce: { description: TEST_STEP, gwta: "produce a lone product", contract: { products: "lone-domain" }, action: () => actionOKWithProducts({ id: "x" }) },
+					produce: {
+						capability: READS_NOTHING_ITSELF,
+						description: TEST_STEP,
+						gwta: "produce a lone product",
+						contract: { products: "lone-domain" },
+						action: () => actionOKWithProducts({ id: "x" }),
+					},
 				});
 			}
 			registerDomains(world, [[declareDomain({ selectors: ["lone-domain"], schema: z.object({ id: z.string() }), description: "Lone" })]]);
@@ -1681,7 +1731,13 @@ describe("step-dispatch", () => {
 			class IdlessStepper extends AStepper {
 				description = "Steps that produce and consume a product without an id.";
 				steps = declareSteps({
-					produce: { description: TEST_STEP, gwta: "produce an idless thing", contract: { products: "idless" }, action: () => actionOKWithProducts({ name: "thing" }) },
+					produce: {
+						capability: READS_NOTHING_ITSELF,
+						description: TEST_STEP,
+						gwta: "produce an idless thing",
+						contract: { products: "idless" },
+						action: () => actionOKWithProducts({ name: "thing" }),
+					},
 					consume: { description: TEST_STEP, gwta: "consume {what: idless}", action: () => OK },
 				});
 			}

@@ -67,7 +67,14 @@ describe("graphHostOf", () => {
 
 describe("a graph view's reads", () => {
 	const QUERY = "graphQuery";
-	const stepOf = (stepName: string) => ({ method: `GraphStepper-${stepName}`, stepperName: "GraphStepper", stepName, pattern: stepName, contract: { read: true as const } });
+	const stepOf = (stepName: string) => ({
+		method: `GraphStepper-${stepName}`,
+		stepperName: "GraphStepper",
+		stepName,
+		pattern: stepName,
+		contract: { read: true as const },
+		readsAt: Access.public,
+	});
 	const email = (id: string) => ({ subject: id, predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1, accessLevel: Access.private });
 	const cluster = { type: "Email", totalCount: 2, sampledCount: 2, omittedCount: 0, sampledSubjects: ["a", "b"], displayLabels: {} };
 	/** The whole read of the Email a, which no edge reaches. */

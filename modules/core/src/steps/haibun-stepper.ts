@@ -92,7 +92,7 @@ import {
 	runWritingAt,
 	shownTo,
 } from "../lib/domains/capability-context.js";
-import { readAction, requiredAction } from "../lib/domains/actions.js";
+import { readAction, READS_NOTHING_ITSELF, requiredAction } from "../lib/domains/actions.js";
 import type { TAsOf } from "../lib/domains/value-schemas.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/references.js";
 import { actionRefused, carriedRefusal } from "../lib/transport/domains/rpc-wire.js";
@@ -438,6 +438,7 @@ class Haibun extends AStepper implements IHasCycles {
 			context: ({ asOf }, featureStep) => this.asOfContext(asOf, featureStep),
 		},
 		atAccess: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: qualifierPattern(QUALIFIER.atAccess),
 			description:
 				"Proves the statement with each new record a step derives stored at the access level stated, where the step's input doesn't state the record's level. The level is as stated even where the step reads an argument at a more private one. A record a caller states writes the level it states, and a held record writes the level it is held at. The record's type and the caller's capability still bound the level, so a statement isn't written wider than its caller may write.",
@@ -474,6 +475,7 @@ class Haibun extends AStepper implements IHasCycles {
 			context: ({ store }) => Promise.resolve(<T>(run: () => Promise<T>) => runAtStore(String(store), run)),
 		},
 		forEach: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: `for each {what: ${DOMAIN_VARIABLE_NAME}} of {list: ${DOMAIN_STATEMENT}}: {statement: ${DOMAIN_STATEMENT}}`,
 			description:
 				"Proves the statement after the colon for each item of the list's statement, as its combinators make the list, with the item bound to the variable: its id, and each of its fields as variable.field. Holds where the statement holds for every item, and is refused with the first item's refusal otherwise.",
@@ -522,6 +524,7 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 
 		until: {
+			capability: READS_NOTHING_ITSELF,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			description: 'Proves the statements again until they hold, and is refuted where they haven\'t held within the duration, e.g. `until passes within "2s"`: ◇≤d P.',
 			gwta: `until {statements:${DOMAIN_STATEMENT}} within {${UNTIL_DURATION}: ${DOMAIN_DURATION}}`,
@@ -541,7 +544,13 @@ class Haibun extends AStepper implements IHasCycles {
 				return result.ok ? OK : actionNotOK(`backgrounds failed: ${result.errorMessage}`);
 			},
 		},
-		nothing: { exact: "", description: "Matches a blank line or one that holds only a comment, and passes.", contract: { changes: [] }, action: () => OK },
+		nothing: {
+			exact: "",
+			capability: READS_NOTHING_ITSELF,
+			description: "Matches a blank line or one that holds only a comment, and passes.",
+			contract: { changes: [] },
+			action: () => OK,
+		},
 		prose: { prose: true, description: "Matches a prose line, a sentence that a step's pattern doesn't match, and passes.", action: () => OK },
 
 		feature: {
@@ -580,6 +589,7 @@ class Haibun extends AStepper implements IHasCycles {
 			},
 		},
 		comment: {
+			capability: READS_NOTHING_ITSELF,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `${LINE_COMMENT_MARK}{comment: ${DOMAIN_LINE_COMMENT}}`,
 			description: "Matches a line's `;;` comment and passes.",

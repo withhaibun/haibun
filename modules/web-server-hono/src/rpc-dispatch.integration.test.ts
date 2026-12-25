@@ -20,7 +20,7 @@ import {
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
-import { ActionSchema, FOLLOWS_THE_RUN, readAction } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, FOLLOWS_THE_RUN, readAction, READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { STORE_METHOD_PREFIX, STORE_READ } from "@haibun/core/lib/domains/store-protocol.js";
 import { GraphQuerySchema, PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import * as z from "zod";
@@ -715,7 +715,7 @@ class ReadStepper extends AStepper {
 
 	steps = declareSteps({
 		asked: { description: TEST_STEP, gwta: "run is asked what it holds", contract: {}, readsAt: Access.public, action: () => Promise.resolve(OK) },
-		viewed: { description: TEST_STEP, gwta: "run is viewed", contract: { actionType: OUTSIDE_ACTION.view }, action: () => Promise.resolve(OK) },
+		viewed: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "run is viewed", contract: { actionType: OUTSIDE_ACTION.view }, action: () => Promise.resolve(OK) },
 		unnarrated: {
 			description: TEST_STEP,
 			gwta: `run didn't narrate {method: ${DOMAIN_STEP_METHOD}}`,

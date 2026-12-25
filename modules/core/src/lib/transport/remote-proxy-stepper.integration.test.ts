@@ -1,3 +1,4 @@
+import { READS_NOTHING_ITSELF } from "../domains/actions.js";
 import { describe, it, expect, beforeAll } from "vitest";
 import * as z from "zod";
 import { RemoteStepperProxy } from "./remote-proxy-stepper.js";
@@ -51,6 +52,7 @@ class EchoStepper extends AStepper {
 	};
 	steps = declareSteps({
 		echo: {
+			capability: READS_NOTHING_ITSELF,
 			description: TEST_STEP,
 			gwta: `echo {message: ${DOMAIN_TEXT}}`,
 			contract: { products: TEST_DOMAIN.echoed },
@@ -66,12 +68,14 @@ class EchoStepper extends AStepper {
 		acts: { description: TEST_STEP, gwta: "act", action: async () => OK },
 		refuses: { description: TEST_STEP, gwta: "refuse", action: async () => actionNotOK(REFUSED) },
 		echoPick: {
+			capability: READS_NOTHING_ITSELF,
 			description: TEST_STEP,
 			gwta: `echo the pick {pick: ${DOMAIN_PICK}}`,
 			contract: { products: TEST_DOMAIN.echoed },
 			action: async ({ pick }) => actionOKWithProducts({ echoed: String(pick.value) }),
 		},
 		echoLabel: {
+			capability: READS_NOTHING_ITSELF,
 			description: TEST_STEP,
 			gwta: `echo the label of {query: ${DOMAIN_JSON_OBJECT}}`,
 			contract: { products: ECHOED_LABEL },

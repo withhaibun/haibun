@@ -5,6 +5,7 @@
  * call its type declares, shows them as an image where the reference shows its image, and shows the refusal's remedy where the caller
  * may not read them. It links the record's view, which saves the file.
  */
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render, type TemplateResult } from "lit";
 import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -115,7 +116,7 @@ describe("a reference to a record that carries bytes", () => {
 		newPage();
 		declareRegistry(
 			stepsShown(
-				[{ ...stepNames("FileStepper", "contentOf"), pattern: "the bytes of {file}", contract: { read: true }, paramDomains: { file: "muskeg-file" } }],
+				[{ ...stepNames("FileStepper", "contentOf"), pattern: "the bytes of {file}", contract: { read: true }, readsAt: Access.public, paramDomains: { file: "muskeg-file" } }],
 				{},
 				catalogOf(FILE_SPEC),
 			),

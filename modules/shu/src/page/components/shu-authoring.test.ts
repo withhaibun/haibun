@@ -25,7 +25,13 @@ const GRAPH_QUERY = stepMethodName("GraphStepper", "graphQuery");
 const declared = (method: string) => {
 	const [stepperName = "", stepName = ""] = method.split("-");
 	const saves = method !== RPC_METHOD.INDIVIDUALS_OF && method !== GRAPH_QUERY;
-	return { method, stepperName, stepName, pattern: `${stepName} {term}`, contract: { read: !saves, ...(saves ? { products: SAVED_DECLARATION_DOMAIN } : {}) } };
+	return {
+		method,
+		stepperName,
+		stepName,
+		pattern: `${stepName} {term}`,
+		...(saves ? { contract: { read: false, products: SAVED_DECLARATION_DOMAIN } } : { contract: { read: true }, readsAt: Access.public }),
+	};
 };
 
 describe("the authoring view", () => {

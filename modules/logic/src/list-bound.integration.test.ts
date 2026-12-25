@@ -1,3 +1,4 @@
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { CountedFields } from "@haibun/core/lib/domains/counted-pages.js";
@@ -28,6 +29,7 @@ class ProbeStepper extends AStepper {
 	};
 	steps = declareSteps({
 		listed: {
+			capability: READS_NOTHING_ITSELF,
 			exact: "list the rows",
 			description: "Lists the probe's rows, up to the limit a list states",
 			requiresListLimit: true,

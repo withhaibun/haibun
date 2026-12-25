@@ -36,7 +36,7 @@ import { constructorName } from "../../domains/constructor-name.js";
 import { declaringCaller, type TCallSite } from "../../domains/declared-at.js";
 import { DOMAIN_TITLE, type DOMAIN_STRING, type DOMAIN_UNION, type DomainTypes } from "../../domains/domains.js";
 import type { TTickerDeclaration } from "../../domains/urakata.js";
-import type { TOutsideAction } from "../../domains/vocabularies.js";
+import type { OUTSIDE_ACTION, TOutsideAction } from "../../domains/vocabularies.js";
 
 export const StepperKinds = {
 	MONITOR: "MONITOR",
@@ -509,6 +509,18 @@ type TDeclaredAction<P, Q> = {
 type TDeclaredReading<P> = Omit<TReadingStep, "context"> & { context?(args: TArgsOf<P>, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal> };
 /** A step as `declareSteps` takes it: its pattern `P`, as a gwta or an exact line, and an action typed by that pattern, or a reading. */
 export type TDeclaredStep<P, Q = unknown> = Omit<TStepperStepBase, "takesListQuery"> & { gwta?: P; exact?: P } & (TDeclaredAction<P, Q> | TDeclaredReading<P>);
+/** Whether a contract, as its step writes it, is one that writes nothing and does nothing outside the store, where `A` is the Action type its stepper
+ *  states for every step. A contract typed as `TStepContract` states each field as optional, so it isn't judged here. */
+type TReadsOnly<C, A> = "written" extends keyof C ? false : C extends { changes: infer G } ? (G extends readonly never[] ? TActsAsRead<C, A> : false) : TActsAsRead<C, A>;
+type TActsAsRead<C, A> = (C extends { actionType: infer Own } ? Own : A) extends (typeof OUTSIDE_ACTION)["read" | "view"] | undefined ? true : false;
+/** What a read lacks that states neither the level it reads at nor an action. A step this type doesn't judge is judged as it registers (`requiredAction`). */
+type TLacksOfRead<S, A> = S extends { capability: string } | { readsAt: AccessLevel } | { processGrants: unknown }
+	? unknown
+	: S extends { contract: infer C }
+		? TReadsOnly<C, A> extends true
+			? { readsAt: AccessLevel }
+			: unknown
+		: unknown;
 /** The key under which a stepper's steps hold where `declareSteps` was called, which a step's definition links as its source. */
 export const STEPS_SOURCE: unique symbol = Symbol("stepsSource");
 /** A stepper's steps as `declareSteps` takes them, each by its name with its pattern `T[K]` and its list arguments `Q[K]`. */
@@ -531,9 +543,9 @@ type TListArgsOf<Q> = { [K in keyof Q]: { takesListQuery?: (args: never, query: 
  * `actionType` is the schema.org Action type of what every step does outside the store, which a step's contract states instead
  * where it differs, so a stepper states its effect once.
  */
-export const declareSteps = <const T extends Record<string, unknown>, Q, S extends Record<keyof T, object>>(
-	steps: TDeclaredSteps<T, Q> & TListArgsOf<Q> & S,
-	actionType?: TOutsideAction,
+export const declareSteps = <const T extends Record<string, unknown>, Q, S extends Record<keyof T, object>, A extends TOutsideAction | undefined = undefined>(
+	steps: TDeclaredSteps<T, Q> & TListArgsOf<Q> & S & { [K in keyof S]: TLacksOfRead<S[K], A> },
+	actionType?: A,
 ): TDeclaredStepsOf<T, Q> & S => ({
 	...(actionType === undefined ? steps : (Object.fromEntries(Object.entries(steps).map(([key, step]) => [key, typedStep(step, actionType)])) as typeof steps)),
 	[STEPS_SOURCE]: declaringCaller("declareSteps", new Error().stack),

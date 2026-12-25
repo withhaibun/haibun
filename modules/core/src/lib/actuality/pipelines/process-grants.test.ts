@@ -1,3 +1,4 @@
+import { READS_NOTHING_ITSELF } from "../../domains/actions.js";
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps, PROCESS_GRANT, type CStepper } from "../../steps/domains/stepper.js";
 import { actionOK } from "../../domains/util.js";
@@ -23,7 +24,7 @@ class Processes extends AStepper {
 			contract: {},
 			action: () => actionOK(),
 		},
-		readClock: { gwta: "read the clock", description: "Reads the clock", contract: {}, action: () => actionOK() },
+		readClock: { capability: READS_NOTHING_ITSELF, gwta: "read the clock", description: "Reads the clock", contract: {}, action: () => actionOK() },
 	});
 }
 

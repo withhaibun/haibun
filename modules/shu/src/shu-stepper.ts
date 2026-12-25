@@ -3,6 +3,7 @@
  * Any application that loads this stepper gets a UI driven entirely by stepper concerns.
  */
 import { SHU_TARGET_DECLARATIONS } from "./domains/concern-targets.js";
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import * as z from "zod";
 import { AStepper, type IHasOptions } from "@haibun/core/lib/astepper.js";
@@ -226,6 +227,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			action: () => actionOKWithProducts({ apps: [...this.appPaths].map((path) => ({ path })), ...counted(this.appPaths.size) }),
 		},
 		showPolymorphicGraphView: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: "show polymorphic graph view",
 			description:
 				"Opens the polymorphic graph view of the shu app: one graph as a force cloud, a layered flow, a gantt or a sequence. The dispatcher injects the markers that mount the view from the domain's declaration.",

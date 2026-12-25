@@ -9,6 +9,7 @@ import { WEB_SERVER_STEPPER } from "@haibun/web-server-hono/domains/web-server.j
 import { CLIENT_LOG_ACTION, RECORD_BLIPS_ACTION, RECORD_BLIPS_READS_AT } from "./page/domains/page-calls.js";
 import * as z from "zod";
 
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { AStepper, type IHasCycles, type IHasOptions, StepperKinds, CycleWhen, type TEndFeature, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { recordBlip } from "@haibun/core/lib/pipelines/record-blip.js";
 // The view vocabulary declares itself at import, so an arriving batch finds its names already declared here.
@@ -317,6 +318,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		// + `_summary`) are injected by the dispatcher from each domain's `ui.component`,
 		// so every view-opening step shares the same single mechanism.
 		showMonitor: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: "show monitor",
 			description:
 				"Opens the monitor column of the shu app, which draws actuality's monitor and event log. The dispatcher injects the markers that mount the view from the domain's declaration.",
@@ -325,6 +327,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			action: () => actionOKWithProducts({}),
 		},
 		showDocument: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: "show document",
 			description:
 				"Opens the document column of the shu app, the document and artifact viewer. The dispatcher injects the markers that mount the view from the domain's declaration.",

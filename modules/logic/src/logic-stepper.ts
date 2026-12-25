@@ -1,3 +1,4 @@
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { ANCHOR_RELATIONS } from "./domains/anchor-relations.js";
 import { AStepper, PROCESS_GRANT, READING, type IHasCycles, type IHasOptions, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -224,6 +225,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		// C-DECISION: an implication proves its action once. A line that repeats an action states what ends it and for how long, as `until <action> and <condition> within
 		// <duration>`, so no line repeats without a limit of time.
 		ifThen: {
+			capability: READS_NOTHING_ITSELF,
 			contract: { changes: [] },
 			gwta: IMPLICATION_PATTERN,
 			description:
@@ -231,6 +233,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			reading: READING.ifThen,
 		},
 		anyOf: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: DISJUNCTION_PATTERN,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			description: "Holds where one of the statements `or` joins holds: A ∨ B ∨ C. Each is proved in order, up to the first that holds.",
@@ -238,6 +241,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			reading: READING.anyOf,
 		},
 		allOf: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: CONJUNCTION_PATTERN,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			description:
@@ -246,6 +250,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			reading: READING.allOf,
 		},
 		notThat: {
+			capability: READS_NOTHING_ITSELF,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: NOT_THAT_GWTA,
 			description:
@@ -254,6 +259,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			reading: READING.notThat,
 		},
 		unknownWhether: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: `unknown whether {statements: ${DOMAIN_CLAUSE}}`,
 			description:
 				"Holds where its statement is unknown, such as a call the gate refused, a goal without a fact or a claim the records don't entail, and is refuted where its statement has any other verdict. Its products hold why its statement is unknown: the refusal's cause with its fields, such as the action a refused call lacked or a claim's witness, and its remedy, or the cause failed, and the failing step's seqPath.",
@@ -261,6 +267,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			reading: READING.unknownWhether,
 		},
 		refused: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: `{statements: ${DOMAIN_CLAUSE}} is refused( lacking {action: ${DOMAIN_STEP_ACTION}})?( as {cause: ${DOMAIN_REFUSAL_CAUSE}})?`,
 			description:
 				'Holds where its statement is unknown because a call was refused, and the refusal lacks the named action and has the named cause where the line names them, such as `holding only "Read:public", given x as "2" is refused lacking "VariablesStepper:given"`. It is refuted where its statement is proved, is refuted, is unknown without a refusal, or is refused otherwise, and a contradiction stays one. Its products hold the refusal\'s cause, its typed fields and its remedy.',
@@ -269,18 +276,21 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			reading: READING.refused,
 		},
 		some: {
+			capability: READS_NOTHING_ITSELF,
 			contract: { changes: [] },
 			gwta: `some ${QUANTIFIED}`,
 			description: `Holds where the statement holds for a member of the domain: ${DL_SYMBOL.some}x ${DL_SYMBOL.member} D. P(x). An empty domain doesn't have one. A member's fields are read as x.field, and a list combinator stated before it, such as whose, selects the members.`,
 			reading: READING.some,
 		},
 		every: {
+			capability: READS_NOTHING_ITSELF,
 			contract: { changes: [] },
 			gwta: `every ${QUANTIFIED}`,
 			description: `Holds where the statement holds for every member of the domain: ${DL_SYMBOL.all}x ${DL_SYMBOL.member} D. P(x). It holds over an empty domain. A member's fields are read as x.field, and a list combinator stated before it, such as whose, selects the members.`,
 			reading: READING.every,
 		},
 		resolve: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: RESOLVE_STATEMENT,
 			description:
 				"Proves a goal over the producer rules that the steps' signatures state, without calling a step. Returns its verdict, the facts that prove it, the plans that would prove it, and a proved goal's proof as statements. A goal that lacks both a fact and a plan is unknown, and the first sub-goal it couldn't prove is proved under it.",
@@ -288,6 +298,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: ({ goal }, featureStep) => resolved(this.goalScope(), featureStep, goal, RESOLVE_STATEMENT),
 		},
 		ensure: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: `ensure {goal: ${DOMAIN_DOMAIN_GOAL}}`,
 			unique: true,
 			description:
@@ -321,6 +332,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, stepAsOf(), taskStatesPorts(this.getWorld())),
 		},
 		showDerivation: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: `show derivation of {statement: ${DOMAIN_STATEMENT}}`,
 			description:
 				"Proves a statement of one step under this step, and returns its verdict, the records its proof wrote, the calls among them with the actions that allowed each, and the line of the first goal it couldn't prove.",

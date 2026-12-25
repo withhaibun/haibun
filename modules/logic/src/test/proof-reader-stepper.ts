@@ -2,6 +2,7 @@
  * A test stepper that reads a proof as another party reads it: it names the address of a step's record and of the result the record's proof states, and runs EYE over N3 it is
  * given. A feature fetches the proof between the two over HTTP, so nothing of the instance but the served text reaches the reasoner.
  */
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import * as z from "zod";
 import type { Quad } from "@rdfjs/types";
 import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
@@ -58,6 +59,7 @@ export default class ProofReaderStepper extends AStepper implements IHasCycles {
 
 	steps = declareSteps({
 		addressOfProof: {
+			capability: READS_NOTHING_ITSELF,
 			description: TEST_STEP,
 			gwta: `address of the proof of {step: ${DOMAIN_INDIVIDUAL_ADDRESS}}`,
 			contract: { products: PROOF_ADDRESS, changes: [] },
@@ -67,6 +69,7 @@ export default class ProofReaderStepper extends AStepper implements IHasCycles {
 			},
 		},
 		acceptProof: {
+			capability: READS_NOTHING_ITSELF,
 			description: TEST_STEP,
 			gwta: `what EYE derives from {proof: ${DOMAIN_TEXT}}`,
 			contract: { products: PROOF_ACCEPTED, changes: [] },

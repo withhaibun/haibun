@@ -3,6 +3,7 @@
  * cause that states the placeholder and the issue, and a remedy. A statement dispatches to the one step that proves its functor, with
  * each statement it holds dispatched the same way.
  */
+import { READS_NOTHING_ITSELF } from "../../domains/actions.js";
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps, READING, UNRESOLVED_STEP, UNTIL_DURATION, type TStatedRule } from "../../steps/domains/stepper.js";
 import { OK, Origin } from "../../domains/protocol.js";
@@ -51,17 +52,49 @@ class Reads extends AStepper {
 	description = "A step that takes a read statement, a read, a step that changes no record and sends a request, the combinators and the waypoints.";
 	steps = declareSteps({
 		watching: { description: TEST_STEP, gwta: `watching {statement: ${DOMAIN_READ_STATEMENT}} from here`, action },
-		allOf: { description: TEST_STEP, gwta: CONJUNCTION_PATTERN, contract: { changes: [] }, reading: READING.allOf },
-		read: { description: TEST_STEP, gwta: "read pages", contract: {}, action },
-		readOf: { description: TEST_STEP, gwta: "read page {id} of {type}( newest)?", contract: {}, action },
-		readThrough: { description: TEST_STEP, gwta: `read through {statement: ${DOMAIN_STATEMENT}}`, contract: {}, action },
+		allOf: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: CONJUNCTION_PATTERN, contract: { changes: [] }, reading: READING.allOf },
+		read: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "read pages", contract: {}, action },
+		readOf: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "read page {id} of {type}( newest)?", contract: {}, action },
+		readThrough: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: `read through {statement: ${DOMAIN_STATEMENT}}`, contract: {}, action },
 		send: { description: TEST_STEP, gwta: "send a request", contract: { changes: [], actionType: OUTSIDE_ACTION.send }, action },
-		notThat: { description: TEST_STEP, gwta: NOT_THAT_GWTA, contract: { changes: [] }, reading: READING.notThat },
-		unknownWhether: { description: TEST_STEP, gwta: `unknown whether {statements: ${DOMAIN_STATEMENT}}`, contract: { changes: [] }, reading: READING.unknownWhether },
-		until: { description: TEST_STEP, gwta: `until {statements: ${DOMAIN_STATEMENT}} within {${UNTIL_DURATION}}`, contract: { changes: [] }, reading: READING.until },
-		ensure: { description: TEST_STEP, gwta: `ensure {outcome: ${DOMAIN_STATEMENT}}`, unique: true, contract: { changes: [] }, reading: READING.ensure },
-		within: { description: TEST_STEP, gwta: `inside the page {statement: ${DOMAIN_STATEMENT}}`, contract: { changes: [] }, reading: READING.within },
-		assuming: { description: TEST_STEP, gwta: `assuming {set}, {statements: ${DOMAIN_STATEMENT}}`, contract: {}, reading: READING.within, assumes: true },
+		notThat: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: NOT_THAT_GWTA, contract: { changes: [] }, reading: READING.notThat },
+		unknownWhether: {
+			capability: READS_NOTHING_ITSELF,
+			description: TEST_STEP,
+			gwta: `unknown whether {statements: ${DOMAIN_STATEMENT}}`,
+			contract: { changes: [] },
+			reading: READING.unknownWhether,
+		},
+		until: {
+			capability: READS_NOTHING_ITSELF,
+			description: TEST_STEP,
+			gwta: `until {statements: ${DOMAIN_STATEMENT}} within {${UNTIL_DURATION}}`,
+			contract: { changes: [] },
+			reading: READING.until,
+		},
+		ensure: {
+			capability: READS_NOTHING_ITSELF,
+			description: TEST_STEP,
+			gwta: `ensure {outcome: ${DOMAIN_STATEMENT}}`,
+			unique: true,
+			contract: { changes: [] },
+			reading: READING.ensure,
+		},
+		within: {
+			capability: READS_NOTHING_ITSELF,
+			description: TEST_STEP,
+			gwta: `inside the page {statement: ${DOMAIN_STATEMENT}}`,
+			contract: { changes: [] },
+			reading: READING.within,
+		},
+		assuming: {
+			capability: READS_NOTHING_ITSELF,
+			description: TEST_STEP,
+			gwta: `assuming {set}, {statements: ${DOMAIN_STATEMENT}}`,
+			contract: {},
+			reading: READING.within,
+			assumes: true,
+		},
 		apply: { description: TEST_STEP, rules: () => RULES, fallback: true, reading: READING.apply },
 	});
 }

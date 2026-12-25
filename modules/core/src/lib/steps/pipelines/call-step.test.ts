@@ -1,3 +1,4 @@
+import { READS_NOTHING_ITSELF } from "../../domains/actions.js";
 import { beforeAll, describe, expect, it } from "vitest";
 import { AStepper, declareSteps } from "../domains/stepper.js";
 import { actionOK, actionOKWithProducts } from "../../domains/util.js";
@@ -54,7 +55,14 @@ class MovingStepper extends AStepper {
 	cycles = declaresTestDomains();
 	private calls = () => StepCalls.of(this.getWorld(), runSteppers(this.getWorld()));
 	steps = declareSteps({
-		writeAtALevel: { description: TEST_STEP, gwta: "write at a level", requiresQualifiers: ["atAccess"], contract: { changes: [] }, action: () => actionOK() },
+		writeAtALevel: {
+			capability: READS_NOTHING_ITSELF,
+			description: TEST_STEP,
+			gwta: "write at a level",
+			requiresQualifiers: ["atAccess"],
+			contract: { changes: [] },
+			action: () => actionOK(),
+		},
 		callTheWrite: {
 			description: TEST_STEP,
 			gwta: "call the write",

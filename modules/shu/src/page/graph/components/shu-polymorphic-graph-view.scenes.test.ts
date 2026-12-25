@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LitElement } from "lit";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
-import { AccessQuery, SCENE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, SCENE_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
@@ -40,7 +40,14 @@ vi.mock("./scene.js", () => {
 	return {};
 });
 
-const stepOf = (stepName: string) => ({ method: `GraphStepper-${stepName}`, stepperName: "GraphStepper", stepName, pattern: stepName, contract: { read: true as const } });
+const stepOf = (stepName: string) => ({
+	method: `GraphStepper-${stepName}`,
+	stepperName: "GraphStepper",
+	stepName,
+	pattern: stepName,
+	contract: { read: true as const },
+	readsAt: Access.public,
+});
 const QUERY = stepOf("graphQuery").method;
 const SAVE = stepOf(SAVES_A_SCENE).method;
 const NIGHT = "night-shift";

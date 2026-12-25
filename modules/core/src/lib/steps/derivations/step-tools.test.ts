@@ -1,3 +1,4 @@
+import { READS_NOTHING_ITSELF } from "../../domains/actions.js";
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps, type IStepperCycles } from "../domains/stepper.js";
 import { OK } from "../../domains/protocol.js";
@@ -49,7 +50,7 @@ describe("a step's descriptor", () => {
 			description = "A step whose contract lists what it changes, and one whose contract lists nothing.";
 			steps = declareSteps({
 				renew: { description: TEST_STEP, gwta: "renew {label}", contract: { changes }, action: () => Promise.resolve(OK) },
-				check: { description: TEST_STEP, gwta: "check", contract: { changes: [] }, action: () => Promise.resolve(OK) },
+				check: { capability: READS_NOTHING_ITSELF, description: TEST_STEP, gwta: "check", contract: { changes: [] }, action: () => Promise.resolve(OK) },
 			});
 		}
 		const world = getDefaultWorld();

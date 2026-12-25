@@ -4,6 +4,7 @@
  * markdown image link names through the page's one markdown component, and the File its `object` edge names shows through the page's
  * one file reference, whose bytes are read through the call the File's type declares.
  */
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -36,7 +37,13 @@ const ACTION_VERTEX = {
 };
 /** The bytes actuality returns for the File the Action links: a one-pixel PNG. */
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
-const FILE_STEP = { ...stepNames("FileStepper", "contentOf"), pattern: "the bytes of {file}", contract: { read: true }, paramDomains: { file: "muskeg-file" } };
+const FILE_STEP = {
+	...stepNames("FileStepper", "contentOf"),
+	pattern: "the bytes of {file}",
+	contract: { read: true },
+	readsAt: Access.public,
+	paramDomains: { file: "muskeg-file" },
+};
 
 /** The calls of the file stepper the page sent, with their parameters. */
 let fileCalls: Array<Record<string, unknown>> = [];

@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
+import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { holds, parameter, PRODUCTS, RELATION_NAMESPACE, type TRelation, type TStepContract } from "@haibun/core/lib/steps/domains/contract.js";
 import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
@@ -41,6 +42,7 @@ const placing = (contract: TStepContract) =>
 		};
 		steps = declareSteps({
 			place: {
+				capability: READS_NOTHING_ITSELF,
 				description: TEST_STEP,
 				gwta: `place a node under {parent: ${NODE_DOMAIN}}`,
 				contract,

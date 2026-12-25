@@ -4,6 +4,7 @@
  * RESULTS_READ_IN_FULL results, because a feature that services requests for weeks doesn't reach an end where actuality
  * could release them. releasePayloads clears a feature's passing step payloads after actuality starts another feature.
  */
+import { READS_NOTHING_ITSELF } from "../../domains/actions.js";
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { passWithDefaults, failWithDefaults } from "../../test/lib.js";
@@ -25,6 +26,7 @@ class ProducingStepper extends AStepper {
 	cycles = { getConcerns: () => ({ domains: [declareDomain({ selectors: [LARGE_ANSWER], schema: z.object({ big: z.string() }), description: "A large product" })] }) };
 	steps = declareSteps({
 		produces: {
+			capability: READS_NOTHING_ITSELF,
 			description: TEST_STEP,
 			gwta: "produce a large answer",
 			contract: { products: LARGE_ANSWER },

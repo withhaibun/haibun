@@ -24,7 +24,7 @@ import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, unheldSignerRefusal, type IAuthority } from "../lib/domains/authority-types.js";
 import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
 import { actingFor, confinedCall, inCall, outsideSignerRefusal, runAuthorizedWith, runInCall, runSigningAs, runStatementReadingAt } from "../lib/domains/capability-context.js";
-import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, widening, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
+import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, READS_NOTHING_ITSELF, widening, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { RefusedCall, RELOAD } from "../lib/transport/domains/rpc-wire.js";
 import { activeSitePrincipal, SITE_DID_PREFIX } from "../lib/domains/host-id.js";
@@ -174,6 +174,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			},
 		},
 		holdingOnly: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: qualifierPattern(QUALIFIER.holdingOnly),
 			contract: { products: { of: "what" }, changes: [] },
 			description:
@@ -185,6 +186,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			},
 		},
 		readingAt: {
+			capability: READS_NOTHING_ITSELF,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: qualifierPattern(QUALIFIER.readingAt),
 			contract: { products: { of: "statement" }, changes: [] },
@@ -198,6 +200,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			},
 		},
 		holdingCapability: {
+			capability: READS_NOTHING_ITSELF,
 			gwta: `holding capability {cap: ${DOMAIN_JSON}} over {target: ${DOMAIN_LINK}}, {what: statement}`,
 			contract: { products: { of: "what" }, changes: [] },
 			description: "Proves a statement under a signed capability that the registered verifier verifies, as the principal it names and with the actions it delegates.",

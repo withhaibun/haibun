@@ -62,7 +62,7 @@ import { QUALIFIER, qualifierPattern } from "../domains/qualifiers.js";
 import { MODIFIER_USE, withModifiers } from "../domains/modifiers.js";
 import { DOMAIN_ACCESS_LEVEL, DOMAIN_FILE_PATH, DOMAIN_LINK, DOMAIN_STORE_NAME } from "../domains/domains.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../domains/storage-port.js";
-import { EVERY_ACTION } from "../domains/actions.js";
+import { EVERY_ACTION, READS_NOTHING_ITSELF } from "../domains/actions.js";
 
 /** What each demo step needs: an action, which a test doesn't gate. */
 const ACTS = { capability: "DemoStepper:act", description: TEST_STEP, action: () => OK };
@@ -450,7 +450,13 @@ class ModifierStepper extends AStepper {
 		untilGone: { gwta: "until {when: date} is past", ...ACTS },
 		waitWithin: { gwta: "wait for {what: text} within {seconds: number} seconds", ...ACTS },
 		endWithin: { gwta: "end {what: text} within {limit: duration}", ...ACTS },
-		until: { gwta: "until {statements: statement} within {duration: duration}", reading: READING.until, description: TEST_STEP, contract: { changes: [] } },
+		until: {
+			capability: READS_NOTHING_ITSELF,
+			gwta: "until {statements: statement} within {duration: duration}",
+			reading: READING.until,
+			description: TEST_STEP,
+			contract: { changes: [] },
+		},
 		withinHops: { gwta: "relate {what: text} within {depth: number} hops", ...ACTS },
 	});
 }
@@ -502,12 +508,18 @@ class GrammarStepper extends AStepper {
 		sendEither: { gwta: "send {subject: text} or else {body: text}", ...ACTS },
 		sendThen: { gwta: "send {subject: text} then {body: text}", ...ACTS },
 		orderly: { gwta: "show the land of {thing: text}", ...ACTS },
-		conjunction: { gwta: CONJUNCTION_PATTERN, reading: READING.allOf, description: TEST_STEP, contract: { changes: [] } },
-		disjunction: { gwta: DISJUNCTION_PATTERN, reading: READING.anyOf, description: TEST_STEP, contract: { changes: [] } },
-		implication: { gwta: IMPLICATION_PATTERN, reading: READING.ifThen, description: TEST_STEP, contract: { changes: [] } },
+		conjunction: { capability: READS_NOTHING_ITSELF, gwta: CONJUNCTION_PATTERN, reading: READING.allOf, description: TEST_STEP, contract: { changes: [] } },
+		disjunction: { capability: READS_NOTHING_ITSELF, gwta: DISJUNCTION_PATTERN, reading: READING.anyOf, description: TEST_STEP, contract: { changes: [] } },
+		implication: { capability: READS_NOTHING_ITSELF, gwta: IMPLICATION_PATTERN, reading: READING.ifThen, description: TEST_STEP, contract: { changes: [] } },
 		rolledWheel: { gwta: "wheel {deltaY: number} over {target: text} at {across: text},{down: text}", ...ACTS },
 		lessThan: { gwta: "variable {thing: text} is less than {value: text}", compares: { part: "value", operator: "lt" }, ...ACTS },
-		refused: { gwta: "{statements: statement} is refused( lacking {action: step-action})?", reading: READING.refused, description: TEST_STEP, contract: { changes: [] } },
+		refused: {
+			capability: READS_NOTHING_ITSELF,
+			gwta: "{statements: statement} is refused( lacking {action: step-action})?",
+			reading: READING.refused,
+			description: TEST_STEP,
+			contract: { changes: [] },
+		},
 		refusedProbe: { gwta: "probe {thing: text} is refused", ...ACTS },
 	});
 }

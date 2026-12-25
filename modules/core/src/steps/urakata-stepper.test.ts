@@ -1,3 +1,4 @@
+import { READS_NOTHING_ITSELF } from "../lib/domains/actions.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS, warmSteppers } from "../lib/test/lib.js";
 import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
@@ -25,6 +26,7 @@ class TickHarnessStepper extends AStepper {
 	tickCount = 0;
 	steps = declareSteps({
 		startTick: {
+			capability: READS_NOTHING_ITSELF,
 			description: TEST_STEP,
 			gwta: "start tick",
 			contract: { products: { id: URAKATA_ID_DOMAIN } },
