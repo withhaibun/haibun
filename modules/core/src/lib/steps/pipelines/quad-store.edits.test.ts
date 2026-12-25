@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { Access, EDIT_REVISIONS, LinkRelations, PersistedVertexSchema, REVISION_LABEL, type THypermediaTopology, AccessQuery } from "../../domains/resources.js";
 import { editFieldUnheldPhrase, mapDefinitionsToDomains, nameFieldUnheldPhrase, nameFromUnheldPhrase, schemaMissingRefusal } from "../../domains/domains.js";
-import { accessBound, writeBound } from "../../domains/capability-context.js";
+import { TEST_LEVELS } from "../../test/declared-types.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { NAMED_INFORMATION_SHA256 } from "../../domains/content-address.js";
 import { revisionIdOf, UPDATED } from "../../records/derivations/record-edits.js";
@@ -20,18 +20,7 @@ import { declareDomain } from "../../domains/declared-at.js";
 /** Each type a case writes, written at public. */
 const declared = (type: string) => ({ type, levels: [Access.public] });
 /** A store's levels whose clock reads `clock`, so each write's time is the one a case states. */
-/** The step a case's write runs in, and the writes it may make, each unstated, since a case writes outside a step. */
-const outsideStep = () => undefined;
-const levelsAt = (clock: TEditClock): TStoreLevels => ({
-	bound: accessBound,
-	writeBound,
-	declared,
-	stepWrites: outsideStep,
-	currentStep: outsideStep,
-	recordTime: () => clock.now,
-	instancePrincipal: () => undefined,
-	actorOf: () => undefined,
-});
+const levelsAt = (clock: TEditClock): TStoreLevels => ({ ...TEST_LEVELS, declared, recordTime: () => clock.now });
 
 describeStoreEdits("in memory, with levels", (domains, clock) => new QuadStore(newStoreChain(), levelsAt(clock), () => readDeclarationsOf(domains)));
 

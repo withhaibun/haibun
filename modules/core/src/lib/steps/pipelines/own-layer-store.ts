@@ -27,7 +27,7 @@ import { heldOutsideAudience, outsideAudience, widenedInAudience, writesAtEveryL
 import { fieldsRead, namedByEdges, requiredReferencesOf, typesNamedBy } from "../../records/derivations/named-records.js";
 import { ownedEdges, recordsOfQuads, returnedFields, type THeldRecord, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
-import { NotUnique, recordKey, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
+import { curieOf, NotUnique, recordKey, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
 import { changedFields, partDeclarationIn, restatesHeld, statesEdge, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { callAssuming, readsHostFields } from "../../domains/capability-context.js";
@@ -454,24 +454,39 @@ export abstract class OwnLayerStore {
 	}
 
 	/** Returns the quads of this store's own layer that a read of `pattern` returns to the call: those it sees, as its caller reads them. */
-	protected localQuery(pattern: TQuadPattern): TQuad[] {
+	protected localQuery(pattern: TQuadPattern): Promise<TQuad[]> {
 		return this.asRead(this.seenQuads(pattern));
 	}
 
-	/** Returns `records` of this store's own layer, each with the edges the call sees, as its caller reads them (`fieldsRead`). */
-	protected recordsRead(records: readonly THeldRecord[]): THeldRecord[] {
+	/** Returns those of `names` that another store holds a record of and the call doesn't read there, by their typed CURIEs. */
+	protected abstract unreadElsewhere(names: readonly TRecordName[]): Promise<ReadonlySet<string>>;
+
+	/** Returns `records` of this store's own layer, each with the edges the call sees, as its caller reads them: without an edge to a record that another store holds
+	 *  and the caller doesn't read there, and with the ids the edges it keeps name (`fieldsRead`). */
+	protected async recordsRead(records: readonly THeldRecord[]): Promise<THeldRecord[]> {
 		const readable = this.readable(AccessQuery.all);
 		if (readsEveryRecord(readable)) return [...records];
-		return records.map((record) => ({ ...record, fields: fieldsRead(readable, record.fields, this.partDeclaration(record.label), namedByEdges(record.edges)) }));
+		const unread = await this.unreadElsewhere(records.flatMap(({ edges }) => edges));
+		return records.map((record) => {
+			const edges = record.edges.filter((edge) => !unread.has(curieOf(edge)));
+			return { ...record, edges, fields: fieldsRead(readable, record.fields, this.partDeclaration(record.label), namedByEdges(edges)) };
+		});
 	}
 
-	/** Returns `quads`, each of which the call sees, as its caller reads them: the quad of a field that names records holds what `recordsRead` returns of the field. */
-	protected asRead(quads: readonly TQuad[]): TQuad[] {
+	/** Returns `quads`, each of which the call sees, as its caller reads them: a quad that names a record, which an edge does and a field that holds ids, states what
+	 *  `recordsRead` returns of its subject. */
+	protected async asRead(quads: readonly TQuad[]): Promise<TQuad[]> {
 		if (readsEveryRecord(this.readable(AccessQuery.all))) return [...quads];
 		const seen = this.seen(AccessQuery.all);
+		const names = ({ objectType, namedGraph, predicate }: TQuad) => objectType !== undefined || typesNamedBy(this.declarations?.().of(namedGraph), predicate).length > 0;
+		const subjects = new Map(quads.filter(names).map((quad) => [subjectKey(quad), quad]));
+		const held = [...subjects.values()].flatMap(({ namedGraph, subject }) => [...this.quads.ofSubject(namedGraph, subject)].filter(seen));
+		const records = new Map((await this.recordsRead(recordsOfQuads(held))).map((record) => [recordKey(record), record]));
 		return quads.flatMap((quad) => {
-			if (quad.objectType !== undefined || typesNamedBy(this.declarations?.().of(quad.namedGraph), quad.predicate).length === 0) return [quad];
-			const [record] = this.recordsRead(recordsOfQuads([...this.quads.ofSubject(quad.namedGraph, quad.subject)].filter(seen)));
+			if (!names(quad)) return [quad];
+			const record = records.get(subjectKey(quad));
+			if (quad.objectType !== undefined)
+				return record?.edges.some(({ rel, label, id }) => rel === quad.predicate && label === quad.objectType && id === String(quad.object)) === true ? [quad] : [];
 			const object = record?.fields[quad.predicate];
 			return object === undefined ? [] : [{ ...quad, object }];
 		});

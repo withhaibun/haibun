@@ -60,7 +60,8 @@ import {
 } from "../derivations/dependencies.js";
 import { attemptDue, type TQueueAt, type TQueueStore } from "./queue.js";
 import { mergeAll, writeUnlessChanged } from "./write-many.js";
-import { readUpTo, recordOf, type TRecordReader } from "./record-reads.js";
+import { readUpTo, recordOf, unreadRecords, type TRecordReader } from "./record-reads.js";
+import type { TReadAsInstance } from "../../steps/ports.js";
 import { holdsOneOf, pageBound, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import type { TRefusalCause } from "../../domains/refusal.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
@@ -94,7 +95,7 @@ export type TStalenessPorts = {
 	readonly domains: Readonly<Record<string, TRegisteredDomain>>;
 	readonly now: () => Date;
 	readonly atLevel: <T>(level: AccessLevel, work: () => Promise<T>) => Promise<T>;
-	readonly asInstance: <T>(read: () => Promise<T>) => Promise<T>;
+	readonly asInstance: TReadAsInstance;
 	readonly evaluate: (query: TStandingQuery) => Promise<TEvaluation>;
 	readonly declaredStatements: (outcome: string) => readonly TStatedStatement[];
 	readonly redispatch: (cell: TStepCell) => Promise<TRedispatch>;
@@ -287,10 +288,11 @@ async function attemptStepCell(ports: TStalenessPorts, record: TRecordName, held
 	return { completed: true };
 }
 
-/** The references of the records `readKeys` name by their typed CURIEs: the records a statement read one at a time, which `prov:used`
- *  states. A key of a type or of the whole store doesn't name a record. */
-const usedRecords = (readKeys: readonly string[]) =>
-	readKeys.flatMap((key) => [recordOfCurie(key)].flatMap((record) => (record === undefined ? [] : [referenceTo(record.label, record.id)])));
+/** The records `readKeys` name by their typed CURIEs: the records a statement read one at a time. A key of a type or of the whole store doesn't name a record. */
+const recordsNamedBy = (readKeys: readonly string[]): TRecordName[] => readKeys.flatMap((key) => [recordOfCurie(key)].flatMap((name) => (name === undefined ? [] : [name])));
+
+/** The references of the records `readKeys` name, which `prov:used` states. */
+const usedRecords = (readKeys: readonly string[]) => recordsNamedBy(readKeys).map(({ label, id }) => referenceTo(label, id));
 
 // X-DECISION: each standing query asserts an EARL test case on each evaluation that changes what it states: a waypoint's query the
 // waypoint's test case, and a query `watch` names a test case of its own, which its id names (`standingQueryTest`), so any watched
@@ -313,7 +315,7 @@ export async function attemptStandingQuery(ports: TStalenessPorts, query: TStand
 	const evaluation = await ports.evaluate(query);
 	const { verdict, step } = evaluation;
 	const test = standingQueryTest(query);
-	const readKeys = await withoutOwnAssertions(ports, query, test.id, evaluation.readKeys);
+	const readKeys = await keysRead(ports, await withoutOwnAssertions(ports, query, test.id, evaluation.readKeys));
 	const cause = evaluation.verdict === VERDICT.proved ? undefined : evaluation.cause;
 	// The evaluation reached its fixpoint: its record and its assertion already state it, so it writes neither again.
 	if (evaluatedAlike(query, { verdict, cause, readKeys })) return { completed: true };
@@ -359,6 +361,14 @@ async function withoutOwnAssertions(ports: TStalenessPorts, query: TStandingQuer
 	const own = await ports.asInstance(() => assertionsOfTests(ports.store, [test], [holdsOneOf(EARL_ASSERTION_EDGE.subject, [subject])]));
 	const keys = new Set((own.get(test) ?? []).map(({ assertion }) => curieOf({ label: EARL_LABEL.assertion, id: assertion })));
 	return readKeys.filter((key) => !keys.has(key));
+}
+
+// C-DECISION: a store that leaves out a link to a record its caller doesn't read finds that record by its id, so the keys of an evaluation's reads can name a record its
+// reader doesn't read. The query states its keys at its own level, so it leaves that key out. A read by an id has the key of the record's type too, so a write of the record still makes the query due.
+/** The keys `readKeys` holds, less the key of each record that a store holds and the reader in force, at the query's level, doesn't read. */
+async function keysRead(ports: TStalenessPorts, readKeys: readonly string[]): Promise<readonly string[]> {
+	const unread = await unreadRecords(ports.store, recordsNamedBy(readKeys), ports.asInstance);
+	return readKeys.filter((key) => !unread.has(key));
 }
 
 /** Whether `query`'s last evaluation stated the verdict, the cause and the set of read keys `evaluation` states. */

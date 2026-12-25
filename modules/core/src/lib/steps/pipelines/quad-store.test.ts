@@ -1,11 +1,11 @@
 import * as z from "zod";
 import { QuadStore, newStoreChain } from "./quad-store.js";
-import { OPEN_TEST_LEVELS, storeDeclaring } from "../../test/declared-types.js";
+import { OPEN_TEST_LEVELS, storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
 import { bucketOf } from "../derivations/quad-sample.js";
 import { GraphQuerySchema, PAGE_ROWS, pageBound } from "../domains/quad-types.js";
 import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
-import { accessBound, runAuthorizedWith, runReadingAt, writeBound } from "../../domains/capability-context.js";
+import { runAuthorizedWith, runReadingAt } from "../../domains/capability-context.js";
 import { readAction, readCeilingOf, undeclaredLevelRefusal, writeAction } from "../../domains/actions.js";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, SEQ_PATH_LABEL, type AccessLevel, AccessQuery } from "../../domains/resources.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
@@ -344,16 +344,7 @@ describe("which division of a span an instant falls in", () => {
 describe("the level each quad a run holds is written and read at", () => {
 	const [NOTICE, FACTS] = ["Notice", "facts"];
 	const DECLARED: Record<string, AccessLevel[]> = { [NOTICE]: [Access.public], [FACTS]: [Access.private] };
-	const levels = {
-		bound: accessBound,
-		writeBound,
-		declared: (type: string) => (DECLARED[type] === undefined ? undefined : { type, levels: DECLARED[type] }),
-		stepWrites: () => undefined,
-		recordTime: () => new Date().toISOString(),
-		currentStep: () => undefined,
-		instancePrincipal: () => undefined,
-		actorOf: () => undefined,
-	};
+	const levels = { ...TEST_LEVELS, declared: (type: string) => (DECLARED[type] === undefined ? undefined : { type, levels: DECLARED[type] }) };
 	const [reader, publicReader] = [[readAction(Access.private)], [readAction(Access.public)]];
 	const as = <T>(held: string[], within: () => Promise<T>): Promise<T> => runAuthorizedWith(held, () => runReadingAt(readCeilingOf(held), within));
 	let store: QuadStore;
@@ -431,16 +422,7 @@ describe("the level each quad a run holds is written and read at", () => {
 describe("the provenance a store states for each record a unit writes", () => {
 	const [NOTICE, MESSAGE] = ["Notice", "Message"];
 	const STEP = "actuality-1:0.1";
-	const levels = {
-		bound: accessBound,
-		writeBound,
-		declared: (type: string) => ({ type, levels: [Access.public] }),
-		stepWrites: () => undefined,
-		recordTime: () => new Date().toISOString(),
-		currentStep: () => STEP,
-		instancePrincipal: () => undefined,
-		actorOf: () => undefined,
-	};
+	const levels = { ...TEST_LEVELS, declared: (type: string) => ({ type, levels: [Access.public] }), currentStep: () => STEP };
 	const generatedBy = (store: QuadStore, label: string, id: string) => store.query({ subject: id, predicate: LinkRelations.WAS_GENERATED_BY.rel, namedGraph: label });
 
 	it("links a record's first write to the step in progress, and not a later write", async () => {

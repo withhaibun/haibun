@@ -52,7 +52,8 @@ import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
 import { outsideAudience } from "../../domains/actions.js";
 import { distinctOf, idPrefixPageOf, offeredLinksOf, readFromRecords, recordsOfQuads, type THeldRecord, type TReadDeclarations } from "../../records/derivations/read-records.js";
-import { quadsOfRead, readUpTo, withHeldCards, type TRecordReader } from "../../records/pipelines/record-reads.js";
+import { heldLevels, quadsOfRead, recordsNamed, unreadRecords, withHeldCards, type TRecordReader } from "../../records/pipelines/record-reads.js";
+import { readIdOf } from "../../records/derivations/record-iri.js";
 import { densityOverQuadStore } from "../../records/pipelines/record-density.js";
 import { declarationSnapshotFields } from "../derivations/snapshot-fields.js";
 import { sliceOnlyPerType } from "../derivations/quad-sample.js";
@@ -358,12 +359,14 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** Returns the level of each record of a backing store that bounds a unit's levels, where the caller reads it, by its typed CURIE. */
 	private async backedLevels(unit: TStatedUnit): Promise<ReadonlyMap<string, AccessLevel>> {
-		const levels = new Map<string, AccessLevel>();
-		for (const name of this.backedBounds(unit)) {
-			const level = await this.storeFor(name.label)?.get(name.id, LinkRelations.ACCESS_LEVEL.rel, name.label);
-			if (level !== undefined && level !== null) levels.set(curieOf(name), AccessLevelSchema.parse(level));
-		}
-		return levels;
+		const held = await heldLevels(this, this.backedBounds(unit));
+		return new Map([...held].flatMap(([curie, level]): [string, AccessLevel][] => (level === undefined ? [] : [[curie, level]])));
+	}
+
+	/** Returns those of `names` that a backing store holds a record of and the call doesn't read there. A store without levels doesn't bound its reader. */
+	protected async unreadElsewhere(names: readonly TRecordName[]): Promise<ReadonlySet<string>> {
+		const backed = names.filter(({ label }) => this.storeFor(label) !== undefined);
+		return this.levels === undefined ? new Set() : await unreadRecords(this, backed, this.levels.asInstance);
 	}
 
 	/** Makes each removal in order, several in one transaction where this store's own layer has transactions, and returns how each ended. */
@@ -589,17 +592,17 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return version;
 	}
 
-	get(subject: string, predicate: string, namedGraph?: string): Promise<unknown | undefined> {
+	async get(subject: string, predicate: string, namedGraph?: string): Promise<unknown | undefined> {
 		this.observeRead(graphKeyOf(namedGraph));
 		if (namedGraph) {
 			const backing = this.storeFor(namedGraph);
-			if (backing) return backing.get(subject, predicate, namedGraph);
+			if (backing) return await backing.get(subject, predicate, namedGraph);
 		}
 		// This store's own layer is read first, and the most recent quad of the pattern is the value.
-		const held = this.localQuery({ subject, predicate, ...(namedGraph === undefined ? {} : { namedGraph }) }).at(-1);
-		if (held !== undefined) return Promise.resolve(held.object);
+		const held = (await this.localQuery({ subject, predicate, ...(namedGraph === undefined ? {} : { namedGraph }) })).at(-1);
+		if (held !== undefined) return held.object;
 		// A read that doesn't name a graph then reads each backing store.
-		return namedGraph === undefined ? this.getFromBackingStores(subject, predicate) : Promise.resolve(undefined);
+		return namedGraph === undefined ? await this.getFromBackingStores(subject, predicate) : undefined;
 	}
 
 	private async getFromBackingStores(subject: string, predicate: string): Promise<unknown | undefined> {
@@ -615,10 +618,10 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (pattern.namedGraph) {
 			const backing = this.storeFor(pattern.namedGraph);
 			if (backing) return backing.query(pattern);
-			return this.localQuery(pattern);
+			return await this.localQuery(pattern);
 		}
 		// A query that doesn't name a graph merges this store's own layer and every backing store.
-		const local = this.localQuery(pattern);
+		const local = await this.localQuery(pattern);
 		const backingResults = await Promise.all(this.allStores.map((s) => s.query(pattern)));
 		return [...local, ...backingResults.flat()].sort((a, b) => a.timestamp - b.timestamp);
 	}
@@ -752,7 +755,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	async all(): Promise<TQuad[]> {
 		this.observeRead(STORE_WIDE);
-		const local = this.asRead([...this.quads].filter(this.seen(AccessQuery.all)));
+		const local = await this.asRead([...this.quads].filter(this.seen(AccessQuery.all)));
 		const backingResults = await Promise.all(this.allStores.map((s) => s.all()));
 		return [...local, ...backingResults.flat()].sort((a, b) => a.timestamp - b.timestamp);
 	}
@@ -821,7 +824,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 					declaration !== undefined && Object.keys(fields).every((key) => key === this.idFieldOf(label) || key === LinkRelations.ACCESS_LEVEL.rel || key in declaration.edges);
 				if (declaration?.schema !== undefined && !isRef) schemaRecord(storedFieldsOf(declaration.schema, declaration.contents, label), label, fields, false);
 			}
-		const page = await withHeldCards(readFromRecords([...this.recordsRead(held), ...elsewhere], query, declared), query, {
+		const page = await withHeldCards(readFromRecords([...(await this.recordsRead(held)), ...elsewhere], query, declared), query, {
 			read: (pattern) => this.query(pattern),
 			declarations: declared,
 			// Each store bounds its own reads by the caller's levels.
@@ -862,44 +865,25 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return record;
 	}
 
-	/**
-	 * Reads the records that the records of a `referencedBy` or `reachedFrom` read of this store's own layer reference and another
-	 * store holds, from that store, at the read's level. Throws where that store returns a record without its id field.
-	 */
-	private async referencedElsewhere(held: readonly THeldRecord[], query: TGraphQuery): Promise<THeldRecord[]> {
-		const { referencedBy, reachedFrom, accessLevel } = query;
+	/** Reads the records that the records of a `referencedBy` or `reachedFrom` read of this store's own layer reference and another
+	 *  store holds, from that store, at every level the caller reads. The read's own level then selects its page (`readFromRecords`), so a record at another level isn't
+	 *  returned as a reference to one no store holds. */
+	private async referencedElsewhere(held: readonly THeldRecord[], { referencedBy, reachedFrom }: TGraphQuery): Promise<THeldRecord[]> {
 		const reaching = referencedBy ? { records: [referencedBy], via: referencedBy.via } : reachedFrom;
 		if (!reaching) return [];
-		const named = new Map<string, Set<string>>();
 		const edges = held.filter((record) => reaching.records.some(({ label, id }) => record.label === label && record.id === id)).flatMap((source) => source.edges);
-		for (const edge of edges) {
-			if (reaching.via && !reaching.via.includes(edge.rel)) continue;
-			if (this.readerOf(edge.label) === undefined) continue;
-			const ids = named.get(edge.label);
-			if (ids === undefined) named.set(edge.label, new Set([edge.id]));
-			else ids.add(edge.id);
-		}
-		const read = await Promise.all(
-			[...named].map(async ([label, ids]) => {
-				const reader = this.readerOf(label);
-				if (!reader) throw new Error(`the store that holds ${label} records was removed during the read; read again once a store holds them`);
-				const idField = this.declarations?.().of(label)?.id;
-				if (!idField) throw new Error(`${label} isn't a declared type, so a record it names can't be read by its id; declare the type`);
-				const vertices = await readUpTo(reader, { accessLevel, label, named: [...ids] }, ids.size);
-				return vertices.map(({ "@id": _iri, "@type": _type, ...fields }): THeldRecord => {
-					const id = fields[idField];
-					if (typeof id !== "string" && typeof id !== "number") throw new Error(`a ${label} record read from another store doesn't state its id field ${idField}`);
-					return { id: String(id), label, fields, edges: [], level: fields[LinkRelations.ACCESS_LEVEL.rel] };
-				});
-			}),
-		);
-		return read.flat();
+		const elsewhere = edges.filter(({ rel, label }) => (!reaching.via || reaching.via.includes(rel)) && this.readerOf(label) !== undefined);
+		return [...(await recordsNamed(this, elsewhere, AccessQuery.all)).values()].map((vertex) => {
+			const { [NODE_KEY.id]: _iri, [NODE_KEY.type]: label, ...fields } = vertex;
+			return { id: readIdOf(vertex), label: String(label), fields, edges: [], level: fields[LinkRelations.ACCESS_LEVEL.rel] };
+		});
 	}
 
-	/** Returns the store or reader that holds a read's records, or undefined where this store's own layer holds them. Throws for a
+	/** Returns the store or reader that holds a read's records, or undefined where this store's own layer holds them. A `referencedBy` read follows
+	 *  the edges of the record it names, so it reads from the store of that record also where it states the type of the records they reach. Throws for a
 	 *  `reachedFrom` read whose records more than one store holds. */
 	private routeOf(query: TGraphQuery): TRecordReader | undefined {
-		const label = query.label ?? query.references?.label ?? query.referencedBy?.label;
+		const label = query.referencedBy?.label ?? query.label ?? query.references?.label;
 		if (label !== undefined) return this.readerOf(label);
 		if (query.reachedFrom) {
 			const types = [...new Set(query.reachedFrom.records.map((record) => record.label))];
@@ -967,7 +951,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 						return declaration === undefined ? undefined : declarationSnapshotFields(type, declaration);
 					}
 				: undefined;
-		const localClustered = sliceOnlyPerType(this.asRead(held.filter(seen)), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type), opts.only, statedFields);
+		const read = await this.asRead(held.filter(seen));
+		const localClustered = sliceOnlyPerType(read, opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type), opts.only, statedFields);
 		allQuads.push(...localClustered.quads);
 		for (const c of localClustered.clusters) mergeCluster(c);
 

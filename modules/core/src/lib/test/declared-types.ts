@@ -19,7 +19,7 @@ import {
 	type TOfferedCall,
 	type TRecordKey,
 } from "../domains/resources.js";
-import { callerActor, accessBound, inCall, inStep, runInCall, writeBound, writesInFlight } from "../domains/capability-context.js";
+import { callerActor, accessBound, inCall, inStep, runInCall, runReadingAsTheInstance, writeBound, writesInFlight } from "../domains/capability-context.js";
 import { stepRecordInFlight } from "../actuality/domains/step-in-flight.js";
 import { formatRecordName } from "../actuality/domains/seq-path.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
@@ -150,6 +150,7 @@ export const testStepRecord = (seqPath: string): string => formatRecordName({ ac
  *  site served. */
 export const TEST_LEVELS: TStoreLevels = {
 	bound: accessBound,
+	asInstance: runReadingAsTheInstance,
 	writeBound,
 	declared: (type) => ({ type, levels: [Access.private] }),
 	stepWrites: writesInFlight,

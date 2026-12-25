@@ -33,7 +33,7 @@ import {
 	pageBound,
 	type TReachingWindow,
 } from "../../steps/domains/quad-types.js";
-import { type IQuadStore } from "../../steps/ports.js";
+import type { IQuadStore, TReadAsInstance } from "../../steps/ports.js";
 import {
 	isPersisted,
 	type AccessLevel,
@@ -283,6 +283,20 @@ const namedRead = (label: string, id: string, accessLevel: AccessQueryLevel, own
 export async function heldLevels(store: TRecordReader, names: readonly TRecordName[]): Promise<ReadonlyMap<string, AccessLevel | undefined>> {
 	const held = await recordsNamed(store, names, AccessQuery.all, []);
 	return new Map([...held].map(([curie, { [LinkRelations.ACCESS_LEVEL.rel]: level }]) => [curie, level === undefined ? undefined : statedLevel(level)]));
+}
+
+/** Returns, by their typed CURIEs, those of `names` that `store` holds a record of and the call in progress doesn't read, in at most two reads of each type: the
+ *  call's own, and the instance's of the names that one doesn't return. The name of a record the store doesn't hold isn't one of them, nor is a reference's, since
+ *  naming it states no record. A store that another instance serves answers both reads with what it serves this one. */
+export async function unreadRecords(store: TRecordReader, names: readonly TRecordName[], asInstance: TReadAsInstance): Promise<ReadonlySet<string>> {
+	const read = await heldLevels(store, names);
+	const held = await asInstance(() =>
+		heldLevels(
+			store,
+			names.filter((name) => !read.has(curieOf(name))),
+		),
+	);
+	return new Set([...held].flatMap(([curie, level]) => (level === undefined ? [] : [curie])));
 }
 
 /** Returns the level `store` holds the record `name` at, which a writer that changes the record and doesn't read it whole states as the

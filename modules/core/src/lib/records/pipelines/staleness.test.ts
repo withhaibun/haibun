@@ -49,7 +49,7 @@ import {
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { callerAt, readerAt, runAsInstance, runInCall } from "../../domains/capability-context.js";
+import { callerAt, readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
@@ -541,6 +541,33 @@ describe("the staleness engine", () => {
 		).toEqual([{ id: waypointTestCase(WAYPOINT_QUERY).id, name: WAYPOINT_QUERY }]);
 		const privately = await runInCall(readerAt(Access.private), () => store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all }));
 		expect(privately.total, "a private reader reads both assertions").toBe(2);
+	});
+
+	it("states no key of a record that a reader at the query's level doesn't read, and keeps the key of its type, which makes the query due on its write", async () => {
+		const { store, ports } = engine();
+		const keyOf = (id: string) => curieOf({ label: PAGE, id });
+		const [OPEN, SECRET, UNHELD] = [keyOf("open"), keyOf("secret"), keyOf("unheld")];
+		await store.merge(record(PAGE, "open", Access.public));
+		await store.merge(record(PAGE, "secret", Access.private));
+		const levelled: TStalenessPorts = {
+			...ports,
+			atLevel: (level, work) => runInCall(readerAt(level), work),
+			asInstance: runReadingAsTheInstance,
+			evaluate: () => Promise.resolve({ verdict: VERDICT.proved, readKeys: [PAGE, OPEN, SECRET, UNHELD], step: evaluationStep(1) }),
+		};
+		const levels = [Access.public, Access.private];
+		await runEngineWrite(() =>
+			mergeAll(
+				store,
+				levels.map((level) => registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, level, AT)),
+			),
+		);
+		await stalenessTick(levelled, at);
+		const [publicly, privately] = await Promise.all(levels.map((level) => store.readRecord(StandingQueryRecord, waypointQueryIdOf(WAYPOINT_QUERY, level), AccessQuery.all)));
+		expect(publicly?.readKeys).toEqual([PAGE, OPEN, UNHELD]);
+		expect(privately?.readKeys, "a query at private").toEqual([PAGE, OPEN, SECRET, UNHELD]);
+		const { vertices } = await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: Access.public });
+		expect(vertices.map((assertion) => referencedNames(assertion[EARL_ASSERTION_EDGE.used]).map(curieOf))).toEqual([[OPEN, UNHELD]]);
 	});
 
 	it("flags the later cells of an edited Note's branch of a thread, and not the cells of a sibling branch or the cell it replies to", async () => {

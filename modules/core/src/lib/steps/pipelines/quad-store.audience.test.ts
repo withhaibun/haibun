@@ -1,7 +1,7 @@
 /**
  * Runs core's audience specification against the store in memory, with levels that read the caller's bound from the call in progress.
  */
-import { describeAudience } from "../../test/audience-conformance.js";
+import { describeAudience, LEDGER } from "../../test/audience-conformance.js";
 import { ACCESS_BROADEST_FIRST } from "../../domains/resources.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { QuadStore, newStoreChain } from "./quad-store.js";
@@ -22,6 +22,17 @@ const LEVELS = { ...TEST_LEVELS, declared: (type: string) => ({ type, levels: [.
 describeAudience(
 	"in memory, with levels",
 	(domains) => Promise.resolve(new QuadStore(newStoreChain(), LEVELS, () => readDeclarationsOf(domains))),
+	() => undefined,
+);
+
+describeAudience(
+	"in memory, with its Ledgers in a backing store",
+	async (domains) => {
+		const [store, backing] = [0, 1].map(() => new QuadStore(newStoreChain(), LEVELS, () => readDeclarationsOf(domains)));
+		if (store === undefined || backing === undefined) throw new Error("two stores are built");
+		await store.registerStore(backing, [LEDGER]);
+		return store;
+	},
 	() => undefined,
 );
 

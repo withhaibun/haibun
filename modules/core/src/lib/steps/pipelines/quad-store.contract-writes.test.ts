@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { Access, LinkRelations } from "../../domains/resources.js";
-import { accessBound, inCall, inStep, runInCall, writeBound, writesInFlight } from "../../domains/capability-context.js";
-import { storeDeclaring } from "../../test/declared-types.js";
+import { inCall, inStep, runInCall } from "../../domains/capability-context.js";
+import { storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
 import type { QuadStore } from "./quad-store.js";
 import { relationChange, type TStepWrites } from "../domains/contract.js";
 import { outsideContractRefusal, referenceTo, WriteOutsideContract } from "../../records/domains/unit.js";
@@ -71,16 +71,7 @@ describe("a unit written in a step with a contract", () => {
 		DELEGATES = delegates();
 		store = storeDeclaring(
 			{ [CAPABILITY]: { edges: OWNS_BODY }, [NOTE]: { edges: { ...MENTIONS, ...OBSERVED } }, [BODY]: {}, [STEP_RECORD]: { observesActuality: true } },
-			{
-				bound: accessBound,
-				writeBound,
-				declared: (type) => ({ type, levels: [Access.public] }),
-				stepWrites: writesInFlight,
-				currentStep: () => undefined,
-				recordTime: () => TIME,
-				instancePrincipal: () => undefined,
-				actorOf: () => undefined,
-			},
+			{ ...TEST_LEVELS, declared: (type) => ({ type, levels: [Access.public] }), currentStep: () => undefined, recordTime: () => TIME },
 		);
 	});
 	const held = (label: string, id: string) => store.query({ subject: id, namedGraph: label });

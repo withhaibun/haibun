@@ -77,12 +77,17 @@ export interface IEventLogger {
 	artifact(artifact: TArtifactEvent): void;
 }
 
+/** Runs a read as the instance, outside the bound of the call in progress. */
+export type TReadAsInstance = <T>(read: () => Promise<T>) => Promise<T>;
+
 /** What a store reads of each write's call: the read bound and the write bound, the levels each type declares, the writes the
  *  contract of the step in progress allows, the record name of the step in progress, which each record's first write links through
  *  `prov:wasGeneratedBy`, and the time on actuality's clock, which a store states on an edit's `updated` stamp and on the Revision
  *  it writes. */
 export type TStoreLevels = {
 	bound: () => TAccessBound;
+	/** The read by which a store finds that a store it routes to holds a record that the caller doesn't read (`unreadRecords`). */
+	asInstance: TReadAsInstance;
 	writeBound: () => TWriteBound;
 	declared: (label: string) => TTypeLevels | undefined;
 	stepWrites: () => TStepWrites | undefined;

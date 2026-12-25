@@ -214,6 +214,7 @@ export class FeatureVariables {
 	private storeLevels() {
 		return {
 			bound: accessBound,
+			asInstance: runReadingAsTheInstance,
 			writeBound,
 			declared: (label: string) => declaredLevels(persistedDomainOf(this.world.domains, label)),
 			stepWrites: writesInFlight,
