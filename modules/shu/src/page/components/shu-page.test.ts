@@ -9,7 +9,8 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { INDEX_LABEL, INDEX_PANE_KEY, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
-import { newPage, refusalsIn, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { arriveAt, newPage, refusalsIn, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { HISTORY, navigate } from "../controllers/route-controller.js";
 import { STREAM_EVENT } from "../machines/event-stream.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
 import { streamRefusal, streamStatus } from "../root.js";
@@ -65,6 +66,41 @@ describe("the page a reader opens", () => {
 			panes.map((pane) => pane.getAttribute(SHU_ATTR.ARIA_LABEL)),
 			"each region's name",
 		).toEqual(titles);
+	});
+
+	describe("the index pane a reader minimized", () => {
+		const minimizedIndex = async (): Promise<ShuColumnPane> => {
+			const page = await opened({ status: "opened", shown: [] });
+			const index = page.querySelector<ShuColumnPane>(`${SHU_TAG.COLUMN_PANE}[data-column-key="${INDEX_PANE_KEY}"]`);
+			if (index === null) throw new Error("the page has no index pane");
+			index.setMinimized(true);
+			return index;
+		};
+
+		it("opens where the page arrives at another type or search, and stays minimized where the address names neither", async () => {
+			const index = await minimizedIndex();
+			arriveAt("#?access=public");
+			expect(index.isCollapsed, "an address without a type or a search").toBe(true);
+			arriveAt("#?label=Note");
+			expect(index.isCollapsed, "an address that names a type").toBe(false);
+		});
+
+		it("opens for a search, and stays minimized while the type and the search stay the same", async () => {
+			const index = await minimizedIndex();
+			navigate({ q: "crumb" }, { history: HISTORY.replace });
+			expect(index.isCollapsed, "the reader's search").toBe(false);
+			index.setMinimized(true);
+			navigate({ offset: 50 }, { history: HISTORY.push });
+			expect(index.isCollapsed, "a later page of the same search").toBe(true);
+		});
+
+		it("opens where the last column beside it closes, so the page isn't left blank", async () => {
+			const index = await minimizedIndex();
+			arriveAt("#?col=t:Note");
+			expect(index.isCollapsed).toBe(true);
+			arriveAt("#?");
+			expect(index.isCollapsed).toBe(false);
+		});
 	});
 
 	it("shows the key to give where the reader may not read, without its columns", async () => {

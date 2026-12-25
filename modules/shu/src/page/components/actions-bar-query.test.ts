@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
 import { ActionsBarQuery, SEARCH_DEBOUNCE_MS } from "./actions-bar-query.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { setupShuTest, type TShuTestHandle, nextTask } from "../../test/setup.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -18,13 +18,12 @@ async function aQueryPage() {
 	const host = aControllerHost();
 	const searches = document.createElement("div");
 	host.append(searches);
-	const searched = vi.fn();
-	host.addEventListener(SHU_EVENT.SEARCHED, searched);
-	const query = new ActionsBarQuery(host, { history: searches as never, onTrailChange: () => undefined });
+	const committed = vi.fn();
+	const query = new ActionsBarQuery(host, { history: searches as never, onTrailChange: committed });
 	host.connect();
 	await nextTask();
 	render(query.template(html``), host);
-	return { host, query, searches, searched };
+	return { host, query, searches, committed };
 }
 const recorded = (searches: HTMLElement) => searches.querySelectorAll(SHU_TAG.SEARCH_SUMMARY).length;
 
@@ -47,7 +46,7 @@ describe("the actions bar's search mode", () => {
 	});
 
 	it("commits typed text once typing rests, and records the search once while it is the newest entry", async () => {
-		const { host, searched, searches } = await aQueryPage();
+		const { host, committed, searches } = await aQueryPage();
 		vi.useFakeTimers();
 		const input = host.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["text-search"])) as HTMLInputElement;
 		for (const typed of ["c", "cr", "crumb"]) {
@@ -56,7 +55,7 @@ describe("the actions bar's search mode", () => {
 		}
 		vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
 		expect(viewQuery().q).toBe("crumb");
-		expect(searched).toHaveBeenCalledTimes(1);
+		expect(committed).toHaveBeenCalledTimes(1);
 		vi.useRealTimers();
 		input.dispatchEvent(new Event("blur"));
 		input.dispatchEvent(new Event("blur"));

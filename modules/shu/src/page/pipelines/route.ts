@@ -70,14 +70,21 @@ export class PageRoute {
 		this.#unfollow?.();
 	}
 
+	// C-DECISION: an address the page refused stays as the reader wrote it, with its refusal, until they arrive at another or a request of theirs adds an entry.
+	// A change that replaces an entry sets the route alone meanwhile, since the page makes such changes of its own, as it puts back the panes of an earlier
+	// visit while it opens, and a write of one would take the refusal from a reader before they read it.
 	/** Changes the route by `patch`: writes the address once, in a new entry of the history or in place of the current entry, and then sets the state. A patch
-	 *  that leaves the route as it is writes nothing, except over an address the page refused. */
+	 *  that leaves the route as it is writes nothing, except the entry a request adds over an address the page refused. */
 	navigate(patch: TRoutePatch, { history }: { history: THistory }): void {
 		const next = patched(this.state.get(), patch);
-		if (routeHash(next) === routeHash(this.state.get()) && this.refused.get() === null) return;
-		if (history === HISTORY.push) this.#address.push(this.#addressOf(next), this.#places.next());
-		else this.#address.replace(this.#addressOf(next));
-		this.#settle(next);
+		const refused = this.refused.get() !== null;
+		const adds = history === HISTORY.push;
+		if (routeHash(next) === routeHash(this.state.get()) && !(refused && adds)) return;
+		if (adds) {
+			this.#address.push(this.#addressOf(next), this.#places.next());
+			this.refused.set(null);
+		} else if (!refused) this.#address.replace(this.#addressOf(next));
+		this.#show(next);
 	}
 
 	/** Opens the route as the page starts. An address without a route opens at what the address the page was served at names (`named`), at the line its fragment
@@ -121,12 +128,12 @@ export class PageRoute {
 		if (arrival.malformed.length > 0) return this.refused.set(malformedRefusal(arrival.malformed, arrival.route));
 		const canonical = this.#addressOf(arrival.route);
 		if (at.hash !== "" && new URL(canonical, at).href !== at.href) this.#address.replace(canonical);
-		this.#settle(arrival.route);
+		this.refused.set(null);
+		this.#show(arrival.route);
 	}
 
 	/** Sets the state where `route` states another, so a view isn't told of an address that states what it shows. */
-	#settle(route: TRouteState): void {
-		this.refused.set(null);
+	#show(route: TRouteState): void {
 		if (routeHash(route) !== routeHash(this.state.get())) this.state.set(route);
 	}
 }

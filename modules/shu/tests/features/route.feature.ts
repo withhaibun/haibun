@@ -38,6 +38,15 @@ const CLASS_TYPE = columnEntryOf({ paneType: "type", persistedAs: CLASS_LABEL })
 const LINKED = `${APP}${routeHash({ ...CLASSES, sort: "generatedAtTime", order: "asc", access: Access.public, col: [STEP_TYPE, CLASS_TYPE], active: STEP_TYPE })}`;
 /** What a page at `LINKED` shows. */
 const showsLinked = () => [page.waitFor(T["query-row-first"]), views.columnIsActive(quotedTerm(STEP_TYPE)), holdsText(T["query-summary"], Access.public), addressIs(LINKED)];
+/** Follows a link that states an access level that doesn't exist, whose refusal names the parameter, and opens the rest of the address from the refusal. */
+const refusesAccess = () => [
+	gotoPage({ name: `"${APP}${routeHash(CLASSES)}&access=Private"` }),
+	holdsText(T["refusal-cause"], malformedCause(["access"])),
+	click({ target: T["address-rest"] }),
+	page.waitForGone(T["address-refused"]),
+	page.waitFor(T["query-row-first"]),
+	addressIs(`${APP}${routeHash(CLASSES)}`),
+];
 /** Two waypoints the Unification view lists, neither of which takes an argument. */
 const [FIRST, SECOND] = [pageFollowsActuality(), captures.inEachTheme()];
 /** Waits until the Unification view shows the waypoint `outcome` as selected. */
@@ -106,14 +115,13 @@ export const features: TKirejiExport = {
 		pageFollowsActuality(),
 		...showsLinked(),
 
-		scenario({ scenario: "An address the page can't read is refused, and the page stays as it was" }),
+		scenario({ scenario: "An address the page can't read is refused, whether a page stands or opens at it" }),
 		"An address with a value its parameter doesn't take, such as an access level that doesn't exist, may be a link that lost a part of its text. The page doesn't guess what it meant, since showing the rest could show records of another level than the link was for. The refusal names the parameter and links the rest of the address.",
-		gotoPage({ name: `"${APP}#?label=${CLASS_LABEL}&access=Private"` }),
-		holdsText(T["refusal-cause"], malformedCause(["access"])),
-		click({ target: T["address-rest"] }),
-		page.waitForGone(T["address-refused"]),
-		page.waitFor(T["query-row-first"]),
-		addressIs(`${APP}${routeHash(CLASSES)}`),
+		...refusesAccess(),
+		"A page that opens at the address, as a new tab opens a link, refuses it too, though it shows the panes an earlier visit left.",
+		gotoPage({ name: `"${CLASS_ADDRESS}"` }),
+		page.waitFor(T["entity-details"]),
+		...refusesAccess(),
 
 		scenario({ scenario: "The path of a record's address names the record while the page shows it" }),
 		"A record has an address of its own, and the page opened there keeps that path as the reader opens more beside the record, so the address stays the record's. Once the reader closes the record, the path is the application's, since a path that named the record would open it again at a reload.",

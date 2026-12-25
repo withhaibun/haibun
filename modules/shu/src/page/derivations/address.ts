@@ -97,14 +97,24 @@ export function arrivedAt(state: TRouteState, hash: string): { route: TRouteStat
 	return names ? undefined : { route: patched(INITIAL_ROUTE, patch), malformed };
 }
 
+type TListed = Pick<TRouteState, "label" | "q">;
+/** Whether a route names a type or a search, whose records the index lists. */
+const listsRecords = ({ label, q }: TListed): boolean => label !== null || q !== null;
+
 /** Returns whether the index pane opens minimized for an opening: minimized where the page opens on actuality's views or on an address
  *  that names panes without a type or a search, since that address holds no query to list, and open where the address names a type
  *  or a search, whose list the index shows. Returns undefined where the address states neither, so the pane keeps the reader's state. */
-export function indexMinimizedAtOpening({ shown, indexActive, label, q }: { shown: number; indexActive: boolean; label: string | null; q: string | null }): boolean | undefined {
-	const listsQuery = label !== null || q !== null;
-	if (shown > 0 || (!indexActive && !listsQuery)) return true;
-	return listsQuery ? false : undefined;
+export function indexMinimizedAtOpening({ shown, indexActive, ...listed }: { shown: number; indexActive: boolean } & TListed): boolean | undefined {
+	const lists = listsRecords(listed);
+	if (shown > 0 || (!indexActive && !lists)) return true;
+	return lists ? false : undefined;
 }
+
+/** Returns whether the index pane opens as a page that showed `before` comes to show `next`: where that names another type or another search to list, and
+ *  where the last column beside the index closes, which would leave a page of a minimized index blank.
+ *  C-DECISION: a search for the text the index already lists leaves a minimized index as the reader put it, since its spine states that search. */
+export const indexOpensAt = (next: TRouteState, before: TRouteState): boolean =>
+	(listsRecords(next) && (next.label !== before.label || next.q !== before.q)) || (next[COLUMN_PARAM].length === 0 && before[COLUMN_PARAM].length > 0);
 
 /** The fragment that names a line of a source in its pane's entry, as a source's address names it. */
 export const LINE_ENDING = /#L([1-9]\d*)$/;

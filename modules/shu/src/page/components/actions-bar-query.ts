@@ -1,15 +1,14 @@
 /**
  * The actions bar's search mode: the text search, the level records are selected at, and the searches recorded in the bar's history. The Index
- * settings hold the type, its sub-searches and the class expression. A reader's change of the text writes the route, and the
- * search the bar describes is announced as a filter change, which the query runs. The trail label names what the search is about,
- * for the bar's breadcrumb.
+ * settings hold the type, its sub-searches and the class expression. A reader's change of the text writes the route, which the query and
+ * the index follow. The trail label names what the search is about, for the bar's breadcrumb.
  */
 import { labelledAs } from "./accessible-attributes.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { fieldLabel } from "../../domains/aria.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { html, type ReactiveController, type TemplateResult } from "lit";
-import { SHU_EVENT, SHU_TAG, NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
+import { SHU_TAG, NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { HISTORY, navigate, route } from "../controllers/route-controller.js";
@@ -87,21 +86,14 @@ export class ActionsBarQuery implements ReactiveController {
 		</div>`;
 	}
 
-	/** States that the reader searched, which restores the index pane from its spine. */
-	#announce(): void {
-		this.#trailLabel = contextLabel(this.#contextPatterns, { label: this.selectedLabel });
-		this.#deps.onTrailChange();
-		this.#host.dispatchEvent(new CustomEvent(SHU_EVENT.SEARCHED, { bubbles: true, composed: true }));
-	}
-
-	/** Commit the search text to the route, and announce the search. Typing,
-	 *  leaving the box and Go commit the same way. */
+	/** Commits the search text to the route, and names the search in the trail. Typing, leaving the box and Go commit the same way. */
 	#commitSearch(value: string): void {
 		// U-DECISION: the search text replaces the history's entry, so typing doesn't add an entry for each character.
 		// A search reads from its first page; the text the query already holds leaves its page as it is.
 		const q = value || null;
 		navigate(q === route().q ? {} : { q, offset: 0 }, { history: HISTORY.replace });
-		this.#announce();
+		this.#trailLabel = contextLabel(this.#contextPatterns, { label: this.selectedLabel });
+		this.#deps.onTrailChange();
 	}
 
 	#searchBox(): HTMLInputElement | null {

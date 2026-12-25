@@ -127,6 +127,14 @@ describe("the route a page opens at", () => {
 		expect(page.refusal()?.error).toBe(malformedCause(["access"]));
 	});
 
+	it("stays refused as the page puts back the panes of an earlier visit, so a reader who opens a malformed link reads why it isn't shown", () => {
+		const page = aPage("/spa#?access=Private");
+		page.open(undefined);
+		page.navigate({ col: [SHU_TAG.MONITOR_COLUMN] }, { history: HISTORY.replace });
+		expect(page.route().col).toEqual([SHU_TAG.MONITOR_COLUMN]);
+		expect([page.refusal()?.error, page.at()]).toEqual([malformedCause(["access"]), "/spa#?access=Private"]);
+	});
+
 	it("is the record the page was served at, at the line the address names", () => {
 		const page = aPage(`${RECORD}#L12`);
 		expect(page.open(NAMED)).toBe(true);

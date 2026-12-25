@@ -210,8 +210,6 @@ export const SHU_EVENT = {
 	/** Returns a view to the live edge and resumes tailing. A view that tails listens for this event. It is the only way
 	 *  to resume tailing after a reader presses a rail at a moment, since a press keeps its position. */
 	GO_LIVE: "shu-go-live",
-	/** A reader searched through the actions bar, whose text the view query holds. */
-	SEARCHED: "searched",
 	// A reader clicked a recorded search summary, and the app restores its viewQuery snapshot (detail: { query: TViewQuery }).
 	SEARCH_RESTORE: "search-restore",
 	GRAPH_FILTER_CHANGE: "graph-filter-change",

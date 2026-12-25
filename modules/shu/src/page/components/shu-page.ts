@@ -33,11 +33,11 @@ import { reportFailure } from "../controllers/client-log-controller.js";
 import type { ShuColumnStrip } from "./shu-column-strip.js";
 import type { ShuGraphQuery } from "./shu-graph-query.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { addressRefusal, pageOrigin, route } from "../controllers/route-controller.js";
+import { addressRefusal, pageOrigin, route, routeCell } from "../controllers/route-controller.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { PANE_ATTACH, dismissNewestPane, dismissPane, relabelPane, openStrip, requestPane, requestPaneFrom } from "../controllers/pane-controller.js";
 import { PaneOpenSchema, type DesiredPane } from "../derivations/pane-kinds.js";
-import { indexMinimizedAtOpening } from "../derivations/address.js";
+import { indexMinimizedAtOpening, indexOpensAt } from "../derivations/address.js";
 import "./shu-page-key.js";
 import "./shu-column-strip.js";
 import { shuButtonCss } from "./styles.js";
@@ -48,10 +48,12 @@ import "./shu-page-strip.js";
 import { refusalTpl } from "./load-renders.js";
 import "./shu-live-region.js";
 
-/** The page's layout. The app container is the containing block for a docked pane, which overlays the columns above the page
+/** The page's layout. The page is as tall as the window, a refusal of the whole page takes the height it needs, and the app container the rest, so the page
+ *  doesn't scroll a refusal out of the window. The app container is the containing block for a docked pane, which overlays the columns above the page
  *  strip and doesn't take layout space. PaneDock sets the strip's footprint to the docked pane's closed height, so the columns
  *  end above the pane; it is 0 where a pane isn't docked. */
-const LAYOUT_STYLE = `.app-container { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; position: relative; }
+const LAYOUT_STYLE = `${SHU_TAG.PAGE} { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.app-container { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; position: relative; }
 .app-container > shu-column-strip { flex: 1; min-height: 0; margin-bottom: var(${DOCK_FOOTPRINT}, 0px); }
 .keyed-page { padding: var(--shu-space-5); max-width: var(--shu-reading-w); }
 ${shuButtonCss(".keyed-page button")}`;
@@ -251,8 +253,6 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 				(at) => void readActualityAt(at).catch((err: unknown) => reportFailure(SHU_TAG.PAGE, "actuality could not be read at the time the cursor is set to", err)),
 			),
 		);
-		// A search the reader asked for restores the index pane from its spine.
-		this.autoListen(this, SHU_EVENT.SEARCHED, () => this.#indexPane()?.setMinimized(false));
 		this.autoListen(this, SHU_EVENT.SEARCH_RESTORE, ((e: CustomEvent) => {
 			const query = this.#query();
 			if (!query) throw new Error("the page has no <shu-graph-query>, so the search can't be restored");
@@ -271,7 +271,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		void this.updateComplete.then(() => this.#openPanes(opening.shown));
 	}
 
-	/** Opens the panes the route states, beside the index pane the page renders. */
+	/** Opens the panes the route states, beside the index pane the page renders, and opens the index pane as the route comes to list other records. */
 	#openPanes(shown: string[]): void {
 		const actions: DesiredPane = { paneType: "component", tag: SHU_TAG.ACTIONS_BAR, label: ACTIONS_LABEL, docked: true };
 		openStrip(this.#strip(), { load: (tag) => loadComponent(tag), attach: PANE_ATTACH }, [actions]);
@@ -281,11 +281,18 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		// pane persists it and that address names the list the index shows.
 		const { label, q } = route();
 		const minimized = indexMinimizedAtOpening({ shown: shown.length, indexActive: activePane.get() === INDEX_PANE_KEY, label, q });
-		if (minimized !== undefined) {
-			const index = this.#indexPane();
-			if (!index) throw new Error("the page opened without an index pane");
-			index.setMinimized(minimized);
-		}
+		if (minimized !== undefined) this.#minimizeIndex(minimized);
+		this.autoTeardown(
+			routeCell().subscribe((next, before) => {
+				if (indexOpensAt(next, before)) this.#minimizeIndex(false);
+			}),
+		);
+	}
+
+	#minimizeIndex(minimized: boolean): void {
+		const index = this.#indexPane();
+		if (!index) throw new Error("the page has no index pane, which it always holds, so the pane can't be minimized or opened");
+		index.setMinimized(minimized);
 	}
 
 	render(): TemplateResult {
