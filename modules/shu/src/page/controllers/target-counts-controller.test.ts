@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LitElement } from "lit";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 import { LinkRelations, Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import type { TEvent } from "../ports.js";
 import type { TPageDensity } from "../pipelines/read-records.js";
-import { newPage, movedPageClock, type TManualClock } from "../../test/setup.js";
+import { arriveAt, newPage, movedPageClock, type TManualClock } from "../../test/setup.js";
 
 const [DELIVERY, INVOICE, LOGGED] = ["Delivery", "Invoice", "HttpRequest"];
 const STATUS_FIELD = "actionStatus";
@@ -41,7 +42,8 @@ vi.mock("./view-query-controller.js", () => ({ appAccessLevel: () => AccessQuery
 const { TargetCountsController } = await import("./target-counts-controller.js");
 
 class TargetsHost extends LitElement {
-	targets = new TargetCountsController(this);
+	targets = new TargetCountsController(this, () => true);
+	awaiting = new TargetCountsController(this, () => false);
 }
 if (!customElements.get("test-targets-host")) customElements.define("test-targets-host", TargetsHost);
 
@@ -91,6 +93,20 @@ describe("TargetCountsController", () => {
 	it("counts every type again as the stream opens after a break", async () => {
 		for (const onReconnect of reconnected) onReconnect();
 		expect(await counted()).toEqual([DELIVERY, INVOICE]);
+	});
+
+	it("counts the records of the page's window of time again as a reader chooses one, and what awaits a decision at every time", async () => {
+		host.awaiting.follow([INVOICE]);
+		await counted();
+		density.mockClear();
+		arriveAt("#?at=2026-12-15T15:00:00.000Z&span=4h");
+		await time.idle();
+		const window = { by: WINDOW_BY.written, basis: TIME_BASIS.generated, from: "2026-12-15T11:00:00.000Z", to: "2026-12-15T15:00:00.000Z" };
+		expect(density.mock.calls.map(([query]) => query)).toMatchObject([DELIVERY, INVOICE].map((label) => ({ label, window })));
+		density.mockClear();
+		for (const onReconnect of reconnected) onReconnect();
+		await counted();
+		expect(density.mock.calls.filter(([query]) => query.window === undefined).map(([{ label }]) => label)).toEqual([INVOICE]);
 	});
 
 	it("doesn't count again where it is given the types it follows, and ends the counts of types it no longer follows", async () => {

@@ -21,6 +21,7 @@ import { reportToRun } from "../controllers/client-log-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { awaitingOf, type TAwaiting } from "../derivations/target-counts.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
+import { LEVEL_ALONE } from "../controllers/selection-controller.js";
 import { requestPane, showsPane } from "../controllers/pane-controller.js";
 import { SHU_EVENT, SHU_TAP_ACTIONS, type TTapAction } from "../../domains/elements.js";
 import { getPageTapAction, TAP_ACTION_EVENT, TAP_ACTION_RUNS, type TCopyResult } from "../controllers/tap-action-controller.js";
@@ -180,7 +181,7 @@ export class PageStripCorners implements ReactiveController {
 		this.#deps = deps;
 		this.#authority = new AuthorityController(host);
 		this.#observers = new ObserverController(host);
-		this.#targets = new TargetCountsController(host);
+		this.#targets = new TargetCountsController(host, LEVEL_ALONE);
 		this.#notice = new AnnounceController(host, POLITENESS.polite);
 		host.addController(this);
 	}

@@ -10,19 +10,28 @@ import { targetStatuses, type TTargetCounts, type TTargetStatuses } from "../der
 import { typesOfGroups } from "../graph/derivations/graph-filter.js";
 import { getConcernCatalog, getRels, typeGroups } from "./catalog-controller.js";
 import { LoadController } from "./load-controller.js";
+import { pageSelection } from "./page-window-controller.js";
 import { densityOf, readOutcome } from "./read-controller.js";
+import type { TTakesWindow } from "./selection-controller.js";
 import { TypeChangesController } from "./type-changes-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
 
-/** Counts the records of `type` at each status. */
-const countRead = ({ type, statusField }: TTargetStatuses) =>
-	readOutcome(async () => itemAt((await densityOf({ label: type, accessLevel: appAccessLevel(), groupBy: statusField })).buckets, 0));
+/** Counts the records of `type` at each status, those in the page's window of time where the count takes it. */
+const countRead = ({ type, statusField }: TTargetStatuses, takesWindow: TTakesWindow) =>
+	readOutcome(async () => {
+		const window = takesWindow() ? pageSelection().window : undefined;
+		return itemAt((await densityOf({ label: type, accessLevel: appAccessLevel(), groupBy: statusField, window })).buckets, 0);
+	});
 
 export class TargetCountsController {
 	/** The types the controller follows, each with the read of its counts, whose refusal a view that lists the counts draws. */
 	followed: ReadonlyArray<{ readonly target: TTargetStatuses; readonly count: LoadController<Record<string, number>> }> = [];
 
-	constructor(private readonly host: ReactiveControllerHost) {
+	/** `takesWindow` returns whether the counts are of the page's window, as the lists that a view links them to are, or of every time, as what awaits a decision is. */
+	constructor(
+		private readonly host: ReactiveControllerHost,
+		private readonly takesWindow: TTakesWindow,
+	) {
 		new TypeChangesController(
 			host,
 			() => new Set(this.followed.map(({ target }) => target.type)),
@@ -49,7 +58,7 @@ export class TargetCountsController {
 		);
 		if (JSON.stringify(targets) === JSON.stringify(this.followed.map(({ target }) => target))) return;
 		for (const { count } of this.followed) count.end();
-		this.followed = targets.map((target) => ({ target, count: new LoadController(this.host, () => countRead(target)) }));
+		this.followed = targets.map((target) => ({ target, count: new LoadController(this.host, () => countRead(target, this.takesWindow), undefined, this.takesWindow) }));
 		for (const { count } of this.followed) count.reread();
 	}
 }

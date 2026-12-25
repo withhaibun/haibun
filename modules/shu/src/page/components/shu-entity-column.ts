@@ -89,6 +89,7 @@ import { findStep } from "../controllers/registry-controller.js";
 import type { TDraftedText } from "../drafts/domains/draft-session.js";
 import { FollowedReadController } from "../controllers/followed-read-controller.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
+import { LEVEL_AND_WINDOW } from "../controllers/selection-controller.js";
 import { countAt, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { correctionBadgeTpl, stateBadgeTpl } from "./state-badge.js";
@@ -450,7 +451,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	/** The counts by status of the records of each type a ticker's record names in its target collection, which follow the records as
 	 *  the event stream reports them. */
-	readonly #targets = new TargetCountsController(this);
+	readonly #targets = new TargetCountsController(this, LEVEL_AND_WINDOW);
 
 	/** The records that reach the record the column shows, in a group for each relation that points at its type. */
 	readonly #incoming = new IncomingGroupsController(this);
