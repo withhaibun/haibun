@@ -332,16 +332,31 @@ export abstract class OwnLayerStore {
 		return { ...quad, accessLevel: writtenAt(stated, this.levels.declared(quad.namedGraph), this.levels.writeBound()) };
 	}
 
-	/** Whether a read that states the level `stated` returns a quad this store holds, by the rule of every store (`readableBy`). */
+	/** Whether a read that states the level `stated` returns a quad this store holds, by the rule of every store (`readableBy`). What it returns serves one read. */
 	protected seen(stated: AccessQueryLevel): (q: TQuad) => boolean {
 		const read = this.seenAtLevel(stated);
 		const returned = returnedFields(this.declarations?.(), readsHostFields());
 		// An edge names the record it reaches, so a read leaves out an edge to a record this layer holds and the caller doesn't read, whatever level it states.
 		const [every, within] = [readsEveryRecord(this.readable(AccessQuery.all)), this.seenAtLevel(AccessQuery.all)];
-		const names = ({ objectType, object }: TQuad) =>
-			every || objectType === undefined || [...this.quads.ofSubject(objectType, String(object))].every((held) => marksReference(held) || within(held));
+		// Many edges reach one record, and the layer doesn't change within a read, so what a read finds of a target serves each edge to it.
+		const targets = new Map<string, boolean>();
+		const readsTarget = (target: TRecordName): boolean => {
+			const key = recordKey(target);
+			const found = targets.get(key);
+			if (found !== undefined) return found;
+			const reads = this.readsHeld(target, within);
+			targets.set(key, reads);
+			return reads;
+		};
+		const names = ({ objectType, object }: TQuad) => every || objectType === undefined || readsTarget({ label: objectType, id: String(object) });
 		// A reference's mark isn't a fact of a record, so a read doesn't return it.
 		return (q) => !marksReference(q) && returned(q.namedGraph, q.predicate) && read(q) && names(q);
+	}
+
+	/** Whether a read that returns the quads `within` accepts returns the record `name` names, or this layer doesn't hold it. */
+	private readsHeld({ label, id }: TRecordName, within: (q: TQuad) => boolean): boolean {
+		for (const held of this.quads.ofSubject(label, id)) if (!marksReference(held) && !within(held)) return false;
+		return true;
 	}
 
 	/** The records a read that states the level `stated` returns to the caller in progress. A store without levels doesn't bound its reader. */

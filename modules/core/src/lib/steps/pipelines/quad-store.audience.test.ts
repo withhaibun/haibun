@@ -5,15 +5,16 @@ import { describeAudience, LEDGER } from "../../test/audience-conformance.js";
 import { ACCESS_BROADEST_FIRST } from "../../domains/resources.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { QuadStore, newStoreChain } from "./quad-store.js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Access, AccessQuery, LinkRelations, type AccessLevel } from "../../domains/resources.js";
 import { ACCESS_SCOPE } from "../../records/domains/access-ring.js";
 import { actionsToReadAndWrite, readAction } from "../../domains/actions.js";
 import { accessBound, callerAt, runInCall } from "../../domains/capability-context.js";
 import { AN_UNREAD_RECORD, WIDER_THAN_EDGE_TARGET } from "../../records/derivations/level-bounds.js";
 import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
+import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { referenceTo } from "../../records/domains/unit.js";
-import { storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
+import { declaredTypes, storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
 import { pageBound } from "../domains/quad-types.js";
 
 /** The store's levels: each type is kept at every level, so the suite writes its records at more than one. */
@@ -113,5 +114,27 @@ describe("a record that targets one a backing store holds", () => {
 		await store.merge({ "@type": "Email", id: "mail", accessLevel: Access.public });
 		await runInCall(reader, opened);
 		expect(await store.get("tag", LinkRelations.ACCESS_LEVEL.rel, "Tagging"), "a tag on a public record").toBe(Access.public);
+	});
+});
+
+describe("a read of many edges to one record, by a caller that doesn't read every record", () => {
+	/** How often a public read of `edges` Emails to one Person reads what the layer holds of the Person, and the edges it returns. */
+	const readingTo = async (edges: number, person: AccessLevel) => {
+		const layer = new QuadLayer();
+		const types = { Email: { edges: edgeDeclarationsOf({ to: { range: "Person", reference: true } }) }, Person: {} };
+		const store = new QuadStore(newStoreChain(), LEVELS, () => declaredTypes(types), undefined, layer);
+		await store.merge({ "@type": "Person", id: "reader", name: "Reader", accessLevel: Access.public });
+		for (let at = 0; at < edges; at++) await store.merge({ "@type": "Email", id: `mail-${at}`, accessLevel: Access.public, to: referenceTo("Person", "reader") });
+		for (const quad of layer.ofSubject("Person", "reader")) quad.accessLevel = person;
+		const ofSubject = vi.spyOn(layer, "ofSubject");
+		const read = await runInCall(callerAt({ held: [readAction(Access.public)], principal: undefined }), () => store.query({ namedGraph: "Email", predicate: "to" }));
+		return { edges: read.length, reads: ofSubject.mock.calls.filter(([label]) => label === "Person").length };
+	};
+
+	it("reads the record as often for twenty edges as for one, and returns each edge or none by the record's level", async () => {
+		const [one, twenty, hidden] = [await readingTo(1, Access.public), await readingTo(20, Access.public), await readingTo(20, Access.private)];
+		expect([one.edges, twenty.edges, hidden.edges]).toEqual([1, 20, 0]);
+		expect(twenty.reads).toBe(one.reads);
+		expect(hidden.reads).toBeLessThanOrEqual(one.reads);
 	});
 });
