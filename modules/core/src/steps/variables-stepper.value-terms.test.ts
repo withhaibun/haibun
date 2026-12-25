@@ -1,7 +1,7 @@
 import { beforeAll, describe, it, expect } from "vitest";
 import { failWithDefaults, passWithDefaults, warmPipeline } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
-import VariablesStepper from "./variables-stepper.js";
+import VariablesStepper, { statementFailedRefusal, variableUnsetEnvRefusal, withoutProductsRefusal } from "./variables-stepper.js";
 import { unsetOperandRefusal } from "../lib/steps/pipelines/binding-values.js";
 import Haibun from "./haibun-stepper.js";
 
@@ -68,5 +68,15 @@ variable bound is 3`),
 
 	it("is refused after a value that isn't a member of an ordered set", async () => {
 		expect(await refusalOf(`given word as "many"\ngiven after word as the value after word`)).toContain("which isn't an ordered set");
+	});
+});
+
+describe("the products of a statement", () => {
+	it("aren't bound where the statement fails, which the refusal states with its reason", async () => {
+		expect(await refusalOf("given probe as variable unset probe exists")).toBe(statementFailedRefusal("probe", variableUnsetEnvRefusal("unset probe")));
+	});
+
+	it("aren't bound where the statement returns none", async () => {
+		expect(await refusalOf('given probe as matches "a" with "a"')).toBe(withoutProductsRefusal("probe"));
 	});
 });
