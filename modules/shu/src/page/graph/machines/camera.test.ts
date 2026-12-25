@@ -38,7 +38,7 @@ function harness(nodes: Array<{ x: number; y: number; z: number }>) {
 		container: () => undefined,
 		renderer: () => undefined,
 		canvas: () => undefined,
-		nodePositions: () => nodes,
+		drawnPoints: () => nodes,
 		hasNodes: () => nodes.length > 0,
 		reframeMode: () => REFRAME.front,
 		laneExtent: () => null,
@@ -87,6 +87,7 @@ function orbitedHarness(
 	nodes: Array<{ x: number; y: number; z: number }>,
 	camAt: { x: number; y: number; z: number },
 	view?: { mode: ReframeMode; extent: { cy: number; cz: number; halfW: number; halfH: number } },
+	drawnPoints: CameraDeps["drawnPoints"] = () => nodes,
 ) {
 	const target = settableVector(0, 0, 0);
 	const position = settableVector(camAt.x, camAt.y, camAt.z);
@@ -98,7 +99,7 @@ function orbitedHarness(
 		container: () => undefined,
 		renderer: () => undefined,
 		canvas: () => undefined,
-		nodePositions: () => nodes,
+		drawnPoints,
 		hasNodes: () => nodes.length > 0,
 		reframeMode: () => view?.mode ?? REFRAME.front,
 		laneExtent: () => view?.extent ?? null,
@@ -222,6 +223,42 @@ describe("PolymorphicCamera.frame(fit), a time-deep graph whose nearest nodes cl
 	});
 });
 
+describe("PolymorphicCamera.frame(fit), what the nodes draw about their points", () => {
+	/** The corners of a chip that starts at each node's point and runs `width` right and `height` down on the screen, as a chip is drawn. */
+	const chipsOf =
+		(nodes: readonly XYZ[], width: number, height: number): CameraDeps["drawnPoints"] =>
+		({ right, up }) =>
+			nodes.flatMap((n) =>
+				[0, width].flatMap((r) => [0, -height].map((u) => ({ x: n.x + right.x * r + up.x * u, y: n.y + right.y * r + up.y * u, z: n.z + right.z * r + up.z * u }))),
+			);
+	const single = [{ x: 0, y: 0, z: 0 }];
+	const pair = [...single, { x: 12, y: -30, z: 260 }];
+
+	it.each([
+		["one node", single, FRAME.front],
+		["two nodes at different depths", pair, FRAME.front],
+		["two nodes seen along the layout's plane", pair, FRAME.side],
+	])("holds the whole chip of %s inside the view, however long its text is", (_, nodes, move) => {
+		const drawnPoints = chipsOf(nodes, 180, 6);
+		const { cam, camera, position, target } = orbitedHarness(nodes, { x: 0, y: 0, z: 100 }, undefined, drawnPoints);
+		expect(cam.frame(move)).toBe(true);
+		const unit = (v: XYZ): XYZ => ({ x: v.x / Math.hypot(v.x, v.y, v.z), y: v.y / Math.hypot(v.x, v.y, v.z), z: v.z / Math.hypot(v.x, v.y, v.z) });
+		const back = unit({ x: position.x - target.x, y: position.y - target.y, z: position.z - target.z });
+		const right = unit({ x: back.z, y: 0, z: -back.x });
+		const up = { x: back.y * right.z - back.z * right.y, y: back.z * right.x - back.x * right.z, z: back.x * right.y - back.y * right.x };
+		const along = (p: XYZ, axis: XYZ): number => (p.x - position.x) * axis.x + (p.y - position.y) * axis.y + (p.z - position.z) * axis.z;
+		const tanV = Math.tan((camera.fov * Math.PI) / 360);
+		const share = screenShare(
+			drawnPoints({ right, up }).map((p) => {
+				const depth = -along(p, back);
+				return { x: along(p, right) / (depth * tanV * camera.aspect), y: along(p, up) / (depth * tanV), z: depth > 0 ? 0 : NDC_SPAN };
+			}),
+		);
+		expect(share.fraction, "every corner of every chip projects on screen").toBe(1);
+		expect(share.span).toBeGreaterThanOrEqual(FRAMED_SPAN);
+	});
+});
+
 describe("clearStripOffset, where a framing aims when an overlay covers the canvas centre", () => {
 	const canvas = { left: 0, top: 0, right: 1000, bottom: 600 };
 
@@ -258,7 +295,7 @@ describe("PolymorphicCamera.centerOn with an aim offset: the followed node lands
 			container: () => ({ clientHeight: 600, clientWidth: 1000 }),
 			renderer: () => undefined,
 			canvas: () => undefined,
-			nodePositions: () => [],
+			drawnPoints: () => [],
 			hasNodes: () => true,
 			reframeMode: () => REFRAME.front,
 			laneExtent: () => null,
@@ -353,7 +390,7 @@ function liveHarness(nodes: XYZ[], view?: { mode: ReframeMode; extent: GanttExte
 		container: () => container,
 		renderer: () => undefined,
 		canvas: () => undefined,
-		nodePositions: () => nodes,
+		drawnPoints: () => nodes,
 		hasNodes: () => nodes.length > 0,
 		reframeMode: () => view?.mode ?? REFRAME.front,
 		laneExtent: () => view?.extent ?? null,
@@ -511,7 +548,7 @@ describe("PolymorphicCamera.syncViewport", () => {
 			container: () => ({ clientWidth: 400, clientHeight: 300 }) as HTMLElement,
 			renderer: () => renderer,
 			canvas: () => canvas,
-			nodePositions: () => [],
+			drawnPoints: () => [],
 			hasNodes: () => false,
 			reframeMode: () => REFRAME.front,
 			laneExtent: () => null,

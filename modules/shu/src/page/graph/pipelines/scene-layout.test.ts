@@ -74,7 +74,7 @@ function frontCamera(nodes: () => XYZ[]) {
 		container: () => undefined,
 		renderer: () => undefined,
 		canvas: () => undefined,
-		nodePositions: nodes,
+		drawnPoints: nodes,
 		hasNodes: () => nodes().length > 0,
 		reframeMode: () => REFRAME.front,
 		ganttExtent: () => null,

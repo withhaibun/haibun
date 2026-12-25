@@ -118,6 +118,8 @@ export const modelIn = (quads: readonly TQuadFed[]): GraphSceneModel =>
 
 /** A pixel on the page. */
 export type TPixel = { x: number; y: number };
+/** The pixels a drawn mark covers. */
+export type TPixelBox = { left: number; top: number; right: number; bottom: number };
 /** Where a node stands in the layout's own units. */
 export type TPlace = { x: number; y: number; z: number };
 /** An entry of the graph's reading: the node it names, and whether the reading states it active, dimmed, or shown at the view's edge. */
@@ -171,6 +173,29 @@ const steadyIn = ({ ids, at }: { ids: readonly string[]; at: TInPage }): Record<
 	const same = read !== undefined && read === probe.lastDrawn;
 	probe.lastDrawn = read;
 	return same ? drawn : false;
+};
+
+/** In the page: the pixels the chip of each named node covers, from the four corners of its background as the library's camera
+ *  projects them. It reads the picture as it stands, so a caller waits for the picture to settle first. */
+const chipsIn = ({ ids, at }: { ids: readonly string[]; at: TInPage }): Record<string, TPixelBox> => {
+	type TVector = { x: number; y: number; applyMatrix4(matrix: unknown): TVector; project(camera: unknown): TVector };
+	type TNode = { id: string; __visual?: { pickTarget: { matrixWorld: unknown; updateWorldMatrix(parents: boolean, children: boolean): void } } };
+	const view = document.querySelector(at.view) as Element;
+	const scene = view.querySelector("a-scene") as Element & { camera: unknown };
+	const engine = view.querySelector("[forcegraph]") as Element & { components: { forcegraph: { forceGraph: { graphData(): { nodes: TNode[] } } } } };
+	const THREE = (globalThis as unknown as { AFRAME: { THREE: { Vector3: new (x: number, y: number, z: number) => TVector } } }).AFRAME.THREE;
+	const shown = (view.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
+	const covered: Record<string, TPixelBox> = {};
+	for (const { id, __visual } of engine.components.forcegraph.forceGraph.graphData().nodes) {
+		if (!ids.includes(id) || __visual === undefined) continue;
+		const { pickTarget } = __visual;
+		pickTarget.updateWorldMatrix(true, false);
+		const corners = [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].map((y) => new THREE.Vector3(x, y, 0).applyMatrix4(pickTarget.matrixWorld).project(scene.camera)));
+		const across = corners.map(({ x }) => shown.left + ((x + 1) / 2) * shown.width);
+		const down = corners.map(({ y }) => shown.top + ((1 - y) / 2) * shown.height);
+		covered[id] = { left: Math.min(...across), top: Math.min(...down), right: Math.max(...across), bottom: Math.max(...down) };
+	}
+	return covered;
 };
 
 /** In the page: where each named node stands in the layout's units, once the scene has rested and two frames in a row
@@ -242,6 +267,8 @@ export type TMountedPage = {
 	projection(id: string): Promise<TPixel>;
 	/** Where each named node draws once the scene has rested and two frames draw each at the same pixel. */
 	projections(ids: readonly string[]): Promise<Record<string, TPixel>>;
+	/** The pixels the chip of each named node covers, once the scene has rested and two frames draw each node at the same pixel. */
+	chips(ids: readonly string[]): Promise<Record<string, TPixelBox>>;
 	/** Where each named node stands in the layout's units, once the scene has rested and two frames place each at the same point. */
 	places(ids: readonly string[]): Promise<Record<string, TPlace>>;
 	/** Where the camera stands, once the scene has rested and two frames in a row place it at the same pose. */
@@ -432,6 +459,10 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 		},
 		projection,
 		projections: steady,
+		async chips(ids) {
+			await steady(ids);
+			return page.evaluate(chipsIn, { ids, at: IN_PAGE });
+		},
 		async places(ids) {
 			await atRest();
 			const held = await page.waitForFunction(placesIn, { ids, at: IN_PAGE }, { polling: "raf", timeout: LAYOUT_TIMEOUT_MS });

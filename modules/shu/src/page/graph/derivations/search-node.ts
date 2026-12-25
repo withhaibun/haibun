@@ -7,9 +7,8 @@
  * marks, and the first of them whose own chip stands whole inside the picture. The scene frames the found nodes together with this
  * node, so both read in one framing, and the overlay brings each found node outside the view in as a chip at the view's edge.
  */
-import { isPlaced, type FGLink, type FGNode, type XYZ } from "../domains/graph-types.js";
+import { extentCorners, isPlaced, type FGLink, type FGNode, type TExtent, type XYZ } from "../domains/graph-types.js";
 import type { TCanvasRect, TClientPoint } from "./project.js";
-import type { TExtent } from "./grouping.js";
 
 /** The search node's id: a place in the scene that no record's subject can hold. */
 export const SEARCH_NODE_ID = "~search";
@@ -37,9 +36,7 @@ const reachOf = (values: readonly number[]): readonly [number, number] =>
 
 /** The box the mark `mark` draws, in client pixels: each corner of what it draws about its place, through the camera. */
 const drawnBoxOf = (mark: TDrawnMark, screen: TSearchScreen): TPxBox => {
-	const corners = mark.extent.x.flatMap((across) =>
-		mark.extent.y.flatMap((down) => mark.extent.z.map((deep) => screen.drawsAt({ x: mark.at.x + across, y: mark.at.y + down, z: mark.at.z + deep }))),
-	);
+	const corners = extentCorners(mark.at, mark.extent).map((at) => screen.drawsAt(at));
 	return { x: reachOf(corners.map((c) => c.x)), y: reachOf(corners.map((c) => c.y)) };
 };
 

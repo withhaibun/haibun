@@ -11,7 +11,7 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import type { RelOf } from "./gantt-model.js";
-import type { TPlaneExtent, TReach, XYZ } from "../domains/graph-types.js";
+import type { TExtent, TPlaneExtent, XYZ } from "../domains/graph-types.js";
 import { LABEL_PLATE_PAD } from "./layout-forces.js";
 
 /** A grouping/container axis. `"type"` groups by `@type`; `"role"` by the highest-priority actor a node is attributed to
@@ -186,8 +186,6 @@ const padded = (span: number, pad: number): number => (span > 0 ? Math.max(span 
 
 /** A member's half-extents on each axis about its position. */
 export type THalfExtent = { rx: number; ry: number; rz: number };
-/** What a member draws about its position on each axis, which a mark that doesn't stand centred on its position reaches unevenly. */
-export type TExtent = { x: TReach; y: TReach; z: TReach };
 
 /** Returns the extent of a mark centred on its position. */
 export const centredExtent = ({ rx, ry, rz }: THalfExtent): TExtent => ({ x: [-rx, rx], y: [-ry, ry], z: [-rz, rz] });

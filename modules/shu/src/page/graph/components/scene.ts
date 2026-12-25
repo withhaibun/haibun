@@ -47,6 +47,7 @@ import { axisLegendTpl } from "./axis-legend.js";
 import { ganttBarSpan } from "../derivations/gantt-layout.js";
 import { actorLabelOf, drawsAtRow, drawsGroups, isTimeline, lanesAreActors, placesByDate, type TIntervalLane } from "../derivations/interval-model.js";
 import { CameraController } from "../controllers/camera-controller.js";
+import type { TScreenAxes } from "../machines/camera.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
 import { EgoOverlay, type EgoThree, type TEgoOverlayDeps } from "./ego-overlay.js";
@@ -100,10 +101,21 @@ import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../dom
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { GRAPH_FRAMING_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
-import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
+import {
+	type FGNode,
+	type FGLink,
+	GRAPH_SCENE_EVENT,
+	extentCorners,
+	linkEndId,
+	isPlaced,
+	type TCameraPose,
+	type TExtent,
+	type TGraphEdgeChosen,
+	type XYZ,
+} from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
-import { centredExtent, lanePlaneExtent, scaledExtent, type TExtent } from "../derivations/grouping.js";
+import { centredExtent, lanePlaneExtent, scaledExtent } from "../derivations/grouping.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
 import { EVERY_FRAME, type NodeMark } from "../domains/graph-scene.js";
@@ -231,7 +243,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 	/** Whether a repaint or a relayout is scheduled, the camera hasn't rested, a newcomer's welcome is to end, or a chip's text is to land. */
 	private settling(): boolean {
-		if (this.repainter.pending || this.cameraCtl.pending || this.focusCtl.welcoming > 0) return true;
+		return this.repainter.pending || this.cameraCtl.pending || this.focusCtl.welcoming > 0 || this.measuresText();
+	}
+	/** Whether a chip's text is still to be measured, before which the scene can't tell what the chip draws. */
+	private measuresText(): boolean {
 		for (const n of this.nodeMap.values()) if (n.__visual?.layingOut) return true;
 		return false;
 	}
@@ -313,7 +328,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		fitMove: () => this.renderType.fitMove(),
 		reframeMode: () => this.renderType.reframeMode(),
 		laneExtent: () => this.pipeline.intervals?.extent ?? null,
-		layoutRests: () => this.#parts.engine.mode === "frozen",
+		drawnCorners: (n, axes) => this.drawnCorners(n, axes),
+		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.measuresText(),
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,
 		reducedMotion: this.#parts.reducedMotion,
@@ -928,18 +944,37 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return drawn === undefined ? centredExtent(markHalfExtent(this.markFor(n), n)) : lanePlaneExtent(drawn);
 	}
 
-	/** A node's measured text arrived: draw it, and draw the group boxes around it again, once for the labels of one frame. */
+	/** The corners of what the node `n` draws on a screen with `axes`: a lane view's mark stands on the lanes' plane, and any other faces the
+	 *  camera. A chip whose text isn't measured yet draws at its point alone. */
+	private drawnCorners(n: FGNode & XYZ, { right, up }: TScreenAxes): XYZ[] {
+		if (this.onLanes) return extentCorners(n, this.extentOf(n));
+		const drawn = n.__visual?.drawn() ?? { right: [0, 0], up: [0, 0] };
+		return drawn.right.flatMap((r) => drawn.up.map((u) => ({ x: n.x + right.x * r + up.x * u, y: n.y + right.y * r + up.y * u, z: n.z + right.z * r + up.z * u })));
+	}
+
+	/** A node's measured text arrived: draw it, and once for the labels of one frame, draw the group boxes around them again, and frame the
+	 *  marks at the size they are now drawn. */
 	private nodeLaidOut(): void {
 		this.markDirty(WAKE_LABEL);
-		if (this.boxesStale || !this.drawsGroups()) return;
-		this.boxesStale = true;
+		if (this.labelsLanded) return;
+		this.labelsLanded = true;
 		this.#parts.clock.frame(() => {
-			this.boxesStale = false;
-			this.enclosureCtl.updateEnclosureGeometry();
+			this.labelsLanded = false;
+			if (this.drawsGroups()) this.enclosureCtl.updateEnclosureGeometry();
+			if (this.#parts.engine.mode === "frozen") {
+				this.keepFitted();
+				this.cameraCtl.settled();
+			}
 			this.markDirty(WAKE_LABEL);
 		});
 	}
-	private boxesStale = false;
+	private labelsLanded = false;
+
+	/** Keeps the load-time fit, which holds until the reader takes the camera, and stands down while a held filter change keeps the view where
+	 *  it is. */
+	private keepFitted(): void {
+		if (!this.holdsPlacesThroughChange) this.cameraCtl.keepFitted(this.#parts.tween.running);
+	}
 
 	/** What a node's chip reads: the value that places its depth where chips are labelled by it, else its mark's label. */
 	private chipLabelOf(n: FGNode, mark: NodeMark): string {
@@ -1031,9 +1066,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** The engine came to rest: releases the data-feed pins, re-asserts an active focus, and draws the enclosures and the settle hook after a data settle. */
 	private onEngineStop(): void {
 		const cameToRest = this.#parts.engine.engineStopped(); // the governor records that the engine rests
-		// The load-time fit holds until the reader takes the camera, and stands down while a held filter change keeps the view
-		// where it is.
-		if (!this.holdsPlacesThroughChange) this.cameraCtl.keepFitted(this.#parts.tween.running);
+		this.keepFitted();
 		// Release the temporary data-feed pins now the settle has come to rest: existing nodes held still
 		// through the reheat (without jitter), and the resting layout is not left permanently frozen.
 		for (const id of this.dataPinnedIds) {

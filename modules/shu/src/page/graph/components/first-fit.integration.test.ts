@@ -1,12 +1,13 @@
 /**
- * The graph's first fit, in a real browser: once its first load lands, every node it draws is inside the canvas, without a
- * reader pressing fit. A host draws a snapshot and then the records that stream in after it, so the load is fed in two parts.
+ * The graph's first fit, in a real browser: once its first load lands, the chip of every node it draws is whole inside the canvas,
+ * without a reader pressing fit. A chip starts at its node's point and runs right and down from it, so a fit of the points alone cut
+ * the chips of a graph of one or two nodes at the canvas's right edge. A host draws a snapshot and then the records that stream in
+ * after it, so the largest load is fed in two parts.
  */
 import { beforeAll, expect, test } from "vitest";
-import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TPixel } from "../../../test/polymorphic-page.js";
+import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
 
-const FIRST = Array.from({ length: 12 }, (_, i) => `n-${i}`);
-const LOADED = Array.from({ length: 144 }, (_, i) => `n-${i}`);
+const named = (count: number): string[] => Array.from({ length: count }, (_, i) => `n-${i} of a load whose records have names of about sixty letters`);
 
 let mounted: TMountedPage;
 
@@ -15,16 +16,16 @@ beforeAll(async () => {
 	return () => mounted.close();
 }, 90_000);
 
-/** The nodes that draw outside the canvas. */
-async function outside(ids: readonly string[]): Promise<string[]> {
-	const drawn = await mounted.projections(ids);
-	const box = await mounted.canvasBox();
-	const inBox = ({ x, y }: TPixel): boolean => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
-	return Object.entries(drawn).flatMap(([id, at]) => (inBox(at) ? [] : [id]));
-}
-
-test("the first load is fitted: every node draws inside the canvas without a press of fit", { timeout: 120_000 }, async () => {
-	await mounted.feed(quadsNamed(FIRST));
-	await mounted.feed(quadsNamed(LOADED));
-	expect(await outside(LOADED)).toEqual([]);
-});
+test.each([{ loads: [1] }, { loads: [2] }, { loads: [12, 144] }])(
+	"the first load is fitted: every chip of $loads nodes is whole inside the canvas without a press of fit",
+	{ timeout: 120_000 },
+	async ({ loads }) => {
+		for (const count of loads) await mounted.feed(quadsNamed(named(count)));
+		const ids = named(Math.max(...loads));
+		const chips = await mounted.chips(ids);
+		const { x, y, w, h } = await mounted.canvasBox();
+		const cut = Object.entries(chips).filter(([, chip]) => chip.left < x || chip.right > x + w || chip.top < y || chip.bottom > y + h);
+		expect(Object.keys(chips)).toHaveLength(ids.length);
+		expect(cut).toEqual([]);
+	},
+);

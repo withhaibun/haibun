@@ -25,9 +25,8 @@ import {
 	GROUP_GAP,
 	ENCLOSURE_LABEL_HEIGHT,
 	ENCLOSURE_LABEL_LINE_HEIGHT,
-	type TExtent,
 } from "../derivations/grouping.js";
-import { type FGNode, type LabelVisual, type XYZ, isPlaced } from "../domains/graph-types.js";
+import { type FGNode, type LabelVisual, type TExtent, type XYZ, isPlaced } from "../domains/graph-types.js";
 import { groupCellSize } from "../derivations/group-grid.js";
 import { FOCUS_RENDER_ORDER } from "../controllers/focus-controller.js";
 

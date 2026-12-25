@@ -43,6 +43,12 @@ export interface NodeVisual {
 /** A reach along one axis about a point, from the lower side to the upper. */
 export type TReach = readonly [number, number];
 
+/** What a mark draws about its position on each axis, which a mark that doesn't stand centred on its position reaches unevenly. */
+export type TExtent = { x: TReach; y: TReach; z: TReach };
+
+/** Returns the eight corners of the extent `extent` drawn about `at`. */
+export const extentCorners = (at: XYZ, { x, y, z }: TExtent): XYZ[] => x.flatMap((dx) => y.flatMap((dy) => z.map((dz) => ({ x: at.x + dx, y: at.y + dy, z: at.z + dz }))));
+
 /** What is drawn on the plane a mark faces, about the mark's point: from left to right, and from bottom to top. */
 export type TPlaneExtent = { right: TReach; up: TReach };
 

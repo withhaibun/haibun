@@ -2,7 +2,7 @@
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FRAME, type FrameMove, type ReframeMode } from "../domains/views.js";
 import type { TMatrix4Elements } from "../ports.js";
-import type { TCameraPose, XYZ } from "../domains/graph-types.js";
+import { extentCorners, type TCameraPose, type XYZ } from "../domains/graph-types.js";
 import type { TFramingCause } from "../../../domains/graph-blips.js";
 
 /** Sole owner of camera CONTROL for the polymorphic view: every framing, viewport, and navigation move that mutates the
@@ -32,6 +32,12 @@ const RAD_PER_DEG = Math.PI / 180;
 /** The extent a lane view frames. A `window` frames part of the lanes, which a reader pans along, so the nodes outside it don't widen it. */
 export type GanttExtent = { cy: number; cz: number; halfH: number; halfW: number; window?: true };
 
+/** The screen's right and up directions in the world, for a camera that aims one way. */
+export type TScreenAxes = { right: XYZ; up: XYZ };
+/** Returns the points a framing holds inside the view, as they stand on a screen with these axes: a chip faces the camera, so what it
+ *  draws about its node's point depends on them. */
+export type TFramedPoints = (axes: TScreenAxes) => readonly XYZ[];
+
 /** Live refs + queries the component exposes; every getter is read at CALL time so a ref set late (scene-load) or a
  *  collection mutated each repaint (nodeMap) is always current, never copied. */
 export type CameraDeps = {
@@ -40,8 +46,8 @@ export type CameraDeps = {
 	container: () => HTMLElement | undefined;
 	renderer: () => FgRenderer | undefined;
 	canvas: () => HTMLCanvasElement | undefined;
-	/** The positions of the nodes the layout has placed. */
-	nodePositions: () => Iterable<XYZ>;
+	/** The corners of what each node the layout has placed draws. */
+	drawnPoints: TFramedPoints;
 	hasNodes: () => boolean;
 	reframeMode: () => ReframeMode; // the active RenderType's camera aim, gantt looks down +x (time flat), front the default
 	/** The extent of the active lane view's plane, which its interval model states; null off a lane view or with nothing placed. */
@@ -53,9 +59,9 @@ export type CameraDeps = {
 	framed: (cause: TFramingCause, readerControlled: boolean) => void;
 };
 
-/** A fit places the node with the widest projection at 1/FIT_MARGIN of the way from the canvas centre to its edge. */
+/** A fit places the drawn corner with the widest projection at 1/FIT_MARGIN of the way from the canvas centre to its edge. */
 const FIT_MARGIN = 1.1;
-/** The world distance a fit keeps between the lens and the nearest node. A single node is framed at this distance. */
+/** The world distance a fit keeps between the lens and the nearest drawn corner. */
 const LENS_CLEARANCE = 20;
 
 /** Every camera write passes this check: a single non-finite coordinate bricks EVERY later move (each computes from the
@@ -82,11 +88,6 @@ function boundsOf(points: readonly XYZ[]): Bbox | null {
 		b.z = [Math.min(b.z[0], p.z), Math.max(b.z[1], p.z)];
 	}
 	return b;
-}
-
-/** The eight corners of `b`, the points a fit frames for a lane view's extent. */
-function cornersOf(b: Bbox): XYZ[] {
-	return b.x.flatMap((x) => b.y.flatMap((y) => b.z.map((z) => ({ x, y, z }))));
 }
 
 export type TRect = { left: number; top: number; right: number; bottom: number };
@@ -137,6 +138,8 @@ export function clearStripOffset(canvas: TRect, overlay: TRect): { dxPx: number;
 
 /** The aim that preserves the camera's current direction and up axis. */
 const KEEP_AIM = "keep";
+/** A point of the plane x = 0, which a lane view places its marks on. */
+const LANE_PLANE: XYZ = { x: 0, y: 0, z: 0 };
 /** An explicit camera aim: the target→camera direction and the up axis the fit establishes; KEEP_AIM preserves both. */
 type TAimed = { dir: XYZ; up: XYZ };
 type Aim = typeof KEEP_AIM | TAimed;
@@ -215,13 +218,6 @@ export class PolymorphicCamera {
 		this.syncViewport();
 	}
 
-	/** The live laid-out nodes' positions, read from the nodes (the authoritative simulation positions): NOT the lib's
-	 *  getGraphBbox, whose cached value is unreliable (it reported a near-collapsed extent while the nodes were already
-	 *  spread, then overshot on the next render, so the camera framed empty space). */
-	private nodePoints(positions: Iterable<XYZ>): XYZ[] {
-		return [...positions].map(({ x, y, z }) => ({ x, y, z }));
-	}
-
 	/** The orbit target + camera position as mutable Vec3s (or null when controls aren't ready): the shared preamble
 	 *  for the framing/nav moves. The runtime objects are full three Vector3s; the local Vec3 type only declares set/x/y/z. */
 	private orbitRefs(): { t: Vec3; p: Vec3 } | null {
@@ -253,8 +249,7 @@ export class PolymorphicCamera {
 	frame(move: FrameMove): boolean {
 		if (move === FRAME.gantt) return this.frameLane(this.deps.laneExtent(), LANE_AIM);
 		if (move === FRAME.sequence) return this.frameLane(this.deps.laneExtent(), SEQUENCE_AIM);
-		const points = this.nodePoints(this.deps.nodePositions());
-		return this.fitPoints(points, move === FRAME.side ? LANE_AIM : move === FRAME.front ? FRONT_AIM : KEEP_AIM);
+		return this.fitPoints(this.deps.drawnPoints, move === FRAME.side ? LANE_AIM : move === FRAME.front ? FRONT_AIM : KEEP_AIM);
 	}
 
 	/** Look at `pos` from where the camera already is: the target slides to the point, the camera slides with it, so the
@@ -302,7 +297,7 @@ export class PolymorphicCamera {
 	}
 
 	/** Frame exactly these points, keeping the aim: what a search frames when it frames the nodes it found. */
-	frameSubjects(points: readonly XYZ[]): void {
+	frameSubjects(points: TFramedPoints): void {
 		if (this.fitPoints(points, KEEP_AIM)) this.framed("search");
 	}
 
@@ -327,16 +322,15 @@ export class PolymorphicCamera {
 	 *  explicit aim writes its up axis, undoing the sequence's z-up). Each point is projected onto the camera's screen
 	 *  axes, so one formula frames ANY orientation. The distance is the least one at which every point projects inside
 	 *  the frustum at its own depth, plus the lens clearance.
+	 *  The points are the corners of what the nodes draw, since a chip runs right and down from its node's point: a fit of the nodes'
+	 *  points alone cut the chips of a graph of one or two nodes at the edge of the view.
 	 *  The fit reads the points, not the corners of their bounding box. The nodes at one end of the time axis are nearest
 	 *  the camera. A box corner at that depth and at the plane's widest extent doesn't hold a node, and fitting it placed
 	 *  the camera so far back that a time-deep graph drew at under a fifth of the view. */
-	private fitPoints(points: readonly XYZ[], aim: Aim): boolean {
+	private fitPoints(framed: TFramedPoints, aim: Aim): boolean {
 		const controls = this.deps.controls();
 		const cam = this.deps.camera();
-		const bbox = boundsOf(points);
-		if (!bbox || !controls || !cam) return false;
-		const center = { x: (bbox.x[0] + bbox.x[1]) / 2, y: (bbox.y[0] + bbox.y[1]) / 2, z: (bbox.z[0] + bbox.z[1]) / 2 };
-		if (aim !== KEEP_AIM) cam.up.set(aim.up.x, aim.up.y, aim.up.z);
+		if (!controls || !cam) return false;
 		const dir = aim !== KEEP_AIM ? aim.dir : this.viewDir();
 		const up = aim !== KEEP_AIM ? aim.up : { x: cam.up.x, y: cam.up.y, z: cam.up.z };
 		let right = cross(up, dir);
@@ -345,6 +339,11 @@ export class PolymorphicCamera {
 		const rl = Math.hypot(right.x, right.y, right.z);
 		right = { x: right.x / rl, y: right.y / rl, z: right.z / rl };
 		const upv = cross(dir, right);
+		const points = framed({ right, up: upv });
+		const bbox = boundsOf(points);
+		if (!bbox) return false;
+		const center = { x: (bbox.x[0] + bbox.x[1]) / 2, y: (bbox.y[0] + bbox.y[1]) / 2, z: (bbox.z[0] + bbox.z[1]) / 2 };
+		if (aim !== KEEP_AIM) cam.up.set(aim.up.x, aim.up.y, aim.up.z);
 		const tanV = Math.tan((cam.fov * RAD_PER_DEG) / 2);
 		const tanH = tanV * cam.aspect;
 		// A point's `reach` is the distance along the view axis at which its offset from the axis reaches the frustum's
@@ -364,7 +363,7 @@ export class PolymorphicCamera {
 	}
 
 	/** Frame a lane view: its canonical aim (gantt upright, the sequence quarter-turned so time reads down) over the
-	 *  placed lane extent, taken together with where the nodes are ON THE PLANE. A lane view places every node
+	 *  placed lane extent, taken together with what the nodes draw ON THE PLANE. A lane view places every node
 	 *  it shows, so the extent and the bounds match in the lane axis and time; only x: the axis the camera looks along:
 	 *  is left out, since depth would inflate the frame and shrink the diagram to a speck.
 	 *  False until the extent is placed: the caller keeps the move pending for the settle that has the placements. */
@@ -373,11 +372,13 @@ export class PolymorphicCamera {
 		// The extent is where the view PUT things; the node bounds are where they ended up. Union them ON THE PLANE only
 		// (the lane axis and time), never across it: a lane view pins every node it shows to the plane, so the two match
 		// in y and z, while x is the axis the camera looks along, unioning that would let depth inflate the frame.
-		const b = boundsOf(this.nodePoints(this.deps.nodePositions()));
 		const span = (lo: number, hi: number, other: [number, number] | undefined): [number, number] => (other ? [Math.min(lo, other[0]), Math.max(hi, other[1])] : [lo, hi]);
 		// A window frames its part of the lanes alone: the nodes outside it, which a reader pans to, don't widen it.
 		const along = (lo: number, hi: number, other: [number, number] | undefined): [number, number] => (ext.window ? [lo, hi] : span(lo, hi, other));
-		return this.fitPoints(cornersOf({ x: [0, 0], y: along(ext.cy - ext.halfH, ext.cy + ext.halfH, b?.y), z: along(ext.cz - ext.halfW, ext.cz + ext.halfW, b?.z) }), aim);
+		return this.fitPoints((axes) => {
+			const b = boundsOf(this.deps.drawnPoints(axes));
+			return extentCorners(LANE_PLANE, { x: [0, 0], y: along(ext.cy - ext.halfH, ext.cy + ext.halfH, b?.y), z: along(ext.cz - ext.halfW, ext.cz + ext.halfW, b?.z) });
+		}, aim);
 	}
 
 	/** Called on every engine stop and every settled resize. Frames the whole graph as the active view defines fit, until the

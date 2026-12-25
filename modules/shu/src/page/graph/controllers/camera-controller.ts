@@ -10,7 +10,7 @@ import { pageClock } from "../../root.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { FRAME, type FrameMove, type ReframeMode } from "../domains/views.js";
 import { isPlaced, type FGLink, type FGNode, type TCameraPose, type XYZ } from "../domains/graph-types.js";
-import { PolymorphicCamera, clearStripOffset, coveredTogether, type GanttExtent, type TRect } from "../machines/camera.js";
+import { PolymorphicCamera, clearStripOffset, coveredTogether, type GanttExtent, type TRect, type TScreenAxes } from "../machines/camera.js";
 import type { TClientPoint } from "../derivations/project.js";
 import type { TFramingCause, TWakeCause } from "../../../domains/graph-blips.js";
 import type { TSceneCamera } from "../ports.js";
@@ -36,7 +36,9 @@ type TCameraControllerDeps = {
 	fitMove: () => FrameMove;
 	reframeMode: () => ReframeMode;
 	laneExtent: () => GanttExtent | null;
-	/** Whether the layout rests, so a framing now frames where the nodes stop. */
+	/** The corners of what a placed node draws, on a screen with the given axes. */
+	drawnCorners: (n: FGNode & XYZ, axes: TScreenAxes) => readonly XYZ[];
+	/** Whether the layout rests and every chip's text is measured, so a framing now frames the marks where they stop, at the size they are drawn. */
 	layoutRests: () => boolean;
 	/** The selected node where the graph shows it, else null. */
 	activeId: () => string | null;
@@ -111,7 +113,7 @@ export class CameraController {
 			container: () => world.container,
 			renderer: () => world.renderer,
 			canvas: () => world.canvas,
-			nodePositions: () => [...world.nodeMap.values()].filter(isPlaced),
+			drawnPoints: (axes) => [...world.nodeMap.values()].filter(isPlaced).flatMap((n) => deps.drawnCorners(n, axes)),
 			hasNodes: () => world.nodeMap.size > 0,
 			reframeMode: deps.reframeMode,
 			laneExtent: deps.laneExtent,
@@ -245,10 +247,10 @@ export class CameraController {
 		if (this.deps.follows() && id !== null) this.follow(id);
 	}
 
-	/** The layout came to rest: apply a queued framing, and keep the followed node in view, since the layout may have moved
-	 *  it or brought it into the graph. */
+	/** The layout came to rest, or a chip's measured text arrived: apply a queued framing once both have, and keep the followed node in
+	 *  view, since the layout may have moved it or brought it into the graph. */
 	settled(): void {
-		this.camera.applyPendingFrame();
+		if (this.deps.layoutRests()) this.camera.applyPendingFrame();
 		this.keepFollowedInView();
 	}
 
@@ -256,8 +258,8 @@ export class CameraController {
 	 *  it links), keeping the aim: what a search frames when it frames the nodes it found. */
 	frameSubjects(ids: readonly string[], extra: readonly XYZ[] = []): void {
 		const wanted = new Set(ids);
-		const points = [...this.deps.world.nodeMap.values()].filter((n) => wanted.has(n.id) && isPlaced(n)).map(({ x, y, z }) => ({ x: x ?? 0, y: y ?? 0, z: z ?? 0 }));
-		this.camera.frameSubjects([...points, ...extra]);
+		const found = [...this.deps.world.nodeMap.values()].filter(isPlaced).filter(({ id }) => wanted.has(id));
+		this.camera.frameSubjects((axes) => [...found.flatMap((n) => this.deps.drawnCorners(n, axes)), ...extra]);
 	}
 
 	/** The camera's pose now, so a framing can be undone when the search clears. */
