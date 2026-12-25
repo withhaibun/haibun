@@ -306,7 +306,7 @@ describe("a call held open under an authority", () => {
 	it("ends where actuality let go of its authority after the call was allowed, as between features", () => {
 		const { runtime } = getDefaultWorld();
 		const ended: string[] = [];
-		const restsOn: TRestsOn = { capabilities: [], controllers: [], delegation: { label: "Capability", id: "urn:test" }, holder: "prov:SoftwareAgent" };
+		const restsOn: TRestsOn = { capabilities: [], controllers: [], delegators: [], delegation: { label: "Capability", id: "urn:test" }, holder: "prov:SoftwareAgent" };
 		endWhenLapsed(runtime, restsOn, new AbortController().signal, (reason) => ended.push(reason));
 		expect(ended).toEqual([AUTHORITY_GONE]);
 	});

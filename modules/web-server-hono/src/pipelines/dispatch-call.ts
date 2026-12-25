@@ -81,7 +81,7 @@ export function calledStep({ registry, world, steppers }: DispatchContext, call:
 	// The refusal of a caller that didn't prove a key reads the same for every method, so its refused call isn't built or recorded: a
 	// record, or an input that validates, would show that the step exists.
 	const recorded = tool !== undefined && lacked !== undefined && caller.delegate !== undefined && leavesRecord(tool.descriptor);
-	if (!tool || lacked) return { refused: refusal(method, lacked, caller.delegate), ...(recorded ? gatedOf(() => built(tool)) : {}) };
+	if (!tool || lacked) return { refused: refusal(method, lacked, caller), ...(recorded ? gatedOf(() => built(tool)) : {}) };
 	if (asks === "read" && !isRead(tool.descriptor)) return { refused: notARead(method) };
 	return { tool, featureStep: built(tool) };
 }

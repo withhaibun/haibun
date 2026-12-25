@@ -1,6 +1,7 @@
 import { VERDICT } from "./protocol.js";
 import * as z from "zod";
 import { AccessLevelSchema, PRINCIPAL_LABEL } from "./resources.js";
+import { DelegatorSchema } from "./actions.js";
 import type { TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import type { TCallContext } from "./capability-context.js";
 import { HOLDER_KIND, type TOpeningCaveat } from "./caveats.js";
@@ -152,11 +153,14 @@ export function provesDelegation(held: readonly string[], withoutDelegation: rea
  * that proved it, and `perCall`, whether the request carried an assertion of its own whose challenge binds the whole signed request, which a
  * quorum attestation and a change request's grant require; a software agent's states why a person its chain states isn't proven now, where it states one. `controllers` lists
  * the controller of each capability of `capabilities`, in its order, so the key the root delegated to, which delegated the rest of the
- * chain, is its second. A call held open ends once one of these capabilities is revoked or expires.
+ * chain, is its second. `delegators` lists each key that delegated a capability of the chain, the nearest the holder first, with the actions
+ * it may delegate, as the documents the holder presented state them (`delegatorsOf`). A call held open ends once one of these capabilities is
+ * revoked or expires.
  */
 export const RestsOnChainSchema = z.object({
 	capabilities: z.array(z.string()),
 	controllers: z.array(z.string()),
+	delegators: z.array(DelegatorSchema),
 	expires: z.string().optional(),
 	delegation: z.object({ label: z.string(), id: z.string() }),
 });

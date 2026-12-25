@@ -74,7 +74,7 @@ class SurfacesStepper extends AStepper {
 					const inProcess = await refusedFor(() => runAuthorizedWith(undefined, () => callStepFrom(this, method, input)));
 					if (inProcess?.includes(`the caller isn't allowed the action ${descriptor.capability}`) !== true) unrefused.push(`${method} in process`);
 					const rpc = await posted(`${base}/rpc/${method}`, { "content-type": "application/json" }, { jsonrpc: "2.0", id: "1", method, params: input, actualityId });
-					if (rpc.status !== REFUSED_CALL_STATUS || rpc.data.error !== refusal(method, undefined, undefined).error) unrefused.push(`${method} over rpc`);
+					if (rpc.status !== REFUSED_CALL_STATUS || rpc.data.error !== refusal(method, undefined, { delegate: undefined }).error) unrefused.push(`${method} over rpc`);
 					const tool = await posted(mcp, MCP_HEADERS, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: method, arguments: input } });
 					if ((tool.data.result as { isError?: boolean } | undefined)?.isError !== true) unrefused.push(`${method} over mcp`);
 				}

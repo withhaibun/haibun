@@ -12,6 +12,8 @@ import {
 	ActionSchema,
 	capabilityAllows,
 	delegatedActions,
+	delegatorAllowing,
+	delegatorsOf,
 	lackedAction,
 	mayCall,
 	mayReadAt,
@@ -257,6 +259,34 @@ describe("what a delegation lists", () => {
 	it("invokes the action required under a delegation that doesn't restrict an action", () => {
 		const unrestricted = { parentCapability: `${ZCAP_ROOT_PREFIX}site`, invocationTarget: "http://site.test", expires: "2099-01-01T00:00:00Z" };
 		expect(actionUnder(unrestricted, "Pool:enter", "http://site.test/rpc/x", NOW)).toBe("Pool:enter");
+	});
+});
+
+describe("the keys that delegated a chain", () => {
+	const ROOT = `${ZCAP_ROOT_PREFIX}${encodeURIComponent("https://pool.example")}`;
+	const [OWNER, LIFEGUARD] = ["did:key:zOwner", "did:key:zLifeguard"];
+	const signedBy = (key: string, capabilityChain: unknown[]) => ({ verificationMethod: `${key}#keys-1`, capabilityChain });
+	const lifeguard = { id: "urn:cap:lifeguard", parentCapability: ROOT, controller: LIFEGUARD, allowedAction: ["Pool:*"], proof: signedBy(OWNER, [ROOT]) };
+	const swimmer = { id: "urn:cap:swimmer", parentCapability: lifeguard.id, allowedAction: ["Pool:enter"], proof: signedBy(LIFEGUARD, [ROOT, lifeguard]) };
+
+	it("are the signer of each delegation, the nearest first, each with the actions the delegation it signs from allows", () => {
+		expect(delegatorsOf(swimmer)).toEqual([
+			{ key: LIFEGUARD, allowedAction: ["Pool:*"] },
+			{ key: OWNER, allowedAction: [EVERY_ACTION] },
+		]);
+	});
+
+	it("are none for a root, for a document without a proof, and past a parent the document doesn't carry", () => {
+		expect(delegatorsOf({ id: ROOT, controller: OWNER })).toEqual([]);
+		expect(delegatorsOf({ ...lifeguard, proof: undefined })).toEqual([]);
+		expect(delegatorsOf({ ...swimmer, proof: signedBy(LIFEGUARD, [ROOT, lifeguard.id]) })).toEqual([]);
+	});
+
+	it("name the nearest that may delegate an action, or none where none may", () => {
+		const delegators = delegatorsOf(swimmer);
+		expect(delegatorAllowing(delegators, "Pool:drain")).toBe(LIFEGUARD);
+		expect(delegatorAllowing(delegators, "Gym:enter")).toBe(OWNER);
+		expect(delegatorAllowing(delegators.slice(0, 1), "Gym:enter")).toBeUndefined();
 	});
 });
 

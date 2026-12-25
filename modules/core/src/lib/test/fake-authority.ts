@@ -18,7 +18,7 @@ import { DOMAIN_ACTIONS } from "../domains/domains.js";
 import type { TDomainDefinition } from "../domains/resources.js";
 import { OK } from "../domains/protocol.js";
 import { getAuthority, heldAuthority } from "../domains/session-authority.js";
-import { capabilityAllows } from "../domains/actions.js";
+import { ActionSchema, capabilityAllows, EVERY_ACTION } from "../domains/actions.js";
 import {
 	undelegatedRefusal,
 	OPENING_REQUEST,
@@ -64,11 +64,14 @@ const digestOf = (body: string): string => `SHA-256=${createHash("sha256").updat
 export const fakeGrant = (holder: string): string => `urn:fake-grant:${holder}`;
 /** The type of a grant's record, which a verdict names. The stand-in doesn't write the record. */
 const FAKE_GRANT_LABEL = "FakeGrant";
+/** The key the stand-in's grants are delegated by, which may delegate every action. */
+export const FAKE_DELEGATOR = "did:example:fake-delegator";
 /** Returns the chain of a verdict for a holder's grant or for a document: the one capability, which `controller` controls, and its record.
  *  A grant isn't a delegation that states a person as its holder, so its chain is a software agent's. */
 const restingOn = (capability: string, controller: string): TRestsOn => ({
 	capabilities: [capability],
 	controllers: [controller],
+	delegators: [{ key: FAKE_DELEGATOR, allowedAction: [ActionSchema.parse(EVERY_ACTION)] }],
 	delegation: { label: FAKE_GRANT_LABEL, id: capability },
 	holder: HOLDER_KIND.agent,
 });

@@ -103,6 +103,7 @@ const instanceSigned = (): TCallContext =>
 		restsOn: {
 			capabilities: ["urn:zcap:root:host-2", "urn:cap:instance"],
 			controllers: ["did:example:host-2", INSTANCE_KEY],
+			delegators: [],
 			delegation: { label: "Capability", id: "urn:cap:instance" },
 			holder: HOLDER_KIND.agent,
 		},

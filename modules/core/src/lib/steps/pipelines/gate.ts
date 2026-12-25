@@ -11,7 +11,8 @@ import { callRefused, CausedRefusal, lacksActionCallRefused, RefusedCall, REMEDY
 import { REFUSAL_CAUSE, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import { invokedOnly, type TDeclaredQuorum } from "../../domains/quorum.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
-import { actionsRequired, capabilityAllows, widening, type TAction, type TRequirements } from "../../domains/actions.js";
+import type { TRestsOn } from "../../domains/authority-types.js";
+import { actionsRequired, capabilityAllows, delegatorAllowing, widening, type TAction, type TRequirements } from "../../domains/actions.js";
 import type { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 
@@ -57,18 +58,25 @@ export function requireHeld({ runtime }: Pick<TWorld, "runtime">, action: typeof
 /** Why a call is refused where its read is narrower than the step's read level: the step reads at `readsAt`, and the call reads at `readsIn`. */
 export const readLevelRefusal = (method: string, readsAt: AccessLevel, readsIn: AccessLevel): string => `${method} reads at ${readsAt}, and this call reads at ${readsIn}`;
 
+/** A caller from outside actuality as its refusal reads it: `delegate`, the key it proved, where it proves a delegation of this instance, and
+ *  the chain its proof rests on. */
+export type TRefusedCaller = { delegate: string | undefined; restsOn?: Pick<TRestsOn, "delegators"> };
+
 /**
  * The refusal that a caller from outside actuality receives. A caller that proved a key receives a refusal that names the
- * action the step requires, with the request of that action as its remedy, or a refusal that states that the step doesn't
- * exist. A caller that didn't prove a key receives the proof it lacked, with proving a key as its remedy. That refusal and its
- * remedy are the same whether the step exists or not, so they don't reveal which steps actuality registers.
+ * action the step requires, with the request of that action as its remedy and the key to request it from, or a refusal that
+ * states that the step doesn't exist. A caller that didn't prove a key receives the proof it lacked, with proving a key as its
+ * remedy. That refusal and its remedy are the same whether the step exists or not, so they don't reveal which steps actuality registers.
  */
-export function refusal(method: string, required: string | undefined, principal: string | undefined): TRpcRefusal {
+// C-DECISION: the key a refusal names is one the caller's own signed delegation states, the nearest to it that may delegate the action, up to the
+// key that signs under the root. The caller presented that key with its call, so the refusal discloses no key, person or record, and no read of a
+// record decides it. A refusal that a running step returns names no key, since its action may be of another host, which no key of this chain delegates.
+export function refusal(method: string, required: string | undefined, { delegate, restsOn }: TRefusedCaller): TRpcRefusal {
 	// U-DECISION: an unproven caller's remedy is `prove-key`, a remedy without fields, rather than `request` without its
 	// action: the remedy states the missing proof in system terms and doesn't hold a field that differs by method, so it preserves
 	// anti-enumeration. Its detail (`remedySaid`) discloses why the refusal names only the proof.
-	if (!principal) return unprovenRefusal(method);
+	if (delegate === undefined) return unprovenRefusal(method);
 	return required
-		? lacksActionCallRefused(method, required)
+		? lacksActionCallRefused(method, required, restsOn && delegatorAllowing(restsOn.delegators, required))
 		: { error: `${method}: actuality doesn't register a step of this method; show steps lists the methods it registers`, verdict: VERDICT.refuted };
 }

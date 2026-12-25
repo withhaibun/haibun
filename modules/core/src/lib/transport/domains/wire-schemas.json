@@ -243,7 +243,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 49
+				"const": 50
 			},
 			"hostId": {
 				"type": "number"
@@ -1557,6 +1557,11 @@
 					"error": {
 						"type": "string",
 						"minLength": 1
+					},
+					"delegator": {
+						"type": "string",
+						"minLength": 1,
+						"description": "The key that can delegate the action the caller lacks, as the caller's own delegation states it"
 					}
 				},
 				"required": [

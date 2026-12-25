@@ -24,7 +24,7 @@ import { answeredFor } from "@haibun/core/lib/call-step.js";
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { statesObject, stepsInstructions, toolDefinition } from "@haibun/core/lib/step-discovery.js";
 import { verifiedCallerAt, runInCall, shownTo } from "@haibun/core/lib/domains/capability-context.js";
-import { ACTUALITY_HEADER, actualityRefusal, rpcRefusalSaid, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { ACTUALITY_HEADER, actualityRefusal, delegatorSaid, rpcRefusalSaid, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.js";
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
 import { boundaryCaller, calledStep, dispatchCall, NOT_RUN, recordedRefusal, resultRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
@@ -51,9 +51,13 @@ const mcpTools = (registry: StepRegistry): Tool[] => {
 /** The key of a refused call's refusal in its result's `_meta`, under the reversed host of haibun's namespace, as MCP states the prefix of a key. */
 export const REFUSAL_META = `${new URL(HAIBUN_NS).hostname.split(".").reverse().join(".")}/refusal`;
 
+/** The text of a refusal as the model of the refused caller reads it: its cause, its remedy and the key to request a lacked action from. */
+const refusalRead = (refusal: TRpcRefusal): string =>
+	"delegator" in refusal && refusal.delegator !== undefined ? `${rpcRefusalSaid(refusal)}. ${delegatorSaid(refusal.delegator)}` : rpcRefusalSaid(refusal);
+
 /** A tool's result that refuses its call or states why its step failed: `text`, which a model reads, and the refusal an RPC call returns as data in the result's
  *  `_meta`, since a client checks a result's structured content against the tool's output schema, which states the products of a call that succeeds. */
-const failedTool = (refusal: TRpcRefusal, text = rpcRefusalSaid(refusal)): CallToolResult => ({
+const failedTool = (refusal: TRpcRefusal, text = refusalRead(refusal)): CallToolResult => ({
 	isError: true,
 	content: [{ type: "text", text }],
 	_meta: { [REFUSAL_META]: refusal },

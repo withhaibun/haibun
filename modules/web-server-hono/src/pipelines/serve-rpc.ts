@@ -79,7 +79,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 			// ungated default.
 			const served = webserver.rpcMethod(method);
 			if (served) {
-				if (!mayCall(allowedAction, { capability: served.action })) return refusal(method, served.action, caller.delegate);
+				if (!mayCall(allowedAction, { capability: served.action })) return refusal(method, served.action, caller);
 				if (msg.asks === "read") return notARead(method);
 				try {
 					// Whoever proved themselves at this boundary acts inside it, holding what it presented and reading within the
@@ -93,7 +93,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 
 			// A call logs its step as a step of the caller's feature only where the capability it holds allows that (W15). A request invokes
 			// one action, its step's, so the statement is checked against what the caller's chain holds.
-			if (msg.ofFeature === true && !mayCall(caller.held, { capability: OF_FEATURE_ACTION })) return refusal(method, OF_FEATURE_ACTION, caller.delegate);
+			if (msg.ofFeature === true && !mayCall(caller.held, { capability: OF_FEATURE_ACTION })) return refusal(method, OF_FEATURE_ACTION, caller);
 			try {
 				const called = calledStep(within, { method, params, asks: msg.asks, under: msg.under }, caller);
 				if ("refused" in called) return await recordedRefusal(within, caller, called);

@@ -66,6 +66,7 @@ const SENT: Array<{ label: string; kind: string; said: string; count: number | u
 const restingOn = (keyId: string): TRestsOn => ({
 	capabilities: [HOLD_CAPABILITY],
 	controllers: [keyId],
+	delegators: [],
 	delegation: { label: "TestGrant", id: HOLD_CAPABILITY },
 	holder: HOLDER_KIND.agent,
 });

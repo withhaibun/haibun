@@ -13,7 +13,7 @@ import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
-import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker, SIGNING_AS_ITSELF, stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
+import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FAKE_DELEGATOR, FakeInvoker, SIGNING_AS_ITSELF, stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access, AccessQuery, LinkRelations, NOTE_LABEL, RESOURCE_LABEL, noteDomainDefinition, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -22,7 +22,7 @@ import * as z from "zod";
 import McpStepper from "./mcp-stepper.js";
 import WebServerStepper from "./web-server-stepper.js";
 import { DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
-import { ACTUALITY_HEADER, REFUSED_INVOCATION, rpcRefusalSaid } from "@haibun/core/lib/rpc-wire.js";
+import { ACTUALITY_HEADER, delegatorSaid, REFUSED_INVOCATION, rpcRefusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -109,7 +109,7 @@ class ProtectedStepper extends AStepper {
 				for (const tool of ["ProtectedStepper-protectedAction", "Nowhere-nothing"]) {
 					const toolResult = getToolResult(await callTool(String(port), tool));
 					const text = toolResult.content?.[0]?.type === "text" ? toolResult.content[0].text : "";
-					if (!toolResult.isError || text !== rpcRefusalSaid(refusal(tool, undefined, undefined)))
+					if (!toolResult.isError || text !== rpcRefusalSaid(refusal(tool, undefined, { delegate: undefined })))
 						throw new Error(`Expected ${tool} refused alike, got ${JSON.stringify(toolResult)}`);
 				}
 				return OK;
@@ -154,6 +154,7 @@ class ProtectedStepper extends AStepper {
 				if (first?.type !== "text" || !first.text?.includes("the caller isn't allowed the action ProtectedStepper:admin")) {
 					throw new Error(`Expected admin capability denial, got ${JSON.stringify(result)}`);
 				}
+				if (!first.text.includes(delegatorSaid(FAKE_DELEGATOR))) throw new Error(`Expected the key to request the action from, got ${JSON.stringify(result)}`);
 				return OK;
 			},
 		},

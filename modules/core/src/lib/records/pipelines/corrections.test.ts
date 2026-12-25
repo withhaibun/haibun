@@ -108,6 +108,7 @@ describe("a person's correction of a claim", () => {
 			restsOn: {
 				capabilities: ["urn:root", "urn:cap:a", "urn:cap:b"],
 				controllers: ["did:example:root", "did:example:a", CORRECTOR],
+				delegators: [],
 				delegation: { label: "Capability", id: "urn:cap:b" },
 				holder: HOLDER_KIND.agent,
 			},

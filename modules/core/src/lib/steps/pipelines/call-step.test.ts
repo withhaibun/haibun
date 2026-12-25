@@ -90,6 +90,7 @@ class ComponentStepper extends AStepper implements IHasCycles {
 				const restsOn = {
 					capabilities: [DELEGATION],
 					controllers: ["did:example:component"],
+					delegators: [],
 					expires: new Date(Date.now() + 60_000).toISOString(),
 					delegation: { label: "Capability", id: DELEGATION },
 					holder: HOLDER_KIND.agent,
@@ -275,6 +276,7 @@ class ReaderStepper extends AStepper implements IHasCycles {
 		const restsOn = {
 			capabilities: [DELEGATION],
 			controllers: ["did:example:reader"],
+			delegators: [],
 			expires: new Date(Date.now() + 60_000).toISOString(),
 			delegation: { label: "Capability", id: DELEGATION },
 			holder: HOLDER_KIND.agent,

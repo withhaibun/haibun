@@ -32,7 +32,7 @@ import { nextSeqPath } from "@haibun/core/lib/step-dispatch.js";
 import { LogEvent, OK, SUBSTEP_LEVEL, TRACE_SEQ_PATH, VERDICT, stepLevel } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, getFromRuntime, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
-import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker, SIGNING_AS_ITSELF, fakeGrant } from "@haibun/core/lib/test/fake-authority.js";
+import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FAKE_DELEGATOR, FakeInvoker, SIGNING_AS_ITSELF, fakeGrant } from "@haibun/core/lib/test/fake-authority.js";
 import WebServerStepper from "./web-server-stepper.js";
 import { notARead, WEBSERVER } from "./domains/web-server.js";
 import type { IWebServer } from "./ports.js";
@@ -476,7 +476,7 @@ class RpcVerifyStepper extends AStepper {
 				if (typeof data.error !== "string" || !data.error.includes(`the caller isn't allowed the action ${String(capability)}`)) {
 					return actionNotOK(`Expected capability error, got ${JSON.stringify(data)}`);
 				}
-				return OK;
+				return data.delegator === FAKE_DELEGATOR ? OK : actionNotOK(`Expected the key to request the action from, got ${JSON.stringify(data)}`);
 			},
 		},
 		rpcRefusedPresentingNothing: {
@@ -506,7 +506,7 @@ class RpcVerifyStepper extends AStepper {
 			action: async ({ url, method, holder, action }) => {
 				const res = await postRpc(String(url), String(method), { holder: String(holder), action: String(action) });
 				const data = (await res.json()) as { error?: string };
-				const expected = refusal(String(method), undefined, String(holder)).error;
+				const expected = refusal(String(method), undefined, { delegate: String(holder) }).error;
 				return res.status === REFUSED_CALL_STATUS && data.error === expected ? OK : actionNotOK(`Expected "${expected}", got ${res.status} ${JSON.stringify(data)}`);
 			},
 		},
@@ -780,7 +780,10 @@ class NoticeStepper extends AStepper {
 				const record = await recordOf(this.getWorld().shared.getStore(), SEQ_PATH_LABEL, refused.step, AccessQuery.all);
 				const holds = record?.[SEQ_PATH_FIELD.verdict] === VERDICT.refuted && String(record[SEQ_PATH_FIELD.error]).includes(String(action));
 				if (!holds) return actionNotOK(`the record of the refused step doesn't state its refusal: ${JSON.stringify(record)}`);
+				const named = "delegator" in refused && refused.delegator === FAKE_DELEGATOR && !JSON.stringify(record).includes(FAKE_DELEGATOR);
+				if (!named) return actionNotOK(`the response to the caller alone names the key to request the action from: ${JSON.stringify({ refused, record })}`);
 				const unsigned = await called(false);
+				if ("delegator" in unsigned) return actionNotOK(`an unsigned call's refusal names a key: ${JSON.stringify(unsigned)}`);
 				return unsigned.step === undefined ? OK : actionNotOK(`an unsigned call's refusal names a record, which shows the step exists: ${JSON.stringify(unsigned)}`);
 			},
 		},

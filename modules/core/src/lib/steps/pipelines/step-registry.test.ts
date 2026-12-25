@@ -17,7 +17,7 @@ import type { TWorld } from "../../actuality/domains/world.js";
 import type { TStepperStep } from "../domains/stepper.js";
 import { MATCHING_METHOD, SHOW_STEP_DEFINITIONS_LINE, SHOW_STEPS_LINE, StepDefinitionsSchema, StepSummariesSchema } from "../domains/step-discovery.js";
 import { RUN_AUTHORITY } from "../../domains/capability-context.js";
-import { ActionSchema } from "../../domains/actions.js";
+import { ActionSchema, EVERY_ACTION } from "../../domains/actions.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../domains/stepper.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
@@ -264,8 +264,8 @@ describe("what the manifest states about a domain", () => {
 
 describe("the refusal a caller from outside actuality receives", () => {
 	it("states only the proof a caller without a proven key lacks, with proving a key as its remedy, whether the step exists or not", () => {
-		const registered = refusal("Pool-drain", "Pool:drain", undefined);
-		const unregistered = refusal("Pool-nowhere", undefined, undefined);
+		const registered = refusal("Pool-drain", "Pool:drain", { delegate: undefined });
+		const unregistered = refusal("Pool-nowhere", undefined, { delegate: undefined });
 		expect(registered).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
 		expect(rpcRefusalSaid(registered), "the refusal and its remedy's detail").toBe(rpcRefusalSaid(unregistered).replace("Pool-nowhere", "Pool-drain"));
 		expect(rpcRefusalSaid(registered), "and doesn't name an action the caller could request").not.toContain("Pool:drain");
@@ -273,16 +273,38 @@ describe("the refusal a caller from outside actuality receives", () => {
 
 	it("names the action a caller with a proven key lacks with its request as the remedy, or states that the step doesn't exist", () => {
 		const remedy = { do: "request", action: "Pool:drain" } as const;
-		expect(refusal("Pool-drain", "Pool:drain", "did:key:zSwimmer")).toEqual({
+		expect(refusal("Pool-drain", "Pool:drain", { delegate: "did:key:zSwimmer" })).toEqual({
 			refused: { cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain" },
 			remedy,
 			error: `Pool-drain: ${refusalSaid({ cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain" }, remedy)}`,
 			verdict: VERDICT.refuted,
 		});
-		expect(refusal("Pool-nowhere", undefined, "did:key:zSwimmer")).toEqual({
+		expect(refusal("Pool-nowhere", undefined, { delegate: "did:key:zSwimmer" })).toEqual({
 			error: "Pool-nowhere: actuality doesn't register a step of this method; show steps lists the methods it registers",
 			verdict: VERDICT.refuted,
 		});
+	});
+});
+
+describe("the key a refusal names to request an action from", () => {
+	const [OWNER, LIFEGUARD, SWIMMER] = ["did:key:zOwner", "did:key:zLifeguard", "did:key:zSwimmer"];
+	/** The chain of the swimmer's proof: the lifeguard delegated to the swimmer, and the pool's owner to the lifeguard. */
+	const restsOn = { delegators: [LIFEGUARD, OWNER].map((key) => ({ key, allowedAction: [ActionSchema.parse(key === OWNER ? EVERY_ACTION : "Pool:enter")] })) };
+	const refusedFor = (action: string) => refusal("Pool-step", action, { delegate: SWIMMER, restsOn });
+
+	it("is the nearest key of the caller's own delegation that may delegate the action", () => {
+		expect(refusedFor("Pool:enter")).toMatchObject({ remedy: { do: "request", action: "Pool:enter" }, delegator: LIFEGUARD });
+		expect(refusedFor("Pool:drain"), "the lifeguard doesn't hold the action, and the owner does").toMatchObject({ delegator: OWNER });
+	});
+
+	it("isn't in the refusal's text, which a log and a step's record hold", () => {
+		expect(rpcRefusalSaid(refusedFor("Pool:drain"))).not.toContain(OWNER);
+	});
+
+	it("isn't stated to a caller that proves no delegation, or where the caller's delegation states no key that may delegate the action", () => {
+		const unproven = refusal("Pool-drain", "Pool:drain", { delegate: undefined, restsOn });
+		expect(unproven).toEqual(refusal("Pool-drain", undefined, { delegate: undefined }));
+		expect(refusal("Pool-drain", "Pool:drain", { delegate: SWIMMER, restsOn: { delegators: restsOn.delegators.slice(0, 1) } })).not.toHaveProperty("delegator");
 	});
 });
 

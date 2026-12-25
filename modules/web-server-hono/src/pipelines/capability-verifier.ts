@@ -169,7 +169,7 @@ type TLacking = (path: string, authority: TRequestAuthority) => TRpcRefusal;
 const lackingAction =
 	(action: string, served: TServed): TLacking =>
 	(path, authority) =>
-		refusal(path, action, delegateOf(authority, served));
+		refusal(path, action, { delegate: delegateOf(authority, served), restsOn: authority.restsOn });
 
 /** A request's authority where it allows `action`, or else the response that refuses it, 403 whether its proof fails or its
  *  authority doesn't allow the action, each naming why: a failed proof as itself, and a lacked action as `lacking` states it. */

@@ -439,6 +439,33 @@ function carriedParentOf(delegation: TDelegation): TDelegation | undefined {
 	return typeof last === "object" && last !== null && "id" in last && last.id === delegation.parentCapability ? (last as TDelegation) : undefined;
 }
 
+/** A key that delegated a capability of a chain, and the actions the capability it signed from allows it. */
+export const DelegatorSchema = z.object({ key: z.string().min(1), allowedAction: z.array(ActionSchema) });
+export type TDelegator = z.infer<typeof DelegatorSchema>;
+
+/** The key that signed `delegation`: the controller of its proof's verification method, or undefined for a root, which carries no proof. */
+function delegatorKeyOf({ proof }: TDelegation): string | undefined {
+	const methods = [proof].flat().flatMap((stated) => (typeof stated === "object" && stated !== null && "verificationMethod" in stated ? [stated.verificationMethod] : []));
+	const signed = methods.find((method) => typeof method === "string");
+	return typeof signed === "string" ? signed.split("#")[0] : undefined;
+}
+
+/** Returns each key that delegated a capability of the chain that ends at `delegation`, the nearest first and the key that signs under the
+ *  root last, as the documents the delegation carries state them. A root has none. A link whose parent isn't the root and isn't carried ends
+ *  the list, since the document doesn't state what its delegator may do. */
+export function delegatorsOf(delegation: TDelegation): TDelegator[] {
+	const key = delegatorKeyOf(delegation);
+	const { parentCapability } = delegation;
+	if (key === undefined || typeof parentCapability !== "string") return [];
+	if (parentCapability.startsWith(ZCAP_ROOT_PREFIX)) return [{ key, allowedAction: [ActionSchema.parse(EVERY_ACTION)] }];
+	const parent = carriedParentOf(delegation);
+	return parent === undefined ? [] : [{ key, allowedAction: delegatedActions(parent) }, ...delegatorsOf(parent)];
+}
+
+/** Returns the key nearest the holder among `delegators` that may delegate `action`, or undefined where none may. */
+export const delegatorAllowing = (delegators: readonly TDelegator[], action: string): string | undefined =>
+	delegators.find(({ allowedAction }) => allowsAction(allowedAction, action))?.key;
+
 /** The refusal of a delegation's `allowedAction` that states no action, or that a reader can't resolve, with the issue of its read. The
  *  holder reads again what its key holds. */
 const unstatedActions = (issue: string, detail: string): RefusalError =>

@@ -14,6 +14,7 @@ import { outsideReceiver, turnRefusal } from "../conversation/domains/egress-cei
 import { readAction } from "../domains/actions.js";
 import { CAVEAT_TYPE, HOLDER_KIND, type TCaveatedAction, type TOpeningCaveat } from "../domains/caveats.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
+import { ActionSchema, EVERY_ACTION } from "../domains/actions.js";
 import { actualityMachine } from "../actuality/machines/actuality.js";
 import { asFeatures, TEST_BASE } from "./resolver-features.js";
 import TestSteps from "./TestSteps.js";
@@ -261,6 +262,7 @@ export const personCall = (principal: string, held: string[]): TCallContext =>
 		restsOn: {
 			capabilities: [PERSON_ROOT, `${PERSON_ROOT}:${principal}`],
 			controllers: [PERSON_INSTANCE, principal],
+			delegators: [{ key: PERSON_INSTANCE, allowedAction: [ActionSchema.parse(EVERY_ACTION)] }],
 			delegation: { label: "Capability", id: `${PERSON_ROOT}:${principal}` },
 			holder: HOLDER_KIND.person,
 			person: PERSON_PASSKEY,

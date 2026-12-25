@@ -120,7 +120,7 @@ probe the delegated store surface
 		// The main itself holds the record, read directly under the satellite's delegation.
 		expect(heldByMain).toHaveLength(1);
 		// Without a grant a caller doesn't have access: reads and writes are refused a caller that doesn't present one, and the refusal doesn't state more.
-		expect(deniedRead).toBe(rpcRefusalSaid(refusal("store.readRecords", undefined, undefined)));
-		expect(deniedWrite).toBe(rpcRefusalSaid(refusal("store.write", undefined, undefined)));
+		expect(deniedRead).toBe(rpcRefusalSaid(refusal("store.readRecords", undefined, { delegate: undefined })));
+		expect(deniedWrite).toBe(rpcRefusalSaid(refusal("store.write", undefined, { delegate: undefined })));
 	});
 });

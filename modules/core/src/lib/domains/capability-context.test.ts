@@ -332,8 +332,8 @@ describe("the record of an outside caller", () => {
 		["invokes what it holds where its request doesn't state a narrower action", { held: READ, principal: undefined }, { capabilityAction: READ, held: READ }],
 		[
 			"rests on the capabilities its proof states, under the delegation its proof presents",
-			{ held: READ, principal: "did:a", restsOn: { capabilities: ["urn:c"], controllers: ["did:a"], delegation: DELEGATION, holder: HOLDER_KIND.agent } },
-			{ restsOn: { capabilities: ["urn:c"], controllers: ["did:a"], delegation: DELEGATION, holder: HOLDER_KIND.agent }, delegation: DELEGATION },
+			{ held: READ, principal: "did:a", restsOn: { capabilities: ["urn:c"], controllers: ["did:a"], delegators: [], delegation: DELEGATION, holder: HOLDER_KIND.agent } },
+			{ restsOn: { capabilities: ["urn:c"], controllers: ["did:a"], delegators: [], delegation: DELEGATION, holder: HOLDER_KIND.agent }, delegation: DELEGATION },
 		],
 	])("%s", (_, caller, expected) => {
 		expect(callerAt(caller)).toMatchObject({ ...expected, outside: true });
@@ -405,7 +405,7 @@ describe("how a call was made", () => {
 	const ROOT = "urn:zcap:root:instance";
 	/** A verified chain from the instance's root through `capabilities`: a person's, proven by a passkey's assertion, or a software agent's. */
 	const chainOf = (holder: THolderKind, ...capabilities: string[]): TRestsOn => {
-		const links = { capabilities: [ROOT, ...capabilities], controllers: [ROOT, ...capabilities].map((capability) => `${capability}#controller`) };
+		const links = { capabilities: [ROOT, ...capabilities], controllers: [ROOT, ...capabilities].map((capability) => `${capability}#controller`), delegators: [] };
 		const delegation = { label: "Capability", id: capabilities.at(-1) ?? ROOT };
 		return holder === HOLDER_KIND.agent
 			? { ...links, delegation, holder }
@@ -555,7 +555,7 @@ describe("acting for a principal", () => {
 	it("names the person a proved key's delegation rests on beside the key, and no person for a software agent's", () => {
 		const held = [readAction(Access.private)];
 		const id = "urn:cap:keiko";
-		const links = { capabilities: [id], controllers: [`${id}#controller`], delegation: { label: "Capability", id } };
+		const links = { capabilities: [id], controllers: [`${id}#controller`], delegators: [], delegation: { label: "Capability", id } };
 		const [controller, person] = ["did:example:page", "did:key:zDnaePasskey"];
 		const byPerson: TRestsOn = { ...links, holder: HOLDER_KIND.person, person, provenBy: "urn:webauthn:assertion:keiko", perCall: false };
 		expect(runInCall(callerAt({ held, principal: controller, restsOn: byPerson }), () => actingFor())).toEqual({ root: false, controller, person });

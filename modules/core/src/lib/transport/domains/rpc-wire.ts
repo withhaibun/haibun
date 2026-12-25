@@ -46,7 +46,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 49;
+export const RPC_PROTOCOL = 50;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -272,8 +272,17 @@ const RefusalContextSchema = z.object({
 	// A call refused before its step runs, and a step that fails, carry refuted; a step whose statement has no determination carries unknown.
 	verdict: z.enum(VERDICT).describe("The verdict of the step the host didn't serve, in the host's proof"),
 });
-/** A refusal actuality states: its cause and its remedy as data, and `error`, their text, which a client that reads only text shows. */
-export const StructuredRefusalSchema = RefusalContextSchema.extend({ refused: RefusalCauseSchema, remedy: RemedySchema, error: z.string().min(1) });
+// C-DECISION: `delegator` is a field of the response, beside its remedy, and `error` doesn't state it. A step's record, a log and a refusal another host
+// relays hold a refusal's cause, its remedy and its text, so the key reaches the caller whose own proof states it and no other reader.
+/** A refusal actuality states: its cause and its remedy as data, and `error`, their text, which a client that reads only text shows. The
+ *  gate's refusal of an action names `delegator`, the key to request it from, where the caller's own delegation states one that may
+ *  delegate it. */
+export const StructuredRefusalSchema = RefusalContextSchema.extend({
+	refused: RefusalCauseSchema,
+	remedy: RemedySchema,
+	error: z.string().min(1),
+	delegator: z.string().min(1).describe("The key that can delegate the action the caller lacks, as the caller's own delegation states it").optional(),
+});
 /** A call that failed without a refusal's cause: its message, and a remedy where one exists. */
 export const FailedCallSchema = RefusalContextSchema.extend({ error: z.string().min(1), remedy: RemedySchema.optional() });
 export const RpcRefusalSchema = z.union([StructuredRefusalSchema, FailedCallSchema]);
@@ -306,7 +315,12 @@ export function remedySaid(remedy: TRemedy): string {
 export const refusalSaid = (refused: TRefusalCause, remedy: TRemedy): string => `${causeSaid(refused)} (${remedySaid(remedy)})`;
 
 /** The refusal of a call of `method` whose caller doesn't hold `action`, the action the step requires, with the request of that action as its remedy. */
-export const lacksActionCallRefused = (method: string, action: string): TRpcRefusal => callRefused(method, { cause: REFUSAL_CAUSE.lacksAction, action }, requestRemedy(action));
+export const lacksActionCallRefused = (method: string, action: string, delegator?: string): TRpcRefusal => ({
+	...callRefused(method, { cause: REFUSAL_CAUSE.lacksAction, action }, requestRemedy(action)),
+	...(delegator === undefined ? {} : { delegator }),
+});
+/** Whom to request a lacked action from, in words. */
+export const delegatorSaid = (delegator: string): string => `The key ${delegator} can delegate it`;
 
 /** A host's refusal as a place that can't offer its remedy as a control states it: a refusal's text, which states its remedy, or a
  *  failure's message, then its remedy in words. */

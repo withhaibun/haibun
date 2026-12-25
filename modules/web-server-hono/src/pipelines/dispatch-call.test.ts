@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { AStepper, READING } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { getDefaultWorld, warmPipeline } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { StepRegistry } from "@haibun/core/lib/step-registry.js";
@@ -13,9 +13,9 @@ import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } f
 import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { callWriteLevel } from "@haibun/core/lib/domains/capability-context.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
-import { boundaryCaller, calledStep, dispatchCall, type TCaller } from "./dispatch-call.js";
+import { boundaryCaller, calledStep, dispatchCall, NOT_RUN, recordedRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { PROVE_KEY } from "@haibun/core/lib/rpc-wire.js";
+import { lacksActionCallRefused, PROVE_KEY, RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
 import { revokedReason } from "@haibun/core/lib/pipelines/session-authority.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
@@ -48,6 +48,7 @@ class RelayStepper extends AStepper {
 const WRITTEN_AT: Array<string | undefined> = [];
 
 const CALLER = "did:example:caller";
+const ROOT_KEY = "did:example:root";
 const REVOKED = "urn:cap:revoked";
 /** Returns a branded caller from boundaryCaller for dispatch tests. */
 const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn): TCaller => {
@@ -58,7 +59,8 @@ const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn): 
 /** The chain a caller's proof rests on, whose delegation is `id`. */
 const chainOf = (id: string): TRestsOn => ({
 	capabilities: ["urn:cap:root", id],
-	controllers: ["did:example:root", `${id}#controller`],
+	controllers: [ROOT_KEY, `${id}#controller`],
+	delegators: [{ key: ROOT_KEY, allowedAction: [ActionSchema.parse(EVERY_ACTION)] }],
 	delegation: { label: "Capability", id },
 	holder: HOLDER_KIND.agent,
 });
@@ -120,6 +122,34 @@ describe("a call's nested steps", () => {
 		expect(await fieldOf([1], SEQ_PATH_FIELD.allowedAction)).toBe("*");
 		expect(await fieldOf([1], LinkRelations.PERFORMED_BY.rel)).toBe(CALLER);
 		expect(await fieldOf([1], SEQ_PATH_EDGE.delegation), "an edge to the record of the delegation").toBe("urn:cap:held");
+	});
+});
+
+describe("the key a refused call's caller requests an action from", () => {
+	it("is in the response to the caller and not in the record of the refused call, which others read", async () => {
+		const world = getDefaultWorld();
+		const stepper = new RelayStepper();
+		const steppers = [stepper];
+		await stepper.setWorld(world, steppers);
+		const within = { registry: new StepRegistry(steppers, world), world, steppers };
+		const caller = callerOf([GUARDED], [GUARDED], chainOf("urn:cap:held"));
+		const called = calledStep(within, { method: "RelayStepper-relay", params: { what: "guarded" }, asks: undefined, under: undefined }, caller);
+		if (!("refused" in called)) throw new Error("the call wasn't refused");
+		const refused = await recordedRefusal(within, caller, called);
+		expect(refused).toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action: RELAY }, delegator: ROOT_KEY, step: expect.any(String) });
+		const written = await world.shared.getStore().query({ subject: String(refused.step), namedGraph: SEQ_PATH_LABEL });
+		expect(
+			written.map(({ predicate }) => predicate),
+			"the record of the refused call",
+		).toContain(SEQ_PATH_FIELD.id);
+		expect(JSON.stringify(written)).not.toContain(ROOT_KEY);
+	});
+
+	it("isn't relayed from another host's refusal, since that host names a key of this instance's own delegation there", () => {
+		const elsewhere = lacksActionCallRefused("Pool-drain", GUARDED, "did:example:this-instances-delegator");
+		const relayed = thrownRefusal("RelayStepper-relay", new RefusedCall(elsewhere), NOT_RUN);
+		expect(relayed).toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action: GUARDED } });
+		expect(JSON.stringify(relayed)).not.toContain("this-instances-delegator");
 	});
 });
 
