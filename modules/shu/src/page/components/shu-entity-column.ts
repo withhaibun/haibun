@@ -7,7 +7,7 @@ import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js
 import { taskStatesOfReadTpl } from "./task-states-mark.js";
 import type { TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { labelledAs } from "./accessible-attributes.js";
-import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
+import { edgePathKey, pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
 import { provideRecord } from "../controllers/record-context.js";
@@ -27,9 +27,11 @@ import {
 	DOMAIN_ANNOTATIONS,
 	LinkRelations,
 	REL_PRESENTATION,
+	SEQ_PATH_LABEL,
 	getRelPresentation,
 	isReplyEdge,
 	isSubPropertyOf,
+	WRITING_ACTIVITY_RELS,
 	type TAnchorSource,
 	type TAnnotationView,
 	type TPart,
@@ -125,7 +127,7 @@ import { staleCellTpl } from "./shu-cell-again.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
-import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { referencedIds, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { safeHTML } from "../derivations/safe-html.js";
 
 type VertexData = Record<string, unknown>;
@@ -652,7 +654,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** Whether the field `k` states where the record came from or when it was written, which its details hold. */
 	#isProvenance(persistedAs: string, k: string): boolean {
 		const rel = getFieldRel(persistedAs, k);
-		return rel === LinkRelations.GENERATED_AT_TIME.rel || rel === LinkRelations.WAS_GENERATED_BY.rel;
+		return rel === LinkRelations.GENERATED_AT_TIME.rel || (rel !== undefined && WRITING_ACTIVITY_RELS.has(rel));
 	}
 
 	/** The fields of the record that its type's declaration states first, in the declaration's order: its properties and edges
@@ -808,6 +810,15 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			: fileRef(address, instanceLabel(target), concern);
 	}
 
+	/** The link to an edge's target, and after a step that wrote a version of the record the link to who performed that step, as its record states. */
+	#linkedTarget(target: VertexData, edgeType: string): TShown {
+		const link = this.renderEdgeTarget(target, edgeType);
+		const performedBy = WRITING_ACTIVITY_RELS.has(edgeType) ? edgeOfRel(SEQ_PATH_LABEL, LinkRelations.PERFORMED_BY.rel) : undefined;
+		const [performer] = performedBy === undefined ? [] : referencedIds(target[performedBy]);
+		if (performedBy === undefined || performer === undefined) return link;
+		return html`${link} performed by ${fieldRef(SEQ_PATH_LABEL, performedBy, performer, pageConcern("edge", edgePathKey(edgeType, performedBy)))}`;
+	}
+
 	/** The address of an edge's target, typed by the edge's range where it names one type and by the target otherwise. A target
 	 *  whose type neither states isn't addressed, so it shows without a link rather than as a record of another type. */
 	private edgeTargetAddress(edgeType: string, target: VertexData): TIndividualAddress | undefined {
@@ -935,7 +946,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const groups = Array.from(grouped.entries()).map(
 			([type, items]) =>
 				html`<div class="ref-group"><span class="ref-type">${declared ? type : this.#rolePhrase(type)}</span>${foldedTargets(
-					items.map((i) => this.renderEdgeTarget(i.target, i.edgeType)),
+					items.map((i) => this.#linkedTarget(i.target, i.edgeType)),
 					(content, count) =>
 						this.recordDisclosure(JSON.stringify([SHU_CONCERNS["entity-more-references"], type]), pageConcern("entity-more-references"), "More references", content, count),
 				)}</div>`,

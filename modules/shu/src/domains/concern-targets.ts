@@ -205,7 +205,7 @@ export const {
 	"record-details": plain("What a record states beyond its reading, shown while its pane shows its details"),
 	"entity-heading": plain("Who a record is from and to and when it was published, under its title"),
 	"entity-stub": plain("A record's view before its record has opened"),
-	edge: keyed("The link to an edge's target, by the edge's relation"),
+	edge: keyed("The link to an edge's target, by the edge's relation, or by the path of relations to it (`edgePathKey`)"),
 	spinner: plain("The mark of a read in progress"),
 	"annotated-body": plain("A record's body with its annotations"),
 	"annotated-body-selected": plain("The passage the annotated body shows selected, which holds the keyboard's focus"),
@@ -541,6 +541,9 @@ export const stepCallKey = (stepKey: string, callIndex: number | string): string
 export const comboboxReadyKey = (concern: string, key?: string): string => (key === undefined ? concern : keyedTargetOf(concern, key));
 /** The key of a card's tally of the records `countId` names, such as `likes`, and of one group of it by `bucket`. */
 export const cardCountKey = (countId: string, bucket?: string): string => (bucket === undefined ? countId : `${countId}-${bucket}`);
+/** The key of the link to a record that a record reaches through several edges, by the relation of each from the first, as a SPARQL property path
+ *  states them. */
+export const edgePathKey = (...rels: readonly string[]): string => rels.join("/");
 /** The key of the relation button of a graph's reading for the edge from `source` by `predicate` to `target`: each part after
  *  its length, so no part's text can end another part. */
 export const graphEdgeKey = (source: string, predicate: string, target: string): string => [source, predicate, target].map((part) => `${part.length}-${part}`).join("-");
