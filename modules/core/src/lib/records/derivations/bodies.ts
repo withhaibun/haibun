@@ -149,11 +149,12 @@ export function linkedBodiesOf(record: Record<string, unknown>): TLinkedBody[] {
 }
 
 /** Returns the Bodies of a `label` record: each Body it links, or the record itself where it is a Body. */
-export const bodiesOfRecord = (label: string, record: Record<string, unknown>): TLinkedBody[] => (label === BODY_LABEL ? [LinkedBodySchema.parse(record)] : linkedBodiesOf(record));
+export const bodiesOfRecord = (label: string | undefined, record: Record<string, unknown>): TLinkedBody[] =>
+	label === BODY_LABEL ? [LinkedBodySchema.parse(record)] : linkedBodiesOf(record);
 
 /** Returns each form of each body a `label` record links, as a reader opens it, or each form of a Body record itself, as a passage
  *  of the Body opens in the Body's own view. Throws for a body that doesn't state its id and media type. */
-export function readingsOf(label: string, record: Record<string, unknown>): TReading[] {
+export function readingsOf(label: string | undefined, record: Record<string, unknown>): TReading[] {
 	return bodiesOfRecord(label, record).flatMap((body) =>
 		formsOf(body).map(({ mediaType, content }) => ({
 			key: readingKey(body.id, mediaType),

@@ -45,6 +45,9 @@ const REL_PRIORITY = Object.values(LinkRelations).map(({ rel }) => rel);
  *  declares one, its display name. */
 export type TSubSearchRange = { range: string; idField: string; nameField?: string };
 
+/** The refusal of a lookup of a type by an empty name. */
+export const EMPTY_TYPE_REFUSAL = "a type is looked up by an empty name: state undefined where there is no type";
+
 /** The refusal of a type the catalog doesn't declare. */
 export const typeNotDeclaredRefusal = (label: string): string => `the catalog doesn't declare the type ${label}: name a type it declares`;
 
@@ -301,8 +304,10 @@ export class ConcernCatalogModel {
 		return landingTypeOf(this.concerns.persisted);
 	}
 
-	/** Returns the type `label`, undefined for a name the catalog doesn't declare. */
+	/** Returns the type `label`, undefined for a name the catalog doesn't declare and where no type is stated. Throws for an empty name, which a
+	 *  caller that has no type states in place of undefined. */
 	type(label: string | undefined): ConcernType | undefined {
+		if (label === "") throw new Error(EMPTY_TYPE_REFUSAL);
 		return label === undefined ? undefined : this.#types.get(label);
 	}
 	/** Returns the type `label`. Throws for a type the catalog doesn't declare. */

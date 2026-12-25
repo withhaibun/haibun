@@ -91,9 +91,15 @@ describe("the kinds of pane", () => {
 		{ names: "a filter without its value", entry: "f:Email:from" },
 		{ names: "a step by no method", entry: "def:not a method" },
 		{ names: "a source without its path", entry: "src:@haibun/core" },
+		{ names: "a type by an empty name", entry: "type:" },
+		{ names: "a record of a type without a name", entry: "e::m-1" },
+		{ names: "a record without its id", entry: "e:Email:" },
+		{ names: "the records of a type without a name", entry: "p::count" },
+		{ names: "a thread of no record", entry: "t:Email:" },
 	])("refuses an entry that names $names as a pane, where the entry places it", ({ entry }) => {
 		expect(parseColEntry(`${entry}~min`, CONTEXT)).toEqual({ paneType: "refused", entry, refusal: refusedFor(entryWithoutPaneRefusal(entry)), flag: "min" });
 		expect(paneIdOfEntry(`${entry}~min`), "the entry names the pane the page holds").toBe(paneIdOf(parseColEntry(entry, CONTEXT)));
+		expect(paneTypeOf(entry), "a refused pane's head links to no type").toBeUndefined();
 	});
 
 	it.each(Object.values(PANE_ENDING))("refuses the entry %s, an ending that follows no pane, as the entry states it", (ending) => {

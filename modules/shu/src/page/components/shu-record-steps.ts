@@ -27,7 +27,7 @@ import { normalizeStepKey } from "../derivations/steps.js";
 import { lockedStepTitle, operationLabel, pressedParams } from "../derivations/record-steps.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { refusalOf } from "../derivations/refusal.js";
-import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { disclosure, iconToggle, SHU_SOFT_SELECTION_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
@@ -71,7 +71,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	static override persistFields = ["moreOpen"];
 
 	protected override get persistKey(): string | null {
-		return this.state.label && this.state.recordId ? JSON.stringify([this.state.label, this.state.recordId]) : null;
+		return this.#record === undefined ? null : this.#recordKey();
 	}
 
 	static styles = [
@@ -134,7 +134,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	}
 
 	constructor() {
-		super(RecordStepsStateSchema, { label: "", recordId: "", compact: false, moreOpen: false });
+		super(RecordStepsStateSchema, { compact: false, moreOpen: false });
 	}
 
 	protected override onConnected(): void {
@@ -152,24 +152,24 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 
 	/** The refusal of an address that lacks the record's type or id, which a record's steps are offered by; undefined where it has both. */
 	#unaddressed(): TPageRefusal | undefined {
-		const { label, recordId } = this.#address();
-		return label && recordId ? undefined : unaddressedRecord(unaddressedStepsRefusal(label ? "id" : "type"));
+		return this.#record === undefined ? unaddressedRecord(unaddressedStepsRefusal(this.state.label === undefined ? "type" : "id")) : undefined;
 	}
 
-	/** What names the record the element shows, as text. */
+	/** What names the record the element shows, as text, by which the element holds what a person opened or pressed on it. */
 	#recordKey(): string {
-		const { label, recordId } = this.#address();
-		return curieOf({ label, id: recordId });
+		return JSON.stringify([this.state.label, this.state.recordId]);
 	}
 
-	#address(): { label: string; recordId: string } {
-		return { label: this.getAttribute("label") || this.state.label, recordId: this.getAttribute("record-id") || this.state.recordId };
+	/** The record the element shows, undefined where its address lacks the record's type or id. */
+	get #record(): TRecordName | undefined {
+		const { label, recordId } = this.state;
+		return label === undefined || recordId === undefined ? undefined : { label, id: recordId };
 	}
 
 	/** The steps the record offers, none where its address is refused. */
 	#steps(): TRecordStep[] {
-		const { label, recordId } = this.#address();
-		return this.#unaddressed() === undefined ? recordSteps(label, recordId, this.#links) : [];
+		const record = this.#record;
+		return record === undefined ? [] : recordSteps(record.label, record.id, this.#links);
 	}
 
 	/** The record's steps as its column offers them: each by the link it follows where it follows one, else by its step. */

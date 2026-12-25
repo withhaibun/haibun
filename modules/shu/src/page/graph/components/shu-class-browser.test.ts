@@ -7,7 +7,7 @@ import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { newPage, refusalsIn, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
-import "./shu-class-browser.js";
+import { NO_TYPE_CHOSEN_SAID } from "./shu-class-browser.js";
 
 const TYPE = "Recipe";
 const REFUSED = "the site refuses the recipes";
@@ -34,10 +34,10 @@ describe("a type in its browser", () => {
 	});
 
 	type TBrowser = HTMLElement & { updateComplete: Promise<unknown>; openProducts(products: Record<string, unknown>): void };
-	/** The browser on `focusType`, as a column mounts it. */
-	const browsing = async (focusType: string): Promise<TBrowser> => {
+	/** The browser on `focusType`, or on no type where a column names none, as a column mounts it. */
+	const browsing = async (focusType?: string): Promise<TBrowser> => {
 		const browser = document.body.appendChild(document.createElement(SHU_TAG.CLASS_BROWSER) as TBrowser);
-		browser.openProducts({ focusType });
+		browser.openProducts(focusType === undefined ? {} : { focusType });
 		await browser.updateComplete;
 		return browser;
 	};
@@ -63,6 +63,19 @@ describe("a type in its browser", () => {
 		expect(browser.querySelector(".empty")?.textContent).toContain("Unknown");
 		expect([...browser.querySelectorAll(`.empty ${SHU_TAG.REF}`)].map((ref) => ref.getAttribute("text"))).toEqual(expect.arrayContaining([TYPE, "Ingredient"]));
 	});
+
+	it.each(["declaration", "individuals", "context"])(
+		"asks for a type in its %s view where none is chosen, with each type the catalog declares as the choice, and reads nothing",
+		async (mode) => {
+			const browser = await browsing();
+			await show(browser, mode);
+			expect(browser.querySelector(".empty")?.textContent).toContain(NO_TYPE_CHOSEN_SAID);
+			expect([...browser.querySelectorAll(`.empty ${SHU_TAG.REF}`)].map((ref) => ref.getAttribute("text"))).toEqual(expect.arrayContaining([TYPE, "Ingredient"]));
+			expect(browser.textContent).not.toContain("doesn't declare");
+			expect(browser.querySelector("shu-spinner")).toBeNull();
+			expect(refusalsIn(browser)).toEqual([]);
+		},
+	);
 
 	it("links each record of the type", async () => {
 		const browser = await browsing(TYPE);

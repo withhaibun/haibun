@@ -1289,12 +1289,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	// An embedded mount's requested scope (scopeToType with a focusType), applied in stages as the data arrives.
-	private embedScope?: { focusType: string; revealed: boolean };
+	private embedScope?: { focusType: string | undefined; revealed: boolean };
 
 	/** Embedded mount (the host forwards a product's focusType): scope the view to the SCHEMA, only the Class + Property
-	 *  chips visible, and frame it once it settles, around the focus type's node or, for an empty focus, the whole schema.
+	 *  chips visible, and frame it once it settles, around the focus type's node or, where none is stated, the whole schema.
 	 *  The host controls the filter, so the reveal is emitted as graph-scope-revealed; this owns only the camera. */
-	scopeToType(focusType: string): void {
+	scopeToType(focusType: string | undefined): void {
 		this.embedScope = { focusType, revealed: false };
 		this.revealEmbedScope();
 	}
@@ -1326,7 +1326,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private frameEmbedScope(): void {
 		const scope = this.embedScope;
 		if (!scope?.revealed) return;
-		if (scope.focusType === "" ? this.nodeMap.size === 0 : !this.nodeMap.has(scope.focusType)) return;
+		if (scope.focusType === undefined ? this.nodeMap.size === 0 : !this.nodeMap.has(scope.focusType)) return;
 		this.embedScope = undefined;
 		// Queued, not framed here: this runs on a repaint, with the feed's nodes still piled at the origin, so framing now
 		// fits a bounding box barely bigger than one node and leaves the camera right over it. The camera applies a

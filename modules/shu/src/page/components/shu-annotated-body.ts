@@ -213,9 +213,9 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 				};
 			});
 		return {
-			"@id": this.sourceId || "view:annotated-body",
+			"@id": this.#documentId,
 			"@type": AS_DOCUMENT,
-			name: this.sourceLabel || "an annotated document body",
+			name: this.sourceLabel ?? "an annotated document body",
 			mediaType: this.mediaType,
 			content: this.content,
 			...(annotations.length ? { annotations } : {}),
@@ -229,8 +229,8 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 
 	@property({ attribute: false }) accessor content = "";
 	@property({ attribute: false }) accessor mediaType: string = MEDIA_TYPE.plain;
-	@property({ attribute: false }) accessor sourceId = "";
-	@property({ attribute: false }) accessor sourceLabel = "";
+	@property({ attribute: false }) accessor sourceId: string | undefined;
+	@property({ attribute: false }) accessor sourceLabel: string | undefined;
 	@property({ attribute: false }) accessor annotations: TAnnotationView[] = [];
 	/** The Body whose text the view shows, with its digest as the page holds it: the notes it highlights quote it as it reads, and a
 	 *  note the reader writes states it. Null until the host names it. */
@@ -268,7 +268,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	/** A call the view makes through a link of the record: under way, which disables its controls, returned, or refused, which the view
 	 *  shows until the next call. */
 	readonly #call = new StepCallController(this, ({ ok }) => {
-		if (ok) void refreshAnnotations(this.sourceLabel, this.sourceId);
+		if (ok) this.#readNotesAgain();
 	});
 	readonly #clock = new ClockController(this);
 	/** Optimistic annotations just authored here, shown immediately while the write and reload are in flight. Cleared when
@@ -353,6 +353,16 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		this.pendingMount = undefined;
 	}
 
+	/** The document the view shows, by the record whose body it is, or by the view for a text of no record. */
+	get #documentId(): string {
+		return this.sourceId ?? "view:annotated-body";
+	}
+
+	/** Reads the notes of the record whose body the view shows again. */
+	#readNotesAgain(): void {
+		if (this.sourceLabel !== undefined && this.sourceId !== undefined) void refreshAnnotations(this.sourceLabel, this.sourceId);
+	}
+
 	/** What the mounted content is keyed by: re-mount when the source, its media type, or the text itself changes. */
 	private contentSignature(): string {
 		return `${this.sourceId} ${this.mediaType} ${this.content}`;
@@ -433,7 +443,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		this.teardownAnnotator();
 		setSafeHtml(container, this.bodyHtml());
 		this.annotator = createTextAnnotator<TW3CTextAnnotation>(container, {
-			adapter: W3CTextFormat(this.sourceId, container),
+			adapter: W3CTextFormat(this.#documentId, container),
 			annotatingEnabled: false,
 			style: ({ id }) => (this.#staleIds.has(id) ? MODIFIED_HIGHLIGHT : undefined),
 		});
@@ -477,7 +487,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		const locate = this.#locator(container);
 		// Optimistic (pending) annotations are highlighted too, so an authored note appears anchored at once. A note on an earlier text
 		// is highlighted where the text reads its quote still, under its mark; one whose quote the text doesn't read is listed.
-		this.annotator.setAnnotations(toW3CAnnotations(this.#placed(), this.sourceId, locate));
+		this.annotator.setAnnotations(toW3CAnnotations(this.#placed(), this.#documentId, locate));
 		const unplaced = this.#held.stale.filter((note) => this.#kindVisible(note) && locate(note) === null);
 		// A render follows only where the list of notes the text doesn't place changed.
 		if (unplaced.length !== this.unplacedStale.length || unplaced.some((annotation, index) => annotation !== this.unplacedStale[index])) this.unplacedStale = unplaced;
@@ -593,7 +603,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	 *  placeholder), and a failed write drops it and opens the input again with the note in it. */
 	private async createDraft(text: string): Promise<void> {
 		const { draft, quoted } = this;
-		if (!draft || !text.trim() || !this.sourceLabel || !this.annotate || quoted === null) return;
+		if (!draft || !text.trim() || this.sourceLabel === undefined || !this.annotate || quoted === null) return;
 		this.#closeDraft();
 		const placeholderId = `pending-${this.sourceId}-${draft.exact}-${text}`;
 		const placeholder = noteAnnotation(placeholderId, {
@@ -691,7 +701,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			<div class="annotated-body-row">
 			<div class="annotated-scroll"><div class="annotated-layout">
 				<div class="annotated-content" data-concern=${SHU_CONCERNS["annotated-content"]}></div>
-				${this.ready ? html`` : html`<div class="annotation-preparing" data-concern=${SHU_CONCERNS["annotation-preparing"]}>Preparing ${this.sourceLabel || "document"}…</div>`}
+				${this.ready ? html`` : html`<div class="annotation-preparing" data-concern=${SHU_CONCERNS["annotation-preparing"]}>Preparing ${this.sourceLabel ?? "document"}…</div>`}
 				${this.renderAuthoring()}
 				${
 					!this.show
@@ -847,7 +857,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	 *  x/y (not in the rail), so they appear in the same place whether or not the document already has annotations. Present only when
 	 *  the body holds its individual (sourceLabel). */
 	private renderAuthoring(): TemplateResult {
-		if (!this.draft || !this.sourceLabel || this.quoted === null) return html``;
+		if (!this.draft || this.sourceLabel === undefined || this.quoted === null) return html``;
 		const pos = `top: ${Math.round(this.draft.top)}px; left: ${Math.round(this.draft.left)}px`;
 		if (this.drafting) {
 			const input = this.draftCall === undefined ? undefined : this.#passageCalls().find(([rel]) => rel === this.draftCall)?.[1].link.waypointFills?.input;
@@ -957,7 +967,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		return offeredCallForm(link, summary, {
 			succeeded: () => {
 				close();
-				void refreshAnnotations(this.sourceLabel, this.sourceId);
+				this.#readNotesAgain();
 			},
 			cancelled: close,
 		});

@@ -137,6 +137,12 @@ describe("the reading a record shows, chosen from a listing that doesn't carry t
 		expect(activeSwitch(el)).toBe("text/markdown");
 	});
 
+	it("offers no read of products that don't state a record, as those of a type the catalog doesn't declare", async () => {
+		const [refusal] = refusalsIn(await openListing());
+		expect(refusal).toMatchObject({ error: bodyWithoutTextRefusal("text/markdown") });
+		expect(refusal, "a read again would have no record to read").not.toHaveProperty("remedy");
+	});
+
 	it("anchors a record's annotations on the reading shown, where the store lists plain text before markdown", async () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		el.openProducts({

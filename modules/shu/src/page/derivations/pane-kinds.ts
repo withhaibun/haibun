@@ -19,8 +19,10 @@ const FlagSchema = z.enum(["min", "max"]).optional();
 /** Where a pane stands: minimized or maximized, and docked along the bottom of the page or a column, and the label its view
  *  gave it, which titles it in place of the label its kind derives. */
 const PLACEMENT = { flag: FlagSchema, docked: z.boolean().optional(), label: z.string().optional() };
+/** What a pane names: a type, a record's id or a field, which an address that leaves it empty doesn't name. */
+const NameSchema = z.string().min(1);
 /** The fields of a pane that shows a record by its type and id, and its placement. */
-const OF_SUBJECT = { persistedAs: z.string(), subject: z.string(), ...PLACEMENT };
+const OF_SUBJECT = { persistedAs: NameSchema, subject: NameSchema, ...PLACEMENT };
 /** A component's tag is a custom element's name, which HTML has hold a hyphen, so a word without one never names a component. */
 const TagSchema = z.string().regex(/^[a-z][a-z0-9]*-[a-z0-9-]*$/);
 
@@ -28,8 +30,8 @@ export const DesiredPaneSchema = z.discriminatedUnion("paneType", [
 	z.object({ paneType: z.literal("component"), tag: TagSchema, data: z.record(z.string(), z.unknown()).optional(), ...PLACEMENT, label: z.string() }),
 	z.object({
 		paneType: z.literal("entity"),
-		id: z.string(),
-		persistedAs: z.string(),
+		id: NameSchema,
+		persistedAs: NameSchema,
 		// A part of the record to show, a quoted passage or a fragment of its media. The pane is the record, so a second
 		// reference into the same record opens the same pane.
 		selector: PartSchema.optional(),
@@ -37,12 +39,12 @@ export const DesiredPaneSchema = z.discriminatedUnion("paneType", [
 		data: z.record(z.string(), z.unknown()).optional(),
 		...PLACEMENT,
 	}),
-	z.object({ paneType: z.literal("type"), persistedAs: z.string(), ...PLACEMENT }),
-	z.object({ paneType: z.literal("filter-eq"), persistedAs: z.string(), predicate: z.string(), value: z.string(), ...PLACEMENT }),
-	z.object({ paneType: z.literal("filter-prop"), persistedAs: z.string(), predicate: z.string(), ...PLACEMENT }),
+	z.object({ paneType: z.literal("type"), persistedAs: NameSchema, ...PLACEMENT }),
+	z.object({ paneType: z.literal("filter-eq"), persistedAs: NameSchema, predicate: NameSchema, value: z.string(), ...PLACEMENT }),
+	z.object({ paneType: z.literal("filter-prop"), persistedAs: NameSchema, predicate: NameSchema, ...PLACEMENT }),
 	z.object({ paneType: z.literal("filter-incoming"), ...OF_SUBJECT }),
 	/** The records of a type a class expression selects. */
-	z.object({ paneType: z.literal("filter-query"), persistedAs: z.string(), expression: z.string().min(1), ...PLACEMENT }),
+	z.object({ paneType: z.literal("filter-query"), persistedAs: NameSchema, expression: z.string().min(1), ...PLACEMENT }),
 	z.object({ paneType: z.literal("thread"), ...OF_SUBJECT }),
 	/** A step as actuality declares it, by its method. */
 	z.object({ paneType: z.literal("step"), method: StepMethodSchema, ...PLACEMENT }),
@@ -338,13 +340,14 @@ export const seedView = (d: DesiredPane, view: HTMLElement): void => kindOf(d).s
 /** Gives an open pane's view what a new request for it carries. */
 export const updateView = (d: DesiredPane, view: HTMLElement): void => kindOf(d).update?.(d, view);
 
-/** Returns the kind whose prefix starts `body`, with what the rest of `body` states of a pane of it, null where the kind can't read it, and why where the kind refuses it, or undefined for
+/** Returns the kind whose prefix starts `body`, with what the rest of `body` states of a pane of it, null where the kind can't read it or it states no pane of the kind, and why where the kind refuses it, or undefined for
  *  an entry without a kind's prefix, which is a component's tag. */
 function kindNamed(body: string): { paneType: DesiredPaneType; parsed: object | null; refused?: string } | undefined {
 	for (const [paneType, kind] of Object.entries(PANE_KINDS) as [DesiredPaneType, TAnyPaneKind][]) {
 		if (!kind.prefix || !kind.parse || !body.startsWith(kind.prefix)) continue;
 		const read = kind.parse(body.slice(kind.prefix.length));
-		return typeof read === "string" ? { paneType, parsed: null, refused: read } : { paneType, parsed: read };
+		if (typeof read === "string") return { paneType, parsed: null, refused: read };
+		return { paneType, parsed: DesiredPaneSchema.safeParse({ paneType, ...read }).success ? read : null };
 	}
 	return undefined;
 }

@@ -2,6 +2,7 @@
  * <shu-thread-column>: Displays a conversation thread for any individual type with inReplyTo edges.
  * Fetches thread via getRelated RPC, renders flat (chronological) or tree (indented reply structure).
  */
+import { ShownNameSchema } from "../../domains/schemas.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { html, css, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
@@ -46,12 +47,12 @@ import { emptyState } from "./empty-state.js";
 import { AS_ORDERED_COLLECTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** A collection product: its records, where it holds them, and the type it names. */
-const CollectionProductsSchema = z.looseObject({ items: RecordsSchema.optional(), [HYPERMEDIA.TYPE]: z.string().optional() });
+const CollectionProductsSchema = z.looseObject({ items: RecordsSchema.optional(), [HYPERMEDIA.TYPE]: ShownNameSchema });
 
 /** Where the thread's graph is placed in the column, and the scope it keeps its settings under, apart from the main graph's. */
 const THREAD_GRAPH = { slot: "thread-graph", scope: "thread" } as const;
 
-const ThreadColumnSchema = z.object({ label: z.string(), individualId: z.string(), mode: z.enum(["tree", "graph"]), depth: z.number(), showControls: z.boolean() });
+const ThreadColumnSchema = z.object({ label: ShownNameSchema, individualId: ShownNameSchema, mode: z.enum(["tree", "graph"]), depth: z.number(), showControls: z.boolean() });
 
 /** The rels of the calls a record offers on itself, which aren't edges to another record. */
 const OWN_CALL_RELS: ReadonlySet<string> = new Set(Object.values(RECORD_REL));
@@ -75,15 +76,15 @@ function normalizeItem(item: Record<string, unknown>): TThreadVertex {
 
 /** The edges that thread a related record under another, as its type declares them; a record without a type threads as the
  *  thread's own type `label` does. */
-const threadingEdges = (v: TThreadVertex, label: string): TThreadEdge[] => {
+const threadingEdges = (v: TThreadVertex, label: string | undefined): TThreadEdge[] => {
 	if (v._edges === undefined) return [];
-	const threads = catalog().type(persistedTypeOf(v) || label)?.threadEdges ?? [];
+	const threads = catalog().type(persistedTypeOf(v) ?? label)?.threadEdges ?? [];
 	return v._edges.filter((edge) => threads.includes(edge.type));
 };
 
 /** The records the `addressedTo` edges of the thread's record `v`, of the type `label`, name: each typed as its type declares the edge's
  *  target, else as the thread's record of its id `typeOf` names. An edge to a record whose type neither states isn't named. */
-const addresseesOf = (v: TThreadVertex, label: string, typeOf: ReadonlyMap<string, string>): TIndividualAddress[] =>
+const addresseesOf = (v: TThreadVertex, label: string | undefined, typeOf: ReadonlyMap<string, string>): TIndividualAddress[] =>
 	(v._edges ?? []).flatMap(({ type, targetId }) => {
 		if (!isSubPropertyOf(catalog().relationOf(type, label), LinkRelations.ADDRESSED_TO.rel)) return [];
 		const persistedAs = catalog().type(label)?.reachedBy(type) ?? typeOf.get(targetId);
@@ -136,8 +137,9 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 
 	/** The thread the column shows: the records related to the record it opened at, or the items it was given. */
 	readonly #thread = new LoadController<TThreadVertex[]>(this, async (signal) => {
-		const { label, individualId, depth } = this.state;
-		const related = await relatedRecords(label, individualId, depth, signal);
+		const opened = this.#opened;
+		if (opened === undefined) throw new Error("<shu-thread-column> reads the thread of a record, and it was opened at none");
+		const related = await relatedRecords(opened.label, opened.id, this.state.depth, signal);
 		return related.ok ? { ok: true, value: related.value.items } : related;
 	});
 
@@ -150,7 +152,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	static persistFields = ["mode", "depth", "showControls"] as const;
 
 	constructor() {
-		super(ThreadColumnSchema, { label: "", individualId: "", mode: "tree", depth: 2, showControls: false });
+		super(ThreadColumnSchema, { mode: "tree", depth: 2, showControls: false });
 		provideGraphScope(this, persistingUnder(THREAD_GRAPH.scope));
 	}
 
@@ -160,20 +162,22 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			const { nodeId } = (e as CustomEvent<TPresenterNodeClick>).detail;
 			const vertex = this.thread.find((v) => idOf(v) === nodeId);
 			if (!vertex) throw new Error(`thread graph node "${nodeId}" isn't a record of the thread`);
-			openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: persistedTypeOf(vertex) || this.state.label, id: nodeId } });
+			const persistedAs = this.#typeOf.get(nodeId);
+			if (persistedAs === undefined) throw new Error(`the thread's item "${nodeId}" doesn't state a type, so it isn't a record to open`);
+			openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs, id: nodeId } });
 		});
 	}
 
 	/** Render items directly without RPC fetch. Items are JSON-LD nodes (`@id`/`@type`), optionally with `_edges`. */
-	openItems(items: TThreadVertex[], label: string): void {
-		this.setState({ label, individualId: "" });
+	openItems(items: TThreadVertex[], label: string | undefined): void {
+		this.setState({ label, individualId: undefined });
 		this.#thread.hold(items);
 	}
 
 	/** Render a collection product: its `items` become thread vertices (links merged into edges), without an RPC fetch. */
 	openProducts(products: Record<string, unknown>): void {
 		const { items, [HYPERMEDIA.TYPE]: type } = this.productsAs(CollectionProductsSchema, products);
-		this.openItems(items === undefined ? [] : items.map(normalizeItem), type ?? "");
+		this.openItems(items === undefined ? [] : items.map(normalizeItem), type);
 	}
 
 	async open(label: string, id: string, depth?: number): Promise<void> {
@@ -188,7 +192,14 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	}
 
 	override paneSubject(): TContextPattern[] | null {
-		return this.state.individualId ? [anIndividual(this.state.label, this.state.individualId)] : null;
+		const opened = this.#opened;
+		return opened === undefined ? null : [anIndividual(opened.label, opened.id)];
+	}
+
+	/** The record the thread is read from, undefined for items the column was given. */
+	get #opened(): TRecordName | undefined {
+		const { label, individualId } = this.state;
+		return label === undefined || individualId === undefined ? undefined : { label, id: individualId };
 	}
 
 	override subjectRecord(): TThreadVertex | undefined {
@@ -201,7 +212,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 
 	private onDepthChange = (e: Event): void => {
 		const newDepth = parseInt((e.target as HTMLInputElement).value, 10);
-		if (newDepth > 0 && this.state.individualId) void this.open(this.state.label, this.state.individualId, newDepth);
+		if (newDepth > 0 && this.#opened !== undefined) void this.open(this.#opened.label, this.#opened.id, newDepth);
 	};
 
 	private onCardClick =
@@ -237,7 +248,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	/** Give the presenter the thread, and the record the column is on as its active node. */
 	private feedPresenter(presenter: TGraphPresenter): void {
 		presenter.setQuads(this.threadToQuads());
-		presenter.selectNode(this.state.individualId || null);
+		presenter.selectNode(this.state.individualId ?? null);
 	}
 
 	/** The thread, or, where it doesn't hold a reply, a link to the record it was read from, or for items the column was given,
@@ -249,10 +260,11 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 
 	/** The record the thread was read from, or for items the column was given, their type, which doesn't have a reply. */
 	private unrepliedTpl(): TemplateResult {
-		const { label, individualId } = this.state;
+		const { label } = this.state;
+		const opened = this.#opened;
 		const concern = pageConcern("thread-unreplied");
-		if (individualId) return emptyState({ message: "It doesn't have a reply:", next: recordRef({ persistedAs: label, id: individualId }), concern });
-		return emptyState({ message: "These items don't have a reply:", next: typeRef(label), concern });
+		if (opened !== undefined) return emptyState({ message: "It doesn't have a reply:", next: recordRef({ persistedAs: opened.label, id: opened.id }), concern });
+		return emptyState({ message: "These items don't have a reply:", next: label === undefined ? html`` : typeRef(label), concern });
 	}
 
 	private threadTemplate(): TemplateResult {
@@ -278,8 +290,8 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const label = this.state.label;
 		const forest = spanningForest(thread, {
 			idOf,
-			parentsOf: (v) => threadingEdges(v, label).map((e) => ({ id: e.targetId, persistedAs: label, rel: e.type })),
-			timeOf: (v) => validTimeOf(v, catalog().type(persistedTypeOf(v) || label)?.validTimeField) ?? "",
+			parentsOf: (v) => (label === undefined ? [] : threadingEdges(v, label).map((e) => ({ id: e.targetId, persistedAs: label, rel: e.type }))),
+			timeOf: (v) => validTimeOf(v, catalog().type(persistedTypeOf(v) ?? label)?.validTimeField) ?? "",
 		});
 		return threadRows(forest, new Set(), MAX_INDENT_DEPTH);
 	}
@@ -295,7 +307,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	// rows are derived once for each read of the thread, which the virtualizer's source holds.
 	/** The thread's rows, which the virtualizer draws. */
 	readonly #rows = arrayWindowedSource<TThreadRow<TThreadVertex>>([], []);
-	/** The type of each record of the thread, by its id. */
+	/** The type of each record of the thread, by its id. An item that has no type, of its own or of its collection, isn't a record, so it is left out. */
 	#typeOf: ReadonlyMap<string, string> = new Map();
 	/** The thread whose rows `#rows` holds. */
 	#rowsOf: readonly TThreadVertex[] | undefined = undefined;
@@ -305,14 +317,14 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const thread = this.thread;
 		if (thread === this.#rowsOf) return;
 		this.#rowsOf = thread;
-		this.#typeOf = new Map(thread.map((v) => [idOf(v), persistedTypeOf(v) || this.state.label]));
+		this.#typeOf = new Map(recordsOfRows(thread, this.state.label).map(({ label, id }) => [id, label]));
 		this.#rows.set(this.#threadRows(thread));
 	}
 
 	private renderCardTemplate(v: TThreadVertex): TemplateResult {
 		const id = idOf(v);
 		const isCurrent = id === this.state.individualId;
-		const label = persistedTypeOf(v) || this.state.label;
+		const label = persistedTypeOf(v) ?? this.state.label;
 		// Who sent it is the field its type declares with the attribution rel, which links to the record it names.
 		const type = catalog().type(label);
 		const senderField = Object.keys(v).find((field) => isAttribution(type?.fields[field]));
@@ -335,9 +347,9 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		]);
 		const hasKnownContent = !!(sender || date || preview);
 		const extraFields = Object.entries(v).filter(([k, val]) => !isProjectionKey(k) && !shown.has(k) && val !== undefined && val !== null && val !== "");
-		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label} tabindex="-1" @click=${this.onCardClick(id, label)} @keydown=${this.onCardKey(id, label)}>
-			${label ? html`<span class="type-badge">${typeRef(label, pageConcern("thread-item-type"))}</span>` : ""}${this.staleTpl(v, id, label)}
-			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, pageConcern("thread-sender")) : isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-concern=${SHU_CONCERNS["thread-edited"]} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
+		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label ?? nothing} tabindex="-1" @click=${label === undefined ? nothing : this.onCardClick(id, label)} @keydown=${label === undefined ? nothing : this.onCardKey(id, label)}>
+			${label === undefined ? "" : html`<span class="type-badge">${typeRef(label, pageConcern("thread-item-type"))}</span>${this.staleTpl(v, id, label)}`}
+			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, pageConcern("thread-sender")) : label !== undefined && isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-concern=${SHU_CONCERNS["thread-edited"]} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
 			<div class="subject">${nameTpl(name, nameMediaOf(label))}</div>
 			${preview ? html`<div class="preview">${ellipsize(preview, 120)}</div>` : ""}
 			${
@@ -366,7 +378,8 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const labelById = this.#typeOf;
 		for (const v of this.thread) {
 			const id = idOf(v);
-			const vlabel = persistedTypeOf(v) || this.state.label;
+			const vlabel = labelById.get(id);
+			if (vlabel === undefined) continue;
 			const accessLevel = recordLevel(v);
 			quads.push(leveledQuad({ subject: id, predicate: LinkRelations.NAME.rel, object: recordOf(v).titled(), namedGraph: vlabel, timestamp: now, accessLevel }));
 			for (const edge of v._edges ?? []) {

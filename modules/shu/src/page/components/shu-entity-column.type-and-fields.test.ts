@@ -106,6 +106,17 @@ describe("shu-entity-column type and fields", () => {
 		expect(el.presents()).toEqual([]);
 		expect(el.paneSubject()).toBeNull();
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("count")))?.textContent, "the products read as their fields").toContain("3");
+		expect(
+			[...(el.shadowRoot?.querySelectorAll("a[href]") ?? [])].map((link) => link.getAttribute("href")),
+			"a field of no type leads to no type's records",
+		).toEqual([]);
+	});
+
+	it("shows a revocation time that products state without a record, and no badge, which states a record's revocation", async () => {
+		const revokedAt = "2026-11-30T09:15:00Z";
+		const el = await open({ [LinkRelations.REVOKED.rel]: revokedAt }, true);
+		expect(el.shadowRoot?.textContent).toContain(revokedAt);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-revoked"](LinkRelations.REVOKED.rel)))).toBeNull();
 	});
 
 	it("is about the record its products state by its type and id, not by their summary", async () => {

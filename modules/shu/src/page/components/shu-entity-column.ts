@@ -251,7 +251,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The record the column shows, which the controls inside it read. */
 	readonly #record = provideRecord(this);
 	/** The record `#record` last provided, so a render that shows the same record doesn't provide it again. */
-	#providedFrom: { vertex: VertexData | null; persistedAs: string; individualId: string } | undefined = undefined;
+	#providedFrom: { vertex: VertexData | null; persistedAs: string | undefined; individualId: string | undefined } | undefined = undefined;
 	/** The body text the column shows, which a copy of the body takes. */
 	#copiedBody = "";
 
@@ -300,7 +300,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The address of the record the column is set to show, or undefined where it shows the products of a step that don't state a record. */
 	get #address(): TIndividualAddress | undefined {
 		const { persistedAs, individualId } = this.state;
-		return persistedAs === "" || individualId === "" ? undefined : { persistedAs, id: individualId };
+		return persistedAs === undefined || individualId === undefined ? undefined : { persistedAs, id: individualId };
 	}
 
 	/** The level the record the column shows was read at, or undefined where it shows what a call returned. */
@@ -335,7 +335,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private readonly entity = new EntityController(this, (view) => this.applyView(view));
 
 	constructor() {
-		super(EntityColumnSchema, { individualId: "", persistedAs: "", loading: false, showAnnotations: true, annotateMode: false, showControls: false, openDisclosures: [] });
+		super(EntityColumnSchema, { loading: false, showAnnotations: true, annotateMode: false, showControls: false, openDisclosures: [] });
 	}
 
 	/** Whether the record's valid time is after the instant this column shows, so it renders dimmed (CA4D11). A record
@@ -354,7 +354,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.#refusal = undefined;
 		this.#missed = undefined;
 		const { [HYPERMEDIA.UNDO]: _undo, ...data } = productData(products);
-		const label = persistedTypeOf(data) ?? String(products[HYPERMEDIA.TYPE] ?? "");
+		const label = persistedTypeOf(data) ?? persistedTypeOf({ "@type": products[HYPERMEDIA.TYPE] });
 		this.vertex = data;
 		this.edges = [];
 		this.#frame = undefined;
@@ -362,7 +362,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.#stale = undefined;
 		this.products = products;
 		this.annotationsList = [];
-		this.setState({ individualId: recordOf(data, label).statedId ?? "", persistedAs: label, loading: false, fromStore: undefined });
+		this.setState({ individualId: recordOf(data, label).statedId, persistedAs: label, loading: false, fromStore: undefined });
 		this.#statedError = this.statedError();
 		void this.#servedContext.follow(label);
 		void this.#claimsRead.follow(undefined);
@@ -389,7 +389,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (view.entity) this.applyEntity(view.entity);
 		this.#readAt = view.readAt;
 		this.annotationsList = view.annotations;
-		const refusal = view.refusal === undefined ? undefined : refusedRead(view.refusal, () => void this.open(this.state.individualId, this.state.persistedAs));
+		const refusal = view.refusal === undefined ? undefined : refusedRead(view.refusal, () => void this.#readAgain());
 		[this.#refusal, this.#missed] = view.entity === undefined ? [refusal, undefined] : [undefined, refusal];
 		this.setState({ loading: unread(view), fromStore: view.provenance === "cache" || view.provenance === "offline" ? view.provenance : undefined });
 	}
@@ -525,11 +525,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (selector) this.revealPart(selector);
 		this.#refusal = undefined;
 		this.#missed = undefined;
-		this.setState({ individualId: id, persistedAs: label });
 		if (label === "") {
+			this.setState({ individualId: undefined, persistedAs: undefined });
 			this.#refusal = unaddressedRecord(addressWithoutTypeRefusal(id));
 			return;
 		}
+		this.setState({ individualId: id, persistedAs: label });
 		const readLevel = appAccessLevel();
 		// The column states its subject as it opens, so a read that settles later doesn't replace a type the reader chose since.
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.CONTEXT_CHANGE, { detail: { patterns: [anIndividual(label, id)], readLevel, label }, bubbles: true, composed: true }));
@@ -578,10 +579,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (loading) return waitingTpl(html`Reading ${persistedAs} ${individualId}…`);
 		const refusal = this.#refusal;
 		const reference = referenceCauseOf(refusal);
-		if (reference !== undefined) return html`${referenceTpl(reference)}${refusal?.remedy?.do === REMEDY.call ? remedyCallForm(refusal.remedy, this.#onStepSuccess) : nothing}`;
+		if (reference !== undefined) return html`${referenceTpl(reference)}${refusal?.remedy?.do === REMEDY.call ? remedyCallForm(refusal.remedy, this.#readAgain) : nothing}`;
 		if (refusal !== undefined) return html`${refusalTpl(refusal)}${pairingForRefusalTpl(refusal)}`;
 		if (!this.vertex) {
-			if (individualId === "") return waitingTpl(nothing);
+			if (individualId === undefined) return waitingTpl(nothing);
 			throw new Error(`<shu-entity-column> is set to show ${persistedAs}:${individualId}, but it has no record, no refusal and no read in progress for it`);
 		}
 
@@ -638,7 +639,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			: nothing;
 		const recordStepsBar =
 			address !== undefined
-				? html`<shu-record-steps label=${address.persistedAs} record-id=${address.id} .links=${this.vertex._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#onStepSuccess}></shu-record-steps>`
+				? html`<shu-record-steps label=${address.persistedAs} record-id=${address.id} .links=${this.vertex._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#readAgain}></shu-record-steps>`
 				: nothing;
 
 		// U-DECISION: a record reads in one order whether or not its details show: its identity, its primary actions, why it failed
@@ -655,7 +656,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	#idShownIn: string | undefined = undefined;
 	#idHidden: string | undefined = undefined;
 
-	#identifiedByField(persistedAs: string, fields: Record<string, string | string[]>): void {
+	#identifiedByField(persistedAs: string | undefined, fields: Record<string, string | string[]>): void {
 		const idField = catalog().type(persistedAs)?.idField;
 		const id = idField === undefined ? "" : copyTextOf(fields[idField]);
 		const twin = id === "" ? undefined : this.#primaryFields(persistedAs, fields).find((k) => k !== idField && copyTextOf(fields[k]) === id);
@@ -663,14 +664,14 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** Whether the field `k` states where the record came from or when it was written, which its details hold. */
-	#isProvenance(persistedAs: string, k: string): boolean {
+	#isProvenance(persistedAs: string | undefined, k: string): boolean {
 		const rel = catalog().type(persistedAs)?.fields[k];
 		return rel === LinkRelations.GENERATED_AT_TIME.rel || (rel !== undefined && PROVENANCE_RELS.has(rel));
 	}
 
 	/** The fields of the record that its type's declaration states first, in the declaration's order: its properties and edges
 	 *  (`primaryFieldsOf`). A record of a name that isn't a declared type, as a step's products are, states its own fields in their order. */
-	#primaryFields(persistedAs: string, fields: Record<string, string | string[]>): readonly string[] {
+	#primaryFields(persistedAs: string | undefined, fields: Record<string, string | string[]>): readonly string[] {
 		return catalog().type(persistedAs)?.primaryFields ?? Object.keys(fields);
 	}
 
@@ -693,7 +694,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The record's header, as a message's: its name as its title, then its other key fields (a relation that declares the summary
 	 *  presentation, as an Action's status does), who it is from and to, and when it was published, each as the type's declaration
 	 *  maps it, with the fields it shows. */
-	private renderHeader(persistedAs: string, fields: Record<string, string | string[]>): { template: TemplateResult; fields: string[] } {
+	private renderHeader(persistedAs: string | undefined, fields: Record<string, string | string[]>): { template: TemplateResult; fields: string[] } {
 		const type = catalog().type(persistedAs);
 		const withRel = (rel: string): string[] => Object.keys(fields).filter((k) => type?.fields[k] === rel && copyTextOf(fields[k]) !== "");
 		const [titleField] = (type?.titleFields ?? []).filter((k) => copyTextOf(fields[k]) !== "");
@@ -770,7 +771,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return at && fragmentReads(at, mediaType) ? at : undefined;
 	};
 
-	#onStepSuccess = async (): Promise<void> => {
+	/** Reads the record the column shows again. Products that don't state a record have no read. */
+	#readAgain = async (): Promise<void> => {
 		const address = this.#address;
 		if (address !== undefined) await this.open(address.id, address.persistedAs);
 	};
@@ -910,10 +912,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  through the relation, and the card of the first. The count links to every record that reaches the record, where it holds more than
 	 *  the cards show. A refusal of a group's read reads again with its control. */
 	private renderIncoming(): TemplateResult | typeof nothing {
-		const { persistedAs, individualId: subject } = this.state;
+		const address = this.#address;
 		const { groups, refusal } = this.#incoming;
-		if (groups.length === 0 && refusal === undefined) return nothing;
-		const all = paneHref({ paneType: "filter-incoming", persistedAs, subject });
+		if (address === undefined || (groups.length === 0 && refusal === undefined)) return nothing;
+		const all = paneHref({ paneType: "filter-incoming", persistedAs: address.persistedAs, subject: address.id });
 		const groupTpl = (group: TIncomingGroup): TemplateResult => {
 			const total = statedTotal(group.counts);
 			const count = group.counts.total > group.cards.length || group.counts.saturated ? linkTpl(all, `(${total})`) : html`<span class="ref-count">(${total})</span>`;
@@ -967,18 +969,24 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		);
 		if (!declared) return html`<div class="references" data-concern=${SHU_CONCERNS["entity-provenance"]}>${groups}</div>`;
 
-		const { individualId: subject } = this.state;
-		const incoming = paneHref({ paneType: "filter-incoming", persistedAs, subject });
+		const address = this.#address;
 		const linksHere =
-			this.incomingCount.total > 0
-				? linkTpl(incoming, html`What links here <span class="ref-count">(${statedTotal(this.incomingCount)})</span>`, { linkClass: "section-label links-here-link" })
+			address !== undefined && this.incomingCount.total > 0
+				? linkTpl(
+						paneHref({ paneType: "filter-incoming", persistedAs: address.persistedAs, subject: address.id }),
+						html`What links here <span class="ref-count">(${statedTotal(this.incomingCount)})</span>`,
+						{ linkClass: "section-label links-here-link" },
+					)
 				: nothing;
 		// U-DECISION: what links here counts every record that points at this one, and the replies link opens its thread, which a type
 		// holds where it declares the edges that thread its records. A record of a type that doesn't thread links its incoming records
 		// alone, so a reader doesn't read an incoming link as a reply.
 		const threads = (catalog().type(persistedAs)?.threadEdges ?? []).length > 0;
 		const hasReplies = threads && (this.edges.some((e) => isReplyEdge(e.type)) || this.incomingCount.total > 0);
-		const replies = hasReplies ? linkTpl(paneHref({ paneType: "thread", persistedAs, subject }), OPEN_THREAD_LABEL, { linkClass: "section-label thread-link" }) : nothing;
+		const replies =
+			hasReplies && address !== undefined
+				? linkTpl(paneHref({ paneType: "thread", persistedAs: address.persistedAs, subject: address.id }), OPEN_THREAD_LABEL, { linkClass: "section-label thread-link" })
+				: nothing;
 		const links = linksHere === nothing && replies === nothing ? nothing : html`<nav class="ref-links">${linksHere}${replies}</nav>`;
 
 		return html`<div class="references" data-concern=${SHU_CONCERNS["ref-section"]}>${groups}${links}</div>`;
@@ -1030,10 +1038,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return isJsonMedia(active.media) ? this.recordDisclosure(SHU_CONCERNS["body-document"], pageConcern("body-document"), "Document", body) : body;
 	}
 
-	/** The refusal of a body in `media` whose text the copy shown doesn't hold, with the read of the record as its remedy. */
+	/** The refusal of a body in `media` whose text the copy shown doesn't hold, with the read of the record as its remedy. Products that don't state a
+	 *  record have no read, so their refusal offers none. */
 	#withoutText(media: string): TPageRefusal {
-		const { persistedAs, individualId } = this.state;
-		return { error: bodyWithoutTextRefusal(media), remedy: readPageAgain(`${persistedAs} ${individualId}`, () => void this.open(individualId, persistedAs)) };
+		const error = bodyWithoutTextRefusal(media);
+		const address = this.#address;
+		return address === undefined ? { error } : { error, remedy: readPageAgain(`${address.persistedAs} ${address.id}`, () => void this.#readAgain()) };
 	}
 
 	/** The reading the reader is shown: the one the reader switched to, where this
@@ -1086,8 +1096,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  edit call. */
 	#editableText(): TDraftedText | undefined {
 		const shown = this.annotatableBody();
-		const { persistedAs: label, individualId: id } = this.state;
-		if (this.vertex === null || shown === null) return undefined;
+		const address = this.#address;
+		if (this.vertex === null || shown === null || address === undefined) return undefined;
+		const { persistedAs: label, id } = address;
 		const edit = callsAmongLinksOf(this.vertex)[RECORD_REL.edit];
 		if (edit === undefined || findStep(edit.method)?.callable !== true) return undefined;
 		const { media, quoted } = shown;
@@ -1154,7 +1165,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	/** The record's governance fields: who may see it, what it allows, whether it is revoked. The field table drops them
 	 *  (their rel indicates this section), so without this they don't render. */
-	private renderGovernance(persistedAs: string): TemplateResult | typeof nothing {
+	private renderGovernance(persistedAs: string | undefined): TemplateResult | typeof nothing {
 		if (!this.vertex) return nothing;
 		// U-DECISION: a governance field reads as a row of the field table, its name in one cell and its value in the next, so a name and
 		// its value don't run together, as "accessLevelprivate" did.
@@ -1165,11 +1176,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** The revoked badge beside the governance field `field` of a `persistedAs` record, where the field states the record's revocation at
-	 *  `value`: it opens the status list that publishes the record's status, or the record. */
-	private revokedTpl(persistedAs: string, field: string, value: string): TemplateResult | typeof nothing {
-		if ((catalog().type(persistedAs)?.fields[field] ?? field) !== LinkRelations.REVOKED.rel) return nothing;
-		const badge = revokedBadge(this.address(), this.edges, (key) => this.fieldIri(key));
-		return html` ${stateBadgeTpl({ badge, concern: pageConcern("entity-field-revoked", field), sentence: `the record was revoked at ${value}`, about: this.address() })}`;
+	 *  `value`: it opens the status list that publishes the record's status, or the record. Products that don't state a record state no
+	 *  record's revocation. */
+	private revokedTpl(persistedAs: string | undefined, field: string, value: string): TemplateResult | typeof nothing {
+		const about = this.#address;
+		if (about === undefined || (catalog().type(persistedAs)?.fields[field] ?? field) !== LinkRelations.REVOKED.rel) return nothing;
+		const badge = revokedBadge(about, this.edges, (key) => this.fieldIri(key));
+		return html` ${stateBadgeTpl({ badge, concern: pageConcern("entity-field-revoked", field), sentence: `the record was revoked at ${value}`, about })}`;
 	}
 
 	/**
@@ -1178,7 +1191,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 * fields out of the field table, but renderContentIframe only handles linked `hasBody` sub-resources, so a literal
 	 * `content` value otherwise doesn't render.
 	 */
-	private renderBodyLiterals(persistedAs: string): TemplateResult[] {
+	private renderBodyLiterals(persistedAs: string | undefined): TemplateResult[] {
 		if (!this.vertex) return [];
 		return Object.entries(extractBodyLiterals(this.vertex, persistedAs)).map(
 			([k, v]) =>
@@ -1202,7 +1215,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const type = catalog().type(label);
 		const level = (type?.fields[propertyName] ?? propertyName) === LinkRelations.ACCESS_LEVEL.rel && this.vertex !== null ? recordAccessTpl(label, this.vertex) : undefined;
 		if (level !== undefined) return level;
-		if (propertyName === this.#idShownIn) return linkTpl(refHref({ kind: REF_DENOTES.individual, target: { persistedAs: label, id: value } }), value);
+		if (propertyName === this.#idShownIn && label !== undefined) return linkTpl(refHref({ kind: REF_DENOTES.individual, target: { persistedAs: label, id: value } }), value);
 		if (catalog().rangeOf(label, propertyName) === "iri" || type?.queryable.includes(propertyName)) return this.valueLink(value, propertyName);
 		return fieldRef(label, propertyName, value);
 	}
@@ -1220,7 +1233,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  its genuine vocabulary IRI there, so the view reads provenance/representation from it rather than guessing. Undefined
 	 *  for an ad-hoc view without a served context. */
 	private scopedContext(): Record<string, unknown> | undefined {
-		const scoped = this.#servedContext.page?.[this.state.persistedAs];
+		const { persistedAs } = this.state;
+		const scoped = persistedAs === undefined ? undefined : this.#servedContext.page?.[persistedAs];
 		const inner = isRecord(scoped) ? scoped["@context"] : undefined;
 		// A type conforming to standard context(s) states its scoped @context as a JSON-LD 1.1 array [url…, {haibun terms}];
 		// the field definitions this view marks are in the object member (the last element). A plain object stands alone.
@@ -1365,16 +1379,19 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** A field's value as a link: to the record an edge of that relation points at, or else to the records whose field
 	 *  holds the same value. */
 	private valueLink(value: string, propertyName: string): TShown {
-		const target = catalog().rangeOf(this.state.persistedAs, propertyName) === "iri" ? this.edges.find((e) => e.type === propertyName && e.direction === "out")?.target : undefined;
+		const { persistedAs } = this.state;
+		const target = catalog().rangeOf(persistedAs, propertyName) === "iri" ? this.edges.find((e) => e.type === propertyName && e.direction === "out")?.target : undefined;
 		if (target) return this.edgeTargetLink(propertyName, target, value);
-		return linkTpl(paneHref({ paneType: "filter-eq", persistedAs: this.state.persistedAs, predicate: propertyName, value }), value);
+		return persistedAs === undefined ? value : linkTpl(paneHref({ paneType: "filter-eq", persistedAs, predicate: propertyName, value }), value);
 	}
 
-	/** A field's name as a link to the records of this type, ordered by that field. */
+	/** A field's name as a link to the records of this type, ordered by that field, and the name alone for products without a type. */
 	private predicateLink(propertyName: string): TShown {
+		const { persistedAs } = this.state;
+		if (persistedAs === undefined) return propertyName;
 		const concern = pageConcern(this.predicateLinkCount === 0 ? "predicate-link-first" : "predicate-link");
 		this.predicateLinkCount++;
-		return linkTpl(paneHref({ paneType: "filter-prop", persistedAs: this.state.persistedAs, predicate: propertyName }), propertyName, { concern, linkClass: "pred-link" });
+		return linkTpl(paneHref({ paneType: "filter-prop", persistedAs, predicate: propertyName }), propertyName, { concern, linkClass: "pred-link" });
 	}
 
 	readonly #clock = new ClockController(this);

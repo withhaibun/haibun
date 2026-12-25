@@ -263,7 +263,7 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		const { passage } = this;
 		if (passage === null) return html``;
 		const at = `top: ${Math.round(passage.top)}px; left: ${Math.round(passage.left)}px`;
-		const { label, id } = passage.record ?? { label: "", id: "" };
+		const { label, id } = passage.record ?? { label: undefined, id: undefined };
 		const refusal = this.refusal === null ? nothing : refusalTpl(this.refusal);
 		return html`<div class=${this.drafting ? "compose" : "offers"} popover="manual" style=${at}>
 			${
@@ -278,8 +278,8 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 					: html`<button
 						type="button"
 						data-concern=${SHU_CONCERNS["selection-ask"]}
-						data-record-label=${label}
-						data-record-id=${id}
+						data-record-label=${label ?? nothing}
+						data-record-id=${id ?? nothing}
 						data-quote=${passage.text}
 						@mousedown=${this.keepSelection}
 						@click=${() => this.#ask()}
@@ -292,8 +292,8 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 							: html`<button
 								type="button"
 								data-concern=${SHU_CONCERNS["selection-annotate"]}
-								data-record-label=${label}
-								data-record-id=${id}
+								data-record-label=${label ?? nothing}
+								data-record-id=${id ?? nothing}
 								data-quote=${passage.text}
 								@mousedown=${this.keepSelection}
 								@click=${() => {

@@ -14,6 +14,7 @@ import { isOffline } from "./hydration-controller.js";
 import { reportToRun } from "./client-log-controller.js";
 import { cachedGraph } from "../client-cache/controllers/device-controller.js";
 import { catalog } from "./catalog-controller.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 
 /** What an open of a record reads: the page's records, its reads and calls, its stream of observed quads, its live reads, and its report. */
 const scope = (): OpenRecord.TOpenScope => ({
@@ -60,10 +61,12 @@ export class EntityController implements ReactiveController {
 	view: TEntityView;
 	private readonly host: ReactiveControllerHost;
 	private readonly onChange: (view: TEntityView) => void;
-	private label = "";
-	private id = "";
+	/** The record the controller opened, undefined before the first open and once released. */
+	#opened: TRecordName | undefined;
 	private unsubscribe: (() => void) | null = null;
-	readonly #level = new SelectionController(() => void this.open(this.label, this.id), LEVEL_ALONE);
+	readonly #level = new SelectionController(() => {
+		if (this.#opened !== undefined) void this.open(this.#opened.label, this.#opened.id);
+	}, LEVEL_ALONE);
 
 	constructor(host: ReactiveControllerHost, onChange: (view: TEntityView) => void) {
 		this.host = host;
@@ -73,7 +76,7 @@ export class EntityController implements ReactiveController {
 	}
 
 	hostConnected(): void {
-		this.unsubscribe = followRecord({ shows: () => (this.id === "" ? undefined : { label: this.label, id: this.id }), changed: () => this.sync() });
+		this.unsubscribe = followRecord({ shows: () => this.#opened, changed: () => this.sync() });
 		this.#level.connect();
 	}
 
@@ -86,36 +89,36 @@ export class EntityController implements ReactiveController {
 	/** Opens a record at the page's access level: shows the copy the page holds at once, then reads the record and its notes. Resolves once both
 	 *  are read, so a caller can await the whole view. */
 	async open(label: string, id: string): Promise<void> {
-		this.label = label;
-		this.id = id;
+		const opened = { label, id };
+		this.#opened = opened;
 		this.sync();
 		this.#level.began();
 		await openRecord(label, id, appAccessLevel());
-		if (this.id === id) this.sync();
+		if (this.#opened === opened) this.sync();
 	}
 
 	/** Reads the open record's notes again, after a note is written here, before the stream reports it. */
 	refreshAnnotations(): void {
-		if (this.id) void refreshAnnotations(this.label, this.id);
+		if (this.#opened !== undefined) void refreshAnnotations(this.#opened.label, this.#opened.id);
 	}
 
 	/** Writes a note anchored in a passage of the open record, then reads its notes again so the note shows anchored. */
 	annotate(draft: TAnnotationDraft): Promise<TWritten> {
-		if (!this.id) return Promise.resolve({ ok: false as const, refusal: { error: "a record isn't open to annotate" } });
-		return annotatePassage(this.label, this.id, draft);
+		if (this.#opened === undefined) return Promise.resolve({ ok: false as const, refusal: { error: "a record isn't open to annotate" } });
+		return annotatePassage(this.#opened.label, this.#opened.id, draft);
 	}
 
 	/** Stops following the open record. A host that shows a step's products in place of a record then keeps them, where a
 	 *  change to the record it last opened would otherwise replace them. */
 	release(): void {
-		this.label = "";
-		this.id = "";
+		this.#opened = undefined;
 		this.view = unreadView(LOAD_STATUS.PENDING);
 		this.#level.forget();
 	}
 
 	private sync(): void {
-		this.view = recordView(this.label, this.id);
+		if (this.#opened === undefined) return;
+		this.view = recordView(this.#opened.label, this.#opened.id);
 		this.onChange(this.view);
 		this.host.requestUpdate();
 	}

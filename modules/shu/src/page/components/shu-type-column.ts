@@ -6,6 +6,7 @@
  * without the presenter shows the type's description, its joins and its individuals, without a schema graph (CA3D8).
  * Read-only: the schema comes from the catalog, the individuals from the graph query a page at a time.
  */
+import { ShownNameSchema } from "../../domains/schemas.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { createRef, ref } from "lit/directives/ref.js";
@@ -50,7 +51,7 @@ import { RDFS_CLASS } from "@haibun/core/lib/domains/vocabularies.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
 import { safeHTML } from "../derivations/safe-html.js";
 
-const TypeColumnSchema = z.object({ persistedAs: z.string(), showControls: z.boolean() });
+const TypeColumnSchema = z.object({ persistedAs: ShownNameSchema, showControls: z.boolean() });
 
 type VertexData = Record<string, unknown>;
 
@@ -59,7 +60,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 	/** The type and its individuals: an rdfs:Class with its description and the instances currently listed. */
 	summarizeForContext(): TLinkedData | null {
 		const type = this.state.persistedAs;
-		if (!type) return null;
+		if (type === undefined) return null;
 		const description = catalog().type(type)?.declared.description;
 		return { "@id": type, "@type": RDFS_CLASS, name: type, ...(description ? { description } : {}), instanceCount: this.#instances.count(), instances: this.#read() };
 	}
@@ -71,7 +72,8 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 
 	/** The graph on the column's type, however many of its records the column has read. */
 	override graphShown(): TGraphShown | undefined {
-		return graphOfTypes([this.state.persistedAs]);
+		const type = this.state.persistedAs;
+		return type === undefined ? undefined : graphOfTypes([type]);
 	}
 
 	static styles = [
@@ -111,7 +113,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 	}
 
 	constructor() {
-		super(TypeColumnSchema, { persistedAs: "", showControls: false });
+		super(TypeColumnSchema, { showControls: false });
 	}
 
 	/** Called by the pane afterAttach hook with the referenced type. */
@@ -156,7 +158,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 	/** A row opens the individual it is, exactly as a row in the query or filter view does. */
 	private onRowClick = (e: Event): void => {
 		const { individualId, label, ctrlKey } = (e as CustomEvent).detail;
-		if (individualId) openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: label || this.state.persistedAs, id: individualId } }, ctrlKey);
+		if (individualId) openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: label ?? this.state.persistedAs, id: individualId } }, ctrlKey);
 	};
 
 	/** The site's schema presenter (the class browser) if declared, else its general graph presenter. */
@@ -169,15 +171,16 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 	 *  mounted in shadow its scene boots but its graph never attaches. updated(): the slot exists only after render.
 	 *  The column's `showControls` reaches the presenter through the product view, so the settings action shows the
 	 *  presenter's own view settings as it shows every view's. */
-	private embeddedGraphFor = "";
+	private embeddedGraphFor: string | undefined;
 	protected updated(): void {
 		const table = this.tableRef.value;
-		if (table && this.#instancesRead.completed) {
-			table.persistedAs = this.state.persistedAs;
-			table.collection = paneHref({ paneType: "type", persistedAs: this.state.persistedAs });
+		const type = this.state.persistedAs;
+		if (table && type !== undefined && this.#instancesRead.completed) {
+			table.persistedAs = type;
+			table.collection = paneHref({ paneType: "type", persistedAs: type });
 			const query = this.#query;
 			table.updateState({ sortBy: query?.sortBy, ...(query?.sortOrder === undefined ? {} : { sortOrder: query.sortOrder }) });
-			table.setSortableFields(catalog().type(this.state.persistedAs)?.queryable ?? []);
+			table.setSortableFields(catalog().type(type)?.queryable ?? []);
 			table.setSource(this.#instances as WindowedSource<Record<string, unknown>>);
 		}
 		const view = this.querySelector(":scope > shu-product-view") as ShuProductView | null;
@@ -185,9 +188,8 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 			view.toggleAttribute(SHU_ATTR.SHOW_CONTROLS, this.showControls);
 			view.refresh();
 		}
-		const type = this.state.persistedAs;
 		const presenter = ShuTypeColumn.schemaPresenter();
-		if (!presenter || !type || this.embeddedGraphFor === type) return;
+		if (!presenter || type === undefined || this.embeddedGraphFor === type) return;
 		this.embeddedGraphFor = type;
 		let mounted = view;
 		if (!mounted) {
@@ -200,7 +202,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 	}
 
 	override paneSubject(): TContextPattern[] | null {
-		return this.state.persistedAs ? [aType(this.state.persistedAs)] : null;
+		return this.state.persistedAs === undefined ? null : [aType(this.state.persistedAs)];
 	}
 
 	protected override itemsView(): TAnyShuElement | undefined {
@@ -209,6 +211,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 
 	render(): TemplateResult {
 		const type = this.state.persistedAs;
+		if (type === undefined) return html``;
 		const domain = findDomain(type);
 		const desc = catalog().type(type)?.declared.description ?? domain?.description;
 		// The site's declared schema presenter (scoped by focusType), projected from light DOM through the slot.
@@ -219,7 +222,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 			${desc ? html`<p class="type-desc" data-concern=${SHU_CONCERNS["type-description"]}>${safeHTML(renderRefProse(desc, refContext))}</p>` : ""}
 			${catalog().isSystemType(type) ? html`<p class="system-schema-note" data-concern=${SHU_CONCERNS["type-system-schema"]}>A system schema, defined in haibun's own vocabulary.</p>` : ""}
 			${domain?.values?.length ? html`<p class="joins" data-concern=${SHU_CONCERNS["type-values"]}><span class="section-label">Values</span> ${domain.values.map((value, i) => html`${i ? ", " : ""}<code>${value}</code>`)}</p>` : ""}
-			${type ? this.renderJoins(type) : ""}
+			${this.renderJoins(type)}
 			${graphView}
 			${
 				hasPresenter || !persisted

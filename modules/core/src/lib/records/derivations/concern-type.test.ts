@@ -9,7 +9,7 @@ import { buildConcernCatalog } from "../../domains/hypermedia.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { Access, LinkRelations, RESOURCE_LABEL, type TDomainDefinition, type THypermediaTopology } from "../../domains/resources.js";
 import { seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
-import { ConcernCatalogModel, NO_RECORD_ID_REFUSAL, persistedTypeOf, RecordEntity, typeNotDeclaredRefusal } from "./concern-type.js";
+import { ConcernCatalogModel, EMPTY_TYPE_REFUSAL, NO_RECORD_ID_REFUSAL, persistedTypeOf, RecordEntity, typeNotDeclaredRefusal } from "./concern-type.js";
 import { recordIri } from "./record-iri.js";
 
 const [TASK, WORKER, TOPIC, PERMIT, REVIEW] = ["Task", "Worker", "Topic", "Permit", "Review"];
@@ -83,6 +83,8 @@ describe("a type", () => {
 	it("is refused by its name where the catalog doesn't declare it", () => {
 		expect(catalog.type("Ghost")).toBeUndefined();
 		expect(() => catalog.requireType("Ghost")).toThrow(typeNotDeclaredRefusal("Ghost"));
+		expect(catalog.type(undefined), "no type is stated").toBeUndefined();
+		expect(() => catalog.type(""), "a caller without a type states undefined").toThrow(EMPTY_TYPE_REFUSAL);
 	});
 });
 

@@ -103,11 +103,15 @@ export const ColumnPaneSchema = z.object({
 	columnType: z.string(),
 });
 
+/** What a view shows by name, a type or a record: absent until the view opens on one, and where what it shows has none. A view holds no empty name,
+ *  which a lookup would take for a name nothing has. */
+export const ShownNameSchema = z.string().min(1).optional();
+
 // --- Entity column ---
 
 export const EntityColumnSchema = z.object({
-	individualId: z.string(),
-	persistedAs: z.string(),
+	individualId: ShownNameSchema,
+	persistedAs: ShownNameSchema,
 	loading: z.boolean(),
 	/** How this individual was served: from the in-memory session cache or the persisted browser store (offline), vs a
 	 *  live fetch (undefined). Surfaced as a badge so a reader knows the view may be a stored copy, not freshly fetched. */
@@ -239,4 +243,4 @@ export const ActionsBarSchema = z.object({ mode: z.enum(BAR_MODES).describe("Mod
 // --- Record steps ---
 
 /** What `<shu-record-steps>` holds of its record, and whether its further steps are listed. */
-export const RecordStepsStateSchema = z.object({ label: z.string(), recordId: z.string(), compact: z.boolean(), moreOpen: z.boolean() });
+export const RecordStepsStateSchema = z.object({ label: ShownNameSchema, recordId: ShownNameSchema, compact: z.boolean(), moreOpen: z.boolean() });

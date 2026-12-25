@@ -115,7 +115,7 @@ export class PageCatalog extends ConcernCatalogModel {
 
 	/** Returns the range of the relation a field of `label` declares, a property or an edge, undefined where the type doesn't declare the field
 	 *  or its relation doesn't have a definition (HM17). */
-	rangeOf(label: string, field: string): TPropertyDefinition["range"] | undefined {
+	rangeOf(label: string | undefined, field: string): TPropertyDefinition["range"] | undefined {
 		return this.#definitionOf(label, field)?.range;
 	}
 	/** Returns the IRI of the relation a field of `label` declares. */
@@ -126,12 +126,12 @@ export class PageCatalog extends ConcernCatalogModel {
 	predicateIri(predicate: string): string | undefined {
 		return this.definitions[this.types.find(({ fields }) => fields[predicate] !== undefined)?.fields[predicate] ?? ""]?.iri;
 	}
-	#definitionOf(label: string, field: string): TPropertyDefinition | undefined {
+	#definitionOf(label: string | undefined, field: string): TPropertyDefinition | undefined {
 		return this.definitions[this.type(label)?.fields[field] ?? ""];
 	}
 	/** Returns the link relation of a stored predicate in a graph: the relation the graph's type declares for the field, the catalog's edge
 	 *  relation, the core edge relation, and the predicate itself, which is its own relation where none declares it. */
-	relationOf(predicate: string, graph: string): string {
+	relationOf(predicate: string, graph: string | undefined): string {
 		return this.type(graph)?.fields[predicate] ?? this.edgeRels[predicate] ?? coreEdgeRel(predicate) ?? predicate;
 	}
 	/** Whether a type is one of haibun's own: its class IRI is in haibun's vocabulary, where a standard's or a consumer's isn't. */

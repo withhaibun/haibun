@@ -20,6 +20,7 @@
  * Light DOM: the scene resolves its A-Frame camera through document.querySelector, and its chrome positions against
  * this host.
  */
+import { ShownNameSchema } from "../../../domains/schemas.js";
 import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import { DECLARATION_SAID, SHU_TAG, STEP_DOMAINS_SAID } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -58,7 +59,7 @@ import { STATED_ENTRY_CSS } from "../../components/stated-entry.js";
 import { optionTpl } from "../../components/option.js";
 
 /** The product an embedding view hands the class browser: the type it fits the schema around, where it names one. */
-const FocusProductsSchema = z.looseObject({ focusType: z.string().optional() });
+const FocusProductsSchema = z.looseObject({ focusType: ShownNameSchema });
 
 const MODES = ["declaration", "individuals", "type", "connected", "all", "context", "steps"] as const;
 type ViewMode = (typeof MODES)[number];
@@ -87,6 +88,12 @@ const MODE_LABELS: Record<ViewMode, string> = {
 /** The views the browser's scene isn't mounted for: those that state text, and the step domains, whose chain the site's graph presenter draws. */
 const SCENELESS_MODES: readonly ViewMode[] = ["declaration", "individuals", "context", "steps"];
 type VertexData = Record<string, unknown>;
+
+/** What a view of one type states where the browser was opened without one. */
+export const NO_TYPE_CHOSEN_SAID = "No type is chosen.";
+/** An empty state that offers each type the catalog declares, for the reader to choose. */
+const typeChoiceTpl = (message: string): TemplateResult =>
+	html`<div class="declaration-view">${emptyState({ message, next: html`The types the catalog declares: ${catalog().labels.map((type) => html`${typeRef(type)} `)}` })}</div>`;
 
 /** The browser's fixed layout: the schema is a small, timeless graph: one force layout, grouped by @type so the
  *  vocabulary reads as its two containers. It doesn't persist layout choices; the only persisted state is the chip scope. */
@@ -167,12 +174,18 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	}
 
 	/** The focus type's JSON-LD @context, read from the served context document for the context view. */
-	readonly #context = new LoadController<unknown>(this, () => readOutcome(() => contextOfType(this.focusType)));
+	readonly #context = new LoadController<unknown>(this, () => readOutcome(() => contextOfType(this.#chosenType)));
 
 	/** The focus type's individuals for the individuals view: the same bounded slice the type column lists. */
-	readonly #individuals = new TypeRecordsController(this, () => [this.focusType], "the class browser's individuals");
-	/** The focus type whose individuals the read holds. */
-	#individualsFocus = "";
+	readonly #individuals = new TypeRecordsController(this, () => [this.#chosenType], "the class browser's individuals");
+	/** The type the read of each view of one type was last started for, by the view's mode. */
+	readonly #readFor = new Map<ViewMode, string>();
+	/** Each view of one type, by its mode. */
+	readonly #typeViews: Partial<Record<ViewMode, (type: string) => TemplateResult>> = {
+		declaration: (type) => this.renderDeclaration(type),
+		individuals: (type) => this.renderIndividuals(type),
+		context: () => html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${loadTpl(this.#context, html`Reading the context`, jsonTpl)}</div>`,
+	};
 	/** The step domains: the unification's lint findings and the domain chain, read while the browser shows them. */
 	readonly #steps = new StepDomainsController(
 		this,
@@ -184,10 +197,16 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	private configuredSceneEl: ShuGraphScene | null = null;
 
 	/** The focus type last applied to the scene, re-scope when it changes (focus arrives after the scene first mounts). */
-	private configuredFocus = "";
+	private configuredFocus: string | undefined;
 
-	/** The type this embed was opened for: the single-schema scope and the camera fit centre. */
-	private focusType = "";
+	/** The type this embed was opened for: the single-schema scope and the camera fit centre. Undefined where it was opened for none. */
+	private focusType: string | undefined;
+
+	/** The type this embed was opened for, for a read of one type, which starts only where there is one. */
+	get #chosenType(): string {
+		if (this.focusType === undefined) throw new Error(NO_TYPE_CHOSEN_SAID);
+		return this.focusType;
+	}
 
 	constructor() {
 		super(BrowserStateSchema, BROWSER_INITIAL_STATE);
@@ -226,35 +245,30 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	private async scopeWhenReady(): Promise<void> {
 		this.requestUpdate();
 		await this.updateComplete;
-		if (this.state.viewMode === "context") void this.loadContext();
-		else if (this.state.viewMode === "individuals") void this.loadIndividuals();
-		else if (this.state.viewMode === "steps") this.#steps.load();
+		this.readWhatShows(this.state.viewMode);
 	}
 
 	private setMode(mode: ViewMode): void {
 		if (mode === this.state.viewMode) return;
 		this.setState({ viewMode: mode });
-		if (mode === "context") void this.loadContext();
-		else if (mode === "individuals") void this.loadIndividuals();
-		else if (mode === "steps") this.#steps.load();
-		else if (!SCENELESS_MODES.includes(mode)) this.pushSceneModel(); // type/all change the scene's scope
+		this.readWhatShows(mode);
+		if (!SCENELESS_MODES.includes(mode)) this.pushSceneModel(); // type/all change the scene's scope
 	}
 
-	/** Read the served JSON-LD context narrowed to the focus type: a self-contained @context for this one type. */
-	private loadContext(): Promise<void> {
-		return this.#context.run();
-	}
-
-	/** Read the focus type's individuals, where they weren't read for it or their read failed. */
-	private loadIndividuals(): Promise<void> {
-		if (!this.focusType || (this.#individualsFocus === this.focusType && this.#individuals.read.state.status !== LOAD_STATUS.FAILED)) return Promise.resolve();
-		this.#individualsFocus = this.focusType;
-		return this.#individuals.read.run();
+	/** Reads what the view `mode` shows: the step domains, or the chosen type's context or individuals where they weren't read for it or their
+	 *  read failed. A browser without a type reads nothing of one. */
+	private readWhatShows(mode: ViewMode): void {
+		if (mode === "steps") this.#steps.load();
+		const read = mode === "context" ? this.#context : mode === "individuals" ? this.#individuals.read : undefined;
+		if (read === undefined || this.focusType === undefined || (this.#readFor.get(mode) === this.focusType && read.state.status !== LOAD_STATUS.FAILED)) return;
+		this.#readFor.set(mode, this.focusType);
+		void read.run();
 	}
 
 	override render(): TemplateResult {
 		const mode = this.state.viewMode;
 		const graphHidden = SCENELESS_MODES.includes(mode);
+		const typeView = this.#typeViews[mode];
 		return html`
 			${safeHTML(styleHtml(BROWSER_CSS))}
 			<div class="view-root">
@@ -282,9 +296,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			<!-- The scene is mounted only on a graph tab (not CSS-hidden) so its render loop never runs on a text tab. -->
 			${graphHidden ? "" : this.readRefusalsTpl()}
 			${!graphHidden ? this.sceneTpl() : ""}
-			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${loadTpl(this.#context, html`Reading the context`, jsonTpl)}</div>` : ""}
-			${mode === "declaration" ? this.renderDeclaration() : ""}
-			${mode === "individuals" ? this.renderIndividuals() : ""}
+			${typeView === undefined ? "" : this.focusType === undefined ? typeChoiceTpl(NO_TYPE_CHOSEN_SAID) : typeView(this.focusType)}
 			${mode === "steps" ? stepDomainsTpl(this.#steps, { open: this.state.findingsOpen, toggle: (opened) => this.setState({ findingsOpen: opened }) }) : ""}
 			</div>
 		`;
@@ -293,25 +305,23 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	/** The type's declaration, read from the catalog the page holds: what the type is, how its records are named and shared, and the
 	 *  properties and edges each record states, with each edge's target types as links. A type the catalog doesn't declare lists the types
 	 *  it does. */
-	private renderDeclaration(): TemplateResult {
-		const concern = catalog().type(this.focusType)?.declared;
-		if (concern === undefined)
-			return html`<div class="declaration-view">${emptyState({ message: `The catalog doesn't declare the type ${this.focusType}.`, next: html`The types it declares: ${catalog().labels.map((type) => html`${typeRef(type)} `)}` })}</div>`;
-		return declarationTpl(typeDeclarationOf(concern));
+	private renderDeclaration(type: string): TemplateResult {
+		const concern = catalog().type(type)?.declared;
+		return concern === undefined ? typeChoiceTpl(`The catalog doesn't declare the type ${type}.`) : declarationTpl(typeDeclarationOf(concern));
 	}
 
 	// U-DECISION: the individuals read states what it reads while it reads, a refusal with the control that reads again where it was
 	// refused, and an empty type through the one empty-state pathway, with the type's own view as its next operation, so a failed read
 	// never reads as an empty list.
-	private renderIndividuals(): TemplateResult {
+	private renderIndividuals(type: string): TemplateResult {
 		const listTpl = (list: VertexData[]): TemplateResult => html`<div data-concern=${SHU_CONCERNS["class-browser-individuals"]}>
 				${
 					list.length
-						? html`<ul>${list.map((v) => html`<li>${recordRef({ persistedAs: this.focusType, id: idOf(v) }, recordOf(v).titled(), pageConcern("class-browser-individual", idOf(v)))}</li>`)}</ul>`
-						: emptyState({ message: "The store has no individual of this type.", next: html`The type's declaration: ${typeRef(this.focusType)}.` })
+						? html`<ul>${list.map((v) => html`<li>${recordRef({ persistedAs: type, id: idOf(v) }, recordOf(v).titled(), pageConcern("class-browser-individual", idOf(v)))}</li>`)}</ul>`
+						: emptyState({ message: "The store has no individual of this type.", next: html`The type's declaration: ${typeRef(type)}.` })
 				}
 			</div>`;
-		return html`<div class="individuals-view">${loadTpl(this.#individuals.read, html`Reading the ${this.focusType} records`, ({ records }) => listTpl(records.map(({ row }) => row)))}</div>`;
+		return html`<div class="individuals-view">${loadTpl(this.#individuals.read, html`Reading the ${type} records`, ({ records }) => listTpl(records.map(({ row }) => row)))}</div>`;
 	}
 
 	/** The scene is only in the DOM on a graph tab; configure it on each mount. */
@@ -330,7 +340,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		if (freshMount || this.focusType !== this.configuredFocus) {
 			this.configuredFocus = this.focusType;
 			scene.scopeToType(this.focusType);
-			if (this.focusType) scene.setSelectedSubject(this.focusType);
+			if (this.focusType !== undefined) scene.setSelectedSubject(this.focusType);
 			this.pushSceneModel();
 		}
 	}
@@ -350,7 +360,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 
 	/** The browser's data slice: the full vocabulary, or, in single-type scope, the focus type's own schema. */
 	private scopedQuads(quads: TQuad[]): TQuad[] {
-		if (this.state.viewMode === "all" || !this.focusType) return quads;
+		if (this.state.viewMode === "all" || this.focusType === undefined) return quads;
 		if (this.state.viewMode === "connected") return scopeSchemaToConnected(quads, this.focusType);
 		return scopeSchemaToType(quads, this.focusType);
 	}
@@ -376,7 +386,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	/** Each type view highlights ITS OWN focus type: its Class, with its properties and superclass lit through the focus
 	 *  policy, pinned so a selection made elsewhere cannot move it. Only a scope without a focus follows the shared selection. */
 	protected override onGraphSelection(subject: string | null): void {
-		this.scene?.setSelectedSubject(this.focusType || subject);
+		this.scene?.setSelectedSubject(this.focusType ?? subject);
 	}
 }
 

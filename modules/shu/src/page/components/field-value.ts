@@ -18,8 +18,8 @@ const VALUE_SEPARATOR = ", ";
 /** What a field holds: its text, which a copy or a sort reads, and its content, which links each record the value names. */
 export type TFieldValue = { readonly text: string; readonly content: TemplateResult | string };
 
-/** What the field `field` of a record of the type `label`, empty where the record states none, holds in `value`. */
-export function fieldValue(value: unknown, label: string, field: string): TFieldValue {
+/** What the field `field` of a record of the type `label`, undefined where the record states none, holds in `value`. */
+export function fieldValue(value: unknown, label: string | undefined, field: string): TFieldValue {
 	if (Array.isArray(value)) {
 		const items = value.map((item) => fieldValue(item, label, field));
 		return {
@@ -40,7 +40,7 @@ export function fieldValue(value: unknown, label: string, field: string): TField
 	// A literal object is data, shown as the structure it has, closed so the line stays one line; its text is its JSON.
 	if (value !== null && typeof value === "object") return { text: JSON.stringify(value), content: jsonTpl(value, "", false) };
 	const text = String(value ?? "");
-	if (typeof value === "string" && label !== "") {
+	if (typeof value === "string") {
 		const content = fieldRef(label, field, value);
 		if (typeof content !== "string") return { text, content };
 	}

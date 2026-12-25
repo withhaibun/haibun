@@ -104,7 +104,7 @@ test("a scene scoped to the schema reveals it as its model arrives, though the m
 	const schema = [...SCHEMA_TYPES];
 	const revealed = await mounted.scene(
 		(scene, { event, types }) => {
-			const scoped = scene as unknown as HTMLElement & { scopeToType(focusType: string): void; setModel(model: GraphSceneModel): void };
+			const scoped = scene as unknown as HTMLElement & { scopeToType(focusType: string | undefined): void; setModel(model: GraphSceneModel): void };
 			const asked: string[][] = [];
 			scoped.addEventListener(event, (e) => asked.push((e as CustomEvent<{ types: string[] }>).detail.types));
 			const empty = {
@@ -120,7 +120,7 @@ test("a scene scoped to the schema reveals it as its model arrives, though the m
 			};
 			const hidingAll = (clusterTypes: string[]) => ({ ...empty, knownClusters: new Map(clusterTypes.map((type) => [type, { type }])) }) as unknown as GraphSceneModel;
 			scoped.setModel(hidingAll([]));
-			scoped.scopeToType("");
+			scoped.scopeToType(undefined);
 			const beforeSchema = asked.length;
 			scoped.setModel(hidingAll(types));
 			return { beforeSchema, asked };

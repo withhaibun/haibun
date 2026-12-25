@@ -138,7 +138,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	/** The columns whose values state instants, which take the wider floor and wrap rather than cut their dates. */
 	#instantColumns: ReadonlySet<string> = new Set();
 	private sortableFields: ReadonlySet<string> = new Set();
-	persistedAs = "";
+	persistedAs: string | undefined;
 	/** The address of what the rows count, which the total links: the query, the type or the listing the host shows. */
 	collection: string | undefined = undefined;
 
@@ -310,7 +310,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				class=${[ROW_CLASS, selected, dim].filter(Boolean).join(" ")}
 				${tablePart(TABLE_ROLE.row, { rowindex: rowIndex, selected: selected === "selected" })}
 				data-individual-id=${vid}
-				data-persisted-as=${vlabel || ""}
+				data-persisted-as=${vlabel ?? nothing}
 				data-row=${index}
 				tabindex="-1"
 				@click=${(e: Event) => this.#onRowClick(e, vid, vlabel)}

@@ -94,7 +94,7 @@ export const refContext: TRefContext = {
 };
 
 /** Returns the media type a type declares for its name, undefined where the page holds no catalog. */
-export const nameMediaOf = (persistedAs: string): string | undefined => (hasCatalog() ? catalog().type(persistedAs)?.nameMedia : undefined);
+export const nameMediaOf = (persistedAs: string | undefined): string | undefined => (hasCatalog() ? catalog().type(persistedAs)?.nameMedia : undefined);
 
 /** A record's own bytes as the page reads them: the call its type declares, bound to the record, with what the call is for. */
 export type TFileCall = { method: string; params: Record<string, unknown>; summary: string };

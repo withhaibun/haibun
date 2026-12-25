@@ -71,7 +71,7 @@ export const fileRef = (address: TIndividualAddress, text?: string, concern?: TP
 
 /** What a field of `label` holds: a link to the record it names where the type declares the field an edge, its markdown rendered
  *  inline where the type declares the field's media markdown, and its text otherwise. */
-export const fieldRef = (label: string, field: string, value: string, concern?: TPageConcern): TemplateResult | string => {
+export const fieldRef = (label: string | undefined, field: string, value: string, concern?: TPageConcern): TemplateResult | string => {
 	const persistedAs = catalog().type(label)?.reachedBy(field);
 	if (persistedAs) return recordRef({ persistedAs, id: value }, value, concern);
 	return catalog().type(label)?.mediaOf(field) === MEDIA_TYPE.markdown ? markdownTpl(value) : value;
