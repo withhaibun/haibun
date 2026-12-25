@@ -98,3 +98,18 @@ test("a press on the total reaches its link, which opens what the rows count", {
 	expect(reached).toBe(true);
 	expect(opened.pageErrors).toEqual([]);
 });
+
+test("the total lies beside the rows and their rail, over none of them", { timeout: 2 * SHOWS_MS }, async () => {
+	await layoutWith(3);
+	const [total, rows] = await opened.page.evaluate(() => {
+		const root = document.querySelector("shu-result-table")?.shadowRoot;
+		return [".result-total", "shu-virtual-column"].map((shown) => {
+			const box = root?.querySelector(shown)?.getBoundingClientRect();
+			if (box === undefined) throw new Error(`the table doesn't show ${shown}`);
+			return { top: Math.round(box.top), bottom: Math.round(box.bottom), height: Math.round(box.height) };
+		});
+	});
+	expect(total?.height).toBeGreaterThan(0);
+	expect(total?.top, "the total starts where the rows end").toBeGreaterThanOrEqual(rows?.bottom ?? Number.POSITIVE_INFINITY);
+	expect(opened.pageErrors).toEqual([]);
+});

@@ -109,7 +109,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			.group-header.pinned { margin-right: var(--shu-scrollbar-w); flex-shrink: 0; border-bottom: 1px solid var(--shu-border); }
 			.group-count { font-weight: 400; }
 			.result-total {
-				position: absolute; bottom: var(--shu-space-1); right: var(--shu-space-2);
+				align-self: flex-end; flex-shrink: 0; margin: var(--shu-space-1) var(--shu-space-2);
 				font-size: var(--shu-font-md); color: var(--shu-fg-muted); font-weight: 500;
 			}
 		`,
@@ -267,6 +267,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		// U-DECISION: the table states the ARIA table pattern (table, row, columnheader, cell) over its grid, since the virtualizer
 		// places each row on its own and a native <table> can't hold them. A sortable header is a button inside its columnheader, which
 		// states its order through aria-sort, so a reader and an agent read the sort from the accessibility tree.
+		// C-DECISION: the total takes a line of its own under the rows, since over them it hides the rail's place or a cell of the last row.
 		return html`
 			<div class="results-wrapper" data-concern=${SHU_CONCERNS["query-results"]}>
 				<div class="results-area" ${tablePart(TABLE_ROLE.table, { rowcount: stated.total + 1 })} data-concern=${SHU_CONCERNS["query-table"]} style=${`--result-cols:${cols};--result-min:${width}`} @click=${this.#onAreaClick}>
