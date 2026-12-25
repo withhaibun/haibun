@@ -261,7 +261,11 @@ An implication whose condition is refuted holds, and its action doesn't run.
 
 ### Negation
 
+A negation holds where its statement was checked and is false. A statement that can't be checked, such as one of a name that isn't set, is unknown, and so is its negation.
+
+    given status as "ready"
     not that variable status is "Error"
+    unknown whether not that variable mood is "calm"
 
 ### Loops
 
