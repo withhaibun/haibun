@@ -571,7 +571,7 @@ function outsideIdentityError(topology: THypermediaTopology, schema: z.ZodType):
  * declarations, when it was generated (`statesGenerated`). The properties are added here, where every type is registered, and a
  * declaration doesn't repeat them. A consumer reads each by its name.
  */
-function withRecordProperties(topology: TDomainTopology | undefined): TDomainTopology | undefined {
+export function withRecordProperties(topology: TDomainTopology | undefined): TDomainTopology | undefined {
 	if (!isPersisted(topology)) return topology;
 	const generated: THypermediaTopology["properties"] = statesGenerated(topology) ? { generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } : {};
 	return { ...topology, properties: { ...topology.properties, accessLevel: LinkRelations.ACCESS_LEVEL.rel, ...generated } };

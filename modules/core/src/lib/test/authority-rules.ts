@@ -1,6 +1,6 @@
 /**
  * The rule of a record of authority: a type whose records keep a document a key signed, such as a credential, an attestation or a
- * delegation, requires each record to state when it ends. A record in an earlier stored shape then expires, and is issued again in the current one.
+ * delegation, requires each record to state when it ends, so what a key signed for doesn't last without an end where no one revokes it.
  */
 import * as z from "zod";
 import { contentFieldsOf, relOfProperty, SIGNED_BODY_KIND, topologyEdges } from "../domains/domain-topology.js";

@@ -697,8 +697,18 @@ after years as after a day, and each thing it holds has a bound.
   by a persistent backing store for the days the store states, and the store removes the records past them that ended,
   that don't have a kept part, and that a record of a feature's data doesn't cite. `topology.countedBy` names the fields the
   store counts each removed day by, which are the fields a density groups and filters by, so a rail still marks a day
-  whose records are removed. A count is added to and isn't computed again; a rename of a counted type or field is a
-  recorded update that renames it in the counts too.
+  whose records are removed. A count is added to and isn't computed again, and it keeps the names its records had: an
+  update of a type leaves the counts as they are.
+- **Records are updated to the shapes their types declare.** Code reads the declared shape alone. A store states the digest
+  of the shape of each type's records (`storedShapes`), and `StoreUpdate` compares them as the store opens, before anything
+  else reads it. Records of an earlier shape are rewritten through the updates that lead from it (`TRecordUpdate`), which a
+  module states in its `updates` folder and its stepper names in `concerns.updates`. An update keeps each record's type, id
+  and level, its link to each record it owns, and the document a key signed, which no update can sign again. No update removes a record: a revocation is
+  read from a held record, so a removed one would make what it revoked valid again. Each page of records is one transaction
+  with the update's place, so a process that stops partway continues from its last page as it next starts. A store that
+  can't be updated is refused before anything in it changes: it doesn't state its shapes, or no update leads from one. The
+  record of the update's activity states what was done, how many records it updated, its start and its end, and each updated record links it
+  (`prov:wasRevisedBy`). The rules suite fails where a type's shape changes without an update.
 - **A start-up ends what an interrupted actuality left open.** A process that stops before a step ends, by a crash, a kill or
   a restart, leaves the step's record and each record it is part of without an end, and the retention keeps them. An
   instrumentation type that states an end (`prov:endedAtTime`) also states its status (`schema:actionStatus`), the step that
@@ -824,6 +834,7 @@ them from `getConcerns` and names their keys in its step patterns.
 | Stepper | Steps that parse their input by domain, call one pipeline or send one machine event, and return products or a refusal. Its cycles connect lifecycle events to the same pipelines and machines | domains, pipelines, machines, the composition root of its area or of an enclosing area |
 | Feature | A builder of features in an area's `features/` directory. It composes the steps of steppers into the steps a feature written in TypeScript calls | steppers, domains, derivations |
 | Controller | A Lit `ReactiveController` a view holds. It reads the catalog's derivations and a machine's status, calls one pipeline or sends one machine event, and requests its host's update | domains, derivations, machines, pipelines, the composition root of its area or of an enclosing area |
+| Update | What the records of an earlier shape become, in a module's `updates` directory. It is the one place that states an earlier shape. No kind imports one: a stepper's concerns name its file, which a store loads where its records need it | domains, derivations |
 | View | A `ShuElement` that renders from the concern catalog and machine statuses, through controllers. A view imports another view | controllers, domains, derivations |
 
 Operations that share a port belong to one class that receives the port in its constructor, and functions over plain

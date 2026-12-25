@@ -21,7 +21,9 @@ const packages = workspacePackages(REPOSITORY, MODULES);
 const sources = Object.values(packages).map(sourceDirectoryOf).sort();
 /** The directory of each package's declarations, which its build writes. */
 const BUILD = "build";
-const waypoints = modules.filter((name) => directoriesIn(join(MODULES, name)).includes("waypoints")).map((name) => `${MODULES}/${name}/waypoints`);
+/** A module's code beside its sources: the waypoints it holds for other groups, and the updates of the records a store holds. */
+const BESIDE_SOURCES = ["waypoints", "updates"];
+const beside = modules.flatMap((name) => directoriesIn(join(MODULES, name)).flatMap((entry) => (BESIDE_SOURCES.includes(entry) ? [`${MODULES}/${name}/${entry}`] : [])));
 const features = modules.flatMap((name) =>
 	directoriesIn(join(MODULES, name))
 		.filter((entry) => FEATURES.test(entry))
@@ -32,7 +34,7 @@ describeRepositoryRules({
 	repository: REPOSITORY,
 	testFile: "scripts/rules.test.ts",
 	baselines: import.meta.dirname,
-	codeRoots: [...sources, ...waypoints, "scripts", `${MODULES}/*/scripts/*`],
+	codeRoots: [...sources, ...beside, "scripts", `${MODULES}/*/scripts/*`],
 	codeSamples: [
 		"modules/core/src/lib/domains/util.ts",
 		"modules/shu/src/page/components/shu-element.ts",

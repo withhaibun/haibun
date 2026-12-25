@@ -93,8 +93,8 @@ export const unfitRecordRefusal = (label: string, writing: boolean): string =>
 /** The remedy of a write of a record that doesn't fit its type's schema, which says what the write needs. */
 export const WRITE_REMEDY = "Write the fields as the type's schema requires.";
 
-/** The remedy of a read of a stored record that doesn't fit its type's schema, which says how to correct the store. */
-export const READ_REMEDY = "Correct the stored record to fit the schema, or write it again.";
+/** The remedy of a read of a stored record that doesn't fit its type's schema, which says how to correct the store, or the declaration of a type that is declared again in another shape. */
+export const READ_REMEDY = "Correct the stored record to fit the schema, write it again, or declare the type in the shape the record was written in.";
 
 /** Returns what a type's schema parsed of a record, as the schema's output. A record the schema refuses is refused with each
  *  field's cause, so a store writes, and a read returns, only records that fit their type: `writing` names the write, else the read. */

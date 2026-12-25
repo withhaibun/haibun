@@ -36,6 +36,7 @@
 		"mcp-server/features/**/*.ts",
 		"modules/*/tests*/**/*.ts",
 		"modules/*/waypoints/**/*.ts",
+		"modules/*/updates/**/*.ts",
 		"modules/*/test/**/*.feature.ts",
 		"modules/*/src/**/*.d.ts",
 		"modules/*/src/**/*.test.ts",

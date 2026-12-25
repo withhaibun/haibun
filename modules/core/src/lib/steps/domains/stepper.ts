@@ -146,6 +146,8 @@ export const concernsOf = (stepper: AStepper): IStepperConcerns => (hasCycles(st
 
 /** The tickers a stepper declares in its concerns. */
 export const declaredTickers = (stepper: AStepper): readonly TTickerDeclaration[] => concernsOf(stepper).tickers ?? [];
+/** The files that state the updates of records a stepper declares in its concerns. */
+export const declaredUpdates = (stepper: AStepper): readonly string[] => concernsOf(stepper).updates ?? [];
 /** The components a stepper declares in its concerns. */
 export const declaredComponents = (stepper: AStepper): readonly TComponentDelegation[] => concernsOf(stepper).components ?? [];
 /** The page targets a stepper declares in its concerns. */
@@ -583,6 +585,9 @@ export interface IStepperConcerns {
 	relations?: TRelation[];
 	/** The tickers the stepper runs. The stepper that owns the urakata registry registers each one its options start in the featureStarted cycle, once each stepper's startFeature has returned. */
 	tickers?: readonly TTickerDeclaration[];
+	/** The URLs of the files in the module's `updates` folder, in the order of their versions. Each exports `updates`, the updates that bring stored records to the shapes the
+	 *  stepper's domains declare (`TRecordUpdate`). A store loads them where its records need one. */
+	updates?: readonly string[];
 	/** The components of the stepper that run calls a protocol of their own proves, each under the delegation the instance records to
 	 *  it. The stepper that registers the authority's verifier records each one as actuality starts. */
 	components?: readonly TComponentDelegation[];

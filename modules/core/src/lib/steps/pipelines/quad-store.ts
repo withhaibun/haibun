@@ -442,7 +442,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** Checks and applies a unit's changes in one transaction of the layer, and returns its written record. `backed` holds the level of each
 	 *  record of a backing store its bounding edges reach. */
-	private applyOwnWhole(unit: TStatedUnit, backed: ReadonlyMap<string, AccessLevel>): TWrittenRecord {
+	protected applyOwnWhole(unit: TStatedUnit, backed: ReadonlyMap<string, AccessLevel>): TWrittenRecord {
 		const recordPart = unit.parts.find(({ label, id }) => label === unit.record.label && id === unit.record.id);
 		const sets = this.declarations?.().of(unit.record.label)?.unique;
 		const taken = () =>
@@ -618,7 +618,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Makes a removal in this store's own layer, and returns each record it owns that a backing store holds, for the caller to remove there. */
-	private removeOwn(removal: TRemoval): TBackedPart[] {
+	protected removeOwn(removal: TRemoval): TBackedPart[] {
 		const { label, id, edge } = removal;
 		if (this.recalls(removal)) this.assertRecallable(removal);
 		const held = [...this.quads.ofSubject(label, id)];

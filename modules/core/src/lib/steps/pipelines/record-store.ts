@@ -89,12 +89,25 @@ export abstract class RecordStore {
 	/** Returns the unit a verb writes from a node, with its bodies, attributed to its writer before its key derives its id, and records each part's write in
 	 *  the trace. Throws where a part is of a record no caller writes. */
 	protected unitOf(write: TUnitWrite): TStatedUnit {
+		return this.unitDeclaredBy(write, this.partDeclaration);
+	}
+
+	/** Returns the unit that writes a held record whole in another shape. Its record keeps the id its node states: a change of a field that a key reads leaves the id of a held
+	 *  record as it is, so no key derives it again. */
+	protected rewrittenUnitOf(node: TNode): TStatedUnit {
+		const label = node[NODE_KEY.type];
+		const declared = this.partDeclaration(label);
+		const unkeyed = declared === undefined ? undefined : { ...declared, keys: undefined };
+		return this.unitDeclaredBy({ verb: WRITE_VERB.create, node }, (each) => (each === label ? unkeyed : this.partDeclaration(each)));
+	}
+
+	private unitDeclaredBy(write: TUnitWrite, declarationOf: (label: string) => TPartDeclaration | undefined): TStatedUnit {
 		const { verb, node } = write;
 		this.refuseAssumed(node[NODE_KEY.type]);
 		const version = write.verb === WRITE_VERB.update ? write.version : undefined;
 		const writing = this.writing();
 		const provenance = writing === undefined ? undefined : provenanceBy(writing.currentStep);
-		const unit = withBodies(unitParts(verb, this.attributed(verb, node), version, this.partDeclaration, provenance), this.partDeclaration);
+		const unit = withBodies(unitParts(verb, this.attributed(verb, node), version, declarationOf, provenance), this.partDeclaration);
 		for (const part of unit.parts) {
 			this.refuseUnwritable(part);
 			refuseLocalFileIdentity(part);

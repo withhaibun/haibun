@@ -10,7 +10,7 @@ import ts from "typescript";
 import type { TFound } from "./baseline.js";
 import { importsOf, lineOf, nodesOf, RELATIVE, resolvedSource, type TPackages, type TSources } from "./repository-files.js";
 
-export const CODE_KINDS = ["domain", "derivation", "machine", "pipeline", "port", "adapter", "composition root", "stepper", "feature", "controller", "view"] as const;
+export const CODE_KINDS = ["domain", "derivation", "machine", "pipeline", "port", "adapter", "composition root", "stepper", "feature", "controller", "view", "update"] as const;
 export type TCodeKind = (typeof CODE_KINDS)[number];
 
 /** The directory of an area that holds each kind. A view is a component, a controller is a Lit `ReactiveController`, and a feature
@@ -25,6 +25,7 @@ const KIND_DIRECTORIES: Record<string, TCodeKind> = {
 	backgrounds: "feature",
 	controllers: "controller",
 	components: "view",
+	updates: "update",
 };
 const PORTS_FILE = "ports.ts";
 const ROOT_FILE = "root.ts";
@@ -49,6 +50,8 @@ const DEPENDS_ON: Record<TCodeKind, readonly TCodeKind[]> = {
 	feature: ["stepper", "domain", "derivation"],
 	controller: ["domain", "derivation", "machine", "pipeline", "composition root"],
 	view: ["controller", "domain", "derivation"],
+	// No kind imports an update: a stepper's concerns name its file, so neither a page nor a start of a current store loads one.
+	update: ["domain", "derivation"],
 };
 /** The kind a program's entry point imports beside a composition root's: the pipeline that performs the program's operation. */
 const ENTRY_DEPENDS_ON: readonly TCodeKind[] = [...DEPENDS_ON["composition root"], "pipeline"];

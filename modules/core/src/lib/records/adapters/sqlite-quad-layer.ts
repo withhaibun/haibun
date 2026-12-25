@@ -3,9 +3,11 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/resources.js";
 import type { TQuad, TQuadPattern } from "../../steps/domains/quad-types.js";
-import type { IQuadLayer } from "../../steps/ports.js";
+import type { IUpdatedLayer } from "../ports.js";
 import type { TRecordName } from "../domains/unit.js";
 import type { TStoredShapes } from "../domains/stored-shapes.js";
+import { UpdateRunSchema, type THeldShape, type TUpdateRun } from "../domains/record-updates.js";
+import { fromJsonText } from "../../domains/json-text.js";
 
 /** Configuration for a SQLite-backed quad layer. */
 export type TSqliteQuadLayerOptions = {
@@ -40,6 +42,14 @@ const HELD_KEY = "held";
 
 /** The key of the row of `meta` that holds the digest of the shape of the records of the type `label`. */
 const shapeKey = (label: string): string => `shape:${label}`;
+
+/** The key of the row of `meta` that holds the update of the records of the type `label` that hasn't ended. */
+const updateKey = (label: string): string => `update:${label}`;
+const MetaRowSchema = z.object({ value: z.string() });
+const SubjectRowSchema = z.object({ subject: z.string() });
+
+/** States that a file opens so its records can be updated: the file keeps the shapes it states, and `declareShapes` compares them once it is updated. */
+const FOR_UPDATE = Symbol("for update");
 
 /** How long a write waits for another connection's transaction on the file to end before it fails: two runs of one repository write one
  *  store, and a transaction of either is short. */
@@ -145,10 +155,10 @@ export const transactionEndedRefusal = (path: string): string =>
 	`an earlier error ended the transaction on the store at ${path}, so none of its changes were kept. Free disk space if the disk is full, then try again.`;
 
 /**
- * SQLite-backed implementation of `IQuadLayer` over Node's built-in `node:sqlite`.
+ * SQLite-backed implementation of `IUpdatedLayer` over Node's built-in `node:sqlite`.
  * Supports `:memory:` or file-backed persistence, and optional WAL durability.
  */
-export class SqliteQuadLayer implements IQuadLayer {
+export class SqliteQuadLayer implements IUpdatedLayer {
 	readonly #db: DatabaseSync;
 	readonly #opts: TSqliteQuadLayerOptions;
 	#txDepth = 0;
@@ -170,7 +180,12 @@ export class SqliteQuadLayer implements IQuadLayer {
 	readonly #selectByGraphPredicateObjectStmt: StatementSync;
 	readonly #selectByGraphObjectStmt: StatementSync;
 
-	constructor(opts: TSqliteQuadLayerOptions) {
+	/** Opens a file whose records are updated to the shapes this version declares before anything else reads them. */
+	static forUpdate(opts: TSqliteQuadLayerOptions): SqliteQuadLayer {
+		return new SqliteQuadLayer(opts, FOR_UPDATE);
+	}
+
+	constructor(opts: TSqliteQuadLayerOptions, opening?: typeof FOR_UPDATE) {
 		if (!Number.isInteger(opts.bound) || opts.bound < 1) throw new Error(storeLimitRefusal(opts.path, opts.bound));
 		this.#opts = opts;
 		this.#db = new DatabaseSync(opts.path, { timeout: STORE_BUSY_WAIT_MS });
@@ -180,11 +195,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 			const layout = layoutOf(this.#db);
 			if (layout !== "" && layout !== ownLayout()) this.#startAgain(storeLayoutRefusal(opts.path));
 			this.#db.exec(SCHEMA_SQL);
-			const reshaped = this.#reshaped();
-			if (reshaped.length > 0) this.#startAgain(storeShapeRefusal(opts.path, reshaped));
-			this.#db.exec(SCHEMA_SQL);
-			const state = this.#db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value");
-			for (const [label, digest] of Object.entries(opts.shapes)) state.run(shapeKey(label), digest);
+			if (opening !== FOR_UPDATE) this.declareShapes();
 		});
 		this.#insertStmt = this.#db.prepare(
 			`INSERT INTO quads (named_graph, subject, predicate, object_json, object_type, access_level, timestamp)
@@ -213,12 +224,70 @@ export class SqliteQuadLayer implements IQuadLayer {
 		this.#db.exec(EMPTY_SQL);
 	}
 
+	/** States the shape of each type the file's records are written and read as. A file that holds records of another shape is refused, or emptied where it is disposable. */
+	declareShapes(): void {
+		this.transact(() => {
+			const reshaped = this.#reshaped();
+			if (reshaped.length > 0) this.#startAgain(storeShapeRefusal(this.#opts.path, reshaped));
+			this.#db.exec(SCHEMA_SQL);
+			for (const [label, digest] of Object.entries(this.#opts.shapes)) this.#state(shapeKey(label), digest);
+		});
+	}
+
+	/** Holds `value` in the row `key` of `meta`. */
+	#state(key: string, value: string): void {
+		this.#db.prepare("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, value);
+	}
+
+	/** Returns the value of the row `key` of `meta`, or undefined where it holds none. */
+	#stated(key: string): string | undefined {
+		return MetaRowSchema.optional().parse(this.#db.prepare("SELECT value FROM meta WHERE key = ?").get(key))?.value;
+	}
+
+	/** Returns the update of the records of the type `label` that hasn't ended, or undefined where the file holds none. */
+	updateOf(label: string): TUpdateRun | undefined {
+		return fromJsonText(UpdateRunSchema)
+			.optional()
+			.parse(this.#stated(updateKey(label)));
+	}
+
+	/** Returns what the file holds of the type `label`. */
+	heldShape(label: string): THeldShape {
+		const holds = this.#db.prepare("SELECT 1 FROM quads WHERE named_graph = ? LIMIT 1").get(label) !== undefined;
+		return { label, digest: this.#stated(shapeKey(label)), holds, run: this.updateOf(label) };
+	}
+
+	/** Holds an update of the records of a type as it stands, during which the file states no shape of them. */
+	holdUpdate(run: TUpdateRun): void {
+		this.transact(() => {
+			this.#drop(shapeKey(run.label));
+			this.#state(updateKey(run.label), JSON.stringify(run));
+		});
+	}
+
+	/** Drops an update that ended, and states the shape its records have. */
+	endUpdate({ label, to }: TUpdateRun): void {
+		this.transact(() => {
+			this.#drop(updateKey(label));
+			this.#state(shapeKey(label), to);
+		});
+	}
+
+	#drop(key: string): void {
+		this.#db.prepare("DELETE FROM meta WHERE key = ?").run(key);
+	}
+
+	/** Returns the next `limit` subjects of a graph after `after` in the order of their names, or from the first where it is null. */
+	subjectsAfter(namedGraph: string, after: string | null, limit: number): string[] {
+		const subjects = this.#db.prepare("SELECT DISTINCT subject FROM quads WHERE named_graph = ? AND subject > ? ORDER BY subject LIMIT ?");
+		return subjects.all(namedGraph, after === null ? "" : after, limit).map((row) => SubjectRowSchema.parse(row).subject);
+	}
+
 	/** Returns the types of the records the file holds whose shape isn't the one it states for them. A type this process doesn't declare isn't compared, since it reads none
 	 *  of its records. */
 	#reshaped(): string[] {
-		const stated = this.#db.prepare("SELECT 1 FROM meta WHERE key = ? AND value = ?");
-		const holds = this.#db.prepare("SELECT 1 FROM quads WHERE named_graph = ? LIMIT 1");
-		return Object.entries(this.#opts.shapes).flatMap(([label, digest]) => (stated.get(shapeKey(label), digest) === undefined && holds.get(label) !== undefined ? [label] : []));
+		const held = Object.entries(this.#opts.shapes).map(([label, declared]) => ({ ...this.heldShape(label), declared }));
+		return held.filter(({ holds, digest, declared }) => holds && digest !== declared).map(({ label }) => label);
 	}
 
 	/** Returns the number of quads the file holds, as the last committed transaction of any connection to it left it. */

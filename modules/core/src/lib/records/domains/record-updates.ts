@@ -1,0 +1,101 @@
+/**
+ * The updates that bring the records a store holds to the shapes its types declare now. A store states the digest of the shape of each type's records
+ * (`storedShapes`), and code reads the declared shape alone, so a store whose records have another shape is updated as it opens, or refused as it is. An
+ * update is the one place that names an earlier shape: a module states its updates in its `updates` folder, and its stepper's concerns name the files.
+ */
+import * as z from "zod";
+import { AccessLevelSchema } from "../../domains/access-levels.js";
+import type { TDomainDefinition } from "../../domains/domain-definition.js";
+import type { TNode, TRecordName } from "./unit.js";
+
+/** What an update reads of a type's declaration: its schema and its topology. */
+export type TStoredDeclaration = Pick<TDomainDefinition, "topology" | "schema">;
+
+/** An update of a type's records from the shape `from` declares to the shape the type's next update states as its `from`, or to the shape the type
+ *  declares now where no update follows. `outcome` states what holds once it ends, as the record of its activity does. `next` returns what a record becomes: the
+ *  node of the same record, with a reference to each record its edges reach. A field it leaves out or states as undefined is no longer held. */
+export type TRecordUpdate = { readonly outcome: string; readonly from: TStoredDeclaration; readonly next: (record: TNode) => TNode };
+
+/** The update of one type's records that a store has begun and not ended: the shapes it leads from and to, the record of its activity as it started, the
+ *  count of the records it updated, the place in the store's order of the last record it reached, or null before the first, and whether it reached every record. */
+export const UpdateRunSchema = z
+	.strictObject({
+		label: z.string(),
+		from: z.string(),
+		to: z.string(),
+		activity: z.looseObject({ accessLevel: AccessLevelSchema }),
+		updated: z.number().int(),
+		after: z.string().nullable(),
+		ended: z.boolean(),
+	})
+	.readonly();
+export type TUpdateRun = z.infer<typeof UpdateRunSchema>;
+
+/** What a store holds of a type: the digest of its records' shape, or undefined where the store states none, whether it holds a record of the type, and the
+ *  update of the type that hasn't ended. */
+export type THeldShape = { readonly label: string; readonly digest: string | undefined; readonly holds: boolean; readonly run: TUpdateRun | undefined };
+
+/** The most records a page of an update reads, whose transaction holds each of them until it ends. */
+export const UPDATE_PAGE = 100;
+
+/** Returns the update `run` as the page that read the rows at `places` and updated `updated` records of them leaves it: a page of fewer rows than it may read is the last. */
+export function afterPage(run: TUpdateRun, places: readonly string[], updated: number): TUpdateRun {
+	const last = places.at(-1);
+	return { ...run, updated: run.updated + updated, after: last === undefined ? run.after : last, ended: places.length < UPDATE_PAGE };
+}
+
+/** Returns an update that another process ended, as this process reads it. */
+export const endedElsewhere = (run: TUpdateRun): TUpdateRun => ({ ...run, ended: true });
+
+/** Returns the update a store holds of the type that `run` would update, given what the store states of it, or undefined where `run` is to begin: the one that hasn't ended, or `run` as
+ *  ended where the type's records no longer have the shape it leads from. */
+export const heldElsewhere = (run: TUpdateRun, { digest, run: held }: Pick<THeldShape, "digest" | "run">): TUpdateRun | undefined =>
+	held ?? (digest === run.from ? undefined : endedElsewhere(run));
+
+/** Returns what a held record becomes. */
+export type TRewrite = (record: TNode) => TNode;
+
+/** How a refusal ends that leaves the store as it was. */
+const UNCHANGED = "Nothing in the store was changed.";
+
+/** The refusal of a store that holds records of `labels` and doesn't state the shape they were written in. */
+export const unstatedShapesRefusal = (labels: readonly string[]): string =>
+	`the store holds ${labels.join(", ")} records and doesn't state the shape they were written in, so they can't be updated to the shape this version declares. ${UNCHANGED} Start the instance with an empty database, and import the records from their sources`;
+
+/** The refusal of a store that holds records of `labels` in a shape no update leads from. */
+export const noUpdateRefusal = (labels: readonly string[]): string =>
+	`the store holds ${labels.join(", ")} records of another shape than this version declares, and no update leads from that shape. ${UNCHANGED} Start the version that wrote the store, or a version that has the update`;
+
+/** The refusal of a store whose update of `labels` began under a version that declares another shape. */
+export const otherUpdateRefusal = (labels: readonly string[]): string =>
+	`an update of the store's ${labels.join(", ")} records began under another version and hasn't ended. ${UNCHANGED} Start the version that began it, which continues it, and then start this one`;
+
+/** The refusal of an update that returns another record than the one it read, or its record at another level. */
+export const otherRecordRefusal = (field: string, read: unknown, returned: unknown): string =>
+	`the update changes ${field} from ${JSON.stringify(read)} to ${JSON.stringify(returned)}. An update keeps the type, the id and the level of each record`;
+
+/** The refusal of an update of a type `label` that doesn't keep the document a key signed. No update can sign it again, and an update that dropped it would leave what the record states without its evidence. */
+export const otherDocumentRefusal = (label: string): string =>
+	`the update changes the signed document of the ${label} record. An update may change the fields beside the document, and keeps the document as its key signed it, with its media type`;
+
+/** The refusal of an update that leaves out a record that the updated record owns by its edge `rel`, which the store would then hold without an owner. */
+export const unlinkedOwnedRefusal = (rel: string): string =>
+	`the update leaves out a record that this one owns by ${rel}. An update keeps the link to each record that a record owns, and states a content field again to change its text`;
+
+/** The refusal of an update from a shape whose records are named by the field `read` to one that names them by `declared`. */
+// C-DECISION: an update keeps the field that names a type's records, since a store reads, links and indexes each record by it while some records of the type are updated and others aren't.
+export const otherIdFieldRefusal = (label: string, read: string, declared: string): string =>
+	`the update of ${label} reads records whose id is in the field ${read}, and the type now declares the id field ${declared}. An update keeps the id field of a type. ${UNCHANGED}`;
+
+/** The refusal of the update of one record, which names the record. The page that holds the record is undone, and the updates before it are kept. */
+export class RecordNotUpdated extends Error {
+	constructor(
+		readonly record: TRecordName,
+		cause: unknown,
+	) {
+		super(
+			`${record.label} "${record.id}" wasn't updated: ${(cause instanceof Error ? cause.message : String(cause)).replace(/\.$/, "")}. The store keeps this record as it was, and the next start continues the update from its page`,
+			{ cause },
+		);
+	}
+}

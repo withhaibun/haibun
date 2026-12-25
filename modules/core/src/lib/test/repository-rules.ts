@@ -44,10 +44,12 @@ import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { constructorName } from "../domains/constructor-name.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
-import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
+import { declaredComponents, declaredDomains, declaredTickers, declaredUpdates } from "../steps/domains/stepper.js";
 import { ComponentDelegationSchema, componentTargetPath } from "../domains/authority-types.js";
 import { undeclaredTargets } from "../domains/property-forms.js";
 import { unexpiringTypes } from "./authority-rules.js";
+import { updatesIn } from "../records/adapters/update-files.js";
+import { readStoredTypes, unupdatedTypes } from "./update-rules.js";
 import { untitledTypes } from "./title-rules.js";
 import { builtSteppersOf, declarationsOf, type TStepperRoots } from "./built-declarations.js";
 import { storedTypeSchemas } from "../records/domains/stored-shapes.js";
@@ -536,11 +538,19 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				);
 			});
 
+			it("holds an update of each stored type whose shape changes, which brings the records a store holds to it", async () => {
+				const steppers = (await steppersUnder(repository, rules.stepperRoots)).map(({ stepper }) => stepper);
+				const [held, updates] = [readStoredTypes(join(rules.baselines, "stored-types.json")), await updatesIn(steppers.flatMap(declaredUpdates))];
+				const fix =
+					"state the shape the type had in a file of the module's `updates` folder, with what a record of it becomes (`TRecordUpdate`), and name the file in the stepper's `concerns.updates`; a type stored-types.json doesn't hold needs none";
+				expect(unupdatedTypes(held, steppers.flatMap(declaredDomains), updates), fix).toEqual([]);
+			});
+
 			it("requires an expiry of each type whose records keep a document a key signed, apart from the types unexpiring lists", async () => {
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const found = unexpiringTypes(steppers.flatMap(({ stepper }) => declaredDomains(stepper)));
 				const fix =
-					"declare a property of the type that states when the record ends (expires or validUntil) and require it in the type's schema, so a record stored in an earlier shape expires and is issued again, or list the type in unexpiring with why its records confer no authority";
+					"declare a property of the type that states when the record ends (expires or validUntil) and require it in the type's schema, so what its key signed for ends where no one revokes it, or list the type in unexpiring with why its records confer no authority";
 				expect(found, fix).toEqual(Object.keys(rules.unexpiring).sort());
 			});
 

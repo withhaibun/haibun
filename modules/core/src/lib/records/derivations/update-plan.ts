@@ -1,0 +1,128 @@
+/**
+ * What each type of a store needs before code reads it: nothing, the statement of its shape, or an update of its records. The updates of a type apply in the
+ * order its module states them, from the one that reads the shape the store holds, so a record is written once, in the shape the type declares now.
+ */
+import { contentFieldsOf, SIGNED_BODY_KIND, topologyEdges } from "../../domains/domain-topology.js";
+import { isRecord, parsedRecord } from "../../domains/json-text.js";
+import { LinkRelations } from "../../domains/link-relations.js";
+import { HAS_BODY_EDGE, isPersisted } from "../../domains/resources.js";
+import { withRecordProperties } from "../../domains/domains.js";
+import { storedShapes, type TStoredShapes } from "../domains/stored-shapes.js";
+import {
+	noUpdateRefusal,
+	otherDocumentRefusal,
+	otherIdFieldRefusal,
+	otherRecordRefusal,
+	otherUpdateRefusal,
+	unlinkedOwnedRefusal,
+	unstatedShapesRefusal,
+	type THeldShape,
+	type TRecordUpdate,
+	type TRewrite,
+	type TStoredDeclaration,
+} from "../domains/record-updates.js";
+import { NODE_KEY, recordKey, referencedIds, referencedName, referencedNames, type TNode } from "../domains/unit.js";
+import { bodyIdOf, storedFieldsOf } from "./bodies.js";
+
+/** The update of a type's records: the shapes it leads from and to, what holds once it ends, and what each record becomes. */
+export type TTypeUpdate = { readonly label: string; readonly from: string; readonly to: string; readonly outcome: string; readonly rewrite: TRewrite };
+
+/** An update with the label of its type, the digest of the shape it reads, and the field that names its records. */
+type TReadingUpdate = TRecordUpdate & { readonly label: string; readonly reads: string; readonly id: string };
+
+/** Returns each persisted type of `declarations`, by its label, with the field that names its records. */
+const persistedOf = <T extends TStoredDeclaration>(declarations: readonly T[]): Array<[string, T & { readonly id: string }]> =>
+	declarations.flatMap((each) => (isPersisted(each.topology) ? [[each.topology.persistedAs, { ...each, id: each.topology.id }]] : []));
+
+/** Returns the digest of the shape of each type of `declarations` as an instance registers it, so a declaration an update states has the digest a store holds. */
+const shapesOf = (declarations: readonly TStoredDeclaration[]): TStoredShapes =>
+	storedShapes(declarations.map(({ topology, schema }) => ({ schema, topology: withRecordProperties(topology) })));
+
+/** Returns the document a key signed that `record` states or links in the shape `declaration` declares, or undefined where it holds none: the text a content field states, or the id of
+ *  the Body that holds it. */
+function signedDocumentOf({ topology }: TStoredDeclaration, id: string, record: TNode): unknown {
+	if (!isPersisted(topology)) return undefined;
+	const signed = contentFieldsOf(topology.properties).filter(({ kind }) => kind === SIGNED_BODY_KIND);
+	if (signed.length === 0) return undefined;
+	const body = bodyIdOf(id, SIGNED_BODY_KIND, signed);
+	const linked = [record[HAS_BODY_EDGE]].flat();
+	const written = [
+		...signed.map(({ field }) => record[field]),
+		...linked.filter((each) => isRecord(each) && [each[NODE_KEY.id], each.id].includes(body) && referencedName(each) === undefined),
+	];
+	return written.find((stated) => stated !== undefined) ?? (referencedIds(linked).includes(body) ? body : undefined);
+}
+
+/** Returns the owning edge of `record`, in the shape `declaration` declares, that reaches a record `returned` doesn't link, or undefined where `returned` links each record it owns. */
+function unlinkedOwned({ topology }: TStoredDeclaration, record: TNode, returned: TNode): string | undefined {
+	if (!isPersisted(topology)) return undefined;
+	const linked = new Set(Object.values(returned).flatMap(referencedNames).map(recordKey));
+	return Object.entries(topologyEdges(topology)).find(([rel, { owns }]) => owns === true && referencedNames(record[rel]).some((name) => !linked.has(recordKey(name))))?.[0];
+}
+
+/** Refuses a held record that doesn't fit the shape a declaration states. Its edges aren't fields of its schema, so they aren't compared. */
+export function assertFits({ topology, schema }: TStoredDeclaration, record: TNode): void {
+	if (!isPersisted(topology)) return;
+	const fields = Object.entries(record).filter(([field, value]) => value !== undefined && field !== NODE_KEY.type && field !== NODE_KEY.id && referencedNames(value).length === 0);
+	parsedRecord(storedFieldsOf(schema, contentFieldsOf(topology.properties), topology.persistedAs), topology.persistedAs, Object.fromEntries(fields), false);
+}
+
+/** Returns what `update` makes of a record, in the shape `to` declares. Refuses one that names another record than the one it read, or that doesn't keep its signed document and each record it owns. */
+function updated({ from, next, id, label }: TReadingUpdate, to: TStoredDeclaration, record: TNode): TNode {
+	assertFits(from, record);
+	const returned = next(record);
+	const kept = [
+		[NODE_KEY.type, record[NODE_KEY.type], returned[NODE_KEY.type]],
+		[id, record[id], returned[id]],
+		[LinkRelations.ACCESS_LEVEL.rel, record.accessLevel, returned.accessLevel],
+	] as const;
+	for (const [field, read, now] of kept) if (now !== read) throw new Error(otherRecordRefusal(field, read, now));
+	const named = String(record[id]);
+	if (signedDocumentOf(from, named, record) !== signedDocumentOf(to, named, returned)) throw new Error(otherDocumentRefusal(label));
+	const unlinked = unlinkedOwned(from, record, returned);
+	if (unlinked !== undefined) throw new Error(unlinkedOwnedRefusal(unlinked));
+	return returned;
+}
+
+export class UpdatePlan {
+	/** The digest of the shape each type declares now. */
+	readonly shapes: TStoredShapes;
+	readonly #declared: ReadonlyMap<string, TStoredDeclaration & { readonly id: string }>;
+	readonly #updates: readonly TReadingUpdate[];
+
+	/** `updates` holds each module's updates in the order the module states them. */
+	constructor(definitions: readonly TStoredDeclaration[], updates: readonly TRecordUpdate[]) {
+		this.shapes = shapesOf(definitions);
+		this.#declared = new Map(persistedOf(definitions));
+		this.#updates = updates.flatMap((update) => persistedOf([update.from]).map(([label, { id }]) => ({ ...update, label, reads: String(shapesOf([update.from])[label]), id })));
+	}
+
+	/** Returns the update of each type of `held` whose records have another shape than the type declares, or whose update hasn't ended. Throws where the store
+	 *  states no shape of records it holds, where no update leads from a held shape, and where another version began an update. */
+	updatesOf(held: readonly THeldShape[]): TTypeUpdate[] {
+		const reshaped = held.filter((each) => each.run !== undefined || (each.holds && each.digest !== this.shapes[each.label]));
+		const labelsOf = (refused: (each: THeldShape) => boolean) => reshaped.filter(refused).map(({ label }) => label);
+		const other = labelsOf(({ label, run }) => run !== undefined && run.to !== this.shapes[label]);
+		if (other.length > 0) throw new Error(otherUpdateRefusal(other));
+		const unstated = labelsOf(({ run, digest }) => run === undefined && digest === undefined);
+		if (unstated.length > 0) throw new Error(unstatedShapesRefusal(unstated));
+		const updates = reshaped.map(({ label, digest, run }) => ({ label, update: this.#updateOf(label, run === undefined ? digest : run.from) }));
+		const missing = updates.flatMap(({ label, update }) => (update === undefined ? [label] : []));
+		if (missing.length > 0) throw new Error(noUpdateRefusal(missing));
+		return updates.flatMap(({ update }) => (update === undefined ? [] : [update]));
+	}
+
+	/** Returns the update of the type `label` from the shape `from`, or undefined where no update leads from it. */
+	#updateOf(label: string, from: string | undefined): TTypeUpdate | undefined {
+		const [declared, to] = [this.#declared.get(label), this.shapes[label]];
+		if (declared === undefined || to === undefined || from === undefined) return undefined;
+		const ofType = this.#updates.filter((update) => update.label === label);
+		const first = ofType.findLastIndex(({ reads }) => reads === from);
+		if (first === -1) return undefined;
+		const chain = ofType.slice(first);
+		const renamed = chain.find(({ id }) => id !== declared.id);
+		if (renamed !== undefined) throw new Error(otherIdFieldRefusal(label, renamed.id, declared.id));
+		const rewrite = (record: TNode) => chain.reduce((each, update, at) => updated(update, chain[at + 1]?.from ?? declared, each), record);
+		return { label, from, to, outcome: chain.map(({ outcome }) => outcome).join(", then "), rewrite };
+	}
+}
