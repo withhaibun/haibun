@@ -27,9 +27,9 @@ import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { TEST_STEP } from "../../test/test-step.js";
-import { whoseItems, whoseQuery, type TListQuery, type TListStage } from "../../domains/lists.js";
+import { limitedItems, whoseItems, whoseQuery, type TListQuery, type TListStage } from "../../domains/lists.js";
 import type { TDomainMembers } from "../../domains/resources.js";
-import { PAGE_ROWS, satisfies, pageBound, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
+import { PAGE_ROWS, satisfies, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { declareDomain, withResolvedOrigin } from "../../domains/declared-at.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 
@@ -616,7 +616,25 @@ describe("FeatureVariables", () => {
 			await store.registerStore(backing as unknown as IQuadStore, ["PersistedNote"]);
 			const items = await variables.getDomainMembers("persisted-note", 0, []);
 			expect(items).toEqual(held);
-			expect(queries, "the read names the persisted type").toEqual([{ label: "PersistedNote", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS), skipCount: true }]);
+			expect(queries, "the read names the persisted type").toMatchObject([{ label: "PersistedNote", accessLevel: AccessQuery.all }]);
+		});
+
+		it("holds every record of a type, past the first page a read returns, and as many as the list states where it states a limit", async () => {
+			const PAGED = "PagedNote";
+			registerDomains(world, [
+				[
+					declareDomain({
+						selectors: ["paged-note"],
+						schema: z.object({ id: z.string() }),
+						description: "a note past the first page",
+						topology: { persistedAs: PAGED, accessLevel: Access.public, id: "id", properties: {} },
+					}),
+				],
+			]);
+			const count = PAGE_ROWS + 1;
+			for (let note = 1; note <= count; note++) await world.shared.getStore().merge({ "@type": PAGED, id: `n${note}`, accessLevel: Access.public });
+			expect(await variables.getDomainMembers("paged-note", 0, [])).toHaveLength(count);
+			expect(await variables.getDomainMembers("paged-note", 0, [{ listing: limitedItems(2), query: { limit: 2 } }])).toHaveLength(2);
 		});
 	});
 

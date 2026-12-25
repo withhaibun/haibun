@@ -59,7 +59,7 @@ import { verificationTimeOf } from "../domains/verification-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
 import type { TMergeNode, TUnitWrite } from "../../records/domains/unit.js";
-import { listOrder, PAGE_ROWS, pageBound, quadObservations, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
+import { listOrder, pageBound, quadObservations, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { recordOfCurie, referenceTo, type TRecordName } from "../../records/domains/unit.js";
 import { READ_STATES, isReadState } from "../../records/domains/individual-with-edges.js";
 import { withReadStates } from "../../records/pipelines/read-states.js";
@@ -645,21 +645,19 @@ export class FeatureVariables {
 	}
 
 	/** The store's records of the type a domain persists, each as an item of its fields. The query's filters, order, offset and limit
-	 *  reach the store, and a page of `PAGE_ROWS` where it states no limit; where the read's page leaves records out, the quantifier
-	 *  holds the page it read. */
+	 *  reach the store. Throws where a list that states no limit holds more than `MAX_PAGE_ROWS` records, since a quantifier over a part
+	 *  of them would prove what a record it didn't read refutes. */
 	private async recordItems(persistedAs: string, query: TListQuery): Promise<TListItem[]> {
 		const { filters, order, skip, limit } = query;
-		// U-DECISION: a quantifier's read states PAGE_ROWS where its list states no limit, the page the store read where a query stated none.
+		const store = this.world.shared.getStore();
 		const read = {
 			label: persistedAs,
 			accessLevel: AccessQuery.all,
 			...(filters === undefined ? {} : { filters }),
 			...listOrder(order),
 			...(skip === undefined ? {} : { offset: skip }),
-			bound: pageBound(limit === undefined ? PAGE_ROWS : limit),
-			skipCount: true,
 		};
-		return (await this.world.shared.getStore().readRecords(read)).vertices;
+		return limit === undefined ? await readUpTo(store, read, MAX_PAGE_ROWS) : (await store.readRecords({ ...read, bound: pageBound(limit), skipCount: true })).vertices;
 	}
 
 	/** A set's members, each as an item of its id. */
