@@ -300,7 +300,7 @@ class RpcVerifyStepper extends AStepper {
 					const body = await rpcBody(String(url), { id: JSON.stringify([header, turn]), method: OPENED_AT_METHOD, under: [0, 1, 1, 1], ...(turn === undefined ? {} : { turn }) });
 					const headers = { "content-type": "application/json" };
 					const signed = await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, readAction(Access.public), SIGNING_AS_ITSELF);
-					const stated = header === undefined ? {} : { [TURN_HEADER]: turnHeader(header) };
+					const stated: Record<string, string> = header === undefined ? {} : { [TURN_HEADER]: turnHeader(header) };
 					const answered = await fetch(String(url), { method: "POST", headers: { ...signed, ...stated }, body });
 					return answered.ok ? await readAtLevel(answered) : RpcRefusalSchema.parse(await answered.json()).error;
 				};
