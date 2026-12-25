@@ -124,9 +124,9 @@ export type TSpaceFiles = { write(dir: string, config: TSpecl): void };
 
 /** A listener on a stopped space's port, which the supervisor closes before the space's instance binds the port. */
 export type TWakeListener = { close(): Promise<void> };
-/** The listeners that hold a stopped space's port: each responds to a request with 503 and `Retry-After` as `retryAfterSeconds`, without
- *  reading its body or headers, and calls `wake`. */
-export type TWakes = { hold(port: number, retryAfterSeconds: number, wake: () => void): Promise<TWakeListener> };
+/** The listeners that hold a stopped space's port: each responds to a request with 503 and `Retry-After` as `retryAfterSeconds`, with
+ *  the page that says the space is starting where the request asks for a page, and calls `wake`. */
+export type TWakes = { hold(space: { name: string; port: number }, retryAfterSeconds: number, wake: () => void): Promise<TWakeListener> };
 
 /** The ports that fork the instances and runs of a supervisor, read their configurations and actualities, call their hosts, load a
  *  template's steppers, write its spaces' files and hold its stopped spaces' ports. */
