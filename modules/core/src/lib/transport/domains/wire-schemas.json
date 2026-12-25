@@ -243,7 +243,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 52
+				"const": 53
 			},
 			"hostId": {
 				"type": "number"
@@ -4368,10 +4368,6 @@
 											"param": {
 												"type": "string"
 											},
-											"holding": {
-												"type": "string",
-												"minLength": 1
-											},
 											"summary": {
 												"type": "string"
 											},
@@ -4382,6 +4378,14 @@
 													"type": "string",
 													"minLength": 1
 												}
+											},
+											"holding": {
+												"type": "string",
+												"minLength": 1
+											},
+											"lacking": {
+												"type": "string",
+												"minLength": 1
 											},
 											"invoke": {
 												"type": "string",
@@ -4436,6 +4440,14 @@
 													"type": "string",
 													"minLength": 1
 												}
+											},
+											"holding": {
+												"type": "string",
+												"minLength": 1
+											},
+											"lacking": {
+												"type": "string",
+												"minLength": 1
 											},
 											"invoke": {
 												"type": "string",
@@ -4492,6 +4504,14 @@
 													"type": "string",
 													"minLength": 1
 												}
+											},
+											"holding": {
+												"type": "string",
+												"minLength": 1
+											},
+											"lacking": {
+												"type": "string",
+												"minLength": 1
 											},
 											"invoke": {
 												"type": "string",

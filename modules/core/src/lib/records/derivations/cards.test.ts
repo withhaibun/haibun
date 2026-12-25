@@ -52,9 +52,9 @@ describe("the parts of a record's card", () => {
 });
 
 describe("the card of a record core's store holds", () => {
-	const [NOTE, LIKE, PERSON, GRANT] = ["Note", "Like", "Person", "Grant"];
+	const [NOTE, LIKE, PERSON, GRANT, MARK] = ["Note", "Like", "Person", "Grant", "Mark"];
 	const [ME, THEM] = ["did:example:me", "did:example:them"];
-	const { TARGET, AS_ACTOR, CONTEXT, NAME, IDENTIFIER, GENERATED_AT_TIME } = LinkRelations;
+	const { IS_RELATED_TO, TARGET, AS_ACTOR, CONTEXT, NAME, IDENTIFIER, GENERATED_AT_TIME } = LinkRelations;
 	const LIKES = { id: "likes", fromLabel: LIKE, edgeRel: TARGET.rel, label: "Likes", groupBy: "actor", actorEdgeRel: AS_ACTOR.rel, actorBy: ACTOR_BY_CALLER };
 	const typeOf = (persistedAs: string, topology: Pick<THypermediaTopology, "edges" | "displayLabel" | "incomingTallies">, named = false) =>
 		declareDomain({
@@ -73,18 +73,20 @@ describe("the card of a record core's store holds", () => {
 		typeOf(NOTE, { edges: { about: { rel: CONTEXT.rel, range: GRANT } }, incomingTallies: [LIKES] }),
 		typeOf(LIKE, { edges: { object: { rel: TARGET.rel, range: NOTE }, actor: { rel: AS_ACTOR.rel, range: PERSON, reference: true, functional: true } } }),
 		typeOf(PERSON, {}, true),
+		typeOf(MARK, { edges: { means: { rel: IS_RELATED_TO.rel, range: PERSON } }, displayLabel: "means" }),
 		typeOf(GRANT, { edges: { grantee: { rel: CONTEXT.rel, range: PERSON } }, displayLabel: "grantee" }),
 	];
-	const cardAs = async (principal: string) => {
+	const cardAs = async (principal: string, label = NOTE) => {
 		const store = storeOfDomains(domains, OPEN_TEST_LEVELS);
 		const write = (label: string, id: string, fields: Record<string, unknown>) =>
 			store.merge({ "@type": label, id, generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.public, ...fields });
 		await write(PERSON, "ada", { name: "Ada" });
 		await write(GRANT, "g1", { grantee: referenceTo(PERSON, "ada") });
+		await write(MARK, "m1", { means: referenceTo(PERSON, "ada") });
 		await write(NOTE, "n1", { about: referenceTo(GRANT, "g1") });
 		for (const [id, actor] of Object.entries({ l1: THEM, l2: THEM, l3: ME })) await write(LIKE, id, { object: referenceTo(NOTE, "n1"), actor: referenceTo(PERSON, actor) });
 		const page = await runInCall({ ...callOfTest(), principal }, () =>
-			store.readRecords(GraphQuerySchema.parse({ label: NOTE, present: READ_PRESENTATION.card, accessLevel: AccessQuery.all, bound: pageBound(1) })),
+			store.readRecords(GraphQuerySchema.parse({ label, present: READ_PRESENTATION.card, accessLevel: AccessQuery.all, bound: pageBound(1) })),
 		);
 		return CardProjectionSchema.parse(page.vertices[0]?.[CARD_KEY]);
 	};
@@ -97,5 +99,9 @@ describe("the card of a record core's store holds", () => {
 
 	it("titles a record it names by the record that titles it, as a grant by its grantee", async () => {
 		expect((await cardAs(ME)).refs.about).toEqual([{ id: "g1", persistedAs: GRANT, displayLabel: "Ada" }]);
+	});
+
+	it("names the record that titles it, whatever relation reaches it", async () => {
+		expect((await cardAs(ME, MARK)).refs).toEqual({ means: [{ id: "ada", persistedAs: PERSON, displayLabel: "Ada" }] });
 	});
 });

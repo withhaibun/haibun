@@ -9,9 +9,9 @@ import { persistedDomainNamed } from "./context-terms.js";
 /** An outgoing edge of a concern, as the catalog states it. */
 type TEdgeConcern = THypermediaConcern["edges"][string];
 
-/** What a card of a type reads of its concern: its edges, its properties, how its index shows it and its tallies. A store states them of
+/** What a card of a type reads of its concern: its edges, its properties, what titles its records, how its index shows it and its tallies. A store states them of
  *  each type it reads, and a catalog's concern states them among the rest. */
-export type TCardConcern = Pick<THypermediaConcern, "label" | "index" | "incomingTallies"> & {
+export type TCardConcern = Pick<THypermediaConcern, "label" | "index" | "incomingTallies" | "displayLabel"> & {
 	edges: Readonly<Record<string, Pick<TEdgeConcern, "rel" | "targets">>>;
 	properties: Readonly<Record<string, unknown>>;
 };

@@ -7,6 +7,9 @@ import { CARD_KEY, type TCardProjection } from "@haibun/core/lib/steps/domains/c
 import { cardMissingRefusal, cardModel, cardOf, incomingGroupOf, MAX_SUMMARY_FIELDS, outcomesOf } from "./card-model.js";
 import { ACCESS_STATE } from "./access.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
+import { conceptDomainDefinition, taggingDomainDefinition } from "@haibun/core/lib/domains/taxonomy-domains.js";
+import { CONCEPT_LABEL, TAGGING_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { OA_TAGGING } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -105,6 +108,15 @@ describe("a record's card", () => {
 			named.summary.map(({ field }) => field),
 			"the summary of a card without a body",
 		).not.toContain("name");
+	});
+
+	it("leads with the title of the record that titles its type, and leaves out a field that holds one value in every record of the type", () => {
+		const TAGGING = buildConcernCatalog(mapDefinitionsToDomains([taggingDomainDefinition, conceptDomainDefinition], resolveOrigin), []).persisted[TAGGING_LABEL];
+		if (TAGGING === undefined) throw new Error("the catalog holds the Tagging");
+		const concept = { id: "verified", persistedAs: CONCEPT_LABEL, displayLabel: "Verified" };
+		const fields = { "@id": recordIri(TAGGING_LABEL, "t1"), "@type": TAGGING_LABEL, id: "t1", motivatedBy: OA_TAGGING, generatedAtTime: AT, accessLevel: Access.public };
+		const card = cardModel({ ...fields, [CARD_KEY]: { refs: { [LinkRelations.HAS_BODY.rel]: [concept] } } }, TAGGING);
+		expect([card.headline, card.summary]).toEqual([concept.displayLabel, []]);
 	});
 
 	it("counts each tally that holds a record, and marks the caller's own", () => {

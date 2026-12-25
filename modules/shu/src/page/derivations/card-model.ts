@@ -93,6 +93,9 @@ export const MAX_SUMMARY_FIELDS = 2;
 /** The relations of a time, which a card states once, by its time, rather than summarizing each field that holds one. */
 const CARD_TIME_RELS: ReadonlySet<string> = new Set([LinkRelations.PUBLISHED.rel, LinkRelations.UPDATED.rel]);
 
+/** The schemas of a type's fields, as its concern's JSON Schema states them. */
+const SchemaPropertiesSchema = z.object({ properties: z.record(z.string(), z.record(z.string(), z.unknown())).default({}) });
+
 /** Returns the text of a field's value where it holds one, or undefined. */
 const textOf = (value: unknown): string | undefined => (typeof value === "string" && value.trim().length > 0 ? value : typeof value === "number" ? String(value) : undefined);
 
@@ -213,8 +216,11 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 	// A headline the body's text opens with, as a type that names a record by its body states it, isn't shown twice.
 	const repeats = (headline: string) => bodyText !== undefined && bodyText.trimStart().startsWith(headline.replace(/…$/, "").trim());
 	const headline = headlineSlot === undefined || repeats(headlineSlot.shown.text) ? undefined : headlineSlot.shown.text;
+	// C-DECISION: a field whose schema states one value holds it in every record of the type, as a tagging's motivation, so it says nothing of this one.
+	const fixed = Object.entries(SchemaPropertiesSchema.parse(concern.jsonSchema).properties).flatMap(([field, stated]) => ("const" in stated ? [field] : []));
 	// A field a slot already shows isn't summarized again.
 	const shown = new Set([
+		...fixed,
 		concern.idField,
 		concern.validTimeField,
 		LinkRelations.ACCESS_LEVEL.rel,

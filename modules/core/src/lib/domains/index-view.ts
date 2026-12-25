@@ -98,8 +98,15 @@ export const CALL_INVOKE = { direct: "direct", inline: "inline", form: "form" } 
 export const CallInvokeSchema = z.enum([CALL_INVOKE.direct, CALL_INVOKE.inline, CALL_INVOKE.form]);
 export type TCallInvoke = z.infer<typeof CallInvokeSchema>;
 
-/** What an offered call states beside its step: how a page runs it, and whether a record's card shows it first. */
-const CallPresentationFields = { invoke: CallInvokeSchema.optional(), primary: z.literal(true).optional() };
+/** What an offered call states beside its step: which records offer it, how a page runs it, and whether a record's card shows it first. */
+const OfferFields = {
+	/** The field a record holds where it offers the call, such as the digest of the bytes a call sends, and the field a record holds where it no longer offers
+	 *  it, such as the time a claim was recalled. Every record offers a call that names neither. */
+	holding: z.string().min(1).optional(),
+	lacking: z.string().min(1).optional(),
+	invoke: CallInvokeSchema.optional(),
+	primary: z.literal(true).optional(),
+};
 
 /** The parameters a call states with fixed values beside the ones the record fills, such as the type a typed delete takes. */
 // U-DECISION: a call fixes a parameter the record doesn't hold, so the typed delete a Like offers states the Like's type, and the Like fills
@@ -141,7 +148,7 @@ const WaypointOfferSchema = z
 		selection: z.string().min(1).optional(),
 		summary: z.string(),
 		changedBy: ChangedBySchema,
-		...CallPresentationFields,
+		...OfferFields,
 	})
 	.strict()
 	.superRefine((call, ctx) => {
@@ -150,20 +157,8 @@ const WaypointOfferSchema = z
 export type TWaypointOffer = z.infer<typeof WaypointOfferSchema>;
 
 export const OfferedCallSchema = z.union([
-	z
-		.object({
-			method: z.string(),
-			param: z.string(),
-			/** The field a record holds where it offers the call, such as the digest of the bytes a call sends. Every record offers a call that names none. */
-			holding: z.string().min(1).optional(),
-			summary: z.string(),
-			changedBy: ChangedBySchema,
-			...CallPresentationFields,
-		})
-		.strict(),
-	z
-		.object({ method: z.string(), params: z.array(z.string()).readonly(), values: FixedValuesSchema, summary: z.string(), changedBy: ChangedBySchema, ...CallPresentationFields })
-		.strict(),
+	z.object({ method: z.string(), param: z.string(), summary: z.string(), changedBy: ChangedBySchema, ...OfferFields }).strict(),
+	z.object({ method: z.string(), params: z.array(z.string()).readonly(), values: FixedValuesSchema, summary: z.string(), changedBy: ChangedBySchema, ...OfferFields }).strict(),
 	WaypointOfferSchema,
 ]);
 export type TOfferedCall = z.infer<typeof OfferedCallSchema>;

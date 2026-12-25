@@ -143,9 +143,9 @@ export type TReadDeclaration = {
 
 /** Returns the params of a call a record of type `label`, id `id` and fields `record` offers: the record by its id under the call's
  *  `param`; under each of its `params` the record's field of that name, beside the values the call fixes; or a waypoint's call with the
- *  record's type and id under the outcome's placeholders that take them. Returns undefined where the record doesn't hold one of the fields, or the field the call is offered by (`holding`). */
+ *  record's type and id under the outcome's placeholders that take them. Returns undefined where the record doesn't hold one of the fields. */
 function offeredParams(call: TOfferedCall, label: string, id: unknown, record: Readonly<Record<string, unknown>>): Record<string, unknown> | undefined {
-	if ("param" in call) return call.holding !== undefined && record[call.holding] === undefined ? undefined : { [call.param]: { id } };
+	if ("param" in call) return { [call.param]: { id } };
 	if (isWaypointOffer(call)) {
 		const named = [...(call.record?.label === undefined ? [] : [[call.record.label, label]]), ...(call.record?.id === undefined ? [] : [[call.record.id, String(id)]])];
 		return { [WAYPOINT_OUTCOME_PARAM]: { waypoint: call.waypoint, params: Object.fromEntries(named) } };
@@ -153,6 +153,10 @@ function offeredParams(call: TOfferedCall, label: string, id: unknown, record: R
 	const held = call.params.flatMap((param) => (record[param] === undefined ? [] : [[param, record[param]] as const]));
 	return held.length === call.params.length ? { ...call.values, ...Object.fromEntries(held) } : undefined;
 }
+
+/** Whether a record offers `call`: it holds the field the call is offered by (`holding`), and not the one that ends the offer (`lacking`), where the call names them. */
+const offers = ({ holding, lacking }: TOfferedCall, record: Readonly<Record<string, unknown>>): boolean =>
+	(holding === undefined || record[holding] !== undefined) && (lacking === undefined || record[lacking] === undefined);
 
 /** Returns what a link to `call` states beside its step and params: how a page runs it, whether a card shows it first, and the
  *  placeholders of a waypoint's call that a page fills, a reader's selection among them. */
@@ -168,12 +172,12 @@ function presentedOf(call: TOfferedCall): Record<string, unknown> {
 
 /** Returns the links of the calls a record of type `label` offers: under each call's rel, its step's method, the `ensure` step's for a
  *  waypoint's call, its params as `offeredParams` reads them from the record, and what the call does. A record that doesn't hold a
- *  call's params doesn't offer it. A store that writes records attaches them to each record it reads, and a page's store holds them as
+ *  call's params, or that the call's own fields leave out (`offers`), doesn't offer it. A store that writes records attaches them to each record it reads, and a page's store holds them as
  *  the instance served them. */
 export const offeredLinksOf = (calls: Readonly<Record<string, TOfferedCall>>, label: string, id: unknown, record: Readonly<Record<string, unknown>>): Record<string, unknown> =>
 	Object.fromEntries(
 		Object.entries(calls).flatMap(([rel, call]) => {
-			const params = offeredParams(call, label, id, record);
+			const params = offers(call, record) ? offeredParams(call, label, id, record) : undefined;
 			const method = isWaypointOffer(call) ? WAYPOINT_ENSURE_METHOD : call.method;
 			return params === undefined ? [] : [[rel, { method, params, summary: call.summary, ...presentedOf(call) }]];
 		}),
@@ -233,6 +237,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			concern: {
 				label,
 				index: domain.topology.index,
+				...(domain.topology.displayLabel === undefined ? {} : { displayLabel: domain.topology.displayLabel }),
 				incomingTallies: domain.topology.incomingTallies ?? [],
 				properties: domain.topology.properties,
 				edges: Object.fromEntries(

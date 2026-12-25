@@ -4,7 +4,7 @@
  * quads from the records it holds (`heldCard`), and composes the card here, so a page reads the same card from every store.
  */
 import { DEFAULT_CARD_PREVIEW_CHARS, HAS_BODY_EDGE, LinkRelations, type TIncomingTally } from "../../domains/resources.js";
-import { composeDisplayLabel, talliesOf, tallyEdgesOf, tallyEdgesReaching, threadEdgesOf, type TCardConcern } from "../../domains/hypermedia.js";
+import { cardSlotsOf, composeDisplayLabel, talliesOf, tallyEdgesOf, tallyEdgesReaching, threadEdgesOf, type TCardConcern } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
 import { webOriginOf } from "../../domains/web-address.js";
 import { CARD_EDGE_RELS } from "../../steps/domains/card-edges.js";
@@ -25,8 +25,12 @@ export const excerptOf = ({ text, media, total }: TCardText): TCard["body"] => (
 /** The most characters of its record's body a card of `concern`'s type shows. */
 export const previewCharsOf = ({ index }: Pick<TCardConcern, "index">): number => (index?.bodyPreviewChars === undefined ? DEFAULT_CARD_PREVIEW_CHARS : index.bodyPreviewChars);
 
-/** Returns the edges of `concern`'s type that name a card's actor, scope, source, whole or target (`CARD_EDGE_RELS`). */
-const cardEdgesOf = (concern: Pick<TCardConcern, "edges">): string[] => Object.entries(concern.edges).flatMap(([field, { rel }]) => (CARD_EDGE_RELS.includes(rel) ? [field] : []));
+/** Returns the edges of `concern`'s type whose records a card names: its actor, scope, source, whole or target (`CARD_EDGE_RELS`), the record that titles
+ *  it, as a tagging's concept does, and the one each slot its index declares takes. */
+const cardEdgesOf = (concern: Pick<TCardConcern, "edges" | "displayLabel" | "index">): string[] => {
+	const shown = new Set([concern.displayLabel, ...Object.values(cardSlotsOf(concern))]);
+	return Object.entries(concern.edges).flatMap(([field, { rel }]) => (CARD_EDGE_RELS.includes(rel) || shown.has(field) ? [field] : []));
+};
 
 /** A record that an edge of a card's record reaches: the edge's key and its rel, and the record's type and id. */
 export type TCardEnd = TRecordName & { field: string; rel: string };

@@ -18,8 +18,10 @@ export const DENOTES = { individual: "individual", type: "type" } as const;
  */
 export const REF_DENOTES = { individual: "entity", type: "domain" } as const;
 
+/** The name of the remedy that opens a reference. */
+export const OPEN_REF = "open";
 /** The remedy that opens the reference `ref`. */
-const openRemedy = (ref: TOpenedRef): TOpenRef => ({ do: "open", ref });
+const openRemedy = (ref: TOpenedRef): TOpenRef => ({ do: OPEN_REF, ref });
 
 /** The remedy that opens a domain. A refused read of a record that actuality doesn't hold opens the collection of the
  *  record's type, which lists the records actuality holds (CA1G6). A value that a domain rejects opens the domain, which

@@ -16,7 +16,7 @@ import { VERDICT, type TActionResult, type TArtifactEvent, type TContractRefusal
 import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
 import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
-import { OpenedRefSchema, openedRefSaid } from "../../domains/references.js";
+import { OPEN_REF, OpenedRefSchema, openedRefSaid } from "../../domains/references.js";
 import { CAUSED_REFUSAL, causeSaid, parseIssueOf, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
 import { fieldRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
 
@@ -46,7 +46,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 52;
+export const RPC_PROTOCOL = 53;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -128,7 +128,7 @@ export const OpenDeclarationSchema = z.object({ do: z.literal(OPEN_DECLARATION),
 export type TOpenDeclaration = z.infer<typeof OpenDeclarationSchema>;
 
 /** The remedy that opens a reference: its kind and the target the kind names, such as an individual by its address. */
-export const OpenRefSchema = z.object({ do: z.literal("open"), ref: OpenedRefSchema });
+export const OpenRefSchema = z.object({ do: z.literal(OPEN_REF), ref: OpenedRefSchema });
 export type TOpenRef = z.infer<typeof OpenRefSchema>;
 /** The remedy that names the step that reads further or acts next, by its method, with the parameters the refusal states of the call, if any. */
 export const CallStepSchema = z.object({ do: z.literal(REMEDY.call), step: z.string().min(1), params: z.record(z.string(), z.unknown()).optional() });
@@ -297,7 +297,7 @@ export function remedySaid(remedy: TRemedy): string {
 	if (remedy.do === "request") return `request ${remedy.action} from the owner of a key that can delegate it`;
 	if (remedy.do === PROVE_KEY.do)
 		return "sign the call with a key that this instance has delegated to. Until a call is signed that way, its refusal doesn't show whether the step exists or which action it requires";
-	if (remedy.do === "open") return `open ${openedRefSaid(remedy.ref)}`;
+	if (remedy.do === OPEN_REF) return `open ${openedRefSaid(remedy.ref)}`;
 	if (remedy.do === OPEN_DECLARATION) return `open the declaration ${sourceLinkSaid(remedy.source)} at ${remedy.source.href}`;
 	if (remedy.do === REMEDY.call) return `call ${remedy.step}`;
 	if (remedy.do === REMEDY.edit) return `correct ${remedy.field}`;

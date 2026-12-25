@@ -43,6 +43,17 @@ describe("offeredLinksOf", () => {
 		expect(offeredLinksOf(open, "Report", "r-1", { digest: "sha256-1" })).toEqual({ open: { method: "Stepper-open", params: { file: { id: "r-1" } }, summary: "Open the file" } });
 	});
 
+	it("doesn't offer a call that names the field a record holds where it no longer offers it to a record that holds the field, whatever form the call takes", () => {
+		const withdrawn = { summary: "Recall", lacking: "invalidatedAtTime" };
+		const recall = OfferedCallsSchema.parse({
+			byId: { method: "Stepper-recall", param: "claim", ...withdrawn },
+			byFields: { method: "Stepper-recall", params: [], ...withdrawn },
+			byWaypoint: { waypoint: "claim {id} is recalled", record: { id: "id" }, ...withdrawn },
+		});
+		expect(Object.keys(offeredLinksOf(recall, "Claim", "c-1", {}))).toEqual(["byId", "byFields", "byWaypoint"]);
+		expect(offeredLinksOf(recall, "Claim", "c-1", { invalidatedAtTime: "2026-12-04T12:00:00.000Z" })).toEqual({});
+	});
+
 	it("offers a waypoint's call through ensure, with the record's type and id in the outcome's placeholders, and the ones a page fills", () => {
 		expect(offeredLinksOf(OfferedCallsSchema.parse(WAYPOINT_CALLS), "Note", "n-1", {})).toEqual({
 			like: { method: WAYPOINT_ENSURE_METHOD, params: outcome(WAYPOINT_CALLS.like.waypoint, { label: "Note", id: "n-1" }), summary: "Like this", waypointFills: {} },
