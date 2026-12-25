@@ -32,7 +32,7 @@ import {
 import { runSteppers, type TWorld } from "../lib/actuality/domains/world.js";
 import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { OK } from "../lib/domains/protocol.js";
-import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
+import { actionUnknown, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
 import type { TActionResult } from "../lib/domains/protocol.js";
 import { holdParsedRule, parsedRule, unresolvedParsedAgain, type TParseRuleLine } from "../lib/actuality/pipelines/stated-rules.js";
 import { parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
@@ -304,7 +304,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				contract: { changes: [] },
 				action: ({ stepperName }, featureStep) => {
 					const statement = getStepTerm(featureStep, "statement");
-					if (statement === undefined) return actionNotOK(`${featureStep.in} doesn't state the statement its rule proves`);
+					if (statement === undefined) return actionUnknown(`${featureStep.in} doesn't state the statement its rule proves`);
 					const source = featureStep.source === undefined ? { path: this.feature } : featureStep.source;
 					const rule: TStatedRule = {
 						outcome: `after every ${stepperName}`,

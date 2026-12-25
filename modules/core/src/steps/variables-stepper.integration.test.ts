@@ -4,7 +4,14 @@ import { it, expect, describe } from "vitest";
 
 import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults, TEST_BASE_OPTIONS } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
-import VariablesStepper, { domainRejectsValueLead, notUrlRefusal, unorderedDomainRefusal, variableUnsetEnvRefusal, VALUE_TAKEN_REMEDY } from "./variables-stepper.js";
+import VariablesStepper, {
+	domainRejectsValueLead,
+	notUrlRefusal,
+	unorderedDomainRefusal,
+	unsetComparedRefusal,
+	variableUnsetEnvRefusal,
+	VALUE_TAKEN_REMEDY,
+} from "./variables-stepper.js";
 import { Origin } from "../lib/domains/protocol.js";
 import Haibun from "./haibun-stepper.js";
 import WayfareStepper from "./wayfare-stepper.js";
@@ -520,7 +527,7 @@ variable setVar exists`;
 		const content = `given snap as {"highlighted": 1, "follow": false}
 variable snap.hilighted is "1"`;
 		const res = await failWithDefaults(content, steppers);
-		expect(res.failure?.error.message).toBe(fieldMissingSaid("snap", "hilighted", ["highlighted", "follow"]));
+		expect(res.failure?.error.message).toBe(unsetComparedRefusal("snap.hilighted", fieldMissingSaid("snap", "hilighted", ["highlighted", "follow"])));
 	});
 	it("refuses an argument that reads a field a variable doesn't have, and states the fields it has", async () => {
 		const content = `given snap as {"highlighted": 1, "follow": false}

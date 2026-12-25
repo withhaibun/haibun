@@ -277,11 +277,11 @@ describe("the refusal a caller from outside actuality receives", () => {
 			refused: { cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain" },
 			remedy,
 			error: `Pool-drain: ${refusalSaid({ cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain" }, remedy)}`,
-			verdict: VERDICT.refuted,
+			verdict: VERDICT.unknown,
 		});
 		expect(refusal("Pool-nowhere", undefined, { delegate: "did:key:zSwimmer" })).toEqual({
 			error: "Pool-nowhere: actuality doesn't register a step of this method; show steps lists the methods it registers",
-			verdict: VERDICT.refuted,
+			verdict: VERDICT.unknown,
 		});
 	});
 });

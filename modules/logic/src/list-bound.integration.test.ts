@@ -79,6 +79,12 @@ describe("a step that lists under a limit", () => {
 		expect(bounds).toEqual([]);
 	});
 
+	it("isn't judged where no limit reaches its read, so its negation doesn't hold either", async () => {
+		const unbounded = 'limited to 2, matching "a", list the rows';
+		const ran = await passWithDefaults(`unknown whether ${unbounded}\nunknown whether not that ${unbounded}`, STEPPERS);
+		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
+	});
+
 	it.each([
 		["a line", "list the rows"],
 		["a call", { method: "ProbeStepper-listed", params: {} }],

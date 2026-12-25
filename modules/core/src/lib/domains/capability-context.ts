@@ -255,7 +255,7 @@ export function inCall(): TCallContext | undefined {
 const WITHOUT_READ: TRpcRefusal = {
 	error: "reading records requires a read action, and the caller isn't allowed any",
 	remedy: { do: "request", action: readAction(Access.public) },
-	verdict: VERDICT.refuted,
+	verdict: VERDICT.unknown,
 };
 /** The message of the refusal of a read without a read action: its cause, then its remedy in words. */
 export const WITHOUT_READ_REFUSAL = rpcRefusalSaid(WITHOUT_READ);
@@ -467,7 +467,7 @@ export const UNSIGNED_OUTSIDE_CALL_REFUSAL =
 
 export function delegatorOf(call: TCallContext | undefined): string | undefined {
 	if (call?.outside !== true) return undefined;
-	if (call.principal === undefined) throw new RefusedCall({ error: UNSIGNED_OUTSIDE_CALL_REFUSAL, verdict: VERDICT.refuted });
+	if (call.principal === undefined) throw new RefusedCall({ error: UNSIGNED_OUTSIDE_CALL_REFUSAL, verdict: VERDICT.unknown });
 	return call.principal;
 }
 

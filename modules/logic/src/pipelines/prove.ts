@@ -26,7 +26,7 @@ import { withRecordedValues } from "@haibun/core/lib/actuality/derivations/step-
 import { heldToDomains } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { parsedStatement, StepArguments } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
 import { VERDICT, verdictOf, type TActionResult, type TContractRefusal, type TStepArgs, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
-import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { actionUnknown, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { carriedRefusal, type TRemedy } from "@haibun/core/lib/rpc-wire.js";
 import type { TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { checkedRelations } from "../derivations/contract-declarations.js";
@@ -428,7 +428,7 @@ class Proof {
 			dispatchStep(this.ctx, step, () => {
 				if (path.length === 0) this.lineWork = resumingCall();
 				begun.resolve("begun");
-				return "refused" in opening ? Promise.resolve({ ...contextRefused(opening), verdict: VERDICT.unknown }) : closed.promise;
+				return "refused" in opening ? Promise.resolve(contextRefused(opening)) : closed.promise;
 			}),
 		);
 		let first: "begun" | "ended";
@@ -797,8 +797,9 @@ export async function proved(engine: TLogicEngine, term: string, perform: (need:
 	}
 }
 
-/** The failed result of a step whose context didn't open: its refusal, with its cause and remedy where it states them. */
-const contextRefused = (opening: TContextRefusal): TActionResult => ("remedy" in opening ? refusedResult(opening) : actionNotOK(opening.refused));
+/** The failed result of a step whose context didn't open: its refusal, with its cause and remedy where it states them. Its statements don't run, so its verdict is unknown. */
+const contextRefused = (opening: TContextRefusal): TActionResult =>
+	"remedy" in opening ? { ...refusedResult(opening), verdict: VERDICT.unknown } : actionUnknown(opening.refused);
 
 /** Why a statement didn't hold: the failed step's cause and remedy with its seqPath, or, where it failed without a refusal's cause,
  *  its seqPath alone. */

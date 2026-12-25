@@ -22,7 +22,7 @@ export const features: TKirejiExport = {
 		'given who as "Ada"',
 		'given {who} greeted as "yes"',
 		'variable Ada greeted is "yes"',
-		"not that variable greeting is unsetTerm",
+		"unknown whether variable greeting is unsetTerm",
 
 		scenario({ scenario: "Every surface validates a line against the same steps" }),
 		"The LSP, a page and a model validate a line against the steps the executor runs.",

@@ -5,7 +5,7 @@
  */
 import { READING, type AStepper, type TStepperStep, type TFeatureStep } from "../domains/stepper.js";
 import type { TWorld } from "../../actuality/domains/world.js";
-import { ControlEvent, STEPS_CHANGED, type TActionResult, type TStepArgs } from "../../domains/protocol.js";
+import { ControlEvent, STEPS_CHANGED, VERDICT, type TActionResult, type TStepArgs } from "../../domains/protocol.js";
 import { actionNotOK, actionUnknown, errorDetail, StatedRefusalError } from "../../domains/util.js";
 import { listQueries, listedProducts, type TListDeclaration, type TListStage } from "../../domains/lists.js";
 import { stepList } from "../derivations/step-hypermedia.js";
@@ -241,9 +241,9 @@ function listedCall(world: TWorld, stepDef: TStepperStep, featureStep: TFeatureS
 
 /** A result whose products hold the list the stages made of the list the step returned, or the refusal of a stage, which names why. */
 function listedResult(result: TActionResult & { ok: true }, declared: TListDeclaration, stages: readonly TListStage[]): TActionResult {
-	if (result.products === undefined) return actionNotOK(NOT_A_LIST);
+	if (result.products === undefined) return actionUnknown(NOT_A_LIST);
 	const listed = listedProducts(result.products, declared, stages);
-	if ("refused" in listed) return listed.verdict === undefined ? actionNotOK(listed.refused) : actionUnknown(listed.refused);
+	if ("refused" in listed) return listed.verdict === VERDICT.refuted ? actionNotOK(listed.refused) : actionUnknown(listed.refused);
 	return { ...result, products: listed.products };
 }
 
@@ -259,16 +259,16 @@ export const stepThrewSaid = (detail: string): string => `the step threw: ${deta
 export function createStepHandler(stepperName: string, stepName: string, stepDef: TStepperStep): (featureStep: TFeatureStep, world: TWorld) => Promise<TActionResult> {
 	return async (featureStep: TFeatureStep, world: TWorld): Promise<TActionResult> => {
 		if (stepDef.action === undefined)
-			return actionNotOK(`${stepperName}.${stepName} is proved by the logic engine from its reading ${stepDef.reading}; prove it through proveStep`);
+			return actionUnknown(`${stepperName}.${stepName} is proved by the logic engine from its reading ${stepDef.reading}; prove it through proveStep`);
 		try {
 			const read = await new StepArguments(world, featureStep).read();
-			// A parameter that doesn't read is refused with the step, the parameter and the cause, which its refusal states.
-			if ("refused" in read) return read.invalid === undefined ? actionNotOK(read.refused) : refusedResult(read.invalid);
+			// A parameter that doesn't read is refused with the step, the parameter and the cause, which its refusal states. The step doesn't run, so what it states is unknown.
+			if ("refused" in read) return read.invalid === undefined ? actionUnknown(read.refused) : refusedResult(read.invalid);
 			const values = stepDef.resolvesValues === undefined ? read.args : await stepDef.resolvesValues(read.args);
 			const own = stepDef.transformsList === undefined ? [] : [{ listing: stepDef.transformsList(values), query: stepDef.listQuery?.(values) }];
 			const stages = featureStep.listings === undefined ? own : [...own, ...featureStep.listings];
 			const call: TListedCall | { refused: string } = stages.length === 0 ? { args: read.args, stages } : listedCall(world, stepDef, featureStep, read.args, stages);
-			if ("refused" in call) return actionNotOK(call.refused);
+			if ("refused" in call) return actionUnknown(call.refused);
 			if (stepDef.requiresListLimit === true && call.limited !== true) throw withoutListLimit(`${stepperName}.${stepName}`);
 			const principal = callPrincipal();
 			const checked = { parameters: read.args, ...(principal === undefined ? {} : { principal }) };
@@ -285,7 +285,7 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			// Products are validated here, where the arguments are resolved, since a statement the step ran names the domain
 			// of the products the step returns as its own.
 			const productsError = result.ok ? validateProducts(stepperName, stepName, stepDef, world.domains, result.products, featureStep) : undefined;
-			if (productsError) return actionNotOK(productsError);
+			if (productsError) return actionUnknown(productsError);
 			if (!result.ok) return result;
 			const stated = result.products === undefined ? undefined : await contractChecked(world, stepDef, CONTRACT_CHECK.states, { ...checked, products: result.products });
 			const assumed = stepDef.contract?.assumed === true ? await assumedChecked(world) : undefined;
@@ -300,12 +300,12 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			return { ...result, contract: { checks: checks.join("\n"), ...(claims === undefined ? {} : { assumed: claims }) } };
 		} catch (caught) {
 			// A refused call the step made becomes the step's refusal, with the call's cause and remedy. Another thrown error becomes a
-			// failed result that states the step threw and carries the error's message, and the remedy where a failed call carries one.
+			// failed result that states the step threw and carries the error's message, and the remedy where a failed call carries one. The step didn't finish what it checks, so its verdict is unknown.
 			// The code that presents the failure names the step, as an RPC response names its method.
 			const { refused, remedy } = carriedRefusal(caught);
 			const stated = caught instanceof StatedRefusalError ? { status: caught.status, message: caught.message } : undefined;
 			if (refused !== undefined && remedy !== undefined) return actionRefused(refused, remedy, stated === undefined ? undefined : { stated });
-			return actionNotOK(stepThrewSaid(errorDetail(caught)), { ...(remedy === undefined ? {} : { remedy }), ...(stated === undefined ? {} : { stated }) });
+			return actionUnknown(stepThrewSaid(errorDetail(caught)), { ...(remedy === undefined ? {} : { remedy }), ...(stated === undefined ? {} : { stated }) });
 		}
 	};
 }

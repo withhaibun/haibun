@@ -16,7 +16,7 @@ import { hostOfMethodName, stepMethodName } from "../domains/step-method.js";
 import type { AStepper, TStepperStep, TFeatureStep } from "../domains/stepper.js";
 import { lineOfCall, mapInputToStepValues } from "../derivations/named-vars.js";
 import { validateToolInput } from "../derivations/tool-validation.js";
-import { actionNotOK, errorDetail } from "../../domains/util.js";
+import { actionUnknown, errorDetail } from "../../domains/util.js";
 import { DOMAIN_STATEMENT, registeredDomain, takesOneStatement } from "../../domains/domains.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { proveClaimed, stepperContext, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
@@ -75,7 +75,7 @@ export function featureStepOfCall(tool: StepTool, stated: Readonly<Record<string
 			? {
 					gwta: descriptor.pattern,
 					description: "A carrier for a step that runs at another host: it holds the step's pattern and an action that refuses, since this process doesn't run the step's action.",
-					action: () => actionNotOK(`${descriptor.method} runs at another host, so this process doesn't run its action`),
+					action: () => actionUnknown(`${descriptor.method} runs at another host, so this process doesn't run its action`),
 				}
 			: tool.stepDef;
 	// A tool of another host is registered under a host-scoped method. Its stepper and step names are the names that host

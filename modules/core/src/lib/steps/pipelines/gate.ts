@@ -78,5 +78,5 @@ export function refusal(method: string, required: string | undefined, { delegate
 	if (delegate === undefined) return unprovenRefusal(method);
 	return required
 		? lacksActionCallRefused(method, required, restsOn && delegatorAllowing(restsOn.delegators, required))
-		: { error: `${method}: actuality doesn't register a step of this method; show steps lists the methods it registers`, verdict: VERDICT.refuted };
+		: { error: `${method}: actuality doesn't register a step of this method; show steps lists the methods it registers`, verdict: VERDICT.unknown };
 }

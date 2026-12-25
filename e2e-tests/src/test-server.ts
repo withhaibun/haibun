@@ -15,13 +15,15 @@ import { JsonObjectSchema } from "@haibun/core/lib/domains/json-text.js";
 import type { IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { OK, RECORDED_STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
+import { REFUSAL_META } from "@haibun/web-server-hono/pipelines/mcp.js";
 import type { TRequestHandler, IWebServer } from "@haibun/web-server-hono/defs.js";
 import { restRoutes } from "./rest.js";
 import { createDynamicAuthMiddleware, authSchemes, type TSchemeType, type AuthSchemeLogout } from "./authSchemes.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { FakeInvoker, DOMAIN_FAKE_HOLDER, SIGNING_AS_ITSELF } from "@haibun/core/lib/test/fake-authority.js";
 import { TEST_DOMAIN, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
-import { refusedResult, REFUSED_CALL_STATUS, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { refusedResult, REFUSED_CALL_STATUS, RpcRefusalSchema, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { unserved } from "@haibun/core/lib/transport/pipelines/remote-host.js";
 import { z } from "zod";
 import { holds, parameter, PRODUCTS, RELATION_NAMESPACE, type TRelation } from "@haibun/core/lib/steps/domains/contract.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -74,8 +76,9 @@ async function mcpRpc(url: string, id: number, method: string, params: Record<st
 	return (await response.json()) as Record<string, unknown>;
 }
 
-function mcpToolResult(response: Record<string, unknown>): { isError?: boolean; content?: Array<{ type?: string; text?: string }> } {
-	return ((response.result as Record<string, unknown> | undefined) ?? response) as { isError?: boolean; content?: Array<{ type?: string; text?: string }> };
+type TMcpResult = { isError?: boolean; content?: Array<{ type?: string; text?: string }>; _meta?: Record<string, unknown> };
+function mcpToolResult(response: Record<string, unknown>): TMcpResult {
+	return ((response.result as Record<string, unknown> | undefined) ?? response) as TMcpResult;
 }
 
 async function mcpListTools(url: string): Promise<Array<{ name?: string }>> {
@@ -344,18 +347,21 @@ class TestServer extends AStepper {
 				if (response.status === REFUSED_CALL_STATUS && refused.success) return { ...refusedResult(refused.data), verdict: VERDICT.unknown };
 				return response.ok
 					? actionOKWithProducts(JsonObjectSchema.parse(body))
-					: actionNotOK(`the call of ${method} returned the status ${response.status}: ${JSON.stringify(body)}`);
+					: unserved({ reason: `the call of ${method} returned the status ${response.status}: ${JSON.stringify(body)}`, refusal: RpcRefusalSchema.safeParse(body).data });
 			},
 		},
 		mcpCall: {
 			capability: "TestServer:calls",
 			gwta: `mcp call {toolName: ${DOMAIN_STEP_METHOD}} to {url: ${DOMAIN_LINK}}( signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}})?`,
 			description:
-				"Calls the tool of the MCP endpoint at the URL, signed by the holder for the action where the line states them, as a caller outside this process, and returns what the tool returned. Fails with the text of the tool's result where the result is an error.",
+				"Calls the tool of the MCP endpoint at the URL, signed by the holder for the action where the line states them, as a caller outside this process, and returns what the tool returned. Where the tool's result is an error, returns the refusal the result carries, or fails with its text.",
 			contract: { products: DOMAIN_JSON_OBJECT, changes: [] },
 			action: async ({ toolName, url, holder, action }) => {
 				const response = await mcpCallTool(url, toolName, signerOf(holder, action));
-				return mcpToolResult(response).isError ? actionNotOK(mcpText(response)) : actionOKWithProducts(JsonObjectSchema.parse(JSON.parse(mcpText(response))));
+				const { isError, _meta } = mcpToolResult(response);
+				return isError
+					? unserved({ reason: mcpText(response), refusal: RpcRefusalSchema.safeParse(_meta?.[REFUSAL_META]).data })
+					: actionOKWithProducts(JsonObjectSchema.parse(JSON.parse(mcpText(response))));
 			},
 		},
 		mcpShownSteps: {

@@ -815,7 +815,7 @@ class NoticeStepper extends AStepper {
 				const refused = await called(true);
 				if (refused.step === undefined) return actionNotOK(`the refusal doesn't name the record of the step it refused: ${JSON.stringify(refused)}`);
 				const record = await recordOf(this.getWorld().shared.getStore(), SEQ_PATH_LABEL, refused.step, AccessQuery.all);
-				const holds = record?.[SEQ_PATH_FIELD.verdict] === VERDICT.refuted && String(record[SEQ_PATH_FIELD.error]).includes(String(action));
+				const holds = record?.[SEQ_PATH_FIELD.verdict] === VERDICT.unknown && String(record[SEQ_PATH_FIELD.error]).includes(String(action));
 				if (!holds) return actionNotOK(`the record of the refused step doesn't state its refusal: ${JSON.stringify(record)}`);
 				const named = "delegator" in refused && refused.delegator === FAKE_DELEGATOR && !JSON.stringify(record).includes(FAKE_DELEGATOR);
 				if (!named) return actionNotOK(`the response to the caller alone names the key to request the action from: ${JSON.stringify({ refused, record })}`);

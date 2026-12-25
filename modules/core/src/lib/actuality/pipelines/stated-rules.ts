@@ -8,7 +8,7 @@
  * stated after it.
  */
 import type { TStepInput } from "../domains/actuality.js";
-import { actionNotOK } from "../../domains/util.js";
+import { actionUnknown } from "../../domains/util.js";
 import { UNRESOLVED_STEP, isUnresolved, type AStepper, type TFeatureStep, type TStatedRule, type TStepperStep, type TWaypointRule } from "../../steps/domains/stepper.js";
 import { BlockNames } from "../../steps/derivations/block-names.js";
 
@@ -54,7 +54,7 @@ function heldRule(step: TStepperStep, stated: TStatedRule, parsed: TRuleLines, l
  *  Resolver error step, which a check at load refuses as a line that doesn't resolve. */
 function unparsedLine({ in: line, source }: TStepInput): TFeatureStep {
 	const description = `"${line}" was needed before it was parsed, because another line of the same rule refers back to the rule. A rule whose lines apply the rule itself is a cycle and is rejected.`;
-	return { in: line, source, seqPath: [0], action: { ...UNRESOLVED_STEP, step: { description, action: async () => actionNotOK(description) } }, statements: new Map() };
+	return { in: line, source, seqPath: [0], action: { ...UNRESOLVED_STEP, step: { description, action: async () => actionUnknown(description) } }, statements: new Map() };
 }
 
 // X-DECISION: a rule's lines are parsed where a check at load, such as the read check of a negation or of a read statement, first reads

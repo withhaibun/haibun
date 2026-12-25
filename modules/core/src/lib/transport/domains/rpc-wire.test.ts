@@ -229,8 +229,8 @@ describe("the RPC protocol", () => {
 
 	it("states which of a client and an instance is older, and offers a reload to an older client", () => {
 		expect(protocolRefusal(RPC_PROTOCOL, RPC_PROTOCOL)).toBeUndefined();
-		expect(protocolRefusal(undefined, 2)).toEqual({ error: protocolMismatchSaid(CLIENT_OLDER_THAN_INSTANCE, undefined, 2), remedy: RELOAD.client, verdict: VERDICT.refuted });
-		expect(protocolRefusal(2, 1)).toEqual({ error: protocolMismatchSaid(INSTANCE_OLDER_THAN_CLIENT, 2, 1), remedy: undefined, verdict: VERDICT.refuted });
+		expect(protocolRefusal(undefined, 2)).toEqual({ error: protocolMismatchSaid(CLIENT_OLDER_THAN_INSTANCE, undefined, 2), remedy: RELOAD.client, verdict: VERDICT.unknown });
+		expect(protocolRefusal(2, 1)).toEqual({ error: protocolMismatchSaid(INSTANCE_OLDER_THAN_CLIENT, 2, 1), remedy: undefined, verdict: VERDICT.unknown });
 	});
 
 	it("refuses a handshake response from an instance at another version", async () => {

@@ -18,7 +18,7 @@ import type { TProveRequest } from "../ports.js";
 import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
 import { OPEN_REF, OpenedRefSchema, openedRefSaid } from "../../domains/references.js";
 import { CAUSED_REFUSAL, causeSaid, parseIssueOf, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
-import { fieldRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
+import { fieldRefusal, UNJUDGED_CAUSES, type TCausedRefusal } from "../../domains/refusal-terms.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
  *  across processes replaces it with the id stored beside those records. */
@@ -234,7 +234,7 @@ export function protocolRefusal(client: unknown, instance: unknown): TRpcRefusal
 	if (client === instance) return undefined;
 	const clientOlder = typeof client !== "number" || (typeof instance === "number" && client < instance);
 	const older = clientOlder ? CLIENT_OLDER_THAN_INSTANCE : INSTANCE_OLDER_THAN_CLIENT;
-	return { error: protocolMismatchSaid(older, client, instance), remedy: clientOlder ? RELOAD.client : undefined, verdict: VERDICT.refuted };
+	return { error: protocolMismatchSaid(older, client, instance), remedy: clientOlder ? RELOAD.client : undefined, verdict: VERDICT.unknown };
 }
 
 /** Returns a host's refusal of a call that reads actuality `stated`. The host holds actuality `held`. Returns undefined
@@ -245,7 +245,7 @@ export function actualityRefusal(stated: unknown, held: TActualityId): TRpcRefus
 	return {
 		error: `The call names actuality ${String(stated)}, and this instance is now at actuality ${held}. This happens when the instance replaced its records after the caller read them, such as on a restart.`,
 		remedy: RELOAD.actuality,
-		verdict: VERDICT.refuted,
+		verdict: VERDICT.unknown,
 	};
 }
 
@@ -254,7 +254,7 @@ export function actualityRefusal(stated: unknown, held: TActualityId): TRpcRefus
 export const actualityUnstated: TRpcRefusal = {
 	error: `This call has no actualityId. Call ${ACTION_BEGIN} first, and send the actualityId from its response with each later call.`,
 	remedy: { do: REMEDY.call, step: ACTION_BEGIN },
-	verdict: VERDICT.refuted,
+	verdict: VERDICT.unknown,
 };
 
 /** Matches only the host's `actualityId`. A call that states another actualityId fails with the actuality refusal's
@@ -273,7 +273,7 @@ const RefusalContextSchema = z.object({
 	step: z.string().optional(),
 	statement: StatementRefusalSchema.optional(),
 	// X-DECISION: a response that is not a result carries the verdict of its step, so the launcher's proof holds the verdict the host's proof holds.
-	// A call refused before its step runs, and a step that fails, carry refuted; a step whose statement has no determination carries unknown.
+	// A step that fails carries refuted. A call refused before its step runs isn't judged, so it carries unknown, as a step whose statement has no determination does.
 	verdict: z.enum(VERDICT).describe("The verdict of the step the host didn't serve, in the host's proof"),
 });
 // C-DECISION: `delegator` is a field of the response, beside its remedy, and `error` doesn't state it. A step's record, a log and a refusal another host
@@ -395,7 +395,7 @@ export const REFUSED_INVOCATION = 403;
 export const REFUSED_CALL_STATUS = 422;
 
 /** Returns the refusal of a call whose presented authority failed verification. Its remedy reads what the key holds again. */
-export const authorityRefusal = (error: string): TRpcRefusal => ({ error, remedy: RELOAD.authority, verdict: VERDICT.refuted });
+export const authorityRefusal = (error: string): TRpcRefusal => ({ error, remedy: RELOAD.authority, verdict: VERDICT.unknown });
 
 /** Returns the refusal of a call a step refused: its cause and remedy, with their text under the method, the refused step's record
  *  and the contract's statement that refused it, where there are. */
@@ -405,7 +405,7 @@ export const callRefused = (
 	remedy: TRemedy,
 	step?: string,
 	statement?: TStatementRefusal,
-	verdict: TVerdict = VERDICT.refuted,
+	verdict: TVerdict = UNJUDGED_CAUSES.has(refused.cause) ? VERDICT.unknown : VERDICT.refuted,
 ): TRpcRefusal => ({
 	refused,
 	remedy,
@@ -420,7 +420,8 @@ export const callRefused = (
 export const unprovenRefusal = (requested: string): TRpcRefusal => callRefused(requested, { cause: REFUSAL_CAUSE.unproven }, PROVE_KEY);
 
 /** The result of a step actuality refused: the cause and the remedy as data, which a feature asserts and a page renders, and their text
- *  as the result's message. A failure that isn't a refusal states its message through actionNotOK. */
+ *  as the result's message. Its verdict is unknown where the cause refuses the call before what it states is checked. A failure that isn't a refusal states its message
+ *  through actionNotOK. */
 export function actionRefused(
 	refused: TRefusalCause,
 	remedy: TRemedy,
@@ -431,6 +432,7 @@ export function actionRefused(
 		errorMessage: refusalSaid(refused, remedy),
 		refused,
 		remedy,
+		...(UNJUDGED_CAUSES.has(refused.cause) ? { verdict: VERDICT.unknown } : {}),
 		...(w?.artifact === undefined ? {} : { artifact: w.artifact }),
 		...(w?.contract === undefined ? {} : { contract: w.contract }),
 		...(w?.stated === undefined ? {} : { stated: w.stated }),
@@ -487,7 +489,7 @@ export const mayHaveRunRefusal = (method: string): TRpcRefusal =>
  *  in at `site` where the caller passes it. */
 export function notFromActuality(method: string, status: number, mediaType: string, answered: string, site?: string): TRpcRefusal {
 	const error = `${method}: this call didn't reach actuality. A proxy or server in front of actuality responded with ${status} (${mediaType}): ${answered.trim()}.`;
-	return { error, verdict: VERDICT.refuted, remedy: site && (status === 401 || status === 407) ? { do: "sign-in", at: site } : undefined };
+	return { error, verdict: VERDICT.unknown, remedy: site && (status === 401 || status === 407) ? { do: "sign-in", at: site } : undefined };
 }
 
 /** How a refusal names the media type of a response whose headers don't state one. */
@@ -549,7 +551,7 @@ export function parseRpcRequest(raw: unknown, actualityId: TActualityId): { succ
 	const notHeld = stated?.method === ACTION_BEGIN ? undefined : actualityRefusal(stated?.actualityId, actualityId);
 	if (notHeld) return { success: false, refusal: notHeld };
 	if (stated?.method !== ACTION_BEGIN && stated?.actualityId === undefined) return { success: false, refusal: actualityUnstated };
-	return { success: false, refusal: { error: z.prettifyError(parsed.error), verdict: VERDICT.refuted } };
+	return { success: false, refusal: { error: z.prettifyError(parsed.error), verdict: VERDICT.unknown } };
 }
 let held: { actualityId: TActualityId; schema: TRpcRequestSchema } | undefined;
 

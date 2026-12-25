@@ -17,7 +17,7 @@ import {
 } from "../../steps/domains/stepper.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
 import { leadingLiteral, phraseMatch, type TPhraseMatch } from "../../steps/derivations/named-vars.js";
-import { getActionable, actionNotOK, asError, errorDetail, Refused } from "../../domains/util.js";
+import { getActionable, actionUnknown, asError, errorDetail, Refused } from "../../domains/util.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { itemAt } from "../../domains/item-at.js";
 import { DOMAIN_BACKGROUND_NAMES, DOMAIN_READ_STATEMENT, DOMAIN_TITLE, takesOneStatement } from "../../domains/domains.js";
@@ -738,7 +738,8 @@ function orUnresolved(line: string, source: TFeatureStep["source"], seqPath: TSe
 function unresolvedStep(line: string, source: TFeatureStep["source"], seqPath: number[], why: unknown): TFeatureStep {
 	const { refused, remedy } = carriedRefusal(why);
 	const description = typeof why === "string" ? why : errorDetail(why);
-	const action = async () => (refused === undefined || remedy === undefined ? actionNotOK(`"${line}" doesn't resolve to a step: ${description}`) : actionRefused(refused, remedy));
+	const action = async () =>
+		refused === undefined || remedy === undefined ? actionUnknown(`"${line}" doesn't resolve to a step: ${description}`) : actionRefused(refused, remedy);
 	return { source, in: line, seqPath, action: { ...UNRESOLVED_STEP, step: { description, action } }, statements: new Map() };
 }
 

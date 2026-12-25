@@ -221,13 +221,13 @@ Haibun includes logical constructs for expressing verification rules declarative
 not that variable status is "Error"
 ```
 
-Its products hold the failure: the failing step's error text as `refusal`, and that step's `seqPath`. A feature that expects a failure confirms it was the expected error by binding a name to the negation and matching its refusal:
+Its products hold the failure: its `cause`, with the cause's fields and its remedy, and the failing step's `seqPath`. A feature that expects a failure confirms it was the expected one by binding a name to the negation and reading its cause:
 ```
 given secondRun as not that run all the tests in "once"
-matches secondRun.refusal with "*passed against its present dependencies*"
+variable secondRun.cause is "lifecycle"
 ```
 
-A statement that is unknown leaves its negation unknown: a refused call, a goal without a fact, and a claim the records don't prove are each unknown, which isn't false in the open world. `unknown whether statement` holds where its statement is unknown, and is refuted where its statement has another verdict. Its products hold why the statement is unknown, with the action a refused call lacked, so a feature states an expected refusal through it:
+A statement that is unknown leaves its negation unknown: a comparison of a variable that isn't set or of a field its record doesn't hold, a statement whose argument doesn't read, whose context doesn't open, whose line doesn't resolve or whose step throws, a call its caller may not make, a goal without a fact, and a claim the records don't prove are each unknown, which isn't false in the open world. `unknown whether statement` holds where its statement is unknown, and is refuted where its statement has another verdict. Its products hold why the statement is unknown, with the action a refused call lacked, so a feature states an expected refusal through it:
 ```
 given refused as unknown whether holding only "Read:public", given x as "2"
 variable refused.action is "VariablesStepper:given"
@@ -387,8 +387,8 @@ Domains are **safeguards**. They define exactly what values are allowed, prevent
 declare set allowed-hosts as "example.com" and "cdn.example.com" and "api.example.com"
 declare set log-levels as "log" and "info" and "warn"
 
-not that given endpoint as allowed-hosts:"tracking.adnetwork.com"  ;; the binding fails, since the set doesn't hold the host
-not that given severity as log-levels:"error"
+unknown whether given endpoint as allowed-hosts:"tracking.adnetwork.com"  ;; the binding is refused, since the set doesn't hold the host
+unknown whether given severity as log-levels:"error"
 ```
 
 A domain's membership, `{value} is in {domain}`, is the predicate `member_of(V, D)`. Ordered domains enable comparisons and

@@ -1,6 +1,6 @@
 /** Locating an element where a step finds it, and running an action that states what it attempted where it fails. */
 import type { Locator } from "playwright";
-import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { actionUnknown, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { OK, type TActionResult, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
 import type { CONCERN_METHOD, TPageLocator } from "../domains/web-playwright.js";
 import { MATCH_BY, pageTargetOf, type TPageTargets, type TQualifiedMode, type TTargetMatch } from "../derivations/page-target.js";
@@ -65,7 +65,7 @@ export const notAttempted = (what: string): string => `Did not ${what}`;
 
 /** Runs an action on the page, and where it throws, states what it attempted before the browser's reason, as `Did not
  *  click "Knock": …`, so a reader of the failure sees the action and the reason together. An action that returns its own
- *  result returns with it. */
+ *  result returns with it. An action that threw didn't finish, so what it states is unknown. */
 export async function attempted(what: string, act: () => Promise<TActionResult | void>): Promise<TActionResult> {
 	try {
 		const result = await act();
@@ -73,6 +73,6 @@ export async function attempted(what: string, act: () => Promise<TActionResult |
 	} catch (e) {
 		// A refusal states its own cause and remedy, which the step's dispatch returns.
 		if (e instanceof RefusalError) throw e;
-		return actionNotOK(`${notAttempted(what)}: ${errorDetail(e)}`);
+		return actionUnknown(`${notAttempted(what)}: ${errorDetail(e)}`);
 	}
 }

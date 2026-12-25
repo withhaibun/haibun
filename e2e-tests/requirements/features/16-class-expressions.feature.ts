@@ -47,7 +47,7 @@ export const features: TKirejiExport = {
 		"The witness cites the origin of the declaration, the feature's step that states it.",
 		'variable ticket.witness.statedBy.origin.path is "./features/16-class-expressions.feature.ts"',
 		"A declaration that names a type that isn't declared is refused, naming the field to correct.",
-		"given refused as not that declare type Booking by id, with name, disjoint with Nonesuch, stored at private",
+		"given refused as unknown whether declare type Booking by id, with name, disjoint with Nonesuch, stored at private",
 		'variable refused.field is "@disjointWith"',
 		'variable refused.issue is "undeclared-type"',
 

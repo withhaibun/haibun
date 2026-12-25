@@ -17,7 +17,7 @@ import {
 	type TEndFeature,
 	declareSteps,
 } from "../lib/steps/domains/stepper.js";
-import { actionNotOK, actionOKWithProducts, isRefusal } from "../lib/domains/util.js";
+import { actionNotOK, actionUnknown, actionOKWithProducts, isRefusal } from "../lib/domains/util.js";
 import { counted, CountedFields } from "../lib/domains/hypermedia.js";
 import { SessionAuthority } from "../lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
@@ -157,7 +157,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				"Returns the signed delegations that this instance recorded to the key that signs the call, as the documents a holder presents. The step omits a revoked delegation. A key's holder reads the delegations to determine what the key may do here. The step returns only the calling key's delegations.",
 			action: async () => {
 				const controller = inCall()?.principal;
-				if (!controller) return actionNotOK("the call doesn't prove a key, and the delegation read returns only the signing key's delegations. Sign the call.");
+				if (!controller) return actionUnknown("the call doesn't prove a key, and the delegation read returns only the signing key's delegations. Sign the call.");
 				const held = await this.getAuthority().delegationsTo(controller);
 				return actionOKWithProducts({ ...held, ...counted(held.delegations.length) });
 			},

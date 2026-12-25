@@ -108,14 +108,14 @@ Environment variables cannot be overwritten.
 
 Referring to an undefined variable causes an error.
 
-    not that given missing setting as UndefinedVar
+    unknown whether given missing setting as UndefinedVar
 
 **7. Literals**
 
 A variable's name is one word or several, of letters, digits, underscores, hyphens and apostrophes, each word starting with a letter, a digit or an underscore. It doesn't hold the words `as`, `is`, `and`, `or` and `then`, which end a name. An unquoted term that starts that way names a variable, and is refused where it doesn't name one, so a literal that starts with a letter is quoted. A number, and JSON, are literals as written. A value of a domain is the domain's name, a colon and the quoted text.
 
     given greeting as "hello world"
-    not that given unread as hello.world
+    unknown whether given unread as hello.world
     given endpoint as "/api/items"
     variable endpoint is "/api/items"
     given alert as page-locator:"#alerts .item.active"
@@ -133,7 +133,7 @@ Some steppers provide variables that are updated when steps execute. For example
 
 Haibun enforces **soundness** by preventing invalid states. A variable cannot hold a value outside its domain.
 
-    not that given guest_role as roles:"guest" ;; without `not that`, this would fail because "guest" is not in roles
+    unknown whether given guest_role as roles:"guest" ;; without `unknown whether`, this would fail because "guest" is not in roles
 
 #### Built-in domains
 
@@ -231,7 +231,7 @@ A line that would read in two ways is refused with both readings, and a statemen
 
 ### Statements that hold a statement
 
-- `not that {statement}` - Negation: the statement was refuted. A statement that is unknown, such as a refused call, leaves it unknown
+- `not that {statement}` - Negation: the statement was refuted. A statement that is unknown leaves it unknown, such as a comparison of a variable that isn't set, an argument that doesn't read or a call its caller may not make. `not that variable x exists` states that `x` isn't set
 - `unknown whether {statement}` - The statement is unknown; state an expected refusal with `given r as unknown whether {statement}` and read its `action`
 - `some {variable} in {domain} is {check}` - Existential quantifier
 - `every {variable} in {domain} is {check}` - Universal quantifier

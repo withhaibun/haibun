@@ -541,7 +541,7 @@ class Haibun extends AStepper implements IHasCycles {
 				const world = this.getWorld();
 				const lines = heldToDomains(this.steppers, parsedStatement(featureStep, "names"));
 				const result = await proveStatements(stepperContext(world, this.steppers), featureStep, lines);
-				return result.ok ? OK : actionNotOK(`backgrounds failed: ${result.errorMessage}`);
+				return result.ok ? OK : { ...result, errorMessage: `backgrounds failed: ${result.errorMessage}` };
 			},
 		},
 		nothing: {

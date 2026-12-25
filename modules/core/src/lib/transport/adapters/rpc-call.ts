@@ -201,7 +201,7 @@ export class HostCalls {
 		const shown = await readRpcAnswer(SHOW_STEP_DEFINITIONS_METHOD, await this.post(SHOW_STEP_DEFINITIONS_METHOD, {}, (request) => sign(request, SHOW_STEPS_ACTION)));
 		if (shown.kind === "refused") return shown;
 		const step = pick(readStepDefinitions(shown.body).steps);
-		if (step === undefined) return { kind: "refused", error: `${this.base} shows no step ${wanted} to the key that signed the call`, verdict: VERDICT.refuted };
+		if (step === undefined) return { kind: "refused", error: `${this.base} shows no step ${wanted} to the key that signed the call`, verdict: VERDICT.unknown };
 		return readRpcAnswer(step.method, await this.post(step.method, params, (request) => sign(request, step.capability)));
 	}
 }

@@ -149,7 +149,7 @@ reading(every, N, [Xs], P, B, A, D, V, Why) :-
     ( Found = rows(Ms) -> for_all(N, Ms, Xs, P, B, A, D, V, Why) ; V = unknown, Why = Found ).
 reading(until, N, [Xs], P, B, A, D, V, Why) :- attempts(N, Xs, P, B, A, D, 1, V, Why).
 reading(ensure, _, [[apply(M)]], P, B, _, _, V, C) :- !, child(P, C), waypoint(ensure, M, C, B, V).
-reading(ensure, _, [_], _, _, _, _, refuted, not_waypoint).
+reading(ensure, _, [_], _, _, _, _, unknown, not_waypoint).
 
 any([], _, _, _, _, W, Why, W, Why).
 any([Xs|Rest], P, B, A, D, W, WW, V, Why) :-

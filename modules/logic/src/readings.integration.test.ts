@@ -151,7 +151,7 @@ const READINGS: [string, string, boolean][] = [
 	["a step's duration is a field of its member", 'pause for 30ms\nwhose "called" is "Haibun.pause", every step in steps is variable step.duration is more than 29', true],
 	[
 		"a waypoint states a rule for each value of its argument, which a line proves where the proof holds",
-		`declare set Meals as "dinner" and "lunch"\ngiven dinner as "cooked"\n${FEATURE_HEADING.wayfare}: Cooked is edible\nwaypoint {meal: Meals} is edible with variable {meal} is "cooked"\n"dinner" is edible\nnot that "lunch" is edible`,
+		`declare set Meals as "dinner" and "lunch"\ngiven dinner as "cooked"\ngiven lunch as "raw"\n${FEATURE_HEADING.wayfare}: Cooked is edible\nwaypoint {meal: Meals} is edible with variable {meal} is "cooked"\n"dinner" is edible\nnot that "lunch" is edible`,
 		true,
 	],
 	["a quantifier doesn't observe its own record, which hasn't ended", "passes\nevery step in steps is variable step.endedAtTime exists", true],
@@ -190,16 +190,16 @@ const READINGS: [string, string, boolean][] = [
 		`${FEATURE_HEADING.wayfare}: Greet\ngiven greeted as {who}\nwaypoint Greeted {who} with variable greeted is {who}\nensure Greeted "Ada"\nvariable greeted is "Ada"`,
 		true,
 	],
-	["ensure of a line that isn't a waypoint", "not that ensure passes", true],
+	["ensure of a line that isn't a waypoint", "unknown whether ensure passes", true],
 	["an alternative whose quoted term holds a connective", `given pair as "a or b"\nvariable pair is "a or b" or fails`, true],
 	["a waypoint applied below itself with the same arguments is unknown", `${FEATURE_HEADING.wayfare}: Loop\nensure Looped\nwaypoint Looped with fails\nensure Looped`, false],
 ];
 
 describe("the readings of the logic engine", () => {
-	it("returns from not that a failure without a refusal's cause as its cause and seqPath, without its text", async () => {
+	it("returns from not that and from unknown whether a failure without a refusal's cause as its cause and seqPath, without its text", async () => {
 		const failed = await passWithDefaults(`given refusal as not that fails\nvariable refusal.cause is "failed"\nmatches refusal.seqPath with "*.*"`, STEPPERS);
 		expect(failed.ok, "the products of not that").toBe(true);
-		const thrown = await passWithDefaults(`given thrown as not that throw an exception\nvariable thrown.cause is "failed"`, STEPPERS);
+		const thrown = await passWithDefaults(`given thrown as unknown whether throw an exception\nvariable thrown.cause is "failed"`, STEPPERS);
 		expect(thrown.ok, "a thrown error's cause").toBe(true);
 		const differs = await failWithDefaults(`given refusal as not that fails\nvariable refusal.cause is "lacks-action"`, STEPPERS);
 		expect(differs.ok, "a cause other than the failure's").toBe(false);
@@ -258,8 +258,8 @@ describe("the readings of the logic engine", () => {
 		world.clock = { ...world.clock, now: () => now, wait: (ms) => Promise.resolve(void (now += ms)) };
 		const withinMs = 1500 * UNTIL_RETRY_MS;
 		const result = await testWithWorld(world, `until variable ready is "never" within ${withinMs}ms`, STEPPERS);
-		expect(result.failure?.error.message).toContain(heldWithinRefusal(`until variable ready is "never" within ${withinMs}ms`, VERDICT.refuted, withinMs));
-		expect(result.failure?.error.message, "and why the last attempt didn't hold").toContain(lastTimeSinceSaid('variable ready is "never"', VERDICT.refuted));
+		expect(result.failure?.error.message).toContain(heldWithinRefusal(`until variable ready is "never" within ${withinMs}ms`, VERDICT.unknown, withinMs));
+		expect(result.failure?.error.message, "and why the last attempt didn't hold").toContain(lastTimeSinceSaid('variable ready is "never"', VERDICT.unknown));
 	});
 
 	it("records an ensure with the waypoint it names, its verdict and why the proof didn't hold, so a level reads the waypoint's evidence", async () => {

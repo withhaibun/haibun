@@ -59,8 +59,11 @@ export class StatedRefusalError extends Error {
 		super(message);
 	}
 }
-/** The result of a step whose claim the records don't prove: unknown, which isn't false in the open world. */
-export const actionUnknown = (errorMessage: string): TActionResult => ({ ...actionNotOK(errorMessage), verdict: VERDICT.unknown });
+/** The result of a step whose claim the records don't prove, or that ends without checking it: unknown, which isn't false in the open world, so its negation isn't proved. */
+export const actionUnknown = (errorMessage: string, carries?: Parameters<typeof actionNotOK>[1]): TActionResult => ({
+	...actionNotOK(errorMessage, carries),
+	verdict: VERDICT.unknown,
+});
 /** The result of a read whose service outside the actuality doesn't respond, such as an endpoint, a mail server or a container engine:
  *  unknown, since a service that doesn't respond doesn't refute a statement, and untested, so a feature that stops on it is untested
  *  rather than failed. */

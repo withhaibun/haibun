@@ -141,7 +141,7 @@ export const WEB_SERVER_CAPABILITIES = { stop: "WebServer:stop" } as const;
  */
 export const notARead = (method: string): TRpcRefusal => ({
 	error: `${method} was called as a read, but its step isn't declared as one. A step is a read only when its contract declares no writes and no action type other than ReadAction.`,
-	verdict: VERDICT.refuted,
+	verdict: VERDICT.unknown,
 });
 
 /** The runtime key that holds the web server of the feature in progress. */

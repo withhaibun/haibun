@@ -7,7 +7,7 @@ import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import * as z from "zod";
 import { AStepper, type IHasOptions } from "@haibun/core/lib/astepper.js";
-import { actionOK, actionNotOK, actionOKWithProducts, errorDetail, getFromRuntime, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
+import { actionOK, actionNotOK, actionOKWithProducts, actionUnknown, errorDetail, getFromRuntime, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
 import { ASK_TOOL_LIMIT, ASK_TOOL_LIMIT_MOST, RESPONSE_TIMEOUT_MS, type TDeploymentSettings, type TServedHydration } from "./domains/hydration.js";
 import { counted, getJsonLdContext } from "@haibun/core/lib/domains/hypermedia.js";
 import { Access, CONTEXT_DOCUMENT, haibunNsForHost } from "@haibun/core/lib/domains/resources.js";
@@ -246,7 +246,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 				try {
 					return actionOKWithProducts(await new GraphSource(this.getWorld()).layout());
 				} catch (err) {
-					return actionNotOK(`get graph layout: ${errorDetail(err)}`);
+					return actionUnknown(`get graph layout: ${errorDetail(err)}`);
 				}
 			},
 		},

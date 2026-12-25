@@ -52,8 +52,9 @@ export const keptEntries = <T>(record: Record<string, T>, kept: ReadonlySet<stri
 /** A list as a listing reads it: its items, how many there are, whether that count is a floor, and the field of each item
  *  that states its time, where its domain declares one. */
 export type TList = { items: TListItem[]; total: number; saturated: boolean; time?: string; fields?: readonly string[]; matched?: readonly string[] };
-/** Why a combinator makes no list: the refusal, and that its verdict is unknown where the items the list left out could change it. */
-export type TListRefusal = { refused: string; verdict?: typeof VERDICT.unknown };
+/** Why a combinator makes no list. It states refuted where it checked the list's count and the count didn't hold. Any other refusal leaves the statement unknown: a combinator
+ *  that doesn't apply to the list, or a count that the items the list left out could change. */
+export type TListRefusal = { refused: string; verdict?: typeof VERDICT.refuted };
 /** What a combinator makes of a list: another list, or why it can't. */
 export type TListing = (list: TList) => TList | TListRefusal;
 /** The list with only `items` of its items, counted. The count is a floor where the list held fewer items than it counted, since an item it left out could be kept. */
@@ -282,9 +283,9 @@ export const exactlyItems =
 		if (list.saturated)
 			return {
 				refused: `the list has ${list.total} or more items and its exact count wasn't computed, so it can't be checked for exactly ${count}. Check for at least ${count} instead`,
-				...(list.total > count ? {} : { verdict: VERDICT.unknown }),
+				...(list.total > count ? { verdict: VERDICT.refuted } : {}),
 			};
-		return list.total === count ? list : { refused: listCountRefusal(list.total, count) };
+		return list.total === count ? list : { refused: listCountRefusal(list.total, count), verdict: VERDICT.refuted };
 	};
 
 /** The list unchanged where it holds at least `count` items, and otherwise how many it holds. A count that is a floor below `count` leaves unknown whether the list holds
@@ -295,8 +296,8 @@ export const atLeastItems =
 		list.total >= count
 			? list
 			: list.saturated
-				? { refused: `the list has ${list.total} or more items and its exact count wasn't computed, so it can't be checked for at least ${count}`, verdict: VERDICT.unknown }
-				: { refused: `the list has ${list.total} items, fewer than ${count}` };
+				? { refused: `the list has ${list.total} or more items and its exact count wasn't computed, so it can't be checked for at least ${count}` }
+				: { refused: `the list has ${list.total} items, fewer than ${count}`, verdict: VERDICT.refuted };
 
 /** The query that states `query` and then the stage's query. Returns undefined where the stage doesn't have a query, or
  *  where it orders a list whose order, offset or limit `query` already states. */

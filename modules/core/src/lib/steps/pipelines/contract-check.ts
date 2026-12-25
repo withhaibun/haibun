@@ -99,9 +99,11 @@ export async function assumedChecked(world: TWorld): Promise<TAssumedChecked | u
 	return { checks: checks.length === 0 ? undefined : checks.join("\n"), claims: [...fields, ...claimed.claims] };
 }
 
-/** Returns the result of a call its contract's check refused, with the checks the call ran. */
-export const contractRefusal = ({ reason, statement }: NonNullable<TContractOutcome["refused"]>, checks: readonly string[]): TActionResult =>
-	actionNotOK(reason, { contract: { statement, checks: checks.join("\n") } });
+/** Returns the result of a call its contract's check refused, with the checks the call ran and the verdict of the statement that refused it. */
+export const contractRefusal = ({ reason, statement }: NonNullable<TContractOutcome["refused"]>, checks: readonly string[]): TActionResult => ({
+	...actionNotOK(reason, { contract: { statement, checks: checks.join("\n") } }),
+	verdict: statement.verdict,
+});
 
 /** Returns a call's value as its check reads it: a record of a stored type as the node that states its type, the reference to
  *  the record a value names by its id where the value's domain refers to a stored type, else the value. */

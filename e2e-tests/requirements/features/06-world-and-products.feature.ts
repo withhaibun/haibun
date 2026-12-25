@@ -26,6 +26,8 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A domain admits only its values" }),
 		'declare set Levels as "log" and "info"',
 		'given level as Levels:"info"',
-		'not that given refused level as Levels:"error"',
+		"A value the domain doesn't hold is refused before the binding runs, so the line's verdict is unknown, with the refusal as its cause.",
+		'given outside as unknown whether given refused level as Levels:"error"',
+		'variable outside.cause is "invalid"',
 	],
 };

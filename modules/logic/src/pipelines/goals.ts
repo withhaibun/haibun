@@ -117,6 +117,12 @@ export async function resolved(scope: TGoalScope, parent: TFeatureStep, goal: st
 	return actionOKWithProducts({ ...resolution, statements: [line, renderStepLine(pattern, { goal: literalTerm(goal, DOMAIN_DOMAIN_KEY) }, [])] });
 }
 
+/** The result of a plan whose step `result` states didn't hold: that step's own result, stated of the plan's line. */
+const stoppedAt = (parent: TFeatureStep, result: TStepResult & { ok: false }): TActionResult => ({
+	...result,
+	errorMessage: `\`${parent.in}\` stopped at \`${result.in}\`, which failed: ${result.errorMessage}`,
+});
+
 /** The refusal of the line `line`, which ensures `goal`, where the steps of its plan take the values `needs` names. */
 export const planTakesRefusal = (line: string, goal: string, needs: readonly string[]): string =>
 	`\`${line}\` needs the caller to supply ${needs.join(", ")}, which the steps of its plan take. Supply each through \`plan "${goal}"\`.`;
@@ -126,16 +132,17 @@ export async function ensured(scope: TGoalScope, parent: TFeatureStep, goal: str
 	const resolution = await resolutionOf(scope, goal);
 	if (resolution.verdict === VERDICT.proved) return actionOKWithProducts(resolution);
 	const [plan] = resolution.plans;
-	if (plan === undefined) return actionNotOK(`\`${parent.in}\` doesn't hold: ${unmetOf(resolution)}`);
+	if (plan === undefined) return { ...actionNotOK(`\`${parent.in}\` doesn't hold: ${unmetOf(resolution)}`), verdict: resolution.verdict };
 	const needs = plan.steps.flatMap(({ stepperName, stepName }) => scope.ctx.registry.named(stepMethodName(stepperName, stepName)).descriptor.inputSchema.required);
-	if (needs.length > 0) return actionNotOK(planTakesRefusal(parent.in, goal, needs), { remedy: { do: REMEDY.call, step: stepMethodName(scope.stepper, "plan") } });
+	if (needs.length > 0)
+		return { ...actionNotOK(planTakesRefusal(parent.in, goal, needs), { remedy: { do: REMEDY.call, step: stepMethodName(scope.stepper, "plan") } }), verdict: resolution.verdict };
 	for (const step of plan.steps) {
 		const { result } = await proveUnder(scope.ctx, parent, stepMethodName(step.stepperName, step.stepName), {});
-		if (!result.ok) return actionNotOK(`\`${parent.in}\` stopped at \`${result.in}\`, which failed: ${result.errorMessage}`);
+		if (!result.ok) return stoppedAt(parent, result);
 	}
 	const again = await resolutionOf(scope, goal);
 	if (again.verdict === VERDICT.proved) return actionOKWithProducts(again);
-	return actionNotOK(`The steps of the plan for \`${parent.in}\` passed, but there is still no fact of ${goal}. Declare ${goal} as the products of the plan's last step.`);
+	return actionUnknown(`The steps of the plan for \`${parent.in}\` passed, but there is still no fact of ${goal}. Declare ${goal} as the products of the plan's last step.`);
 }
 
 /** Writes a plan's record in place of the record it held, at the read level of its caller, so its owner reads it back. The
@@ -187,7 +194,7 @@ export async function planAdvanced(scope: TGoalScope, parent: TFeatureStep, plan
 	const held = await readPlan(store, plan);
 	if (held.owner !== inCall()?.principal) {
 		const began = held.owner === undefined ? "a caller without a principal" : held.owner;
-		return actionNotOK(
+		return actionUnknown(
 			`\`${parent.in}\` tries to advance a plan that ${began} began, and only the caller that began a plan may advance it. Begin a plan of your own with \`plan "${held.goal}"\`.`,
 		);
 	}
@@ -195,7 +202,7 @@ export async function planAdvanced(scope: TGoalScope, parent: TFeatureStep, plan
 	const next = resolution.plans[0]?.steps[0];
 	if (resolution.verdict !== VERDICT.unknown || next === undefined) return await planProducts(scope, parent.in, plan, held.goal, held.factIds);
 	const { result, fact } = await proveUnder(scope.ctx, parent, stepMethodName(next.stepperName, next.stepName), args);
-	if (!result.ok) return actionNotOK(`\`${parent.in}\` stopped at \`${result.in}\`, which failed: ${result.errorMessage}`);
+	if (!result.ok) return stoppedAt(parent, result);
 	const factIds = [...held.factIds, fact];
 	await writePlan(scope, plan, { ...held, factIds });
 	return await planProducts(scope, parent.in, plan, held.goal, factIds);

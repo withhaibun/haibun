@@ -47,7 +47,7 @@ export const features: TKirejiExport = {
 		`rpc call "TestServer-nothing" to "${RPC}" is refused as "unproven"`,
 		`rpc call "TestServer-protectedRpcPing" to "${RPC}" signed by "ranger" for "TestServer:protected"`,
 		`rpc call "TestServer-protectedAdminRpcPing" to "${RPC}" signed by "ranger" for "TestServer:protected" is refused lacking "TestServer:admin"`,
-		`not that rpc call "TestServer-protectedRpcPing" to "${RPC}" signed by "stranger" for "TestServer:protected"`,
+		`unknown whether rpc call "TestServer-protectedRpcPing" to "${RPC}" signed by "stranger" for "TestServer:protected"`,
 
 		scenario({ scenario: "A call from outside isn't given a secret, whatever it may read" }),
 		`A password, a token or a key is an operating value of this instance, and not one of its private records. A feature this instance runs takes a secret as the value of a step's parameter. A caller from outside that holds the read of private records could send the value to a page or to another host, so its call is refused before a step takes the value. The refusal is the cause invalid, with the parameter to correct as its remedy, and it doesn't hold the secret. A variable that isn't a secret is given to the same caller.`,
@@ -90,8 +90,8 @@ export const features: TKirejiExport = {
 		'webserver is listening for "capability over mcp"',
 		'accept authority from "ranger" for "TestServer:protected,Read:public"',
 		`at least 1, whose "method" is "TestServer-protectedRpcPing", matching "TestServer-protected", mcp steps shown by "${MCP}" to "ranger"`,
-		`not that mcp call "TestServer-protectedRpcPing" to "${MCP}"`,
+		`mcp call "TestServer-protectedRpcPing" to "${MCP}" is refused as "unproven"`,
 		`mcp call "TestServer-protectedRpcPing" to "${MCP}" signed by "ranger" for "TestServer:protected"`,
-		`not that mcp call "TestServer-protectedAdminRpcPing" to "${MCP}" signed by "ranger" for "TestServer:protected"`,
+		`mcp call "TestServer-protectedAdminRpcPing" to "${MCP}" signed by "ranger" for "TestServer:protected" is refused lacking "TestServer:admin"`,
 	],
 };

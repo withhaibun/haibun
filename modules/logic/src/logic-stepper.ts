@@ -16,7 +16,7 @@ import {
 	DOMAIN_JSON_OBJECT,
 	namesMember,
 } from "@haibun/core/lib/domains/domains.js";
-import { actionNotOK, actionOK, actionOKWithProducts, errorDetail, getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionUnknown, actionOK, actionOKWithProducts, errorDetail, getStepperOption } from "@haibun/core/lib/domains/util.js";
 import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
@@ -254,7 +254,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: NOT_THAT_GWTA,
 			description:
-				"Holds where its statement is refuted, is refuted where its statement is proved, and is unknown or a contradiction where its statement is: ¬P. It negates a step's line and a statement of facts, such as `not that {capability} is revoked`. A missing fact makes a statement refuted only where its relation is declared complete. Its products hold why its statement didn't hold: the refusal's cause with its fields and its remedy, or the cause failed, and the failing step's seqPath, so a feature that expects a refusal confirms its cause with set … from not that … and then variable ….cause and its fields.",
+				"Holds where its statement is refuted, is refuted where its statement is proved, and is unknown or a contradiction where its statement is: ¬P. It negates a step's line and a statement of facts, such as `not that {capability} is revoked`. A missing fact makes a statement refuted only where its relation is declared complete. A call that is refused before it runs, since an argument doesn't read, its context doesn't open or its caller may not make it, isn't judged, so its negation is unknown: state such a refusal with unknown whether or is refused as. Its products hold why its statement was refuted: the refusal's cause with its fields and its remedy, or the cause failed, and the failing step's seqPath, so a feature confirms the cause with given … as not that … and then variable ….cause and its fields.",
 			contract: { products: DOMAIN_REFUSAL, changes: [] },
 			reading: READING.notThat,
 		},
@@ -338,7 +338,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				"Proves a statement of one step under this step, and returns its verdict, the records its proof wrote, the calls among them with the actions that allowed each, and the line of the first goal it couldn't prove.",
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_DERIVATION },
 			action: async ({ statement }, featureStep) => {
-				if (statement.length !== 1) return actionNotOK(`\`${featureStep.in}\` contains ${statement.length} steps. Give exactly one step to show its derivation.`);
+				if (statement.length !== 1) return actionUnknown(`\`${featureStep.in}\` contains ${statement.length} steps. Give exactly one step to show its derivation.`);
 				return actionOKWithProducts(await derivationUnder(stepperContext(this.getWorld(), this.steppers), reasoner(), featureStep, itemAt(statement, 0)));
 			},
 		},

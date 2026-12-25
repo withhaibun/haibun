@@ -49,7 +49,7 @@ export const features: TKirejiExport = {
 		'variable tally is "two"',
 
 		scenario({ scenario: "A negation holds over a refuted statement, and the unknown holds over a statement that is unknown" }),
-		"A step that fails is refuted, and a waypoint that ensure proves is unknown where its proof doesn't hold, since a proof that doesn't hold doesn't make its outcome false. Its negation stays unknown.",
+		"A step whose check doesn't hold is refuted, and a waypoint that ensure proves is unknown where its proof doesn't hold, since a proof that doesn't hold doesn't make its outcome false. Its negation stays unknown.",
 		'given course as "soup"',
 		'not that variable course is "salad"',
 		wayfareHeading("Prepare a course"),
@@ -58,6 +58,16 @@ export const features: TKirejiExport = {
 		"not that not that unknown whether ensure soup is raw",
 		"A negation reads a waypoint through its proof alone and doesn't run its wayfare, so it holds where the proof is refuted.",
 		'not that "soup" is raw',
+
+		scenario({ scenario: "A statement that isn't checked proves nothing, and neither does its negation" }),
+		"Only a check that ran and didn't hold refutes a statement. A statement whose variable isn't set, whose argument doesn't read, whose permission its caller doesn't hold or whose step stops short isn't checked, so it is unknown and so is its negation. A mistyped name inside `not that` then stops the feature, where it would otherwise pass a rule that nothing checked. A line that no step reads is refused as the feature loads.",
+		'given kitchen as "closed"',
+		'not that variable kitchen is "open"',
+		'unknown whether variable kitchn is "open"',
+		'unknown whether not that variable kitchn is "open"',
+		'unknown whether not that "open" is in kitchn',
+		'unknown whether not that pause for "soon"',
+		'if not that variable kitchen is "open" then unknown whether not that variable kitchn is "open"',
 
 		scenario({ scenario: "A statement writes its records at the access level a combinator states" }),
 		"Each record the statement writes that doesn't state its level, and that the store doesn't hold, is written at the level stated, within what its type declares and its caller may write, so the combinator doesn't widen a caller's authority.",

@@ -28,7 +28,7 @@ const sandboxedWhile =
 export const servedFileRefusal = (path: string, allowingOption: string): TRpcRefusal => ({
 	error: `${path}: reading a served file requires the action ${READS_A_SERVED_FOLDER}, which this caller isn't allowed. To serve these files to every browser, allow ${READS_A_SERVED_FOLDER} without a delegation in ${allowingOption}.`,
 	remedy: { do: "request", action: READS_A_SERVED_FOLDER },
-	verdict: VERDICT.refuted,
+	verdict: VERDICT.unknown,
 });
 
 /** What a served folder's routes read: actuality's runtime, the server's callers, the option that allows a read without a

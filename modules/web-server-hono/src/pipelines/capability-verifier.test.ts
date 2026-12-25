@@ -298,7 +298,7 @@ describe("a route that requires an action", () => {
 		expect(await ownKeyOnly.json(), "a key without a delegated action receives the refusal of a caller without a proof").toEqual(unprovenRefusal("/held/one"));
 		const failed = await held([])(signedRequest("note.revoke").headers);
 		expect(failed.status).toBe(REFUSED_INVOCATION);
-		expect(await failed.json()).toEqual({ error: "/held/one: the presented authority failed verification: not this one", remedy: RELOAD.authority, verdict: VERDICT.refuted });
+		expect(await failed.json()).toEqual({ error: "/held/one: the presented authority failed verification: not this one", remedy: RELOAD.authority, verdict: VERDICT.unknown });
 	});
 });
 

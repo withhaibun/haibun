@@ -17,7 +17,7 @@ import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { Access, DOMAIN_PERSISTED_TYPE, LinkRelations, PRINCIPAL_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
-import { actionNotOK, actionOKWithProducts, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts, actionUnknown, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { MODIFIER, MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
 import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -222,7 +222,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			contract: { products: DOMAIN_SELECT_VALUES },
 			action: async ({ label }) => {
 				const values = await this.graph().selectValues(label);
-				return values === undefined ? actionNotOK(filterTopologyMissingRefusal(label)) : actionOKWithProducts({ values });
+				return values === undefined ? actionUnknown(filterTopologyMissingRefusal(label)) : actionOKWithProducts({ values });
 			},
 		},
 		getClusteredQuads: {
@@ -241,7 +241,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 					return actionOKWithProducts({ ...sample, taskStates: await source.taskStates(taskStatesPorts(this.getWorld()), sample.clusters) });
 				} catch (err) {
 					if (err instanceof RefusalError) return refusedResult(err);
-					return actionNotOK(`the clustered sample wasn't read: ${errorDetail(err)}`);
+					return actionUnknown(`the clustered sample wasn't read: ${errorDetail(err)}`);
 				}
 			},
 		},
@@ -287,7 +287,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 					return actionOKWithProducts({ site: await this.graph().federate(openPeerGraphSource, where) });
 				} catch (err) {
 					if (err instanceof RefusalError) throw err;
-					return actionNotOK(`the graph reads of ${where} weren't federated: ${errorDetail(err)}`);
+					return actionUnknown(`the graph reads of ${where} weren't federated: ${errorDetail(err)}`);
 				}
 			},
 		},
@@ -303,7 +303,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			// The same counts a page computes over its own copy of the graph, so the two never drift.
 			action: async ({ query }) => {
 				const compiled = new RecordQueries(this.getWorld()).compiledDensity(query);
-				if ("refused" in compiled) return actionNotOK(compiled.refused);
+				if ("refused" in compiled) return actionUnknown(compiled.refused);
 				const { buckets } = await this.getWorld().shared.getStore().density(compiled);
 				return actionOKWithProducts({ buckets, ...counted(buckets.length) });
 			},
@@ -322,7 +322,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 				const store = this.getWorld().shared.getStore();
 				const page = await new RecordQueries(this.getWorld()).page(query, (compiled) => store.readRecords(compiled), taskStatesPorts(this.getWorld()));
 				if ("remedy" in page) return refusedResult(page);
-				return "refused" in page ? actionNotOK(page.refused) : actionOKWithProducts(page);
+				return "refused" in page ? actionUnknown(page.refused) : actionOKWithProducts(page);
 			},
 		},
 	});

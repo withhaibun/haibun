@@ -8,7 +8,7 @@ import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_NUMBER, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { endOf, stateEnd, unelapsedRefusal } from "@haibun/core/lib/actuality/domains/verification-time.js";
@@ -96,6 +96,13 @@ class RecordsReader extends AStepper implements IHasCycles {
 				stateEnd(ends, verified);
 				return Promise.resolve({ ...refusedResult(unelapsedRefusal(ends, verified)), verdict: VERDICT.unknown });
 			},
+		},
+		periodLasts: {
+			readsAt: Access.public,
+			description: TEST_STEP,
+			gwta: `the period lasts {days: ${DOMAIN_NUMBER}} days`,
+			contract: {},
+			action: () => Promise.resolve(actionOK()),
 		},
 		file: {
 			description: TEST_STEP,
@@ -227,6 +234,11 @@ export function describeProofReaders(name: string, steppers: CStepper[]): void {
 			["the end of a period from a time", 'reading at "public", if show steps then unknown whether the period from began has ended'],
 			["the end of a period that a step beneath an item compared", 'reading at "public", for each step of limited to 2, show steps: The period is open'],
 			["the member sent to another host", `reading at "public", if show steps then every name in names is on host ${ON_HOST}, validate step name`],
+			["the argument a step's domain refuses, whose negation isn't judged", 'reading at "public", if show steps then unknown whether not that the period lasts one days'],
+			[
+				"the variable whose value a comparison's domain refuses, whose negation isn't judged",
+				'reading at "public", if show steps then unknown whether not that variable one is less than 3',
+			],
 			["the argument that a claim about an assumed record names", 'reading at "public", if show steps then file a card under one'],
 			["the argument a step's products quote", 'reading at "public", validate step one'],
 			["the argument that the products beneath a step quote", 'reading at "public", if show steps then validate step one'],

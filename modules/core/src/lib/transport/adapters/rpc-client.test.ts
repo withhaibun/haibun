@@ -310,12 +310,12 @@ describe("the refusal of a call whose response didn't come from actuality", () =
 		expect(notFromActuality("Stepper-echo", 401, "text/plain", "401 Unauthorized\n", "https://site.example")).toEqual({
 			error: "Stepper-echo: this call didn't reach actuality. A proxy or server in front of actuality responded with 401 (text/plain): 401 Unauthorized.",
 			remedy: { do: "sign-in", at: "https://site.example" },
-			verdict: VERDICT.refuted,
+			verdict: VERDICT.unknown,
 		});
 		expect(notFromActuality("Stepper-echo", 401, "text/plain", "401 Unauthorized").remedy, "the sign-in isn't offered where the caller doesn't pass the site").toBeUndefined();
 		expect(notFromActuality("Stepper-echo", 502, "text/html", "Bad Gateway", "https://site.example")).toEqual({
 			error: "Stepper-echo: this call didn't reach actuality. A proxy or server in front of actuality responded with 502 (text/html): Bad Gateway.",
-			verdict: VERDICT.refuted,
+			verdict: VERDICT.unknown,
 		});
 	});
 });

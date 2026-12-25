@@ -39,6 +39,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A waypoint states a rule for each value of a closed domain" }),
 		'declare set Dishes as "stew" and "salad"',
 		'given stew as "cooked"',
+		'given salad as "raw"',
 		wayfareHeading("Cooked dishes are edible"),
 		'waypoint {dish: Dishes} is edible with variable {dish} is "cooked"',
 		'"stew" is edible',

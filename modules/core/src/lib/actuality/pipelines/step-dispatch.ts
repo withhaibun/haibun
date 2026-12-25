@@ -12,7 +12,7 @@ import { HEADINGS, type TActionResult, type TStepResult, type TSeqPath } from ".
 import { performingPrincipal } from "../../pipelines/principal.js";
 import { TRACE_SEQ_PATH, Timer, FEATURE_START, SCENARIO_START, SUBSTEP_LEVEL, STATUS, RECORDED_STATUS, verdictOf, VERDICT, type TStepEnd } from "../../domains/protocol.js";
 import { streamContext } from "../../transport/domains/step-stream-context.js";
-import { actionNotOK } from "../../domains/util.js";
+import { actionUnknown } from "../../domains/util.js";
 import { isRead, leavesRecord, outlivesFeature } from "../../domains/actions.js";
 import { normalizeDomainKey } from "../../domains/domains.js";
 import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
@@ -132,10 +132,10 @@ export const proveStatements = (ctx: DispatchContext, parent: TFeatureStep, stat
 export async function provedList(ctx: DispatchContext, parent: TFeatureStep, statement: readonly TFeatureStep[]): Promise<{ list: TList } | { failure: TActionResult }> {
 	let read: TList | undefined;
 	const listed = listedStatement(ctx.world, statement, [{ listing: (list) => ((read = list), list) }]);
-	if ("refused" in listed) return { failure: actionNotOK(listed.refused) };
+	if ("refused" in listed) return { failure: actionUnknown(listed.refused) };
 	const proved = await proveStatements(ctx, parent, listed);
 	if (!proved.ok) return { failure: proved };
-	if (read === undefined) return { failure: actionNotOK("the statement didn't return a list. Use a step that returns a list here, such as show steps.") };
+	if (read === undefined) return { failure: actionUnknown("the statement didn't return a list. Use a step that returns a list here, such as show steps.") };
 	return { list: read };
 }
 
@@ -236,7 +236,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		// line states its reason.
 		const described = action.step.description ? `: ${action.step.description}` : "";
 		return pushAndReturn(
-			stepResultOf(actionNotOK(`No step named ${method} is registered${described}. Load the stepper that declares it.`), action, start, Timer.since(), featureStep),
+			stepResultOf(actionUnknown(`No step named ${method} is registered${described}. Load the stepper that declares it.`), action, start, Timer.since(), featureStep),
 		);
 	}
 
@@ -285,11 +285,11 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 			{ ...callOf(world, refusal === undefined), accessLevel },
 		);
 	}
-	// A refused call ends as failed with the refusal, so its record states why it didn't run, and the refusal reaches the caller.
+	// A refused call ends as failed with the refusal, so its record states why it didn't run, and the refusal reaches the caller. It isn't judged, so its verdict is unknown.
 	if (refusal !== undefined) {
 		if (started) {
-			await moveActuality(world, stepEndEvent(stated, called, { status: STATUS.failed, verdict: VERDICT.refuted, error: refusal.message, products: undefined }, world.clock.now()));
-			await writeStepEnd(world, started, { status: RECORDED_STATUS.failed, verdict: VERDICT.refuted, error: refusal.message });
+			await moveActuality(world, stepEndEvent(stated, called, { status: STATUS.failed, verdict: VERDICT.unknown, error: refusal.message, products: undefined }, world.clock.now()));
+			await writeStepEnd(world, started, { status: RECORDED_STATUS.failed, verdict: VERDICT.unknown, error: refusal.message });
 		}
 		throw refusal;
 	}

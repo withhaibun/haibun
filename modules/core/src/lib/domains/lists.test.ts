@@ -174,6 +174,7 @@ describe("the combinators that keep items by a field's value", () => {
 		expect(limited).toMatchObject({ total: 2, saturated: true });
 		expect(atLeastItems(3)(perFieldItems(1, "role")(whole(people.items)) as TList), "four people of two roles aren't three roles").toEqual({
 			refused: "the list has 2 items, fewer than 3",
+			verdict: VERDICT.refuted,
 		});
 		expect(perFieldItems(-1, "role")(people)).toEqual({ refused: "can't limit each value to -1 items. Give a count of 0 or more" });
 	});
@@ -183,17 +184,16 @@ describe("the combinators that state how many items a list holds", () => {
 	const exact = { ...records, saturated: false };
 	it("return the list where it holds exactly the count, and refuse another count or a floor", () => {
 		expect(exactlyItems(3)(exact)).toEqual(exact);
-		expect(exactlyItems(2)(exact)).toEqual({ refused: "the list has 3 items, not exactly 2" });
+		expect(exactlyItems(2)(exact)).toEqual({ refused: "the list has 3 items, not exactly 2", verdict: VERDICT.refuted });
 		expect(exactlyItems(3)(records)).toEqual({
 			refused: "the list has 3 or more items and its exact count wasn't computed, so it can't be checked for exactly 3. Check for at least 3 instead",
-			verdict: VERDICT.unknown,
 		});
 	});
 
 	it("return the list where it holds at least the count, a floor among them, and refuse fewer", () => {
 		expect(atLeastItems(3)(records)).toEqual(records);
 		expect(atLeastItems(1)(exact)).toEqual(exact);
-		expect(atLeastItems(4)(exact)).toEqual({ refused: "the list has 3 items, fewer than 4" });
+		expect(atLeastItems(4)(exact)).toEqual({ refused: "the list has 3 items, fewer than 4", verdict: VERDICT.refuted });
 	});
 });
 
@@ -209,13 +209,13 @@ describe("a filter of a list that holds fewer items than it counts", () => {
 	])("%s counts a floor, so that the list holds fewer than a count is unknown and not refuted", (_combinator, filter) => {
 		const kept = filter(page) as TList;
 		expect(kept.saturated).toBe(true);
-		expect(atLeastItems(4)(kept), "a record past the page could be kept").toHaveProperty("verdict", VERDICT.unknown);
-		expect(exactlyItems(kept.items.length)(kept)).toHaveProperty("verdict", VERDICT.unknown);
+		expect(atLeastItems(4)(kept), "a record past the page could be kept").not.toHaveProperty("verdict");
+		expect(exactlyItems(kept.items.length)(kept)).not.toHaveProperty("verdict");
 	});
 
 	it("is refuted of a floor that already passes an exact count, and of a list that holds each item it counts", () => {
-		expect(exactlyItems(2)(perFieldItems(1, "name")(page) as TList)).not.toHaveProperty("verdict");
-		expect(atLeastItems(1)(whoseItems("name", { operator: "eq", value: "Dee" })(whole(records.items)) as TList)).not.toHaveProperty("verdict");
+		expect(exactlyItems(2)(perFieldItems(1, "name")(page) as TList)).toHaveProperty("verdict", VERDICT.refuted);
+		expect(atLeastItems(1)(whoseItems("name", { operator: "eq", value: "Dee" })(whole(records.items)) as TList)).toHaveProperty("verdict", VERDICT.refuted);
 	});
 });
 
