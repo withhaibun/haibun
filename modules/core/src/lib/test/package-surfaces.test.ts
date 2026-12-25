@@ -1,6 +1,9 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
+	exitFindings,
+	EXIT_UNSTATED,
+	EXIT_UNUSED,
 	IO_PRIMITIVE,
 	ioAdaptersIn,
 	ioPrimitiveFindings,
@@ -80,12 +83,30 @@ describe("a closed package's surface", () => {
 	});
 });
 
+describe("a file that opens a connection through an exit", () => {
+	it("is found where the repository doesn't state what bounds what it sends, as is a statement of a file that opens none", () => {
+		const [UNLISTED, RENAMED, TYPED, LISTED, FORMER] = ["src/unlisted.ts", "src/renamed.ts", "src/typed.ts", "src/listed.ts", "src/former.ts"] as const;
+		const texts = {
+			[UNLISTED]: 'import { egress } from "../../adapters/egress-zone.js";\n',
+			[RENAMED]: '\nimport { endpointFetch as leave } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";\n',
+			[TYPED]: 'import type { egress } from "@haibun/core/lib/adapters/egress-gate.js";\n',
+			[LISTED]: 'import { egress } from "@haibun/core/lib/adapters/egress-gate.js";\n',
+			[FORMER]: 'import { withinEgressZone } from "@haibun/core/lib/adapters/egress-gate.js";\n',
+		};
+		expect(exitFindings(sourcesOf(texts), { [LISTED]: "sends no record", [FORMER]: "sends no record" })).toEqual([
+			{ file: UNLISTED, finding: EXIT_UNSTATED, line: 1 },
+			{ file: RENAMED, finding: EXIT_UNSTATED, line: 2 },
+			{ file: FORMER, finding: EXIT_UNUSED },
+		]);
+	});
+});
+
+/** The sources of `texts`, by file. */
+const sourcesOf = (texts: Record<string, string>) => new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+
 describe("a use of an I/O primitive", () => {
 	/** Each use of an I/O primitive in the files `texts` holds, as `file:line finding`. */
-	const usesIn = (texts: Record<string, string>): string[] =>
-		ioPrimitiveFindings(new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]))).map(
-			({ file, line, finding }) => `${file}:${line} ${finding}`,
-		);
+	const usesIn = (texts: Record<string, string>): string[] => ioPrimitiveFindings(sourcesOf(texts)).map(({ file, line, finding }) => `${file}:${line} ${finding}`);
 
 	it("is found as a bare fetch, through a global host or not, and as an import of a Node I/O module, static or dynamic", () => {
 		const text =

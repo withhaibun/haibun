@@ -59,6 +59,51 @@ describeRepositoryRules({
 		"TestRunnerStepper.noteEverythingChanged": "clears the outcomes the store holds for the config at the path",
 		"WebPlaywright.acceptEndpointRequest": "names an artifact, which the storage saves below the step's own directory",
 	},
+	// The telemetry exporters send through the exit for their endpoint, which the one adapter opens, and the monitor starts spans and log
+	// records through the API alone, so an event it doesn't export reaches no exporter.
+	packageSurfaces: {
+		"@opentelemetry/api": { importers: /^modules\/monitor-otel\/src\/monitor-otel-stepper\.ts$/, values: ["trace", "SpanStatusCode", "context"], members: {}, options: {} },
+		"@opentelemetry/api-logs": {
+			importers: /^modules\/monitor-otel\/src\/(monitor-otel-stepper|adapters\/otlp)\.ts$/,
+			values: ["logs", "SeverityNumber"],
+			members: {},
+			options: {},
+		},
+		"@opentelemetry/": {
+			importers: /^modules\/monitor-otel\/src\/adapters\/otlp\.ts$/,
+			values: [
+				"BatchSpanProcessor",
+				"NodeTracerProvider",
+				"OTLPTraceExporter",
+				"resourceFromAttributes",
+				"ATTR_SERVICE_NAME",
+				"ATTR_SERVICE_VERSION",
+				"LoggerProvider",
+				"BatchLogRecordProcessor",
+				"OTLPLogExporter",
+			],
+			members: {},
+			options: {},
+		},
+	},
+	exits: {
+		"modules/cli/src/adapters/docker-containers.ts": "sends no record: it asks whether a container's address is ready",
+		"modules/cli/src/root.ts": "sends no record: it begins with an instance the supervisor launched on this machine",
+		"modules/core/src/lib/adapters/namespace-publication.ts": "sends no record: it reads the published namespace",
+		"modules/core/src/lib/adapters/port-occupant.ts": "sends no record: it asks what listens at a port of this machine",
+		"modules/core/src/lib/transport/adapters/endpoint-fetch.ts": "opens the exit for each file that imports it, which this list states",
+		"modules/core/src/lib/transport/root.ts":
+			"a remote step's arguments, as its line states them, to a host the config names. The envelope states the limit of a model's turn, by which the host refuses what the turn sends on",
+		"modules/core/src/steps/root.ts": "the filters of a read, to the instance a federate step names. That instance returns what the caller's delegation there reads",
+		"modules/monitor-otel/src/adapters/otlp.ts": "the events a reader of the EXPORTED_LEVEL option's level reads, which the monitor checks before it starts a span or a log record",
+		"modules/shu/src/root.ts": "the filters of a graph read, to the peer a federate step names. That peer returns what the caller's delegation there reads",
+		"modules/web-playwright/src/adapters/browser-factory.ts":
+			"the commands of the browser steps, to the browser the option names. What a page of that browser sends isn't held by the gate or by a level",
+		"modules/web-playwright/src/adapters/page-fetch.ts":
+			"the address, the headers and the body a request step's line states, which a delegation's caveat bounds by address and no level bounds",
+		"modules/web-server-hono/src/adapters/auth.ts": "sends no record: it reads an address without a sign-in",
+		"modules/web-server-hono/src/adapters/recording-relay.ts": "a test's exchanges, as it received them, to the instance the relay stands before",
+	},
 	prose: { roots: [...sources, ...features, "e2e-tests", "docs", "scripts"], exclude: [] },
 	downstreamNames: ["spopg", "muskeg", "Triton"],
 	// The config that the configs of served instances extend.

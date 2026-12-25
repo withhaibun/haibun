@@ -29,7 +29,16 @@ import {
 	symbolFindings,
 } from "./literal-rules.js";
 import { repeatedPortFindings } from "./port-rules.js";
-import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, unstatedEnvFindings, type TPackageSurfaces } from "./package-surfaces.js";
+import {
+	exitFindings,
+	ioAdaptersIn,
+	ioPrimitiveFindings,
+	packageSurfaceFindings,
+	shellCommandFindings,
+	unstatedEnvFindings,
+	type TExits,
+	type TPackageSurfaces,
+} from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { actionsRequired, stepRequirements } from "../domains/actions.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
@@ -128,6 +137,9 @@ export type TRepositoryRules = {
 	/** Each package whose surface the repository closes: the files that import it, the values they import, and the members and options
 	 *  they don't name, such as a library's own HTTP client beside the path the repository guards. */
 	packageSurfaces?: TPackageSurfaces;
+	/** Each source file that opens a connection through an exit, `egress` or `endpointFetch`, with what bounds what it sends: the level of the
+	 *  records it carries, or that it carries none. The gate holds an exit to its address, and this states what goes to it. */
+	exits: TExits;
 	/** The roots of the steppers the step rules read. */
 	stepperRoots: readonly string[];
 	/** The steppers of each repository this one builds on, whose types its edges may reach. */
@@ -258,6 +270,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				};
 				const fix = "move the functions that take the port into one class that receives it in its constructor, and name the class for what it does";
 				await expectWithinBaseline({ baselineFile: baseline("port-functions"), found: repeatedPortFindings(sources, moduleOf), testFile, fix, ...scopedOpt });
+			});
+			it("states what bounds what each file sends that opens a connection through an exit", () => {
+				const { exits } = rules;
+				expectListed(Object.keys(exits), "each exits entry");
+				expect(
+					described(exitFindings(sources, exits)),
+					"state in `exits` which records the file sends and what bounds their level, or remove the entry of a file that sends nothing",
+				).toEqual([]);
 			});
 			it("runs each command as an executable and an argument array, without a shell (review C8, C9)", () => {
 				expect(described(shellCommandFindings(sources)), "spawn or execFile the executable with an argument array, so a path or a name stays one argument").toEqual([]);

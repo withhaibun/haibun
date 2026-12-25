@@ -7,6 +7,8 @@
  * any value in an importing file, since a parser reads a call's name without the type of its receiver.
  */
 import ts from "typescript";
+import { egress } from "../adapters/egress-gate.js";
+import { endpointFetch } from "../transport/adapters/endpoint-fetch.js";
 import type { TFindings, TFound } from "./baseline.js";
 import { lineOf, nodesOf, type TSources } from "./repository-files.js";
 
@@ -110,6 +112,24 @@ export function packageSurfaceFindings(sources: TSources, surfaces: TPackageSurf
 			if (optionWhy !== undefined) found.push({ file, finding: `${WRITES_A_REFUSED_OPTION}: ${key}, ${optionWhy}`, line: lineOf(node) });
 		}
 		return found;
+	});
+}
+
+/** The functions through which a connection leaves the process: the gate refuses one opened outside them. */
+const EXIT_FUNCTIONS: ReadonlySet<string> = new Set([egress.name, endpointFetch.name]);
+/** Each file that imports an exit function, with the statement of what bounds what it sends. */
+export type TExits = Readonly<Record<string, string>>;
+export const EXIT_UNSTATED = "opens connections through an exit, and exits doesn't state what bounds what it sends";
+export const EXIT_UNUSED = "opens no connection through an exit, and exits states a bound for it";
+
+/** Each file of `sources` that imports an exit function and that `exits` doesn't state, and each file `exits` states that is a source and
+ *  imports none. The gate decides which address a connection reaches, and not which records it carries, so a new exit states that bound. */
+export function exitFindings(sources: TSources, exits: TExits): TFound[] {
+	return [...sources].flatMap(([file, source]) => {
+		const imports = source.statements.filter(ts.isImportDeclaration).flatMap((statement) => valueImports(statement).filter(({ imported }) => EXIT_FUNCTIONS.has(imported)));
+		const [first] = imports;
+		if (first === undefined) return exits[file] === undefined ? [] : [{ file, finding: EXIT_UNUSED }];
+		return exits[file] === undefined ? [{ file, finding: EXIT_UNSTATED, line: first.line }] : [];
 	});
 }
 
