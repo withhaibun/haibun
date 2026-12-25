@@ -50,8 +50,8 @@ export const domainsRead = (): Promise<TCallOutcome<Record<string, TDomainDiscov
 /** Returns the predicates actuality's steps prove, read where the page doesn't hold them. */
 export const getAvailablePredicates = async (): Promise<TPredicate[]> => (await stepList()).predicates;
 
-/** Returns the steps the page holds, none before their first read. */
-export const heldStepsOf = (): readonly TStepDefinition[] => heldList()?.steps ?? [];
+/** Returns every step actuality declares, whether or not the page may call it, none before their first read. */
+export const heldDeclaredStepsOf = (): readonly TStepDefinition[] => heldList()?.declared ?? [];
 
 /** Returns the step `name` names, or undefined where the page doesn't hold it, as before its first read. */
 export function findStep(name: string): TStepDefinition | undefined {

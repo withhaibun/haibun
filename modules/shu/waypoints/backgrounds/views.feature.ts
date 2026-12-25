@@ -161,6 +161,7 @@ export const views = {
 	enterInStepInput: (statement: string) => `enter ${statement} in the actions bar's step input`,
 	runLastStepForm: () => "run the last step form in the actions bar",
 	lastStepFormRefuses: (cause: string) => `run the last step form in the actions bar, which refuses it as ${cause}`,
+	openUnificationSection: (section: string) => `open the ${section} section of the unification`,
 	askWhy: (view: string) => `ask why in ${targetTerm(view)}, which opens the frames of its proof`,
 };
 
@@ -257,6 +258,9 @@ const linkNamed = `given ${LINK_NAMED} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarg
 const SCENE_NAMED = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarget(ROLE.option, "{name}", { exactly: true }))}`;
 /** The steps that find the scene `{name}` among those the scene picker offers. */
 const sceneOffered = [SCENE_NAMED, `in ${T["polymorphic-scene-picker"]}, ${countsAtLeast(TARGET, "1")}`];
+/** The section `{section}` of the Unification view, whose summary a reader presses to open it. */
+const SECTION_LOCATOR = concernLocator(SHU_CONCERNS["unification-section"], { text: "{section}", op: "=" });
+const OPEN_SECTION = "shu open section";
 /** The rail's head, which states the first row on screen, and the rail, which states its position as a scrollbar. */
 const FIRST_ROW = T["scrollbar-pos-top"];
 const RAIL = T["scrollbar-rail"];
@@ -392,6 +396,19 @@ export const backgrounds: TKirejiExport = {
 			"Inspect a column",
 			[...paneMatching, ...tapAction(T["tap-action-inspect"]), `in ${TARGET}, click ${PANE_LABEL}`, `in ${TARGET}, wait for ${T["pane-declaration"]}`],
 			views.showColumnDetails("{match}"),
+		),
+
+		"The Unification view lists its entries in sections. A section of many entries shows its summary alone until a reader presses it, so a feature opens a section before it names an entry of it, and a section that is open stays open.",
+		...proved(
+			"Open a section of the unification",
+			[
+				`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${SECTION_LOCATOR} > summary`)}`,
+				`given ${OPEN_SECTION} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${SECTION_LOCATOR}[open]`)}`,
+				`wait for ${TARGET}`,
+				`if not that ${readAtOnce.present(OPEN_SECTION)} then click ${TARGET}`,
+				`wait for ${OPEN_SECTION}`,
+			],
+			views.openUnificationSection("{section}"),
 		),
 
 		"The query lists each individual it matches as a row that carries the individual's type and id.",

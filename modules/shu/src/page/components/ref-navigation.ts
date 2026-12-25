@@ -6,7 +6,7 @@
  * entity / domain / step / action) is addressed through `refHref`, and a view that isn't an anchor, a row or a card, opens the
  * same pane with `openRef`.
  */
-import { labelledAs } from "./accessible-attributes.js";
+import { currentAs, labelledAs } from "./accessible-attributes.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { statedBy } from "../derivations/address.js";
 import { ACTIVE_PARAM, COLUMN_PARAM, type TRoutePatch } from "../domains/route.js";
@@ -113,8 +113,15 @@ export const passageName = (what: string, { source, extractedBy }: TEvidence): s
 	`${what} as ${source.label} ${source.id} quotes it${extractedBy === undefined ? "" : `, which step ${extractedBy} extracted`}`;
 
 /** What a link states beside its address: its page target, its accessible name where its text alone doesn't state where it goes, its
- *  title, its class where it isn't a column link, and whether the store holds its target only as a reference. */
-export type TLinkAttributes = { readonly concern?: TPageConcern; readonly label?: string; readonly title?: string; readonly linkClass?: string; readonly unheld?: boolean };
+ *  title, its class where it isn't a column link, whether the store holds its target only as a reference, and whether the page shows its target now. */
+export type TLinkAttributes = {
+	readonly concern?: TPageConcern;
+	readonly label?: string;
+	readonly title?: string;
+	readonly linkClass?: string;
+	readonly unheld?: boolean;
+	readonly current?: boolean;
+};
 
 /** A link the page follows in its own tab: an anchor whose href is a pane's address, which the page opens as a column
  *  (`followPaneLink`), or another of the page's addresses, such as its sign-in. Without an address, the content alone. Every link of a view is this anchor, `elementLinkTpl`'s or `externalLinkTpl`'s. */
@@ -126,7 +133,7 @@ export function linkTpl<C extends string | TemplateResult>(href: string | undefi
 	if (href === undefined) return content;
 	const linkClass = attributes?.linkClass === undefined ? COL_LINK : attributes.linkClass;
 	const unheld = attributes?.unheld === true;
-	return html`<a class=${unheld ? `${linkClass} ${UNHELD_LINK}` : linkClass} href=${href} title=${attributes?.title ?? nothing} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} ${labelledAs(attributes?.label)}>${unheld ? html`${unheldMark()} ` : nothing}${content}</a>`;
+	return html`<a class=${unheld ? `${linkClass} ${UNHELD_LINK}` : linkClass} href=${href} title=${attributes?.title ?? nothing} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} ${labelledAs(attributes?.label)} ${currentAs(attributes?.current === true)}>${unheld ? html`${unheldMark()} ` : nothing}${content}</a>`;
 }
 
 /** Reveals the element a text names by `id` (a heading's `data-heading`, or an element's id), found from `from` outward through each

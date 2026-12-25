@@ -5,7 +5,7 @@
  * `#File:<id>`. The surfaces are listed here, each with how it shows the field.
  */
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { beforeEach, describe, expect, it, afterEach } from "vitest";
+import { beforeEach, describe, expect, it, afterEach, vi } from "vitest";
 import { html, render, type TemplateResult } from "lit";
 import { catalogOf, declareRegistry, domainsOf } from "../../test/catalog-fixture.js";
 import { stepsShown, stepNames, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
@@ -13,7 +13,7 @@ import { offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
 import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
-import { SHU_TAG, UNIFICATION_PARAM } from "../../domains/elements.js";
+import { RPC_METHOD, SHU_TAG } from "../../domains/elements.js";
 import { fieldRef } from "./shu-ref.js";
 import "./shu-column-pane.js";
 import { ShuThreadColumn } from "./shu-thread-column.js";
@@ -21,10 +21,9 @@ import type { ShuMarkdown } from "./shu-markdown.js";
 import { productsTpl } from "./shu-step-caller.js";
 import "./shu-record-card.js";
 import "./shu-record-steps.js";
-import "./shu-unification.js";
+import { ShuPathColumn } from "./shu-path-column.js";
 import { expectedAccess, recordAccess } from "../derivations/access.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { HISTORY, navigate } from "../controllers/route-controller.js";
 
 const ACTION = "Action";
 const DESCRIPTION = "description";
@@ -57,11 +56,15 @@ const STEP = {
 };
 /** The unification the panel shows, with one goal of `domain` whose description is `description`. */
 const unificationWithGoal = (domain: string, description: string) => offeredSteps("test", { goals: [{ ...unknownGoal(domain), description }] });
-/** The Unification view of a goal of `domain` with `description`, whose section opens where the address names the goal. */
-const addressedGoalTpl = (domain: string, description: string): TemplateResult => {
-	navigate({ [UNIFICATION_PARAM.GOAL]: domain }, { history: HISTORY.push });
-	return html`<shu-unification .products=${unificationWithGoal(domain, description)}></shu-unification>`;
+/** The column of the goal of `domain`, which reads the unification and states the goal's description. */
+const goalColumnTpl = (domain: string): TemplateResult => {
+	const column = new ShuPathColumn();
+	column.open(domain);
+	return html`${column}`;
 };
+/** The step that reads the unification, and the page whose site returns the goal of `ACTION` for it. */
+const SHOW_UNIFICATION = { ...stepNames("LogicStepper", "showUnification"), pattern: "show unification", contract: { read: true as const }, readsAt: Access.public };
+const pageWithGoal = (): TShuTestHandle => setupShuTest({ dispatch: (method) => (method === RPC_METHOD.SHOW_UNIFICATION ? unificationWithGoal(ACTION, GOAL_STORED) : {}) });
 
 /** Each surface that shows a markdown field, as it renders the stored description its surface holds: the surface's name, the
  *  prefix of that description, and how the surface renders it. Each surface holds its own description, so a test passes only
@@ -96,7 +99,7 @@ const SURFACES: ReadonlyArray<{ surface: string; prefix: string; render: () => T
 			}}
 		></shu-record-card>`,
 	},
-	{ surface: "the Unification view's goal description", prefix: "A goal’s description", render: () => addressedGoalTpl(ACTION, GOAL_STORED) },
+	{ surface: "a goal's description in its column", prefix: "A goal’s description", render: () => goalColumnTpl(ACTION) },
 	{
 		surface: "the step form's products",
 		prefix: "The step’s products",
@@ -116,8 +119,8 @@ afterEach(() => page.teardown());
 
 describe("a field whose declared media is markdown", () => {
 	beforeEach(() => {
-		page = setupShuTest();
-		declareRegistry(stepsShown([STEP], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED, descriptionMedia: MEDIA_TYPE.markdown } }, catalogOf(SPEC)));
+		page = pageWithGoal();
+		declareRegistry(stepsShown([STEP, SHOW_UNIFICATION], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED, descriptionMedia: MEDIA_TYPE.markdown } }, catalogOf(SPEC)));
 	});
 
 	it.each(SURFACES)(
@@ -127,14 +130,7 @@ describe("a field whose declared media is markdown", () => {
 			render(surface(), host);
 			await rendererLoaded();
 			await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
-			const under = markdownsUnder(host);
-			let markdown = under.find((m) => (m.shadowRoot?.textContent ?? "").includes(prefix));
-			for (let at = 0; markdown === undefined && at < 4; at++) {
-				await Promise.all(under.map((m) => m.updateComplete));
-				markdown = under.find((m) => (m.shadowRoot?.textContent ?? "").includes(prefix));
-			}
-			if (markdown === undefined) throw new Error("the surface doesn't show the field through <shu-markdown>");
-			await markdown.updateComplete;
+			const markdown = await vi.waitUntil(() => markdownsUnder(host).find((m) => (m.shadowRoot?.textContent ?? "").includes(prefix)));
 			const shown = markdown.shadowRoot?.innerHTML ?? "";
 			expect(markdown.shadowRoot?.textContent).toContain(prefix);
 			expect(shown).toContain('<shu-ref kind="entity"');
@@ -163,20 +159,20 @@ describe("a field whose declared media is markdown", () => {
 
 describe("a surface whose declaration states no media", () => {
 	beforeEach(() => {
-		page = setupShuTest();
+		page = pageWithGoal();
 		// The catalog declares the Action description markdown, while the goal's domain and the step state no description media,
 		// so a surface that reads the catalog's media shows markdown where its own declaration states none.
-		declareRegistry(stepsShown([{ ...STEP, descriptionMedia: undefined }], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED } }, catalogOf(SPEC)));
+		declareRegistry(stepsShown([{ ...STEP, descriptionMedia: undefined }, SHOW_UNIFICATION], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED } }, catalogOf(SPEC)));
 	});
 
-	it("leaves the Unification view's goal description plain, where the domain states no description media", async () => {
+	it("leaves a goal's description in its column plain, where the domain states no description media", async () => {
 		const host = document.body.appendChild(document.createElement("div"));
-		render(addressedGoalTpl(ACTION, GOAL_STORED), host);
+		render(goalColumnTpl(ACTION), host);
 		await rendererLoaded();
 		await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
+		const column = host.querySelector(SHU_TAG.PATH_COLUMN);
+		await vi.waitFor(() => expect(column?.shadowRoot?.textContent).toContain("A goal's description"));
 		expect(markdownsUnder(host)).toEqual([]);
-		const view = host.querySelector(SHU_TAG.UNIFICATION);
-		expect(view?.shadowRoot?.textContent).toContain("A goal's description");
 	});
 
 	it("draws no markdown for a step's button, where the step states no description media", async () => {

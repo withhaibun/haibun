@@ -19,6 +19,8 @@ import { SCOPE } from "../../domains/current-subject.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, ChatRoleSchema, type TChatRole } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { MarkdownRendererController } from "../../controllers/markdown-renderer-controller.js";
+import { paneHref } from "../../derivations/pane-kinds.js";
+import { linkTpl } from "../../components/ref-navigation.js";
 import { actionRef, patternRef, recordRef, relationRef, stepRef } from "../../components/shu-ref.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -231,7 +233,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		return html`
 			<div class="msg" tabindex="0" @click=${this.onSelect} @keydown=${this.onKeydown}>
 				<span class="msg-label">
-					<span class="role" title=${role.title}>${m.recordId ? recordRef({ persistedAs: m.recordType, id: m.recordId }, role.glyph, pageConcern("chat-record")) : role.glyph}</span>
+					<span class="role" title=${role.title}>${m.recordId ? linkTpl(paneHref({ paneType: "entity", persistedAs: m.recordType, id: m.recordId }), role.glyph, { concern: pageConcern("chat-record"), label: `${role.label}: ${m.text || m.recordId}` }) : role.glyph}</span>
 					${
 						m.role === "user" && m.recordId && m.text
 							? // U-DECISION: the label column holds glyphs alone, so the immediate fork states that it sends in its accessible name and its title.

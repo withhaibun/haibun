@@ -6,13 +6,13 @@ import {
 	waypointRelatedNodes,
 	factNodeId,
 	featureNodeId,
-	unificationHref,
+	entryHref,
 	type TChainLinks,
 	type TUnificationSnapshot,
 } from "./project-domain-chain.js";
-import { FEATURE_EVIDENCE, FEATURE_EVIDENCE_SAID, type TFeatureEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { FEATURE_EVIDENCE, FEATURE_EVIDENCE_SAID, recordCriterionAddress, type TFeatureEntry } from "@haibun/core/lib/domains/goal-resolution.js";
 import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feature-waypoints.js";
-import { UNIFICATION_PARAM } from "../../domains/elements.js";
 import { paneHref } from "./pane-kinds.js";
 import { factIdWithoutRecordRefusal } from "@haibun/core/lib/seq-path.js";
 import { CAUSE, causeSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -126,7 +126,7 @@ describe("projectDomainChain", () => {
 			goals: [{ domain: d("b"), resolution: { verdict: "unknown" } }],
 		};
 		const g = projectDomainChain(snap, LINKS);
-		expect(g.nodes.find((n) => n.id === "b")?.link).toEqual({ href: unificationHref(UNIFICATION_PARAM.GOAL, "b") });
+		expect(g.nodes.find((n) => n.id === "b")?.link).toEqual({ href: entryHref("b") });
 		expect(g.nodes.find((n) => n.id === "a")?.link).toEqual({ href: typeLink("a") });
 	});
 
@@ -197,7 +197,7 @@ describe("projectDomainChain", () => {
 		const pending = g.nodes.find((n) => n.id === waypointNodeId("VC issued"));
 		const ensured = g.nodes.find((n) => n.id === waypointNodeId("Logged in as admin"));
 		expect(pending?.kind).toBe(waypointNodeKind(VERDICT.unknown));
-		expect(pending?.link, "a waypoint links its entry").toEqual({ href: unificationHref(UNIFICATION_PARAM.WAYPOINT, "VC issued") });
+		expect(pending?.link, "a waypoint links its entry").toEqual({ href: entryHref(recordCriterionAddress(waypointTestCase("VC issued"))) });
 		expect(pending?.hint, "the hint states the verdict, its cause and each line of the proof").toBe("unknown: the issuer doesn't respond\nthe issuer responds");
 		expect(ensured?.hint).toBe("proved");
 		expect(ensured?.kind).toBe(waypointNodeKind(VERDICT.proved));

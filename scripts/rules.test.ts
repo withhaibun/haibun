@@ -278,6 +278,19 @@ describe("the graph asks its mode what a layout decides", () => {
 	});
 });
 
+/** Every kind of entry of the unification has one row and one column, so the derivation of the entries alone reads a kind. */
+describe("the unification's view and column draw an entry by its shape", () => {
+	const VIEWS = ["shu-unification.ts", "shu-path-column.ts"].map((file) => `${MODULES}/shu/src/page/components/${file}`);
+	const TESTED =
+		/\b(TEST_CASE_KIND|CRITERION_CLASS|CRITERION_FACETS|facetOf|UNIFICATION_SECTION)\b|\b(section|kind|facet)\s*[!=]==(?!\s*"(fact|composite)")|\b(case|===|!==)\s*"goal"/;
+	it("names no kind of entry in either", () => {
+		expect(VIEWS.filter((file) => TESTED.test(readFileSync(join(REPOSITORY, file), "utf8")))).toEqual([]);
+	});
+	it("refuses a view that does", () => {
+		for (const branch of ['section === "goal"', "entry.section !== GOALS", "kind === TEST_CASE_KIND.feature"]) expect(branch).toMatch(TESTED);
+	});
+});
+
 /** An editor and a reader take a doc comment as the comment of what follows it, so one that another doc comment follows documents no declaration. */
 // C-DECISION: the rule holds shu's sources. The other modules hold such comments still, and each joins the rule with the change that places its own.
 describe("the doc comments of shu", () => {

@@ -260,6 +260,12 @@ export const SHU_VIEWPORT_CSS = `${SHU_PANE_HEIGHT_CSS} min-height: 0; overflow:
 export const SHU_BOUNDED_PARTS_CSS = `.bounded-head { flex: 0 0 auto; }
 .bounded-body { flex: 1 1 0; min-height: 0; overflow: auto; }
 .bounded-details { flex: 0 1 auto; min-height: 0; max-height: 50%; overflow: auto; }`;
+/** The custom property that holds the height of a graph's content in px, which the view that holds the graph sets. */
+export const GRAPH_CONTENT_H = "--shu-graph-content-h";
+/** The parts of a view as high as its pane that states text around a graph: each part of text at its own height, and the graph as high as its content and its
+ *  controls, up to the room that is left and never lower than it can be read in. The pane scrolls a view whose parts are higher together, as on a phone. */
+export const SHU_GRAPH_AMONG_TEXT_CSS = `.text-part { flex: 0 0 auto; }
+.graph-part { --high: calc(12rem + var(${GRAPH_CONTENT_H}, 0) * 1px); flex: 0 1 var(--high); min-height: min(var(--high), 24rem); }`;
 export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 export const SHU_REDUCED_MOTION_CSS = `@media ${REDUCED_MOTION_QUERY} {
 	:host, *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

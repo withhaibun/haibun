@@ -8,7 +8,6 @@ import {
 	COLUMN_PARAM,
 	INITIAL_ROUTE,
 	LISTED_PARAMS,
-	ONE_AT_A_TIME,
 	ROUTE_PARAMS,
 	RouteStateSchema,
 	type TRouteParam,
@@ -70,16 +69,9 @@ export const statedBy = (hash: string): TStatedRoute => statedIn(hashParams(hash
 /** Returns what the query `search` of an address states of the route. A page opened at `?label=Researcher` opens at `#?label=Researcher`. */
 export const statedByQuery = (search: string): TStatedRoute => statedIn(new URLSearchParams(search));
 
-/** Returns `state` changed by `patch`. A parameter that is stated one at a time with others takes their place. */
-export function patched(state: TRouteState, patch: TRoutePatch): TRouteState {
-	const next: Record<string, unknown> = { ...state, ...Object.fromEntries(Object.entries(patch).filter(([, value]: [string, unknown]) => value !== undefined)) };
-	for (const group of ONE_AT_A_TIME) {
-		const statedOf = (from: TRoutePatch) => group.find((name) => textsOf(from, name).length > 0);
-		const chosen = statedOf(patch) ?? statedOf(next as TRoutePatch);
-		for (const name of group) if (name !== chosen) next[name] = null;
-	}
-	return RouteStateSchema.parse(next);
-}
+/** Returns `state` changed by `patch`. */
+export const patched = (state: TRouteState, patch: TRoutePatch): TRouteState =>
+	RouteStateSchema.parse({ ...state, ...Object.fromEntries(Object.entries(patch).filter(([, value]: [string, unknown]) => value !== undefined)) });
 
 /** Returns the route of a page that shows `state` and arrives at `hash`, and the names of the parameters whose text isn't a value of theirs, or
  *  undefined for a fragment that names a place in the page, such as a line of a source, and leaves the route as it is. A hash states the route

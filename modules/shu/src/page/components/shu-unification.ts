@@ -1,259 +1,77 @@
 /**
- * ShuUnification: the Unification view, which lists its criteria in one section for each facet, a requirement's class or a test case's
- * kind, each section headed by the ontology its criteria hold under: the persisted types whose classes are subclasses of
- * earl:TestRequirement, or each kind as a member of earl:TestCase. The requirements nest beneath the requirement they are part of, each
- * with the targets it conforms to, its task states and its verdict, and the features nest beneath the config that runs them. The view
- * shows its criteria in the graph's proof scene, and links each other built-in scene that draws their types where more than one does.
+ * ShuUnification: the Unification view, which lists the entries of the unification, each requirement, test case and goal, in one section for each kind, each
+ * section headed by the notation of what its entries are. Every entry is one row: the badge of its verdict, its name, which links to the entry's own column,
+ * and why it holds its verdict. The column states what the entry states and relates to, and how to reach it. An entry that stands in a group, as a
+ * requirement in the one it is part of or a feature in the config that runs it, is listed beneath that group.
  *
- * Clicking a step hands the method to the actions-bar step input via STEP_CHOOSE:
- * the same flow as picking a step from the combo. The panel never invokes RPCs
- * itself; the step-caller in the actions-bar runs the step.
+ * The view shows its entries in the graph's proof scene, and links each other built-in scene that draws their types where more than one does.
  */
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
-import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
+import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
+import { type TUnification, ShownUnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
+import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
+import { css, html, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import { disclosure, listWith, SHU_ROW_LINE_CSS, shuBaseStyles } from "./styles.js";
-import { STATED_ENTRY_CSS, statedEntryTpl, stateTally, type TStatedEntry } from "./stated-entry.js";
-import { planLinkTpl } from "./plan-link.js";
-import type { TBadgeShown } from "./state-badge.js";
-import { invalidationDerivation } from "../derivations/state-badge.js";
-import { configShown, runsOf, type TCriterionRun } from "../derivations/criterion-runs.js";
-import { resolutionTpl } from "./goal-said.js";
-import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
-import { featureOfTestId, featureTestId, type TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
-import { CAUSE, causeSaid as featureCauseSaid, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
-import "./shu-step-caller.js";
-import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
-import { UnificationController } from "../controllers/unification-controller.js";
-import { loadTpl, refusalTpl } from "./load-renders.js";
-import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
-import {
-	ShownUnificationSchema,
-	type TUnification,
-	type TWatchedStatement,
-	type TWaypointEntry,
-	CRITERION_CLASS,
-	CRITERION_FACETS,
-	FACET_HOLDS,
-	facetOf,
-	GOAL_HOLDS,
-	recordCriterionAddress,
-	type TCriterion,
-	type TCriterionFacet,
-} from "@haibun/core/lib/domains/goal-resolution.js";
-import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, TEST_VERDICT_OF_OUTCOME, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { UNIFICATION_PARAM, SHU_TAG, UNIFICATION_FACET, UNIFICATION_GOALS_SAID } from "../../domains/elements.js";
-import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
-import { PROGRAM_SYMBOL } from "@haibun/core/lib/domains/logic-symbols.js";
+import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { UnificationViewSchema } from "../../domains/schemas.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { HISTORY, navigate, route } from "../controllers/route-controller.js";
-import { unificationHref } from "../derivations/project-domain-chain.js";
-import { featureRef, recordRef, sourceRef, stepRef, termRef, typeRef } from "./shu-ref.js";
-import { findDomain, findStep, heldStepsOf, persistedTypeOf } from "../controllers/registry-controller.js";
-import { pageLacksRefused } from "../controllers/authority-controller.js";
-import { chooseStep } from "../controllers/step-choice.js";
-import { describedTpl } from "./shu-markdown.js";
-import { whyTpl } from "./why.js";
-import { taskStatesTpl } from "./task-states-mark.js";
-import { EARL_TEST_CASE, EARL_TEST_REQUIREMENT, SCHEMA_HAS_PART } from "@haibun/core/lib/domains/vocabularies.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { requirementDerivation, stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
-import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
-import { joined } from "./joined.js";
-import { linkTpl } from "./ref-navigation.js";
-import { ShuElement, type TLinkedData } from "./shu-element.js";
-import { revealInDocument } from "./reveal.js";
-import { individualRemedy, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
-import "./shu-spinner.js";
-import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
-import { emptyState } from "./empty-state.js";
-import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
+import { openPlan, UnificationController } from "../controllers/unification-controller.js";
+import { entryHref } from "../derivations/project-domain-chain.js";
 import { safeHTML } from "../derivations/safe-html.js";
-import { controlState, labelledAs } from "./accessible-attributes.js";
-import { latestFeatures } from "@haibun/core/lib/records/derivations/suite-runs.js";
-import { layoutLinksTpl } from "./layout-links.js";
+import { stateTally, type TEntry, type TSection } from "../derivations/unification-entries.js";
+import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
 import { layoutsDrawing } from "../graph/controllers/scenes-controller.js";
-import type { TGraphShown } from "./graph-shown.js";
 import { VIEW } from "../graph/domains/views.js";
-import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
+import { emptyState } from "./empty-state.js";
+import type { TGraphShown } from "./graph-shown.js";
+import { joined } from "./joined.js";
+import { layoutLinksTpl } from "./layout-links.js";
+import { loadTpl } from "./load-renders.js";
+import { linkTpl } from "./ref-navigation.js";
+import { revealInDocument } from "./reveal.js";
+import { ShuElement, type TLinkedData } from "./shu-element.js";
+import { stepRef, termRef, typeRef } from "./shu-ref.js";
+import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
+import "./shu-spinner.js";
+import { STATED_ENTRY_CSS, statedEntryTpl } from "./stated-entry.js";
+import { disclosure, listWith, SHU_ROW_LINE_CSS, shuBaseStyles } from "./styles.js";
 
-type TGoalAffordance = TUnification["goals"][number];
+/** The most entries a section or a group opens with before a reader opens or closes it: a longer one stays closed until a reader opens it or
+ *  opens the column of one of its entries. */
+export const LIST_OPEN_AT = 12;
 
-const GOAL_PARAM = UNIFICATION_PARAM.GOAL;
-const WAYPOINT_PARAM = UNIFICATION_PARAM.WAYPOINT;
-const CRITERION_PARAM = UNIFICATION_PARAM.CRITERION;
-
-/** The most criteria a section opens with before a reader opens or closes it: a longer section stays closed until a reader opens it or
- *  addresses one of its criteria. */
-export const FACET_OPEN_AT = 12;
-
-/** The words before the tests a requirement's verdict is judged by, C20: a requirement is proved where each test and each requirement
- *  linked to it is, as the opening line of the requirements' section states. */
-export const TESTED_BY_SAID = "tested by";
-
-/** The term of each relation a requirement's entry states, by its compact IRI: the targets it conforms to, the requirements that are part
- *  of it, and those it is part of. */
-const REQUIREMENT_RELATION = { targets: LinkRelations.CONFORMS_TO.uri, parts: SCHEMA_HAS_PART, wholes: LinkRelations.PART_OF.uri } as const;
-
-/** What a criterion states where an invalidation flags its latest assertion or a part's. */
-export const STALE_SAID = "an invalidation flags its latest assertion";
-
-/** What a test case's badge opens: the invalidation that flags its latest assertion, else the derivation of the step that assertion was
- *  generated by, which states how its outcome was reached, else its record, where no assertion states its verdict. */
-const testCaseDerivation = ({ invalidation, generatedBy }: TCriterion, record: TIndividualAddress): TBadgeDerivation =>
-	invalidation !== undefined ? invalidationDerivation(invalidation) : generatedBy !== undefined ? stepDerivation(generatedBy) : individualRemedy(record);
-
-/** The state a criterion's entry shows: stale where an invalidation flags it, else its verdict. */
-const criterionState = ({ verdict, stale }: TCriterion): TBadgeState => (stale ? BADGE_STATE.stale : verdict);
-
-/** The place of each state in a section, C9: what failed leads, then what is stale or assumed, then what is proved, then what is unknown
- *  or states no verdict. */
-const STATE_RANK: Record<TBadgeState, number> = {
-	[BADGE_STATE.refuted]: 0,
-	[BADGE_STATE.contradiction]: 0,
-	[BADGE_STATE.revoked]: 0,
-	[BADGE_STATE.stale]: 1,
-	[BADGE_STATE.assumed]: 1,
-	[BADGE_STATE.proved]: 2,
-	[BADGE_STATE.unknown]: 3,
-	[BADGE_STATE.modelDerived]: 3,
-};
-
-/** The criteria of each facet in the order C9 states, each facet in the order `CRITERION_FACETS` states, a facet without a criterion left out. */
-const facetsOf = (criteria: readonly TCriterion[]): [TCriterionFacet, TCriterion[]][] =>
-	CRITERION_FACETS.map((facet) => [facet, criteria.filter((criterion) => facetOf(criterion) === facet)] as [TCriterionFacet, TCriterion[]])
-		.filter(([, held]) => held.length > 0)
-		.map(([facet, held]) => [facet, [...held].sort((a, b) => STATE_RANK[criterionState(a)] - STATE_RANK[criterionState(b)])]);
-
-/** The entries of the unification that a criterion of a kind is drawn by, each by its criterion's address. */
-type TCards = {
-	readonly waypoints: ReadonlyMap<string, TWaypointEntry>;
-	readonly watched: ReadonlyMap<string, TWatchedStatement>;
-	readonly features: ReadonlyMap<string, TSuiteFeature>;
-	readonly criteria: ReadonlyMap<string, TCriterion>;
-};
-
-/** The entries of `u` by the address of the criterion each draws. */
-const cardsOf = (u: TUnification): TCards => ({
-	waypoints: new Map(u.waypoints.map((w) => [recordCriterionAddress(waypointTestCase(w.outcome)), w])),
-	watched: new Map(u.watched.map((w) => [recordCriterionAddress(watchedTestCase(w.standingQuery.id)), w])),
-	features: new Map(latestFeatures(u.suite.features).map((f) => [recordCriterionAddress({ persistedAs: EARL_LABEL.testCase, id: featureTestId(f.config, f.path) }), f])),
-	criteria: new Map(u.criteria.map((criterion) => [criterion.address, criterion])),
-});
-
-/** The name a requirement links the criterion `address` by: a suite's feature by its config's folder and file with its path, so two configs'
- *  features at one path differ, and any other criterion by its name. */
-function criterionName(address: string, cards: TCards): string {
-	const feature = cards.features.get(address);
-	if (feature !== undefined) return `${configShown(feature.config)} ${feature.path}`;
-	return criterionAt(address, cards).name;
-}
-
-/** The criterion `address` names, which the unification lists. */
-function criterionAt(address: string, cards: TCards): TCriterion {
-	const criterion = cards.criteria.get(address);
-	if (criterion === undefined) throw new Error(`shu-unification: a requirement names ${address}, which the unification doesn't list among its criteria`);
-	return criterion;
-}
-
-/** The requirement each requirement of `requirements` is placed beneath, by its address: the first requirement it is part of that a walk
- *  from the requirements no listed requirement holds as a part reaches, each in their order, or null for a requirement at the top. A
- *  requirement only a cycle of parts reaches is placed at the top, so each is placed once. */
-function placementsOf(requirements: readonly TCriterion[], cards: TCards): ReadonlyMap<string, string | null> {
-	const listed = new Set(requirements.map(({ address }) => address));
-	const placed = new Map<string, string | null>();
-	const place = (address: string, under: string | null): void => {
-		if (placed.has(address)) return;
-		placed.set(address, under);
-		for (const part of criterionAt(address, cards).parts) if (listed.has(part)) place(part, address);
-	};
-	for (const { address, wholes } of requirements) if (!wholes.some((whole) => listed.has(whole))) place(address, null);
-	for (const { address } of requirements) place(address, null);
-	return placed;
-}
-
-/** The requirements placed beneath each requirement, and those at the top, by `placementsOf`. */
-type TPlacements = { readonly under: ReadonlyMap<string | null, readonly TCriterion[]>; readonly placed: ReadonlyMap<string, string | null> };
-
-/** The relation `relation` of a requirement as its entry names it, linked to its vocabulary's term, then an arrow to what it relates. */
-const relationTpl = (relation: keyof typeof REQUIREMENT_RELATION): TemplateResult =>
-	html`${termRef(REQUIREMENT_RELATION[relation], pageConcern("unification-relation", relation))} ${PROGRAM_SYMBOL.relates}`;
-
-/** The ontology a facet's criteria hold under, as its section's label states it: the types whose classes are subclasses of
- *  earl:TestRequirement, each linked to its view, or the facet's kind as a member of earl:TestCase. */
-function facetTermsTpl(facet: TCriterionFacet, classes: readonly string[]): TemplateResult {
-	if (facet !== CRITERION_CLASS.requirement) return html`${DL_SYMBOL.member} ${termRef(EARL_TEST_CASE, pageConcern("unification-term", facet))}`;
-	const types = classes.map((label, i) => html`${i > 0 ? ", " : ""}${typeRef(label, pageConcern("unification-class", label))}`);
-	return html`${types} ${DL_SYMBOL.subsumedBy} ${termRef(EARL_TEST_REQUIREMENT, pageConcern("unification-term", facet))}`;
-}
-
-/** What a feature states of its cause where its run recorded none. */
-export const NO_CAUSE_RECORDED = "its run recorded no cause";
-
-/** The record a criterion that the unification lists no entry of its kind for names. */
-function recordOf({ address, record }: TCriterion): TIndividualAddress {
-	if (record === undefined) throw new Error(`shu-unification: the criterion ${address} names no record, and the unification lists no entry of its kind for it`);
-	return record;
-}
-
-/** The files a test case names, where a package holds them: the file that declares it and the file of what it is asserted of. */
-const filesOf = ({ source, subject }: Pick<TCriterion, "source" | "subject">, key: string): (TemplateResult | typeof nothing)[] => [
-	source === undefined ? nothing : html`declared in ${sourceRef(source, pageConcern("unification-source", key))}`,
-	subject === undefined ? nothing : html`of ${sourceRef(subject, pageConcern("unification-subject", key))}`,
-];
-
-/** The line that states each of `parts` an entry states, each on its own line, or undefined where it states none. */
-const saidOf = (parts: readonly (TemplateResult | string | typeof nothing)[]): TemplateResult | undefined => {
-	const stated = parts.filter((part) => part !== nothing);
-	return stated.length === 0 ? undefined : html`${stated.map((part) => html`<span class="relation">${part}</span>`)}`;
-};
-
-/** The causes a feature's entry states of a passing run: those of a change since the actuality it was compared against. A passing run that
- *  ran as requested, or held as it was, states no cause. */
-const CHANGE_CAUSES: ReadonlySet<TCause["kind"]> = new Set([CAUSE.source, CAUSE.input, CAUSE.read, CAUSE.informed, CAUSE.provides]);
-
-/** The config whose run a feature's criterion records, by the criterion's test case. */
-const configOf = (criterion: TCriterion): string => featureOfTestId(recordOf(criterion).id).config;
-
-/** The state a watched statement shows before its first evaluation. */
-export const NOT_EVALUATED_YET = "not evaluated yet";
-
-/** The words before the features that establish a waypoint, and before those that use it. */
-export const FEATURES_SAID = { establishedBy: "established by", usedBy: "used by" } as const;
-
-/** A waypoint's description, then the features that establish it and those that use it, each a link to its record. */
-const waypointSaid = (w: TWaypointEntry): TemplateResult =>
-	html`${w.description}${(["establishedBy", "usedBy"] as const).filter((relation) => w[relation].length > 0).map((relation) => html`; ${FEATURES_SAID[relation]} ${joined(w[relation].map((path) => featureRef(path, pageConcern("waypoint-feature", path))))}`)}`;
-
-/** Returns the step `method` names where actuality declares it and the page may not call it, and undefined otherwise. */
-function lockedStep(method: string): TStepDefinition | undefined {
-	const step = findStep(method);
-	return step?.callable === false ? step : undefined;
-}
-
-/** Returns each step the page may not call that a rule among `waypoints` calls, once each, so the action it lacks is stated once and not in each rule. */
-const lockedRuleSteps = (waypoints: readonly TWaypointEntry[]): TStepDefinition[] =>
-	[...new Set(waypoints.filter((w) => w.paramSlots.length > 0).map((w) => w.method))].flatMap((method) => lockedStep(method) ?? []);
-
-/** The derivation of a waypoint's verdict: its standing query's last evaluation, its standing query, or the step that ensures it. */
-function waypointDerivation({ evaluatedBy, standingQuery, method }: TWaypointEntry): TBadgeDerivation {
-	if (evaluatedBy !== null) return stepDerivation(evaluatedBy);
-	if (standingQuery !== null) return individualRemedy(standingQuery);
-	return { do: REMEDY.call, step: method };
-}
-
-/** A row of the view, a criterion or a goal: what its kind states of it. `#rowTpl` draws every row, and adds the operations, which are the same for each kind. */
-type TRow = Omit<TStatedEntry, "operations">;
+/** The notation of what a section's entries are: its types, the symbol of the logic it holds under, and the term of its class. */
+const notationTpl = ({ types, notation, term, key }: TSection): TemplateResult =>
+	html`${joined(types.map((label) => typeRef(label, pageConcern("unification-class", label))))} ${notation} ${term === undefined ? nothing : termRef(term, pageConcern("unification-term", key))}`;
 
 export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
-	static override persistFields = ["goalsOpen", "openFacets", "closedFacets", "openProofs", "openGroups", "closedGroups"];
+	static override persistFields = ["opened", "closed"];
+	static observedHtmlAttributes = ["as-of"];
 
-	/** The unification the panel shows: read from actuality, or given as a step's products. */
+	/** The unification the view shows: read from actuality, or given as a step's products. */
 	readonly #unification = new UnificationController(this, () => this.getAttribute("as-of") ?? undefined);
+	/** The entry whose row the view last brought into view. */
+	#revealed: string | undefined;
+
+	constructor() {
+		super(UnificationViewSchema, { opened: [], closed: [] });
+	}
+
+	/** Layout only: an entry's colours come from its state, through the shared entry's styles. */
+	static styles = [
+		shuBaseStyles,
+		css`
+		:host { display: block; padding: var(--shu-space-3) var(--shu-space-4); }
+		${unsafeCSS(STATED_ENTRY_CSS)}
+		.holds { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); margin: var(--shu-space-1) 0 var(--shu-space-2); }
+		.entries { display: flex; flex-direction: column; gap: var(--shu-space-1); }
+		.notation { color: var(--shu-fg-muted); }
+		${unsafeCSS(SHU_ROW_LINE_CSS)}
+		.group { margin-left: var(--shu-space-3); padding-left: var(--shu-space-3); border-left: var(--shu-border-w) solid var(--shu-border); }
+		.group > .shu-disclosure { margin-block: var(--shu-space-1); }
+	`,
+	];
 
 	/** The graph in the proof scene, left to right, which draws each criterion with what it conforms to and what it is part of, where the page offers that
 	 *  scene and it draws the record of a criterion. */
@@ -263,514 +81,137 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** The type of each criterion's record. */
 	#criteriaTypes(): string[] {
-		return this.unification?.criteria.flatMap(({ record }) => (record === undefined ? [] : [record.persistedAs])) ?? [];
+		return this.#unification.page?.criteria.flatMap(({ record }) => (record === undefined ? [] : [record.persistedAs])) ?? [];
 	}
 
-	/** The unification the panel shows, or null before it is read. */
-	private get unification(): TUnification | null {
-		return this.#unification.page ?? null;
-	}
-
-	/** The discovery surface as linked data: every forward step (the deployment's callable verbs) and each goal's verdict: the core affordance shapes, uninvented. The served vocabulary terms don't type this composite, so it doesn't carry a type. */
+	/** The steps on offer, and each entry with its verdict and why. The served vocabulary terms don't type this composite, so it doesn't carry a type. */
 	summarizeForContext(): TLinkedData | null {
-		if (!this.unification) return null;
+		const u = this.#unification.page;
+		if (u === undefined) return null;
 		return {
 			"@id": "view:unification",
-			name: "the steps this deployment offers from its current state, its criteria with their verdicts, and the stated goals with their resolutions",
-			forward: this.unification.forward.map((f) => ({
-				method: f.method,
-				gwta: f.gwta ?? "",
-				inputDomains: f.inputDomains,
-				outputDomains: f.outputDomains,
-				readyToRun: f.readyToRun,
-			})),
-			criteria: this.unification.criteria.map(({ address, name, verdict }) => ({ "@id": address, name, verdict })),
-			goals: this.unification.goals.map((g) => ({ domain: g.domain, description: g.description, resolution: g.resolution })),
+			name: "the steps this deployment offers from its current state, and the requirements, tests and goals it states, each with its verdict",
+			forward: u.forward.map(({ method, gwta = "", inputDomains, outputDomains, readyToRun }) => ({ method, gwta, inputDomains, outputDomains, readyToRun })),
+			entries: this.#unification.entries.map(({ address, section, name, state, why }) => ({ "@id": address, section, name, verdict: state, why })),
 		};
 	}
 
-	private lastScrolledGoal: string | undefined = undefined;
-	private lastScrolledWaypoint: string | undefined = undefined;
-	private lastScrolledCriterion: string | undefined = undefined;
-	constructor() {
-		super(UnificationViewSchema, { goalsOpen: false, openFacets: [], closedFacets: [], openProofs: [], openGroups: [], closedGroups: [] });
-	}
-
 	protected override onConnected(): void {
-		// Hash restoration mounts the panel without products. Fetch the current snapshot
-		// directly so real data shows instead of a forever-spinner. The setter path
-		// still wins when products are threaded through (step invocation).
-		if (this.unification === null) this.#unification.open();
+		// A view that an address restores has no products, and reads the unification as it is now. One a step opens is given its products.
+		if (this.#unification.page === undefined) this.#unification.open();
 	}
 
-	/** The goal the route opens, the waypoint it selects and the criterion it names, by its address. A render that reads one draws again as the route changes. */
-	private get openGoal(): string | null {
-		return route()[GOAL_PARAM];
-	}
-	private get openWaypoint(): string | null {
-		return route()[WAYPOINT_PARAM];
-	}
-	private get addressed(): string | null {
-		return route()[CRITERION_PARAM];
-	}
-
-	/** Whether the route names one of `criteria`: a criterion, or the waypoint it selects. */
-	private names(criteria: readonly TCriterion[]): boolean {
-		const selected = this.openWaypoint === null ? null : recordCriterionAddress(waypointTestCase(this.openWaypoint));
-		return criteria.some(({ address }) => address === this.addressed || address === selected);
-	}
-
-	// C-DECISION: a reader's selection of a waypoint or a goal adds a history entry, as opening a record does, so Back returns to the selection before it.
-	/** Selects the waypoint `outcome`, or ends its selection where it is selected. Its section stays open. */
-	private toggleWaypoint(outcome: string): void {
-		this.setState({ openFacets: listWith(this.state.openFacets, TEST_CASE_KIND.waypoint, true) });
-		navigate({ [WAYPOINT_PARAM]: this.openWaypoint === outcome ? null : outcome }, { history: HISTORY.push });
-	}
-
-	private toggleGoal(domain: string): void {
-		navigate({ [GOAL_PARAM]: this.openGoal === domain ? null : domain }, { history: HISTORY.push });
-	}
-
-	/**
-	 * View-open contract: `pane-opener` assigns this property with the products
-	 * `show unification` produced. The forward/goals shape is required, fail fast
-	 * if either is missing, without fallbacks.
-	 */
+	/** The products of the step that shows the unification, which a pane gives the view it opens. */
 	set products(p: Record<string, unknown>) {
-		// <shu-page> coalesces the connect-time replay (one pane request per pane per frame), so a burst never reaches
-		// here: apply the latest synchronously. The products carry the whole snapshot, waypoints included.
 		this.#unification.show(this.productsAs(ShownUnificationSchema, p));
 	}
-
-	static observedHtmlAttributes = ["as-of"];
 
 	protected override onAttributeChanged(name: string, oldValue: string | null, newValue: string | null): void {
 		if (name === "as-of" && oldValue !== newValue && this.isConnected) this.#unification.open();
 	}
 
-	private renderAsOfTpl(): TemplateResult | "" {
+	#asOfTpl(): TemplateResult | typeof nothing {
 		const asOf = this.getAttribute("as-of");
-		if (!asOf) return "";
+		if (!asOf) return nothing;
 		return scopeNoticeTpl(SCOPE_NOTICE.asOf, html`Replay as of <code>${asOf}</code>. Facts asserted after this step are left out.`, [
 			{ does: "now", press: () => this.removeAttribute("as-of") },
 		]);
 	}
 
-	/** A feature of a suite's config as its latest run left it: its verdict, which opens what `testCaseDerivation` names, and its path, which links its file
-	 *  where a package holds it, else its test case; then, where its run didn't pass or ran for a change, how it ended and why. */
-	#featureRow({ config, path, outcome, cause }: TSuiteFeature, criterion: TCriterion, cards: TCards): TRow {
-		const test = featureTestId(config, path);
-		const why = cause === null ? NO_CAUSE_RECORDED : featureCauseSaid(cause);
-		const about = { persistedAs: EARL_LABEL.testCase, id: test };
-		const badge = { state: TEST_VERDICT_OF_OUTCOME[outcome], derivation: testCaseDerivation(criterion, about) };
-		const stated = outcome !== EARL_OUTCOME.passed || (cause !== null && CHANGE_CAUSES.has(cause.kind));
-		return {
-			concern: pageConcern("unification-feature", test),
-			badge: { badge, concern: pageConcern("unification-feature-state", test), sentence: `${path} ${outcome}: ${why}`, about },
-			subject:
-				criterion.source === undefined
-					? recordRef(about, path, pageConcern("unification-test-case", test))
-					: sourceRef(criterion.source, pageConcern("unification-source", test), path),
-			said: stated ? `${outcome}, ${why}` : undefined,
-		};
-	}
-
-	/** The standing query a waypoint is registered as, linked to its record, which the page's graph marks as its current subject, with the
-	 *  control that opens the derivation of its last evaluation; or the cause the read rule states of a proof that isn't a read. */
-	private renderStandingQueryTpl(w: TWaypointEntry): TemplateResult | typeof nothing {
-		if (w.readRefusal !== null) return html`<div data-concern=${SHU_CONCERNS["waypoint-unwatched"]} data-concern-key=${w.outcome}>not watched: ${causeSaid(w.readRefusal)}</div>`;
-		if (w.standingQuery === null) return nothing;
-		return html`<div>watched as ${recordRef(w.standingQuery, w.standingQuery.id, pageConcern("waypoint-standing-query", w.outcome))} ${w.evaluatedBy === null ? "" : whyTpl(w.evaluatedBy)}</div>`;
-	}
-
-	// X-DECISION: a waypoint whose standing query hasn't been evaluated, or that isn't watched, has no step record of its verdict, so its
-	// badge opens its standing query's record, or the step that ensures it in the step caller.
-	/** The badge of a waypoint's verdict, described by its cause where it isn't proved: it opens the derivation of the standing query's
-	 *  last evaluation, the standing query, or the step that ensures the waypoint, the first that applies. */
-	private waypointBadge(w: TWaypointEntry): TBadgeShown {
-		const sentence = w.verdict === VERDICT.proved ? `${w.outcome} is ensured` : `${w.outcome} needs proof: ${w.cause}`;
-		return { badge: { state: w.verdict, derivation: waypointDerivation(w) }, concern: pageConcern("waypoint-state", w.outcome), sentence, about: w.standingQuery };
-	}
-
-	/** A statement a subscriber watches: the badge of its last evaluation's verdict, which opens that evaluation's derivation, or before its
-	 *  first evaluation the badge of an unknown verdict, which opens its standing query; the name it is watched as and its line, then its
-	 *  cause and its standing query. */
-	#watchedRow(w: TWatchedStatement): TRow {
-		const { id } = w.standingQuery;
-		const derivation = w.evaluatedBy === null ? individualRemedy(w.standingQuery) : stepDerivation(w.evaluatedBy);
-		const state = w.verdict === null ? NOT_EVALUATED_YET : w.cause;
-		const verdict = w.verdict ?? VERDICT.unknown;
-		const sentence = state === null ? `${w.name} is ${verdict}` : `${w.name} is ${verdict}: ${state}`;
-		return {
-			concern: pageConcern("watched", id),
-			badge: { badge: { state: verdict, derivation }, concern: pageConcern("watched-state", id), sentence, about: w.standingQuery },
-			subject: html`${w.name} <code>${w.statement}</code>`,
-			said: html`${state === null ? nothing : `${state}; `}watched as ${recordRef(w.standingQuery, id)}`,
-		};
-	}
-
-	/** A waypoint: its verdict's badge, the control that selects it, its description and the features that establish and use it, then its
-	 *  proof, its standing query and the step that ensures it. A waypoint that takes arguments is
-	 *  a rule: its slots are the inputs of the step caller that ensures the line they fill, and a verdict or a standing query is stated of a
-	 *  line, not of the rule. */
-	#waypointRow(w: TWaypointEntry): TRow {
-		const rule = w.paramSlots.length > 0;
-		const proof =
-			w.proofStatements.length > 0
-				? disclosure("Proof", html`${w.proofStatements.map((p, i) => html`${i > 0 ? " · " : ""}<code>${p}</code>`)}`, this.state.openProofs.includes(w.outcome), {
-						count: w.proofStatements.length,
-						concern: pageConcern("waypoint-proof", w.outcome),
-						onToggle: (open) => this.setState({ openProofs: listWith(this.state.openProofs, w.outcome, open) }),
-					})
-				: nothing;
-		const caller =
-			rule && lockedStep(w.method) === undefined
-				? html`<shu-step-caller step=${w.method} params=${JSON.stringify(w.args)} call-index=${String(this.unification?.waypoints.indexOf(w))}></shu-step-caller>`
-				: nothing;
-		return {
-			concern: pageConcern("waypoint", w.outcome),
-			badge: rule ? undefined : this.waypointBadge(w),
-			subject: html`<button class="entry-control" type="button" ${controlState("pressed", this.openWaypoint === w.outcome)} data-concern=${SHU_CONCERNS["waypoint-select"]} data-concern-key=${w.outcome} @click=${(): void => this.toggleWaypoint(w.outcome)}>${w.outcome}</button>`,
-			said: waypointSaid(w),
-			selected: this.openWaypoint === w.outcome,
-			detail: html`${rule || w.verdict === VERDICT.proved ? nothing : html`<div>${w.cause}</div>`}${proof}${rule ? nothing : this.renderStandingQueryTpl(w)}${caller}`,
-		};
-	}
-
-	/** Layout only: an entry's colours come from its state, through the shared entry's styles. */
-	static styles = [
-		shuBaseStyles,
-		css`
-		:host { display: block; padding: var(--shu-space-3) var(--shu-space-4); }
-		${unsafeCSS(STATED_ENTRY_CSS)}
-		.entry-control { background: transparent; border: 0; padding: 0; font: inherit; color: var(--shu-link); cursor: pointer; text-align: left; }
-		.entry-control[aria-pressed="true"], .entry-control[aria-expanded="true"] { font-weight: 600; }
-		.stated-detail shu-step-caller { display: block; margin-top: var(--shu-space-2); }
-		.facet-holds { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); margin: var(--shu-space-1) 0 var(--shu-space-2); }
-		.criteria { display: flex; flex-direction: column; gap: var(--shu-space-1); }
-		.facet-terms { color: var(--shu-fg-muted); }
-		${unsafeCSS(SHU_ROW_LINE_CSS)}
-		.group { margin-left: var(--shu-space-3); padding-left: var(--shu-space-3); border-left: var(--shu-border-w) solid var(--shu-border); }
-		.group > .shu-disclosure { margin-block: var(--shu-space-1); }
-		.relation { display: block; }
-	`,
-	];
-
-	render(): TemplateResult {
-		const shown = this.#unification.completed ? this.unification : null;
+	override render(): TemplateResult {
+		const u = this.#unification.completed ? this.#unification.page : undefined;
 		return html`
-			${this.unification ? safeHTML(this.emitHypermediaScript({ "@type": "goal-unification", ...this.unification })) : ""}
-			${this.renderAsOfTpl()}
+			${u === undefined ? nothing : safeHTML(this.emitHypermediaScript({ "@type": "goal-unification", ...u }))}
+			${this.#asOfTpl()}
 			${loadTpl(this.#unification, html`Reading the unification`, () => nothing, {
 				pending: () =>
 					emptyState({
 						message: "The Unification view has nothing to show yet.",
-						next: html`Read it with ${stepRef(SHOW_UNIFICATION_METHOD)}, or run any step: this panel updates as steps end and as the records it lists are written.`,
+						next: html`Read it with ${stepRef(SHOW_UNIFICATION_METHOD)}, or run any step: this view reads it again as steps end and as the records it lists are written.`,
 						concern: pageConcern("unification-empty"),
 					}),
 			})}
-			${shown === null ? nothing : this.sectionsTpl(shown)}
+			${u === undefined ? nothing : this.#sectionsTpl(u)}
 		`;
 	}
 
-	/** Whether the section of `facet` shows its criteria: where a reader opened it, where the route names one of them, or where
-	 *  a reader didn't close it and it holds at most `FACET_OPEN_AT` criteria. */
-	private facetOpen(facet: TCriterionFacet, criteria: readonly TCriterion[]): boolean {
-		const { openFacets, closedFacets } = this.state;
-		if (openFacets.includes(facet) || this.names(criteria)) return true;
-		return !closedFacets.includes(facet) && criteria.length <= FACET_OPEN_AT;
+	/** The links to each built-in scene that draws the criteria's types, where more than one does, then the sections; or what the view reads, where no
+	 *  section holds an entry. */
+	#sectionsTpl(u: TUnification): TemplateResult {
+		const { sections } = this.#unification;
+		if (sections.length === 0)
+			return emptyState({
+				message: `None of the loaded steps produces a goal, and actuality holds no criterion.`,
+				next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.`,
+			});
+		const current = this.#unification.entryAt(openPlan())?.address;
+		return html`${layoutLinksTpl(this.#criteriaTypes(), 2)}${sections.map((section) => this.#sectionTpl(section, current))}`;
 	}
 
-	/** Opens or closes the section of `facet` as a reader did; a section closed while the route names one of its criteria ends what names it. */
-	private toggleFacet(facet: TCriterionFacet, criteria: readonly TCriterion[], open: boolean): void {
-		const { openFacets, closedFacets } = this.state;
-		if (!open && this.names(criteria)) navigate({ [CRITERION_PARAM]: null, [WAYPOINT_PARAM]: null }, { history: HISTORY.replace });
-		this.setState({ openFacets: listWith(openFacets, facet, open), closedFacets: listWith(closedFacets, facet, !open) });
-	}
-
-	/** The section of `facet`: its label, the ontology its criteria hold under, its criteria's count and the tally of their states; open, the
-	 *  line that states what its criteria are, then each criterion in the order C9 states. The waypoints' section first states, once, each
-	 *  step a rule calls that the page may not call. The requirements' section nests each requirement beneath the one it is part of, and
-	 *  the features' section nests each feature beneath the config that runs it. */
-	private facetTpl(facet: TCriterionFacet, criteria: readonly TCriterion[], u: TUnification, cards: TCards): TemplateResult {
-		const open = this.facetOpen(facet, criteria);
-		const locked = facet === TEST_CASE_KIND.waypoint ? lockedRuleSteps(u.waypoints) : [];
-		const placements = facet === CRITERION_CLASS.requirement ? this.placements(criteria, cards) : undefined;
-		const entries =
-			facet === TEST_CASE_KIND.feature
-				? this.configsTpl(criteria, cards, u)
-				: this.criteriaTpl(placements === undefined ? criteria : (placements.under.get(null) ?? []), cards, u, placements);
-		const body = html`<div class="facet-holds" data-concern=${SHU_CONCERNS["unification-facet-holds"]} data-concern-key=${facet}>${FACET_HOLDS[facet]}</div>
-			<div class="criteria" data-copy=${JSON.stringify(criteria, null, 2)}>${locked.map((step) => refusalTpl(pageLacksRefused(step.method, step)))}${entries}</div>`;
-		const label = html`${UNIFICATION_FACET[facet]} <span class="facet-terms">${facetTermsTpl(facet, u.requirementClasses)}</span>`;
-		return disclosure(label, open ? body : html``, open, {
-			count: criteria.length,
-			tally: stateTally(criteria.map(criterionState)),
-			concern: pageConcern("unification-facet", facet),
-			onToggle: (opened) => this.toggleFacet(facet, criteria, opened),
-		});
-	}
-
-	/** Each criterion of `criteria`, in their order. */
-	private criteriaTpl(criteria: readonly TCriterion[], cards: TCards, u: TUnification, placements: TPlacements | undefined): TemplateResult {
-		return html`${repeat(
-			criteria,
-			({ address }) => address,
-			(criterion) => this.criterionTpl(criterion, cards, u, placements),
-		)}`;
-	}
-
-	/** The features of `features` beneath the config that runs them, each config in the order its first feature takes, labelled by its
-	 *  folder and file, which link the config's file where a package holds it. */
-	private configsTpl(features: readonly TCriterion[], cards: TCards, u: TUnification): TemplateResult[] {
-		const byConfig = new Map<string, TCriterion[]>();
-		for (const feature of features) byConfig.set(configOf(feature), [...(byConfig.get(configOf(feature)) ?? []), feature]);
-		return [...byConfig].map(([config, held]) => {
-			const subject = held.find((feature) => feature.subject !== undefined)?.subject;
-			const label = subject === undefined ? configShown(config) : sourceRef(subject, pageConcern("unification-config-source", config), configShown(config));
-			const addressed = held.some(({ address }) => address === this.addressed);
-			return this.groupTpl(config, label, held, addressed, () => this.criteriaTpl(held, cards, u, undefined), pageConcern("unification-config", config));
-		});
-	}
-
-	/** The criteria `held` beneath `label`, indented beside a guide line, with their count and the tally of their states. The group shows
-	 *  them where a reader opened it, where the address names one of them (`addressed`), or where a reader didn't close it and it holds at
-	 *  most `FACET_OPEN_AT` criteria; a group closed while the address names one of them ends the address. */
-	private groupTpl(
-		key: string,
-		label: TemplateResult | string,
-		held: readonly TCriterion[],
-		addressed: boolean,
-		entries: () => TemplateResult,
-		concern: TPageConcern,
-	): TemplateResult {
-		const { openGroups, closedGroups } = this.state;
-		const open = openGroups.includes(key) || addressed || (!closedGroups.includes(key) && held.length <= FACET_OPEN_AT);
-		const toggle = (opened: boolean): void => {
-			if (!opened && addressed) navigate({ [CRITERION_PARAM]: null }, { history: HISTORY.replace });
-			this.setState({ openGroups: listWith(openGroups, key, opened), closedGroups: listWith(closedGroups, key, !opened) });
+	/** A section: what its entries are, in one line, then each entry, those that stand in a group beneath it. */
+	#sectionTpl(section: TSection, current: string | undefined): TemplateResult {
+		const { key, label, holds, entries } = section;
+		const addresses = new Set(entries.map(({ address }) => address));
+		const under = new Map<string | undefined, TEntry[]>();
+		for (const entry of entries) under.set(entry.group?.key, [...(under.get(entry.group?.key) ?? []), entry]);
+		const groupTpl = (group: string): TemplateResult | typeof nothing => {
+			const held = under.get(group);
+			const name = held?.[0]?.group?.name;
+			if (held === undefined || name === undefined) return nothing;
+			return html`<div class="group">${this.#listTpl(group, name, held, pageConcern("unification-group", group), () => rowsTpl(held))}</div>`;
 		};
-		return html`<div class="group">${disclosure(label, open ? entries() : html``, open, { count: held.length, tally: stateTally(held.map(criterionState)), concern, onToggle: toggle })}</div>`;
-	}
-
-	/** The placements of `requirements`, each requirement's parts in the order C9 states. */
-	private placements(requirements: readonly TCriterion[], cards: TCards): TPlacements {
-		const placed = placementsOf(requirements, cards);
-		const under = new Map<string | null, TCriterion[]>();
-		for (const requirement of requirements) {
-			const whole = placed.get(requirement.address) ?? null;
-			under.set(whole, [...(under.get(whole) ?? []), requirement]);
-		}
-		return { placed, under };
-	}
-
-	/** Draws a row with the operations every row has: the link that opens the paths to it, by its criterion's address or its goal's domain, and a button
-	 *  for each step that works toward it. */
-	#rowTpl(entry: TRow, plan: string, runs: readonly TCriterionRun[] = []): TemplateResult {
-		const operations = html`${planLinkTpl(plan, pageConcern("unification-plan", plan))}${runs.map(
-			({ concern, shows, named, method, args }) =>
-				html`<button type="button" data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} ${named === undefined ? nothing : labelledAs(named)} @click=${(): void => chooseStep(this, { method, args })}>${shows}</button>`,
-		)}`;
-		return statedEntryTpl({ ...entry, operations });
-	}
-
-	/** What a criterion's row states: what the unification's entry of its kind states where it lists one, and otherwise what the criterion itself states. */
-	#criterionRow(criterion: TCriterion, cards: TCards, u: TUnification, placements: TPlacements | undefined): TRow {
-		const { address } = criterion;
-		const waypoint = cards.waypoints.get(address);
-		if (waypoint !== undefined) return this.#waypointRow(waypoint);
-		const watched = cards.watched.get(address);
-		if (watched !== undefined) return this.#watchedRow(watched);
-		const feature = cards.features.get(address);
-		if (feature !== undefined) return this.#featureRow(feature, criterion, cards);
-		return criterion.class === CRITERION_CLASS.requirement ? this.#requirementRow(criterion, cards, u, placements) : this.#testCaseRow(criterion);
-	}
-
-	/** A criterion's row, then the requirements placed beneath it. */
-	private criterionTpl(criterion: TCriterion, cards: TCards, u: TUnification, placements: TPlacements | undefined): TemplateResult {
-		const { address } = criterion;
-		const row = this.#criterionRow(criterion, cards, u, placements);
-		const selected = row.selected === true || this.addressed === address;
-		return html`<div class="criterion" data-concern=${SHU_CONCERNS["unification-criterion"]} data-concern-key=${address}>${this.#rowTpl({ ...row, selected }, address, runsOf(criterion, cards, heldStepsOf()))}</div>${placements === undefined ? nothing : this.#partsTpl(criterion, cards, u, placements)}`;
-	}
-
-	/** The badge of a criterion's verdict, which opens `derivation`: a test case's (testCaseDerivation), or a requirement's the derivation of its verdict. */
-	private criterionBadge(criterion: TCriterion, record: TIndividualAddress, derivation: TBadgeDerivation = testCaseDerivation(criterion, record)): TBadgeShown {
-		const state = criterionState(criterion);
-		return { badge: { state, derivation }, concern: pageConcern("unification-criterion-state", criterion.address), sentence: `${criterion.name} is ${state}`, about: record };
-	}
-
-	/** A test case the unification reads from the store and lists no entry of its kind for: its badge, its record, whether an invalidation
-	 *  flags it, and the files it names. */
-	#testCaseRow(criterion: TCriterion): TRow {
-		const record = recordOf(criterion);
-		return {
-			badge: this.criterionBadge(criterion, record),
-			subject: recordRef(record, criterion.name),
-			said: saidOf([criterion.stale ? STALE_SAID : nothing, ...filesOf(criterion, criterion.address)]),
-		};
-	}
-
-	/** A requirement: its badge, which opens the derivation of its verdict; its type where several types' records are requirements; its
-	 *  record and its task states; whether an invalidation flags it; the tests its verdict is judged by; each target it conforms to, linked
-	 *  to its record and its file; each requirement it is part of beyond the one it is placed beneath, and each part not placed beneath it.
-	 *  A relation that relates nothing isn't stated. */
-	#requirementRow(criterion: TCriterion, cards: TCards, u: TUnification, placements: TPlacements | undefined): TRow {
-		if (placements === undefined) throw new Error(`shu-unification: the requirement ${criterion.address} is listed outside the requirements' section`);
-		const { address, name, tests, targets, parts: held, wholes, taskStates } = criterion;
-		const record = recordOf(criterion);
-		const linked = (list: readonly string[]) =>
-			list.map(
-				(one, i) => html`${i > 0 ? ", " : ""}${linkTpl(unificationHref(CRITERION_PARAM, one), criterionName(one, cards), { concern: pageConcern("unification-part", one) })}`,
-			);
-		const targetsTpl = targets.map(
-			({ record: target, source }, i) =>
-				html`${i > 0 ? ", " : ""}${recordRef(target, target.id, pageConcern("unification-target", target.id))}${source === undefined ? nothing : html` (${sourceRef(source)})`}`,
+		const rowsTpl = (held: readonly TEntry[]): TemplateResult =>
+			html`${repeat(
+				held,
+				({ address }) => address,
+				(entry) => html`${this.#rowTpl(entry, entry.address === current)}${groupTpl(entry.address)}`,
+			)}`;
+		const headed = [...under.keys()].filter((group): group is string => group !== undefined && !addresses.has(group));
+		return this.#listTpl(
+			key,
+			html`${label} <span class="notation">${notationTpl(section)}</span>`,
+			entries,
+			pageConcern("unification-section", key),
+			() =>
+				html`<div class="holds">${holds}</div><div class="entries" data-copy=${JSON.stringify(entries, null, 2)}>${rowsTpl(under.get(undefined) ?? [])}${headed.map(groupTpl)}</div>`,
 		);
-		const nested = new Set((placements.under.get(address) ?? []).map((part) => part.address));
-		const otherWholes = wholes.filter((whole) => whole !== placements.placed.get(address));
-		const otherParts = held.filter((part) => !nested.has(part));
-		const said = saidOf([
-			criterion.stale ? STALE_SAID : nothing,
-			tests.length === 0 ? nothing : html`${TESTED_BY_SAID} ${linked(tests)}`,
-			targets.length === 0 ? nothing : html`${relationTpl("targets")} ${targetsTpl}`,
-			otherWholes.length === 0 ? nothing : html`${relationTpl("wholes")} ${linked(otherWholes)}`,
-			otherParts.length === 0 ? nothing : html`${relationTpl("parts")} ${linked(otherParts)}`,
-		]);
-		const typed = u.requirementClasses.length > 1 ? html`${typeRef(record.persistedAs)} ` : nothing;
-		return {
-			badge: this.criterionBadge(criterion, record, requirementDerivation(record)),
-			subject: html`${typed}${recordRef(record, name)}${taskStates === undefined ? nothing : html` ${taskStatesTpl(taskStates)}`}`,
-			said,
-		};
 	}
 
-	/** The requirements placed beneath a requirement, in a group of their own. */
-	#partsTpl({ address, name }: TCriterion, cards: TCards, u: TUnification, placements: TPlacements): TemplateResult | typeof nothing {
-		const beneath = placements.under.get(address) ?? [];
-		if (beneath.length === 0) return nothing;
-		const label = html`${name} ${relationTpl("parts")}`;
-		const entries = (): TemplateResult => this.criteriaTpl(beneath, cards, u, placements);
-		return this.groupTpl(address, label, beneath, this.addressedBeneath(address, placements), entries, pageConcern("unification-parts", address));
-	}
-
-	/** Whether the criterion the address names is placed beneath the requirement `address`, at any depth. */
-	private addressedBeneath(address: string, { placed }: TPlacements): boolean {
-		const seen = new Set<string>();
-		for (let at = this.addressed; at !== null && !seen.has(at); ) {
-			seen.add(at);
-			const under = placed.get(at);
-			if (under === undefined || under === null) return false;
-			if (under === address) return true;
-			at = under;
-		}
-		return false;
-	}
-
-	/** The view's sections: the controls that open each built-in scene of the graph that draws the criteria's types, where more than one
-	 *  does, then one section for each facet that holds a criterion, in the order `CRITERION_FACETS` states, then the goals; where no
-	 *  section holds an entry, what the view reads and where its steps are listed. */
-	private sectionsTpl(u: TUnification): TemplateResult {
-		const cards = cardsOf(u);
-		const sections = [...facetsOf(u.criteria).map(([facet, criteria]) => this.facetTpl(facet, criteria, u, cards)), ...(u.goals.length === 0 ? [] : [this.goalsTpl(u.goals)])];
-		if (sections.length > 0) return html`${layoutLinksTpl(this.#criteriaTypes(), 2)}${sections}`;
-		return emptyState({
-			message: "None of the loaded steps produces a goal, and actuality holds no criterion.",
-			next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.`,
+	/** A section or a group of `entries`, with their count and the tally of their states. */
+	#listTpl(key: string, name: TemplateResult | string, entries: readonly TEntry[], concern: TPageConcern, body: () => TemplateResult): TemplateResult {
+		const { opened, closed } = this.state;
+		const open = opened.includes(key) || (!closed.includes(key) && entries.length <= LIST_OPEN_AT);
+		return disclosure(name, open ? body() : html``, open, {
+			count: entries.length,
+			tally: stateTally(entries.map(({ state }) => state)),
+			concern,
+			onToggle: (opens) => this.setState({ opened: listWith(opened, key, opens), closed: listWith(closed, key, !opens) }),
 		});
 	}
 
-	/** The section of the logic program's goals, which aren't criteria: its label, the notation of a goal's query and its derivation, its
-	 *  goals' count and the tally of their verdicts; open, the line that states what a goal is, then each goal in the order C9 states. It
-	 *  stays closed unless a reader opens it or the address names a goal; closed while it names one, it ends the address. */
-	private goalsTpl(goals: readonly TGoalAffordance[]): TemplateResult {
-		const { openGoal } = this;
-		const open = this.state.goalsOpen || openGoal !== null;
-		const ordered = [...goals].sort((a, b) => STATE_RANK[a.resolution.verdict] - STATE_RANK[b.resolution.verdict]);
-		const body = html`<div class="facet-holds" data-concern=${SHU_CONCERNS["unification-goals-holds"]}>${GOAL_HOLDS}</div>
-			<div class="criteria">${repeat(
-				ordered,
-				({ domain }) => domain,
-				(goal) => this.renderGoalTpl(goal, goals.indexOf(goal), openGoal),
-			)}</div>`;
-		const label = html`${UNIFICATION_GOALS_SAID} <span class="facet-terms">${PROGRAM_SYMBOL.query} domain, Body ${PROGRAM_SYMBOL.derives} Goal</span>`;
-		const toggle = (opened: boolean): void => {
-			if (!opened && openGoal !== null) navigate({ [GOAL_PARAM]: null }, { history: HISTORY.replace });
-			this.setState({ goalsOpen: opened });
-		};
-		return disclosure(label, open ? body : html``, open, {
-			count: goals.length,
-			tally: stateTally(goals.map(({ resolution }) => resolution.verdict)),
-			concern: pageConcern("unification-goals"),
-			onToggle: toggle,
+	/** An entry's row: the badge of its verdict, its name, which links to its column, and why it holds its verdict. */
+	#rowTpl({ address, name, state, why, derivation, about }: TEntry, current: boolean): TemplateResult {
+		return statedEntryTpl({
+			concern: pageConcern("unification-entry", address),
+			badge: { badge: { state, derivation }, concern: pageConcern("unification-entry-state", address), sentence: `${name}: ${why}`, about },
+			subject: linkTpl(entryHref(address), name, { concern: pageConcern("unification-entry-link", address), current }),
+			said: why,
+			selected: current,
 		});
 	}
 
-	/** A goal: its verdict's badge, which opens its domain, the control that opens its paths, and its description; open, its resolution. */
-	private renderGoalTpl(g: TGoalAffordance, idx: number, openGoal: string | null): TemplateResult {
-		if (typeof g.description !== "string")
-			throw new Error(
-				`shu-unification: goal "${g.domain}" is missing a description. The goal-domain registry must declare one, see TRegisteredDomain.description. Got: ${JSON.stringify(g).slice(0, 200)}.`,
-			);
-		const isOpen = openGoal === g.domain;
-		const { verdict, unmet } = g.resolution;
-		const sentence = unmet === undefined ? `${g.domain} is ${verdict}` : `${g.domain} is ${verdict}: ${unmet}`;
-		const derivation = typeCollectionRemedy(persistedTypeOf(g.domain));
-		// A goal's description is its domain's declaration, not a record field, in the media the domain registry declares for it. The
-		// registry reads hold no catalog, so the view renders before the page reads actuality's steps.
-		const row: TRow = {
-			concern: pageConcern("goal", g.domain),
-			badge: { badge: { state: verdict, derivation }, concern: pageConcern("goal-state", g.domain), sentence, about: null },
-			subject: html`<button class="entry-control" type="button" data-goal-domain=${g.domain} ${controlState("expanded", isOpen)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>${PROGRAM_SYMBOL.query} ${g.domain}</button>`,
-			said: describedTpl({ description: g.description, descriptionMedia: findDomain(g.domain)?.descriptionMedia }),
-			selected: isOpen,
-			detail: isOpen ? resolutionTpl(g) : undefined,
-		};
-		return html`<div class="criterion">${this.#rowTpl(row, g.domain)}</div>`;
-	}
-
-	/** Header click intercepts text selection: a drag-select of the description (to copy it) must not also toggle open/closed. Otherwise route to `toggleGoal`. */
-	private onGoalHeaderClick(e: Event, domain: string): void {
-		const button = e.currentTarget as HTMLElement;
-		const selection = button.ownerDocument.getSelection();
-		if (selection && selection.toString().length > 0) return;
-		this.toggleGoal(domain);
-	}
-
-	protected updated(_changedProperties: PropertyValues): void {
-		if (!this.shadowRoot) return;
-		// Scroll only once per open-goal / open-waypoint change; leaves manual scroll alone during live re-renders. Walk the relevant data attribute to find the card, avoiding `CSS.escape` (jsdom doesn't ship it) and domain-name characters that need CSS-attribute-selector escaping.
-		const { openGoal, openWaypoint, addressed } = this;
-		const findByAttr = (attr: string, value: string): HTMLElement | null => {
-			for (const el of Array.from(this.shadowRoot?.querySelectorAll<HTMLElement>(`[${attr}]`) ?? [])) {
-				if (el.getAttribute(attr) === value) return el;
-			}
-			return null;
-		};
-		if (openGoal === null) this.lastScrolledGoal = undefined;
-		else if (openGoal !== this.lastScrolledGoal) {
-			const card = findByAttr("data-goal-domain", openGoal);
-			if (card) {
-				requestAnimationFrame(() => revealInDocument(card, { block: "start", inline: "nearest", behavior: "auto" }));
-				this.lastScrolledGoal = openGoal;
-			}
+	/** Opens the lists that hold the entry whose column the page comes to show, and brings its row into view. A list a reader closes later stays closed. */
+	protected override updated(): void {
+		const entry = this.#unification.entryAt(openPlan());
+		if (entry?.address === this.#revealed) return;
+		const row = entry === undefined ? null : this.renderRoot.querySelector<HTMLElement>(concernSelector(pageConcern("unification-entry", entry.address)));
+		if (entry !== undefined && row === null) {
+			const holding = [entry.section, ...this.#unification.groupsOf(entry)];
+			this.setState({ opened: [...new Set([...this.state.opened, ...holding])], closed: this.state.closed.filter((key) => !holding.includes(key)) });
+			return;
 		}
-		if (addressed === null) this.lastScrolledCriterion = undefined;
-		else if (addressed !== this.lastScrolledCriterion) {
-			const card = this.shadowRoot.querySelector<HTMLElement>(concernSelector(pageConcern("unification-criterion", addressed)));
-			if (card) {
-				requestAnimationFrame(() => revealInDocument(card, { block: "start", inline: "nearest", behavior: "auto" }));
-				this.lastScrolledCriterion = addressed;
-			}
-		}
-		if (openWaypoint === null) this.lastScrolledWaypoint = undefined;
-		else if (openWaypoint !== this.lastScrolledWaypoint) {
-			const card = this.shadowRoot.querySelector<HTMLElement>(concernSelector(pageConcern("waypoint", openWaypoint))) ?? null;
-			if (card) {
-				requestAnimationFrame(() => revealInDocument(card, { block: "start", inline: "nearest", behavior: "auto" }));
-				this.lastScrolledWaypoint = openWaypoint;
-			}
-		}
+		this.#revealed = entry?.address;
+		if (row !== null) requestAnimationFrame(() => revealInDocument(row, { block: "nearest", inline: "nearest", behavior: "auto" }));
 	}
 }
 

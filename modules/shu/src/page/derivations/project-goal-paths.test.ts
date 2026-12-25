@@ -3,8 +3,7 @@ import type { TPlan } from "@haibun/core/lib/domains/goal-resolution.js";
 import { pathId, projectGoalPaths } from "./project-goal-paths.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { paneHref } from "./pane-kinds.js";
-import { UNIFICATION_PARAM } from "../../domains/elements.js";
-import { nodeLinks, unificationHref } from "./project-domain-chain.js";
+import { entryHref, nodeLinks } from "./project-domain-chain.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The links of a graph's nodes where `customer` is a goal, each domain persists as a type named for it, and a step's record is a Step. */
@@ -114,7 +113,7 @@ describe("projectGoalPaths", () => {
 			"field:order-input#seller": type("person"),
 			[`fact:person#${FACT_ID}`]: { href: paneHref({ paneType: "entity", persistedAs: "Step", id: FACT_ID }) },
 			"field:order-input#note": form("OrderStepper", "placeOrder"),
-			"field:order-input#customer": { href: unificationHref(UNIFICATION_PARAM.GOAL, "customer") },
+			"field:order-input#customer": { href: entryHref("customer") },
 			"field:customer#customer.name": form("CustomerStepper", "createCustomer"),
 		});
 	});

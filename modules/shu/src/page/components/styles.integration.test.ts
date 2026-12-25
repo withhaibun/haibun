@@ -1,7 +1,7 @@
 import { beforeAll, expect, test } from "vitest";
 import type { Page } from "playwright";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
-import { SHU_BASE, SHU_BOUNDED_PARTS_CSS, SHU_ICON_BUTTON, SHU_TOKENS, SHU_VIEWPORT_CSS } from "./styles.js";
+import { GRAPH_CONTENT_H, SHU_BASE, SHU_BOUNDED_PARTS_CSS, SHU_GRAPH_AMONG_TEXT_CSS, SHU_ICON_BUTTON, SHU_PANE_HEIGHT_CSS, SHU_TOKENS, SHU_VIEWPORT_CSS } from "./styles.js";
 import { fileURLToPath } from "node:url";
 
 let mounted: TTestPage;
@@ -163,6 +163,38 @@ test("doesn't draw a hidden element or a hidden view, whatever display its view'
 		return read;
 	}, `${SHU_BASE} :host { display: flex; } .row { display: flex; }`);
 	expect(drawn).toEqual({ rows: [false, true], host: false });
+});
+
+test("gives a graph among text the height of its content where there is room, and in a pane as low as a phone's the height it can be read in, where the pane scrolls", async () => {
+	const heights = (pane: number) =>
+		mounted.page.evaluate(
+			({ style, high }) => {
+				const holder = document.body.appendChild(document.createElement("div"));
+				holder.style.cssText = `height: ${high}px; overflow: auto`;
+				const host = holder.appendChild(document.createElement("section"));
+				const text = Array.from({ length: 10 }, (_, at) => `<div>line ${at}</div>`).join("");
+				host.attachShadow({
+					mode: "open",
+				}).innerHTML = `<style>${style}</style><div class="text-part">${text}</div><div class="graph-part"></div><div class="text-part">${text}</div>`;
+				const read = {
+					parts: [...(host.shadowRoot?.querySelectorAll("[class]") ?? [])].map((part) => ({ high: part.clientHeight, clips: part.scrollHeight > part.clientHeight })),
+					scrolls: holder.scrollHeight > holder.clientHeight,
+				};
+				holder.remove();
+				return read;
+			},
+			{ style: `${SHU_BASE} :host { ${SHU_PANE_HEIGHT_CSS} ${GRAPH_CONTENT_H}: 400; } ${SHU_GRAPH_AMONG_TEXT_CSS}`, high: pane },
+		);
+	const [phone, screen] = [await heights(300), await heights(2000)];
+	expect(phone.scrolls, "the low pane scrolls").toBe(true);
+	expect(screen.scrolls, "the high pane doesn't").toBe(false);
+	for (const { parts } of [phone, screen])
+		expect(
+			parts.map(({ clips }) => clips),
+			"no part is cut",
+		).toEqual([false, false, false]);
+	expect(phone.parts[1]?.high, "the graph keeps its height").toBeGreaterThan(300);
+	expect(screen.parts[1]?.high, "the graph is as high as its content and its controls, and no higher").toBe(192 + 400);
 });
 
 test("keeps each part of a view shorter than its content inside the view's box, with none over another", async () => {

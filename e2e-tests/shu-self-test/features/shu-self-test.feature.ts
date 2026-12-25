@@ -1,5 +1,4 @@
 import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
-import { templateOf } from "@haibun/core/lib/steps/domains/names.js";
 import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
@@ -8,7 +7,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
-import { UNIFICATION_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG, SHU_VIEW_INSPECTS, STEP_DOMAINS_SAID, DECLARATION_SAID } from "@haibun/shu/domains/elements.js";
+import { CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG, SHU_VIEW_INSPECTS, STEP_DOMAINS_SAID, DECLARATION_SAID } from "@haibun/shu/domains/elements.js";
 import {
 	cacheSectionOpen,
 	carries,
@@ -17,15 +16,18 @@ import {
 	holdsText,
 	lacksText,
 	namedTarget,
-	normalizeStepKey,
 	openCacheSection,
 	readTerm,
 	stateIs,
+	stepCall,
+	stepInput,
+	stepRun,
 	tapAction,
 	tapPane,
 } from "@haibun/shu/test/step-ui.js";
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
-import { EARL_OUTCOME, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME, TEST_CASE_KIND, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
@@ -39,8 +41,9 @@ import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { CONCERN_ATTRIBUTE, attributeSelector, concernOfElement, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 import { VIEW } from "@haibun/shu/page/graph/domains/views.js";
-import { concernLocator } from "@haibun/shu/test/step-ui.js";
 import { featureNodeId, waypointNodeId } from "@haibun/shu/page/derivations/project-domain-chain.js";
+import { columnEntryOf } from "@haibun/shu/page/derivations/pane-kinds.js";
+import { ENTRY_RELATION, GOALS } from "@haibun/shu/page/derivations/unification-entries.js";
 import { waypointNodeKind } from "@haibun/shu/page/domains/graph.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -60,11 +63,16 @@ const STATES_OUTCOME = stepMethodName("Haibun", "statesOutcome");
 /** This feature's name, its node and the node of the waypoint that reads a node of a graph in the domain chain. */
 const SELF_TEST = "Shu SPA Self-Test";
 const SELF_TEST_NODE = featureNodeId("/features/shu-self-test.feature.ts", SELF_TEST);
-const LISTS_NODE = waypointNodeId(views.graphListsNode("{view}", "{id}"));
+const LISTS = views.graphListsNode("{view}", "{id}");
+const LISTS_NODE = waypointNodeId(LISTS);
 /** The outcome of the waypoint this feature states, which the page ensures. */
 const GREETED = "Greeted {who}";
 /** The outcome of the waypoint this feature states and applies, whose proof reads, so its line registers it as a standing query. */
 const NOTED = "The greeting is noted";
+/** The addresses the Unification view names the greeting's waypoint and the one that reads a node of a graph by. */
+const entryOf = (outcome: string): string => recordCriterionAddress(waypointTestCase(outcome));
+const GREETED_ENTRY = entryOf(GREETED);
+const LISTS_ENTRY = entryOf(LISTS);
 /** The record view's concern, which a column that shows one record carries, the Unification view's concern, and the target of a
  *  type pane's step domains, which hold the domain chain. */
 const ENTITY_CONCERN = concernOfElement(SHU_TAG.ENTITY_COLUMN);
@@ -87,14 +95,8 @@ const RPC_GLOB = "**/rpc/**";
 const STREAM_GLOB = "**/sse*";
 /** The monitor's pane. Every open column has the same pane controls, so a click on a control is scoped to this pane. */
 /** The canvas of the graph view the step domains mount for the domain chain. */
-/** The form of the ensure step, which a waypoint's Ensure opens. */
-/** The key of the ensure step's forms, which begins the key of each part of one. */
-const ENSURE_FORM = normalizeStepKey(stepMethodName(WAYFARE_STEPPER, "ensure"));
-/** The locator of the part `concern` of an ensure form, whose key ends with `-end` where one is stated. */
-const ensureFormPart = (concern: string, end?: string): string =>
-	`${concernLocator(concern, { text: `${ENSURE_FORM}-`, op: "^=" })}${end === undefined ? "" : `[${CONCERN_ATTRIBUTE.key}$='-${end}']`}`;
-/** The locator of `part` within the Unification view's card of the greeting's waypoint, among the cards of every waypoint that takes arguments. */
-const inGreeted = (part: string): string => templateOf(`${concernLocator(SHU_CONCERNS.waypoint, { text: GREETED, op: "=" })} ${part}`);
+/** The step that ensures a waypoint, whose form the path to a waypoint opens. */
+const ENSURE = stepMethodName(WAYFARE_STEPPER, "ensure");
 /** The name of the graph view's layout group, whose head opens it. */
 const LAYOUT_SETTINGS = "layout-settings";
 const CHAIN_GRAPH_CANVAS = "chain-graph-canvas";
@@ -206,7 +208,7 @@ export const features: TKirejiExport = {
 		...enterStepMode,
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(UNIFICATION_CONCERN),
-		page.waitFor(T["unification-goals"]),
+		page.waitFor(T["unification-section"](GOALS)),
 
 		scenario({ scenario: "A step whose statement the records don't determine is refused as unknown, and not as refuted" }),
 		"No record states an outcome of the oven's test, so the site returns the step's verdict, unknown, with its refusal. The refusal states the verdict by its mark and its word before the cause. A refusal that judged no statement has a mark of its own and states no verdict.",
@@ -220,28 +222,21 @@ export const features: TKirejiExport = {
 		...dismissStepCall(STATES_OUTCOME),
 
 		scenario({ scenario: "Ensure on a waypoint whose outcome holds a placeholder takes the placeholder's value" }),
-		"A waypoint's outcome can hold a placeholder, which makes the waypoint a rule. The rule's card holds the ensure form with the outcome as a sentence and an input for the placeholder, in place. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value. The card states no verdict and no refusal, since a rule is proved where a line binds its placeholders.",
+		"A waypoint's outcome can hold a placeholder, which makes the waypoint a rule. The rule is reached as each other entry is: its name opens its column, whose path starts the ensure step in the actions bar, with the outcome as a sentence and an input for the placeholder. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value.",
 		wayfareHeading("Greet someone"),
 		"given greeted as {who}",
 		`waypoint ${GREETED} with variable greeted is {who}`,
-		"The reader puts the actions bar away, so the waypoints it would cover stand clear, and opens the panel's section of waypoints, which its summary leads.",
+		"The reader puts the actions bar away, so the waypoints it would cover stand clear, and opens the panel's section of waypoints.",
 		...collapseActionsBar,
-		given({ what: "waypoints list", value: typedTerm(DOMAIN_PAGE_LOCATOR, `${targetSelector(T["unification-facet"](TEST_CASE_KIND.waypoint))} > summary`) }),
-		click({ target: "waypoints list" }),
-		given({ what: "greeted-unwatched", value: typedTerm(DOMAIN_PAGE_CONCERN, templateOf(T["waypoint-unwatched"](GREETED))) }),
-		given({ what: "greeted-verdict", value: typedTerm(DOMAIN_PAGE_CONCERN, templateOf(T["waypoint-state"](GREETED))) }),
-		given({ what: "greeted-ensure", value: typedTerm(DOMAIN_PAGE_CONCERN, templateOf(T["waypoint-run"](GREETED))) }),
-		page.waitForGone("greeted-unwatched"),
-		page.waitForGone("greeted-verdict"),
-		page.waitForGone("greeted-ensure"),
-		given({ what: "greeted-who", value: typedTerm(DOMAIN_PAGE_LOCATOR, inGreeted(ensureFormPart(SHU_CONCERNS["step-input"], "outcome-who"))) }),
-		setValue({ what: '"Ada"', field: "greeted-who" }),
-		given({ what: "greeted-run", value: typedTerm(DOMAIN_PAGE_LOCATOR, inGreeted(ensureFormPart(SHU_CONCERNS["step-run"]))) }),
-		click({ target: "greeted-run" }),
-		given({ what: "greeted-call", value: typedTerm(DOMAIN_PAGE_LOCATOR, inGreeted(ensureFormPart(SHU_CONCERNS["step-call"]))) }),
-		stateIs("greeted-call", SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
+		views.openUnificationSection(quotedTerm(TEST_CASE_KIND.waypoint)),
+		click({ target: T["unification-entry-link"](GREETED_ENTRY) }),
+		click({ target: T["start-path"](`${GREETED_ENTRY}-0`) }),
+		setValue({ what: '"Ada"', field: stepInput(ENSURE, 0, "outcome-who") }),
+		click({ target: stepRun(ENSURE, 0) }),
+		stateIs(stepCall(ENSURE, 0), SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
 		'variable greeted is "Ada"',
 		captures.inEachTheme(),
+		views.closeColumn(quotedTerm(columnEntryOf({ paneType: "path", plan: GREETED_ENTRY }))),
 		"The reader opens the actions bar's step input again.",
 		...enterStepMode,
 
@@ -266,29 +261,31 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "The domain chain draws the features of this actuality and the waypoints they use" }),
 
-		"The chain draws each feature of this actuality as a node whose type is its status, with a prov:used edge to each waypoint the feature uses. This feature reads the chain through shu's view waypoints, so its node has an edge to the waypoint that reads a node of a graph. That waypoint takes arguments, so its proof leaves it unknown until a line binds them, and its node's type states the verdict. Each node opens what it stands for: a feature's node its declaration, and a waypoint's node the Unification view at the waypoint, which states its proof and the features that use it.",
+		"The chain draws each feature of this actuality as a node whose type is its status, with a prov:used edge to each waypoint the feature uses. This feature reads the chain through shu's view waypoints, so its node has an edge to the waypoint that reads a node of a graph. That waypoint takes arguments, so its proof leaves it unknown until a line binds them, and its node's type states the verdict. Each node opens what it stands for: a feature's node its declaration, and a waypoint's node the waypoint's column, which states its proof and the features that use it.",
 		views.graphListsNode(CHAIN_CONCERN, quotedTerm(SELF_TEST_NODE)),
 		views.graphNodeReads(CHAIN_CONCERN, quotedTerm(SELF_TEST_NODE), quotedTerm(`feature: ${SELF_TEST}`)),
 		views.graphListsNode(CHAIN_CONCERN, quotedTerm(LISTS_NODE)),
 		views.graphNodeCarries(CHAIN_CONCERN, quotedTerm(LISTS_NODE), quotedTerm(waypointNodeKind(VERDICT.unknown))),
 		views.graphReadsEdge(CHAIN_CONCERN, quotedTerm(WAYPOINT_TERMS.uses)),
 		views.openGraphNode(CHAIN_CONCERN, quotedTerm(LISTS_NODE)),
-		`matches BrowserPage:0.uri with "*${UNIFICATION_PARAM.WAYPOINT}=*"`,
+		views.columnIsActive(quotedTerm(columnEntryOf({ paneType: "path", plan: LISTS_ENTRY }))),
 		"The chain lists its lint's findings above its graph, open at first, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
 		views.showsRowContaining(CHAIN_CONCERN, quotedTerm(`no feature uses ${GREETED}`)),
 
 		scenario({ scenario: "A selected waypoint lights the features that use it, and a waypoint whose proof reads is watched as a standing query" }),
 
-		"Opening the waypoint's node addressed the Unification view at that waypoint, so the chain marks the waypoint as its active node and lights the features that establish it and the features that use it. This feature uses it, so this feature's node stays lit, and the greeting's waypoint, which no feature uses, is dimmed.",
+		"Opening the waypoint's node opened the waypoint's column, so the chain marks the waypoint as its active node and lights the features that establish it and the features that use it. This feature uses it, so this feature's node stays lit, and the greeting's waypoint, which no feature uses, is dimmed.",
 		views.graphNodeIsActive(CHAIN_CONCERN, quotedTerm(LISTS_NODE)),
 		`not that ${views.graphNodeIsDimmed(CHAIN_CONCERN, quotedTerm(SELF_TEST_NODE))}`,
 		views.graphNodeIsDimmed(CHAIN_CONCERN, quotedTerm(waypointNodeId(GREETED))),
-		"A line that applies a waypoint whose proof reads registers the proof as the waypoint's standing query within the line's own call. The Unification view reads the unification again after the line's step ends, and the waypoint's entry links the standing query's record.",
+		"A line that applies a waypoint whose proof reads registers the proof as the waypoint's standing query within the line's own call. The Unification view reads the unification again after the line's step ends, and the waypoint's column links the standing query's record.",
 		wayfareHeading("Note the greeting"),
 		'given greeting as "hello"',
 		`waypoint ${NOTED} with variable greeting is "hello"`,
 		NOTED,
-		page.waitFor(T["waypoint-standing-query"](NOTED)),
+		views.openGraphNode(CHAIN_CONCERN, quotedTerm(waypointNodeId(NOTED))),
+		page.waitFor(T["path-relation"](ENTRY_RELATION.watchedAs)),
+		views.closeColumn(quotedTerm(columnEntryOf({ paneType: "path", plan: entryOf(NOTED) }))),
 
 		scenario({ scenario: "Goal resolution: `resolve` leaves a registered domain that a step doesn't return unknown" }),
 
@@ -356,13 +353,13 @@ export const features: TKirejiExport = {
 		"A reader closes the Unification view. A later step runs, and the page reloads. Both leave the pane closed. The server replays its event history to every page that connects, and a view shown in that history must not reopen itself.",
 		...tapPane(T["tap-action-close"], PANES.UNIFICATION),
 		"page has settled",
-		page.waitForGone(T["unification-goals"]),
+		page.waitForGone(T["unification-section"](GOALS)),
 		given({ what: "closed-pane-check", value: '"still closed"' }),
 		"page has settled",
-		page.waitForGone(T["unification-goals"]),
+		page.waitForGone(T["unification-section"](GOALS)),
 		reloadPage({}),
 		"page has settled",
-		page.waitForGone(T["unification-goals"]),
+		page.waitForGone(T["unification-section"](GOALS)),
 
 		scenario({ scenario: "Variable inspection: `show vars` should produce an entry per variable set above" }),
 

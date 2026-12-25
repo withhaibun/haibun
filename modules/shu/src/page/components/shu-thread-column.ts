@@ -368,7 +368,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const stale = stalenessOfRow(v);
 		if (stale === undefined) return nothing;
 		const record = { persistedAs: label, id };
-		return staleCellTpl(record, v, addresseesOf(v, label, this.#typeOf), stale, pageConcern("thread-staleness", id));
+		return staleCellTpl(record, v, addresseesOf(v, label, this.#typeOf), stale, pageConcern("thread-staleness", id), id);
 	}
 
 	/** Build quads from thread items. */

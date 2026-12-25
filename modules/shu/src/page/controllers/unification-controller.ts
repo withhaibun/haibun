@@ -5,15 +5,33 @@
  */
 import type { ReactiveControllerHost } from "lit";
 import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
+import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
+import { typeOfPlan } from "../derivations/unification-plan.js";
+import { entriesOf, entryAt, sectionsOf, type TEntry, type TSection } from "../derivations/unification-entries.js";
 import { unificationKeeping, unificationReads } from "../derivations/unification-read.js";
+import { COLUMN_PARAM } from "../domains/route.js";
 import { catalog } from "./catalog-controller.js";
 import { hasConduit } from "./conduit-controller.js";
 import { LoadController } from "./load-controller.js";
+import { paneOfEntry } from "./pane-controller.js";
 import { unificationRead } from "./read-controller.js";
+import { findDomain, heldDeclaredStepsOf, persistedTypeOf } from "./registry-controller.js";
+import { route } from "./route-controller.js";
 import { TypeChangesController } from "./type-changes-controller.js";
 
 const NO_TYPES: ReadonlySet<string> = new Set();
+
+/** The plan the address names: the last of the panes it opens that is an entry's column, or undefined where it opens none. A render that reads it draws
+ *  again as the route changes. */
+export const openPlan = (): string | undefined =>
+	route()
+		[COLUMN_PARAM].map(paneOfEntry)
+		.flatMap((pane) => (pane.paneType === "path" ? [pane.plan] : []))
+		.at(-1);
+
+/** The entries of a unification and the sections that hold them, with the unification and the steps they were derived from. */
+type TDerived = { readonly from: readonly [TUnification, readonly TStepDefinition[]]; readonly entries: readonly TEntry[]; readonly sections: readonly TSection[] };
 
 export class UnificationController extends LoadController<TUnification> {
 	/** `asOf` returns the step the view shows the unification as of, or undefined for the unification as it is now. */
@@ -39,6 +57,47 @@ export class UnificationController extends LoadController<TUnification> {
 	show(unification: TUnification): void {
 		const noted = this.#noted(unification);
 		if (noted !== this.page) this.hold(noted);
+	}
+
+	/** The entries of the unification as last derived, and what they were derived from. */
+	#derived: TDerived | undefined;
+
+	/** Derives the entries again where the unification, or the steps the page holds, changed. */
+	#derive(): Pick<TDerived, "entries" | "sections"> {
+		const { page } = this;
+		if (page === undefined) return { entries: [], sections: [] };
+		const steps = heldDeclaredStepsOf();
+		if (this.#derived === undefined || this.#derived.from[0] !== page || this.#derived.from[1] !== steps) {
+			const entries = entriesOf(page, { typeOf: persistedTypeOf, mediaOf: (domain) => findDomain(domain)?.descriptionMedia, steps });
+			this.#derived = { from: [page, steps], entries, sections: sectionsOf(page, entries) };
+		}
+		return this.#derived;
+	}
+
+	/** The entries of the unification the view shows, none before it is read. */
+	get entries(): readonly TEntry[] {
+		return this.#derive().entries;
+	}
+
+	/** The sections that hold the entries. */
+	get sections(): readonly TSection[] {
+		return this.#derive().sections;
+	}
+
+	/** The entry that `plan` names, or undefined where it names none. */
+	entryAt(plan: string | undefined): TEntry | undefined {
+		return plan === undefined ? undefined : entryAt(this.entries, plan, persistedTypeOf, typeOfPlan);
+	}
+
+	/** The groups `entry` stands in, from its own outward. */
+	groupsOf(entry: TEntry): string[] {
+		const groups: string[] = [];
+		for (let { group } = entry; group !== undefined && !groups.includes(group.key); ) {
+			const { key } = group;
+			groups.push(key);
+			group = this.entries.find(({ address }) => address === key)?.group;
+		}
+		return groups;
 	}
 
 	/** Notes the actuality the unification is of, whose facts the view shows, so a fact's step opens there, and returns it with each term

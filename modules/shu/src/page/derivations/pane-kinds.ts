@@ -9,7 +9,7 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { SourceLinkSchema, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PART_DIRECTIVE, partDirectiveFor, readHref, splitPart } from "@haibun/core/lib/mdld/domains/typed-links.js";
-import { pathPaneLabel, SHU_ATTR, SHU_TAG, threadPaneLabel } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_TAG, threadPaneLabel } from "../../domains/elements.js";
 import { LINE_ENDING, hashWithColumns, splitPaneEntry } from "./address.js";
 import { objectId } from "./record-fields.js";
 import { PageRefusalSchema, type TPageRefusal } from "../domains/refusal.js";
@@ -245,15 +245,7 @@ export const PANE_KINDS = {
 		column: () => "step",
 		parse: (method) => ({ method }),
 	},
-	path: {
-		prefix: "path:",
-		address: (d) => d.plan,
-		entry: byId,
-		tag: () => SHU_TAG.PATH_COLUMN,
-		label: (d) => pathPaneLabel(d.plan),
-		column: () => "path",
-		parse: (plan) => ({ plan }),
-	},
+	path: { prefix: "path:", address: (d) => d.plan, entry: byId, tag: () => SHU_TAG.PATH_COLUMN, label: (d) => d.plan, column: () => "path", parse: (plan) => ({ plan }) },
 	action: {
 		prefix: "act:",
 		address: (d) => d.action,

@@ -504,71 +504,24 @@
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
 		"type": "object",
 		"properties": {
-			"goalsOpen": {
-				"type": "boolean",
-				"description": "Whether a reader opened the section of goals, which stays closed unless a goal is addressed"
-			},
-			"openFacets": {
-				"type": "array",
-				"items": {
-					"type": "string",
-					"enum": [
-						"TestRequirement",
-						"Waypoint",
-						"WatchedStatement",
-						"Feature",
-						"Claim",
-						"Quorum",
-						"Check"
-					]
-				},
-				"description": "The sections of criteria a reader opened"
-			},
-			"closedFacets": {
-				"type": "array",
-				"items": {
-					"type": "string",
-					"enum": [
-						"TestRequirement",
-						"Waypoint",
-						"WatchedStatement",
-						"Feature",
-						"Claim",
-						"Quorum",
-						"Check"
-					]
-				},
-				"description": "The sections of criteria a reader closed"
-			},
-			"openProofs": {
+			"opened": {
 				"type": "array",
 				"items": {
 					"type": "string"
 				},
-				"description": "The waypoints whose proof shows"
+				"description": "The sections and the groups a reader opened, each by its key"
 			},
-			"openGroups": {
+			"closed": {
 				"type": "array",
 				"items": {
 					"type": "string"
 				},
-				"description": "The groups of criteria a reader opened: a requirement's parts by its address, a config's features by its config"
-			},
-			"closedGroups": {
-				"type": "array",
-				"items": {
-					"type": "string"
-				},
-				"description": "The groups of criteria a reader closed, by the same keys"
+				"description": "The sections and the groups a reader closed, each by its key"
 			}
 		},
 		"required": [
-			"goalsOpen",
-			"openFacets",
-			"closedFacets",
-			"openProofs",
-			"openGroups",
-			"closedGroups"
+			"opened",
+			"closed"
 		]
 	},
 	"shu-window-size": {

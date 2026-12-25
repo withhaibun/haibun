@@ -9,7 +9,7 @@ import { LitElement } from "lit";
 import { CHAIN_GRAPH, StepDomainsController } from "../graph/controllers/step-domains-controller.js";
 import { stepDomainsTpl } from "./step-domains.js";
 import { nodeLinkRefusal, openGraphNode } from "./graph-node-link.js";
-import { UNIFICATION_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { DOMAIN_UNIFICATION, LINT_FINDING, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { factIdOf } from "@haibun/core/lib/seq-path.js";
 import { OPEN_DECLARATION } from "@haibun/core/lib/rpc-wire.js";
@@ -21,16 +21,15 @@ import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { declareFakeGraphPresenter, mountedPresenter, type FakeGraphPresenter } from "../../graph-presenter.test-fake.js";
-import { providedGraphScope, reportedErrors, setupShuTest, stepsShown, type TShuTestHandle, mounted } from "../../test/setup.js";
+import { arriveAt, providedGraphScope, reportedErrors, setupShuTest, stepsShown, type TShuTestHandle, mounted } from "../../test/setup.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
 import { offeredStep, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { NODE_KIND, nodeMissingRefusal, type TGraphNode } from "../domains/graph.js";
-import { factNodeId, waypointNodeId } from "../derivations/project-domain-chain.js";
+import { entryHref, factNodeId, waypointNodeId } from "../derivations/project-domain-chain.js";
 import { FINDINGS_SAID } from "./lint-findings.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { HISTORY, navigate, route } from "../controllers/route-controller.js";
 
 /** The actuality from which a snapshot records its facts. */
 const ACTUALITY_FEATURE = "1790000000000-1";
@@ -80,8 +79,7 @@ const mkSnap = (n: number): TOffered => snapshot({ forward: Array.from({ length:
 /** A chain node as the projection gives one. */
 const chainNode = (id: string, link: TGraphNode["link"]): TGraphNode => ({ id, label: id, link });
 
-const clearDeepLink = (): void =>
-	navigate({ [UNIFICATION_PARAM.GOAL]: null, [UNIFICATION_PARAM.WAYPOINT]: null, [UNIFICATION_PARAM.CRITERION]: null }, { history: HISTORY.replace });
+const clearAddress = (): void => arriveAt("#");
 
 describe("step domains", () => {
 	let handle: TShuTestHandle;
@@ -96,7 +94,7 @@ describe("step domains", () => {
 				return served();
 			},
 		});
-		clearDeepLink();
+		clearAddress();
 		declareRegistry(stepsShown([SHOW_UNIFICATION]));
 		// The site declares the Unification view as core does, and a fact opens the step that produced it.
 		declareFakeGraphPresenter({ [DOMAIN_UNIFICATION]: { component: SHU_TAG.UNIFICATION, summary: UNIFICATION_TITLE }, [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } }, [
@@ -143,7 +141,7 @@ describe("step domains", () => {
 		expect(readingActualityFeature(), "a fact's step opens in the actuality the unification is of").toBe(ACTUALITY_FEATURE);
 	});
 
-	it("opens the Unification view at a goal's domain a reader opens, keeps the click from its host, and refuses a node the chain doesn't hold", async () => {
+	it("opens the column of a goal whose domain a reader opens, keeps the click from its host, and refuses a node the chain doesn't hold", async () => {
 		const host = await aHost(snapshot({ forward: [offeredStep("S", "s", ["vc"])], goals: [unknownGoal("vc")] }));
 		const presenter = await presenterOf(host);
 		const opened = followPaneRequests();
@@ -153,8 +151,7 @@ describe("step domains", () => {
 		};
 		host.addEventListener(SHU_EVENT.GRAPH_NODE_CLICK, onHost);
 		presenter.openNode("vc");
-		expect(opened.beside()).toEqual({ [UNIFICATION_PARAM.GOAL]: "vc" });
-		expect(opened.requested).toEqual([{ paneType: "component", tag: SHU_TAG.UNIFICATION, label: UNIFICATION_TITLE }]);
+		expect(opened.requested).toEqual([{ paneType: "path", plan: "vc" }]);
 		expect(reachedHost, "the host doesn't read a click on the chain as one on its own graph").toBe(false);
 		expect(reportedErrors(() => presenter.openNode("nowhere")).join()).toMatch(nodeMissingRefusal("the chain graph", "nowhere"));
 		host.removeEventListener(SHU_EVENT.GRAPH_NODE_CLICK, onHost);
@@ -173,8 +170,8 @@ describe("step domains", () => {
 	it("routes a node to the deep link it names, a feature's node to its declaration in a tab of its own, and refuses an address that names no pane", async () => {
 		const host = await aHost();
 		const opened = followPaneRequests();
-		openGraphNode(host, chainNode("vc", { href: "#?col=shu-unification&u-goal=vc" }));
-		expect(opened.beside()).toEqual({ [UNIFICATION_PARAM.GOAL]: "vc" });
+		openGraphNode(host, chainNode("vc", { href: "#?col=shu-unification&scene=proof" }));
+		expect(opened.beside()).toEqual({ scene: "proof" });
 		const declaration = { package: "@haibun/example", path: "features/a.feature.ts", line: 1, href: "https://example.org/features/a.feature.ts#L1" };
 		const open = vi.spyOn(window, "open").mockReturnValue(null);
 		openGraphNode(host, chainNode("feature:/features/a.feature.ts#A", { source: declaration }));
@@ -184,7 +181,7 @@ describe("step domains", () => {
 		opened.stop();
 	});
 
-	it("marks the goal, waypoint or waypoint's criterion the address names as the graph's active node", async () => {
+	it("marks the goal or the waypoint whose column the address opens as the graph's active node", async () => {
 		const outcome = "Logged in";
 		const waypoint = {
 			outcome,
@@ -204,19 +201,17 @@ describe("step domains", () => {
 			evaluatedBy: null,
 			readRefusal: null,
 		};
-		const host = await aHost(snapshot({ ...mkSnap(2), waypoints: [waypoint] }));
+		const host = await aHost(snapshot({ ...mkSnap(2), goals: [unknownGoal("d1")], waypoints: [waypoint] }));
 		const presenter = await presenterOf(host);
-		navigate({ [UNIFICATION_PARAM.GOAL]: "d1" }, { history: HISTORY.replace });
+		arriveAt(entryHref("d1"));
 		expect(presenter.selected).toBe("d1");
-		navigate({ [UNIFICATION_PARAM.GOAL]: null, [UNIFICATION_PARAM.WAYPOINT]: outcome }, { history: HISTORY.replace });
+		arriveAt(entryHref(recordCriterionAddress(waypointTestCase(outcome))));
 		expect(presenter.selected, "a waypoint as its waypoint-prefixed node").toBe(waypointNodeId(outcome));
-		navigate({ [UNIFICATION_PARAM.WAYPOINT]: null, [UNIFICATION_PARAM.CRITERION]: recordCriterionAddress(waypointTestCase(outcome)) }, { history: HISTORY.push });
-		expect(presenter.selected, "a waypoint's criterion, which its node links").toBe(waypointNodeId(outcome));
-		clearDeepLink();
+		clearAddress();
 		expect(presenter.selected).toBeNull();
 	});
 
-	it("opens the step that produced a fact a reader opens in the graph, a field's fact included, without writing a goal deep link", async () => {
+	it("opens the step that produced a fact a reader opens in the graph, a field's fact included", async () => {
 		const whole = factIdOf({ actuality: ACTUALITY_FEATURE, path: [0, 1, 3, 2] });
 		const field = factIdOf({ actuality: ACTUALITY_FEATURE, path: [0, 1, 4] }, "issuer");
 		const host = await aHost(snapshot({ forward: [offeredStep("S", "s", ["issuer"])], satisfiedDomains: ["issuer"], satisfiedFacts: { issuer: [whole, field] } }));
@@ -228,7 +223,6 @@ describe("step domains", () => {
 			{ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: whole },
 			{ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: `${ACTUALITY_FEATURE}.0.1.4` },
 		]);
-		expect(route()[UNIFICATION_PARAM.GOAL]).toBeNull();
 		opened.stop();
 	});
 

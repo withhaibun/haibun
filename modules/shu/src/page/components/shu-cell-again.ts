@@ -111,8 +111,9 @@ export function staleCellTpl(
 	addressees: readonly TIndividualAddress[],
 	stale: TStaleness,
 	concern: TPageConcern,
+	of?: string,
 ): TemplateResult | typeof nothing {
-	const badge = stalenessBadgeTpl(stale, record, concern);
+	const badge = stalenessBadgeTpl(stale, record, concern, of);
 	const cell = cellAgainOf(
 		record,
 		vertex,

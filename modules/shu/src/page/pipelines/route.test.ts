@@ -66,9 +66,9 @@ describe("a change of the route", () => {
 	it("is held in memory where the browser refuses to write the address of a report opened from a file", () => {
 		const page = aPage("file:///tmp/report.html", { refusesWrites: true });
 		page.follow();
-		page.navigate({ "u-goal": "vc" }, { history: HISTORY.push });
-		expect([page.route()["u-goal"], page.told.length]).toEqual(["vc", 1]);
-		page.navigate({ "u-goal": null }, { history: HISTORY.push });
+		page.navigate({ label: "Email" }, { history: HISTORY.push });
+		expect([page.route().label, page.told.length]).toEqual(["Email", 1]);
+		page.navigate({ label: null }, { history: HISTORY.push });
 		expect(page.route()).toEqual(INITIAL_ROUTE);
 	});
 });

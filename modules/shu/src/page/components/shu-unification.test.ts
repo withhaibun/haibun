@@ -1,61 +1,35 @@
 // @vitest-environment jsdom
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { ShuUnification, NOT_EVALUATED_YET, FACET_OPEN_AT, TESTED_BY_SAID, FEATURES_SAID } from "./shu-unification.js";
-import { PLAN_A_PATH_SAID } from "./plan-link.js";
-import { ensureRunLabel, ENSURE_SAID, runTestsLabel } from "../derivations/criterion-runs.js";
-import { paneHref } from "../derivations/pane-kinds.js";
-import { PICK_ONE_SAID, RUN_AGAIN_SAID, waysToReach } from "./goal-said.js";
-import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
-import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
-import { productsMismatchPrefix } from "./shu-element.js";
-import { clearStoredFields, stepsShown, setupShuTest, type TShuTestHandle, refusalsIn, stepNames, movedPageClock, nextTask } from "../../test/setup.js";
-import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
-import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
-import { VIEW } from "../graph/domains/views.js";
-import { layoutLinkSaid } from "./layout-links.js";
-import { graphRoute } from "../derivations/graph-shown.js";
-import { type TEvent } from "../ports.js";
-import { UNIFICATION_PARAM, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { DOMAIN_UNIFICATION, FACET_HOLDS, GOAL_HOLDS, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
-import { dispatchMarkers, offeredStep, offeredSteps, unknownGoal, type TOffered, type TOfferedPlan } from "../../test/unification-fixture.js";
-import { TASK_STATE, type TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
-import type { TCriteriaLinks } from "@haibun/core/lib/records/derivations/criteria.js";
-import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
-import { RPC_METHOD } from "../../domains/elements.js";
-import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
-import { declareFakeGraphPresenter } from "../../graph-presenter.test-fake.js";
-import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { desiredPaneFor } from "./ref-navigation.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
-import { SHU_TARGETS } from "../../domains/concern-targets.js";
+/** The Unification view: the sections and groups it lists its entries in, the reads it follows, and the graph it opens. What each kind of entry states is
+ *  `unification-entries.test.ts`'s, and what every kind of row and column has in common is `unification-workflow.test.ts`'s. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
-import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
-import { requiredActionOf } from "../controllers/registry-controller.js";
-import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.js";
-import { INVALIDATION_LABEL, InvalidationSchema, STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
-import { rootInvalidation } from "@haibun/core/lib/records/derivations/dependencies.js";
-import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feature-waypoints.js";
-import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, type TEarlOutcome, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
-import { CAUSE, causeSaid as featureCauseSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
-import type { TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
-import { badgeSaid } from "./state-badge.js";
+import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { CRITERION_CLASS, DOMAIN_UNIFICATION, FACET_HOLDS, GOAL_HOLDS, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { BUILT_IN_SCENE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
+import { EARL, EARL_TEST_CASE, EARL_TEST_REQUIREMENT } from "@haibun/core/lib/domains/vocabularies.js";
+import type { TCriteriaLinks } from "@haibun/core/lib/records/derivations/criteria.js";
+import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
+import type { TCriteriaVerdicts } from "@haibun/core/lib/records/domains/task-state.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
-import { EARL, EARL_TEST_CASE, EARL_TEST_REQUIREMENT, SCHEMA_HAS_PART, expandedIri } from "@haibun/core/lib/domains/vocabularies.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
-import { HISTORY, navigate, route } from "../controllers/route-controller.js";
-
-const ENSURE_METHOD = stepMethodName("Acts", "ensure");
-
-/** The panes a view requests through a reference, in order. */
-const requested: unknown[] = [];
-vi.mock("../controllers/pane-controller.js", async (actual) => ({
-	...(await actual<typeof import("../controllers/pane-controller.js")>()),
-	requestPaneFrom: (_from: unknown, pane: unknown) => requested.push(pane),
-}));
+import { declareFakeGraphPresenter } from "../../graph-presenter.test-fake.js";
+import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
+import { arriveAt, clearStoredFields, movedPageClock, nextTask, refusalsIn, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { dispatchMarkers, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
+import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
+import { graphRoute } from "../derivations/graph-shown.js";
+import { entryHref } from "../derivations/project-domain-chain.js";
+import { VIEW } from "../graph/domains/views.js";
+import type { TEvent } from "../ports.js";
+import { layoutLinkSaid } from "./layout-links.js";
+import { productsMismatchPrefix } from "./shu-element.js";
+import { LIST_OPEN_AT, ShuUnification } from "./shu-unification.js";
+import { badgeSaid } from "./state-badge.js";
 
 /** A requirement's relations where it relates nothing. */
 const NO_RELATIONS = { tests: [], targets: [], parts: [], wholes: [] };
@@ -73,11 +47,6 @@ const UNIFICATION_STEP = {
 /** The actuality from which a snapshot records its facts. */
 const ACTUALITY_FEATURE = "1790000000000-1";
 
-/** `products` applies synchronously (app.ts coalesces the replay upstream), so just await the lit render. */
-const applied = async (panel: { updateComplete: Promise<unknown> }): Promise<void> => {
-	await panel.updateComplete;
-};
-
 /** A unification snapshot of the actuality, empty except what `offered` states. */
 const snapshot = (offered: Partial<TOffered>, read?: TCriteriaVerdicts, links?: TCriteriaLinks): TOffered => offeredSteps(ACTUALITY_FEATURE, offered, read, links);
 
@@ -85,648 +54,185 @@ const snapshot = (offered: Partial<TOffered>, read?: TCriteriaVerdicts, links?: 
 const offeredPanel = async (offered: Partial<TOffered>, read?: TCriteriaVerdicts, links?: TCriteriaLinks): Promise<ShuUnification> => {
 	const panel = document.body.appendChild(new ShuUnification());
 	panel.products = snapshot(offered, read, links);
-	await applied(panel);
+	await panel.updateComplete;
 	return panel;
 };
 
-/** The cause a waypoint's entry states where its proof isn't a read. */
-const UNREAD = { cause: REFUSAL_CAUSE.invalid, field: "proof", issue: UNREAD_ISSUE.notRead } as const;
 /** The type of the requirements a test's unification lists. */
 const REQUIREMENT_TYPE = "Action";
+const requirement = (id: string, stated: Partial<TCriteriaVerdicts["requirements"][number]> = {}): TCriteriaVerdicts["requirements"][number] => ({
+	persistedAs: REQUIREMENT_TYPE,
+	id,
+	name: id,
+	...NO_RELATIONS,
+	verdict: VERDICT.unknown,
+	stale: false,
+	...stated,
+});
+const addressOf = (id: string): string => recordCriterionAddress({ persistedAs: REQUIREMENT_TYPE, id });
 
-/** A waypoint entry whose proof is `watched` as a standing query, or isn't a read. */
-const wp = (outcome: string, watched: boolean) => ({
+const waypoint = (outcome: string): TOffered["waypoints"][number] => ({
 	outcome,
 	description: `the ${outcome}`,
 	verdict: VERDICT.proved,
-	method: ENSURE_METHOD,
+	method: stepMethodName("Acts", "ensure"),
 	args: {},
 	paramSlots: [],
 	proofStatements: [`${outcome} holds`],
 	wayfareStatements: [],
 	source: { path: "acts.feature.ts" },
 	isBackground: false,
-	usedBy: ["/features/uses.feature.ts"],
-	establishedBy: ["/features/establishes.feature.ts"],
-	standingQuery: watched ? { persistedAs: STANDING_QUERY_LABEL, id: `${outcome}-query` } : null,
-	evaluatedBy: watched ? "1790000000000-1.1.2" : null,
-	readRefusal: watched ? null : UNREAD,
+	usedBy: [],
+	establishedBy: [],
+	standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: `${outcome}-query` },
+	evaluatedBy: null,
+	readRefusal: null,
 });
+const statement = (id: string): TOffered["watched"][number] => ({
+	standingQuery: { persistedAs: STANDING_QUERY_LABEL, id },
+	name: id,
+	statement: `variable ${id} is set`,
+	evaluatedBy: null,
+	verdict: null,
+	cause: null,
+});
+const statements = (count: number): TOffered["watched"] => Array.from({ length: count }, (_, i) => statement(`q${i}`));
 
-/** The text of the part `part` of the entry under the page target `target`: its subject, its line or its detail. */
-const entryPart = (root: ShadowRoot | null | undefined, target: string, part: "subject" | "said" | "detail"): string | undefined =>
-	root?.querySelector(`${target} .stated-${part}`)?.textContent.replace(/\s+/g, " ").trim();
-
-/** The section of the panel's goals. */
-const goalsSection = (panel: ShuUnification) => panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-goals"])}`);
-
-/** Opens the section of the panel's goals as a reader does, where it is closed. */
-const openGoals = async (panel: ShuUnification): Promise<void> => {
-	const section = goalsSection(panel);
-	if (!section) throw new Error("the panel doesn't show the goals' section");
-	if (section.open) return;
-	section.open = true;
-	section.dispatchEvent(new Event("toggle"));
-	await applied(panel);
+/** The disclosure of the section `key`, or of the group `key`. */
+const sectionOf = (panel: ShuUnification, key: string) => panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-section"](key))}`);
+const groupOf = (panel: ShuUnification, key: string) => panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-group"](key))}`);
+const headOf = (details: HTMLDetailsElement | null | undefined) => details?.querySelector("summary")?.textContent.replace(/\s+/g, " ").trim();
+const rowOf = (panel: ShuUnification, address: string) => panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["unification-entry"](address)));
+/** Opens or closes a disclosure as a reader does. */
+const press = async (panel: ShuUnification, details: HTMLDetailsElement | null | undefined, open: boolean): Promise<void> => {
+	if (!details) throw new Error("the view doesn't show the section");
+	details.open = open;
+	details.dispatchEvent(new Event("toggle"));
+	await panel.updateComplete;
 };
 
-/** Opens the goal `domain`'s entry through its control, in the section of goals. */
-const openGoal = async (panel: ShuUnification, domain: string): Promise<void> => {
-	await openGoals(panel);
-	panel.shadowRoot?.querySelector<HTMLButtonElement>(`button${targetSelector(SHU_TARGETS["goal-toggle"](domain))}`)?.click();
-	await applied(panel);
-};
-
-/**
- * The panel always reaches a terminal display state, rendering the forward/goals lists when
- * products arrive, or showing a clear "no data yet, trigger X" message when products haven't
- * been supplied. A persistent spinner is a defect.
- *
- * Tests use `await el.updateComplete` after every mutation because the component is a
- * `LitElement` subclass, `setState` / `products` mutations schedule a microtask-bound
- * update, so synchronous shadowRoot reads would race the render.
- */
 describe("shu-unification", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
 		handle = setupShuTest();
 		clearStoredFields(SHU_TAG.UNIFICATION);
-		// The page's route states the selection, and outlasts a test, so each test clears it.
-		navigate({ [UNIFICATION_PARAM.GOAL]: null, [UNIFICATION_PARAM.WAYPOINT]: null, [UNIFICATION_PARAM.CRITERION]: null }, { history: HISTORY.replace });
-		if (!customElements.get(SHU_TAG.SPINNER)) {
-			class FakeSpinner extends HTMLElement {}
-			customElements.define(SHU_TAG.SPINNER, FakeSpinner);
-		}
-		// A fact in a goal's graph opens the step that produced it, whose type the site shows in the step's view.
+		// The page's route names the open column, and outlasts a test, so each test clears it.
+		arriveAt("#");
 		declareFakeGraphPresenter({ [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } }, [SEQ_PATH_LABEL]);
 	});
-
 	afterEach(() => handle.teardown());
 
-	it("renders the goals section when products are assigned", async () => {
-		const panel = await offeredPanel({
-			forward: [offeredStep("X", "y", ["g"])],
-			goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: ["fact-1"], plans: [] } }],
-		});
-		const root = panel.shadowRoot;
-		expect(goalsSection(panel)?.querySelector("summary")?.textContent).toBe(`Goals ?- domain, Body ⊢ Goal (1): 1 proved`);
-		expect(goalsSection(panel)?.open, "the section of goals is closed until a reader opens it").toBe(false);
-		await openGoal(panel, "g");
-		expect(root?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("g")))?.textContent).toContain("fact-1");
-		expect(root?.querySelector(SHU_TAG.SPINNER)).toBeNull();
+	it("heads each section with the ontology its entries hold under, their count and the tally of their verdicts, and states in a line what they are", async () => {
+		const panel = await offeredPanel(
+			{ requirementClasses: [REQUIREMENT_TYPE, "Row"], goals: [unknownGoal("g")], waypoints: [waypoint("report")] },
+			{ requirements: [requirement("mix")], tests: [] },
+		);
+		expect(headOf(sectionOf(panel, CRITERION_CLASS.requirement))).toBe(`Requirements Action, Row ⊑ ${EARL_TEST_REQUIREMENT} (1): 1 unknown`);
+		expect(headOf(sectionOf(panel, TEST_CASE_KIND.waypoint))).toBe(`Waypoints ∈ ${EARL_TEST_CASE} (1): 1 proved`);
+		expect(headOf(sectionOf(panel, "goal")), "a goal isn't a test case").toBe("Goals ?- domain, Body ⊢ Goal (1): 1 unknown");
+		const types = [...(sectionOf(panel, CRITERION_CLASS.requirement)?.querySelectorAll(`summary ${SHU_TAG.REF}`) ?? [])].map((ref) =>
+			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
+		);
+		expect(types, "each type links its view, which states its axioms").toEqual([{ domain: REQUIREMENT_TYPE }, { domain: "Row" }]);
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-term"](CRITERION_CLASS.requirement)))?.getAttribute("href")).toBe(EARL.TestRequirement);
+		const holds = [...(panel.shadowRoot?.querySelectorAll(".holds") ?? [])].map((line) => line.textContent);
+		expect(holds).toEqual([FACET_HOLDS.TestRequirement, FACET_HOLDS[TEST_CASE_KIND.waypoint], GOAL_HOLDS]);
 	});
 
-	it("renders a goal's description as its domain's declaration before the page reads actuality's steps", async () => {
-		const panel = await offeredPanel({ goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: [], plans: [] } }] });
-		await openGoals(panel);
-		const root = panel.shadowRoot;
-		expect(root?.querySelector(targetSelector(SHU_TARGETS["unification-goals-holds"]))?.textContent).toBe(GOAL_HOLDS);
-		expect(entryPart(root, targetSelector(SHU_TARGETS.goal("g")), "subject")).toContain("?- g");
-		expect(entryPart(root, targetSelector(SHU_TARGETS.goal("g")), "said")).toBe("Goal g");
-		expect(root?.querySelector(SHU_TAG.MARKDOWN)).toBeNull();
+	it("opens a list of at most LIST_OPEN_AT entries, keeps a longer one closed, and opens it where the address opens the column of one of its entries", async () => {
+		const facet = TEST_CASE_KIND.watchedStatement;
+		expect(sectionOf(await offeredPanel({ watched: statements(LIST_OPEN_AT) }), facet)?.open, "a section at the bound opens").toBe(true);
+		const longer = await offeredPanel({ watched: statements(LIST_OPEN_AT + 1) });
+		expect(sectionOf(longer, facet)?.open, "a longer section is closed").toBe(false);
+		expect(sectionOf(longer, facet)?.querySelector(".stated-entry"), "a closed section draws none of its entries").toBeNull();
+		const addressed = recordCriterionAddress(watchedTestCase("q3"));
+		arriveAt(entryHref(addressed));
+		await vi.waitFor(() => expect(sectionOf(longer, facet)?.open).toBe(true));
+		expect(rowOf(longer, addressed)?.hasAttribute("data-selected")).toBe(true);
 	});
 
-	it("renders a proved goal with every fact that proves it", async () => {
-		const panel = await offeredPanel({
-			goals: [{ domain: "session", description: "Session", resolution: { verdict: "proved", goal: "session", factIds: ["s-1", "s-2", "s-3"], plans: [] } }],
-		});
-		await openGoal(panel, "session");
-		const facts = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("session")))?.textContent ?? "";
-		expect(facts).toMatch(/s-1.*s-2.*s-3 ⊢ session/);
-		expect(facts).toContain("s-2");
-		expect(facts).toContain("s-3");
+	it("keeps a section the reader closed closed through a new read, and as the address names another entry elsewhere", async () => {
+		const panel = await offeredPanel({ watched: statements(1), goals: [unknownGoal("g")] });
+		await press(panel, sectionOf(panel, "goal"), false);
+		panel.products = snapshot({ watched: statements(1), goals: [unknownGoal("g"), unknownGoal("h")] });
+		arriveAt(entryHref(recordCriterionAddress(watchedTestCase("q0"))));
+		await panel.updateComplete;
+		expect(sectionOf(panel, "goal")?.open).toBe(false);
+		expect(headOf(sectionOf(panel, "goal"))).toBe("Goals ?- domain, Body ⊢ Goal (2): 2 unknown");
 	});
 
-	it("states of an open goal how many plans reach it, and leaves its paths to their own pane", async () => {
-		const plans: TOfferedPlan[] = ["issueReport", "signReport"].map((stepName) => ({ steps: [{ stepperName: "Issue", stepName, produces: "report" }], bindings: [] }));
-		const reached = (verdict: "unknown" | "proved") => ({ domain: "report", description: "Audit report", resolution: { verdict, goal: "report", factIds: [], plans } });
-		const panel = await offeredPanel({ goals: [reached("unknown"), unknownGoal("other")] });
-		await openGoal(panel, "report");
-		expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.goal("report")), "detail")).toBe(`${waysToReach(2)}. ${PICK_ONE_SAID}`);
-		const held = panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.goal("other")));
-		panel.products = snapshot({ goals: [reached("proved"), unknownGoal("other"), unknownGoal("joined")] });
-		await applied(panel);
-		expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.goal("report")), "detail")).toContain(RUN_AGAIN_SAID);
-		expect(panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.goal("other"))), "a read that returns the same leaves each node").toBe(held);
+	it("lists the entries of a group beneath the entry it stands under, once, and opens the group where the address opens one's column", async () => {
+		const at = (id: string) => ({ persistedAs: REQUIREMENT_TYPE, id });
+		const requirements = [
+			requirement("build", { parts: [at("frame")] }),
+			requirement("paint", { parts: [at("frame")] }),
+			requirement("frame", { wholes: [at("build"), at("paint")] }),
+		];
+		const panel = await offeredPanel({ requirementClasses: [REQUIREMENT_TYPE] }, { requirements, tests: [] });
+		const group = () => groupOf(panel, addressOf("build"));
+		expect(headOf(group())).toBe("Parts of build (1): 1 unknown");
+		expect(panel.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["unification-entry"](addressOf("frame")))), "a part is drawn once").toHaveLength(1);
+		expect(group()?.contains(rowOf(panel, addressOf("frame")) ?? null)).toBe(true);
+		await press(panel, group(), false);
+		expect(rowOf(panel, addressOf("frame")), "a closed group draws none of its entries").toBeNull();
+		arriveAt(entryHref(addressOf("frame")));
+		await vi.waitFor(() => expect(group()?.open).toBe(true));
 	});
 
-	it("keeps a section the reader closed closed through a new unification snapshot", async () => {
-		const panel = await offeredPanel({ goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: ["fact-x"], plans: [] } }] });
-		await openGoals(panel);
-		const goals = () => goalsSection(panel);
-		const section = goals();
-		if (!section) throw new Error("the panel doesn't show the goals' section");
-		section.open = false;
-		section.dispatchEvent(new Event("toggle"));
-		panel.products = snapshot({
-			goals: [
-				{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: ["fact-x"], plans: [] } },
-				{ domain: "h", description: "Goal h", resolution: { verdict: "proved", goal: "h", factIds: ["fact-y"], plans: [] } },
-			],
-		});
-		await applied(panel);
-		expect(goals()?.open).toBe(false);
-		expect(goals()?.querySelector("summary")?.textContent).toBe(`Goals ?- domain, Body ⊢ Goal (2): 2 proved`);
-	});
-
-	it("lists each feature of the suite's runs once beneath its config, as its latest run left it, and states why only where its run didn't pass or ran for a change", async () => {
+	it("lists the features of a config under the config's name", async () => {
 		const config = "suite/tests/config.json";
-		const run = (path: string, at: string, outcome: TEarlOutcome, cause: TSuiteFeature["cause"]) => ({
-			config,
-			path,
-			name: path,
-			outcome,
-			at,
-			generatedBy: `${path} ${at}`,
-			cause,
-		});
-		const changed = { kind: CAUSE.source, of: "/features/b.feature", was: "1", now: "2", age: 0 } as const;
-		const a = "/features/a.feature";
-		const b = "/features/b.feature";
-		const c = "/features/c.feature";
-		const panel = await offeredPanel({
-			suite: {
-				configs: [config],
-				features: [
-					run(a, "2026-12-06T00:00:00.000Z", EARL_OUTCOME.failed, { kind: CAUSE.requested }),
-					run(a, "2026-12-07T00:00:00.000Z", EARL_OUTCOME.passed, { kind: CAUSE.requested }),
-					run(b, "2026-12-07T00:00:00.000Z", EARL_OUTCOME.passed, changed),
-					run(c, "2026-12-07T00:00:00.000Z", EARL_OUTCOME.failed, { kind: CAUSE.requested }),
-				],
-				waypoints: [],
-			},
-		});
-		const section = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-facet"](TEST_CASE_KIND.feature)));
-		expect(section?.querySelector("summary")?.textContent, "a feature's runs are one test case").toBe(`Features ∈ ${EARL_TEST_CASE} (3): 1 refuted, 2 proved`);
-		const group = section?.querySelector(`details${targetSelector(SHU_TARGETS["unification-config"](config))}`);
-		expect(group?.querySelector("summary")?.textContent, "a config heads its features, with their count and tally").toBe("tests/config.json (3): 1 refuted, 2 proved");
-		const testA = featureTestId(config, a);
-		const testB = featureTestId(config, b);
-		const testC = featureTestId(config, c);
-		expect(section?.querySelector(targetSelector(SHU_TARGETS["unification-feature-state"](testA)))?.textContent).toContain(VERDICT.proved);
+		const feature = { config, path: "/a.feature", name: "a", outcome: EARL_OUTCOME.passed, at: "2026-12-07T00:00:00.000Z", generatedBy: `${ACTUALITY_FEATURE}.1.1`, cause: null };
+		const panel = await offeredPanel({ suite: { configs: [config], features: [feature], waypoints: [] } });
+		expect(headOf(groupOf(panel, config))).toBe(`${config} (1): 1 proved`);
+	});
+
+	it("opens the derivation of an entry's verdict from its badge, which copies its mark, its verdict and why", async () => {
+		const panel = await offeredPanel({}, { requirements: [requirement("build")], tests: [] });
+		const badge = panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-entry-state"](addressOf("build"))));
+		const why = rowOf(panel, addressOf("build"))?.querySelector(".stated-said")?.textContent.trim();
+		expect(badge?.getAttribute("data-copy")).toBe(badgeSaid(VERDICT.unknown, `build: ${why}`));
 		const opened = vi.fn();
 		document.addEventListener(SHU_EVENT.PANE_OPEN, opened);
-		section?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-feature-state"](testA)))?.click();
+		badge?.click();
 		document.removeEventListener(SHU_EVENT.PANE_OPEN, opened);
-		expect(opened.mock.calls[0]?.[0].detail.pane.data, "a feature's badge opens the derivation of its latest run").toEqual({ step: `${a} 2026-12-07T00:00:00.000Z` });
-		const entry = (test: string) => targetSelector(SHU_TARGETS["unification-feature"](test));
-		expect(
-			group?.querySelector(`${entry(testA)} ${targetSelector(SHU_TARGETS["unification-test-case"](testA))}`)?.getAttribute("linkTarget"),
-			"a feature whose file a package doesn't hold links its test case",
-		).toBe(JSON.stringify({ persistedAs: EARL_LABEL.testCase, id: testA }));
-		const said = (test: string) => entryPart(panel.shadowRoot, entry(test), "said");
-		expect([said(testA), said(testB), said(testC)]).toEqual([
-			undefined,
-			`${EARL_OUTCOME.passed}, ${featureCauseSaid(changed)}`,
-			`${EARL_OUTCOME.failed}, ${featureCauseSaid({ kind: CAUSE.requested })}`,
-		]);
+		expect(opened.mock.calls[0]?.[0].detail.pane.data).toEqual({ requirement: { persistedAs: REQUIREMENT_TYPE, id: "build" } });
+	});
+
+	it("keeps a row's node where an entry joins before it, and where a read leaves the entry as it was", async () => {
+		const read = (verdict: typeof VERDICT.unknown | typeof VERDICT.proved): TCriteriaVerdicts => ({
+			requirements: [requirement("hang", { tests: [watchedTestCase("door")], verdict })],
+			tests: [],
+		});
+		const panel = await offeredPanel({ watched: [statement("door")], waypoints: [waypoint("reached")], goals: [unknownGoal("second")] }, read(VERDICT.unknown));
+		const addresses = [addressOf("hang"), recordCriterionAddress(watchedTestCase("door")), recordCriterionAddress(waypointTestCase("reached")), "second"];
+		const held = addresses.map((address) => rowOf(panel, address));
+		expect(held).not.toContain(null);
+		const joined = { watched: [statement("lamp"), statement("door")], waypoints: [waypoint("first"), waypoint("reached")], goals: [unknownGoal("joined"), unknownGoal("second")] };
+		panel.products = snapshot(joined, read(VERDICT.unknown));
+		await panel.updateComplete;
+		for (const [i, address] of addresses.entries()) expect(rowOf(panel, address), address).toBe(held[i]);
+		panel.products = snapshot(joined, read(VERDICT.proved));
+		await panel.updateComplete;
+		expect(rowOf(panel, addressOf("hang"))?.getAttribute("data-state"), "and states its new verdict").toBe(VERDICT.proved);
 	});
 
 	it("shows its next step, its lists or a refusal once it is mounted without products and its read ends, and not a wait alone", async () => {
 		const panel = document.body.appendChild(new ShuUnification());
 		// The panel's read ends on a later task than its mount.
 		await nextTask();
-		await applied(panel);
+		await panel.updateComplete;
 		// Either the actionable empty-state appears, or the panel rendered goals/waypoints lists. The forbidden outcome is only a spinner without a path forward.
 		const emptyState = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-empty"]));
-		const goalsList = goalsSection(panel);
-		const waypointsList = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-facet"](TEST_CASE_KIND.waypoint)));
+		const goalsList = sectionOf(panel, "goal");
+		const waypointsList = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-section"](TEST_CASE_KIND.waypoint)));
 		expect(!!emptyState || !!goalsList || !!waypointsList || refusalsIn(panel).length > 0).toBe(true);
-	});
-
-	it("waypoints carried by `show unification` products render the waypoint section: the ONE verb brings the whole snapshot", async () => {
-		const wp = {
-			outcome: "deliver-report",
-			description: "Deliver the report",
-			verdict: VERDICT.unknown,
-			cause: "the waypoint states a wayfare alone, so its verdict is read where it runs",
-			method: ENSURE_METHOD,
-			args: {},
-			paramSlots: [],
-			proofStatements: [],
-			wayfareStatements: ["deliver the report"],
-			source: { path: "acts.feature.ts" },
-			isBackground: false,
-			usedBy: ["/features/acts.feature.ts"],
-			establishedBy: [],
-			standingQuery: null,
-			evaluatedBy: null,
-			readRefusal: null,
-		};
-		handle.answers(() => ({}));
-		const panel = new ShuUnification();
-		panel.products = snapshot({ waypoints: [wp] });
-		document.body.appendChild(panel);
-		await applied(panel);
-		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-facet"](TEST_CASE_KIND.waypoint)))).toBeTruthy();
-		const entry = targetSelector(SHU_TARGETS.waypoint("deliver-report"));
-		expect(entryPart(panel.shadowRoot, entry, "said"), "its description and the features that use it").toBe("Deliver the report; used by /features/acts.feature.ts");
-		expect(entryPart(panel.shadowRoot, entry, "detail"), "the cause of its verdict").toContain(wp.cause);
-	});
-
-	it("shows a waypoint that takes arguments as a rule: the step caller of the line its slots fill, without a verdict, a standing query or a refusal", async () => {
-		const rule = {
-			outcome: "graph {view} lists node {id}",
-			description: "The graph lists the node",
-			verdict: VERDICT.unknown,
-			cause: "the waypoint takes view, id, so it is proved where a line binds them",
-			method: WAYPOINT_ENSURE_METHOD,
-			args: { outcome: "graph {view} lists node {id}" },
-			paramSlots: ["view", "id"],
-			proofStatements: [],
-			wayfareStatements: [],
-			source: { path: "acts.feature.ts" },
-			isBackground: false,
-			usedBy: [],
-			establishedBy: [],
-			standingQuery: null,
-			evaluatedBy: null,
-			readRefusal: { cause: REFUSAL_CAUSE.invalid, field: "outcome", issue: "takes-arguments" },
-		};
-		handle.answers(() => ({}));
-		const panel = new ShuUnification();
-		panel.products = snapshot({ waypoints: [rule] });
-		document.body.appendChild(panel);
-		await applied(panel);
-		const card = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS.waypoint(rule.outcome)));
-		const caller = card?.querySelector(SHU_TAG.STEP_CALLER);
-		expect([caller?.getAttribute("step"), caller?.getAttribute("params")]).toEqual([rule.method, JSON.stringify(rule.args)]);
-		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-unwatched"](rule.outcome)))).toBeNull();
-		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-state"](rule.outcome)))).toBeNull();
-		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-run"](rule.outcome)))).toBeNull();
-	});
-
-	it("states once the action the page lacks to ensure a waypoint, with its request remedy, and draws no form for a rule the page may not call", async () => {
-		const ENSURE = { ...stepNames("WayfareStepper", "ensure"), pattern: "ensure {outcome}", paramDomains: { outcome: "statement" }, callable: false };
-		declareRegistry(stepsShown([ENSURE]));
-		const ruleOf = (outcome: string) => ({
-			...wp(outcome, false),
-			verdict: VERDICT.unknown,
-			cause: "the waypoint takes id",
-			method: ENSURE.method,
-			args: { outcome },
-			paramSlots: ["id"],
-		});
-		const panel = await offeredPanel({ waypoints: [ruleOf("first lists {id}"), ruleOf("second lists {id}")] });
-		expect(panel.shadowRoot?.querySelectorAll(SHU_TAG.STEP_CALLER).length, "no rule draws a form").toBe(0);
-		const action = requiredActionOf(ENSURE.method);
-		expect(refusalsIn(panel)).toMatchObject([{ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action ?? "") }]);
-	});
-
-	it("lists each watched statement by its name with its line, its verdict and its standing query", async () => {
-		const query = { persistedAs: STANDING_QUERY_LABEL, id: "q1" };
-		const watched = [
-			{ standingQuery: query, name: "the door", statement: 'variable door is "open"', evaluatedBy: "1790000000000-1.1.2", verdict: VERDICT.refuted, cause: "door is shut" },
-			{ standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "q2" }, name: "the lamp", statement: "variable lamp is set", evaluatedBy: null, verdict: null, cause: null },
-		];
-		handle.answers(() => ({}));
-		const panel = await offeredPanel({ watched });
-		const cards = watched.map(({ standingQuery }) => panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS.watched(standingQuery.id))));
-		expect(watched.map(({ standingQuery }) => entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.watched(standingQuery.id)), "subject"))).toEqual(
-			watched.map(({ name, statement }) => `${name} ${statement}`),
-		);
-		expect(cards.map((card) => card?.querySelector("code")?.textContent)).toEqual(watched.map(({ statement }) => statement));
-		expect(cards[0]?.querySelector(targetSelector(SHU_TARGETS["watched-state"]("q1")))?.textContent, "an evaluated statement states its verdict").toContain(VERDICT.refuted);
-		expect(cards[0]?.querySelector(".stated-said")?.textContent).toContain("door is shut");
-		expect(cards[1]?.querySelector(targetSelector(SHU_TARGETS["watched-state"]("q2")))?.textContent, "a statement not yet evaluated states an unknown verdict").toContain(
-			VERDICT.unknown,
-		);
-		expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.watched("q2")), "said")).toContain(NOT_EVALUATED_YET);
-	});
-
-	it("opens a test case's derivation from its badge: the invalidation that flags its latest assertion, else the step that assertion was generated by", async () => {
-		const decided = { persistedAs: EARL_LABEL.testCase, id: "decided" };
-		const flagged = { persistedAs: EARL_LABEL.testCase, id: "flagged" };
-		const invalidation = InvalidationSchema.parse(rootInvalidation({ label: EARL_LABEL.assertion, id: "flagged assertion" }, new Date("2026-01-01T00:00:00.000Z"), Access.public));
-		const part = (address: typeof decided, latest: { generatedBy: string; invalidation: typeof invalidation | null }) => ({
-			...address,
-			name: address.id,
-			kind: TEST_CASE_KIND.waypoint,
-			verdict: VERDICT.proved,
-			stale: latest.invalidation !== null,
-			latest,
-		});
-		const row = { persistedAs: "Action", id: "both", name: "Both", ...NO_RELATIONS, tests: [decided, flagged], verdict: VERDICT.proved, stale: true };
-		const panel = await offeredPanel(
-			{},
-			{ requirements: [row], tests: [part(decided, { generatedBy: "decided step", invalidation: null }), part(flagged, { generatedBy: "flagged step", invalidation })] },
-		);
-		const opens = (address: typeof decided) => {
-			const opened = vi.fn();
-			document.addEventListener(SHU_EVENT.PANE_OPEN, opened);
-			panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-criterion-state"](recordCriterionAddress(address))))?.click();
-			document.removeEventListener(SHU_EVENT.PANE_OPEN, opened);
-			return opened.mock.calls[0]?.[0].detail.pane;
-		};
-		expect(opens(decided)?.data, "a decided test case opens the derivation of the step its assertion was generated by").toEqual({ step: "decided step" });
-		requested.length = 0;
-		opens(flagged);
-		expect(requested, "a flagged test case opens the invalidation").toEqual([
-			desiredPaneFor({ kind: REF_DENOTES.individual, target: { persistedAs: INVALIDATION_LABEL, id: invalidation.id } }),
-		]);
-	});
-
-	it("lists each requirement first, with what its verdict is judged by and a link to each part's criterion, a suite's feature by its config's folder", async () => {
-		const config = "suite/tests/config.json";
-		const feature = { config, path: "/features/hang.feature", name: "Hang", outcome: EARL_OUTCOME.passed, at: "2026-01-01T00:00:00.000Z", generatedBy: "hang step", cause: null };
-		const featureCase = { persistedAs: EARL_LABEL.testCase, id: featureTestId(config, feature.path) };
-		const doorCase = watchedTestCase("q1");
-		const watched = [
-			{ standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "q1" }, name: "the door", statement: 'variable door is "open"', evaluatedBy: null, verdict: null, cause: null },
-		];
-		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, tests: [doorCase, featureCase], verdict: VERDICT.unknown, stale: false };
-		handle.answers(() => ({}));
-		const panel = await offeredPanel({ watched, suite: { configs: [config], features: [feature], waypoints: [] } }, { requirements: [row], tests: [] });
-		const root = panel.shadowRoot;
-		const sections = [...(root?.querySelectorAll("details") ?? [])].map((details) => details.getAttribute("data-concern-key"));
-		expect(sections.slice(0, 3), "the requirements lead").toEqual(["TestRequirement", TEST_CASE_KIND.watchedStatement, TEST_CASE_KIND.feature]);
-		const entry = targetSelector(SHU_TARGETS["unification-criterion"](recordCriterionAddress(row)));
-		expect(root?.querySelector(`${entry} ${SHU_TAG.REF}`)?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: row.persistedAs, id: row.id }));
-		expect(root?.querySelector(targetSelector(SHU_TARGETS["unification-criterion-state"](recordCriterionAddress(row))))?.textContent).toContain(VERDICT.unknown);
-		expect(entryPart(root, entry, "said"), "a requirement names the tests its verdict is judged by").toBe(`${TESTED_BY_SAID} the door, tests/config.json /features/hang.feature`);
-		const part = root?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["unification-part"](recordCriterionAddress(featureCase))));
-		expect(part?.getAttribute("href")).toContain(`${UNIFICATION_PARAM.CRITERION}=${encodeURIComponent(recordCriterionAddress(featureCase))}`);
-		expect(root?.querySelector(targetSelector(SHU_TARGETS["unification-facet-holds"]("TestRequirement")))?.textContent).toBe(FACET_HOLDS.TestRequirement);
-	});
-
-	it("runs a requirement's feature tests in their config through the step that starts a run of a config's features, chosen with its arguments", async () => {
-		const config = "suite/tests/config.json";
-		const feature = { config, path: "/features/hang.feature", name: "Hang", outcome: EARL_OUTCOME.failed, at: "2026-01-01T00:00:00.000Z", generatedBy: "hang step", cause: null };
-		const featureCase = { persistedAs: EARL_LABEL.testCase, id: featureTestId(config, feature.path) };
-		const RUN = { ...stepNames("TestRunnerStepper", "runTests"), pattern: "run tests {where} matching {filter}" };
-		declareRegistry(stepsShown([{ ...RUN, paramDomains: { where: DOMAIN_FILE_PATH, filter: RUN_DOMAIN.featureFilter }, contract: { read: false, products: RUN_DOMAIN.started } }]));
-		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, tests: [featureCase], verdict: VERDICT.unknown, stale: false };
-		handle.answers(() => ({}));
-		const panel = await offeredPanel({ suite: { configs: [config], features: [feature], waypoints: [] } }, { requirements: [row], tests: [] });
-		const received: unknown[] = [];
-		document.addEventListener(SHU_EVENT.STEP_CHOOSE, (e) => received.push((e as CustomEvent).detail), { once: true });
-		const run = panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["unification-run-tests"](`${recordCriterionAddress(row)} ${config}`)));
-		expect(run?.textContent).toBe(runTestsLabel("tests/config.json"));
-		run?.click();
-		expect(received).toEqual([{ method: RUN.method, args: runOfFeatures(config, [feature.path]) }]);
-	});
-
-	it("offers the same operations on every kind of row: the link that plans a path to it, and the controls that run what works toward it", async () => {
-		const config = "suite/tests/config.json";
-		const feature = { config, path: "/features/hang.feature", name: "Hang", outcome: EARL_OUTCOME.failed, at: "2026-01-01T00:00:00.000Z", generatedBy: "hang step", cause: null };
-		const RUN = { ...stepNames("TestRunnerStepper", "runTests"), pattern: "run tests {where} matching {filter}" };
-		declareRegistry(stepsShown([{ ...RUN, paramDomains: { where: DOMAIN_FILE_PATH, filter: RUN_DOMAIN.featureFilter }, contract: { read: false, products: RUN_DOMAIN.started } }]));
-		const watched = [
-			{ standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "q1" }, name: "the door", statement: "variable door is set", evaluatedBy: null, verdict: null, cause: null },
-		];
-		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, verdict: VERDICT.unknown, stale: false };
-		handle.answers(() => ({}));
-		const judged = [TEST_CASE_KIND.claim, TEST_CASE_KIND.quorum, TEST_CASE_KIND.check].map((kind) => ({
-			persistedAs: EARL_LABEL.testCase,
-			id: `urn:${kind}`,
-			name: kind,
-			kind,
-			verdict: VERDICT.unknown,
-			stale: false,
-		}));
-		const panel = await offeredPanel(
-			{ watched, waypoints: [wp("report", true)], suite: { configs: [config], features: [feature], waypoints: [] }, goals: [unknownGoal("report-goal")] },
-			{ requirements: [row], tests: judged },
-		);
-		await openGoals(panel);
-		const rows = [...(panel.shadowRoot?.querySelectorAll(".criteria .criterion") ?? [])];
-		const offered = rows.map((one) => {
-			const [plan, ...runs] = [...(one.querySelector(".stated-operations")?.children ?? [])];
-			return { plan: plan?.textContent, href: plan?.getAttribute("href"), runs: runs.map((run) => run.textContent) };
-		});
-		const pathTo = (plan: string) => paneHref({ paneType: "path", plan });
-		const at = (record: { persistedAs: string; id: string }) => pathTo(recordCriterionAddress(record));
-		expect(offered).toEqual([
-			{ plan: PLAN_A_PATH_SAID, href: at(row), runs: [] },
-			{ plan: PLAN_A_PATH_SAID, href: at(waypointTestCase("report")), runs: [ENSURE_SAID] },
-			{ plan: PLAN_A_PATH_SAID, href: at(watchedTestCase("q1")), runs: [] },
-			{ plan: PLAN_A_PATH_SAID, href: at({ persistedAs: EARL_LABEL.testCase, id: featureTestId(config, feature.path) }), runs: [runTestsLabel("tests/config.json")] },
-			...judged.map((one) => ({ plan: PLAN_A_PATH_SAID, href: at(one), runs: [] })),
-			{ plan: PLAN_A_PATH_SAID, href: pathTo("report-goal"), runs: [] },
-		]);
-	});
-
-	it("heads each section with the ontology its criteria hold under: the requirements' types ⊑ earl:TestRequirement, a kind ∈ earl:TestCase", async () => {
-		const row = { persistedAs: "Action", id: "mix", name: "Mix", ...NO_RELATIONS, verdict: VERDICT.unknown, stale: false };
-		const panel = await offeredPanel({ requirementClasses: ["Action", "Row"], goals: [unknownGoal("g")] }, { requirements: [row], tests: [] });
-		const summary = (facet: string) => panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-facet"](facet)))?.querySelector("summary");
-		expect(summary("TestRequirement")?.textContent).toBe(`Requirements Action, Row ⊑ ${EARL_TEST_REQUIREMENT} (1): 1 unknown`);
-		const types = [...(summary("TestRequirement")?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"));
-		expect(types, "each type links its view, which states its axioms").toEqual([{ domain: "Action" }, { domain: "Row" }]);
-		const term = (facet: string) =>
-			summary(facet)
-				?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["unification-term"](facet)))
-				?.getAttribute("href");
-		expect(term("TestRequirement")).toBe(EARL.TestRequirement);
-		expect(goalsSection(panel)?.querySelector("summary")?.textContent, "a goal isn't a test case").toBe(`Goals ?- domain, Body ⊢ Goal (1): 1 unknown`);
-	});
-
-	it("nests each requirement beneath the one it is part of, stating each relation the nesting doesn't show, and opens the derivation of its verdict from its badge", async () => {
-		const plan = { persistedAs: "File", id: "docs/plan.md" };
-		const source: TSourceLink = { package: "p", path: "docs/plan.md", line: 1, href: "https://example.org/docs/plan.md#L1" };
-		const links: TCriteriaLinks = { target: ({ id }) => (id === plan.id ? source : undefined), source: () => undefined };
-		const [whole, other, part] = [
-			{ persistedAs: "Action", id: "build" },
-			{ persistedAs: "Action", id: "paint" },
-			{ persistedAs: "Row", id: "frame" },
-		];
-		const requirement = (address: typeof whole, verdict: (typeof VERDICT)[keyof typeof VERDICT]) => ({ ...address, name: address.id, ...NO_RELATIONS, verdict, stale: false });
-		const requirements = [
-			{ ...requirement(whole, VERDICT.unknown), parts: [part], taskStates: [TASK_STATE.blocked] },
-			{ ...requirement(other, VERDICT.unknown), parts: [part] },
-			{ ...requirement(part, VERDICT.proved), targets: [plan], wholes: [whole, other] },
-		];
-		handle.answers(() => ({}));
-		const panel = await offeredPanel({ requirementClasses: ["Action", "Row"] }, { requirements, tests: [] }, links);
-		const root = panel.shadowRoot;
-		const [wholeAt, otherAt, partAt] = [recordCriterionAddress(whole), recordCriterionAddress(other), recordCriterionAddress(part)];
-		const parts = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-parts"](wholeAt))}`);
-		expect(parts?.open, "a requirement's few parts show beneath it").toBe(true);
-		expect(parts?.querySelector("summary")?.textContent.replace(/\s+/g, " ").trim(), "the whole names its parts' relation").toBe(`build ${SCHEMA_HAS_PART} → (1): 1 proved`);
-		const wholeEntry = targetSelector(SHU_TARGETS["unification-criterion"](wholeAt));
-		expect(entryPart(root, wholeEntry, "subject"), "a requirement states its type where several types' records are requirements, and its task states").toContain(
-			TASK_STATE.blocked,
-		);
-		expect(JSON.parse(root?.querySelector(`${wholeEntry} ${SHU_TAG.REF}`)?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: "Action" });
-		const badge = root?.querySelector<HTMLButtonElement>(`${targetSelector(SHU_TARGETS["unification-criterion-state"](wholeAt))}`);
-		expect(badge?.getAttribute("data-copy"), "a badge copies its mark, its state and why").toBe(badgeSaid(VERDICT.unknown, "build is unknown"));
-		const opened = vi.fn();
-		document.addEventListener(SHU_EVENT.PANE_OPEN, opened);
-		badge?.click();
-		document.removeEventListener(SHU_EVENT.PANE_OPEN, opened);
-		expect(opened.mock.calls[0]?.[0].detail.pane.data, "a requirement's badge opens the derivation of its verdict").toEqual({ requirement: whole });
-		const partEntry = targetSelector(SHU_TARGETS["unification-criterion"](partAt));
-		expect(root?.querySelectorAll(partEntry).length, "a part is drawn once, beneath the first whole that holds it").toBe(1);
-		const target = root?.querySelector(`${partEntry} ${targetSelector(SHU_TARGETS["unification-target"](plan.id))}`);
-		expect(target?.getAttribute("linkTarget")).toBe(JSON.stringify(plan));
-		expect(root?.querySelector<HTMLAnchorElement>(`${partEntry} a[href="${source.href}"]`), "a target's file links its source").not.toBeNull();
-		const relations = (entry: string) => [...(root?.querySelectorAll(`${entry} .relation a.term`) ?? [])].map((a) => a.getAttribute("href"));
-		expect(relations(partEntry), "a part states the whole it isn't nested beneath").toEqual([LinkRelations.CONFORMS_TO.uri, LinkRelations.PART_OF.uri].map(expandedIri));
-		expect(relations(wholeEntry), "the nesting shows the whole's part").toEqual([]);
-		expect(relations(targetSelector(SHU_TARGETS["unification-criterion"](otherAt))), "the other whole states its part, nested elsewhere").toEqual([expandedIri(SCHEMA_HAS_PART)]);
-		if (parts !== null && parts !== undefined) {
-			parts.open = false;
-			parts.dispatchEvent(new Event("toggle"));
-		}
-		await applied(panel);
-		expect(root?.querySelector(partEntry), "a closed requirement draws none of its parts").toBeNull();
-		navigate({ [UNIFICATION_PARAM.CRITERION]: partAt }, { history: HISTORY.push });
-		await vi.waitFor(() =>
-			expect(
-				root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-parts"](wholeAt))}`)?.open,
-				"the address of a part opens the requirement it is placed beneath",
-			).toBe(true),
-		);
-	});
-
-	it("places a requirement only a cycle of parts reaches at the top, so each requirement is drawn", async () => {
-		const [a, b] = [
-			{ persistedAs: "Action", id: "a" },
-			{ persistedAs: "Action", id: "b" },
-		];
-		const looped = (address: typeof a, other: typeof a) => ({
-			...address,
-			name: address.id,
-			...NO_RELATIONS,
-			parts: [other],
-			wholes: [other],
-			verdict: VERDICT.proved,
-			stale: false,
-		});
-		const panel = await offeredPanel({ requirementClasses: ["Action"] }, { requirements: [looped(a, b), looped(b, a)], tests: [] });
-		const parts = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-parts"](recordCriterionAddress(a)))}`);
-		expect(parts, "the first requirement of the cycle is at the top, and holds the other").not.toBeNull();
-		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-parts"](recordCriterionAddress(b)))), "the other holds no part beneath it").toBeNull();
-	});
-
-	it("links a feature's file by its path, and its config's file by the config's heading", async () => {
-		const config = "suite/tests/config.json";
-		const path = "/features/a.feature";
-		const [source, subject]: TSourceLink[] = ["features/a.feature", "config.json"].map((file) => ({
-			package: "p",
-			path: `tests/${file}`,
-			line: 1,
-			href: `https://example.org/${file}`,
-		}));
-		const SOURCE = "suite/tests/features/a.feature";
-		const feature = { config, path, name: "a", sourcePath: SOURCE, outcome: EARL_OUTCOME.passed, at: "2026-12-07T00:00:00.000Z", generatedBy: "a step", cause: null };
-		const panel = await offeredPanel({ suite: { configs: [config], features: [feature], waypoints: [] } }, undefined, {
-			target: () => undefined,
-			source: (named) => (named === config ? subject : named === SOURCE ? source : undefined),
-		});
-		const test = featureTestId(config, path);
-		const entry = targetSelector(SHU_TARGETS["unification-feature"](test));
-		const sourceLink = panel.shadowRoot?.querySelector(`${entry} ${targetSelector(SHU_TARGETS["unification-source"](test))}`);
-		expect([sourceLink?.getAttribute("href"), sourceLink?.textContent]).toEqual([source?.href, path]);
-		const configLink = panel.shadowRoot?.querySelector(`summary ${targetSelector(SHU_TARGETS["unification-config-source"](config))}`);
-		expect([configLink?.getAttribute("href"), configLink?.textContent]).toEqual([subject?.href, "tests/config.json"]);
-	});
-
-	it("orders a section's criteria as C9 states: what failed, then what is proved, then what is unknown", async () => {
-		const statement = (id: string, verdict: (typeof VERDICT)[keyof typeof VERDICT] | null) => ({
-			standingQuery: { persistedAs: STANDING_QUERY_LABEL, id },
-			name: id,
-			statement: `variable ${id} is set`,
-			evaluatedBy: null,
-			verdict,
-			cause: null,
-		});
-		const panel = await offeredPanel({ watched: [statement("open", null), statement("held", VERDICT.proved), statement("broken", VERDICT.refuted)] });
-		const listed = [...(panel.shadowRoot?.querySelectorAll(`${targetSelector(SHU_TARGETS["unification-facet"](TEST_CASE_KIND.watchedStatement))} .stated-entry`) ?? [])].map(
-			(entry) => entry.getAttribute("data-concern-key"),
-		);
-		expect(listed).toEqual(["broken", "held", "open"]);
-	});
-
-	it("opens a section of at most FACET_OPEN_AT criteria, keeps a longer one closed, and opens it where the address names one of its criteria", async () => {
-		const statements = (count: number) =>
-			Array.from({ length: count }, (_, i) => ({
-				standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: `q${i}` },
-				name: `q${i}`,
-				statement: `variable q${i} is set`,
-				evaluatedBy: null,
-				verdict: null,
-				cause: null,
-			}));
-		const facet = TEST_CASE_KIND.watchedStatement;
-		const section = (panel: ShuUnification) => panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-facet"](facet))}`);
-		expect(section(await offeredPanel({ watched: statements(FACET_OPEN_AT) }))?.open, "a section at the bound opens").toBe(true);
-		const longer = await offeredPanel({ watched: statements(FACET_OPEN_AT + 1) });
-		expect(section(longer)?.open, "a longer section is closed").toBe(false);
-		expect(section(longer)?.querySelector(targetSelector(SHU_TARGETS["unification-facet-holds"](facet))), "a closed section draws none of its criteria").toBeNull();
-		const addressed = recordCriterionAddress(watchedTestCase("q3"));
-		navigate({ [UNIFICATION_PARAM.CRITERION]: addressed }, { history: HISTORY.push });
-		await vi.waitFor(() => expect(section(longer)?.open, "the address of one of its criteria opens it").toBe(true));
-		expect(
-			longer.shadowRoot
-				?.querySelector(targetSelector(SHU_TARGETS["unification-criterion"](addressed)))
-				?.querySelector(".stated-entry")
-				?.hasAttribute("data-selected"),
-		).toBe(true);
-	});
-
-	it("states the waypoints' tally in their section's label, each proof behind its own disclosure and each Ensure named by its waypoint", async () => {
-		const wp = (outcome: string, verdict: typeof VERDICT.proved | typeof VERDICT.unknown) => ({
-			outcome,
-			description: `the ${outcome}`,
-			...(verdict === VERDICT.proved ? { verdict } : { verdict, cause: `${outcome} doesn't hold` }),
-			method: ENSURE_METHOD,
-			args: {},
-			paramSlots: [],
-			proofStatements: [`${outcome} holds`],
-			wayfareStatements: [],
-			source: { path: "acts.feature.ts" },
-			isBackground: false,
-			usedBy: [],
-			establishedBy: [],
-			standingQuery: null,
-			evaluatedBy: null,
-			readRefusal: null,
-		});
-		handle.answers(() => ({}));
-		const panel = new ShuUnification();
-		panel.products = snapshot({ waypoints: [wp("report", VERDICT.proved), wp("deliver", VERDICT.unknown)] });
-		document.body.appendChild(panel);
-		await applied(panel);
-		const root = panel.shadowRoot;
-		const list = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-facet"](TEST_CASE_KIND.waypoint))}`);
-		expect(list?.open, "a section within the bound opens").toBe(true);
-		expect(list?.querySelector("summary")?.textContent.trim()).toBe(`Waypoints ∈ ${EARL_TEST_CASE} (2): 1 proved, 1 unknown`);
-		const proof = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["waypoint-proof"]("deliver"))}`);
-		expect(proof?.querySelector("summary")?.textContent.trim()).toBe("Proof (1)");
-		expect(proof?.textContent).toContain("deliver holds");
-		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-run"]("deliver")))?.getAttribute("aria-label")).toBe(ensureRunLabel("deliver"));
-	});
-
-	it("links a waypoint's standing query and the derivation of its last evaluation, states why a proof that isn't a read isn't watched, and selects a waypoint through the address", async () => {
-		handle.answers(() => ({}));
-		const panel = await offeredPanel({ waypoints: [wp("watched", true), wp("written", false)] });
-		const root = panel.shadowRoot;
-		const link = root?.querySelector(targetSelector(SHU_TARGETS["waypoint-standing-query"]("watched")));
-		expect(link?.getAttribute("linkTarget"), "the standing query's record, which the page's graph marks as its current subject").toBe(
-			JSON.stringify({ persistedAs: STANDING_QUERY_LABEL, id: "watched-query" }),
-		);
-		expect(
-			root?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("watched"))} ${targetSelector(SHU_TARGETS.why)}`),
-			"the control that opens the evaluation's derivation",
-		).toBeTruthy();
-		expect(entryPart(root, targetSelector(SHU_TARGETS.waypoint("watched")), "said")).toContain(`${FEATURES_SAID.establishedBy} /features/establishes.feature.ts`);
-		for (const id of ["/features/establishes.feature.ts", "/features/uses.feature.ts"]) {
-			const feature = root?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("watched"))} ${targetSelector(SHU_TARGETS["waypoint-feature"](id))}`);
-			expect(feature?.getAttribute("linkTarget"), `the record of ${id}`).toBe(JSON.stringify({ persistedAs: FEATURE_WAYPOINTS_LABEL, id }));
-		}
-		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-unwatched"]("written")))?.textContent).toBe(`not watched: ${causeSaid(UNREAD)}`);
-		root?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["waypoint-select"]("watched")))?.click();
-		await applied(panel);
-		expect(route()[UNIFICATION_PARAM.WAYPOINT], "the address names the selected waypoint, which the domain chain lights").toBe("watched");
-		expect(root?.querySelector(targetSelector(SHU_TARGETS.waypoint("watched")))?.hasAttribute("data-selected")).toBe(true);
 	});
 
 	it("reads the unification again as a record it states is written, so a page that isn't sent the end of a private step follows the public records the step writes", async () => {
 		let snapshotCalls = 0;
 		handle.answers((method) => {
 			if (method === RPC_METHOD.SHOW_UNIFICATION) snapshotCalls++;
-			return snapshot({ waypoints: [wp("watched", true)], requirementClasses: [REQUIREMENT_TYPE] });
+			return snapshot({ waypoints: [waypoint("watched")], requirementClasses: [REQUIREMENT_TYPE] });
 		});
 		declareRegistry(stepsShown([UNIFICATION_STEP]));
 		const stream = handle.eventStream;
@@ -735,7 +241,7 @@ describe("shu-unification", () => {
 				quadObservation(`unit-${namedGraph}`, 1, [{ subject: "r-1", predicate: "name", object: "x", namedGraph, timestamp: 1, accessLevel: Access.public }]) as unknown as TEvent,
 			);
 		const panel = document.body.appendChild(new ShuUnification());
-		await vi.waitFor(() => expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.waypoint("watched")), "said")).toBeTruthy());
+		await vi.waitFor(() => expect(rowOf(panel, recordCriterionAddress(waypointTestCase("watched")))).toBeTruthy());
 		expect(snapshotCalls, "the read as the panel mounts").toBe(1);
 		writeOf("Unrelated");
 		for (const [read, type] of [REQUIREMENT_TYPE, EARL_LABEL.assertion, STANDING_QUERY_LABEL].entries()) {
@@ -768,69 +274,8 @@ describe("shu-unification", () => {
 		expect(snapshotCalls).toBe(1);
 	});
 
-	it("keeps each term's node through a new unification, moves a term with its key, and keeps the open goal open where a goal joins before it", async () => {
-		const [first, second] = [unknownGoal("first"), unknownGoal("second")];
-		const panel = await offeredPanel({ goals: [first, second], waypoints: [wp("reached", true)] });
-		const card = (domain: string) => panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.goal(domain)));
-		await openGoal(panel, "second");
-		const [heldFirst, heldSecond] = [card("first"), card("second")];
-		expect(heldSecond?.hasAttribute("data-selected")).toBe(true);
-		panel.products = snapshot({ goals: [unknownGoal("joined"), first, second], waypoints: [wp("reached", true)] });
-		await applied(panel);
-		expect(card("first"), "a goal a new unification leaves as it was keeps its node").toBe(heldFirst);
-		expect(card("second"), "the open goal keeps its node behind the goal that joined").toBe(heldSecond);
-		expect(card("second")?.hasAttribute("data-selected"), "the open goal stays open").toBe(true);
-		expect(card("joined")?.hasAttribute("data-selected"), "the goal that joined at the open goal's place isn't open").toBe(false);
-	});
-
-	it("keeps the open waypoint marked on its own entry where a waypoint joins before it", async () => {
-		const panel = await offeredPanel({ waypoints: [wp("first", true), wp("reached", true)] });
-		const entry = (outcome: string) => panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.waypoint(outcome)));
-		panel.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["waypoint-select"]("reached")))?.click();
-		await applied(panel);
-		const held = entry("reached");
-		expect(held?.hasAttribute("data-selected")).toBe(true);
-		panel.products = snapshot({ waypoints: [wp("joined", true), wp("first", true), wp("reached", true)] });
-		await applied(panel);
-		expect(entry("reached"), "the open waypoint keeps its node").toBe(held);
-		expect(entry("reached")?.hasAttribute("data-selected"), "and its mark").toBe(true);
-		expect(entry("joined")?.hasAttribute("data-selected"), "the waypoint that joined isn't marked").toBe(false);
-	});
-
-	it("keeps a watched statement's node where a statement joins before it, and a requirement's node where a read leaves it as it was", async () => {
-		const door = {
-			standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "door" },
-			name: "the door",
-			statement: "variable door is set",
-			evaluatedBy: null,
-			verdict: null,
-			cause: null,
-		};
-		const lamp = { ...door, standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "lamp" }, name: "the lamp" };
-		const row = (verdict: (typeof VERDICT)[keyof typeof VERDICT]) => ({
-			persistedAs: "Action",
-			id: "hang",
-			name: "Hang",
-			...NO_RELATIONS,
-			tests: [watchedTestCase("door")],
-			verdict,
-			stale: false,
-		});
-		const panel = await offeredPanel({ watched: [door] }, { requirements: [row(VERDICT.unknown)], tests: [] });
-		const card = (id: string) => panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.watched(id)));
-		const requirement = () => panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["unification-criterion"](recordCriterionAddress(row(VERDICT.unknown)))));
-		const [held, heldRow] = [card("door"), requirement()];
-		panel.products = snapshot({ watched: [lamp, door] }, { requirements: [row(VERDICT.unknown)], tests: [] });
-		await applied(panel);
-		expect(card("door"), "the watched statement keeps its node behind the one that joined").toBe(held);
-		expect(requirement(), "a requirement a read leaves as it was keeps its node").toBe(heldRow);
-		panel.products = snapshot({ watched: [lamp, door] }, { requirements: [row(VERDICT.proved)], tests: [] });
-		await applied(panel);
-		expect(requirement()?.querySelector(".stated-entry")?.getAttribute("data-state"), "and states its new verdict").toBe(VERDICT.proved);
-	});
-
 	it("opens the proof scene as the view's graph, and heads the view with each built-in scene that draws its criteria's types where more than one does", async () => {
-		const row = { persistedAs: "Action", id: "mix", name: "Mix", ...NO_RELATIONS, verdict: VERDICT.unknown, stale: false };
+		const row = requirement("mix");
 		declareSpec({ types: ["Action", "TestCase"] });
 		const undrawn = await offeredPanel({}, { requirements: [row], tests: [] });
 		expect(undrawn.graphShown(), "no graph where no type conforms to a record, since the page offers no proof scene").toBeUndefined();
@@ -861,8 +306,8 @@ describe("shu-unification", () => {
 		const products = { ...snapshot({ goals: [unknownGoal("g")] }), ...dispatchMarkers(DOMAIN_UNIFICATION, SHU_TAG.UNIFICATION) };
 		const panel = document.body.appendChild(new ShuUnification());
 		panel.products = products;
-		await applied(panel);
-		expect(goalsSection(panel)).toBeTruthy();
+		await panel.updateComplete;
+		expect(sectionOf(panel, "goal")).toBeTruthy();
 	});
 
 	it("takes the actuality its snapshot names as the actuality the page reads, where a fact's step opens, and refuses one that doesn't name an actuality", () => {

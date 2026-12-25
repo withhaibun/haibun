@@ -1,28 +1,12 @@
-/**
- * Pure projection from the unification snapshot into the
- * renderer-agnostic `TGraph` shape consumed by `shu-graph`.
- *
- * The chain view is the type-centric variant: domains are nodes, steps are labeled edges from the domains a step takes to those it
- * returns. Each node links what it stands for: a goal's domain its entry in the Unification view, any other domain and a composite's field
- * the view of the type the domain persists as, a waypoint its entry, which selects it, a feature its file or, where a package doesn't hold the file,
- * the record of its waypoints, and a fact the record of the step that produced it.
- *
- * Goal verdicts drive node `kind` via the built-in vocabulary:
- *   - satisfied  →  proved: a fact of the domain holds
- *   - reachable  →  unknown: a plan would prove it
- *   - unreachable  →  unknown without a plan: a fact doesn't hold and a plan doesn't prove it
- *
- * Step readiness drives edge `kind`:
- *   - ready      →  inputs satisfied; bold arrow
- *   - blocked    →  inputs unsatisfied; dashed arrow
- * The forward steps are those the caller may call, so the capability a step requires doesn't mark its edge.
- *
- * A waypoint's node is of the kind its verdict gives it. A feature of this actuality is a node of the kind its status gives it, whose hint
- * states that status, whether this actuality or the last recorded one gave it, and why the feature ran or didn't, with a `uses` edge (`prov:used`) to each waypoint it uses and an `establishes` edge (`hbn:establishes`) to each it establishes.
- */
-import { UNIFICATION_PARAM, SHU_TAG } from "../../domains/elements.js";
-import { hashWithColumns } from "./address.js";
-import { FEATURE_EVIDENCE_SAID, type TCompositeRanges, type TFeatureEntry, type TForwardAffordance, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import {
+	FEATURE_EVIDENCE_SAID,
+	recordCriterionAddress,
+	type TCompositeRanges,
+	type TFeatureEntry,
+	type TForwardAffordance,
+	type TWaypointEntry,
+} from "@haibun/core/lib/domains/goal-resolution.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import { CAUSE, causeSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -33,9 +17,8 @@ import { featureAddress } from "./feature-address.js";
 import { stepLabelOf } from "./steps.js";
 import { paneHref } from "./pane-kinds.js";
 
-/** A link to the Unification view, opened on the goal, the waypoint or the criterion `param` names as `value`. */
-export const unificationHref = (param: (typeof UNIFICATION_PARAM)[keyof typeof UNIFICATION_PARAM], value: string): string =>
-	hashWithColumns([SHU_TAG.UNIFICATION], { [param]: value });
+/** The address of the column of the unification's entry at `address`: a criterion's address, or a goal's domain. */
+export const entryHref = (address: string): string => paneHref({ paneType: "path", plan: address });
 
 /** The chain projection consumes the waypoint fields it renders: a subset of the core panel entry. */
 type TWaypointSnapshot = Pick<TWaypointEntry, "outcome" | "verdict" | "proofStatements"> & { cause?: string };
@@ -128,7 +111,7 @@ export function nodeLinks(goals: ReadonlySet<string>, { typeOf, stepShownAs }: T
 	const type = (domain: string): TNodeLink => ({ href: paneHref({ paneType: "type", persistedAs: typeOf(domain) }) });
 	return {
 		type,
-		domain: (domain) => (goals.has(domain) ? { href: unificationHref(UNIFICATION_PARAM.GOAL, domain) } : type(domain)),
+		domain: (domain) => (goals.has(domain) ? { href: entryHref(domain) } : type(domain)),
 		fact: (factId) => recordLink({ persistedAs: stepShownAs(), id: producingStepRecord(factId) }),
 		record: recordLink,
 	};
@@ -220,7 +203,7 @@ export function projectDomainChain(a: TUnificationSnapshot, links: TChainLinks):
 				label: `waypoint: ${w.outcome}`,
 				kind: waypointNodeKind(w.verdict),
 				hint: waypointHint(w),
-				link: { href: unificationHref(UNIFICATION_PARAM.WAYPOINT, w.outcome) },
+				link: { href: entryHref(recordCriterionAddress(waypointTestCase(w.outcome))) },
 			});
 			drawn.add(w.outcome);
 		}

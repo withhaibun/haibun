@@ -3,7 +3,7 @@ import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
 import { arrivedAt, indexMinimizedAtOpening, patched, routeHash, statedBy, statedByQuery } from "./address.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { INITIAL_ROUTE, ROUTE_PARAMS, RoutePatchSchema, RouteStateSchema, type TRoutePatch, type TRouteState } from "../domains/route.js";
+import { INITIAL_ROUTE, ROUTE_PARAMS, RoutePatchSchema, RouteStateSchema, type TRouteState } from "../domains/route.js";
 
 /** A route that states every parameter, each at another value than an address leaves out. */
 const EVERY: TRouteState = RouteStateSchema.parse({
@@ -23,8 +23,6 @@ const EVERY: TRouteState = RouteStateSchema.parse({
 	scene: "proof",
 	ask: "0.1.5",
 	"ask-at": 1795959955463,
-	"u-waypoint": "VC issued",
-	"u-criterion": "e:Requirement:hang",
 	"g-layout": "lr",
 	"g-type": ["Email", "Action"],
 	"g-query": ["Email:folder%20value%20'INBOX'"],
@@ -36,10 +34,10 @@ const EVERY: TRouteState = RouteStateSchema.parse({
 describe("the address of a route", () => {
 	it("round-trips a route that states every parameter, and each of them alone", () => {
 		expect(
-			ROUTE_PARAMS.filter((name) => name !== "u-goal" && routeHash({ [name]: EVERY[name] }) === routeHash({})),
+			ROUTE_PARAMS.filter((name) => routeHash({ [name]: EVERY[name] }) === routeHash({})),
 			"a parameter this case doesn't state",
 		).toEqual([]);
-		expect(statedBy(routeHash(EVERY))).toEqual({ patch: { ...EVERY, "u-goal": undefined }, malformed: [] });
+		expect(statedBy(routeHash(EVERY))).toEqual({ patch: EVERY, malformed: [] });
 		for (const name of ROUTE_PARAMS) expect(patched(INITIAL_ROUTE, statedBy(routeHash({ [name]: EVERY[name] })).patch), name).toEqual({ ...INITIAL_ROUTE, [name]: EVERY[name] });
 	});
 
@@ -82,12 +80,6 @@ describe("a change of a route", () => {
 		expect(() => patched(INITIAL_ROUTE, { q: "" }), "an empty text, which an address doesn't distinguish from a removed one").toThrow();
 		expect(RoutePatchSchema.safeParse({ utm: "mail" }).success).toBe(false);
 		expect(RoutePatchSchema.parse({ q: null, scene: "proof" })).toEqual({ q: null, scene: "proof" });
-	});
-
-	it("states a goal or a waypoint, never both: the one the change states, and the waypoint of an address that states both", () => {
-		const both: TRoutePatch = { "u-goal": "vc", "u-waypoint": "VC issued" };
-		expect(patched(INITIAL_ROUTE, both)).toMatchObject({ "u-goal": null, "u-waypoint": "VC issued" });
-		expect(patched(EVERY, { "u-goal": "vc" })).toMatchObject({ "u-goal": "vc", "u-waypoint": null });
 	});
 });
 

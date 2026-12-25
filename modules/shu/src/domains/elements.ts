@@ -19,11 +19,8 @@ export const STEP_DOMAINS_SAID = "step domains";
 /** The label of a type pane's view of what the type declares, among the pane's other views. */
 export const DECLARATION_SAID = "declaration";
 
-/** The label of the Unification view's section of the logic program's goals, which aren't criteria. */
-export const UNIFICATION_GOALS_SAID = "Goals";
-
-/** The label of the Unification view's section of each facet of its criteria. */
-export const UNIFICATION_FACET: Record<TCriterionFacet, string> = {
+/** The label of each section of the Unification view: each facet of its criteria, then the goals of the logic program. */
+export const UNIFICATION_SECTION: Record<TCriterionFacet | "goal", string> = {
 	[CRITERION_CLASS.requirement]: "Requirements",
 	[TEST_CASE_KIND.waypoint]: "Waypoints",
 	[TEST_CASE_KIND.watchedStatement]: "Watched statements",
@@ -31,6 +28,7 @@ export const UNIFICATION_FACET: Record<TCriterionFacet, string> = {
 	[TEST_CASE_KIND.claim]: "Claims",
 	[TEST_CASE_KIND.quorum]: "Quorums",
 	[TEST_CASE_KIND.check]: "Checks",
+	goal: "Goals",
 };
 
 export const CLIENT_CACHE_SECTION = {
@@ -58,10 +56,6 @@ export const STORED_TYPE_PROP = "vertexLabel";
 
 /** The key a related record carries the text of its Body under, which its card shows as its preview. */
 export const CARRIED_TEXT = "body";
-
-/** The hash params that carry a deep-link into the Unification view: the goal the view opens, or the waypoint it opens instead. The
- *  chain view and the projection's links write them. The Unification view and the chain view read them. */
-export const UNIFICATION_PARAM = { GOAL: "u-goal", WAYPOINT: "u-waypoint", CRITERION: "u-criterion" } as const;
 
 /** The custom property a docked pane sets on its positioning host to the height of its closed strip. The host reserves
  *  that height, so the closed pane doesn't cover content. */
@@ -138,9 +132,6 @@ export const THREAD_ORDER_STATED = "Threads by their latest response, newest fir
 
 /** The display label of each index layout control. */
 export const INDEX_LAYOUT_LABEL: Readonly<Record<TIndexLayout, string>> = { [INDEX_LAYOUT.table]: "Table", [INDEX_LAYOUT.cards]: "Cards", [INDEX_LAYOUT.thread]: "Threaded" };
-
-/** The title of the pane of the paths to `name`. */
-export const pathPaneLabel = (name: string): string => `Path to ${name}`;
 
 /** The title of a thread pane for `subject`. */
 export const threadPaneLabel = (subject: string): string => `Thread: ${subject}`;

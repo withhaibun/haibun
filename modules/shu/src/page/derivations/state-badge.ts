@@ -43,12 +43,13 @@ export const invalidationDerivation = ({ id }: Pick<TInvalidation, "id">): TBadg
  *  reads as current. A stale record's badge opens the invalidation, whose view links the invalidation that informed it, down to the
  *  invalidation of the written record, which names that record. A record whose read didn't read its staleness shows `unknown`, and
  *  its badge opens the record, whose read from the site reads its staleness. */
-export function stalenessBadge(staleness: TStaleness, record: TIndividualAddress): { badge: TStateBadge; sentence: string } | undefined {
+export function stalenessBadge(staleness: TStaleness, record: TIndividualAddress, of?: string): { badge: TStateBadge; sentence: string } | undefined {
 	if ("unread" in staleness) return { badge: { state: BADGE_STATE.unknown, derivation: individualRemedy(record) }, sentence: UNREAD_SENTENCE[staleness.unread] };
 	const { invalidation } = staleness;
 	if (invalidation === null) return undefined;
 	const badge = { state: BADGE_STATE.stale, derivation: invalidationDerivation(invalidation) };
-	return { badge, sentence: `a record it depends on was written at ${invalidation.atTime}, after it was` };
+	const sentence = `a record it depends on was written at ${invalidation.atTime}, after it was`;
+	return { badge, sentence: of === undefined ? sentence : `${of}: ${sentence}` };
 }
 
 /** The staleness a row of a page carries under `STALE_FIELD`, or undefined where the read of the row doesn't state it, as of a row that

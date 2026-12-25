@@ -22,9 +22,10 @@ import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { forgetCached, openAuthority, reloadFor } from "../controllers/remedy-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
-import { refTpl, sourceRef } from "./shu-ref.js";
+import { refTpl, requestRef, sourceRef } from "./shu-ref.js";
 import { linkTpl } from "./ref-navigation.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { whyTpl } from "./why.js";
 import { disclosure, shuBaseStyles } from "./styles.js";
 import { causeLineOf, delegatorNamed } from "../derivations/refusal.js";
@@ -105,7 +106,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		if (remedy.do === "reload") return html`<button type="button" data-concern=${concern.concern} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
 		if (remedy.do === FORGET_CACHED) return html`<button type="button" data-concern=${concern.concern} @click=${() => void forgetCached()}>${FORGET_CACHED_LABEL}</button>`;
 		if (remedy.do === READ_AGAIN_DO) return this.readAgainControl(remedy, concern);
-		if (remedy.do === "request") return refTpl({ kind: "action", target: { action: ActionSchema.parse(remedy.action) } }, `Request ${remedy.action}`, concern);
+		if (remedy.do === "request") return requestRef(ActionSchema.parse(remedy.action), concern);
 		if (remedy.do === PROVE_KEY.do) return pageKeyControl(concern);
 		if (remedy.do === OPEN_DECLARATION) return sourceRef(remedy.source, concern);
 		if (remedy.do === REMEDY.approve)
@@ -172,7 +173,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		if (refusal === undefined) throw new Error("<shu-refusal> has no refusal to render. Set its refusal property.");
 		// C-DECISION: a saved report has no site to call, so it draws no control for a remedy that needs one. The remedy stays in the refusal's detail, in words.
 		const offered: TPageRefusal = refusal.remedy !== undefined && isOffline() && needsSite(refusal.remedy) ? { ...refusal, remedy: undefined } : refusal;
-		const { verdict } = refusal;
+		// A call its caller isn't allowed was judged by no check, so its refusal states what the caller lacks and no verdict.
+		const verdict = "refused" in refusal && refusal.refused.cause === REFUSAL_CAUSE.lacksAction ? undefined : refusal.verdict;
 		// A refusal that carries a verdict states it by its mark and its word, and one that judged no statement has the mark of a refusal, so a refused call isn't read as a refuted statement.
 		const [mark, cause] = verdict === undefined ? [SHU_SYMBOLS.refused, causeLineOf(refusal)] : [SYMBOLS[verdict], `${verdict}: ${causeLineOf(refusal)}`];
 		const delegator = delegatorNamed(refusal);

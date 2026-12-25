@@ -1,0 +1,402 @@
+/**
+ * The entries of the unification: each requirement, test case and goal it lists, in the one shape every view of the unification reads. An entry states its
+ * verdict and why, what it states, what it relates to, the group it stands in, and the ways to reach it. This module alone reads the unification's lists by
+ * kind: a view draws an entry by its shape, so a kind that joins the unification is read here, and each view shows it as it shows the others.
+ */
+import { causeSaid as featureCauseSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { EARL_LABEL, watchedTestCase } from "@haibun/core/lib/domains/earl.js";
+import {
+	CRITERION_CLASS,
+	CRITERION_FACETS,
+	FACET_HOLDS,
+	facetOf,
+	GOAL_HOLDS,
+	recordCriterionAddress,
+	type TBinding,
+	type TCriterion,
+	type TCriterionFacet,
+	type TUnification,
+	type TWatchedStatement,
+	type TWaypointEntry,
+} from "@haibun/core/lib/domains/goal-resolution.js";
+import { PROGRAM_SYMBOL } from "@haibun/core/lib/domains/logic-symbols.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { individualRemedy, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
+import { BADGE_STATE, requirementDerivation, stepDerivation, type TBadgeDerivation, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
+import { EARL_SUBJECT, EARL_TEST_CASE, EARL_TEST_REQUIREMENT, SCHEMA_HAS_PART, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
+import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
+import { latestFeatures } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { featureTestId, type TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { StepMethodSchema, stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
+import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discovery.js";
+import { UNIFICATION_SECTION } from "../../domains/elements.js";
+import type { TGraph } from "../domains/graph.js";
+import { configShown, runSourcesOf, runsToward, type TRunSources } from "./criterion-runs.js";
+import { featureAddress } from "./feature-address.js";
+import { projectCriterionPath } from "./project-criterion-path.js";
+import type { TNodeLinks } from "./project-domain-chain.js";
+import { projectGoalPaths } from "./project-goal-paths.js";
+import { invalidationDerivation } from "./state-badge.js";
+import { taskStateMark } from "./status-mark.js";
+
+/** The section the goals are listed in, after the criteria's. */
+export const GOALS = "goal";
+export type TEntrySection = TCriterionFacet | typeof GOALS;
+
+/** What an entry relates to: another entry by its address, a record, a type by its label, named by the domain that persists as it, a file, or the step that asserted a fact. */
+export type TRelated =
+	| { readonly entry: string; readonly name: string }
+	| { readonly record: TIndividualAddress; readonly name: string }
+	| { readonly type: string; readonly name: string }
+	| { readonly source: TSourceLink; readonly name?: string }
+	| { readonly fact: string };
+
+/** A relation of an entry: its name, the term of its vocabulary where one states it, and what it relates the entry to. */
+export type TEntryRelation = { readonly relation: string; readonly term?: string; readonly to: readonly TRelated[] };
+
+/** What an entry states of itself: a text in its medium, a line of the step language, or a relation. */
+export type TEntryStatement = { readonly text: string; readonly media?: string } | { readonly line: string } | TEntryRelation;
+
+/** One path to an entry: the step it starts with and that step's arguments, each step with its line, or what it does where the page words it, and the inputs of the last. */
+export type TEntryPath = {
+	readonly start: { readonly method: TStepMethod; readonly args?: Record<string, unknown> };
+	readonly steps: readonly { readonly method: TStepMethod; readonly said?: { readonly line: string } | { readonly text: string } }[];
+	readonly bindings: readonly TBinding[];
+};
+
+/** The ways to reach an entry, and the graph that draws them together. */
+export type TEntryReach = { readonly paths: readonly TEntryPath[]; readonly graph: TGraph };
+
+/** The group an entry stands in: its key, which is the address of the entry it stands beneath where it stands beneath one, and its name. */
+export type TEntryGroup = { readonly key: string; readonly name: string };
+
+export type TEntry = {
+	/** What a view's address names the entry by: a criterion's address, or a goal's domain. */
+	readonly address: string;
+	readonly section: TEntrySection;
+	/** The entry's name, which no other entry has. */
+	readonly name: string;
+	readonly state: TBadgeState;
+	/** Why the entry holds its state, in one line. */
+	readonly why: string;
+	/** What the entry's badge opens. */
+	readonly derivation: TBadgeDerivation;
+	/** The record a discussion of the entry's state is about, or null where it is about a statement alone. */
+	readonly about: TIndividualAddress | null;
+	readonly states: readonly TEntryStatement[];
+	readonly relations: readonly TEntryRelation[];
+	readonly group?: TEntryGroup;
+	/** The ways to reach the entry, whose graph's nodes lead where `links` states. */
+	readonly reach: (links: TNodeLinks) => TEntryReach;
+};
+
+/** An entry before its name is told apart from the others': the text that does so where another entry has the same name. */
+type TNamed = TEntry & { readonly apart: string };
+
+/** A section of the unification: its label, the notation of what its entries are, the types it holds and the term their class is under, what an entry of it
+ *  is in one line, and its entries, in the order their states rank. */
+export type TSection = {
+	readonly key: TEntrySection;
+	readonly label: string;
+	readonly types: readonly string[];
+	readonly notation: string;
+	readonly term?: string;
+	readonly holds: string;
+	readonly entries: readonly TEntry[];
+};
+
+/** What the entries read of the page beside the unification: the type a domain persists as, the medium its description is in, and the steps actuality declares, those the page may not call
+ *  included, so a path that starts with one names the action the page lacks. */
+export type TEntrySources = { readonly typeOf: (domain: string) => string; readonly mediaOf: (domain: string) => string | undefined; readonly steps: readonly TStepDefinition[] };
+
+/** What an entry states where an invalidation flags its latest assertion or a part's. */
+export const STALE_SAID = "an invalidation flags its latest assertion";
+/** What a feature states of its cause where its run recorded none. */
+export const NO_CAUSE_RECORDED = "its run recorded no cause";
+/** Why a watched statement is unknown before its first evaluation, and why it is proved after one. */
+export const NOT_EVALUATED_YET = "not evaluated yet";
+export const LAST_EVALUATION_HOLDS = "its last evaluation holds";
+/** Why a waypoint is proved. */
+export const PROOF_HOLDS = "its proof holds now";
+/** Why a test case that no assertion states a verdict of is unknown. */
+export const NOT_ASSERTED = "no assertion states its verdict";
+/** Why a requirement that nothing judges is unknown. */
+export const NOTHING_JUDGES = "it names no test and no part, so nothing judges it";
+
+/** The name of each relation an entry states. */
+export const ENTRY_RELATION = {
+	record: "recorded as",
+	type: "of the type",
+	file: "declared in",
+	subject: "about",
+	targets: "conforms to",
+	tests: "tested by",
+	wholes: "part of",
+	parts: "has part",
+	watchedAs: "watched as",
+	establishedBy: "established by",
+	usedBy: "used by",
+	provedBy: "proved by",
+	lacks: "lacks",
+} as const;
+
+/** The place of each state in a section, C9: what failed leads, then what is stale or assumed, then what is proved, then what is unknown
+ *  or states no verdict. */
+const STATE_RANK: Record<TBadgeState, number> = {
+	[BADGE_STATE.refuted]: 0,
+	[BADGE_STATE.contradiction]: 0,
+	[BADGE_STATE.revoked]: 0,
+	[BADGE_STATE.stale]: 1,
+	[BADGE_STATE.assumed]: 1,
+	[BADGE_STATE.proved]: 2,
+	[BADGE_STATE.unknown]: 3,
+	[BADGE_STATE.modelDerived]: 3,
+};
+
+/** The tally of `states`, each state once with its count, in the order the states first occur. */
+export const stateTally = (states: readonly TBadgeState[]): string => [...new Set(states)].map((state) => `${states.filter((held) => held === state).length} ${state}`).join(", ");
+
+const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/** The relations among `stated` that relate something. */
+const relating = (...stated: readonly TEntryRelation[]): TEntryRelation[] => stated.filter(({ to }) => to.length > 0);
+
+/** The state of a criterion: stale where an invalidation flags it, else its verdict. */
+const criterionState = ({ verdict, stale }: TCriterion): TBadgeState => (stale ? BADGE_STATE.stale : verdict);
+
+const bySource = (source: TSourceLink | undefined): TRelated[] => (source === undefined ? [] : [{ source }]);
+
+/** What the unification lists of a criterion beside the criterion: the entry of its kind. */
+type TOwnEntries = {
+	readonly waypoints: ReadonlyMap<string, TWaypointEntry>;
+	readonly watched: ReadonlyMap<string, TWatchedStatement>;
+	readonly features: ReadonlyMap<string, TSuiteFeature>;
+};
+
+const ownEntriesOf = (u: TUnification, { waypoints }: TRunSources): TOwnEntries => ({
+	waypoints,
+	watched: new Map(u.watched.map((w) => [recordCriterionAddress(watchedTestCase(w.standingQuery.id)), w])),
+	features: new Map(latestFeatures(u.suite.features).map((f) => [recordCriterionAddress({ persistedAs: EARL_LABEL.testCase, id: featureTestId(f.config, f.path) }), f])),
+});
+
+/** What each kind of entry states beyond what every criterion does. */
+type TOwn = Pick<TEntry, "why" | "states"> & Partial<Pick<TEntry, "derivation" | "about" | "group">> & { readonly relations: readonly TEntryRelation[]; readonly apart?: string };
+
+function waypointOwn(w: TWaypointEntry): TOwn {
+	const { evaluatedBy, standingQuery, method, readRefusal } = w;
+	const derivation: TBadgeDerivation =
+		evaluatedBy !== null ? stepDerivation(evaluatedBy) : standingQuery !== null ? individualRemedy(standingQuery) : { do: REMEDY.call, step: method };
+	const features = (paths: readonly string[]): TRelated[] => paths.map((path) => ({ record: featureAddress(path), name: path }));
+	return {
+		why: w.verdict === VERDICT.proved ? PROOF_HOLDS : w.cause,
+		derivation,
+		about: standingQuery,
+		states: [
+			{ text: w.description },
+			...w.proofStatements.map((line) => ({ line })),
+			...(readRefusal === null || w.paramSlots.length > 0 ? [] : [{ text: `not watched: ${causeSaid(readRefusal)}` }]),
+		],
+		relations: [
+			{ relation: ENTRY_RELATION.watchedAs, to: standingQuery === null ? [] : [{ record: standingQuery, name: standingQuery.id }] },
+			{ relation: ENTRY_RELATION.establishedBy, term: WAYPOINT_TERMS.establishes, to: features(w.establishedBy) },
+			{ relation: ENTRY_RELATION.usedBy, term: WAYPOINT_TERMS.uses, to: features(w.usedBy) },
+		],
+	};
+}
+
+const watchedOwn = ({ standingQuery, statement, evaluatedBy, verdict, cause }: TWatchedStatement): TOwn => ({
+	why: verdict === null ? NOT_EVALUATED_YET : (cause ?? LAST_EVALUATION_HOLDS),
+	derivation: evaluatedBy === null ? individualRemedy(standingQuery) : stepDerivation(evaluatedBy),
+	about: standingQuery,
+	states: [{ line: statement }],
+	relations: [{ relation: ENTRY_RELATION.watchedAs, to: [{ record: standingQuery, name: standingQuery.id }] }],
+	apart: standingQuery.id,
+});
+
+const featureOwn = ({ config, outcome, cause }: TSuiteFeature): TOwn => ({
+	why: `${outcome}, ${cause === null ? NO_CAUSE_RECORDED : featureCauseSaid(cause)}`,
+	states: [],
+	relations: [],
+	group: { key: config, name: config },
+	apart: configShown(config),
+});
+
+const testCaseOwn = ({ generatedBy }: TCriterion): TOwn => ({ why: generatedBy === undefined ? NOT_ASSERTED : `asserted by the step ${generatedBy}`, states: [], relations: [] });
+
+function requirementOwn(criterion: TCriterion, record: TIndividualAddress, { criteria }: TRunSources, whole: TCriterion | undefined): TOwn {
+	const { tests, targets, parts, wholes, taskStates } = criterion;
+	const at = (address: string): TCriterion => {
+		const related = criteria.get(address);
+		if (related === undefined) throw new Error(`the requirement ${criterion.address} relates ${address}, which the unification doesn't list among its criteria`);
+		return related;
+	};
+	const linked = (addresses: readonly string[]): TRelated[] => addresses.map((address) => ({ entry: address, name: at(address).name }));
+	const judges = [...(tests.length === 0 ? [] : [counted(tests.length, "test")]), ...(parts.length === 0 ? [] : [counted(parts.length, "part")])];
+	const judged = judges.length === 0 ? NOTHING_JUDGES : `judged by ${judges.join(" and ")}: ${stateTally([...tests, ...parts].map((address) => criterionState(at(address))))}`;
+	const task = taskStateMark(taskStates ?? []);
+	return {
+		why: task === undefined ? judged : `${task.words}; ${judged}`,
+		derivation: requirementDerivation(record),
+		states: relating({
+			relation: ENTRY_RELATION.targets,
+			term: LinkRelations.CONFORMS_TO.uri,
+			to: targets.flatMap(({ record: target, source }) => [{ record: target, name: target.id }, ...bySource(source)]),
+		}),
+		relations: [
+			{ relation: ENTRY_RELATION.type, to: [{ type: record.persistedAs, name: record.persistedAs }] },
+			{ relation: ENTRY_RELATION.tests, to: linked(tests) },
+			{ relation: ENTRY_RELATION.wholes, term: LinkRelations.PART_OF.uri, to: linked(wholes) },
+			{ relation: ENTRY_RELATION.parts, term: SCHEMA_HAS_PART, to: linked(parts) },
+		],
+		...(whole === undefined ? {} : { group: { key: whole.address, name: whole.name } }),
+	};
+}
+
+/** The requirement each requirement of `requirements` is placed beneath, by its address: the first requirement it is part of that a walk
+ *  from the requirements no listed requirement holds as a part reaches, each in their order, or undefined for a requirement at the top. A
+ *  requirement only a cycle of parts reaches is placed at the top, so each is placed once. */
+function placementsOf(requirements: readonly TCriterion[]): ReadonlyMap<string, TCriterion | undefined> {
+	const listed = new Map(requirements.map((requirement) => [requirement.address, requirement]));
+	const placed = new Map<string, TCriterion | undefined>();
+	const place = (requirement: TCriterion, under: TCriterion | undefined): void => {
+		if (placed.has(requirement.address)) return;
+		placed.set(requirement.address, under);
+		for (const part of requirement.parts.flatMap((address) => listed.get(address) ?? [])) place(part, requirement);
+	};
+	for (const requirement of requirements) if (!requirement.wholes.some((whole) => listed.has(whole))) place(requirement, undefined);
+	for (const requirement of requirements) place(requirement, undefined);
+	return placed;
+}
+
+/** The entry of each criterion of `u`. */
+function criterionEntries(u: TUnification, { steps }: TEntrySources): TNamed[] {
+	const sources = runSourcesOf(u);
+	const own = ownEntriesOf(u, sources);
+	const placed = placementsOf(u.criteria.filter((criterion) => criterion.class === CRITERION_CLASS.requirement));
+	const ownOf = (criterion: TCriterion, record: TIndividualAddress): TOwn => {
+		const { address } = criterion;
+		if (criterion.class === CRITERION_CLASS.requirement) return requirementOwn(criterion, record, sources, placed.get(address));
+		const [waypoint, watched, feature] = [own.waypoints.get(address), own.watched.get(address), own.features.get(address)];
+		if (waypoint !== undefined) return waypointOwn(waypoint);
+		if (watched !== undefined) return watchedOwn(watched);
+		return feature === undefined ? testCaseOwn(criterion) : featureOwn(feature);
+	};
+	return u.criteria.map((criterion) => {
+		const { address, name, record, stale, invalidation, generatedBy, source, subject } = criterion;
+		if (record === undefined) throw new Error(`the criterion ${address} names no record`);
+		const { why, states, relations, derivation, about = record, group, apart = record.id } = ownOf(criterion, record);
+		return {
+			address,
+			section: facetOf(criterion),
+			name,
+			apart,
+			state: criterionState(criterion),
+			why: stale ? `${STALE_SAID}; ${why}` : why,
+			derivation:
+				invalidation !== undefined ? invalidationDerivation(invalidation) : (derivation ?? (generatedBy === undefined ? individualRemedy(record) : stepDerivation(generatedBy))),
+			about,
+			states: [...states, ...relating({ relation: ENTRY_RELATION.subject, term: EARL_SUBJECT, to: bySource(subject) })],
+			relations: relating(
+				{ relation: ENTRY_RELATION.record, to: [{ record, name: record.id }] },
+				{ relation: ENTRY_RELATION.file, term: LinkRelations.IS_DEFINED_BY.uri, to: bySource(source) },
+				...relations,
+			),
+			...(group === undefined ? {} : { group }),
+			reach: (links): TEntryReach => {
+				const runs = runsToward(criterion, sources, steps);
+				const paths = runs.map(({ method: stated, args, said }): TEntryPath => {
+					const method = StepMethodSchema.parse(stated);
+					return { start: { method, args }, steps: [{ method, said: { text: said } }], bindings: [] };
+				});
+				return { paths, graph: projectCriterionPath(criterion, sources.criteria, runs, links) };
+			},
+		};
+	});
+}
+
+/** The entry of each goal of `u`: a goal of the logic program, which isn't asserted, so its verdict is the resolution the reasoner gives. */
+function goalEntries(u: TUnification, { typeOf, mediaOf }: TEntrySources): TNamed[] {
+	const ofDomain = (domain: string): TRelated => ({ type: typeOf(domain), name: domain });
+	return u.goals.map(({ domain, description, resolution }) => {
+		const { verdict, unmet, unmetChain = [], factIds, plans } = resolution;
+		return {
+			address: domain,
+			section: GOALS,
+			name: domain,
+			apart: GOALS,
+			state: verdict,
+			why:
+				unmet ??
+				(verdict === VERDICT.proved
+					? `${counted(factIds.length, "fact")} ${factIds.length === 1 ? "holds" : "hold"} of it`
+					: `no fact holds of it, and ${counted(plans.length, "plan")} would prove it`),
+			derivation: typeCollectionRemedy(typeOf(domain)),
+			about: null,
+			states: [{ text: description, media: mediaOf(domain) }],
+			relations: relating(
+				{ relation: ENTRY_RELATION.type, to: [ofDomain(domain)] },
+				{ relation: ENTRY_RELATION.provedBy, to: factIds.map((fact) => ({ fact })) },
+				{ relation: ENTRY_RELATION.lacks, to: unmetChain.map(ofDomain) },
+			),
+			// A plan's first step asks in its form for what the plan can't state.
+			reach: (links): TEntryReach => ({
+				paths: plans.map(({ steps, bindings }): TEntryPath => {
+					const named = steps.map(({ stepperName, stepName, gwta }) => ({
+						method: stepMethodName(stepperName, stepName),
+						...(gwta === undefined ? {} : { said: { line: gwta } }),
+					}));
+					const [first] = named;
+					if (first === undefined) throw new Error(`a plan states the steps that reach its goal, and a plan of ${domain} states none`);
+					return { start: { method: first.method }, steps: named, bindings };
+				}),
+				graph: projectGoalPaths(resolution, links),
+			}),
+		};
+	});
+}
+
+/** Returns the entries of `u`, each under a name no other has: an entry whose name another has too adds the text that tells it apart. A group that is
+ *  an entry's is named by it. */
+export function entriesOf(u: TUnification, sources: TEntrySources): TEntry[] {
+	const entries = [...criterionEntries(u, sources), ...goalEntries(u, sources)];
+	const count = new Map<string, number>();
+	for (const { name } of entries) count.set(name, (count.get(name) ?? 0) + 1);
+	const names = new Map(entries.map(({ address, name, apart }) => [address, count.get(name) === 1 ? name : `${name} (${apart})`]));
+	const named = <T extends TEntryStatement>(stated: T): T =>
+		"to" in stated ? { ...stated, to: stated.to.map((to) => ("entry" in to ? { ...to, name: names.get(to.entry) ?? to.name } : to)) } : stated;
+	return entries.map(({ apart: _, group, ...entry }) => ({
+		...entry,
+		...(group === undefined ? {} : { group: { key: group.key, name: names.has(group.key) ? `Parts of ${names.get(group.key)}` : group.name } }),
+		name: names.get(entry.address) ?? entry.name,
+		states: entry.states.map(named),
+		relations: entry.relations.map(named),
+	}));
+}
+
+/** What each section's entries are, in the notation of their logic, with the term of their class where a vocabulary has one. */
+const NOTATION = {
+	requirement: { notation: DL_SYMBOL.subsumedBy, term: EARL_TEST_REQUIREMENT },
+	testCase: { notation: DL_SYMBOL.member, term: EARL_TEST_CASE },
+	goal: { notation: `${PROGRAM_SYMBOL.query} domain, Body ${PROGRAM_SYMBOL.derives} Goal` },
+} as const;
+
+/** Returns the sections of `u` that hold an entry of `entries`: the criteria's facets in the order `CRITERION_FACETS` states, then the goals. */
+export const sectionsOf = ({ requirementClasses }: Pick<TUnification, "requirementClasses">, entries: readonly TEntry[]): TSection[] =>
+	([...CRITERION_FACETS, GOALS] as const)
+		.map((key) => ({
+			key,
+			label: UNIFICATION_SECTION[key],
+			types: key === CRITERION_CLASS.requirement ? requirementClasses : [],
+			...(key === GOALS ? NOTATION.goal : key === CRITERION_CLASS.requirement ? NOTATION.requirement : NOTATION.testCase),
+			holds: key === GOALS ? GOAL_HOLDS : FACET_HOLDS[key],
+			entries: entries.filter(({ section }) => section === key).sort((a, b) => STATE_RANK[a.state] - STATE_RANK[b.state]),
+		}))
+		.filter(({ entries: held }) => held.length > 0);
+
+/** The entry an address names: the entry of that address, or else, where it is a record's typed CURIE, the goal of the record's type. */
+export const entryAt = (entries: readonly TEntry[], address: string, typeOf: (domain: string) => string, typeOfAddress: (address: string) => string): TEntry | undefined =>
+	entries.find((entry) => entry.address === address) ?? entries.find((entry) => entry.section === GOALS && typeOf(entry.address) === typeOfAddress(address));

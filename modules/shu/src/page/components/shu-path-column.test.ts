@@ -9,7 +9,7 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
-import { pathPaneLabel, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import type { TStepChoice } from "../../domains/schemas.js";
 import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-presenter.test-fake.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
@@ -18,16 +18,17 @@ import { arriveAt, clearStoredFields, providedGraphScope, setupShuTest, stepName
 import { offeredStep, offeredSteps, type TOffered, type TOfferedPlan } from "../../test/unification-fixture.js";
 import { PANE_ATTACH } from "../controllers/pane-controller.js";
 import { ensureRunLabel } from "../derivations/criterion-runs.js";
+import { entryHref } from "../derivations/project-domain-chain.js";
 import { refOf } from "../derivations/markdown.js";
 import type { DesiredPane } from "../derivations/pane-kinds.js";
 import { criterionNodeId } from "../derivations/project-criterion-path.js";
-import { noPathSaid, noRunSaid, producedDirectlySaid } from "../derivations/unification-plan.js";
+import { ENTRY_RELATION } from "../derivations/unification-entries.js";
+import { noPathSaid, producedDirectlySaid, RUN_AGAIN_SAID, waysToReach } from "../derivations/unification-plan.js";
 import { VIEW } from "../graph/domains/views.js";
 import { pagePreferences } from "../root.js";
-import { RUN_AGAIN_SAID, waysToReach } from "./goal-said.js";
 import { desiredPaneFor } from "./ref-navigation.js";
 import "./shu-column-pane.js";
-import { PATHS_OF_NOW_SAID, ShuPathColumn } from "./shu-path-column.js";
+import { ENTRY_PART, PATHS_OF_NOW_SAID, ShuPathColumn, startPathSaid } from "./shu-path-column.js";
 
 const ACTUALITY = "1790000000000-1";
 const GRAPH_SLOT = "path-graph";
@@ -84,13 +85,16 @@ describe("shu-path-column", () => {
 	});
 
 	/** The column as its pane opens it at `at`, once it holds the unification that states `offered`. */
-	const opened = async (at: string, offered: Partial<TOffered>, within: HTMLElement = document.body): Promise<ShuPathColumn> => {
+	const opened = (at: string, offered: Partial<TOffered>, within: HTMLElement = document.body): Promise<ShuPathColumn> => {
 		served = offeredSteps(ACTUALITY, offered);
+		return shown(at, within);
+	};
+	const shown = async (at: string, within: HTMLElement = document.body): Promise<ShuPathColumn> => {
 		const view = within.appendChild(new ShuPathColumn());
 		const pane: DesiredPane = { paneType: "path", plan: at };
 		if (PANE_ATTACH.path === undefined) throw new Error("the page attaches a path's pane");
 		await PANE_ATTACH.path(pane, view);
-		await vi.waitUntil(() => view.shadowRoot?.querySelector(".bounded-head"));
+		await vi.waitUntil(() => view.shadowRoot?.querySelector(".text-part"));
 		return view;
 	};
 	const at = (view: ShuPathColumn, target: string) => view.shadowRoot?.querySelector<HTMLElement>(targetSelector(target));
@@ -119,6 +123,10 @@ describe("shu-path-column", () => {
 		expect(presenter.previewed).toEqual(["step:Issue.signReport", "goal:report"]);
 		card?.dispatchEvent(new PointerEvent("pointerleave"));
 		expect(presenter.previewed).toBeNull();
+		expect(
+			starts(view).map((control) => control.textContent.trim()),
+			"each path's control names its path",
+		).toEqual([startPathSaid(0), startPathSaid(1)]);
 		expect(chosenBy(() => starts(view)[1]?.click())).toEqual([{ method: stepMethodName("Issue", "signReport") }]);
 		expect(chosenBy(() => presenter.openNode("step:Issue.issueReport"))).toEqual([{ method: stepMethodName("Issue", "issueReport") }]);
 	});
@@ -146,12 +154,12 @@ describe("shu-path-column", () => {
 
 	it("offers to produce a proved goal again beside the facts that prove it", async () => {
 		const view = await opened("report", { goals: [goal([plan("issueReport")], { verdict: VERDICT.proved, factIds: [`${ACTUALITY}.1.2`] })] });
-		expect(at(view, SHU_TARGETS["goal-facts"]("report"))?.textContent).toContain(`${ACTUALITY}.1.2`);
+		expect(at(view, SHU_TARGETS["path-relation"](ENTRY_RELATION.provedBy))?.textContent).toContain(`${ACTUALITY}.1.2`);
 		expect(view.shadowRoot?.textContent).toContain(RUN_AGAIN_SAID);
 		expect(starts(view)).toHaveLength(1);
 	});
 
-	it("plans a path to a waypoint through the step that ensures it, with its arguments, and opens the waypoint's record from its node", async () => {
+	it("plans a path to a waypoint through the step that ensures it, with its arguments, and opens its column from its node", async () => {
 		const address = recordCriterionAddress(waypointTestCase("Opened"));
 		const view = await opened(address, { waypoints: [waypoint("Opened")] });
 		const presenter = await mountedPresenter(view, GRAPH_SLOT);
@@ -169,7 +177,7 @@ describe("shu-path-column", () => {
 		const requests = followPaneRequests();
 		presenter.openNode(criterionNodeId(address));
 		requests.stop();
-		expect(requests.requested).toEqual([{ paneType: "entity", ...waypointTestCase("Opened") }]);
+		expect(requests.requested).toEqual([{ paneType: "path", plan: address }]);
 	});
 
 	it("titles the pane that holds it by the name of what its paths lead to, and not by its address", async () => {
@@ -179,16 +187,33 @@ describe("shu-path-column", () => {
 		pane.addEventListener(SHU_EVENT.PANE_RELABEL, (e) => titles.push((e as CustomEvent).detail));
 		await opened(recordCriterionAddress(waypointTestCase("The door is open")), { waypoints: [waypoint("The door is open")] }, pane);
 		await vi.waitUntil(() => titles.length > 0);
-		expect(titles).toEqual([{ label: pathPaneLabel("The door is open") }]);
+		expect(titles).toEqual([{ label: "The door is open" }]);
 	});
 
-	it("states where no step the page may call works toward a criterion, and draws the criterion", async () => {
+	it("starts a waypoint that takes arguments through the form of the step that ensures it, which asks for them", async () => {
 		const address = recordCriterionAddress(waypointTestCase("Greet {name}"));
 		const view = await opened(address, { waypoints: [waypoint("Greet {name}", ["name"])] });
-		expect(view.shadowRoot?.textContent).toContain(noRunSaid("Greet {name}"));
-		expect(starts(view)).toEqual([]);
-		const presenter = await mountedPresenter(view, GRAPH_SLOT);
-		await vi.waitUntil(() => presenter.quads.some(({ subject }) => subject === criterionNodeId(address)));
+		expect(chosenBy(() => starts(view)[0]?.click())).toEqual([{ method: ENSURE, args: { outcome: "Greet {name}" } }]);
+	});
+
+	it("states what an entry relates to under each relation's name and term, each thing as a link to it", async () => {
+		const whole = {
+			persistedAs: "Action",
+			id: "hang",
+			name: "Hang the door",
+			tests: [waypointTestCase("Opened")],
+			targets: [],
+			parts: [],
+			wholes: [],
+			verdict: VERDICT.unknown,
+			stale: false,
+		};
+		served = offeredSteps(ACTUALITY, { waypoints: [waypoint("Opened")] }, { requirements: [whole], tests: [] });
+		const view = await shown(recordCriterionAddress(whole));
+		const tested = recordCriterionAddress(waypointTestCase("Opened"));
+		const link = at(view, SHU_TARGETS["path-relation"](ENTRY_RELATION.tests))?.querySelector(targetSelector(SHU_TARGETS["path-related"](tested)));
+		expect([link?.textContent, link?.getAttribute("href")]).toEqual(["Opened", entryHref(tested)]);
+		expect(at(view, SHU_TARGETS["path-part"]("states"))?.textContent).toContain(ENTRY_PART.states.none);
 	});
 
 	it("plans a path to a record through its type's goal, and names the steps that produce one of a type without a goal", async () => {
@@ -227,7 +252,9 @@ describe("shu-path-column", () => {
 		const supplied = { fieldName: "subject", fieldDomain: "", fieldType: "string", optional: false, kind: "argument" as const };
 		const composite = (fields: (typeof supplied | ReturnType<typeof field>)[]) => ({ kind: "composite" as const, domain: "report", fields });
 		const offered = { goals: [goal([plan("issueReport", [composite([field(`${ACTUALITY}.1.1`), supplied]), composite([field(`${ACTUALITY}.1.2`)])])])] };
-		const bindings = (view: ShuPathColumn) => [...(view.shadowRoot?.querySelectorAll<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["path-binding"])}`) ?? [])];
+		const bindings = (view: ShuPathColumn) => [
+			...(view.shadowRoot?.querySelectorAll<HTMLDetailsElement>(`details${concernSelector({ concern: SHU_CONCERNS["path-binding"] })}`) ?? []),
+		];
 		const view = await opened("report", offered);
 		const [first] = bindings(view);
 		if (first === undefined) throw new Error("the card states no input");

@@ -621,7 +621,9 @@ describe("shu-step-caller", () => {
 			"show-goals-0",
 			CALL_OUTCOME.result,
 		]);
-		expect(caller.shadowRoot?.querySelector("button[type=submit]")?.getAttribute("aria-label"), "its run control is named for running it again").toBe(RERUN_LABEL);
+		expect(caller.shadowRoot?.querySelector("button[type=submit]")?.getAttribute("aria-label"), "its run control is named for running it again").toBe(
+			`${RERUN_LABEL} ${stepMethodName("GoalStepper", "showGoals")}`,
+		);
 	});
 
 	it("shows a refusal of a response too large to serialize, rather than calling without end", async () => {

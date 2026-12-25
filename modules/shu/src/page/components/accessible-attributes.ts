@@ -43,6 +43,9 @@ export const controlState = (part: TAriaPart, active: boolean, label?: string): 
 /** The label of a control whose own text doesn't name what it acts on, such as "Remove" beside a file's name; none where `label` is undefined. */
 export const labelledAs = (label: string | undefined): DirectiveResult => accessibleAttributes(label === undefined ? {} : { [ARIA_PART.label]: label });
 
+/** The state of the one item of a list that the page shows now, such as the link to the open column. */
+export const currentAs = (current: boolean): DirectiveResult => accessibleAttributes(current ? { [ARIA_PART.current]: "true" } : {});
+
 /** The description of an element that its label doesn't carry, as a tooltip states it; none where `description` is undefined. */
 export const descriptionOf = (description: string | undefined): DirectiveResult => accessibleAttributes(description === undefined ? {} : { [ARIA_PART.description]: description });
 

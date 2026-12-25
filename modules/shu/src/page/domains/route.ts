@@ -4,7 +4,7 @@
  * out. A view writes a change of the route as a patch of these parameters (`pipelines/route.ts`) and follows the state's signal.
  */
 import * as z from "zod";
-import { CHAT_VIEW_PARAM, CONVERSATION_PARAM, UNIFICATION_PARAM } from "../../domains/elements.js";
+import { CHAT_VIEW_PARAM, CONVERSATION_PARAM } from "../../domains/elements.js";
 import { recordOfCurie } from "@haibun/core/lib/records/domains/unit.js";
 import { VIEW_TYPES } from "../graph/domains/views.js";
 import { PageWindowSchema } from "./page-window.js";
@@ -39,9 +39,6 @@ export const RouteStateSchema = z.object({
 	[GRAPH_PARAM.FOCUS]: ofType.nullable().default(null).describe("The record the graph marks"),
 	[CONVERSATION_PARAM]: text("The conversation the ask shows, by its session"),
 	[CHAT_VIEW_PARAM]: z.coerce.number().int().nullable().default(null).describe("The instant the conversation is read at, in epoch milliseconds"),
-	[UNIFICATION_PARAM.GOAL]: text("The goal the Unification view opens"),
-	[UNIFICATION_PARAM.WAYPOINT]: text("The waypoint the Unification view selects"),
-	[UNIFICATION_PARAM.CRITERION]: text("The criterion the Unification view opens at"),
 	// The columns and then the active pane end an address.
 	[COLUMN_PARAM]: z.array(z.string().min(1)).default([]).describe("The open columns"),
 	[ACTIVE_PARAM]: text("The active pane"),
@@ -67,10 +64,6 @@ export const LISTED_PARAMS: ReadonlySet<TRouteParam> = new Set(ROUTE_PARAMS.filt
 
 /** The route of an address that states no parameter. */
 export const INITIAL_ROUTE: TRouteState = RouteStateSchema.parse({});
-
-/** Parameters of which a route states one at a time, the first of them where an address states more: the Unification view shows the paths to a
- *  goal, or the features that use a waypoint. */
-export const ONE_AT_A_TIME: ReadonlyArray<readonly TRouteParam[]> = [[UNIFICATION_PARAM.WAYPOINT, UNIFICATION_PARAM.GOAL]];
 
 /** The parameter an instant a view holds is stated by. */
 export type TInstantParam = typeof CHAT_VIEW_PARAM;

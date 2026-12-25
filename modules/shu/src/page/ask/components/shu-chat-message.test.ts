@@ -11,6 +11,7 @@ import { INITIAL_SUBJECT } from "../../machines/current-subject.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { scopeEntry } from "../../derivations/current-subject.js";
 import { SCOPE } from "../../domains/current-subject.js";
+import { paneHref } from "../../derivations/pane-kinds.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
 import { AUTHORITY_LABEL, ChatMessageSchema, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
@@ -235,7 +236,10 @@ describe("the records a message names", () => {
 	it("links the Note actuality recorded for it from its label", async () => {
 		const el = await rendered({ id: "q1", role: "user", text: "what is this", recordId: "ask-1" });
 		const label = el.querySelector(targetSelector(SHU_TARGETS["chat-record"]));
-		expect(label && JSON.parse(label.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: NOTE_LABEL, id: "ask-1" });
+		expect([label?.getAttribute("href"), label?.getAttribute("aria-label")]).toEqual([
+			paneHref({ paneType: "entity", persistedAs: NOTE_LABEL, id: "ask-1" }),
+			"question: what is this",
+		]);
 	});
 
 	it("links each call to its record, marked as a handed-out call is, and each context line to what it is about, and its spinner shows the words that name a record", async () => {

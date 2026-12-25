@@ -7,11 +7,13 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { CLASS_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
 import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { PANES, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
-import { SHU_ATTR, SHU_TAG, UNIFICATION_PARAM } from "@haibun/shu/domains/elements.js";
-import { routeHash } from "@haibun/shu/page/derivations/address.js";
+import { SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
+import { hashWithColumns, routeHash } from "@haibun/shu/page/derivations/address.js";
 import { graphRoute, type TGraphShown } from "@haibun/shu/page/derivations/graph-shown.js";
 import { GRAPH_PARAM } from "@haibun/shu/page/domains/route.js";
 import { VIEW } from "@haibun/shu/page/graph/domains/views.js";
@@ -64,8 +66,10 @@ const showsGraphOf = (shown: TGraphShown, ...nodes: string[]) => {
 const HASH_LEAD = routeHash({}).length;
 /** Two waypoints the Unification view lists, neither of which takes an argument. */
 const [FIRST, SECOND] = [pageFollowsActuality(), captures.inEachTheme()];
-/** Waits until the Unification view shows the waypoint `outcome` as selected. */
-const selected = (outcome: string): string => stateIs(T["waypoint-select"](outcome), SHU_ATTR.ARIA_PRESSED, "true");
+/** The address the Unification view names the waypoint `outcome` by. */
+const entryOf = (outcome: string): string => recordCriterionAddress(waypointTestCase(outcome));
+/** Waits until the Unification view marks the row of the waypoint `outcome` as the one whose column the page shows. */
+const isCurrent = (outcome: string): string => stateIs(T["unification-entry-link"](entryOf(outcome)), SHU_ATTR.ARIA_CURRENT, "true");
 
 export const features: TKirejiExport = {
 	"The address holds what the page shows": [
@@ -189,19 +193,19 @@ export const features: TKirejiExport = {
 		views.closeColumn(`":${SEQ_PATH_LABEL}"`),
 		addressIs(`${APP}#*`),
 
-		scenario({ scenario: "A link to a waypoint shows it in its section, and Back returns to the waypoint selected before" }),
-		"The Unification view closes a section that lists many criteria. A link that names a waypoint opens the section that holds it, so the reader sees what they were sent. A selection of another waypoint adds an entry, as opening a record does.",
-		gotoPage({ name: `"${APP}${routeHash({ [UNIFICATION_PARAM.WAYPOINT]: FIRST, col: [SHU_TAG.UNIFICATION] })}"` }),
+		scenario({ scenario: "A link to a waypoint opens its column and shows its row, and Back returns to the waypoint opened before" }),
+		"The Unification view closes a section that lists many entries. A link to an entry's column opens the section that holds the entry and marks its row, so the reader sees where what they were sent stands. A press on another entry's name opens that entry's column in its place and adds an entry to the history, as opening a record does.",
+		gotoPage({ name: quotedTerm(`${APP}${hashWithColumns([SHU_TAG.UNIFICATION, columnEntryOf({ paneType: "path", plan: entryOf(FIRST) })])}`) }),
 		pageFollowsActuality(),
-		selected(FIRST),
-		click({ target: T["waypoint-select"](SECOND) }),
-		selected(SECOND),
+		isCurrent(FIRST),
+		click({ target: T["unification-entry-link"](entryOf(SECOND)) }),
+		isCurrent(SECOND),
 		goBack({}),
-		selected(FIRST),
+		isCurrent(FIRST),
 		goForward({}),
-		selected(SECOND),
+		isCurrent(SECOND),
 		reloadPage({}),
-		selected(SECOND),
+		isCurrent(SECOND),
 		captures.inEachTheme(),
 	],
 };

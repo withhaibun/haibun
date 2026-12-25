@@ -72,7 +72,10 @@ test.each(Object.entries(CORNERS))(
 		expect(Math.abs(at.left - pressed.x) <= 1 || Math.abs(at.right - pressed.x) <= 1, `a vertical edge at the press ${pressed.x}: ${JSON.stringify(at)}`).toBe(true);
 		expect(laid.icons.length).toBeGreaterThan(1);
 		expect(new Set(laid.icons).size, "the window actions stand in one row").toBe(1);
-		expect(laid.groups.map((g) => g.length)).toEqual([2, 2]);
+		expect(
+			laid.groups.map((g) => g.length),
+			"the acts, then the reads, which end with the path to the record",
+		).toEqual([2, 3]);
 		for (const group of laid.groups) {
 			expect(new Set(group.map((b) => b.left)).size, "a group's steps share their left edge").toBe(1);
 			const tops = group.map((b) => b.top);

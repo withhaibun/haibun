@@ -5,10 +5,9 @@
  */
 import { facetOf, type TCriterion } from "@haibun/core/lib/domains/goal-resolution.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
-import { UNIFICATION_PARAM } from "../../domains/elements.js";
-import { criterionNodeKind, EDGE_KIND, NODE_KIND, type TGraph, type TGraphNode, type TNodeLink } from "../domains/graph.js";
-import type { TCriterionRun } from "./criterion-runs.js";
-import { unificationHref, type TNodeLinks } from "./project-domain-chain.js";
+import { criterionNodeKind, EDGE_KIND, NODE_KIND, type TGraph, type TGraphNode } from "../domains/graph.js";
+import { decidingWays, type TCriterionRun } from "./criterion-runs.js";
+import { entryHref, type TNodeLinks } from "./project-domain-chain.js";
 import { EdgeBag, pathId } from "./project-goal-paths.js";
 
 /** What an edge of a criterion's path states of the node it starts at. */
@@ -17,31 +16,32 @@ export const CRITERION_EDGE = { test: "tests", part: "part of", run: "gives the 
 /** The node of the criterion at `address`. */
 export const criterionNodeId = (address: string): string => `criterion:${address}`;
 
-/** What a criterion's node leads to: its record, or its row of the Unification view where it names none. */
-const criterionLink = ({ address, record }: TCriterion, links: TNodeLinks): TNodeLink =>
-	record === undefined ? { href: unificationHref(UNIFICATION_PARAM.CRITERION, address) } : links.record(record);
-
-const criterionNode = (criterion: TCriterion, links: TNodeLinks): TGraphNode => ({
+/** The node of a criterion, which leads to the criterion's column, as its name in a list does. */
+const criterionNode = (criterion: TCriterion): TGraphNode => ({
 	id: criterionNodeId(criterion.address),
 	label: criterion.name,
 	hint: criterion.verdict,
 	kind: criterionNodeKind(facetOf(criterion), criterion.verdict),
-	link: criterionLink(criterion, links),
+	link: { href: entryHref(criterion.address) },
 });
 
-// C-DECISION: a test's own tests and a part's own parts are left to the path of that test or part, which its row opens, so a requirement that holds a whole
-// plan draws one step of it and not every requirement of the plan.
+// C-DECISION: a part's own parts are drawn only where a path runs through them, so a requirement that holds a whole plan draws one step of the plan
+// beside its paths. Each part's node opens the column of that part.
 /** The graph of `criterion`, among the `criteria` of its unification, with the `runs` that work toward it. */
 export function projectCriterionPath(criterion: TCriterion, criteria: ReadonlyMap<string, TCriterion>, runs: readonly TCriterionRun[], links: TNodeLinks): TGraph {
 	const nodes = new Map<string, TGraphNode>();
 	const edges = new EdgeBag();
 	const toward = criterionNodeId(criterion.address);
-	nodes.set(toward, criterionNode(criterion, links));
+	nodes.set(toward, criterionNode(criterion));
+	const ways = decidingWays(criterion, criteria);
+	const draw = (one: string): void => {
+		const related = criteria.get(one);
+		if (related === undefined) throw new Error(`the criterion ${criterion.address} relates ${one}, which the unification doesn't list`);
+		nodes.set(criterionNodeId(one), criterionNode(related));
+	};
 	const relate = (addresses: readonly string[], label: string): void => {
 		for (const one of addresses) {
-			const related = criteria.get(one);
-			if (related === undefined) throw new Error(`the criterion ${criterion.address} relates ${one}, which the unification doesn't list`);
-			nodes.set(criterionNodeId(one), criterionNode(related, links));
+			draw(one);
 			edges.add({ from: criterionNodeId(one), to: toward, kind: EDGE_KIND.ready, label });
 		}
 	};
@@ -52,13 +52,19 @@ export function projectCriterionPath(criterion: TCriterion, criteria: ReadonlyMa
 		nodes.set(id, { id, label: criterion.generatedBy, kind: NODE_KIND.factInstance, link: links.fact(criterion.generatedBy) });
 		edges.add({ from: id, to: toward, kind: EDGE_KIND.ready, label: CRITERION_EDGE.evidence });
 	}
-	runs.forEach(({ named, shows, method, args, judges }, index) => {
+	runs.forEach(({ said, method, args, judges }, index) => {
 		const id = `run:${index}`;
 		const paths = [pathId(index)];
-		nodes.set(id, { id, label: named ?? shows, kind: NODE_KIND.step, link: { method: StepMethodSchema.parse(method), args } });
+		nodes.set(id, { id, label: said, kind: NODE_KIND.step, link: { method: StepMethodSchema.parse(method), args } });
 		for (const judged of judges) {
 			edges.add({ from: id, to: criterionNodeId(judged), kind: EDGE_KIND.ready, label: CRITERION_EDGE.run, paths });
-			if (judged !== criterion.address) edges.add({ from: criterionNodeId(judged), to: toward, kind: EDGE_KIND.ready, label: CRITERION_EDGE.test, paths });
+			const way = ways.get(judged) ?? [];
+			for (const [at, one] of way.entries()) {
+				const decided = way[at + 1];
+				if (decided === undefined) continue;
+				for (const passed of [one, decided]) draw(passed);
+				edges.add({ from: criterionNodeId(one), to: criterionNodeId(decided), kind: EDGE_KIND.ready, label: at === 0 ? CRITERION_EDGE.test : CRITERION_EDGE.part, paths });
+			}
 		}
 	});
 	return { nodes: [...nodes.values()], edges: edges.values(), direction: "LR" };

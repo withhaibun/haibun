@@ -76,9 +76,9 @@ describe("a link to a pane", () => {
 
 	it("carries the view state a link opens its pane with", () => {
 		stubViews(SHU_TAG.UNIFICATION);
-		expect(deepLinkOf(hashWithColumns([SHU_TAG.UNIFICATION], { "u-goal": "vc" }))).toEqual({
+		expect(deepLinkOf(hashWithColumns([SHU_TAG.UNIFICATION], { scene: "proof" }))).toEqual({
 			pane: { paneType: "component", tag: SHU_TAG.UNIFICATION, label: SHU_TAG.UNIFICATION },
-			route: { "u-goal": "vc" },
+			route: { scene: "proof" },
 		});
 	});
 

@@ -26,7 +26,9 @@
  */
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
-import { DENOTES } from "@haibun/core/lib/domains/references.js";
+import { recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
+import { STEP_ASKS } from "@haibun/core/lib/domains/hypermedia.js";
+import { DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { ShuElement, type TColumnAction, type TLinkedData, type TTapActions, type TAnyShuElement } from "./shu-element.js";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
@@ -38,6 +40,7 @@ import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle 
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs, setAccessible } from "./accessible-attributes.js";
 import { SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure, WRAPPED_COLUMNS_QUERY } from "./styles.js";
+import { requestPaneFrom } from "../controllers/pane-controller.js";
 import { pageDrawer, returnedPlaces } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { startPointerDrag } from "./pointer-drag.js";
@@ -56,6 +59,9 @@ import { jsonTpl } from "./json-disclosure.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle", DRAGGING: "dragging" } as const;
+/** The label of the action that plans a path to the record a pane shows. */
+export const PLAN_A_PATH_SAID = "Plan a path";
+
 /** What a view's inspection states of a view that doesn't summarize. */
 const NO_SUMMARY = "This view doesn't summarize what it shows.";
 /** What a drag along the right edge of a pane whose view scrolls on a rail does, chosen by its first movement's axis. */
@@ -594,8 +600,27 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		if (this.isCollapsed) this.open();
 	};
 
-	/** The steps its view offers, else the steps of the one record the view shows, by the links the view read with it. */
+	/** The steps on what its view shows, and where it shows one record, the entry of the unification the record is or reaches, whose column plans the paths to it. */
 	override columnActions(): TColumnAction[] {
+		const steps = this.#stepActions();
+		const record = this.#shownRecord();
+		if (record === undefined) return steps;
+		const press = (): void => requestPaneFrom(this, { paneType: "path", plan: recordCriterionAddress(record) }, false);
+		return [
+			...steps,
+			{ concern: pageConcern("entity-plan"), label: PLAN_A_PATH_SAID, title: "Show the record's verdict and the steps that reach it", asks: STEP_ASKS.read, locked: false, press },
+		];
+	}
+
+	/** The one record the pane's view shows, or undefined where it shows none or more than one. */
+	#shownRecord(): TIndividualAddress | undefined {
+		const view = this.columnView;
+		const [subject, another] = view instanceof ShuElement ? (view.paneSubject() ?? []) : [];
+		return subject?.kind === DENOTES.individual && another === undefined ? subject : undefined;
+	}
+
+	/** The steps its view offers, else the steps of the one record the view shows, by the links the view read with it. */
+	#stepActions(): TColumnAction[] {
 		const view = this.columnView;
 		if (!(view instanceof ShuElement)) return [];
 		const offered = view.columnActions();
@@ -610,8 +635,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	/** The form and the outcome of the steps the pane offers on the one record its view shows, for a view that doesn't offer its record's steps itself. */
 	private recordStepsTpl(view: Element | undefined): TemplateResult | typeof nothing {
 		if (!(view instanceof ShuElement) || view.columnActions() !== undefined) return nothing;
-		const [subject, another] = view.paneSubject() ?? [];
-		if (subject?.kind !== DENOTES.individual || another !== undefined) return nothing;
+		const subject = this.#shownRecord();
+		if (subject === undefined) return nothing;
 		return html`<shu-record-steps class="bounded-details" label=${subject.persistedAs} record-id=${subject.id}></shu-record-steps>`;
 	}
 

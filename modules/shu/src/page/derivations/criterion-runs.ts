@@ -1,69 +1,61 @@
 /**
- * The steps a page may start that work toward a criterion of the unification: the step that ensures a waypoint, and the step that starts the
- * feature tests a requirement's verdict is judged by. A criterion's row offers its own, and its path those of the tests it is judged by too.
+ * The steps a page may start that work toward a criterion of the unification: the step that ensures the waypoint the criterion is, or is judged by, and
+ * the step that starts the feature tests its verdict is judged by. Each is a path to the criterion, of one step.
  */
-import { recordCriterionAddress, type TCriterion, type TUnification, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import { CRITERION_CLASS, recordCriterionAddress, type TCriterion, type TUnification, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
 import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discovery.js";
-import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js";
 import { testsRunsOf } from "./unification-plan.js";
 
-/** A step a reader starts from a criterion's row: the control's target, what the control shows, its accessible name where that differs, the step
- *  with its arguments, and the addresses of the criteria whose verdict the step gives. */
-export type TCriterionRun = {
-	readonly concern: TPageConcern;
-	readonly shows: string;
-	readonly named?: string;
-	readonly method: string;
-	readonly args: Record<string, unknown>;
-	readonly judges: readonly string[];
-};
+/** A step that works toward a criterion: what it does, the step with its arguments, and the addresses of the criteria whose verdict it gives. */
+export type TCriterionRun = { readonly said: string; readonly method: string; readonly args: Record<string, unknown>; readonly judges: readonly string[] };
 
-/** A config as a criterion's entry names it: its directory and its file. */
+/** A config by its directory and its file. */
 export const configShown = (config: string): string => config.split("/").slice(-2).join("/");
 
-/** The label of the control that runs the feature tests of a criterion that the config at `config` declares. */
+/** What the step that runs a criterion's feature tests in the config `config` does. */
 export const runTestsLabel = (config: string): string => `Run its tests in ${config}`;
 
-/** What the control that ensures a waypoint's outcome shows. */
-export const ENSURE_SAID = "Ensure";
+/** What the step that ensures a waypoint's outcome does. */
+export const ensureRunLabel = (outcome: string): string => `Ensure ${outcome}`;
 
-/** The accessible name of the control that ensures a waypoint's outcome. */
-export const ensureRunLabel = (outcome: string): string => `${ENSURE_SAID} ${outcome}`;
-
-/** The entries of a unification that its criteria's controls are read from, each by its criterion's address. */
+/** The entries of a unification that the steps toward its criteria are read from, each by its criterion's address. */
 export type TRunSources = { readonly criteria: ReadonlyMap<string, TCriterion>; readonly waypoints: ReadonlyMap<string, TWaypointEntry> };
 
-/** Returns the entries of `u` that its criteria's controls are read from. */
+/** Returns the entries of `u` that the steps toward its criteria are read from. */
 export const runSourcesOf = (u: Pick<TUnification, "criteria" | "waypoints">): TRunSources => ({
 	criteria: new Map(u.criteria.map((criterion) => [criterion.address, criterion])),
 	waypoints: new Map(u.waypoints.map((waypoint) => [recordCriterionAddress(waypointTestCase(waypoint.outcome)), waypoint])),
 });
 
-/** The step that ensures the waypoint at `address`; none where no waypoint is there, or where it takes arguments, which its row's own form asks for. */
-function ensureRuns(address: string, { waypoints }: TRunSources): TCriterionRun[] {
-	const waypoint = waypoints.get(address);
-	if (waypoint === undefined || waypoint.paramSlots.length > 0) return [];
-	const { outcome, method, args } = waypoint;
-	return [{ concern: pageConcern("waypoint-run", outcome), shows: ENSURE_SAID, named: ensureRunLabel(outcome), method, args, judges: [address] }];
+/** The way from each test case that decides a criterion to the criterion: the test's address, that of each part it decides, from the innermost, and the
+ *  criterion's. A test case decides itself, and a requirement is decided by its tests and by those of its parts. A test case two parts name has the way of the first. */
+export function decidingWays({ address }: Pick<TCriterion, "address">, criteria: ReadonlyMap<string, TCriterion>): ReadonlyMap<string, readonly string[]> {
+	const ways = new Map<string, readonly string[]>();
+	const seen = new Set<string>();
+	const walk = (at: string, toward: readonly string[]): void => {
+		if (seen.has(at)) return;
+		seen.add(at);
+		const criterion = criteria.get(at);
+		if (criterion === undefined) throw new Error(`the criterion ${address} is decided through ${at}, which the unification doesn't list`);
+		const way = [at, ...toward];
+		if (criterion.class === CRITERION_CLASS.testCase) ways.set(at, way);
+		for (const decides of [...criterion.tests, ...criterion.parts]) walk(decides, way);
+	};
+	walk(address, []);
+	return ways;
 }
 
-/** Returns the steps a criterion's row offers to start, through the steps the page may call: the one that ensures it where it is a waypoint, and one for
- *  each config that declares feature tests it is judged by. A feature is judged by its own run. */
-export function runsOf({ address, tests }: Pick<TCriterion, "address" | "tests">, sources: TRunSources, steps: readonly TStepDefinition[]): TCriterionRun[] {
-	const judging = [address, ...tests].flatMap((one) => sources.criteria.get(one) ?? []);
-	const testRuns = testsRunsOf(judging, steps).map(({ config, method, args, judges }) => ({
-		concern: pageConcern("unification-run-tests", `${address} ${config}`),
-		shows: runTestsLabel(configShown(config)),
-		method,
-		args,
-		judges,
-	}));
-	return [...ensureRuns(address, sources), ...testRuns];
+/** Returns the steps that work toward a criterion, through the test cases that decide it: the one that ensures each waypoint among them, whose form asks for
+ *  the values its line takes, and one for each config that declares a feature among them. */
+export function runsToward(criterion: Pick<TCriterion, "address">, { criteria, waypoints }: TRunSources, steps: readonly TStepDefinition[]): TCriterionRun[] {
+	const deciding = [...decidingWays(criterion, criteria).keys()];
+	const ensures = deciding
+		.flatMap((judge) => waypoints.get(judge) ?? [])
+		.map(({ outcome, method, args }) => ({ said: ensureRunLabel(outcome), method, args, judges: [recordCriterionAddress(waypointTestCase(outcome))] }));
+	const testRuns = testsRunsOf(
+		deciding.flatMap((judge) => criteria.get(judge) ?? []),
+		steps,
+	).map(({ config, method, args, judges }) => ({ said: runTestsLabel(configShown(config)), method, args, judges }));
+	return [...ensures, ...testRuns];
 }
-
-/** Returns the steps to start that work toward a criterion: those of its row, and the one that ensures each waypoint it is judged by. */
-export const runsToward = (criterion: Pick<TCriterion, "address" | "tests">, sources: TRunSources, steps: readonly TStepDefinition[]): TCriterionRun[] => [
-	...runsOf(criterion, sources, steps),
-	...criterion.tests.flatMap((test) => ensureRuns(test, sources)),
-];

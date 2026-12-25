@@ -51,7 +51,7 @@ export const nameTpl = (name: string, media: string | undefined): TemplateResult
 export const paneTitleTpl = (label: string, columnType: string): TemplateResult | string => nameTpl(label, nameMediaOf(columnType));
 
 /** A type, as a link to its pane: its label stays text, as a type's label is not a name that holds markdown. */
-export const typeRef = (label: string, concern?: TPageConcern): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: label } }, label, concern);
+export const typeRef = (label: string, concern?: TPageConcern, text = label): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: label } }, text, concern);
 
 /** A count, stated in words with its unit (`statedRecords`), as a link to what it counts. */
 export const countRef = (stated: string, href: string, concern?: TPageConcern): TemplateResult =>
@@ -90,7 +90,7 @@ export const sourceRef = (source: TSourceLink, concern?: TPageConcern, said?: st
 		: externalLinkTpl(source.href, said ?? sourceLinkSaid(source), { concern, title: sourceLinkSaid(source) });
 
 /** A domain, by its key, as a link to its view: the view of the type it persists as, or of the domain itself. */
-export const domainRef = (key: TDomainKey, concern?: TPageConcern): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: persistedTypeOf(key) } }, key, concern);
+export const domainRef = (key: TDomainKey, concern?: TPageConcern): TemplateResult => typeRef(persistedTypeOf(key), concern, key);
 
 /** A declared vocabulary relation, linked to its IRI. */
 export const relationRef = (relation: string, concern?: TPageConcern): TemplateResult => {
@@ -104,6 +104,9 @@ export const stepRef = (method: TStepMethod, text?: string, concern?: TPageConce
 
 /** An action a caller holds or a step requires, as a link to what it allows. */
 export const actionRef = (action: TAction, concern?: TPageConcern): TemplateResult => refTpl({ kind: "action", target: { action } }, action, concern);
+
+/** The link that opens an action a caller lacks: who holds it, and the key to hand to a holder. */
+export const requestRef = (action: TAction, concern: TPageConcern): TemplateResult => refTpl({ kind: "action", target: { action } }, `Request ${action}`, concern);
 
 /** What a step's record names it called, as a link to that step. */
 export const calledRef = (called: string): TemplateResult => {
@@ -135,4 +138,4 @@ export const factIdRef = (id: string): TSafeHtml => {
 /** A step completed successfully: formatted with `SYMBOLS.passed.glyph` (the green check), its statement linked to its definition
  *  where its method is given, and a why link where its path is given. Supports linking per hypermedia design without dead ends. */
 export const passedStatementTpl = (statement: string, opts?: { method?: TStepMethod | string; path?: readonly number[] }): TemplateResult =>
-	html`<span class="passed-step">${SYMBOLS.passed.glyph} ${opts?.method ? stepRef(opts.method as TStepMethod, statement) : statement}</span>${opts?.path ? whyOfPathTpl(opts.path) : nothing}`;
+	html`<span class="passed-step">${SYMBOLS.passed.glyph} ${opts?.method ? stepRef(opts.method as TStepMethod, `the step ${statement}`) : statement}</span>${opts?.path ? whyOfPathTpl(opts.path) : nothing}`;

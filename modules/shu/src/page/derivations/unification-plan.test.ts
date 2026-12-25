@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plannedAt, producersOf, testsRunsOf } from "./unification-plan.js";
+import { producersOf, testsRunsOf } from "./unification-plan.js";
 import { DOMAIN_FILE_PATH, DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { EARL_LABEL, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
@@ -8,20 +8,8 @@ import type { TStepDefinition } from "@haibun/core/lib/steps/domains/step-discov
 
 const WRITE = stepMethodName("NoteStepper", "write");
 
-const UNIFICATION = { criteria: [{ address: "Action:hang" }], goals: [{ domain: "discourse-note" }] };
-
 /** The type a domain persists as: Note for its domain, and the domain's own name for another. */
 const typeOfDomain = (domain: string) => (domain === "discourse-note" ? "Note" : domain);
-
-describe("plannedAt", () => {
-	it("leads to a record's own criterion, else to the goal of that domain, else to the goal of the domain its type is persisted in, else to nothing", () => {
-		const [[criterion], [goal]] = [UNIFICATION.criteria, UNIFICATION.goals];
-		expect(plannedAt(UNIFICATION, "Action:hang", typeOfDomain)).toEqual({ criterion });
-		expect(plannedAt(UNIFICATION, "discourse-note", typeOfDomain)).toEqual({ goal });
-		expect(plannedAt(UNIFICATION, "Note:n1:part", typeOfDomain)).toEqual({ goal });
-		expect(plannedAt(UNIFICATION, "Body:b1", typeOfDomain)).toBeUndefined();
-	});
-});
 
 describe("producersOf", () => {
 	it("names the steps that return a domain persisted as the record's type", () => {

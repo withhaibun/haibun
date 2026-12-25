@@ -59,35 +59,43 @@ const discussKey = ({ concern, key }: TPageConcern): string => (key === undefine
  *  `⊠ refuted: the feature's run failed`. */
 export const badgeSaid = (state: TBadgeState, sentence: string): string => `${SYMBOLS[state].glyph} ${state}: ${sentence}`;
 
-/** Returns the badge `shown` describes, with its Discuss control where actuality offers the step that sends a turn. */
-export function stateBadgeTpl({ badge, concern, sentence, about, assertion }: TBadgeShown): TemplateResult {
-	const { state, derivation } = badge;
+/** The badge `shown` describes, with the control `beside` it: a control that states the state and opens its derivation. */
+function badgeTpl({ badge: { state, derivation }, concern, sentence }: TBadgeShown, beside: TemplateResult | typeof nothing): TemplateResult {
+	const said = badgeSaid(state, sentence);
 	// A row, a card or a line that holds a badge selects on a press, so a press on the badge's controls stops at them.
 	const open = (e: Event) => {
 		e.stopPropagation();
 		openDerivation(e, derivation);
 	};
-	const discuss = (e: Event) => {
-		e.stopPropagation();
-		document.dispatchEvent(new CustomEvent(SHU_EVENT.DISCUSS, { detail: discussionOf(about, derivation, turnAround(e), assertion) }));
-	};
-	const said = badgeSaid(state, sentence);
 	return html`<span class="state-badge badge-${state}"
 		><button type="button" class="badge" data-state=${state} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} data-copy=${said} title=${said} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
 			><span ${decorative()}>${SYMBOLS[state].glyph}</span> ${state}</button
-		>${
-			offersAsk()
-				? html` <button type="button" class="badge-discuss" data-concern=${SHU_CONCERNS["state-badge-discuss"]} data-concern-key=${discussKey(concern)} ${labelledAs(`Discuss ${state}: ${sentence}`)} @click=${discuss}
-			>Discuss</button
-		>`
-				: nothing
-		}</span
+		>${beside}</span
 	>`;
 }
 
+/** Returns the badge of an entry in a list, which leaves the Discuss control to the entry's own view, so the list doesn't repeat it on each entry. */
+export const listedBadgeTpl = (shown: TBadgeShown): TemplateResult => badgeTpl(shown, nothing);
+
+/** Returns the badge `shown` describes, with its Discuss control where actuality offers the step that sends a turn. */
+export function stateBadgeTpl(shown: TBadgeShown): TemplateResult {
+	if (!offersAsk()) return badgeTpl(shown, nothing);
+	const { badge, concern, sentence, about, assertion } = shown;
+	const discuss = (e: Event) => {
+		e.stopPropagation();
+		document.dispatchEvent(new CustomEvent(SHU_EVENT.DISCUSS, { detail: discussionOf(about, badge.derivation, turnAround(e), assertion) }));
+	};
+	return badgeTpl(
+		shown,
+		html` <button type="button" class="badge-discuss" data-concern=${SHU_CONCERNS["state-badge-discuss"]} data-concern-key=${discussKey(concern)} ${labelledAs(`Discuss ${badge.state}: ${sentence}`)} @click=${discuss}
+			>Discuss</button
+		>`,
+	);
+}
+
 /** The badge of `record`'s staleness `staleness` under `concern`, or nothing where the record reads as current. */
-export function stalenessBadgeTpl(staleness: TStaleness, record: TIndividualAddress, concern: TPageConcern): TemplateResult | typeof nothing {
-	const shown = stalenessBadge(staleness, record);
+export function stalenessBadgeTpl(staleness: TStaleness, record: TIndividualAddress, concern: TPageConcern, of?: string): TemplateResult | typeof nothing {
+	const shown = stalenessBadge(staleness, record, of);
 	return shown === undefined ? nothing : html` ${stateBadgeTpl({ ...shown, concern, about: record })}`;
 }
 
