@@ -5,6 +5,7 @@
 # A commit that changes only markdown files checks those files with Biome and runs the rules suite scoped via RULE_FILES.
 # A staged package manifest, lockfile, vitest config, or tsconfig runs `npm run lint` and `npm test`.
 # A change that reaches a bundle's entries also runs the tests that read that bundle's built outputs, which its bundles.ts declares.
+# A repository's scripts/bundle-tests.ts can also name tests that read the changed sources as text, as a scan of a page's sources does.
 set -e
 
 staged=$(git diff --cached --name-only --diff-filter=d)
