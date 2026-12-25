@@ -1,10 +1,9 @@
 /** Counts a store's records in each group of a field, and in each division of a span of time where the read states one, over a store
  *  that holds its records in memory. */
-import type { IQuadStore } from "../../steps/ports.js";
 import { bucketsOf, type TDensityQuery, type TDensityResult, type TDensitySpan, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { bucketOf } from "../../steps/derivations/quad-sample.js";
 import { itemAt } from "../../domains/item-at.js";
-import { readUpTo } from "./record-reads.js";
+import { readUpTo, type TRecordReader } from "./record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 
 /** The group a record counts under: how it turned out, or the empty group where it doesn't state it, so a bucket's counts
@@ -19,7 +18,7 @@ const spanOf = ({ timeField, from, to }: TDensitySpan): TSearchCondition => ({ p
  * records. An in-memory store and the store a page holds both count through this function, since counting is reading what each
  * already holds. A store with a query engine counts in the engine.
  */
-export async function densityOverQuadStore(store: IQuadStore, query: TDensityQuery): Promise<TDensityResult> {
+export async function densityOverQuadStore(store: TRecordReader, query: TDensityQuery): Promise<TDensityResult> {
 	const { span } = query;
 	const bucketOfRecord = span === undefined ? () => 0 : spanBuckets(span);
 	const buckets: Record<string, number>[] = Array.from({ length: bucketsOf(query) }, () => ({}));

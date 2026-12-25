@@ -733,19 +733,25 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 */
 	async readRecords(query: TGraphQuery): Promise<TRecordsPage> {
 		this.observeRead(...readKeysOf(query));
+		return await this.pageOf(query, true);
+	}
+
+	/** Reads a page as `readRecords` states it. The ring holds an access of each record of this store's own layer that the page returns where the page is `accessed`,
+	 *  and none for a page a count reads. */
+	private async pageOf(query: TGraphQuery, accessed: boolean): Promise<TRecordsPage> {
 		const declared = this.declarations?.();
 		if (query.label !== undefined && declared?.of(query.label)?.heldBy === HELD_BY.accessRing) return await this.readStoreAccess({ ...query, label: query.label }, declared);
-		if (query.idPrefix !== undefined && query.types !== undefined) return await this.idPrefixRecords({ ...query, types: query.types });
+		if (query.idPrefix !== undefined && query.types !== undefined) return await this.idPrefixRecords({ ...query, types: query.types }, accessed);
 		const routed = this.routeOf(query);
 		if (routed) return await routed.readRecords(query);
-		return this.ownRecords(query, true);
+		return this.ownRecords(query, { parsed: true, accessed });
 	}
 
 	/** Reads an `idPrefix` read from each store that holds some of its types, each over the types it holds, as one page in the read's order. */
-	private async idPrefixRecords(query: TGraphQuery & { types: string[] }): Promise<TRecordsPage> {
+	private async idPrefixRecords(query: TGraphQuery & { types: string[] }, accessed: boolean): Promise<TRecordsPage> {
 		const byReader = Map.groupBy(query.types, (type) => this.readerOf(type));
 		const pages = await Promise.all(
-			[...byReader].map(([reader, types]) => (reader === undefined ? this.ownRecords({ ...query, types }, true) : reader.readRecords({ ...query, types }))),
+			[...byReader].map(([reader, types]) => (reader === undefined ? this.ownRecords({ ...query, types }, { parsed: true, accessed }) : reader.readRecords({ ...query, types }))),
 		);
 		return byReader.size === 1 ? itemAt(pages, 0) : idPrefixPageOf(pages, query);
 	}
@@ -775,7 +781,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Reads a page of this store's own layer. A held record crosses into code only where its type's schema parses it: here, where
 	 *  `parsed` holds, and in a typed read, which parses the record it returns, so a record is parsed once. The schema parses a record as it is
 	 *  held, and the page is selected from the records as the caller reads them (`recordsRead`). */
-	private async ownRecords(query: TGraphQuery, parsed: boolean): Promise<TRecordsPage> {
+	private async ownRecords(query: TGraphQuery, { parsed, accessed }: { parsed: boolean; accessed: boolean }): Promise<TRecordsPage> {
 		const declarations = this.declarations;
 		if (!declarations) throw new Error("this store doesn't hold the declarations of its types, so it doesn't read records by type; build it with the declarations it reads");
 		const declared = declarations();
@@ -796,7 +802,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			actorOf: (actorBy) => this.levels?.actorOf(actorBy),
 		});
 		const vertices = page.vertices.map((vertex) => withOfferedLinks(vertex, declared));
-		this.recordReads(vertices, Date.now());
+		if (accessed) this.recordReads(vertices, Date.now());
 		return { ...page, vertices };
 	}
 
@@ -808,7 +814,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const derived = this.derivedReaderOf(type.label);
 		// A reader of every record is never without a reference, so a record that lacks one is refused by its schema.
 		const references = readsEveryRecord(this.readable(AccessQuery.all)) ? [] : this.requiredReferences(type.label);
-		return await typedRecord(type, id, accessLevel, references, (query) => (derived ? derived.readRecords(query) : this.ownRecords(query, false)));
+		return await typedRecord(type, id, accessLevel, references, (query) => (derived ? derived.readRecords(query) : this.ownRecords(query, { parsed: false, accessed: true })));
 	}
 
 	/** Reads the records that the records of a `referencedBy` or `reachedFrom` read of this store's own layer reference and another
@@ -906,8 +912,12 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return { quads: allQuads, clusters: [...clustersByType.values()] };
 	}
 
-	density(query: TDensityQuery): Promise<TDensityResult> {
-		return densityOverQuadStore(this, query);
+	/** Counts the records of a type in the store that holds them. A count returns no record, so the records this store's own layer counts aren't accessed. */
+	async density(query: TDensityQuery): Promise<TDensityResult> {
+		this.observeRead(query.label);
+		const backing = this.storeFor(query.label);
+		if (backing) return await backing.density(query);
+		return await densityOverQuadStore({ readRecords: (read) => this.pageOf(read, false) }, query);
 	}
 
 	async distinctPropertyValues(label: string, property: string): Promise<TDistinctValues> {

@@ -125,6 +125,19 @@ describe("backing routing is shared along the store chain, and a registration ne
 		expect({ total: page.total, asked }).toEqual({ total: 4, asked: [["Letter"]] });
 	});
 
+	it("a type's records are counted by the store that routes them, as its own count states them, and this store counts those of its own layer", async () => {
+		const buckets = [{ sent: 12_000 }];
+		const asked: unknown[] = [];
+		const store = storeDeclaring({ Letter: { filters: ["status"] }, Note: { filters: ["status"] } });
+		const backing = { merge: async () => undefined, density: async (query: unknown) => (asked.push(query), { buckets }) } as unknown as import("../ports.js").IQuadStore;
+		await store.registerStore(backing, ["Letter"]);
+		await store.merge({ "@type": "Note", id: "n1", status: "sent", accessLevel: Access.private });
+		const letters = { label: "Letter", groupBy: "status", accessLevel: AccessQuery.all };
+		expect(await store.density(letters)).toEqual({ buckets });
+		expect(await store.density({ ...letters, label: "Note" })).toEqual({ buckets: [{ sent: 1 }] });
+		expect(asked).toEqual([letters]);
+	});
+
 	it("a backing that refuses a record isn't registered, and the records stay where they were", async () => {
 		const store = new QuadStore(newStoreChain());
 		await store.merge({ "@type": "Letter", "@id": "e1", subject: "hello", accessLevel: Access.private });
