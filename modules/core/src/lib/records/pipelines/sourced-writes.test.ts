@@ -1,5 +1,5 @@
 /** A record takes the words a source states only where it isn't read more widely than the source, and its edges whatever its level. */
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
 import { Access, ACCESS_BROADEST_FIRST, AccessQuery, readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
@@ -52,6 +52,13 @@ describe("what a source states of a record", () => {
 				expect(await held(id), id).toMatchObject({ accessLevel: level });
 				expect(await reaches(id), id).toEqual(["friend"]);
 			}
+	});
+
+	it("isn't written where the source states nothing, whether or not the store holds the record", async () => {
+		await store.create(guest("held", Access.private));
+		const update = vi.spyOn(store, "update");
+		for (const id of ["held", "unheld"]) expect(await writeFromSource(store, named(id), { source: Access.private, unheld: Access.private }, () => ({}))).toBe(id);
+		expect(update).not.toHaveBeenCalled();
 	});
 
 	it("is read again for a record opened between the read and the write, which then doesn't take the words", async () => {

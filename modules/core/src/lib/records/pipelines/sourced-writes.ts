@@ -18,10 +18,13 @@ export type TSourced = { readonly words?: Readonly<Record<string, unknown>>; rea
 /** The level of a source, and the level a record it states is written at where the store doesn't hold the record. */
 export type TSourceLevels = { readonly source: AccessLevel; readonly unheld: AccessLevel };
 
+/** Whether the record `held` takes the words of a source at the level `source`: it isn't read more widely than the source. */
+export const takesWords = (held: Readonly<Record<string, unknown>>, source: AccessLevel): boolean => !readMoreWidely(statedLevel(held.accessLevel), source);
+
 /**
- * Writes what `stated` returns of the record `name`, for the record as the store holds it, or undefined where the caller doesn't read one. The
- * record keeps the level it is held at. The write states the version it read, so a change of the record's level between the read and the write
- * has it read again. Returns the record's id.
+ * Writes what `stated` returns of the record `name`, for the record as the store holds it, or undefined where the caller doesn't read one, and
+ * writes nothing where it states nothing. The record keeps the level it is held at. The write states the version it read, so a change of the
+ * record's level between the read and the write has it read again. Returns the record's id.
  */
 // C-DECISION: the words are left out without a refusal, since the source states them to its own readers and the record stays as its writers left it.
 export function writeFromSource(
@@ -33,11 +36,10 @@ export function writeFromSource(
 	return rereadAndRetry(SOURCED_WRITE_ATTEMPTS, async () => {
 		const version = await store.versionOf(name);
 		const held = await recordOf(store, name.label, name.id, AccessQuery.all);
-		const level = held === undefined ? undefined : statedLevel(held.accessLevel);
 		const { words, edges } = stated(held);
-		const written = { ...(level !== undefined && readMoreWidely(level, source) ? {} : words), ...edges };
-		if (held !== undefined && Object.keys(written).length === 0) return name.id;
-		const node: TNode = { ...written, [NODE_KEY.type]: name.label, [NODE_KEY.id]: name.id, accessLevel: level ?? unheld };
+		const written = { ...(held === undefined || takesWords(held, source) ? words : {}), ...edges };
+		if (Object.keys(written).length === 0) return name.id;
+		const node: TNode = { ...written, [NODE_KEY.type]: name.label, [NODE_KEY.id]: name.id, accessLevel: held === undefined ? unheld : statedLevel(held.accessLevel) };
 		return await store.update(node, version);
 	});
 }
