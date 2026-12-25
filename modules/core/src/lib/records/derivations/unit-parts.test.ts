@@ -283,7 +283,7 @@ describe("a record of a type that declares a key", () => {
 	it("is identified by the step in progress where its key reads the step that generated it, as the store's provenance states it", () => {
 		const byStep = partDeclarationOf({ id: "id", keys: [{ address: ["wasGeneratedBy", "name"] }], schema: z.object({ id: z.string(), name: z.string() }), edges: {} });
 		const written = (step: string | undefined) =>
-			unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, name: "A" }, undefined, () => byStep, step).record.id;
+			unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, name: "A" }, undefined, () => byStep, step === undefined ? undefined : () => step).record.id;
 		expect(written("feature.0.1")).toBe(contentAddress(PERSON, [`${SEQ_PATH_LABEL}:feature.0.1`, "A"]));
 		expect(written("feature.0.2"), "a record another step writes is another record").not.toBe(written("feature.0.1"));
 		const stated = unitParts(
@@ -291,11 +291,19 @@ describe("a record of a type that declares a key", () => {
 			{ accessLevel: Access.private, "@type": PERSON, name: "A", wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, "feature.0.1") },
 			undefined,
 			() => byStep,
-			"feature.0.2",
+			() => "feature.0.2",
 		);
 		expect(stated.record.id, "a record that states its step is identified by that step").toBe(written("feature.0.1"));
-		expect(() => written(undefined), "outside a step").toThrow(keyFieldsMissingWriteRefusal(PERSON, keysNamed([{ address: ["wasGeneratedBy", "name"] }]), "create"));
-		const updated = unitParts(WRITE_VERB.update, { accessLevel: Access.private, "@type": PERSON, id: written("feature.0.1"), name: "B" }, undefined, () => byStep, "feature.0.2");
+		expect(() => written(undefined), "in a store that states no provenance").toThrow(
+			keyFieldsMissingWriteRefusal(PERSON, keysNamed([{ address: ["wasGeneratedBy", "name"] }]), "create"),
+		);
+		const updated = unitParts(
+			WRITE_VERB.update,
+			{ accessLevel: Access.private, "@type": PERSON, id: written("feature.0.1"), name: "B" },
+			undefined,
+			() => byStep,
+			() => "feature.0.2",
+		);
 		expect(updated.record.id, "an update in a later step names the held record, since the store states its step on the first write").toBe(written("feature.0.1"));
 	});
 

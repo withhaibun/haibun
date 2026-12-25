@@ -434,6 +434,9 @@ export const TRACE_TERMS = {
 	optionsDigest: "hbn:optionsDigest",
 	sourcesDigest: "hbn:sourcesDigest",
 } as const;
+/** The activity that wrote a record as the store holds it, where it isn't the one that generated the record. PROV describes each version of a record as an entity of its own, which one
+ *  activity generated, and a store holds a record's versions under one IRI, so haibun names the relation to the last of them apart from `prov:wasGeneratedBy`. */
+export const WAS_REVISED_BY = hbnTerm("wasRevisedBy");
 /** The terms of a standing query (reactive-proof-graph.md, the staleness engine): a read statement a subscriber registers, which a
  *  write of a record it read evaluates again within the subscriber's read level. Neither PROV nor EARL names a registered query, so
  *  haibun names it; its verdict is a waypoint's verdict. Its statement is the statement as data with the line it renders as. The store

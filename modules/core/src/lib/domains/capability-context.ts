@@ -100,8 +100,8 @@ type TConfinement = { audience?: string; reads?: readonly string[] };
  *   outside (`turnBound`). `ask` is the id of the question that turn replies to, where this instance holds it; `repliesTo` the
  *   question a caller outside actuality states its call replies to, as a reader runs a call its turn was refused, which the dispatch of the
  *   call's step refuses unless the caller's key wrote it; `askedIn` the question the work of a dispatched step replies to, which each
- *   step's record names without the call running in the turn; `shown` what a listing of steps shows, `step` the step in flight, and `delegatedWrites` the writes
- *   the contract of another instance's step allows for a store call that instance sends.
+ *   step's record names without the call running in the turn; `shown` what a listing of steps shows, and `step` the step in flight, which for a write
+ *   another instance sends to this instance's store is the record of that caller's writes here (`runDelegatedWrites`).
  */
 const CallContextSchema = z
 	.object({
@@ -130,7 +130,6 @@ const CallContextSchema = z
 		askedIn: z.string().optional(),
 		shown: ActionsSchema,
 		step: z.custom<TStepInFlight>().optional(),
-		delegatedWrites: z.custom<TStepWrites>().optional(),
 		/** The caveats of the capability the call rests on, each of which narrows what a step of the call opens (review C2). A call
 		 *  without them isn't attenuated. */
 		caveats: z.array(OpeningCaveatSchema).optional(),
@@ -526,10 +525,7 @@ export function recordingTheCall<T>(within: () => T): T {
 
 /** Returns the writes the contract of the step in progress allows: the step this call is part of, or the step of another
  *  instance whose store call this is. Undefined outside a step, and for a step on the contracts baseline. */
-export function writesInFlight(): TStepWrites | undefined {
-	const { step, delegatedWrites } = { ...inCall() };
-	return step === undefined ? delegatedWrites : step.writes;
-}
+export const writesInFlight = (): TStepWrites | undefined => inCall()?.step?.writes;
 
 /**
  * Runs `within` at the broadest level `ceiling` allows, narrowed by the ceiling in force.
@@ -807,15 +803,13 @@ export function runWritingIn<T>(writes: TStepWrites, within: () => T): T {
 	return call === undefined ? within() : runInCall(writingIn(call, writes), within);
 }
 
-/** Runs `within`, a store call from another instance's step, within the writes `writes` that step's contract allows. The call is a
- *  boundary's, outside every step, so its writes are what the other step allows. Throws inside a step, or where the call already
- *  states the writes of another instance's step, since those writes bound `within` and `writes` doesn't replace them. */
-export function runDelegatedWrites<T>(writes: TStepWrites, within: () => T): T {
+/** Runs `within`, a write another instance makes through the store this instance serves, as the step `step`: the path of the record of that caller's writes here, with
+ *  the writes the contract of the caller's own step allows. Throws inside a step, since that step's writes bound `within` and `step` doesn't replace them. */
+export function runDelegatedWrites<T>(step: Pick<TStepInFlight, "seqPath" | "writes">, within: () => T): T {
 	const call = inCall();
 	if (call?.step !== undefined)
 		throw new Error(`a store call tried to apply the write limits of another instance's step inside the step ${call.step.seqPath}, which has its own write limits`);
-	if (call?.delegatedWrites !== undefined) throw new Error("a store call tried to apply the write limits of another instance's step, and the call already has such limits applied");
-	return runInCall({ ...callInForce(), delegatedWrites: writes }, within);
+	return runInCall(inStep(call, { ...step, reportsAt: undefined }), within);
 }
 
 /** Refuses `opening` where a caveat of the call in force doesn't admit it: a step that binds, starts a process or connects out under a

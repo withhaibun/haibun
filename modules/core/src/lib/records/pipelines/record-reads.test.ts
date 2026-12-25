@@ -20,7 +20,7 @@ import {
 	unitOf,
 	type TRecordReader,
 } from "./record-reads.js";
-import { Access, AccessQuery } from "../../domains/resources.js";
+import { Access, AccessQuery, WRITING_ACTIVITY_RELS } from "../../domains/resources.js";
 import { unreadLevelRefusal } from "../derivations/write-levels.js";
 
 const [NOTE, RESOURCE, SELECTOR, BODY] = ["Note", "SpecificResource", "TextQuoteSelector", "Body"];
@@ -121,7 +121,8 @@ describe("a read of several records with their edges", () => {
 			const one = await recordWithEdges(reader, SOURCE, id, AccessQuery.all);
 			expect(read.get(recordKeyOf(SOURCE, id)), id).toEqual({ vertex: one?.vertex, edges: one?.edges });
 		}
-		expect(read.get(recordKeyOf(SOURCE, "s-1"))?.edges.map(({ type, target }) => [type, target.id])).toEqual([
+		const stated = read.get(recordKeyOf(SOURCE, "s-1"))?.edges.filter(({ type }) => !WRITING_ACTIVITY_RELS.has(type));
+		expect(stated?.map(({ type, target }) => [type, target.id])).toEqual([
 			["cites", "t-1"],
 			["refers", "t-1"],
 			["refers", "t-2"],

@@ -81,8 +81,8 @@ export interface IEventLogger {
 export type TReadAsInstance = <T>(read: () => Promise<T>) => Promise<T>;
 
 /** What a store reads of each write's call: the read bound and the write bound, the levels each type declares, the writes the
- *  contract of the step in progress allows, the record name of the step in progress, which each record's first write links through
- *  `prov:wasGeneratedBy`, and the time on actuality's clock, which a store states on an edit's `updated` stamp and on the Revision
+ *  contract of the step in progress allows, the record name of the activity in progress, which each version a write leaves names
+ *  (`writtenParts`), and the time on actuality's clock, which a store states on an edit's `updated` stamp and on the Revision
  *  it writes. */
 export type TStoreLevels = {
 	bound: () => TAccessBound;
@@ -91,7 +91,7 @@ export type TStoreLevels = {
 	writeBound: () => TWriteBound;
 	declared: (label: string) => TTypeLevels | undefined;
 	stepWrites: () => TStepWrites | undefined;
-	currentStep: () => string | undefined;
+	currentStep: () => string;
 	recordTime: () => string;
 	/** The principal the instance acting as itself attributes a record to, where its type names whoever made it (`recallBy`, `attributesWriter`). */
 	instancePrincipal: () => string | undefined;

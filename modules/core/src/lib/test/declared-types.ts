@@ -19,9 +19,22 @@ import {
 	type TOfferedCall,
 	type TRecordKey,
 } from "../domains/resources.js";
-import { callerActor, accessBound, inCall, inStep, runInCall, runReadingAsTheInstance, writeBound, writesInFlight } from "../domains/capability-context.js";
-import { stepRecordInFlight } from "../actuality/domains/step-in-flight.js";
-import { formatRecordName } from "../actuality/domains/seq-path.js";
+import type { TServedWrite } from "../domains/store-protocol.js";
+import {
+	callerActor,
+	accessBound,
+	inCall,
+	inStep,
+	runDelegatedWrites,
+	runInCall,
+	runReadingAsTheInstance,
+	writeBound,
+	writesInFlight,
+	type TCallContext,
+} from "../domains/capability-context.js";
+import { activityInFlight } from "../actuality/domains/step-in-flight.js";
+import { formatRecordName, seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
+import { principalDomainDefinition } from "../domains/resource-domains.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { readDeclarationsOf, servedIdOf, type TReadDeclarations } from "../records/derivations/read-records.js";
 import { recordIri } from "../records/derivations/record-iri.js";
@@ -132,17 +145,27 @@ export function declaredTypeOf({ schema, topology }: TDomainDefinition): [string
 export const servedTypes = (types: Record<string, TDeclaredType>): TReadDeclarations => ({ ...declaredTypes(types), idOf: servedIdOf });
 
 /** The actuality feature of a test's steps. */
-const TEST_ACTUALITY = "test";
+const TEST_ACTUALITY = "1-1";
 
 /** Runs `call` within the step at `seqPath`, as a step's dispatch runs its action, so a store states the step as the provenance of
  *  each record `call` writes. */
 export const inTestStep = <T>(seqPath: string, call: () => T): T => runInCall(inStep(inCall(), { seqPath, reportsAt: undefined }), call);
 
-/** Returns the record name of the step `inTestStep` runs the call in progress in, as a store's provenance reads it. */
-export const testCurrentStep = (): string | undefined => stepRecordInFlight(TEST_ACTUALITY);
+/** Runs `call` in a step of the caller `caller` states, as a caller outside actuality writes in the step it calls. */
+export const inTestCallOf = <T>(caller: TCallContext, call: () => T): T => runInCall(caller, () => inTestStep("0", call));
+
+/** The types through which a record names its writer: the activity that wrote it and the principal who performed that activity. A test of a store
+ *  whose edges reach declared types alone declares them beside its own. */
+export const WRITER_DEFINITIONS: readonly TDomainDefinition[] = [seqPathDomainDefinition, principalDomainDefinition];
 
 /** Returns the record name of the step that `inTestStep` runs at `seqPath`. */
 export const testStepRecord = (seqPath: string): string => formatRecordName({ actuality: TEST_ACTUALITY, path: seqPath.split(".").map(Number) });
+
+/** Returns the record name of the step `inTestStep` runs the call in progress in, as a store's provenance reads it, or of the test's own step for a write a test makes outside it. */
+export const testCurrentStep = (): string => (inCall()?.step === undefined ? testStepRecord("0") : activityInFlight(TEST_ACTUALITY));
+
+/** Runs a write a test makes through a served store as the serving instance runs it, in the activity of its caller's writes at `0.9`. */
+export const testServedWrite: TServedWrite = (writes, write) => runDelegatedWrites({ seqPath: "0.9", writes }, write);
 
 /** The levels of a test's store that holds what a writer writes, as actuality's store does: it reads and writes within the call in
  *  progress, holds a record that doesn't state its level at private, checks each write against the step in progress, links each

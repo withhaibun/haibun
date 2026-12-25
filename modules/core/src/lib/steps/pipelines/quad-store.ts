@@ -85,8 +85,7 @@ import { refuseEngineWrite } from "../../records/domains/engine-writes.js";
 import { refuseLocalFileIdentity } from "../../records/derivations/outside-identity.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
 import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
-import { withProvenance, type TProvenance } from "../../records/derivations/provenance.js";
-import { editedParts } from "../../records/derivations/record-edits.js";
+import { writtenParts } from "../../records/derivations/provenance.js";
 import { ACCESS_KIND, ACCESS_SCOPE, STORE_ACCESS_FIELD, storeAccessId, type THeldAccess, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
 import { marksReference, OwnLayerStore, type TStoreChain } from "./own-layer-store.js";
 
@@ -388,7 +387,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** The unit a verb writes from a node, with its bodies. Throws where a part is of a type whose records this store derives. */
 	private unitOf(verb: TWriteVerb, node: TMergeNode, version: TReadVersion | undefined): TStatedUnit {
 		this.refuseAssumedWrite(String(node[NODE_KEY.type]), undefined);
-		const unit = withBodies(unitParts(verb, this.attributed(verb, node), version, this.partDeclaration, this.levels?.currentStep()), this.partDeclaration);
+		const unit = withBodies(unitParts(verb, this.attributed(verb, node), version, this.partDeclaration, this.levels?.currentStep), this.partDeclaration);
 		for (const part of unit.parts) {
 			this.refuseDerived(part.label);
 			refuseEngineWrite(this.partDeclaration(part.label), part.label, part.id);
@@ -520,25 +519,23 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		// A store with levels holds its records as their record, and stamps their edits. A store without them, a page's or another
 		// instance's copy, holds each record as it was served.
 		const { levels } = this;
-		const edited =
+		const written =
 			levels === undefined
 				? parts
-				: editedParts(unit.record, parts, {
+				: writtenParts(unit.record, parts, levels.currentStep, {
 						declarationOf: this.partDeclaration,
 						heldOf: ({ part, held }) => (held ? { fields: this.heldFields(part), level: statedLevel(this.heldLevelOf(part)) } : undefined),
 						unheld: (part) => ({ part, held: false }),
 						at: () => levels.recordTime(),
 					});
+		// C-DECISION: a record that moves to another level with the record that owns it, or that it depends on, isn't linked to the write's activity: the
+		// record its writer moved is, and a reader reaches it from there.
 		const moved = this.movedWith(unit.parts).map((part) => ({ part, held: true }));
-		const provenance: TProvenance | undefined = this.levels && { step: this.levels.currentStep() };
 		// X-DECISION: a part that states what this layer holds of its record writes nothing and leaves the record's version, so a restated
 		// record doesn't refuse the update of a writer that read it earlier.
-		const changes = [...edited, ...moved]
+		const changes = [...written, ...moved]
 			.filter(({ part, held }) => !(held && this.restatesHeld(part)))
-			.map(({ part, held }) => {
-				const generated = provenance === undefined ? part : withProvenance(part, held, provenance);
-				return { name: { label: part.label, id: part.id }, changes: this.changesOf(generated, held) };
-			});
+			.map(({ part, held }) => ({ name: { label: part.label, id: part.id }, changes: this.changesOf(part, held) }));
 		for (const { name, changes: of } of changes) this.assertUnique(name, of);
 		this.apply(changes.flatMap(({ changes: of }) => of));
 		for (const { name } of changes) this.versions.changed(name);

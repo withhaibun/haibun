@@ -31,9 +31,7 @@ export const UrakataSchema = PersistedVertexSchema.extend({
 	description: z.string(),
 	/** The actuality instance (world.tag.key) that ran this task. A persisted row from another instance is never running. */
 	[ACTUALITY_FIELD]: z.string(),
-	// C-DECISION: the path a ticker's ticks run under stays numbers and isn't an edge, since no step runs at that path and so no record is
-	// written there. The step that started the ticker is the record's `wasGeneratedBy`.
-	/** The path under which each tick runs. */
+	/** The path under which each tick runs, where the record of the ticker's work is. The step that started the ticker is the record's `wasGeneratedBy`. */
 	seqPath: z.array(z.number()),
 	startedAt: z.string(),
 	lastTickAt: z.string().optional(),

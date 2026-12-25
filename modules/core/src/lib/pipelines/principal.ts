@@ -14,7 +14,7 @@ const PRINCIPAL = "principal";
 /** Returns the principal this call acts as. A boundary sets it from the proof it verified, and a tick sets the
  *  principal that started its ticker. Otherwise returns the principal setPrincipal stored in the world, or undefined. A
  *  proof applies only to the call that carried it, so the async context scopes the principal to that call. */
-export function currentPrincipal(world: TWorld): string | undefined {
+function currentPrincipal(world: TWorld): string | undefined {
 	const proven = inCall()?.principal;
 	if (proven) return proven;
 	const p = world.runtime.keys[PRINCIPAL];
@@ -43,6 +43,12 @@ export function setPrincipal(world: TWorld, principal: string): void {
 /** Returns the principal a write by the caller of this call is attributed to, as the store stamps a record's maker (`writerOf`): the key
  *  the caller proved, or the principal the instance acts as in its own call (`attributedFor`); undefined for a caller that didn't prove a key. */
 export const writingPrincipal = (world: TWorld): string | undefined => writerOf(attributedFor(), () => actingPrincipal(world)).principal;
+
+/** Returns the principal that performs the call in progress, which the record of each activity states (`prov:wasAssociatedWith`): the principal a write of the call is attributed to
+ *  (`writingPrincipal`), and the instance itself for a caller that didn't prove a key. */
+// C-DECISION: no key identifies an unproven caller, so the record of its step names the instance, which admitted the call and carried it out. The record's `allowedAction` states that the
+// step wasn't the instance's own act, since a step of its own holds every action and states none.
+export const performingPrincipal = (world: TWorld): string => writingPrincipal(world) ?? activeSitePrincipal(world);
 
 /** Returns the actions of `listed` that the call in force holds, which the reasoner proves, so a statement that states them holds less than
  *  its caller and never more. A call that doesn't hold an action holds none of `listed`. */

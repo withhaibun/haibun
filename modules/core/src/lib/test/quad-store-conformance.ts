@@ -42,6 +42,8 @@ import {
 	OutsideIdentityPart,
 	EDGE,
 	LinkRelations,
+	PRINCIPAL_LABEL,
+	SEQ_PATH_LABEL,
 	PROPERTY_HOLDS,
 	RESOURCE_LABEL,
 	BODY_LABEL,
@@ -59,6 +61,7 @@ import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain, withResolvedOrigin } from "../domains/declared-at.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { bodyDomainDefinition } from "../domains/resource-domains.js";
+import { WRITER_DEFINITIONS } from "./declared-types.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 import { CARD_KEY, CardProjectionSchema, READ_PRESENTATION, type TCardProjection } from "../steps/domains/card-projection.js";
 import { resolveOrigin } from "../adapters/source-files.js";
@@ -113,7 +116,7 @@ const MEMO = CONFORMANCE_TYPES.memo;
 const ISSUE = CONFORMANCE_TYPES.issue;
 const { post: POST, mark: MARK, verdict: VERDICT } = CONFORMANCE_TYPES;
 /** The types every store under the suite holds, in the order its refusals name them. */
-const HELD_TYPES = Object.values(CONFORMANCE_TYPES).sort();
+const HELD_TYPES = [...Object.values(CONFORMANCE_TYPES), SEQ_PATH_LABEL, PRINCIPAL_LABEL].sort();
 const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF, audience: AUDIENCE, addressedTo: ADDRESSED_TO, inReplyTo: IN_REPLY_TO, cites: CITES } = CONFORMANCE_RELATIONS;
 
 const RecordSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape)
@@ -238,6 +241,7 @@ export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
 				},
 			}),
 			bodyDomainDefinition,
+			...WRITER_DEFINITIONS,
 		],
 		resolveOrigin,
 	),
@@ -931,7 +935,7 @@ export function describeQuadStore(
 				expect(referencing.vertices.map((vertex) => vertex[VIA_FIELD])).toEqual([[ABOUT, MENTIONS], [ABOUT]]);
 				const through = await store.readRecords(query({ accessLevel: AccessQuery.all, references: { label: ISSUE, id: "i1", via: [MENTIONS] } }));
 				expect(idsOf(through.vertices)).toEqual(["c1"]);
-				const referenced = await store.readRecords(query({ accessLevel: AccessQuery.all, referencedBy: { label: MEMO, id: "c1" } }));
+				const referenced = await store.readRecords(query({ accessLevel: AccessQuery.all, referencedBy: { label: MEMO, id: "c1", via: [ABOUT, MENTIONS] } }));
 				expect(idsOf(referenced.vertices)).toEqual(["i1"]);
 				expect(referenced.vertices[0]?.[VIA_FIELD]).toEqual([ABOUT, MENTIONS]);
 			});
@@ -944,7 +948,7 @@ export function describeQuadStore(
 				await relate("c2", MENTIONS);
 				await store.merge({ "@type": MEMO, accessLevel: Access.public, "@id": "c2", [ABOUT]: referenceTo(ISSUE, "i2") });
 				const records = ["c2", "c1", "absent"].map((id) => ({ label: MEMO, id }));
-				const reached = await store.readRecords(query({ accessLevel: AccessQuery.all, reachedFrom: { records } }));
+				const reached = await store.readRecords(query({ accessLevel: AccessQuery.all, reachedFrom: { records, via: [ABOUT, MENTIONS] } }));
 				expect(idsOf(reached.vertices), "a record two records reach, once").toEqual(["i1", "i2"]);
 				expect(reached.total).toBe(2);
 				expect(reached.order.map(({ key }) => key)).toEqual(["@type", "@id"]);
@@ -1011,7 +1015,7 @@ export function describeQuadStore(
 				const read = { accessLevel: AccessQuery.all } as const;
 				const cited = async () => ({
 					record: referencedIds((await store.readRecords(query({ ...read, label: MEMO }))).vertices[0]?.[CITES]).sort(),
-					reached: (await store.readRecords(query({ ...read, referencedBy: { label: MEMO, id: "c1" } }))).vertices.map(readIdOf).sort(),
+					reached: (await store.readRecords(query({ ...read, referencedBy: { label: MEMO, id: "c1", via: [CITES] } }))).vertices.map(readIdOf).sort(),
 					quads: (await store.query({ subject: "c1", namedGraph: MEMO }))
 						.filter(({ predicate, objectType }) => predicate === CITES && objectType === ISSUE)
 						.map(({ object }) => object)

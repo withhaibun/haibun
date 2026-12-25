@@ -2,13 +2,16 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { tickerNeedsUndelegatedRefusal, UrakataRegistry, urakataNotRegisteredRefusal, urakataRunningRefusal, urakataStartInTurnRefusal, type TTickReporter } from "./urakata.js";
 import { undeclaredTickerTypesRefusal } from "../steps/derivations/ticker-declarations.js";
 import { RETAINED_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
-import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
+import { actualityFeatureOf, ENDED_BY_FIELD, formatRecordName, SEQ_PATH_EDGE, seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
+import { activityInFlight } from "../actuality/domains/step-in-flight.js";
+import { referencedIds } from "../records/domains/unit.js";
+import { inTestStep } from "../test/declared-types.js";
 import { getDefaultWorld as defaultWorld, callOfTest } from "../test/lib.js";
 import { accessBound, actingFor, callerAt, inCall, runAuthorizedWith, runInCall } from "../domains/capability-context.js";
 import { SessionAuthority } from "./session-authority.js";
 import { AUTHORITY_KEY } from "../domains/session-authority.js";
 import { actionsToReadAndWrite, EVERY_ACTION, readAction, writeAction, writtenAt } from "../domains/actions.js";
-import { Access, AccessQuery } from "../domains/resources.js";
+import { Access, AccessQuery, SEQ_PATH_LABEL } from "../domains/resources.js";
 import { RECORDED_STATUS } from "../domains/protocol.js";
 import { itemAt } from "../domains/item-at.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
@@ -18,10 +21,10 @@ import { actualityClock } from "../actuality/root.js";
 import { nextSeqPath } from "../actuality/pipelines/step-dispatch.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { HOLDER_KIND } from "../domains/caveats.js";
-/** A world that declares the Urakata type, the type of the records a test ticker writes. */
+/** A world that declares the types of the records a registration writes: the Urakata, which a test ticker writes too, and the step that records its work. */
 const getDefaultWorld = () => {
 	const world = defaultWorld();
-	world.domains = { ...world.domains, ...mapDefinitionsToDomains([urakataTaskDomainDefinition], resolveOrigin) };
+	world.domains = { ...world.domains, ...mapDefinitionsToDomains([urakataTaskDomainDefinition, seqPathDomainDefinition], resolveOrigin) };
 	return world;
 };
 /** The type of the records a test ticker writes. */
@@ -147,6 +150,32 @@ describe("UrakataRegistry", () => {
 		await until(() => expect([...acting.keys()].sort()).toEqual(["outside", "own"]));
 		await registry.stopAll();
 		expect(Object.fromEntries(acting)).toEqual({ own: { root: true }, outside: undefined });
+	});
+
+	it("records its work as an activity of its starter's, in which each tick runs, and ends the record as it stops", async () => {
+		const world = getDefaultWorld();
+		const registry = new UrakataRegistry(world, reporting());
+		const feature = actualityFeatureOf(world.tag);
+		const within: string[] = [];
+		const ticker: IUrakataTicker = {
+			needs: [],
+			id: "recorded",
+			targetCollection: TICKED,
+			description: "count",
+			intervalMs: 5,
+			tick: () => void within.push(activityInFlight(feature)),
+		};
+		const u = runInCall(callerAt({ held: [EVERY_ACTION], principal: STARTER }), () => inTestStep("0.1", () => registry.register(ticker)));
+		await until(() => expect(within.length > 0).toBe(true));
+		const work = formatRecordName({ actuality: feature, path: u.seqPath });
+		const recorded = () => recordOf(world.shared.getStore(), SEQ_PATH_LABEL, work, AccessQuery.all);
+		expect(within[0], "what a record a tick writes names as its writer").toBe(work);
+		expect(await recorded()).toMatchObject({ actionStatus: RECORDED_STATUS.running, stepText: "count" });
+		await registry.stop(u.id);
+		const ended = await recorded();
+		expect(ended).toMatchObject({ actionStatus: RECORDED_STATUS.stopped, endedAtTime: expect.any(String) });
+		expect(referencedIds(ended?.[SEQ_PATH_EDGE.performedBy])).toEqual([STARTER]);
+		expect(referencedIds(ended?.[SEQ_PATH_EDGE.isPartOf]), "the step that started it").toEqual([formatRecordName({ actuality: feature, path: [0, 1] })]);
 	});
 
 	it("refuses a start by a caller that doesn't hold the ticker's needs, and names the actions to delegate", () => {

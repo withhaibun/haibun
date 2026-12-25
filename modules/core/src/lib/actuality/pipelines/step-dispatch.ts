@@ -9,6 +9,7 @@ import type { AStepper, TStepperStep, TFeatureStep, TBeforeStep, TAfterStep, TAf
 import { proverOf, type TWorld } from "../domains/world.js";
 import { recordTime } from "../domains/record-time.js";
 import { HEADINGS, type TActionResult, type TStepResult, type TSeqPath } from "../../domains/protocol.js";
+import { performingPrincipal } from "../../pipelines/principal.js";
 import { TRACE_SEQ_PATH, Timer, FEATURE_START, SCENARIO_START, SUBSTEP_LEVEL, STATUS, RECORDED_STATUS, verdictOf, VERDICT, type TStepEnd } from "../../domains/protocol.js";
 import { streamContext } from "../../transport/domains/step-stream-context.js";
 import { actionNotOK } from "../../domains/util.js";
@@ -24,6 +25,7 @@ import {
 	callLevelOf,
 	callStates,
 	inCall,
+	inStep,
 	isNested,
 	nestedOf,
 	recordingTheCall,
@@ -227,7 +229,7 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 	// A feature's or a scenario's start is recorded without the step's cycles, after its caller's capability is checked.
 	if (action.actionName === FEATURE_START || action.actionName === SCENARIO_START) {
 		if (refusal !== undefined) throw refusal;
-		const started = await writeStepStart(world, featureStep, {}, { ranVia: "local" }, callOf(true));
+		const started = await writeStepStart(world, featureStep, {}, { ranVia: "local" }, callOf(world, true));
 		await writeStepEnd(world, started, { status: RECORDED_STATUS.completed });
 		return stepResultOf({ ok: true }, action, start, Timer.since(), featureStep);
 	}
@@ -240,7 +242,7 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 	let started: TStepRecord | undefined;
 	if (recorded) {
 		await moveActuality(world, stepStartEvent(stated, called, tool.isAsync, world.clock.now()));
-		started = await writeStepStart(world, stated, authorization, { ranVia: tool.transport, ranOn: tool.descriptor.remoteOrigin }, callOf(refusal === undefined));
+		started = await writeStepStart(world, stated, authorization, { ranVia: tool.transport, ranOn: tool.descriptor.remoteOrigin }, callOf(world, refusal === undefined));
 	}
 	// A refused call ends as failed with the refusal, so its record states why it didn't run, and the refusal reaches the caller.
 	if (refusal !== undefined) {
@@ -324,13 +326,15 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 		...shown(viewShown(actionResult.products)),
 		...result,
 	});
-	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record.
+	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record, as the step that made them.
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;
 	if (claims !== undefined)
-		await writeEachEarlAssertions(
-			world.shared.defaultStore(),
-			claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims, callLevelOf(EARL_ASSERTION_LEVELS)),
-			recordTime(world),
+		await runInCall(inStep(call, { seqPath: step.seqPath, reportsAt: step.reportsAt }), () =>
+			writeEachEarlAssertions(
+				world.shared.defaultStore(),
+				claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims, callLevelOf(EARL_ASSERTION_LEVELS)),
+				recordTime(world),
+			),
 		);
 	return lastStepResult;
 }
@@ -368,17 +372,22 @@ async function refusalOf(authorize: () => Promise<void>): Promise<Error | undefi
 }
 
 /** Returns the call a step's record states: the level at which the call writes a SeqPath record, which is its read level, the
- *  question the call replies to, as the model's turn that holds the call or the question a reader's call replies to, where the call was
+ *  principal that performs it (`performingPrincipal`), the question the call replies to, as the model's turn that holds the call or the question a reader's call replies to, where the call was
  *  `admitted`, since a refused call's question may be another's, and the agent to
  *  which the call is attributed, where the step that dispatched it doesn't act for that agent too, so the record of the step an agent
  *  called names the agent and the records of the steps beneath it don't. The call beneath keeps the agent. */
-function callOf(admitted: boolean): TStepCall {
+function callOf(world: TWorld, admitted: boolean): TStepCall {
 	const call = inCall();
 	const { ask, askedIn, repliesTo } = { ...call };
 	const agent = attributedAgentOf(call);
 	const named = agent !== undefined && call?.step?.attributedTo !== agent;
 	const question = ask ?? askedIn ?? (admitted ? repliesTo : undefined);
-	return { accessLevel: writtenAt(undefined, SEQ_PATH_LEVELS, writeBound()), ...(question === undefined ? {} : { askedIn: question }), ...(named ? { attributedTo: agent } : {}) };
+	return {
+		accessLevel: writtenAt(undefined, SEQ_PATH_LEVELS, writeBound()),
+		performedBy: performingPrincipal(world),
+		...(question === undefined ? {} : { askedIn: question }),
+		...(named ? { attributedTo: agent } : {}),
+	};
 }
 
 /**

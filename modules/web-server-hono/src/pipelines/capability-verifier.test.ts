@@ -30,7 +30,7 @@ import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import { admitOpening, callerAt, openingOutsideCaveatRefusal, runInCall, runReadingAt, turnBound } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 import { boundaryCaller } from "./dispatch-call.js";
-import { currentPrincipal } from "@haibun/core/lib/pipelines/principal.js";
+import { actingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import { getDefaultWorld, callOfTest } from "@haibun/core/lib/test/lib.js";
 import type { IAuthorityVerifier, TAuthorityEvidence, TRestsOn, TVerdict } from "@haibun/core/lib/domains/authority-types.js";
@@ -317,7 +317,7 @@ describe("who is acting", () => {
 
 	it("is whoever proved themselves at the boundary this call came through", async () => {
 		await runInCall({ ...callOfTest(), principal: READER, step: undefined }, () => {
-			expect(currentPrincipal(world)).toBe(READER);
+			expect(actingPrincipal(world)).toBe(READER);
 			return Promise.resolve();
 		});
 	});
@@ -326,9 +326,9 @@ describe("who is acting", () => {
 		const ownWorld = getDefaultWorld();
 		ownWorld.runtime.keys = { ...ownWorld.runtime.keys, principal: "did:site:0" };
 		await runInCall({ ...callOfTest(), principal: READER, step: undefined }, () => {
-			expect(currentPrincipal(ownWorld), "a proof about this call speaks for it").toBe(READER);
+			expect(actingPrincipal(ownWorld), "a proof about this call speaks for it").toBe(READER);
 			return Promise.resolve();
 		});
-		expect(currentPrincipal(ownWorld), "and actuality is itself again once the call is over").toBe("did:site:0");
+		expect(actingPrincipal(ownWorld), "and actuality is itself again once the call is over").toBe("did:site:0");
 	});
 });

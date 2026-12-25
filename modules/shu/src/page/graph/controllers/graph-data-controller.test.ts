@@ -426,7 +426,7 @@ describe("the records an edge reaches, offered as a sub-search without a server 
 		installGraph(cachedGraphOver(store));
 		expect(await agentOptions()).toEqual([...ACCESS_BROADEST_FIRST].sort().map((level) => `${level}=Agent:did:key:${level}`));
 		const { vertex, edges } = await readIndividual("Action", "task", Access.private);
-		expect({ name: vertex.name, reached: edges.map(({ target }) => target.id) }).toEqual({ name: "task", reached: ["did:key:public"] });
+		expect({ name: vertex.name, reached: edges.filter(({ type }) => type === "agent").map(({ target }) => target.id) }).toEqual({ name: "task", reached: ["did:key:public"] });
 	});
 
 	it("offers no sub-search for an edge whose records are more than the bound, and keeps the fields under it", async () => {

@@ -9,7 +9,8 @@
  *   - gives each tick an AbortSignal. On a timeout or a stop it aborts the in-flight tick
  *     and awaits its settlement, so ticks don't overlap on any path.
  *   - wraps every tick in a try/catch, so an exception isn't left unhandled.
- *   - allocates a synthetic seqPath root per registration, so each ticker's trace has its own root.
+ *   - allocates a synthetic seqPath root per registration, so each ticker's trace has its own root, and records the ticker's work
+ *     there as an activity of its starter's, in which each tick runs, so a record a tick writes names who wrote it.
  *   - reports a task's failing ticks once as they start failing, with the first error, and once as a tick succeeds again,
  *     with how many failed. UrakataStepper's reporter logs the start as a step.failure warning.
  *
@@ -26,11 +27,16 @@
 
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
 import { releaseSeqPaths } from "../actuality/pipelines/step-dispatch.js";
-import { callConfinement, inCall, runInCall, startedCall, turnBound, type TCallContext } from "../domains/capability-context.js";
+import { callConfinement, inCall, inStep, runInCall, startedCall, turnBound, type TCallContext } from "../domains/capability-context.js";
 import { capabilityAllows } from "../domains/actions.js";
 import type { TRestsOn } from "../domains/authority-types.js";
 import { getAuthority } from "../domains/session-authority.js";
-import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
+import { actualityFeatureOf, ENDED_BY_FIELD, formatSeqPath } from "../actuality/domains/seq-path.js";
+import { activityInFlight } from "../actuality/domains/step-in-flight.js";
+import { recordTime } from "../actuality/domains/record-time.js";
+import { startedWork } from "../actuality/pipelines/move-actuality.js";
+import { endRecord, type TStepRecord } from "../actuality/derivations/step-records.js";
+import { SEQ_PATH_LABEL } from "../domains/record-labels.js";
 import type { TNode } from "../records/domains/unit.js";
 import { ownsUrakata, URAKATA, URAKATA_LABEL, URAKATA_LEVEL, type IUrakataRegistry, type IUrakataTicker, type TUrakata } from "../domains/urakata.js";
 import { errorDetail, getFromRuntime } from "../domains/util.js";
@@ -135,7 +141,11 @@ export class UrakataRegistry implements IUrakataRegistry {
 			accessLevel: URAKATA_LEVEL,
 		};
 		const restsOn = inCall()?.restsOn;
-		this.entries.set(spec.id, this.startTicker(spec, urakata, startedCall(inCall(), [...spec.needs])));
+		const work = startedWork(this.world, urakata, activityInFlight(actualityFeatureOf(this.world.tag)));
+		// The record of the ticker's work is written before the first tick, whose records name it.
+		void this.persistWork(spec.id, work);
+		const tickCall = inStep(startedCall(inCall(), [...spec.needs]), { seqPath: formatSeqPath(seqPath), reportsAt: undefined });
+		this.entries.set(spec.id, this.startTicker(spec, urakata, tickCall, work));
 		if (restsOn) this.stopWhenLapsed(urakata, restsOn);
 		this.persistStart(urakata);
 		return urakata;
@@ -149,6 +159,11 @@ export class UrakataRegistry implements IUrakataRegistry {
 	 */
 	private persist(urakata: TUrakata): Promise<void> {
 		return this.write(urakata.id, { "@type": URAKATA_LABEL, ...urakata });
+	}
+
+	/** Writes the record of the work of the ticker `id`, as its registration starts it and as its stop ends it. */
+	private persistWork(id: string, work: TStepRecord): Promise<void> {
+		return this.write(id, { "@type": SEQ_PATH_LABEL, ...work });
 	}
 
 	/** Persists a task as its registration starts it. A field it doesn't hold is written as null, which removes what an earlier
@@ -190,7 +205,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 		if (entry) this.entries.set(urakata.id, { ...entry, stop: () => entry.stop().finally(held.release) });
 	}
 
-	private startTicker(spec: IUrakataTicker, urakata: TUrakata, tickCall: TCallContext): RuntimeEntry {
+	private startTicker(spec: IUrakataTicker, urakata: TUrakata, tickCall: TCallContext, work: TStepRecord): RuntimeEntry {
 		let cancel: (() => void) | null = null;
 		let stopped = false;
 		/** The running tick's controller and settlement, or null between ticks. stop() aborts the tick through it and awaits the settlement. */
@@ -253,6 +268,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 			urakata.actionStatus = RECORDED_STATUS.stopped;
 			const failing = this.failing.ends(urakata.id);
 			if (failing !== undefined) this.reporter.stopped(urakata.id, urakata.seqPath, failing);
+			await this.persistWork(urakata.id, endRecord(work, { status: urakata.actionStatus }, recordTime(this.world)));
 			await this.persist(urakata);
 		};
 		schedule();

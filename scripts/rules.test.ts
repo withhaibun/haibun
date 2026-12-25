@@ -170,7 +170,7 @@ describeRepositoryRules({
 		runWritingIn: ["modules/core/src/lib/steps/pipelines/step-registry.ts"],
 		// A cycle writes beside the step in flight within the changes its own list names.
 		writingAsCycle: ["modules/core/src/lib/records/staleness-stepper.ts"],
-		runDelegatedWrites: ["modules/core/src/lib/domains/store-protocol.ts"],
+		runDelegatedWrites: ["modules/core/src/lib/pipelines/served-writes.ts"],
 		readingAsStated: ["modules/core/src/lib/actuality/pipelines/feature-variables.ts"],
 		resumingCall: ["modules/logic/src/pipelines/prove.ts"],
 		runAttributedTo: ["modules/cli/src/test-runner-stepper.ts"],

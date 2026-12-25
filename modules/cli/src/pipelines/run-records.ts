@@ -81,22 +81,18 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TState
 export class RunRecording {
 	private readonly levels: TLevelRecords = new Map();
 	private writing: Promise<unknown> = Promise.resolve();
-	private readonly stated: Readonly<Record<string, unknown>>;
 
 	/** `store` returns the store a write goes to as it is asked for, and `at` the time (an ISO time) a record is written at. `naming` names
-	 *  the levels, `stated` is what its actuality's record states of how it started, beside the principal that performed it,
-	 *  `performedBy`, and its assertions name `subject`. Each caller states `performedBy`, as undefined where an outside caller that proved
-	 *  no key started it, and the record then doesn't state a performer. */
+	 *  the levels, `performedBy` is the principal each of its activity records states as the one that performed it, `stated` is what its actuality's
+	 *  record states of how it started, and its assertions name `subject`. */
 	constructor(
 		private readonly store: () => IQuadStore,
 		private readonly at: () => string,
 		readonly naming: TLevelNaming,
-		performedBy: string | undefined,
-		stated: Readonly<Record<string, unknown>>,
+		private readonly performedBy: string,
+		private readonly stated: Readonly<Record<string, unknown>>,
 		private readonly subject: TRunSubject,
-	) {
-		this.stated = performedBy === undefined ? stated : { ...stated, [SEQ_PATH_EDGE.performedBy]: performedBy };
-	}
+	) {}
 
 	/** Settles once every write asked for so far has, and rejects with the first that failed. */
 	get written(): Promise<unknown> {
@@ -119,7 +115,7 @@ export class RunRecording {
 	writeLevel(moved: TLevelMoved): void {
 		const stated = moved.move.type === EVENT_TYPE.actuality ? this.stated : undefined;
 		this.afterEarlier(async () => {
-			const written = await writeLevelRecord(this.store(), this.levels, moved, this.naming, stated);
+			const written = await writeLevelRecord(this.store(), this.levels, moved, this.naming, this.performedBy, stated);
 			await this.assertFeature(moved, written);
 			await this.supersedeTraces(moved);
 		});
@@ -128,7 +124,7 @@ export class RunRecording {
 	/** Writes the records of what a read of events moved and reached. */
 	writeRead({ moved, reached, lines }: TRunRead): void {
 		for (const level of moved) this.writeLevel(level);
-		if (lines.length > 0) this.afterEarlier(() => writeLineRecords(this.store(), lines, this.naming));
+		if (lines.length > 0) this.afterEarlier(() => writeLineRecords(this.store(), lines, this.naming, this.performedBy));
 		if (reached.length > 0) this.afterEarlier(() => writeWaypointAssertions(this.store(), this.subject, this.naming, reached, this.at()));
 	}
 

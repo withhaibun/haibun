@@ -8,6 +8,7 @@ import { handleStoreCall, isStoreMethod } from "../../domains/store-protocol.js"
 import { callInForce, runInCall } from "../../domains/capability-context.js";
 import { CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
+import { testServedWrite } from "../../test/declared-types.js";
 import { hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
 import { FakeInvoker } from "../../test/fake-authority.js";
 
@@ -23,7 +24,7 @@ function servedBy(store: QuadStore): typeof fetch {
 		if (!isStoreMethod(method)) return rpcAnswer({ error: `no such method ${method} at ${url}` }, 404);
 		try {
 			// The serving instance's call is its own: the reader's call states nothing over the wire of what its reads return.
-			return rpcAnswer(await runInCall({ ...callInForce(), hostFields: undefined }, () => handleStoreCall(store, method, params)), 200);
+			return rpcAnswer(await runInCall({ ...callInForce(), hostFields: undefined, step: undefined }, () => handleStoreCall(store, method, params, testServedWrite)), 200);
 		} catch (err) {
 			const { refused, remedy } = carriedRefusal(err);
 			return rpcAnswer(refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, errorDetail(err)), CALL_FAILED_STATUS);

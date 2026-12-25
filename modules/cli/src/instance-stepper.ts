@@ -70,7 +70,7 @@ import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js
 import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
-import { writingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
+import { performingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, readRunEvents } from "./pipelines/run-outcome.js";
 import { seconds } from "./pipelines/run-outcome.js";
 import { planOf } from "./pipelines/plan-features.js";
@@ -931,9 +931,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		if (!wasFinished && actualityEnded(held.outcome.actuality)) for (const wake of held.waiters.splice(0)) wake();
 	}
 
-	/** The principal that performs a run: the one its caller proved, else the agent its call is attributed to, such as the test runner, else whom a
-	 *  write of the call is attributed to, which is this instance for its own call, as a suite's, and no one for an outside caller that proved no key. */
-	private readonly performer = (): string | undefined => inCall()?.principal ?? stepAttributedTo() ?? writingPrincipal(this.getWorld());
+	/** The principal that performs a run: the one its caller proved, else the agent its call is attributed to, such as the test runner, else the one that
+	 *  performs the call (`performingPrincipal`), which is this instance for its own call, as a suite's, and for an outside caller that proved no key. */
+	private readonly performer = (): string => inCall()?.principal ?? stepAttributedTo() ?? performingPrincipal(this.getWorld());
 
 	/** The recording of a run `naming` names, into the world's store at this process's clock, performed by the caller of the step in progress.
 	 *  A read of a run awaits its writes, so a write that fails fails the read with its cause. */

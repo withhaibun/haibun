@@ -3,7 +3,7 @@
  * consumer's graph engine. A write that changes a held record of a type that keeps its revisions stamps `updated` and keeps the earlier
  * state as a Revision, which is read no more widely than that state was, a type named from its text is renamed, a write that restates
  * what the store holds isn't an edit, the later of two edits from one read is refused, and a removed record's revisions and drafts are
- * removed with it.
+ * removed with it. Each version a write leaves names the activity that wrote it, whose record states who performed it.
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -22,12 +22,11 @@ import {
 	type TRegisteredDomain,
 	AccessQuery,
 } from "../domains/resources.js";
-import { bodyDomainDefinition, principalDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
+import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
 import { BODY_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "../domains/record-labels.js";
 import { DRAFT_SOURCE, UPDATE_DRAFT } from "../domains/text-draft.js";
 import { textDraftDomainDefinition, textDraftUpdateDomainDefinition } from "../domains/text-draft-domains.js";
 import { quotedBodiesOf } from "../records/pipelines/anchor-digests.js";
-import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { readVersioned } from "../records/pipelines/record-versions.js";
@@ -37,6 +36,8 @@ import { ChangedSinceRead, referenceTo, WRITE_VERB } from "../records/domains/un
 import { nameMismatchRefusal } from "../records/derivations/unit-parts.js";
 import { NOTE_TEXT_FIELD } from "../domains/note-domain.js";
 import { declareDomain } from "../domains/declared-at.js";
+import { aStepRecord } from "./actuality-records.js";
+import { inTestStep, testStepRecord, WRITER_DEFINITIONS } from "./declared-types.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 
 export const [WRITTEN, EDITED] = ["2026-11-22T08:00:00.000Z", "2026-11-22T09:00:00.000Z"];
@@ -60,16 +61,7 @@ export const draftDefinition: TDomainDefinition = declareDomain({
 /** The declarations every store under the suite holds: a Note with its Body, and a Draft, each of which keeps its revisions; the Revision;
  *  the draft of a text and its updates; and the step and the principal those records name as their writers. */
 export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains(
-	[
-		noteDomainDefinition,
-		bodyDomainDefinition,
-		revisionDomainDefinition,
-		textDraftDomainDefinition,
-		textDraftUpdateDomainDefinition,
-		seqPathDomainDefinition,
-		principalDomainDefinition,
-		draftDefinition,
-	],
+	[noteDomainDefinition, bodyDomainDefinition, revisionDomainDefinition, textDraftDomainDefinition, textDraftUpdateDomainDefinition, ...WRITER_DEFINITIONS, draftDefinition],
 	resolveOrigin,
 );
 
@@ -255,6 +247,58 @@ export function describeStoreEdits(
 			const [named] = await store.query({ subject: revisions[0]?.id, predicate: LinkRelations.REVISION_OF.rel, namedGraph: REVISION_LABEL });
 			expect(String(named?.object)).toContain("d1");
 			expect((await store.readRecord(DRAFT_TYPE, "d1", AccessQuery.all))?.updated).toBe(EDITED);
+			await done?.();
+		});
+
+		/** What a record names as the activity that wrote its first version, and as the one that wrote its latest where another did. */
+		const writersOf = (store: IQuadStore, label: string, id: string) =>
+			Promise.all(
+				[LinkRelations.WAS_GENERATED_BY.rel, LinkRelations.WAS_REVISED_BY.rel].map(async (predicate) =>
+					(await store.query({ subject: id, predicate, namedGraph: label })).map(({ object, objectType }) => [objectType, object]),
+				),
+			);
+		const step = (seqPath: string) => [SEQ_PATH_LABEL, testStepRecord(seqPath)];
+
+		it("names the step that wrote each version of a record: its first, its latest and each earlier state it keeps", async () => {
+			const { store } = await opened();
+			const titled = (title: string) => ({ "@type": DRAFT, id: "d1", title, accessLevel: Access.public });
+			await inTestStep("1", () => store.create({ ...titled("First"), generatedAtTime: WRITTEN }));
+			expect(await writersOf(store, DRAFT, "d1"), "a record's first write").toEqual([[step("1")], []]);
+			await inTestStep("2", () => store.merge(titled("Second")));
+			expect(await writersOf(store, DRAFT, "d1"), "an edit").toEqual([[step("1")], [step("2")]]);
+			await inTestStep("3", () => store.merge(titled("Second")));
+			expect(await writersOf(store, DRAFT, "d1"), "a write that restates what the store holds leaves no version").toEqual([[step("1")], [step("2")]]);
+			await inTestStep("4", () => store.writeMany([{ verb: WRITE_VERB.merge, node: titled("Third") }]));
+			expect(await writersOf(store, DRAFT, "d1"), "an edit in a batch takes the place of the edit before it").toEqual([[step("1")], [step("4")]]);
+			const kept = await Promise.all((await revisionsIn(store)).map(async ({ id, fields }) => [JSON.parse(fields).title, ...(await writersOf(store, REVISION_LABEL, id))]));
+			expect(kept.sort(), "each earlier state names the edit that kept it").toEqual([
+				["First", [step("2")], []],
+				["Second", [step("4")], []],
+			]);
+			await done?.();
+		});
+
+		it("names the step that wrote a record beside what the record states generated it, and a record whose text alone an edit changes", async () => {
+			const { store } = await opened();
+			const stated = [SEQ_PATH_LABEL, WRITER[LinkRelations.WAS_GENERATED_BY.rel]["@id"].slice(SEQ_PATH_LABEL.length + 1)];
+			const id = await inTestStep("1", () => store.create({ "@type": NOTE_LABEL, ...WRITER, body: "One title\nthe first text" }));
+			expect(await writersOf(store, NOTE_LABEL, id), "the writer is the step in progress, whatever the record states").toEqual([[stated], [step("1")]]);
+			const { version } = await readVersioned(store, NoteRecord, id);
+			await inTestStep("2", () => store.update({ "@type": NOTE_LABEL, "@id": id, accessLevel: WRITER.accessLevel, body: "One title\nthe second text" }, version));
+			expect(await writersOf(store, NOTE_LABEL, id)).toEqual([[stated], [step("2")]]);
+			await done?.();
+		});
+
+		it("names no writer beside an activity's own record, which states who performed it, nor on what that record owns", async () => {
+			const { store } = await opened();
+			const id = testStepRecord("1");
+			await inTestStep("2", () => store.create(aStepRecord(id, Date.parse(WRITTEN), { result: "what the step returned", accessLevel: WRITER.accessLevel })));
+			const [body, ...others] = await store.query({ subject: id, predicate: LinkRelations.HAS_BODY.rel, namedGraph: SEQ_PATH_LABEL });
+			expect(others).toEqual([]);
+			expect([await writersOf(store, SEQ_PATH_LABEL, id), await writersOf(store, BODY_LABEL, String(body?.object))]).toEqual([
+				[[], []],
+				[[], []],
+			]);
 			await done?.();
 		});
 

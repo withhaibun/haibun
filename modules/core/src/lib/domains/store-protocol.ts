@@ -29,7 +29,6 @@ import {
 	type TUnitWrite,
 	type TUnitWritten,
 } from "../records/domains/unit.js";
-import { runDelegatedWrites } from "./capability-context.js";
 import type { TStepWrites } from "../steps/domains/contract.js";
 
 export const STORE_METHOD_PREFIX = "store.";
@@ -140,13 +139,16 @@ export function isStoreMethod(method: string): boolean {
 	return method.startsWith(STORE_METHOD_PREFIX) && method.slice(STORE_METHOD_PREFIX.length) in STORE_METHODS;
 }
 
+/** Runs a write that the caller in progress makes as the activity that records its writes here, within the writes the contract of the caller's step allows. */
+export type TServedWrite = <T>(writes: TStepWrites | undefined, write: () => Promise<T>) => Promise<T>;
+
 /** The store surface as an `/rpc` method family. Each method requires the action that `requiredStoreCapability` names.
- *  Each call runs against the store that `getStore` returns when the call arrives. */
-export function storeMethods(getStore: () => IQuadStore): Record<string, TRpcMethod> {
+ *  Each call runs against the store that `getStore` returns when the call arrives, and each write through `served`, so the record it writes names its writer. */
+export function storeMethods(getStore: () => IQuadStore, served: TServedWrite): Record<string, TRpcMethod> {
 	return Object.fromEntries(
 		Object.keys(STORE_METHODS).map((name) => {
 			const method = `${STORE_METHOD_PREFIX}${name}`;
-			return [name, { action: requiredStoreCapability(method), handle: (params: Record<string, unknown>) => handleStoreCall(getStore(), method, params) }];
+			return [name, { action: requiredStoreCapability(method), handle: (params: Record<string, unknown>) => handleStoreCall(getStore(), method, params, served) }];
 		}),
 	);
 }
@@ -174,24 +176,24 @@ function paramsOf<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
 /**
  * Execute one store call against `store`. Params are validated against the wire contract, and an invalid shape is refused with its field and its issue.
  */
-export async function handleStoreCall(store: IQuadStore, method: string, rawParams: unknown): Promise<{ result: unknown }> {
+export async function handleStoreCall(store: IQuadStore, method: string, rawParams: unknown, served: TServedWrite): Promise<{ result: unknown }> {
 	const name = storeMethodOf(method);
 	switch (name) {
 		case WRITE_VERB.create: {
 			const { node, writes } = paramsOf(STORE_METHODS.create.params, rawParams);
-			return { result: await inCallerWrites(writes, () => store.create(node)) };
+			return { result: await inCallerWrites(served, writes, () => store.create(node)) };
 		}
 		case WRITE_VERB.merge: {
 			const { node, writes } = paramsOf(STORE_METHODS.merge.params, rawParams);
-			return { result: await inCallerWrites(writes, () => store.merge(node)) };
+			return { result: await inCallerWrites(served, writes, () => store.merge(node)) };
 		}
 		case WRITE_VERB.update: {
 			const { node, writes, version } = paramsOf(STORE_METHODS.update.params, rawParams);
-			return { result: await inCallerWrites(writes, () => store.update(node, version)) };
+			return { result: await inCallerWrites(served, writes, () => store.update(node, version)) };
 		}
 		case "writeMany": {
 			const { units, writes } = paramsOf(STORE_METHODS.writeMany.params, rawParams);
-			return { result: await inCallerWrites(writes, () => store.writeMany(units)) };
+			return { result: await inCallerWrites(served, writes, () => store.writeMany(units)) };
 		}
 		case "remove": {
 			const { removal } = paramsOf(STORE_METHODS.remove.params, rawParams);
@@ -240,12 +242,12 @@ export async function handleStoreCall(store: IQuadStore, method: string, rawPara
 
 /** Runs a write within the writes of the caller's step, and returns its result as a transport carries it: each record it wrote and
  *  each change the step's contract refused, with the write's value or the refusal the store threw. */
-async function inCallerWrites<T>(writes: z.infer<typeof StepWritesSchema> | undefined, write: () => Promise<T>) {
+async function inCallerWrites<T>(served: TServedWrite, writes: z.infer<typeof StepWritesSchema> | undefined, write: () => Promise<T>) {
 	const delegatedWrites: TStepWrites | undefined = writes === undefined ? undefined : { ...writes, typeOf: [], refused: [], written: [] };
 	// A write outside a step doesn't add to a step's writes.
 	const recorded = () => (delegatedWrites === undefined ? { written: [], refused: [] } : { written: delegatedWrites.written, refused: delegatedWrites.refused });
 	try {
-		return { ...recorded(), value: await (delegatedWrites === undefined ? write() : runDelegatedWrites(delegatedWrites, write)) };
+		return { ...recorded(), value: await served(delegatedWrites, write) };
 	} catch (error) {
 		return { ...recorded(), refusal: refusalOf(error) };
 	}

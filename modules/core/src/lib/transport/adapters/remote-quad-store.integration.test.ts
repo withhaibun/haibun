@@ -15,12 +15,12 @@ import { Access, GeneratedAtTimeTextSchema, LinkRelations, openWorld, AccessQuer
 import { recordTime } from "../../actuality/domains/record-time.js";
 import { ASSUMED_CHECK, CHECK_NAMESPACE, field } from "../../steps/domains/contract.js";
 import { actionOK } from "../../domains/util.js";
-import { passWithDefaults, callOfTest } from "../../test/lib.js";
-import { TEST_LEVELS } from "../../test/declared-types.js";
+import { passWithDefaults } from "../../test/lib.js";
+import { inTestStep, TEST_LEVELS, testServedWrite } from "../../test/declared-types.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { getSteppers } from "../../adapters/workspace-lib.js";
 import { LOGIC_STEPPER } from "../../domains/protocol.js";
-import { callerAt, runInCall } from "../../domains/capability-context.js";
+import { callerAt, runInCall, runWritingIn } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { ChangedSinceRead, WRITE_VERB, WriteOutsideContract, type TUnitWrite } from "../../records/domains/unit.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
@@ -58,7 +58,7 @@ function servingPeer(store: QuadStore) {
 		if (!isStoreMethod(body.method)) return json(callFailed(body.method, "unexpected"), 422);
 		try {
 			// A serving instance runs each store call as the caller its boundary verified, outside the client's call and step.
-			return json(await runInCall(SERVED_CALLER, () => handleStoreCall(store, body.method, body.params)));
+			return json(await runInCall(SERVED_CALLER, () => handleStoreCall(store, body.method, body.params, testServedWrite)));
 		} catch (err) {
 			return json(callFailed(body.method, String(err)), 422);
 		}
@@ -164,7 +164,7 @@ describe("RemoteQuadStore", () => {
 			{ verb: WRITE_VERB.merge, node: { accessLevel: Access.private, "@type": "Widget", id: "w-2", colour: "red" } },
 			{ verb: WRITE_VERB.merge, node: { accessLevel: Access.private, "@type": "Widget", id: "w-3", name: "Three" } },
 		];
-		const ended = await runInCall({ ...callOfTest(), delegatedWrites: writes }, () => remote.writeMany(units));
+		const ended = await inTestStep("0.1", () => runWritingIn(writes, () => remote.writeMany(units)));
 		expect(ended[0], "the unit within the contract, at the level and the version the serving store wrote it at").toEqual({
 			id: "w-2",
 			accessLevel: Access.private,
@@ -180,9 +180,9 @@ describe("RemoteQuadStore", () => {
 		const remote = mounting(servingPeer(backing).fetchImpl);
 		await remote.connect();
 		const writes: TStepWrites = { step: "WidgetStepper-colour", products: [], changes: [], typeOf: [], unitsGiven: false, refused: [], written: [] };
-		await expect(
-			runInCall({ ...callOfTest(), delegatedWrites: writes }, () => remote.merge({ accessLevel: Access.private, "@type": "Widget", id: "w-4", name: "Four" })),
-		).rejects.toThrow(WriteOutsideContract);
+		await expect(inTestStep("0.1", () => runWritingIn(writes, () => remote.merge({ accessLevel: Access.private, "@type": "Widget", id: "w-4", name: "Four" })))).rejects.toThrow(
+			WriteOutsideContract,
+		);
 		expect(writes.refused).toEqual(["Widget.name"]);
 		await remote.merge({ accessLevel: Access.private, "@type": "Widget", id: "w-5", name: "Five" });
 		await expect(remote.update({ accessLevel: Access.private, "@type": "Widget", id: "w-5", name: "Six" }, null)).rejects.toThrow(ChangedSinceRead);

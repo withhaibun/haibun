@@ -36,7 +36,7 @@ describe("a unit written in a step with a contract", () => {
 		DELEGATES = delegates();
 		store = storeDeclaring(
 			{ [CAPABILITY]: { edges: OWNS_BODY }, [NOTE]: { edges: { ...MENTIONS, ...OBSERVED } }, [BODY]: {}, [STEP_RECORD]: { observesActuality: true } },
-			{ ...TEST_LEVELS, declared: (type) => ({ type, levels: [Access.public] }), currentStep: () => undefined, recordTime: () => TIME },
+			{ ...TEST_LEVELS, declared: (type) => ({ type, levels: [Access.public] }), recordTime: () => TIME },
 		);
 	});
 	const held = (label: string, id: string) => store.query({ subject: id, namedGraph: label });

@@ -1,0 +1,66 @@
+/**
+ * The writes that callers make through the store this instance serves (`store-protocol.ts`), such as those of an instance that keeps its records here. Such a caller's own steps are recorded in
+ * its own store, so this instance records one activity for each caller, performed by the principal the caller proved, and each record the caller writes here names it.
+ */
+import { actualityFeatureOf, formatSeqPath } from "../actuality/domains/seq-path.js";
+import { actualityRecordOf } from "../actuality/domains/step-in-flight.js";
+import { recordTime } from "../actuality/domains/record-time.js";
+import type { TWorld } from "../actuality/domains/world.js";
+import { endRecord, type TStepRecord } from "../actuality/derivations/step-records.js";
+import { startedWork } from "../actuality/pipelines/move-actuality.js";
+import { runDelegatedWrites } from "../domains/capability-context.js";
+import { allocateSyntheticSeqPath } from "../domains/host-id.js";
+import { RECORDED_STATUS } from "../domains/protocol.js";
+import { SEQ_PATH_LABEL } from "../domains/record-labels.js";
+import type { TServedWrite } from "../domains/store-protocol.js";
+import { performingPrincipal } from "./principal.js";
+
+/** What the record of a caller's writes states as its line. */
+export const SERVED_WRITES_LINE = "write records through this instance's store";
+
+/** A caller's writes in progress: the path they run at, and the record of their start. */
+type TServedWork = { seqPath: string; record: TStepRecord };
+
+export class ServedWrites {
+	private readonly works = new Map<string, Promise<TServedWork>>();
+
+	constructor(private readonly getWorld: () => TWorld) {}
+
+	/** Runs a write in the activity of the caller in progress, which the caller's first write starts. */
+	readonly run: TServedWrite = async (writes, write) => {
+		const { seqPath } = await this.workOf(performingPrincipal(this.getWorld()));
+		return await runDelegatedWrites({ seqPath, writes }, write);
+	};
+
+	/** Ends each caller's activity. A later write of a caller starts another. */
+	async end(): Promise<void> {
+		const works = await Promise.all(this.works.values());
+		this.works.clear();
+		for (const { record } of works) await this.write(endRecord(record, { status: RECORDED_STATUS.completed }, recordTime(this.getWorld())));
+	}
+
+	private workOf(principal: string): Promise<TServedWork> {
+		const held = this.works.get(principal);
+		if (held !== undefined) return held;
+		const started = this.start();
+		this.works.set(principal, started);
+		// The next write starts the activity again where its record couldn't be written.
+		started.catch(() => this.works.delete(principal));
+		return started;
+	}
+
+	private async start(): Promise<TServedWork> {
+		const world = this.getWorld();
+		const path = allocateSyntheticSeqPath(world);
+		const record = startedWork(world, { description: SERVED_WRITES_LINE, seqPath: path }, actualityRecordOf(actualityFeatureOf(world.tag)));
+		const seqPath = formatSeqPath(path);
+		await runDelegatedWrites({ seqPath, writes: undefined }, () => this.write(record));
+		return { seqPath, record };
+	}
+
+	private async write(record: TStepRecord): Promise<void> {
+		await this.getWorld()
+			.shared.getStore()
+			.merge({ "@type": SEQ_PATH_LABEL, ...record });
+	}
+}

@@ -136,15 +136,17 @@ function statedIdOf(node: Readonly<Record<string, unknown>>, label: string, idFi
 	return String(id);
 }
 
-/** Returns the step that generated a `label` record, as a store's provenance states it on the record's first write: the step in
- *  progress, apart from a step's own record. */
-export const generatingStep = (label: string, step: string | undefined): string | undefined => (label === SEQ_PATH_LABEL ? undefined : step);
+/** Returns the record name of the activity in progress, or is undefined where the store holds copies of records and states no provenance. */
+export type TActivityInFlight = (() => string) | undefined;
 
-/** Returns a node as its keys read it on a create or a merge: with the step `step` names as its `prov:wasGeneratedBy` where the node
+/** Returns the activity that writes a `label` record, as a store's provenance states it: the one in progress, apart from an activity's own record, which states who performed it. */
+export const generatingStep = (label: string, activity: TActivityInFlight): string | undefined => (label === SEQ_PATH_LABEL ? undefined : activity?.());
+
+/** Returns a node as its keys read it on a create or a merge: with the activity in progress as its `prov:wasGeneratedBy` where the node
  *  doesn't state its own, since a store states that edge on the record's first write. An update doesn't write that edge, so its keys
  *  read the node as stated. */
-export function asGenerated(node: Readonly<Record<string, unknown>>, label: string, step: string | undefined): Readonly<Record<string, unknown>> {
-	const generating = generatingStep(label, step);
+export function asGenerated(node: Readonly<Record<string, unknown>>, label: string, activity: TActivityInFlight): Readonly<Record<string, unknown>> {
+	const generating = generatingStep(label, activity);
 	const rel = LinkRelations.WAS_GENERATED_BY.rel;
 	return generating === undefined || node[rel] !== undefined ? node : { ...node, [rel]: referenceTo(SEQ_PATH_LABEL, generating) };
 }
@@ -243,11 +245,11 @@ const unaddressedIdRefusal = (label: string, idField: string, id: string): Cause
  * is refused for that edge. A type without keys identifies a record
  * by the id the node states. Throws where the node doesn't state the id its type reads.
  */
-function idOf(node: Readonly<Record<string, unknown>>, label: string, declaration: TPartDeclaration | undefined, verb: TWriteVerb, step: string | undefined): string {
+function idOf(node: Readonly<Record<string, unknown>>, label: string, declaration: TPartDeclaration | undefined, verb: TWriteVerb, activity: TActivityInFlight): string {
 	const idField = declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id;
 	const stated = statedIdOf(node, label, idField);
 	const keys = declaration?.keys;
-	const derived = keys === undefined ? stated : keyedId(label, keys, verb === WRITE_VERB.update ? node : asGenerated(node, label, step));
+	const derived = keys === undefined ? stated : keyedId(label, keys, verb === WRITE_VERB.update ? node : asGenerated(node, label, activity));
 	if (keys !== undefined && derived !== undefined && stated !== undefined && stated !== derived)
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.mismatch, field: idField, expected: derived, stated },
@@ -340,10 +342,10 @@ function partsOf(
 	label: string,
 	declarationOf: (label: string) => TPartDeclaration | undefined,
 	verb: TWriteVerb,
-	step: string | undefined,
+	activity: TActivityInFlight,
 ): { part: TStatedPart; owned: TStatedPart[] } {
 	const declaration = declarationOf(label);
-	const id = idOf(node, label, declaration, verb, step);
+	const id = idOf(node, label, declaration, verb, activity);
 	if (!hasRecordAddress(id)) throw unaddressedIdRefusal(label, declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id, id);
 	const iri = node[NODE_KEY.id];
 	const part = {
@@ -390,7 +392,7 @@ function partsOf(
 			if (toLabel === undefined) throw new Error(`${label}'s edge ${key} can point to several types, so each record embedded under it must give its type in "${NODE_KEY.type}"`);
 			if (!declared.owns) throw new Error(unownedEmbeddingRefusal(toLabel, label, key));
 			if (!reaches(declared, toLabel)) throw refusalError(fieldRefusal(key, EDGE_RANGE_ISSUE), embeddedTypeRefusal(label, key, ranges, toLabel));
-			const embedded = partsOf(target, toLabel, declarationOf, verb, step);
+			const embedded = partsOf(target, toLabel, declarationOf, verb, activity);
 			owned.push(...embedded.owned, embedded.part);
 			addEdge(part, { rel: key, label: toLabel, id: embedded.part.id, ...edgeWriteOf({ reference: false, functional }) });
 		}
@@ -418,19 +420,19 @@ function literalsOf(label: string, key: string, literals: readonly unknown[], de
 	return literals[0];
 }
 
-/** Returns the parts of the unit a verb writes from a node, and the version of its record the verb states. `step` is the record
- *  name of the step in progress, which a key reads as a record's `prov:wasGeneratedBy`, or undefined outside a step. */
+/** Returns the parts of the unit a verb writes from a node, and the version of its record the verb states. `activity` returns the record
+ *  name of the activity in progress, which a key reads as a record's `prov:wasGeneratedBy`. */
 export function unitParts(
 	verb: TWriteVerb,
 	node: TMergeNode,
 	version: TReadVersion | undefined,
 	declarationOf: (label: string) => TPartDeclaration | undefined,
-	step: string | undefined,
+	activity: TActivityInFlight,
 ): TStatedUnit {
 	const label = node[NODE_KEY.type];
 	if (typeof label !== "string" || label.length === 0)
 		throw new Error(`a node to write must give its record's type in "${NODE_KEY.type}", and this node has none: ${JSON.stringify(node)}`);
-	const { part, owned } = partsOf(node, label, declarationOf, verb, step);
+	const { part, owned } = partsOf(node, label, declarationOf, verb, activity);
 	return { verb, version: statedVersion(verb, version), record: { label, id: part.id }, parts: [...owned, part] };
 }
 

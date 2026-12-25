@@ -1,5 +1,5 @@
 /** Records of actuality as their writers state them, each with every field its schema requires, for a test to state only the fields its case reads. */
-import { ACTUALITY_FIELD, SEQ_PATH_FIELD } from "../actuality/domains/seq-path.js";
+import { ACTUALITY_FIELD, SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../actuality/domains/seq-path.js";
 import { itemAt } from "../domains/item-at.js";
 import { LOG_MESSAGE_FIELD, LOG_MESSAGE_LABEL } from "../domains/log-message.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
@@ -26,6 +26,7 @@ export const aStepRecord = (id: string, at: number, stated: Record<string, unkno
 	[SEQ_PATH_FIELD.stepText]: "a step",
 	[SEQ_PATH_FIELD.actionStatus]: RECORDED_STATUS.completed,
 	[SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.step,
+	[SEQ_PATH_EDGE.performedBy]: "did:example:performer",
 	...stated,
 });
 

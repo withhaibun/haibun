@@ -243,7 +243,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 50
+				"const": 51
 			},
 			"hostId": {
 				"type": "number"
@@ -3928,6 +3928,7 @@
 											"actedOnBehalfOf",
 											"generated",
 											"wasGeneratedBy",
+											"wasRevisedBy",
 											"wasDerivedFrom",
 											"used",
 											"stated",
@@ -4112,6 +4113,7 @@
 											"actedOnBehalfOf",
 											"generated",
 											"wasGeneratedBy",
+											"wasRevisedBy",
 											"wasDerivedFrom",
 											"used",
 											"stated",

@@ -35,6 +35,7 @@ import {
 	REL_CONTEXT,
 	sortFieldOf,
 	topologyEdges,
+	WRITING_ACTIVITY_RELS,
 	type THypermediaTopology,
 	type TRecordNamespace,
 	type TRegisteredDomain,
@@ -344,8 +345,8 @@ const EdgeConcernSchema = z.object({
 	owns: z.literal(true).optional(),
 	reference: z.boolean().optional(),
 	functional: z.literal(true).optional(),
-	/** Whether the instance states the edge as it writes or reads a record, so a form doesn't offer it: the step that generated the
-	 *  record, the record's writer, what actuality observed, and an edge a read composes. */
+	/** Whether the instance states the edge as it writes or reads a record, so a form doesn't offer it: the activity that wrote the
+	 *  record's first version and its latest, the record's writer, what actuality observed, and an edge a read composes. */
 	instanceStates: z.literal(true).optional(),
 });
 export type TEdgeConcern = z.infer<typeof EdgeConcernSchema>;
@@ -430,7 +431,7 @@ export type TConcernCatalog = z.infer<typeof ConcernCatalogSchema>;
 
 /** Whether the instance states an edge of a type itself (`EdgeConcernSchema.instanceStates`). */
 const instanceStates = ({ composed, attributesWriter, observesActuality }: TEdgeDef, rel: string): boolean =>
-	composed === true || attributesWriter === true || observesActuality === true || rel === LinkRelations.WAS_GENERATED_BY.rel;
+	composed === true || attributesWriter === true || observesActuality === true || WRITING_ACTIVITY_RELS.has(rel);
 
 /**
  * Build a ConcernCatalog from world.domains after getConcerns has run.

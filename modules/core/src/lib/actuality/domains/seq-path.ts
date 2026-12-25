@@ -304,7 +304,7 @@ export const SEQ_PATH_LEVELS: TTypeLevels = { type: SEQ_PATH_LABEL, levels: ACCE
 export const SEQ_PATH_EDGE = {
 	isPartOf: "isPartOf",
 	precededBy: "precededBy",
-	/** The principal whose capability allowed this step, where one did. It is an actor edge, so a sequence view draws
+	/** The principal that performs the step, who wrote each record the step wrote. It is an actor edge, so a sequence view draws
 	 *  the step on that principal's lifeline and not as a step that references the principal. */
 	performedBy: "performedBy",
 	/** The Note that holds the ask under which an actuality started, where one did. Its rel is `as:inReplyTo`. */
@@ -369,7 +369,7 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_EDGE.askedIn]: OPTIONAL_TEXT,
 	// The parent, the step before and the performer are edge fields too, so each store writes them as edges.
 	[SEQ_PATH_EDGE.isPartOf]: OPTIONAL_TEXT,
-	[SEQ_PATH_EDGE.performedBy]: OPTIONAL_TEXT,
+	[SEQ_PATH_EDGE.performedBy]: z.string(),
 	[SEQ_PATH_EDGE.precededBy]: OPTIONAL_TEXT,
 });
 export type TSeqPath = z.infer<typeof SeqPathSchema>;
@@ -389,7 +389,7 @@ export const StepLineSchema = z.object({
 	ended: OPTIONAL_TEXT,
 	tookMs: z.number().optional(),
 	dispatch: z.object({ via: z.enum(RAN_VIA), on: OPTIONAL_TEXT }).optional(),
-	action: z.object({ presented: OPTIONAL_ACTION, allowed: OPTIONAL_ACTION, holder: OPTIONAL_TEXT }).optional(),
+	action: z.object({ presented: OPTIONAL_ACTION, allowed: OPTIONAL_ACTION, holder: z.string() }).optional(),
 	contract: z.enum(CONTRACT_STATE).optional(),
 });
 export type TStepLine = z.infer<typeof StepLineSchema>;
@@ -421,7 +421,7 @@ export function stepLine(record: Record<string, unknown>): TStepLine {
 					action: {
 						...(capabilityAction === undefined ? {} : { presented: capabilityAction }),
 						...(allowedAction === undefined ? {} : { allowed: allowedAction }),
-						...(performedBy === undefined ? {} : { holder: performedBy }),
+						holder: performedBy,
 					},
 				}),
 	};

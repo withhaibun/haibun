@@ -10,7 +10,7 @@ import { contentAddress } from "../../domains/content-address.js";
 import { type AccessLevel, LinkRelations, moreRestricted, REVISION_LABEL } from "../../domains/resources.js";
 import type { TRecordName } from "../domains/unit.js";
 import { EDGE_TARGET, type TPartDeclaration } from "./edge-declarations.js";
-import { changedFields, type TPart } from "./unit-parts.js";
+import { changedFields, statesOnlyId, UNDECLARED_ID_FIELD, type TPart } from "./unit-parts.js";
 
 /** The field an edit stamps with the time of the write. */
 export const UPDATED = LinkRelations.UPDATED.rel;
@@ -34,16 +34,22 @@ export type TEditReads<T extends { part: TPart }> = {
 export const revisionIdOf = (part: TRecordName, held: Readonly<Record<string, unknown>>, at: string): string => contentAddress(REVISION_LABEL, [part.label, part.id, at, held]);
 
 /** Whether a part is the record's own part. */
-const namesRecord = (part: TRecordName, record: TRecordName): boolean => part.label === record.label && part.id === record.id;
+export const namesRecord = (part: TRecordName, record: TRecordName): boolean => part.label === record.label && part.id === record.id;
 
-/** Returns the fields of a held part that the part changes, apart from its id, the stamp of an edit and its level. */
-function editedFieldsOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>): string[] {
+/** Returns the fields of a held part that the part changes, apart from its id. */
+function changedFieldsOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>): string[] {
 	const earlier = reads.heldOf(held);
 	if (earlier === undefined) return [];
-	const idField = reads.declarationOf(held.part.label)?.id;
-	if (idField === undefined) throw new Error(`${held.part.label} isn't a declared type, so there is no way to tell which of its fields is a record's id`);
-	return changedFields(held.part, earlier.fields, idField).filter((field) => !UNEDITED_FIELDS.has(field));
+	const declaration = reads.declarationOf(held.part.label);
+	return changedFields(held.part, earlier.fields, declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id);
 }
+
+/** Returns the changed fields of a held part (`changedFieldsOf`) apart from the stamp of an edit and its level. */
+const editedFieldsOf = <T extends { part: TPart }>(held: T, reads: TEditReads<T>): string[] => changedFieldsOf(held, reads).filter((field) => !UNEDITED_FIELDS.has(field));
+
+/** Whether the write of a part leaves a version of its record that the store didn't hold: a record's first, or one whose fields differ. */
+export const writesVersion = <T extends { part: TPart }>(written: T, reads: TEditReads<T>): boolean =>
+	reads.heldOf(written) === undefined ? !statesOnlyId(written.part) : changedFieldsOf(written, reads).length > 0;
 
 /** The Revision of a held part's earlier fields, read no more widely than they were, nor than the part is once it is written. */
 function revisionOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>, at: string): T {

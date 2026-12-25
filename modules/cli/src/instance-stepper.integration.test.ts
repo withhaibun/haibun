@@ -139,7 +139,7 @@ class SupervisorWithHeldRun extends InstanceStepper {
 				() => this.getWorld().shared.getStore(),
 				() => recordTime(this.getWorld()),
 				HELD_NAMING,
-				undefined,
+				activeSitePrincipal(this.getWorld()),
 				{},
 				supervisorPorts.runSubject("/held/config.json", TEST_SUBJECT_KIND.config),
 			),
@@ -680,9 +680,9 @@ describe("a start the recorded outcome refuses", () => {
 		expect(results.map(({ outcome }) => outcome).sort(), "the recorded failure, and the skip").toEqual([EARL_OUTCOME.failed, EARL_OUTCOME.untested]);
 		const actualities = await readUpTo(store, { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		const performers = actualities.filter(({ actualityLevel }) => actualityLevel === "actuality").map((actuality) => String(actuality[SEQ_PATH_EDGE.performedBy]));
-		expect(performers.sort(), "this instance performed the recorded run, and no one is stated for the start of a caller that proved no key").toEqual([
+		expect(performers.sort(), "this instance performed the recorded run, and the start of a caller that proved no key").toEqual([
 			activeSitePrincipal(supervisor.getWorld()),
-			"undefined",
+			activeSitePrincipal(supervisor.getWorld()),
 		]);
 	});
 });
@@ -836,7 +836,7 @@ describe("the records of a run's levels", () => {
 		expect(results.map(({ outcome }) => outcome).sort(), "each feature's end is asserted, a stopped one as cantTell").toEqual([EARL_OUTCOME.cantTell, EARL_OUTCOME.failed]);
 	});
 
-	it("state a performer: the key its caller proved, this instance for its own call, and no one for an outside caller that proved no key", async () => {
+	it("state a performer: the key its caller proved, and this instance for its own call and for an outside caller that proved no key", async () => {
 		const { dir } = aGroup();
 		execFileSync("git", ["add", "."], { cwd: dir, env: gitEnv() });
 		const performerOf = async (called: (start: () => Promise<TResult>) => Promise<TResult>) => {
@@ -853,7 +853,7 @@ describe("the records of a run's levels", () => {
 		};
 		expect(await performerOf(runAsInstance)).toBe(activeSitePrincipal(getDefaultWorld()));
 		expect(await performerOf((start) => runInCall({ ...UNPROVEN, principal: "did:key:zCaller" }, start))).toBe("did:key:zCaller");
-		expect(await performerOf((start) => runInCall(UNPROVEN, start))).toBeUndefined();
+		expect(await performerOf((start) => runInCall(UNPROVEN, start))).toBe(activeSitePrincipal(getDefaultWorld()));
 	});
 });
 

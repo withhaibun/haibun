@@ -29,6 +29,7 @@ import { readStepDefinitions, readStepSummaries, SHOW_STEPS_LINE, SHOW_STEPS_MET
 import type { TStepResult } from "../lib/domains/protocol.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { EVERY_ACTION, lackedAction, readAction, requiredAction } from "../lib/domains/actions.js";
+import { inTestCallOf } from "../lib/test/declared-types.js";
 import { ASSUMING_PLACEHOLDER, callWriteLevel, inCall, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
 import { Access } from "../lib/domains/resources.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
@@ -534,7 +535,7 @@ describe("assuming", () => {
 					const set = { "@type": EARL_LABEL.assertionSet, name: "fails", mode, members, generatedAtTime: AT, accessLevel: Access.public };
 					const id =
 						maker === MAKER.person
-							? await runInCall(personCall(PERSON, [EVERY_ACTION]), () => store.create(set))
+							? await inTestCallOf(personCall(PERSON, [EVERY_ACTION]), () => store.create(set))
 							: await store.create({ ...set, attributedTo: referenceTo(EARL_LABEL.assertor, ASSERTOR.id) });
 					return actionOKWithProducts({ persistedAs: EARL_LABEL.assertionSet, id });
 				},

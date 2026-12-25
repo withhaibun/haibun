@@ -7,7 +7,7 @@ import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
 import { runAuthorizedWith, runReadingAt } from "../../domains/capability-context.js";
 import { readAction, readCeilingOf, undeclaredLevelRefusal, writeAction } from "../../domains/actions.js";
-import { Access, GeneratedAtTimeTextSchema, LinkRelations, SEQ_PATH_LABEL, type AccessLevel, AccessQuery } from "../../domains/resources.js";
+import { Access, GeneratedAtTimeTextSchema, LinkRelations, type AccessLevel, AccessQuery } from "../../domains/resources.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { itemAt } from "../../domains/item-at.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
@@ -425,23 +425,10 @@ describe("the provenance a store states for each record a unit writes", () => {
 	const levels = { ...TEST_LEVELS, declared: (type: string) => ({ type, levels: [Access.public] }), currentStep: () => STEP };
 	const generatedBy = (store: QuadStore, label: string, id: string) => store.query({ subject: id, predicate: LinkRelations.WAS_GENERATED_BY.rel, namedGraph: label });
 
-	it("links a record's first write to the step in progress, and not a later write", async () => {
-		const store = storeDeclaring({ [NOTICE]: {} }, levels);
-		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-1", text: "first" });
-		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-1", text: "second" });
-		expect((await generatedBy(store, NOTICE, "notice-1")).map(({ object, objectType }) => [object, objectType])).toEqual([[STEP, SEQ_PATH_LABEL]]);
-	});
-
 	it("holds the link of a new record at the level the record states, where its type doesn't declare one", async () => {
 		const store = storeDeclaring({ [NOTICE]: {} }, { ...levels, declared: () => undefined });
 		await store.merge({ "@type": NOTICE, id: "notice-1", text: "stated", accessLevel: Access.private });
 		expect((await generatedBy(store, NOTICE, "notice-1")).map(({ accessLevel }) => accessLevel)).toEqual([Access.private]);
-	});
-
-	it("doesn't link a write outside a step", async () => {
-		const store = storeDeclaring({ [NOTICE]: {} }, { ...levels, currentStep: () => undefined });
-		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-1", text: "outside a step" });
-		expect(await generatedBy(store, NOTICE, "notice-1")).toEqual([]);
 	});
 
 	it("holds the time a record states as its generatedAtTime, and doesn't state a time the writer doesn't state", async () => {

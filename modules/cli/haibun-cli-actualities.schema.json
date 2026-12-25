@@ -74,6 +74,9 @@
                   "type": "string"
                 }
               },
+              "required": [
+                "holder"
+              ],
               "additionalProperties": false
             },
             "contract": {
@@ -165,6 +168,9 @@
                     "type": "string"
                   }
                 },
+                "required": [
+                  "holder"
+                ],
                 "additionalProperties": false
               },
               "contract": {

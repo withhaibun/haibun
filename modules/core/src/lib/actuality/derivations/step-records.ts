@@ -9,6 +9,7 @@ import {
 	STATUS,
 	stepLevel,
 	type TActualityLevel,
+	type TSeqPath,
 	type TRecordedStatus,
 	type TStepEndEvent,
 	type TVerdict,
@@ -29,16 +30,16 @@ import { tracedFields, type TTracedFeature } from "./trace-records.js";
 import { obscuredData, obscuredText } from "../../steps/derivations/obscured.js";
 
 /** The authorization a step's own record states: the call's capabilityAction where the caller named the step, the held action
- *  that allowed the step, the principal that proved its identity, and the record of the delegation the call was made under. */
-export type TStepAuthorization = { capabilityAction?: string; allowedAction?: string; controller?: string; delegation?: TCallContext["delegation"] };
+ *  that allowed the step, and the record of the delegation the call was made under. */
+export type TStepAuthorization = { capabilityAction?: string; allowedAction?: string; delegation?: TCallContext["delegation"] };
 
 /**
  * Returns the authorization the record of a step that requires `required` states within `call`. A step actuality runs as itself
  * holds every action, so its record doesn't state the presented and allowed actions. The step a caller named states the action
  * the call presented that allows it. Every step of a caller's call states the held action that allowed it, so a record of a step
  * dispatched beneath another, which doesn't state a capabilityAction, reads as allowed within the call. A refused step's record
- * doesn't state either, and its error names the lacked action and the actions held. The principal and the delegation are stated where the
- * call states them.
+ * doesn't state either, and its error names the lacked action and the actions held. The delegation is stated where the
+ * call states it.
  */
 export function authorizationOf(call: TCallContext | undefined, required: string): TStepAuthorization {
 	const allowing = (actions: string | string[] | undefined) => (actsAsItself(call) ? undefined : actionsOf(actions).find((action) => capabilityAllows(action, required)));
@@ -47,14 +48,13 @@ export function authorizationOf(call: TCallContext | undefined, required: string
 	return {
 		...(capabilityAction === undefined ? {} : { capabilityAction }),
 		...(allowed === undefined ? {} : { allowedAction: allowed }),
-		...(call?.principal === undefined ? {} : { controller: call.principal }),
 		...(call?.delegation === undefined ? {} : { delegation: call.delegation }),
 	};
 }
 
-/** The call a step's record states: the read level of the call, the ask that holds the call, and the agent that made the
+/** The call a step's record states: the read level of the call, the principal that performs it, the ask that holds the call, and the agent that made the
  *  call, where its caller names them. */
-export type TStepCall = { accessLevel: AccessLevel; askedIn?: string; attributedTo?: string };
+export type TStepCall = { accessLevel: AccessLevel; performedBy: string; askedIn?: string; attributedTo?: string };
 
 /** Returns the text of a step's products: their `text` where they hold one, else their JSON. */
 export const resultText = (products: Record<string, unknown>): string => (typeof products.text === "string" ? products.text : JSON.stringify(products));
@@ -73,10 +73,20 @@ export type TStepRan = { ranVia: string; ranOn?: string };
 /** A step's record as its start writes it, and as its end writes it again with how it ended, at the level it states. */
 export type TStepRecord = Record<string, unknown> & TLeveledFields;
 
+/** The level a record of actuality is written at, and the principal that performs the activity it records. */
+export type TRecordedAs = { accessLevel: AccessLevel; performedBy: string };
+
 /** What a record of actuality states at its start, whoever writes it: its name, the level of actuality it records (`type`), its line or its heading, who
- *  may read it, and the time it began at, `at` (an ISO time). A nested step's record has the same level as its events, which is below the level of
+ *  may read it, the principal that performs it, who wrote each record that states the activity as its writer, and the time it began at, `at` (an ISO time). A nested step's record has the same level as its events, which is below the level of
  *  actuality's own steps, so a reader of actuality isn't shown the calls of other readers. */
-const startedFields = (name: TRecordName, type: TActualityLevel, text: string, accessLevel: AccessLevel, at: string, nested: boolean | undefined): TStepRecord => ({
+const startedFields = (
+	name: TRecordName,
+	type: TActualityLevel,
+	text: string,
+	{ accessLevel, performedBy }: TRecordedAs,
+	at: string,
+	nested: boolean | undefined,
+): TStepRecord => ({
 	[SEQ_PATH_FIELD.id]: formatRecordName(name),
 	// The actuality feature that contains the step, as a field as well as the leading part of its id. A store filters on a field, so the steps of
 	// one feature of an actuality can be read, counted and spanned together.
@@ -87,6 +97,7 @@ const startedFields = (name: TRecordName, type: TActualityLevel, text: string, a
 	[SEQ_PATH_FIELD.actionStatus]: RECORDED_STATUS.running,
 	[SEQ_PATH_FIELD.level]: stepLevel(nested),
 	[SEQ_PATH_FIELD.actualityLevel]: type,
+	[SEQ_PATH_EDGE.performedBy]: performedBy,
 	[LinkRelations.ACCESS_LEVEL.rel]: accessLevel,
 });
 
@@ -108,7 +119,7 @@ export function startRecord(
 	const params = paramsOf(featureStep);
 	const name: TRecordName = { actuality: actualityFeature, path: featureStep.seqPath };
 	const record: TStepRecord = {
-		...startedFields(name, EVENT_TYPE.step, featureStep.in, call.accessLevel, at, featureStep.isSubStep),
+		...startedFields(name, EVENT_TYPE.step, featureStep.in, call, at, featureStep.isSubStep),
 		// The stepper and action that ran, beside the line's text. Without this field a step's record states only the
 		// words of the line.
 		[SEQ_PATH_FIELD.called]: calledOf(featureStep.action.stepperName, featureStep.action.actionName),
@@ -120,7 +131,6 @@ export function startRecord(
 		...(ran.ranOn === undefined ? {} : { [SEQ_PATH_FIELD.ranOn]: ran.ranOn }),
 		...(authorization.capabilityAction === undefined ? {} : { [SEQ_PATH_FIELD.capabilityAction]: authorization.capabilityAction }),
 		...(authorization.allowedAction === undefined ? {} : { [SEQ_PATH_FIELD.allowedAction]: authorization.allowedAction }),
-		...(authorization.controller === undefined ? {} : { [LinkRelations.PERFORMED_BY.rel]: authorization.controller }),
 		...(sourcePath === undefined ? {} : { [SEQ_PATH_FIELD.sourcePath]: sourcePath }),
 	};
 	if (featureStep.seqPath.length > 1) {
@@ -130,6 +140,17 @@ export function startRecord(
 	}
 	return record;
 }
+
+/** The record of work that no line of a feature runs, such as a ticker's ticks, as it starts at `at` (an ISO time): the activity at a synthetic path that wrote each record written in it, as part of
+ *  `partOf`, the activity that started it. */
+// C-DECISION: such work is one activity from its start to its end, since one principal performs all of it, and a record of each tick or each call would add records for as long as it runs.
+export const backgroundRecord = (
+	actualityFeature: string,
+	{ description, seqPath }: { description: string; seqPath: TSeqPath },
+	partOf: string,
+	as: TRecordedAs,
+	at: string,
+): TStepRecord => ({ ...startedFields({ actuality: actualityFeature, path: seqPath }, EVENT_TYPE.step, description, as, at, true), [LinkRelations.PART_OF.rel]: partOf });
 
 /** How a step ended, as its record states it: its status, its goal's verdict, why where it failed, a claim's result, each write a
  *  store refused during it, the checks of its contract, the view it showed where it showed one, and the whole text a call carried by a transport read back
@@ -222,10 +243,10 @@ export const lineRecordId = (naming: TLevelNaming, seqPath: string): string => f
  * The record of a line another process ran, from the event that ended it and the time it began, as a reader of that process's events writes
  * it. The process's own dispatch writes the whole record in its own store, and the event states what this one holds.
  */
-export function lineRecord(ended: TStepEndEvent, began: number, naming: TLevelNaming, accessLevel: AccessLevel): TStepRecord {
+export function lineRecord(ended: TStepEndEvent, began: number, naming: TLevelNaming, as: TRecordedAs): TStepRecord {
 	const name = lineName(naming, ended.id);
 	const started: TStepRecord = {
-		...startedFields(name, EVENT_TYPE.step, ended.in, accessLevel, new Date(began).toISOString(), isNestedEvent(ended)),
+		...startedFields(name, EVENT_TYPE.step, ended.in, as, new Date(began).toISOString(), isNestedEvent(ended)),
 		[LinkRelations.PART_OF.rel]: holderOf(name),
 		[SEQ_PATH_FIELD.called]: calledOf(ended.stepperName, ended.actionName),
 	};
@@ -253,7 +274,7 @@ export function levelRecord(
 	naming: TLevelNaming,
 	started: TStepRecord | undefined,
 	timestamp: number,
-	accessLevel: AccessLevel,
+	as: TRecordedAs,
 ): TStepRecord | undefined {
 	if (move.type === EVENT_TYPE.step) return undefined;
 	const at = new Date(timestamp).toISOString();
@@ -269,7 +290,7 @@ export function levelRecord(
 	}
 	const { name, heading, source, partOf, precededBy } = levelAt(move, after, naming);
 	return {
-		...startedFields(name, move.type, heading, accessLevel, at, false),
+		...startedFields(name, move.type, heading, as, at, false),
 		...(source === undefined ? {} : { [SEQ_PATH_FIELD.path]: source }),
 		...(move.featureSourcePath === undefined ? {} : { [SEQ_PATH_FIELD.sourcePath]: move.featureSourcePath }),
 		...(partOf === undefined ? {} : { [LinkRelations.PART_OF.rel]: formatRecordName(partOf) }),

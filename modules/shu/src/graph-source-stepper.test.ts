@@ -205,7 +205,10 @@ describe("one individual with its edges, from the store this instance holds", ()
 		expect(result.ok).toBe(true);
 		const read = result.products as { vertex: Record<string, unknown>; edges: Array<{ type: string; direction: string }>; incomingCount: number };
 		expect(read.vertex).toMatchObject({ "@id": recordIri(EMAIL, "a@test.com"), "@type": EMAIL, address: "a@test.com" });
-		expect(read.edges, "the record doesn't hold an edge of its own").toEqual([]);
+		expect(
+			read.edges.map(({ type }) => type),
+			"the record holds no edge of its own, and the store links the activity that wrote it",
+		).toEqual([LinkRelations.WAS_GENERATED_BY.rel]);
 		expect(read.incomingCount).toEqual({ total: 1, saturated: false });
 	});
 

@@ -46,7 +46,7 @@ import {
 } from "../../domains/capability-context.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
-import { stepRecordInFlight } from "../domains/step-in-flight.js";
+import { activityInFlight } from "../domains/step-in-flight.js";
 import { Access, EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery, isReadable, readableBy } from "../../domains/resources.js";
 import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
@@ -218,7 +218,7 @@ export class FeatureVariables {
 			writeBound,
 			declared: (label: string) => declaredLevels(persistedDomainOf(this.world.domains, label)),
 			stepWrites: writesInFlight,
-			currentStep: () => stepRecordInFlight(actualityFeatureOf(this.world.tag)),
+			currentStep: () => activityInFlight(actualityFeatureOf(this.world.tag)),
 			recordTime: () => recordTime(this.world),
 			instancePrincipal: () => actingPrincipal(this.world),
 			actorOf: (actorBy: string) => callerActor(this.world.runtime.actorResolvers, actorBy),

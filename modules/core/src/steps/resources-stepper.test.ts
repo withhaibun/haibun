@@ -2,7 +2,7 @@ import { beforeAll, describe, it, expect, beforeEach } from "vitest";
 import ResourcesStepper, { anchorChangedRefusal, anchorSaid, citationsNoLongerResolveRefusal } from "./resources-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import { getDefaultWorld, getTestWorldWithOptions, personCall, testWithWorld, warmPipeline } from "../lib/test/lib.js";
-import { inTestStep } from "../lib/test/declared-types.js";
+import { inTestCallOf, inTestStep } from "../lib/test/declared-types.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import {
 	Access,
@@ -191,7 +191,7 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 		const store = world.shared.getStore();
 		await store.merge({ "@type": CONCEPT_LABEL, id: "craft", prefLabel: "craft", generatedAtTime: new Date(0).toISOString(), accessLevel: Access.public });
 		const tagged = (tagger: string) =>
-			runInCall(callerAt({ held: [EVERY_ACTION], principal: tagger }), () =>
+			inTestCallOf(callerAt({ held: [EVERY_ACTION], principal: tagger }), () =>
 				store.create({
 					"@type": TAGGING_LABEL,
 					motivatedBy: OA_TAGGING,

@@ -8,6 +8,7 @@ import { actionList } from "@haibun/core/lib/domains/actions.js";
 import { recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_TEXT, DOMAIN_FILE_PATH, DOMAIN_ROUTE, DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
+import { ServedWrites } from "@haibun/core/lib/pipelines/served-writes.js";
 import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/store-protocol.js";
 import { basicAuthPasswords, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { wholeValue } from "@haibun/core/lib/steps/domains/secrets.js";
@@ -49,7 +50,7 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 		webserver.addRpcMethods(
 			STORE_METHOD_PREFIX,
 			{ description: "Store methods for another instance that is delegated to keep its records in this instance's store" },
-			storeMethods(() => wss.getWorld().shared.getStore()),
+			storeMethods(() => wss.getWorld().shared.getStore(), wss.servedWrites.run),
 		);
 		holdServer(runtime, webserver);
 		const transport = wss.eventStream(webserver);
@@ -64,6 +65,7 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 		wss.actualityServers = [];
 	},
 	async endFeature(wtw: TEndFeature) {
+		await wss.servedWrites.end();
 		if (!wtw.shouldClose) return;
 		for (const s of wss.steppers) if ("detach" in s && typeof s.detach === "function") s.detach();
 		wss.stepRegistry = undefined;
@@ -78,6 +80,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	cyclesWhen = { startFeature: CycleWhen.FIRST - 2 };
 
 	webserver: IWebServer | undefined;
+	readonly servedWrites = new ServedWrites(() => this.getWorld());
 	steppers: AStepper[] = [];
 	stepRegistry: StepRegistry | undefined;
 	cycles: IStepperCycles = cycles(this);
