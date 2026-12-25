@@ -36,12 +36,14 @@ describe("the fetch of an endpoint", () => {
 		});
 	});
 
-	it("refuses a redirect to another port as the gate's refusal", async () => {
+	it("refuses a redirect to another port as the gate's refusal, where a connection to that port is already open through its own exit too", async () => {
 		const another = await serving(reached);
 		const { origin } = await serving((_request, response) => response.writeHead(302, { location: `${another.origin}/` }).end());
-		const refused = await withinEgressZone(() => endpointFetch(origin, OPTION)(origin)).catch((err: unknown) => err);
-		expect(refused).toBeInstanceOf(EgressRefused);
-		expect(another.received.count, "the other port received no request").toBe(0);
+		const refusedAt = async () => await withinEgressZone(() => endpointFetch(origin, OPTION)(origin)).catch((err: unknown) => err);
+		expect(await refusedAt(), "no connection to the other port is open").toBeInstanceOf(EgressRefused);
+		expect(await (await endpointFetch(another.origin, OPTION)(another.origin)).text()).toBe("reached");
+		expect(await refusedAt(), "a kept-alive connection to the other port is open").toBeInstanceOf(EgressRefused);
+		expect(another.received.count, "the other port received the request of its own exit alone").toBe(1);
 	});
 });
 

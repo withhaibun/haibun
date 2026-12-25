@@ -9,6 +9,8 @@
  * - each new TCP or TLS socket, through `net.Socket.prototype.connect`, which every client connects through;
  * - each request of Node's own `fetch`, and of Node's HTTP client through `http` and `https` `request` and `get`, which refuse at
  *   once where a refused socket would leave the request waiting, and which hold a request on a pooled connection too;
+ * - each request of the process's global dispatchers, which `fetch` sends on: a redirect it follows is a request of its own, and one on a
+ *   kept-alive connection opens no socket;
  * - each request of a dispatcher a caller states through `holdDispatch`, such as undici's, which holds its pooled connections;
  * - each datagram, and each datagram socket's connect, through `dgram.Socket.prototype`, since Node sends a datagram to a literal
  *   address without a lookup;
@@ -468,10 +470,29 @@ function holdResolverQueries(surface: object, defaults: { getServers: () => stri
 	}
 }
 
-/** Holds a dispatcher's requests to the gate: undici's base dispatcher, or the process's global one. A caller states each, since a
- *  process may load more than one copy of undici. */
-export function holdDispatch<T extends { dispatch: (...args: never[]) => unknown }>(dispatcher: T, through: string): void {
+type TDispatcher = { dispatch: (...args: never[]) => unknown };
+/** Holds a dispatcher's requests to the gate, such as undici's base dispatcher. A caller states each, since a process may load more than one copy
+ *  of undici. */
+export function holdDispatch<T extends TDispatcher>(dispatcher: T, through: string): void {
 	dispatcher.dispatch = held(dispatcher.dispatch, through, dispatchConnection, throwing);
+}
+
+/** The start of the name of each symbol under which the process holds a global dispatcher. Each version of the dispatcher's interface has a symbol,
+ *  which Node and every copy of undici in the process read. */
+const GLOBAL_DISPATCHER = "undici.globalDispatcher.";
+const isDispatcher = (at: unknown): at is TDispatcher => typeof at === "object" && at !== null && "dispatch" in at && typeof at.dispatch === "function";
+/** The refusal to install the gate in a process whose `fetch` sends on a dispatcher the gate doesn't find. */
+export const DISPATCHER_UNFOUND = `the egress gate can't hold the redirects of this Node's fetch, since no global symbol whose name starts with ${GLOBAL_DISPATCHER} holds a dispatcher. Hold the dispatcher this Node's fetch sends on in egress-gate.ts.`;
+
+/** Holds each global dispatcher of the process, which Node makes as it first loads one of the classes of `fetch`. */
+function holdGlobalDispatchers(): void {
+	Reflect.get(globalThis, "Request");
+	const dispatchers = Object.getOwnPropertySymbols(globalThis).flatMap((symbol) => {
+		const at: unknown = symbol.description?.startsWith(GLOBAL_DISPATCHER) === true ? Reflect.get(globalThis, symbol) : undefined;
+		return isDispatcher(at) ? [at] : [];
+	});
+	if (dispatchers.length === 0) throw new Error(DISPATCHER_UNFOUND);
+	for (const dispatcher of dispatchers) holdDispatch(dispatcher, "a global dispatcher");
 }
 
 /** Holds each layer a request leaves by to the gate. */
@@ -484,6 +505,7 @@ function gate(): void {
 		if (self instanceof net.Socket) setImmediate(() => self.destroy(refusal));
 		return self;
 	});
+	holdGlobalDispatchers();
 	globalThis.fetch = held(globalThis.fetch, "fetch", fetchConnection, (refusal) => Promise.reject(refusal));
 	http.request = held(http.request, "http.request", requestConnection(HTTP_PORT), throwing);
 	http.get = held(http.get, "http.get", requestConnection(HTTP_PORT), throwing);
