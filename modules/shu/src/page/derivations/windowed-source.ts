@@ -19,6 +19,9 @@ export interface WindowedSource<T> {
 	rowAt(index: number): T | undefined;
 	/** Prefetch `[start, end)`. Coalesces contiguous missing pages into one fetch, never re-fetches cached or in-flight pages, and resolves once the range is cached. */
 	ensureRange(start: number, end: number): Promise<void>;
+	/** Returns the index the record of `row` has now, where a read states it, or undefined for a record the rows don't include. A source without this method
+	 *  holds every row it lists, or its read doesn't state where a record is. */
+	indexOf?(row: T): Promise<number | undefined>;
 	/** Notify on data arrival, count change, or live append; returns an unsubscribe. */
 	subscribe(cb: () => void): () => void;
 	/** Significant rows to mark on the scroll rail (annotations, failed steps, feature boundaries), across the whole set. */
@@ -330,6 +333,8 @@ export function readWindowedSource<T>(opts: {
 	size: number;
 	/** Reads the rows for [from, to) with the read's count. */
 	read: TCountedFetcher<T>;
+	/** Reads the index a row's record has now, or undefined where the read doesn't return the record. Undefined for a read that doesn't state it. */
+	indexOf: ((row: T) => Promise<number | undefined>) | undefined;
 	/** The page already read. A page shorter than `size` holds the first rows of its page, and the source reads the rest of the
 	 *  page after them. */
 	held: TCountedPage<T>;
@@ -345,5 +350,12 @@ export function readWindowedSource<T>(opts: {
 	};
 	const source = makePagedSource<T>({ counted: () => latest, fetch: read, pageSize: opts.size, maxResidentPages: MAX_RESIDENT_PAGES, markers: opts.markers });
 	source.prime(opts.from, opts.held.vertices);
-	return source;
+	const { indexOf } = opts;
+	if (indexOf === undefined) return source;
+	const stated = (row: T): Promise<number | undefined> =>
+		indexOf(row).catch((e: unknown) => {
+			console.warn(`the read of where a record is in the list failed (${errorDetail(e)}); the list stays at the row it shows`);
+			return undefined;
+		});
+	return { ...source, indexOf: stated };
 }

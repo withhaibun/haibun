@@ -77,7 +77,9 @@ import {
 	reachingOverLimitRefusal,
 	reachingStatedRefusal,
 	selfOrderedRefusal,
+	placingStatedRefusal,
 	relationOperatorRefusal,
+	WITHOUT_LABEL_STATED,
 	READ_RECORDS,
 	undeclaredComparePrefix,
 	undeclaredRefusal,
@@ -903,6 +905,25 @@ export function describeQuadStore(
 				};
 				expect(await walk()).toEqual(["c1", "c2", "c3"]);
 				expect(await walk()).toEqual(["c1", "c2", "c3"]);
+			});
+
+			it("states the position of a record among every record a read returns, past the page and in its order, and none for one it doesn't return", async () => {
+				await held(["c2", "c3", "c1"]);
+				await store.merge({ "@type": MEMO, id: "c4", generatedAtTime: "2026-01-01T00:00:00.000Z", status: "done", accessLevel: Access.public });
+				const placed = async (placing: string, stated: Partial<TGraphQueryFieldsInput> = {}): Promise<number | undefined> =>
+					(await store.readRecords(bounded({ accessLevel: AccessQuery.all, label: MEMO, sortOrder: "asc", placing, ...stated }, pageBound(1)))).placed;
+				const open: Partial<TGraphQueryFieldsInput> = { filters: [{ predicate: "status", operator: "eq", value: "open" }] };
+				expect(await placed("c3", open)).toBe(2);
+				expect(await placed("c3", { ...open, sortOrder: "desc" }), "in the read's direction").toBe(0);
+				expect(await placed("c4", open), "a record the filters leave out").toBeUndefined();
+				expect(await placed("c3", { ...open, countTo: 2 }), "a record past the read's ceiling").toBeUndefined();
+				expect(await placed("absent")).toBeUndefined();
+				await store.merge({ "@type": MEMO, id: "c0", generatedAtTime: "2026-01-01T00:00:00.000Z", status: "open", accessLevel: Access.private });
+				expect(await placed("c0", { accessLevel: AccessQuery.public }), "a record the read's level leaves out").toBeUndefined();
+				expect(await placed("c1", { accessLevel: AccessQuery.public }), "a record the read leaves out doesn't move the ones after it").toBe(0);
+				expect(await placed("c1", { named: ["c3", "absent", "c1"], sortOrder: undefined }), "in the order of the names a read states").toBe(1);
+				expect(await placed("c1", { named: ["c3", "absent", "c1"], sortBy: "generatedAtTime" })).toBe(0);
+				await expect(placed("c1", { textQuery: "open", label: undefined })).rejects.toThrow(placingStatedRefusal([WITHOUT_LABEL_STATED, "textQuery"]));
 			});
 
 			it("walks two pages with readInPages and returns every record once, with the last page's count", async () => {

@@ -1,7 +1,7 @@
 /**
  * A following column in a real browser, over rows a test appends: the rail states the column's end as rows arrive, also
  * where rows that don't take room follow its last row; a row a reader presses stays under the pointer while rows arrive,
- * so the press's click reaches it; and the column leaves the document while its virtualizer lays out rows without an
+ * so the press's click reaches it; a record a reader reads stays where it is as records arrive before it; and the column leaves the document while its virtualizer lays out rows without an
  * error. Each needs a layout, which only a browser computes.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -179,5 +179,66 @@ test("doesn't take a reader who moves by the keyboard back to the row they were 
 	await firstRowShown(VIRTUAL_COLUMN_PAGE.unreadPx, 0, returned.row / 2);
 	await endReads();
 	await firstRowShown(VIRTUAL_COLUMN_PAGE.rowPx, 0, returned.row / 2);
+	expect(opened.pageErrors).toEqual([]);
+});
+
+/** Calls the page's `name` with `stated`. */
+const onPage = (name: string, stated: unknown) =>
+	opened.page.evaluate(({ call, given }) => (globalThis as unknown as Record<string, (given: unknown) => void>)[call]?.(given), { call: name, given: stated });
+/** Waits until the column lists `rows` rows and the record `record` is the first it shows, its top `from` pixels from the column's. */
+const recordShown = (record: number, rows: number, from: number) =>
+	opened.page.waitForFunction(
+		({ read, listed, above }) => {
+			const scroller = document.querySelector("lit-virtualizer");
+			const top = scroller?.getBoundingClientRect().top ?? 0;
+			const first = [...(scroller?.children ?? [])]
+				.map((el) => ({ el, box: el.getBoundingClientRect() }))
+				.filter(({ box }) => box.bottom > top + 1)
+				.sort((a, b) => a.box.top - b.box.top)[0];
+			const held = (scroller as unknown as { items: unknown[] } | null)?.items.length;
+			return held === listed && first?.el.textContent === String(read) && Math.abs(first.box.top - top - above) < 1;
+		},
+		{ read: record, listed: rows, above: from },
+		{ timeout: SHOWS_MS },
+	);
+
+/** How many pixels of the first row shown a reader scrolled past. */
+const PAST_PX = 10;
+
+test.each([
+	{ reader: "returned to it", scrolls: 0, paged: false },
+	{ reader: "who scrolled to it", scrolls: 10, paged: false },
+	{ reader: "returned to it in a list read a page at a time", scrolls: 0, paged: true },
+	{ reader: "who scrolled to it in a list read a page at a time", scrolls: 10, paged: true },
+])("keeps a reader $reader at the record they read as records arrive before it", { timeout: TEST_MS }, async ({ scrolls, paged }) => {
+	const { rowPx } = VIRTUAL_COLUMN_PAGE;
+	const returned: TReturned = { rows: 400, row: 200 };
+	await onPage(VIRTUAL_COLUMN_PAGE.mountNamed, { ...returned, paged });
+	await recordShown(returned.row, returned.rows, 0);
+	const past = scrolls > 0 ? PAST_PX : 0;
+	if (scrolls > 0) {
+		await opened.page.mouse.move(100, 100);
+		await opened.page.mouse.wheel(0, scrolls * rowPx + past);
+	}
+	const read = returned.row + scrolls;
+	await recordShown(read, returned.rows, -past);
+	let { rows } = returned;
+	for (const arrive of [3, 40]) {
+		await onPage(VIRTUAL_COLUMN_PAGE.prependRows, arrive);
+		rows += arrive;
+		await recordShown(read, rows, -past);
+	}
+	expect(opened.pageErrors).toEqual([]);
+});
+
+test("shows a reader at the first row the records that arrive before it, and leaves one whose record the list no longer holds at its row", { timeout: TEST_MS }, async () => {
+	await onPage(VIRTUAL_COLUMN_PAGE.mountNamed, { rows: 400, row: 0, paged: true });
+	await recordShown(0, 400, 0);
+	await onPage(VIRTUAL_COLUMN_PAGE.prependRows, 3);
+	await recordShown(-3, 403, 0);
+	await onPage(VIRTUAL_COLUMN_PAGE.mountNamed, { rows: 400, row: 200, paged: true });
+	await recordShown(200, 400, 0);
+	await onPage(VIRTUAL_COLUMN_PAGE.removeRecord, 200);
+	await recordShown(201, 399, 0);
 	expect(opened.pageErrors).toEqual([]);
 });

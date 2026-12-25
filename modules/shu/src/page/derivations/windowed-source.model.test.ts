@@ -178,7 +178,7 @@ describe("a source over a read whose count stopped at its ceiling", () => {
 	const reachedEnd = async (start: number, end: number) => ({ vertices: rows(start, end), ...counted(CEILING) });
 
 	it("reads rows past a stopped count and reports the exact count once a read reaches the end of the data", async () => {
-		const src = readWindowedSource<number>({ size: PAGE, read: stopped, held: await stopped(0, PAGE), from: 0, markers: unmarked });
+		const src = readWindowedSource<number>({ size: PAGE, read: stopped, held: await stopped(0, PAGE), from: 0, indexOf: undefined, markers: unmarked });
 		expect(src.stated()).toEqual(countedTo(CEILING, CEILING));
 		await src.ensureRange(CEILING - PAGE, CEILING);
 		expect(src.count(), "the count extends one page past the rows read").toBe(CEILING + PAGE);
@@ -190,7 +190,7 @@ describe("a source over a read whose count stopped at its ceiling", () => {
 	});
 
 	it("doesn't read past a count that reached the end", async () => {
-		const src = readWindowedSource<number>({ size: PAGE, read: reachedEnd, held: await reachedEnd(0, PAGE), from: 0, markers: unmarked });
+		const src = readWindowedSource<number>({ size: PAGE, read: reachedEnd, held: await reachedEnd(0, PAGE), from: 0, indexOf: undefined, markers: unmarked });
 		await src.ensureRange(CEILING, CEILING + 1);
 		expect(src.count()).toBe(CEILING);
 		expect(src.rowAt(CEILING)).toBeUndefined();
@@ -233,6 +233,7 @@ describe("a source whose window holds more rows than one request reads", () => {
 			read: async (start, end) => ({ vertices: await read(start, end), ...counted(HELD) }),
 			held: { vertices: held, ...counted(HELD) },
 			from: 0,
+			indexOf: undefined,
 			markers: unmarked,
 		});
 		await src.ensureRange(0, 1);
@@ -254,7 +255,7 @@ describe("a window's count after a page that reaches the end", () => {
 
 	it("reads the count of the latest page, so the rows past the first page's count are read", async () => {
 		const first = await read(0, PAGE);
-		const src = readWindowedSource<number>({ size: PAGE, read, held: { ...first, ...counted(FIRST_COUNT) }, from: 0, markers: unmarked });
+		const src = readWindowedSource<number>({ size: PAGE, read, held: { ...first, ...counted(FIRST_COUNT) }, from: 0, indexOf: undefined, markers: unmarked });
 		expect(src.count(), "the first page's count").toBe(FIRST_COUNT);
 		await src.ensureRange(PAGE, FIRST_COUNT);
 		await src.ensureRange(FIRST_COUNT, src.count());

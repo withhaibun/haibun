@@ -117,6 +117,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 					const page = await incomingEdges(label, id, { bound: pageBound(end - start), offset: start });
 					return { vertices: page.edges.map((e) => e.target), total: page.total, saturated: page.saturated };
 				},
+				indexOf: undefined,
 				held: { vertices: targets, ...CountedSchema.parse(read.value) },
 				from: offset,
 				markers: unmarked,

@@ -66,12 +66,12 @@ import "./shu-result-table.js";
 import { isOffline } from "../controllers/hydration-controller.js";
 import { domainOptions, getAvailableSteps } from "../controllers/registry-controller.js";
 import { QueryController } from "../controllers/query-controller.js";
-import { arrayWindowedSource, readWindowedSource, residentRows, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
+import { arrayWindowedSource, residentRows, type WindowedSource } from "../derivations/windowed-source.js";
 import { SettingController } from "../controllers/setting-controller.js";
 import { INITIAL_WINDOW_SIZE, WindowSizeSchema } from "../domains/settings.js";
 import { windowRows } from "../derivations/settings.js";
 import { LoadController } from "../controllers/load-controller.js";
-import { densityOf, readOutcome, selectValuesFor } from "../controllers/read-controller.js";
+import { densityOf, querySource, readOutcome, selectValuesFor } from "../controllers/read-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { extractQuadsFromEvents, typesWritten } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { typeRef } from "./shu-ref.js";
@@ -480,7 +480,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				const page = arrayWindowedSource<VertexRow>(this.results, []);
 				const pageCount = this.#counted;
 				this.#source = { ...page, stated: () => pageCount };
-			} else this.#buildSource(reading.payload, this.results, reading.offset, reading.pageRows, CountedSchema.parse(data));
+			} else this.#source = querySource({ ...reading.payload, offset: reading.offset }, data, reading.pageRows);
 			const concern = this.indexedType;
 			this.#accessScope = accessScope(concern === undefined ? [] : this.results.map((record) => accessOf(concern, record)));
 			// The pane is titled by the type it shows rather than the query's text: its header shows the order and its search field the search.
@@ -567,18 +567,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (this.#reading === undefined) return;
 		this.#page.reread();
 		if (this.#countRead !== undefined) this.#counts.reread();
-	}
-
-	/** The rows of the current query, read a page at a time by the same graphQuery the first read used, with that page
-	 *  already in hand so the first paint doesn't need a second read. */
-	#buildSource(payload: TPageQuery, page0: readonly VertexRow[], startRow: number, size: number, total: TCounted): void {
-		this.#source = readWindowedSource<VertexRow>({
-			size,
-			read: (start, end) => this.#query.run({ ...payload, bound: pageBound(end - start), offset: start }),
-			held: { vertices: page0, ...total },
-			from: startRow,
-			markers: unmarked,
-		});
 	}
 
 	private onSortChange = (e: Event): void => {

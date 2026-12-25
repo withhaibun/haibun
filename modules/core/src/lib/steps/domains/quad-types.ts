@@ -149,6 +149,10 @@ export const GraphQueryFieldsSchema = z
 		/** When true, each record of the page carries its held correction under `CORRECTED_FIELD`, read in one bounded read of the page's
 		 *  claims and their assertions (`correctionsOfRecords`). A read that doesn't state it reads the records alone. Only the page sets it. */
 		corrections: uiOnly(z.literal(true).optional()),
+		/** The id of a record of the type `label` names, whose position among every record the query reads, in the read's order, the page states under
+		 *  `placed`. A list that reads its query again finds by it where the record a reader was at is now. A read that states it doesn't state a term, a
+		 *  reference, an id prefix, `after` or a bound per type. Only the page sets it. */
+		placing: uiOnly(z.string().min(1).optional()),
 	})
 	.strict();
 
@@ -343,6 +347,12 @@ export const GraphQueryResultSchema = z.object({
 	order: z.array(OrderKeySchema).optional().describe("The keys that order the page. The last key is `@id`, so each record holds one position."),
 	perType: z.record(z.string(), CountedSchema).optional().describe("The count of each type, on a page of the first records of each type."),
 	ran: RanSchema.optional(),
+	placed: z
+		.number()
+		.int()
+		.nonnegative()
+		.optional()
+		.describe("The position of the record that `placing` names. The page omits it where the read doesn't return the record, or counts to its ceiling before it."),
 });
 export type TGraphQueryResult = z.infer<typeof GraphQueryResultSchema>;
 

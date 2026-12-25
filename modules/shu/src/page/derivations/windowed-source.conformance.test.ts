@@ -47,6 +47,7 @@ describeWindowedSource(
 			read: async (start, end) => ({ vertices: rows.slice(start, end), ...counted(CONFORMANCE_ROWS) }),
 			held: { vertices: rows.slice(0, 4), ...counted(CONFORMANCE_ROWS) },
 			from: 0,
+			indexOf: undefined,
 			markers: () => marks,
 		}),
 		named,

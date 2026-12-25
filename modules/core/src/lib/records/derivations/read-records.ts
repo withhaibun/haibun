@@ -544,6 +544,8 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	if (cards !== undefined) return cards;
 	const reaching = reachingRefusal(stated) ?? idPrefixRefusal(stated, reach);
 	if (reaching !== undefined) return reaching;
+	const placing = placingRefusal(query);
+	if (placing !== undefined) return placing;
 	const selfOrdered = selfOrderedBy(stated);
 	if (selfOrdered !== undefined && sortBy !== undefined) return selfOrderedRefusal(selfOrdered, sortBy);
 	if (label === undefined && textQuery === undefined && stated.idPrefix === undefined && !references && !referencedBy && !reachedFrom && !named) return NOTHING_NAMED;
@@ -590,6 +592,21 @@ export function cardPageRefusal({ present, bound, fields }: TGraphQuery): string
 	return undefined;
 }
 
+/** The part of a refusal that states a read which doesn't name its type. */
+export const WITHOUT_LABEL_STATED = "a read without a label";
+
+/** The message for a read that states the position of a record and each of `states`, by which it isn't a read of one type in the order of a sort or of its names. */
+export const placingStatedRefusal = (states: readonly string[]): string =>
+	`${READ_RECORDS} states the position of the record that placing names among the records of one type, and this read states ${states.join(", ")}. Name the type in label, and leave out the rest`;
+
+/** Returns why a read that states `placing` isn't read, or undefined where it is. */
+function placingRefusal({ placing, label, bound, textQuery, references, referencedBy, reachedFrom, idPrefix, after }: TGraphQuery): string | undefined {
+	if (placing === undefined) return undefined;
+	const others = { textQuery, references, referencedBy, reachedFrom, idPrefix, after, [BOUND_PER_FIELD]: bound.per === BOUND_PER.type ? bound : undefined };
+	const stated = [...(label === undefined ? [WITHOUT_LABEL_STATED] : []), ...Object.entries(others).flatMap(([field, value]) => (value === undefined ? [] : [field]))];
+	return stated.length === 0 ? undefined : placingStatedRefusal(stated);
+}
+
 /** The part of a keyset refusal that states a read which doesn't sort its page ascending. */
 export const NOT_ASCENDING_STATED = "a sort that isn't ascending";
 
@@ -620,7 +637,7 @@ export function keysetRefusal({
 	const perType = bound?.per === BOUND_PER.type ? bound : undefined;
 	const ordering = { sortBy, [BOUND_PER_FIELD]: perType, named, textQuery, references, referencedBy, reachedFrom };
 	const other = [
-		...(label === undefined ? ["a read without a label"] : []),
+		...(label === undefined ? [WITHOUT_LABEL_STATED] : []),
 		...(sortOrder === SortOrderSchema.enum.asc ? [] : [NOT_ASCENDING_STATED]),
 		...(offset === undefined || offset === 0 ? [] : [offsetStated(offset)]),
 		...Object.entries(ordering).flatMap(([field, stated]) => (stated === undefined ? [] : [field])),
@@ -892,5 +909,6 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 		return { vertices: kept.map(vertexOf), ...(query.skipCount ? skippedCount(kept.length, page) : heldCount(narrowed.length, ceiling)), order, perType };
 	}
 	const vertices = matched.slice(page.offset, page.offset + page.limit).map(vertexOf);
-	return { vertices, ...(query.skipCount ? skippedCount(vertices.length, page) : heldCount(narrowed.length, ceiling)), order };
+	const placed = query.placing === undefined ? -1 : matched.slice(0, ceiling).findIndex(({ record }) => record.id === query.placing);
+	return { vertices, ...(query.skipCount ? skippedCount(vertices.length, page) : heldCount(narrowed.length, ceiling)), order, ...(placed === -1 ? {} : { placed }) };
 }

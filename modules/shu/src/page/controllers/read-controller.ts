@@ -216,8 +216,23 @@ export async function queryWindowRead(query: Reads.TWindowQuery): Promise<CallSt
 	const leveled = { ...query, accessLevel: appAccessLevel() };
 	const first = await queryRead(leveled);
 	if (!first.ok) return first;
-	const read = (start: number, end: number) => queryGraph({ ...leveled, bound: pageBound(end - start), offset: start });
-	return { ok: true, value: readWindowedSource<Record<string, unknown>>({ size: query.bound.limit, read, held: first.value, from: query.offset, markers: unmarked }) };
+	return { ok: true, value: querySource(leveled, first.value, query.bound.limit) };
+}
+
+/** Returns the rows `query` names as a source that holds `held`, the rows from the query's offset, and reads each later window of `size` rows, and where a
+ *  record is now. */
+// C-DECISION: a term ranks its records by their scores, which a read doesn't state a position in, so a list of them stays at its row as others arrive before it.
+export function querySource(query: Reads.TPageQuery & { offset: number }, held: TGraphQueryResult, size: number): WindowedSource<Record<string, unknown>> {
+	const { present: _cards, corrections: _corrections, ...placed } = query;
+	const indexOf = async (row: Record<string, unknown>) => (await queryGraph({ ...placed, bound: pageBound(1), offset: 0, skipCount: true, placing: idOf(row) })).placed;
+	return readWindowedSource<Record<string, unknown>>({
+		size,
+		read: (start, end) => queryGraph({ ...query, bound: pageBound(end - start), offset: start }),
+		indexOf: query.textQuery === undefined ? indexOf : undefined,
+		held,
+		from: query.offset,
+		markers: unmarked,
+	});
 }
 
 /** Returns the edges that reach a record, in `window`, at the page's access level, or the refusal. */

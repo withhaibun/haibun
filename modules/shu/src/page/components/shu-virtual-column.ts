@@ -67,6 +67,8 @@ export const ROW_PLACE = { START: "start", CENTER: "center", END: "end" } as con
 type TRowPlace = (typeof ROW_PLACE)[keyof typeof ROW_PLACE];
 /** The keys that take a reader to the first row and the last, and where the row stands in the window. */
 const EDGE_KEYS: Readonly<Record<string, TRowPlace>> = { Home: ROW_PLACE.START, End: ROW_PLACE.END };
+/** A row the reader is taken to, where it stands in the window, and how far its top is from the window's, in pixels, where it stands first. */
+type TPlace = { readonly row: number; readonly at: TRowPlace; readonly from: number };
 type WindowChangedDetail = { first: number; visible: number; total: number };
 
 export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
@@ -190,12 +192,16 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		this.#held = row ? { row, from: row.getBoundingClientRect().top - top } : null;
 	}
 
-	/** Put the held row back where it was, which is what a reader sees as staying where they are. */
+	/** Put the held row back where it was, which is what a reader sees as staying where they are. A row the reader was taken to is held once it is the first shown. */
 	#keepPlace(): void {
 		const scroller = this.#virt.value;
-		const held = this.#held;
-		if (!scroller || !held || !held.row.isConnected || this.#place !== null || (this.follow && this.#follow.isFollowing)) return;
-		const drift = held.row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - held.from;
+		if (!scroller || (this.follow && this.#follow.isFollowing)) return;
+		const top = scroller.getBoundingClientRect().top;
+		const place = this.#place;
+		if (place !== null && (place.at !== ROW_PLACE.START || !this.#stands(place))) return;
+		const held = place === null ? this.#held : { row: this.#topRow(scroller, top), from: place.from };
+		if (!held?.row?.isConnected) return;
+		const drift = held.row.getBoundingClientRect().top - top - held.from;
 		if (Math.abs(drift) >= 1) scroller.scrollTop += drift;
 	}
 
@@ -203,6 +209,8 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		const scroller = this.#virt.value;
 		if (!scroller || e.target !== scroller) return;
 		this.#holdPlace();
+		// The virtualizer corrects its scroll after the row a reader was taken to stands first, without reporting another window.
+		if (this.#place !== null) this.#scheduleMeasure();
 		const top = scroller.scrollTop;
 		const delta = this.#lastScrollTop === undefined ? 0 : top - this.#lastScrollTop;
 		this.#lastScrollTop = top;
@@ -228,6 +236,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	protected updated(changed: Map<string, unknown>): void {
 		if (changed.has("source")) {
 			this.#subscribe();
+			this.#keepRecord(true);
 			this.#showReturned();
 		}
 		// The window moves, so new rows render; observe each so a row that grows after it renders is measured again.
@@ -240,7 +249,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			// Only stated here, never scrolled: the virtualizer has just been created and doesn't have a layout yet, and a request that it
 			// scroll before it has one throws inside its own internals. #onVisibility drives it instead: the first
 			// report is the first moment a layout exists.
-			this.#returned = { row: this.#window.first, at: ROW_PLACE.START };
+			this.#returned = { row: this.#window.first, at: ROW_PLACE.START, from: 0 };
 			this.#passes = 0;
 		}
 	}
@@ -251,6 +260,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		this.#unsub =
 			this.source?.subscribe(() => {
 				this.requestUpdate();
+				this.#keepRecord(false);
 				// After an appended row commits, request the follow kit to stick: it jumps ONLY while the reader is still at the
 				// live edge (following, cursor null), so a scrolled-up reader is left alone. Only a changed row count moves
 				// the live edge; a notify that recomputed the same rows (a filter pass over a buffer that gained only
@@ -266,18 +276,77 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	/** The row the reader was taken to and where it stands in the window: by the page, as the rows return from the strip, or by the key that names the first row
 	 *  or the last. It holds until they move. The row is shown there each time rows arrive, change size or are laid out elsewhere: a list estimates the height of the rows it hasn't drawn, so a row it reached moves as they are
 	 *  measured, and a row past the end of the rows drawn so far is reached once more are. */
-	#returned: { row: number; at: TRowPlace } | null = null;
+	#returned: TPlace | null = null;
 	/** The jumps to that row since rows last arrived or changed size, at most MAX_CONVERGE, as the live-edge convergence is bounded: a row that can't be shown
 	 *  first (a log that has since been trimmed) is given up rather than scrolled to for ever. */
 	#passes = 0;
 
 	/** The row to show and where, or null where the reader moved by themselves, and until the source holds the row. */
-	get #place(): { row: number; at: TRowPlace } | null {
+	get #place(): TPlace | null {
 		return this.#returned !== null && this.#returned.row < this.#rowCount() ? this.#returned : null;
 	}
 
+	/** The record the reader is at, by the row they were taken to or else the first row shown, with its key and its row among the source's. */
+	#record: { key: string; row: unknown; at: number } | null = null;
+	/** Whether the source is asked where that record is now. */
+	#asked = false;
+
+	/** Holds the record the reader is at. A reader who hasn't left the first row isn't held to it, so a list that shows the newest first shows them what arrives. */
+	#holdRecord(): void {
+		if (this.#asked) return;
+		const at = this.#returned?.row ?? this.#window.first;
+		const row = at > 0 && !(this.follow && this.#follow.isFollowing) ? this.source?.rowAt(at) : undefined;
+		const key = row === undefined ? undefined : this.rowKey(row);
+		this.#record = key === undefined ? null : { key, row, at };
+	}
+
+	/** Takes the reader to the row that holds their record now, where rows arrived before it: among the rows the source holds, or where a source newly given
+	 *  states the record is. A record the list no longer holds leaves the reader at its row. */
+	#keepRecord(replaced: boolean): void {
+		const record = this.#record;
+		if (record === null || this.source === null) return this.#holdRecord();
+		const held = this.source.rowAt(record.at);
+		// A row that isn't read yet, of the source the reader was reading, holds the record it held.
+		if (held === undefined ? !replaced && !this.#asked : this.rowKey(held) === record.key) return;
+		const at = this.#rowOfKey(record.key, record.at);
+		if (at !== undefined) return this.#moveTo(at);
+		if (this.#asked && !replaced) return;
+		const { source } = this;
+		if (source.indexOf === undefined) return this.#forget();
+		this.#asked = true;
+		void source.indexOf(record.row).then((stated) => {
+			if (this.source !== source || this.#record !== record) return;
+			if (stated === undefined) this.#forget();
+			else this.#moveTo(stated);
+		});
+	}
+
+	/** Lets go of a record the list no longer holds, and holds the one in its row. */
+	#forget(): void {
+		this.#asked = false;
+		this.#holdRecord();
+	}
+
+	/** The row nearest `from` whose key is `key`, of those the source holds: a thread can show one record in two rows. */
+	#rowOfKey(key: string, from: number): number | undefined {
+		let nearest: number | undefined;
+		for (let at = 0; at < this.#rowCount(); at++) {
+			const row = this.source?.rowAt(at);
+			if (row !== undefined && this.rowKey(row) === key && (nearest === undefined || Math.abs(at - from) < Math.abs(nearest - from))) nearest = at;
+		}
+		return nearest;
+	}
+
+	/** Takes the reader to the row their record moved to, which stands as far from the top of the view as it did. */
+	#moveTo(row: number): void {
+		this.#asked = false;
+		this.#returned = { at: ROW_PLACE.START, from: this.#held?.from ?? 0, ...this.#returned, row };
+		if (this.#record !== null) this.#record = { ...this.#record, at: row };
+		this.#showReturned();
+	}
+
 	/** Whether the window shows `place`'s row where it is to stand: as its first row, or as its last. */
-	#stands({ row, at }: { row: number; at: TRowPlace }): boolean {
+	#stands({ row, at }: TPlace): boolean {
 		const { first, visible } = this.#window;
 		return at === ROW_PLACE.END ? first + visible - 1 === this.#lastShown(row) : first === row;
 	}
@@ -291,13 +360,16 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 
 	#returnTo(row: number, at: TRowPlace): void {
 		if (this.follow) this.#follow.setAtBottom(false);
-		this.#returned = { row, at };
+		this.#asked = false;
+		this.#returned = { row, at, from: 0 };
+		this.#holdRecord();
 		this.#showReturned();
 	}
 
 	/** The reader moves, so the rows are no longer shown from the row they returned to. */
 	#readerMoves = (): void => {
 		this.#returned = null;
+		if (this.#asked) this.#forget();
 		this.#readerInputAt = Date.now();
 	};
 
@@ -412,6 +484,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			void this.updateComplete.then(() => {
 				if (this.#place === place) this.#scrollToRow(place.row, place.at);
 			});
+		this.#holdRecord();
 		if (this.source && last >= first) void this.source.ensureRange(first, last + 1);
 		const count = this.#rowCount();
 		const short = Math.max(0, count - (this.#window.first + this.#window.visible));
