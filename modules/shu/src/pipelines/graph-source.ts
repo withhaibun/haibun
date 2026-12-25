@@ -20,6 +20,7 @@ import { activeSitePrincipal, adoptSitePrincipal, hasDefaultSitePrincipal } from
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
+import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import { readTaskStates, taskTypes, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import type { TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import { withOntologySchema } from "../derivations/ontology-projection.js";
@@ -115,12 +116,12 @@ function resourceRels(world: TWorld): ReturnType<typeof buildResourceRels> {
 	return rels;
 }
 
-/** The records each type's query selects in what this instance holds. A view that federates peers draws types only a peer declares, and a peer
+/** The records each type's query selects in what this instance holds, within the sample's window of time where it has one. A view that federates peers draws types only a peer declares, and a peer
  *  is sent queries of types only its reader declares, so a query of a type this instance doesn't declare selects none of its records. */
-async function sampledOnly(world: TWorld, queries: Readonly<Record<string, string>>): Promise<TOnlyRecords> {
+async function sampledOnly(world: TWorld, queries: Readonly<Record<string, string>>, window: TTimeWindow | undefined): Promise<TOnlyRecords> {
 	const declared = ([type]: readonly [string, string]): boolean => persistedDomainOf(world.domains, type) !== undefined;
 	const none = Object.fromEntries(Object.entries(queries).map(([type, expression]) => [type, { expression, ids: [] }]));
-	return { ...none, ...(await queriedRecords(world, world.shared.getStore(), Object.fromEntries(Object.entries(queries).filter(declared)))) };
+	return { ...none, ...(await queriedRecords(world, world.shared.getStore(), Object.fromEntries(Object.entries(queries).filter(declared)), window)) };
 }
 
 /**
@@ -132,7 +133,7 @@ export async function clusteredQuads(world: TWorld, request: TClusteredRequest):
 	const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
 	const { accessLevel = AccessQuery.all, queries, window } = request.selection === undefined ? {} : request.selection;
 	// A query reads every level: the records it names are sampled at the level the selection states, as every other record is.
-	const only = queries === undefined ? undefined : await sampledOnly(world, queries);
+	const only = queries === undefined ? undefined : await sampledOnly(world, queries, window);
 	const result = await world.shared.getStore().getClusteredQuads({ perTypeLimit, types: request.types, accessLevel, records: "drawn", scope: request.scope, only, window });
 	const rels = resourceRels(world);
 	const model = new QuadGraphModel(
