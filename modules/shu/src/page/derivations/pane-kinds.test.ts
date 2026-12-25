@@ -7,6 +7,7 @@ import { malformedHrefRefusal, partNotValidRefusal } from "@haibun/core/lib/mdld
 import {
 	addressWithoutTypeRefusal,
 	columnEntryOf,
+	entryWithoutPaneRefusal,
 	paneIdOfEntry,
 	paneTypeOf,
 	parseColEntry,
@@ -21,10 +22,10 @@ import {
 import { SHU_TAG } from "../../domains/elements.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 
-/** The refusal a test context states of a record's entry, by why its kind refuses it. */
+/** The refusal a test context states of an entry, by why it opens no pane. */
 const refusedFor = (error: string): TPageRefusal => ({ error });
-/** A context whose catalog doesn't declare a record component, and titles a component by its tag. */
-const CONTEXT: TPaneContext = { recordComponent: () => undefined, componentTitle: (tag) => tag, refused: refusedFor };
+/** A context whose catalog doesn't declare a record component, and whose page has the module's own components, each titled by its tag. */
+const CONTEXT: TPaneContext = { recordComponent: () => undefined, componentTitle: (tag) => (Object.values<string>(SHU_TAG).includes(tag) ? tag : undefined), refused: refusedFor };
 
 /** A pane of each kind an address names. The views picker opens from a step's products, so an address doesn't name it. */
 const ADDRESSED: DesiredPane[] = [
@@ -42,7 +43,7 @@ const ADDRESSED: DesiredPane[] = [
 	{ paneType: "action", action: ActionSchema.parse("Read:public") },
 	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts" },
 	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts", line: 12 },
-	{ paneType: "refused", entry: "m-1", refusal: refusedFor(addressWithoutTypeRefusal("m-1")) },
+	{ paneType: "refused", entry: "e:m-1", refusal: refusedFor(addressWithoutTypeRefusal("m-1")) },
 ];
 
 describe("the kinds of pane", () => {
@@ -56,7 +57,7 @@ describe("the kinds of pane", () => {
 		for (const d of ADDRESSED) {
 			const parsed = parseColEntry(columnEntryOf(d), CONTEXT);
 			expect(parsed, columnEntryOf(d)).toEqual(d);
-			expect(parsed === null ? undefined : paneIdOf(parsed)).toBe(paneIdOf(d));
+			expect(paneIdOf(parsed)).toBe(paneIdOf(d));
 		}
 	});
 
@@ -71,15 +72,26 @@ describe("the kinds of pane", () => {
 		expect(revealed).toEqual([{ exact: "here" }]);
 	});
 
-	it("refuses a record's entry that names an id without its type as a pane that <shu-refusal> shows, and skips an entry without an id", () => {
+	it("refuses a record's entry that names an id without its type as a pane that <shu-refusal> shows", () => {
 		const refused = parseColEntry("e:m-1", CONTEXT);
-		expect(refused).toEqual({ paneType: "refused", entry: "m-1", refusal: refusedFor(addressWithoutTypeRefusal("m-1")) });
-		if (refused === null) throw new Error("the entry is refused as a pane");
+		expect(refused).toEqual({ paneType: "refused", entry: "e:m-1", refusal: refusedFor(addressWithoutTypeRefusal("m-1")) });
 		expect(tagOf(refused, CONTEXT)).toBe(SHU_TAG.REFUSAL);
 		const view = document.createElement("div") as HTMLElement & { refusal?: TPageRefusal };
 		seedView(refused, view);
 		expect(view.refusal, "the view is given the refusal before it attaches").toEqual(refusedFor(addressWithoutTypeRefusal("m-1")));
-		expect(parseColEntry("e:", CONTEXT), "an entry without an id doesn't name a record").toBeNull();
+	});
+
+	it.each([
+		{ names: "the index, which the page always shows", entry: "query" },
+		{ names: "a component the page doesn't have", entry: "acme-absent" },
+		{ names: "a word with a space", entry: "Bad Tag" },
+		{ names: "a component by its class", entry: "ShuGraphView" },
+		{ names: "a filter without its value", entry: "f:Email:from" },
+		{ names: "a step by no method", entry: "def:not a method" },
+		{ names: "a source without its path", entry: "src:@haibun/core" },
+	])("refuses an entry that names $names as a pane, where the entry places it", ({ entry }) => {
+		expect(parseColEntry(`${entry}~min`, CONTEXT)).toEqual({ paneType: "refused", entry, refusal: refusedFor(entryWithoutPaneRefusal(entry)), flag: "min" });
+		expect(paneIdOfEntry(`${entry}~min`), "the entry names the pane the page holds").toBe(paneIdOf(parseColEntry(entry, CONTEXT)));
 	});
 
 	it.each([
@@ -88,8 +100,8 @@ describe("the kinds of pane", () => {
 	])("refuses a record's entry that names $names as a pane, at the entry the address states", ({ part, reason }) => {
 		const entry = `e:Email:m-1:~:${part}`;
 		const refused = parseColEntry(entry, CONTEXT);
-		expect(refused).toEqual({ paneType: "refused", entry: entry.slice(2), refusal: refusedFor(reason) });
-		expect(paneIdOfEntry(entry), "the entry names the pane the page holds").toBe(refused === null ? undefined : paneIdOf(refused));
+		expect(refused).toEqual({ paneType: "refused", entry, refusal: refusedFor(reason) });
+		expect(paneIdOfEntry(entry), "the entry names the pane the page holds").toBe(paneIdOf(refused));
 	});
 
 	it("gives a new component pane's view its data before the view attaches, and doesn't give another kind's view data", () => {

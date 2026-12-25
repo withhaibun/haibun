@@ -1,5 +1,5 @@
 /** The page's panes, as a view opens, closes and activates them and the page opens its strip (`page/pipelines/panes.ts`). */
-import { activePane, pagePaneStrip, pagePanes, pagePreferences, pageRegistry, panesHeld } from "../root.js";
+import { activePane, pageElements, pagePaneStrip, pagePanes, pagePreferences, pageRegistry, pageViewLoader, panesHeld } from "../root.js";
 import * as Panes from "../pipelines/panes.js";
 import { navigate, routeCell } from "./route-controller.js";
 import { PanesRouteSchema, type TRoutePatch } from "../domains/route.js";
@@ -21,9 +21,9 @@ import type { ShuFilterColumn } from "../components/shu-filter-column.js";
 import type { ShuTypeColumn } from "../components/shu-type-column.js";
 import type { ShuThreadColumn } from "../components/shu-thread-column.js";
 
-/** The addresses that replace a record's entry naming an id without its type: the index, and the view of each type the page
+/** The addresses that replace an entry that opens no pane: the index, and the view of each type the page
  *  reads, where it holds the catalog that lists them. */
-function addressesInPlaceOfId(): TRemedyAddress[] {
+function addressesInPlace(): TRemedyAddress[] {
 	const index = { label: "Open the index", href: hashWithColumns([]), concern: pageConcern("address-index") };
 	const types = holdsCatalog(pageRegistry()) ? heldCatalog(pageRegistry(), "the types a record's entry may name").types : [];
 	const ofType = (type: string): TRemedyAddress => ({
@@ -34,8 +34,8 @@ function addressesInPlaceOfId(): TRemedyAddress[] {
 	return [index, ...types.map(ofType)];
 }
 
-/** The refusal of an address that a record can't be opened by, as one without its type or its id is, with the page's addresses in its place. */
-export const unaddressedRecord = (error: string): TPageRefusal => ({ error, remedy: { do: OPEN_ADDRESS, addresses: addressesInPlaceOfId() } });
+/** The refusal of an address that opens no pane, such as a record's without its type or its id, with the page's addresses in its place. */
+export const unaddressedRecord = (error: string): TPageRefusal => ({ error, remedy: { do: OPEN_ADDRESS, addresses: addressesInPlace() } });
 
 /** What a pane's kind reads from the catalog the page holds. A component pane restored in a carried page without the site's
  *  registry takes its tag as its title. */
@@ -43,9 +43,9 @@ export const PANE_CONTEXT: Kinds.TPaneContext = {
 	refused: unaddressedRecord,
 	recordComponent: (type) => recordComponent(heldCatalog(pageRegistry(), `the component of ${type}`), type),
 	componentTitle: (tag) => {
-		if (!holdsCatalog(pageRegistry())) return tag;
-		const summary = uiOfComponent(heldCatalog(pageRegistry(), `the title of ${tag}`), tag)?.summary;
-		return typeof summary === "string" ? summary : tag;
+		const declared = holdsCatalog(pageRegistry()) ? uiOfComponent(heldCatalog(pageRegistry(), `the title of ${tag}`), tag) : undefined;
+		if (declared === undefined && pageViewLoader(tag) === undefined && !pageElements().isDefined(tag)) return undefined;
+		return typeof declared?.summary === "string" ? declared.summary : tag;
 	},
 };
 
@@ -119,5 +119,5 @@ export const shownPanes = (): Kinds.DesiredPane[] => [...pagePanes().state.get()
 /** Whether the page shows the pane `id`. */
 export const showsPane = (id: string): boolean => pagePanes().state.get().desired.has(id);
 
-/** Returns the pane a column entry names, or null for an entry that doesn't name one. */
-export const paneOfEntry = (raw: string): Kinds.DesiredPane | null => Kinds.parseColEntry(raw, PANE_CONTEXT);
+/** Returns the pane a column entry names, which is its refusal where the page can't open what it names. */
+export const paneOfEntry = (raw: string): Kinds.DesiredPane => Kinds.parseColEntry(raw, PANE_CONTEXT);

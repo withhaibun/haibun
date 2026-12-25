@@ -17,6 +17,7 @@ import { readActualityFeature } from "../client-cache/controllers/device-control
 import { SHU_TAG } from "../../domains/elements.js";
 import { addsToSelection, type DesiredPane, paneHref } from "../derivations/pane-kinds.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
+import { stubViews } from "../../test/pane-strip.js";
 
 const S = stepMethodName("S", "s");
 
@@ -74,6 +75,7 @@ describe("a link to a pane", () => {
 	});
 
 	it("carries the view state a link opens its pane with", () => {
+		stubViews(SHU_TAG.UNIFICATION);
 		expect(deepLinkOf(hashWithColumns([SHU_TAG.UNIFICATION], { "u-goal": "vc" }))).toEqual({
 			pane: { paneType: "component", tag: SHU_TAG.UNIFICATION, label: SHU_TAG.UNIFICATION },
 			route: { "u-goal": "vc" },

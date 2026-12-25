@@ -65,8 +65,7 @@ export function deepLinkOf(href: string): TDeepLink | null {
 	const { patch, malformed } = statedBy(href);
 	const { [COLUMN_PARAM]: columns = [], [ACTIVE_PARAM]: active, ...route } = patch;
 	if (malformed.length > 0 || active !== undefined) return null;
-	const pane = columns.length === 1 ? paneOfEntry(itemAt(columns, 0)) : null;
-	return pane && { pane, route };
+	return columns.length === 1 ? { pane: paneOfEntry(itemAt(columns, 0)), route } : null;
 }
 
 /** Follow a link: open its pane beside the one from which it was followed, with what the route states beside it, in one history entry. */

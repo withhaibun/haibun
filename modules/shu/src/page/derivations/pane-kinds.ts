@@ -21,7 +21,8 @@ const FlagSchema = z.enum(["min", "max"]).optional();
 const PLACEMENT = { flag: FlagSchema, docked: z.boolean().optional(), label: z.string().optional() };
 /** The fields of a pane that shows a record by its type and id, and its placement. */
 const OF_SUBJECT = { persistedAs: z.string(), subject: z.string(), ...PLACEMENT };
-const TagSchema = z.string().regex(/^[a-z][a-z0-9-]*$/);
+/** A component's tag is a custom element's name, which HTML has hold a hyphen, so a word without one never names a component. */
+const TagSchema = z.string().regex(/^[a-z][a-z0-9]*-[a-z0-9-]*$/);
 
 export const DesiredPaneSchema = z.discriminatedUnion("paneType", [
 	z.object({ paneType: z.literal("component"), tag: TagSchema, data: z.record(z.string(), z.unknown()).optional(), ...PLACEMENT, label: z.string() }),
@@ -49,7 +50,7 @@ export const DesiredPaneSchema = z.discriminatedUnion("paneType", [
 	z.object({ paneType: z.literal("action"), action: ActionSchema, ...PLACEMENT }),
 	/** A source file, by the package that holds it and its path from the top of its repository, at a line of it. */
 	z.object({ paneType: z.literal("source"), ...SourceLinkSchema.pick({ package: true, path: true }).shape, line: SourceLinkSchema.shape.line.optional(), ...PLACEMENT }),
-	/** A record's entry the page refuses, by the entry as the address states it, with the refusal and its remedy. */
+	/** A column entry the page can't open, as the address states it, with the refusal and its remedy. */
 	z.object({ paneType: z.literal("refused"), entry: z.string().min(1), refusal: PageRefusalSchema, ...PLACEMENT }),
 ]);
 
@@ -73,9 +74,13 @@ export const addsToSelection = (e?: Pick<MouseEvent, "ctrlKey" | "shiftKey" | "m
 export const addressWithoutTypeRefusal = (id: string): string =>
 	`this address gives the id ${id} without a type, so the record can't be opened. A record's address gives its type and its id.`;
 
-/** What a pane's kind reads from the page: the component a type's records open in, a component's title, and the refusal of a
- *  record's entry, by why its kind refuses it. */
-export type TPaneContext = { recordComponent(type: string): string | undefined; componentTitle(tag: string): string; refused(reason: string): TPageRefusal };
+/** The refusal for a column entry that states no pane, or a component that neither the page nor a concern has. */
+export const entryWithoutPaneRefusal = (entry: string): string =>
+	`this address names the pane ${entry}, which the page doesn't have. A pane is a view of the page, a component that a concern declares, or a record, type, step or source.`;
+
+/** What a pane's kind reads from the page: the component a type's records open in, the title of a component the page can open, undefined for a tag it
+ *  can't, and the refusal of an entry, by why it opens no pane. */
+export type TPaneContext = { recordComponent(type: string): string | undefined; componentTitle(tag: string): string | undefined; refused(reason: string): TPageRefusal };
 
 /** A view that shows a component pane's data. */
 type TProductsView = HTMLElement & { products?: Record<string, unknown> };
@@ -263,9 +268,9 @@ export const PANE_KINDS = {
 			if (d.line !== undefined) (view as TSourceView).revealLine?.(d.line);
 		},
 	},
-	// A record's entry that the entity kind refuses keeps its entry, so the address the reader followed stays as they wrote it.
+	// A refused entry stays whole, so the address the reader followed stays as they wrote it.
 	refused: {
-		prefix: "e:",
+		prefix: "",
 		address: (d) => d.entry,
 		entry: byId,
 		tag: () => SHU_TAG.REFUSAL,
@@ -324,28 +329,27 @@ export const updateView = (d: DesiredPane, view: HTMLElement): void => kindOf(d)
 
 /** Returns the kind whose prefix starts `body`, with what the rest of `body` states of a pane of it, null where the kind can't read it, and why where the kind refuses it, or undefined for
  *  an entry without a kind's prefix, which is a component's tag. */
-function kindNamed(body: string): { paneType: DesiredPaneType; stated: string; parsed: object | null; refused?: string } | undefined {
+function kindNamed(body: string): { paneType: DesiredPaneType; parsed: object | null; refused?: string } | undefined {
 	for (const [paneType, kind] of Object.entries(PANE_KINDS) as [DesiredPaneType, TAnyPaneKind][]) {
 		if (!kind.prefix || !kind.parse || !body.startsWith(kind.prefix)) continue;
-		const stated = body.slice(kind.prefix.length);
-		const read = kind.parse(stated);
-		return typeof read === "string" ? { paneType, stated, parsed: null, refused: read } : { paneType, stated, parsed: read };
+		const read = kind.parse(body.slice(kind.prefix.length));
+		return typeof read === "string" ? { paneType, parsed: null, refused: read } : { paneType, parsed: read };
 	}
 	return undefined;
 }
 
-/** Returns the pane a column entry names, or null for an entry that doesn't name one, which a restore skips. The prefix names
- *  the kind, an entry without a kind's prefix is a component's tag, and the entry's endings state where the pane stands. A
- *  record's entry its kind refuses is a refused pane, whose refusal the context states with its remedy: one that names an id
- *  without its type, or a part that can't be read. */
-export function parseColEntry(raw: string, context: TPaneContext): DesiredPane | null {
+/** Returns the pane a column entry names. The prefix names the kind, an entry without a kind's prefix is a component's tag, and the entry's endings state
+ *  where the pane stands. Every entry states a pane: one the page can't open is a refused pane, which states why with its remedy, such as a record's id
+ *  without its type, a part that can't be read, or a component the page doesn't have. */
+export function parseColEntry(raw: string, context: TPaneContext): DesiredPane {
 	const { id: body, endings } = splitPaneEntry(raw);
 	const placement = { flag: endings.has("max") ? ("max" as const) : endings.has("min") ? ("min" as const) : undefined, docked: endings.has("dock") || undefined };
 	const named = kindNamed(body);
-	if (named === undefined) return parsedPane({ paneType: "component", tag: body, label: context.componentTitle(body), ...placement });
-	const { paneType, stated, parsed, refused } = named;
-	if (parsed !== null) return parsedPane({ paneType, ...parsed, ...placement });
-	return refused === undefined ? null : parsedPane({ paneType: "refused", entry: stated, refusal: context.refused(refused), ...placement });
+	const stated = named === undefined ? { paneType: "component", tag: body, label: context.componentTitle(body) } : { paneType: named.paneType, ...named.parsed };
+	const read = DesiredPaneSchema.safeParse({ ...stated, ...placement });
+	if (read.success) return read.data;
+	const why = named?.refused === undefined ? entryWithoutPaneRefusal(body) : named.refused;
+	return DesiredPaneSchema.parse({ paneType: "refused", entry: body, refusal: context.refused(why), ...placement });
 }
 
 /** Returns the id of the pane a column entry names: the entry without its endings and without the part or the line it opens the pane at. */
@@ -360,12 +364,6 @@ export function paneIdOfEntry(raw: string): string {
 export function paneTypeOf(raw: string): string | undefined {
 	const parsed: { persistedAs?: unknown } | null | undefined = kindNamed(splitPaneEntry(raw).id)?.parsed;
 	return typeof parsed?.persistedAs === "string" ? parsed.persistedAs : undefined;
-}
-
-/** Returns the pane `input` states, or null where the schema refuses it. */
-function parsedPane(input: unknown): DesiredPane | null {
-	const r = DesiredPaneSchema.safeParse(input);
-	return r.success ? r.data : null;
 }
 
 /** A pane's key in the `activePane` signal: its columnKey, or its column-type for the query pane, which doesn't have a

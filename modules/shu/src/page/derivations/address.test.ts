@@ -45,9 +45,9 @@ describe("the address of a route", () => {
 	});
 
 	it("states each parameter in one order, whatever the order of the patch, with the columns and the active pane last", () => {
-		const hash = "#?label=Email&access=public&scene=proof&col=shu-monitor-column&col=query&active=query";
-		expect(routeHash({ active: "query", col: [SHU_TAG.MONITOR_COLUMN, "query"], scene: "proof", access: Access.public, label: "Email" })).toBe(hash);
-		expect(routeHash(statedBy("#?active=query&col=shu-monitor-column&scene=proof&col=query&access=public&label=Email").patch)).toBe(hash);
+		const hash = "#?label=Email&access=public&scene=proof&col=shu-monitor-column&col=shu-unification&active=query";
+		expect(routeHash({ active: "query", col: [SHU_TAG.MONITOR_COLUMN, SHU_TAG.UNIFICATION], scene: "proof", access: Access.public, label: "Email" })).toBe(hash);
+		expect(routeHash(statedBy("#?active=query&col=shu-monitor-column&scene=proof&col=shu-unification&access=public&label=Email").patch)).toBe(hash);
 	});
 
 	it("leaves out a parameter at the value an address needn't state, and keeps a narrowing", () => {

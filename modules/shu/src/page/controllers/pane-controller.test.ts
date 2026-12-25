@@ -10,7 +10,7 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { INDEX_PANE_KEY, SHU_TAG } from "../../domains/elements.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { FRAGMENT_SPEC } from "@haibun/core/lib/domains/media-fragments.js";
 import { route } from "./route-controller.js";
@@ -23,7 +23,7 @@ import type { TStripElement } from "../ports.js";
 import type { TPanesRoute } from "../domains/route.js";
 import { activePane } from "../root.js";
 import { LAYOUT_KEY, PANE_CONTEXT, paneOfEntry, dismissPane, openStrip, relabelPane, requestPane, requestPaneFrom } from "./pane-controller.js";
-import { columnEntryOf, DesiredPaneSchema, paneIdOf, tagOf, labelOf } from "../derivations/pane-kinds.js";
+import { columnEntryOf, DesiredPaneSchema, entryWithoutPaneRefusal, paneIdOf, tagOf, labelOf } from "../derivations/pane-kinds.js";
 import { OPEN_ADDRESS } from "../domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import "../components/shu-refusal.js";
@@ -54,7 +54,7 @@ describe("derived helpers", () => {
 		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition], resolveOrigin), []));
 		const step = paneOfEntry("e:SeqPath:1790000000000-1.0.1.2");
 		expect(step).toEqual({ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: "1790000000000-1.0.1.2" });
-		expect(step === null ? undefined : tagOf(step, PANE_CONTEXT)).toBe(SHU_TAG.STEP_DETAIL);
+		expect(tagOf(step, PANE_CONTEXT)).toBe(SHU_TAG.STEP_DETAIL);
 		declareSpec(emptyMeta());
 	});
 
@@ -81,55 +81,51 @@ describe("derived helpers", () => {
 });
 
 describe("a column entry", () => {
+	beforeEach(() => stubViews(SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW));
+
 	it("round-trips a component pane", () => {
 		const d = paneOfEntry(SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
-		expect(d?.paneType).toBe("component");
-		if (d?.paneType === "component") expect(d.tag).toBe(SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
+		expect(d.paneType).toBe("component");
+		if (d.paneType === "component") expect(d.tag).toBe(SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
 	});
 
 	it("round-trips an entity pane with a flag", () => {
 		const d = paneOfEntry("e:Email:msg-1~max");
-		expect(d?.paneType).toBe("entity");
-		expect(d?.flag).toBe("max");
-		expect(d && paneIdOf(d)).toBe("e:Email:msg-1");
+		expect(d.paneType).toBe("entity");
+		expect(d.flag).toBe("max");
+		expect(paneIdOf(d)).toBe("e:Email:msg-1");
 	});
 
 	it("round-trips an entity pane at a part: a passage it quotes, or a page of its media", () => {
 		for (const selector of [{ exact: "the back door" }, { conformsTo: FRAGMENT_SPEC.pdf, value: "page=2" }]) {
 			const entry = columnEntryOf({ paneType: "entity", persistedAs: "File", id: "f-1", selector });
 			const d = paneOfEntry(entry);
-			expect(d?.paneType === "entity" && d.selector, entry).toEqual(selector);
-			expect(d && paneIdOf(d), "the part isn't the pane's identity").toBe("e:File:f-1");
+			expect(d.paneType === "entity" && d.selector, entry).toEqual(selector);
+			expect(paneIdOf(d), "the part isn't the pane's identity").toBe("e:File:f-1");
 		}
 	});
 
 	it("reads where a pane stands from its entry's endings, in either order", () => {
 		for (const raw of ["shu-monitor-column~dock~min", "shu-monitor-column~min~dock"]) {
 			const d = paneOfEntry(raw);
-			expect(d?.docked, raw).toBe(true);
-			expect(d?.flag, raw).toBe("min");
-			expect(d && paneIdOf(d), raw).toBe(SHU_TAG.MONITOR_COLUMN);
+			expect(d.docked, raw).toBe(true);
+			expect(d.flag, raw).toBe("min");
+			expect(paneIdOf(d), raw).toBe(SHU_TAG.MONITOR_COLUMN);
 		}
-		expect(paneOfEntry(SHU_TAG.MONITOR_COLUMN)?.docked).toBeUndefined();
+		expect(paneOfEntry(SHU_TAG.MONITOR_COLUMN).docked).toBeUndefined();
 	});
 
 	it("round-trips a type pane (survives reload; not mistaken for a `t:` thread or a component tag)", () => {
 		const d = paneOfEntry("type:Issuer");
-		expect(d?.paneType).toBe("type");
-		if (d?.paneType === "type") expect(d.persistedAs).toBe("Issuer");
-		expect(d && paneIdOf(d)).toBe("type:Issuer");
-	});
-
-	it("returns null for malformed entries", () => {
-		expect(paneOfEntry("e:")).toBeNull();
-		expect(paneOfEntry("Bad Tag")).toBeNull();
-		expect(paneOfEntry("step:not.a.number")).toBeNull();
+		expect(d.paneType).toBe("type");
+		if (d.paneType === "type") expect(d.persistedAs).toBe("Issuer");
+		expect(paneIdOf(d)).toBe("type:Issuer");
 	});
 
 	it("refuses a record's entry that names an id without its type, with the index and the view of each type the page reads as its remedy", () => {
 		declareSpec({ ...emptyMeta(), types: ["Email"] });
 		const refused = paneOfEntry("e:m-1");
-		if (refused?.paneType !== "refused") throw new Error(`the entry is refused as a pane, and parses as ${JSON.stringify(refused)}`);
+		if (refused.paneType !== "refused") throw new Error(`the entry is refused as a pane, and parses as ${JSON.stringify(refused)}`);
 		expect(tagOf(refused, PANE_CONTEXT)).toBe(SHU_TAG.REFUSAL);
 		expect(refused.refusal.remedy).toEqual({
 			do: OPEN_ADDRESS,
@@ -139,11 +135,6 @@ describe("a column entry", () => {
 			],
 		});
 		declareSpec(emptyMeta());
-	});
-
-	it("rejects components with uppercase or whitespace", () => {
-		expect(paneOfEntry("ShuGraphView")).toBeNull();
-		expect(paneOfEntry("shu graph")).toBeNull();
 	});
 
 	it("DesiredPaneSchema rejects unknown paneType", () => {
@@ -262,18 +253,22 @@ describe("the page's panes", () => {
 		expect(child.products).toEqual({ goals: ["second"] });
 	});
 
-	it("malformed col= entries are skipped, not crashed-on", async () => {
-		arriveAt("#?col=Bad+Tag&col=shu-polymorphic-graph-view");
-		await nextTask();
-		const cols = route().col;
-		expect(cols).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
-	});
-
 	it("shows a record's entry that names an id without its type as its refusal, which keeps the entry in the address", async () => {
 		arriveAt("#?col=e:m-1");
 		await nextTask();
 		expect(refusalsIn(document.body), "the refusal's view is given the refusal and its remedy").toMatchObject([{ remedy: { do: OPEN_ADDRESS } }]);
 		expect(route().col).toEqual(["e:m-1"]);
+	});
+
+	it("shows an entry that names the index, or a component that neither the page nor a concern has, as its refusal, and opens the pane beside it", async () => {
+		const entries = [INDEX_PANE_KEY, "acme-absent"];
+		arriveAt(Address.hashWithColumns([...entries, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]));
+		await nextTask();
+		expect(refusalsIn(document.body)).toEqual(
+			entries.map((entry) => expect.objectContaining({ error: entryWithoutPaneRefusal(entry), remedy: expect.objectContaining({ do: OPEN_ADDRESS }) })),
+		);
+		expect(document.querySelector(SHU_TAG.POLYMORPHIC_GRAPH_VIEW)).not.toBeNull();
+		expect(route().col, "the address stays as the reader wrote it").toEqual([...entries, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
 	});
 
 	it("dismiss after open rewrites the hash so the closed pane's col= entry is gone", async () => {

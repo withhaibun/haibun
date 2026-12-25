@@ -126,7 +126,7 @@ function restore(scope: TPanesScope): void {
 	const named = new Map<string, DesiredPane>();
 	for (const raw of entries) {
 		const d = Kinds.parseColEntry(raw, scope.kinds);
-		if (d) named.set(Kinds.paneIdOf(d), withMinimized(scope, d));
+		named.set(Kinds.paneIdOf(d), withMinimized(scope, d));
 	}
 	// An open record or source that the route states at another part or line shows it, as a request for it does.
 	for (const [id, d] of named) {
