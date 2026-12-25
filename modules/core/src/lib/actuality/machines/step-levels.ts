@@ -18,12 +18,22 @@ export class StepLevels {
 	begin(path: TSeqPath, level: AccessLevel, readAt: AccessLevel | undefined, narrowed: boolean): Readonly<TStepLevel> {
 		const begun: TStepLevel = { level, readAt };
 		this.#held.set(path.join("."), begun);
-		if (!narrowed) return begun;
-		for (let depth = path.length - 1; depth > 0; depth--) {
-			const above = this.#held.get(path.slice(0, depth).join("."));
-			if (above !== undefined) above.readAt = morePrivate(above.readAt, level);
-		}
+		if (narrowed) this.#mayQuote(path.slice(0, -1), level);
 		return begun;
+	}
+
+	/** States that the step at `path` returned a value read at `level`, which its result and those of the steps above it in progress quote, where `level` is more private than its record. */
+	returned(path: TSeqPath, level: AccessLevel): void {
+		const held = this.#held.get(path.join("."));
+		if (held !== undefined && moreRestricted(held.level, level) !== held.level) this.#mayQuote(path, level);
+	}
+
+	/** Holds that the step at `path` and each above it may quote a value read at `level`. */
+	#mayQuote(path: TSeqPath, level: AccessLevel): void {
+		for (let depth = path.length; depth > 0; depth--) {
+			const step = this.#held.get(path.slice(0, depth).join("."));
+			if (step !== undefined) step.readAt = morePrivate(step.readAt, level);
+		}
 	}
 
 	/** The level of the values that the result of the step at `path` may quote, where it is more private than the step's record, and undefined otherwise. */

@@ -75,6 +75,10 @@ function readLevelOf(action: string): AccessLevel | undefined {
 	return parsed.success ? parsed.data : undefined;
 }
 
+/** The level of the read a step requires of its caller, which its record's readers read at too, or undefined where it requires none. */
+export const levelRequired = ({ capability, readsAt }: Pick<TStepReads, "capability" | "readsAt">): AccessLevel | undefined =>
+	readsAt ?? (capability === undefined ? undefined : readLevelOf(capability));
+
 /** A step as `isRead` reads it: its contract as the step declares it, as its descriptor carries it or as a page's fixture states
  *  it, and the process grants it declares. */
 type TReadStated = { contract?: TStepContract | TContractSentences | TStatedContract; processGrants?: readonly TProcessGrant[] };

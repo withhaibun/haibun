@@ -2,6 +2,7 @@
  * A step's record: the SeqPath individual a step writes once at its start and once at its end. Its start states every
  * field a reader requires, and its end is its start with how it ended, so each is one write.
  */
+import * as z from "zod";
 import {
 	HYPERMEDIA,
 	isNestedEvent,
@@ -19,22 +20,24 @@ import {
 	EVENT_TYPE,
 	LIFECYCLE_STAGE,
 } from "../../domains/protocol.js";
-import type { TFeatureStep } from "../../steps/domains/stepper.js";
-import { LinkRelations, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
+import type { TFeatureStep, TStepperStep } from "../../steps/domains/stepper.js";
+import { contractProducts } from "../../steps/domains/contract.js";
+import { recordLevel } from "../../steps/domains/quad-types.js";
+import { Access, isPersisted, LinkRelations, moreRestricted, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TWorld } from "../domains/world.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName, levelPath, parseRecordName, parseSeqPath, type TRecordName } from "../domains/seq-path.js";
 import type { TActuality, TActualityMove } from "../machines/actuality.js";
 import type { TStepFailure } from "../domains/step-failure.js";
 import { actsAsItself, isNested, type TCallContext } from "../../domains/capability-context.js";
-import { actionsOf, capabilityAllows } from "../../domains/actions.js";
+import { actionsOf, capabilityAllows, levelRequired } from "../../domains/actions.js";
 import { referenceTo, type TLeveledFields } from "../../records/domains/unit.js";
 import { tracedFields, type TTracedFeature } from "./trace-records.js";
 import { obscuredData, obscuredText } from "../../steps/derivations/obscured.js";
 import { lineOfAction } from "../../steps/derivations/predicate-registry.js";
 import { joinedLine } from "../../steps/derivations/statement-ast.js";
 import { writtenValue } from "../../steps/derivations/named-vars.js";
-import { DOMAIN_BACKGROUND_NAMES, paramDomainKey } from "../../domains/domains.js";
+import { DOMAIN_BACKGROUND_NAMES, normalizeDomainKey, paramDomainKey } from "../../domains/domains.js";
 
 /** The authorization a step's own record states: the call's capabilityAction where the caller named the step, the held action
  *  that allowed the step, and the record of the delegation the call was made under. */
@@ -181,6 +184,21 @@ export type TStepEnded = {
 
 /** The error of a step's record where its reason quotes a value read at `level`, which is more private than the record. */
 export const quotedReason = (level: AccessLevel): string => `the reason quotes a value read at ${level}, so the record of the step beneath it that read the value states it`;
+
+/** The level of what a step returned: for each value its contract names, the level that a record of a persisted type states, and otherwise the level of the read the step requires of its caller. A value with
+ *  neither, such as a file's text or another program's response, is private, since nothing states who may read it. Undefined for the products of a statement, whose own step states their level. */
+export function returnedLevel(step: TStepperStep, products: Readonly<Record<string, unknown>>, domains: TWorld["domains"]): AccessLevel | undefined {
+	const { domain, fields } = contractProducts(step);
+	const values = domain !== undefined ? [{ key: domain, value: products as unknown }] : Object.entries({ ...fields }).map(([field, key]) => ({ key, value: products[field] }));
+	return values
+		.map(
+			({ key, value }) =>
+				(isPersisted(domains[normalizeDomainKey(key)]?.topology) ? recordLevel(z.record(z.string(), z.unknown()).parse(value)) : undefined) ??
+				levelRequired(step) ??
+				Access.private,
+		)
+		.reduce<AccessLevel | undefined>((narrowed, level) => (narrowed === undefined ? level : moreRestricted(narrowed, level)), undefined);
+}
 
 /** What the record and the events of a step state of its result `result`: the whole of it, or, where it quotes a value read at the more private level `quotes`, how the step ended and the parts its verdict
  *  is judged by. */

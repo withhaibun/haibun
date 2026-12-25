@@ -1,22 +1,23 @@
 /** A step as its events, its records and its result state it, where a value's domain states what a record holds in the value's place. */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { AStepper, declareSteps, READING, type TFeatureStep } from "../../steps/domains/stepper.js";
+import { AStepper, declareSteps, READING, type TFeatureStep, type TStepperStep } from "../../steps/domains/stepper.js";
 import { OK } from "../../domains/protocol.js";
 import { DOMAIN_CLAUSE, mapDefinitionsToDomains } from "../../domains/domains.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { createSteppers } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
-import { NOT_THAT_GWTA } from "../../steps/domains/contract.js";
+import { NOT_THAT_GWTA, type TStepContract } from "../../steps/domains/contract.js";
 import { CONJUNCTION_PATTERN } from "../../steps/domains/connectives.js";
 import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { Resolver } from "../pipelines/resolver.js";
 import { OBSCURED_VALUE } from "../../steps/domains/secrets.js";
-import { Access } from "../../domains/resources.js";
+import { readAction } from "../../domains/actions.js";
+import { Access, LinkRelations } from "../../domains/resources.js";
 import { SEQ_PATH_FIELD } from "../domains/seq-path.js";
-import { asRecorded, startRecord } from "./step-records.js";
+import { asRecorded, returnedLevel, startRecord } from "./step-records.js";
 
 /** A domain whose value a record leaves the part after `#` out of, as an invite's link is recorded without its token. */
 const DOMAIN_TICKET = "ticket";
@@ -73,5 +74,47 @@ describe("a step as its records state it", () => {
 			startRecord("1-1", { ...step, ...(bound === undefined ? {} : { bound }) }, {}, { ranVia: "local" }, call, undefined, "2026-12-25T00:00:00.000Z");
 		expect(started()).not.toHaveProperty(SEQ_PATH_FIELD.bindings);
 		expect(started({ names: ["name"], readAt: Access.private })).toMatchObject({ [SEQ_PATH_FIELD.bindings]: '{"name":"Ada"}' });
+	});
+});
+
+describe("the level of what a step returned", () => {
+	const LETTER = "letter";
+	const letter = declareDomain({
+		selectors: [LETTER],
+		schema: z.object({ id: z.string(), accessLevel: z.enum([Access.private, Access.public]) }),
+		description: "A letter",
+		topology: {
+			persistedAs: LETTER,
+			id: "id",
+			noun: { one: "letter", many: "letters" },
+			accessLevel: [Access.private, Access.public],
+			properties: { id: LinkRelations.IDENTIFIER.rel, accessLevel: LinkRelations.ACCESS_LEVEL.rel },
+		},
+	});
+	const known = mapDefinitionsToDomains([ticket, letter], resolveOrigin);
+	const returning = (products: TStepContract["products"], requires: Pick<TStepperStep, "capability" | "readsAt"> = {}): TStepperStep => ({
+		description: TEST_STEP,
+		gwta: "return it",
+		contract: { products },
+		action: () => Promise.resolve(OK),
+		...requires,
+	});
+
+	it("is the level that a returned record states", () => {
+		expect(returnedLevel(returning(LETTER), { id: "a", accessLevel: Access.public }, known)).toBe(Access.public);
+		expect(returnedLevel(returning(LETTER, { readsAt: Access.public }), { id: "a", accessLevel: Access.private }, known)).toBe(Access.private);
+	});
+
+	it("is the level the step reads at for a value that isn't a record, and private where the step states none", () => {
+		expect(returnedLevel(returning(DOMAIN_TICKET, { readsAt: Access.public }), {}, known)).toBe(Access.public);
+		expect(returnedLevel(returning(DOMAIN_TICKET, { capability: readAction(Access.opened) }), {}, known)).toBe(Access.opened);
+		expect(returnedLevel(returning(DOMAIN_TICKET, { capability: "Door:open" }), { accessLevel: Access.public }, known), "a value that states a level isn't a record").toBe(
+			Access.private,
+		);
+	});
+
+	it("is the most private of its fields' levels, and none of its own for the products of a statement", () => {
+		expect(returnedLevel(returning({ sent: LETTER, words: DOMAIN_TICKET }), { sent: { id: "a", accessLevel: Access.public }, words: TICKET }, known)).toBe(Access.private);
+		expect(returnedLevel(returning({ of: "statement" }), {}, known)).toBeUndefined();
 	});
 });

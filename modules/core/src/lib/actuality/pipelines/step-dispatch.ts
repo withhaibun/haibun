@@ -56,6 +56,7 @@ import {
 	heldUntil,
 	recordedResult,
 	resultText,
+	returnedLevel,
 	startRecord,
 	viewShown,
 	type TStepAuthorization,
@@ -325,9 +326,12 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 				if (actionResult.ok) {
 					if (actionResult.products && recorded) actionResult = { ...actionResult, products: { ...actionResult.products, [TRACE_SEQ_PATH]: featureStep.seqPath } };
 					actionResult = augmentViewHypermedia(world, action.step, actionResult, steppers);
-					// A fact is a record of actuality. Actuality doesn't record a read over a transport as a step or assert its products.
-					const { products } = recordable(actionResult);
-					if (recorded) await atLevel(narrowed, () => autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, products));
+					const { products } = actionResult;
+					const returned = products === undefined ? undefined : returnedLevel(action.step, products, world.domains);
+					if (returned !== undefined) world.runtime.stepLevels.returned(featureStep.seqPath, returned);
+					// A fact is a record of actuality, as private as the values it states. Actuality doesn't record a read over a transport as a step or assert its products.
+					if (recorded)
+						await atLevel(quotes() ?? narrowed, () => autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, products));
 				}
 				// A nested call's failure is part of its line's proof, so only a line's failure is logged as an error.
 				if (!actionResult.ok && featureStep.isSubStep !== true) {

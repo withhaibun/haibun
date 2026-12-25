@@ -43,6 +43,7 @@ import { actionsRequired, stepRequirements } from "../domains/actions.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { constructorName } from "../domains/constructor-name.js";
+import { publicReturns } from "./returned-levels.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers, declaredUpdates } from "../steps/domains/stepper.js";
 import { ComponentDelegationSchema, componentTargetPath } from "../domains/authority-types.js";
@@ -485,6 +486,13 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const sorted = Object.fromEntries(steps.sort(([a], [b]) => a.localeCompare(b)));
 				const required = schema === undefined ? sorted : { [SCHEMA_KEY]: schema, ...sorted };
 				await expect(`${JSON.stringify(required, null, "\t")}\n`).toMatchFileSnapshot(targetFile);
+			});
+
+			it("keeps what each step returns from a reader of public records alone, where the step doesn't state who may read it", async () => {
+				if (!touchesStepSurface) return;
+				const returned = await publicReturns((await steppersUnder(repository, rules.stepperRoots)).map(({ stepper }) => stepper));
+				expect(Object.keys(returned).length, "steps return products without a stated level").toBeGreaterThan(0);
+				expect(Object.fromEntries(Object.entries(returned).filter(([, places]) => places.length > 0))).toEqual({});
 			});
 
 			it("requires an action of the host's files of each step that takes a path of the host, apart from a step whose own act bounds the path", async () => {
