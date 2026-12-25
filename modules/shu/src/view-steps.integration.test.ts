@@ -10,6 +10,7 @@ import { described, REPOSITORY_SCAN_MS, type TFound } from "@haibun/core/lib/tes
 import { importsOf, parsedSource, sourceFiles, TEST_MODULE } from "@haibun/core/lib/test/repository-files.js";
 import { asExpandedFeatures } from "@haibun/core/lib/test/resolver-features.js";
 import { createSteppers } from "@haibun/core/lib/domains/util.js";
+import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import { FEATURE_HEADING, WAYPOINT_KEYWORD } from "@haibun/core/lib/domains/feature-headings.js";
 import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -17,6 +18,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import WebPlaywright from "@haibun/web-playwright";
+import { DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { backgrounds } from "../waypoints/backgrounds/views.feature.ts";
 
 const REPOSITORY = join(import.meta.dirname, "..", "..", "..");
@@ -62,6 +64,11 @@ describe(
 				),
 			];
 			expect(described(findings), fix).toEqual([]);
+		});
+
+		it("states the locator of a view as the locator itself, since Playwright reads a locator in quotes as text to look for", () => {
+			const lines = Object.values(backgrounds).flatMap((stated) => (typeof stated === "string" ? stated.split("\n") : stated));
+			expect(lines.filter((line) => typeof line === "string" && line.includes(typedTerm(DOMAIN_PAGE_LOCATOR, '"').slice(0, -1)))).toEqual([]);
 		});
 
 		it("calls only core's and web-playwright's steps in the wayfares of the waypoints of shu's views", () => {
