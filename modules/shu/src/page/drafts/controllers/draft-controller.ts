@@ -13,7 +13,7 @@ import { followCall, recordOnSite, rowsOnSite } from "../../controllers/read-con
 import { idOf } from "../../controllers/record-controller.js";
 import { pageLiveReads } from "../../root.js";
 import { heardOf } from "../derivations/heard-changes.js";
-import type { TDraftedText } from "../domains/draft-session.js";
+import { isSameText, type TDraftedText } from "../domains/draft-session.js";
 import { DraftRecords, type TDraftCalls } from "../pipelines/draft-records.js";
 import { DraftSession } from "../pipelines/draft-session.js";
 import { draftPorts } from "../root.js";
@@ -46,9 +46,8 @@ export class DraftController implements ReactiveController {
 	}
 
 	/** Whether the open session edits `text`. */
-	edits({ record, field, body, accessLevel }: TDraftedText): boolean {
-		const held = this.#text;
-		return held?.body === body && held.accessLevel === accessLevel && held.field === field && held.record.label === record.label && held.record.id === record.id;
+	edits(text: TDraftedText): boolean {
+		return this.#text !== undefined && isSameText(this.#text, text);
 	}
 
 	/** Opens the draft of `text`, and ends the session of any other. */
