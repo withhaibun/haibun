@@ -11,8 +11,8 @@ import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../ada
 
 /** Findings by the file that holds them, each finding with its count. */
 export type TFindings = Record<string, Record<string, number>>;
-/** One finding in a file, at the line it starts on where it has one. */
-export type TFound = { file: string; finding: string; line?: number };
+/** One finding in a file, at the line it starts on where it has one, with the name of the declaration that holds it where a rule states it. */
+export type TFound = { file: string; finding: string; line?: number; name?: string };
 /** Each finding as its file and what it found, so a rule whose findings must be none states them in its failure. */
 export const described = (found: readonly TFound[]): string[] => found.map(({ file, finding }) => `${file} ${finding}`);
 
@@ -68,7 +68,7 @@ function differences(from: TFindings, against: TFindings, direction: TDirection)
 /** The line of a count that differs from its record: its file, its finding, and the record and the count it becomes. */
 export const differenceLine = ({ file, finding, found, recorded }: TDifference): string => `  ${file}: ${finding} ${recorded} -> ${found}`;
 /** The line of a finding's site: its file and the line it is at. */
-export const siteLine = ({ file, line }: TFound): string => `    ${file}:${line}`;
+export const siteLine = ({ file, line, name }: TFound): string => `    ${file}:${line}${name === undefined ? "" : ` ${name}`}`;
 /** The refusal of counts that exceed the record in a baseline file, which names the file and the fix. */
 export const exceedingCountsRefusal = (baselineFile: string, fix: string): string => `These counts exceed what ${baselineFile} records. Fix each: ${fix}.`;
 /** The warning of counts that exceed the record in a baseline file, which names the file and the fix. */

@@ -724,6 +724,10 @@ them from `getConcerns` and names their keys in its step patterns.
 | Controller | A Lit `ReactiveController` a view holds. It reads the catalog's derivations and a machine's status, calls one pipeline or sends one machine event, and requests its host's update | domains, derivations, machines, pipelines, the composition root of its area or of an enclosing area |
 | View | A `ShuElement` that renders from the concern catalog and machine statuses, through controllers. A view imports another view | controllers, domains, derivations |
 
+Operations that share a port belong to one class that receives the port in its constructor, and functions over plain
+values stay functions. A test reads each file's exported functions and fails where three of them take the same port: a
+type a `ports.ts` declares with an operation, `TWorld`, `IQuadStore` or `GraphStore` (`CR9`).
+
 ## One flow
 
 1. Every request enters through `dispatchStep`: a feature line, an RPC call, an MCP call, a model's tool call and a

@@ -28,6 +28,7 @@ import {
 	SYMBOL_TABLE,
 	symbolFindings,
 } from "./literal-rules.js";
+import { repeatedPortFindings } from "./port-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, unstatedEnvFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, servedTestModules, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { actionsRequired, stepRequirements } from "../domains/actions.js";
@@ -58,7 +59,7 @@ export const GrantsFileSchema = z
 		]),
 	);
 import { unnamedExportsIn } from "./export-rules.js";
-import { parsedSources, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages, type TSources } from "./repository-files.js";
+import { parsedSource, parsedSources, resolvedSource, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages, type TSources } from "./repository-files.js";
 import {
 	declaredSteps,
 	unindexedFilters,
@@ -245,6 +246,18 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const holders = existsSync(baselineFile) ? ioAdaptersIn(readBaseline(baselineFile)) : "";
 				const fix = `route the request, the socket, the process or the thread through an adapter that holds its primitive and states its limits (${holders})`;
 				await expectWithinBaseline({ baselineFile, found: ioPrimitiveFindings(sources), testFile, fix, ...scopedOpt });
+			});
+			it("exports fewer than three functions of a file that take one port, apart from what port-functions.baseline.json records (CR9)", async () => {
+				const imported = new Map(sources);
+				const moduleOf = (importer: string, specifier: string) => {
+					const path = resolvedSource(repository, importer, specifier, rules.packages);
+					if (path === undefined) return undefined;
+					const held = imported.get(path) ?? parsedSource(repository, path);
+					imported.set(path, held);
+					return held;
+				};
+				const fix = "move the functions that take the port into one class that receives it in its constructor, and name the class for what it does";
+				await expectWithinBaseline({ baselineFile: baseline("port-functions"), found: repeatedPortFindings(sources, moduleOf), testFile, fix, ...scopedOpt });
 			});
 			it("runs each command as an executable and an argument array, without a shell (review C8, C9)", () => {
 				expect(described(shellCommandFindings(sources)), "spawn or execFile the executable with an argument array, so a path or a name stays one argument").toEqual([]);
