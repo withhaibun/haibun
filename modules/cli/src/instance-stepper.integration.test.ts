@@ -64,7 +64,7 @@ import { asStated, RECORDED_CALL, recordRun, recordRunIn, type TFeatureRun } fro
 import { RECORDS_STORE_FILE } from "@haibun/core/lib/records/domains/suite.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome, lineNotStartedRefusal } from "./pipelines/run-outcome.js";
-import { freePort, getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { caveatRefusal, freePort, getDefaultWorld, LOOPBACK_CAVEAT, underCaveat } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { activeSitePrincipal, DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
@@ -76,7 +76,7 @@ import { EARL_LABEL, EARL_OUTCOME, TEST_SUBJECT_KIND, waypointTestCase } from "@
 import { INSTANCE_LABEL, instanceServes } from "./domains/instance.js";
 import { boundRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
-import { REMEDY, requestRemedy, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, HOLDER_KIND, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TStepArgs } from "@haibun/core/lib/domains/protocol.js";
@@ -1102,14 +1102,10 @@ describe("launching an instance", () => {
 
 describe("a start under a capability's caveats", () => {
 	afterEach(() => vi.restoreAllMocks());
-	const LOOPBACK: TOpeningCaveat = { type: CAVEAT_TYPE.host, host: [LOOPBACK_INTERFACE] };
 	const PORTS: TOpeningCaveat = { type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 };
 	const [INSIDE, OUTSIDE, HOST_ID] = [8050, 8461, 9];
 	/** What a refusal states of a start that `caveat` doesn't admit. */
-	const refusedBy = ({ type }: TOpeningCaveat, stated: string) => ({
-		refused: { cause: REFUSAL_CAUSE.exceeds, bound: type, stated },
-		remedy: requestRemedy(CAVEATED_ACTION.spawn),
-	});
+	const refusedBy = (caveat: TOpeningCaveat, stated: string) => caveatRefusal(CAVEATED_ACTION.spawn, caveat, stated);
 	/** A supervisor whose children serve once they are forked, the calls of its processes, and a directory whose config states `moduleOptions`. */
 	const supervising = (moduleOptions: Record<string, string> = {}) => {
 		const supervisor = stepper();
@@ -1128,17 +1124,19 @@ describe("a start under a capability's caveats", () => {
 		const action = supervisor.steps[name]?.action;
 		if (action === undefined) throw new Error(`the supervisor has no step ${name}`);
 		const held = [...Object.values(SUPERVISOR_CAPABILITIES), CAVEATED_ACTION.spawn, WRITE_FILES_ACTION];
-		const caller = callerAt({ principal: "did:key:zCaller", held, ...(caveat === undefined ? {} : { caveats: [caveat] }) });
 		line += 1;
-		return runInCall(caller, () => action(args, { seqPath: [0, 1, 1, line] } as TFeatureStep) as Promise<TResult>);
+		const run = () => action(args, { seqPath: [0, 1, 1, line] } as TFeatureStep) as Promise<TResult>;
+		return caveat === undefined ? runInCall(callerAt({ principal: "did:key:zCaller", held }), run) : underCaveat(caveat, held, run);
 	};
 
 	it("is refused for the interface its config states, before its port is probed or a child is forked", async () => {
 		const { supervisor, forked, probed, where } = supervising({ [INSTANCE_INTERFACE_ENV]: "0.0.0.0" });
-		await expect(calling(supervisor, "startInstance", { where, port: INSIDE, hostId: HOST_ID }, LOOPBACK)).rejects.toMatchObject(refusedBy(LOOPBACK, `0.0.0.0:${INSIDE}`));
+		await expect(calling(supervisor, "startInstance", { where, port: INSIDE, hostId: HOST_ID }, LOOPBACK_CAVEAT)).rejects.toMatchObject(
+			refusedBy(LOOPBACK_CAVEAT, `0.0.0.0:${INSIDE}`),
+		);
 		expect([...forked.mock.calls, ...probed.mock.calls]).toEqual([]);
 		const { supervisor: admitting, where: unstated } = supervising();
-		expect(await calling(admitting, "startInstance", { where: unstated, port: INSIDE, hostId: HOST_ID }, LOOPBACK), "a config that states no interface").toMatchObject({
+		expect(await calling(admitting, "startInstance", { where: unstated, port: INSIDE, hostId: HOST_ID }, LOOPBACK_CAVEAT), "a config that states no interface").toMatchObject({
 			ok: true,
 		});
 	});
@@ -1271,8 +1269,8 @@ describe("provisioning a peer space", () => {
 	it("refuses a space outside a caveat of its call before it writes the space's directory, so a provision without that caveat starts the space", async () => {
 		const { spacesDir, forked, provision } = supervising(8466);
 		const held = [...Object.values(SUPERVISOR_CAPABILITIES), CAVEATED_ACTION.spawn, WRITE_FILES_ACTION];
-		const caveated = callerAt({ principal: "did:key:zCaller", held, caveats: [{ type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 }] });
-		await expect(runInCall(caveated, () => provision())).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.exceeds, bound: CAVEAT_TYPE.portRange, stated: "8466" } });
+		const ports: TOpeningCaveat = { type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 };
+		await expect(underCaveat(ports, held, () => provision())).rejects.toMatchObject(caveatRefusal(CAVEATED_ACTION.spawn, ports, "8466"));
 		expect([nodeFS.existsSync(spacesDir), forked.mock.calls.length]).toEqual([false, 0]);
 		expect(await provision()).toMatchObject({ ok: true });
 	});

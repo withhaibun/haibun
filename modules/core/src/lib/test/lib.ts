@@ -1,5 +1,5 @@
 import { proverOf, type TWorld, type TProtoOptions, type TBaseOptions } from "../actuality/domains/world.js";
-import { newActualityId } from "../transport/domains/rpc-wire.js";
+import { newActualityId, requestRemedy } from "../transport/domains/rpc-wire.js";
 import { CStepper } from "../steps/domains/stepper.js";
 import { DEFAULT_DEST, LOG_LEVEL_INFO, LOGIC_STEPPER, TExecutorResult } from "../domains/protocol.js";
 import { actualityTag } from "../domains/ttag.js";
@@ -9,8 +9,9 @@ import { getCreateSteppers, getSteppers } from "../adapters/workspace-lib.js";
 export { getCreateSteppers };
 import { actualityClock, declarationOrigins } from "../actuality/root.js";
 import { taskStatesPorts } from "../records/root.js";
-import { CALLER_KIND, inCall, verifiedCallerAt, type TCallContext } from "../domains/capability-context.js";
-import { HOLDER_KIND } from "../domains/caveats.js";
+import { callerAt, CALLER_KIND, inCall, runInCall, verifiedCallerAt, type TCallContext } from "../domains/capability-context.js";
+import { CAVEAT_TYPE, HOLDER_KIND, type TCaveatedAction, type TOpeningCaveat } from "../domains/caveats.js";
+import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { actualityMachine } from "../actuality/machines/actuality.js";
 import { asFeatures, TEST_BASE } from "./resolver-features.js";
 import TestSteps from "./TestSteps.js";
@@ -27,6 +28,8 @@ import { createServer } from "node:net";
 import { EventLogger } from "../steps/pipelines/event-logger.js";
 import { eventSink } from "../steps/root.js";
 import { listenOn } from "../adapters/listen.js";
+import { holdReadsHosts, READS_HOSTS_MARK, ReadsHostRefused } from "../adapters/egress-gate.js";
+import { connectionOf } from "../domains/egress.js";
 import { LOOPBACK_INTERFACE } from "../domains/local-origin.js";
 
 /** The base options a test world states: the options the cli states where a run doesn't set them. */
@@ -200,6 +203,39 @@ export const freePort = (): Promise<number> =>
 		const probe = createServer();
 		listenOn(probe, "a probe for a free port", 0, LOOPBACK_INTERFACE).then((port) => probe.close(() => resolve(port)), reject);
 	});
+
+/** An address of another machine, from RFC 5737's documentation range: no machine a test starts, so the gate's host check, and no
+ *  network, determines whether a connection to it is attempted at all. */
+export const ELSEWHERE = "198.51.100.7";
+export const ELSEWHERE_AT = `${ELSEWHERE}:9999`;
+export const ELSEWHERE_URL = `http://${ELSEWHERE_AT}/`;
+/** Runs `act` as an actuality whose config names `hosts` in its readsHosts runs it, and then holds what the process held before. */
+export async function withReadsHosts<T>(hosts: readonly string[], act: () => Promise<T>): Promise<T> {
+	const before = Reflect.get(globalThis, READS_HOSTS_MARK);
+	holdReadsHosts(hosts);
+	try {
+		return await act();
+	} finally {
+		Reflect.set(globalThis, READS_HOSTS_MARK, before);
+	}
+}
+/** The fields of the gate's refusal of a connection to `address`, whose host the config's readsHosts doesn't name. */
+export const unlistedHostRefusal = (address: string) => {
+	const { host, port } = connectionOf(address);
+	const { refused, remedy } = new ReadsHostRefused(host, port, [], "");
+	return { refused, remedy };
+};
+
+/** The caveat that bounds what a capability opens to this machine's loopback address. */
+export const LOOPBACK_CAVEAT: TOpeningCaveat = { type: CAVEAT_TYPE.host, host: [LOOPBACK_INTERFACE] };
+/** Runs `act` as a call of a capability that allows each action of `held` under `caveat`. */
+export const underCaveat = <T>(caveat: TOpeningCaveat, held: readonly string[], act: () => T): T =>
+	runInCall(callerAt({ principal: "did:key:zCaveatedCaller", held: [...held], caveats: [caveat] }), act);
+/** The fields of the refusal of an opening that states `stated`, which `caveat` doesn't admit, for the action `action`. */
+export const caveatRefusal = (action: TCaveatedAction, caveat: TOpeningCaveat, stated: string) => ({
+	refused: { cause: REFUSAL_CAUSE.exceeds, bound: caveat.type, stated },
+	remedy: requestRemedy(action),
+});
 
 /** The call in progress, which a test derives a call from, as a boundary or a step does, or actuality's own call outside every call. */
 export const callOfTest = (): TCallContext => inCall() ?? { callerKind: CALLER_KIND.instance };

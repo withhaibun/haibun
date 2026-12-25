@@ -44,7 +44,8 @@ import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
 import { ReaderLimitSchema, type TReaderLimit } from "./readable.js";
-import { HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
+import { connectionOf } from "./egress.js";
+import { CAVEATED_ACTION, HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
 
 /** The actions a call names: one, several, or undefined where the call doesn't state any. */
 type TActions = string | string[] | undefined;
@@ -819,6 +820,10 @@ export function admitOpening(opening: TOpening): void {
 		openingOutsideCaveatRefusal(opening, caveat),
 	);
 }
+
+/** Admits a connection to `address`, which a step's argument or another party states and `what` names: a caveat of the call in force bounds its host
+ *  and port. `what` doesn't hold the address, which may state a user and a password. */
+export const admitConnection = (what: string, address: string | URL): void => admitOpening({ action: CAVEATED_ACTION.egress, what, ...connectionOf(address) });
 
 /** The refusal of `opening` where `refusing`, a caveat of the call's capability, doesn't admit it: the opening, the host, port or executable it names,
  *  and the caveat that refuses it. */

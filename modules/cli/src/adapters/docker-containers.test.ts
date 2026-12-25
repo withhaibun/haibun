@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { ELSEWHERE_URL, unlistedHostRefusal, withReadsHosts } from "@haibun/core/lib/test/lib.js";
 import { dockerContainers } from "./docker-containers.js";
 
 /** Each `docker` command the adapter runs, with the time limit it states, and what the test holds as images. */
@@ -32,5 +33,12 @@ describe("the docker adapter's start of a container", () => {
 		held.image = true;
 		await containers.start(spec);
 		expect(ran.map(({ args }) => args[0])).toEqual(["image", "run"]);
+	});
+});
+
+describe("the docker adapter's GET of a container's ready address", () => {
+	it("doesn't succeed while nothing listens at the address, and is refused at once where the config doesn't name its host", async () => {
+		expect(await containers.succeeds("http://127.0.0.1:1/")).toBe(false);
+		await expect(withReadsHosts([], () => containers.succeeds(ELSEWHERE_URL))).rejects.toMatchObject(unlistedHostRefusal(ELSEWHERE_URL));
 	});
 });

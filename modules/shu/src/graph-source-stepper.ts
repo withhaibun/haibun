@@ -277,6 +277,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 				try {
 					return actionOKWithProducts({ site: await federate(this.getWorld(), openPeerGraphSource, where) });
 				} catch (err) {
+					if (err instanceof RefusalError) throw err;
 					return actionNotOK(`the graph reads of ${where} weren't federated: ${errorDetail(err)}`);
 				}
 			},

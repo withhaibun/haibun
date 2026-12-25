@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as z from "zod";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
+import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
 import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import type { TContainers } from "../ports.js";
 import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
@@ -85,7 +86,10 @@ export const dockerContainers = (run: TRunFile): TContainers => ({
 	},
 	// A container refuses its address's connection until it serves, which is a GET that doesn't succeed yet.
 	succeeds: async (url) => {
-		const response = await endpointFetch(url, "a container's ready address")(url, { signal: AbortSignal.timeout(CONTAINER_READY.everyMs) }).catch(() => undefined);
+		const response = await endpointFetch(url, "a container's ready address")(url, { signal: AbortSignal.timeout(CONTAINER_READY.everyMs) }).catch((err: unknown) => {
+			if (err instanceof RefusalError) throw err;
+			return undefined;
+		});
 		await response?.body?.cancel();
 		return response?.ok === true;
 	},

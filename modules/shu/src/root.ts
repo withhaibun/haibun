@@ -4,7 +4,7 @@
  */
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
+import { statedFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import { currentVersion } from "@haibun/core/lib/adapters/current-version.js";
 import { bundleFile } from "./adapters/bundle-file.js";
 import { reportFile } from "./adapters/report-file.js";
@@ -29,7 +29,7 @@ export const reportWriter: TReportFile = reportFile();
 
 /** Opens a peer's graph source over RPC. */
 export const openPeerGraphSource: TOpenPeerGraphSource = (url, sign, calls) =>
-	new RemoteGraphSource({ url, sign, calls, fetchImpl: endpointFetch(url, "the peer a federate step states") });
+	new RemoteGraphSource({ url, sign, calls, fetchImpl: statedFetch(url, "the peer a federate step states") });
 
 /** The ports of a read of task states over the world's store, for the graph a page reads. */
 export { taskStatesPorts } from "@haibun/core/lib/records/root.js";

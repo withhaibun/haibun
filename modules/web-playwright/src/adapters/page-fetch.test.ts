@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
+import { caveatRefusal, LOOPBACK_CAVEAT, underCaveat } from "@haibun/core/lib/test/lib.js";
 import { fetchInPage, PAGE_FETCH_BODY_BYTES, responseBodyTooLarge } from "./page-fetch.js";
 
 const request = { endpoint: "http://localhost:9/body", method: "GET", headers: {}, postData: undefined };
@@ -8,6 +10,15 @@ const answering = (response: Response) => vi.stubGlobal("fetch", () => Promise.r
 const PIECE_BYTES = PAGE_FETCH_BODY_BYTES / 4;
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("a request step's address", () => {
+	it("is refused where a host caveat of its call doesn't admit it, without stating the user or the password the address holds", async () => {
+		const requesting = () => fetchInPage({ ...request, endpoint: "http://reader:held-password@localhost:9/body" });
+		const refusal: unknown = await underCaveat(LOOPBACK_CAVEAT, [], requesting).catch((err: unknown) => err);
+		expect(refusal).toMatchObject(caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, "localhost:9"));
+		expect(String(refusal)).not.toContain("held-password");
+	});
+});
 
 describe("a request step's response body", () => {
 	it("is read whole where it is within the limit, as text", async () => {

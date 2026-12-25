@@ -1,7 +1,7 @@
 /** The composition root of core's steppers: the store of another instance's records, which the Haibun stepper mounts, the
  *  host's speech and screen capture, which the narrator reads, the package that holds a file, which names a waypoint's
  *  library, and the source that declares each step, which a step's definition links. */
-import { endpointFetch } from "../lib/transport/adapters/endpoint-fetch.js";
+import { statedFetch } from "../lib/transport/adapters/endpoint-fetch.js";
 import { ORIGIN_IN } from "../lib/domains/declared-at.js";
 import { RemoteQuadStore, type TRemoteQuadStoreConfig } from "../lib/transport/adapters/remote-quad-store.js";
 import { packageNameOf } from "../lib/adapters/workspace-lib.js";
@@ -27,7 +27,7 @@ import type { TDeclaredSources } from "../lib/steps/domains/step-discovery.js";
 /** The store at another instance's address, for the types `config` names. */
 /** A store of a remote instance's records, read through the exit for that instance's address. */
 export const remoteQuadStore = (config: Omit<TRemoteQuadStoreConfig, "fetchImpl">): RemoteQuadStore =>
-	new RemoteQuadStore({ ...config, fetchImpl: endpointFetch(config.url, "the instance a federate step states") });
+	new RemoteQuadStore({ ...config, fetchImpl: statedFetch(config.url, "the instance a federate step states") });
 
 /** The host's speech and screen capture. */
 export const hostSpeech = (): TSpeech => speech;

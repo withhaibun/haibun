@@ -2,7 +2,7 @@
 // edges its quads name, and the axioms of what a graph view shows.
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { getDefaultWorld, getTestWorldWithOptions, testWithWorld, warmSteppers } from "@haibun/core/lib/test/lib.js";
+import { caveatRefusal, getDefaultWorld, getTestWorldWithOptions, LOOPBACK_CAVEAT, testWithWorld, underCaveat, warmSteppers } from "@haibun/core/lib/test/lib.js";
 import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
@@ -23,6 +23,7 @@ import {
 	noteDomainDefinition,
 	AccessQuery,
 } from "@haibun/core/lib/domains/resources.js";
+import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
@@ -244,6 +245,15 @@ describe("the clustered sample a graph view reads", () => {
 		await runAuthorizedWith(RUN_AUTHORITY, () => stepper.steps.getClusteredQuads.action({ perTypeLimit: 1 }));
 		await runAuthorizedWith(RUN_AUTHORITY, () => stepper.steps.getClusteredQuads.action({ perTypeLimit: 1, selection: { accessLevel: AccessQuery.private } }));
 		expect(getClusteredQuads.mock.calls.map(([opts]) => opts.accessLevel)).toEqual([AccessQuery.all, AccessQuery.private]);
+	});
+});
+
+describe("the graph reads of a peer", () => {
+	it("are refused for an address a host caveat of the call doesn't admit, as that caveat's refusal, before a request is sent", async () => {
+		const stepper = new GraphSourceStepper();
+		await stepper.setWorld(getDefaultWorld(), []);
+		const federating = async () => await stepper.steps.federateGraphReads.action({ where: "http://localhost:9" });
+		await expect(underCaveat(LOOPBACK_CAVEAT, [], federating)).rejects.toMatchObject(caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, "localhost:9"));
 	});
 });
 

@@ -3,6 +3,7 @@ import dns, { lookup } from "node:dns";
 import http, { createServer, request, type Server } from "node:http";
 import os from "node:os";
 import net from "node:net";
+import { ELSEWHERE, ELSEWHERE_URL } from "../test/lib.js";
 import { Worker } from "node:worker_threads";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { DNS_PORT, endpointAt, endpointOn } from "../domains/egress.js";
@@ -202,10 +203,6 @@ describe("a worker of a guarded process", () => {
 	});
 });
 
-/** An address of another machine, from RFC 5737's documentation range: no machine of this test's, so the gate's host check, and no
- *  network, determines whether a connection to it is attempted at all. */
-const ELSEWHERE = "198.51.100.7";
-const ELSEWHERE_URL = `http://${ELSEWHERE}:9999/`;
 /** This machine's own name and the address it resolves to, which the token test resolves through the gate's own lookup layer. */
 const machine = { name: os.hostname(), address: (await dns.promises.lookup(os.hostname())).address };
 /** A resolver's own timeout and tries, so a query the gate fails to refuse reaches its own error before its test ends. */

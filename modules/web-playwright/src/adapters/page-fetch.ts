@@ -2,11 +2,9 @@
 import { JsonResponseSchema, type TCapturedResponse, type TJsonResponse } from "../domains/web-playwright.js";
 import type { TPageFetch } from "../ports.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
+import { statedFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import { limitedBody } from "@haibun/core/lib/adapters/limited-body.js";
-import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
-import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
-import { connectionOf } from "@haibun/core/lib/domains/egress.js";
+import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
 
 /** Whether a response's media type names text or JSON, rather than binary bytes. */
 function isTextMediaType(mediaType: string): boolean {
@@ -40,9 +38,9 @@ export const fetchInPage: TPageFetch = async (request) => {
 	const { endpoint, method, headers, postData } = request;
 	const requestHeaders = hasAcceptHeader(headers) ? headers : { accept: "*/*", ...headers };
 	// A request step's address comes from its arguments, so a caveat of the call in force bounds where it connects (review C2).
-	admitOpening({ action: CAVEATED_ACTION.egress, what: `the request ${method} ${endpoint}`, ...connectionOf(endpoint) });
+	const fetchStated = statedFetch(endpoint, "the endpoint a request step states");
 	try {
-		const response = await endpointFetch(endpoint, "the endpoint a request step states")(endpoint, {
+		const response = await fetchStated(endpoint, {
 			method: method.toUpperCase(),
 			headers: requestHeaders,
 			...(postData === undefined ? {} : { body: postData }),
@@ -85,6 +83,7 @@ export const fetchInPage: TPageFetch = async (request) => {
 		};
 		return { captured };
 	} catch (e) {
+		if (e instanceof RefusalError) throw e;
 		throw new Error(`${fetchFailedStart(method, endpoint)}: ${errorDetail(e)}`);
 	}
 };

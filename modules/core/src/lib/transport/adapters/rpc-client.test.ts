@@ -18,6 +18,7 @@ import { HOST_CALL_TIMING, RpcCallFailed, RpcClient, rpcFailedAfterRefusal, stre
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
 import { itemAt } from "../../domains/item-at.js";
 import { callerAt, runInCall } from "../../domains/capability-context.js";
+import { EgressRefused } from "../../adapters/egress-gate.js";
 import { readAction } from "../../domains/actions.js";
 import { Access, NOTE_LABEL } from "../../domains/resources.js";
 import { PRESENTED_ASSERTION_HEADER } from "../../domains/signature-header.js";
@@ -219,6 +220,14 @@ describe("RpcClient.call", () => {
 		await expect(failed).rejects.toThrow(rpcFailedAfterRefusal(2));
 		await expect(failed, "the host didn't respond, so the message names the call and the host").rejects.toMatchObject({ answered: false });
 		expect(calls.length).toBe(2);
+	});
+
+	it("throws a refusal of its own process as it is, without a second attempt", async () => {
+		const refusal = new EgressRefused("host:80", "the exit doesn't list it");
+		const { fetchImpl, calls } = makeFakeFetch([{ throwError: refusal }]);
+		const client = new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, maxAttempts: 2, baseDelayMs: 0 }, fetchImpl });
+		await expect(client.call("m", {}, z.unknown(), [0])).rejects.toBe(refusal);
+		expect(calls.length).toBe(1);
 	});
 
 	it("URL-encodes the method name", async () => {

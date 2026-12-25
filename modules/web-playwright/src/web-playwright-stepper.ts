@@ -6,7 +6,7 @@
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { PROCESS_GRANT, AStepper, CycleWhen, READING, StepperKinds, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { ActionSchema, readAction, type TAction } from "@haibun/core/lib/domains/actions.js";
-import { inCall } from "@haibun/core/lib/domains/capability-context.js";
+import { admitConnection, inCall } from "@haibun/core/lib/domains/capability-context.js";
 import {
 	DOMAIN_FILE_PATH,
 	DOMAIN_JSON,
@@ -638,7 +638,10 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				description:
 					"Drives a running browser through its Chrome DevTools Protocol endpoint instead of launching one. Tab 0 is the one page that is already open in the browser's own context. Actuality never closes that page or that context, and leaves their dialogs for the browser's owner to handle.",
 				contract: { actionType: OUTSIDE_ACTION.update, changes: [] },
-				action: ({ endpoint }) => this.#connectTo(endpoint),
+				action: ({ endpoint }) => {
+					admitConnection("the browser endpoint a step states", endpoint);
+					return this.#connectTo(endpoint);
+				},
 			},
 			loadBrowserExtension: {
 				descriptionMedia: MEDIA_TYPE.markdown,

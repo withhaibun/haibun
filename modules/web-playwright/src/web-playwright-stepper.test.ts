@@ -3,7 +3,10 @@ import { describe, it, expect } from "vitest";
 import { createSteppers } from "@haibun/core/lib/domains/util.js";
 import { Resolver } from "@haibun/core/phases/Resolver.js";
 import { asExpandedFeatures } from "@haibun/core/lib/test/resolver-features.js";
+import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
+import { caveatRefusal, ELSEWHERE_AT, ELSEWHERE_URL, LOOPBACK_CAVEAT, underCaveat } from "@haibun/core/lib/test/lib.js";
 import WebPlaywright from "./web-playwright-stepper.js";
+import { WEB_PLAYWRIGHT_ACTIONS } from "./domains/actions.js";
 import { CLICK_MODE, DOMAIN_CLICK_MODE } from "./domains/web-playwright.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 
@@ -52,5 +55,12 @@ describe("requestsMatching", () => {
 		const resolver = new Resolver(steppers, []);
 		const steps = resolver.resolveStepsFromFeatures(features);
 		expect(itemAt(steps, 0).featureSteps.map((f) => f.action.actionName)).toEqual(["requestsMatching", "requestsMatching"]);
+	});
+});
+describe("connectToBrowser", () => {
+	it("is refused for an endpoint a host caveat of its call doesn't admit, before the stepper reads its browser", async () => {
+		const connecting = async () => new WebPlaywright().steps.connectToBrowser.action({ endpoint: ELSEWHERE_URL });
+		const refusal = caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, ELSEWHERE_AT);
+		await expect(underCaveat(LOOPBACK_CAVEAT, [WEB_PLAYWRIGHT_ACTIONS.act], connecting)).rejects.toMatchObject(refusal);
 	});
 });

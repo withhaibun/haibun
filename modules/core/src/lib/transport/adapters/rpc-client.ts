@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { stripTrailingSlash } from "../../domains/local-origin.js";
+import { RefusalError } from "../../domains/refusal-terms.js";
 import { errorDetail } from "../../domains/util.js";
 import { backoffMs } from "../../domains/pacing.js";
 import { callConfinement, callTurn, callWriteLevel, readingAt } from "../../domains/capability-context.js";
@@ -228,7 +229,8 @@ export class RpcClient {
 	/**
 	 * Retries `operation` with exponential backoff and jitter, stating which send of the call it is, so the caller proves a
 	 * later send anew. Returns the last error as an RpcError when `maxAttempts` is exhausted. A thrown fetch network error is
-	 * retried. A returned RpcError with an `error` string isn't retried, because it is the server's response.
+	 * retried. A refusal of this process, such as the egress gate's, isn't retried and is thrown as it is. A returned RpcError with an
+	 * `error` string isn't retried, because it is the server's response.
 	 */
 	private async withRetry<T>(operation: (signal: AbortSignal, attempt: number) => Promise<T | RpcError>, outerSignal?: AbortSignal): Promise<T | RpcError> {
 		let lastErr: unknown;
@@ -247,7 +249,7 @@ export class RpcClient {
 				return await operation(controller.signal, attempt);
 			} catch (err) {
 				lastErr = err;
-				if (outerSignal?.aborted) throw err;
+				if (outerSignal?.aborted || err instanceof RefusalError) throw err;
 			} finally {
 				clearTimeout(timeout);
 				outerSignal?.removeEventListener(ABORT, abortFromOuter);
