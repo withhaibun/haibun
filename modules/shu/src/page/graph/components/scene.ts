@@ -75,8 +75,7 @@ import { compositeRenderer, threeRenderer } from "./renderer.js";
 import { A11yRenderer } from "./a11y-renderer.js";
 import type { TFenceGl } from "../adapters/frame-time.js";
 import { ObserverController } from "../../controllers/observer-controller.js";
-import { pageAddress } from "../../controllers/hash-controller.js";
-import { carriedLabelFont } from "../../controllers/hydration-controller.js";
+import { carriedLabelFont, isOffline } from "../../controllers/hydration-controller.js";
 import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../domains/serving.js";
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
@@ -805,9 +804,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// A served page reads the label font, and troika's fallback lookup, beside its own bundle, so both carry whatever prefix
 		// serves the page and a gateway reaches them on the app. A page that carries a record of actuality, which a site doesn't
 		// serve, reads the font it carries.
-		configureLabelFonts(
-			pageAddress() === undefined ? carriedLabelFont() : { font: resolvePageAsset(LABEL_FONT_RELATIVE), fallbacks: resolvePageAsset(LABEL_FONT_FALLBACKS_RELATIVE) },
-		);
+		configureLabelFonts(isOffline() ? carriedLabelFont() : { font: resolvePageAsset(LABEL_FONT_RELATIVE), fallbacks: resolvePageAsset(LABEL_FONT_FALLBACKS_RELATIVE) });
 		const VR = ForceGraphVR as unknown as new (el: HTMLElement) => FGInstance;
 		// The library builds its scene while the canvas holder is out of the page, so A-Frame reads the attributes set here as
 		// it attaches the scene.

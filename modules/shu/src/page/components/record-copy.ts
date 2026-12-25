@@ -6,7 +6,7 @@
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { fieldMediaOf, getRels, locatingFieldOf, refContext } from "../controllers/catalog-controller.js";
-import { pageAddress } from "../controllers/hash-controller.js";
+import { pageAddress } from "../controllers/route-controller.js";
 import { instanceLabel } from "../controllers/record-controller.js";
 import { copiedLinkMarkup, refHref } from "./ref-navigation.js";
 import { paneHref } from "../derivations/pane-kinds.js";

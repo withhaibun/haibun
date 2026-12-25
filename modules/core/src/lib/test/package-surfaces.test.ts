@@ -130,6 +130,18 @@ describe("a use of an I/O primitive", () => {
 		expect(usesIn({ [OTHER]: text })).toEqual([]);
 	});
 
+	it("is found as a read of the page's address or its history, through a global host or not, and as an event that reports a change of it", () => {
+		const text =
+			'const { hash } = location;\nwindow.history.back();\ndocument.location.reload();\nwindow.addEventListener("hashchange", read);\nconst follow = { popstate: read };\n';
+		expect(usesIn({ [PIPELINE]: text })).toEqual([1, 2, 3, 4].map((line) => `${PIPELINE}:${line} ${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.address}`));
+	});
+
+	it("isn't found for a name a parameter, a variable or a loop around it declares", () => {
+		const text =
+			"const at = (location) => location.line;\nfunction trail({ history }) { return () => history.length; }\nfor (const location of places) show(location);\nfunction one() { const history = read(); return history; }\n";
+		expect(usesIn({ [OTHER]: text })).toEqual([]);
+	});
+
 	it("names the adapters a baseline records for each primitive", () => {
 		const recorded = { [ADAPTER]: { [`${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.fetch}`]: 1 }, [OTHER]: { [`${USES_IO_PRIMITIVE} ${IO_PRIMITIVE.fetch}`]: 2, "another finding": 1 } };
 		expect(ioAdaptersIn(recorded)).toBe(`${IO_PRIMITIVE.fetch} in ${[ADAPTER, OTHER].sort().join(", ")}`);

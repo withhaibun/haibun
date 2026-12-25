@@ -8,7 +8,6 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { LitElement } from "lit";
 import { CHAIN_GRAPH, StepDomainsController } from "../graph/controllers/step-domains-controller.js";
 import { chainNodeNoLinkRefusal, openChainNode, stepDomainsTpl } from "./step-domains.js";
-import * as PageHash from "../controllers/hash-controller.js";
 import { UNIFICATION_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { DOMAIN_UNIFICATION, LINT_FINDING, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { factIdOf } from "@haibun/core/lib/seq-path.js";
@@ -30,6 +29,7 @@ import { factNodeId, waypointNodeId } from "../derivations/project-domain-chain.
 import { FINDINGS_SAID } from "./lint-findings.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { HISTORY, navigate, route } from "../controllers/route-controller.js";
 
 /** The actuality from which a snapshot records its facts. */
 const ACTUALITY_FEATURE = "1790000000000-1";
@@ -80,10 +80,7 @@ const mkSnap = (n: number): TOffered => snapshot({ forward: Array.from({ length:
 const chainNode = (node: Partial<TGraphNode> & { id: string }): TGraphNode => ({ label: node.id, ...node });
 
 const clearDeepLink = (): void =>
-	PageHash.mergeHashParams(
-		{ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: undefined, [UNIFICATION_PARAM.CRITERION]: undefined },
-		PageHash.HASH_WRITE.replacement,
-	);
+	navigate({ [UNIFICATION_PARAM.GOAL]: null, [UNIFICATION_PARAM.WAYPOINT]: null, [UNIFICATION_PARAM.CRITERION]: null }, { history: HISTORY.replace });
 
 describe("step domains", () => {
 	let handle: TShuTestHandle;
@@ -155,7 +152,7 @@ describe("step domains", () => {
 		};
 		host.addEventListener(SHU_EVENT.GRAPH_NODE_CLICK, onHost);
 		presenter.openNode("vc");
-		expect(PageHash.hashParam(UNIFICATION_PARAM.GOAL)).toBe("vc");
+		expect(opened.beside()).toEqual({ [UNIFICATION_PARAM.GOAL]: "vc" });
 		expect(opened.requested).toEqual([{ paneType: "component", tag: SHU_TAG.UNIFICATION, label: UNIFICATION_TITLE }]);
 		expect(reachedHost, "the host doesn't read a click on the chain as one on its own graph").toBe(false);
 		expect(reportedErrors(() => presenter.openNode("nowhere")).join()).toMatch(nodeMissingRefusal("the chain graph", "nowhere"));
@@ -176,7 +173,7 @@ describe("step domains", () => {
 		const host = await aHost();
 		const opened = followPaneRequests();
 		openChainNode(host, chainNode({ id: "vc", link: { href: "#?col=shu-unification&u-goal=vc" } }));
-		expect(PageHash.hashParam(UNIFICATION_PARAM.GOAL)).toBe("vc");
+		expect(opened.beside()).toEqual({ [UNIFICATION_PARAM.GOAL]: "vc" });
 		const declaration = { package: "@haibun/example", path: "features/a.feature.ts", line: 1, href: "https://example.org/features/a.feature.ts#L1" };
 		const open = vi.spyOn(window, "open").mockReturnValue(null);
 		openChainNode(host, chainNode({ id: "feature:/features/a.feature.ts#A", declaration }));
@@ -208,14 +205,11 @@ describe("step domains", () => {
 		};
 		const host = await aHost(snapshot({ ...mkSnap(2), waypoints: [waypoint] }));
 		const presenter = await presenterOf(host);
-		PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: "d1" }, PageHash.HASH_WRITE.replacement);
+		navigate({ [UNIFICATION_PARAM.GOAL]: "d1" }, { history: HISTORY.replace });
 		expect(presenter.selected).toBe("d1");
-		PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: outcome }, PageHash.HASH_WRITE.replacement);
+		navigate({ [UNIFICATION_PARAM.GOAL]: null, [UNIFICATION_PARAM.WAYPOINT]: outcome }, { history: HISTORY.replace });
 		expect(presenter.selected, "a waypoint as its waypoint-prefixed node").toBe(waypointNodeId(outcome));
-		PageHash.mergeHashParams(
-			{ [UNIFICATION_PARAM.WAYPOINT]: undefined, [UNIFICATION_PARAM.CRITERION]: recordCriterionAddress(waypointTestCase(outcome)) },
-			PageHash.HASH_WRITE.navigation,
-		);
+		navigate({ [UNIFICATION_PARAM.WAYPOINT]: null, [UNIFICATION_PARAM.CRITERION]: recordCriterionAddress(waypointTestCase(outcome)) }, { history: HISTORY.push });
 		expect(presenter.selected, "a waypoint's criterion, which its node links").toBe(waypointNodeId(outcome));
 		clearDeepLink();
 		expect(presenter.selected).toBeNull();
@@ -233,7 +227,7 @@ describe("step domains", () => {
 			{ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: whole },
 			{ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: `${ACTUALITY_FEATURE}.0.1.4` },
 		]);
-		expect(PageHash.hashParam(UNIFICATION_PARAM.GOAL)).toBeUndefined();
+		expect(route()[UNIFICATION_PARAM.GOAL]).toBeNull();
 		opened.stop();
 	});
 

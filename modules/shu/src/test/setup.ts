@@ -118,6 +118,7 @@ import { httpInvocationSigner } from "../page/authority/adapters/invocation-sign
 import { CACHE_SHAPE } from "../page/client-cache/ports.js";
 import { installMemoryDeviceStore } from "../page/client-cache/root.js";
 import { hydrateFromDom } from "../page/controllers/hydration-controller.js";
+import { routeCell } from "../page/controllers/route-controller.js";
 import { heldOwnRootActions, onStepsChanged, requiredActionOf } from "../page/controllers/registry-controller.js";
 import { CLIENT_LOG_METHOD, PAGE_REPORT_ACTIONS } from "../page/domains/page-calls.js";
 import { authorityPort, openPageAuthority, type TPageAuthority } from "../page/authority/controllers/page-authority-controller.js";
@@ -577,6 +578,15 @@ export function newPage(): void {
 	if (typeof document === "undefined") installHydration(readHydration({ take: () => undefined }));
 	else hydrateFromDom();
 	holdPageAuthority();
+}
+
+/** Takes the page to the address whose hash is `hash`, or without a hash for "", as a reader's link, an edited address, Back and Forward do: the browser
+ *  changes its address and then reports the arrival. */
+export function arriveAt(hash: string): void {
+	// A page follows its arrivals from its start.
+	routeCell();
+	window.history.pushState(null, "", hash === "" ? window.location.pathname : hash);
+	window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
 /** Removes the stored fields of every tag, so a test starts as a reader's first page does. */

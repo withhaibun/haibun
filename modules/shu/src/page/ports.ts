@@ -15,7 +15,7 @@ import type { TActualityId, TRpcCall } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import type { TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import type { TPageAuthority } from "./authority/pipelines/page-authority.js";
-import type { TCachePayload, TCarriedLabelFont, TDeploymentSettings } from "../domains/hydration.js";
+import type { TCachePayload, TCarriedLabelFont, TDeploymentSettings, TNamedByAddress } from "../domains/hydration.js";
 
 /** An element's stored fields, by its tag and its instance's key. Each tag holds one record of its instances' fields. */
 export type TPreferences = {
@@ -58,18 +58,25 @@ export type TLiveReads = {
 	withdraw(read: TLiveRead): boolean;
 };
 
-/** The page's location. */
-export type TLocation = {
-	/** Returns the address's hash. */
-	hash(): string;
-	/** Writes `hash` as the address's hash in a new history entry, which Back leaves. The write doesn't raise `hashchange`. */
-	navigateHash(hash: string): void;
-	/** Writes `hash` as the address's hash in the current history entry. The write doesn't raise `hashchange`. */
-	replaceHash(hash: string): void;
-	/** Calls `fn` at each arrival at a new hash. Returns the call that stops it. */
-	onHashArrival(fn: () => void): () => void;
-	/** Returns the address without its hash. */
-	address(): string;
+/** The browser's address of the page and the history that holds it. */
+export type TBrowserAddress = {
+	/** Returns the origin of the site that served the page. */
+	origin(): string;
+	/** Returns the address as the browser states it. */
+	at(): URL;
+	/** Adds an entry to the history at `address`, resolved against the present one, which holds `held`. A browser that refuses to write the history of a
+	 *  page opened from a file leaves the address and the entry as they are, here and in the two calls below. */
+	push(address: string, held: unknown): void;
+	/** Writes `address`, resolved against the present one, in place of the current entry's, which keeps what it holds. */
+	replace(address: string): void;
+	/** Has the current entry hold `held`, which a reload, Back and Forward return the page to. */
+	hold(held: unknown): void;
+	/** Returns what the current entry holds, or null for an entry a link or an edited address added. */
+	held(): unknown;
+	/** Calls `fn` once at each arrival at an entry the page didn't write: a link, an edited address, Back or Forward. Returns the call that stops it. */
+	onArrival(fn: () => void): () => void;
+	/** Reloads the page. */
+	reload(): void;
 };
 
 /** The channel between shu's frame and the page that embeds it. */
@@ -167,8 +174,8 @@ export type THydrationRead = {
 	carried(): TCachePayload | undefined;
 	/** Returns the address the page opens at for a reader who arrives without one, or undefined where it doesn't state one. */
 	opensAt(): string | undefined;
-	/** Returns the hash that opens the record whose address the page is served at, or undefined for a page at another address. */
-	servedAddress(): string | undefined;
+	/** Returns what the address the page is served at names, or undefined for a page at an application's own address. */
+	named(): TNamedByAddress | undefined;
 	/** Returns what the page carries of a view's products, by the step that produces them, or undefined where it doesn't. */
 	carriedProducts(method: string): unknown;
 	/** Returns the font of the labels the page carries, or undefined for a page a site serves, which reads the site's font. */

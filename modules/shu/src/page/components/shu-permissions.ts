@@ -23,7 +23,6 @@ import { actionRef, refTpl, recordRef, typeRef } from "./shu-ref.js";
 import type { TRef } from "../derivations/markdown.js";
 import { levelsChosen } from "../derivations/access.js";
 import { LoadController } from "../controllers/load-controller.js";
-import { onHashChanged } from "../controllers/hash-controller.js";
 import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { loadTpl } from "./load-renders.js";
 import { emptyState } from "./empty-state.js";
@@ -95,7 +94,6 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	];
 
 	protected onConnected(): void {
-		this.autoTeardown(onHashChanged(() => this.requestUpdate()));
 		void this.read();
 	}
 

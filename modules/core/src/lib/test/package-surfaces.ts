@@ -133,18 +133,29 @@ export function exitFindings(sources: TSources, exits: TExits): TFound[] {
 	});
 }
 
-const GLOBAL_FETCH_HOSTS = new Set(["globalThis", "window", "self"]);
+/** The names the global object is read by, in a page, a worker and Node, and the document, which holds the page's address too. */
+const GLOBAL_HOSTS = new Set(["globalThis", "window", "self", "document"]);
 
-/** The primitives by which a process reaches outside itself: the global fetch, and the Node modules of sockets, HTTP, child processes
- *  and threads. Each is used only in an adapter that states its limits, such as a time limit and a body limit for a request. */
+/** The primitives by which a process reaches outside itself: the global fetch, the address and the history of the page it runs in, and the Node modules of
+ *  sockets, HTTP, child processes and threads. Each is used only in an adapter that states its limits, such as a time limit and a body limit for a
+ *  request, or one write of the address for each change of what a page shows. */
 export const IO_PRIMITIVE = {
 	fetch: "fetch",
+	address: "the page's address",
 	net: "node:net",
 	http: "node:http",
 	https: "node:https",
 	childProcess: "node:child_process",
 	workerThreads: "node:worker_threads",
 } as const;
+/** The globals that are an I/O primitive. */
+const IO_GLOBALS = new Map<string, string>([
+	["fetch", IO_PRIMITIVE.fetch],
+	["location", IO_PRIMITIVE.address],
+	["history", IO_PRIMITIVE.address],
+]);
+/** The events by which a page is told that its address changed. */
+const ADDRESS_EVENTS = new Set(["popstate", "hashchange"]);
 const IO_MODULES = new Set<string>([IO_PRIMITIVE.net, IO_PRIMITIVE.http, IO_PRIMITIVE.https, IO_PRIMITIVE.childProcess, IO_PRIMITIVE.workerThreads]);
 
 /** The finding of a use of an I/O primitive, which an adapter holds. */
@@ -163,19 +174,45 @@ const isGlobalReference = (node: ts.Identifier): boolean => {
 	if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isPropertyDeclaration(parent) || ts.isMethodDeclaration(parent)) && parent.name === node)
 		return false;
 	if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isFunctionDeclaration(parent) || ts.isBindingElement(parent)) && parent.name === node) return false;
-	return !(ts.isImportSpecifier(parent) || ts.isImportClause(parent) || ts.isExportSpecifier(parent) || ts.isTypeQueryNode(parent) || ts.isQualifiedName(parent));
+	if (ts.isImportSpecifier(parent) || ts.isImportClause(parent) || ts.isExportSpecifier(parent) || ts.isTypeQueryNode(parent) || ts.isQualifiedName(parent)) return false;
+	return !isDeclaredAround(node);
 };
 
-/** Returns each use of an I/O primitive in each source: a read of the global `fetch`, as a call or a value, through a global host or not, and each import of an I/O
- *  module, static or dynamic, as `uses <primitive>`, so a baseline records the adapters that hold each. */
+/** Whether a binding declares `name`, by itself or within its pattern. */
+const declares = (binding: ts.BindingName, name: string): boolean =>
+	ts.isIdentifier(binding) ? binding.text === name : binding.elements.some((element) => ts.isBindingElement(element) && declares(element.name, name));
+
+/** Whether a function's parameter, a variable or an import around `node` declares its name, so it reads that one and not the global. */
+function isDeclaredAround(node: ts.Identifier): boolean {
+	for (let around: ts.Node = node.parent; around !== undefined; around = around.parent) {
+		if (ts.isFunctionLike(around) && around.parameters.some(({ name }) => declares(name, node.text))) return true;
+		if ((ts.isForOfStatement(around) || ts.isForInStatement(around) || ts.isForStatement(around)) && around.initializer !== undefined && declaresIn(around.initializer, node.text))
+			return true;
+		if (
+			(ts.isBlock(around) || ts.isSourceFile(around)) &&
+			around.statements.some((statement) => ts.isVariableStatement(statement) && declaresIn(statement.declarationList, node.text))
+		)
+			return true;
+	}
+	return false;
+}
+
+/** Whether `list` declares a variable of `name`. */
+const declaresIn = (list: ts.Node, name: string): boolean => ts.isVariableDeclarationList(list) && list.declarations.some((declaration) => declares(declaration.name, name));
+
+/** Returns each use of an I/O primitive in each source: a read of a global that is one, such as `fetch` or `location`, as a call or a value, through a global
+ *  host or not, each event that reports a change of the page's address, and each import of an I/O module, static or dynamic, as `uses <primitive>`, so
+ *  a baseline records the adapters that hold each. */
 export function ioPrimitiveFindings(sources: TSources): TFound[] {
 	return [...sources.entries()].flatMap(([file, source]) => {
 		const found: TFound[] = [];
 		const use = (primitive: string, node: ts.Node) => found.push({ file, finding: `${USES_IO_PRIMITIVE} ${primitive}`, line: lineOf(node) });
 		for (const node of nodesOf(source)) {
-			if (ts.isIdentifier(node) && node.text === IO_PRIMITIVE.fetch && isGlobalReference(node)) use(IO_PRIMITIVE.fetch, node);
-			if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && GLOBAL_FETCH_HOSTS.has(node.expression.text) && node.name.text === IO_PRIMITIVE.fetch)
-				use(IO_PRIMITIVE.fetch, node);
+			const bare = ts.isIdentifier(node) ? IO_GLOBALS.get(node.text) : undefined;
+			if (bare !== undefined && isGlobalReference(node as ts.Identifier)) use(bare, node);
+			const member = ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression) && GLOBAL_HOSTS.has(node.expression.text) ? IO_GLOBALS.get(node.name.text) : undefined;
+			if (member !== undefined) use(member, node);
+			if (ts.isStringLiteral(node) && ADDRESS_EVENTS.has(node.text)) use(IO_PRIMITIVE.address, node);
 			if (ts.isCallExpression(node)) {
 				const target = node.expression;
 				const [specifier] = node.arguments;

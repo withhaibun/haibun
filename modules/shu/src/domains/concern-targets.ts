@@ -105,6 +105,8 @@ export const {
 	"chat-assuming": plain("The statement of the hypothesis a discussion's branch runs its steps under"),
 	"pairing-page": plain("The link a page without access shows to the page this site serves that pairs the browser's key, such as with a passkey"),
 	"stream-refused": plain("The refusal that states the site refused the page's stream of actuality's events and why, with the control that reloads the page"),
+	"address-refused": plain("The refusal that states which parameters of the page's address are malformed, with a link to the address without them"),
+	"address-rest": plain("The link to the page's address without the parameters it refuses"),
 	"part-unloaded": plain("The refusal that states a part of the page didn't load and why, with the control that reloads the page"),
 	"chat-assume-refusal": plain("Why the hypothesis of a discussion wasn't written"),
 	"turn-run": plain("The control that runs a refused call with the page's key"),

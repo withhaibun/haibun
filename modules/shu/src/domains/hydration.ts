@@ -68,6 +68,11 @@ export type TCachePayload = z.infer<typeof CachePayloadSchema>;
 const CarriedLabelFontSchema = z.object({ font: z.string(), uncovered: z.string(), symbols: z.object({ font: z.string(), drawn: z.string() }).strict() }).strict();
 export type TCarriedLabelFont = z.infer<typeof CarriedLabelFontSchema>;
 
+/** What the address a page is served at names, as a record's address names the record: the hash that opens it, and the path from that address to the
+ *  application's root, which the page's address names once the page no longer shows it. */
+const NamedByAddressSchema = z.object({ hash: z.string().min(1), root: z.string().min(1) }).strict();
+export type TNamedByAddress = z.infer<typeof NamedByAddressSchema>;
+
 /** A page's hydration. A served page states the deployment's settings; a page that carries a record of actuality states the
  *  record, what each view showed, by the step that produces it, and the font of its labels. */
 export const HydrationSchema = z
@@ -75,8 +80,7 @@ export const HydrationSchema = z
 		actualityId: ActualityIdSchema,
 		/** The address the page opens at for a reader who arrives without one. */
 		viewHash: z.string().optional(),
-		/** The hash that opens what the address the page is served at names, for a reader who arrives without a hash of the page. */
-		addressHash: z.string().optional(),
+		named: NamedByAddressSchema.optional(),
 		settings: DeploymentSettingsSchema.optional(),
 		cache: CachePayloadSchema.optional(),
 		viewProducts: z.record(z.string(), z.unknown()).optional(),

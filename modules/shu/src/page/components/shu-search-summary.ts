@@ -2,7 +2,7 @@
  * <shu-search-summary>: one committed search, recorded into the shared activity history. It holds the exact
  * `viewQuery` snapshot that produced the results; clicking it dispatches SEARCH_RESTORE and the app re-applies
  * that snapshot through shu-graph-query's `restoreSearch`, restoring the search exactly (type, text,
- * expression, sort, access), the same round-trip the URL hash already proves out.
+ * expression, sort, access), as the page's address does.
  *
  * Light DOM (an activity-history entry must be visible to page target locators and text capture).
  */

@@ -7,12 +7,14 @@ import { newPage } from "../../test/setup.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { TimelineViewController } from "./timeline-view-controller.js";
 import { timeCursor } from "../root.js";
-import { getHash, HASH_WRITE, mergeHashParams } from "./hash-controller.js";
+import { HISTORY, navigate, route } from "./route-controller.js";
+import { CHAT_VIEW_PARAM } from "../../domains/elements.js";
+import { INITIAL_ROUTE, type TInstantParam } from "../domains/route.js";
 
 const PAST = 42;
 const LATER = 77;
 
-function mount(name?: string, onMove?: () => void) {
+function mount(name?: TInstantParam, onMove?: () => void) {
 	const noop = (): void => undefined;
 	const host = { addController: noop, removeController: noop, requestUpdate: noop, updateComplete: Promise.resolve(true) };
 	const view = new TimelineViewController(host as never, { ...(name ? { name } : {}), ...(onMove ? { onMove } : {}) });
@@ -23,7 +25,7 @@ function mount(name?: string, onMove?: () => void) {
 describe("a view's place on the timeline", () => {
 	beforeEach(() => {
 		newPage();
-		mergeHashParams({ ask: undefined }, HASH_WRITE.replacement);
+		navigate({ [CHAT_VIEW_PARAM]: null }, { history: HISTORY.replace });
 		timeCursor.set(null);
 	});
 
@@ -70,16 +72,16 @@ describe("a view's place on the timeline", () => {
 	});
 
 	it("writes the place it holds to the address under the name it states, and takes it off at the live edge", () => {
-		const view = mount("ask");
+		const view = mount(CHAT_VIEW_PARAM);
 		view.hold(PAST);
-		expect(getHash(), "a reload opens the view where the reader was reading").toContain(`ask=${PAST}`);
+		expect(route()[CHAT_VIEW_PARAM], "a reload opens the view where the reader was reading").toBe(PAST);
 		view.track();
-		expect(getHash(), "and the page's cursor is the page's to state").not.toContain("ask=");
+		expect(route()[CHAT_VIEW_PARAM], "and the page's cursor is the page's to state").toBeNull();
 	});
 
 	it("reads the place the address states, so a reload opens where the reader was", () => {
-		mergeHashParams({ ask: String(PAST) }, HASH_WRITE.replacement);
-		const view = mount("ask");
+		navigate({ [CHAT_VIEW_PARAM]: PAST }, { history: HISTORY.replace });
+		const view = mount(CHAT_VIEW_PARAM);
 		expect(view.tracking).toBe(false);
 		expect(view.cursor).toBe(PAST);
 	});
@@ -87,6 +89,6 @@ describe("a view's place on the timeline", () => {
 	it("doesn't state a cursor in the address where the view doesn't name one", () => {
 		const view = mount();
 		view.hold(PAST);
-		expect(getHash()).not.toContain(String(PAST));
+		expect(route()).toEqual(INITIAL_ROUTE);
 	});
 });

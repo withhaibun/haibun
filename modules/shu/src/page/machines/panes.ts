@@ -2,6 +2,7 @@
  * The page's panes as a machine: the panes the page shows, by id, the pane the reader acts from, the panes the page always
  * holds, and whether the page has read its address, since the page writes its address only after it reads it.
  */
+import { INDEX_PANE_KEY } from "../../domains/elements.js";
 import type { DesiredPane, TPaneFlag } from "../derivations/pane-kinds.js";
 
 export type TPanesState = {
@@ -68,11 +69,16 @@ export function panesTransition(state: TPanesState, event: TPanesEvent): TPanesS
 		case PANES_EVENT.DECLARE:
 			return { ...state, pagePanes: event.pagePanes };
 		case PANES_EVENT.RESTORE: {
-			// A page pane doesn't take the activation, so the active pane is chosen from the panes the address names. An address
-			// that doesn't name a pane leaves the active pane as it is.
-			const named = event.active !== undefined && event.named.has(event.active) ? event.active : firstOf(event.named.keys());
-			const desired = new Map([...event.named, ...event.pageStanding]);
-			return { ...state, desired, active: named === null ? state.active : named, read: true, openedFrom: new Map() };
+			// A pane that stays keeps the title and the data its view gave it, which an address doesn't state.
+			const kept = ([id, d]: [string, DesiredPane]): [string, DesiredPane] => {
+				const held = state.desired.get(id);
+				return [id, held === undefined ? d : ({ ...("data" in held ? { data: held.data } : {}), ...d, label: held.label ?? d.label } as DesiredPane)];
+			};
+			const desired = new Map([...event.named, ...event.pageStanding].map(kept));
+			// The active pane is the one the address names, else the first of the panes it names, else the index, which the page renders.
+			const stands = event.active === INDEX_PANE_KEY || (event.active !== undefined && desired.has(event.active));
+			const active = stands && event.active !== undefined ? event.active : (firstOf(event.named.keys()) ?? INDEX_PANE_KEY);
+			return { ...state, desired, active, read: true, openedFrom: new Map() };
 		}
 		case PANES_EVENT.REQUEST: {
 			const existing = state.desired.get(event.id);
@@ -87,7 +93,9 @@ export function panesTransition(state: TPanesState, event: TPanesEvent): TPanesS
 			const { from } = event;
 			const opens = existing === undefined && from !== undefined && from !== event.id;
 			const openedFrom = opens ? new Map(state.openedFrom).set(event.id, from) : state.openedFrom;
-			return { ...state, desired: new Map(state.desired).set(event.id, { ...event.pane, label, flag, docked: dock } as DesiredPane), active: event.id, openedFrom };
+			// A maximized pane hides the others, so a pane opened beside it ends its maximize.
+			const beside = existing === undefined ? [...state.desired].map(([id, d]): [string, DesiredPane] => [id, d.flag === "max" ? { ...d, flag: undefined } : d]) : state.desired;
+			return { ...state, desired: new Map(beside).set(event.id, { ...event.pane, label, flag, docked: dock } as DesiredPane), active: event.id, openedFrom };
 		}
 		case PANES_EVENT.ACTIVATE:
 			return state.active === event.id ? state : { ...state, active: event.id };
@@ -110,8 +118,10 @@ export function panesTransition(state: TPanesState, event: TPanesEvent): TPanesS
 			const d = state.desired.get(event.id);
 			return d === undefined || d.flag === event.flag ? state : { ...state, desired: new Map(state.desired).set(event.id, { ...d, flag: event.flag } as DesiredPane) };
 		}
-		case PANES_EVENT.DOCK:
-			return state.desired.has(event.id) ? { ...state, desired: docked(state.desired, event.id, event.docked) } : state;
+		case PANES_EVENT.DOCK: {
+			const d = state.desired.get(event.id);
+			return d === undefined || Boolean(d.docked) === event.docked ? state : { ...state, desired: docked(state.desired, event.id, event.docked) };
+		}
 		case PANES_EVENT.RELABEL: {
 			const d = state.desired.get(event.id);
 			return d === undefined || d.label === event.label ? state : { ...state, desired: new Map(state.desired).set(event.id, { ...d, label: event.label }) };

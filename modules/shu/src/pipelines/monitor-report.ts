@@ -19,7 +19,8 @@ import { viewShown } from "@haibun/core/lib/actuality/derivations/step-records.j
 import { runUnrecorded, shownTo } from "@haibun/core/lib/domains/capability-context.js";
 import { SHU_TAG } from "../domains/elements.js";
 import type { THydration } from "../domains/hydration.js";
-import { COLUMN_PARAM, hashOf, hashParams, hashWithColumns, SCENE_PARAM, splitPaneEntry } from "../page/derivations/address.js";
+import { hashWithColumns, routeHash, splitPaneEntry, statedBy, statedByQuery } from "../page/derivations/address.js";
+import { COLUMN_PARAM, SCENE_PARAM } from "../page/domains/route.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { carriedActuality } from "../page/client-cache/pipelines/carried-actuality.js";
 import { buildReportHtml } from "../derivations/page-html.js";
@@ -31,9 +32,6 @@ import { BUNDLE_NAMES, bundleFileName } from "../domains/bundle-files.js";
 import { POLYMORPHIC_VIEW_JS } from "../domains/serving.js";
 import type { TBundleFile, TGzipText } from "../ports.js";
 
-/** The hash parameter that names the type a graph query reads. */
-const LABEL_PARAM = "label";
-
 /** What the monitor's page shows a reader who arrives without an address: the monitor, beside the actuality features this device
  *  holds, where the reader opens an earlier feature. */
 export const MONITOR_OPENS_AT = hashWithColumns([SHU_TAG.MONITOR_COLUMN, SHU_TAG.CLIENT_CACHE_COLUMN]);
@@ -41,18 +39,14 @@ export const MONITOR_OPENS_AT = hashWithColumns([SHU_TAG.MONITOR_COLUMN, SHU_TAG
 /** Returns the hash the report opens at: the query of the type a graph query read and the newest saved scene, or
  *  undefined where actuality states neither. */
 const reportOpensAt = (queriedLabel: string | undefined, sceneId: string | undefined): string | undefined => {
-	const params = new URLSearchParams();
-	if (queriedLabel !== undefined) params.set(LABEL_PARAM, queriedLabel);
-	if (sceneId !== undefined) params.set(SCENE_PARAM, sceneId);
-	return params.size === 0 ? undefined : hashOf(params);
+	if (queriedLabel === undefined && sceneId === undefined) return undefined;
+	return routeHash({ label: queriedLabel, [SCENE_PARAM]: sceneId });
 };
 
 /** Returns the address a navigation step opened, with the newest saved Scene in place of the scene it named, where one was saved. */
 function openedAt(address: string | undefined, savedScene: string | undefined): string | undefined {
 	if (address === undefined || savedScene === undefined) return address;
-	const params = hashParams(address);
-	params.set(SCENE_PARAM, savedScene);
-	return hashOf(params);
+	return routeHash({ ...statedBy(address).patch, [SCENE_PARAM]: savedScene });
 }
 
 /** The refusal of a saved Scene that doesn't state when it was saved, which names the Scene by its id. */
@@ -89,10 +83,10 @@ export function openedAddressOf(event: THaibunEvent): string | undefined {
 		const raw = held.value ?? held.term;
 		if (typeof raw !== "string" || !URL.canParse(raw)) continue;
 		const url = new URL(raw);
-		const params = hashParams(url.hash);
-		if (params.has(COLUMN_PARAM) || params.has(SCENE_PARAM)) return hashOf(params);
-		const scene = url.searchParams.get(SCENE_PARAM);
-		if (scene) return hashOf(new URLSearchParams({ [SCENE_PARAM]: scene }));
+		const { patch } = statedBy(url.hash);
+		if (patch[COLUMN_PARAM] !== undefined || patch[SCENE_PARAM] !== undefined) return routeHash(patch);
+		const { [SCENE_PARAM]: scene } = statedByQuery(url.search).patch;
+		if (scene !== undefined) return routeHash({ [SCENE_PARAM]: scene });
 	}
 	return undefined;
 }
@@ -217,12 +211,7 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	const graphShown = shown.values.some((view) => componentOfView(world.domains, view) === SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
 	const viewHash = scope.pageHash ?? openedAt(scope.openedAddress, savedScene) ?? reportOpensAt(scope.queriedLabel, graphShown ? savedScene : undefined);
 	// The report's bundle defines each view actuality showed, and each view its address opens, so each opens from the file.
-	const opened =
-		viewHash === undefined
-			? []
-			: hashParams(viewHash)
-					.getAll(COLUMN_PARAM)
-					.map((entry) => splitPaneEntry(entry).id);
+	const opened = (viewHash === undefined ? [] : (statedBy(viewHash).patch[COLUMN_PARAM] ?? [])).map((entry) => splitPaneEntry(entry).id);
 	const components = new Set([...shown.values, ...opened].map((view) => componentOfView(world.domains, view)));
 	const carried = {
 		viewProducts,

@@ -1,11 +1,12 @@
 /** The page's panes, as a view opens, closes and activates them and the page opens its strip (`page/pipelines/panes.ts`). */
-import { activePane, pageHashScope, pagePaneStrip, pagePanes, pagePreferences, pageRegistry, panesHeld } from "../root.js";
+import { activePane, pagePaneStrip, pagePanes, pagePreferences, pageRegistry, panesHeld } from "../root.js";
 import * as Panes from "../pipelines/panes.js";
-import * as PageHash from "../pipelines/page-hash.js";
+import { navigate, routeCell } from "./route-controller.js";
+import { PanesRouteSchema, type TRoutePatch } from "../domains/route.js";
 import { heldCatalog, holdsCatalog } from "../pipelines/held-catalog.js";
 import { recordComponent, uiOfComponent } from "../derivations/catalog.js";
 import * as Kinds from "../derivations/pane-kinds.js";
-import * as Address from "../derivations/address.js";
+import { hashWithColumns, routeHash } from "../derivations/address.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { PAGE_ADDRESS_BLIP } from "../../domains/blips.js";
 import { recordClientBlip } from "./blip-controller.js";
@@ -23,11 +24,11 @@ import type { ShuThreadColumn } from "../components/shu-thread-column.js";
 /** The addresses that replace a record's entry naming an id without its type: the index, and the view of each type the page
  *  reads, where it holds the catalog that lists them. */
 function addressesInPlaceOfId(): TRemedyAddress[] {
-	const index = { label: "Open the index", href: Address.hashWithColumns([]), concern: pageConcern("address-index") };
+	const index = { label: "Open the index", href: hashWithColumns([]), concern: pageConcern("address-index") };
 	const types = holdsCatalog(pageRegistry()) ? heldCatalog(pageRegistry(), "the types a record's entry may name").types : [];
 	const ofType = (type: string): TRemedyAddress => ({
 		label: `Type: ${type}`,
-		href: Address.hashWithColumns([Kinds.columnEntryOf({ paneType: "type", persistedAs: type })]),
+		href: hashWithColumns([Kinds.columnEntryOf({ paneType: "type", persistedAs: type })]),
 		concern: pageConcern("address-type", type),
 	});
 	return [index, ...types.map(ofType)];
@@ -75,51 +76,36 @@ export const PANE_MARKS: TPaneMarks = {
 	events: { minimize: SHU_EVENT.COLUMN_MINIMIZE, maximize: SHU_EVENT.COLUMN_MAXIMIZE, dock: SHU_EVENT.COLUMN_DOCK, expand: SHU_EVENT.COLUMN_EXPAND },
 };
 
-/** The preference key holding the page's last address. A pane id never starts with "~", so it can't collide with a pane's entry. */
+/** The preference key holding the panes the page last showed. A pane id never starts with "~", so it can't collide with a pane's entry. */
 export const LAYOUT_KEY = "~layout";
 
 const scope = (): Panes.TPanesScope => ({
 	machine: pagePanes(),
 	held: panesHeld(),
-	address: { get: () => PageHash.getHash(pageHashScope()), write: (hash, write) => PageHash.writeHash(pageHashScope(), hash, write) },
+	route: routeCell(),
+	navigate,
+	// A report of the actuality opens where the page ended.
+	reports: (route) => recordClientBlip(PAGE_ADDRESS_BLIP, undefined, { hash: routeHash(route) }),
 	active: activePane,
 	minimizedBefore: (id) => pagePreferences().read(SHU_TAG.COLUMN_PANE, id)?.minimized === true,
-	// Persists the address the page wrote, under "~layout" (a pane id never starts with "~", so it can't collide), so a frame the
-	// site recreates empty can restore the columns from the snapshot read at boot.
-	layout: { write: (hash) => pagePreferences().write(SHU_TAG.COLUMN_PANE, LAYOUT_KEY, () => ({ hash })) },
+	layout: {
+		read: () => PanesRouteSchema.optional().parse(pagePreferences().read(SHU_TAG.COLUMN_PANE, LAYOUT_KEY)),
+		write: (panes) => pagePreferences().write(SHU_TAG.COLUMN_PANE, LAYOUT_KEY, () => panes),
+	},
 	kinds: PANE_CONTEXT,
 });
 
-/** Opens the panes on `strip`, with the panes the page always holds, and restores them at each arrival at an address. */
+/** Opens the panes on `strip`, with the panes the page always holds, and restores the panes the route states, now and at each change of them. */
 export function openStrip(strip: TStripElement, hooks: Panes.TPaneHooks, pagePanes: ReadonlyArray<Kinds.DesiredPane>): void {
-	const paneStrip = pagePaneStrip(strip, PANE_MARKS);
-	// Set before the page writes its defaults: an arrival without panes (such as the app's frame recreated by the
-	// site embedding it, which doesn't carry the address the app wrote) gets the persisted layout restored, the
-	// columns the reader last had. A named arrival (a shared link, or the browser keeping the frame's own address) is
-	// left as it is: it states the panes the reader asked for, and restoring would replace them with the last page's.
-	const arrived = new Set((Address.hashParams(PageHash.getHash(pageHashScope())).getAll(Address.COLUMN_PARAM) as unknown[]).map(String));
-	const persisted = pagePreferences().read(SHU_TAG.COLUMN_PANE, LAYOUT_KEY)?.hash;
-	const savedCols = typeof persisted === "string" ? (Address.hashParams(persisted).getAll(Address.COLUMN_PARAM) as unknown[]).map(String) : [];
-	if (typeof persisted === "string" && savedCols.length > 0 && arrived.size === 0) panesHeld().restoreFrom = persisted;
-	Panes.openStrip(scope(), paneStrip, hooks, pagePanes);
-	// Each control and each arrival reads the page's panes as they are then.
-	paneStrip.onControl((id, change) => Panes.control(scope(), id, change));
-	PageHash.onHashChanged(pageHashScope(), restorePanes);
-	// Each address the page holds is reported, so a report of the actuality opens where the page ended.
-	PageHash.onHashChanged(pageHashScope(), () => recordClientBlip(PAGE_ADDRESS_BLIP, undefined, { hash: PageHash.getHash(pageHashScope()) }));
+	Panes.openStrip(scope(), pagePaneStrip(strip, PANE_MARKS), hooks, pagePanes);
 }
-
-/** Reads the address into the panes it names. */
-export const restorePanes = (): void => Panes.restoreFromAddress(scope());
 
 /** Shows a pane, and makes it the active pane. */
 export const requestPane = (pane: Kinds.DesiredPane): void => Panes.request(scope(), pane);
 
-/** Shows a pane as a column after the pane that holds `source`. */
-export const requestPaneFrom = (source: Element | Event, pane: Kinds.DesiredPane, addToSelection: boolean): void => Panes.requestFrom(scope(), source, pane, addToSelection);
-
-/** Makes `id` the active pane. */
-export const activatePane = (id: string): void => Panes.activate(scope(), id);
+/** Shows a pane as a column after the pane that holds `source`, with what the route states beside the panes, `route`, such as a graph's scene. */
+export const requestPaneFrom = (source: Element | Event, pane: Kinds.DesiredPane, addToSelection: boolean, route?: TRoutePatch): void =>
+	Panes.requestFrom(scope(), source, pane, addToSelection, route);
 
 /** Closes a pane. */
 export const dismissPane = (id: string): void => Panes.dismiss(scope(), id);

@@ -2,7 +2,7 @@
 import { installHydration, pageHydration, pageHydrationElement, pageOffline } from "../root.js";
 import { readHydration } from "../pipelines/hydrate.js";
 import { HYDRATION_ID } from "../../domains/elements.js";
-import { type TCachePayload, type TCarriedLabelFont } from "../../domains/hydration.js";
+import type { TCachePayload, TCarriedLabelFont, TNamedByAddress } from "../../domains/hydration.js";
 
 /** Reads the page's hydration element, before any call, and holds what it parses. */
 export const hydrateFromDom = (): void => void installHydration(readHydration(pageHydrationElement(HYDRATION_ID)));
@@ -16,8 +16,8 @@ export const hydratedCache = (): TCachePayload | undefined => pageHydration().ca
 /** Returns the address the page opens at for a reader who arrives without one, or undefined where it doesn't state one. */
 export const getHydratedViewHash = (): string | undefined => pageHydration().opensAt();
 
-/** Returns the hash that opens what the address the page is served at names, or undefined for a page at another address. */
-export const servedAddressHash = (): string | undefined => pageHydration().servedAddress();
+/** Returns what the address the page is served at names, or undefined for a page at an application's own address. */
+export const namedByAddress = (): TNamedByAddress | undefined => pageHydration().named();
 
 /** Returns the font of the labels the page carries. Throws for a page that doesn't carry it, since a page a site serves reads
  *  the site's font, and the writer of a report (`pipelines/monitor-report.ts`) states it. */

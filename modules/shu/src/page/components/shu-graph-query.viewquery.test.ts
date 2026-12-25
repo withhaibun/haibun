@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * shu-graph-query owns the query through the hash-backed viewQuery store. Its Index settings write the type, the sub-searches, the
- * class expression, the layout and the order to the store and the URL hash, a change of type keeps what the new type declares, and
+ * shu-graph-query owns the query through the query of the page's route. Its Index settings write the type, the sub-searches, the
+ * class expression, the layout and the order to the route, a change of type keeps what the new type declares, and
  * the summary above the records states the type, the sub-searches and the order outside the settings, across layouts.
  */
 import type { LitElement } from "lit";
@@ -18,12 +18,12 @@ import {
 	stepNames,
 	movedPageClock,
 	nextTask,
+	arriveAt,
 } from "../../test/setup.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import { QueryController } from "../controllers/query-controller.js";
 import { selectAccessLevel, viewQuery } from "../controllers/view-query-controller.js";
-import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { READ_EARLIER } from "./load-renders.js";
 import { ShuGraphQuery } from "./shu-graph-query.js";
@@ -39,6 +39,7 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { HISTORY, navigate } from "../controllers/route-controller.js";
 
 const make = () => new ShuGraphQuery();
 /** The page of a search that finds the one file `id`. */
@@ -59,13 +60,12 @@ async function withIndex(test: (el: ShuGraphQuery) => Promise<void>): Promise<vo
 describe("shu-graph-query → viewQuery", () => {
 	beforeEach(() => {
 		newPage();
-		window.location.hash = "";
-		viewQuery.hydrate("");
+		arriveAt("");
 	});
 
 	it("reads once at the level a reader chooses", async () => {
 		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue(onePage("door-note"));
-		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		navigate({ q: "door" }, { history: HISTORY.replace });
 		await withIndex(async () => {
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 			selectAccessLevel(Access.private);
@@ -81,10 +81,10 @@ describe("shu-graph-query → viewQuery", () => {
 		vi.spyOn(QueryController.prototype, "run").mockResolvedValueOnce(page("door-note")).mockReturnValueOnce(next.promise);
 		const el = make();
 		const rows = () => (el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id);
-		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		navigate({ q: "door" }, { history: HISTORY.replace });
 		await el.executeQuery();
 		expect(rows()).toEqual(["door-note"]);
-		viewQuery.set({ q: "invoice" }, HASH_WRITE.replacement);
+		navigate({ q: "invoice" }, { history: HISTORY.replace });
 		const searched = el.executeQuery();
 		await vi.waitFor(() => expect(rows(), "a row of the search for door isn't listed while the search for invoice is in flight").toEqual([]));
 		next.resolve(page("invoice"));
@@ -99,7 +99,7 @@ describe("shu-graph-query → viewQuery", () => {
 		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue(memos);
 		const el = document.body.appendChild(make());
 		const selected = async (label: string): Promise<void> => {
-			viewQuery.set({ label }, HASH_WRITE.replacement);
+			navigate({ label }, { history: HISTORY.replace });
 			await el.executeQuery();
 			await el.updateComplete;
 			const table = el.shadowRoot?.querySelector(SHU_TAG.RESULT_TABLE);
@@ -111,12 +111,12 @@ describe("shu-graph-query → viewQuery", () => {
 			await el.loadMetadata();
 			await selected("Memo");
 			read.mockReturnValue(new Promise(() => undefined));
-			viewQuery.set({ label: "Letter" }, HASH_WRITE.replacement);
+			navigate({ label: "Letter" }, { history: HISTORY.replace });
 			void el.executeQuery();
 			await vi.waitFor(() => expect(el.paneSubject(), "while the Letters are read").toEqual([aType("Letter")]));
 			read.mockResolvedValue(memos);
 			await selected("Memo");
-			viewQuery.set({ label: "Invoice" }, HASH_WRITE.replacement);
+			navigate({ label: "Invoice" }, { history: HISTORY.replace });
 			await el.executeQuery();
 			expect(el.paneSubject(), "a type actuality doesn't hold").toEqual([aType("Invoice")]);
 		} finally {
@@ -132,7 +132,7 @@ describe("shu-graph-query → viewQuery", () => {
 		vi.spyOn(QueryController.prototype, "run")
 			.mockResolvedValueOnce(page)
 			.mockReturnValueOnce(new Promise(() => undefined));
-		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		navigate({ q: "door" }, { history: HISTORY.replace });
 		const el = document.body.appendChild(make());
 		try {
 			await el.loadMetadata();
@@ -142,7 +142,7 @@ describe("shu-graph-query → viewQuery", () => {
 			if (table === null) throw new Error("the index doesn't hold its table");
 			await rowsDrawn(table);
 			const given = vi.spyOn(table, "setSource");
-			viewQuery.set({ q: "invoice" }, HASH_WRITE.replacement);
+			navigate({ q: "invoice" }, { history: HISTORY.replace });
 			void el.executeQuery();
 			await vi.waitFor(() => expect(given, "the table is given the rows of the search for invoice, none yet").toHaveBeenCalledTimes(1));
 			await rowsDrawn(table);
@@ -154,7 +154,7 @@ describe("shu-graph-query → viewQuery", () => {
 
 	it("leaves its rows as they are where a reader chooses the level it already reads at", async () => {
 		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue(onePage("door-note"));
-		viewQuery.set({ q: "door", access: Access.public }, HASH_WRITE.replacement);
+		navigate({ q: "door", access: Access.public }, { history: HISTORY.replace });
 		await withIndex(async () => {
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
 			selectAccessLevel(Access.public);
@@ -166,7 +166,7 @@ describe("shu-graph-query → viewQuery", () => {
 	it("reads a level stated while the query is being read at another, and drops that read's rows", async () => {
 		const first = Promise.withResolvers<TGraphQueryResult>();
 		const read = vi.spyOn(QueryController.prototype, "run").mockReturnValueOnce(first.promise).mockResolvedValueOnce(onePage("kept-privately"));
-		viewQuery.set({ q: "door", access: Access.public }, HASH_WRITE.replacement);
+		navigate({ q: "door", access: Access.public }, { history: HISTORY.replace });
 		await withIndex(async (el) => {
 			const rows = () => (el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id);
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
@@ -181,10 +181,10 @@ describe("shu-graph-query → viewQuery", () => {
 		const first = Promise.withResolvers<TGraphQueryResult>();
 		const read = vi.spyOn(QueryController.prototype, "run").mockReturnValueOnce(first.promise);
 		const el = make();
-		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		navigate({ q: "door" }, { history: HISTORY.replace });
 		void el.executeQuery();
 		await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
-		viewQuery.set({ q: null }, HASH_WRITE.replacement);
+		navigate({ q: null }, { history: HISTORY.replace });
 		await el.executeQuery();
 		first.resolve({ vertices: [{ "@type": "File", id: "door-note" }], total: 1, saturated: false } as unknown as TGraphQueryResult);
 		await nextTask();
@@ -194,14 +194,14 @@ describe("shu-graph-query → viewQuery", () => {
 	it("restoring a recorded search sets the store to its query", () => {
 		const el = make();
 		el.restoreSearch(ViewQuerySchema.parse({ q: "INBOX", label: "Email" }));
-		expect([viewQuery.current.q, viewQuery.current.label]).toEqual(["INBOX", "Email"]);
+		expect([viewQuery().q, viewQuery().label]).toEqual(["INBOX", "Email"]);
 	});
 
 	it("keeps layout controls in its column's settings, which stay shown when a query is refused", async () => {
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin), []);
 		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
 		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue({ vertices: [], total: 0, saturated: false });
-		viewQuery.set({ label: "Memo" }, HASH_WRITE.replacement);
+		navigate({ label: "Memo" }, { history: HISTORY.replace });
 		const el = document.body.appendChild(make());
 		const layout = (shown: string) => el.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["query-layout"](shown))) ?? undefined;
 		try {
@@ -215,7 +215,7 @@ describe("shu-graph-query → viewQuery", () => {
 			await el.executeQuery();
 			await vi.waitFor(() => expect(customElements.get(SHU_TAG.RECORD_STREAM)).toBeDefined());
 			await el.updateComplete;
-			expect(viewQuery.current.layout).toBe("cards");
+			expect(viewQuery().layout).toBe("cards");
 			expect(layout("cards")?.getAttribute("aria-pressed")).toBe("true");
 			read.mockRejectedValueOnce(new Error("the query was refused"));
 			layout("table")?.click();
@@ -234,7 +234,7 @@ describe("shu-graph-query → viewQuery", () => {
 		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
 		const next = Promise.withResolvers<TGraphQueryResult>();
 		const read = vi.spyOn(QueryController.prototype, "run").mockRejectedValueOnce(new Error("the tasks form a cycle")).mockReturnValueOnce(next.promise);
-		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		navigate({ q: "door" }, { history: HISTORY.replace });
 		const el = document.body.appendChild(make());
 		const refusal = () => el.shadowRoot?.querySelector(SHU_TAG.REFUSAL);
 		try {
@@ -266,7 +266,7 @@ describe("shu-graph-query → viewQuery", () => {
 			.mockResolvedValueOnce(page("door-note"))
 			.mockRejectedValueOnce(new Error("the store is closed"))
 			.mockResolvedValueOnce(page("door-note", "window-note"));
-		viewQuery.set({ label: "Memo" }, HASH_WRITE.replacement);
+		navigate({ label: "Memo" }, { history: HISTORY.replace });
 		const el = document.body.appendChild(make());
 		const shown = () => ({
 			rows: (el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id),
@@ -303,7 +303,7 @@ describe("shu-graph-query → viewQuery", () => {
 		const page = (...rows: Record<string, unknown>[]) =>
 			({ vertices: rows.map((row) => ({ "@type": "Memo", ...row })), total: rows.length, saturated: false }) as unknown as TGraphQueryResult;
 		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValueOnce(page({ id: "door-note", name: "a door" }, { id: "open-note", name: "a window" }));
-		viewQuery.set({ label: "Memo", access: Access.public }, HASH_WRITE.replacement);
+		navigate({ label: "Memo", access: Access.public }, { history: HISTORY.replace });
 		const el = document.body.appendChild(make());
 		const names = () => (el as unknown as { results: Array<{ name: string }> }).results.map(({ name }) => name);
 		const states = (subject: string, accessLevel: AccessLevel, name: string) =>
@@ -346,7 +346,7 @@ describe("shu-graph-query → viewQuery", () => {
 		it("lists the types as links to them, hides the instrumentation group behind a chip, and doesn't refuse", async () => {
 			const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
 			const read = vi.spyOn(QueryController.prototype, "run");
-			viewQuery.hydrate("#?");
+			arriveAt("#?");
 			const el = document.body.appendChild(make());
 			const listed = () =>
 				[...(el.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["address-type"]("Memo")) + "," + targetSelector(SHU_TARGETS["address-type"]("Audit"))) ?? [])].map((link) =>
@@ -398,8 +398,7 @@ describe("shu-graph-query → viewQuery", () => {
 			vi.spyOn(QueryController.prototype, "run").mockImplementation(
 				async (payload) => (payload.present === undefined ? { vertices: [], total: 0, saturated: false } : { vertices: [card], total: 1, saturated: false }) as TGraphQueryResult,
 			);
-			window.location.hash = hash;
-			viewQuery.hydrate(hash);
+			arriveAt(hash);
 			const el = document.body.appendChild(make());
 			await el.loadMetadata();
 			await el.executeQuery();
@@ -421,7 +420,7 @@ describe("shu-graph-query → viewQuery", () => {
 			const next = Promise.withResolvers<TGraphQueryResult>();
 			vi.spyOn(QueryController.prototype, "run").mockReturnValue(next.promise);
 			try {
-				viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+				navigate({ q: "door" }, { history: HISTORY.replace });
 				const searched = el.executeQuery();
 				await vi.waitFor(() => expect(summary(el)).toContain("Reading the records…"));
 				expect(byTarget(el, SHU_TARGETS["query-summary"])?.querySelector("div"), "a block in the line").toBeNull();
@@ -436,7 +435,7 @@ describe("shu-graph-query → viewQuery", () => {
 		it("states no read in the summary where the address names no type and no search, since the index reads nothing", async () => {
 			const { el, done } = await anIndex("#?label=Email");
 			try {
-				viewQuery.set({ label: null }, HASH_WRITE.replacement);
+				navigate({ label: null }, { history: HISTORY.replace });
 				await el.executeQuery();
 				await el.updateComplete;
 				expect(byTarget(el, SHU_TARGETS["index-types"]), "the types a reader opens").toBeDefined();
@@ -460,7 +459,7 @@ describe("shu-graph-query → viewQuery", () => {
 				await el.executeQuery();
 				await vi.waitFor(() => expect(customElements.get(SHU_TAG.RECORD_STREAM)).toBeDefined());
 				await el.updateComplete;
-				expect([viewQuery.current.layout, viewQuery.current.order]).toEqual(["cards", "asc"]);
+				expect([viewQuery().layout, viewQuery().order]).toEqual(["cards", "asc"]);
 				expect(summary(el), "the order holds across a layout").toContain(`generatedAtTime ${ORDER_DIRECTION.asc}`);
 				expect(summary(el), "the records' one level, stated once").toContain("private");
 			} finally {
@@ -481,7 +480,7 @@ describe("shu-graph-query → viewQuery", () => {
 				const arrival = new Promise((resolve) => window.addEventListener("hashchange", resolve, { once: true }));
 				history.back();
 				await arrival;
-				expect([viewQuery.current.layout, viewQuery.current.order], "Back returns to the order before the layout changed").toEqual([null, "asc"]);
+				expect([viewQuery().layout, viewQuery().order], "Back returns to the order before the layout changed").toEqual([null, "asc"]);
 				expect(history.length, "an arrival doesn't add an entry").toBe(opened + 2);
 			} finally {
 				await done();
@@ -496,7 +495,7 @@ describe("shu-graph-query → viewQuery", () => {
 				await folder.updateComplete;
 				folder.shadowRoot?.querySelector<HTMLInputElement>('input[value="INBOX"]')?.click();
 				await el.updateComplete;
-				expect(viewQuery.current.x).toBe('(subject value "Minutes") and (folder value "INBOX")');
+				expect(viewQuery().x).toBe('(subject value "Minutes") and (folder value "INBOX")');
 				expect(byTarget<HTMLInputElement>(el, SHU_TARGETS.expression)?.value, "the expression a reader wrote").toBe('subject value "Minutes"');
 				expect(summary(el)).toContain("folder: INBOX");
 			} finally {
@@ -542,7 +541,7 @@ describe("shu-graph-query → viewQuery", () => {
 			const { el, done } = await anIndex(`#?label=Email&sort=generatedAtTime&layout=cards&x=${encodeURIComponent('folder value "INBOX"')}`);
 			try {
 				el.chooseType("Memo");
-				expect(viewQuery.current).toMatchObject({ label: "Memo", x: null, layout: null, sort: "generatedAtTime" });
+				expect(viewQuery()).toMatchObject({ label: "Memo", x: null, layout: null, sort: "generatedAtTime" });
 			} finally {
 				await done();
 			}

@@ -1,45 +1,100 @@
 /**
- * The page's address: the hash parameters that name its columns and its active pane, the one form every hash the page
- * writes takes, an entry's pane and the endings that place it, and an arrival's canonical form.
+ * The text of the page's address: the hash that states a route, the route a hash states, an entry's pane and the endings that place it, and
+ * the canonical form of an address that names panes to add.
  */
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import {
+	ACTIVE_PARAM,
+	COLUMN_PARAM,
+	INITIAL_ROUTE,
+	ONE_AT_A_TIME,
+	ROUTE_PARAMS,
+	RouteStateSchema,
+	type TRouteParam,
+	type TRoutePatch,
+	type TRouteState,
+} from "../domains/route.js";
 
-/** The hash parameter that names one open column by its pane id, once for each column, in order. */
-export const COLUMN_PARAM = "col";
-
-/** The hash parameter that names the active pane by its pane id. */
-export const ACTIVE_PARAM = "active";
-
-/** The hash parameter that names a saved or built-in graph scene to open with. */
-export const SCENE_PARAM = "scene";
-
-/** The hash parameter a static document's link names a pane to open with, which an arrival merges into the page's hash. */
+/** The hash parameter a static document's link names a pane to open with, which an arrival adds to the panes the page shows. */
 const OPEN_PARAM = "open";
 
-/** Returns the hash that states `params`. */
-export const hashOf = (params: URLSearchParams): string => `#?${params.toString()}`;
+/** What starts a hash of the page. An address whose hash states no parameter ends with it, and an address without a hash states no route. */
+const HASH_START = "#?";
 
-/** Moves the columns and then the active pane to the end of `params`, the one order every write of an address keeps. A restore of
- *  an address the page wrote then leaves it as it is. */
-export function panesLast(params: URLSearchParams): URLSearchParams {
-	for (const name of [COLUMN_PARAM, ACTIVE_PARAM]) {
-		const values = params.getAll(name);
-		params.delete(name);
-		for (const value of values) params.append(name, value);
+/** The values a patch states of `name`, each as its text. */
+const textsOf = (patch: TRoutePatch, name: TRouteParam): string[] => {
+	const value = patch[name];
+	return value === undefined || value === null ? [] : [value].flat().map(String);
+};
+
+/** Returns the hash that states `patch`, without each parameter whose value is the one an address needn't state. A link to a view opened with
+ *  its state is given it, and so is the address of the whole route, so each has one form. */
+export function routeHash(patch: TRoutePatch): string {
+	const params = new URLSearchParams();
+	for (const name of ROUTE_PARAMS) {
+		const texts = textsOf(patch, name);
+		if (texts.join() !== textsOf(INITIAL_ROUTE, name).join()) for (const text of texts) params.append(name, text);
 	}
-	return params;
+	return `${HASH_START}${params.toString()}`;
 }
 
-/** Returns the hash of `arrival` with the columns and the active pane that `layout` names in place of its own. The arrival's other
- *  parameters, such as the type and the search a reader's address names, stay as the arrival states them. */
-export function withPanesOf(arrival: string, layout: string): string {
-	const params = hashParams(arrival);
-	const panes = hashParams(layout);
-	for (const name of [COLUMN_PARAM, ACTIVE_PARAM]) {
-		params.delete(name);
-		for (const value of panes.getAll(name)) params.append(name, value);
+/** Returns the hash that names `columns` in their order, with the parameters `state` states. */
+export const hashWithColumns = (columns: readonly string[], state?: TRoutePatch): string => routeHash({ ...state, [COLUMN_PARAM]: [...columns] });
+
+/** Returns the parameters of `hash`. A leading `#?` or `#` is optional. */
+const hashParams = (hash: string): URLSearchParams => new URLSearchParams(hash.replace(/^#?\??/, ""));
+
+/** What a hash states: the parameters of the route it states, and the names of those whose text isn't a value of theirs. */
+export type TStatedRoute = { patch: TRoutePatch; malformed: string[] };
+
+// C-DECISION: a parameter the route doesn't declare states nothing of the page, as a URL's unknown parameters do, so a reader's address that
+// carries one opens, and the page's next write of the address leaves it out.
+/** Reads the route's parameters that `params` states. A parameter without a value states nothing. */
+function statedIn(params: URLSearchParams): TStatedRoute {
+	const patch: Record<string, unknown> = {};
+	const malformed: string[] = [];
+	for (const name of ROUTE_PARAMS) {
+		const texts = params.getAll(name).filter((text) => text !== "");
+		if (texts.length === 0) continue;
+		const read = RouteStateSchema.shape[name].safeParse(name === COLUMN_PARAM ? texts : texts[0]);
+		if (read.success) patch[name] = read.data;
+		else malformed.push(name);
 	}
-	return hashOf(params);
+	return { patch: patch as TRoutePatch, malformed };
+}
+
+/** Returns what `hash` states of the route. */
+export const statedBy = (hash: string): TStatedRoute => statedIn(hashParams(hash));
+
+/** Returns what the query `search` of an address states of the route. A page opened at `?label=Researcher` opens at `#?label=Researcher`. */
+export const statedByQuery = (search: string): TStatedRoute => statedIn(new URLSearchParams(search));
+
+/** Returns `state` changed by `patch`. A parameter that is stated one at a time with others takes their place. */
+export function patched(state: TRouteState, patch: TRoutePatch): TRouteState {
+	const next: Record<string, unknown> = { ...state, ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) };
+	for (const group of ONE_AT_A_TIME) {
+		const statedOf = (from: TRoutePatch) => group.find((name) => textsOf(from, name).length > 0);
+		const chosen = statedOf(patch) ?? statedOf(next as TRoutePatch);
+		for (const name of group) if (name !== chosen) next[name] = null;
+	}
+	return RouteStateSchema.parse(next);
+}
+
+/** Returns the route of a page that shows `state` and arrives at `hash`, and the names of the parameters whose text isn't a value of theirs, or
+ *  undefined for a fragment that names a place in the page, such as a line of a source, and leaves the route as it is. A hash states the route
+ *  whole, except one that names panes to add (`open=`), which a document that doesn't know the page's state links: that one changes the route
+ *  the page shows, and the last pane it adds is the active one. */
+export function arrivedAt(state: TRouteState, hash: string): { route: TRouteState; malformed: string[] } | undefined {
+	const { patch, malformed } = statedBy(hash);
+	const opened = hashParams(hash)
+		.getAll(OPEN_PARAM)
+		.filter((entry) => entry !== "");
+	if (opened.length > 0) {
+		const shown = patched(state, patch);
+		return { route: patched(shown, { [COLUMN_PARAM]: [...shown[COLUMN_PARAM], ...opened], [ACTIVE_PARAM]: itemAt(opened, opened.length - 1) }), malformed };
+	}
+	const names = hash.length > 1 && !hash.startsWith(HASH_START) && Object.keys(patch).length === 0 && malformed.length === 0;
+	return names ? undefined : { route: patched(INITIAL_ROUTE, patch), malformed };
 }
 
 /** Returns whether the index pane opens minimized for an opening: minimized where the page opens on actuality's views or on an address
@@ -51,31 +106,10 @@ export function indexMinimizedAtOpening({ shown, indexActive, label, q }: { show
 	return listsQuery ? false : undefined;
 }
 
-/** Returns the hash that names `columns` in their order, and sets each parameter of `state` where it is stated. A page that
- *  starts on actuality's views is given it, and a link to a view opened with its state addresses it. */
-export function hashWithColumns(columns: readonly string[], state?: Readonly<Record<string, string>>): string {
-	const params = new URLSearchParams();
-	for (const column of columns) params.append(COLUMN_PARAM, column);
-	if (state !== undefined) for (const [name, value] of Object.entries(state)) params.set(name, value);
-	return hashOf(params);
-}
-
-/** Returns the parameters of `hash`. A leading `#?` or `#` is optional. */
-export function hashParams(hash: string): URLSearchParams {
-	const body = hash.startsWith("#?") ? hash.slice(2) : hash.startsWith("#") ? hash.slice(1) : hash;
-	return new URLSearchParams(body);
-}
-
 /** The fragment that names a line of a source in its pane's entry, as a source's address names it. */
 export const LINE_ENDING = /#L([1-9]\d*)$/;
-/** Returns `served`, the hash that opens the source an address names, at its line `line`. */
-export function atLineOf(served: string, line: number): string {
-	const params = hashParams(served);
-	const entry = params.get(COLUMN_PARAM);
-	if (entry === null) throw new Error(`${served} names no pane, so it can't be opened at a line`);
-	params.set(COLUMN_PARAM, `${entry}#L${line}`);
-	return hashOf(params);
-}
+/** Returns the entry of the source `entry` names, at its line `line`. */
+export const atLine = (entry: string, line: number): string => `${entry}#L${line}`;
 
 /** The endings of a `col=` or `open=` entry that state where its pane stands, after the pane's id. */
 export const PANE_ENDING = { dock: "~dock", min: "~min", max: "~max" } as const;
@@ -92,24 +126,4 @@ export function splitPaneEntry(entry: string): { id: string; endings: Set<TPaneE
 		id = id.slice(0, -PANE_ENDING[ending].length);
 	}
 	return { id, endings };
-}
-
-/** Returns the canonical form of an arrival at `hash`, merged into `base`, the page's last canonical hash. Each `open=`
- *  entry becomes a `col=` entry, and the last one becomes the active pane. The merge takes only the `open=` entries of
- *  the arrival, and every other parameter from `base`. A hash without `open=` is canonical. */
-export function canonicalizeArrival(hash: string, base: string): string {
-	const opened = hashParams(hash).getAll(OPEN_PARAM);
-	if (opened.length === 0) return hash;
-	const merged = hashParams(base);
-	merged.delete(OPEN_PARAM);
-	for (const entry of opened) merged.append(COLUMN_PARAM, entry);
-	merged.set(ACTIVE_PARAM, splitPaneEntry(itemAt(opened, opened.length - 1)).id);
-	return hashOf(merged);
-}
-
-/** Returns the hash that states the parameters of the address's query `search`, or undefined where the query doesn't state
- *  one. A page opened at `?label=Researcher` opens at `#?label=Researcher`. */
-export function hashFromQuery(search: string): string | undefined {
-	const params = new URLSearchParams(search);
-	return params.size === 0 ? undefined : hashOf(params);
 }

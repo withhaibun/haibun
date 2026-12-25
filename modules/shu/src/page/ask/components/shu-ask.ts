@@ -150,7 +150,7 @@ function modelTypes(): string[] {
 	});
 }
 /** What the chat stores between visits: the model that receives a question, and how many chained tool calls a turn may make.
- *  The view hash addresses the conversation, so the chat doesn't store it. */
+ *  The page's route names the conversation, so the chat doesn't store it. */
 const ChatSchema = z.object({
 	/** The model the reader chose; unset until the reader or the catalog names one. */
 	model: z.string().optional().describe("Model"),

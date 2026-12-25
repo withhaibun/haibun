@@ -15,7 +15,7 @@ import type { THeldTurn } from "./derivations/held-turn.js";
 
 /** What reading and following a conversation reads and writes: the conversation, the turns the page read of each session,
  *  the read of actuality's steps, the conversation the reader chose of those the steps offer, the conduit, actuality's stream
- *  where the page has one, the page's live reads, the active record's scopes, the page's read level, the view hash's session, and the report of a failure. */
+ *  where the page has one, the page's live reads, the active record's scopes, the page's read level, the session the page's route names, and the report of a failure. */
 export type TConversationScope = {
 	conversation: Machine<TConversationState, TConversationEvent>;
 	sessionsRead: ICell<Readonly<Record<string, number>>>;

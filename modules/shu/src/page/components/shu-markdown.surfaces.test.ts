@@ -14,7 +14,6 @@ import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_TAG, UNIFICATION_PARAM } from "../../domains/elements.js";
-import * as PageHash from "../controllers/hash-controller.js";
 import { fieldRef } from "./shu-ref.js";
 import "./shu-column-pane.js";
 import { ShuThreadColumn } from "./shu-thread-column.js";
@@ -25,6 +24,7 @@ import "./shu-record-steps.js";
 import "./shu-unification.js";
 import { expectedAccess, recordAccess } from "../derivations/access.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { HISTORY, navigate } from "../controllers/route-controller.js";
 
 const ACTION = "Action";
 const DESCRIPTION = "description";
@@ -59,7 +59,7 @@ const STEP = {
 const unificationWithGoal = (domain: string, description: string) => offeredSteps("test", { goals: [{ ...unknownGoal(domain), description }] });
 /** The Unification view of a goal of `domain` with `description`, whose section opens where the address names the goal. */
 const addressedGoalTpl = (domain: string, description: string): TemplateResult => {
-	PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: domain }, PageHash.HASH_WRITE.navigation);
+	navigate({ [UNIFICATION_PARAM.GOAL]: domain }, { history: HISTORY.push });
 	return html`<shu-unification .products=${unificationWithGoal(domain, description)}></shu-unification>`;
 };
 

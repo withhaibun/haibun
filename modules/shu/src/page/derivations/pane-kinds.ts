@@ -13,6 +13,7 @@ import { SHU_ATTR, SHU_TAG, threadPaneLabel } from "../../domains/elements.js";
 import { LINE_ENDING, hashWithColumns, splitPaneEntry } from "./address.js";
 import { objectId } from "./record-fields.js";
 import { PageRefusalSchema, type TPageRefusal } from "../domains/refusal.js";
+import { RoutePatchSchema, type TRoutePatch } from "../domains/route.js";
 
 const FlagSchema = z.enum(["min", "max"]).optional();
 /** Where a pane stands: minimized or maximized, and docked along the bottom of the page or a column, and the label its view
@@ -59,8 +60,9 @@ export type TPaneFlag = DesiredPane["flag"];
 /** The label of the graph's pane, which a link or a view that opens the graph titles it with. */
 export const GRAPH_PANE_LABEL = "graph";
 
-/** The pane a view in another bundle opens through `SHU_EVENT.PANE_OPEN`, since the page holds its panes in its own bundle. */
-export const PaneOpenSchema = z.object({ pane: DesiredPaneSchema, addToSelection: z.boolean() });
+/** The pane a view in another bundle opens through `SHU_EVENT.PANE_OPEN`, since the page holds its panes in its own bundle, and what the route states
+ *  with it, such as the graph's scene. */
+export const PaneOpenSchema = z.object({ pane: DesiredPaneSchema, addToSelection: z.boolean(), route: RoutePatchSchema.optional() });
 export type TPaneOpen = z.infer<typeof PaneOpenSchema>;
 
 /** Whether a press or Enter adds the pane it opens beside the others: one with a modifier does, and a plain one replaces the
@@ -293,7 +295,7 @@ export const columnEntryOf = (d: DesiredPane): string => kindOf(d).entry(d, pane
 
 /** The address of a pane, written as the address bar writes a column, with the view state `state` names, so a link to it can be
  *  opened in a tab, copied and previewed. */
-export function paneHref(desired: DesiredPane, state?: Readonly<Record<string, string>>): string {
+export function paneHref(desired: DesiredPane, state?: TRoutePatch): string {
 	return hashWithColumns([columnEntryOf(desired)], state);
 }
 
@@ -315,32 +317,42 @@ export const seedView = (d: DesiredPane, view: HTMLElement): void => kindOf(d).s
 /** Gives an open pane's view what a new request for it carries. */
 export const updateView = (d: DesiredPane, view: HTMLElement): void => kindOf(d).update?.(d, view);
 
+/** Returns the kind whose prefix starts `body`, with what the rest of `body` states of a pane of it, null where the kind can't read it, or undefined for
+ *  an entry without a kind's prefix, which is a component's tag. */
+function kindNamed(body: string): { paneType: DesiredPaneType; stated: string; parsed: object | null } | undefined {
+	for (const [paneType, kind] of Object.entries(PANE_KINDS) as [DesiredPaneType, TAnyPaneKind][]) {
+		if (!kind.prefix || !kind.parse || !body.startsWith(kind.prefix)) continue;
+		const stated = body.slice(kind.prefix.length);
+		return { paneType, stated, parsed: kind.parse(stated) };
+	}
+	return undefined;
+}
+
 /** Returns the pane a column entry names, or null for an entry that doesn't name one, which a restore skips. The prefix names
  *  the kind, an entry without a kind's prefix is a component's tag, and the entry's endings state where the pane stands. A
  *  record's entry that names an id without its type is a refused pane, whose refusal the context states with its remedy. */
 export function parseColEntry(raw: string, context: TPaneContext): DesiredPane | null {
 	const { id: body, endings } = splitPaneEntry(raw);
 	const placement = { flag: endings.has("max") ? ("max" as const) : endings.has("min") ? ("min" as const) : undefined, docked: endings.has("dock") || undefined };
-	for (const [paneType, kind] of Object.entries(PANE_KINDS) as [DesiredPaneType, TAnyPaneKind][]) {
-		if (!kind.prefix || !kind.parse || !body.startsWith(kind.prefix)) continue;
-		const stated = body.slice(kind.prefix.length);
-		const parsed = kind.parse(stated);
-		if (parsed !== null) return parsedPane({ paneType, ...parsed, ...placement });
-		return paneType === "entity" ? parsedPane({ paneType: "refused", entry: stated, refusal: context.idWithoutType(stated), ...placement }) : null;
-	}
-	return parsedPane({ paneType: "component", tag: body, label: context.componentTitle(body), ...placement });
+	const named = kindNamed(body);
+	if (named === undefined) return parsedPane({ paneType: "component", tag: body, label: context.componentTitle(body), ...placement });
+	const { paneType, stated, parsed } = named;
+	if (parsed !== null) return parsedPane({ paneType, ...parsed, ...placement });
+	return paneType === "entity" ? parsedPane({ paneType: "refused", entry: stated, refusal: context.idWithoutType(stated), ...placement }) : null;
+}
+
+/** Returns the id of the pane a column entry names: the entry without its endings and without the part or the line it opens the pane at. */
+export function paneIdOfEntry(raw: string): string {
+	const { id: body } = splitPaneEntry(raw);
+	const named = kindNamed(body);
+	return named === undefined || named.parsed === null ? body : paneIdOf({ paneType: named.paneType, ...named.parsed } as DesiredPane);
 }
 
 /** Returns the type of the records a pane's column entry names, or undefined where its kind doesn't show a type's records, as a view pane
  *  doesn't. A pane's head links to it. */
 export function paneTypeOf(raw: string): string | undefined {
-	const { id: body } = splitPaneEntry(raw);
-	for (const kind of Object.values(PANE_KINDS) as TAnyPaneKind[]) {
-		if (!kind.prefix || !kind.parse || !body.startsWith(kind.prefix)) continue;
-		const parsed: { persistedAs?: unknown } | null = kind.parse(body.slice(kind.prefix.length));
-		return typeof parsed?.persistedAs === "string" ? parsed.persistedAs : undefined;
-	}
-	return undefined;
+	const parsed: { persistedAs?: unknown } | null | undefined = kindNamed(splitPaneEntry(raw).id)?.parsed;
+	return typeof parsed?.persistedAs === "string" ? parsed.persistedAs : undefined;
 }
 
 /** Returns the pane `input` states, or null where the schema refuses it. */

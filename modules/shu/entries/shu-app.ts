@@ -47,9 +47,10 @@ import { authorityPort, openPageAuthority, pageMay } from "../src/page/authority
 import { holdInvocationSigner } from "../src/page/authority/root.js";
 import { signerLoadedOnFirstUse } from "../src/page/authority/adapters/invocation-signer-loaded.js";
 import { conduit } from "../src/page/controllers/conduit-controller.js";
-import { getHash, HASH_WRITE, changeHash } from "../src/page/controllers/hash-controller.js";
+import { HISTORY, navigate, openRoute, statesRoute } from "../src/page/controllers/route-controller.js";
 import { pageBlipChannel } from "../src/page/controllers/blip-controller.js";
-import { ACTIVE_PARAM, COLUMN_PARAM, hashFromQuery, hashParams, hashWithColumns } from "../src/page/derivations/address.js";
+import { statedBy } from "../src/page/derivations/address.js";
+import { COLUMN_PARAM, type TRoutePatch } from "../src/page/domains/route.js";
 import { reads } from "../src/page/domains/links.js";
 import { askEmbedderToDelegate, receiveFromEmbedder, type TEmbedding } from "../src/page/pipelines/embedding.js";
 import { openColumnsOf } from "../src/page/adapters/open-columns.js";
@@ -63,13 +64,12 @@ import {
 	deploymentEmbedderOrigin,
 	deploymentVerifiesDelegations,
 	getHydratedViewHash,
+	namedByAddress,
 	hydratedCache,
 	pageBuild,
 	responseTimeoutMs,
-	servedAddressHash,
 } from "../src/page/controllers/hydration-controller.js";
-import { atLineOf } from "../src/page/derivations/address.js";
-import { lineOfFragment } from "@haibun/core/lib/domains/source-link.js";
+import { hasCatalog, landingType } from "../src/page/controllers/catalog-controller.js";
 import { getAvailableSteps, heldOwnRootActions, requiredActionOf } from "../src/page/controllers/registry-controller.js";
 import { hydrateClientCache } from "../src/page/client-cache/controllers/device-controller.js";
 import { viewsShown } from "../src/page/client-cache/controllers/actuality-controller.js";
@@ -94,16 +94,18 @@ const VIEWS_LOADED_ON_OPEN = {
 /** The id of the served document's main element, which holds the page. */
 const MAIN_ID = "shu-main";
 
+/** What a page opens at beside what its address states: the views actuality `shown`, and for a reader whose address states nothing, `bare`, what the page was
+ *  served or written to open at, else the type the catalog lands on where no view is shown. */
+function openingAt(shown: string[], bare: boolean): TRoutePatch {
+	const panes = shown.length > 0 ? { [COLUMN_PARAM]: shown } : {};
+	const hash = bare ? getHydratedViewHash() : undefined;
+	if (hash !== undefined) return { ...statedBy(hash).patch, ...panes };
+	return bare && shown.length === 0 && hasCatalog() ? { label: landingType() } : panes;
+}
+
 async function start(): Promise<void> {
-	// Whether the reader arrived at an address that names views, read before anything writes the hash. An address that names
-	// views is the reader's own arrangement; a reader whose address doesn't name one is shown actuality's views.
-	// A page served at the address of a record or a source, opened without a hash of the page, is addressed at what the address names, at the
-	// line a source's fragment names.
-	const servedAddress = servedAddressHash();
-	const line = lineOfFragment(getHash());
-	if (servedAddress !== undefined && (getHash().length <= 1 || line !== undefined))
-		changeHash(line === undefined ? servedAddress : atLineOf(servedAddress, line), HASH_WRITE.replacement);
-	const arrivedWithAddress = getHash().length > 1;
+	// An address that states what to show is the reader's own arrangement; a reader whose address doesn't is shown actuality's views.
+	const arrivedWithAddress = openRoute(namedByAddress());
 	const carried = hydratedCache();
 	// The page loads its signer's HTTP signature code at its first signed request.
 	holdInvocationSigner(signerLoadedOnFirstUse);
@@ -133,14 +135,8 @@ async function start(): Promise<void> {
 	// view's shadow root inherits.
 	installShuTokens();
 	applyStoredTheme();
-	const seeded = hashFromQuery(location.search);
-	if (getHash().length <= 2 && seeded !== undefined) changeHash(seeded, HASH_WRITE.replacement);
 	// A page that carries a record of actuality writes it into the client cache before anything reads actuality.
-	if (carried !== undefined) {
-		await hydrateClientCache(carried);
-		const opensAt = getHydratedViewHash();
-		if (opensAt !== undefined) changeHash(opensAt, HASH_WRITE.replacement);
-	}
+	if (carried !== undefined) await hydrateClientCache(carried);
 	const opening = await openPage({
 		carried: carried !== undefined,
 		arrivedWithAddress,
@@ -163,14 +159,8 @@ async function start(): Promise<void> {
 		pageBuild,
 	});
 	if (opening.status === "opened") {
-		// A reader without an arrangement is shown actuality's views, or the hash the site served the page to open at.
-		if (opening.shown.length > 0) {
-			const preserved = Object.fromEntries([...hashParams(getHash()).entries()].filter(([name]) => name !== COLUMN_PARAM && name !== ACTIVE_PARAM));
-			changeHash(hashWithColumns(opening.shown, preserved), HASH_WRITE.replacement);
-		} else if (!arrivedWithAddress && seeded === undefined && carried === undefined) {
-			const servedAt = getHydratedViewHash();
-			if (servedAt !== undefined) changeHash(servedAt, HASH_WRITE.replacement);
-		}
+		// C-DECISION: an address the reader brought opens as it states in a report too, so a link into a report and a reload of one keep the reader's place.
+		navigate(openingAt(opening.shown, !arrivedWithAddress && !statesRoute()), { history: HISTORY.replace });
 	}
 	const page = document.createElement(SHU_TAG.PAGE) as ShuPage;
 	page.opening = opening;

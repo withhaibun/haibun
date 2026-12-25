@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { INITIAL_PANES, newestColumn, PANES_EVENT, panesTransition, type TPanesState } from "./panes.js";
 import type { DesiredPane } from "../derivations/pane-kinds.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { INDEX_PANE_KEY, SHU_TAG } from "../../domains/elements.js";
 
 const component = (tag: string, extra: Partial<DesiredPane> = {}): DesiredPane => ({ paneType: "component", tag, label: tag, ...extra }) as DesiredPane;
 const [GRAPH, MONITOR, ACTIONS] = [component(SHU_TAG.POLYMORPHIC_GRAPH_VIEW), component(SHU_TAG.MONITOR_COLUMN), component(SHU_TAG.ACTIONS_BAR, { docked: true })];
@@ -30,10 +30,25 @@ describe("the pane machine's table", () => {
 		expect(state.read).toBe(true);
 	});
 
-	it("makes the first named pane active where the address doesn't name an open one, and keeps the active pane where it doesn't name a pane", () => {
-		expect(after({ type: PANES_EVENT.RESTORE, named: new Map([["g", GRAPH]]), active: "gone", pageStanding: new Map() }).active).toBe("g");
-		const kept = after({ type: PANES_EVENT.ACTIVATE, id: "query" }, { type: PANES_EVENT.RESTORE, named: new Map(), active: undefined, pageStanding: new Map() });
-		expect(kept.active).toBe("query");
+	it("makes the pane an address names active, the index and a page pane included, else the first pane it names, else the index", () => {
+		const named = new Map([["g", GRAPH]]);
+		const pageStanding = new Map([[SHU_TAG.ACTIONS_BAR, ACTIONS]]);
+		const activeOf = (panes: typeof named, active: string | undefined) =>
+			after({ type: PANES_EVENT.ACTIVATE, id: "before" }, { type: PANES_EVENT.RESTORE, named: panes, active, pageStanding }).active;
+		expect([INDEX_PANE_KEY, SHU_TAG.ACTIONS_BAR, "gone"].map((active) => activeOf(named, active))).toEqual([INDEX_PANE_KEY, SHU_TAG.ACTIONS_BAR, "g"]);
+		expect(activeOf(new Map(), undefined)).toBe(INDEX_PANE_KEY);
+	});
+
+	it("keeps through a restore the title a view gave a pane that stays and the data it was opened with, which an address doesn't state", () => {
+		const opened = after(requested("g", { ...GRAPH, data: { goals: ["first"] } } as DesiredPane), { type: PANES_EVENT.RELABEL, id: "g", label: "Proofs" });
+		const restored = panesTransition(opened, { type: PANES_EVENT.RESTORE, named: new Map([["g", GRAPH]]), active: "g", pageStanding: new Map() });
+		expect(restored.desired.get("g")).toEqual({ ...GRAPH, label: "Proofs", data: { goals: ["first"] } });
+	});
+
+	it("ends another pane's maximize as a pane opens, and keeps it where a request names a pane that is open", () => {
+		const maximized = after(requested("g", GRAPH), { type: PANES_EVENT.FLAG, id: "g", flag: "max" });
+		expect(panesTransition(maximized, requested("g", GRAPH)).desired.get("g")?.flag).toBe("max");
+		expect(panesTransition(maximized, requested("m", MONITOR)).desired.get("g")?.flag).toBeUndefined();
 	});
 
 	it("shows a requested pane as the active pane, minimized where the reader minimized it when it was last shown", () => {
@@ -65,6 +80,7 @@ describe("the pane machine's table", () => {
 		expect(panesTransition(state, { type: PANES_EVENT.FLAG, id: "g", flag: undefined })).toBe(state);
 		expect(panesTransition(state, { type: PANES_EVENT.FLAG, id: "gone", flag: "min" })).toBe(state);
 		expect(panesTransition(state, { type: PANES_EVENT.DOCK, id: "gone", docked: true })).toBe(state);
+		expect(panesTransition(state, { type: PANES_EVENT.DOCK, id: "g", docked: false })).toBe(state);
 		expect(panesTransition(state, { type: PANES_EVENT.DISMISS, id: "gone" })).toBe(state);
 	});
 

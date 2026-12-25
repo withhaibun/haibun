@@ -4,6 +4,7 @@
  */
 import * as z from "zod";
 import type { TKeyPair, TKeyStore } from "../ports.js";
+import { ownOrigin } from "../../adapters/browser-address.js";
 
 const KEY_DB = "haibun-page-key";
 const KEY_STORE = "keys";
@@ -20,12 +21,10 @@ export const insecureContextRefusal = (origin: string | undefined): string =>
  *  the remedy. */
 export function browserKeyStore(): TKeyStore {
 	const held = (): { subtle: SubtleCrypto; indexedDB: IDBFactory } => {
-		// The declarations don't state that a page outside a secure context lacks `crypto.subtle`, or that a context may lack a
-		// location or IndexedDB.
+		// The declarations don't state that a page outside a secure context lacks `crypto.subtle`, or that a context may lack IndexedDB.
 		const subtle = "subtle" in globalThis.crypto ? globalThis.crypto.subtle : undefined;
 		const indexedDB = "indexedDB" in globalThis ? globalThis.indexedDB : undefined;
-		const origin = "location" in globalThis ? globalThis.location.origin : undefined;
-		if (subtle === undefined) throw new Error(insecureContextRefusal(origin));
+		if (subtle === undefined) throw new Error(insecureContextRefusal(ownOrigin()));
 		if (indexedDB === undefined) throw new Error("this page can't store its signing key because the browser doesn't provide IndexedDB here");
 		return { subtle, indexedDB };
 	};

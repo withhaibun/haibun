@@ -1,6 +1,6 @@
 /**
  * The actions bar's search mode: the text search, the level records are selected at, and the searches recorded in the bar's history. The Index
- * settings hold the type, its sub-searches and the class expression. A reader's change of the text writes the view query, and the
+ * settings hold the type, its sub-searches and the class expression. A reader's change of the text writes the route, and the
  * search the bar describes is announced as a filter change, which the query runs. The trail label names what the search is about,
  * for the bar's breadcrumb.
  */
@@ -12,8 +12,8 @@ import { html, type ReactiveController, type TemplateResult } from "lit";
 import { SHU_EVENT, SHU_TAG, NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
-import { HASH_WRITE } from "../controllers/hash-controller.js";
-import { serializeViewQuery } from "../derivations/view-query.js";
+import { HISTORY, navigate, route } from "../controllers/route-controller.js";
+import { routeHash } from "../derivations/address.js";
 import { contextLabel, isEntitySelection, type TContextExtra } from "../derivations/layout.js";
 import type { TControllerHost } from "./controller-host.js";
 import type { ShuActivityHistory } from "./shu-activity-history.js";
@@ -59,15 +59,13 @@ export class ActionsBarQuery implements ReactiveController {
 	hostUpdated(): void {
 		const input = this.#searchBox();
 		if (!input || this.#host.shadowRoot?.activeElement === input) return;
-		const q = viewQuery.signals.q.get();
-		const text = q === null ? "" : q;
+		const text = route().q ?? "";
 		if (input.value !== text) input.value = text;
 	}
 
 	/** The type the index reads, which the Index settings choose, or empty text where it doesn't read one. */
 	get selectedLabel(): string {
-		const label = viewQuery.signals.label.get();
-		return label === null ? "" : label;
+		return route().label ?? "";
 	}
 
 	get trailLabel(): string {
@@ -96,13 +94,13 @@ export class ActionsBarQuery implements ReactiveController {
 		this.#host.dispatchEvent(new CustomEvent(SHU_EVENT.SEARCHED, { bubbles: true, composed: true }));
 	}
 
-	/** Commit the search text to the view query, the source of the hash and a restore, and announce the search. Typing,
+	/** Commit the search text to the route, and announce the search. Typing,
 	 *  leaving the box and Go commit the same way. */
 	#commitSearch(value: string): void {
 		// U-DECISION: the search text replaces the history's entry, so typing doesn't add an entry for each character.
 		// A search reads from its first page; the text the query already holds leaves its page as it is.
 		const q = value || null;
-		viewQuery.set(q === viewQuery.current.q ? { q } : { q, offset: 0 }, HASH_WRITE.replacement);
+		navigate(q === route().q ? {} : { q, offset: 0 }, { history: HISTORY.replace });
 		this.#announce();
 	}
 
@@ -121,11 +119,11 @@ export class ActionsBarQuery implements ReactiveController {
 	 * entry lets the same search be recorded again.
 	 */
 	#recordSearch(): void {
-		const query = viewQuery.current;
+		const query = viewQuery();
 		if (!query.q && !query.x) return;
 		const history = this.#deps.history;
 		const newest = Array.from(history.querySelectorAll<ShuSearchSummary>(SHU_TAG.SEARCH_SUMMARY)).at(-1);
-		if (newest?.query && serializeViewQuery(newest.query) === serializeViewQuery(query)) return;
+		if (newest?.query && routeHash(newest.query) === routeHash(query)) return;
 		const entry = new ShuSearchSummary();
 		entry.query = query;
 		// The search's page target is set before the entry connects, so the entry keeps it in place of its tag's concern.

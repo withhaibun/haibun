@@ -6,8 +6,8 @@
  * live edge holds the instant it was showing, and keeps it while the rest of the page moves, until the reader returns
  * to the live edge.
  *
- * A view that states a `name` writes its held instant to the address under that name, so a reload opens the view where
- * the reader was reading. A tracking view doesn't write to the address, since the page states its own cursor.
+ * A view that states a `name` writes its held instant to the route's parameter of that name, so a reload opens the view where
+ * the reader was reading. A tracking view doesn't write to the route, since the page states its own cursor.
  *
  * A view opened at a moment of actuality's history carries that moment in its `data-snapshot-time` attribute
  * (`shu-product-view`). Its cursor is that moment, it doesn't follow the page's cursor, and it doesn't move the page's.
@@ -15,20 +15,21 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { timeCursor } from "../root.js";
 import { SHU_ATTR } from "../../domains/elements.js";
-import { HASH_WRITE, hashParam, mergeHashParams, onHashChanged } from "./hash-controller.js";
+import { HISTORY, navigate, route, routeCell } from "./route-controller.js";
+import type { TInstantParam } from "../domains/route.js";
 
 export class TimelineViewController implements ReactiveController {
 	#host: ReactiveControllerHost;
-	#name: string | undefined;
+	#name: TInstantParam | undefined;
 	#onMove: ((cursor: number | null) => void) | undefined;
 	/** The instant this view holds, where it holds one. A tracking view doesn't hold an instant and reads the page's cursor. */
 	#held: number | null = null;
 	#tracking = true;
 	#unwatch: Array<() => void> = [];
 
-	/** `name` is the address key a held place is written under. A view that doesn't state one holds a place for as long as it
-	 *  is mounted and doesn't write it to the address. */
-	constructor(host: ReactiveControllerHost, opts: { name?: string; onMove?: (cursor: number | null) => void } = {}) {
+	/** `name` is the route's parameter a held place is written to. A view that doesn't state one holds a place for as long as it
+	 *  is mounted and doesn't write it to the route. */
+	constructor(host: ReactiveControllerHost, opts: { name?: TInstantParam; onMove?: (cursor: number | null) => void } = {}) {
 		this.#host = host;
 		this.#name = opts.name;
 		this.#onMove = opts.onMove;
@@ -37,14 +38,14 @@ export class TimelineViewController implements ReactiveController {
 
 	hostConnected(): void {
 		if (this.#pinned() !== undefined) return;
-		this.#readAddress();
+		this.#readRoute();
 		// The page's cursor is this view's only while it tracks: a view holding its own place doesn't move when the page does.
 		this.#unwatch.push(
 			timeCursor.subscribe(() => {
 				if (this.#tracking) this.#moved();
 			}),
 		);
-		if (this.#name) this.#unwatch.push(onHashChanged(() => this.#readAddress()));
+		if (this.#name) this.#unwatch.push(routeCell().subscribe(() => this.#readRoute()));
 	}
 
 	hostDisconnected(): void {
@@ -101,7 +102,7 @@ export class TimelineViewController implements ReactiveController {
 		if (!this.#tracking && this.#held === at) return;
 		this.#tracking = false;
 		this.#held = at;
-		this.#stateAddress();
+		this.#stateRoute();
 		this.#moved();
 	}
 
@@ -110,7 +111,7 @@ export class TimelineViewController implements ReactiveController {
 		if (this.#tracking) return;
 		this.#tracking = true;
 		this.#held = null;
-		this.#stateAddress();
+		this.#stateRoute();
 		this.#moved();
 	}
 
@@ -125,29 +126,18 @@ export class TimelineViewController implements ReactiveController {
 		this.#host.requestUpdate();
 	}
 
-	#stateAddress(): void {
-		if (!this.#name) return;
-		mergeHashParams({ [this.#name]: this.#tracking || this.#held === null ? undefined : String(this.#held) }, HASH_WRITE.replacement);
+	#stateRoute(): void {
+		if (this.#name) navigate({ [this.#name]: this.#tracking ? null : this.#held }, { history: HISTORY.replace });
 	}
 
-	/** Read the place the address states. A place this view already shows doesn't change the view. */
-	#readAddress(): void {
+	/** Reads the place the route states. A place this view already shows doesn't change the view. */
+	#readRoute(): void {
 		if (!this.#name) return;
-		const stated = hashParam(this.#name);
-		if (stated !== undefined) {
-			const at = Number(stated);
-			if (!Number.isFinite(at)) throw new Error(`the hash parameter "${this.#name}" states "${stated}", which isn't an instant in epoch milliseconds`);
-			if (this.#tracking || this.#held !== at) {
-				this.#tracking = false;
-				this.#held = at;
-				this.#moved();
-			}
-			return;
-		}
-		if (!this.#tracking) {
-			this.#tracking = true;
-			this.#held = null;
-			this.#moved();
-		}
+		const stated = route()[this.#name];
+		const tracking = stated === null;
+		if (tracking === this.#tracking && stated === this.#held) return;
+		this.#tracking = tracking;
+		this.#held = stated;
+		this.#moved();
 	}
 }

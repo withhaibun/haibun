@@ -1,5 +1,5 @@
 /**
- * <shu-graph-query>: the query of the graph store, as the address states it, and its rows in a result table: sorted,
+ * <shu-graph-query>: the query of the graph store, as the page's route states it, and its rows in a result table: sorted,
  * read a window at a time, and selected one or several at a time.
  */
 import type { LitElement } from "lit";
@@ -34,9 +34,12 @@ import { ViewQuerySchema } from "../domains/view-query.js";
 import { pageBound, SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 import { anIndividual, aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { typeNotHeld, viewQuery } from "../controllers/view-query-controller.js";
-import { getHash, HASH_WRITE, onHashChanged } from "../controllers/hash-controller.js";
+import { HISTORY, hrefWith, navigate, route, routeCell } from "../controllers/route-controller.js";
+import { SignalController } from "../controllers/signal-controller.js";
+import { queryOf } from "../derivations/view-query.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import type { TAccessQueryLevel, TViewQuery } from "../domains/view-query.js";
+import type { TRouteState } from "../domains/route.js";
 import { DEFAULT_INDEX_LAYOUT, INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
@@ -173,10 +176,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	readonly #table = createRef<ShuResultTable>();
 	readonly #stream = createRef<ShuRecordStream>();
 
-	// The query (type, search, sort, page, access, expression) IS the hash-backed viewQuery store: the single,
-	// schema-validated, reload-safe source of truth. These getters read it; writes call viewQuery.set().
 	private get qLabel(): string | undefined {
-		return viewQuery.signals.label.get() ?? undefined;
+		return route().label ?? undefined;
 	}
 
 	/** The concern of the query's type, or undefined for a query of text across every type and before the page reads the catalog. */
@@ -185,23 +186,23 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return label === undefined || !hasCatalog() ? undefined : getConcernCatalog().persisted[label];
 	}
 	private get qText(): string | undefined {
-		return viewQuery.signals.q.get() ?? undefined;
+		return route().q ?? undefined;
 	}
 	/** Whether the address holds a query: a type, or text to search for. The index reads nothing for an address that holds neither. */
 	private get holdsQuery(): boolean {
 		return this.qLabel !== undefined || Boolean(this.qText?.trim());
 	}
 	private get qOrder(): "asc" | "desc" {
-		return viewQuery.signals.order.get();
+		return route().order;
 	}
 	private get qExpression(): string | undefined {
-		return viewQuery.signals.x.get() ?? undefined;
+		return route().x ?? undefined;
 	}
 	private get qAccess(): TAccessQueryLevel {
-		return viewQuery.signals.access.get();
+		return route().access;
 	}
 	private get qOffset(): number {
-		return viewQuery.signals.offset.get();
+		return route().offset;
 	}
 	/** The query the page reads: its key, what it sends, how its rows are shown, and whether its rows replace another query's. */
 	#reading: TQueryRead | undefined;
@@ -244,47 +245,22 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	);
 	private selectedIds = new Set<string>();
 
-	static observedHtmlAttributes = ["label", "sort-by", "sort-order"];
-
 	constructor() {
 		super(QueryViewSchema, { sortOrder: "desc" as const, showControls: false });
-	}
-
-	protected override onAttributeChanged(_name: string, _old: string | null, _val: string | null): void {
-		if (!this.hasHash()) this.seedFromAttributes();
+		// The index reads its query once actuality's types are read, and once at each change of the query the route states, by a link, Back or Forward, a
+		// control of the index or another view, such as a choice of the access level. A change of the panes alone leaves the rows as they are.
+		const queryChanged = (_route: TRouteState, before: TRouteState | undefined): void => {
+			if (before !== undefined) void this.executeQuery();
+		};
+		new SignalController(this, routeCell(), queryChanged, queryOf);
 	}
 
 	protected override onConnected(): void {
-		viewQuery.hydrate(); // store ← URL hash (fail-fast); defaults when empty
-		if (!this.hasHash()) this.seedFromAttributes(); // alternate input when the URL doesn't carry a query
-		// An arrival at an address, by a link, Back or Forward, and another view's change of it, such as a choice of the access level, reads the
-		// query it states. A change of the panes alone leaves the query's rows as they are.
-		this.autoTeardown(
-			onHashChanged(() => {
-				if (viewQuery.holds(getHash())) return;
-				viewQuery.hydrate();
-				void this.executeQuery();
-			}),
-		);
 		this.#metadata = this.loadMetadata();
 		void this.#metadata.then(() => {
 			const label = this.qLabel;
 			if (label !== undefined && !hasUsableSelectValues(label)) void this.#subSearchValues.run();
 			return this.executeQuery();
-		});
-
-		// Re-query when the text search changes in the store. The actions-bar search box writes viewQuery
-		// directly (not through this component's lifecycle), so a store write is the single, lifecycle-proof
-		// trigger, without debounce-cleared-on-disconnect or setContext-reset fragility. Subscribes to `q` only,
-		// so the server-default-sort reflection (which writes `sort`) can't re-trigger it.
-		let firstSearch = true;
-		this.updateEffect(() => {
-			viewQuery.signals.q.get(); // subscribe to the search term
-			if (firstSearch) {
-				firstSearch = false;
-				return;
-			}
-			void this.executeQuery();
 		});
 
 		if (!isOffline()) {
@@ -303,38 +279,36 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	chooseType(label: string): void {
 		const concern = getConcernCatalog().persisted[label];
 		if (concern === undefined) return this.#hold(typeNotHeld(label, this.labels));
-		this.#apply(queryOfType(viewQuery.current, concern, categoryFieldsOf(concern.label)));
+		this.#apply(queryOfType(viewQuery(), concern, categoryFieldsOf(concern.label)));
 		void this.#subSearchValues.run();
 	}
 
-	/** Writes `patch` to the query from its first page, and reads it again. A control of the Index settings and the table's sort take
+	/** Writes `patch` to the route's query from its first page. A control of the Index settings and the table's sort take
 	 *  this one path, so each layout reads the same query. */
 	#apply(patch: Partial<TViewQuery>): void {
 		// U-DECISION: a change of the type, the order, the layout, a sub-search or the access level adds a history entry, so Back
 		// returns to the index as it was.
-		viewQuery.set({ offset: 0, ...patch }, HASH_WRITE.navigation);
-		void this.executeQuery();
+		navigate({ offset: 0, ...patch }, { history: HISTORY.push });
 	}
 
 	/** The sub-searches the query's class expression holds for the fields of the query's type, and the rest of it. */
 	#subSearches() {
-		return subSearchesOfType(this.qLabel, viewQuery.signals.x.get());
+		return subSearchesOfType(this.qLabel, route().x);
 	}
 
 	/** Sets the sub-search of `field` to `values`, or clears it where there are none, keeping the rest of the expression. */
 	#applySubSearch(field: string, values: readonly string[]): void {
-		this.#apply({ x: withSubSearch(this.qLabel, viewQuery.signals.x.get(), field, values) });
+		this.#apply({ x: withSubSearch(this.qLabel, route().x, field, values) });
 	}
 
 	/** Sets the expression a reader wrote, keeping the sub-searches, each as the restriction its field takes. */
 	#applyWritten(written: string): void {
-		this.#apply({ x: withWritten(this.qLabel, viewQuery.signals.x.get(), written) });
+		this.#apply({ x: withWritten(this.qLabel, route().x, written) });
 	}
 
-	/** Restores a search the reader recorded: the store takes its query, and the view queries again. */
+	/** Restores a search the reader recorded: the route takes its query. */
 	restoreSearch(query: TViewQuery): void {
-		viewQuery.set(query, HASH_WRITE.navigation);
-		void this.executeQuery();
+		navigate(query, { history: HISTORY.push });
 	}
 
 	/** Deselect all rows and revert to query context. */
@@ -380,25 +354,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		);
 	}
 
-	private hasHash(): boolean {
-		const h = getHash();
-		return h.length > 1 && h.startsWith("#?");
-	}
-
-	/** Alternate input: when the URL doesn't carry a query, seed the store from the element's attributes. */
-	private seedFromAttributes(): void {
-		const patch: Partial<TViewQuery> = {};
-		const label = this.getAttribute("label");
-		if (label) patch.label = label;
-		const textQuery = this.getAttribute("text-query");
-		if (textQuery) patch.q = textQuery;
-		const sortBy = this.getAttribute("sort-by");
-		if (sortBy) patch.sort = sortBy;
-		const sortOrder = this.getAttribute("sort-order");
-		if (sortOrder === "asc" || sortOrder === "desc") patch.order = sortOrder;
-		if (Object.keys(patch).length > 0) viewQuery.set(patch, HASH_WRITE.replacement);
-	}
-
 	/** Reads the types the query offers: those the catalog declares, read with actuality's steps (CA4B4). */
 	async loadMetadata(): Promise<void> {
 		await getAvailableSteps();
@@ -419,23 +374,19 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (!this.holdsQuery) return this.#hold(undefined);
 		if (label && !this.labels.includes(label)) return this.#hold(typeNotHeld(label, this.labels));
 		// An address that names a layout the type doesn't have is refused with a link to each layout it has.
-		const layout = resolveLayout(viewQuery.signals.layout.get(), this.indexedType);
+		const layout = resolveLayout(route().layout, this.indexedType);
 		if (!layout.ok)
 			return this.#hold({
 				error: layout.reason,
 				remedy: {
 					do: OPEN_ADDRESS,
-					addresses: layout.remedies.map((shown) => ({
-						label: INDEX_LAYOUT_LABEL[shown],
-						href: viewQuery.hashWith({ layout: shown }),
-						concern: pageConcern("query-layout", shown),
-					})),
+					addresses: layout.remedies.map((shown) => ({ label: INDEX_LAYOUT_LABEL[shown], href: hrefWith({ layout: shown }), concern: pageConcern("query-layout", shown) })),
 				},
 			});
 		// A thread layout reads whole threads, newest activity first, so a thread stands together across pages; the reader's sort
 		// orders the other layouts.
 		const threaded = layout.layout === INDEX_LAYOUT.thread;
-		const order = indexOrder(viewQuery.current, this.indexedType, layout.layout);
+		const order = indexOrder(viewQuery(), this.indexedType, layout.layout);
 		const sortBy = order.kind === INDEX_ORDER.ranked ? undefined : order.field;
 		const sortOrder = this.qOrder;
 		this.#layout = layout.layout;
@@ -688,7 +639,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			paginated: counted !== null && (counted.saturated || counted.total > this.limit),
 		});
 		if (this.qLabel !== undefined) table.persistedAs = this.qLabel;
-		table.collection = viewQuery.hashWith({ offset: 0 });
+		table.collection = hrefWith({ offset: 0 });
 		const concern = this.indexedType;
 		table.setSortableFields(concern === undefined ? [] : concern.sortable);
 		if (this.#source !== this.#installedSource || this.#installedOn !== table) {
@@ -766,8 +717,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	// written back to the address, so the address states only what the reader chose.
 	/** The order of the index's records, where its layout resolves: from the query and the layout, not from a read. */
 	#order(): TIndexOrder | undefined {
-		const shown = resolveLayout(viewQuery.signals.layout.get(), this.indexedType);
-		return shown.ok ? indexOrder(viewQuery.current, this.indexedType, shown.layout) : undefined;
+		const shown = resolveLayout(route().layout, this.indexedType);
+		return shown.ok ? indexOrder(viewQuery(), this.indexedType, shown.layout) : undefined;
 	}
 
 	// U-DECISION: a part of the summary names its setting by the page target of the setting's control, as the view drawer finds the control
@@ -798,7 +749,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// to wait for: the list of types and the refusal are what shows.
 		const awaited = this.holdsQuery && this.#refusal === undefined ? [waitingInLineTpl(html`Reading the records…`)] : [];
 		const count = counted === null ? awaited : [foundRef(counted, shown)];
-		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, ...count])}</div>`;
+		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery(), control), ...access, ...count])}</div>`;
 	}
 
 	/** The Index settings, in its column while the settings tap action shows them: the type, its sub-searches, the class expression,
@@ -806,15 +757,15 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	#indexHead(): TemplateResult | typeof nothing {
 		if (!this.showControls) return nothing;
 		const concern = this.indexedType;
-		const shown = resolveLayout(viewQuery.signals.layout.get(), concern);
+		const shown = resolveLayout(route().layout, concern);
 		const label = this.qLabel;
 		return html`<div class="index-settings ${FIELD_ROW_CLASS}" data-concern=${SHU_CONCERNS["index-settings"]}>
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.label)}
 				><shu-combobox concern=${SHU_CONCERNS["type-select"]} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#typeOptions} .value=${label === undefined ? "" : label}
 					@combo-change=${(e: CustomEvent<{ value: string }>) => this.chooseType(e.detail.value)}></shu-combobox
 			></shu-field>
-			${subSearchSelects(label, viewQuery.signals.x.get(), INDEX_SUB_SEARCH, (field, values) => this.#applySubSearch(field, values))}
-			${writtenExpressionField(label, viewQuery.signals.x.get(), SHU_CONCERNS["expression"], undefined, (written) => this.#applyWritten(written))}
+			${subSearchSelects(label, route().x, INDEX_SUB_SEARCH, (field, values) => this.#applySubSearch(field, values))}
+			${writtenExpressionField(label, route().x, SHU_CONCERNS["expression"], undefined, (written) => this.#applyWritten(written))}
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.layout)}
 				>${segmentedGroup(fieldLabel(ViewQuerySchema.shape.layout), availableLayouts(concern).map(layoutChoice), shown.ok ? shown.layout : undefined, (layout) => this.#showAs(layout))}</shu-field
 			>

@@ -7,8 +7,7 @@
 import type { TemplateResult } from "lit";
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { HASH_WRITE, mergeHashParams } from "../controllers/hash-controller.js";
-import { SCENE_PARAM } from "../derivations/address.js";
+import { SCENE_PARAM } from "../domains/route.js";
 import { GRAPH_PANE_LABEL, type TPaneOpen } from "../derivations/pane-kinds.js";
 import { iconToggle } from "./styles.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
@@ -25,9 +24,14 @@ export const showInGraphTitle = (shown: string): string => `Show ${shown} in the
 
 /** Opens the graph pane `shown` states, beside the pane that holds `from`. */
 export function showInGraph(from: EventTarget, { scene, queries }: TGraphShown): void {
-	if (scene !== undefined) mergeHashParams({ [SCENE_PARAM]: scene }, HASH_WRITE.navigation);
 	const pane: TPaneOpen["pane"] = { paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: GRAPH_PANE_LABEL, ...(queries === undefined ? {} : { data: { queries } }) };
-	from.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_OPEN, { detail: { pane, addToSelection: false } satisfies TPaneOpen, bubbles: true, composed: true }));
+	from.dispatchEvent(
+		new CustomEvent(SHU_EVENT.PANE_OPEN, {
+			detail: { pane, addToSelection: false, ...(scene === undefined ? {} : { route: { [SCENE_PARAM]: scene } }) } satisfies TPaneOpen,
+			bubbles: true,
+			composed: true,
+		}),
+	);
 }
 
 /** The control that shows `shown` in the graph: the graph's mark, then `label`, the words that name what the graph shows. */

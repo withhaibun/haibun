@@ -266,7 +266,7 @@ describe("a record and a source at their addresses", () => {
 		const opened = [...(stated?.querySelectorAll("p a") ?? [])].find(({ textContent }) => textContent === FILE_SAID);
 		expect(new URL(String(opened?.getAttribute("href")), address(PLAIN)).href, "the page links the file the record holds").toBe(contentAddressOf(address(PLAIN)));
 		const opening = HydrationSchema.parse(JSON.parse(String((await pageAt(address(PLAIN))).getElementById(HYDRATION_ID)?.textContent)));
-		expect(opening).toMatchObject({ addressHash: hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: LETTER, id: PLAIN })]) });
+		expect(opening).toMatchObject({ named: { hash: hashWithColumns([columnEntryOf({ paneType: "entity", persistedAs: LETTER, id: PLAIN })]) } });
 	});
 
 	it("shows a file a browser draws in place, and sends one a browser would run as a file to save", async () => {
@@ -305,7 +305,7 @@ describe("a record and a source at their addresses", () => {
 			const page = new DOMParser().parseFromString(await (await readSigned(sourceAt(), as(MEDIA_TYPE.html))).text(), "text/html");
 			expect(page.getElementById(SERVED_RECORD_ID)?.querySelector("#L1")?.textContent).toBe('import * as z from "zod";');
 			const opening = HydrationSchema.parse(JSON.parse(String(page.getElementById(HYDRATION_ID)?.textContent)));
-			expect(opening.addressHash).toBe(paneHref({ paneType: "source", ...SOURCE }));
+			expect(opening.named?.hash).toBe(paneHref({ paneType: "source", ...SOURCE }));
 		});
 
 		it("responds to a reader without a proof, and to a file no declaration links, as to no source", async () => {

@@ -21,7 +21,7 @@ import type { TWorld } from "@haibun/core/lib/world.js";
 import { DOMAIN_ROUTE } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { assetResponse } from "./pipelines/served-asset.js";
-import { labelFontResponse, servedBuild, servedPage } from "./pipelines/served-page.js";
+import { labelFontResponse, rootFrom, servedBuild, servedPage } from "./pipelines/served-page.js";
 import { serveRecordRoutes } from "./pipelines/record-routes.js";
 import { serveNamespaceRoutes } from "./pipelines/namespace-routes.js";
 import { pairingAddress } from "./domains/pairing-address.js";
@@ -268,10 +268,11 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			},
 			...(opensAt ? { viewHash: opensAt } : {}),
 		});
-		/** The page at the address of a request, with `content` until its scripts run. `no-store` forbids a cached copy, since the page carries the
+		/** The page at the address of a request, which opens what the hash `names` names where the address is a record's or a source's, with `content` until its scripts run. `no-store` forbids a cached copy, since the page carries the
 		 *  hydration of its request. */
-		const page = (c: Context, addressHash?: string, content?: string): string => {
-			const { html, policy } = servedPage(c.req.url, { ...hydration(), ...(addressHash === undefined ? {} : { addressHash }) }, content);
+		const page = (c: Context, names?: string, content?: string): string => {
+			const named = names === undefined ? {} : { named: { hash: names, root: `${rootFrom(c.req.url)}${path.slice(1)}` } };
+			const { html, policy } = servedPage(c.req.url, { ...hydration(), ...named }, content);
 			c.header("Cache-Control", "no-store, must-revalidate");
 			c.header("Pragma", "no-cache");
 			c.header("Content-Security-Policy", policy);

@@ -4,9 +4,8 @@
  * loads none: the site serves each extension, and the slots that hold them act through it.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { viewScriptAt } from "../domains/view-script.js";
 import { slotExtensions } from "../controllers/catalog-controller.js";
-import { scriptLoaded } from "../controllers/element-controller.js";
+import { scriptLoaded, viewScript } from "../controllers/element-controller.js";
 import { getAvailableSteps } from "../controllers/registry-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { isOffline } from "../controllers/hydration-controller.js";
@@ -40,7 +39,7 @@ export async function loadSlotExtensions(source: string, slots: ReadonlyArray<st
 		// whatever prefix serves the page), or an absolute one where the concern declares one, on the page's own origin.
 		const js = String(ui.js);
 		try {
-			const jsUrl = viewScriptAt(js, location.href);
+			const jsUrl = viewScript(js);
 			await scriptLoaded(jsUrl);
 			onLoaded();
 			report("debug", `loaded slot extension for ${label}`, { label, jsUrl });

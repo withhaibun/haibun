@@ -23,7 +23,6 @@ import { PAGE_STRIP_STYLES } from "./page-strip-styles.js";
 import { iconToggle } from "./styles.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
-import { onHashChanged } from "../controllers/hash-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import "./shu-breadcrumb.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
@@ -69,8 +68,6 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 		void loadSlotExtensions(SHU_TAG.PAGE_STRIP, [PERMISSIONS_SLOT], () => this.requestUpdate()).catch((err) =>
 			reportToRun("warn", SHU_TAG.PAGE_STRIP, "optional UI extensions failed to load", { error: errorDetail(err) }),
 		);
-		// The access indicator shows the level the page's address states.
-		this.autoTeardown(onHashChanged(() => this.requestUpdate()));
 		// Actuality moving on changes the cursor's position in it.
 		const showTime = (): void => this.#corners.showTime(this.#timeline.cursor);
 		if (!isOffline()) this.autoTeardown(subscribeBatchedEvents({ onBatch: showTime, onReconnect: showTime }));

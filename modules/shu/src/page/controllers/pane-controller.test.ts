@@ -2,8 +2,8 @@
 /**
  * The page's panes, as the pane controller opens, closes and restores them on a strip.
  *
- * Pinned invariants: idempotency, hash round-trip, dedup-by-derived-id, and
- * malformed col= entries are skipped (never crashed-on).
+ * Pinned invariants: idempotency, the route's round trip, one pane for each derived id, and
+ * an entry that names no pane is skipped.
  */
 import { type TCatalogSpec, declareCatalog, declareSpec } from "../../test/catalog-fixture.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
@@ -13,15 +13,16 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { FRAGMENT_SPEC } from "@haibun/core/lib/domains/media-fragments.js";
-import { getHash, HASH_WRITE, changeHash } from "./hash-controller.js";
+import { route } from "./route-controller.js";
 import * as Address from "../derivations/address.js";
 import { pagePreferences } from "../root.js";
-import { refusalsIn, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { arriveAt, refusalsIn, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { IMPORTED_VIEWS } from "../../test/pane-requests.js";
 import { aStrip, PANE_IS, stubViews } from "../../test/pane-strip.js";
 import type { TStripElement } from "../ports.js";
+import type { TPanesRoute } from "../domains/route.js";
 import { activePane } from "../root.js";
-import { LAYOUT_KEY, PANE_CONTEXT, paneOfEntry, activatePane, dismissPane, openStrip, relabelPane, requestPane, requestPaneFrom, restorePanes } from "./pane-controller.js";
+import { LAYOUT_KEY, PANE_CONTEXT, paneOfEntry, dismissPane, openStrip, relabelPane, requestPane, requestPaneFrom } from "./pane-controller.js";
 import { columnEntryOf, DesiredPaneSchema, paneIdOf, tagOf, labelOf } from "../derivations/pane-kinds.js";
 import { OPEN_ADDRESS } from "../domains/refusal.js";
 import { pageConcern } from "../../domains/concern-targets.js";
@@ -153,14 +154,15 @@ describe("a column entry", () => {
 describe("the page's panes", () => {
 	let strip: TStripElement;
 	let page: TShuTestHandle | undefined;
-	/** Loads the page at `hash`, with `pagePanes` as the panes the page itself holds: it doesn't hold the last page's panes, and
-	 *  it reads its registry. */
-	const loadPage = (hash: string, pagePanes: Parameters<typeof openStrip>[2] = []): void => {
+	/** Loads the page at `hash`, with `pagePanes` as the panes the page itself holds and `layout` as the panes the last page showed: it doesn't hold the
+	 *  last page's panes, and it reads its registry. */
+	const loadPage = (hash: string, pagePanes: Parameters<typeof openStrip>[2] = [], layout?: TPanesRoute): void => {
 		page?.teardown();
+		arriveAt(hash);
 		page = setupShuTest();
 		declareSpec(emptyMeta());
 		activePane.set(null);
-		changeHash(hash, HASH_WRITE.replacement);
+		if (layout !== undefined) pagePreferences().write(SHU_TAG.COLUMN_PANE, LAYOUT_KEY, () => layout);
 		strip = aStrip();
 		openStrip(strip, IMPORTED_VIEWS, pagePanes);
 	};
@@ -178,16 +180,13 @@ describe("the page's panes", () => {
 	});
 
 	it("adds one history entry for the panes a reader opens in one activation, and restores Back's address without adding one", async () => {
-		restorePanes();
 		await nextTask();
 		const opened = history.length;
 		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
 		requestPane({ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "A" });
 		await nextTask();
 		expect(history.length, "the two requests of one task add one entry").toBe(opened + 1);
-		const beforeGraph = getHash();
-		// The entry of the first activation closes in the task after its write, as a reader's next press arrives in a later task.
-		await nextTask();
+		const beforeGraph = route();
 		requestPane({ paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "G" });
 		await nextTask();
 		expect(history.length, "a request of a later task adds its own entry").toBe(opened + 2);
@@ -195,7 +194,7 @@ describe("the page's panes", () => {
 		history.back();
 		await arrival;
 		await nextTask();
-		expect(getHash()).toBe(beforeGraph);
+		expect(route()).toEqual(beforeGraph);
 		expect(Array.from(document.querySelectorAll(SHU_TAG.COLUMN_PANE), (p) => (p as HTMLElement).dataset.columnKey)).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.UNIFICATION]);
 		expect(history.length, "the restore replaces the entry Back arrived at").toBe(opened + 2);
 	});
@@ -207,58 +206,40 @@ describe("the page's panes", () => {
 		dismissPane(SHU_TAG.MONITOR_COLUMN);
 		await nextTask();
 		expect(document.querySelectorAll(SHU_TAG.COLUMN_PANE)).toHaveLength(0);
-		expect(getHash()).not.toMatch(/col=shu-monitor-column/);
+		expect(route().col).toEqual([]);
 	});
 
 	it("hash round-trip preserves the col= set", async () => {
-		changeHash("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&active=shu-monitor-column", HASH_WRITE.replacement);
-		restorePanes();
+		arriveAt("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&active=shu-monitor-column");
 		await nextTask();
-		const cols = new URLSearchParams(getHash().slice(2)).getAll("col").sort();
+		const cols = [...route().col].sort();
 		expect(cols).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
 	});
 
 	it("an arrival naming panes keeps them where the saved layout names others (regression)", async () => {
 		// The last page left a layout naming the graph and the monitor. This arrival names a pane of its own: a shared
 		// link, not a recreated frame. The boot must not queue the saved layout over the panes the address names.
-		pagePreferences().write(SHU_TAG.COLUMN_PANE, LAYOUT_KEY, () => ({ hash: "#?col=shu-polymorphic-graph-view&col=shu-monitor-column" }));
-		changeHash("#?col=shu-unification", HASH_WRITE.replacement);
-		openStrip(aStrip(), IMPORTED_VIEWS, []);
-		restorePanes();
+		loadPage("#?col=shu-unification", [], { col: [SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.MONITOR_COLUMN], active: SHU_TAG.MONITOR_COLUMN });
 		await nextTask();
-		const cols = new URLSearchParams(getHash().slice(2)).getAll("col");
+		const cols = route().col;
 		expect(cols).toEqual([SHU_TAG.UNIFICATION]);
 		expect(document.querySelector(`${SHU_TAG.COLUMN_PANE} > ${SHU_TAG.UNIFICATION}`)).not.toBeNull();
 	});
 
 	it("restores the saved layout's panes onto an arrival that names a type and no pane, and keeps the type", async () => {
-		pagePreferences().write(SHU_TAG.COLUMN_PANE, LAYOUT_KEY, () => ({ hash: "#?label=StandingQuery&col=shu-unification&active=shu-unification" }));
-		changeHash("#?label=Invalidation", HASH_WRITE.replacement);
-		openStrip(aStrip(), IMPORTED_VIEWS, []);
-		restorePanes();
+		loadPage("#?label=Invalidation", [], { col: [SHU_TAG.UNIFICATION], active: SHU_TAG.UNIFICATION });
 		await nextTask();
-		const params = new URLSearchParams(getHash().slice(2));
-		expect(params.get("label")).toBe("Invalidation");
-		expect(params.getAll("col")).toEqual([SHU_TAG.UNIFICATION]);
-		expect(params.get("active")).toBe(SHU_TAG.UNIFICATION);
+		expect(route()).toMatchObject({ label: "Invalidation", col: [SHU_TAG.UNIFICATION], active: SHU_TAG.UNIFICATION });
 	});
 
-	it("a boot column activation BEFORE fromHash must not strip the restored col= views (regression)", async () => {
-		// A reloaded URL carries two restored views and a remembered active pane.
-		changeHash("#?col=shu-polymorphic-graph-view&col=shu-unification&active=shu-unification", HASH_WRITE.replacement);
-		// The app activates the query column on start (app.ts), which fires setActivePane BEFORE the first fromHash.
-		// That write must be suppressed, writing a still-empty `desired` would delete every col= entry.
-		activatePane("query");
-		expect(new URLSearchParams(getHash().slice(2)).getAll("col").sort()).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION]);
-		// fromHash then restores both panes (and the remembered active pane), col= intact.
-		restorePanes();
+	it("keeps the panes an address names where the page activates another pane before their views open", async () => {
+		loadPage("#?col=shu-polymorphic-graph-view&col=shu-unification&active=shu-unification");
+		activePane.set("query");
+		expect([...route().col].sort()).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION]);
 		await nextTask();
-		const ids = Array.from(document.querySelectorAll(SHU_TAG.COLUMN_PANE))
-			.map((p) => (p as HTMLElement).dataset.columnKey)
-			.sort();
+		const ids = Array.from(document.querySelectorAll(SHU_TAG.COLUMN_PANE), (p) => (p as HTMLElement).dataset.columnKey).sort();
 		expect(ids).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION]);
-		const cols = new URLSearchParams(getHash().slice(2)).getAll("col").sort();
-		expect(cols).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION]);
+		expect([...route().col].sort()).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION]);
 	});
 
 	it("re-request with data updates the live child's products", async () => {
@@ -282,30 +263,27 @@ describe("the page's panes", () => {
 	});
 
 	it("malformed col= entries are skipped, not crashed-on", async () => {
-		changeHash("#?col=Bad+Tag&col=shu-polymorphic-graph-view", HASH_WRITE.replacement);
-		restorePanes();
+		arriveAt("#?col=Bad+Tag&col=shu-polymorphic-graph-view");
 		await nextTask();
-		const cols = new URLSearchParams(getHash().slice(2)).getAll("col");
+		const cols = route().col;
 		expect(cols).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
 	});
 
 	it("shows a record's entry that names an id without its type as its refusal, which keeps the entry in the address", async () => {
-		changeHash("#?col=e:m-1", HASH_WRITE.replacement);
-		restorePanes();
+		arriveAt("#?col=e:m-1");
 		await nextTask();
 		expect(refusalsIn(document.body), "the refusal's view is given the refusal and its remedy").toMatchObject([{ remedy: { do: OPEN_ADDRESS } }]);
-		expect(new URLSearchParams(getHash().slice(2)).getAll("col")).toEqual(["e:m-1"]);
+		expect(route().col).toEqual(["e:m-1"]);
 	});
 
 	it("dismiss after open rewrites the hash so the closed pane's col= entry is gone", async () => {
-		restorePanes(); // hydrate, production reads the reloaded hash on boot before any runtime open (changeHash is gated until then)
 		requestPane({ paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "G" });
 		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
 		await nextTask();
-		expect(new URLSearchParams(getHash().slice(2)).getAll("col").sort()).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
+		expect([...route().col].sort()).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
 		dismissPane(SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
 		await nextTask();
-		expect(new URLSearchParams(getHash().slice(2)).getAll("col")).toEqual([SHU_TAG.MONITOR_COLUMN]);
+		expect(route().col).toEqual([SHU_TAG.MONITOR_COLUMN]);
 		expect(document.querySelectorAll(SHU_TAG.COLUMN_PANE)).toHaveLength(1);
 	});
 
@@ -323,59 +301,40 @@ describe("the page's panes", () => {
 	});
 
 	it("reload-style fromHash with many col= entries never creates duplicates", async () => {
-		changeHash("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&col=shu-unification&col=shu-polymorphic-graph-view&col=shu-monitor-column", HASH_WRITE.replacement);
-		restorePanes();
+		arriveAt("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&col=shu-unification&col=shu-polymorphic-graph-view&col=shu-monitor-column");
 		await nextTask();
 		const panes = Array.from(document.querySelectorAll(SHU_TAG.COLUMN_PANE)) as HTMLElement[];
 		const ids = panes.map((p) => p.dataset.columnKey).sort();
 		expect(ids).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION]);
 	});
 
-	// Reload restore (the shu-self-test 13.3 Unification view failure): on reload an early view request (a step's products arriving before the hash is read) and
-	// re-`request()`s the open view-panes (app.ts) BEFORE the boot `fromHash` reads the reloaded URL. The restore must
-	// be deterministic regardless of that interleave: every col= entry in the reloaded hash mounts, and the restore doesn't drop one.
-	const liveIds = () => Array.from(document.querySelectorAll(SHU_TAG.COLUMN_PANE)).map((p) => (p as HTMLElement).dataset.columnKey);
+	// A page that reloads can request the panes it shows, as a step's products arrive, before a pass opens those its address names. Each
+	// pane the address names stands once, in either order.
+	const liveIds = () => Array.from(document.querySelectorAll(SHU_TAG.COLUMN_PANE), (p) => (p as HTMLElement).dataset.columnKey);
 
-	it("reload restores the Unification view from the hash it was written into during the session (13.3)", async () => {
-		restorePanes(); // boot hydration on the empty initial URL
+	it("restores at a reload the panes a reader opened", async () => {
 		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
 		requestPane({ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "A" });
 		await nextTask();
-		const reloadedHash = getHash();
-		expect(new URLSearchParams(reloadedHash.slice(2)).getAll("col")).toContain(SHU_TAG.UNIFICATION); // session hash carries it
-
-		loadPage(reloadedHash);
-		restorePanes();
+		loadPage(window.location.hash);
 		await nextTask();
-		expect(liveIds()).toContain(SHU_TAG.UNIFICATION);
+		expect(liveIds()).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.UNIFICATION]);
 	});
 
-	it("reload boot order: an early view request re-requests view-panes BEFORE the boot fromHash: all hash panes still mount without a drop", async () => {
-		const reloadedHash = "#?col=shu-monitor-column&col=shu-polymorphic-graph-view&col=shu-unification&col=shu-views-picker";
-		loadPage(reloadedHash);
-		// the early request fires first, re-opening the same view-panes (app.ts eventStream handler) while hydrated is still false
-		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
-		requestPane({ paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "G" });
-		requestPane({ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "A" });
-		requestPane({ paneType: "component", tag: SHU_TAG.VIEWS_PICKER, label: "V" });
+	it("opens once each pane an address names, where the page requests the same panes before they stand", async () => {
+		const named = [SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION, SHU_TAG.VIEWS_PICKER];
+		loadPage(Address.hashWithColumns(named));
+		for (const tag of named) requestPane({ paneType: "component", tag, label: tag });
 		await nextTask();
-		restorePanes(); // then the boot fromHash reads the reloaded URL
-		await nextTask();
-		const ids = liveIds().sort();
-		expect(ids).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION, SHU_TAG.VIEWS_PICKER]);
-		expect(liveIds().filter((i) => i === SHU_TAG.UNIFICATION)).toHaveLength(1); // exactly one, without a dup
+		expect(liveIds()).toEqual(named);
 	});
 
-	it("reload re-feed: an event re-requesting an already-restored pane after fromHash keeps it (without a remove/dup)", async () => {
-		const reloadedHash = "#?col=shu-monitor-column&col=shu-unification";
-		loadPage(reloadedHash);
-		restorePanes(); // boot restores from the hash first
+	it("keeps a restored pane that is requested again, once", async () => {
+		loadPage(Address.hashWithColumns([SHU_TAG.MONITOR_COLUMN, SHU_TAG.UNIFICATION]));
 		await nextTask();
-		expect(liveIds()).toContain(SHU_TAG.UNIFICATION);
-		// the event lands afterwards and re-feeds the live pane
 		requestPane({ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "A", data: { satisfiedDomains: [], forward: [], goals: [] } });
 		await nextTask();
-		expect(liveIds().filter((i) => i === SHU_TAG.UNIFICATION)).toHaveLength(1);
+		expect(liveIds()).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.UNIFICATION]);
 	});
 
 	it("entity pane request → derived id, fires afterAttach hook", async () => {
@@ -403,18 +362,17 @@ describe("the page's panes", () => {
 		requestPane({ paneType: "entity", persistedAs: "File", id: "677eba34" });
 		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
 		await nextTask();
-		const address = getHash();
+		const address = route();
 		const pane = document.querySelector(`${SHU_TAG.COLUMN_PANE}[data-column-key="e:File:677eba34"]`);
 		if (pane === null) throw new Error("the record's pane isn't open");
 		relabelPane(pane, "invoice-jan2026.txt");
 		await nextTask();
 		expect(pane.getAttribute("label")).toBe("invoice-jan2026.txt");
 		expect(activePane.get()).toBe(SHU_TAG.MONITOR_COLUMN);
-		expect(getHash()).toBe(address);
+		expect(route()).toEqual(address);
 	});
 
 	it("requestFrom prunes every non-pinned pane to the right of the source (pane tracked + hash updated)", async () => {
-		restorePanes(); // hydrate, production reads the reloaded hash on boot before any runtime open (changeHash is gated until then)
 		requestPane({ paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "G" });
 		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
 		requestPane({ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "A" });
@@ -428,8 +386,8 @@ describe("the page's panes", () => {
 		await nextTask();
 		const ids = Array.from(document.querySelectorAll(SHU_TAG.COLUMN_PANE)).map((p) => (p as HTMLElement).dataset.columnKey);
 		expect(ids).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, "e:Email:msg-1"]);
-		// And the URL hash (single source of truth for cross-reload column state) reflects the pruned set.
-		const cols = new URLSearchParams(getHash().slice(2)).getAll("col");
+		// The route states the pruned set, which a reload opens.
+		const cols = route().col;
 		expect(cols).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, "e:Email:msg-1"]);
 	});
 
@@ -449,7 +407,6 @@ describe("the page's panes", () => {
 	});
 
 	it("requestFrom from an element in a view's shadow root, nested twice, prunes every unpinned pane to the right of the view's pane", async () => {
-		restorePanes();
 		requestPane({ paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "G" });
 		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
 		requestPane({ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "A" });
@@ -475,11 +432,10 @@ describe("the page's panes", () => {
 		requestPaneFrom(link, { paneType: "entity", persistedAs: "Email", id: "msg-next" }, false);
 		await nextTask();
 		expect(ids()).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION, "e:Email:msg-next"]);
-		expect(new URLSearchParams(getHash().slice(2)).getAll("col")).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION, "e:Email:msg-next"]);
+		expect(route().col).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.UNIFICATION, "e:Email:msg-next"]);
 	});
 
 	it("requestFrom honours pinned panes and addToSelection skips the prune (hash kept in sync)", async () => {
-		restorePanes(); // hydrate, production reads the reloaded hash on boot before any runtime open (changeHash is gated until then)
 		requestPane({ paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "G" });
 		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
 		requestPane({ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "A" });
@@ -498,7 +454,7 @@ describe("the page's panes", () => {
 		expect(ids).toContain(SHU_TAG.MONITOR_COLUMN);
 		expect(ids).toContain("e:Email:msg-2");
 		expect(ids).not.toContain(SHU_TAG.UNIFICATION);
-		const cols = new URLSearchParams(getHash().slice(2)).getAll("col");
+		const cols = route().col;
 		expect(cols).not.toContain(SHU_TAG.UNIFICATION);
 		expect(cols).toContain(SHU_TAG.MONITOR_COLUMN);
 		expect(cols).toContain("e:Email:msg-2");
@@ -512,7 +468,6 @@ describe("the page's panes", () => {
 	});
 
 	it("requestFrom keeps the axioms pane open, since it follows the active record a record's column makes", async () => {
-		restorePanes();
 		requestPane({ paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "G" });
 		requestPane({ paneType: "component", tag: SHU_TAG.GRAPH_SOURCE, label: "axioms" });
 		await nextTask();
@@ -529,14 +484,13 @@ describe("the page's panes", () => {
 	});
 
 	const paneKeyed = (key: string) => Array.from(document.querySelectorAll(SHU_TAG.COLUMN_PANE)).find((p) => (p as HTMLElement).dataset.columnKey === key) as HTMLElement;
-	const cols = () => new URLSearchParams(getHash().slice(2)).getAll("col");
+	const cols = () => route().col;
 	const dock = (key: string, docked: boolean) => paneKeyed(key).dispatchEvent(new CustomEvent("column-dock", { detail: { docked }, bubbles: true, composed: true }));
 
 	/** A page with the Unification view as its pane, docked as declared and labelled Actions. */
 	const withPagePane = () => loadPage("#?", [{ paneType: "component", tag: SHU_TAG.UNIFICATION, label: "Actions", docked: true }]);
 
 	it("docks a pane in the address, and docking another returns the first to the strip", async () => {
-		restorePanes();
 		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
 		requestPane({ paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "G" });
 		await nextTask();
@@ -552,8 +506,7 @@ describe("the page's panes", () => {
 	});
 
 	it("keeps a pane a reload names docked docked, and a re-request leaves it docked", async () => {
-		changeHash("#?col=shu-monitor-column~dock", HASH_WRITE.replacement);
-		restorePanes();
+		arriveAt("#?col=shu-monitor-column~dock");
 		await nextTask();
 		expect(paneKeyed(SHU_TAG.MONITOR_COLUMN).hasAttribute(PANE_IS.docked)).toBe(true);
 		requestPane({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: "M" });
@@ -563,7 +516,6 @@ describe("the page's panes", () => {
 
 	it("holds a page pane as declared where the address doesn't name it, and names it in the address only where it stands otherwise", async () => {
 		withPagePane();
-		restorePanes();
 		await nextTask();
 		const page = paneKeyed(SHU_TAG.UNIFICATION);
 		expect(page.hasAttribute(PANE_IS.docked), "docked, as declared").toBe(true);
@@ -572,16 +524,14 @@ describe("the page's panes", () => {
 		dock(SHU_TAG.UNIFICATION, false);
 		await nextTask();
 		expect(cols(), "a page pane returned to the strip is named").toEqual([SHU_TAG.UNIFICATION]);
-		changeHash("#?", HASH_WRITE.replacement);
-		restorePanes();
+		arriveAt("#?");
 		await nextTask();
 		expect(paneKeyed(SHU_TAG.UNIFICATION).hasAttribute(PANE_IS.docked), "an address that doesn't name it docks it again").toBe(true);
 	});
 
 	it("doesn't make a page pane active, at a reload or when the active pane closes", async () => {
 		withPagePane();
-		changeHash("#?col=shu-monitor-column", HASH_WRITE.replacement);
-		restorePanes();
+		arriveAt("#?col=shu-monitor-column");
 		await nextTask();
 		expect(activePane.get()).toBe(SHU_TAG.MONITOR_COLUMN);
 		dismissPane(SHU_TAG.MONITOR_COLUMN);
@@ -591,8 +541,7 @@ describe("the page's panes", () => {
 
 	it("a prune leaves a docked pane, and returns a page pane it closes to its place", async () => {
 		withPagePane();
-		changeHash("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&col=shu-unification", HASH_WRITE.replacement);
-		restorePanes();
+		arriveAt("#?col=shu-polymorphic-graph-view&col=shu-monitor-column&col=shu-unification");
 		await nextTask();
 		dock(SHU_TAG.MONITOR_COLUMN, true);
 		await nextTask();
@@ -606,8 +555,7 @@ describe("the page's panes", () => {
 
 	it("returns a page pane the page closes to where it declares it, closed and unpinned, and returns the pane docked there to the strip", async () => {
 		withPagePane();
-		changeHash("#?col=shu-monitor-column&col=shu-unification", HASH_WRITE.replacement);
-		restorePanes();
+		arriveAt("#?col=shu-monitor-column&col=shu-unification");
 		await nextTask();
 		const page = paneKeyed(SHU_TAG.UNIFICATION);
 		expect(page.getAttribute("label"), "an address that names a page pane keeps the label the page declares").toBe("Actions");
@@ -627,24 +575,13 @@ describe("the page's panes", () => {
 		expect(page.hasAttribute(PANE_IS.collapsed), "a page pane closed where it docks closes to its strip").toBe(true);
 	});
 
-	it("an open= link adds its pane to the live state instead of replacing it (a document's view link)", async () => {
-		// Online: the arrival path is a real location change, canonicalized by view-hash's ingress listener
-		// (registered at import, so it runs before the pane controller's) before any consumer reads the hash.
-		changeHash("#?label=File&sort=dateModified&col=shu-monitor-column&active=shu-monitor-column", HASH_WRITE.replacement);
-		restorePanes();
+	it("adds the pane an open= link names to the page's panes, and keeps the page's type and order", async () => {
+		arriveAt("#?label=File&sort=dateModified&col=shu-monitor-column&active=shu-monitor-column");
 		await nextTask();
-
-		// A document link doesn't hold the live state, so it names only the pane it opens. replaceState +
-		// a dispatched hashchange is the arrival without jsdom's own async echo.
-		history.replaceState(null, "", "#?open=shu-polymorphic-graph-view");
-		window.dispatchEvent(new HashChangeEvent("hashchange"));
+		// A document's link doesn't hold the page's route, so it names only the pane it opens.
+		arriveAt("#?open=shu-polymorphic-graph-view");
 		await nextTask();
-
-		const params = Address.hashParams(getHash());
-		expect(params.get("label")).toBe("File"); // the query state survives the link
-		expect(params.get("sort")).toBe("dateModified");
-		expect(params.getAll("col").sort()).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
-		expect(params.get("active")).toBe(SHU_TAG.POLYMORPHIC_GRAPH_VIEW); // the linked view is what the reader asked for
-		expect(params.get("open")).toBeNull(); // canonicalized away
+		expect(route()).toMatchObject({ label: "File", sort: "dateModified", col: [SHU_TAG.MONITOR_COLUMN, SHU_TAG.POLYMORPHIC_GRAPH_VIEW], active: SHU_TAG.POLYMORPHIC_GRAPH_VIEW });
+		expect(window.location.hash, "the address names the pane as the others").toBe(Address.routeHash(route()));
 	});
 });

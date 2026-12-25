@@ -8,8 +8,8 @@
  */
 import { labelledAs } from "./accessible-attributes.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
-import { ACTIVE_PARAM, COLUMN_PARAM, hashParams } from "../derivations/address.js";
-import { HASH_WRITE, mergeHashParams } from "../controllers/hash-controller.js";
+import { statedBy } from "../derivations/address.js";
+import { ACTIVE_PARAM, COLUMN_PARAM, type TRoutePatch } from "../domains/route.js";
 import { DEEP_LINK_PREFIX } from "../../domains/elements.js";
 import { formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -53,27 +53,23 @@ export function desiredPaneFor(ref: TRef): DesiredPane | null {
 	return actualityFeature === undefined ? null : { paneType: "entity", persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: formatRecordName({ actuality: actualityFeature, path }) };
 }
 
-/** What a link in the page addresses: the pane its one column names, and the view state its other params set. */
-type TDeepLink = { pane: DesiredPane; state: Record<string, string> };
+/** What a link in the page addresses: the pane its one column names, and what the route states beside the panes. */
+type TDeepLink = { pane: DesiredPane; route: TRoutePatch };
 
 /** What a link addresses, or null for an href that doesn't name one pane, which the browser follows. A hash that names the
- *  active pane is a layout of the page rather than a link to a view. */
+ *  active pane is a layout of the page rather than a link to a view, and one with a malformed parameter is an arrival the page refuses. */
 export function deepLinkOf(href: string): TDeepLink | null {
 	if (!href.startsWith(DEEP_LINK_PREFIX)) return null;
-	const params = hashParams(href);
-	if (params.has(ACTIVE_PARAM)) return null;
-	const columns = params.getAll(COLUMN_PARAM);
+	const { patch, malformed } = statedBy(href);
+	const { [COLUMN_PARAM]: columns = [], [ACTIVE_PARAM]: active, ...route } = patch;
+	if (malformed.length > 0 || active !== undefined) return null;
 	const pane = columns.length === 1 ? paneOfEntry(itemAt(columns, 0)) : null;
-	if (!pane) return null;
-	params.delete(COLUMN_PARAM);
-	return { pane, state: Object.fromEntries(params) };
+	return pane && { pane, route };
 }
 
-/** Follow a link: set the view state it names, then open its pane beside the one from which it was followed. The state and the
- *  pane add one history entry. */
+/** Follow a link: open its pane beside the one from which it was followed, with what the route states beside it, in one history entry. */
 export function followDeepLink(from: Element | Event, link: TDeepLink, addToSelection = false): void {
-	if (Object.keys(link.state).length > 0) mergeHashParams(link.state, HASH_WRITE.navigation);
-	requestPaneFrom(from, link.pane, addToSelection);
+	requestPaneFrom(from, link.pane, addToSelection, link.route);
 }
 
 /**

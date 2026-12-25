@@ -45,7 +45,7 @@ import { pageContext, pageStatus, pageTrail } from "../controllers/page-cell-con
 import { loadSlotExtensions } from "./slot-extensions.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { closeConversation, conversationState, dispatchConversationEvent, openConversation, STOPPED_BY_THE_READER } from "../ask/controllers/conversation-controller.js";
-import { hashParam, onHashChanged } from "../controllers/hash-controller.js";
+import { route, routeCell } from "../controllers/route-controller.js";
 import { getActionBarChatExtensionTags } from "../controllers/catalog-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -167,12 +167,12 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		throw new Error(message);
 	}
 
-	/** Open the conversation the address names, with the bar expanded in Ask mode, or leave the conversation when the
-	 *  address doesn't name one. An address the conversation already follows doesn't change the conversation. */
-	private followConversationAddress = (): void => {
-		const session = hashParam(CONVERSATION_PARAM);
+	/** Open the conversation the route names, with the bar expanded in Ask mode, or leave the conversation when the
+	 *  route doesn't name one. A route the conversation already follows doesn't change the conversation. */
+	private followConversationRoute = (): void => {
+		const session = route()[CONVERSATION_PARAM];
 		const followed = conversationState.get().session;
-		if (session === undefined) return followed === null ? undefined : closeConversation();
+		if (session === null) return followed === null ? undefined : closeConversation();
 		if (session === followed) return;
 		this.setState({ mode: "ask" });
 		this.openPane();
@@ -182,8 +182,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	protected override onConnected(): void {
 		// The shared output region carries the one output page target that every mode's assertions read.
 		this._history.dataset.concern = SHU_CONCERNS["chat-output"];
-		this.followConversationAddress();
-		this.autoTeardown(onHashChanged(this.followConversationAddress));
+		this.watchSignal(routeCell(), this.followConversationRoute);
 		// A view raises a step choice wherever it is placed, and the bar is not its ancestor, so the bar listens for it on the document.
 		this.autoListen(document, SHU_EVENT.STEP_CHOOSE, (e: Event) => {
 			const { method, args, auto } = StepChoiceSchema.parse((e as CustomEvent).detail);

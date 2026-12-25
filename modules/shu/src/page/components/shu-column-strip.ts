@@ -2,7 +2,7 @@
  * <shu-column-strip>: Horizontal scrolling container for column panes.
  * Manages pane insertion/removal via DOM API (NOT innerHTML).
  * Publishes the panes it holds as the `stripPanes` signal.
- * Pane open-state and the URL hash are the pane machine's (`page/machines/panes.ts`); per-pane width/minimize
+ * Which panes are open is the pane machine's (`page/machines/panes.ts`), and the page's route states it; per-pane width/minimize
  * persistence is owned by the panes themselves (ShuElement.persistFields).
  */
 import { html, css, type TemplateResult } from "lit";
@@ -321,7 +321,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		return this.columns.some((p) => p.hasAttribute(SHU_ATTR.DATA_MAXIMIZED));
 	}
 
-	/** End any maximize, through the pane that holds it, so the strip restores the hidden panes and the view hash drops
+	/** End any maximize, through the pane that holds it, so the strip restores the hidden panes and the page's route drops
 	 *  the flag: the one path, whether the user clicked the control or opened another column. */
 	private endMaximize(): void {
 		this.panes.find((p) => p.hasAttribute(SHU_ATTR.DATA_MAXIMIZED))?.setMaximized(false);
@@ -381,7 +381,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 
 	private handlePaneClose = (e: Event): void => {
 		// Close requests route through the pane controller (via <shu-page>), which owns the desired
-		// set and the URL hash. The strip never removes panes on its own, reconcile does.
+		// set and the page's route. The strip never removes panes on its own, reconcile does.
 		const pane = (e as CustomEvent).target as PaneEl;
 		const paneId = paneKeyOf(pane);
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_DISMISS, { detail: { paneId }, bubbles: true, composed: true }));

@@ -9,13 +9,12 @@ import { ActionsBarQuery, SEARCH_DEBOUNCE_MS } from "./actions-bar-query.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
-import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { setupShuTest, type TShuTestHandle, nextTask } from "../../test/setup.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { HISTORY, navigate } from "../controllers/route-controller.js";
 
-async function aQueryPage(hash = "") {
-	history.replaceState(null, "", hash || location.pathname);
+async function aQueryPage() {
 	const host = aControllerHost();
 	const searches = document.createElement("div");
 	host.append(searches);
@@ -33,7 +32,7 @@ describe("the actions bar's search mode", () => {
 	let t: TShuTestHandle;
 	beforeEach(() => {
 		t = setupShuTest();
-		viewQuery.set({ q: null, label: null }, HASH_WRITE.replacement);
+		navigate({ q: null, label: null }, { history: HISTORY.replace });
 	});
 	afterEach(() => {
 		t.teardown();
@@ -43,7 +42,7 @@ describe("the actions bar's search mode", () => {
 	it("reads the type the Index settings chose from the view query", async () => {
 		const { query } = await aQueryPage();
 		expect(query.selectedLabel, "the index doesn't read a type").toBe("");
-		viewQuery.set({ label: "File" }, HASH_WRITE.replacement);
+		navigate({ label: "File" }, { history: HISTORY.replace });
 		expect(query.selectedLabel).toBe("File");
 	});
 
@@ -56,7 +55,7 @@ describe("the actions bar's search mode", () => {
 			input.dispatchEvent(new Event("input"));
 		}
 		vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
-		expect(viewQuery.current.q).toBe("crumb");
+		expect(viewQuery().q).toBe("crumb");
 		expect(searched).toHaveBeenCalledTimes(1);
 		vi.useRealTimers();
 		input.dispatchEvent(new Event("blur"));
@@ -68,7 +67,7 @@ describe("the actions bar's search mode", () => {
 	});
 
 	it("doesn't record a search where the reader leaves the box without changing its text", async () => {
-		viewQuery.set({ q: "crumb" }, HASH_WRITE.replacement);
+		navigate({ q: "crumb" }, { history: HISTORY.replace });
 		const { host, searches } = await aQueryPage();
 		const input = host.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["text-search"])) as HTMLInputElement;
 		input.value = "crumb";

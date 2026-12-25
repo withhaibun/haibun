@@ -69,7 +69,7 @@ import { addressWithoutTypeRefusal, paneHref } from "../derivations/pane-kinds.j
 import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import { pageAddress } from "../controllers/hash-controller.js";
+import { pageAddress } from "../controllers/route-controller.js";
 import { counted, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";

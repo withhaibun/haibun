@@ -5,7 +5,7 @@
  *
  * The pane sends a question from the active record and the conversation, and shows beside its input why a question is
  * refused. The history renders the transcript, so the conversation outlives the pane the actions bar removes when it
- * closes. A session is read back from the store, a new conversation leaves it, and the view hash addresses it. A turn of
+ * closes. A session is read back from the store, a new conversation leaves it, and the page's route names it. A turn of
  * the conversation activates the actions bar's scope with each note it records.
  */
 import type { TLink } from "../../domains/links.js";
@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { otherBranchesSaid, type TChatMessage } from "./shu-chat-message.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { Access, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { EDGE_DIRECTION, type TPageBound } from "@haibun/core/lib/quad-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
@@ -46,7 +46,6 @@ import {
 } from "../controllers/conversation-controller.js";
 import { CONVERSATION_PARAM, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { pagePreferences, embeddedPageView } from "../../root.js";
-import { HASH_WRITE, hashParam, mergeHashParams } from "../../controllers/hash-controller.js";
 import { INITIAL_SUBJECT } from "../../machines/current-subject.js";
 import { currentSubjectState, dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { activeEntry, currentSubject, scopeEntry } from "../../derivations/current-subject.js";
@@ -57,6 +56,7 @@ import { counted, RECORD_REL } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { HISTORY, navigate, route } from "../../controllers/route-controller.js";
 
 /** The pane the reader is on, the view it holds, and what a turn is sent of the page: that view's statement, then the
  *  columns open in the workspace. */
@@ -203,7 +203,7 @@ beforeEach(async () => {
 	stream.finish = undefined;
 	sessionTurns = [readBack(RESTORED_TURN, undefined, [RESTORED_RECORD])];
 	pagePreferences().forget(SHU_TAG.ASK, "");
-	mergeHashParams({ [CONVERSATION_PARAM]: undefined, access: undefined }, HASH_WRITE.replacement);
+	navigate({ [CONVERSATION_PARAM]: null, access: AccessQuery.all }, { history: HISTORY.replace });
 });
 afterEach(() => {
 	drawer.dispose();
@@ -702,7 +702,7 @@ describe("the ask and the active record", () => {
 	it("activates each note its turn records with the turn's bundle, and the note leads while the bar is open", async () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		mergeHashParams({ access: EMAIL.bundle.accessLevel }, HASH_WRITE.replacement);
+		navigate({ access: EMAIL.bundle.accessLevel }, { history: HISTORY.replace });
 		const { pane } = await aPage();
 		await submit(pane, "what does this say");
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)).toEqual({ record: { id: "question-0.1.2", label: "Note" }, turn: "question-0.1.2", bundle: EMAIL.bundle });
@@ -729,7 +729,7 @@ describe("the ask and the active record", () => {
 	it("is sent at the level at which the address reads, narrowed since the record was activated, and its notes activate at that level", async () => {
 		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: EMAIL });
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		mergeHashParams({ access: "public" }, HASH_WRITE.replacement);
+		navigate({ access: "public" }, { history: HISTORY.replace });
 		const { pane } = await aPage();
 		await submit(pane, "what does this say");
 		expect(sent.at(-1)).toMatchObject({ patterns: EMAIL.bundle.patterns, readingAt: "public" });
@@ -762,12 +762,12 @@ describe("the ask and the active record", () => {
 });
 
 describe("a conversation", () => {
-	it("opens on its first turn, which the view hash then addresses, and the next question continues it", async () => {
+	it("opens on its first turn, which the page's route then names, and the next question continues it", async () => {
 		turnSeqPaths.push([0, 1, 5]);
 		const { pane } = await aPage();
 		await submit(pane, "what do these have in common");
 		expect(conversationState.get()).toMatchObject({ status: "open", session: question("0.1.5") });
-		expect(hashParam(CONVERSATION_PARAM)).toBe(question("0.1.5"));
+		expect(route()[CONVERSATION_PARAM]).toBe(question("0.1.5"));
 		stream.finish?.();
 		await nextTask();
 		await submit(pane, "and what came of it");
@@ -798,7 +798,7 @@ describe("a conversation", () => {
 		expect(currentSubject(currentSubjectState.get())).toEqual({ id: answer(RESTORED_TURN), label: "Note" });
 		expect(activeEntry(currentSubjectState.get())?.bundle.patterns).toEqual([RESTORED_RECORD]);
 		expect(onHistory(history).map((el) => el.message.text)).toEqual([`asked ${RESTORED_TURN}`, `answered ${RESTORED_TURN}`]);
-		expect(hashParam(CONVERSATION_PARAM)).toBe(RESTORED);
+		expect(route()[CONVERSATION_PARAM]).toBe(RESTORED);
 	});
 
 	it("opened from the address, updates the bar's turn without taking the lead, and the next question replies to it about the record that leads", async () => {
@@ -833,7 +833,7 @@ describe("a conversation", () => {
 		await submit(pane, "what do these have in common");
 		await nextTask();
 		expect(conversationState.get().session).toBeNull();
-		expect(hashParam(CONVERSATION_PARAM)).toBeUndefined();
+		expect(route()[CONVERSATION_PARAM]).toBeNull();
 		expect(chatInput(pane).value).toBe("what do these have in common");
 		refusedBeforeRecording = undefined;
 		await submit(pane, "what do these have in common");
@@ -892,7 +892,7 @@ describe("a conversation", () => {
 		pickSession(pane, NEW_CONVERSATION.value);
 		await pane.updateComplete;
 		expect(onHistory(history)).toHaveLength(0);
-		expect(hashParam(CONVERSATION_PARAM)).toBeUndefined();
+		expect(route()[CONVERSATION_PARAM]).toBeNull();
 		expect(currentSubject(currentSubjectState.get()), "the page's record leads again").toEqual(EMAIL.record);
 		await submit(pane, "what does this say");
 		expect(sent.at(-1)?.session).toBeUndefined();

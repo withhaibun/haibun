@@ -236,7 +236,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		docked: "docked",
 	};
 
-	/** Width, user-minimize, pin, details and the Schema disclosure are kept per column across reloads (ShuElement.persistFields), keyed by the column's identity; `pinned` is a bidirectional attributeField, so restoring it re-asserts the `pinned` attribute the pane strip's prune reads. Maximize is deliberately not kept: the URL hash alone holds it. */
+	/** Width, user-minimize, pin, details and the Schema disclosure are kept per column across reloads (ShuElement.persistFields), keyed by the column's identity; `pinned` is a bidirectional attributeField, so restoring it re-asserts the `pinned` attribute the pane strip's prune reads. Maximize isn't kept: the page's route alone states it. */
 	static persistFields = ["width", "height", "minimized", "pinned", "details", "schemaOpen"] as const;
 
 	/** A pane's persistence identity is its column key (assigned before attach by the pane strip; "query" for the root pane). A pane without one doesn't persist. */
@@ -445,8 +445,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	};
 
 	/** The one path that owns the maximize state: the button and a resize both call it, so the strip always receives
-	 *  the change and a caller can't set the attribute without announcing it. The URL hash holds maximize, not the
-	 *  persisted prefs. */
+	 *  the change and a caller can't set the attribute without announcing it. The page's route states maximize, not the
+	 *  persisted fields. */
 	setMaximized(maximized: boolean): void {
 		if (maximized === this.state.maximized) return;
 		this.setState({ maximized });

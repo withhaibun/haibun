@@ -2,7 +2,6 @@
  * SPA-side schemas for graph query results and shared UI components.
  */
 import * as z from "zod";
-import { ariaOnControl } from "./aria.js";
 import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 import { AccessLevelSchema, AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
 import { EarlOutcomeSchema } from "@haibun/core/lib/domains/earl.js";
@@ -144,10 +143,7 @@ export const PermissionsSchema = z.object({ principalsOpen: z.boolean(), actions
 export const ChatMessageViewSchema = z.object({ contextOpen: z.boolean(), callsOpen: z.boolean(), authorityOpen: z.boolean() });
 export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(CLIENT_CACHE_SECTION)) });
 export const UnificationViewSchema = z.object({
-	openGoal: z.string().optional().describe("The goal whose steps show").meta(ariaOnControl("expanded")),
-	openWaypoint: z.string().optional(),
 	goalsOpen: z.boolean().describe("Whether a reader opened the section of goals, which stays closed unless a goal is addressed"),
-	addressed: z.string().optional().describe("The criterion the address names, by its address"),
 	openFacets: z.array(z.enum(CRITERION_FACETS)).describe("The sections of criteria a reader opened"),
 	closedFacets: z.array(z.enum(CRITERION_FACETS)).describe("The sections of criteria a reader closed"),
 	closedBindings: z.array(z.string()),

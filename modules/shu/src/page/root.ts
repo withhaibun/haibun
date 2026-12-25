@@ -28,6 +28,7 @@ export {
 	conversationTarget,
 	pageTapAction,
 } from "./cells/root.js";
+import { pageRoute } from "./cells/root.js";
 import type {
 	TAuthority,
 	TBlipRing,
@@ -39,7 +40,7 @@ import type {
 	THydrationElement,
 	THydrationRead,
 	THeldDocuments,
-	TLocation,
+	TBrowserAddress,
 	TPresenterMount,
 	TPageObservers,
 	TEventStream,
@@ -55,6 +56,7 @@ import { failFastOrLog, isDev } from "@haibun/core/lib/domains/dev-mode.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { HAIBUN_LOG_LEVELS, LOG_LEVEL_INFO, type THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import { acts } from "./domains/links.js";
+import { viewScriptAt } from "./domains/view-script.js";
 import type { TPageRefusal } from "./domains/refusal.js";
 import { CLIENT_LOG_ACTION, CLIENT_LOG_METHOD } from "./domains/page-calls.js";
 import { initialConduitHeld, LiveConduit, type TConduitHeld } from "./adapters/live-conduit.js";
@@ -62,7 +64,7 @@ import { carriedConduit } from "./adapters/carried-conduit.js";
 import { browserClock } from "./adapters/clock.js";
 import { browserElements } from "./adapters/elements.js";
 import { browserObservers } from "./adapters/page-observers.js";
-import { browserLocation } from "./adapters/location-hash.js";
+import { browserAddress } from "./adapters/browser-address.js";
 import { embedderChannel } from "./adapters/embedder-channel.js";
 import { browserPresenterMount } from "./adapters/presenter-mount.js";
 import { blipRing } from "./adapters/blip-ring.js";
@@ -71,10 +73,9 @@ import { documentHeldDocuments } from "./adapters/held-documents.js";
 import { DOCUMENTS_ID } from "../domains/elements.js";
 import type { TBlipChannel, TBlipSending } from "./pipelines/client-blips.js";
 import { FOLLOWS_THE_RUN, READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
-import type { THashScope, TPageHash } from "./pipelines/page-hash.js";
+import type { TRouteHeld, TRouteScope } from "./pipelines/route.js";
 import type { TPanesHeld } from "./pipelines/panes.js";
 import { browserPaneStrip } from "./adapters/pane-strip.js";
-import { browserRemedies } from "./adapters/remedies.js";
 import { INITIAL_PANES, panesTransition, type TPanesEvent, type TPanesState } from "./machines/panes.js";
 import { liveEventStream, type TLiveStreamSource } from "./adapters/live-event-stream.js";
 import { CarriedEventStream } from "./adapters/carried-event-stream.js";
@@ -88,8 +89,9 @@ import { pageDeviceStore } from "./client-cache/root.js";
 const CLOCK_KEY = "__SHU_CLOCK__";
 const ELEMENTS_KEY = "__SHU_ELEMENTS__";
 const OBSERVERS_KEY = "__SHU_OBSERVERS__";
-const LOCATION_KEY = "__SHU_LOCATION__";
-const PAGE_HASH_KEY = "__SHU_PAGE_HASH__";
+const ADDRESS_KEY = "__SHU_ADDRESS__";
+const ADDRESS_REFUSAL_KEY = "__SHU_ADDRESS_REFUSAL__";
+const ROUTE_KEY = "__SHU_ROUTE__";
 const EMBEDDER_KEY = "__SHU_EMBEDDER__";
 const PRESENTER_MOUNT_KEY = "__SHU_PRESENTER_MOUNT__";
 const BLIPS_KEY = "__SHU_CLIENT_BLIPS__";
@@ -118,8 +120,9 @@ declare global {
 		[CLOCK_KEY]: TClock;
 		[ELEMENTS_KEY]: TElements;
 		[OBSERVERS_KEY]: TPageObservers;
-		[LOCATION_KEY]: TLocation;
-		[PAGE_HASH_KEY]: TPageHash;
+		[ADDRESS_KEY]: TBrowserAddress;
+		[ADDRESS_REFUSAL_KEY]: ICell<TPageRefusal | null>;
+		[ROUTE_KEY]: TRouteHeld;
 		[EMBEDDER_KEY]: TEmbedderChannel;
 		[PRESENTER_MOUNT_KEY]: TPresenterMount;
 		[BLIPS_KEY]: { ring: TBlipRing; sending: TBlipSending };
@@ -148,8 +151,14 @@ export const pageClock = (): TClock => pagePinned(CLOCK_KEY, () => browserClock(
 /** Installs `clock` as the page's clock where the page doesn't hold one yet. A test installs a clock it advances. */
 export const installClock = (clock: TClock): TClock => pagePinned(CLOCK_KEY, () => clock);
 
+/** Returns the page's address as the browser states it. */
+const pageHref = (): string => pageBrowserAddress().at().href;
+
+/** Returns the address from which the page imports a view's script `ref`, refused where another origin serves it. */
+export const viewScript = (ref: string): string => viewScriptAt(ref, pageHref());
+
 /** Returns the page's custom elements. */
-export const pageElements = (): TElements => pagePinned(ELEMENTS_KEY, () => browserElements(customElements));
+export const pageElements = (): TElements => pagePinned(ELEMENTS_KEY, () => browserElements(customElements, pageHref));
 
 /** Installs the loaders of the page's own views that load where a pane first shows them. */
 export const installViewLoaders = (loaders: TViewLoaders): TViewLoaders => pagePinned(VIEW_LOADERS_KEY, () => loaders);
@@ -160,33 +169,37 @@ export const pageViewLoader = (tag: string): (() => Promise<unknown>) | undefine
 /** Returns what the browser reports of the page. */
 export const pageObservers = (): TPageObservers => pagePinned(OBSERVERS_KEY, () => browserObservers(window));
 
-/** Returns the page's location. */
-const pageLocation = (): TLocation => pagePinned(LOCATION_KEY, () => browserLocation(window));
+/** Returns the browser's address of the page. */
+export const pageBrowserAddress = (): TBrowserAddress => pagePinned(ADDRESS_KEY, () => browserAddress(window));
 
-/** Returns what the page holds of its hash. The page stops following arrivals when it ends. */
-const pageHashHeld = (): TPageHash =>
-	pagePinned(
-		PAGE_HASH_KEY,
-		() => ({ stored: "", subscribers: new Set(), stopArrivals: undefined, navigating: false }),
-		(held) => held.stopArrivals?.(),
-	);
-
-/** Returns the page's hash as its reads and writes take it: the location, what the page holds of the hash, and whether the
- *  page carries a record of actuality, whose hash the page holds itself. */
-export const pageHashScope = (): THashScope => ({ location: pageLocation(), held: pageHashHeld(), carried: pageHydration().carried() !== undefined, clock: pageClock() });
+/** Returns what the page's route reads and writes. The page stops following arrivals when it ends. */
+export const routeScope = (): TRouteScope => ({
+	address: pageBrowserAddress(),
+	route: pageRoute,
+	refused: pagePinned(ADDRESS_REFUSAL_KEY, () => new Cell<TPageRefusal | null>(null)),
+	held: pagePinned(
+		ROUTE_KEY,
+		() => ({ served: undefined, stop: undefined }),
+		(held) => held.stop?.(),
+	),
+});
 
 /** Returns the page's panes, held across its bundles, and empty on each new page. */
 export const pagePanes = (): Machine<TPanesState, TPanesEvent> => pagePinned(PANES_KEY, () => machine(INITIAL_PANES, panesTransition));
 
-/** Returns what the page holds of its panes beside their machine. */
+/** Returns what the page holds of its panes beside their machine. The strip stops following the route when the page ends. */
 export const panesHeld = (): TPanesHeld =>
-	pagePinned(PANES_HELD_KEY, () => ({ strip: undefined, hooks: undefined, lastWritten: undefined, reconciling: false, navigated: false, requested: false }));
+	pagePinned(
+		PANES_HELD_KEY,
+		() => ({ strip: undefined, hooks: undefined, unfollow: undefined, unwritten: undefined, reconciling: false, requested: false }),
+		(held) => held.unfollow?.(),
+	);
 
 /** Returns the pane strip over `strip`, whose panes carry the names `marks` gives. */
 export const pagePaneStrip = (strip: TStripElement, marks: TPaneMarks): TPaneStrip => browserPaneStrip(document, customElements, strip, marks);
 
 /** Returns the remedies the page performs itself. */
-export const pageRemedies = (): TRemedies => pagePinned(REMEDIES_KEY, () => browserRemedies(window.location));
+export const pageRemedies = (): TRemedies => pagePinned(REMEDIES_KEY, () => ({ reloadPage: () => pageBrowserAddress().reload() }));
 
 /** Installs `remedies` as the page's, before a read of them, as a test installs a fake. */
 export const installRemedies = (remedies: TRemedies): TRemedies => pagePinned(REMEDIES_KEY, () => remedies);
@@ -281,7 +294,7 @@ function installLiveEventStream(source: () => TLiveStreamSource): TEventStream {
 /** An address `path` of the site that served the page, built on that site's own origin rather than on the page's address: a page
  *  opened through a site's basic auth holds the sign-in in its address, and `fetch` refuses a URL that carries credentials, so
  *  every address the page fetches is built on the origin, as the conduit builds its base. */
-const runAddress = (path: string): string => new URL(path, location.origin).href;
+const runAddress = (path: string): string => new URL(path, pageBrowserAddress().origin()).href;
 
 /** Installs the stream of actuality's events at `url` of the site that served the page, signed under a delegation that allows
  *  following actuality where the page holds one, and reopened after a break after the deployment's delay. */

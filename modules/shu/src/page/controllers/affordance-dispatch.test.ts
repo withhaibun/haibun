@@ -2,8 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { dispatchAffordanceFromResponse } from "./affordance-dispatch.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
-import { HASH_WRITE, changeHash } from "./hash-controller.js";
-import { stepNames, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { stepNames, setupShuTest, type TShuTestHandle, arriveAt } from "../../test/setup.js";
 import { activePane } from "../root.js";
 import { IMPORTED_VIEWS } from "../../test/pane-requests.js";
 import { aStrip, stubViews } from "../../test/pane-strip.js";
@@ -17,7 +16,7 @@ describe("dispatchAffordanceFromResponse", () => {
 	beforeEach(() => {
 		page = setupShuTest();
 		activePane.set(null);
-		changeHash("#?", HASH_WRITE.replacement);
+		arriveAt("#?");
 		stubViews(SHU_TAG.UNIFICATION, SHU_TAG.MONITOR_COLUMN);
 		openStrip(aStrip(), IMPORTED_VIEWS, []);
 	});

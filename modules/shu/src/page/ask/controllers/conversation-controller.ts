@@ -11,7 +11,7 @@ import { pageClock, pageLiveReads } from "../../root.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { chosenConversation, getAvailableSteps } from "../../controllers/registry-controller.js";
 import { hasEventStream, subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
-import { HASH_WRITE, mergeHashParams } from "../../controllers/hash-controller.js";
+import { HISTORY, navigate, pageOrigin } from "../../controllers/route-controller.js";
 import { deploymentVerifiesDelegations } from "../../controllers/hydration-controller.js";
 import { pageHolds, pageMay } from "../../authority/controllers/page-authority-controller.js";
 import { delegateFromPage } from "../../authority/delegation/controllers/delegation-controller.js";
@@ -49,7 +49,7 @@ const conversationScope = (): TConversationScope => ({
 	live: pageLiveReads,
 	subject: dispatchSubjectEvent,
 	readLevel: appAccessLevel,
-	address: (session) => mergeHashParams({ [CONVERSATION_PARAM]: session === null ? undefined : session }, HASH_WRITE.navigation),
+	address: (session) => navigate({ [CONVERSATION_PARAM]: session }, { history: HISTORY.push }),
 	report: (message) => reportToRun("error", CONVERSATION_SOURCE, message),
 });
 
@@ -61,7 +61,7 @@ const turnScope = (): TTurnScope => ({
 	holds: pageHolds,
 	may: pageMay,
 	allowance: () => Allowance.readTurnAllowance(allowanceScope()),
-	origin: () => location.origin,
+	origin: pageOrigin,
 	clock: pageClock(),
 	held: heldTurn(),
 });
@@ -106,5 +106,5 @@ export const allowForTurns = (action: string): Promise<void> => Allowance.allowF
 export const withdrawFromTurns = (action: string): Promise<void> => Allowance.withdrawFromTurns(allowanceScope(), action);
 
 // The page follows its conversation as soon as a bundle loads the ask: the actions bar's scope holds the conversation's
-// newest record, and the view hash names its session.
+// newest record, and the page's route names its session.
 Sessions.followConversation(conversationScope());

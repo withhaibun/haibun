@@ -37,7 +37,7 @@ export function readHydration(element: THydrationElement): THydrationRead {
 		},
 		carried: () => hydration?.cache,
 		opensAt: () => hydration?.viewHash,
-		servedAddress: () => hydration?.addressHash,
+		named: () => hydration?.named,
 		carriedProducts: (method) => hydration?.viewProducts?.[method],
 		labelFont: () => hydration?.labelFont,
 		settings: served,

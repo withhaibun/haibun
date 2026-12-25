@@ -12,9 +12,8 @@ import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { VIEW } from "../graph/domains/views.js";
 import { layoutLinkSaid } from "./layout-links.js";
-import { SCENE_PARAM } from "../derivations/address.js";
+import { SCENE_PARAM } from "../domains/route.js";
 import { type TEvent } from "../ports.js";
-import * as PageHash from "../controllers/hash-controller.js";
 import { UNIFICATION_PARAM, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { DOMAIN_UNIFICATION, FACET_HOLDS, GOAL_HOLDS, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { dispatchMarkers, offeredStep, offeredSteps, unknownGoal, type TOffered, type TOfferedPlan } from "../../test/unification-fixture.js";
@@ -51,6 +50,7 @@ import { EARL, EARL_TEST_CASE, EARL_TEST_REQUIREMENT, SCHEMA_HAS_PART, expandedI
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { WAYPOINT_ENSURE_METHOD } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
+import { HISTORY, navigate, route } from "../controllers/route-controller.js";
 
 const ENSURE_METHOD = stepMethodName("Acts", "ensure");
 const ISSUE_REPORT = stepMethodName("Issue", "issueReport");
@@ -157,11 +157,10 @@ describe("shu-unification", () => {
 	beforeEach(() => {
 		handle = setupShuTest();
 		clearStoredFields(SHU_TAG.UNIFICATION);
-		// The view hash holds the deep link, which is module state: clear it the way the app does, or one test's
-		// open goal is the next one's starting point.
-		PageHash.mergeHashParams(
-			{ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: undefined, [UNIFICATION_PARAM.CRITERION]: undefined, [UNIFICATION_PARAM.PLAN]: undefined },
-			PageHash.HASH_WRITE.replacement,
+		// The page's route states the selection, and outlasts a test, so each test clears it.
+		navigate(
+			{ [UNIFICATION_PARAM.GOAL]: null, [UNIFICATION_PARAM.WAYPOINT]: null, [UNIFICATION_PARAM.CRITERION]: null, [UNIFICATION_PARAM.PLAN]: null },
+			{ history: HISTORY.replace },
 		);
 		if (!customElements.get(SHU_TAG.SPINNER)) {
 			class FakeSpinner extends HTMLElement {}
@@ -668,20 +667,23 @@ describe("shu-unification", () => {
 		const goals = [{ domain: "report", description: "Audit report", resolution: { verdict: VERDICT.unknown, goal: "report", factIds: [], plans: [] } }];
 		handle.answers(() => ({}));
 		const planned = async (plan: string): Promise<ShuUnification> => {
-			PageHash.mergeHashParams({ [UNIFICATION_PARAM.PLAN]: plan }, PageHash.HASH_WRITE.replacement);
+			// An open view plans what the address asks for, so each view of the case is the page's one view.
+			document.querySelector(SHU_TAG.UNIFICATION)?.remove();
+			navigate({ [UNIFICATION_PARAM.PLAN]: plan }, { history: HISTORY.replace });
 			const panel = await offeredPanel({ goals }, { requirements: [row], tests: [] });
 			await applied(panel);
-			expect(PageHash.hashParam(UNIFICATION_PARAM.PLAN), "the address no longer asks for the path").toBeUndefined();
+			expect(route()[UNIFICATION_PARAM.PLAN], "the address no longer asks for the path").toBeNull();
 			return panel;
 		};
 		await planned(recordCriterionAddress(row));
-		expect(PageHash.hashParam(UNIFICATION_PARAM.CRITERION)).toBe(recordCriterionAddress(row));
+		expect(route()[UNIFICATION_PARAM.CRITERION]).toBe(recordCriterionAddress(row));
 		await planned("report:r1");
-		expect(PageHash.hashParam(UNIFICATION_PARAM.GOAL)).toBe("report");
+		expect(route()[UNIFICATION_PARAM.GOAL]).toBe("report");
 		const panel = await planned("Other:x");
 		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unplanned"]))?.textContent).toBe(noPathSaid("Other:x"));
 		handle.answers(() => ({}));
-		PageHash.mergeHashParams({ [UNIFICATION_PARAM.PLAN]: "Other:x" }, PageHash.HASH_WRITE.replacement);
+		panel.remove();
+		navigate({ [UNIFICATION_PARAM.PLAN]: "Other:x" }, { history: HISTORY.replace });
 		const produces = stepMethodName("OtherStepper", "make");
 		const forward = [
 			{ method: produces, stepperName: "OtherStepper", stepName: "make", inputDomains: [], outputDomains: ["Other"], readyToRun: true, capability: "OtherStepper:make" },
@@ -757,7 +759,7 @@ describe("shu-unification", () => {
 		}
 		await applied(panel);
 		expect(root?.querySelector(partEntry), "a closed requirement draws none of its parts").toBeNull();
-		PageHash.mergeHashParams({ [UNIFICATION_PARAM.CRITERION]: partAt }, PageHash.HASH_WRITE.navigation);
+		navigate({ [UNIFICATION_PARAM.CRITERION]: partAt }, { history: HISTORY.push });
 		await vi.waitFor(() =>
 			expect(
 				root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-parts"](wholeAt))}`)?.open,
@@ -842,7 +844,7 @@ describe("shu-unification", () => {
 		expect(section(longer)?.open, "a longer section is closed").toBe(false);
 		expect(section(longer)?.querySelector(targetSelector(SHU_TARGETS["unification-facet-holds"](facet))), "a closed section draws none of its criteria").toBeNull();
 		const addressed = recordCriterionAddress(watchedTestCase("q3"));
-		PageHash.mergeHashParams({ [UNIFICATION_PARAM.CRITERION]: addressed }, PageHash.HASH_WRITE.navigation);
+		navigate({ [UNIFICATION_PARAM.CRITERION]: addressed }, { history: HISTORY.push });
 		await vi.waitFor(() => expect(section(longer)?.open, "the address of one of its criteria opens it").toBe(true));
 		expect(longer.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-criterion"](addressed)))?.hasAttribute("data-addressed")).toBe(true);
 	});
@@ -900,7 +902,7 @@ describe("shu-unification", () => {
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-unwatched"]("written")))?.textContent).toBe(`not watched: ${causeSaid(UNREAD)}`);
 		root?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["waypoint-select"]("watched")))?.click();
 		await applied(panel);
-		expect(PageHash.hashParam(UNIFICATION_PARAM.WAYPOINT), "the address names the selected waypoint, which the domain chain lights").toBe("watched");
+		expect(route()[UNIFICATION_PARAM.WAYPOINT], "the address names the selected waypoint, which the domain chain lights").toBe("watched");
 		expect(root?.querySelector(targetSelector(SHU_TARGETS.waypoint("watched")))?.hasAttribute("data-selected")).toBe(true);
 	});
 
@@ -1036,7 +1038,7 @@ describe("shu-unification", () => {
 		control?.click();
 		document.removeEventListener(SHU_EVENT.PANE_OPEN, opened);
 		expect(opened.mock.calls[0]?.[0].detail.pane.tag).toBe(SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
-		expect(PageHash.hashParam(SCENE_PARAM), "the control opens the graph in the layout's scene").toBe(BUILT_IN_SCENE.proof);
+		expect(opened.mock.calls[0]?.[0].detail.route, "the control opens the graph in the layout's scene").toEqual({ [SCENE_PARAM]: BUILT_IN_SCENE.proof });
 	});
 
 	it("draws an open goal's graph again only where a new unification changes its resolution, and leaves each node where a read returns the same", async () => {

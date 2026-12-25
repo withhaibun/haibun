@@ -9,9 +9,7 @@
  */
 import { pairingTpl } from "./pairing-link.js";
 import { SHU_CONCERNS, pageConcern } from "../../domains/concern-targets.js";
-import { hasCatalog, landingType } from "../controllers/catalog-controller.js";
 import { html, nothing, type TemplateResult } from "lit";
-import { ifDefined } from "lit/directives/if-defined.js";
 import { DOCK_FOOTPRINT, INDEX_LABEL, INDEX_PANE_KEY, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { ShuElement, EmptyStateSchema, applyTapTarget, findTapTarget, withinTapToolbar, type TLinkedData } from "./shu-element.js";
 import { getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
@@ -34,10 +32,11 @@ import { readActualityAt } from "../client-cache/controllers/actuality-controlle
 import { reportFailure } from "../controllers/client-log-controller.js";
 import type { ShuColumnStrip } from "./shu-column-strip.js";
 import type { ShuGraphQuery } from "./shu-graph-query.js";
-import { appAccessLevel, viewQuery } from "../controllers/view-query-controller.js";
+import { appAccessLevel } from "../controllers/view-query-controller.js";
+import { addressRefusal, pageOrigin, route } from "../controllers/route-controller.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
-import { PANE_ATTACH, activatePane, dismissNewestPane, dismissPane, relabelPane, openStrip, requestPane, requestPaneFrom, restorePanes } from "../controllers/pane-controller.js";
-import { PaneOpenSchema } from "../derivations/pane-kinds.js";
+import { PANE_ATTACH, dismissNewestPane, dismissPane, relabelPane, openStrip, requestPane, requestPaneFrom } from "../controllers/pane-controller.js";
+import { PaneOpenSchema, type DesiredPane } from "../derivations/pane-kinds.js";
 import { indexMinimizedAtOpening } from "../derivations/address.js";
 import "./shu-page-key.js";
 import "./shu-column-strip.js";
@@ -147,6 +146,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 
 	protected override onConnected(): void {
 		this.autoTeardown(unloadedPart().subscribe(() => this.requestUpdate()));
+		this.watchSignal(addressRefusal());
 		// The layout styles the document's elements, as the page renders into light DOM, so it is a stylesheet of the document.
 		if (document.getElementById(LAYOUT_STYLE_ID) === null) {
 			const style = document.createElement("style");
@@ -225,7 +225,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		this.autoListen(this, SHU_EVENT.PANE_OPEN, ((e: CustomEvent) => {
 			const parsed = PaneOpenSchema.safeParse(e.detail);
 			if (!parsed.success) throw new Error(`[shu] ${SHU_EVENT.PANE_OPEN}: invalid pane request: ${parsed.error.message}`);
-			requestPaneFrom(e, parsed.data.pane, parsed.data.addToSelection);
+			requestPaneFrom(e, parsed.data.pane, parsed.data.addToSelection, parsed.data.route);
 		}) as EventListener);
 		// A completed step's products with view markers open a pane each, the latest operation per pane in a batch.
 		this.autoTeardown(
@@ -263,7 +263,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			const { index } = BreadcrumbNavSchema.parse(e.detail);
 			if (index === 0) this.#query()?.deselectAll();
 			const paneId = this.#strip().panes[index]?.dataset.columnKey;
-			if (paneId) activatePane(paneId);
+			if (paneId) activePane.set(paneId);
 		}) as EventListener);
 		// The active pane's subject is the page scope's.
 		this.autoTeardown(activePane.subscribe(() => this.#raiseActivePaneSubject("activate")));
@@ -271,20 +271,15 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		void this.updateComplete.then(() => this.#openPanes(opening.shown));
 	}
 
-	/** Opens the panes the address names, beside the index pane the page renders. */
+	/** Opens the panes the route states, beside the index pane the page renders. */
 	#openPanes(shown: string[]): void {
-		const strip = this.#strip();
-		strip.activatePane(0);
-		openStrip(strip, { load: (tag) => loadComponent(tag), attach: PANE_ATTACH }, [{ paneType: "component", tag: SHU_TAG.ACTIONS_BAR, label: ACTIONS_LABEL, docked: true }]);
-		// The page renders the index pane, so the pane machine doesn't create it or set it active. A hash that names panes replaces
-		// the active pane; one that doesn't leaves the index pane active.
-		if (activePane.get() === null) activePane.set(INDEX_PANE_KEY);
-		restorePanes();
+		const actions: DesiredPane = { paneType: "component", tag: SHU_TAG.ACTIONS_BAR, label: ACTIONS_LABEL, docked: true };
+		openStrip(this.#strip(), { load: (tag) => loadComponent(tag), attach: PANE_ATTACH }, [actions]);
 		// The index pane minimizes to its spine to give actuality's views room, and opens for an address that names a type or a search.
 		// A press opens or minimizes it again.
 		// X-DECISION: an address that names a type or a search opens the index, whose minimized state an earlier page kept, since the
 		// pane persists it and that address names the list the index shows.
-		const { label, q } = viewQuery.current;
+		const { label, q } = route();
 		const minimized = indexMinimizedAtOpening({ shown: shown.length, indexActive: activePane.get() === INDEX_PANE_KEY, label, q });
 		if (minimized !== undefined) {
 			const index = this.#indexPane();
@@ -296,9 +291,11 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const unloaded = unloadedPart().get();
 		const refusal = unloaded === undefined ? nothing : refusalTpl(unloaded, { target: SHU_CONCERNS["part-unloaded"] });
+		const addressed = addressRefusal().get();
+		const address = addressed === null ? nothing : refusalTpl(addressed, { target: SHU_CONCERNS["address-refused"] });
 		const refused = hasEventStream() ? streamRefusal().get() : null;
 		const stream = refused === null ? nothing : refusalTpl(refused, { target: SHU_CONCERNS["stream-refused"] });
-		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${stream}${this.#content()}`;
+		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${address}${stream}${this.#content()}`;
 	}
 
 	/** What the page shows: the key to give where the reader may not read, why the page didn't start, or the page's columns. */
@@ -310,7 +307,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 				instance's configuration.</p>
 				${pairingTpl(", such as with a passkey.")}
 				<shu-page-key controller=${opening.controller}></shu-page-key>
-				<p>This browser keeps the key for ${location.origin}.</p>
+				<p>This browser keeps the key for ${pageOrigin()}.</p>
 				<button type="button" data-concern=${REFUSAL_REMEDY.concern} @click=${() => reloadFor("client")}>Reload the page</button>
 			</div>`;
 		if (opening.status === "failed")
@@ -321,7 +318,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		return html`<div class="app-container" data-concern=${SHU_CONCERNS["page-started"]}>
 				<shu-column-strip>
 					<shu-column-pane label=${INDEX_LABEL} column-type="query" closable="false" active data-column-key=${INDEX_PANE_KEY}>
-						<shu-graph-query label=${ifDefined(hasCatalog() ? landingType() : undefined)} sort-order="desc"></shu-graph-query>
+						<shu-graph-query></shu-graph-query>
 						<shu-index-summary slot="spine"></shu-index-summary>
 					</shu-column-pane>
 				</shu-column-strip>

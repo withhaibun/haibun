@@ -39,8 +39,7 @@ import { pagePreferences } from "../root.js";
 import { shuBaseStyles } from "./styles.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { Cell } from "@haibun/core/lib/machines/cell.js";
-import * as PageHash from "../controllers/hash-controller.js";
-import { SCENE_PARAM } from "../derivations/address.js";
+import { SCENE_PARAM } from "../domains/route.js";
 
 /** The place zod's account of a refused value names the field it refused, as its issue's path. */
 const ZOD_ISSUE_PATH = "at label";
@@ -726,7 +725,10 @@ describe("findTapTarget", () => {
 			applyTapTarget([view], view, "graph");
 		}
 		expect(opened.map(({ pane }) => pane.paneType === "component" && pane.tag)).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
-		expect(PageHash.hashParam(SCENE_PARAM), "a view's own scene opens the graph in it").toBe("proof");
+		expect(
+			opened.map(({ route }) => route),
+			"a view's own scene opens the graph in it",
+		).toEqual([undefined, { [SCENE_PARAM]: "proof" }]);
 		handle.teardown();
 	});
 

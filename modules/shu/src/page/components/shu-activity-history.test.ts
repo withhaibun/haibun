@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { answer, question, readBack } from "../ask/components/chat-pane.test-fake.js";
-import { setupShuTest } from "../../test/setup.js";
+import { setupShuTest, arriveAt } from "../../test/setup.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { CLOSED_CONVERSATION, conversationState, dispatchConversationEvent } from "../ask/controllers/conversation-controller.js";
@@ -14,7 +14,7 @@ import type { ShuChatMessage } from "../ask/components/shu-chat-message.js";
 import { ShuActivityHistory } from "./shu-activity-history.js";
 import { arrivedStatement } from "../domains/scroll-follow.js";
 import { timeCursor } from "../controllers/page-cell-controller.js";
-import { HASH_WRITE, mergeHashParams } from "../controllers/hash-controller.js";
+import { HISTORY, navigate } from "../controllers/route-controller.js";
 import { currentSubjectState, dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE } from "../domains/current-subject.js";
 import { INITIAL_SUBJECT } from "../machines/current-subject.js";
@@ -68,7 +68,7 @@ const shownQuestions = (history: ShuActivityHistory) =>
 describe("the actions bar's history", () => {
 	let teardown: () => void;
 	beforeEach(() => {
-		location.hash = "";
+		arriveAt("");
 		teardown = setupShuTest().teardown;
 		declareSpec({ types: [NOTE_LABEL] });
 		timeCursor.set(null);
@@ -95,7 +95,7 @@ describe("the actions bar's history", () => {
 	});
 
 	it("states the turns asked after the place the address opens it at, and shows the turns up to it", async () => {
-		mergeHashParams({ [CHAT_VIEW_PARAM]: String(Date.parse(readBack("0.1.2").generatedAtTime)) }, HASH_WRITE.replacement);
+		navigate({ [CHAT_VIEW_PARAM]: Date.parse(readBack("0.1.2").generatedAtTime) }, { history: HISTORY.replace });
 		const history = await aHistory(3);
 		expect(shownQuestions(history)).toEqual([question("0.1.1"), question("0.1.2")]);
 		expect(arrivedIn(history)?.textContent, "a reader who opens a place, as a reload does, is told what was asked after it").toBe(arrivedStatement(1));

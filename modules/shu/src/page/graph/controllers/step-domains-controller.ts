@@ -2,14 +2,14 @@
  * The step domains a type's pane shows: the domain chain, the domains the steps take and return, the waypoints they reach and the
  * features that reach them, which the site's graph presenter draws. The controller reads the unification while its host shows the step
  * domains, and again as actuality changes it; mounts the presenter in the element its host renders for the graph, with settings of its own;
- * marks the node the address names as the graph's active node; and hands its host each node a reader opens.
+ * marks the node the route names as the graph's active node; and hands its host each node a reader opens.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { createRef } from "lit/directives/ref.js";
 import { recordCriterionAddress, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { SHU_EVENT, SHU_TAG, UNIFICATION_PARAM } from "../../../domains/elements.js";
-import * as PageHash from "../../controllers/hash-controller.js";
+import { route, routeCell } from "../../controllers/route-controller.js";
 import { UnificationController } from "../../controllers/unification-controller.js";
 import { persistedTypeOf } from "../../controllers/registry-controller.js";
 import { typeShownIn } from "../../controllers/catalog-controller.js";
@@ -59,8 +59,8 @@ export class StepDomainsController implements ReactiveController {
 	hostConnected(): void {
 		// A host restored on the step domains reads them as it connects.
 		this.load();
-		// The address names the goal or waypoint the reader is on, which the graph marks as its active node.
-		this.#teardowns.push(PageHash.onHashChanged(() => this.#select()));
+		// The route names the goal or waypoint the reader is on, which the graph marks as its active node.
+		this.#teardowns.push(routeCell().subscribe(() => this.#select()));
 	}
 
 	hostDisconnected(): void {
@@ -96,7 +96,7 @@ export class StepDomainsController implements ReactiveController {
 		});
 	}
 
-	/** Gives the presenter the chain, and the node the address names as its active node. */
+	/** Gives the presenter the chain, and the node the route names as its active node. */
 	#feed(presenter: TGraphPresenter): void {
 		if (!this.#graph) return;
 		const { quads, clusters } = graphToQuads(this.#graph);
@@ -110,20 +110,19 @@ export class StepDomainsController implements ReactiveController {
 		if (presenter !== undefined) this.#mark(presenter);
 	}
 
-	/** Marks the node the address names as the presenter's active node, and where it names a waypoint, lights the waypoint with the
+	/** Marks the node the route names as the presenter's active node, and where it names a waypoint, lights the waypoint with the
 	 *  features that establish it and the features that use it. */
 	#mark(presenter: TGraphPresenter): void {
 		const waypoint = this.#addressedWaypoint();
-		const goal = PageHash.hashParam(UNIFICATION_PARAM.GOAL);
+		const goal = route()[UNIFICATION_PARAM.GOAL];
 		presenter.selectNode(goal ? goal : waypoint ? waypointNodeId(waypoint) : null);
 		presenter.previewNodes(waypoint === undefined || this.unification === null ? null : waypointRelatedNodes(this.unification.features, waypoint));
 	}
 
-	/** The waypoint the address names: by its outcome, or by its criterion; undefined where it names none. */
+	/** The waypoint the route names: by its outcome, or by its criterion; undefined where it names none. */
 	#addressedWaypoint(): string | undefined {
-		const waypoint = PageHash.hashParam(UNIFICATION_PARAM.WAYPOINT);
-		if (waypoint !== undefined) return waypoint;
-		const criterion = PageHash.hashParam(UNIFICATION_PARAM.CRITERION);
+		const { [UNIFICATION_PARAM.WAYPOINT]: waypoint, [UNIFICATION_PARAM.CRITERION]: criterion } = route();
+		if (waypoint !== null) return waypoint;
 		return this.unification?.waypoints.find(({ outcome }) => recordCriterionAddress(waypointTestCase(outcome)) === criterion)?.outcome;
 	}
 }

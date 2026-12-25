@@ -3,7 +3,7 @@
  * session. Following actuality's reports reads the open session again when a turn's step starts or ends, which is how a
  * page holds a turn that a reader sends on another page, and when a record of a type that changes the conversation's sessions
  * is written, which is how a page holds a turn written beside the conversation's steps. Following the conversation activates each record of the page's
- * turn in the actions bar's scope, and writes the session to the view hash.
+ * turn in the actions bar's scope, and writes the session to the page's route.
  */
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -158,7 +158,7 @@ function latestEntry(scope: TConversationScope, conversation: TConversationState
 
 /** Follows each move so the actions bar's scope holds the conversation's newest record. It activates each note and
  *  each call the page's turn records in the open conversation, and the newest note of another page's turn once a read
- *  returns it. It writes the session to the view hash. A turn's records don't activate a conversation that is still
+ *  returns it. It writes the session to the page's route. A turn's records don't activate a conversation that is still
  *  opening, since the read that opens it activates its latest turn. Returns a function that stops following. */
 export function followConversation(scope: TConversationScope): () => void {
 	return scope.conversation.follow(({ event, before, after }) => {

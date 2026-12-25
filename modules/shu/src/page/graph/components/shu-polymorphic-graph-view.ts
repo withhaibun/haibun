@@ -12,8 +12,8 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import type { TPresenterNodeClick } from "../../ports.js";
-import { HASH_WRITE, hashParam, mergeHashParams, onHashChanged } from "../../controllers/hash-controller.js";
-import { SCENE_PARAM } from "../../derivations/address.js";
+import { HISTORY, navigate, route, routeCell } from "../../controllers/route-controller.js";
+import { SCENE_PARAM, type TRouteState } from "../../domains/route.js";
 import { applyScene, captureScene, readScene, savedScenes, SAVES_A_SCENE, sceneSave, type TSceneView } from "../controllers/scenes-controller.js";
 import { sceneType, type TScene, type TSceneState } from "../derivations/scenes.js";
 
@@ -44,7 +44,7 @@ import { statedCountParts, statedDrawing, type TLatestStep } from "../derivation
 import { graphDrawing } from "../controllers/drawing-controller.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
-import { appAccessLevel, viewQuery } from "../../controllers/view-query-controller.js";
+import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { SOURCE_FORMATS } from "../domains/sources.js";
 import type { TDrawn } from "../derivations/source-lines.js";
 import { axiomOverlay, sameOverlay, type TAxiomOverlay, type TCarried, type TWitness } from "../derivations/axiom-overlay.js";
@@ -272,14 +272,14 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The type the page's index states as its subject, which scopes the main graph to its records. A host's own graph states its
 	 *  records itself, so it has no subject. */
 	protected override get subjectType(): string | null {
-		return this.usesExternalData ? null : viewQuery.signals.label.get();
+		return this.usesExternalData ? null : route().label;
 	}
 
 	/** The subject the graph's records were last scoped to, undefined before the first render. */
 	#scopedTo: string | null | undefined = undefined;
 
 	/** Reads the graph's records again where the index's subject changed: the hidden types follow the subject, and so does the read
-	 *  that narrows to the visible types. The signal is read here, so a change of the index's type renders the view again. */
+	 *  that narrows to the visible types. The route is read here, so a change of the index's type renders the view again. */
 	protected override willUpdate(): void {
 		const subject = this.subjectType;
 		const before = this.#scopedTo;
@@ -298,10 +298,10 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.#drawOptions();
 	}
 
-	/** Opens the records of the index's type in the scene the type declares, where the address names no scene: an address names a scene its
+	/** Opens the records of the index's type in the scene the type declares, where the route names no scene: a route names a scene its
 	 *  reader chose alone. */
 	async #openDeclaredScene(subject: string): Promise<void> {
-		if (this.usesExternalData || hashParam(SCENE_PARAM) !== undefined) return;
+		if (this.usesExternalData || route()[SCENE_PARAM] !== null) return;
 		// The scene applies to the filter and the drawing, which exist once the view has rendered and the catalog is held.
 		await Promise.all([getAvailableSteps(), this.updateComplete]);
 		const declared = declaredSceneOf(subject);
@@ -458,14 +458,14 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.activeScene = scene.id;
 		this.sceneOptions = new Set(Object.keys(scene.state[this.localName] ?? {}));
 		this.setAttribute(SHU_ATTR.SCENE, scene.id);
-		if (!this.usesExternalData && this.#openedFor === undefined) mergeHashParams({ [SCENE_PARAM]: scene.id }, HASH_WRITE.replacement);
+		if (!this.usesExternalData && this.#openedFor === undefined) navigate({ [SCENE_PARAM]: scene.id }, { history: HISTORY.replace });
 	}
 
-	/** The scene the address names, which the view returns to unless it shows that scene as its reader's choice or is returning to it. */
+	/** The scene the route names, which the view returns to unless it shows that scene as its reader's choice or is returning to it. */
 	async #followSceneParam(): Promise<void> {
-		const requested = hashParam(SCENE_PARAM);
+		const requested = route()[SCENE_PARAM];
 		const chosen = this.#openedFor === undefined && requested === this.activeScene;
-		if (requested === undefined || chosen || (this.#return.running && requested === this.#returnTo.name && this.#returnTo.declaredBy === undefined)) return;
+		if (requested === null || chosen || (this.#return.running && requested === this.#returnTo.name && this.#returnTo.declaredBy === undefined)) return;
 		await this.applySavedScene(requested);
 	}
 
@@ -650,8 +650,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				this.dispatchEvent(new CustomEvent(SHU_EVENT.GRAPH_NODE_CLICK, { detail, bubbles: true, composed: true }));
 			}) as EventListener);
 		}
-		// A link to a record's layout names its scene in the address, so the graph returns to the scene a later address names too.
-		if (!this.usesExternalData) this.autoTeardown(onHashChanged(() => void this.#followSceneParam()));
+		// A link to a record's layout names its scene in the route, so the graph returns to the scene a later route names too.
+		const followScene = (now: TRouteState, before: TRouteState): void => {
+			if (now[SCENE_PARAM] !== before[SCENE_PARAM]) void this.#followSceneParam();
+		};
+		if (!this.usesExternalData) this.autoTeardown(routeCell().subscribe(followScene));
 	}
 
 	/** Applies the scene the page's address names, and reads the saved scenes where their controls are open. */
@@ -881,7 +884,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** Moves the view away from the scene of its last return: it no longer states one, here or in the page's address. */
 	private leaveScene(): void {
 		this.#statesNoScene();
-		if (!this.usesExternalData && hashParam(SCENE_PARAM) !== undefined) mergeHashParams({ [SCENE_PARAM]: undefined }, HASH_WRITE.replacement);
+		if (!this.usesExternalData) navigate({ [SCENE_PARAM]: null }, { history: HISTORY.replace });
 	}
 
 	#statesNoScene(): void {

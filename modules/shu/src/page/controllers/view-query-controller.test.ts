@@ -1,126 +1,58 @@
 // @vitest-environment jsdom
-/**
- * The viewQuery store is the single hash-backed source of truth for the query params, so a reload must
- * restore the exact view. These pin the two invariants that guarantee it: (1) object round-trip:
- * parse(serialize(q)) deep-equals q for any valid query; (2) canonical string round-trip:
- * serialize(parse(h)) === h for a canonical hash. Plus fail-fast: a malformed param throws, never
- * silently resets (the code doesn't write `|| default` or `parseInt || 0`).
- */
-import { newPage } from "../../test/setup.js";
+/** The query the page's route states, which the index, the actions bar and every read of the page follow: a change of it is a change of the route, so a
+ *  reload, a link and Back return to it. */
+import { arriveAt, newPage } from "../../test/setup.js";
 import { describe, expect, it, beforeEach } from "vitest";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
-import { viewQuery, appAccessLevel, selectAccessLevel } from "./view-query-controller.js";
-import { HASH_WRITE } from "./hash-controller.js";
+import { appAccessLevel, selectAccessLevel, viewQuery } from "./view-query-controller.js";
+import { addressRefusal, HISTORY, navigate } from "./route-controller.js";
 import { ViewQuerySchema, type TViewQuery } from "../domains/view-query.js";
-import { parseViewQuery, serializeViewQuery } from "../derivations/view-query.js";
-import { canonicalizeArrival } from "../derivations/address.js";
+import { malformedCause } from "../pipelines/route.js";
 
 const DEFAULTS: TViewQuery = ViewQuerySchema.parse({});
 
-beforeEach(newPage);
+beforeEach(() => {
+	arriveAt("");
+	newPage();
+});
 
-describe("viewQuery serialize/parse", () => {
-	it("empty hash yields all defaults, which serialize back to empty", () => {
-		expect(parseViewQuery("")).toEqual(DEFAULTS);
-		expect(serializeViewQuery(DEFAULTS)).toBe("");
+describe("the page's query", () => {
+	it("is what the address states of it, without the route's other parameters", () => {
+		arriveAt("#?label=Email&q=INBOX&offset=20&order=asc&col=shu-monitor-column");
+		expect(viewQuery()).toEqual({ ...DEFAULTS, label: "Email", q: "INBOX", offset: 20, order: "asc" });
+		arriveAt("");
+		expect(viewQuery()).toEqual(DEFAULTS);
 	});
 
-	it("object round-trips: parse(serialize(q)) deep-equals q", () => {
-		const queries: TViewQuery[] = [
-			{ ...DEFAULTS, label: "Email" },
-			{ ...DEFAULTS, label: "Email", q: "INBOX" },
-			{ ...DEFAULTS, sort: "dateSent", order: "asc" },
-			{ ...DEFAULTS, offset: 40 },
-			{ ...DEFAULTS, access: "public" },
-			{ ...DEFAULTS, label: "Email", x: 'folder value "INBOX"' },
-			{ ...DEFAULTS, x: 'size some xsd:integer[>= "1"^^xsd:integer, <= "9"^^xsd:integer]' },
-			{ ...DEFAULTS, label: "Note", layout: "thread" },
-			{ ...DEFAULTS, group: "actionStatus" },
-			{ label: "Person", q: "ada", sort: "name", group: "city", order: "asc", offset: 10, access: "opened", x: 'city some xsd:string[pattern "lon"]', layout: "cards" },
-		];
-		for (const q of queries) expect(parseViewQuery(serializeViewQuery(q))).toEqual(q);
+	it("is kept where a document's link adds a pane to the page", () => {
+		arriveAt("#?label=File&sort=dateModified&col=shu-monitor-column");
+		arriveAt("#?open=shu-polymorphic-graph-view");
+		expect(viewQuery()).toEqual({ ...DEFAULTS, label: "File", sort: "dateModified" });
 	});
+});
 
-	it("canonical string round-trips: serialize(parse(h)) === h (pipe-free params)", () => {
-		for (const h of [
-			"#?label=Email",
-			"#?label=Email&q=INBOX",
-			"#?order=asc",
-			"#?offset=20",
-			"#?access=public",
-			"#?label=Email&order=asc&offset=5",
-			"#?label=Note&layout=thread",
-			"#?label=Action&group=actionStatus",
-		]) {
-			expect(serializeViewQuery(parseViewQuery(h))).toBe(h);
+describe("the access level of the page's reads", () => {
+	it("is the level the address states, in either form of its hash, and every level where it states none", () => {
+		expect(appAccessLevel()).toBe(AccessQuery.all);
+		for (const hash of ["#?access=public", "#access=opened"]) {
+			arriveAt(hash);
+			expect(appAccessLevel()).toBe(hash.split("=")[1]);
 		}
 	});
 
-	it("omits defaults from the canonical hash", () => {
-		expect(serializeViewQuery({ ...DEFAULTS, order: "desc", offset: 0, access: "all" })).toBe("");
-		expect(serializeViewQuery({ ...DEFAULTS, access: "private" }), "a narrowing is not a default, so it is written").toBe("#?access=private");
-		expect(serializeViewQuery({ ...DEFAULTS, label: "Email", order: "desc" })).toBe("#?label=Email");
+	it("stays the page's level at an address that states one the schema doesn't name, which the page refuses", () => {
+		arriveAt("#?access=public");
+		arriveAt("#?access=Private");
+		expect(appAccessLevel()).toBe(Access.public);
+		expect(addressRefusal().get()?.error).toBe(malformedCause(["access"]));
 	});
 
-	it("fail-fast: a malformed param throws rather than silently resetting", () => {
-		expect(() => parseViewQuery("#?order=sideways")).toThrow();
-		expect(() => parseViewQuery("#?offset=abc")).toThrow();
-		expect(() => parseViewQuery("#?offset=-3")).toThrow();
-		expect(() => parseViewQuery("#?access=root")).toThrow();
-		expect(() => parseViewQuery("#?layout=grid")).toThrow();
-	});
-});
-
-describe("the level a reader chose survives a reload", () => {
-	// A reload reads the level from the hash, and what the hash omits it reads back as the level at which a reader opens.
-	// Written for one level and read back as another, a deliberate narrowing was replaced by every level on reload.
-	it.each(["private", "public", "opened", "all"])("round-trips %s", (access) => {
-		const parsed = parseViewQuery(serializeViewQuery(ViewQuerySchema.parse({ access })));
-		expect(parsed.access).toBe(access);
-	});
-
-	it("reads an absent level as the one at which appAccessLevel opens, so the two match", () => {
-		expect(parseViewQuery("").access).toBe(appAccessLevel());
-	});
-});
-
-describe("viewQuery store", () => {
-	it("hydrate(hash) loads the signals; current reflects it", () => {
-		viewQuery.hydrate("#?label=Email&q=INBOX&offset=20&order=asc");
-		expect(viewQuery.current).toEqual({ ...DEFAULTS, label: "Email", q: "INBOX", offset: 20, order: "asc" });
-		viewQuery.hydrate("");
-		expect(viewQuery.current).toEqual(DEFAULTS);
-	});
-
-	it("keeps the live query when an open= fragment arrives (a document's view link doesn't name a query state)", () => {
-		const live = "#?label=File&sort=dateModified&col=shu-monitor-column";
-		viewQuery.hydrate(live);
-		expect(viewQuery.current.label).toBe("File");
-		// The link's fragment carries only the pane request; view-hash canonicalizes it against the live
-		// address at its ingress, so what hydrate reads keeps label and sort, assigning from the raw
-		// fragment would drop them, and every SSE retrigger would then re-issue a query the server
-		// rejects (one 422 per event).
-		viewQuery.hydrate(canonicalizeArrival("#?open=shu-polymorphic-graph-view", live));
-		expect(viewQuery.current.label).toBe("File");
-		expect(viewQuery.current.sort).toBe("dateModified");
-	});
-
-	it("set() validates, applies, and round-trips through the live hash", () => {
-		viewQuery.hydrate("");
-		viewQuery.set({ label: "Email", q: "widgets" }, HASH_WRITE.replacement);
-		expect(viewQuery.current.label).toBe("Email");
-		expect(viewQuery.current.q).toBe("widgets");
-		// What set() wrote must hydrate back to the same query.
-		expect(parseViewQuery(serializeViewQuery(viewQuery.current))).toEqual(viewQuery.current);
-		expect(() => viewQuery.set({ offset: -1 }, HASH_WRITE.replacement)).toThrow();
-	});
-
-	it("keeps the level a reader chose where no view has read the address into the store", () => {
-		viewQuery.hydrate("");
-		viewQuery.set({ offset: 40 }, HASH_WRITE.replacement);
+	it("is what a reader chooses, reading the query from its first page and keeping its search", () => {
+		navigate({ q: "widgets", offset: 40 }, { history: HISTORY.replace });
+		const opened = window.history.length;
 		selectAccessLevel(Access.private);
-		viewQuery.set({ q: "widgets" }, HASH_WRITE.replacement);
-		expect([viewQuery.current.access, viewQuery.current.offset, viewQuery.current.q], "read from its first page").toEqual([Access.private, 0, "widgets"]);
+		expect(viewQuery()).toEqual({ ...DEFAULTS, q: "widgets", access: Access.private });
+		expect(window.history.length, "a choice adds an entry, so Back returns to the level before it").toBe(opened + 1);
 		selectAccessLevel(AccessQuery.all);
 		expect(appAccessLevel()).toBe(AccessQuery.all);
 	});

@@ -3,7 +3,7 @@
  * reader wrote, the order, and how many it found. The index shows it above its records, outside its settings, and its spine shows
  * it where the index collapses, so a reader sees which search produced what is behind the strip.
  *
- * The search itself is the shared `viewQuery`, read in render: ShuElement is a SignalWatcher, so reading it there subscribes this
+ * The search itself is the query the page's route states (`viewQuery`), read in render: ShuElement is a SignalWatcher, so reading it there subscribes this
  * view to it and the line follows the search without receiving it. The count and the access of the records aren't part of the
  * query: they are what the index found, which come from the context the index already publishes for the actions bar. Other columns
  * publish that context too, about their own subject, which is why the source is checked rather than the event alone.
@@ -15,6 +15,7 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { shuBaseStyles } from "./styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
+import { hrefWith } from "../controllers/route-controller.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { getConcernCatalog, hasCatalog, subSearchFields } from "../controllers/catalog-controller.js";
 import { CountedSchema, statedRecords, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -35,7 +36,7 @@ export const summaryPartKey = ({ concern, key }: TPageConcern): string => {
 /** The count of what the index found, in words with its unit, as a link to the query it counts. The index's head, its spine and the
  *  settings read the count through this, so the one count states everywhere. `shown` is how many of the counted records a page holds
  *  where it doesn't hold them all. */
-export const foundRef = (found: TCounted, shown?: number): TemplateResult => countRef(statedRecords(found, shown), viewQuery.hashWith({ offset: 0 }));
+export const foundRef = (found: TCounted, shown?: number): TemplateResult => countRef(statedRecords(found, shown), hrefWith({ offset: 0 }));
 
 /** Returns the parts of the summary of `query`: the type as a link to it, each sub-search, the text, the written expression, the order
  *  and a read scope other than every level. `control` renders a part that a setting changes, with the page target of the setting's own
@@ -100,7 +101,7 @@ export class ShuIndexSummary extends ShuElement<typeof EmptyStateSchema> {
 
 	render(): TemplateResult {
 		// The pane's title states which column the strip is, so the summary states which search, then how many it found.
-		return html`<span>${joinedParts([...summaryParts(viewQuery.current, (text) => text), ...(this.found === null ? [] : [foundRef(this.found)])])}</span>`;
+		return html`<span>${joinedParts([...summaryParts(viewQuery(), (text) => text), ...(this.found === null ? [] : [foundRef(this.found)])])}</span>`;
 	}
 }
 

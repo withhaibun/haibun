@@ -7,6 +7,7 @@ import { pagePinned } from "../adapters/page-held.js";
 import { INITIAL_SUBJECT, transition as subjectTransition, type TSubjectEvent, type TSubjectState } from "../machines/current-subject.js";
 import { INITIAL_TAP_ACTION, tapActionTransition, type TTapActionEvent, type TTapActionState } from "../machines/tap-action.js";
 import type { TDockedPane, TStripPane } from "../domains/page-state.js";
+import { INITIAL_ROUTE, type TRouteState } from "../domains/route.js";
 import type { TPageContext } from "../../domains/schemas.js";
 import type { TEmbeddedPageView } from "../../domains/embedding.js";
 import type { TPageDrawer } from "../domains/settings.js";
@@ -22,6 +23,7 @@ declare global {
 		[TAP_ACTION_KEY]: Machine<TTapActionState, TTapActionEvent>;
 	}
 	interface TShuPageCells {
+		route: TRouteState;
 		currentSubject: TSubjectState;
 		"currentSubject:moves": TMove<TSubjectState, TSubjectEvent> | null;
 		timeCursor: number | null;
@@ -41,6 +43,9 @@ declare global {
 
 /** The current-subject machine, whose state and moves each view reads across bundles. */
 export const subjectMachine = new Machine(new SharedCell(SUBJECT_STATE_KEY, INITIAL_SUBJECT), new SharedCell(SUBJECT_MOVES_KEY, null), subjectTransition);
+
+/** The page's route, which the browser's address states and `pipelines/route.ts` alone sets. */
+export const pageRoute = new SharedCell("route", INITIAL_ROUTE);
 
 /** The page's time cursor, or null where the page follows actuality as it happens. */
 export const timeCursor = new SharedCell("timeCursor", null);

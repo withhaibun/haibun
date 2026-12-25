@@ -51,7 +51,7 @@ import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
 import { PROGRAM_SYMBOL } from "@haibun/core/lib/domains/logic-symbols.js";
 import { UnificationViewSchema } from "../../domains/schemas.js";
 import { defineElement } from "../controllers/element-controller.js";
-import * as PageHash from "../controllers/hash-controller.js";
+import { HISTORY, navigate, route } from "../controllers/route-controller.js";
 import { pathNodeIds, projectGoalPaths } from "../derivations/project-goal-paths.js";
 import { producingStepOf, unificationHref } from "../derivations/project-domain-chain.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
@@ -95,22 +95,6 @@ const GOAL_PARAM = UNIFICATION_PARAM.GOAL;
 const WAYPOINT_PARAM = UNIFICATION_PARAM.WAYPOINT;
 const CRITERION_PARAM = UNIFICATION_PARAM.CRITERION;
 const PLAN_PARAM = UNIFICATION_PARAM.PLAN;
-
-/**
- * Mutually exclusive selections: when both URL params are set, the one that
- * differs from prior state wins; waypoint wins ties (more granular).
- */
-function normalizeSelection(goalInUrl: string | undefined, waypointInUrl: string | undefined, priorGoal: string | undefined, priorWaypoint: string | undefined): TSelection {
-	if (!goalInUrl || !waypointInUrl) return { goal: goalInUrl, waypoint: waypointInUrl };
-	const goalChanged = goalInUrl !== priorGoal;
-	const waypointChanged = waypointInUrl !== priorWaypoint;
-	if (waypointChanged && !goalChanged) return { goal: undefined, waypoint: waypointInUrl };
-	if (goalChanged && !waypointChanged) return { goal: goalInUrl, waypoint: undefined };
-	return { goal: undefined, waypoint: waypointInUrl };
-}
-
-/** The goal or the waypoint the panel opens, each undefined where the panel doesn't open one. */
-type TSelection = { goal: string | undefined; waypoint: string | undefined };
 
 /** The scope every goal's graph keeps its settings under. */
 const GOAL_GRAPH_SCOPE = "goal-graph";
@@ -342,20 +326,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	private lastScrolledWaypoint: string | undefined = undefined;
 	private lastScrolledCriterion: string | undefined = undefined;
 	constructor() {
-		const { goal, waypoint } = normalizeSelection(PageHash.hashParam(GOAL_PARAM), PageHash.hashParam(WAYPOINT_PARAM), undefined, undefined);
-		const addressed = PageHash.hashParam(CRITERION_PARAM);
-		super(UnificationViewSchema, {
-			openGoal: goal,
-			openWaypoint: waypoint,
-			goalsOpen: false,
-			addressed,
-			openFacets: [],
-			closedFacets: [],
-			closedBindings: [],
-			openProofs: [],
-			openGroups: [],
-			closedGroups: [],
-		});
+		super(UnificationViewSchema, { goalsOpen: false, openFacets: [], closedFacets: [], closedBindings: [], openProofs: [], openGroups: [], closedGroups: [] });
 		provideGraphScope(this, persistingUnder(GOAL_GRAPH_SCOPE));
 	}
 
@@ -366,31 +337,34 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		// directly so real data shows instead of a forever-spinner. The setter path
 		// still wins when products are threaded through (step invocation).
 		if (this.unification === null) this.#unification.open();
-		// Back/forward navigation should re-sync the open goal / waypoint from the URL so the
-		// panel reflects the address bar. Storing in history rather than state means
-		// a copy-pasted URL also opens the right entry on first load.
-		const fromHash = () => {
-			const { goal, waypoint } = normalizeSelection(PageHash.hashParam(GOAL_PARAM), PageHash.hashParam(WAYPOINT_PARAM), this.state.openGoal, this.state.openWaypoint);
-			// Write the normalized form back so the next reader sees a single selection.
-			PageHash.mergeHashParams({ [GOAL_PARAM]: goal, [WAYPOINT_PARAM]: waypoint }, PageHash.HASH_WRITE.replacement);
-			const addressed = PageHash.hashParam(CRITERION_PARAM);
-			if (goal !== this.state.openGoal || waypoint !== this.state.openWaypoint || addressed !== this.state.addressed)
-				this.setState({ openGoal: goal, openWaypoint: waypoint, addressed });
-		};
-		this.autoTeardown(PageHash.onHashChanged(fromHash));
 	}
 
-	/** Selects the waypoint `outcome`, or ends its selection where it is selected: the address names it. */
+	/** The goal the route opens, the waypoint it selects and the criterion it names, by its address. A render that reads one draws again as the route changes. */
+	private get openGoal(): string | null {
+		return route()[GOAL_PARAM];
+	}
+	private get openWaypoint(): string | null {
+		return route()[WAYPOINT_PARAM];
+	}
+	private get addressed(): string | null {
+		return route()[CRITERION_PARAM];
+	}
+
+	/** Whether the route names one of `criteria`: a criterion, or the waypoint it selects. */
+	private names(criteria: readonly TCriterion[]): boolean {
+		const selected = this.openWaypoint === null ? null : recordCriterionAddress(waypointTestCase(this.openWaypoint));
+		return criteria.some(({ address }) => address === this.addressed || address === selected);
+	}
+
+	// C-DECISION: a reader's selection of a waypoint or a goal adds a history entry, as opening a record does, so Back returns to the selection before it.
+	/** Selects the waypoint `outcome`, or ends its selection where it is selected. Its section stays open. */
 	private toggleWaypoint(outcome: string): void {
-		const next = this.state.openWaypoint === outcome ? undefined : outcome;
-		PageHash.mergeHashParams({ [WAYPOINT_PARAM]: next, [GOAL_PARAM]: undefined }, PageHash.HASH_WRITE.replacement);
-		this.setState({ openWaypoint: next, openGoal: undefined });
+		this.setState({ openFacets: listWith(this.state.openFacets, TEST_CASE_KIND.waypoint, true) });
+		navigate({ [WAYPOINT_PARAM]: this.openWaypoint === outcome ? null : outcome }, { history: HISTORY.push });
 	}
 
 	private toggleGoal(domain: string): void {
-		const next = this.state.openGoal === domain ? undefined : domain;
-		PageHash.mergeHashParams({ [GOAL_PARAM]: next }, PageHash.HASH_WRITE.replacement);
-		this.setState({ openGoal: next });
+		navigate({ [GOAL_PARAM]: this.openGoal === domain ? null : domain }, { history: HISTORY.push });
 	}
 
 	/**
@@ -618,9 +592,9 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return statedEntryTpl({
 			concern: pageConcern("waypoint", w.outcome),
 			badge: rule ? undefined : this.waypointBadge(w),
-			subject: html`<button class="entry-control" type="button" ${controlState("pressed", this.state.openWaypoint === w.outcome)} data-concern=${SHU_CONCERNS["waypoint-select"]} data-concern-key=${w.outcome} @click=${(): void => this.toggleWaypoint(w.outcome)}>${w.outcome}</button>`,
+			subject: html`<button class="entry-control" type="button" ${controlState("pressed", this.openWaypoint === w.outcome)} data-concern=${SHU_CONCERNS["waypoint-select"]} data-concern-key=${w.outcome} @click=${(): void => this.toggleWaypoint(w.outcome)}>${w.outcome}</button>`,
 			said: waypointSaid(w),
-			selected: this.state.openWaypoint === w.outcome,
+			selected: this.openWaypoint === w.outcome,
 			detail: html`${rule || w.verdict === VERDICT.proved ? nothing : html`<div>${w.cause}</div>`}${proof}${rule ? nothing : this.renderStandingQueryTpl(w)}${ensure}`,
 		});
 	}
@@ -683,20 +657,19 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return html`<p data-concern=${SHU_CONCERNS["unification-unplanned"]}>${said}</p>`;
 	}
 
-	/** Whether the section of `facet` shows its criteria: where a reader opened it, where it holds the criterion the address names, or where
+	/** Whether the section of `facet` shows its criteria: where a reader opened it, where the route names one of them, or where
 	 *  a reader didn't close it and it holds at most `FACET_OPEN_AT` criteria. */
 	private facetOpen(facet: TCriterionFacet, criteria: readonly TCriterion[]): boolean {
-		const { openFacets, closedFacets, addressed } = this.state;
-		if (openFacets.includes(facet) || criteria.some(({ address }) => address === addressed)) return true;
+		const { openFacets, closedFacets } = this.state;
+		if (openFacets.includes(facet) || this.names(criteria)) return true;
 		return !closedFacets.includes(facet) && criteria.length <= FACET_OPEN_AT;
 	}
 
-	/** Opens or closes the section of `facet` as a reader did; a section closed while it holds the addressed criterion ends the address. */
+	/** Opens or closes the section of `facet` as a reader did; a section closed while the route names one of its criteria ends what names it. */
 	private toggleFacet(facet: TCriterionFacet, criteria: readonly TCriterion[], open: boolean): void {
-		const { openFacets, closedFacets, addressed } = this.state;
-		const ends = !open && criteria.some(({ address }) => address === addressed);
-		if (ends) PageHash.mergeHashParams({ [CRITERION_PARAM]: undefined }, PageHash.HASH_WRITE.replacement);
-		this.setState({ openFacets: listWith(openFacets, facet, open), closedFacets: listWith(closedFacets, facet, !open), ...(ends ? { addressed: undefined } : {}) });
+		const { openFacets, closedFacets } = this.state;
+		if (!open && this.names(criteria)) navigate({ [CRITERION_PARAM]: null, [WAYPOINT_PARAM]: null }, { history: HISTORY.replace });
+		this.setState({ openFacets: listWith(openFacets, facet, open), closedFacets: listWith(closedFacets, facet, !open) });
 	}
 
 	/** The section of `facet`: its label, the ontology its criteria hold under, its criteria's count and the tally of their states; open, the
@@ -739,7 +712,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return [...byConfig].map(([config, held]) => {
 			const subject = held.find((feature) => feature.subject !== undefined)?.subject;
 			const label = subject === undefined ? configShown(config) : sourceRef(subject, pageConcern("unification-config-source", config), configShown(config));
-			const addressed = held.some(({ address }) => address === this.state.addressed);
+			const addressed = held.some(({ address }) => address === this.addressed);
 			return this.groupTpl(config, label, held, addressed, () => this.criteriaTpl(held, cards, u, undefined), pageConcern("unification-config", config));
 		});
 	}
@@ -758,9 +731,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const { openGroups, closedGroups } = this.state;
 		const open = openGroups.includes(key) || addressed || (!closedGroups.includes(key) && held.length <= FACET_OPEN_AT);
 		const toggle = (opened: boolean): void => {
-			const ends = !opened && addressed;
-			if (ends) PageHash.mergeHashParams({ [CRITERION_PARAM]: undefined }, PageHash.HASH_WRITE.replacement);
-			this.setState({ openGroups: listWith(openGroups, key, opened), closedGroups: listWith(closedGroups, key, !opened), ...(ends ? { addressed: undefined } : {}) });
+			if (!opened && addressed) navigate({ [CRITERION_PARAM]: null }, { history: HISTORY.replace });
+			this.setState({ openGroups: listWith(openGroups, key, opened), closedGroups: listWith(closedGroups, key, !opened) });
 		};
 		return html`<div class="group">${disclosure(label, open ? entries() : html``, open, { count: held.length, tally: stateTally(held.map(criterionState)), concern, onToggle: toggle })}</div>`;
 	}
@@ -792,7 +764,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						? this.featureTpl(feature, criterion)
 						: undefined;
 		if (card !== undefined)
-			return html`<div class="criterion" ?data-addressed=${this.state.addressed === address} data-concern=${SHU_CONCERNS["unification-criterion"]} data-concern-key=${address}>${card}</div>`;
+			return html`<div class="criterion" ?data-addressed=${this.addressed === address} data-concern=${SHU_CONCERNS["unification-criterion"]} data-concern-key=${address}>${card}</div>`;
 		if (criterion.class !== CRITERION_CLASS.requirement) return this.testCaseEntryTpl(criterion);
 		if (placements === undefined) throw new Error(`shu-unification: the requirement ${address} is listed outside the requirements' section`);
 		return this.requirementTpl(criterion, cards, u, placements);
@@ -813,7 +785,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			badge: this.criterionBadge(criterion, record),
 			subject: recordRef(record, criterion.name),
 			said: saidOf([criterion.stale ? STALE_SAID : nothing, ...filesOf(criterion, criterion.address)]),
-			selected: this.state.addressed === criterion.address,
+			selected: this.addressed === criterion.address,
 		});
 	}
 
@@ -862,19 +834,19 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			({ config, method, args }) =>
 				html` <button type="button" data-concern=${SHU_CONCERNS["unification-run-tests"]} data-concern-key=${`${address} ${config}`} @click=${() => this.chooseStep(method, args)}>${runTestsLabel(configShown(config))}</button>`,
 		);
-		return html`<div class="criterion" ?data-addressed=${this.state.addressed === address}>${statedEntryTpl({
+		return html`<div class="criterion" ?data-addressed=${this.addressed === address}>${statedEntryTpl({
 			concern: pageConcern("unification-criterion", address),
 			badge: this.criterionBadge(criterion, record, requirementDerivation(record)),
 			subject: html`${typed}${recordRef(record, name)}${taskStates === undefined ? nothing : html` ${taskStatesTpl(taskStates)}`}`,
 			said,
-			selected: this.state.addressed === address,
+			selected: this.addressed === address,
 		})}${runs}${parts}</div>`;
 	}
 
 	/** Whether the criterion the address names is placed beneath the requirement `address`, at any depth. */
 	private addressedBeneath(address: string, { placed }: TPlacements): boolean {
 		const seen = new Set<string>();
-		for (let at = this.state.addressed; at !== undefined && !seen.has(at); ) {
+		for (let at = this.addressed; at !== null && !seen.has(at); ) {
 			seen.add(at);
 			const under = placed.get(at);
 			if (under === undefined || under === null) return false;
@@ -901,8 +873,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	 *  goals' count and the tally of their verdicts; open, the line that states what a goal is, then each goal in the order C9 states. It
 	 *  stays closed unless a reader opens it or the address names a goal; closed while it names one, it ends the address. */
 	private goalsTpl(goals: readonly TGoalAffordance[]): TemplateResult {
-		const { goalsOpen, openGoal } = this.state;
-		const open = goalsOpen || openGoal !== undefined;
+		const { openGoal } = this;
+		const open = this.state.goalsOpen || openGoal !== null;
 		const ordered = [...goals].sort((a, b) => STATE_RANK[a.resolution.verdict] - STATE_RANK[b.resolution.verdict]);
 		const body = html`<div class="facet-holds" data-concern=${SHU_CONCERNS["unification-goals-holds"]}>${GOAL_HOLDS}</div>
 			<div class="criteria">${repeat(
@@ -912,8 +884,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			)}</div>`;
 		const label = html`${UNIFICATION_GOALS_SAID} <span class="facet-terms">${PROGRAM_SYMBOL.query} domain, Body ${PROGRAM_SYMBOL.derives} Goal</span>`;
 		const toggle = (opened: boolean): void => {
-			if (!opened && openGoal !== undefined) PageHash.mergeHashParams({ [GOAL_PARAM]: undefined }, PageHash.HASH_WRITE.replacement);
-			this.setState({ goalsOpen: opened, ...(opened ? {} : { openGoal: undefined }) });
+			if (!opened && openGoal !== null) navigate({ [GOAL_PARAM]: null }, { history: HISTORY.replace });
+			this.setState({ goalsOpen: opened });
 		};
 		return disclosure(label, open ? body : html``, open, {
 			count: goals.length,
@@ -924,7 +896,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	}
 
 	/** A goal: its verdict's badge, which opens its domain, the control that opens its paths, and its description; open, its resolution. */
-	private renderGoalTpl(g: TGoalAffordance, idx: number, openGoal: string | undefined): TemplateResult {
+	private renderGoalTpl(g: TGoalAffordance, idx: number, openGoal: string | null): TemplateResult {
 		if (typeof g.description !== "string")
 			throw new Error(
 				`shu-unification: goal "${g.domain}" is missing a description. The goal-domain registry must declare one, see TRegisteredDomain.description. Got: ${JSON.stringify(g).slice(0, 200)}.`,
@@ -938,7 +910,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return statedEntryTpl({
 			concern: pageConcern("goal", g.domain),
 			badge: { badge: { state: verdict, derivation }, concern: pageConcern("goal-state", g.domain), sentence, about: null },
-			subject: html`<button class="entry-control" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>${PROGRAM_SYMBOL.query} ${g.domain}</button>`,
+			subject: html`<button class="entry-control" type="button" data-goal-domain=${g.domain} ${controlState("expanded", isOpen)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>${PROGRAM_SYMBOL.query} ${g.domain}</button>`,
 			said: describedTpl({ description: g.description, descriptionMedia: findDomain(g.domain)?.descriptionMedia }),
 			selected: isOpen,
 			detail: isOpen ? this.renderResolutionTpl(g, idx) : undefined,
@@ -948,15 +920,15 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	/** The record a reader asked the view to plan a path to where it plans none, which the view states. */
 	#unplanned: string | undefined;
 
-	/** Moves the address that asks for a path to a record (PLAN_PARAM) to where the view plans it, once the unification is read: the
+	/** Moves the route that asks for a path to a record (PLAN_PARAM) to where the view plans it, once the unification is read: the
 	 *  record's criterion, else the goal of its type. Where the view plans none, it states so. */
 	private followPlan(): void {
-		const plan = PageHash.hashParam(PLAN_PARAM);
+		const plan = route()[PLAN_PARAM];
 		const u = this.unification;
-		if (plan === undefined || u === null) return;
+		if (plan === null || u === null) return;
 		const planned = planAddress(u, plan, persistedTypeOf);
 		this.#unplanned = planned === undefined ? plan : undefined;
-		PageHash.mergeHashParams({ [PLAN_PARAM]: undefined, ...planned }, PageHash.HASH_WRITE.replacement);
+		navigate({ [PLAN_PARAM]: null, ...planned }, { history: HISTORY.replace });
 		if (planned === undefined) this.requestUpdate();
 	}
 
@@ -995,15 +967,14 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		for (const presenter of Array.from(this.querySelectorAll<HTMLElement>(":scope > [data-external]"))) if (!this.goalGraphs.has(presenter.slot)) presenter.remove();
 
 		// Scroll only once per open-goal / open-waypoint change; leaves manual scroll alone during live re-renders. Walk the relevant data attribute to find the card, avoiding `CSS.escape` (jsdom doesn't ship it) and domain-name characters that need CSS-attribute-selector escaping.
-		const openGoal = this.state.openGoal;
-		const openWaypoint = this.state.openWaypoint;
+		const { openGoal, openWaypoint, addressed } = this;
 		const findByAttr = (attr: string, value: string): HTMLElement | null => {
 			for (const el of Array.from(this.shadowRoot?.querySelectorAll<HTMLElement>(`[${attr}]`) ?? [])) {
 				if (el.getAttribute(attr) === value) return el;
 			}
 			return null;
 		};
-		if (openGoal === undefined) this.lastScrolledGoal = undefined;
+		if (openGoal === null) this.lastScrolledGoal = undefined;
 		else if (openGoal !== this.lastScrolledGoal) {
 			const card = findByAttr("data-goal-domain", openGoal);
 			if (card) {
@@ -1011,8 +982,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				this.lastScrolledGoal = openGoal;
 			}
 		}
-		const { addressed } = this.state;
-		if (addressed === undefined) this.lastScrolledCriterion = undefined;
+		if (addressed === null) this.lastScrolledCriterion = undefined;
 		else if (addressed !== this.lastScrolledCriterion) {
 			const card = this.shadowRoot.querySelector<HTMLElement>(concernSelector(pageConcern("unification-criterion", addressed)));
 			if (card) {
@@ -1020,7 +990,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				this.lastScrolledCriterion = addressed;
 			}
 		}
-		if (openWaypoint === undefined) this.lastScrolledWaypoint = undefined;
+		if (openWaypoint === null) this.lastScrolledWaypoint = undefined;
 		else if (openWaypoint !== this.lastScrolledWaypoint) {
 			const card = this.shadowRoot.querySelector<HTMLElement>(concernSelector(pageConcern("waypoint", openWaypoint))) ?? null;
 			if (card) {

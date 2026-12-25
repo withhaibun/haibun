@@ -22,6 +22,16 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 	};
 	const tag = marks.paneTag.toUpperCase();
 	const followsActive = new Set(marks.followsActive);
+	/** Whether the page changes the strip now. The events its panes raise then report the page's change, not one a pane's own control made. */
+	let changing = false;
+	const changed = <T>(change: () => T): T => {
+		changing = true;
+		try {
+			return change();
+		} finally {
+			changing = false;
+		}
+	};
 	/** Returns the pane `source` is in: an element's closest pane, or the first pane on an event's path, its target's or its
 	 *  current target's, each of which an event states in a different phase of its dispatch. */
 	const sourcePane = (source: Element | Event): Element | null => {
@@ -50,16 +60,18 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 		remove: (id) => {
 			const index = strip.panes.findIndex((pane) => idOf(pane) === id);
 			// The strip publishes its panes for each removal it makes, so a reader of the panes sees each one.
-			if (index >= 0) strip.removePane(index);
+			if (index >= 0) changed(() => strip.removePane(index));
 		},
 		label: (id, label) => heldPane(id).setAttribute("label", label),
 		update: (id, label, minimized, docked) => {
 			const pane = heldPane(id);
 			pane.setAttribute("label", label);
-			pane.setMinimized(minimized);
-			if (pane.docked === docked) return false;
-			pane.setDocked(docked);
-			return true;
+			const moves = pane.docked !== docked;
+			changed(() => {
+				pane.setMinimized(minimized);
+				if (moves) pane.setDocked(docked);
+			});
+			return moves;
 		},
 		open: async (spec: TPaneSpec) => {
 			// One pane for each id. A request during the view's load can open the same id, and two panes of one id are panes
@@ -75,7 +87,7 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 			// Docked and minimized before it attaches, so the strip doesn't lay it out as a column or activate it.
 			if (spec.docked) pane.setDocked(true);
 			if (spec.minimized) pane.setMinimized(true);
-			strip.addPane(pane);
+			changed(() => strip.addPane(pane));
 			const view = doc.createElement(spec.viewTag);
 			spec.seed(view);
 			pane.appendChild(view);
@@ -92,8 +104,10 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 			if (placementChanged) strip.layoutColumns();
 			// The pane that holds a maximize ends it first, so the strip shows every column before another pane hides them.
 			const maximizes = (pane: TPaneElement): boolean => maximized !== null && idOf(pane) === maximized;
-			for (const pane of strip.panes) if (!maximizes(pane)) pane.setMaximized(false);
-			strip.panes.find(maximizes)?.setMaximized(true);
+			changed(() => {
+				for (const pane of strip.panes) if (!maximizes(pane)) pane.setMaximized(false);
+				strip.panes.find(maximizes)?.setMaximized(true);
+			});
 			strip.updateAccordion();
 			strip.applyActive();
 		},
@@ -123,7 +137,7 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 						throw new Error(`the strip's ${name} event isn't a CustomEvent its pane dispatched, so its control can't be read`);
 					const id = e.target.dataset.columnKey;
 					const detail = PaneControlDetailSchema.parse(e.detail);
-					if (id !== undefined) handler(id, control(detail));
+					if (id !== undefined && !changing) handler(id, control(detail));
 				});
 			follow(marks.events.minimize, (detail) => ({ flag: detail?.minimized === true ? "min" : undefined }));
 			follow(marks.events.maximize, (detail) => ({ flag: detail?.maximized === true ? "max" : undefined }));

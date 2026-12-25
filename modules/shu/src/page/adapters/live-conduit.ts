@@ -23,6 +23,7 @@ import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { buildRpcCall, handshakeAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { TRACE_SEQ_PATH, TracedSchema } from "@haibun/core/lib/domains/protocol.js";
 import type { TConduit } from "../ports.js";
+import { ownOrigin } from "./browser-address.js";
 import type { TLink, TStreamChunk } from "../domains/links.js";
 
 /** What the conduit reads of the page: the proof of a call of a method, the actuality the page reads, how long it waits
@@ -90,7 +91,7 @@ export class LiveConduit implements TConduit {
 
 	/** The absolute address the conduit's calls are sent to. */
 	private endpoint(): string {
-		return new URL(`${this.basePath}/`, location.origin).href;
+		return new URL(`${this.basePath}/`, ownOrigin()).href;
 	}
 
 	async sign(link: TLink): Promise<TRpcCall> {

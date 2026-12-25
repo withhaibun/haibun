@@ -17,8 +17,6 @@ import "./shu-thread-column.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import "./shu-graph-query.js";
 import "./shu-step-detail.js";
-import { viewQuery } from "../controllers/view-query-controller.js";
-import { HASH_WRITE } from "../controllers/hash-controller.js";
 import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { ShuFilterColumn } from "./shu-filter-column.js";
 import type { ShuGraphQuery } from "./shu-graph-query.js";
@@ -28,6 +26,7 @@ import type { ShuThreadColumn } from "./shu-thread-column.js";
 import type { ShuUnification } from "./shu-unification.js";
 import "./shu-unification.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { HISTORY, navigate } from "../controllers/route-controller.js";
 
 /** A read's step, as the show steps step describes it. */
 const read = (stepperName: string, stepName: string) => ({
@@ -117,7 +116,7 @@ const VIEWS: Array<[string, () => Promise<TView>, boolean]> = [
 	[
 		"the index",
 		async () => {
-			viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+			navigate({ q: "door" }, { history: HISTORY.replace });
 			const view = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_QUERY)) as ShuGraphQuery;
 			await view.executeQuery();
 			return view;

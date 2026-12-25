@@ -36,13 +36,13 @@
 	"modules/core/src/steps/adapters/speech.ts": {
 		"uses node:child_process": 1
 	},
+	"modules/shu/src/page/adapters/browser-address.ts": {
+		"uses the page's address": 5
+	},
 	"modules/shu/src/page/adapters/live-conduit.ts": {
 		"uses fetch": 1
 	},
 	"modules/shu/src/page/adapters/live-event-stream.ts": {
-		"uses fetch": 1
-	},
-	"modules/shu/src/page/derivations/windowed-source.ts": {
 		"uses fetch": 1
 	},
 	"modules/utils/src/adapters/npm-link.ts": {
@@ -51,8 +51,8 @@
 	"modules/utils/src/vcapture/adapters/vcapture.ts": {
 		"uses node:child_process": 1
 	},
-	"modules/web-playwright/src/pipelines/rest.ts": {
-		"uses fetch": 1
+	"modules/web-playwright/src/relay-client/adapters/relay-connection.ts": {
+		"uses the page's address": 1
 	},
 	"modules/web-server-hono/src/adapters/recording-relay.ts": {
 		"uses node:http": 1

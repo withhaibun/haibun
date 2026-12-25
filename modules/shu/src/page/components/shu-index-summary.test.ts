@@ -9,17 +9,17 @@
 import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { ShuIndexSummary } from "./shu-index-summary.js";
 import { INDEX_LABEL, INDEX_PANE_KEY, SHU_EVENT, SPINE_SLOT, SHU_TAG } from "../../domains/elements.js";
-import { viewQuery } from "../controllers/view-query-controller.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { setupShuTest, type TShuTestHandle, mounted } from "../../test/setup.js";
+import { setupShuTest, type TShuTestHandle, mounted, arriveAt } from "../../test/setup.js";
 import { counted, countedTo, statedRecords } from "@haibun/core/lib/domains/hypermedia.js";
+import { hrefWith } from "../controllers/route-controller.js";
 
 /** A count stops at this ceiling and reports a floor. */
 const CEILING = 1_000;
 
 /** The search the index is showing, which is shared state rather than anything the summary is handed. */
 function searching(hash: string): void {
-	viewQuery.hydrate(hash);
+	arriveAt(hash);
 }
 
 /** The index reporting how many it found, from the index's position: outside the pane, not under it. */
@@ -62,7 +62,7 @@ describe("the index's spine summary", () => {
 		expect(shown().trim(), "which search, first").toMatch(/^Person/);
 		expect(shown(), "the text that was searched for").toContain("smith");
 		expect(shown(), "and how much is behind the strip").toContain("42");
-		expect(summary.shadowRoot?.querySelector("a.count")?.getAttribute("href"), "the count links the query it counts").toBe(viewQuery.hashWith({ offset: 0 }));
+		expect(summary.shadowRoot?.querySelector("a.count")?.getAttribute("href"), "the count links the query it counts").toBe(hrefWith({ offset: 0 }));
 	});
 
 	it("renders a count that stopped at its ceiling as a floor", async () => {

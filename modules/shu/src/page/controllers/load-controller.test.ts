@@ -2,20 +2,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { refusalOf } from "../derivations/refusal.js";
-import { newPage, movedPageClock, type TManualClock } from "../../test/setup.js";
+import { newPage, movedPageClock, type TManualClock, arriveAt } from "../../test/setup.js";
 import { LoadController } from "./load-controller.js";
-import { changeHash, HASH_WRITE, onHashChanged } from "./hash-controller.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { READ_AGAIN_DO, readAgain, readAgainOf, type TPageRefusal } from "../domains/refusal.js";
 import { appAccessLevel, selectAccessLevel } from "./view-query-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
+import { routeCell } from "./route-controller.js";
 
 let time: TManualClock;
 beforeEach(() => {
 	newPage();
 	time = movedPageClock();
-	changeHash("", HASH_WRITE.replacement);
+	arriveAt("");
 });
 
 /** A view that holds its controllers, as a Lit element does, and connects and disconnects them. */
@@ -321,7 +321,7 @@ describe("a view's read and the page's access level", () => {
 		expect(load.page).toBe(Access.private);
 		await time.idle();
 		expect([levels, load.page]).toEqual([[Access.private, Access.public], Access.public]);
-		changeHash("#?access=public&col=shu-monitor-column", HASH_WRITE.navigation);
+		arriveAt("#?access=public&col=shu-monitor-column");
 		await time.idle();
 		expect(levels, "a change of the panes doesn't read").toHaveLength(2);
 	});
@@ -329,7 +329,7 @@ describe("a view's read and the page's access level", () => {
 	it("doesn't read twice where the view starts its own read as the level changes", async () => {
 		const { levels, load } = levelsRead();
 		await load.run();
-		const stop = onHashChanged(() => void load.run());
+		const stop = routeCell().subscribe(() => void load.run());
 		selectAccessLevel(Access.private);
 		await time.idle();
 		stop();

@@ -9,18 +9,17 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../../test/catalog-fixture.js";
-import { setupShuTest, stepsShown, type TShuTestHandle, mounted, nextTask, refusalsIn } from "../../../test/setup.js";
+import { setupShuTest, stepsShown, type TShuTestHandle, mounted, nextTask, refusalsIn, arriveAt } from "../../../test/setup.js";
 import type { ShuRefusal } from "../../components/shu-refusal.js";
-import { SCENE_PARAM } from "../../derivations/address.js";
-import { HASH_WRITE, hashParam, mergeHashParams } from "../../controllers/hash-controller.js";
+import { SCENE_PARAM } from "../../domains/route.js";
 import { storedFields } from "../../controllers/setting-controller.js";
-import { viewQuery } from "../../controllers/view-query-controller.js";
 import type { TSceneState } from "../derivations/scenes.js";
 import { VIEW } from "../domains/views.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
 import { SAVES_A_SCENE, sceneUnoffered } from "../controllers/scenes-controller.js";
 import type { ShuGraphFilter } from "./shu-graph-filter.js";
 import "./shu-polymorphic-graph-view.js";
+import { HISTORY, navigate, route } from "../../controllers/route-controller.js";
 
 // jsdom draws no WebGL, so the scene is an element that takes what the view hands it and draws nothing.
 vi.mock("./scene.js", () => {
@@ -85,8 +84,7 @@ describe("the graph view's saved scenes", () => {
 		// A view stops following the index's type once it has left the page, before the address changes.
 		document.body.replaceChildren();
 		await nextTask();
-		location.hash = "";
-		viewQuery.hydrate();
+		arriveAt("");
 		handle.teardown();
 	});
 
@@ -151,7 +149,7 @@ describe("the graph view's saved scenes", () => {
 		await vi.waitFor(() => expect(view.getAttribute(SHU_ATTR.SCENE)).toBe(DAY));
 		earlier.resolve();
 		await nextTask();
-		expect([view.getAttribute(SHU_ATTR.SCENE), hashParam(SCENE_PARAM)]).toEqual([DAY, DAY]);
+		expect([view.getAttribute(SHU_ATTR.SCENE), route()[SCENE_PARAM]]).toEqual([DAY, DAY]);
 	});
 
 	it("draws the refusal of a save under the scenes' target, and doesn't state that it shows the scene", async () => {
@@ -163,12 +161,12 @@ describe("the graph view's saved scenes", () => {
 	});
 
 	it("draws why it didn't return to the scene the address names while its settings are closed: no scene has the name, or the read was refused", async () => {
-		location.hash = `#?${SCENE_PARAM}=${BUILT_IN_SCENE.tasksGantt}`;
+		arriveAt(`#?${SCENE_PARAM}=${BUILT_IN_SCENE.tasksGantt}`);
 		document.body.append(view);
 		const said = (): string | undefined => drawn<ShuRefusal>(SHU_TARGETS["polymorphic-scene-error"])?.refusal?.error;
 		await vi.waitFor(() => expect(said()).toBe(sceneUnoffered(BUILT_IN_SCENE.tasksGantt).error));
 		refused = QUERY;
-		location.hash = `#?${SCENE_PARAM}=${NIGHT}`;
+		arriveAt(`#?${SCENE_PARAM}=${NIGHT}`);
 		await vi.waitFor(() => expect(said()).toContain(REFUSED));
 	});
 
@@ -192,7 +190,7 @@ describe("the graph view's saved scenes", () => {
 			queries: filterOf(shown).captureSceneState().queries,
 		});
 		/** The index's type, as a reader chooses it. */
-		const choose = (label: string): void => viewQuery.set({ label }, HASH_WRITE.replacement);
+		const choose = (label: string): void => navigate({ label }, { history: HISTORY.replace });
 		const CHOSEN = { [PLAIN]: true };
 
 		beforeEach(() => {
@@ -211,7 +209,7 @@ describe("the graph view's saved scenes", () => {
 
 		it("opens in the scene the type declares, and in the reader's own choices for a type that declares none", async () => {
 			await openOnTasks();
-			expect(hashParam(SCENE_PARAM), "the address names a scene its reader chose alone").toBeUndefined();
+			expect(route()[SCENE_PARAM], "the address names a scene its reader chose alone").toBeNull();
 			choose(PLAIN);
 			await vi.waitFor(() => expect(shows()).toEqual({ scene: null, viewType: VIEW.force, overrides: CHOSEN, queries: {} }));
 			choose(TASK_TYPE);
@@ -238,12 +236,12 @@ describe("the graph view's saved scenes", () => {
 
 		it("stays in a scene the reader chose as the type changes, and stores it as the reader's choice", async () => {
 			await openOnTasks();
-			mergeHashParams({ [SCENE_PARAM]: BUILT_IN_SCENE.tasksGantt }, HASH_WRITE.navigation);
+			navigate({ [SCENE_PARAM]: BUILT_IN_SCENE.tasksGantt }, { history: HISTORY.push });
 			await vi.waitFor(() => expect(storedFields(SHU_TAG.POLYMORPHIC_GRAPH_VIEW, "")).toMatchObject({ viewType: VIEW.gantt }));
 			choose(SCENED);
 			await nextTask();
 			expect(shows()).toMatchObject({ scene: BUILT_IN_SCENE.tasksGantt, viewType: VIEW.gantt });
-			expect(hashParam(SCENE_PARAM)).toBe(BUILT_IN_SCENE.tasksGantt);
+			expect(route()[SCENE_PARAM]).toBe(BUILT_IN_SCENE.tasksGantt);
 		});
 
 		it("keeps the type's scene as the view leaves the page and returns to it", async () => {
