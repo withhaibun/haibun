@@ -11,7 +11,7 @@ import type { TDelegate, TSign } from "@haibun/core/lib/transport/domains/rpc-wi
 import { forgetPageAuthority, openPageAuthority } from "../../controllers/page-authority-controller.js";
 import { authorityScope } from "../../root.js";
 import type { TDelegationSigner } from "../ports.js";
-import { signIssuance, signRemedied } from "./delegate.js";
+import { PageDelegation } from "./delegate.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const ROOT = "urn:zcap:root:https%3A%2F%2Fprovince.example%2Feducation";
@@ -44,7 +44,7 @@ describe("a delegate remedy's delegation", () => {
 	it("is signed by the page's key as a child of the remedy's parent, stating the id its record's keys derive", async () => {
 		const { controller } = await openPageAuthority(() => Promise.resolve({ delegations: [] }), []);
 		const { signer, signed } = recordingSigner();
-		const document = await signRemedied(authorityScope(), signer, remedyFor(controller));
+		const document = await new PageDelegation(authorityScope(), signer).signRemedied(remedyFor(controller));
 		const [call] = signed;
 		const child = { ...delegation, parentCapability: ROOT };
 		expect(call?.parent.id).toBe(ROOT);
@@ -55,7 +55,7 @@ describe("a delegate remedy's delegation", () => {
 	it("is refused, naming both keys, where another key controls the parent, and the page doesn't sign", async () => {
 		const { controller } = await openPageAuthority(() => Promise.resolve({ delegations: [] }), []);
 		const { signer, signed } = recordingSigner();
-		await expect(signRemedied(authorityScope(), signer, remedyFor("did:key:zOther"))).rejects.toMatchObject({
+		await expect(new PageDelegation(authorityScope(), signer).signRemedied(remedyFor("did:key:zOther"))).rejects.toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.mismatch, field: "controller", expected: "did:key:zOther", stated: controller },
 		});
 		expect(signed).toEqual([]);
@@ -68,14 +68,14 @@ describe("a sign remedy's credential", () => {
 	it("is signed by the page's key, its proof stating the nonce the remedy gives", async () => {
 		const { controller } = await openPageAuthority(() => Promise.resolve({ delegations: [] }), []);
 		const { signer, signed } = recordingSigner();
-		await signIssuance(authorityScope(), signer, issued(controller));
+		await new PageDelegation(authorityScope(), signer).signIssuance(issued(controller));
 		expect(signed).toEqual([{ document: { issuer: controller, id: "urn:uuid:worker" }, parent: {}, controller, nonce: "nonce-1" }]);
 	});
 
 	it("is refused, naming both keys, where another key is its issuer, and the page doesn't sign", async () => {
 		const { controller } = await openPageAuthority(() => Promise.resolve({ delegations: [] }), []);
 		const { signer, signed } = recordingSigner();
-		await expect(signIssuance(authorityScope(), signer, issued("did:key:zOther"))).rejects.toMatchObject({
+		await expect(new PageDelegation(authorityScope(), signer).signIssuance(issued("did:key:zOther"))).rejects.toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.mismatch, field: "issuer", expected: controller, stated: "did:key:zOther" },
 		});
 		expect(signed).toEqual([]);

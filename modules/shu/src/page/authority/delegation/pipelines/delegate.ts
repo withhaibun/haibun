@@ -17,69 +17,78 @@ import type { TDelegationSigner } from "../ports.js";
 /** What a delegation names: the key that receives it, the requested actions, its expiry and the address of its target. */
 export type TDelegationTo = { controller: string; wanted: string[]; expires: string; target: string };
 
-/** Signs a delegation from the first delegation the page holds that allows each requested action at the target. Throws for
- *  a page that hasn't read its delegations, and where the page doesn't hold such a delegation. */
-export async function delegateFromPage(scope: TAuthorityScope, signer: TDelegationSigner, to: TDelegationTo): Promise<Record<string, unknown>> {
-	const authority = pageAuthority(scope);
-	const key = pageSigner(scope);
-	if (authority === undefined || key === undefined) throw new Error("the page can't delegate yet because it hasn't finished reading its own key and delegations");
-	// X-DECISION: the authority area also runs in the browser extension's worker, which doesn't load the page's root or its
-	// clock (`pageClock`, which reads a window), so the time a delegation is read at is the runtime's own `Date.now()`.
-	const narrowed = narrowing(authority.delegations, { ...to, now: Date.now() });
-	if (isWidening(narrowed)) throw refusalError(narrowed);
-	const { parent, allowedAction, expires } = narrowed;
-	const delegation = {
-		controller: to.controller,
-		parentCapability: String(parent.id),
-		invocationTarget: String(parent.invocationTarget),
-		...documentActions(allowedAction),
-		expires,
-		[ZCAP_CAVEAT]: [...openingCaveatsOf(parent), holderCaveat(HOLDER_KIND.agent)],
-	};
-	return await signedBy(signer, key, parent, delegation, allowedAction);
-}
-
 /** The field of a delegation that names the key that controls it. */
 const CONTROLLER_FIELD = "controller";
 /** The field of a credential that names the key that issues it. */
 const ISSUER_FIELD = "issuer";
 
-/** Signs the delegation a delegate remedy states as a child of its parent with the page's key, as zcap-LD has a capability's controller sign
- *  each delegation from it. Refuses a parent the page's key doesn't control, naming both keys, and throws for a page that hasn't read what it
- *  holds. */
-export async function signRemedied(scope: TAuthorityScope, signer: TDelegationSigner, { parent, delegation }: TDelegate): Promise<Record<string, unknown>> {
-	await pageAuthorityReady(scope);
-	const key = pageSigner(scope);
-	if (key === undefined) throw new Error("the page can't sign the delegation because it hasn't read its own key and delegations");
-	if (parent.controller !== key.controller)
-		throw new CausedRefusal(
-			{ cause: REFUSAL_CAUSE.mismatch, field: CONTROLLER_FIELD, expected: parent.controller, stated: key.controller },
-			{ do: REMEDY.edit, field: CONTROLLER_FIELD },
-		);
-	const child = { ...delegation, parentCapability: parent.id };
-	return await signedBy(signer, key, parent, child, delegatedActions(child));
-}
+/** The delegations and credentials the page's key signs, from what the page's authority holds. */
+export class PageDelegation {
+	constructor(
+		private readonly scope: TAuthorityScope,
+		private readonly signer: TDelegationSigner,
+	) {}
 
-/** Signs the credential a sign remedy states as an assertion of its issuer with the page's key, its proof stating the remedy's nonce. Refuses an issuer
- *  that isn't the page's key, naming both keys, and throws for a page that hasn't read what it holds. */
-export async function signIssuance(scope: TAuthorityScope, signer: TDelegationSigner, { credential, nonce }: TSign): Promise<Record<string, unknown>> {
-	await pageAuthorityReady(scope);
-	const key = pageSigner(scope);
-	if (key === undefined) throw new Error("the page can't sign the credential because it hasn't read its own key and delegations");
-	if (credential.issuer !== key.controller)
-		throw new CausedRefusal({ cause: REFUSAL_CAUSE.mismatch, field: ISSUER_FIELD, expected: key.controller, stated: credential.issuer }, { do: REMEDY.edit, field: ISSUER_FIELD });
-	return await signer.signCredential(credential, key, nonce);
-}
+	/** Signs a delegation from the first delegation the page holds that allows each requested action at the target. Throws for
+	 *  a page that hasn't read its delegations, and where the page doesn't hold such a delegation. */
+	async delegate(to: TDelegationTo): Promise<Record<string, unknown>> {
+		const authority = pageAuthority(this.scope);
+		const key = pageSigner(this.scope);
+		if (authority === undefined || key === undefined) throw new Error("the page can't delegate yet because it hasn't finished reading its own key and delegations");
+		// X-DECISION: the authority area also runs in the browser extension's worker, which doesn't load the page's root or its
+		// clock (`pageClock`, which reads a window), so the time a delegation is read at is the runtime's own `Date.now()`.
+		const narrowed = narrowing(authority.delegations, { ...to, now: Date.now() });
+		if (isWidening(narrowed)) throw refusalError(narrowed);
+		const { parent, allowedAction, expires } = narrowed;
+		const delegation = {
+			controller: to.controller,
+			parentCapability: String(parent.id),
+			invocationTarget: String(parent.invocationTarget),
+			...documentActions(allowedAction),
+			expires,
+			[ZCAP_CAVEAT]: [...openingCaveatsOf(parent), holderCaveat(HOLDER_KIND.agent)],
+		};
+		return await this.signedBy(key, parent, delegation, allowedAction);
+	}
 
-/** Returns `delegation`, which allows `allowedAction`, signed by `key` as a child of `parent`, stating the id its record's keys derive from
- *  its terms, its signer and the nonce its proof states. */
-async function signedBy(
-	signer: TDelegationSigner,
-	key: TSigningKey,
-	parent: TDelegation,
-	delegation: TDelegated,
-	allowedAction: readonly string[],
-): Promise<Record<string, unknown>> {
-	const nonce = newProofNonce();
-	return await signer.sign({ id: delegationIdOf(delegation, allowedAction, key.controller, nonce), ...delegation }, parent, key, nonce);
+	/** Signs the delegation a delegate remedy states as a child of its parent with the page's key, as zcap-LD has a capability's controller sign
+	 *  each delegation from it. Refuses a parent the page's key doesn't control, naming both keys, and throws for a page that hasn't read what it
+	 *  holds. */
+	async signRemedied({ parent, delegation }: TDelegate): Promise<Record<string, unknown>> {
+		const key = await this.readKey("delegation");
+		if (parent.controller !== key.controller)
+			throw new CausedRefusal(
+				{ cause: REFUSAL_CAUSE.mismatch, field: CONTROLLER_FIELD, expected: parent.controller, stated: key.controller },
+				{ do: REMEDY.edit, field: CONTROLLER_FIELD },
+			);
+		const child = { ...delegation, parentCapability: parent.id };
+		return await this.signedBy(key, parent, child, delegatedActions(child));
+	}
+
+	/** Signs the credential a sign remedy states as an assertion of its issuer with the page's key, its proof stating the remedy's nonce. Refuses an issuer
+	 *  that isn't the page's key, naming both keys, and throws for a page that hasn't read what it holds. */
+	async signIssuance({ credential, nonce }: TSign): Promise<Record<string, unknown>> {
+		const key = await this.readKey("credential");
+		if (credential.issuer !== key.controller)
+			throw new CausedRefusal(
+				{ cause: REFUSAL_CAUSE.mismatch, field: ISSUER_FIELD, expected: key.controller, stated: credential.issuer },
+				{ do: REMEDY.edit, field: ISSUER_FIELD },
+			);
+		return await this.signer.signCredential(credential, key, nonce);
+	}
+
+	/** The page's key, once the page has read what it holds, to sign what `signs` names. Throws for a page that hasn't read it. */
+	private async readKey(signs: "delegation" | "credential"): Promise<TSigningKey> {
+		await pageAuthorityReady(this.scope);
+		const key = pageSigner(this.scope);
+		if (key === undefined) throw new Error(`the page can't sign the ${signs} because it hasn't read its own key and delegations`);
+		return key;
+	}
+
+	/** Returns `delegation`, which allows `allowedAction`, signed by `key` as a child of `parent`, stating the id its record's keys derive from
+	 *  its terms, its signer and the nonce its proof states. */
+	private async signedBy(key: TSigningKey, parent: TDelegation, delegation: TDelegated, allowedAction: readonly string[]): Promise<Record<string, unknown>> {
+		const nonce = newProofNonce();
+		return await this.signer.sign({ id: delegationIdOf(delegation, allowedAction, key.controller, nonce), ...delegation }, parent, key, nonce);
+	}
 }

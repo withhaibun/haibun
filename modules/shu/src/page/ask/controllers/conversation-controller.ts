@@ -19,7 +19,7 @@ import { allowanceScope, conversationMachine, heldTurn, sessionsRead } from "../
 import type { TConversationScope, TTurnScope } from "../ports.js";
 import type { TAskedTurn, TConversationEvent, TConversationState } from "../domains/conversation.js";
 import type { TListedSession } from "../derivations/session-label.js";
-import * as Sessions from "../pipelines/sessions.js";
+import { ConversationSessions } from "../pipelines/sessions.js";
 import * as Turn from "../pipelines/start-turn.js";
 import * as Allowance from "../pipelines/turn-allowance.js";
 
@@ -52,6 +52,9 @@ const conversationScope = (): TConversationScope => ({
 	report: (message) => reportToRun("error", CONVERSATION_SOURCE, message),
 });
 
+/** The sessions of this page's conversation. */
+const sessions = new ConversationSessions(conversationScope());
+
 /** What sending a turn reads and writes on this page. */
 const turnScope = (): TTurnScope => ({
 	...conversationScope(),
@@ -72,22 +75,22 @@ export const conversationState = conversationMachine.state;
 export const dispatchConversationEvent = (event: TConversationEvent): TConversationState => conversationMachine.dispatch(event);
 
 /** Reads the sessions the page's conversation lists, the newest first. */
-export const listSessions = (signal: AbortSignal): Promise<TListedSession[]> => Sessions.listSessions(conversationScope(), signal);
+export const listSessions = (signal: AbortSignal): Promise<TListedSession[]> => sessions.list(signal);
 
 /** Opens the conversation on a session and reads its turns back. */
-export const openConversation = (session: string, answer: "activate" | "update"): Promise<void> => Sessions.openConversation(conversationScope(), session, answer);
+export const openConversation = (session: string, answer: "activate" | "update"): Promise<void> => sessions.open(session, answer);
 
 /** Closes the conversation, so the next question starts a session. */
-export const closeConversation = (): void => Sessions.closeConversation(conversationScope());
+export const closeConversation = (): void => sessions.close();
 
 /** Calls `onReport` when actuality reports a turn's step starting or ending. Returns the call that stops following. */
-export const followReportedTurns = (onReport: () => void): (() => void) => Sessions.followReportedTurns(conversationScope(), onReport);
+export const followReportedTurns = (onReport: () => void): (() => void) => sessions.followReportedTurns(onReport);
 
 /** Reads the open conversation's session again on each report of a turn. Returns the call that stops following. */
-export const followRunningTurns = (): (() => void) => Sessions.followRunningTurns(conversationScope());
+export const followRunningTurns = (): (() => void) => sessions.followRunningTurns();
 
 /** How many turns a session gained since this page last read it. */
-export const gainedSince = (session: string, turns: number): number => Sessions.gainedSince(sessionsRead.get(), session, turns);
+export const gainedSince = (session: string, turns: number): number => sessions.gainedSince(session, turns);
 
 /** Sends a turn's question, and returns the turn's final state. */
 export const startTurn = (request: Turn.TTurnRequest): Promise<TAskedTurn> => Turn.startTurn(turnScope(), request);
@@ -103,4 +106,4 @@ export const withdrawFromTurns = (action: string): Promise<void> => Allowance.wi
 
 // The page follows its conversation as soon as a bundle loads the ask: the actions bar's scope holds the conversation's
 // newest record, and the page's route names its session.
-Sessions.followConversation(conversationScope());
+sessions.follow();
