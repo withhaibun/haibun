@@ -15,6 +15,7 @@ import type { TActualityId, TRpcCall } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import type { TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import type { TPageAuthority } from "./authority/pipelines/page-authority.js";
+import type { TPanePlace, TPlaces } from "./domains/entry-places.js";
 import type { TCachePayload, TCarriedLabelFont, TDeploymentSettings, TNamedByAddress } from "../domains/hydration.js";
 
 /** An element's stored fields, by its tag and its instance's key. Each tag holds one record of its instances' fields. */
@@ -75,6 +76,8 @@ export type TBrowserAddress = {
 	held(): unknown;
 	/** Calls `fn` once at each arrival at an entry the page didn't write: a link, an edited address, Back or Forward. Returns the call that stops it. */
 	onArrival(fn: () => void): () => void;
+	/** Calls `fn` as the page leaves its document, by a reload or for another document, while its entry can still hold what the page returns to. Returns the call that stops it. */
+	onLeave(fn: () => void): () => void;
 	/** Reloads the page. */
 	reload(): void;
 };
@@ -279,6 +282,8 @@ export type TPaneElement = HTMLElement & {
 	setDocked(docked: boolean): void;
 	setPinned(pinned: boolean): void;
 	close(): void;
+	/** Where the reader is in the pane. */
+	readonly place: TPanePlace;
 };
 
 /** The strip of panes, as the pane strip drives it. */
@@ -315,6 +320,8 @@ export type TPaneControl = { flag: "min" | "max" | undefined } | { docked: boole
 export type TPaneStrip = {
 	/** Each pane's id, in the strip's order. */
 	ids(): string[];
+	/** Returns where the reader is in each pane, by its id. */
+	places(): TPlaces;
 	/** Returns the view of the pane `id`, or undefined where the strip doesn't hold the pane. */
 	view(id: string): HTMLElement | undefined;
 	remove(id: string): void;

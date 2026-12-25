@@ -7,6 +7,7 @@ import { pagePinned } from "../adapters/page-held.js";
 import { INITIAL_SUBJECT, transition as subjectTransition, type TSubjectEvent, type TSubjectState } from "../machines/current-subject.js";
 import { INITIAL_TAP_ACTION, tapActionTransition, type TTapActionEvent, type TTapActionState } from "../machines/tap-action.js";
 import type { TDockedPane, TStripPane } from "../domains/page-state.js";
+import { NO_PLACES, type TPlaces } from "../domains/entry-places.js";
 import { INITIAL_ROUTE, type TRouteState } from "../domains/route.js";
 import type { TPageContext } from "../../domains/schemas.js";
 import type { TEmbeddedPageView } from "../../domains/embedding.js";
@@ -28,6 +29,7 @@ declare global {
 		"currentSubject:moves": TMove<TSubjectState, TSubjectEvent> | null;
 		timeCursor: number | null;
 		activePane: string | null;
+		returnedPlaces: TPlaces;
 		pageContext: TPageContext | null;
 		pageDrawer: TPageDrawer | null;
 		dockedPane: TDockedPane | null;
@@ -52,6 +54,10 @@ export const timeCursor = new SharedCell("timeCursor", null);
 
 /** The column key of the active pane, or null where the query pane is active. */
 export const activePane = new SharedCell("activePane", null);
+
+/** Where the reader was in each pane at the entry of the history that Back, Forward or a reload returned them to, which each pane takes as it opens and at each
+ *  return. `pipelines/entry-places.ts` alone sets it. */
+export const returnedPlaces = new SharedCell("returnedPlaces", NO_PLACES);
 
 /** What the active view presents, or null until a view states its context. */
 export const pageContext = new SharedCell("pageContext", null);

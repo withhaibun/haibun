@@ -63,6 +63,7 @@ function panesAt(stated: TRoutePatch, hooks: { load?: (tag: string) => Promise<v
 		route: () => route.get(),
 		persisted: () => persisted,
 		stop: () => scope.held.unfollow?.(),
+		follow: (fn: () => void) => route.subscribe(fn),
 		/** The page arrives at a route changed by `patch`, as at Back. */
 		arrive: (patch: TRoutePatch) => route.set(patched(route.get(), patch)),
 		show: (tag: string, beside?: TRoutePatch) => request(scope, { paneType: "component", tag, label: tag }, beside),
@@ -119,6 +120,16 @@ describe("the panes and the page's route", () => {
 		await page.settled();
 		expect(page.writes).toEqual([[HISTORY.replace, { col: [GRAPH], active: GRAPH }]]);
 		expect([page.route().label, page.opened, page.persisted()]).toEqual(["Invalidation", [GRAPH, ACTIONS], { col: [GRAPH], active: GRAPH }]);
+	});
+
+	it("stand until the route states that one closed, so the entry a reader leaves keeps where they were in it", async () => {
+		const page = panesAt({ col: [MONITOR], active: MONITOR });
+		await page.settled();
+		const standing: string[][] = [];
+		page.follow(() => standing.push([...page.opened]));
+		page.close(MONITOR);
+		await page.settled();
+		expect([standing, page.opened]).toEqual([[[MONITOR, ACTIONS]], [ACTIONS]]);
 	});
 
 	it("stay as they are once the strip stops following the route", async () => {

@@ -51,6 +51,8 @@ import { locateQuoteOffsets, type TTextRange } from "@haibun/core/lib/domains/qu
 import { recordRef } from "./shu-ref.js";
 import "./shu-scrollbar.js";
 import { SCROLL_TO_INDEX } from "./shu-scrollbar.js";
+import type { TScrolledPart } from "../domains/entry-places.js";
+import { ElementScroll } from "../controllers/element-scroll.js";
 import type { TScrollMarker, TWindow } from "../derivations/rail.js";
 import { railMarks, railTotalAndWindow } from "./annotation-rail.js";
 import { revealInDocument } from "./reveal.js";
@@ -291,6 +293,10 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	 *  reader jumps between notes in a long file. It rides the scroll ANCESTOR (the annotated body is light DOM inside a
 	 *  host whose overflow scrolls), tracked in that ancestor's pixel space. */
 	#scrollEl: HTMLElement | null = null;
+	readonly #scroll = new ElementScroll(this, () => this.renderRoot.querySelector<HTMLElement>(".annotated-scroll"));
+	protected override scrolledPart(): TScrolledPart {
+		return this.#scroll;
+	}
 	#railMarkers: TScrollMarker[] = [];
 	#railTotal = 0;
 	#railWindow: TWindow = { first: 0, visible: 0 };

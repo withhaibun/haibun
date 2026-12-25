@@ -38,7 +38,7 @@ import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle 
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs, setAccessible } from "./accessible-attributes.js";
 import { SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure } from "./styles.js";
-import { pageDrawer } from "../controllers/page-cell-controller.js";
+import { pageDrawer, returnedPlaces } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { startPointerDrag } from "./pointer-drag.js";
 import { PaneDock } from "./pane-dock.js";
@@ -47,6 +47,7 @@ import { getUiDeclarationOfComponent, hasCatalog } from "../controllers/catalog-
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { domainRef, originLink, paneTitleTpl, sourceRef, typeRef } from "./shu-ref.js";
 import { paneTypeOf } from "../derivations/pane-kinds.js";
+import type { TPanePlace, TScrolledPart } from "../domains/entry-places.js";
 import { queryComposed } from "../domains/element-shapes.js";
 import { provideColumnPane } from "../controllers/column-pane-context.js";
 import { ShuSelectionOffers } from "./shu-selection-offers.js";
@@ -305,7 +306,69 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		this.setState({ pinned });
 	}
 
+	/** The parts of the pane's view that scroll, by the concern of the element that scrolls each. */
+	readonly #parts = new Map<string, TScrolledPart>();
+	/** How far a part is to be scrolled that the pane doesn't hold yet. */
+	#awaited = new Map<string, number>();
+	/** The control in the pane that last took the focus. */
+	#focused: WeakRef<HTMLElement> | undefined;
+
+	scrolls(name: string, part: TScrolledPart): () => void {
+		this.#parts.set(name, part);
+		const at = this.#awaited.get(name);
+		if (at !== undefined && this.#awaited.delete(name)) part.put(at);
+		return () => {
+			if (this.#parts.get(name) === part) this.#parts.delete(name);
+		};
+	}
+
+	/** Whether the pane, or its view at any depth, holds the focus. */
+	get #holdsFocus(): boolean {
+		const root = this.getRootNode();
+		return (root instanceof ShadowRoot || root instanceof Document) && this.contains(root.activeElement);
+	}
+
+	get place(): TPanePlace {
+		const parts = [...this.#parts].flatMap(([name, part]) => {
+			const at = part.at();
+			return at === undefined ? [] : [[name, at] as const];
+		});
+		return { set: this.captureSceneState(), scrolled: Object.fromEntries([...this.#awaited, ...parts]), focused: this.#holdsFocus };
+	}
+
+	// C-DECISION: a pane that stays open keeps its width and its other settings on Back and Forward, since the reader sees it and set them there. A pane that Back or
+	// Forward opens again takes those it closed with, which its close control forgets for a pane opened anew.
+	/** Returns the reader to `place`: how far they had scrolled each part, and the focus, at the control that last held it or, in a pane opened again, at its
+	 *  title. A pane that `opens` takes what they had set of it. */
+	#returnTo(place: TPanePlace, opens: boolean): void {
+		if (opens) this.applySceneState(place.set);
+		this.#awaited = new Map(Object.entries(place.scrolled));
+		for (const [name, part] of [...this.#parts]) this.scrolls(name, part);
+		if (!place.focused || this.#holdsFocus) return;
+		void this.updateComplete.then(() => {
+			const control = this.#focused?.deref();
+			this.#returnsFocus = true;
+			(control?.isConnected ? control : this.titleControl)?.focus({ preventScroll: true });
+			this.#returnsFocus = false;
+		});
+	}
+
+	/** Takes the reader's place in the pane as it opens and at each return of the page to an entry of its history. */
+	#followReturns(): void {
+		let opens = true;
+		this.watchSignal(returnedPlaces, (places) => {
+			const place = this.persistKey === null ? undefined : places[this.persistKey];
+			if (place !== undefined) this.#returnTo(place, opens);
+		});
+		opens = false;
+		this.autoListen(this, "focusin", (e) => {
+			const [control] = e.composedPath();
+			if (control instanceof HTMLElement) this.#focused = new WeakRef(control);
+		});
+	}
+
 	protected override onConnected(): void {
+		this.#followReturns();
 		// A pane docked before it attached opens where its restored pin indicates, since a pinned pane keeps its state.
 		if (this.docked) this.#dockClosed = !this.state.pinned;
 		this.#reflectLayout(); // persisted width/minimized restored just before this, reflect synchronously so the strip's addPane sees the attributes
@@ -482,6 +545,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 
 	/** Whether a press began in the pane, which its release activates. */
 	#pressed = false;
+	/** Whether the page is returning the focus to the pane. */
+	#returnsFocus = false;
 
 	// Activate on a press ANYWHERE in the pane, in the CAPTURE phase (bound in onConnected) so it fires before any
 	// slotted content (entity links, graph nodes) can stopPropagation and stop the activation, clicking the column
@@ -501,9 +566,9 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	};
 
 	/** A focus the keyboard moves activates the pane at once. A press focuses a pane that takes a primed tap action, and its release
-	 *  activates it. */
+	 *  activates it. A focus the page returns leaves the active pane as the address states it. */
 	private onPaneFocus = (): void => {
-		if (!this.#pressed) this.onPaneActivate();
+		if (!this.#pressed && !this.#returnsFocus) this.onPaneActivate();
 	};
 
 	private onPaneRelease = (): void => {

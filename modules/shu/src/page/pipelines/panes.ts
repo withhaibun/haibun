@@ -231,17 +231,18 @@ function passEnded(scope: TPanesScope): void {
 	if (scope.held.requested) scheduleReconcile(scope);
 }
 
-/** Brings the strip to the machine's state: removes the panes the state doesn't name, writes the route, updates each open
+/** Brings the strip to the machine's state: writes the route, removes the panes the state doesn't name, updates each open
  *  pane, opens each new one, and maximizes the pane the state flags once every pane the state names has attached. */
 async function reconcile(scope: TPanesScope): Promise<void> {
 	const strip = scope.held.strip;
 	if (strip === undefined) return;
 	const live = new Set(strip.ids().filter((id) => id !== INDEX_PANE_KEY));
-	for (const id of live) if (!scope.machine.state.get().desired.has(id)) strip.remove(id);
-	// The route states the panes, so it is written before the panes' views load: a reader who copies the address during an open has the pane it names.
+	// The route states the panes, so it is written before the panes' views load: a reader who copies the address during an open has the pane it names. It is
+	// written before a pane closes, so the entry the reader leaves keeps where they were in that pane.
 	const { unwritten } = scope.held;
 	scope.held.unwritten = undefined;
 	if (unwritten !== undefined) write(scope, unwritten.history, unwritten.route);
+	for (const id of live) if (!scope.machine.state.get().desired.has(id)) strip.remove(id);
 	let placementChanged = false;
 	// The pass opens the panes the state names as it begins. A request during an open schedules its own pass. The pass doesn't wait for a
 	// view's read of its pane's data, so a read that takes long, or doesn't end, holds back neither the panes after it nor a later request.

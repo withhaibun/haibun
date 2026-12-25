@@ -25,6 +25,3 @@ export const ViewQuerySchema = z.object({
 	layout: IndexLayoutSchema.nullable().default(null).describe("Layout"),
 });
 export type TViewQuery = z.infer<typeof ViewQuerySchema>;
-
-/** The query's parameters, in the order an address states them. */
-export const QUERY_PARAMS = Object.keys(ViewQuerySchema.shape) as (keyof TViewQuery)[];

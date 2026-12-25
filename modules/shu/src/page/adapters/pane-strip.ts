@@ -53,6 +53,13 @@ export function browserPaneStrip(doc: Document, elements: CustomElementRegistry,
 				const id = idOf(pane);
 				return id === null ? [] : [id];
 			}),
+		places: () =>
+			Object.fromEntries(
+				strip.panes.flatMap((pane) => {
+					const id = idOf(pane);
+					return id === null ? [] : [[id, pane.place]];
+				}),
+			),
 		view: (id) => {
 			const view = paneOf(id)?.children[0];
 			return view instanceof HTMLElement ? view : undefined;

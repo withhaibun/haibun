@@ -7,7 +7,7 @@
  *            ▲                             ▲
  *            └────────── navigate ─────────┴── a view
  */
-import type { ICell } from "@haibun/core/lib/machines/cell.js";
+import { Cell, type ICell } from "@haibun/core/lib/machines/cell.js";
 import { lineOfFragment } from "@haibun/core/lib/domains/source-link.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import type { TNamedByAddress } from "../../domains/hydration.js";
@@ -16,17 +16,11 @@ import { paneIdOfEntry } from "../derivations/pane-kinds.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import { COLUMN_PARAM, HISTORY, INITIAL_ROUTE, type THistory, type TRoutePatch, type TRouteState } from "../domains/route.js";
 import type { TBrowserAddress } from "../ports.js";
+import type { EntryPlaces } from "./entry-places.js";
 
-/** The pane the address the page was served at names, that address's path, and the path of the application's root. */
-type TServedAt = { pane: string; path: string; root: string };
-
-/** What the page holds of its route beside the state: what the address it was served at names, and the call that stops following arrivals, undefined until the
- *  first use of the route. */
-export type TRouteHeld = { served: TServedAt | undefined; stop: (() => void) | undefined };
-
-/** What the route's pipeline reads and writes: the browser's address, the route's state, the page's refusal of the address it arrived at, and what the page
- *  holds of its route. */
-export type TRouteScope = { address: TBrowserAddress; route: ICell<TRouteState>; refused: ICell<TPageRefusal | null>; held: TRouteHeld };
+/** What the route reads and writes: the browser's address, where the reader was at each entry of its history, and the cell that holds the route's state, which
+ *  outlasts a page. */
+type TRoutePorts = { address: TBrowserAddress; places: Pick<EntryPlaces, "next" | "arrived">; state: ICell<TRouteState> };
 
 /** The cause a page states for an address that states `parameters` with text that isn't a value of theirs. */
 export const malformedCause = (parameters: readonly string[]): string =>
@@ -40,72 +34,99 @@ const malformedRefusal = (malformed: readonly string[], rest: TRouteState): TPag
 	remedy: { do: OPEN_ADDRESS, addresses: [{ label: "Open the rest of the address", href: routeHash(rest), concern: pageConcern("address-rest") }] },
 });
 
-/** Returns the address that states `route`: its hash, on the path the page is served at. A page served at the address a record names is at that address while it
- *  shows the record, and at the application's root otherwise. */
-function addressOf({ held: { served } }: TRouteScope, route: TRouteState): string {
-	const hash = routeHash(route);
-	if (served === undefined) return hash;
-	return `${route[COLUMN_PARAM].some((entry) => paneIdOfEntry(entry) === served.pane) ? served.path : served.root}${hash}`;
-}
+/** The route of one page, which follows the address from `follow` until `stop`. */
+export class PageRoute {
+	/** What the page shows. */
+	readonly state: ICell<TRouteState>;
+	/** The page's refusal of the address it arrived at, or null. */
+	readonly refused: ICell<TPageRefusal | null> = new Cell<TPageRefusal | null>(null);
+	readonly #address: TBrowserAddress;
+	readonly #places: TRoutePorts["places"];
+	/** The pane the address the page was served at names, that address's path, and the path of the application's root. */
+	#served: { pane: string; path: string; root: string } | undefined;
+	#unfollow: (() => void) | undefined;
 
-/** Sets the route's state where `route` states another, so a view isn't told of an address that states what it shows. */
-function settle({ route: held, refused }: TRouteScope, route: TRouteState): void {
-	refused.set(null);
-	if (routeHash(route) !== routeHash(held.get())) held.set(route);
-}
-
-/** Reads the route of the address the page arrived at, and writes the address in its canonical form in place of the arrival's. An address without a hash states
- *  no parameter, and stays as it is. */
-function arrive(scope: TRouteScope): void {
-	const { address, route, refused } = scope;
-	const at = address.at();
-	const arrival = arrivedAt(route.get(), at.hash);
-	if (arrival === undefined) return;
-	if (arrival.malformed.length > 0) return refused.set(malformedRefusal(arrival.malformed, arrival.route));
-	const canonical = addressOf(scope, arrival.route);
-	if (at.hash !== "" && new URL(canonical, at).href !== at.href) address.replace(canonical);
-	settle(scope, arrival.route);
-}
-
-/** Follows the page's arrivals from the first use of its route. The state's cell outlasts a page, so a new page starts from the route of an address that states
- *  no parameter. */
-export function following(scope: TRouteScope): TRouteScope {
-	const { address, route, held } = scope;
-	if (held.stop !== undefined) return scope;
-	held.stop = address.onArrival(() => arrive(scope));
-	route.set(INITIAL_ROUTE);
-	arrive(scope);
-	return scope;
-}
-
-/** Changes the route by `patch`: writes the address once, in a new entry of the history or in place of the current entry, and then sets the state. A patch that
- *  leaves the route as it is writes nothing, except over an address the page refused. */
-export function navigate(scope: TRouteScope, patch: TRoutePatch, { history }: { history: THistory }): void {
-	const { address, route, refused } = following(scope);
-	const next = patched(route.get(), patch);
-	if (routeHash(next) === routeHash(route.get()) && refused.get() === null) return;
-	if (history === HISTORY.push) address.push(addressOf(scope, next), null);
-	else address.replace(addressOf(scope, next));
-	settle(scope, next);
-}
-
-/** Opens the route of a page as it starts. An address without a route opens at what the address the page was served at names (`named`), at the line its
- *  fragment names, or at the parameters its query states. Returns whether the reader's address states what to show, by its hash or by what it names. */
-export function openRoute(scope: TRouteScope, named: TNamedByAddress | undefined): boolean {
-	const { address, refused, held } = scope;
-	const at = address.at();
-	const line = lineOfFragment(at.hash);
-	const states = at.hash.length > 1 && line === undefined;
-	const { patch, malformed } = named === undefined ? statedByQuery(at.search) : statedBy(named.hash);
-	if (named !== undefined) {
-		const [entry] = patch[COLUMN_PARAM] ?? [];
-		if (entry === undefined) throw new Error(`the page was served at an address that names ${named.hash}, which names no pane`);
-		held.served = { pane: paneIdOfEntry(entry), path: at.pathname, root: new URL(named.root, at).pathname };
-		if (line !== undefined) patch[COLUMN_PARAM] = [atLine(entry, line)];
+	constructor({ address, places, state }: TRoutePorts) {
+		this.#address = address;
+		this.#places = places;
+		this.state = state;
 	}
-	following(scope);
-	if (states) return true;
-	if (malformed.length === 0) navigate(scope, patch, { history: HISTORY.replace });
-	else refused.set(malformedRefusal(malformed, patched(INITIAL_ROUTE, patch)));
-	return named !== undefined;
+
+	/** Follows the page's arrivals from the first call, and returns the route. The state's cell outlasts a page, so a new page starts from the route of an
+	 *  address that states no parameter. A view that the first call tells of the route reads the route here in turn. */
+	follow(): this {
+		if (this.#unfollow !== undefined) return this;
+		this.#unfollow = this.#address.onArrival(() => {
+			this.#places.arrived();
+			this.#arrive();
+		});
+		this.state.set(INITIAL_ROUTE);
+		this.#arrive();
+		return this;
+	}
+
+	/** Ends what the route follows, as the page ends. */
+	stop(): void {
+		this.#unfollow?.();
+	}
+
+	/** Changes the route by `patch`: writes the address once, in a new entry of the history or in place of the current entry, and then sets the state. A patch
+	 *  that leaves the route as it is writes nothing, except over an address the page refused. */
+	navigate(patch: TRoutePatch, { history }: { history: THistory }): void {
+		const next = patched(this.state.get(), patch);
+		if (routeHash(next) === routeHash(this.state.get()) && this.refused.get() === null) return;
+		if (history === HISTORY.push) this.#address.push(this.#addressOf(next), this.#places.next());
+		else this.#address.replace(this.#addressOf(next));
+		this.#settle(next);
+	}
+
+	/** Opens the route as the page starts. An address without a route opens at what the address the page was served at names (`named`), at the line its fragment
+	 *  names, or at the parameters its query states. Returns whether the reader's address states what to show, by its hash or by what it names. */
+	open(named: TNamedByAddress | undefined): boolean {
+		const at = this.#address.at();
+		const line = lineOfFragment(at.hash);
+		const { patch, malformed } = named === undefined ? statedByQuery(at.search) : statedBy(named.hash);
+		const states = at.hash.length > 1 && line === undefined;
+		if (named !== undefined) {
+			const [entry] = patch[COLUMN_PARAM] ?? [];
+			if (entry === undefined) throw new Error(`the page was served at an address that names ${named.hash}, which names no pane`);
+			this.#served = { pane: paneIdOfEntry(entry), path: at.pathname, root: new URL(named.root, at).pathname };
+			if (line !== undefined) patch[COLUMN_PARAM] = [atLine(entry, line)];
+		}
+		if (states) {
+			// The path names the record the page was served at while the route shows it, which is known from here.
+			this.#arrive();
+			return true;
+		}
+		if (malformed.length === 0) this.navigate(patch, { history: HISTORY.replace });
+		else this.refused.set(malformedRefusal(malformed, patched(INITIAL_ROUTE, patch)));
+		return named !== undefined;
+	}
+
+	/** Returns the address that states `route`: its hash, on the path the page is served at. A page served at the address a record names is at that address
+	 *  while it shows the record, and at the application's root otherwise. */
+	#addressOf(route: TRouteState): string {
+		const hash = routeHash(route);
+		const served = this.#served;
+		if (served === undefined) return hash;
+		return `${route[COLUMN_PARAM].some((entry) => paneIdOfEntry(entry) === served.pane) ? served.path : served.root}${hash}`;
+	}
+
+	/** Reads the route of the address the page arrived at, and writes the address in its canonical form in place of the arrival's. An address without a hash
+	 *  states no parameter, and stays as it is. */
+	#arrive(): void {
+		const at = this.#address.at();
+		const arrival = arrivedAt(this.state.get(), at.hash);
+		if (arrival === undefined) return;
+		if (arrival.malformed.length > 0) return this.refused.set(malformedRefusal(arrival.malformed, arrival.route));
+		const canonical = this.#addressOf(arrival.route);
+		if (at.hash !== "" && new URL(canonical, at).href !== at.href) this.#address.replace(canonical);
+		this.#settle(arrival.route);
+	}
+
+	/** Sets the state where `route` states another, so a view isn't told of an address that states what it shows. */
+	#settle(route: TRouteState): void {
+		this.refused.set(null);
+		if (routeHash(route) !== routeHash(this.state.get())) this.state.set(route);
+	}
 }

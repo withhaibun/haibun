@@ -72,6 +72,17 @@ describe("the browser's address", () => {
 		expect(arrivals).toEqual([]);
 	});
 
+	it("reports that the page leaves by either event a browser raises, until its follower stops", () => {
+		const { address } = followed();
+		const left: string[] = [];
+		const stop = address.onLeave(() => left.push("left"));
+		const leaving = () => ["beforeunload", "pagehide"].forEach((event) => window.dispatchEvent(new Event(event)));
+		leaving();
+		stop();
+		leaving();
+		expect(left).toEqual(["left", "left"]);
+	});
+
 	it("leaves the address as it arrived where the browser refuses to write it, as for a report opened from a file, and passes on another failure", () => {
 		const { address, arrivals } = followed();
 		const before = address.at().href;

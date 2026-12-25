@@ -5,6 +5,10 @@ import type { TBrowserAddress } from "../ports.js";
 /** Returns the origin of the document or the worker this runs in, or undefined where it runs without an address, as a test under Node does. */
 export const ownOrigin = (): string | undefined => ("location" in globalThis ? globalThis.location.origin : undefined);
 
+/** The events a page raises as it leaves its document. Chromium returns to a reloaded page what its entry held before `pagehide`, and a browser on a phone may
+ *  raise `pagehide` alone. */
+const LEAVES = ["beforeunload", "pagehide"] as const;
+
 /** Returns the address of `page`. */
 export function browserAddress(page: Window): TBrowserAddress {
 	const { history, location } = page;
@@ -41,6 +45,12 @@ export function browserAddress(page: Window): TBrowserAddress {
 			return () => {
 				page.removeEventListener("popstate", arrived);
 				page.removeEventListener("hashchange", changed);
+			};
+		},
+		onLeave: (fn) => {
+			for (const event of LEAVES) page.addEventListener(event, fn);
+			return () => {
+				for (const event of LEAVES) page.removeEventListener(event, fn);
 			};
 		},
 		reload: () => location.reload(),

@@ -20,7 +20,9 @@ import { ShuColumnStrip } from "./shu-column-strip.js";
 import { SHU_EVENT, SHU_ATTR, SHU_TAG, SPINE_SLOT } from "../../domains/elements.js";
 import { pagePreferences } from "../root.js";
 import { clearStoredFields, newPage, serveThePage, storeFields } from "../../test/setup.js";
-import { pageDrawer } from "../controllers/page-cell-controller.js";
+import { pageDrawer, returnedPlaces } from "../controllers/page-cell-controller.js";
+import { NO_PLACES } from "../domains/entry-places.js";
+import { paneKeyOf } from "../derivations/pane-kinds.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { declareCatalog } from "../../test/catalog-fixture.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
@@ -594,6 +596,74 @@ describe("shu-column-strip maximize + is-last", () => {
 		await nextFrame(strip);
 		expect(a.style.flex).toBe("0 0 32.000%");
 		expect(b.style.display).toBe("");
+	});
+});
+
+describe("where a reader is in a pane", () => {
+	const ROWS = "shu:rows";
+	/** A part of a pane, scrolled to `at`. */
+	const aPart = (at: number) => {
+		const part = { row: at };
+		return { part, scrolls: { at: () => part.row, put: (row: number) => void (part.row = row) } };
+	};
+	beforeEach(() => {
+		document.body.replaceChildren();
+		newPage();
+		resetPanePrefs();
+		returnedPlaces.set(NO_PLACES);
+	});
+
+	it("returns with a pane Back opens again: its width, how far a part of it that arrives later was scrolled, and the focus at its title", async () => {
+		const pane = makePane();
+		document.body.append(pane);
+		await nextFrame(pane);
+		pane.setWidth(0.4);
+		pane.scrolls(ROWS, aPart(30).scrolls);
+		pane.titleControl?.focus();
+		const { place } = pane;
+		expect(place).toMatchObject({ set: { width: 0.4 }, scrolled: { [ROWS]: 30 }, focused: true });
+		pane.remove();
+		// The reader closed the pane, which forgets what they had set of it.
+		resetPanePrefs();
+		returnedPlaces.set({ [paneKeyOf(pane)]: place });
+		const again = makePane();
+		document.body.append(again);
+		await nextFrame(again);
+		await nextFrame(again);
+		const { part, scrolls } = aPart(0);
+		again.scrolls(ROWS, scrolls);
+		expect([again.state.width, part.row, again.shadowRoot?.activeElement === again.titleControl]).toEqual([0.4, 30, true]);
+	});
+
+	it("returns in a pane that stays, at the control that held the focus, and leaves what the reader set of the pane since", async () => {
+		const pane = makePane();
+		const control = document.createElement("button");
+		pane.append(control);
+		const elsewhere = document.createElement("button");
+		document.body.append(pane, elsewhere);
+		await nextFrame(pane);
+		const { part, scrolls } = aPart(30);
+		pane.scrolls(ROWS, scrolls);
+		control.focus();
+		const { place } = pane;
+		elsewhere.focus();
+		part.row = 7;
+		pane.setWidth(0.4);
+		returnedPlaces.set({ [paneKeyOf(pane)]: place });
+		await nextFrame(pane);
+		expect([pane.state.width, part.row, document.activeElement === control]).toEqual([0.4, 30, true]);
+	});
+
+	it("returns the focus without activating the pane, since the address states which pane is active", async () => {
+		const pane = makePane();
+		const activated = vi.fn();
+		pane.addEventListener(SHU_EVENT.COLUMN_ACTIVATE, activated);
+		document.body.append(pane);
+		await nextFrame(pane);
+		returnedPlaces.set({ [paneKeyOf(pane)]: { set: {}, scrolled: {}, focused: true } });
+		await nextFrame(pane);
+		expect(pane.shadowRoot?.activeElement).toBe(pane.titleControl);
+		expect(activated).not.toHaveBeenCalled();
 	});
 });
 

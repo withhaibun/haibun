@@ -28,6 +28,7 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { railTotalAndWindow } from "./annotation-rail.js";
 import { VIEW_THUMB_BLIP, VIEW_SCROLL_BLIP, VIEW_WINDOW_BLIP, READER_INPUT_WINDOW_MS } from "../../domains/blips.js";
 import { SCROLL_TO_INDEX } from "./shu-scrollbar.js";
+import type { TScrolledPart } from "../domains/entry-places.js";
 import type { WindowedSource } from "../derivations/windowed-source.js";
 import type { TScrollMarker, TWindow } from "../derivations/rail.js";
 import { visibleWindow, convergeTarget, converged, lastShownRow, viewportShare, MAX_CONVERGE, type TConvergence } from "../derivations/rail.js";
@@ -220,7 +221,10 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	protected updated(changed: Map<string, unknown>): void {
-		if (changed.has("source")) this.#subscribe();
+		if (changed.has("source")) {
+			this.#subscribe();
+			this.#showReturned();
+		}
 		// The window moves, so new rows render; observe each so a row that grows after it renders is measured again.
 		for (const child of this.#virt.value?.children ?? []) this.#rowGrowth.observe(child);
 		// Leaving the strip, the virtualizer is rendered again and starts at the top. The window survived in this
@@ -252,11 +256,38 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 				const moved = count !== lastCount;
 				lastCount = count;
 				if (moved && this.follow) void this.updateComplete.then(() => this.#follow.stick());
+				if (moved) this.#showReturned();
 			}) ?? null;
+	}
+
+	/** The row the page returned the reader to, until they move. A read that ends later brings the rows again, and they are shown from it too. */
+	#returned: number | null = null;
+
+	protected override scrolledPart(): TScrolledPart {
+		return { at: () => (this.follow && this.#follow.isFollowing ? undefined : (this.#returned ?? this.#window.first)), put: (row) => this.#returnTo(row) };
+	}
+
+	#returnTo(row: number): void {
+		if (this.follow) this.#follow.setAtBottom(false);
+		this.#returned = row;
+		this.#showReturned();
+	}
+
+	/** Shows the rows from the one the reader returned to, once the source holds it. */
+	#showReturned(): void {
+		if (this.#returned === null || this.#returned >= this.#rowCount()) return;
+		this.#wantedFirst = this.#returned;
+		this.#wantedCount = 0;
+		if (this.#window.visible > 0) void this.updateComplete.then(() => this.#rowsTakenIn());
 	}
 
 	/** Scroll so `index` is at the top of the viewport. For a jump-to from another view (a framed row a reader clicked). */
 	scrollToIndex(index: number, position: TRowPlace = ROW_PLACE.START): void {
+		this.#returned = null;
+		this.#scrollToRow(index, position);
+	}
+
+	#scrollToRow(index: number, position: TRowPlace): void {
 		// Held to the rows there are: requested one past the end, the virtualizer reaches for an element that was never
 		// rendered and throws inside its own scrollIntoView.
 		const rows = this.#rowCount();
@@ -301,7 +332,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		const { first, visible } = this.#window;
 		const last = first + visible - 1;
 		const short = this.follow && this.#follow.isFollowing && last < this.#rowCount() - 1;
-		if (visible > 0 && (short || this.#lastShown(last) > last)) this.#showWindow(first, last);
+		if (visible > 0 && (short || this.#wantedFirst !== null || this.#lastShown(last) > last)) this.#showWindow(first, last);
 		this.#follow.rowsArrived();
 	}
 
@@ -347,7 +378,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			else {
 				const wanted = this.#wantedFirst;
 				void this.updateComplete.then(() => {
-					if (this.#wantedFirst === wanted) this.scrollToIndex(wanted);
+					if (this.#wantedFirst === wanted) this.#scrollToRow(wanted, ROW_PLACE.START);
 				});
 			}
 		}
@@ -415,6 +446,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	goLive(): void {
 		this.#pressedAway = false;
 		this.#wantedFirst = null;
+		this.#returned = null;
 		if (this.follow) {
 			this.#follow.setAtBottom(true);
 		}
@@ -423,6 +455,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	#onUserScroll = (): void => {
+		this.#returned = null;
 		this.#readerInputAt = Date.now();
 		this.#pressedAway = false; // scrolling is moving through the log again, so the tail may resume as it always did
 		if (this.follow) this.#follow.setAtBottom(false);
@@ -432,6 +465,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	 *  short of the last row back to the bottom. The follow stays paused where the row picked is the last one, so a later press
 	 *  isn't undone by a jump back to the live edge. A scroll or a request to go live resumes it. */
 	#readerPicks(): void {
+		this.#returned = null;
 		this.#readerInputAt = Date.now();
 		if (this.follow) this.#follow.setAtBottom(false);
 		this.#pressedAway = true;

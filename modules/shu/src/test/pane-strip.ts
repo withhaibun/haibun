@@ -1,5 +1,6 @@
 /** A strip and its panes for a test of the page's panes: the elements a pane strip drives, without their layout. */
 import { SHU_EVENT, SHU_TAG } from "../domains/elements.js";
+import type { TPanePlace } from "../page/domains/entry-places.js";
 import type { TPaneElement, TStripElement } from "../page/ports.js";
 
 /** What a pane is set to, by the attribute that states it. */
@@ -22,6 +23,9 @@ class TestPane extends HTMLElement implements TPaneElement {
 	}
 	setPinned(pinned: boolean): void {
 		this.toggleAttribute(PANE_IS.pinned, pinned);
+	}
+	get place(): TPanePlace {
+		return { set: {}, scrolled: {}, focused: false };
 	}
 	close(): void {
 		this.toggleAttribute(PANE_IS.collapsed, this.docked);

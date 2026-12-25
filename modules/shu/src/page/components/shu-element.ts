@@ -81,6 +81,8 @@ import type { TContextPattern } from "@haibun/core/lib/conversation/domains/cont
 import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { closestComposed } from "../domains/element-shapes.js";
 import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
+import { ElementScroll } from "../controllers/element-scroll.js";
+import type { TScrolledPart } from "../domains/entry-places.js";
 import { consumeColumnPane, relabelColumnPane, type TColumnPane } from "../controllers/column-pane-context.js";
 import { ariaBindings, controlAria, fieldLabel, optionAria } from "../../domains/aria.js";
 import { accessibleAttributes } from "./accessible-attributes.js";
@@ -421,6 +423,8 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		this.#installColumnDisplay();
 		this.#installTapAction();
 		this.onConnected();
+		const part = this.scrolledPart();
+		if (part !== undefined && this.pane !== undefined) this.autoTeardown(this.pane.scrolls(this.dataset.concern, part));
 		const left = new AbortController();
 		// A controller hears of an update that rendered, so a render that fails is reported by the update alone.
 		const rendered: ReactiveController = {
@@ -537,6 +541,13 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		const items = this.items();
 		const at = indexAfterKey(items.indexOf(item), items.length, key);
 		return Promise.resolve(at === undefined ? undefined : items[at]);
+	}
+
+	#ownScroll: ElementScroll | undefined;
+	/** The part of its pane this element scrolls, to which the page returns a reader: a column's view scrolls itself. A view that scrolls a part it draws states
+	 *  that part. */
+	protected scrolledPart(): TScrolledPart | undefined {
+		return this.pane?.columnView === this ? (this.#ownScroll ??= new ElementScroll(this, () => this)) : undefined;
 	}
 
 	/** Override instead of connectedCallback. Runs after super.connectedCallback() and the time-sync effect are installed. */

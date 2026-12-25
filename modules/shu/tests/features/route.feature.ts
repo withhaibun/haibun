@@ -9,7 +9,7 @@ import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { recordsAt } from "@haibun/core/lib/domains/resource-identity.js";
 import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
+import { PANES, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG, UNIFICATION_PARAM } from "@haibun/shu/domains/elements.js";
 import { routeHash } from "@haibun/shu/page/derivations/address.js";
 import { columnEntryOf } from "@haibun/shu/page/derivations/pane-kinds.js";
@@ -81,6 +81,21 @@ export const features: TKirejiExport = {
 		goForward({}),
 		addressIs(`${APP}${routeHash({ label: SEQ_PATH_LABEL })}*`),
 		holdsText(T["query-summary"], SEQ_PATH_LABEL),
+
+		scenario({ scenario: "Back and a reload return the reader to where they had scrolled" }),
+		"An address names what a page shows and not how far the reader had read in it. Each entry of the history keeps that beside its address, so Back shows the list from the row the reader left it at, once its records are read, and so does a reload.",
+		gotoPage({ name: `"${APP}${routeHash(CLASSES)}"` }),
+		page.waitFor(T["query-row-first"]),
+		`wheel 5000 over ${T["query-table"]} at 0.5,0.5`,
+		views.isAtItsEnd(PANES.QUERY),
+		...createStepUI(wp).selectGraphLabel(SEQ_PATH_LABEL),
+		holdsText(T["query-summary"], SEQ_PATH_LABEL),
+		goBack({}),
+		holdsText(T["query-summary"], CLASS_LABEL),
+		views.isAtItsEnd(PANES.QUERY),
+		reloadPage({}),
+		pageFollowsActuality(),
+		views.isAtItsEnd(PANES.QUERY),
 
 		scenario({ scenario: "A link opens what its address states, and a reload shows the same" }),
 		"The address a reader is given states a search, its order, the level its records are read at, and two views of types, of which the first is the active one. The page opens them and leaves the address as the reader was given it, and so does a reload.",

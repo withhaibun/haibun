@@ -16,6 +16,8 @@ export {
 	subjectMachine,
 	timeCursor,
 	activePane,
+	pageRoute,
+	returnedPlaces,
 	pageContext,
 	pageDrawer,
 	dockedPane,
@@ -28,7 +30,6 @@ export {
 	conversationTarget,
 	pageTapAction,
 } from "./cells/root.js";
-import { pageRoute } from "./cells/root.js";
 import type {
 	TAuthority,
 	TBlipRing,
@@ -73,7 +74,6 @@ import { documentHeldDocuments } from "./adapters/held-documents.js";
 import { DOCUMENTS_ID } from "../domains/elements.js";
 import type { TBlipChannel, TBlipSending } from "./pipelines/client-blips.js";
 import { FOLLOWS_THE_RUN, READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
-import type { TRouteHeld, TRouteScope } from "./pipelines/route.js";
 import type { TPanesHeld } from "./pipelines/panes.js";
 import { browserPaneStrip } from "./adapters/pane-strip.js";
 import { INITIAL_PANES, panesTransition, type TPanesEvent, type TPanesState } from "./machines/panes.js";
@@ -90,8 +90,6 @@ const CLOCK_KEY = "__SHU_CLOCK__";
 const ELEMENTS_KEY = "__SHU_ELEMENTS__";
 const OBSERVERS_KEY = "__SHU_OBSERVERS__";
 const ADDRESS_KEY = "__SHU_ADDRESS__";
-const ADDRESS_REFUSAL_KEY = "__SHU_ADDRESS_REFUSAL__";
-const ROUTE_KEY = "__SHU_ROUTE__";
 const EMBEDDER_KEY = "__SHU_EMBEDDER__";
 const PRESENTER_MOUNT_KEY = "__SHU_PRESENTER_MOUNT__";
 const BLIPS_KEY = "__SHU_CLIENT_BLIPS__";
@@ -121,8 +119,6 @@ declare global {
 		[ELEMENTS_KEY]: TElements;
 		[OBSERVERS_KEY]: TPageObservers;
 		[ADDRESS_KEY]: TBrowserAddress;
-		[ADDRESS_REFUSAL_KEY]: ICell<TPageRefusal | null>;
-		[ROUTE_KEY]: TRouteHeld;
 		[EMBEDDER_KEY]: TEmbedderChannel;
 		[PRESENTER_MOUNT_KEY]: TPresenterMount;
 		[BLIPS_KEY]: { ring: TBlipRing; sending: TBlipSending };
@@ -171,18 +167,6 @@ export const pageObservers = (): TPageObservers => pagePinned(OBSERVERS_KEY, () 
 
 /** Returns the browser's address of the page. */
 export const pageBrowserAddress = (): TBrowserAddress => pagePinned(ADDRESS_KEY, () => browserAddress(window));
-
-/** Returns what the page's route reads and writes. The page stops following arrivals when it ends. */
-export const routeScope = (): TRouteScope => ({
-	address: pageBrowserAddress(),
-	route: pageRoute,
-	refused: pagePinned(ADDRESS_REFUSAL_KEY, () => new Cell<TPageRefusal | null>(null)),
-	held: pagePinned(
-		ROUTE_KEY,
-		() => ({ served: undefined, stop: undefined }),
-		(held) => held.stop?.(),
-	),
-});
 
 /** Returns the page's panes, held across its bundles, and empty on each new page. */
 export const pagePanes = (): Machine<TPanesState, TPanesEvent> => pagePinned(PANES_KEY, () => machine(INITIAL_PANES, panesTransition));
