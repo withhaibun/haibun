@@ -65,6 +65,8 @@ export const WINDOW_CHANGED = "shu-window-changed";
 /** Where a row the column scrolls to stands in its window. */
 export const ROW_PLACE = { START: "start", CENTER: "center", END: "end" } as const;
 type TRowPlace = (typeof ROW_PLACE)[keyof typeof ROW_PLACE];
+/** The keys that take a reader to the first row and the last, and where the row stands in the window. */
+const EDGE_KEYS: Readonly<Record<string, TRowPlace>> = { Home: ROW_PLACE.START, End: ROW_PLACE.END };
 type WindowChangedDetail = { first: number; visible: number; total: number };
 
 export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
@@ -160,7 +162,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		this.autoListen(this, "wheel", this.#onUserScroll, { passive: true });
 		this.autoListen(this, "touchmove", this.#onUserScroll, { passive: true });
 		this.autoListen(this, "pointerdown", this.#onPress);
-		this.autoListen(this, "keydown", this.#readerMoves, { passive: true });
+		this.autoListen(this, "keydown", this.#onKey as EventListener);
 		// Scroll does not bubble but is capturable, so one listener here sees the virtualizer scroller move.
 		this.autoListen(this, "scroll", this.#onAnyScroll, { passive: true, capture: true });
 	}
@@ -238,7 +240,7 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			// Only stated here, never scrolled: the virtualizer has just been created and doesn't have a layout yet, and a request that it
 			// scroll before it has one throws inside its own internals. #onVisibility drives it instead: the first
 			// report is the first moment a layout exists.
-			this.#returned = this.#window.first;
+			this.#returned = { row: this.#window.first, at: ROW_PLACE.START };
 			this.#passes = 0;
 		}
 	}
@@ -261,26 +263,35 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 			}) ?? null;
 	}
 
-	/** The row the reader was returned to, by the page or as the rows return from the strip, until they move. The rows are shown from it each time they
-	 *  arrive, change size or are laid out elsewhere: a list estimates the height of the rows it hasn't drawn, so a row it reached moves as they are
+	/** The row the reader was taken to and where it stands in the window: by the page, as the rows return from the strip, or by the key that names the first row
+	 *  or the last. It holds until they move. The row is shown there each time rows arrive, change size or are laid out elsewhere: a list estimates the height of the rows it hasn't drawn, so a row it reached moves as they are
 	 *  measured, and a row past the end of the rows drawn so far is reached once more are. */
-	#returned: number | null = null;
+	#returned: { row: number; at: TRowPlace } | null = null;
 	/** The jumps to that row since rows last arrived or changed size, at most MAX_CONVERGE, as the live-edge convergence is bounded: a row that can't be shown
 	 *  first (a log that has since been trimmed) is given up rather than scrolled to for ever. */
 	#passes = 0;
 
-	/** The row to show first, or null where the reader moved by themselves, and until the source holds the row. */
-	get #place(): number | null {
-		return this.#returned !== null && this.#returned < this.#rowCount() ? this.#returned : null;
+	/** The row to show and where, or null where the reader moved by themselves, and until the source holds the row. */
+	get #place(): { row: number; at: TRowPlace } | null {
+		return this.#returned !== null && this.#returned.row < this.#rowCount() ? this.#returned : null;
+	}
+
+	/** Whether the window shows `place`'s row where it is to stand: as its first row, or as its last. */
+	#stands({ row, at }: { row: number; at: TRowPlace }): boolean {
+		const { first, visible } = this.#window;
+		return at === ROW_PLACE.END ? first + visible - 1 === this.#lastShown(row) : first === row;
 	}
 
 	protected override scrolledPart(): TScrolledPart {
-		return { at: () => (this.follow && this.#follow.isFollowing ? undefined : (this.#returned ?? this.#window.first)), put: (row) => this.#returnTo(row) };
+		return {
+			at: () => (this.follow && this.#follow.isFollowing ? undefined : this.#returned?.at === ROW_PLACE.START ? this.#returned.row : this.#window.first),
+			put: (row) => this.#returnTo(row, ROW_PLACE.START),
+		};
 	}
 
-	#returnTo(row: number): void {
+	#returnTo(row: number, at: TRowPlace): void {
 		if (this.follow) this.#follow.setAtBottom(false);
-		this.#returned = row;
+		this.#returned = { row, at };
 		this.#showReturned();
 	}
 
@@ -290,7 +301,19 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		this.#readerInputAt = Date.now();
 	};
 
-	/** Shows the rows from the one the reader returned to, once the source holds it. */
+	/** The key that names the first row or the last, pressed on the rows themselves, takes the reader to that row. An item a row holds reads the keys pressed on
+	 *  it. A following column that reaches its last row follows again. */
+	// C-DECISION: the column makes the move Home and End name in place of the browser, whose animated scroll stops where a row it passes is measured.
+	#onKey = (e: KeyboardEvent): void => {
+		this.#readerMoves();
+		const at = EDGE_KEYS[e.key];
+		if (at === undefined || e.target !== this.#virt.value || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+		e.preventDefault();
+		this.#pressedAway = false;
+		this.#returnTo(at === ROW_PLACE.END ? Math.max(0, this.#rowCount() - 1) : 0, at);
+	};
+
+	/** Shows the row the reader was taken to where it is to stand, once the source holds it. */
 	#showReturned(): void {
 		if (this.#place === null) return;
 		this.#passes = 0;
@@ -385,9 +408,9 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 		// Deferred, never called from inside this notification: the virtualizer is mid-update here and the row being
 		// requested may not have an element yet, which throws inside its own scrollIntoView. The follow kit waits for the
 		// update to settle for the same reason, and this waits with it.
-		if (place !== null && this.#window.first !== place && this.#passes++ < MAX_CONVERGE)
+		if (place !== null && !this.#stands(place) && this.#passes++ < MAX_CONVERGE)
 			void this.updateComplete.then(() => {
-				if (this.#place === place) this.#scrollToRow(place, ROW_PLACE.START);
+				if (this.#place === place) this.#scrollToRow(place.row, place.at);
 			});
 		if (this.source && last >= first) void this.source.ensureRange(first, last + 1);
 		const count = this.#rowCount();

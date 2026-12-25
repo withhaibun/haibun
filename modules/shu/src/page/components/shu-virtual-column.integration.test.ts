@@ -150,6 +150,25 @@ test.each([
 	expect(opened.pageErrors).toEqual([]);
 });
 
+test("takes a reader who presses Home to the first row and End to the last, and holds them there as rows are read", { timeout: TEST_MS }, async () => {
+	const returned: TReturned = { rows: 400, row: 200 };
+	const { rowPx, unreadPx } = VIRTUAL_COLUMN_PAGE;
+	for (const [key, first] of [
+		["Home", () => 0],
+		["End", (px: number) => firstAtEnd(returned.rows, px)],
+	] as const) {
+		await returnTo(returned);
+		const scroller = opened.page.locator("lit-virtualizer");
+		await scroller.evaluate((el) => el.setAttribute("tabindex", "0"));
+		await firstRowShown(unreadPx, returned.row);
+		await scroller.press(key);
+		await firstRowShown(unreadPx, first(unreadPx));
+		await endReads();
+		await firstRowShown(rowPx, first(rowPx));
+	}
+	expect(opened.pageErrors).toEqual([]);
+});
+
 test("doesn't take a reader who moves by the keyboard back to the row they were returned to, as rows are read", { timeout: TEST_MS }, async () => {
 	const returned: TReturned = { rows: 400, row: 200 };
 	await returnTo(returned);
