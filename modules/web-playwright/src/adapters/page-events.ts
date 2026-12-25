@@ -1,5 +1,6 @@
 /** A page's traffic as its observer reads it: each request, each response with how long its exchange took, the text of each document a frame loaded, and each navigation of the page's main frame. */
-import type { Frame, Page, Request, Response } from "playwright";
+import type { BrowserContext, Frame, Page, Request, Response } from "playwright";
+import { outsideOrigin } from "../domains/browser-reach.js";
 import type { TPageObserver, TPageRequest } from "../ports.js";
 
 /** A request as its observer reads it. */
@@ -47,4 +48,21 @@ export function observePage(page: Page, observer: TPageObserver): () => void {
 		page.off("response", onResponse);
 		page.off("framenavigated", onFrameNavigated);
 	};
+}
+
+/** What Chromium names as the failure of a request that a policy of its document refused. Firefox and WebKit report no such request. */
+const REFUSED_BY_POLICY = "csp";
+
+/** Sends `outside` the origin of each request and socket of the pages of `context` that its browser, held to `origins`, refuses. */
+// C-DECISION: a request that the document's own policy refused isn't one the browser refused. The page reports those its own code makes, and the policy also refuses
+// what a person's text names, such as the images of a mail in its frame, which no line of a feature is at fault for.
+export function observeOutside(context: BrowserContext, origins: readonly string[], outside: (origin: string) => void): void {
+	const requested = (address: string) => {
+		const origin = outsideOrigin(origins, address);
+		if (origin !== undefined) outside(origin);
+	};
+	context.on("requestfailed", (request) => {
+		if (request.failure()?.errorText !== REFUSED_BY_POLICY) requested(request.url());
+	});
+	context.on("page", (page) => page.on("websocket", (socket) => requested(socket.url())));
 }

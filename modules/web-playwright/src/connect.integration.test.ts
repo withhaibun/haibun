@@ -85,11 +85,12 @@ describe("connect to the browser endpoint {endpoint}", () => {
 
 	it("connects again when the connection ends outside actuality, rather than keeping the ended one", { timeout: 30_000 }, async () => {
 		const unobserved = { request: () => undefined, response: () => undefined, navigated: () => undefined, document: () => undefined, unobserved: () => undefined };
-		const options = { options: {}, browserType: "chromium" as const, launchOptions: { headless: true, devtools: false, args: [] }, cdp: endpoint };
+		const options = { options: {}, browserType: "chromium" as const, launchOptions: { headless: true, devtools: false, args: [] }, origins: [], cdp: endpoint };
 		const pages = browserPorts(
 			getDefaultWorld(),
 			() => options,
 			() => unobserved,
+			() => undefined,
 		).openPages();
 		const ended = (await pages.page(0, 0)).context().browser();
 		await ended?.close();

@@ -12,7 +12,7 @@ import { PAGE_ORIGINS_OPTION } from "@haibun/core/lib/domains/page-reach.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { launchRendering } from "@haibun/web-playwright/adapters/rendering.js";
+import { launchHeld } from "@haibun/web-playwright/adapters/launching.js";
 import { isLoopback } from "@haibun/web-server-hono/domains/web-server.js";
 import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/test/serving-instance.js";
 import { buildReportHtml } from "../derivations/page-html.js";
@@ -91,7 +91,7 @@ async function reached(page: Page, { origin, received }: TElsewhere, ways: reado
 beforeAll(async () => {
 	other = await elsewhere();
 	stated = await elsewhere(() => `${other.origin}/redirected`);
-	browser = await launchRendering(process.platform, {}, (launch) => chromium.launch(launch));
+	browser = await launchHeld("chromium", [], {}, (held) => chromium.launch(held));
 	served = await servingInstance({
 		steppers: [Haibun, LogicStepper, ShuStepper, AuthorityStepper],
 		options: { [PAGE_ORIGINS_OPTION]: stated.origin },

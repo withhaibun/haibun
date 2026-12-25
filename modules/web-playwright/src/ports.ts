@@ -26,6 +26,8 @@ export type TBrowserOptions = {
 	defaultTimeout?: number;
 	device?: string;
 	cdp?: string | (() => ConnectOverCDPTransport);
+	/** Each origin on another host that a page of a launched browser may reach. */
+	origins: readonly string[];
 };
 
 /** What actuality holds of a browser, a context or a page: one it opened, one it adopted from a connected browser's owner,

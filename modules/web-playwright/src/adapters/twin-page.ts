@@ -1,11 +1,11 @@
 /** The twin of actuality's pages: a page in a browser of its own, which copies each element a step locates, and is written to a file at each new address. */
-import { chromium, type Browser, type LaunchOptions, type Locator, type Page } from "playwright";
+import { chromium, type Locator, type Page } from "playwright";
 import { join } from "node:path";
 import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { actualURI } from "@haibun/core/lib/domains/actual-uri.js";
 import type { TTwin } from "../ports.js";
-import { launchRendering } from "./rendering.js";
+import { launchHeld } from "./launching.js";
 
 type TElementData = { tagName: string; attributes: { name: string; value: string }[]; dataURL?: string };
 
@@ -23,9 +23,9 @@ export class TwinPage implements TTwin {
 		private twinPage: Page,
 	) {}
 
-	/** A twin of actuality's pages, drawn in a browser of its own. */
-	static async create(world: TWorld, storage: AStorage, headless: boolean): Promise<TwinPage> {
-		const browser = await launchRendering<LaunchOptions, Browser>(process.platform, { headless }, (launch) => chromium.launch(launch));
+	/** A twin of actuality's pages, drawn in a browser of its own, which reads the images of what it copies from `origins`. */
+	static async create(world: TWorld, storage: AStorage, headless: boolean, origins: readonly string[]): Promise<TwinPage> {
+		const browser = await launchHeld("chromium", origins, { headless }, (held) => chromium.launch(held));
 		const twin = new TwinPage(world, storage, await (await browser.newContext()).newPage());
 		await twin.setupNewTwinPage("about:blank");
 		return twin;

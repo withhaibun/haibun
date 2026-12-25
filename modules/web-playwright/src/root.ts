@@ -38,13 +38,14 @@ export type TBrowserPorts = {
 	twin: (storage: AStorage, headless: boolean) => Promise<TTwin>;
 };
 
-/** The ports of the browser of `world`, whose pages each have the observer `observer` makes for it. */
-export function browserPorts(world: TWorld, options: () => TBrowserOptions, observer: (pageKey: string) => TPageObserver): TBrowserPorts {
+/** The ports of the browser of `world`, whose pages each have the observer `observer` makes for it, and whose refused requests `outside` takes by
+ *  their origins. */
+export function browserPorts(world: TWorld, options: () => TBrowserOptions, observer: (pageKey: string) => TPageObserver, outside: (origin: string) => void): TBrowserPorts {
 	return {
-		openPages: () => new BrowserFactory(options(), { holding, observer, log: world.eventLogger }),
+		openPages: () => new BrowserFactory(options(), { holding, observer, outside, log: world.eventLogger }),
 		files: diskFiles,
 		fetch: fetchInPage,
-		twin: (storage, headless) => TwinPage.create(world, storage, headless),
+		twin: (storage, headless) => TwinPage.create(world, storage, headless, options().origins),
 	};
 }
 

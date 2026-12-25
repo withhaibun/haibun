@@ -10,6 +10,7 @@ import type { TWorld } from "@haibun/core/lib/world.js";
 import { VideoStartArtifact } from "@haibun/core/lib/domains/protocol.js";
 import type { TBrowserPages, TTwin } from "../ports.js";
 import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
+import { outsideRequestSaid } from "../domains/browser-reach.js";
 import type { TPageTargets } from "../derivations/page-target.js";
 import type { TLocatedTarget, TLocating } from "./locate.js";
 import { PAGE_USE, PageHold, type TPageUse } from "./page-hold.js";
@@ -104,7 +105,15 @@ export class BrowserSession implements TLocating {
 		if (!this.#boundPages.has(page)) {
 			this.#boundPages.add(page);
 			page.on("popup", async (popup: Page) => {
-				await popup.waitForLoadState();
+				const loaded = await popup.waitForLoadState().then(
+					() => true,
+					(error: unknown) => {
+						// A window that closes before it loads, by its own script or as the feature ends, isn't a tab.
+						if (popup.isClosed()) return false;
+						throw error;
+					},
+				);
+				if (!loaded) return;
 				this.newTab();
 				this.#front = undefined;
 				pages.registerPopup(featureNum, this.tab, popup);
@@ -195,6 +204,12 @@ export class BrowserSession implements TLocating {
 	/** The errors the page threw during the current step. */
 	stepErrors(): string[] {
 		return this.browserErrors.slice(this.errorMark);
+	}
+
+	/** Fails the current step once for `origin`, which one of its pages requested and its browser refused. */
+	requestedOutside(origin: string): void {
+		const said = outsideRequestSaid(origin);
+		if (!this.stepErrors().includes(said)) this.browserErrors.push(said);
 	}
 
 	/** Lets go of the relayed browser once the outermost step of the last call that drove it ends: the debugger leaves its

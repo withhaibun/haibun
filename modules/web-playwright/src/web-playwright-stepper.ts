@@ -35,10 +35,11 @@ import {
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { OK, Origin, ownFailure, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
-import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
+import { originsParsed, WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { IWebServer } from "@haibun/web-server-hono/defs.js";
 import type { Page } from "playwright";
 import { virtualAuthenticator, type TVirtualAuthenticator } from "./pipelines/virtual-authenticator.js";
+import { PAGE_ORIGINS, PAGE_ORIGINS_HOLD, reachedOrigins, RESOLVER_RULES, RESOLVER_RULES_REFUSED } from "./domains/browser-reach.js";
 import { PAGE_READ, READS_THE_PAGE, WEB_PLAYWRIGHT_ACTIONS } from "./domains/actions.js";
 import { DOMAIN_BROWSER_TAB, DOMAIN_BROWSER_TABS, DOMAIN_BROWSER_TAB_TEXT, DOMAIN_RELAY_ATTACHMENT } from "./domains/relay.js";
 import {
@@ -165,7 +166,14 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		},
 		DEVTOOLS: { desc: "show browser devtools (true or false)", parse: (input: string) => boolOrError(input) },
 		[WebPlaywright.PERSISTENT_DIRECTORY]: { directory: true, desc: "the directory of a launched browser's profile, kept across runs", parse: stringOrError },
-		ARGS: { desc: "the browser's arguments, separated by semicolons", parse: stringOrError },
+		ARGS: {
+			desc: "the browser's arguments, separated by semicolons",
+			parse: (input: string) => (input.includes(RESOLVER_RULES) ? { parseError: RESOLVER_RULES_REFUSED } : stringOrError(input)),
+		},
+		[PAGE_ORIGINS]: {
+			desc: "each origin on another host that a page of a launched browser may reach, separated by commas, such as https://www.example.org. A launched browser reaches this machine, these, and the origins the web server's ORIGINS and PAGE_ORIGINS state. It is held by their hosts, whatever port a request names",
+			parse: originsParsed(PAGE_ORIGINS, PAGE_ORIGINS_HOLD),
+		},
 		CAPTURE_VIDEO: { desc: "capture video for every agent", parse: (input: string) => boolOrError(input), dependsOn: [StepperKinds.STORAGE] },
 		TIMEOUT: { desc: "browser timeout for each step, in milliseconds. When unset, Playwright's default applies", parse: (input: string) => intOrError(input) },
 		[StepperKinds.STORAGE]: { desc: "Storage for output", parse: stringOrError },
@@ -229,6 +237,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			options: this.captureVideo ? { recordVideo: { dir: await this.storage.ensureCaptureLocation(world, "video") } } : {},
 			browserType: "chromium",
 			launchOptions: { headless: this.headless, devtools, args, ...(channel === undefined ? {} : { channel }) },
+			origins: reachedOrigins(world.moduleOptions),
 			...(timeout === undefined ? {} : { defaultTimeout: Number(timeout) }),
 			...(persistentDirectory === undefined ? {} : { persistentDirectory }),
 		};
@@ -239,6 +248,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			world,
 			() => this.#browserOptions,
 			(pageKey) => pageObserver(world, pageKey, this.#documents),
+			(origin) => this.session.requestedOutside(origin),
 		);
 		this.#session = new BrowserSession({
 			world,

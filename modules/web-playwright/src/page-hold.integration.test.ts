@@ -123,11 +123,12 @@ const inTurn = <T>(act: () => T): T => inPrivateTurn(act, [own]);
 
 /** Opens `address` in a page of a session of its own, outside a turn, and forgets the requests the other site received for it. */
 async function openedAt(address: string): Promise<Page> {
-	const options = { options: {}, browserType: "chromium" as const, launchOptions: { headless: true, devtools: false, args: [] }, defaultTimeout: 5000 };
+	const options = { options: {}, browserType: "chromium" as const, launchOptions: { headless: true, devtools: false, args: [] }, origins: [], defaultTimeout: 5000 };
 	const { openPages } = browserPorts(
 		world,
 		() => options,
 		(pageKey) => pageObserver(world, pageKey, documentReads()),
+		() => undefined,
 	);
 	session = new BrowserSession({ world, openPages, captureVideo: false, relayed: () => false, twin: () => undefined });
 	expect(await asPerson(() => goTo(world, session, address))).toEqual(OK);

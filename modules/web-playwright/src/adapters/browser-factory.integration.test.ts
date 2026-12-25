@@ -4,7 +4,7 @@ import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { browserPorts, closeBrowsers } from "../root.js";
 
 const unobserved = { request: () => undefined, response: () => undefined, navigated: () => undefined, document: () => undefined, unobserved: () => undefined };
-const launched = { options: {}, browserType: "chromium" as const, launchOptions: { headless: true, devtools: false, args: [] } };
+const launched = { options: {}, browserType: "chromium" as const, launchOptions: { headless: true, devtools: false, args: [] }, origins: [] };
 
 describe("the browser factory", () => {
 	it("holds the page it opens for a tab, as its own, until the feature's context closes", { timeout: 30_000 }, async () => {
@@ -12,6 +12,7 @@ describe("the browser factory", () => {
 			getDefaultWorld(),
 			() => launched,
 			() => unobserved,
+			() => undefined,
 		).openPages();
 		const page = await pages.page(0, 0);
 		expect(await pages.page(0, 0), "the tab's page is held").toBe(page);
@@ -29,6 +30,7 @@ describe("the browser factory", () => {
 				getDefaultWorld(),
 				() => launched,
 				() => unobserved,
+				() => undefined,
 			).openPages();
 		const first = opened();
 		const browser = (await first.page(0, 0)).context().browser();
@@ -43,6 +45,7 @@ describe("the browser factory", () => {
 				getDefaultWorld(),
 				() => otherLaunch,
 				() => unobserved,
+				() => undefined,
 			)
 				.openPages()
 				.page(2, 0)

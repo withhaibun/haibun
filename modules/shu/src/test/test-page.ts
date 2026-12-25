@@ -8,12 +8,9 @@ import { HAIBUN_SOURCE, nodeEnvDefine } from "@haibun/tooling/bundles.js";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type Page } from "playwright";
-import { launchRendering } from "@haibun/web-playwright/adapters/rendering.js";
+import { launchHeld } from "@haibun/web-playwright/adapters/launching.js";
 import { listenOn } from "@haibun/core/lib/adapters/listen.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
-
-/** The browser's rule that resolves no host but this machine's, so a page a test opens requests nothing of another, whatever it holds. */
-const THIS_MACHINE_ALONE = `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE ${LOOPBACK_INTERFACE}, EXCLUDE localhost`;
 
 /** Builds the entry at `path` into one module, from the source of the modules it imports. */
 export async function builtEntry(path: string): Promise<string> {
@@ -50,7 +47,7 @@ export async function openTestPage(
 	await listenOn(server, "a test page", 0, LOOPBACK_INTERFACE);
 	// A run states HEADLESS=false to show the page in a visible browser, as an interactive debugging run does.
 	const headless = process.env.HAIBUN_O_WEBPLAYWRIGHT_HEADLESS !== "false";
-	const browser: Browser = await launchRendering(process.platform, { headless, args: [THIS_MACHINE_ALONE, ...(opts.args ?? [])] }, (launch) => chromium.launch(launch));
+	const browser: Browser = await launchHeld("chromium", [], { headless, args: opts.args ?? [] }, (held) => chromium.launch(held));
 	const page = await browser.newPage({ viewport: opts.viewport, deviceScaleFactor: opts.deviceScaleFactor });
 	if (opts.initScript !== undefined) await page.addInitScript(opts.initScript);
 	const pageErrors: string[] = [];

@@ -9,8 +9,8 @@ import { endpointAt } from "@haibun/core/lib/domains/egress.js";
 import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import { DEFAULT_VIEWPORT } from "../domains/web-playwright.js";
 import type { TBrowserLog, TBrowserOptions, TBrowserPages, THolding, TPageObserver } from "../ports.js";
-import { observePage } from "./page-events.js";
-import { launchRendering, type TLaunched } from "./rendering.js";
+import { launchHeld } from "./launching.js";
+import { observeOutside, observePage } from "./page-events.js";
 
 // X-DECISION: a concern's key matched by a glob is located by Playwright's test id locator, whose attribute is the concern's key
 // attribute, since a CSS attribute selector doesn't match a value by a pattern. A page states no other test id.
@@ -18,10 +18,6 @@ selectors.setTestIdAttribute(CONCERN_ATTRIBUTE.key);
 
 /** The browsers actuality launches, by name. */
 const BROWSERS: Record<TBrowserOptions["browserType"], BrowserType> = { firefox, chromium, webkit };
-/** Launches a browser with `options`: Chromium rendering WebGL on the machine's GPU where it reaches one (`launchRendering`), and
- *  another browser with its options as they are. */
-const launched = <O extends LaunchOptions, T extends TLaunched>(browserType: TBrowserOptions["browserType"], options: O, launch: (options: O) => Promise<T>): Promise<T> =>
-	browserType === "chromium" ? launchRendering(process.platform, options, launch) : launch(options);
 /** The tab whose page a connected browser's owner holds open. */
 const ADOPTED_TAB = 0;
 
@@ -32,12 +28,13 @@ const cdpName = (cdp: NonNullable<TBrowserOptions["cdp"]>): string => (typeof cd
 /** The name a browser is held by: the browser it connects to, or the type it launches. */
 /** The name a browser is held by: a connected browser's address, or a launched browser's type and its launch, so a factory with another
  *  launch gets a browser of its own. */
-const browserKey = ({ cdp, browserType, options, launchOptions }: TBrowserOptions): string =>
-	cdp === undefined ? `${browserType} ${JSON.stringify({ options, launchOptions })}` : cdpName(cdp);
+const browserKey = ({ cdp, browserType, options, launchOptions, origins }: TBrowserOptions): string =>
+	cdp === undefined ? `${browserType} ${JSON.stringify({ options, launchOptions, origins })}` : cdpName(cdp);
 const pageKey = (featureNum: number, tab: number) => `${featureNum}-${tab}`;
 
-/** What a factory makes beside the browser: a holding for each context and page, and the observer of each page actuality opens. */
-type TFactoryMakes = { holding: () => THolding; observer: (pageKey: string) => TPageObserver; log: TBrowserLog };
+/** What a factory makes beside the browser: a holding for each context and page, the observer of each page actuality opens, and what takes the origin
+ *  of each request that a launched browser refuses. */
+type TFactoryMakes = { holding: () => THolding; observer: (pageKey: string) => TPageObserver; outside: (origin: string) => void; log: TBrowserLog };
 
 export class BrowserFactory implements TBrowserPages {
 	/** The browsers of every factory, by name, so a feature's factory reuses the browser an earlier one obtained. */
@@ -65,11 +62,11 @@ export class BrowserFactory implements TBrowserPages {
 		const key = browserKey(this.#options);
 		const held = BrowserFactory.#browsers.get(key);
 		if (held) return held;
-		const { cdp, options, launchOptions } = this.#options;
+		const { cdp, options, launchOptions, browserType, origins } = this.#options;
 		const launch: LaunchOptions = { ...options, ...launchOptions };
 		const browser =
 			cdp === undefined
-				? await launched(this.#options.browserType, launch, (own) => BROWSERS[this.#options.browserType].launch(own))
+				? await launchHeld(browserType, origins, launch, (held) => BROWSERS[browserType].launch(held))
 				: typeof cdp === "string"
 					? await overCdp(cdp)
 					: // A transport the caller holds carries the protocol in this process, so it doesn't open a connection.
@@ -175,7 +172,7 @@ export class BrowserFactory implements TBrowserPages {
 	async #context(featureNum: number): Promise<{ context: BrowserContext; holding: THolding }> {
 		const held = this.#contexts.get(featureNum);
 		if (held) return held;
-		const { cdp, device, options, launchOptions, persistentDirectory, browserType, defaultTimeout } = this.#options;
+		const { cdp, device, options, launchOptions, persistentDirectory, browserType, defaultTimeout, origins } = this.#options;
 		const deviceContext = device === undefined ? { viewport: DEFAULT_VIEWPORT } : { ...devices[device] };
 		const contextOptions = { ...deviceContext, ...options, ...launchOptions };
 		const holding = this.#makes.holding();
@@ -187,13 +184,14 @@ export class BrowserFactory implements TBrowserPages {
 			holding.adopted();
 		} else if (persistentDirectory !== undefined) {
 			this.#makes.log.debug(`creating new persistent context ${featureNum} ${browserType}, ${persistentDirectory}`);
-			context = await launched(browserType, contextOptions, (own) => BROWSERS[browserType].launchPersistentContext(persistentDirectory, own));
+			context = await launchHeld(browserType, origins, contextOptions, (held) => BROWSERS[browserType].launchPersistentContext(persistentDirectory, held));
 			holding.opened();
 		} else {
 			this.#makes.log.debug(`creating new context ${featureNum} ${browserType}`);
 			context = await (await this.browser()).newContext(contextOptions);
 			holding.opened();
 		}
+		if (cdp === undefined) observeOutside(context, origins, this.#makes.outside);
 		// A feature without a timeout of its own keeps Playwright's.
 		if (defaultTimeout !== undefined) context.setDefaultTimeout(defaultTimeout);
 		const entry = { context, holding };

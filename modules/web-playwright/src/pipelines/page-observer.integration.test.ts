@@ -12,7 +12,7 @@ import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { browserPorts, closeBrowsers } from "../root.js";
 import { documentReads, pageObserver } from "./page-observer.js";
 
-const launched = { options: {}, browserType: "chromium" as const, launchOptions: { headless: true, devtools: false, args: [] } };
+const launched = { options: {}, browserType: "chromium" as const, launchOptions: { headless: true, devtools: false, args: [] }, origins: [] };
 const [PAGE, VIEW, REPORT] = [bundleOutputKey("build/page", "src/page.ts"), bundleOutputKey("build/page", "src/view.ts"), bundleOutputKey("build", "src/page.ts")];
 const DIGEST = { src: "s1", [PAGE]: "p1", [VIEW]: "v1", [REPORT]: "r1" };
 
@@ -27,6 +27,7 @@ function aFeature() {
 		world,
 		() => launched,
 		(pageKey) => pageObserver(world, pageKey, documents),
+		() => undefined,
 	).openPages();
 	return { effects, documents, pages };
 }
