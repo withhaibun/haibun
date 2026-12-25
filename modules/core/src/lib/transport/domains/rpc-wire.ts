@@ -179,7 +179,8 @@ export const CREDENTIAL_PARAM = "credential";
  *  remedy doesn't name an action, so it reads the same whether the step exists. `open` names a reference to open in place of
  *  what was refused, such as the collection of a type whose record actuality doesn't hold. `open-declaration` holds the source link
  *  of a refused declaration, which opens the file and line that state it. `call` names the step that reads further or acts next, by
- *  its method, such as the step that examines a failed test run, with the parameters the refusal states of the call, as the id of a record to create. `approve` holds a call for the person's approval of that very request.
+ *  its method, such as the step that examines a failed test run, with the parameters the refusal states of the call, such as the id of a
+ *  record to create. `approve` holds a call for the person's approval of that very request.
  *  `delegate` names a delegation the caller signs with its own key, and `sign` a credential it signs with its own key. `edit` names the input field the person corrects. */
 export const RemedySchema = z.discriminatedUnion("do", [
 	z.object({ do: z.literal("sign-in"), at: z.url() }),

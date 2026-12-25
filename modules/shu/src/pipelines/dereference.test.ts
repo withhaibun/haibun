@@ -5,6 +5,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { readAction } from "@haibun/core/lib/domains/actions.js";
+import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { getJsonLdContext } from "@haibun/core/lib/domains/hypermedia.js";
@@ -25,7 +27,7 @@ import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
 import { recordAddress, recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { quadsOfJsonLd } from "@haibun/core/lib/records/pipelines/rdf-projection.js";
-import { storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
+import { OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
 import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
@@ -110,6 +112,18 @@ describe("dereference", () => {
 		expect(await remedyOf(DIGESTED, "d-1"), "an id that is a digest of fields the link doesn't state").toEqual(typeCollectionRemedy(DIGESTED));
 		expect(await remedyOf(LETTER, "l-absent"), "a record nothing the reader reads names, as a private one is").toEqual(typeCollectionRemedy(LETTER));
 		expect(await remedyOf(LETTER, "l-outside", CALLS), "a reader who may not create the record").toEqual(typeCollectionRemedy(LETTER));
+	});
+
+	it("refuses a public reader a private record that a public record names as it refuses an id nothing names, with the same remedy", async () => {
+		store = storeOfDomains(DEFINITIONS, OPEN_TEST_LEVELS);
+		const calls: TRecordCalls = { ...CALLS, create: (label, data) => ({ method: stepMethodName("Writer", "create"), params: { label, data } }) };
+		await store.merge({ "@type": FOLDER, id: "f-1", accessLevel: Access.public, [HOLDS]: [referenceTo(LETTER, "l-kept")] });
+		const publicly = (id: string) => runInCall(callerAt({ held: [readAction(Access.public)], principal: undefined }), () => read(LETTER, id, calls)) as Promise<TCausedRefusal>;
+		expect((await publicly("l-kept")).remedy, "while the store holds only the reference").toMatchObject({ do: REMEDY.call });
+		await store.merge({ "@type": LETTER, id: "l-kept", accessLevel: Access.private });
+		const unnamed = await publicly("l-absent");
+		expect(await publicly("l-kept")).toEqual({ ...unnamed, refused: { ...unnamed.refused, ref: { persistedAs: LETTER, id: "l-kept" } } });
+		expect(unnamed).toEqual({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: LETTER, id: "l-absent" } }, remedy: typeCollectionRemedy(LETTER) });
 	});
 
 	it("names a page of the records that name a record it doesn't hold, and states that there are others", async () => {
