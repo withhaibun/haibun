@@ -36,39 +36,8 @@ const REQUIREMENT_RULE_SETS = [RULE_SET.owlRl, RULE_SET.earl];
 /** The member that stands for any record of the type `label` in the first session. */
 const memberOf = (label: string) => DataFactory.namedNode(`${QUERY_NAMESPACE}type/${encodeURIComponent(label)}`);
 
-/** Returns the persisted types of `domains` whose records are test requirements, as the reasoner derives them from the ontology. */
-export async function requirementClasses(reasoner: TReasoner, domains: Record<string, TRegisteredDomain>, held?: THeldDerivations): Promise<string[]> {
-	const basis = queryBasis(domains);
-	const labels = Object.values(domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology.persistedAs] : []));
-	const members = labels.map((label) => patternText(pattern(memberOf(label), RDF.type, basis.iris.classIri(label))));
-	const derived = await derivedOf(
-		reasoner,
-		[RULE_SET.owlRl],
-		RULE_SET.requirementClassesQuery,
-		[basis.axioms, basis.closure, ...members].join("\n"),
-		"the requirement classes",
-		held,
-	);
-	const requirements = new Set(derived.map(({ subject }) => subject.value));
-	return labels.filter((label) => requirements.has(memberOf(label).value));
-}
-
 /** The test requirements as one session reads them: the types whose records are requirements, the criteria read, and the records' terms. */
 export type TRequirementsRead = { readonly types: readonly string[]; readonly read: TCriteriaRead; readonly terms: TEarlTerms; readonly facts: string };
-
-/** Reads the test requirements of the store `ports` reads, or the refusal of the read. */
-async function requirementsRead(
-	reasoner: TReasoner,
-	ports: TTaskStatesPorts,
-	records: TRecordNamespace,
-	held: THeldDerivations | undefined,
-): Promise<TRequirementsRead | TTaskReadRefusal> {
-	const types = await requirementClasses(reasoner, ports.domains, held);
-	const read = await readCriteria(ports, types);
-	if ("refused" in read) return read;
-	const terms = await recordTermsOf(ports.domains, records);
-	return { types, read, terms, facts: earlFacts(read, types, terms) };
-}
 
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 
@@ -76,125 +45,148 @@ const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ lab
  *  states and verdict, and each test case its targets name, with its verdict. */
 export type TRequirementVerdicts = TCriteriaVerdicts & { readonly types: readonly string[] };
 
-/** Returns the test requirements of the store `ports` reads, each requirement that is a criterion with its relations, its task states where
- *  its type states an actionStatus, and its verdict, or the refusal of either read. */
-export async function requirementVerdicts(
-	reasoner: TReasoner,
-	ports: TTaskStatesPorts,
-	records: TRecordNamespace,
-	held?: THeldDerivations,
-): Promise<TRequirementVerdicts | TTaskReadRefusal> {
-	const stated = await requirementsRead(reasoner, ports, records, held);
-	if ("refused" in stated) return stated;
-	const { requirements, tests } = await verdictsOf(reasoner, stated, held);
-	const states = await readTaskStates(
-		ports,
-		requirements.map(({ persistedAs, id }) => ({ persistedAs, id })),
-	);
-	if ("refused" in states) return states;
-	const statesOf = new Map(states.tasks.map((task) => [keyOf(task), task.states]));
-	const stateOf = (requirement: TRequirement): TRequirement => {
-		const taskStates = statesOf.get(keyOf(requirement));
-		return taskStates === undefined ? requirement : { ...requirement, taskStates };
-	};
-	return { types: stated.types, requirements: requirements.map(stateOf), tests };
-}
-
-/** Returns each requirement of `stated` that is a criterion, with its relations and its verdict, and each test case its targets name,
- *  with its verdict, as the reasoner derives them under `src/rules/earl.n3`: the tests its targets name, the targets it conforms to, and
- *  the criteria that are part of it and that it is part of. A requirement part of it that isn't a criterion is a gap its derivation names. */
-export async function verdictsOf(reasoner: TReasoner, { read, terms, facts }: Omit<TRequirementsRead, "types">, held?: THeldDerivations): Promise<TCriteriaVerdicts> {
-	const { verdicts, criteria } = earlVerdictsOf(await derivedOf(reasoner, REQUIREMENT_RULE_SETS, RULE_SET.earlQuery, facts, "the requirements' verdicts", held), terms);
-	// A record the query states nothing of is told neither true nor false, and isn't stale.
-	const verdictOf = (address: TIndividualAddress) => verdicts.get(keyOf(address)) ?? { verdict: VERDICT.unknown, stale: false };
-	const definedBy = Map.groupBy(read.definedBy, ({ object }) => keyOf(object));
-	const testsOf = (target: TIndividualAddress): TIndividualAddress[] => (isTestCase(target) ? [target] : (definedBy.get(keyOf(target)) ?? []).map(({ subject }) => subject));
-	const conforming = Map.groupBy(read.conformsTo, ({ subject }) => keyOf(subject));
-	const isCriterion = (address: TIndividualAddress) => criteria.has(keyOf(address));
-	const criterionEdges = read.partOf.filter(({ subject, object }) => isCriterion(subject) && isCriterion(object));
-	const [parts, wholes] = [Map.groupBy(criterionEdges, ({ object }) => keyOf(object)), Map.groupBy(criterionEdges, ({ subject }) => keyOf(subject))];
-	const once = (addresses: readonly TIndividualAddress[]) => [...new Map(addresses.map((address) => [keyOf(address), address])).values()];
-	const requirements = read.requirements.filter(isCriterion).map((requirement): TRequirement => {
-		const targets = (conforming.get(keyOf(requirement)) ?? []).map(({ object }) => object);
-		return {
-			...requirement,
-			tests: once(targets.flatMap(testsOf)),
-			targets: once(targets),
-			parts: once((parts.get(keyOf(requirement)) ?? []).map(({ subject }) => subject)),
-			wholes: once((wholes.get(keyOf(requirement)) ?? []).map(({ object }) => object)),
-			...verdictOf(requirement),
-		};
-	});
-	const named = new Set(requirements.flatMap(({ tests }) => tests.map(keyOf)));
-	const tests = read.tests
-		.filter((test) => named.has(keyOf(test)))
-		.map(({ persistedAs, id, name, kind, latest }) => ({
-			persistedAs,
-			id,
-			name,
-			kind,
-			...verdictOf({ persistedAs, id }),
-			...(latest === undefined ? {} : { latest: { generatedBy: latest.generatedBy, invalidation: latest.invalidation } }),
-		}));
-	return { requirements, tests };
-}
-
 /** Why the derivation of `requirement` can't be stated: it isn't a record of a requirement type, or it conforms to no target. */
 export const notRequirementSaid = (requirement: string, types: readonly string[]): string =>
 	`${requirement} isn't a test requirement: only records of ${types.length === 0 ? "a type whose class is a subclass of earl:TestRequirement" : types.join(", ")} are. Open a record of one of them.`;
 export const notCriterionSaid = (requirement: string): string =>
 	`${requirement} conforms to no test, directly or through a requirement that is part of it, so no verdict is derived for it. State the test it conforms to with conformsTo.`;
 
-/** Returns the derivation of the verdict of `requirement`, as the reasoner's proof of it states it: its verdict, the facts its proof read,
- *  the statements it derived, and the gaps beneath it where it isn't proved; or the refusal of the read. Throws where it isn't a requirement
- *  or a criterion. */
-export async function requirementDerivation(
-	reasoner: TReasoner,
-	ports: TTaskStatesPorts,
-	records: TRecordNamespace,
-	requirement: TIndividualAddress,
-	held?: THeldDerivations,
-): Promise<TDerivation | TTaskReadRefusal> {
-	const stated = await requirementsRead(reasoner, ports, records, held);
-	if ("refused" in stated) return stated;
-	const { types, read, terms, facts } = stated;
-	const key = keyOf(requirement);
-	if (!read.requirements.some((one) => keyOf(one) === key)) throw new Error(notRequirementSaid(key, types));
-	const individual = individualOf(terms, requirement);
-	const told = [EARL_TERM.criterion, EARL_TERM.hasTrue, EARL_TERM.hasFalse, EARL_TERM.stale].map((term) =>
-		ruleText([pattern(individual, term, "?v")], [pattern(individual, term, "?v")]),
-	);
-	const gaps = ruleText(
-		[pattern("?g", EARL_TERM.gap, "?v"), pattern("?g", EARL_TERM.partOf, individual)],
-		[pattern("?g", EARL_TERM.gap, "?v"), pattern("?g", EARL_TERM.partOf, individual)],
-	);
-	const sources = [...REQUIREMENT_RULE_SETS.map(reasoner.rules), facts].join("\n");
-	const text = await derive(reasoner, sources, [...told, gaps].join("\n"), true, {}, "a requirement's derivation reads only its own facts");
-	const proof = proofOf(text);
-	const given = (term: { value: string }) => proof.gives.some(({ subject, predicate }) => subject.equals(individual) && predicate.value === term.value);
-	if (!given(EARL_TERM.criterion)) throw new Error(notCriterionSaid(key));
-	const { verdict, stale } = valueAt(
-		earlVerdictsOf(
-			proof.gives.filter(({ subject }) => subject.equals(individual)),
-			terms,
-		).verdicts,
-		key,
-		"the verdict of a criterion its proof states",
-	);
-	const gapsOf = proof.gives.filter(({ predicate }) => predicate.equals(EARL_TERM.gap)).map(({ subject }) => terms.recordAt(subject));
-	const named = [...new Set(gapsOf.flatMap((record) => (record === undefined ? [] : [curieOf({ label: record.persistedAs, id: record.id })])))];
-	const { assumptions, derived } = proofFrames([{ proof, terms }], { persistedAs: requirement.persistedAs, id: requirement.id });
-	const frames = [...assumptions, ...derived];
-	const causes = [
-		...(verdict === VERDICT.proved || named.length === 0 ? [] : [`${named.join(", ")}, part of ${key}, ${named.length === 1 ? "isn't" : "aren't"} told true`]),
-		...(stale ? ["an invalidation flags the assertion of a test beneath it"] : []),
-	];
-	return DerivationSchema.parse({
-		text: frames.map(({ manchester }) => manchester).join(BETWEEN_FRAMES),
-		summary: { classes: 0, properties: 0, individuals: frames.length },
-		frames,
-		verdict,
-		calls: [],
-		...(causes.length === 0 ? {} : { reason: causes.join(", and ") }),
-	});
+/** The test requirements of a store, as `reasoner` derives them, with the derivations `held` for it. */
+export class TestRequirements {
+	constructor(
+		private readonly reasoner: TReasoner,
+		private readonly held?: THeldDerivations,
+	) {}
+
+	/** Returns the persisted types of `domains` whose records are test requirements, as the reasoner derives them from the ontology. */
+	async requirementClasses(domains: Record<string, TRegisteredDomain>): Promise<string[]> {
+		const basis = queryBasis(domains);
+		const labels = Object.values(domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology.persistedAs] : []));
+		const members = labels.map((label) => patternText(pattern(memberOf(label), RDF.type, basis.iris.classIri(label))));
+		const derived = await derivedOf(
+			this.reasoner,
+			[RULE_SET.owlRl],
+			RULE_SET.requirementClassesQuery,
+			[basis.axioms, basis.closure, ...members].join("\n"),
+			"the requirement classes",
+			this.held,
+		);
+		const requirements = new Set(derived.map(({ subject }) => subject.value));
+		return labels.filter((label) => requirements.has(memberOf(label).value));
+	}
+
+	/** Reads the test requirements of the store `ports` reads, or the refusal of the read. */
+	private async requirementsRead(ports: TTaskStatesPorts, records: TRecordNamespace): Promise<TRequirementsRead | TTaskReadRefusal> {
+		const types = await this.requirementClasses(ports.domains);
+		const read = await readCriteria(ports, types);
+		if ("refused" in read) return read;
+		const terms = await recordTermsOf(ports.domains, records);
+		return { types, read, terms, facts: earlFacts(read, types, terms) };
+	}
+
+	/** Returns the test requirements of the store `ports` reads, each requirement that is a criterion with its relations, its task states where
+	 *  its type states an actionStatus, and its verdict, or the refusal of either read. */
+	async requirementVerdicts(ports: TTaskStatesPorts, records: TRecordNamespace): Promise<TRequirementVerdicts | TTaskReadRefusal> {
+		const stated = await this.requirementsRead(ports, records);
+		if ("refused" in stated) return stated;
+		const { requirements, tests } = await this.verdictsOf(stated);
+		const states = await readTaskStates(
+			ports,
+			requirements.map(({ persistedAs, id }) => ({ persistedAs, id })),
+		);
+		if ("refused" in states) return states;
+		const statesOf = new Map(states.tasks.map((task) => [keyOf(task), task.states]));
+		const stateOf = (requirement: TRequirement): TRequirement => {
+			const taskStates = statesOf.get(keyOf(requirement));
+			return taskStates === undefined ? requirement : { ...requirement, taskStates };
+		};
+		return { types: stated.types, requirements: requirements.map(stateOf), tests };
+	}
+
+	/** Returns each requirement of `stated` that is a criterion, with its relations and its verdict, and each test case its targets name,
+	 *  with its verdict, as the reasoner derives them under `src/rules/earl.n3`: the tests its targets name, the targets it conforms to, and
+	 *  the criteria that are part of it and that it is part of. A requirement part of it that isn't a criterion is a gap its derivation names. */
+	async verdictsOf({ read, terms, facts }: Omit<TRequirementsRead, "types">): Promise<TCriteriaVerdicts> {
+		const { verdicts, criteria } = earlVerdictsOf(await derivedOf(this.reasoner, REQUIREMENT_RULE_SETS, RULE_SET.earlQuery, facts, "the requirements' verdicts", this.held), terms);
+		// A record the query states nothing of is told neither true nor false, and isn't stale.
+		const verdictOf = (address: TIndividualAddress) => verdicts.get(keyOf(address)) ?? { verdict: VERDICT.unknown, stale: false };
+		const definedBy = Map.groupBy(read.definedBy, ({ object }) => keyOf(object));
+		const testsOf = (target: TIndividualAddress): TIndividualAddress[] => (isTestCase(target) ? [target] : (definedBy.get(keyOf(target)) ?? []).map(({ subject }) => subject));
+		const conforming = Map.groupBy(read.conformsTo, ({ subject }) => keyOf(subject));
+		const isCriterion = (address: TIndividualAddress) => criteria.has(keyOf(address));
+		const criterionEdges = read.partOf.filter(({ subject, object }) => isCriterion(subject) && isCriterion(object));
+		const [parts, wholes] = [Map.groupBy(criterionEdges, ({ object }) => keyOf(object)), Map.groupBy(criterionEdges, ({ subject }) => keyOf(subject))];
+		const once = (addresses: readonly TIndividualAddress[]) => [...new Map(addresses.map((address) => [keyOf(address), address])).values()];
+		const requirements = read.requirements.filter(isCriterion).map((requirement): TRequirement => {
+			const targets = (conforming.get(keyOf(requirement)) ?? []).map(({ object }) => object);
+			return {
+				...requirement,
+				tests: once(targets.flatMap(testsOf)),
+				targets: once(targets),
+				parts: once((parts.get(keyOf(requirement)) ?? []).map(({ subject }) => subject)),
+				wholes: once((wholes.get(keyOf(requirement)) ?? []).map(({ object }) => object)),
+				...verdictOf(requirement),
+			};
+		});
+		const named = new Set(requirements.flatMap(({ tests }) => tests.map(keyOf)));
+		const tests = read.tests
+			.filter((test) => named.has(keyOf(test)))
+			.map(({ persistedAs, id, name, kind, latest }) => ({
+				persistedAs,
+				id,
+				name,
+				kind,
+				...verdictOf({ persistedAs, id }),
+				...(latest === undefined ? {} : { latest: { generatedBy: latest.generatedBy, invalidation: latest.invalidation } }),
+			}));
+		return { requirements, tests };
+	}
+
+	/** Returns the derivation of the verdict of `requirement`, as the reasoner's proof of it states it: its verdict, the facts its proof read,
+	 *  the statements it derived, and the gaps beneath it where it isn't proved; or the refusal of the read. Throws where it isn't a requirement
+	 *  or a criterion. */
+	async requirementDerivation(ports: TTaskStatesPorts, records: TRecordNamespace, requirement: TIndividualAddress): Promise<TDerivation | TTaskReadRefusal> {
+		const stated = await this.requirementsRead(ports, records);
+		if ("refused" in stated) return stated;
+		const { types, read, terms, facts } = stated;
+		const key = keyOf(requirement);
+		if (!read.requirements.some((one) => keyOf(one) === key)) throw new Error(notRequirementSaid(key, types));
+		const individual = individualOf(terms, requirement);
+		const told = [EARL_TERM.criterion, EARL_TERM.hasTrue, EARL_TERM.hasFalse, EARL_TERM.stale].map((term) =>
+			ruleText([pattern(individual, term, "?v")], [pattern(individual, term, "?v")]),
+		);
+		const gaps = ruleText(
+			[pattern("?g", EARL_TERM.gap, "?v"), pattern("?g", EARL_TERM.partOf, individual)],
+			[pattern("?g", EARL_TERM.gap, "?v"), pattern("?g", EARL_TERM.partOf, individual)],
+		);
+		const sources = [...REQUIREMENT_RULE_SETS.map(this.reasoner.rules), facts].join("\n");
+		const text = await derive(this.reasoner, sources, [...told, gaps].join("\n"), true, {}, "a requirement's derivation reads only its own facts");
+		const proof = proofOf(text);
+		const given = (term: { value: string }) => proof.gives.some(({ subject, predicate }) => subject.equals(individual) && predicate.value === term.value);
+		if (!given(EARL_TERM.criterion)) throw new Error(notCriterionSaid(key));
+		const { verdict, stale } = valueAt(
+			earlVerdictsOf(
+				proof.gives.filter(({ subject }) => subject.equals(individual)),
+				terms,
+			).verdicts,
+			key,
+			"the verdict of a criterion its proof states",
+		);
+		const gapsOf = proof.gives.filter(({ predicate }) => predicate.equals(EARL_TERM.gap)).map(({ subject }) => terms.recordAt(subject));
+		const named = [...new Set(gapsOf.flatMap((record) => (record === undefined ? [] : [curieOf({ label: record.persistedAs, id: record.id })])))];
+		const { assumptions, derived } = proofFrames([{ proof, terms }], { persistedAs: requirement.persistedAs, id: requirement.id });
+		const frames = [...assumptions, ...derived];
+		const causes = [
+			...(verdict === VERDICT.proved || named.length === 0 ? [] : [`${named.join(", ")}, part of ${key}, ${named.length === 1 ? "isn't" : "aren't"} told true`]),
+			...(stale ? ["an invalidation flags the assertion of a test beneath it"] : []),
+		];
+		return DerivationSchema.parse({
+			text: frames.map(({ manchester }) => manchester).join(BETWEEN_FRAMES),
+			summary: { classes: 0, properties: 0, individuals: frames.length },
+			frames,
+			verdict,
+			calls: [],
+			...(causes.length === 0 ? {} : { reason: causes.join(", and ") }),
+		});
+	}
 }

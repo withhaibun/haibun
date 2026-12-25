@@ -67,18 +67,8 @@
 	"modules/core/src/lib/transport/adapters/rpc-call.ts": {
 		"takes TProveRequest, as 2 or more other exported functions of the file do": 3
 	},
-	"modules/logic/src/pipelines/members.ts": {
-		"takes IQuadStore, as 2 or more other exported functions of the file do": 7,
-		"takes TReasoner, as 2 or more other exported functions of the file do": 6
-	},
-	"modules/logic/src/pipelines/reads.ts": {
-		"takes IQuadStore, as 2 or more other exported functions of the file do": 5
-	},
 	"modules/logic/src/pipelines/reason.ts": {
 		"takes TReasoner, as 2 or more other exported functions of the file do": 3
-	},
-	"modules/logic/src/pipelines/requirements.ts": {
-		"takes TReasoner, as 2 or more other exported functions of the file do": 4
 	},
 	"modules/shu/src/page/ask/pipelines/sessions.ts": {
 		"takes TConversationScope, as 2 or more other exported functions of the file do": 7

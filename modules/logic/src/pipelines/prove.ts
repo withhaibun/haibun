@@ -60,7 +60,7 @@ import { FAILED_CAUSE, quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefu
 import { atom, lineVerdictSaid, list, partTerm, whyText } from "../derivations/terms.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { containment } from "./containment.js";
-import { entailedMembers } from "./members.js";
+import { ClassExpressionClaims } from "./members.js";
 import {
 	MAX_APPLICATIONS,
 	SESSION_MODE,
@@ -767,7 +767,8 @@ export function proverOf(engine: TLogicEngine, reasoner: TReasoner, steppers: re
 	return {
 		checkContract,
 		exceeding: async (candidate, bound) => (await containment(reasoner, candidate, bound)).exceeds,
-		entailed: (world, expression) => entailedMembers(reasoner, world.shared.getStore(), world.domains, world.runtime.records, expression),
+		entailed: (world, expression) =>
+			new ClassExpressionClaims({ reasoner, store: world.shared.getStore(), domains: world.domains, records: world.runtime.records }).entailedMembers(expression),
 		assumedClaims: (world, written) =>
 			assumedClaims(
 				{ reasoner, store: world.shared.getStore(), domains: world.domains, records: world.runtime.records },

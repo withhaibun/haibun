@@ -12,7 +12,7 @@ import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { reasoner } from "../root.js";
-import { countedMembers, entailedMembers, expressionCompletions, subsumes, truncationOf } from "./members.js";
+import { ClassExpressionClaims, countedMembers, expressionCompletions, truncationOf } from "./members.js";
 import { unknownPropertyRefusal } from "@haibun/core/lib/records/derivations/class-expression.js";
 import { REASONING_READ_CEILING } from "../domains/reasoning.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
@@ -76,7 +76,8 @@ const keyedOnly = (store: IQuadStore): IQuadStore =>
 				? (pattern: { subject?: unknown }) => (pattern.subject === undefined ? Promise.reject(new Error("a read of quads names a subject")) : target.query(pattern as never))
 				: Reflect.get(target, property, receiver),
 	});
-const entailedIn = (store: IQuadStore, expression: string) => entailedMembers(reasoner(), keyedOnly(store), domains, UNSERVED_RECORDS, expression);
+const claimsOver = (store: IQuadStore) => new ClassExpressionClaims({ reasoner: reasoner(), store, domains, records: UNSERVED_RECORDS });
+const entailedIn = (store: IQuadStore, expression: string) => claimsOver(keyedOnly(store)).entailedMembers(expression);
 const entailed = async (expression: string) => entailedIn(await storeWith(), expression);
 const members = async (expression: string) => (await entailed(expression)).members;
 const sorted = (found: { persistedAs: string; id: string }[]) => found.map(({ persistedAs, id }) => `${persistedAs}:${id}`).sort();
@@ -133,7 +134,7 @@ describe("entailedMembers", () => {
 });
 
 describe("subsumes", () => {
-	const subsumed = async (sub: string, sup: string) => subsumes(reasoner(), await storeWith(), domains, UNSERVED_RECORDS, sub, sup);
+	const subsumed = async (sub: string, sup: string) => claimsOver(await storeWith()).subsumes(sub, sup);
 	it("holds where a member that stands for any member of the first is a member of the second", { timeout: 30_000 }, async () => {
 		expect(await subsumed("Step", PROV_ACTIVITY)).toBe(true);
 		expect(await subsumed(`Note and ${LinkRelations.PART_OF.rel} some Step`, PROV_ENTITY)).toBe(true);
@@ -155,10 +156,7 @@ describe("expressionCompletions", () => {
 
 /** A world whose prover entails members through the reasoner, over the store a test writes. */
 const worldOver = (store: IQuadStore) =>
-	({
-		domains,
-		runtime: { records: UNSERVED_RECORDS, prover: { entailed: (_world: unknown, text: string) => entailedMembers(reasoner(), store, domains, UNSERVED_RECORDS, text) } },
-	}) as unknown as TWorld;
+	({ domains, runtime: { records: UNSERVED_RECORDS, prover: { entailed: (_world: unknown, text: string) => claimsOver(store).entailedMembers(text) } } }) as unknown as TWorld;
 
 describe("a record query's expression", () => {
 	it("runs a field's value on the store's index, and the part that needs entailment through the reasoner, stating where each ran", { timeout: 30_000 }, async () => {

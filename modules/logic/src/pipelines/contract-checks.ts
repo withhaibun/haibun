@@ -23,7 +23,7 @@ import type { TProof } from "../domains/reasoning.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { derive } from "./reason.js";
 import { translatedChecks } from "./translated.js";
-import { namedRecords } from "./reads.js";
+import { LogicStore } from "./reads.js";
 
 /** What a check states the call's facts derive, or don't. */
 export const DERIVE = "the call's facts derive";
@@ -43,7 +43,7 @@ export function contractChecks(relations: readonly TRelation[], reasoner: TReaso
 		const terms = await recordTermsOf(world.domains, world.runtime.records);
 		const triples = statements.map((statement) => ({ statement, triple: callTriple(call, statement, terms) }));
 		const held = new Set(complete.map((field) => fieldPredicate(world.domains, field)));
-		const read = await namedRecords(world.shared.getStore(), world.domains, referencedRecords(call, statements), complete);
+		const read = await new LogicStore(world.shared.getStore()).namedRecords(world.domains, referencedRecords(call, statements), complete);
 		const facts = callFacts(call, read, terms);
 		const derived = await check(rules, query, facts);
 		// The quads of a list state its items through rdf:first and rdf:rest; a relation's triple is a quad of its predicate.

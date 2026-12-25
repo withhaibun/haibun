@@ -24,7 +24,7 @@ import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-por
 import { reasoner } from "../root.js";
 import { earlFacts } from "../derivations/earl-rules.js";
 import { recordTermsOf } from "./record-terms.js";
-import { notCriterionSaid, notRequirementSaid, requirementClasses, requirementDerivation, verdictsOf } from "./requirements.js";
+import { TestRequirements, notCriterionSaid, notRequirementSaid } from "./requirements.js";
 
 const [ROW, SECTION, DOCUMENT, NOTE] = ["Row", "Section", "Document", "Remark"];
 const Identified = PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string() });
@@ -89,7 +89,7 @@ const test = (id: string, assertion?: TLatestAssertion) => ({
 
 describe("requirementClasses", () => {
 	it("derives each type whose class is a subclass of earl:TestRequirement, directly or through another type, and no other", async () => {
-		expect((await requirementClasses(reasoner(), DOMAINS)).sort()).toEqual(TYPES);
+		expect((await new TestRequirements(reasoner()).requirementClasses(DOMAINS)).sort()).toEqual(TYPES);
 	});
 });
 
@@ -127,7 +127,7 @@ describe("verdictsOf", () => {
 	};
 	const verdicts = async () => {
 		const terms = await recordTermsOf(DOMAINS, UNSERVED_RECORDS);
-		const { requirements, tests } = await verdictsOf(reasoner(), { read: READ, terms, facts: earlFacts(READ, TYPES, terms) });
+		const { requirements, tests } = await new TestRequirements(reasoner()).verdictsOf({ read: READ, terms, facts: earlFacts(READ, TYPES, terms) });
 		return {
 			requirements: new Map(requirements.map(({ id, verdict, stale }) => [id, { verdict, stale }])),
 			parts: new Map(requirements.map(({ id, tests, parts }) => [id, [...tests, ...parts].map((part) => part.id).sort()])),
@@ -209,7 +209,7 @@ describe("requirementDerivation", () => {
 	};
 
 	it("states the verdict of a requirement with the frames of its proof, which name the test told false", async () => {
-		const derivation = await requirementDerivation(reasoner(), await stored(), UNSERVED_RECORDS, row("signed"));
+		const derivation = await new TestRequirements(reasoner()).requirementDerivation(await stored(), UNSERVED_RECORDS, row("signed"));
 		if ("refused" in derivation) throw new Error(`the read was refused: ${JSON.stringify(derivation)}`);
 		expect(derivation.verdict).toBe(VERDICT.refuted);
 		expect(derivation.calls).toEqual([]);
@@ -222,7 +222,9 @@ describe("requirementDerivation", () => {
 
 	it("refuses a record that isn't a requirement, and a requirement that conforms to no test", async () => {
 		const ports = await stored();
-		await expect(requirementDerivation(reasoner(), ports, UNSERVED_RECORDS, { persistedAs: NOTE, id: "remark" })).rejects.toThrow(notRequirementSaid(`${NOTE}:remark`, TYPES));
-		await expect(requirementDerivation(reasoner(), ports, UNSERVED_RECORDS, row("heading"))).rejects.toThrow(notCriterionSaid(`${ROW}:heading`));
+		await expect(new TestRequirements(reasoner()).requirementDerivation(ports, UNSERVED_RECORDS, { persistedAs: NOTE, id: "remark" })).rejects.toThrow(
+			notRequirementSaid(`${NOTE}:remark`, TYPES),
+		);
+		await expect(new TestRequirements(reasoner()).requirementDerivation(ports, UNSERVED_RECORDS, row("heading"))).rejects.toThrow(notCriterionSaid(`${ROW}:heading`));
 	});
 });

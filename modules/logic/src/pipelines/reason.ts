@@ -21,7 +21,7 @@ import { patternText, quadsOf } from "../derivations/n3.js";
 import { recordTermsOf } from "./record-terms.js";
 import { proofOf } from "../derivations/proof.js";
 import type { TReasoner } from "../ports.js";
-import { readerOf } from "./reads.js";
+import { LogicStore } from "./reads.js";
 
 /** The refusal of a record type that a rule treats as complete while the type doesn't declare its graph complete. */
 export const openGraphRefusal = (label: string): string =>
@@ -90,7 +90,7 @@ async function reasoned(
 		return { graph: label, accessLevel, complete: isReadable(readable, { level: accessLevel, label }, () => false) };
 	});
 	const terms = await recordTermsOf(domains, records);
-	const reader = readerOf(store);
+	const reader = new LogicStore(store).reader();
 	// A graph complete to the reader is read up to the ceiling; one whose read stopped there is open, and isn't stated.
 	const reads = await Promise.all(closing.filter(({ complete }) => complete).map(async ({ graph }) => ({ graph, ...(await reader.records(graph)) })));
 	const formulas = reads.flatMap(({ graph, facts, truncated }) =>

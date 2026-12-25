@@ -5,30 +5,13 @@
  * its contradiction, as a membership of two disjoint classes, and is unknown where K doesn't entail the axiom and
  * doesn't contradict it. Each returns its result with what it checks, its verdict and its proof or witness.
  */
-import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { VERDICT, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
-import type { TRecordNamespace, TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
+import type { TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import type { TDisjointnessWitness } from "@haibun/core/lib/records/domains/axioms.js";
 import { UNDETERMINED, claimResult, entailmentOf } from "@haibun/core/lib/records/derivations/claim.js";
-import type { TReasoner } from "../ports.js";
-import {
-	addressText,
-	checkedExpression,
-	countedMembers,
-	disjointExpressions,
-	entailedMembers,
-	membershipProof,
-	membershipRefuted,
-	queryBasis,
-	subsumes,
-	subsumptionWitness,
-	truncationOf,
-} from "./members.js";
-
-/** What a claim reads: the reasoner, the store, the declarations and the records' namespace, under the caller's authority. */
-export type TClaimScope = { reasoner: TReasoner; store: IQuadStore; domains: Record<string, TRegisteredDomain>; records: TRecordNamespace };
+import { addressText, checkedExpression, countedMembers, queryBasis, truncationOf, ClassExpressionClaims, type TClaimScope } from "./members.js";
 
 /** A claim by the terms its line states: an individual and a class expression, two class expressions, or one. */
 type TClaimTerms = { individual: string; expression: string } | { sub: string; sup: string } | { some: string };
@@ -55,9 +38,10 @@ export function claimEntailment(terms: TClaimTerms, domains: Record<string, TReg
  *  the same. */
 export async function instanceChecked(scope: TClaimScope, address: TIndividualAddress, expression: string): Promise<TActionResult> {
 	const entailment = claimEntailment({ individual: addressText(address), expression }, scope.domains);
-	const entailed = await membershipProof(scope.reasoner, scope.store, scope.domains, scope.records, address, expression);
+	const claims = new ClassExpressionClaims(scope);
+	const entailed = await claims.membershipProof(address, expression);
 	if (entailed.premises !== undefined) return claimResult(entailment, VERDICT.proved, `${ENTAILED_BY}: its proof reads ${entailed.premises.join(", ")}`);
-	const refuting = await membershipRefuted(scope.reasoner, scope.store, scope.domains, scope.records, address, expression);
+	const refuting = await claims.membershipRefuted(address, expression);
 	if (refuting !== undefined) {
 		const witness: TDisjointnessWitness = { individual: address, disjoint: refuting.disjoint.classes, statedBy: refuting.disjoint.statedBy };
 		return claimResult(entailment, VERDICT.refuted, `${REFUTED_BY} ${refuting.axioms.join(", ")}`, { witness });
@@ -70,11 +54,11 @@ export async function instanceChecked(scope: TClaimScope, address: TIndividualAd
  *  witness: the subsumption and the entailed members of `sub` that `sup` doesn't hold. */
 export async function subsumptionChecked(scope: TClaimScope, sub: string, sup: string): Promise<TActionResult> {
 	const entailment = claimEntailment({ sub, sup }, scope.domains);
-	const read = [scope.reasoner, scope.store, scope.domains, scope.records, sub, sup] as const;
-	if (await subsumes(...read))
+	const claims = new ClassExpressionClaims(scope);
+	if (await claims.subsumes(sub, sup))
 		return claimResult(entailment, VERDICT.proved, `${ENTAILED_BY}: an individual that stands for any member of the first expression is entailed a member of the second`);
-	const { exceeding, witness } = await subsumptionWitness(...read);
-	const refuting = witness.members.length === 0 ? undefined : await disjointExpressions(...read);
+	const { exceeding, witness } = await claims.subsumptionWitness(sub, sup);
+	const refuting = witness.members.length === 0 ? undefined : await claims.disjointExpressions(sub, sup);
 	if (refuting !== undefined) return claimResult(entailment, VERDICT.refuted, `${REFUTED_BY} ${refuting.axioms.join(", ")}, and ${exceeding}`, { witness });
 	return claimResult(entailment, VERDICT.unknown, `${UNDETERMINED}, and ${exceeding}. State the subsumption in the ontology, or narrow the first expression.`, { witness });
 }
@@ -83,7 +67,7 @@ export async function subsumptionChecked(scope: TClaimScope, sub: string, sup: s
  *  its products hold the members. */
 export async function retrievalChecked(scope: TClaimScope, expression: string): Promise<TActionResult> {
 	const entailment = claimEntailment({ some: expression }, scope.domains);
-	const entailed = await entailedMembers(scope.reasoner, scope.store, scope.domains, scope.records, expression);
+	const entailed = await new ClassExpressionClaims(scope).entailedMembers(expression);
 	if (entailed.members.length > 0) return claimResult(entailment, VERDICT.proved, `the witness is ${entailed.members.map(addressText).join(", ")}`, countedMembers(entailed));
 	return claimResult(entailment, VERDICT.unknown, `the records don't entail that any named individual is a member, so ${UNDETERMINED}.${truncationOf(entailed)} ${UNKNOWN_REMEDY}`);
 }

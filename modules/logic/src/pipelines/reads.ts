@@ -49,45 +49,6 @@ export function factsOfRecord(namedGraph: string, record: Record<string, unknown
 	);
 }
 
-/** A reader of the store for one proof, at every level its caller holds, which the call's scope bounds. Where `asOf` states a step, it
- *  leaves out a fact about the record or a product of a later step. */
-export function readerOf(store: IQuadStore, asOf?: readonly number[]): TReader {
-	const accessLevel = AccessQuery.all;
-	const held = new Map<string, Promise<TFact[]>>();
-	const heldAt = ({ subject }: TFact): boolean => {
-		const path = asOf === undefined ? null : factSeqPath(subject);
-		return path === null || asOf === undefined || compareSeqPath(path, [...asOf]) <= 0;
-	};
-	return {
-		facts: (pattern) => {
-			const key = JSON.stringify(FACT_POSITIONS.map((at) => pattern[at]));
-			const read = held.get(key);
-			if (read !== undefined) return read;
-			const reading = store.query(pattern).then((quads) => quads.filter(heldAt));
-			held.set(key, reading);
-			return reading;
-		},
-		// A type's records are read in pages through the store's read of records, which every store serves, up to the ceiling.
-		records: async (label) => {
-			const read = ({ offset }: { offset: number }, limit: number) =>
-				store.readRecords(GraphQuerySchema.parse({ label, offset, bound: pageBound(limit), skipCount: true, accessLevel }));
-			const { vertices } = await readInPages(read, { offset: 0 }, REASONING_READ_CEILING + 1, MAX_PAGE_ROWS);
-			const facts = vertices.slice(0, REASONING_READ_CEILING).flatMap((record) => factsOfRecord(label, record).filter(heldAt));
-			return { facts, truncated: vertices.length > REASONING_READ_CEILING };
-		},
-		named: async (names) => {
-			const held = await recordsNamed(store, names, accessLevel);
-			return names.flatMap((name) => [held.get(curieOf(name))].flatMap((record) => (record === undefined ? [] : factsOfRecord(name.label, record).filter(heldAt))));
-		},
-		// The products of an actuality feature are records of their type, held where the steps' records are, so they are read as
-		// records, not as quads, up to the ceiling.
-		products: async (feature) =>
-			(await readUpTo(store, { label: FACT_LABEL, accessLevel, filters: equalTo({ [FACT_FIELD.actuality]: feature }) }, REASONING_READ_CEILING))
-				.map((record) => ({ id: String(record[FACT_FIELD.id]), domain: String(record[FACT_FIELD.domain]) }))
-				.filter(({ id }) => heldAt({ subject: id, predicate: FACT_FIELD.domain, object: "", namedGraph: FACT_LABEL })),
-	};
-}
-
 /** The feature's step records, as the members of the steps domain: each record's fields, the stepper of the step it called, and
  *  its duration, from its start to its end in milliseconds. */
 export const stepMembers: TDomainMembers = recordMembers(
@@ -102,94 +63,124 @@ export const stepMembers: TDomainMembers = recordMembers(
 	},
 );
 
-/** The records of a type whose field holds a value, each as its fields by name, at every level the caller holds. */
-export const recordsWhere = (store: IQuadStore, label: string, field: string, value: string): Promise<Record<string, unknown>[]> =>
-	readUpTo(store, { label, accessLevel: AccessQuery.all, filters: equalTo({ [field]: value }) }, MAX_PAGE_ROWS);
-
-/** Returns the records of `label` that state `field` as one of `values`, each as its fields by name, at every level the caller holds.
- *  Where the type's query surface compares the field, the read carries every value as one filter the store's index runs, so the store
- *  reads the records that state one of them in one read keyed by the values, and its other records never enter the proof. A type that
- *  states the field but declares no column over it leaves nothing to read by value, so its records are read whole. Throws where a read
- *  the store could serve by its index instead needs the reasoner. */
-export function recordsHoldingValues(
-	store: IQuadStore,
-	declarations: TReadDeclarations,
-	label: string,
-	field: string,
-	values: readonly string[],
-): Promise<Record<string, unknown>[]> {
-	if (values.length === 0) return Promise.resolve([]);
-	const filterable = filterableOf(declarations);
-	const filters = filterable.fieldsOf(label).includes(field) ? indexCompiled(anyOf(values.map((value) => hasValue(field, value))), label, filterable, READ_RECORDS).filters : [];
-	return readUpTo(store, { label, accessLevel: AccessQuery.all, filters }, MAX_PAGE_ROWS);
-}
-
-/** Writes a subject's facts in a graph as one record, each field that holds a value, at `accessLevel`, which its caller states. */
-export async function writeFacts(store: IQuadStore, subject: string, namedGraph: string, fields: Record<string, unknown>, accessLevel: AccessLevel): Promise<void> {
-	const facts = Object.fromEntries(Object.entries(fields).filter(([, object]) => object !== undefined));
-	await store.merge({ "@type": namedGraph, id: subject, ...facts, accessLevel });
-}
-
 /** A record a contract's check read: its name and its fields. */
 export type TNamedRecord = { readonly name: TRecordName; readonly fields: Readonly<Record<string, unknown>> };
 
-/** Returns the records the edges `keys` of the record `name` reach, as the store holds the edges: each by the edge's key, its type,
- *  which the store states of each target, and its id, by the field the type declares its id. */
-async function edgeTargets(
-	store: IQuadStore,
-	domains: Record<string, TRegisteredDomain>,
-	name: TRecordName,
-	keys: readonly string[],
-): Promise<Array<TRecordName & { key: string }>> {
-	return (await outgoingEdgesOf(store, name, keys, AccessQuery.all)).map(({ type, target }) => {
-		const label = String(target[NODE_KEY.type]);
-		const domain = persistedDomainOf(domains, label);
-		if (domain === undefined) throw new Error(`a contract follows ${name.label}.${type} to a ${label} record, but none of the loaded steppers declares the type ${label}`);
-		return { key: type, label, id: String(target[domain.topology.id]) };
-	});
-}
+/** The logic engine's store: the reads a proof makes of it and the writes of what the engine concludes. */
+export class LogicStore {
+	constructor(private readonly store: IQuadStore) {}
 
-/** Reads the records a contract's check names: each record of `names`, and each record that an edge among the fields `follows`
- *  lists reaches from a record read, transitively, as the store holds each edge, with the record each edge reaches as a reference
- *  among the fields of the record that holds it. Where the store doesn't hold a named record, the read skips it. Throws where a
- *  name's type isn't declared, or an edge reaches a record of a type that isn't. */
-export async function namedRecords(
-	store: IQuadStore,
-	domains: Record<string, TRegisteredDomain>,
-	names: readonly TRecordName[],
-	follows: readonly TField[],
-): Promise<TNamedRecord[]> {
-	const accessLevel = AccessQuery.all;
-	const visited = new Set<string>();
-	const read: TNamedRecord[] = [];
-	const visit = async (reaching: readonly TRecordName[]): Promise<void> => {
-		const unread = reaching.filter((name) => !visited.has(curieOf(name)));
-		unread.forEach((name) => visited.add(curieOf(name)));
-		if (unread.length === 0) return;
-		const reads = await Promise.all(
-			unread.map(async (name) => {
-				const domain = persistedDomainOf(domains, name.label);
-				if (domain === undefined)
-					throw new Error(`a contract's check refers to the ${name.label} record ${name.id}, but none of the loaded steppers declares the type ${name.label}`);
-				const record: unknown = await store.readRecord({ label: name.label, schema: domain.schema }, name.id, accessLevel);
-				return { name, domain, record: record === undefined ? undefined : (record as Record<string, unknown>) };
-			}),
-		);
-		const reached = await Promise.all(
-			reads.map(async ({ name, domain, record }) => {
-				if (record === undefined) return [];
-				// A field the contract states complete is read with the record; an edge is followed to the records it reaches.
-				const edges = topologyEdges(domain.topology);
-				const followed = follows.filter(({ persistedAs, key }) => persistedAs === name.label && edges[key] !== undefined).map(({ key }) => key);
-				const targets = followed.length === 0 ? [] : await edgeTargets(store, domains, name, followed);
-				// A record's followed edges are facts of it, each a reference to the record it reaches, as the store holds the edge.
-				const reaching = Object.fromEntries(followed.map((key) => [key, targets.filter((target) => target.key === key).map(({ label, id }) => referenceTo(label, id))]));
-				read.push({ name, fields: { ...record, ...reaching } });
-				return targets.map(({ label, id }) => ({ label, id }));
-			}),
-		);
-		await visit(reached.flat());
-	};
-	await visit(names);
-	return read;
+	/** A reader of the store for one proof, at every level its caller holds, which the call's scope bounds. Where `asOf` states a step, it
+	 *  leaves out a fact about the record or a product of a later step. */
+	reader(asOf?: readonly number[]): TReader {
+		const store = this.store;
+		const accessLevel = AccessQuery.all;
+		const held = new Map<string, Promise<TFact[]>>();
+		const heldAt = ({ subject }: TFact): boolean => {
+			const path = asOf === undefined ? null : factSeqPath(subject);
+			return path === null || asOf === undefined || compareSeqPath(path, [...asOf]) <= 0;
+		};
+		return {
+			facts: (pattern) => {
+				const key = JSON.stringify(FACT_POSITIONS.map((at) => pattern[at]));
+				const read = held.get(key);
+				if (read !== undefined) return read;
+				const reading = store.query(pattern).then((quads) => quads.filter(heldAt));
+				held.set(key, reading);
+				return reading;
+			},
+			// A type's records are read in pages through the store's read of records, which every store serves, up to the ceiling.
+			records: async (label) => {
+				const read = ({ offset }: { offset: number }, limit: number) =>
+					store.readRecords(GraphQuerySchema.parse({ label, offset, bound: pageBound(limit), skipCount: true, accessLevel }));
+				const { vertices } = await readInPages(read, { offset: 0 }, REASONING_READ_CEILING + 1, MAX_PAGE_ROWS);
+				const facts = vertices.slice(0, REASONING_READ_CEILING).flatMap((record) => factsOfRecord(label, record).filter(heldAt));
+				return { facts, truncated: vertices.length > REASONING_READ_CEILING };
+			},
+			named: async (names) => {
+				const held = await recordsNamed(store, names, accessLevel);
+				return names.flatMap((name) => [held.get(curieOf(name))].flatMap((record) => (record === undefined ? [] : factsOfRecord(name.label, record).filter(heldAt))));
+			},
+			// The products of an actuality feature are records of their type, held where the steps' records are, so they are read as
+			// records, not as quads, up to the ceiling.
+			products: async (feature) =>
+				(await readUpTo(store, { label: FACT_LABEL, accessLevel, filters: equalTo({ [FACT_FIELD.actuality]: feature }) }, REASONING_READ_CEILING))
+					.map((record) => ({ id: String(record[FACT_FIELD.id]), domain: String(record[FACT_FIELD.domain]) }))
+					.filter(({ id }) => heldAt({ subject: id, predicate: FACT_FIELD.domain, object: "", namedGraph: FACT_LABEL })),
+		};
+	}
+
+	/** The records of a type whose field holds a value, each as its fields by name, at every level the caller holds. */
+	recordsWhere(label: string, field: string, value: string): Promise<Record<string, unknown>[]> {
+		return readUpTo(this.store, { label, accessLevel: AccessQuery.all, filters: equalTo({ [field]: value }) }, MAX_PAGE_ROWS);
+	}
+
+	/** Returns the records of `label` that state `field` as one of `values`, each as its fields by name, at every level the caller holds.
+	 *  Where the type's query surface compares the field, the read carries every value as one filter the store's index runs, so the store
+	 *  reads the records that state one of them in one read keyed by the values, and its other records never enter the proof. A type that
+	 *  states the field but declares no column over it leaves nothing to read by value, so its records are read whole. Throws where a read
+	 *  the store could serve by its index instead needs the reasoner. */
+	recordsHoldingValues(declarations: TReadDeclarations, label: string, field: string, values: readonly string[]): Promise<Record<string, unknown>[]> {
+		if (values.length === 0) return Promise.resolve([]);
+		const filterable = filterableOf(declarations);
+		const filters = filterable.fieldsOf(label).includes(field) ? indexCompiled(anyOf(values.map((value) => hasValue(field, value))), label, filterable, READ_RECORDS).filters : [];
+		return readUpTo(this.store, { label, accessLevel: AccessQuery.all, filters }, MAX_PAGE_ROWS);
+	}
+
+	/** Writes a subject's facts in a graph as one record, each field that holds a value, at `accessLevel`, which its caller states. */
+	async writeFacts(subject: string, namedGraph: string, fields: Record<string, unknown>, accessLevel: AccessLevel): Promise<void> {
+		const facts = Object.fromEntries(Object.entries(fields).filter(([, object]) => object !== undefined));
+		await this.store.merge({ "@type": namedGraph, id: subject, ...facts, accessLevel });
+	}
+
+	/** Returns the records the edges `keys` of the record `name` reach, as the store holds the edges: each by the edge's key, its type,
+	 *  which the store states of each target, and its id, by the field the type declares its id. */
+	private async edgeTargets(domains: Record<string, TRegisteredDomain>, name: TRecordName, keys: readonly string[]): Promise<Array<TRecordName & { key: string }>> {
+		return (await outgoingEdgesOf(this.store, name, keys, AccessQuery.all)).map(({ type, target }) => {
+			const label = String(target[NODE_KEY.type]);
+			const domain = persistedDomainOf(domains, label);
+			if (domain === undefined) throw new Error(`a contract follows ${name.label}.${type} to a ${label} record, but none of the loaded steppers declares the type ${label}`);
+			return { key: type, label, id: String(target[domain.topology.id]) };
+		});
+	}
+
+	/** Reads the records a contract's check names: each record of `names`, and each record that an edge among the fields `follows`
+	 *  lists reaches from a record read, transitively, as the store holds each edge, with the record each edge reaches as a reference
+	 *  among the fields of the record that holds it. Where the store doesn't hold a named record, the read skips it. Throws where a
+	 *  name's type isn't declared, or an edge reaches a record of a type that isn't. */
+	async namedRecords(domains: Record<string, TRegisteredDomain>, names: readonly TRecordName[], follows: readonly TField[]): Promise<TNamedRecord[]> {
+		const accessLevel = AccessQuery.all;
+		const visited = new Set<string>();
+		const read: TNamedRecord[] = [];
+		const visit = async (reaching: readonly TRecordName[]): Promise<void> => {
+			const unread = reaching.filter((name) => !visited.has(curieOf(name)));
+			unread.forEach((name) => visited.add(curieOf(name)));
+			if (unread.length === 0) return;
+			const reads = await Promise.all(
+				unread.map(async (name) => {
+					const domain = persistedDomainOf(domains, name.label);
+					if (domain === undefined)
+						throw new Error(`a contract's check refers to the ${name.label} record ${name.id}, but none of the loaded steppers declares the type ${name.label}`);
+					const record: unknown = await this.store.readRecord({ label: name.label, schema: domain.schema }, name.id, accessLevel);
+					return { name, domain, record: record === undefined ? undefined : (record as Record<string, unknown>) };
+				}),
+			);
+			const reached = await Promise.all(
+				reads.map(async ({ name, domain, record }) => {
+					if (record === undefined) return [];
+					// A field the contract states complete is read with the record; an edge is followed to the records it reaches.
+					const edges = topologyEdges(domain.topology);
+					const followed = follows.filter(({ persistedAs, key }) => persistedAs === name.label && edges[key] !== undefined).map(({ key }) => key);
+					const targets = followed.length === 0 ? [] : await this.edgeTargets(domains, name, followed);
+					// A record's followed edges are facts of it, each a reference to the record it reaches, as the store holds the edge.
+					const reaching = Object.fromEntries(followed.map((key) => [key, targets.filter((target) => target.key === key).map(({ label, id }) => referenceTo(label, id))]));
+					read.push({ name, fields: { ...record, ...reaching } });
+					return targets.map(({ label, id }) => ({ label, id }));
+				}),
+			);
+			await visit(reached.flat());
+		};
+		await visit(names);
+		return read;
+	}
 }

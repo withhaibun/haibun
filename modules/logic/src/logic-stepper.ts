@@ -36,15 +36,15 @@ import { declaredLineLink } from "@haibun/core/lib/actuality/pipelines/waypoint-
 import { refusedResult, RefusedCall } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { stepMembers } from "./pipelines/reads.js";
 import { unificationAt, ensured, planAdvanced, planBegun, resolved, type TGoalScope } from "./pipelines/goals.js";
-import { requirementDerivation } from "./pipelines/requirements.js";
+import { TestRequirements } from "./pipelines/requirements.js";
 import { heldDerivations } from "./pipelines/held-derivations.js";
 import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { proverOf } from "./pipelines/prove.js";
 import { derivationOfRecord, derivationUnder, refuseDeclarations } from "./pipelines/registry-reads.js";
 import { callAndLine, lineAst, lineOfAst } from "@haibun/core/lib/steps/pipelines/statement-asts.js";
 import { declareVocabularies, logicEngine, reasoner, taskStatesPorts } from "./root.js";
-import { checkedExpression, countedMembers, entailedMembers, expressionCompletions, expressionReading, queryBasis } from "./pipelines/members.js";
-import { claimEntailment, instanceChecked, retrievalChecked, subsumptionChecked, type TClaimScope } from "./pipelines/claims.js";
+import { checkedExpression, ClassExpressionClaims, countedMembers, expressionCompletions, expressionReading, queryBasis, type TClaimScope } from "./pipelines/members.js";
+import { claimEntailment, instanceChecked, retrievalChecked, subsumptionChecked } from "./pipelines/claims.js";
 import { featureClaim } from "./pipelines/feature-claims.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import {
@@ -205,8 +205,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 
 	/** The members a class expression entails over the world's store, under the caller's authority. */
 	private members(expression: string) {
-		const { reasoner: reads, store, domains, records } = this.claimScope();
-		return entailedMembers(reads, store, domains, records, expression);
+		return new ClassExpressionClaims(this.claimScope()).entailedMembers(expression);
 	}
 
 	/** What a goal's proof reads, under the caller's authority. */
@@ -342,7 +341,11 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			contract: { products: DOMAIN_DERIVATION },
 			action: async ({ requirement }) => {
 				const { ctx } = this.goalScope();
-				const derivation = await requirementDerivation(reasoner(), taskStatesPorts(ctx.world), ctx.world.runtime.records, requirement, heldDerivations(ctx.registry));
+				const derivation = await new TestRequirements(reasoner(), heldDerivations(ctx.registry)).requirementDerivation(
+					taskStatesPorts(ctx.world),
+					ctx.world.runtime.records,
+					requirement,
+				);
 				return "refused" in derivation ? refusedResult(derivation) : actionOKWithProducts(derivation);
 			},
 		},

@@ -22,7 +22,7 @@ import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.
 import { watchedQueries } from "@haibun/core/lib/actuality/pipelines/waypoint-queries.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
 import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
-import { requirementVerdicts } from "./requirements.js";
+import { TestRequirements } from "./requirements.js";
 import { criteriaLinks } from "@haibun/core/lib/records/pipelines/criteria-links.js";
 import { criteriaOf } from "@haibun/core/lib/records/derivations/criteria.js";
 import { inCall, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
@@ -45,7 +45,7 @@ import { RULE_SET } from "../domains/reasoning.js";
 import { derivedOf, heldDerivations, type THeldDerivations } from "./held-derivations.js";
 import type { TGoalProof } from "../domains/logic.js";
 import type { TReasoner } from "../ports.js";
-import { readerOf, writeFacts } from "./reads.js";
+import { LogicStore } from "./reads.js";
 import { PLAN_FIELD, PLAN_LABEL, PlanRecordSchema, type TPlanRecord } from "../domains/plan.js";
 
 /** What a goal's proof reads: the context whose steps and domains state the rules and whose store holds the facts, the reasoner,
@@ -81,7 +81,7 @@ const unmetOf = ({ goal, unmet }: TGoalResolution): string => (unmet === undefin
 
 /** Proves a goal over the facts the store holds now. */
 async function resolutionOf(scope: TGoalScope, goal: string): Promise<TGoalResolution> {
-	const reader = readerOf(storeOf(scope));
+	const reader = new LogicStore(storeOf(scope)).reader();
 	return itemAt(await resolutions(scope, [goal], await reader.products(actualityFeatureOf(scope.ctx.world.tag))), 0);
 }
 
@@ -108,7 +108,7 @@ export async function resolved(scope: TGoalScope, parent: TFeatureStep, goal: st
 	const [fact] = resolution.factIds;
 	if (fact === undefined) return actionOKWithProducts(resolution);
 	const record = producingStepRecord(fact);
-	const [stated] = await readerOf(storeOf(scope)).facts({ subject: record, predicate: SEQ_PATH_FIELD.stepText, namedGraph: SEQ_PATH_LABEL });
+	const [stated] = await new LogicStore(storeOf(scope)).reader().facts({ subject: record, predicate: SEQ_PATH_FIELD.stepText, namedGraph: SEQ_PATH_LABEL });
 	const line = stated?.object;
 	if (typeof line !== "string")
 		throw new Error(
@@ -144,8 +144,7 @@ async function writePlan(scope: TGoalScope, plan: string, { goal, owner, factIds
 	const store = storeOf(scope);
 	const generatedAtTime = new Date(scope.ctx.world.clock.now()).toISOString();
 	await store.remove({ label: PLAN_LABEL, id: plan });
-	await writeFacts(
-		store,
+	await new LogicStore(store).writeFacts(
 		plan,
 		PLAN_LABEL,
 		{ [PLAN_FIELD.goal]: goal, [PLAN_FIELD.factIds]: factIds, [PLAN_FIELD.owner]: owner, [PLAN_FIELD.generatedAtTime]: generatedAtTime },
@@ -206,7 +205,7 @@ export async function planAdvanced(scope: TGoalScope, parent: TFeatureStep, plan
  *  goal whose every plan is one step on offer is left out, and a fact whose id doesn't name a step holds at every step. */
 async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined) {
 	const { steppers, world } = scope.ctx;
-	const reader = readerOf(storeOf(scope), asOf);
+	const reader = new LogicStore(storeOf(scope)).reader(asOf);
 	const facts = await reader.products(actualityFeatureOf(world.tag));
 	const signatures = stepSignatures(steppers);
 	// A reference names a record of its target, so the goal is the target where a step returns it.
@@ -242,7 +241,7 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asO
 	const watched = asOf === undefined ? await watchedQueries(storeOf(scope)) : [];
 	const read =
 		asOf === undefined
-			? await requirementVerdicts(scope.reasoner, taskStates, scope.ctx.world.runtime.records, heldDerivations(scope.ctx.registry))
+			? await new TestRequirements(scope.reasoner, heldDerivations(scope.ctx.registry)).requirementVerdicts(taskStates, scope.ctx.world.runtime.records)
 			: { types: [], requirements: [], tests: [] };
 	if ("refused" in read) return refusedResult(read);
 	const watchedStatements = watched.map(({ address, name, statement, evaluatedBy, verdict }) => ({

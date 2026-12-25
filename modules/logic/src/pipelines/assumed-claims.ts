@@ -19,9 +19,9 @@ import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit
 import { readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import { RULE_SET } from "../domains/reasoning.js";
 import { quadsText } from "../derivations/n3.js";
-import { instanceChecked, REFUTED_BY, type TClaimScope } from "./claims.js";
-import { factsOfTypes, membershipRefuted, queryBasis } from "./members.js";
-import { factsOfRecord, readerOf, recordsHoldingValues } from "./reads.js";
+import { instanceChecked, REFUTED_BY } from "./claims.js";
+import { ClassExpressionClaims, queryBasis, type TClaimScope } from "./members.js";
+import { factsOfRecord, LogicStore } from "./reads.js";
 import { explain } from "./reason.js";
 import type { TTranslatedCheck } from "./translated.js";
 import { ASSUMED_CHECK, CLAIM_CHECK, CLAIM_CHECK_IRIS, checkN3, type TClaimCheck, type TField, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
@@ -63,7 +63,8 @@ async function consistency(scope: TClaimScope, label: string, written: readonly 
 	const test = `the ${label} is consistent with the ontology`;
 	const basis = queryBasis(scope.domains);
 	const terms = await basis.termsOf(scope.records);
-	const { facts, truncated } = await factsOfTypes(scope.store, terms, [label]);
+	const claimed = new ClassExpressionClaims(scope);
+	const { facts, truncated } = await claimed.factsOfTypes(terms, [label]);
 	// Each record written is a member of its type, though it states a field of the type's only in its id.
 	const members = written.map((subject) => DataFactory.quad(terms.individualAt(curieOf(subject)), DataFactory.namedNode(RDF.type), terms.classIri(label)));
 	const records = [facts, quadsText(members)].join("\n");
@@ -72,7 +73,7 @@ async function consistency(scope: TClaimScope, label: string, written: readonly 
 	const claims = await Promise.all(
 		written.map(async (subject): Promise<TAssumedClaim> => {
 			if (clashing.has(curieOf(subject))) {
-				const refuting = await membershipRefuted(scope.reasoner, scope.store, scope.domains, scope.records, { persistedAs: label, id: subject.id }, label);
+				const refuting = await claimed.membershipRefuted({ persistedAs: label, id: subject.id }, label);
 				if (refuting === undefined)
 					throw new Error(
 						`the rules entail that the ${label} ${subject.id} is a member of two disjoint classes, but the disjointness query returned no disjointness for it. Check the disjointness query.`,
@@ -138,7 +139,8 @@ async function identities(scope: TClaimScope, label: string, written: readonly T
 	const sharing = persisted.filter((topology) => topology.observesActuality !== true && fieldsWithIris(topology, keys).length > 0);
 	const basis = queryBasis(scope.domains);
 	const terms = await basis.termsOf(scope.records);
-	const reader = readerOf(scope.store);
+	const store = new LogicStore(scope.store);
+	const reader = store.reader();
 	// The written records are read once, keyed by the names the step wrote them under, and each own field's facts are those records'
 	// facts under the field's name. A read per written record makes the store read the record and the type's edges again for
 	// every record the step wrote, and the store runs them one at a time, so every other statement of the write waits behind them.
@@ -159,7 +161,7 @@ async function identities(scope: TClaimScope, label: string, written: readonly T
 					fieldsWithIris(topology, keys).map(async (field) => {
 						const iri = declaredFieldIri(topology, field);
 						const values = ownValues.find((held) => held.iri === iri)?.values ?? [];
-						const records = await recordsHoldingValues(scope.store, declarations, topology.persistedAs, field, values);
+						const records = await store.recordsHoldingValues(declarations, topology.persistedAs, field, values);
 						return records.map((record) => factsOfRecord(topology.persistedAs, record));
 					}),
 				),
@@ -197,7 +199,7 @@ export type TAnchorCheck = (record: TRecordName, quoting: readonly TField[]) => 
  *  the passages its writer anchored state the digest of the Bodies it read, so a Body edited while the step ran leaves the claim
  *  unproved. A record that doesn't cite a passage doesn't make the claim. The records are read once, one read of each type. */
 async function passageClaims(scope: TClaimScope, check: TAnchorCheck, written: readonly TRecordName[]): Promise<TAssumedClaims> {
-	const fields = await readerOf(scope.store).named(written);
+	const fields = await new LogicStore(scope.store).reader().named(written);
 	const cites = new Set(fields.flatMap(({ subject, predicate, namedGraph }) => (predicate === EVIDENCE_EDGE.rel ? [curieOf({ label: namedGraph, id: subject })] : [])));
 	const checked = await Promise.all(
 		written

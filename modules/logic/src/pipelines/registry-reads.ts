@@ -15,7 +15,7 @@ import { declaredSteps, predicatesOf } from "@haibun/core/lib/steps/derivations/
 import type { TDerivation } from "../domains/logic.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { declarationFindings } from "../derivations/declarations.js";
-import { recordsWhere } from "./reads.js";
+import { LogicStore } from "./reads.js";
 import { claimProofs } from "./assumed-claims.js";
 import { checkFrames, contractProofs } from "./contract-checks.js";
 import { checkedRelations } from "../derivations/contract-declarations.js";
@@ -33,7 +33,7 @@ const isNodeOf =
 /** Returns the derivation of the step whose record `name` names, from the records its proof wrote in its actuality feature, with
  *  EYE's proof of each check of its contract, which EYE proves from the facts the record states each check read. */
 async function derivationRecorded(world: TWorld, steppers: AStepper[], reasoner: TReasoner, name: TRecordName): Promise<TDerivation> {
-	const records = await recordsWhere(world.shared.getStore(), SEQ_PATH_LABEL, SEQ_PATH_FIELD.actuality, name.actuality);
+	const records = await new LogicStore(world.shared.getStore()).recordsWhere(SEQ_PATH_LABEL, SEQ_PATH_FIELD.actuality, name.actuality);
 	const id = formatRecordName(name);
 	const checks = records.find((record) => record[SEQ_PATH_FIELD.id] === id)?.[SEQ_PATH_FIELD.contract];
 	const scope = { reasoner, store: world.shared.getStore(), domains: world.domains, records: world.runtime.records };
