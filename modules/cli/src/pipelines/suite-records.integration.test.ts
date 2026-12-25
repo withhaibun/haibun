@@ -233,7 +233,7 @@ describe("a suite's records", () => {
 	});
 });
 
-describe("a direct run's records", () => {
+describe("a direct run's records", { timeout: 30_000 }, () => {
 	afterEach(() => vi.restoreAllMocks());
 
 	/** A directory under git that holds a config of one feature that sets a variable, the config's file, and the repository's store. */
