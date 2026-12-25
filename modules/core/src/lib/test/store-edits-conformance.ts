@@ -41,7 +41,7 @@ import { readDeclarationsOf } from "../records/derivations/read-records.js";
 import { readVersioned } from "../records/pipelines/record-versions.js";
 import { readUpTo, recordOf } from "../records/pipelines/record-reads.js";
 import { carriedActivities, writingActivities } from "../records/pipelines/writing-activities.js";
-import { ENGINE_WRITE_ISSUE, runCarrying, runEngineWrite, WRITER_STATED_ISSUE } from "../records/domains/engine-writes.js";
+import { DEPENDS_ISSUE, ENGINE_WRITE_ISSUE, runCarrying, runEngineWrite, WRITER_STATED_ISSUE } from "../records/domains/engine-writes.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { carriedRefusal } from "../transport/domains/rpc-wire.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
@@ -176,6 +176,8 @@ export function describeStoreEdits(
 
 		/** The types of the records that state something of a Note or of its text alone. */
 		const STATED_OF_A_NOTE = [REVISION_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL];
+		/** The relations by which a record of those types depends on its target. */
+		const DEPENDS_BY: readonly string[] = [LinkRelations.REVISION_OF.rel, DRAFT_SOURCE, UPDATE_DRAFT];
 		/** The levels of the records of each of those types that the store holds. */
 		const levelsStated = (store: IQuadStore) =>
 			Promise.all(STATED_OF_A_NOTE.map(async (label) => (await readUpTo(store, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS)).map((record) => record.accessLevel)));
@@ -215,6 +217,27 @@ export function describeStoreEdits(
 			expect(await sorted()).toEqual(after);
 			await store.merge({ "@type": NOTE_LABEL, "@id": restricted, accessLevel: open });
 			expect(await sorted(), "a draft holds what its writers deleted, so a record that is opened again doesn't open it").toEqual(after);
+			await done?.();
+		});
+
+		it("refuses to remove the link from a revision, a draft or an update to what it depends on, through which a restriction of its record reaches it", async () => {
+			const { store } = await opened();
+			await editedAndDrafted(store, "One");
+			const refused = new Set<string>();
+			for (const label of STATED_OF_A_NOTE)
+				for (const { id } of await readUpTo(store, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS))
+					for (const { predicate, object, objectType } of await store.query({ subject: String(id), namedGraph: label })) {
+						if (!DEPENDS_BY.includes(predicate)) continue;
+						const removal = { label, id: String(id), edge: { rel: predicate, to: { label: String(objectType), id: String(object) } } };
+						await expect(store.remove(removal)).rejects.toMatchObject(fieldRefusal(predicate, DEPENDS_ISSUE));
+						refused.add(`${label} ${predicate}`);
+					}
+			expect([...refused].sort()).toEqual([
+				`${REVISION_LABEL} revisionOf`,
+				`${TEXT_DRAFT_LABEL} hasSource`,
+				`${TEXT_DRAFT_UPDATE_LABEL} hasSource`,
+				`${TEXT_DRAFT_UPDATE_LABEL} isPartOf`,
+			]);
 			await done?.();
 		});
 
