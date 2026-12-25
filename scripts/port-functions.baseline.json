@@ -60,8 +60,5 @@
 	},
 	"modules/shu/src/pipelines/graph-source.ts": {
 		"takes TWorld, as 2 or more other exported functions of the file do": 9
-	},
-	"modules/web-playwright/src/pipelines/relay-tabs.ts": {
-		"takes TBrowserRelay, as 2 or more other exported functions of the file do": 3
 	}
 }

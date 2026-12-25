@@ -102,7 +102,7 @@ import {
 	dragOver,
 } from "./pipelines/page-input.js";
 import { canvasIsEmpty, readThePage, screenshotOf } from "./pipelines/page-reads.js";
-import { listTabs, openTab, readTab } from "./pipelines/relay-tabs.js";
+import { RelayTabs } from "./pipelines/relay-tabs.js";
 import { AUTHORIZATION, authorization, logout, request, requestToken, setExtraHTTPHeaders, type TRestContext, jsonResponse } from "./pipelines/rest.js";
 import { captureScreenshot } from "./pipelines/screenshots.js";
 import type { TBrowserOptions, TBrowserRelay, TTwin } from "./ports.js";
@@ -686,7 +686,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_BROWSER_TABS },
 				action: () =>
 					this.#withRelay(async (relay) => {
-						const { tabs } = await listTabs(relay);
+						const { tabs } = await new RelayTabs(relay).list();
 						return actionOKWithProducts({ tabs, ...counted(tabs.length) });
 					}),
 			},
@@ -697,7 +697,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				description:
 					"The title, address and text of the page a tab of the attached browser shows, read by the extension without the debugger, so Chrome doesn't show its debugging infobar.",
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_BROWSER_TAB_TEXT },
-				action: ({ tabId }) => this.#withRelay(async (relay) => actionOKWithProducts(await readTab(relay, tabId))),
+				action: ({ tabId }) => this.#withRelay(async (relay) => actionOKWithProducts(await new RelayTabs(relay).read(tabId))),
 			},
 			openBrowserTab: {
 				capability: WEB_PLAYWRIGHT_ACTIONS.openTab,
@@ -706,7 +706,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				contract: { products: DOMAIN_BROWSER_TAB, changes: [] },
 				action: ({ url }) => {
 					requireOpenable(this.getWorld(), new URL(url));
-					return this.#withRelay(async (relay) => actionOKWithProducts(await openTab(relay, url)));
+					return this.#withRelay(async (relay) => actionOKWithProducts(await new RelayTabs(relay).open(url)));
 				},
 			},
 			closeBrowserTab: {

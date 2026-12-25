@@ -2,11 +2,20 @@
 import { BrowserTabSchema, BrowserTabTextSchema, type TBrowserTab, type TBrowserTabText } from "../domains/relay.js";
 import type { TBrowserRelay } from "../ports.js";
 
-/** Every tab open in the attached browser that states its id. */
-export const listTabs = async (relay: TBrowserRelay): Promise<{ tabs: TBrowserTab[] }> => ({
-	tabs: (await relay.listTabs()).filter((tab) => tab.id !== undefined).map((tab) => BrowserTabSchema.parse(tab)),
-});
+/** The tabs of the browser a person attached, through its relay. */
+export class RelayTabs {
+	constructor(private readonly relay: TBrowserRelay) {}
 
-export const readTab = async (relay: TBrowserRelay, tabId: number): Promise<TBrowserTabText> => BrowserTabTextSchema.parse(await relay.readTab(tabId));
+	/** Every tab open in the attached browser that states its id. */
+	async list(): Promise<{ tabs: TBrowserTab[] }> {
+		return { tabs: (await this.relay.listTabs()).filter((tab) => tab.id !== undefined).map((tab) => BrowserTabSchema.parse(tab)) };
+	}
 
-export const openTab = async (relay: TBrowserRelay, url: string): Promise<TBrowserTab> => BrowserTabSchema.parse(await relay.openTab(url));
+	async read(tabId: number): Promise<TBrowserTabText> {
+		return BrowserTabTextSchema.parse(await this.relay.readTab(tabId));
+	}
+
+	async open(url: string): Promise<TBrowserTab> {
+		return BrowserTabSchema.parse(await this.relay.openTab(url));
+	}
+}
