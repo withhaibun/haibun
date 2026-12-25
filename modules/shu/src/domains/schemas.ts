@@ -152,7 +152,6 @@ export const UnificationViewSchema = z.object({
 	goalsOpen: z.boolean().describe("Whether a reader opened the section of goals, which stays closed unless a goal is addressed"),
 	openFacets: z.array(z.enum(CRITERION_FACETS)).describe("The sections of criteria a reader opened"),
 	closedFacets: z.array(z.enum(CRITERION_FACETS)).describe("The sections of criteria a reader closed"),
-	closedBindings: z.array(z.string()),
 	openProofs: z.array(z.string()).describe("The waypoints whose proof shows"),
 	openGroups: z.array(z.string()).describe("The groups of criteria a reader opened: a requirement's parts by its address, a config's features by its config"),
 	closedGroups: z.array(z.string()).describe("The groups of criteria a reader closed, by the same keys"),

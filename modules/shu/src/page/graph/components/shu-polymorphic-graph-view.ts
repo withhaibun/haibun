@@ -72,6 +72,7 @@ import "./shu-polymorphic-settings.js";
 import { viewHeadCss, viewActions, rotateControls, SETTINGS_GROUP_NAMES } from "./view-head.js";
 import { iconToggle } from "../../components/styles.js";
 import { enterTopLayer, leaveTopLayer } from "../../components/top-layer.js";
+import type { TGraphRoom } from "../controllers/graph-scope.js";
 import { frameRole } from "../../components/accessible-attributes.js";
 import type { TSettingsGroup } from "../../../domains/elements.js";
 
@@ -123,6 +124,9 @@ const FISHEYE_CSS = `
 `;
 // U-DECISION: the latest-step chip keeps its whole text on the one status line and the counts give way to it, cut with an
 // ellipsis and stated whole in their title, since a chip cut to "take a s…" doesn't name the step.
+
+/** The room of an embedded graph whose host names none: the whole window. */
+const WINDOW_ROOM: TGraphRoom = { enter: enterTopLayer, leave: leaveTopLayer };
 
 const PolymorphicStateSchema = z.object({
 	...clusteredGraphStateShape,
@@ -677,8 +681,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (root === null) throw new Error(`<${this.localName}> can't expand before it has rendered`);
 		this.setState({ expanded });
 		const { scene } = this;
-		if (expanded) scene === null ? enterTopLayer(root) : scene.expandInPlace(() => enterTopLayer(root));
-		else scene === null ? leaveTopLayer(root) : scene.collapseInPlace(() => leaveTopLayer(root));
+		const { room = WINDOW_ROOM } = this.graphScope();
+		if (expanded) scene === null ? room.enter(root) : scene.expandInPlace(() => room.enter(root));
+		else scene === null ? room.leave(root) : scene.collapseInPlace(() => room.leave(root));
 	}
 
 	/** Escape returns an expanded graph to its host, before the column that holds the graph takes the key to close itself. */
@@ -737,6 +742,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	protected override onGraphConnected(): void {
 		super.onGraphConnected();
+		const { layout } = this.graphScope();
+		if (layout !== undefined) this.opensWith({ viewType: layout });
 		// The scene outputs this view takes beyond the ones every host does.
 		this.autoListen(this, GRAPH_SCENE_EVENT.RESCHEDULE_REQUEST, ((e: CustomEvent<{ updates: RescheduleUpdate[] }>) => {
 			void this.applyReschedule(e.detail.updates);

@@ -372,6 +372,18 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return { ...Object.fromEntries(names.map((name) => [name, initial[name]])), ...this.#preferences.saved() };
 	}
 
+	/** Opens the view with `fields` in place of their initial values, as the host that embeds it states: a field the reader stored a choice of keeps it. */
+	protected opensWith(fields: Partial<z.infer<T>>): void {
+		this.#initial = { ...this.#initial, ...fields };
+		const saved = this.#preferences.saved();
+		this.#restoring = true;
+		try {
+			this.setState(Object.fromEntries(Object.entries(fields).filter(([name]) => !(name in saved))) as Partial<z.infer<T>>);
+		} finally {
+			this.#restoring = false;
+		}
+	}
+
 	/** Shows the reader's stored choices again, after options the element showed without storing them. */
 	returnToChoices(): void {
 		this.applySceneState(this.savedChoices());

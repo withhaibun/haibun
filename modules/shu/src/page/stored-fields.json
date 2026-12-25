@@ -300,6 +300,22 @@
 			"showControls"
 		]
 	},
+	"shu-path-column": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"closedBindings": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				},
+				"description": "The inputs of a path whose fields a reader closed"
+			}
+		},
+		"required": [
+			"closedBindings"
+		]
+	},
 	"shu-permissions": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
 		"type": "object",
@@ -524,12 +540,6 @@
 				},
 				"description": "The sections of criteria a reader closed"
 			},
-			"closedBindings": {
-				"type": "array",
-				"items": {
-					"type": "string"
-				}
-			},
 			"openProofs": {
 				"type": "array",
 				"items": {
@@ -556,7 +566,6 @@
 			"goalsOpen",
 			"openFacets",
 			"closedFacets",
-			"closedBindings",
 			"openProofs",
 			"openGroups",
 			"closedGroups"

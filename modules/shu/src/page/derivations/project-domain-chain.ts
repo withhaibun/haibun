@@ -115,8 +115,13 @@ export type TChainLinks = { readonly typeOf: (domain: string) => string; readonl
 /** The link to the record `id` of the type `persistedAs`. */
 const recordLink = (address: TIndividualAddress): TNodeLink => ({ href: paneHref({ paneType: "entity", ...address }) });
 
-/** What a node leads to by what it stands for: a type's view, a domain's goal or, where it is no goal, its type's view, and the record of the step that produced a fact. */
-export type TNodeLinks = { readonly type: (domain: string) => TNodeLink; readonly domain: (domain: string) => TNodeLink; readonly fact: (factId: string) => TNodeLink };
+/** What a node leads to by what it stands for: a type's view, a domain's goal or, where it is no goal, its type's view, the record of the step that produced a fact, and a record. */
+export type TNodeLinks = {
+	readonly type: (domain: string) => TNodeLink;
+	readonly domain: (domain: string) => TNodeLink;
+	readonly fact: (factId: string) => TNodeLink;
+	readonly record: (address: TIndividualAddress) => TNodeLink;
+};
 
 /** Returns the links of a projected graph's nodes, where `goals` are the domains the Unification view lists a goal of. */
 export function nodeLinks(goals: ReadonlySet<string>, { typeOf, stepShownAs }: TChainLinks): TNodeLinks {
@@ -125,6 +130,7 @@ export function nodeLinks(goals: ReadonlySet<string>, { typeOf, stepShownAs }: T
 		type,
 		domain: (domain) => (goals.has(domain) ? { href: unificationHref(UNIFICATION_PARAM.GOAL, domain) } : type(domain)),
 		fact: (factId) => recordLink({ persistedAs: stepShownAs(), id: producingStepRecord(factId) }),
+		record: recordLink,
 	};
 }
 

@@ -5,7 +5,7 @@
  * any earlier step in `m.steps` produces a sub-domain that fills one of the
  * goal-step's composite field slots. The projection mirrors this exactly:
  *
- *   - Step nodes are emitted up-front with the default kind. Steps are shared
+ *   - Step nodes are emitted up-front with the step kind. Steps are shared
  *     across paths by `(stepperName, stepName)`; a step that appears in
  *     every path renders as one node with its incoming edges tagged with
  *     every participating path id. Every step also carries its
@@ -75,7 +75,7 @@ function fieldNodeId(parentDomain: string, fieldPath: string): string {
  * so a route used by every path renders as one arrow; the merged entry's
  * `paths` is the union of every participating path id.
  */
-class EdgeBag {
+export class EdgeBag {
 	private readonly byKey = new Map<string, TGraphEdge>();
 
 	add(edge: TGraphEdge): void {
@@ -127,7 +127,7 @@ function emitBinding(binding: TBinding, taker: TStepNode, ctx: TEmitContext): st
 	// each field, draw `field → composite` edges so the assembled composite is
 	// what the consuming step receives.
 	const compositeId = `composite:${binding.domain}`;
-	if (!ctx.nodes.has(compositeId)) ctx.nodes.set(compositeId, { id: compositeId, label: binding.domain, kind: NODE_KIND.reachable, link: ctx.links.domain(binding.domain) });
+	if (!ctx.nodes.has(compositeId)) ctx.nodes.set(compositeId, { id: compositeId, label: binding.domain, kind: NODE_KIND.composite, link: ctx.links.domain(binding.domain) });
 	for (const field of binding.fields) {
 		emitField(field, binding.domain, "", compositeId, taker, ctx);
 	}
@@ -213,7 +213,7 @@ export function projectGoalPaths(input: TGoalPathsInput, links: TNodeLinks): TGr
 			const stepNode = { id: stepId, form: { method: stepMethodName(step.stepperName, step.stepName) } };
 			stepNodes.push(stepNode);
 			producerByDomain.set(step.produces, stepNode);
-			if (!nodes.has(stepId)) nodes.set(stepId, { id: stepId, label: stepLabelOf(step), kind: NODE_KIND.default, link: stepNode.form });
+			if (!nodes.has(stepId)) nodes.set(stepId, { id: stepId, label: stepLabelOf(step), kind: NODE_KIND.step, link: stepNode.form });
 		});
 
 		const goalStep = itemAt(stepNodes, stepNodes.length - 1);

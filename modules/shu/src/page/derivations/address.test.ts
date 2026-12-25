@@ -25,7 +25,6 @@ const EVERY: TRouteState = RouteStateSchema.parse({
 	"ask-at": 1795959955463,
 	"u-waypoint": "VC issued",
 	"u-criterion": "e:Requirement:hang",
-	"u-plan": "e:Action:hang",
 	"g-layout": "lr",
 	"g-type": ["Email", "Action"],
 	"g-query": ["Email:folder%20value%20'INBOX'"],

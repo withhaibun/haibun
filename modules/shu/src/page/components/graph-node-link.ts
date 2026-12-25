@@ -9,7 +9,7 @@ export const nodeLinkRefusal = (id: string, href: string): string => `graph node
 
 /** Opens what `node` leads to: the form of a step, a declaration's source, or beside the pane that holds `from` the pane its address names. */
 export function openGraphNode(from: Element, { id, link }: TGraphNode): void {
-	if ("method" in link) return chooseStep(from, { method: link.method });
+	if ("method" in link) return chooseStep(from, link);
 	if ("source" in link) return openDeclaration(from, link.source);
 	const addressed = deepLinkOf(link.href);
 	if (addressed === null) throw new Error(nodeLinkRefusal(id, link.href));

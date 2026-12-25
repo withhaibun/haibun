@@ -19,6 +19,8 @@ import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { entryOf, SCOPE } from "../../domains/current-subject.js";
 import { storedFields } from "../../controllers/setting-controller.js";
 import type { TSceneState } from "../derivations/scenes.js";
+import { pagePreferences } from "../../root.js";
+import { persistingUnder, provideGraphScope } from "../controllers/graph-scope.js";
 import { VIEW } from "../domains/views.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
 import { SAVES_A_SCENE, sceneUnoffered } from "../controllers/scenes-controller.js";
@@ -134,6 +136,28 @@ describe("the graph view's saved scenes", () => {
 		pressScenes();
 		await vi.waitFor(() => expect(offered()).toContain(NIGHT));
 		expect(refusalsIn(view)).toEqual([]);
+	});
+
+	it("opens embedded in the layout its host states, without storing it, and in the one its reader chose there where there is one", async () => {
+		const persist = "an-embedded-graph";
+		const embedded = async (): Promise<unknown> => {
+			const host = document.createElement("div");
+			provideGraphScope(host, { ...persistingUnder(persist), layout: VIEW.lr });
+			view = document.createElement(SHU_TAG.POLYMORPHIC_GRAPH_VIEW) as LitElement;
+			view.toggleAttribute("data-external", true);
+			host.append(view);
+			document.body.append(host);
+			await view.updateComplete;
+			return stateOf().viewType;
+		};
+		const stateOf = (): { viewType: string } => (view as unknown as { state: { viewType: string } }).state;
+		expect(await embedded()).toBe(VIEW.lr);
+		pagePreferences().flush();
+		expect(storedFields(SHU_TAG.POLYMORPHIC_GRAPH_VIEW, persist)?.viewType, "a layout its reader didn't choose isn't stored").toBeUndefined();
+		(view as unknown as { setState(state: { viewType: string }): void }).setState({ viewType: VIEW.td });
+		pagePreferences().flush();
+		document.body.replaceChildren();
+		expect(await embedded()).toBe(VIEW.td);
 	});
 
 	it("offers a scene it saved, and states that it shows it", async () => {

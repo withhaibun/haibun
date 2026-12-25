@@ -12,6 +12,8 @@
  * that include it, in `edge.paths`.
  */
 
+import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
+import type { TCriterionFacet } from "@haibun/core/lib/domains/goal-resolution.js";
 import type { TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import type { TLevelStatus } from "@haibun/core/lib/actuality/domains/level-status.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
@@ -20,6 +22,8 @@ import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js"
 /** The built-in kinds that style a node. */
 export const NODE_KIND = {
 	default: "default",
+	step: "step",
+	composite: "composite",
 	satisfied: "satisfied",
 	reachable: "reachable",
 	unreachable: "unreachable",
@@ -32,8 +36,10 @@ export const NODE_KIND = {
 
 // U-DECISION: a node's kind is its type in the scene and in its filter's chips, so a feature's status and a waypoint's verdict are part of
 // the kind, as `feature-<status>` and `waypoint-<verdict>`, and a reader shows and hides each.
+/** The kind of a criterion's node, which states its facet and the verdict its assertions or its parts give now. */
+export const criterionNodeKind = (facet: TCriterionFacet, verdict: TVerdict): string => `${facet}-${verdict}`;
 /** The kind of a waypoint's node, which states the verdict its proof gives now. */
-export const waypointNodeKind = (verdict: TVerdict): string => `waypoint-${verdict}`;
+export const waypointNodeKind = (verdict: TVerdict): string => criterionNodeKind(TEST_CASE_KIND.waypoint, verdict);
 /** The kind of a feature's node, which states its status as the levels of actuality state it. */
 export const featureNodeKind = (status: TLevelStatus): string => `feature-${status}`;
 
@@ -52,7 +58,7 @@ export const EDGE_KIND = {
 } as const;
 
 /** What a press on a node opens: the pane an address of the page names, the form of a step, or the source of a declaration. */
-export type TNodeLink = { readonly href: string } | { readonly method: TStepMethod } | { readonly source: TSourceLink };
+export type TNodeLink = { readonly href: string } | { readonly method: TStepMethod; readonly args?: Record<string, unknown> } | { readonly source: TSourceLink };
 
 export type TGraphNode = {
 	/** Unique within the graph. */

@@ -61,7 +61,7 @@ export const CARRIED_TEXT = "body";
 
 /** The hash params that carry a deep-link into the Unification view: the goal the view opens, or the waypoint it opens instead. The
  *  chain view and the projection's links write them. The Unification view and the chain view read them. */
-export const UNIFICATION_PARAM = { GOAL: "u-goal", WAYPOINT: "u-waypoint", CRITERION: "u-criterion", PLAN: "u-plan" } as const;
+export const UNIFICATION_PARAM = { GOAL: "u-goal", WAYPOINT: "u-waypoint", CRITERION: "u-criterion" } as const;
 
 /** The custom property a docked pane sets on its positioning host to the height of its closed strip. The host reserves
  *  that height, so the closed pane doesn't cover content. */
@@ -138,6 +138,9 @@ export const THREAD_ORDER_STATED = "Threads by their latest response, newest fir
 
 /** The display label of each index layout control. */
 export const INDEX_LAYOUT_LABEL: Readonly<Record<TIndexLayout, string>> = { [INDEX_LAYOUT.table]: "Table", [INDEX_LAYOUT.cards]: "Cards", [INDEX_LAYOUT.thread]: "Threaded" };
+
+/** The title of the pane of the paths to `name`. */
+export const pathPaneLabel = (name: string): string => `Path to ${name}`;
 
 /** The title of a thread pane for `subject`. */
 export const threadPaneLabel = (subject: string): string => `Thread: ${subject}`;
@@ -314,6 +317,7 @@ export const SHU_TAG = {
 	THREAD_COLUMN: "shu-thread-column",
 	STEP_DETAIL: "shu-step-detail",
 	STEP_DEFINITION: "shu-step-definition",
+	PATH_COLUMN: "shu-path-column",
 	ACTION_COLUMN: "shu-action-column",
 	SOURCE_COLUMN: "shu-source-column",
 	INDEX_SUMMARY: "shu-index-summary",

@@ -18,8 +18,7 @@ import { segmentedGroup } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 import { disclosure, iconToggle, listWith, shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS, SHU_PANE_HEIGHT_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
-import { BODY_FRAME_TITLE, OPEN_THREAD_LABEL, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS, UNIFICATION_PARAM } from "../../domains/elements.js";
-import { unificationHref } from "../derivations/project-domain-chain.js";
+import { BODY_FRAME_TITLE, OPEN_THREAD_LABEL, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
 import { MarkdownRendererController } from "../controllers/markdown-renderer-controller.js";
@@ -676,8 +675,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// so opening the details doesn't move the body below the metadata.
 		const refused = this.#statedError === undefined ? nothing : refusalTpl(this.#statedError);
 		const missed = this.#missed === undefined ? nothing : html`${readEarlierTpl(this.#missed)}${pairingForRefusalTpl(this.#missed)}`;
-		const plan =
-			address !== undefined ? html`<p>${planLinkTpl(unificationHref(UNIFICATION_PARAM.PLAN, recordCriterionAddress(address)), pageConcern("entity-plan"))}</p>` : nothing;
+		const plan = address !== undefined ? html`<p>${planLinkTpl(recordCriterionAddress(address), pageConcern("entity-plan"))}</p>` : nothing;
 		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.#outsideTpl()}${missed}${this.renderFromStore()}${identity}${recordStepsBar}${plan}${refused}${reading}${this.#renderEditedBody(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
 	}
 

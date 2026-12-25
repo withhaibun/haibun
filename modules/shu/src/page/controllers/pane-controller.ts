@@ -15,6 +15,7 @@ import { OPEN_ADDRESS, type TPageRefusal, type TRemedyAddress } from "../domains
 import type { TPaneMarks, TStripElement } from "../ports.js";
 import type { ShuEntityColumn } from "../components/shu-entity-column.js";
 import type { ShuStepDefinition } from "../components/shu-step-definition.js";
+import type { ShuPathColumn } from "../components/shu-path-column.js";
 import type { ShuActionColumn } from "../components/shu-action-column.js";
 import type { ShuSourceColumn } from "../components/shu-source-column.js";
 import type { ShuFilterColumn } from "../components/shu-filter-column.js";
@@ -59,6 +60,7 @@ export const PANE_ATTACH: Panes.TPaneAttach = {
 	"filter-query": (d, view) => (view as ShuFilterColumn).openQuery(d.persistedAs, d.expression),
 	thread: (d, view) => (view as ShuThreadColumn).open(d.persistedAs, d.subject),
 	step: (d, view) => (view as ShuStepDefinition).open(d.method),
+	path: (d, view) => (view as ShuPathColumn).open(d.plan),
 	action: (d, view) => (view as ShuActionColumn).open(d.action),
 	source: (d, view) => (view as ShuSourceColumn).open({ package: d.package, path: d.path }, d.line),
 };

@@ -87,6 +87,7 @@ const VIEWS_LOADED_ON_OPEN = {
 	[SHU_TAG.AUTHORING]: loadedOnFirstUse(() => import("../src/page/components/shu-authoring.js").then(() => undefined)),
 	[SHU_TAG.TYPE_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-type-column.js").then(() => undefined)),
 	[SHU_TAG.STEP_DEFINITION]: loadedOnFirstUse(() => import("../src/page/components/shu-step-definition.js").then(() => undefined)),
+	[SHU_TAG.PATH_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-path-column.js").then(() => undefined)),
 	[SHU_TAG.SOURCE_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-source-column.js").then(() => undefined)),
 	[SHU_TAG.ACTION_COLUMN]: loadedOnFirstUse(() => import("../src/page/components/shu-action-column.js").then(() => undefined)),
 };

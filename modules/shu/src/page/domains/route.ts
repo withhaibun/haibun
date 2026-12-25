@@ -42,7 +42,6 @@ export const RouteStateSchema = z.object({
 	[UNIFICATION_PARAM.GOAL]: text("The goal the Unification view opens"),
 	[UNIFICATION_PARAM.WAYPOINT]: text("The waypoint the Unification view selects"),
 	[UNIFICATION_PARAM.CRITERION]: text("The criterion the Unification view opens at"),
-	[UNIFICATION_PARAM.PLAN]: text("What the Unification view plans a path to"),
 	// The columns and then the active pane end an address.
 	[COLUMN_PARAM]: z.array(z.string().min(1)).default([]).describe("The open columns"),
 	[ACTIVE_PARAM]: text("The active pane"),

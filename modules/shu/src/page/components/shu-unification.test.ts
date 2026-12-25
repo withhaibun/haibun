@@ -1,24 +1,14 @@
 // @vitest-environment jsdom
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import {
-	ShuUnification,
-	NOT_EVALUATED_YET,
-	RUN_AGAIN_SAID,
-	FACET_OPEN_AT,
-	TESTED_BY_SAID,
-	ensureRunLabel,
-	ENSURE_SAID,
-	FEATURES_SAID,
-	runTestsLabel,
-	waysToReach,
-} from "./shu-unification.js";
+import { ShuUnification, NOT_EVALUATED_YET, FACET_OPEN_AT, TESTED_BY_SAID, FEATURES_SAID } from "./shu-unification.js";
 import { PLAN_A_PATH_SAID } from "./plan-link.js";
-import { noPathSaid, producedDirectlySaid } from "../derivations/unification-plan.js";
+import { ensureRunLabel, ENSURE_SAID, runTestsLabel } from "../derivations/criterion-runs.js";
+import { paneHref } from "../derivations/pane-kinds.js";
+import { PICK_ONE_SAID, RUN_AGAIN_SAID, waysToReach } from "./goal-said.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { productsMismatchPrefix } from "./shu-element.js";
-import { pagePreferences } from "../root.js";
 import { clearStoredFields, stepsShown, setupShuTest, type TShuTestHandle, refusalsIn, stepNames, movedPageClock, nextTask } from "../../test/setup.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
@@ -34,18 +24,12 @@ import type { TCriteriaLinks } from "@haibun/core/lib/records/derivations/criter
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { RPC_METHOD } from "../../domains/elements.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
-import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-presenter.test-fake.js";
-import { presenterIn } from "../controllers/presenter-controller.js";
+import { declareFakeGraphPresenter } from "../../graph-presenter.test-fake.js";
 import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { desiredPaneFor } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
-import { PANE_ATTACH } from "../controllers/pane-controller.js";
-import { ShuStepDefinition } from "./shu-step-definition.js";
-import { refOf } from "../derivations/markdown.js";
-import { providedGraphScope } from "../../test/setup.js";
-import { SHU_TARGETS, SHU_CONCERNS } from "../../domains/concern-targets.js";
-import { targetSelector, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import { requiredActionOf } from "../controllers/registry-controller.js";
@@ -65,12 +49,9 @@ import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { HISTORY, navigate, route } from "../controllers/route-controller.js";
 
 const ENSURE_METHOD = stepMethodName("Acts", "ensure");
-const ISSUE_REPORT = stepMethodName("Issue", "issueReport");
 
 /** The panes a view requests through a reference, in order. */
 const requested: unknown[] = [];
-/** The ids of two facts, each the record of the step that asserted it. */
-const [FACT_ID, OTHER_FACT_ID] = ["1790000000000-1.0.1.1", "1790000000000-1.0.1.2"] as const;
 vi.mock("../controllers/pane-controller.js", async (actual) => ({
 	...(await actual<typeof import("../controllers/pane-controller.js")>()),
 	requestPaneFrom: (_from: unknown, pane: unknown) => requested.push(pane),
@@ -171,10 +152,7 @@ describe("shu-unification", () => {
 		handle = setupShuTest();
 		clearStoredFields(SHU_TAG.UNIFICATION);
 		// The page's route states the selection, and outlasts a test, so each test clears it.
-		navigate(
-			{ [UNIFICATION_PARAM.GOAL]: null, [UNIFICATION_PARAM.WAYPOINT]: null, [UNIFICATION_PARAM.CRITERION]: null, [UNIFICATION_PARAM.PLAN]: null },
-			{ history: HISTORY.replace },
-		);
+		navigate({ [UNIFICATION_PARAM.GOAL]: null, [UNIFICATION_PARAM.WAYPOINT]: null, [UNIFICATION_PARAM.CRITERION]: null }, { history: HISTORY.replace });
 		if (!customElements.get(SHU_TAG.SPINNER)) {
 			class FakeSpinner extends HTMLElement {}
 			customElements.define(SHU_TAG.SPINNER, FakeSpinner);
@@ -219,136 +197,17 @@ describe("shu-unification", () => {
 		expect(facts).toContain("s-3");
 	});
 
-	it("renders an unknown goal's plans as a picker with one card per plan", async () => {
-		const panel = await offeredPanel({
-			goals: [
-				{
-					domain: "report",
-					description: "Audit report",
-					resolution: {
-						verdict: "unknown",
-						goal: "report",
-						factIds: [],
-						plans: [
-							{ steps: [{ stepperName: "Issue", stepName: "issueReport", gwta: "issue report", produces: "report" }], bindings: [{ kind: "argument", domain: "issuer" }] },
-							{ steps: [{ stepperName: "Issue", stepName: "issueReport", gwta: "issue a report", produces: "report" }], bindings: [] },
-						],
-					},
-				},
-			],
-		});
+	it("states of an open goal how many plans reach it, and leaves its paths to their own pane", async () => {
+		const plans: TOfferedPlan[] = ["issueReport", "signReport"].map((stepName) => ({ steps: [{ stepperName: "Issue", stepName, produces: "report" }], bindings: [] }));
+		const reached = (verdict: "unknown" | "proved") => ({ domain: "report", description: "Audit report", resolution: { verdict, goal: "report", factIds: [], plans } });
+		const panel = await offeredPanel({ goals: [reached("unknown"), unknownGoal("other")] });
 		await openGoal(panel, "report");
-		expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.goal("report")), "detail")).toContain(waysToReach(2));
-		const stepLabels = Array.from(panel.shadowRoot?.querySelectorAll(".plan-steps li") ?? []).map((li) => li.textContent);
-		expect(stepLabels.some((t) => t.includes("issue report"))).toBe(true);
-		expect(stepLabels.some((t) => t.includes("issue a report"))).toBe(true);
-		expect(panel.shadowRoot?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["start-path"] })).length).toBe(2);
-	});
-
-	it("links each plan step to the step as actuality declares it, which its pane opens", async () => {
-		const ISSUE = { ...stepNames("Issue", "issueReport"), pattern: "issue report" };
-		handle.teardown();
-		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? stepsShown([ISSUE]) : undefined) });
-		const plan: TOfferedPlan = { steps: [{ stepperName: ISSUE.stepperName, stepName: ISSUE.stepName, gwta: ISSUE.pattern, produces: "report" }], bindings: [] };
-		const panel = await offeredPanel({
-			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [plan] } }],
-		});
-		await openGoal(panel, "report");
-		const ref = panel.shadowRoot?.querySelector(`.plan-steps li ${SHU_TAG.REF}`);
-		const read = refOf(ref?.getAttribute("kind"), JSON.parse(ref?.getAttribute("linkTarget") ?? "{}"));
-		const pane = read === undefined ? undefined : desiredPaneFor(read);
-		expect(pane).toEqual({ paneType: "step", method: ISSUE.method });
-		const attach = PANE_ATTACH.step;
-		if (pane?.paneType !== "step" || attach === undefined) throw new Error("a plan step's reference opens a step pane, which the page attaches");
-		const view = document.body.appendChild(new ShuStepDefinition());
-		await attach(pane, view);
-		await view.updateComplete;
-		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-definition-pattern"]))?.textContent).toBe(ISSUE.pattern);
-	});
-
-	it("clicking 'Start this path' opens the path's first step in the actions bar without auto-dispatch", async () => {
-		const path: TOfferedPlan = { steps: [{ stepperName: "Issue", stepName: "issueReport", produces: "report" }], bindings: [{ kind: "argument", domain: "issuer" }] };
-		const panel = await offeredPanel({
-			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [path] } }],
-		});
-		type TStepChoose = { method?: string; args?: Record<string, unknown>; auto?: boolean };
-		const received: TStepChoose[] = [];
-		document.addEventListener("step-choose", ((e: CustomEvent) => {
-			received.push(e.detail as TStepChoose);
-		}) as EventListener);
-		await openGoal(panel, "report");
-		const startBtn = panel.shadowRoot?.querySelector(concernSelector({ concern: SHU_CONCERNS["start-path"] })) as HTMLButtonElement;
-		startBtn.click();
-		const last = received[received.length - 1];
-		expect(last?.method).toBe(ISSUE_REPORT);
-		expect(last?.auto).toBeFalsy();
-		expect(last?.args).toBeUndefined();
-	});
-
-	it("draws an open goal's paths in the site's graph presenter, previews the path a reader points at, and opens a step node in the actions bar", async () => {
-		const panel = await offeredPanel({
-			goals: [
-				{
-					domain: "report",
-					description: "Audit report",
-					resolution: {
-						verdict: "unknown",
-						goal: "report",
-						factIds: [],
-						plans: [{ steps: [{ stepperName: "Issue", stepName: "issueReport", gwta: "issue", produces: "report" }], bindings: [{ kind: "argument", domain: "issuer" }] }],
-					},
-				},
-			],
-		});
-		await openGoal(panel, "report");
-		const presenter = await mountedPresenter(panel, "goal-graph-report");
-		expect(panel.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["goal-graph"]("report"))} slot[name="goal-graph-report"]`), "shown through the goal's slot").toBeTruthy();
-		expect(providedGraphScope(presenter)?.persist, "the scope the host provides its presenter").toBe("goal-graph");
-		const step = "step:Issue.issueReport";
-		expect(
-			presenter.quads.some((q) => q.subject === step && typeof q.objectType === "string"),
-			"the path's step and its edges",
-		).toBe(true);
-
-		const card = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["path-card"]("0-0"))) as HTMLElement;
-		card.dispatchEvent(new PointerEvent("pointermove"));
-		expect(presenter.previewed).toContain(step);
-		card.dispatchEvent(new PointerEvent("pointerleave"));
-		expect(presenter.previewed).toBeNull();
-
-		const chosen: string[] = [];
-		const onChoose = (e: Event): void => {
-			chosen.push((e as CustomEvent<{ method: string }>).detail.method);
-		};
-		document.addEventListener("step-choose", onChoose);
-		presenter.openNode(step);
-		presenter.openNode("arg:issuer");
-		document.removeEventListener("step-choose", onChoose);
-		expect(chosen, "a step opens its form, and an argument the form of the step that takes it").toEqual([ISSUE_REPORT, ISSUE_REPORT]);
-		requested.length = 0;
-		presenter.openNode("goal:report");
-		expect(requested, "the goal opens the view of its type").toEqual([{ paneType: "type", persistedAs: "report" }]);
-
-		await openGoal(panel, "report");
-		expect(presenterIn(panel, "goal-graph-report"), "a closed goal's graph goes with it").toBeUndefined();
-	});
-
-	it("ends the preview of a path whose card comes to state another path, and previews that path once the pointer moves", async () => {
-		const reachedBy = (stepName: string) => {
-			const plans = [{ steps: [{ stepperName: "Issue", stepName, gwta: stepName, produces: "report" }], bindings: [] }];
-			return { goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown" as const, goal: "report", factIds: [], plans } }] };
-		};
-		const panel = await offeredPanel(reachedBy("issueReport"));
-		await openGoal(panel, "report");
-		const presenter = await mountedPresenter(panel, "goal-graph-report");
-		const point = (): void => void panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["path-card"]("0-0")))?.dispatchEvent(new PointerEvent("pointermove"));
-		point();
-		expect(presenter.previewed).toContain("step:Issue.issueReport");
-		panel.products = snapshot(reachedBy("signReport"));
+		expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.goal("report")), "detail")).toBe(`${waysToReach(2)}. ${PICK_ONE_SAID}`);
+		const held = panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.goal("other")));
+		panel.products = snapshot({ goals: [reached("proved"), unknownGoal("other"), unknownGoal("joined")] });
 		await applied(panel);
-		expect(presenter.previewed, "the pointer rests on a card of another path").toBeNull();
-		point();
-		expect(presenter.previewed).toContain("step:Issue.signReport");
+		expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.goal("report")), "detail")).toContain(RUN_AGAIN_SAID);
+		expect(panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.goal("other"))), "a read that returns the same leaves each node").toBe(held);
 	});
 
 	it("keeps a section the reader closed closed through a new unification snapshot", async () => {
@@ -368,79 +227,6 @@ describe("shu-unification", () => {
 		await applied(panel);
 		expect(goals()?.open).toBe(false);
 		expect(goals()?.querySelector("summary")?.textContent).toBe(`Goals ?- domain, Body ⊢ Goal (2): 2 proved`);
-	});
-
-	it("keeps composite bindings distinct and restores a closed binding after remounting", async () => {
-		const compositePlan: TOfferedPlan = {
-			steps: [{ stepperName: "Report", stepName: "issue", produces: "report" }],
-			bindings: [
-				{
-					kind: "composite",
-					domain: "report",
-					fields: [
-						{ fieldName: "issuer", fieldDomain: "issuer-vertex", fieldType: "object", optional: false, kind: "fact", factId: FACT_ID },
-						{ fieldName: "subject", fieldDomain: "", fieldType: "string", optional: false, kind: "argument" },
-					],
-				},
-				{
-					kind: "composite",
-					domain: "report",
-					fields: [{ fieldName: "issuer", fieldDomain: "issuer-vertex", fieldType: "object", optional: false, kind: "fact", factId: OTHER_FACT_ID }],
-				},
-			],
-		};
-		const panel = await offeredPanel({
-			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [compositePlan] } }],
-		});
-		await openGoal(panel, "report");
-		const composite = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-binding"])}`);
-		expect(composite).toBeTruthy();
-		if (!composite) throw new Error("unreachable");
-		expect(composite.open).toBe(true);
-		const fieldTypes = [...composite.querySelectorAll(".composite-fields .field-domain")];
-		expect(
-			fieldTypes.map((type) => type.querySelector(SHU_TAG.REF)?.getAttribute("text")),
-			"a field's domain links its view; a primitive's type is text",
-		).toEqual(["issuer-vertex", undefined]);
-		expect(fieldTypes[1]?.textContent).toContain("string");
-		composite.open = false;
-		composite.dispatchEvent(new Event("toggle"));
-		panel.products = snapshot({
-			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [compositePlan] } }],
-		});
-		await applied(panel);
-		const after = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-binding"])}`);
-		expect(after?.open).toBe(false);
-		pagePreferences().flush();
-		panel.remove();
-		const reopened = await offeredPanel({
-			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [compositePlan] } }],
-		});
-		const states = [...(reopened.shadowRoot?.querySelectorAll<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-binding"])}`) ?? [])].map(
-			(binding) => binding.open,
-		);
-		expect(states).toEqual([false, true]);
-	});
-
-	it("states, under an open proved goal that still has plans, the facts that prove it and the paths that produce it again", async () => {
-		const panel = await offeredPanel({
-			goals: [
-				{
-					domain: "permit",
-					description: "Permit",
-					resolution: {
-						verdict: "proved",
-						goal: "permit",
-						factIds: [FACT_ID],
-						plans: [{ steps: [{ stepperName: "Issue", stepName: "issuePermit", gwta: "issue", produces: "report" }], bindings: [{ kind: "argument", domain: "issuer" }] }],
-					},
-				},
-			],
-		});
-		await openGoal(panel, "permit");
-		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("permit")))?.textContent).toContain(FACT_ID);
-		expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.goal("permit")), "detail")).toContain(RUN_AGAIN_SAID);
-		expect(panel.shadowRoot?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["start-path"] })).length).toBe(1);
 	});
 
 	it("lists each feature of the suite's runs once beneath its config, as its latest run left it, and states why only where its run didn't pass or ran for a change", async () => {
@@ -706,51 +492,18 @@ describe("shu-unification", () => {
 		const rows = [...(panel.shadowRoot?.querySelectorAll(".criteria .criterion") ?? [])];
 		const offered = rows.map((one) => {
 			const [plan, ...runs] = [...(one.querySelector(".stated-operations")?.children ?? [])];
-			return { plan: plan?.textContent, href: plan?.getAttribute("href")?.split("&")[0], runs: runs.map((run) => run.textContent) };
+			return { plan: plan?.textContent, href: plan?.getAttribute("href"), runs: runs.map((run) => run.textContent) };
 		});
-		const planAt = (param: string, key: string) => `#?${new URLSearchParams([[param, key]])}`;
-		const at = (record: { persistedAs: string; id: string }) => planAt(UNIFICATION_PARAM.PLAN, recordCriterionAddress(record));
+		const pathTo = (plan: string) => paneHref({ paneType: "path", plan });
+		const at = (record: { persistedAs: string; id: string }) => pathTo(recordCriterionAddress(record));
 		expect(offered).toEqual([
 			{ plan: PLAN_A_PATH_SAID, href: at(row), runs: [] },
 			{ plan: PLAN_A_PATH_SAID, href: at(waypointTestCase("report")), runs: [ENSURE_SAID] },
 			{ plan: PLAN_A_PATH_SAID, href: at(watchedTestCase("q1")), runs: [] },
 			{ plan: PLAN_A_PATH_SAID, href: at({ persistedAs: EARL_LABEL.testCase, id: featureTestId(config, feature.path) }), runs: [runTestsLabel("tests/config.json")] },
 			...judged.map((one) => ({ plan: PLAN_A_PATH_SAID, href: at(one), runs: [] })),
-			{ plan: PLAN_A_PATH_SAID, href: planAt(UNIFICATION_PARAM.GOAL, "report-goal"), runs: [] },
+			{ plan: PLAN_A_PATH_SAID, href: pathTo("report-goal"), runs: [] },
 		]);
-	});
-
-	it("plans a path to a picked record at its criterion, else at its type's goal, and states where it plans none", async () => {
-		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, verdict: VERDICT.unknown, stale: false };
-		const goals = [{ domain: "report", description: "Audit report", resolution: { verdict: VERDICT.unknown, goal: "report", factIds: [], plans: [] } }];
-		handle.answers(() => ({}));
-		const planned = async (plan: string): Promise<ShuUnification> => {
-			// An open view plans what the address asks for, so each view of the case is the page's one view.
-			document.querySelector(SHU_TAG.UNIFICATION)?.remove();
-			navigate({ [UNIFICATION_PARAM.PLAN]: plan }, { history: HISTORY.replace });
-			const panel = await offeredPanel({ goals }, { requirements: [row], tests: [] });
-			await applied(panel);
-			expect(route()[UNIFICATION_PARAM.PLAN], "the address no longer asks for the path").toBeNull();
-			return panel;
-		};
-		await planned(recordCriterionAddress(row));
-		expect(route()[UNIFICATION_PARAM.CRITERION]).toBe(recordCriterionAddress(row));
-		await planned("report:r1");
-		expect(route()[UNIFICATION_PARAM.GOAL]).toBe("report");
-		const panel = await planned("Other:x");
-		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unplanned"]))?.textContent).toBe(noPathSaid("Other:x"));
-		handle.answers(() => ({}));
-		panel.remove();
-		navigate({ [UNIFICATION_PARAM.PLAN]: "Other:x" }, { history: HISTORY.replace });
-		const produces = stepMethodName("OtherStepper", "make");
-		const forward = [
-			{ method: produces, stepperName: "OtherStepper", stepName: "make", inputDomains: [], outputDomains: ["Other"], readyToRun: true, capability: "OtherStepper:make" },
-		];
-		const offered = await offeredPanel({ goals, forward }, { requirements: [row], tests: [] });
-		await applied(offered);
-		const unplanned = offered.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-unplanned"]));
-		expect(unplanned?.textContent).toContain(producedDirectlySaid("Other:x"));
-		expect(unplanned?.querySelector(SHU_TAG.REF)?.textContent, "a step that produces one is linked").toContain(produces);
 	});
 
 	it("heads each section with the ontology its criteria hold under: the requirements' types ⊑ earl:TestRequirement, a kind ∈ earl:TestCase", async () => {
@@ -1102,33 +855,6 @@ describe("shu-unification", () => {
 		document.removeEventListener(SHU_EVENT.PANE_OPEN, opened);
 		expect(opened.mock.calls[0]?.[0].detail.pane.tag).toBe(SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
 		expect(opened.mock.calls[0]?.[0].detail.route, "the control opens the graph in the layout's scene").toEqual(graphRoute({ scene: BUILT_IN_SCENE.proof }));
-	});
-
-	it("draws an open goal's graph again only where a new unification changes its resolution, and leaves each node where a read returns the same", async () => {
-		const reached = (verdict: "unknown" | "proved") => ({
-			domain: "report",
-			description: "Audit report",
-			resolution: {
-				verdict,
-				goal: "report",
-				factIds: [],
-				plans: [{ steps: [{ stepperName: "Issue", stepName: "issueReport", gwta: "issue", produces: "report" }], bindings: [] }],
-			},
-		});
-		const panel = await offeredPanel({ goals: [reached("unknown"), unknownGoal("other")] });
-		await openGoal(panel, "report");
-		const presenter = await mountedPresenter(panel, "goal-graph-report");
-		const drawn = presenter.quads;
-		panel.products = snapshot({ goals: [reached("unknown"), unknownGoal("other"), unknownGoal("joined")] });
-		await applied(panel);
-		expect(presenter.quads, "another goal's change doesn't draw this goal's graph again").toBe(drawn);
-		panel.products = snapshot({ goals: [reached("proved"), unknownGoal("other"), unknownGoal("joined")] });
-		await applied(panel);
-		expect(presenter.quads, "a change of the goal's resolution draws its graph again").not.toBe(drawn);
-		const held = panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.goal("other")));
-		panel.products = snapshot({ goals: [reached("proved"), unknownGoal("other"), unknownGoal("joined")] });
-		await applied(panel);
-		expect(panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.goal("other"))), "a read that returns the same leaves each node").toBe(held);
 	});
 
 	it("reads the unification from the products dispatch returns, beside the markers and pane it adds", async () => {

@@ -41,6 +41,7 @@ const ADDRESSED: DesiredPane[] = [
 	{ paneType: "thread", persistedAs: "Email", subject: "m-1" },
 	{ paneType: "entity", persistedAs: "SeqPath", id: "1790000000000-1.0.1.2" },
 	{ paneType: "step", method: stepMethodName("GraphStepper", "graphQuery") },
+	{ paneType: "path", plan: "TestCase:urn:feature:a config.json#features/a~2.ts" },
 	{ paneType: "action", action: ActionSchema.parse("Read:public") },
 	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts" },
 	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts", line: 12 },

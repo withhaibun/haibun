@@ -9,7 +9,7 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { SourceLinkSchema, type TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PART_DIRECTIVE, partDirectiveFor, readHref, splitPart } from "@haibun/core/lib/mdld/domains/typed-links.js";
-import { SHU_ATTR, SHU_TAG, threadPaneLabel } from "../../domains/elements.js";
+import { pathPaneLabel, SHU_ATTR, SHU_TAG, threadPaneLabel } from "../../domains/elements.js";
 import { LINE_ENDING, hashWithColumns, splitPaneEntry } from "./address.js";
 import { objectId } from "./record-fields.js";
 import { PageRefusalSchema, type TPageRefusal } from "../domains/refusal.js";
@@ -46,6 +46,8 @@ export const DesiredPaneSchema = z.discriminatedUnion("paneType", [
 	z.object({ paneType: z.literal("thread"), ...OF_SUBJECT }),
 	/** A step as actuality declares it, by its method. */
 	z.object({ paneType: z.literal("step"), method: StepMethodSchema, ...PLACEMENT }),
+	/** The paths to a criterion or a goal of the unification, by the criterion's address, the goal's domain or the typed CURIE of a record of the goal's type. */
+	z.object({ paneType: z.literal("path"), plan: z.string().min(1), ...PLACEMENT }),
 	/** An action a caller holds, by what it allows. */
 	z.object({ paneType: z.literal("action"), action: ActionSchema, ...PLACEMENT }),
 	/** A source file, by the package that holds it and its path from the top of its repository, at a line of it. */
@@ -240,6 +242,15 @@ export const PANE_KINDS = {
 		label: (d) => d.method,
 		column: () => "step",
 		parse: (method) => ({ method }),
+	},
+	path: {
+		prefix: "path:",
+		address: (d) => d.plan,
+		entry: byId,
+		tag: () => SHU_TAG.PATH_COLUMN,
+		label: (d) => pathPaneLabel(d.plan),
+		column: () => "path",
+		parse: (plan) => ({ plan }),
 	},
 	action: {
 		prefix: "act:",
