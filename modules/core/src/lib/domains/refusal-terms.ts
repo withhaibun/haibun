@@ -23,13 +23,14 @@ export const REFUSAL_CAUSE = {
 	corrected: "corrected",
 	quorum: "quorum",
 	sendsAbove: "sends-above",
+	unelapsed: "unelapsed",
 } as const;
 /** The name of a refusal's cause. */
 export type TRefusalCauseName = (typeof REFUSAL_CAUSE)[keyof typeof REFUSAL_CAUSE];
 
-/** The remedies that name a step to call, an input field to correct, a call the person approves on the instance's approval page, and a
- *  delegation the caller signs with its own key. */
-export const REMEDY = { call: "call", edit: "edit", approve: "approve", delegate: "delegate", sign: "sign" } as const;
+/** The remedies that name a step to call, an input field to correct, a call the person approves on the instance's approval page, a
+ *  delegation the caller signs with its own key, and a time to wait until. */
+export const REMEDY = { call: "call", edit: "edit", approve: "approve", delegate: "delegate", sign: "sign", wait: "wait" } as const;
 
 /** A refusal as data: its cause and its remedy. */
 export type TCausedRefusal = { refused: TRefusalCause; remedy: TRemedy };

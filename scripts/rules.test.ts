@@ -182,6 +182,8 @@ describeRepositoryRules({
 		resumingCall: ["modules/logic/src/pipelines/prove.ts", "modules/shu/src/monitor-stepper.ts"],
 		runAttributedTo: ["modules/cli/src/test-runner-stepper.ts"],
 		runAsOf: ["modules/core/src/steps/haibun-stepper.ts"],
+		// A stated time runs its statements as a reader that holds the actions they read through.
+		runAsOfTime: ["modules/core/src/steps/haibun-stepper.ts"],
 		// A hypothesis runs its statements as a reader under its assertion set.
 		runAssuming: ["modules/core/src/steps/haibun-stepper.ts"],
 		runInTurn: [],

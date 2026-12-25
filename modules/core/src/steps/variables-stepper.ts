@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 import type { TWorld } from "../lib/actuality/domains/world.js";
-import { HYPERMEDIA, OK, Origin, TActionResult, TStepValue } from "../lib/domains/protocol.js";
+import { HYPERMEDIA, OK, Origin, TActionResult, TStepValue, VERDICT } from "../lib/domains/protocol.js";
 import {
 	AStepper,
 	IHasCycles,
@@ -27,7 +27,7 @@ import {
 } from "../lib/steps/domains/binding.js";
 import { namesInBraces } from "../lib/steps/domains/names.js";
 import { textOfValue } from "../lib/steps/domains/value-text.js";
-import { actionOK, actionNotOK, actionOKWithProducts, errorDetail, isRefusal } from "../lib/domains/util.js";
+import { actionOK, actionNotOK, actionUnknown, actionOKWithProducts, errorDetail, isRefusal } from "../lib/domains/util.js";
 import { DOMAIN_REFUSAL } from "../lib/domains/refusal.js";
 import { parseDotPath } from "../lib/domains/dot-path.js";
 import { evaluateSourceProperty, readInPlace, sourcePropertyOf, type TPropertyOperator, type TPropertyVerdict } from "../lib/domains/source-properties.js";
@@ -42,6 +42,7 @@ import {
 	DOMAIN_TEXT,
 	DOMAIN_VARIABLE_NAME,
 	DOMAIN_VARIABLE_VALUE,
+	DOMAIN_VERIFICATION_TIME,
 	DOMAIN_HYPERMEDIA_DECLARATION,
 	DOMAIN_LINK,
 	DOMAIN_SET_MEMBERS,
@@ -69,6 +70,9 @@ import {
 import { DECLARE_FIELD, checkedType, originOf, declaredTypeKey, registeredRefusal, unparsedRefusal, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
 import { statementOf } from "../lib/steps/pipelines/statement-asts.js";
 import { recordTime } from "../lib/actuality/domains/record-time.js";
+import { endOf, stateEnd, unelapsedRefusal, VerificationTimeSchema, type TVerificationTime } from "../lib/actuality/domains/verification-time.js";
+import { TimeSchema } from "../lib/domains/value-schemas.js";
+import { refusedResult } from "../lib/transport/domains/rpc-wire.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
@@ -128,6 +132,13 @@ export const variableUnsetEnvRefusal = (term: string): string => `the variable $
 /** The refusal of a comparison of a variable whose domain doesn't order its values. */
 export const unorderedDomainRefusal = (domainKey: string, term: string): string =>
 	`the domain ${domainKey} of ${term} doesn't order its values; compare a variable of an ordered set, a number or a date`;
+
+/** The refusal of a comparison with the time of verification of a variable that holds no time. */
+export const notTimeRefusal = (term: string): string => `${term} isn't an ISO 8601 date and time with its offset, so it isn't compared with the time of verification`;
+
+/** The refusal of a comparison that a time is still to come by the time of verification, where it has passed. */
+export const elapsedSaid = (term: string, ends: Date, { at }: TVerificationTime): string =>
+	`the time ${term} states ended at ${ends.toISOString()}, by the time of verification, ${at}`;
 
 /** The start of the refusal of a value that a domain rejects for a variable, which the refusal's detail completes. */
 export const domainRejectsValueLead = (domainKey: string, term: string): string => `the domain ${domainKey} rejects the value of ${term}: `;
@@ -320,7 +331,10 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is less than {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.lessThan,
-			description: "Holds where the order of the variable's domain puts its value before the value, precedes(D, x, v): an ordered set's order, a number's or a date's.",
+			readsQualifiers: ["asOf"],
+			descriptionMedia: MEDIA_TYPE.markdown,
+			description:
+				"Holds where the order of the variable's domain puts its value before the value, precedes(D, x, v): an ordered set's order, a number's or a date's. The value may be `the time of verification`, or a time before it, such as `P14D before the time of verification`: a time that hasn't passed by then is unknown, and its refusal states when it passes.",
 			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, COMPARES.lessThan.operator),
 		},
 		isMoreThan: {
@@ -328,7 +342,10 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is more than {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.moreThan,
-			description: "Holds where the order of the variable's domain puts the value before its value, precedes(D, v, x): an ordered set's order, a number's or a date's.",
+			readsQualifiers: ["asOf"],
+			descriptionMedia: MEDIA_TYPE.markdown,
+			description:
+				"Holds where the order of the variable's domain puts the value before its value, precedes(D, v, x): an ordered set's order, a number's or a date's. The value may be `the time of verification`, or a time before it, such as `P14D before the time of verification`.",
 			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, COMPARES.moreThan.operator),
 		},
 		exists: {
@@ -449,18 +466,34 @@ class VariablesStepper extends AStepper implements IHasCycles {
 	});
 
 	/** Holds where `holds` reads the order of the variable's domain between its value and the value: below zero where the order
-	 *  puts the variable's value first. Refuses a variable whose domain doesn't order its values. */
+	 *  puts the variable's value first. Unknown where the variable isn't set or its domain doesn't order its values, so the negation of a comparison that isn't made isn't proved. */
 	private async ordered(featureStep: TFeatureStep, term: string, value: TStepValue, operator: keyof typeof ORDER_HOLDS): Promise<TActionResult> {
+		if (value.domain === DOMAIN_VERIFICATION_TIME) return this.elapsed(featureStep, term, VerificationTimeSchema.parse(value.value), operator);
 		const inPlace = await this.inPlace(featureStep, term, operator, String(value.value));
 		if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the order of ${term} and ${JSON.stringify(String(value.value))} differs, ${readInPlace(inPlace)}`);
 		const stored = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep, { secure: true });
-		if (stored.value === undefined) return actionNotOK(await this.getWorld().shared.unsetReason(term));
+		if (stored.value === undefined) return actionUnknown(await this.getWorld().shared.unsetReason(term, featureStep));
 		const domainKey = normalizeDomainKey(stored.domain);
 		const domain = registeredDomain(this.getWorld().domains, domainKey, `the value of ${term}`);
-		if (domain.comparator === undefined) return actionNotOK(unorderedDomainRefusal(domainKey, term));
+		if (domain.comparator === undefined) return actionUnknown(unorderedDomainRefusal(domainKey, term));
 		const left = domain.coerce({ ...stored, domain: domainKey });
 		const right = domain.coerce({ term: `${term}__comparison`, value: String(value.value), domain: domainKey, origin: Origin.quoted });
 		return ORDER_HOLDS[operator](domain.comparator(left, right)) ? OK : actionNotOK(mismatch(term, { ...stored, value: left }, right, value));
+	}
+
+	/** Compares the time a variable holds, and the period after it where the comparison states one, with the time of verification. That it has passed is proved once it has and
+	 *  unknown until then, and that it hasn't is proved until then and refuted after. A value that isn't set or isn't a time is unknown. */
+	private async elapsed(featureStep: TFeatureStep, term: string, verified: TVerificationTime, operator: keyof typeof ORDER_HOLDS): Promise<TActionResult> {
+		const stored = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep, { secure: true });
+		if (stored.value === undefined) return actionUnknown(await this.getWorld().shared.unsetReason(term, featureStep));
+		const stated = stored.value instanceof Date ? stored.value.toISOString() : stored.value;
+		const time = TimeSchema.safeParse(stated);
+		if (!time.success) return actionUnknown(notTimeRefusal(term));
+		const ends = endOf(new Date(time.data), verified);
+		stateEnd(ends, verified);
+		if (ORDER_HOLDS[operator](ends.getTime() - Date.parse(verified.at))) return OK;
+		const refusal = unelapsedRefusal(ends, verified);
+		return operator === COMPARES.lessThan.operator ? { ...refusedResult(refusal), verdict: VERDICT.unknown } : actionNotOK(elapsedSaid(term, ends, verified));
 	}
 
 	/** Checks a comparison of a variable's source property in place, where the property's domain declares an evaluator for

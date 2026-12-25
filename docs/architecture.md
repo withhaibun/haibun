@@ -558,9 +558,20 @@ step's line.
   refused with the count it holds otherwise, so `until` waits for a count
 
 Two steps compose with any statement. `as of {step path}, {statement}` proves its statement as of a step of actuality, so a
-read that reads actuality at a step, such as `show unification`, reads it there. `for each {what} of {list}: {statement}` proves
+read that reads actuality at a step, such as `show unification`, reads it there. `as of {time}, {statement}` proves it as of a time,
+as an ISO 8601 date and time with its offset, and its statement reads, so nobody writes what a rule allows later by stating that
+time. `for each {what} of {list}: {statement}` proves
 its statement for each item of the list's statement, with the item bound to the variable and each of its values bound as
 `{what}/{field}`; the list's statement ends at the first colon outside a quoted term, so it composes combinators.
+
+An ordering comparison of a time takes `the time of verification`, and a length of time before it, such as
+`variable call.published is less than P14D before the time of verification`. That is the time `as of` states, or else actuality's
+clock (`modules/core/src/lib/actuality/domains/verification-time.ts`). A period that hasn't ended by then is unknown, since time
+alone ends it, so its refusal has the cause `unelapsed`, which states when the period ends, and the remedy `wait`. The record of a
+step that compared such a period states `validUntil`, the earliest end among what it and the steps beneath it compared. One rule of
+the staleness engine reads it for whatever shows the step's verdict: a standing query is evaluated again after that time, and a step
+cell's write joins the queue with an invalidation of its step that is due then. `whose` doesn't take the time of verification, since
+a filter leaves an item out and can't state that it is unknown.
 
 Combinators compose, such as `limited to 1, ordered by "method", matching "Haibun-show", show steps`. The reads of actuality's
 declarations are plain: `show steps` lists every step actuality declares, each with whether its caller may call it

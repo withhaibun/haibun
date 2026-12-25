@@ -53,6 +53,7 @@ import {
 	asRecorded,
 	authorizationOf,
 	endRecord,
+	heldUntil,
 	openedTurn,
 	recordedResult,
 	resultText,
@@ -333,6 +334,9 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 			}
 		}),
 	);
+	// The verdict of the step that dispatched this one rests on this one's, so it holds until the same time at most.
+	const validity = heldUntil(beneath.step?.ends);
+	if (validity.validUntil !== undefined) call?.step?.ends.push(validity.validUntil);
 	if (!actionResult || !lastStepResult) {
 		throw new Error(`${action.stepperName}.${action.actionName} finished without producing an action result`);
 	}
@@ -361,6 +365,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		...shown(viewShown(result.products)),
 		...readBack,
 		...openedTurn(beneath.step?.turns),
+		...validity,
 	});
 	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record, as the step that made them.
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;

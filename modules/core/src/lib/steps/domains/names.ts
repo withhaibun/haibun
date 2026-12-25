@@ -15,6 +15,11 @@ const BRACED_NAME = /^\{([^{}":]+)\}$/;
 /** The name of the variable a term references in braces, or undefined where the term is its own text. */
 export const bracedName = (term: string): string | undefined => BRACED_NAME.exec(term)?.[1];
 
+/** The words that name the time a statement is proved at, written bare. */
+export const VERIFICATION_TIME_TERM = "the time of verification";
+/** Those words, after an ISO 8601 duration, or the name in braces of one, where the comparison allows for a period: `P14D before the time of verification`. */
+export const VERIFICATION_TIME = new RegExp(`^(?:(\\S+) before )?${VERIFICATION_TIME_TERM}$`);
+
 /** A part of a template: text as it stands, or a name a run fills, with the place of its brace. */
 type TTemplatePart = { readonly text: string } | { readonly name: string; readonly at: number };
 

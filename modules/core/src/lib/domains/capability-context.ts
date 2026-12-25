@@ -33,6 +33,7 @@ import {
 } from "./actions.js";
 import type { TTypeLevels } from "./domain-topology.js";
 import type { TRequirableQualifier } from "./qualifiers.js";
+import type { TAsOf } from "./value-schemas.js";
 import { RestsOnChainSchema, RestsOnSchema, SignedRequestSchema, type TActingFor, type TRestsOn, type TSignedRequest } from "./authority-types.js";
 import { isRefusal } from "./util.js";
 import { VERDICT, type THaibunLogLevel } from "./protocol.js";
@@ -67,7 +68,8 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
 /** A step in flight: its path, the level its logs report at, the writes its contract allows, the outermost step of its call, and the
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
  *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any.
- *  `turns` is each level that a model's turn the step opens reads at, once, which its record states once it ends. */
+ *  `turns` is each level that a model's turn the step opens reads at, once, which its record states once it ends. `ends` is the end of each period that the step, or a step
+ *  beneath it, compared with the time of verification and that hadn't ended, as ISO times, of which its record states the earliest. */
 export type TStepInFlight = {
 	seqPath: string;
 	reportsAt: THaibunLogLevel | undefined;
@@ -76,9 +78,10 @@ export type TStepInFlight = {
 	attributedTo?: string;
 	servedAt?: readonly string[];
 	turns: AccessLevel[];
+	ends: string[];
 };
 /** A step as its dispatch states it, before a call runs in it. */
-type TDispatchedStep = Omit<TStepInFlight, "outermost" | "turns">;
+type TDispatchedStep = Omit<TStepInFlight, "outermost" | "turns" | "ends">;
 
 /** What a call reads. `ceiling` is the broadest level the call reads, and is undefined for the instance's own reads. A call whose
  *  caller doesn't hold a read action holds `refusal` in place of a ceiling. `from` is the list of held actions the scope was derived
@@ -99,7 +102,7 @@ type TConfinement = { audience?: string; reads?: readonly string[] };
  * - `delegation` names the record of the delegation under which the call was made, and `attributedTo` the agent to which the
  *   call is attributed, such as the model whose turn made it. A call derived from it keeps the agent.
  * - `readScope` bounds what the call reads. `stated` holds the read scope of the statement a dispatch states, and `asOf`
- *   the path of the step whose actuality a read reads.
+ *   the path of the step whose actuality a read reads, or the time a comparison reads as the time of verification.
  * - `turn` is what the model's turn that makes the call opened at, on this instance or on another one, which bounds what the call sends
  *   outside (`turnBound`). `ask` is the id of the question that turn replies to, where this instance holds it; `repliesTo` the
  *   question a caller outside actuality states its call replies to, as a reader runs a call its turn was refused, which the dispatch of the
@@ -121,7 +124,7 @@ const CallContextSchema = z
 		stated: z.object({ scope: z.custom<TReadScope>().optional() }).optional(),
 		/** The read scope of the author of a statement a qualifier narrows the reads of: each statement dispatched inside the qualifier reads its arguments in it. */
 		argumentsScope: z.object({ scope: z.custom<TReadScope>().optional() }).optional(),
-		asOf: z.array(z.number()).readonly().optional(),
+		asOf: z.custom<TAsOf>().optional(),
 		/** The level each record the call writes is stored at where the write doesn't state one and the store doesn't hold the record. */
 		writeLevel: AccessLevelSchema.optional(),
 		/** The time the `until` around the call ends at, in the clock's milliseconds, which a step that waits for an event waits until at most. */
@@ -269,6 +272,7 @@ export const CALL_PRIMITIVES = [
 	"resumingCall",
 	"runAttributedTo",
 	"runAsOf",
+	"runAsOfTime",
 	"runInTurn",
 	"runAsInstance",
 	"runAssuming",
@@ -389,7 +393,7 @@ export function startedCall(starter: TCallContext | undefined, held: string[]): 
 /** Returns `call` inside the step `step`: each write, log and record of the call names that step, and the outermost step of
  *  the call stays the first step the call ran. */
 export function inStep(call: TCallContext | undefined, step: TDispatchedStep): TCallContext {
-	return { ...(call ?? ACTUALITY_CALL), step: { ...step, turns: [], outermost: call?.step?.outermost ?? step.seqPath } };
+	return { ...(call ?? ACTUALITY_CALL), step: { ...step, turns: [], ends: [], outermost: call?.step?.outermost ?? step.seqPath } };
 }
 
 /**
@@ -732,8 +736,20 @@ export function runAttributedTo<T>(agent: string, within: () => T): T {
 }
 
 /** Runs `within` as of the step of actuality `asOf`, so each read of actuality at a step reads it at that step. */
-export function runAsOf<T>(asOf: readonly number[], within: () => T): T {
+export function runAsOf<T>(asOf: Exclude<TAsOf, string>, within: () => T): T {
 	return runInCall({ ...callInForce(), asOf }, within);
+}
+
+/** Returns the call in force as a caller that holds the actions `held` alone, at the caller's ceiling. */
+const holdingAlone = (held: readonly string[]): TCallContext => {
+	const actions = [...held];
+	return { ...callInForce(), capabilityAction: actions, held: actions, readScope: heldScope(inCall()?.readScope, actions) };
+};
+
+/** Runs `within` as of the time `asOf`, an ISO time, so each comparison with the time of verification compares with it, as a caller that holds the actions `held` alone: those its
+ *  statements read through, so a caller that states a time doesn't write by it. */
+export function runAsOfTime<T>(asOf: string, held: readonly string[], within: () => T): T {
+	return runInCall({ ...holdingAlone(held), asOf }, within);
 }
 
 /** The field of a call's record that states the hypothesis, and the placeholders of `assuming {set}, {statements}`, which a refusal
@@ -773,8 +789,7 @@ export const assumedWriteRefusal = (assuming: TAssumedSet, label: string, id: st
 export function runAssuming<T>(assuming: TAssumedSet, held: readonly string[], within: () => T): T {
 	const call = inCall();
 	if (call?.assuming !== undefined) throw nestedAssumingRefusal(call.assuming);
-	const actions = [...held];
-	return runInCall({ ...callInForce(), capabilityAction: actions, held: actions, readScope: heldScope(call?.readScope, actions), assuming, unrecorded: true }, within);
+	return runInCall({ ...holdingAlone(held), assuming, unrecorded: true }, within);
 }
 
 /** The grant the call in progress carries out and the actions it granted, or undefined outside an invoked change request's call. */

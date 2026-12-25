@@ -57,6 +57,7 @@ import {
 	DOMAIN_STEP_METHOD,
 	DOMAIN_LINK_REL,
 	DOMAIN_VARIABLE_VALUE,
+	DOMAIN_VERIFICATION_TIME,
 	DOMAIN_WAYPOINT_ARGUMENT,
 	DOMAIN_BOOLEAN,
 	DOMAIN_LINE_COMMENT,
@@ -90,10 +91,12 @@ import {
 	NumberSchema,
 	ReasonSchema,
 	ResultFormatSchema,
+	AsOfSchema,
 	StepPathSchema,
 	StringSchema,
 	TextDigestSchema,
 } from "../domains/value-schemas.js";
+import { VerificationTimeSchema } from "../actuality/domains/verification-time.js";
 import { waypointCallStatement } from "../steps/derivations/waypoint-call-statement.js";
 import { WaypointCallSchema } from "../steps/domains/waypoint-call.js";
 import { StatementValueSchema } from "../steps/domains/statement-value.js";
@@ -314,8 +317,14 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	}),
 	declareDomain({
 		selectors: [DOMAIN_AS_OF],
-		schema: StepPathSchema,
-		description: "The step of actuality a statement is proved as of, as its dot-joined sequence path, such as 0.1.5.3, or an id that begins with one.",
+		schema: AsOfSchema,
+		description:
+			"What a statement is proved as of: a step of actuality, as its dot-joined sequence path, such as 0.1.5.3, or an id that begins with one; or the time it is verified at, as an ISO 8601 date and time with its offset, such as 2027-01-01T00:00:00Z.",
+	}),
+	declareDomain({
+		selectors: [DOMAIN_VERIFICATION_TIME],
+		schema: VerificationTimeSchema,
+		description: "The time a statement is verified at, which a comparison of a time names, with the period that ends by then where it states one.",
 	}),
 	declareDomain({ selectors: [DOMAIN_STORE_NAME], schema: StringSchema, description: "The name of a store a statement is proved against, in place of the default store." }),
 	declareDomain({ selectors: [DOMAIN_HOST_ID], schema: NumberSchema, description: "The id of an instance this process launched, which a statement is sent to and run at." }),

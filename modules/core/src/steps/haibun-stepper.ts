@@ -86,12 +86,14 @@ import {
 	nestedAssumingRefusal,
 	readCeiling,
 	runAsOf,
+	runAsOfTime,
 	runAssuming,
 	runAtStore,
 	runWritingAt,
 	shownTo,
 } from "../lib/domains/capability-context.js";
 import { readAction, requiredAction } from "../lib/domains/actions.js";
+import type { TAsOf } from "../lib/domains/value-schemas.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/references.js";
 import { actionRefused, carriedRefusal } from "../lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "../lib/domains/refusal.js";
@@ -114,9 +116,6 @@ const DOMAIN_STORE_IN_USE = "store-in-use";
 const SHOW_STEPS_DESCRIPTION = `Lists every step actuality declares: each step's method, pattern and description, the capability it requires, whether its caller may call it and the link to its definition, with every domain and the steppers of the steps. A method names its stepper and a hyphen first. Narrow the list with the matching combinator, as in \`matching "GraphStepper-", ${SHOW_STEPS_LINE}\`, and read the definition of a step you call with ${SHOW_STEP_DEFINITIONS_LINE}.`;
 const SHOW_STEP_DEFINITIONS_DESCRIPTION = `Lists the definition of every step actuality declares: each step's argument and product schemas, whether its caller may call it and the link to its call, with every domain, the concern catalog and the registry's predicates, which a formula names. Read one step's definition with the matching combinator, as in \`matching "Haibun-showSteps", ${SHOW_STEP_DEFINITIONS_LINE}\`; a narrowed read returns only the domains, concerns and predicates its steps name.`;
 
-/** A step's path as its domain reads it: the integers of its place. */
-const StepPathValueSchema = z.array(z.number().int()).min(1);
-
 /** How `ends with` ends a feature. */
 /** The refusal of a read of a file the instance doesn't link, whether or not its host holds the file. */
 export const sourceNotLinkedRefusal = (path: string, pkg: string): string =>
@@ -128,6 +127,13 @@ declare module "../lib/domains/domains.js" {
 		[DOMAIN_ENDING]: (typeof ENDING)[keyof typeof ENDING];
 	}
 }
+
+/** The refusal a context wasn't opened for. Throws an error that carries none. */
+const refusedContext = (caught: unknown): TContextRefusal => {
+	const { refused, remedy } = carriedRefusal(caught);
+	if (refused === undefined || remedy === undefined) throw caught;
+	return { refused, remedy };
+};
 
 class Haibun extends AStepper implements IHasCycles {
 	description = "Core steps for features, scenarios, backgrounds, and prose";
@@ -160,18 +166,34 @@ class Haibun extends AStepper implements IHasCycles {
 		try {
 			const outer = callAssuming();
 			if (outer !== undefined) throw nestedAssumingRefusal(outer);
-			const statements = parsedStatement(featureStep, ASSUMING_PLACEHOLDER.statements);
-			const through = refuseUnread(featureStep.in, ASSUMING_PLACEHOLDER.statements, statements, this.steppers);
+			const readsThrough = this.readsThrough(featureStep, ASSUMING_PLACEHOLDER.statements);
 			const assumed = await assumedSetOf(this.getWorld().shared.getStore(), address);
-			// X-DECISION: the call under the set holds the read of the caller's ceiling (`readCeiling`) and the actions its statements
-			// read through, of those its caller holds, so a hypothesis doesn't widen what a caller, such as another host's, may do.
-			const listed = [readAction(readCeiling()), ...through.map(({ action }) => requiredAction(action.stepperName, action.actionName, action.step))];
-			const held = await heldOfCall(this.getWorld(), listed);
+			const held = await readsThrough();
 			return <T>(run: () => Promise<T>) => runAssuming(assumed, held, run);
 		} catch (caught) {
-			const { refused, remedy } = carriedRefusal(caught);
-			if (refused === undefined || remedy === undefined) throw caught;
-			return { refused, remedy };
+			return refusedContext(caught);
+		}
+	}
+
+	/** Checks that each statement the placeholder `name` of `featureStep` holds is a read, and returns the read of the actions a call of them holds. Throws the refusal of a
+	 *  statement that isn't a read. */
+	// X-DECISION: the call holds the read of the caller's ceiling (`readCeiling`) and the actions its statements read through, of those its caller holds, so a hypothesis or a
+	// stated time doesn't widen what a caller, such as another host's, may do.
+	private readsThrough(featureStep: TFeatureStep, name: string): () => Promise<string[]> {
+		const through = refuseUnread(featureStep.in, name, parsedStatement(featureStep, name), this.steppers);
+		const listed = [readAction(readCeiling()), ...through.map(({ action }) => requiredAction(action.stepperName, action.actionName, action.step))];
+		return () => heldOfCall(this.getWorld(), listed);
+	}
+
+	/** Opens the context of `as of {asOf}, {statement}`. A stated time is one the caller chooses, so its statements are reads: no caller writes what a rule allows
+	 *  at a later time by stating that time. */
+	private async asOfContext(asOf: TAsOf, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal> {
+		if (typeof asOf !== "string") return <T>(run: () => Promise<T>) => runAsOf(asOf, run);
+		try {
+			const held = await this.readsThrough(featureStep, QUALIFIER.asOf.statement)();
+			return <T>(run: () => Promise<T>) => runAsOfTime(asOf, held, run);
+		} catch (caught) {
+			return refusedContext(caught);
 		}
 	}
 
@@ -409,10 +431,11 @@ class Haibun extends AStepper implements IHasCycles {
 		asOf: {
 			readsAt: Access.public,
 			gwta: qualifierPattern(QUALIFIER.asOf),
-			description: "Proves the statement as of a step of actuality, so a read the statement makes that reads actuality at a step, such as the affordances, reads it at that step.",
+			description:
+				"Proves the statement as of a step of actuality, so a read the statement makes that reads actuality at a step, such as the affordances, reads it at that step; or as of a time, so a comparison with the time of verification compares with that time. A statement proved as of a time is a read.",
 			contract: { products: STATEMENT_PRODUCTS },
 			reading: READING.within,
-			context: ({ asOf }) => Promise.resolve(<T>(run: () => Promise<T>) => runAsOf(StepPathValueSchema.parse(asOf), run)),
+			context: ({ asOf }, featureStep) => this.asOfContext(asOf, featureStep),
 		},
 		atAccess: {
 			gwta: qualifierPattern(QUALIFIER.atAccess),

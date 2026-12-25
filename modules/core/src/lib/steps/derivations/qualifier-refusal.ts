@@ -9,7 +9,7 @@ import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { QUALIFIER, type TQualifierName, type TRequirableQualifier } from "../../domains/qualifiers.js";
 import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
-import type { TFeatureStep, TStepperStep } from "../domains/stepper.js";
+import { isUnresolved, type TFeatureStep, type TStepperStep } from "../domains/stepper.js";
 import { stepMethodName } from "../domains/step-method.js";
 
 const NAMES = Object.keys(QUALIFIER) as TQualifierName[];
@@ -42,17 +42,19 @@ export function qualifiersReadBy(step: TStepperStep): readonly TQualifierName[] 
 const stepReads = (child: TFeatureStep, qualifier: TQualifierName): boolean =>
 	qualifierOf(child) !== qualifier && !(qualifierOf(child) === "onHost" && qualifier === "readingAt") && qualifiersReadBy(child.action.step).includes(qualifier);
 
-/** Whether any descendant step inside `statements` reads `qualifier` (other than another step of `qualifier` itself), without the steps sent
- *  to another host, which read a qualifier only inside `on host`. */
-function anyDescendantReads(statements: ReadonlyMap<string, readonly TFeatureStep[]>, qualifier: TQualifierName): boolean {
-	for (const group of statements.values()) {
-		for (const child of group) {
-			if (stepReads(child, qualifier)) return true;
-			if ((qualifier === "onHost" || qualifierOf(child) !== "onHost") && anyDescendantReads(child.statements, qualifier)) return true;
-		}
-	}
-	return false;
-}
+/** Whether any of `steps`, or a step it holds in its statements or in the proof and the wayfare of the waypoint it applies, reads `qualifier` (other than another step of
+ *  `qualifier` itself), without the steps sent to another host, which read a qualifier only inside `on host`. A line that doesn't resolve isn't
+ *  judged, so its own error is the one stated. An outcome in `followed` is read once. */
+const anyReads = (steps: readonly TFeatureStep[], qualifier: TQualifierName, followed: Set<string>): boolean =>
+	steps.some((child) => {
+		if (isUnresolved(child) || stepReads(child, qualifier)) return true;
+		if (qualifier !== "onHost" && qualifierOf(child) === "onHost") return false;
+		if (anyReads([...child.statements.values()].flat(), qualifier, followed)) return true;
+		const { rule } = child.action.step;
+		if (rule === undefined || followed.has(rule.outcome)) return false;
+		followed.add(rule.outcome);
+		return anyReads([...rule.proof, ...rule.wayfare], qualifier, followed);
+	});
 
 /** Refuses `step` where it requires a qualifier that `stated` doesn't hold of what encloses it. */
 export function refuseUnstated(step: TFeatureStep, stated: (name: TRequirableQualifier) => boolean): void {
@@ -79,7 +81,7 @@ function checkRequired(step: TFeatureStep, enclosing: ReadonlySet<TQualifierName
 /** Checks that every qualifier around a statement has at least one descendant step inside that statement that reads it. */
 function checkRead(step: TFeatureStep): void {
 	const own = qualifierOf(step);
-	if (own !== undefined && !anyDescendantReads(step.statements, own)) {
+	if (own !== undefined && !anyReads([...step.statements.values()].flat(), own, new Set())) {
 		const { step: qualifierStep, phrase, provides } = QUALIFIER[own];
 		throw refusalError(
 			fieldRefusal(qualifierStep, `no step inside ${phrase} reads it`),

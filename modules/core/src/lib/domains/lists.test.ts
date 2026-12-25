@@ -8,6 +8,7 @@ import {
 	whoseItems,
 	whoseQuery,
 	callerComparison,
+	FILTERED_BY_TIME_REFUSAL,
 	fieldComparisonSchema,
 	type TFieldComparison,
 	beforeItems,
@@ -157,6 +158,12 @@ describe("the combinators that keep items by a field's value", () => {
 		expect(comparing("is more than 3")).toEqual({ operator: "gt", value: "3" });
 		expect(comparing('is "is less than"'), "is begins the longer comparisons, which a value may hold").toEqual({ operator: "eq", value: "is less than" });
 		expect(fieldComparisonSchema.safeParse("holds 3").error?.issues[0]?.message).toBe(notComparison("holds 3"));
+	});
+
+	it("refuse a filter by the time of verification, which can't state that a period hasn't ended yet, and compare a text of the same words", () => {
+		for (const compared of ["is less than the time of verification", "is less than P14D before the time of verification"])
+			expect(fieldComparisonSchema.safeParse(compared).error?.issues[0]?.message, compared).toBe(FILTERED_BY_TIME_REFUSAL);
+		expect(comparing('is "the time of verification"')).toEqual({ operator: "eq", value: "the time of verification" });
 	});
 
 	it("keep the first items of each value of a field, and count what they keep, as a floor where the list held fewer items than it counted", () => {

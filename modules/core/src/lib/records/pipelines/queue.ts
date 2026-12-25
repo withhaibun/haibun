@@ -23,7 +23,7 @@ import { eachTogether } from "../../pipelines/together.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import type { TSearchCondition } from "../../steps/domains/quad-types.js";
 import { pageBound, SortOrderSchema } from "../../steps/domains/quad-types.js";
-import { QUEUE_ORDER, QUEUE_STATUS_FIELD, type TAttemptOutcome, type TAttemptResult, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
+import { dueAgainAt, QUEUE_ORDER, QUEUE_STATUS_FIELD, type TAttemptOutcome, type TAttemptResult, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
 import { NODE_KEY, WRITE_VERB, type TNode, type TReadVersion, type TUnitWrite } from "../domains/unit.js";
 import { AccessQuery } from "../../domains/resources.js";
 import { ACTION_STATUS, type TActionStatus, isUnfinished, UNFINISHED_STATUSES } from "../../domains/action-status.js";
@@ -215,7 +215,7 @@ async function outcomeNode<T extends TQueued>(store: TQueueStore, queue: TQueue<
 	const node = { [NODE_KEY.type]: queue.label, id: record.id, accessLevel: record.accessLevel };
 	const ended = now.toISOString();
 	const completed = endedAs(queue, record, ACTION_STATUS.completed, ended);
-	if (outcome.completed) return { node: { ...node, ...outcome.fields, ...completed }, count: COUNT.ended };
+	if (outcome.completed) return { node: { ...node, ...outcome.fields, ...(outcome.dueAgain === undefined ? completed : dueAgainAt(outcome.dueAgain)) }, count: COUNT.ended };
 	if ("continues" in outcome)
 		return { node: { ...node, ...outcome.fields, actionStatus: ACTION_STATUS.potential, attempts: record.attempts - 1, [QUEUE_ORDER]: ended }, count: COUNT.continued };
 	if ("awaitsParts" in outcome) {

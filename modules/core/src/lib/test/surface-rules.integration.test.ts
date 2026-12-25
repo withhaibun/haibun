@@ -87,6 +87,7 @@ describe("the rules over a repository's text", () => {
 			resumingCall: [],
 			runAttributedTo: [],
 			runAsOf: [],
+			runAsOfTime: [],
 			runInTurn: [],
 			runAsInstance: [],
 			runAssuming: [],

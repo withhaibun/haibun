@@ -24,6 +24,9 @@ import type { TDomainDefinition } from "./domain-definition.js";
 export const DISCOURSE_RELS = ["measure", "narrate", "question", "play", "changeRequest", "grant", "deny", "invoke", "revoke"] as const;
 export type TDiscourseRel = (typeof DISCOURSE_RELS)[number];
 
+/** The Note's field that holds the statement a step cell dispatches. */
+export const NOTE_STATEMENT_FIELD = "statement";
+
 /**
  * A Note is a free-text annotation attached to any Resource. NOTE_LABEL and NOTE_DOMAIN in `record-labels.ts` name its type
  * and domain.
@@ -63,7 +66,7 @@ export const NoteSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape
 	unverified: z.array(z.string()).optional(),
 	/** The statement a step cell of a thread dispatches, as data with the line it renders as. A step cell holds it, and a prose note
 	 *  or a model's turn doesn't. The staleness engine dispatches it again where a write flags the cell stale and it is a read. */
-	statement: StatedStatementSchema.optional(),
+	[NOTE_STATEMENT_FIELD]: StatedStatementSchema.optional(),
 });
 
 /** A Note, as its schema reads it. */
@@ -114,7 +117,7 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		sentContext: { rel: LinkRelations.CONTENT.rel, mediaType: NOTE_CONTEXT_MEDIA },
 		updated: LinkRelations.UPDATED.rel,
 		unverified: LinkRelations.TAG.rel,
-		statement: { rel: LinkRelations.VALUE.rel, iri: STANDING_QUERY_TERMS.statement },
+		[NOTE_STATEMENT_FIELD]: { rel: LinkRelations.VALUE.rel, iri: STANDING_QUERY_TERMS.statement },
 		// The Note another server sent that this note copies, by its ActivityPub id, which a read of a group's Notes compares.
 		sameAs: LinkRelations.SAME_AS.rel,
 		// The conversation a note is part of, by the id of its first question. A read of a conversation filters

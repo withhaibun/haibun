@@ -10,6 +10,7 @@ import { CountedSchema } from "./hypermedia.js";
 import { compareByOrder, satisfies, type TSearchCondition } from "../steps/domains/quad-types.js";
 import { FILTER_OPERATORS } from "../steps/domains/filter-operators.js";
 import { CONCEPT_OPERATOR, EXPR, notComparison, WHOSE_OPERATOR, whoseComparison } from "../steps/domains/statement-ast.js";
+import { VERIFICATION_TIME, VERIFICATION_TIME_TERM } from "../steps/domains/names.js";
 import { actionList } from "./actions.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
 import { namesOf, referencedName } from "../records/domains/unit.js";
@@ -194,6 +195,8 @@ const unheldField = (list: TList, field: string, combinator: string): { refused:
 
 /** The value a comparison names as whoever calls the step, written bare: `is the caller`. */
 export const CALLER_TERM = "the caller";
+/** The refusal of a filter by the time of verification: a filter leaves an item out or keeps it, so it can't state that a period hasn't ended yet. */
+export const FILTERED_BY_TIME_REFUSAL = `\`whose\` doesn't compare with ${VERIFICATION_TIME_TERM}, since a filter can't state that a period hasn't ended yet. Compare each item, as in \`every x in period is variable x.endTime is less than ${VERIFICATION_TIME_TERM}\``;
 /** A field's comparison with a value: the store's operator and the value. */
 const FieldComparisonSchema = z.object({
 	operator: z.enum(FILTER_OPERATORS),
@@ -215,6 +218,10 @@ export const fieldComparisonSchema = z.preprocess((written, ctx) => {
 		return written;
 	}
 	const { operator, value } = compared;
+	if (value.kind === EXPR.term && VERIFICATION_TIME.test(value.text)) {
+		ctx.addIssue({ code: "custom", message: FILTERED_BY_TIME_REFUSAL });
+		return written;
+	}
 	if (operator === WHOSE_OPERATOR.is && value.kind === EXPR.term && value.text === CALLER_TERM) return { operator, value: "", caller: true };
 	// U-DECISION (reactions-and-tags step 6): `falls under` names one concept, which compares as itself until the step expands it.
 	if (operator === CONCEPT_OPERATOR) return { operator: WHOSE_OPERATOR["is one of"], value: value.text, values: [value.text], concept: true };

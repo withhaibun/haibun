@@ -32,6 +32,7 @@ import type {
 	ReasonSchema,
 	ResultFormatSchema,
 	StepPathSchema,
+	TAsOf,
 	StringSchema,
 	TextDigestSchema,
 } from "./value-schemas.js";
@@ -142,8 +143,10 @@ export const DOMAIN_ACCESS_LEVEL = "access-level";
 /** The level a record is written at: public, opened or private. */
 export const DOMAIN_WRITE_LEVEL = "write-level";
 /** The qualifiers' own domains (`qualifiers.ts`): each is the domain of the one value its qualifier states, and no other step takes it. */
-/** The actuality step a statement's reads read at, which `as of` states. */
+/** The step of actuality a statement's reads read at, or the time it is verified at, which `as of` states. */
 export const DOMAIN_AS_OF = "as-of";
+/** The time a statement is proved at, as a comparison names it: `the time of verification`, or `P14D before the time of verification`. */
+export const DOMAIN_VERIFICATION_TIME = "verification-time";
 /** The name of the store a statement runs against, which `at store` states. */
 export const DOMAIN_STORE_NAME = "store-name";
 /** The id of the host that runs a statement, which `on host` states. */
@@ -205,7 +208,7 @@ export interface DomainTypes {
 	[DOMAIN_DATE]: z.output<typeof DateSchema>;
 	[DOMAIN_DURATION]: z.output<typeof DurationSchema>;
 	[DOMAIN_STEP_PATH]: z.output<typeof StepPathSchema>;
-	[DOMAIN_AS_OF]: z.output<typeof StepPathSchema>;
+	[DOMAIN_AS_OF]: TAsOf;
 	[DOMAIN_STORE_NAME]: z.output<typeof StringSchema>;
 	[DOMAIN_HOST_ID]: z.output<typeof NumberSchema>;
 	[DOMAIN_HELD_ACTIONS]: z.output<typeof actionsSchema>;

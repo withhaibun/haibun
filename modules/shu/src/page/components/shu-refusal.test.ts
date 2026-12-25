@@ -175,6 +175,7 @@ describe("<shu-refusal>", () => {
 			readPageAgain(DEVICE_READ, () => undefined),
 			{ do: "open", ref: { kind: "domain", target: { domain: "Email" } } },
 			{ do: REMEDY.edit, field: "name" },
+			{ do: REMEDY.wait, until: "2027-01-01T00:00:00.000Z" },
 		];
 		for (const remedy of works) expect(remedyOf(await shown({ error: "refused", remedy } as TPageRefusal)), JSON.stringify(remedy)).not.toBeNull();
 		serveThePage();

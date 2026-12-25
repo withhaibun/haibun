@@ -12,7 +12,15 @@ import { DOMAIN_ACCESS_LEVEL, DOMAIN_AS_OF, DOMAIN_HELD_ACTIONS, DOMAIN_HOST_ID,
 export type TQualifier = { stepper: string; step: string; phrase: string; slot: string; domain: string; statement: string; provides: string };
 
 export const QUALIFIER = {
-	asOf: { stepper: HAIBUN_STEPPER, step: "asOf", phrase: "as of", slot: "asOf", domain: DOMAIN_AS_OF, statement: "statement", provides: "the step of actuality its reads read at" },
+	asOf: {
+		stepper: HAIBUN_STEPPER,
+		step: "asOf",
+		phrase: "as of",
+		slot: "asOf",
+		domain: DOMAIN_AS_OF,
+		statement: "statement",
+		provides: "the step of actuality its reads read at, or the time its comparisons read as the time of verification",
+	},
 	atAccess: {
 		stepper: HAIBUN_STEPPER,
 		step: "atAccess",

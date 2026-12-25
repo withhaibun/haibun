@@ -110,7 +110,7 @@ describe("the page in front (PF32)", () => {
 		const { session, fronted } = sessionOverStandIns(true);
 		const step = { seqPath: "0.1.1", reportsAt: undefined };
 		await runInCall(inStep(inCall(), step), () => session.withPage(() => "before the release"));
-		await session.releaseAfter({ ...step, outermost: step.seqPath, turns: [] });
+		await session.releaseAfter({ ...step, outermost: step.seqPath, turns: [], ends: [] });
 		await runInCall(inStep(inCall(), step), () => session.withPage(() => "after the release"));
 		expect(fronted).toEqual(["tab 0", "tab 0"]);
 	});

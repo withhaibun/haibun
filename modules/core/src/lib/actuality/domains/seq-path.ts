@@ -258,6 +258,9 @@ export const SEQ_PATH_FIELD = {
 	/** How the logic engine ended the step's goal: proved, refuted, unknown or a contradiction. A nested call that is
 	 *  refuted doesn't fail its line, so a reader that looks for failures reads the verdict of each line. */
 	verdict: "verdict",
+	/** The time until which the step's verdict holds: the earliest end of a period the step compared with the time of verification, which hadn't passed then. Once it passes,
+	 *  the same statement can have another verdict, with no write of a record it read. */
+	validUntil: "validUntil",
 	/** Whether the step executed in this process (`local`) or on another host (`remote`). The step's record holds this
 	 *  fact about the step, and a separate trace doesn't. */
 	ranVia: "ranVia",
@@ -358,6 +361,7 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.path]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.sourcePath]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.verdict]: z.enum(VERDICT).optional(),
+	[SEQ_PATH_FIELD.validUntil]: z.iso.datetime().optional(),
 	[SEQ_PATH_FIELD.ranVia]: z.enum(RAN_VIA).optional(),
 	[SEQ_PATH_FIELD.ranOn]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.level]: z.enum(HAIBUN_LOG_LEVELS),
@@ -486,6 +490,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			[SEQ_PATH_FIELD.path]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.featurePath },
 			[SEQ_PATH_FIELD.sourcePath]: LinkRelations.SOURCE_PATH.rel,
 			[SEQ_PATH_FIELD.verdict]: LinkRelations.OUTCOME.rel,
+			[SEQ_PATH_FIELD.validUntil]: LinkRelations.VALID_UNTIL.rel,
 			// Grouped-as, so the type offers "the steps another host ran" as a filter, and a reader doesn't write a condition.
 			[SEQ_PATH_FIELD.ranVia]: LinkRelations.CONTEXT.rel,
 			[SEQ_PATH_FIELD.ranOn]: LinkRelations.RAN_ON.rel,

@@ -9,11 +9,12 @@
  */
 import { AS_IN_REPLY_TO, DCTERMS_CONFORMS_TO, PROV_USED, PROV_WAS_DERIVED_FROM } from "../../domains/vocabularies.js";
 import { LinkRelations, REL_CONTEXT, type TRel } from "../../domains/link-relations.js";
-import { DISCOURSE_RELS } from "../../domains/note-domain.js";
+import { DISCOURSE_RELS, NOTE_STATEMENT_FIELD } from "../../domains/note-domain.js";
+import { NOTE_LABEL } from "../../domains/record-labels.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { topologyEdges, type TEdgeDef, type THypermediaTopology, type TTypeLevels } from "../../domains/domain-topology.js";
-import { ACCESS_BROADEST_FIRST, moreRestricted, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
+import { Access, ACCESS_BROADEST_FIRST, moreRestricted, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
 import { individualRemedy } from "../../domains/references.js";
 import { canonicalJson, contentAddress } from "../../domains/content-address.js";
 import { EARL_LABEL, TEST_CASE_KIND, watchedTestCase, waypointTestCase, type TNamedTest } from "../../domains/earl.js";
@@ -52,6 +53,10 @@ export function isDependencyEdge(key: string, edge: TEdgeDef | undefined): boole
 	return DEPENDENCY_IRIS.has(iri) || DISCOURSE.has(rel) || rel === LinkRelations.HAS_BODY.rel;
 }
 
+/** Whether `key` is the edge of a step cell, a Note that holds a statement, to the record of the step it last ran, whose verdict the cell shows. A Note a step wrote states its
+ *  step by the same edge and doesn't depend on that step's verdict. */
+const showsStep = (key: string, record: Readonly<Record<string, unknown>>): boolean => key === LinkRelations.SEQ_PATH.rel && record[NOTE_STATEMENT_FIELD] !== undefined;
+
 /** A record that depends on another: its type, its id and its level. */
 export type TDependent = TRecordName & { readonly accessLevel: AccessLevel };
 
@@ -83,7 +88,7 @@ export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>
 	// A store reads the relations its types declare, so a dependency is read through a declared edge. A record of a type that doesn't take
 	// part isn't a dependent, so the edges its type alone declares, as a step record's `askedIn` to its cell, aren't read.
 	const declared = persisted.filter(takesPart).flatMap((topology) => Object.entries(topologyEdges(topology)).flatMap(([key, edge]) => (isDependencyEdge(key, edge) ? [key] : [])));
-	const relations = [...new Set(declared)].sort();
+	const relations = [...new Set([...declared, ...(byLabel.has(NOTE_LABEL) ? [LinkRelations.SEQ_PATH.rel] : [])])].sort();
 	/** Whether `key` states a dependency for a record of `topology`, as its type declares the edge. */
 	const dependsBy = (topology: THypermediaTopology, key: string) => {
 		const edge = topologyEdges(topology)[key];
@@ -100,7 +105,7 @@ export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>
 			const topology = typeof label === "string" ? byLabel.get(label) : undefined;
 			if (topology === undefined || !takesPart(topology)) return undefined;
 			const via = record[VIA_FIELD];
-			if (!Array.isArray(via) || !via.some((key) => typeof key === "string" && dependsBy(topology, key))) return undefined;
+			if (!Array.isArray(via) || !via.some((key) => typeof key === "string" && (dependsBy(topology, key) || showsStep(key, record)))) return undefined;
 			const id = record[topology.id];
 			if (typeof id !== "string") throw new Error(`a ${topology.persistedAs} record returned by a read of dependents has no value in its id field "${topology.id}"`);
 			return { label: topology.persistedAs, id, accessLevel: statedLevel(record.accessLevel) };
@@ -132,6 +137,10 @@ export function rootInvalidation(record: TRecordName, atTime: Date, level: Acces
 		...generatedAt(atTime),
 	};
 }
+
+/** The invalidation of the step `step`, written at `now`, whose verdict holds until `end`: its own, as a write of its record then would start, due at that time, so what shows the
+ *  verdict is flagged once it no longer holds and the engine reads it again. */
+export const endOfVerdict = (step: TRecordName, end: Date, now: Date): TNode => ({ ...rootInvalidation(step, end, Access.private), generatedAtTime: now.toISOString() });
 
 /** The remedy of a set past its bound: it opens `upstream`, the record whose dependents or queries the set holds. */
 const opensUpstream = (upstream: TRecordName): TRemedy => individualRemedy({ persistedAs: upstream.label, id: upstream.id });

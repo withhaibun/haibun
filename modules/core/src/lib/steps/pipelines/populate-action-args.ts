@@ -10,6 +10,7 @@ import {
 	DOMAIN_BINDING_VALUE,
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_STRING,
+	DOMAIN_VERIFICATION_TIME,
 	STATEMENT_STEPS_DOMAINS,
 	STEP_VALUE_DOMAINS,
 	domainParts,
@@ -211,7 +212,8 @@ export class StepArguments {
 		const asWritten = stated.origin === Origin.quoted ? literalTerm(stated.term, takes) : stated.term;
 		if ((stated.origin === Origin.quoted && !stated.term.includes("{")) || this.world.domains[takes]?.written === true) return asWritten;
 		const resolved = await this.resolvedOf(inStep, name, stated);
-		if ("refused" in resolved || resolved.value === undefined || resolved.value === stated.term) return asWritten;
+		// The host that runs the statement verifies it, so it reads the time of verification itself.
+		if ("refused" in resolved || resolved.value === undefined || resolved.value === stated.term || resolved.domain === DOMAIN_VERIFICATION_TIME) return asWritten;
 		return literalOf(name, resolved.value, takes, this.world.domains[reads]);
 	}
 

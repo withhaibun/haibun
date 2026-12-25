@@ -8,13 +8,15 @@
  * dispatched again within a reader at the cell's level where its statement is a read, and written again, so it reads current, and a write
  * of it flags the later cells of its branch, which are dispatched again in turn. A tick dispatches at most `REDISPATCH_BOUND` cells.
  */
+import * as z from "zod";
 import { Access, ACCESS_BROADEST_FIRST, AccessQuery, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { canonicalJson } from "../../domains/content-address.js";
 import { runEngineWrite, runOutsideEngineWrite } from "../domains/engine-writes.js";
 import type { TWaypointVerdict } from "../../actuality/pipelines/prove-waypoint.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, verdictAssertions } from "../../domains/earl.js";
-import { NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { SEQ_PATH_FIELD } from "../../actuality/domains/seq-path.js";
 import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
@@ -45,6 +47,7 @@ import {
 	childInvalidations,
 	declaredWaypointStatement,
 	dueQuery,
+	endOfVerdict,
 	isWaypointQuery,
 	standingQueryTest,
 	redispatchesRefused,
@@ -205,6 +208,7 @@ export async function invalidationOfWrite(ports: TStalenessPorts, unit: TStatedU
 	const declarations = stalenessDeclarations(ports.domains);
 	if (!declarations.starts(record.label)) return [];
 	return await ports.asInstance(async () => {
+		const ending = await endOfStepShown(ports, unit);
 		const rewritten = verb !== WRITE_VERB.create;
 		const depended = rewritten && (await reachingRecords(ports, declarations, record, 1)).length > 0;
 		const flagged = rewritten && !depended && flagsStale(await latestInvalidation(ports.store, record));
@@ -212,8 +216,25 @@ export async function invalidationOfWrite(ports: TStalenessPorts, unit: TStatedU
 		const starts = depended || flagged || (await standingQueries(ports)).some(({ readKeys }) => readKeys !== undefined && readKeys.some((key) => keys.has(key)));
 		// U-DECISION: the root is private, since it states which record was written; each invalidation of a dependent states the level
 		// of what its reader reads changed.
-		return starts ? [rootInvalidation(record, ports.now(), Access.private)] : [];
+		return [...(starts ? [rootInvalidation(record, ports.now(), Access.private)] : []), ...ending];
 	});
+}
+
+// X-DECISION: one rule states until when a verdict holds: the `validUntil` of the record of the step that read it, which dispatch writes from the periods the step compared with
+// the time of verification. What shows that verdict reads it from there: a standing query's next evaluation is due at that time, and a step cell's write joins the queue with
+// the invalidation of its step at that time, which flags the cell as a write of a record it depends on does. A cell that ran again since names another step, so it isn't flagged.
+/** The first time at which the verdict of the step `step`, read as the instance, may no longer hold, a millisecond after its record's `validUntil`, or undefined where no period ends it. */
+async function verdictEnd(ports: TStalenessPorts, step: string): Promise<Date | undefined> {
+	const held = await ports.asInstance(() => recordOf(ports.store, SEQ_PATH_LABEL, step, AccessQuery.all));
+	const until = held?.[SEQ_PATH_FIELD.validUntil];
+	return until === undefined ? undefined : new Date(Date.parse(z.iso.datetime().parse(until)) + 1);
+}
+
+/** The invalidation, due once its verdict no longer holds, of each step whose record `unit` names as the one its record last ran. */
+async function endOfStepShown(ports: TStalenessPorts, { record, parts }: TStatedUnit): Promise<readonly TNode[]> {
+	const steps = parts.filter(({ label, id }) => label === NOTE_LABEL && id === record.id).flatMap(({ edges }) => edges.filter(({ rel }) => rel === LinkRelations.SEQ_PATH.rel));
+	const ends = await Promise.all(steps.map(async ({ id }) => ({ step: { label: SEQ_PATH_LABEL, id }, end: await verdictEnd(ports, id) })));
+	return ends.flatMap(({ step, end }) => (end === undefined ? [] : [endOfVerdict(step, end, ports.now())]));
 }
 
 /** Writes `nodes` through `write`, the nodes of each level within a reader at that level, the most restricted level first, so a write
@@ -317,8 +338,9 @@ export async function attemptStandingQuery(ports: TStalenessPorts, query: TStand
 	const test = standingQueryTest(query);
 	const readKeys = await keysRead(ports, await withoutOwnAssertions(ports, query, test.id, evaluation.readKeys));
 	const cause = evaluation.verdict === VERDICT.proved ? undefined : evaluation.cause;
+	const dueAgain = await verdictEnd(ports, step);
 	// The evaluation reached its fixpoint: its record and its assertion already state it, so it writes neither again.
-	if (evaluatedAlike(query, { verdict, cause, readKeys })) return { completed: true };
+	if (evaluatedAlike(query, { verdict, cause, readKeys })) return { completed: true, dueAgain };
 	const info = evaluation.verdict === VERDICT.proved ? query.statement.line : evaluation.cause;
 	const subject = { id: curieOf({ label: STANDING_QUERY_LABEL, id: query.id }) };
 	const testCaseLevel = await sharedTestCaseLevel(ports.store, { label: EARL_LABEL.testCase, id: test.id }, query.accessLevel);
@@ -327,6 +349,7 @@ export async function attemptStandingQuery(ports: TStalenessPorts, query: TStand
 	await runAsInstance(() => writeEarlAssertions(ports.store, asserted, ports.now().toISOString()));
 	return {
 		completed: true,
+		dueAgain,
 		fields: { verdict, cause: cause === undefined ? null : cause, readKeys: [...readKeys], [STANDING_QUERY_EDGE.evaluatedBy]: referenceTo(SEQ_PATH_LABEL, step) },
 	};
 }

@@ -17,6 +17,7 @@ import { APPROVE_CALL_LABEL, OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, ty
 import { chooseRemedyCall } from "../controllers/step-choice.js";
 import { isOffline } from "../controllers/hydration-controller.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { formatInstant, readerZone } from "../derivations/time-format.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { forgetCached, openAuthority, reloadFor } from "../controllers/remedy-controller.js";
@@ -117,6 +118,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		// U-DECISION: an edit remedy names the input field the person corrects, which the form that sent the call holds, so the
 		// refusal states the field rather than a control of its own.
 		if (remedy.do === REMEDY.edit) return html`<span data-concern=${concern.concern}>Correct ${remedy.field}</span>`;
+		if (remedy.do === REMEDY.wait)
+			return html`<span data-concern=${concern.concern}>Prove it again after <time datetime=${remedy.until} title=${remedy.until}>${formatInstant(remedy.until, new Date(), readerZone())}</time></span>`;
 		const ref = refOf(remedy.ref.kind, remedy.ref.target);
 		if (ref === undefined)
 			throw new Error(`<shu-refusal> can't open its remedy's reference: the target it was given isn't a valid target for a reference of the kind ${remedy.ref.kind}`);

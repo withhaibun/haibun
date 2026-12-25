@@ -51,8 +51,8 @@ const WITHOUT_VERDICT = { verdict: true } as const;
 export const PageRefusalSchema = z.union([StructuredRefusalSchema.omit(WITHOUT_VERDICT), FailedCallSchema.omit(WITHOUT_VERDICT).extend({ remedy: PageRemedySchema.optional() })]);
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 
-/** The remedies a page performs without a site: it opens an address or a reference of its own, or a declaration's source, or names a field. */
-const NEEDS_NO_SITE: ReadonlySet<TPageRemedy["do"]> = new Set([OPEN_ADDRESS, OPEN_DECLARATION, REMEDY.edit, OPEN_REF]);
+/** The remedies a page performs without a site: it opens an address or a reference of its own, or a declaration's source, names a field, or names a time. */
+const NEEDS_NO_SITE: ReadonlySet<TPageRemedy["do"]> = new Set([OPEN_ADDRESS, OPEN_DECLARATION, REMEDY.edit, REMEDY.wait, OPEN_REF]);
 
 /** Whether `remedy` calls a site, or signs in at it or loads from it, which a page that carries a record of actuality has none of. The page's own read, which
  *  names no call, reads what the page holds. */

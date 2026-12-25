@@ -174,6 +174,7 @@ export const backgroundRecord = (
 export type TStepEnded = {
 	status: TRecordedStatus;
 	verdict?: TVerdict;
+	validUntil?: string;
 	error?: string;
 	entailment?: string;
 	refusedWrites?: readonly string[];
@@ -207,6 +208,10 @@ function partOf(whole: TStepRecord, segment: number) {
 	return referenceTo(SEQ_PATH_LABEL, formatRecordName({ actuality: name.actuality, path: [...name.path, segment] }));
 }
 
+/** The time until which a step's verdict holds: the earliest of `ends`, the ends of the periods it and the steps beneath it compared that hadn't ended, where it compared any. */
+export const heldUntil = (ends: readonly string[] = []): Pick<TStepEnded, "validUntil"> =>
+	ends.length === 0 ? {} : { validUntil: ends.reduce((one, other) => (other < one ? other : one)) };
+
 /** A step's record at its end, written at `at` (an ISO time): its start with how it ended. The record's time of writing is
  *  its end, so a read of the records written since a given time returns the step's end. */
 export const endRecord = (start: TStepRecord, ended: TStepEnded, at: string): TStepRecord => ({
@@ -215,6 +220,7 @@ export const endRecord = (start: TStepRecord, ended: TStepEnded, at: string): TS
 	[SEQ_PATH_FIELD.endedAtTime]: at,
 	[SEQ_PATH_FIELD.recordedAtTime]: at,
 	...(ended.verdict === undefined ? {} : { [SEQ_PATH_FIELD.verdict]: ended.verdict }),
+	...(ended.validUntil === undefined ? {} : { [SEQ_PATH_FIELD.validUntil]: ended.validUntil }),
 	...(ended.error ? { [SEQ_PATH_FIELD.error]: ended.error } : {}),
 	...(ended.entailment === undefined ? {} : { [SEQ_PATH_FIELD.entailment]: ended.entailment }),
 	...(ended.refusedWrites === undefined || ended.refusedWrites.length === 0 ? {} : { [SEQ_PATH_FIELD.refusedWrites]: [...ended.refusedWrites] }),

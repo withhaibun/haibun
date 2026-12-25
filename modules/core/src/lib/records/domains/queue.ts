@@ -90,12 +90,12 @@ export type TQueue<T extends TQueued> = {
  *  retry time. An attempt that didn't complete states a refusal, as its cause and its remedy, or a failure that isn't a refusal, as
  *  its message, as a host's response to a call it didn't serve does (`RpcRefusalSchema`). */
 export type TAttemptResult =
-	| { readonly completed: true; readonly fields?: Readonly<Record<string, unknown>> }
+	| { readonly completed: true; readonly fields?: Readonly<Record<string, unknown>>; readonly dueAgain?: Date }
 	| { readonly completed: false; readonly refused: TRefusalCause; readonly remedy: TRemedy; readonly again: boolean; readonly notBefore?: Date }
 	| { readonly completed: false; readonly error: string; readonly again: boolean; readonly notBefore?: Date };
 
 /** How one attempt ended:
- *  - completed;
+ *  - completed, and due again at `dueAgain` where what it wrote holds until that time;
  *  - not completed, with what it returned and whether a later attempt may complete, at the earliest at `notBefore`, or a day later where
  *    that is sooner;
  *  - continued, where the attempt did part of its work and the rest is due at once, which doesn't count as an attempt;

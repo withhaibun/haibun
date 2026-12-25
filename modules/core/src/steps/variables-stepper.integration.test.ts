@@ -7,6 +7,7 @@ import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper, { domainRejectsValueLead, notUrlRefusal, unorderedDomainRefusal, variableUnsetEnvRefusal, VALUE_TAKEN_REMEDY } from "./variables-stepper.js";
 import { Origin } from "../lib/domains/protocol.js";
 import Haibun from "./haibun-stepper.js";
+import WayfareStepper from "./wayfare-stepper.js";
 import { OBSCURED_VALUE } from "../lib/steps/domains/secrets.js";
 import { STORAGE_FILES } from "../lib/domains/storage-port.js";
 import { AStepper, StepperKinds, declareSteps, type IStepperCycles } from "../lib/steps/domains/stepper.js";
@@ -30,6 +31,8 @@ import { buildFeatureStepForTransport } from "../lib/steps/pipelines/call-step.j
 import { StepRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { addStepperConcerns } from "../lib/actuality/pipelines/executor.js";
 import { typeCollectionRemedy } from "../lib/domains/references.js";
+import { UNREAD_ISSUE } from "../lib/steps/derivations/read-statement.js";
+import { stepNotTimeRefusal } from "../lib/actuality/domains/verification-time.js";
 import { runAuthorizedWith } from "../lib/domains/capability-context.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];
@@ -275,6 +278,83 @@ variable counter is less than 5`;
 variable name is less than "Bob"`;
 		const res = await failWithDefaults(content, steppers);
 		expect(res.ok).toBe(false);
+	});
+});
+
+describe("comparisons with the time of verification", () => {
+	/** The lines that compare a period from the start of September 2025 as of `time`, each proved or the feature fails. */
+	const comparedAsOf = (time: string, ...lines: string[]) =>
+		['given began as "2025-09-01T00:00:00.000Z"', ...lines.map((line) => line.replace("AS OF", `as of "${time}"`))].join("\n");
+
+	it("proves that a time has passed, with a length of time before it, once it has", async () => {
+		const lines = comparedAsOf(
+			"2025-09-16T00:00:00Z",
+			"AS OF, variable began is less than the time of verification",
+			"AS OF, variable began is less than P14D before the time of verification",
+			"AS OF, not that variable began is more than P14D before the time of verification",
+			'given period as "P14D"',
+			"AS OF, variable began is less than {period} before the time of verification",
+			"variable began is less than P14D before the time of verification",
+		);
+		const result = await passWithDefaults(lines, steppers);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+	});
+
+	it("is unknown while the time is still to come, naming when it ends, and its negation is unknown too", async () => {
+		const compared = "variable began is less than P14D before the time of verification";
+		const lines = comparedAsOf(
+			"2025-09-10T00:00:00Z",
+			`given open as unknown whether as of "2025-09-10T00:00:00Z", ${compared}`,
+			'variable open.cause is "unelapsed"',
+			'variable open.ends is "2025-09-15T00:00:00.000Z"',
+			'variable open.verifiedAt is "2025-09-10T00:00:00.000Z"',
+			'variable open.remedy.until is "2025-09-15T00:00:00.000Z"',
+			`AS OF, unknown whether not that ${compared}`,
+			"AS OF, variable began is more than P14D before the time of verification",
+		);
+		const result = await passWithDefaults(lines, steppers);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+	});
+
+	it("is unknown where the value isn't set or isn't a time", async () => {
+		const lines = [
+			'given name as "Alice"',
+			"unknown whether variable name is less than the time of verification",
+			"unknown whether variable unsaid is less than the time of verification",
+			"unknown whether not that variable unsaid is less than the time of verification",
+			'unknown whether not that variable name is less than "Bob"',
+		];
+		const result = await passWithDefaults(lines.join("\n"), steppers);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+	});
+
+	it("states on the record of each step until when its verdict holds, the end of a period it or a step beneath it compared, unless it states the time of verification", async () => {
+		const open = "unknown whether variable began is less than P14D before the time of verification";
+		const stated = 'as of "2099-01-02T00:00:00Z", variable began is less than the time of verification';
+		const result = await passWithDefaults(`given began as "2099-01-01T00:00:00.000Z"\n${open}\n${stated}`, steppers);
+		const steps = await readUpTo(result.world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const untilOf = (line: string) => steps.filter((step) => step[SEQ_PATH_FIELD.stepText] === line).map((step) => step[SEQ_PATH_FIELD.validUntil]);
+		expect(untilOf(open)).toEqual(["2099-01-15T00:00:00.000Z"]);
+		expect(untilOf(stated)).toEqual([undefined]);
+	});
+
+	it("reads the time of verification of a line in the proof of a waypoint the line names", async () => {
+		const rule = "Wayfare: Calls\nwaypoint a call from {start: text} has ended with variable start is less than P14D before the time of verification\nScenario: One call\n";
+		const result = await passWithDefaults(
+			`${rule}as of "2025-09-16T00:00:00Z", a call from "2025-09-01T00:00:00.000Z" has ended\nunknown whether as of "2025-09-10T00:00:00Z", a call from "2025-09-01T00:00:00.000Z" has ended`,
+			[...steppers, WayfareStepper],
+		);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+	});
+
+	it("refuses to write under a stated time, and to read a step's path as a time", async () => {
+		const written = await failWithDefaults(
+			comparedAsOf("2099-01-01T00:00:00Z", "AS OF, given due as unknown whether variable began is less than the time of verification"),
+			steppers,
+		);
+		expect(written.failure?.error.message, JSON.stringify(written.failure)).toContain(UNREAD_ISSUE.notRead);
+		const stepped = await failWithDefaults(comparedAsOf("0.1", "AS OF, variable began is less than the time of verification"), steppers);
+		expect(stepped.failure?.error.message).toContain(stepNotTimeRefusal);
 	});
 });
 

@@ -4,8 +4,9 @@
  * cause, the features of this actuality, and the chain lint's findings over them.
  */
 import { describe, expect, it } from "vitest";
-import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
+import { timeNotStepRefusal } from "@haibun/core/lib/actuality/domains/verification-time.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
@@ -87,5 +88,10 @@ describe("a waypoint's verdict", () => {
 			"Made",
 			entry?.path,
 		]);
+	});
+
+	it("isn't read as of a time, which names no step of actuality, and the refusal states it", async () => {
+		const result = await failWithDefaults('as of "2025-09-10T00:00:00Z", show unification', [Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
+		expect(result.failure?.error.message).toContain(timeNotStepRefusal);
 	});
 });

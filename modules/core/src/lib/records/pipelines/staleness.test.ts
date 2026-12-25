@@ -59,7 +59,9 @@ import { writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
-import { seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
+import { SEQ_PATH_FIELD, seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
+import { writeStepRecord } from "../../test/actuality-records.js";
+import { EDGE_TARGET } from "../derivations/edge-declarations.js";
 import { recordOf } from "./record-reads.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { setStepperWorldsAndDomains } from "../../domains/util.js";
@@ -169,12 +171,27 @@ async function settled(ports: TStalenessPorts): Promise<number[]> {
 	}
 }
 /** The unit a write of the record `id` of `label` states, as the engine reads it. */
-const unitOf = (verb: TWriteVerb, label: string, id: string) => ({ verb, version: undefined, record: { label, id }, parts: [] });
+const unitOf = (verb: TWriteVerb, label: string, id: string, ran?: string) => ({
+	verb,
+	version: undefined,
+	record: { label, id },
+	parts:
+		ran === undefined
+			? []
+			: [
+					{
+						label,
+						id,
+						fields: { accessLevel: Access.public },
+						edges: [{ rel: LinkRelations.SEQ_PATH.rel, label: SEQ_PATH_LABEL, id: ran, target: EDGE_TARGET.reference, replaces: false }],
+					},
+				],
+});
 const record = (label: string, id: string, accessLevel: AccessLevel, edges: Record<string, unknown> = {}) => ({ [NODE_KEY.type]: label, id, accessLevel, ...edges });
 
-/** Writes the root invalidation a write of `id` of `label` joins the queue with, as the store's write would. */
-async function written(ports: TStalenessPorts, verb: TWriteVerb, label: string, id: string): Promise<number> {
-	const nodes = await invalidationOfWrite(ports, unitOf(verb, label, id));
+/** Writes the invalidations a write of `id` of `label` joins the queue with, as the store's write would, where the write states that the step `ran` ran last. */
+async function written(ports: TStalenessPorts, verb: TWriteVerb, label: string, id: string, ran?: string): Promise<number> {
+	const nodes = await invalidationOfWrite(ports, unitOf(verb, label, id, ran));
 	for (const node of nodes) await runEngineWrite(() => ports.store.writeMany([{ verb: WRITE_VERB.create, node }]));
 	return nodes.length;
 }
@@ -606,7 +623,7 @@ describe("the staleness engine", () => {
 
 	/** A store of Notes and the engine over it, with `note`, which writes a cell of a thread at its own step. */
 	function thread() {
-		const held = engine(new Map(), [noteDomainDefinition, bodyDomainDefinition, ...INVALIDATION_DOMAINS]);
+		const held = engine(new Map(), [noteDomainDefinition, bodyDomainDefinition, seqPathDomainDefinition, ...INVALIDATION_DOMAINS]);
 		let steps = 0;
 		const note = (body: string, fields: Record<string, unknown> = {}, replyTo?: string) =>
 			inTestStep(`0.${++steps}`, () =>
@@ -670,6 +687,49 @@ describe("the staleness engine", () => {
 			seqPaths.filter((seqPath) => seqPath !== undefined),
 			"each dispatched cell is written again",
 		).toHaveLength(REDISPATCH_BOUND);
+	});
+
+	/** The second at which the periods the tests' steps compared end. */
+	const ENDS = new Date(AT.getTime() + 1_000).toISOString();
+
+	it("flags a step cell stale once the period its step compared ends, with no write, and dispatches it again, and a cell that ran again since isn't flagged", async () => {
+		const { store, ports, redispatched, later, note, stale } = thread();
+		const [pending, passed] = ["1790000000000-1.0.7", "1790000000000-1.0.8"];
+		await writeStepRecord(store, pending, AT.getTime(), { [SEQ_PATH_FIELD.validUntil]: ENDS });
+		await writeStepRecord(store, passed, AT.getTime());
+		const shown = await note(CELL_READ.line, { statement: CELL_READ, seqPath: pending });
+		const again = await note(`${CELL_READ.line} again`, { statement: CELL_READ, seqPath: passed });
+		const wrote = await note("a note the step wrote", { seqPath: pending });
+		for (const cell of [shown, again, wrote]) expect(await written(ports, WRITE_VERB.create, NOTE_LABEL, cell, cell === again ? passed : pending)).toBe(cell === again ? 0 : 1);
+		expect(await settled(ports), "the period hasn't ended").toEqual([]);
+		later();
+		expect(await settled(ports), "a verdict holds until the end, and not only before it").toEqual([]);
+		later();
+		await settled(ports);
+		expect(redispatched).toEqual([shown]);
+		expect(await stale(wrote)).toBeUndefined();
+		expect(await stale(shown), "the cell's own write states it current, which this store's write doesn't queue").toMatchObject({
+			depth: 1,
+			atTime: new Date(Date.parse(ENDS) + 1).toISOString(),
+		});
+	});
+
+	it("evaluates a standing query again once the period its statement compared ends, with no write", async () => {
+		const PAGES = waypointQueryIdOf(WAYPOINT_QUERY, Access.public);
+		const verdicts = new Map<string, TVerdict>([[PAGES, VERDICT.unknown]]);
+		const { store, ports, evaluated, later } = engine(verdicts);
+		await writeStepRecord(store, evaluationStep(1), AT.getTime(), { [SEQ_PATH_FIELD.validUntil]: ENDS });
+		await runEngineWrite(() => store.merge(registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT)));
+		await settled(ports);
+		expect(evaluated).toEqual([PAGES]);
+		later();
+		await settled(ports);
+		expect(evaluated, "a verdict holds until the end, and not only before it").toEqual([PAGES]);
+		verdicts.set(PAGES, VERDICT.proved);
+		later();
+		await settled(ports);
+		expect(evaluated).toEqual([PAGES, PAGES]);
+		expect(await store.readRecord(StandingQueryRecord, PAGES, AccessQuery.all)).toMatchObject({ verdict: VERDICT.proved, actionStatus: ACTION_STATUS.completed });
 	});
 
 	it("flags a tagging stale when the concept it names as its body is edited", async () => {

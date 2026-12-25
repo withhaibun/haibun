@@ -32,6 +32,7 @@ import {
 	providesWaypoints,
 } from "@haibun/core/lib/domains/goal-resolution.js";
 import { impureProofLines, impureProofsRefusal } from "./pipelines/proof-reads.js";
+import { stepAsOf } from "@haibun/core/lib/actuality/domains/verification-time.js";
 import { declaredLineLink } from "@haibun/core/lib/actuality/pipelines/waypoint-cycles.js";
 import { refusedResult, RefusedCall } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { stepMembers } from "./pipelines/reads.js";
@@ -317,7 +318,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			description:
 				"Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step. Actuality records a call of it, and its products open the Unification view. The view reads it again after a step to follow actuality, and a call that requests a read isn't recorded.",
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_UNIFICATION },
-			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld())),
+			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, stepAsOf(), taskStatesPorts(this.getWorld())),
 		},
 		showDerivation: {
 			gwta: `show derivation of {statement: ${DOMAIN_STATEMENT}}`,

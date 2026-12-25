@@ -46,7 +46,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 53;
+export const RPC_PROTOCOL = 54;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -194,6 +194,7 @@ export const RemedySchema = z.discriminatedUnion("do", [
 	DelegateSchema,
 	SignSchema,
 	z.object({ do: z.literal(REMEDY.edit), field: z.string().min(1) }),
+	z.object({ do: z.literal(REMEDY.wait), until: z.iso.datetime() }),
 ]);
 export type TRemedy = z.infer<typeof RemedySchema>;
 
@@ -301,6 +302,7 @@ export function remedySaid(remedy: TRemedy): string {
 	if (remedy.do === OPEN_DECLARATION) return `open the declaration ${sourceLinkSaid(remedy.source)} at ${remedy.source.href}`;
 	if (remedy.do === REMEDY.call) return `call ${remedy.step}`;
 	if (remedy.do === REMEDY.edit) return `correct ${remedy.field}`;
+	if (remedy.do === REMEDY.wait) return `prove it again after ${remedy.until}`;
 	if (remedy.do === REMEDY.approve)
 		return `sign the call again without sending it, pass the signed request to ${remedy.step} to get a challenge, and approve the request on ${remedy.page}`;
 	if (remedy.do === REMEDY.delegate)

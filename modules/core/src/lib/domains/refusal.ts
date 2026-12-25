@@ -122,6 +122,8 @@ export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	z.object({ cause: z.literal(REFUSAL_CAUSE.quorum), record: IndividualAddressSchema, required: z.number().int().min(1), attested: z.array(z.string().min(1)) }).strict(),
 	/** A call of a model's turn sends to a receiver that doesn't receive what the turn reads: the receiver, what it receives and what the turn opened at. */
 	z.object({ cause: z.literal(REFUSAL_CAUSE.sendsAbove), to: z.string().min(1), receives: ReaderLimitSchema, turn: ReaderLimitSchema }).strict(),
+	/** A period the statement requires to have ended hasn't: when it ends, and the time the statement was verified at. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.unelapsed), ends: z.iso.datetime(), verifiedAt: z.iso.datetime() }).strict(),
 ]);
 export type TRefusalCause = z.infer<typeof RefusalCauseSchema>;
 
@@ -201,5 +203,8 @@ export function causeSaid(refused: TRefusalCause): string {
 			return `${addressSaid(refused.record)} needs a quorum of ${refused.required}, and ${refused.attested.length === 0 ? "no principal that is allowed the grant action has attested" : `only ${refused.attested.join(", ")} attested`}`;
 		case REFUSAL_CAUSE.sendsAbove:
 			return `the model's turn reads at ${limitSaid(refused.turn)}, and ${refused.to} receives ${receivedSaid(refused.receives)}. A model writes what it sends from what its turn reads. Ask the question again at ${limitSaid(refused.receives)}`;
+		case REFUSAL_CAUSE.unelapsed:
+			// The text leaves out the time of verification, which the cause states, so a statement verified again before the end states the same reason and a standing query writes nothing.
+			return `the period ends at ${refused.ends}, which is after the time of verification`;
 	}
 }

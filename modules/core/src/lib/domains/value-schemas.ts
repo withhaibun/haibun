@@ -25,6 +25,8 @@ export const ReasonSchema = z
 		(text) => text.trim() !== "" && !REFUSED_IN_REASON.test(text),
 		"a reason is one line of text that isn't blank, without a control character, a character that reorders text or a double quote",
 	);
+/** A time as a record or a line states it: an ISO 8601 date and time with its offset. */
+export const TimeSchema = z.iso.datetime({ offset: true });
 /** When what an action grants ends: an ISO 8601 date and time with its offset, the form a stored delegation's `expires` has. A date
  *  alone, a time without an offset and a length of time are each refused. */
 export const ExpirySchema = z.iso.datetime({ offset: true, error: "an expiry is an ISO 8601 date and time with its offset, such as 2027-01-01T00:00:00Z" });
@@ -64,3 +66,18 @@ export const StepPathSchema = z.preprocess((value, ctx) => {
 	if (path === null) ctx.addIssue({ code: "custom", message: notStepPathRefusal(value) });
 	return path ?? value;
 }, z.array(z.number().int()).min(1));
+
+/** The refusal of text that is neither a step's path nor a time, which says the form each takes. */
+export const notAsOfRefusal = (value: string): string =>
+	`${JSON.stringify(value)} is neither a step's path nor a time. Write a step's path as integers joined by dots, such as 0.1.5.3, or a time as an ISO 8601 date and time with its offset, such as 2027-01-01T00:00:00Z`;
+/** What `as of` states: the step of actuality its reads read at, by its path, or the time its statement is verified at, with its offset. */
+export const AsOfSchema = z.preprocess(
+	(value, ctx) => {
+		if (typeof value !== "string" || TimeSchema.safeParse(value).success) return value;
+		const path = StepPathSchema.safeParse(value);
+		if (!path.success) ctx.addIssue({ code: "custom", message: notAsOfRefusal(value) });
+		return path.success ? path.data : value;
+	},
+	z.union([TimeSchema, z.array(z.number().int()).min(1)]),
+);
+export type TAsOf = z.output<typeof AsOfSchema>;

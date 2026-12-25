@@ -12,6 +12,7 @@ import {
 	DOMAIN_NUMBER,
 	DOMAIN_STRING,
 	DOMAIN_UNION,
+	DOMAIN_VERIFICATION_TIME,
 	domainKeyOfLabel,
 	domainOfTerm,
 	domainParts,
@@ -54,6 +55,7 @@ import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { activityInFlight } from "../domains/step-in-flight.js";
 import { Access, EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery, isReadable, readableBy } from "../../domains/resources.js";
 import { recordTime } from "../domains/record-time.js";
+import { verificationTimeOf } from "../domains/verification-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
 import type { TMergeNode, TUnitWrite } from "../../records/domains/unit.js";
@@ -461,9 +463,14 @@ export class FeatureVariables {
 			Object.assign(resolved, argument(name) ?? (await this.lookupVariable(name, featureStep)));
 		} else if (input.origin === Origin.defined) {
 			const filled = await this.filledName(lookupTerm, featureStep);
+			// The words are read before a variable's name, so no variable a line binds takes the place of the time of verification.
+			const verified = verificationTimeOf(filled, this.world);
 			const argued = argument(filled);
 			const fromEnvironment = argued === undefined ? this.environmentVariable(filled) : undefined;
-			if (argued !== undefined) {
+			if (verified !== undefined) {
+				resolved.value = verified;
+				resolved.domain = DOMAIN_VERIFICATION_TIME;
+			} else if (argued !== undefined) {
 				Object.assign(resolved, argued);
 			} else if (fromEnvironment !== undefined) {
 				resolved.value = fromEnvironment;

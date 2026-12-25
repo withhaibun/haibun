@@ -1,3 +1,4 @@
+import type { TAsOf } from "../lib/domains/value-schemas.js";
 import { describe, it, expect } from "vitest";
 
 import { unheldStepSaid } from "../lib/pipelines/step-validation.js";
@@ -263,7 +264,7 @@ describe("show steps", () => {
 	});
 
 	it("proves a statement as of a step, which a read at a step reads", async () => {
-		const read: Array<readonly number[] | undefined> = [];
+		const read: Array<TAsOf | undefined> = [];
 		class ReadsAsOf extends AStepper {
 			description = "Records the step whose actuality a read reads.";
 			steps = declareSteps({

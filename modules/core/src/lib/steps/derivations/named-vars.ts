@@ -8,7 +8,7 @@ import { DOMAIN_BINDING_VALUE, DOMAIN_DURATION, DURATION_TERM, WHOLE_TEXT_DOMAIN
 import { itemAt } from "../../domains/item-at.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { holdsPlaceholder, optionalGroups, optionName, phraseParts, placeholderOf, replacePlaceholders, type TOptionalGroup } from "../domains/phrase.js";
-import { bracedName, namesInBraces, templateOf } from "../domains/names.js";
+import { bracedName, namesInBraces, templateOf, VERIFICATION_TIME } from "../domains/names.js";
 import { isQuotedTerm, onOneLine, QUOTED_CHARACTER, QUOTED_SPAN, quotedTerm, quotedText } from "../domains/quoted-term.js";
 
 const TYPE_QUOTED = "q_";
@@ -191,12 +191,12 @@ export function phraseMatch(phrase: string, line: string): TPhraseMatch | undefi
 type TStatedTerm = Pick<TStepValue, "term" | "origin">;
 
 /** What a bare term of `domain` states: an environment variable written `$NAME$`; a literal, which is a number, a duration or a term that starts with a symbol, as JSON and a
- *  CSS selector do; or a defined name. A binding's value has forms of its own (`valueForm`), so it stays as written. */
+ *  CSS selector do; or a defined name, or the time of verification, whose period can be a name in braces. A binding's value has forms of its own (`valueForm`), so it stays as written. */
 function bareTerm(written: string, domain: string): TStatedTerm {
 	const environment = /^\$([A-Za-z_][A-Za-z0-9_]*)\$$/.exec(written);
 	if (environment !== null) return { term: itemAt(environment, 1), origin: Origin.env };
 	const term = written.trim();
-	const literal = !VARIABLE_START.test(term) || /^\d+(\.\d+)?$/.test(term) || (domain === DOMAIN_DURATION && DURATION_TERM.test(term));
+	const literal = (!VARIABLE_START.test(term) && !VERIFICATION_TIME.test(term)) || /^\d+(\.\d+)?$/.test(term) || (domain === DOMAIN_DURATION && DURATION_TERM.test(term));
 	return literal && domain !== DOMAIN_BINDING_VALUE ? { term, origin: Origin.quoted } : { term: written, origin: Origin.defined };
 }
 
