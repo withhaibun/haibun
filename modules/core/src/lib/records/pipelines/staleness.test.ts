@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { runEngineWrite } from "../domains/engine-writes.js";
 import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
+import type { TStoreLevels } from "../../steps/ports.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
@@ -49,7 +50,7 @@ import {
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { callerAt, readerAt, runAsInstance, runInCall, runReadingAsTheInstance, runWritingAt } from "../../domains/capability-context.js";
+import { accessBound, callerAt, readerAt, runAsInstance, runInCall, runReadingAsTheInstance, runWritingAt, writeBound } from "../../domains/capability-context.js";
 import { EVERY_ACTION, readAction, writeAction } from "../../domains/actions.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
@@ -120,8 +121,8 @@ const redispatchOf = (count: number): TRedispatch => ({ step: `1790000000000-1.0
 
 /** A store of `domains`, and the engine's ports over it, whose evaluation of a standing query returns `verdicts`' entry and whose dispatch
  *  of a step cell again records the cell and returns the next step's record. */
-function engine(verdicts: Map<string, TVerdict> = new Map(), domains: TDomainDefinition[] = DOMAINS) {
-	const store = storeOfDomains(domains, OPEN_TEST_LEVELS);
+function engine(verdicts: Map<string, TVerdict> = new Map(), domains: TDomainDefinition[] = DOMAINS, levels: TStoreLevels = OPEN_TEST_LEVELS) {
+	const store = storeOfDomains(domains, levels);
 	const evaluated: string[] = [];
 	const redispatched: string[] = [];
 	const clock = { now: AT };
@@ -639,8 +640,8 @@ describe("the staleness engine", () => {
 	});
 
 	/** A store of Notes and the engine over it, with `note`, which writes a cell of a thread at its own step. */
-	function thread() {
-		const held = engine(new Map(), [noteDomainDefinition, bodyDomainDefinition, seqPathDomainDefinition, ...INVALIDATION_DOMAINS]);
+	function thread(levels?: TStoreLevels) {
+		const held = engine(new Map(), [noteDomainDefinition, bodyDomainDefinition, seqPathDomainDefinition, ...INVALIDATION_DOMAINS], levels);
 		let steps = 0;
 		const note = (body: string, fields: Record<string, unknown> = {}, replyTo?: string) =>
 			inTestStep(`0.${++steps}`, () =>
@@ -745,6 +746,24 @@ describe("the staleness engine", () => {
 		later();
 		await settled(ports);
 		expect(redispatched).toEqual([cell]);
+	});
+
+	it.each([
+		["a step the writer doesn't read", Access.private],
+		["a step whose record leaves out an end that a step beneath it, which the writer doesn't read, states", Access.public],
+	])("states no end to a writer whose cell names %s, as for a step that doesn't exist", async (_name, namedAt) => {
+		const { store, ports: engines, note } = thread({ ...OPEN_TEST_LEVELS, bound: accessBound, writeBound });
+		const ports = { ...engines, asInstance: runReadingAsTheInstance };
+		const [named, beneath, absent] = ["1790000000000-1.0.7", "1790000000000-1.0.7.1", "1790000000000-1.0.9"];
+		const ends = { accessLevel: Access.private, [SEQ_PATH_FIELD.validUntil]: ENDS };
+		await writeStepRecord(store, named, AT.getTime(), namedAt === Access.private ? ends : { accessLevel: namedAt });
+		await writeStepRecord(store, beneath, AT.getTime(), ends);
+		const cell = await note(CELL_READ.line, { statement: CELL_READ, seqPath: named });
+		const queued = (held: string[], step: string) =>
+			runInCall(callerAt({ held, principal: "did:key:zWriter" }), () => invalidationOfWrite(ports, unitOf(WRITE_VERB.create, NOTE_LABEL, cell, step)));
+		for (const step of [named, absent]) expect(await queued([readAction(Access.public)], step), step).toEqual([]);
+		expect(await queued([writeAction(Access.public)], named), "a writer that reads no record").toEqual([]);
+		expect(await queued([readAction(Access.private)], named), "a writer that reads the end").toHaveLength(1);
 	});
 
 	it("reads the earliest end beneath a step in one read of one record, however many steps its proof has, and nothing beneath a step whose record leaves nothing out", async () => {

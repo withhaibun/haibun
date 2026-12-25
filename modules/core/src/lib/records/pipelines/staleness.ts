@@ -20,7 +20,7 @@ import { SEQ_PATH_FIELD } from "../../actuality/domains/seq-path.js";
 import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
-import { callLevelOf, readCeiling, readingAsStated, runAsInstance } from "../../domains/capability-context.js";
+import { callLevelOf, readCeiling, readingAsStated, runAsInstance, writeBound } from "../../domains/capability-context.js";
 import { readAction } from "../../domains/actions.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, requestRemedy } from "../../transport/domains/rpc-wire.js";
@@ -207,7 +207,7 @@ export async function staleInvalidation(ports: TStaleReadPorts, record: TRecordN
 // share of each tick (`INVALIDATIONS_SHARE`), so frequent writes add evaluations alone and don't leave a standing query unevaluated.
 // X-DECISION: a write of a record an invalidation flags stale joins the queue, so its own invalidation at depth 0 states that it was
 // written again, which reads it current, whether or not a record depends on it.
-/** What a written unit joins the queue with, read as the instance before the unit's transaction opens: its root invalidation, where the
+/** What a written unit joins the queue with, read before the unit's transaction opens, its dependents as the instance: its root invalidation, where the
  *  unit's record takes part and a record reaches it through a dependency relation, an invalidation flags it stale, or a standing query
  *  read a key the write generates. A created record has no dependents yet and isn't flagged, so a create is matched against the standing
  *  queries alone. */
@@ -215,8 +215,8 @@ export async function invalidationOfWrite(ports: TStalenessPorts, unit: TStatedU
 	const { record, verb } = unit;
 	const declarations = stalenessDeclarations(ports.domains);
 	if (!declarations.starts(record.label)) return [];
+	const ending = await endOfStepShown(ports, unit);
 	return await ports.asInstance(async () => {
-		const ending = await endOfStepShown(ports, unit);
 		const rewritten = verb !== WRITE_VERB.create;
 		const depended = rewritten && (await reachingRecords(ports, declarations, record, 1)).length > 0;
 		const flagged = rewritten && !depended && flagsStale(await latestInvalidation(ports.store, record));
@@ -234,16 +234,17 @@ export async function invalidationOfWrite(ports: TStalenessPorts, unit: TStatedU
 // C-DECISION: a record states no `validUntil` where a more private step beneath it read the time, so where it states none and isn't at the most private level, the earliest end that a
 // step beneath it states is read, in one read of one record however many steps the proof has. These are the steps whose ends dispatch reads for the record itself, so an end can be of
 // a part the verdict isn't judged by, and the statement is then proved again earlier than it must be, and never later.
-/** The first time at which the verdict of the step `step`, read as the instance, may no longer hold: a millisecond after the `validUntil` of its record, or, where the record leaves that out, after the
+// C-DECISION: the end is read as the call in force reads it, a cell's writer's or a standing query's level, since what is flagged at that time shows it: a step the call doesn't read
+// states no end, as a step that doesn't exist.
+/** The first time at which the verdict of the step `step`, as the call in force reads it, may no longer hold: a millisecond after the `validUntil` of its record, or, where the record leaves that out, after the
  *  earliest one a step beneath it states. Undefined where no period ends it. */
 async function verdictEnd(ports: TStalenessPorts, step: string): Promise<Date | undefined> {
-	return await ports.asInstance(async () => {
-		const held = await recordOf(ports.store, SEQ_PATH_LABEL, step, AccessQuery.all);
-		if (held === undefined) return undefined;
-		const leavesOut = held[SEQ_PATH_FIELD.validUntil] === undefined && statedLevel(held.accessLevel) !== Access.private;
-		const until = (leavesOut ? await firstEndBeneath(ports.store, step, String(held[SEQ_PATH_FIELD.generatedAtTime])) : held)?.[SEQ_PATH_FIELD.validUntil];
-		return until === undefined ? undefined : new Date(Date.parse(z.iso.datetime().parse(until)) + 1);
-	});
+	if (!writeBound().readsRecords) return undefined;
+	const held = await recordOf(ports.store, SEQ_PATH_LABEL, step, AccessQuery.all);
+	if (held === undefined) return undefined;
+	const leavesOut = held[SEQ_PATH_FIELD.validUntil] === undefined && statedLevel(held.accessLevel) !== Access.private;
+	const until = (leavesOut ? await firstEndBeneath(ports.store, step, String(held[SEQ_PATH_FIELD.generatedAtTime])) : held)?.[SEQ_PATH_FIELD.validUntil];
+	return until === undefined ? undefined : new Date(Date.parse(z.iso.datetime().parse(until)) + 1);
 }
 
 /** The record of a step beneath the step `step`, which started at `start`, that states the earliest end of a period, or undefined where none states one. */
