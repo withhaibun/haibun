@@ -21,7 +21,7 @@ import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { verifiedWithEvidence } from "../pipelines/group-evidence.js";
 import { cliPorts, supervisorPorts } from "../root.js";
 import { emptyOutcome, emptyRead, readRunEvent } from "../pipelines/run-outcome.js";
-import { recordingOf, thenWrite, verifiedFields, writeRunRead, writeRunSubject } from "../pipelines/run-records.js";
+import { RunRecording, verifiedFields } from "../pipelines/run-records.js";
 
 /** Creates a git checkout of a config that loads no steppers and holds a file of each feature of `features`, by its path from the checkout,
  *  and ignores its store of records, as a checkout that holds a config does. */
@@ -122,18 +122,19 @@ export const recordRun = (v: TVerification, config: string, status: string, feat
 /** Writes a run of the config file `config` against `v` into `store`, as recordRun writes it into the store `v` names. */
 export async function recordRunIn(store: IQuadStore, v: TVerification, config: string, status: string, features: readonly TFeatureRun[], began = Date.now()): Promise<number> {
 	const subject = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config);
-	const recording = recordingOf({ key: String(randomInt(MAX_KEY)), hostId: 0 }, resolveSitePrincipal(), verifiedFields(v, subject), subject);
+	const naming = { key: String(randomInt(MAX_KEY)), hostId: 0 };
 	const events = runEvents(v, status, features, began);
 	const ended = Number(events.at(-1)?.timestamp);
 	const at = () => new Date(ended).toISOString();
-	thenWrite(recording, () => writeRunSubject(store, subject, at()));
+	const recording = new RunRecording(() => store, at, naming, resolveSitePrincipal(), verifiedFields(v, subject), subject);
+	recording.writeSubject();
 	const outcome = emptyOutcome();
 	for (const event of events) {
 		const read = emptyRead();
 		readRunEvent(outcome, event, read);
-		writeRunRead(store, recording, read, at);
+		recording.writeRead(read);
 	}
-	await recording.writing;
+	await recording.written;
 	return ended;
 }
 

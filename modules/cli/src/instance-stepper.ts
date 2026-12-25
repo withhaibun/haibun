@@ -65,7 +65,7 @@ import { readRemoteHost, remoteTools } from "@haibun/core/lib/transport/pipeline
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { field } from "@haibun/core/lib/steps/domains/contract.js";
-import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { OK, ACTUALITY_LEVELS, EVENT_TYPE, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -95,17 +95,7 @@ import type { TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { INSTANCE_LABEL, INSTANCE_LEVEL, instanceRecordDomainDefinition, instanceServes, instanceSubject } from "./domains/instance.js";
 import { admitOpening, inCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { recordedOutcome, signInOf } from "./pipelines/run-conditions.js";
-import {
-	recordedFailures,
-	recordingOf,
-	thenWrite,
-	verifiedFields,
-	writeLevel,
-	writeRunRead,
-	writeRunSubject,
-	writeWaypointAssertions,
-	type TRecording,
-} from "./pipelines/run-records.js";
+import { recordedFailures, verifiedFields, writeWaypointAssertions, RunRecording } from "./pipelines/run-records.js";
 import {
 	INSTANCE_DOMAIN,
 	INSTANCE_PORT_ENV,
@@ -191,7 +181,16 @@ const launchResult = (launched: TLaunched) => (isRefused(launched) ? refusedResu
  *  the child's actuality, `stated` holds what the actuality's record states of how it started, `subject` is the config the
  *  run's EARL assertions name, `levels` the records of its levels, and `writing` the writes of those records and assertions in
  *  the order of the moves. */
-export type TRun = TRecording & { child: ChildProcess; tail: RunTail; outcome: TRunOutcome; ended: number | null; waiters: Array<() => void>; forkedAt: number; standing: boolean };
+export type TRun = {
+	recording: RunRecording;
+	child: ChildProcess;
+	tail: RunTail;
+	outcome: TRunOutcome;
+	ended: number | null;
+	waiters: Array<() => void>;
+	forkedAt: number;
+	standing: boolean;
+};
 
 /** A run this process starts: its name, its child's command line and starting directory, its port and host id, whether it stays up
  *  after its features end, the environment its child receives, whether a recorded outcome against its present dependencies refuses
@@ -226,7 +225,7 @@ const startedRunProducts = (run: string, where: string, filter: string, held: TR
 	run,
 	where,
 	filter,
-	record: formatRecordName({ actuality: actualityFeatureOf({ key: held.naming.key, featureNum: 0 }), path: [] }),
+	record: formatRecordName({ actuality: actualityFeatureOf({ key: held.recording.naming.key, featureNum: 0 }), path: [] }),
 });
 
 /** The directory a child starts in, the config.json it reads and the bases it runs. */
@@ -722,7 +721,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					// The child has ended, so another run may take its name whether or not the records of its levels can be written.
 					this.runs.delete(run);
 					await this.stopLevels(held);
-					await held.writing;
+					await held.recording.written;
 					return actionOKWithProducts({ run });
 				},
 			},
@@ -755,7 +754,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		if (!supervisorPorts.processes.hasEnded(held.child)) await new Promise((resolve) => held.child.once("close", resolve));
 		this.runs.delete(label);
 		const unread = held.outcome.unread === undefined ? undefined : unreadEventSaid(held.outcome.unread);
-		const incomplete = await held.writing.then(
+		const incomplete = await held.recording.written.then(
 			() => unread,
 			(e: unknown) => `this process couldn't write the records of its run: ${errorDetail(e)}`,
 		);
@@ -828,9 +827,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			waiters: [],
 			forkedAt: this.getWorld().clock.now(),
 			standing,
-			...recordingOf(naming, this.performer(), stated, subject),
+			recording: this.newRecording(naming, stated, subject),
 		};
-		thenWrite(held, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
+		held.recording.writeSubject(this.suite?.subject);
 		child.events.on("data", (data) => this.take(held, String(data)));
 		for (const output of [child.stdout, child.stderr]) output?.on("data", (data) => held.tail.append(String(data)));
 		// A person reads a supervised run's log as it arrives while this process reads its events.
@@ -900,8 +899,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const evidence = supervisorPorts.actualities.evidenceAgainst(verification);
 		if (evidence === undefined) throw new Error(`${config} was skipped as unchanged, but its repository's store holds no earlier actuality to compare against`);
 		const subject = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config);
-		const recording = recordingOf(naming, this.performer(), {}, subject);
-		thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld()), this.suite?.subject));
+		const recording = this.newRecording(naming, {}, subject);
+		recording.writeSubject(this.suite?.subject);
 		const ids = supervisorPorts.actualities.lastResultsAgainst(verification).map(({ path: featurePath }, i) => ({ id: `feature ${i + 1}`, featurePath }));
 		const ended = { status: LEVEL_STATUS.untested };
 		const cause: TCause = { kind: CAUSE.unchanged, age: evidence.age };
@@ -916,16 +915,16 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		let actuality = INITIAL_ACTUALITY;
 		for (const move of moves) {
 			actuality = transition(actuality, move);
-			writeLevel(this.getWorld().shared.getStore(), recording, { move, after: actuality, timestamp: this.getWorld().clock.now() }, this.at);
+			recording.writeLevel({ move, after: actuality, timestamp: this.getWorld().clock.now() });
 		}
-		await recording.writing;
+		await recording.written;
 	}
 
 	/** Reads a chunk of a run's events: it moves its machine, writes the records of the levels the chunk moved and the assertions of the
 	 *  waypoints its lines reached, and wakes its waiters where the chunk ended its actuality, whether or not it keeps serving. */
 	protected take(held: TRun, text: string): void {
 		const wasFinished = actualityEnded(held.outcome.actuality);
-		writeRunRead(this.getWorld().shared.getStore(), held, readRunEvents(held.outcome, text), this.at);
+		held.recording.writeRead(readRunEvents(held.outcome, text));
 		if (!wasFinished && actualityEnded(held.outcome.actuality)) for (const wake of held.waiters.splice(0)) wake();
 	}
 
@@ -933,19 +932,28 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 *  write of the call is attributed to, which is this instance for its own call, as a suite's, and no one for an outside caller that proved no key. */
 	private readonly performer = (): string | undefined => inCall()?.principal ?? stepAttributedTo() ?? writingPrincipal(this.getWorld());
 
-	/** The time a record of a run is written at, as this process's clock reads it. A read of a run awaits the writes, so a write that fails
-	 *  fails the read with its cause. */
-	private readonly at = (): string => recordTime(this.getWorld());
+	/** The recording of a run `naming` names, into the world's store at this process's clock, performed by the caller of the step in progress.
+	 *  A read of a run awaits its writes, so a write that fails fails the read with its cause. */
+	private newRecording(naming: TLevelNaming, stated: Record<string, unknown>, subject: TRunSubject): RunRecording {
+		return new RunRecording(
+			() => this.getWorld().shared.getStore(),
+			() => recordTime(this.getWorld()),
+			naming,
+			this.performer(),
+			stated,
+			subject,
+		);
+	}
 
 	/** Ends as stopped each level of a run's actuality that hasn't ended, innermost first, so the records of a stopped
 	 *  run's actuality state that it stopped. It reads the levels once the records of a run's moves are written. */
 	private async stopLevels(held: TRun): Promise<void> {
-		await held.writing;
+		await held.recording.written;
 		const timestamp = this.getWorld().clock.now();
-		for (const [id, record] of [...held.levels].reverse().filter(([, level]) => level[SEQ_PATH_FIELD.actionStatus] === RECORDED_STATUS.running)) {
-			const move: TActualityMove = { type: z.enum(ACTUALITY_LEVELS).parse(record[SEQ_PATH_FIELD.actualityLevel]), stage: "end", id, status: LEVEL_STATUS.stopped };
+		for (const { id, level } of held.recording.runningLevels()) {
+			const move: TActualityMove = { type: z.enum(ACTUALITY_LEVELS).parse(level), stage: "end", id, status: LEVEL_STATUS.stopped };
 			held.outcome.actuality = transition(held.outcome.actuality, move);
-			writeLevel(this.getWorld().shared.getStore(), held, { move, after: held.outcome.actuality, timestamp }, this.at);
+			held.recording.writeLevel({ move, after: held.outcome.actuality, timestamp });
 		}
 	}
 
@@ -1025,7 +1033,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 *  levels are written. The read of a run with an event that couldn't be read fails, since that event may state a failure the outcome lacks. */
 	private async readRun(run: string, cursor: number) {
 		const held = this.startedRun(run);
-		await held.writing;
+		await held.recording.written;
 		const { actuality, images, report, unread } = held.outcome;
 		const products = {
 			run,
@@ -1036,7 +1044,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			features: actuality.features.length,
 			actuality: actuality.status,
 			steps: actuality.steps,
-			failures: recordedFailures(held.naming, actuality),
+			failures: recordedFailures(held.recording.naming, actuality),
 			...counted(actuality.failures.length),
 			...(report === undefined ? {} : { report }),
 		};

@@ -46,6 +46,8 @@ import { notHaibunHostSaid } from "@haibun/core/lib/adapters/port-occupant.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { recordedOutcome } from "./pipelines/run-conditions.js";
 import { launchReadOf, OPTIONS_END, runCommandOf, runStartOf, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
+import { RunRecording } from "./pipelines/run-records.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { handedOver } from "./adapters/actualities.js";
 import { ownEvidencePorts, supervisorPorts } from "./root.js";
 import type { TSupervisedChild } from "./ports.js";
@@ -126,11 +128,14 @@ class SupervisorWithHeldRun extends InstanceStepper {
 			waiters: [],
 			forkedAt: 0,
 			standing,
-			naming: HELD_NAMING,
-			stated: {},
-			subject: supervisorPorts.runSubject("/held/config.json", TEST_SUBJECT_KIND.config),
-			levels: new Map(),
-			writing: Promise.resolve(),
+			recording: new RunRecording(
+				() => this.getWorld().shared.getStore(),
+				() => recordTime(this.getWorld()),
+				HELD_NAMING,
+				undefined,
+				{},
+				supervisorPorts.runSubject("/held/config.json", TEST_SUBJECT_KIND.config),
+			),
 		};
 		this.runs.set(run, held);
 		held.tail.append(said);

@@ -43,7 +43,7 @@ import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/ev
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { IQuadLayer, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { recordEvents, recordingOf, verifiedFields, type TRecording } from "./run-records.js";
+import { RunRecording, verifiedFields } from "./run-records.js";
 import { forgetOutcome, recordExternal, verifiedDependencies, verifiedWithEvidence } from "./group-evidence.js";
 import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
 import { OPTION_LIST, rehearses } from "../domains/suite.js";
@@ -162,7 +162,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	let verification: Awaited<ReturnType<TCliPorts["actualities"]["verificationOf"]>>;
 	let loop: TLoopWatch | undefined;
 	let records: IQuadLayer | undefined;
-	let recording: TRecording | undefined;
+	let recording: RunRecording | undefined;
 
 	try {
 		if (direct !== undefined && specl.clears !== undefined) clear(specl.clears, ports.fs, parsed.dryRun);
@@ -242,7 +242,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const runner = new Runner(world);
 		const result = await runner.runFeaturesAndBackgrounds(csteppers, featuresBackgrounds);
 		// The actuality's records are in the repository's store before this process reports, so a write the store refused fails this process.
-		await recording?.writing;
+		await recording?.written;
 		// An actuality without a feature result holds no traced feature in the store, so it isn't evidence about the dependency state.
 		// Otherwise the file holds each feature's duration, and the commit holds the file, so its history holds the durations at each commit.
 		if (verification && result.featureResults.length > 0) {
@@ -271,7 +271,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	} finally {
 		// The records of an actuality that ended in an error are written before the store closes, and a write the store refused fails this process.
 		try {
-			await recording?.writing;
+			await recording?.written;
 		} finally {
 			records?.close?.();
 		}
@@ -281,11 +281,20 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 /** Records a direct run's actuality into its repository's store `store` from the events the actuality emits, as a supervisor records its
  *  child's: the actuality's record states this instance as its performer and the verification `v` it ran against, and its assertions name the config `configBases` reads. The
  *  records of its levels are named by the actuality's id, which names one actuality in every store, as a supervisor names each run it starts. */
-function directRecording(world: TWorld, store: IQuadStore, v: NonNullable<TVerified>, configBases: TBase, ports: TCliPorts): TRecording {
+function directRecording(world: TWorld, store: IQuadStore, v: NonNullable<TVerified>, configBases: TBase, ports: TCliPorts): RunRecording {
 	const file = path.resolve(configFileFrom(configBases, ports.fs));
 	const subject = ports.runSubject(file, TEST_SUBJECT_KIND.config);
 	const naming = { key: world.runtime.actualityId, hostId: world.tag.hostId };
-	return recordEvents(world.eventLogger, store, recordingOf(naming, activeSitePrincipal(world), verifiedFields(v, subject), subject), () => recordTime(world));
+	const recording = new RunRecording(
+		() => store,
+		() => recordTime(world),
+		naming,
+		activeSitePrincipal(world),
+		verifiedFields(v, subject),
+		subject,
+	);
+	recording.recordEvents(world.eventLogger);
+	return recording;
 }
 
 /** Returns the file of the store of records of the repository that holds the suite's file `file`. Throws where no git checkout holds it. */
