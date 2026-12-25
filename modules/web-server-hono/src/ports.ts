@@ -24,6 +24,9 @@ export type TRoutePurpose = {
 	description: string;
 	/** Set on a service route of the app (/rpc, /sse), which its endpoint records as a service rather than a page route. */
 	service?: true;
+	/** Set on a route whose handler runs each call within the model's turn its request states (TURN_HEADER). A request of a turn that reads above public
+	 *  is refused by each other route unless its method is safe, since the handler acts outside the turn. */
+	holdsTurn?: true;
 } & (
 	| {
 			/** Set on a route that serves records. `public` serves what every reader may read, such as a DID document: its handler runs as a

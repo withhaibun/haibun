@@ -3,7 +3,11 @@
  * on it, and records each mounted route as an endpoint.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { readerAt, REQUEST_CALL, runInCall, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
+import { callTurn, readerAt, REQUEST_CALL, runInCall, turnBound, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
+import { outsideReceiver, turnRefusal } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
+import { isSafeMethod } from "@haibun/core/lib/domains/http-method.js";
+import { callRefused, REFUSED_INVOCATION } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { TURN_HEADER, turnOfHeader, unboundRoute } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { Hono } from "hono";
 import { LinearRouter } from "hono/router/linear-router";
 import { bodyLimit } from "hono/body-limit";
@@ -219,22 +223,13 @@ export class ServerHono implements IWebServer {
 		}
 		return new Promise((resolve, reject) => {
 			try {
-				// Each request is served as a request of its own, which holds only what its route states (REQUEST_CALL).
-				const server = serve(
-					{
-						fetch: (req, env) => runInCall(REQUEST_CALL, async () => await this._app.fetch(req, env)),
-						port,
-						hostname,
-						serverOptions: { maxHeaderSize: REQUEST_HEADERS_LIMIT_BYTES },
-					},
-					() => {
-						this._port = port;
-						this.servers.set(port, server);
-						ServerHono.listeningPorts.set(port, why);
-						this.eventLogger.debug(`ServerHono listening on port ${port} (${hostname})`);
-						resolve();
-					},
-				);
+				const server = serve({ fetch: (req, env) => this.requested(req, env), port, hostname, serverOptions: { maxHeaderSize: REQUEST_HEADERS_LIMIT_BYTES } }, () => {
+					this._port = port;
+					this.servers.set(port, server);
+					ServerHono.listeningPorts.set(port, why);
+					this.eventLogger.debug(`ServerHono listening on port ${port} (${hostname})`);
+					resolve();
+				});
 				// A request, and its response ending, bounds the count a supervisor reads so it spares a server that is serving.
 				server.on("request", (request, response) => this.countRequest(request, response));
 				server.on("clientError", (error: NodeJS.ErrnoException, socket) => runInCall(REQUEST_CALL, () => this.refuseUnread(error, socket)));
@@ -249,6 +244,17 @@ export class ServerHono implements IWebServer {
 				reject(new Error(`ServerHono.listen: failed on port ${port} (${hostname}): ${errorDetail(e)}`));
 			}
 		});
+	}
+
+	/** Serves a request as one of its own, which holds only what its route states (REQUEST_CALL), within the model's turn its header states. */
+	private async requested(request: Request, env: unknown): Promise<Response> {
+		let turn: ReturnType<typeof turnOfHeader>;
+		try {
+			turn = turnOfHeader(request.headers.get(TURN_HEADER));
+		} catch (err) {
+			return new Response(`the request's ${TURN_HEADER} header doesn't state what a turn opened at: ${errorDetail(err)}`, { status: 400 });
+		}
+		return await runInCall(turn === undefined ? REQUEST_CALL : { ...REQUEST_CALL, turn }, async () => await this._app.fetch(request, env));
 	}
 
 	clearMounted(): void {
@@ -406,13 +412,18 @@ export class ServerHono implements IWebServer {
 		return reads === undefined ? undefined : () => readerAt(reads);
 	}
 
-	/** Returns `handler` running in the call its route's purpose states, or the response that refuses the request's proof. */
+	/** Returns `handler` running in the call its route's purpose states, or the response that refuses the request's proof. A request that acts, of a turn that
+	 *  reads above public, is refused by a route whose handler doesn't run in the turn. */
 	private servedAs(purpose: TRoutePurpose, handler: TRequestHandler): TRequestHandler {
 		const callOf = this.callOf(purpose);
-		if (callOf === undefined) return handler;
 		return async (c) => {
+			const turn = turnBound();
+			const { method, path } = c.req;
+			const refusal = turn === undefined || purpose.holdsTurn === true || isSafeMethod(method) ? undefined : turnRefusal(outsideReceiver(unboundRoute(method, path)), turn);
+			if (refusal !== undefined) return c.json(callRefused(`${method} ${path}`, refusal.refused, refusal.remedy), REFUSED_INVOCATION);
+			if (callOf === undefined) return await handler(c);
 			const call = await callOf(c);
-			return call instanceof Response ? call : await runInCall(call, async () => await handler(c));
+			return call instanceof Response ? call : await runInCall({ ...call, ...callTurn() }, async () => await handler(c));
 		};
 	}
 

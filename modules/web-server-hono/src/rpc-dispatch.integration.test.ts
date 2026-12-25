@@ -40,7 +40,8 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, SHOW_STEPS_METHOD, readStepDefinitions, type TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { streamContext, type TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
-import { callerAt, inCall, readingAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { callerAt, inCall, readingAt, runInCall, turnBound } from "@haibun/core/lib/domains/capability-context.js";
+import { TURN_HEADER, turnHeader } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { HOST_CALL_TIMING, RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import {
@@ -88,6 +89,8 @@ const PROBE_METHOD = `${PROBE_PREFIX}${PROBE_NAME}`;
 /** The step a reader's call runs as a reply to a question, and the action it requires. */
 const REPLIES_METHOD = "PingStepper-repliesTo";
 const REPLIES_ACTION = "PingStepper:replies";
+/** The step that returns what the turn of its call opened at. */
+const OPENED_AT_METHOD = "PingStepper-openedAt";
 
 class PingStepper extends AStepper {
 	description = "Steps that respond to a ping, one of them protected and one gated by an admin capability.";
@@ -120,6 +123,13 @@ class PingStepper extends AStepper {
 			readsAt: Access.public,
 			contract: { products: TEST_DOMAIN.readAt },
 			action: async () => actionOKWithProducts({ at: readingAt() ?? "unbounded" }),
+		},
+		openedAt: {
+			description: TEST_STEP,
+			gwta: "level the turn of this opened at",
+			readsAt: Access.public,
+			contract: { products: TEST_DOMAIN.readAt },
+			action: async () => actionOKWithProducts({ at: turnBound()?.ceiling ?? "unbounded" }),
 		},
 		serveProbe: {
 			description: TEST_STEP,
@@ -272,6 +282,20 @@ class RpcVerifyStepper extends AStepper {
 				};
 				const [feature, page] = [await levelOf(true), await levelOf(false)];
 				return feature === stepLevel(false) && page === SUBSTEP_LEVEL ? OK : actionNotOK(`a feature's step is at ${String(feature)} and a page's at ${String(page)}`);
+			},
+		},
+		pageCallInTurn: {
+			description: TEST_STEP,
+			gwta: `rpc call at {url: ${DOMAIN_LINK}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} runs in the turn its page's header states`,
+			action: async ({ url, holder }) => {
+				const opened = async (id: string, stated: Record<string, string>) => {
+					const body = await rpcBody(String(url), { id, method: OPENED_AT_METHOD, under: [0, 1, 1, 1] });
+					const headers = { "content-type": "application/json" };
+					const signed = await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, readAction(Access.public), SIGNING_AS_ITSELF);
+					return await readAtLevel(await fetch(String(url), { method: "POST", headers: { ...signed, ...stated }, body }));
+				};
+				const [held, unstated] = [await opened("in the turn", { [TURN_HEADER]: turnHeader({ ceiling: Access.private }) }), await opened("outside it", {})];
+				return held === Access.private && unstated === "unbounded" ? OK : actionNotOK(`the call ran in a turn that opened at ${held}, and at ${unstated} without the header`);
 			},
 		},
 		featureCallRefused: {
@@ -1439,6 +1463,20 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-protectedPing" signed by "
 webserver is listening for "rpc-replies"
 accept authority from "agent" for "${REPLIES_ACTION},Read:public"
 rpc call at "http://localhost:${port}/rpc/${REPLIES_METHOD}" replies to a question "agent" wrote, and is refused a reply to another's question and an unsigned reply
+`,
+		};
+		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
+		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+	});
+
+	it("runs a call of a page a model's turn acted on in that turn, which the page's signed envelope doesn't state", async () => {
+		const port = await freePort();
+		const feature = {
+			path: "/features/page-call-in-turn.feature",
+			content: `
+webserver is listening for "rpc-page-call-in-turn"
+accept authority from "page" for "${readAction(Access.public)}"
+rpc call at "http://localhost:${port}/rpc/${OPENED_AT_METHOD}" signed by "page" runs in the turn its page's header states
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));

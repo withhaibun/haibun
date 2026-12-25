@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { caveatRefusal, inPrivateTurn, LOOPBACK_CAVEAT, turnRefusalFrom, underCaveat } from "@haibun/core/lib/test/lib.js";
+import { unboundRoute } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { fetchInPage, PAGE_FETCH_BODY_BYTES, responseBodyTooLarge } from "./page-fetch.js";
 
 const request = { endpoint: "http://localhost:9/body", method: "GET", headers: {}, postData: undefined };
@@ -25,6 +26,15 @@ describe("a request step's address", () => {
 		await expect(inPrivateTurn(() => fetchInPage({ ...request, endpoint: "http://localhost:9/?private-words" }))).rejects.toMatchObject({ ...turnRefusalFrom("localhost") });
 		expect(sent).not.toHaveBeenCalled();
 		expect((await inPrivateTurn(() => fetchInPage(request), ["http://localhost:9"])).captured.text, "a request to this instance's own origin").toBe("reached");
+	});
+
+	it("is refused in such a turn at this instance's own origin where the request acts, since the route's handler acts outside the turn", async () => {
+		const sent = vi.fn(() => Promise.resolve(new Response("reached")));
+		vi.stubGlobal("fetch", sent);
+		const acting = { ...request, method: "post", postData: "private-words" };
+		await expect(inPrivateTurn(() => fetchInPage(acting), ["http://localhost:9"])).rejects.toMatchObject({ ...turnRefusalFrom(unboundRoute("POST", "/body")) });
+		expect(sent).not.toHaveBeenCalled();
+		expect((await fetchInPage(acting)).captured.text, "outside a turn").toBe("reached");
 	});
 });
 

@@ -114,7 +114,9 @@ export class SSETransport implements ITransport, IStepTransport {
 	}
 
 	private callRoute(): void {
-		this.parts.webserver.addRoute(ROUTE.post, RPC_CALL_PATH, { description: "JSON-RPC dispatch for stepper methods", service: true }, (c) => this.called(c, undefined));
+		this.parts.webserver.addRoute(ROUTE.post, RPC_CALL_PATH, { description: "JSON-RPC dispatch for stepper methods", service: true, holdsTurn: true }, (c) =>
+			this.called(c, undefined),
+		);
 	}
 
 	/** Serves the `/rpc` calls under `path`, each held to the scope's guard before it is dispatched, as the `/rpc` route dispatches its
@@ -123,7 +125,7 @@ export class SSETransport implements ITransport, IStepTransport {
 		// A capability over an audience this path names confines its holder to that audience on every path. Without an authority, a request
 		// doesn't present a capability.
 		getAuthority(this.parts.runtime)?.registerAudienceScope(path, audienceScopeOf(path, scope.audience));
-		this.parts.webserver.addRoute(ROUTE.post, `${path}${RPC_CALL_PATH}`, { ...purpose, service: true }, (c) => this.called(c, scope));
+		this.parts.webserver.addRoute(ROUTE.post, `${path}${RPC_CALL_PATH}`, { ...purpose, service: true, holdsTurn: true }, (c) => this.called(c, scope));
 	}
 
 	/** Dispatches the call a request carries, held first to the guard of the scope a scoped path states, and read within its audience. */

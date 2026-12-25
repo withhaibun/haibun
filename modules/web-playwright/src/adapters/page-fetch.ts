@@ -5,6 +5,9 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { statedFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import { limitedBody } from "@haibun/core/lib/adapters/limited-body.js";
 import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
+import { refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
+import { isSafeMethod } from "@haibun/core/lib/domains/http-method.js";
+import { unboundRoute } from "@haibun/core/lib/transport/domains/turn-header.js";
 
 /** Whether a response's media type names text or JSON, rather than binary bytes. */
 function isTextMediaType(mediaType: string): boolean {
@@ -39,6 +42,8 @@ export const fetchInPage: TPageFetch = async (request) => {
 	const requestHeaders = hasAcceptHeader(headers) ? headers : { accept: "*/*", ...headers };
 	// A request step's address comes from its arguments, so a caveat of the call in force bounds where it connects (review C2).
 	const fetchStated = statedFetch(endpoint, "the endpoint a request step states");
+	// The address is this instance's own here in a turn that reads above public, and a request step doesn't sign a call, whose envelope states the turn.
+	if (!isSafeMethod(method)) refuseTurnOutside(unboundRoute(method, new URL(endpoint).pathname));
 	try {
 		const response = await fetchStated(endpoint, {
 			method: method.toUpperCase(),

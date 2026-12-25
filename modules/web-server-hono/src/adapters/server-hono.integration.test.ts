@@ -33,20 +33,22 @@ import {
 	ROUTE_READS,
 	UNPROVED_BODY_LIMIT_BYTES,
 } from "../domains/web-server.js";
+import type { Context } from "../ports.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { whyNotSignedInOnly } from "./auth.js";
 import { basicAuthUsers, malformedBasicAuthEntry } from "@haibun/core/lib/domains/basic-auth.js";
-import { freePort, callOfTest } from "@haibun/core/lib/test/lib.js";
+import { freePort, callOfTest, turnRefusalFrom } from "@haibun/core/lib/test/lib.js";
+import { TURN_HEADER, turnHeader, unboundRoute } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { EventLogger } from "@haibun/core/lib/steps/pipelines/event-logger.js";
 import { serverOfTest } from "../test/server-of-test.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { storeDeclaring, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
-import { callerAt, inCall, inStep, readerAt, readingAt, runAuthorizedWith, runInCall, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { callerAt, inCall, inStep, readerAt, readingAt, runAuthorizedWith, runInCall, runReadingAt, turnBound } from "@haibun/core/lib/domains/capability-context.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
-import { ACTION_BEGIN, RPC_ROUTE } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { ACTION_BEGIN, REFUSED_INVOCATION, RPC_ROUTE } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
 const P = { description: "test route" };
 /** The component whose route the suite serves, and the call its delegation holds: a read of private records. */
@@ -69,6 +71,42 @@ describe("ServerHono", () => {
 
 	afterEach(async () => {
 		await server.close();
+	});
+
+	describe("a request of a page that a model's turn acted on", () => {
+		const TURN = { ceiling: Access.private };
+		/** Serves a route that reads, a route that acts, and one whose handler runs each call in its turn, and returns what each request of a page of the turn receives. */
+		const requested = async (headers: Record<string, string>) => {
+			const port = await freePort();
+			const opened: Record<string, unknown> = {};
+			const notes = (path: string) => (c: Context) => {
+				opened[path] = turnBound();
+				return c.text("served");
+			};
+			server.addRoute("get", "/read", { ...P, reads: ROUTE_READS.public }, notes("/read"));
+			server.addRoute("post", "/act", P, notes("/act"));
+			server.addRoute("post", "/call", { ...P, holdsTurn: true }, notes("/call"));
+			await server.listen("test", port, LOOPBACK_INTERFACE);
+			const at = (path: string, method: string) => fetch(`http://${LOOPBACK_INTERFACE}:${port}${path}`, { method, headers });
+			return { opened, read: await at("/read", "GET"), act: await at("/act", "POST"), call: await at("/call", "POST") };
+		};
+
+		it("is refused by a route whose handler acts outside the turn, and served in the turn by each other route", async () => {
+			const { opened, read, act, call } = await requested({ [TURN_HEADER]: turnHeader(TURN) });
+			expect([read.status, act.status, call.status]).toEqual([200, REFUSED_INVOCATION, 200]);
+			expect(await act.json()).toMatchObject({ ...turnRefusalFrom(unboundRoute("POST", "/act")) });
+			expect(opened).toEqual({ "/read": TURN, "/call": TURN });
+		});
+
+		it("is served by each route where the turn opened at public, or where the request states none", async () => {
+			const { opened, act } = await requested({ [TURN_HEADER]: turnHeader({ ceiling: Access.public }) });
+			expect([act.status, opened["/act"]]).toEqual([200, { ceiling: Access.public }]);
+		});
+
+		it("is refused where what it states of its turn doesn't read", async () => {
+			const { opened, call } = await requested({ [TURN_HEADER]: "private" });
+			expect([call.status, opened]).toEqual([400, {}]);
+		});
 	});
 
 	describe("constructor", () => {

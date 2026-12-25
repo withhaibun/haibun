@@ -5,6 +5,7 @@ import { RecordSchema, RecordsSchema } from "@haibun/core/lib/domains/json-text.
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import * as z from "zod";
+import { HTTP_SAFE_METHODS } from "@haibun/core/lib/domains/http-method.js";
 import {
 	DOMAIN_BOOLEAN,
 	DOMAIN_LINK,
@@ -396,7 +397,6 @@ const visitedPageSchema = PersistedVertexSchema.extend({ id: z.string(), page: z
 /** The HTTP methods a request is made with: those that send a body, and those that don't. */
 export const HTTP_METHODS_WITH_BODY = ["POST", "PUT", "PATCH"] as const;
 /** The methods RFC 9110 §9.2.1 states as safe, whose request reads and doesn't change what it names: a request made with one is a read. */
-const HTTP_SAFE_METHODS = ["GET", "HEAD"] as const;
 const HTTP_METHODS_WITHOUT_BODY = [...HTTP_SAFE_METHODS, "DELETE"] as const;
 export const DOMAIN_HTTP_METHOD = "http-method";
 export const DOMAIN_HTTP_METHOD_WITH_BODY = "http-method-with-body";

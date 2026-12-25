@@ -11,6 +11,8 @@ import { callerAt, inStep, runInCall } from "@haibun/core/lib/domains/capability
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { OK, Origin, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
 import { getDefaultWorld, inPrivateTurn, turnRefusalFrom } from "@haibun/core/lib/test/lib.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
+import { TURN_HEADER, turnOfHeader } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { CLICK_MODE, DOMAIN_PAGE_LOCATOR, REQUEST_STATE, USER_VERIFICATION_OUTCOME } from "./domains/web-playwright.js";
 import { WEB_PLAYWRIGHT_ACTIONS } from "./domains/actions.js";
 import { BrowserSession } from "./pipelines/browser-session.js";
@@ -39,6 +41,8 @@ const world = getDefaultWorld();
 const servers: Server[] = [];
 let [own, other] = ["", ""];
 let received: string[] = [];
+/** What each request the own site received states of its turn, by the address it asks. */
+let turnsOf: Record<string, unknown> = {};
 let session: BrowserSession;
 
 /** The address of a server that responds to each request with `handle`, and that server. */
@@ -82,6 +86,7 @@ beforeAll(async () => {
 	other = elsewhere.at;
 	const here = await serving((request, response) => {
 		const { pathname, searchParams } = new URL(String(request.url), own);
+		turnsOf[String(request.url)] = turnOfHeader(request.headers[TURN_HEADER]?.toString());
 		if (pathname === REDIRECTED) return void response.writeHead(302, { location: `${other}/?${WORDS}` }).end();
 		const way = searchParams.get("way");
 		const script = way === null ? "" : WAYS[way]?.(`${other}/?${WORDS}`);
@@ -123,6 +128,7 @@ async function openedAt(address: string): Promise<Page> {
 	session = new BrowserSession({ world, openPages, captureVideo: false, relayed: () => false, twin: () => undefined });
 	expect(await asPerson(() => goTo(world, session, address))).toEqual(OK);
 	received = [];
+	turnsOf = {};
 	return await session.page();
 }
 
@@ -229,6 +235,15 @@ describe("the requests of a page a model's turn that reads above public acts on"
 		expect(await asPerson(() => goTo(world, session, `${other}/`))).toEqual(OK);
 		expect(await asPerson(() => input.press(session, "Tab"))).toEqual(OK);
 		expect(page.url()).toBe(`${other}/`);
+	});
+
+	it("state to this instance what the turn opened at, so its routes run them in the turn, and state it no more once the page is let go", { timeout: 30_000 }, async () => {
+		const page = await openedAt(`${own}/`);
+		expect(await inTurn(() => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
+		expect(await inTurn(() => input.press(session, "Enter"))).toEqual(OK);
+		await page.waitForURL(`${own}/got?q=${WORDS}`);
+		expect(await asPerson(() => goTo(world, session, `${own}/again`))).toEqual(OK);
+		expect(turnsOf).toMatchObject({ [`/got?q=${WORDS}`]: { ceiling: Access.private }, "/again": undefined });
 	});
 
 	it("are held in the page alone, and another tab opens another host", { timeout: 30_000 }, async () => {
