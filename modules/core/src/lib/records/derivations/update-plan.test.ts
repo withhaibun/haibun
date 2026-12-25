@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withRecordProperties } from "../../domains/domains.js";
-import { isPersisted, LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { isPersisted, LinkRelations, PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { DECLARED, EARLIER, NOTED, PARCEL, parcel } from "../../test/updated-parcels.js";
 import { otherIdFieldRefusal, otherRecordRefusal, type THeldShape, type TStoredDeclaration } from "../domains/record-updates.js";
@@ -20,14 +20,19 @@ describe("the update a store needs", () => {
 		expect(() => plan.updatesOf([held(byWeight)])).toThrow(otherIdFieldRefusal(PARCEL, "weight", "id"));
 	});
 
-	const { WAS_GENERATED_BY, WAS_REVISED_BY, WAS_STATED_BY, WAS_RESHAPED_BY } = LinkRelations;
-	/** The declaration with an edge of its own name through which its records state the activity whose outcome they hold. */
-	const readBy = (declaration: TStoredDeclaration, edge: string): TStoredDeclaration => {
+	const { AUDIENCE, WAS_GENERATED_BY, WAS_REVISED_BY, WAS_STATED_BY, WAS_RESHAPED_BY } = LinkRelations;
+	/** The declaration with an edge of its own name through which its records state the activity whose outcome they hold, and one that states to whom they are posted. */
+	const linking = (declaration: TStoredDeclaration, stated: string, posted: string): TStoredDeclaration => {
 		const { topology } = declaration;
 		if (!isPersisted(topology)) throw new Error("a parcel is stored");
-		return registered({ ...declaration, topology: { ...topology, edges: { ...topology.edges, [edge]: { rel: WAS_STATED_BY.rel, range: SEQ_PATH_LABEL, reference: true } } } });
+		const edges = {
+			...topology.edges,
+			[stated]: { rel: WAS_STATED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
+			[posted]: { rel: AUDIENCE.rel, range: PRINCIPAL_LABEL, reference: true },
+		};
+		return registered({ ...declaration, topology: { ...topology, edges } });
 	};
-	const [from, to] = [readBy(EARLIER, "readBy"), readBy(NOTED, "statedBy")];
+	const [from, to] = [linking(EARLIER, "readBy", "postedTo"), linking(NOTED, "statedBy", "audience")];
 	const step = (at: number) => referenceTo(SEQ_PATH_LABEL, `1-1.${at}`);
 	const read: TNode = { ...parcel(4), wasGeneratedBy: step(1), wasRevisedBy: step(2), readBy: step(3), wasReshapedBy: [step(4), step(5)] };
 	const rewritten = (next: (parcel: TNode) => TNode): TNode =>
@@ -42,5 +47,16 @@ describe("the update a store needs", () => {
 			expect(() => rewritten((parcel) => ({ ...renamed(parcel), [edge]: step(9) }))).toThrow(otherRecordRefusal(rel, was, step(9)["@id"]));
 			expect(() => rewritten((parcel) => ({ ...renamed(parcel), [edge]: undefined }))).toThrow(otherRecordRefusal(rel, was, undefined));
 		}
+	});
+
+	it("keeps to whom a record is posted, since that decides who reads it", () => {
+		const posted = referenceTo(PRINCIPAL_LABEL, "did:example:group");
+		const rewrittenPost = (next: (parcel: TNode) => TNode): TNode =>
+			itemAt(new UpdatePlan([to], [{ outcome: "a parcel may state a note", from, next }]).updatesOf([held(from)]), 0).rewrite({ ...parcel(5), postedTo: posted });
+		const renamed = ({ postedTo, ...parcel }: TNode): TNode => ({ ...parcel, audience: postedTo }) as TNode;
+		expect(rewrittenPost(renamed)).toMatchObject({ audience: posted });
+		expect(() => rewrittenPost(({ postedTo: _, ...parcel }) => parcel as TNode)).toThrow(otherRecordRefusal(AUDIENCE.rel, posted["@id"], undefined));
+		const other = referenceTo(PRINCIPAL_LABEL, "did:example:other");
+		expect(() => rewrittenPost((parcel) => ({ ...renamed(parcel), audience: other }))).toThrow(otherRecordRefusal(AUDIENCE.rel, posted["@id"], other["@id"]));
 	});
 });

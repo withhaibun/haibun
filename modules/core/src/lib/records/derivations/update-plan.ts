@@ -60,11 +60,12 @@ function unlinkedOwned({ topology }: TStoredDeclaration, record: TNode, returned
 	return Object.entries(topologyEdges(topology)).find(([rel, { owns }]) => owns === true && referencedNames(record[rel]).some((name) => !linked.has(recordKey(name))))?.[0];
 }
 
-/** The relations through which a record states where it came from: the activities that wrote it, the models that took part, and the activities whose outcome it states. An update changes none of them. */
-const KEPT_RELS = [...PROVENANCE_RELS, LinkRelations.WAS_STATED_BY.rel];
+/** The relations an update changes none of: those through which a record states where it came from, which are the activities that wrote it, the models that took part and the activities whose
+ *  outcome it states, and the one that states to whom it is posted, which decides who reads it. */
+const KEPT_RELS = [...PROVENANCE_RELS, LinkRelations.WAS_STATED_BY.rel, LinkRelations.AUDIENCE.rel];
 
-/** Returns the names of the activities `record` links through `rel`, under whichever keys `declaration` gives that relation, or undefined where it links none. */
-function activitiesOf({ topology }: TStoredDeclaration, record: TNode, rel: string): string | undefined {
+/** Returns the names of the records `record` links through `rel`, under whichever keys `declaration` gives that relation, or undefined where it links none. */
+function namesLinked({ topology }: TStoredDeclaration, record: TNode, rel: string): string | undefined {
 	const edges = isPersisted(topology) ? topologyEdges(topology) : {};
 	const linked = Object.keys(record).filter((key) => edgeRelOf(key, edges[key] ?? {}) === rel);
 	const names = linked.flatMap((key) => referencedNames(record[key]).map(curieOf)).sort();
@@ -78,7 +79,7 @@ export function assertFits({ topology, schema }: TStoredDeclaration, record: TNo
 	parsedRecord(storedFieldsOf(schema, contentFieldsOf(topology.properties), topology.persistedAs), topology.persistedAs, Object.fromEntries(fields), false);
 }
 
-/** Returns what `update` makes of a record, in the shape `to` declares. Refuses one that names another record than the one it read, or that doesn't keep the activities the record states, its signed document and each record it owns. */
+/** Returns what `update` makes of a record, in the shape `to` declares. Refuses one that names another record than the one it read, or that doesn't keep the activities and the audience the record states, its signed document and each record it owns. */
 function updated({ from, next, id, label }: TReadingUpdate, to: TStoredDeclaration, record: TNode): TNode {
 	assertFits(from, record);
 	const returned = next(record);
@@ -86,7 +87,7 @@ function updated({ from, next, id, label }: TReadingUpdate, to: TStoredDeclarati
 		[NODE_KEY.type, record[NODE_KEY.type], returned[NODE_KEY.type]],
 		[id, record[id], returned[id]],
 		[LinkRelations.ACCESS_LEVEL.rel, record.accessLevel, returned.accessLevel],
-		...KEPT_RELS.map((rel) => [rel, activitiesOf(from, record, rel), activitiesOf(to, returned, rel)] as const),
+		...KEPT_RELS.map((rel) => [rel, namesLinked(from, record, rel), namesLinked(to, returned, rel)] as const),
 	] as const;
 	for (const [field, read, now] of kept) if (now !== read) throw new Error(otherRecordRefusal(field, read, now));
 	const named = String(record[id]);

@@ -72,7 +72,7 @@ export const otherUpdateRefusal = (labels: readonly string[]): string =>
 
 /** The refusal of an update that returns another record than the one it read, or its record at another level or with other writers. */
 export const otherRecordRefusal = (field: string, read: unknown, returned: unknown): string =>
-	`the update changes ${field} from ${JSON.stringify(read)} to ${JSON.stringify(returned)}. An update keeps the type, the id and the level of each record, and what it states of the activities that wrote it`;
+	`the update changes ${field} from ${JSON.stringify(read)} to ${JSON.stringify(returned)}. An update keeps the type, the id, the level and the audience of each record, and what it states of the activities that wrote it`;
 
 /** The refusal of an update of a type `label` that doesn't keep the document a key signed. No update can sign it again, and an update that dropped it would leave what the record states without its evidence. */
 export const otherDocumentRefusal = (label: string): string =>
