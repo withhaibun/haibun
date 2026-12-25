@@ -26,7 +26,6 @@ import {
 	callLevelOf,
 	callStates,
 	inCall,
-	inStep,
 	nestedOf,
 	readingAsStated,
 	recordingTheCall,
@@ -167,6 +166,11 @@ async function levelOfValues(world: TWorld, featureStep: TFeatureStep, node: boo
 	if (!new StepArguments(world, featureStep).readsNames(node)) return level;
 	return moreRestricted(level, await runInCall(nestedOf(inCall()), () => readingAsStated(async () => recordLevel())));
 }
+
+/** Writes what the step in progress states of the values it read at `narrowed`, where they are more private than its call's level: at that level, and reading as the step's author does, since the call doesn't read
+ *  the records it links. */
+const atLevel = <T>(narrowed: AccessLevel | undefined, write: () => Promise<T>): Promise<T> =>
+	narrowed === undefined ? write() : readingAsStated(() => runWritingAt(narrowed, write));
 
 /** Dispatches `dispatchStep`'s call while its level is held. */
 async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perform: TPerform | undefined): Promise<TStepResult> {
@@ -316,8 +320,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 					actionResult = augmentViewHypermedia(world, action.step, actionResult, steppers);
 					// A fact is a record of actuality. Actuality doesn't record a read over a transport as a step or assert its products.
 					const { products } = recordable(actionResult);
-					if (recorded)
-						await runWritingAt(narrowed, () => autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, products));
+					if (recorded) await atLevel(narrowed, () => autoAssertProducts(world, { actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }, action.step, products));
 				}
 				// A nested call's failure is part of its line's proof, so only a line's failure is logged as an error.
 				if (!actionResult.ok && featureStep.isSubStep !== true) {
@@ -371,8 +374,8 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record, as the step that made them.
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;
 	if (claims !== undefined)
-		await runInCall(inStep(call, { seqPath: step.seqPath, reportsAt: step.reportsAt }), () =>
-			runWritingAt(narrowed, () =>
+		await runInCall(nestedOf(call, { seqPath: step.seqPath, reportsAt: step.reportsAt }), () =>
+			atLevel(narrowed, () =>
 				writeEachEarlAssertions(
 					world.shared.defaultStore(),
 					claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims, callLevelOf(EARL_ASSERTION_LEVELS)),
