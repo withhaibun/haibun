@@ -11,6 +11,7 @@ import type { ShuMarkdown } from "./shu-markdown.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { buildConcernCatalog, REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import { statedCount } from "../derivations/card-model.js";
+import { ConcernCatalogModel } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, NOTE_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
@@ -29,8 +30,7 @@ import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { cardCountKey, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition], resolveOrigin), []).persisted[NOTE_LABEL];
-if (NOTE === undefined) throw new Error("the catalog holds the Note");
+const NOTE = new ConcernCatalogModel(buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition], resolveOrigin), [])).requireType(NOTE_LABEL);
 const REPLY = "narrate";
 
 /** A Note that threads under `under`, with its card. */
@@ -52,7 +52,7 @@ const note = (id: string, under: string[], card: Partial<TCardProjection> = {}) 
 
 async function mount(layout: "cards" | "thread", records: Record<string, unknown>[]): Promise<ShuRecordStream> {
 	const stream = document.createElement(SHU_TAG.RECORD_STREAM) as ShuRecordStream;
-	stream.concern = NOTE;
+	stream.type = NOTE;
 	stream.layout = layout;
 	document.body.appendChild(stream);
 	stream.setSource(arrayWindowedSource(records, []));
@@ -198,7 +198,7 @@ describe("the records of the index as cards and threads", () => {
 		const stream = document.body.appendChild(document.createElement(SHU_TAG.RECORD_STREAM) as ShuRecordStream);
 		stream.layout = "thread";
 		await stream.updateComplete;
-		stream.concern = NOTE;
+		stream.type = NOTE;
 		stream.setSource(arrayWindowedSource([note("a", []), note("bb", ["a"])], []));
 		await settle(stream);
 		expect(cardsOf(stream).find((card) => card.selected)?.model?.address.id).toBe("bb");

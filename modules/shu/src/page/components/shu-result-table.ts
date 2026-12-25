@@ -24,7 +24,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import * as z from "zod";
 import { ResultTableSchema } from "../../domains/schemas.js";
 import { isDateValue } from "../derivations/time-format.js";
-import { getIdField, getPropertyOrder } from "../controllers/catalog-controller.js";
+import { catalog } from "../controllers/catalog-controller.js";
 import "./shu-virtual-column.js";
 import "./shu-row-detail.js";
 import { rowAfterKey, virtualColumnCss, WINDOW_CHANGED, type ShuVirtualColumn } from "./shu-virtual-column.js";
@@ -33,8 +33,8 @@ import { TimelineViewController } from "../controllers/timeline-view-controller.
 import { countRef } from "./shu-ref.js";
 import { recordAccessTpl } from "./shu-access-level.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { idOf, isVisibleKey, recordsOfRows, recordTime, rowKeyOf } from "../controllers/record-controller.js";
-import { persistedTypeOf } from "../derivations/record-fields.js";
+import { idOf, isVisibleKey, recordOf, recordsOfRows } from "../controllers/record-controller.js";
+import { persistedTypeOf } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { fieldValue } from "./field-value.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { groupCountKeyOf, groupHeadingOf } from "../derivations/row-groups.js";
@@ -228,7 +228,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	#deriveColumns(rows: readonly VertexRow[]): void {
 		const propSet = new Set<string>();
 		for (const v of rows) for (const k of Object.keys(v)) if (isVisibleKey(k, this.persistedAs)) propSet.add(k);
-		const relOrder = getPropertyOrder(this.persistedAs).filter((p) => propSet.has(p));
+		const relOrder = (catalog().type(this.persistedAs)?.orderedProperties ?? []).filter((p) => propSet.has(p));
 		const rest = Array.from(propSet)
 			.filter((p) => !relOrder.includes(p))
 			.sort();
@@ -245,7 +245,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		}
 		if (displayMode === "pairs") {
 			const label = persistedTypeOf(this.#source.rowAt(0) ?? {});
-			const idProp = label ? this.allProperties.find((p) => p === getIdField(label)) : undefined;
+			const idProp = label ? this.allProperties.find((p) => p === catalog().type(label)?.idField) : undefined;
 			if (!idProp) return fixedProperty ? [fixedProperty] : this.allProperties.slice(0, 2);
 			return fixedProperty ? [idProp, fixedProperty] : this.allProperties.slice(0, 2);
 		}
@@ -273,7 +273,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				<div class="results-area" ${tablePart(TABLE_ROLE.table, { rowcount: stated.total + 1 })} data-concern=${SHU_CONCERNS["query-table"]} style=${`--result-cols:${cols};--result-min:${width}`} @click=${this.#onAreaClick}>
 					<div class="grid-header" ${tablePart(TABLE_ROLE.row, { rowindex: 1 })}>${props.map((p) => this.#headerTpl(p, sortBy, sortOrder))}</div>
 					${this.#pinnedGroupTpl()}
-					<shu-virtual-column .rowsRole=${TABLE_ROLE.rowgroup} .source=${this.#source} .rowKey=${rowKeyOf} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)}></shu-virtual-column>
+					<shu-virtual-column .rowsRole=${TABLE_ROLE.rowgroup} .source=${this.#source} .rowKey=${(row: Record<string, unknown>) => recordOf(row).key} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)}></shu-virtual-column>
 				</div>
 			</div>
 			${stated.total > 0 ? html`<span class="result-total">${countRef(statedRecords(stated), this.#collectionHref(), pageConcern("query-total"))}</span>` : ""}
@@ -392,7 +392,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 	}
 
 	#isFutureRow(v: VertexRow): boolean {
-		const ts = recordTime(v, this.persistedAs);
+		const ts = recordOf(v, this.persistedAs).madeAt;
 		return ts !== null && this.#timeline.isFuture(ts);
 	}
 

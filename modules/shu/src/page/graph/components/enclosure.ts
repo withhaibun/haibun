@@ -8,7 +8,7 @@
 // the leaf state it shares with the gantt/swimlane overlays (the shared unit geometries are owned here and read back via
 // accessors) and delegates the enclosure concern entirely. (lovely-finding-babbage, step 2.)
 
-import { roleNounFor } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { makeTroikaText } from "./troika-label.js";
 import { laneFace, MARK_LAYER } from "./node-shapes.js";
@@ -237,7 +237,7 @@ export class EnclosureController {
 			if (arr) arr.push(n);
 			else byKey.set(groupKeyOf(n, groupBy), [n]);
 		}
-		const titles = groupTitles(this.deps.nodeMap().values(), groupBy, roleNounFor, this.deps.groupNames());
+		const titles = groupTitles(this.deps.nodeMap().values(), groupBy, (edge) => catalog().roleNoun(edge), this.deps.groupNames());
 		for (const [key, members] of byKey) {
 			const b = groupBounds(members.filter(isPlaced), ENCLOSURE_PAD, this.deps.extentOf);
 			if (!b) continue;

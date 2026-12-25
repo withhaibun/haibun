@@ -2,8 +2,9 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { describe, it, expect } from "vitest";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { STORED_TYPE_PROP } from "../../domains/elements.js";
-import { extractBodyLiterals, extractFieldEntries, idOf, instanceLabel, isVisibleKey, recordTime } from "./record-controller.js";
-import { isReferenceEdge, NO_RECORD_ID_REFUSAL, SPA_PROPS } from "../derivations/record-fields.js";
+import { extractBodyLiterals, extractFieldEntries, idOf, isVisibleKey, recordOf } from "./record-controller.js";
+import { NO_RECORD_ID_REFUSAL } from "@haibun/core/lib/records/derivations/concern-type.js";
+import { isReferenceEdge, SPA_PROPS } from "../derivations/record-fields.js";
 
 /** A type whose id and title field names don't match another type's fields. Only its declaration resolves them. */
 const CONCEPT = { type: "Concept", idField: "conceptId", titleField: "title" } as const;
@@ -44,27 +45,15 @@ describe("a record's id and title", () => {
 
 	it("resolves both from the fields its type declares", () => {
 		expect(idOf(concept)).toBe("c-1");
-		expect(instanceLabel(concept)).toBe("Watershed");
-	});
-
-	describe("a record's creation time", () => {
-		it("reads the field declared by its type without a component base", () => {
-			const generatedAtTime = "2026-11-30T12:00:00Z";
-			expect(recordTime({ generatedAtTime }, "SeqPath")).toBe(Date.parse(generatedAtTime));
-		});
-
-		it("returns null when the type or record doesn't declare a time", () => {
-			expect(recordTime({ generatedAtTime: "2026-11-30T12:00:00Z" }, "UnknownLabel")).toBeNull();
-			expect(recordTime({}, "SeqPath")).toBeNull();
-		});
+		expect(recordOf(concept).titled()).toBe("Watershed");
 	});
 
 	it("titles a record its type titles by an edge by the title of the record the edge points at, and by its id without one", () => {
 		const verdict = { "@type": VERDICT.type, [VERDICT.idField]: "v-1" };
-		const linked = (edge: string) => (edge === VERDICT.edge ? instanceLabel(concept) : undefined);
-		expect(instanceLabel(verdict, linked)).toBe("Watershed");
-		expect(instanceLabel(verdict, () => undefined)).toBe("v-1");
-		expect(instanceLabel(verdict)).toBe("v-1");
+		const linked = (edge: string) => (edge === VERDICT.edge ? recordOf(concept).titled() : undefined);
+		expect(recordOf(verdict).titled(linked)).toBe("Watershed");
+		expect(recordOf(verdict).titled(() => undefined)).toBe("v-1");
+		expect(recordOf(verdict).titled()).toBe("v-1");
 	});
 
 	it("reads the id from the record's @id where it carries one", () => {

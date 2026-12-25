@@ -14,7 +14,7 @@ import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { edgePathKey, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { instanceLabel } from "../controllers/record-controller.js";
+import { recordOf } from "../controllers/record-controller.js";
 import "./shu-column-pane.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 
@@ -85,6 +85,6 @@ describe("shu-entity-column what links here", () => {
 		document.body.appendChild(pane);
 		await el.open("t1", "Task");
 		await el.updateComplete;
-		expect(titles.at(-1)).toEqual({ label: instanceLabel({ "@id": recordIri("Task", "t1"), title: "a task" }) });
+		expect(titles.at(-1)).toEqual({ label: recordOf({ "@id": recordIri("Task", "t1"), title: "a task" }).titled() });
 	});
 });

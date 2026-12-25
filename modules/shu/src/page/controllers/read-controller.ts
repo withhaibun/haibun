@@ -12,9 +12,9 @@ import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { BodyDigestSchema } from "@haibun/core/lib/domains/body-digest.js";
 import { BODY_DIGEST, EVIDENCE_EDGE, LinkRelations, QuoteAnchorSchema, SOURCE_DIGEST, SpecificResourceSchema } from "@haibun/core/lib/domains/resources.js";
 import { anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
-import { edgeRecordType } from "./catalog-controller.js";
+import { catalog } from "./catalog-controller.js";
 import { idOf } from "./record-controller.js";
-import { persistedTypeOf } from "../derivations/record-fields.js";
+import { persistedTypeOf } from "@haibun/core/lib/records/derivations/concern-type.js";
 import {
 	EARL_ASSERTION_EDGE,
 	EARL_LABEL,
@@ -291,7 +291,7 @@ const PassageDigestSchema = SpecificResourceSchema.pick({ [SOURCE_DIGEST]: true 
 /** Returns the passages a `label` record cites as evidence of its values, from its `edges`: each passage's quote by its selector,
  *  the Body its source is, whether the Body reads as the passage quoted it (`anchorStateOf`), and the step that generated it. A type whose catalog entry doesn't state the evidence edge reads as citing an empty list. */
 export function recordEvidence(label: string, edges: readonly { type: string; direction?: string; target: Record<string, unknown> }[]): Promise<TEvidence[]> {
-	const passageType = edgeRecordType(label, EVIDENCE_EDGE.rel);
+	const passageType = catalog().type(label)?.reachedBy(EVIDENCE_EDGE.rel);
 	if (passageType === undefined) return Promise.resolve([]);
 	const cited = edges.filter(({ type, direction }) => type === EVIDENCE_EDGE.rel && direction !== "in").map(({ target }) => idOf(target));
 	// A record's passages mostly quote one Body, which is read once for its digest.
@@ -346,5 +346,5 @@ async function listRecords(label: string, why: string): Promise<CallStep.TCallOu
 export const pageActualityGraph = (): TActualityGraph => ({
 	query: queryGraph,
 	density: densityOf,
-	declares: (label) => heldCatalog(pageRegistry(), `whether the catalog declares ${label}`).rels[label] !== undefined,
+	declares: (label) => heldCatalog(pageRegistry(), `whether the catalog declares ${label}`).type(label) !== undefined,
 });

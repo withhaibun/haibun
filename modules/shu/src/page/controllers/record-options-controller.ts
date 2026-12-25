@@ -6,12 +6,12 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import type { LoadController } from "./load-controller.js";
 import type { TTypeRecords } from "./read-controller.js";
-import { idOf, instanceLabel } from "./record-controller.js";
+import { recordOf } from "./record-controller.js";
 import { TypeRecordsController } from "./type-records-controller.js";
 
 /** Returns the options a picker offers for records: each record by its title, with its id as its value. */
 const optionsOf = ({ records }: TTypeRecords): TComboboxOption[] =>
-	records.map(({ type, row }) => ({ value: idOf(row), label: instanceLabel(row), secondary: type, details: JSON.stringify(row, null, 2) }));
+	records.map(({ type, row }) => ({ value: recordOf(row).id, label: recordOf(row).titled(), secondary: type, details: JSON.stringify(row, null, 2) }));
 
 /** The records of one type a picker offers: its options, none before the read ends, the words they were found for, how many records match them, the
  *  read, whose refusal the picker shows, and the search of the words a reader types. */

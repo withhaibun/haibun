@@ -10,20 +10,7 @@ import { AccessLevelSchema, isSubPropertyOf, LinkRelations, RESOURCE_LABEL, type
 import * as z from "zod";
 import type { TGraphShown } from "../../derivations/graph-shown.js";
 import { sceneRecord, sceneType, scenesOf, type TScene, type TSceneState } from "../derivations/scenes.js";
-import {
-	concernOfType,
-	fromActorEdgeLabels,
-	getEdgeRanges,
-	getConcernCatalog,
-	getFieldRel,
-	getPropertyDefinition,
-	getTypeRels,
-	getTypes,
-	containerEdgeLabels,
-	instrumentationTypes,
-	typeGroups,
-	toActorEdgeLabels,
-} from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { outcomeOf, type TCallOutcome } from "../../pipelines/call-step.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import type { ShuElement } from "../../components/shu-element.js";
@@ -33,7 +20,6 @@ import { getAvailableSteps, requireStep } from "../../controllers/registry-contr
 import { EARL_TEST_CRITERION, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
-import { typesAlong, typesOfClass } from "../../derivations/catalog.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW, type ViewType } from "../domains/views.js";
@@ -110,7 +96,7 @@ export const SAVES_A_SCENE = "createTyped";
 
 /** Returns the levels the catalog declares for a scene. Throws where the catalog doesn't declare the type. */
 function sceneLevels(): readonly AccessLevel[] {
-	const concern = getConcernCatalog().persisted[sceneType()];
+	const concern = catalog().type(sceneType())?.declared;
 	if (concern === undefined) throw new Error(`the catalog doesn't declare ${sceneType()}, so a scene can't be saved`);
 	return concern.accessLevels;
 }
@@ -122,10 +108,7 @@ export const sceneSave = (name: string, state: TSceneState): Promise<TCallOutcom
 		return { method: requireStep(SAVES_A_SCENE), params: sceneRecord(name, state, storedAccessLevel(appAccessLevel(), sceneLevels()), new Date().toISOString()) };
 	});
 
-const edgeEntriesOf = (label: string): Array<[string, string[]]> => {
-	const ranges = getEdgeRanges(label);
-	return ranges === undefined ? [] : Object.entries(ranges);
-};
+const edgeEntriesOf = (label: string): Array<[string, { rel: string; targets: string[] }]> => Object.entries(catalog().type(label)?.declared.edges ?? {});
 
 // U-DECISION: the working set of a task type is its open records, stated as one class expression over the type's declared status
 // field, so a long plan draws what remains and a reader shows every record by clearing it. What each record waits for is the
@@ -133,16 +116,16 @@ const edgeEntriesOf = (label: string): Array<[string, string[]]> => {
 /** Returns the class expression of the task type's working set: the records whose status field states an open status. Undefined where
  *  the type declares no status field. */
 export function workingSetOf(type: string): string | undefined {
-	const status = Object.entries(getTypeRels()[type] ?? {}).find(([, rel]) => isSubPropertyOf(rel, TASK.status.rel))?.[0];
+	const status = Object.entries(catalog().type(type)?.properties ?? {}).find(([, rel]) => isSubPropertyOf(rel, TASK.status.rel))?.[0];
 	return status === undefined ? undefined : manchesterOf(anyOf(UNFINISHED_STATUSES.map((value) => hasValue(status, value))));
 }
 
 /** The edges of `type` beneath `relation` that reach a declared type, each as its relation and the declared types it reaches. */
 const edgesBeneath = (type: string, relation: TLinkRelation): { property: string; reaches: string[] }[] => {
-	const declared = new Set(getTypes());
-	return edgeEntriesOf(type).flatMap(([edge, targets]) => {
-		const [property, reaches] = [getFieldRel(type, edge), targets.filter((target) => declared.has(target))];
-		return property === undefined || reaches.length === 0 || !isSubPropertyOf(property, relation.rel) ? [] : [{ property, reaches }];
+	const declared = new Set(catalog().labels);
+	return edgeEntriesOf(type).flatMap(([, { rel: property, targets }]) => {
+		const reaches = targets.filter((target) => declared.has(target));
+		return reaches.length === 0 || !isSubPropertyOf(property, relation.rel) ? [] : [{ property, reaches }];
 	});
 };
 
@@ -170,7 +153,7 @@ const setsOf = (types: readonly string[], setOf: (type: string) => string | unde
 
 const typeOverrides = (types: readonly string[]): Record<string, boolean> => {
 	const shown = new Set(types);
-	return Object.fromEntries(getTypes().map((type) => [type, shown.has(type)]));
+	return Object.fromEntries(catalog().labels.map((type) => [type, shown.has(type)]));
 };
 
 /** A standard relation, by its name and its term. */
@@ -205,18 +188,12 @@ const TASK = { start: LinkRelations.START_TIME, end: LinkRelations.END_TIME, sta
 const PROOF_REACH = [LinkRelations.CONFORMS_TO.rel, TASK.after.rel, LinkRelations.PART_OF.rel];
 
 /** Every relation a type's fields and edges declare, by field. */
-const relsOf = (label: string): Array<[string, string]> => [
-	...Object.entries(getTypeRels()[label] ?? {}),
-	...edgeEntriesOf(label).flatMap(([edge]): Array<[string, string]> => {
-		const rel = getFieldRel(label, edge);
-		return rel === undefined ? [] : [[edge, rel]];
-	}),
-];
+const relsOf = (label: string): Array<[string, string]> => Object.entries(catalog().type(label)?.fields ?? {});
 
 /** Whether the type `label` states `term` through a field whose relation is `rel`. */
 const statesTerm = (label: string, field: string, rel: string, term: TSceneTerm): boolean => {
-	if ("vocabulary" in term) return getPropertyDefinition(rel)?.iri.startsWith(NAMESPACE[term.vocabulary]) === true;
-	const range = getEdgeRanges(label)?.[field];
+	if ("vocabulary" in term) return catalog().definitions[rel]?.iri.startsWith(NAMESPACE[term.vocabulary]) === true;
+	const range = catalog().type(label)?.targetsOf(field);
 	return isSubPropertyOf(rel, term.relation.rel) && (term.toSelf === undefined || (range ?? []).includes(label)) && (term.toRecord === undefined || range !== undefined);
 };
 
@@ -229,25 +206,25 @@ const stating = (labels: readonly string[], sets: readonly (readonly TSceneTerm[
 
 /** Returns the types `rule` selects from the catalog: its seeds, and the types its reach reaches from them, declared and sorted. */
 export function sceneTypes(rule: TSceneRule): string[] {
-	const declared = getTypes();
-	const among = declared.filter(rule.among);
+	const declared = catalog().labels;
+	const among = declared.filter((label) => rule.among(label));
 	const stated = stating(among, rule.seeds);
 	const seeds = stated.length > 0 || rule.fallback === undefined ? stated : stating(among, rule.fallback);
 	const seedSet = new Set(seeds);
 	const out = rule.reach.out;
-	const reachedOut = out === undefined ? [] : seeds.flatMap((seed) => edgeEntriesOf(seed).flatMap(([edge, targets]) => (out(edge, getFieldRel(seed, edge)) ? targets : [])));
+	const reachedOut = out === undefined ? [] : seeds.flatMap((seed) => edgeEntriesOf(seed).flatMap(([edge, { rel, targets }]) => (out(edge, rel) ? targets : [])));
 	const into = rule.reach.into ?? [];
 	const reachedIn =
 		into.length === 0
 			? []
 			: declared.filter((label) =>
-					typesAlong(
-						concernOfType(label),
-						into.map(({ rel }) => rel),
-					).some((type) => seedSet.has(type)),
+					catalog()
+						.requireType(label)
+						.typesAlong(into.map(({ rel }) => rel))
+						.some((type) => seedSet.has(type)),
 				);
 	const { kindOf } = rule.reach;
-	const kinds = seeds.length === 0 || kindOf === undefined ? [] : typesOfClass(getConcernCatalog().persisted, kindOf);
+	const kinds = seeds.length === 0 || kindOf === undefined ? [] : catalog().typesOfClass(kindOf);
 	const known = new Set(declared);
 	return [...new Set([...seeds, ...reachedOut, ...reachedIn, ...kinds])].filter((label) => label !== RESOURCE_LABEL && known.has(label)).sort();
 }
@@ -262,14 +239,14 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 		viewType: VIEW.sequence,
 		among: () => true,
 		seeds: [[{ relation: LinkRelations.PERFORMED_BY }], [{ vocabulary: "sec" }]],
-		reach: { out: (edge) => fromActorEdgeLabels().has(edge) || toActorEdgeLabels().has(edge) },
+		reach: { out: (edge) => catalog().fromActorEdges.has(edge) || catalog().toActorEdges.has(edge) },
 		state: (types) => ({ [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types) } }),
 	},
 	// The spine is the instrumentation types that follow one another or are part of a record of their own type; the scene reaches the records
 	// attached to them and the records they name as context.
 	[BUILT_IN_SCENE.actuality]: {
 		viewType: VIEW.spine,
-		among: (label) => instrumentationTypes().has(label),
+		among: (label) => catalog().type(label)?.declared.instrumentation === true,
 		seeds: [[{ relation: SPINE.follows }], [{ relation: SPINE.partOf, toSelf: true }]],
 		reach: { out: () => true, into: [SPINE.partOf, LinkRelations.WAS_GENERATED_BY, LinkRelations.WAS_STATED_BY] },
 		state: (types) => ({
@@ -282,12 +259,12 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 	// one, and draws in monochrome, so a chart of many labelled bars opens readable.
 	[BUILT_IN_SCENE.tasksGantt]: {
 		viewType: VIEW.gantt,
-		among: (label) => !typesOfGroups(typeGroups()).has(label),
+		among: (label) => !typesOfGroups(catalog().groups).has(label),
 		seeds: [[{ relation: TASK.after }], [{ relation: TASK.start }, { relation: TASK.end }, { relation: TASK.status }]],
 		fallback: [[{ relation: TASK.start }, { relation: TASK.end }]],
 		reach: {},
 		state: (types) => {
-			const partOf = containerEdgeLabels().find((edge) => types.some((type) => edgeEntriesOf(type).some(([name]) => name === edge)));
+			const partOf = catalog().containerEdges.find((edge) => types.some((type) => edgeEntriesOf(type).some(([name]) => name === edge)));
 			const sections = partOf === undefined ? {} : { grouped: true, groupBy: partOf };
 			return {
 				[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, monochrome: true, ...sections },
@@ -303,7 +280,7 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 	// holds, and the graph's head states how many records the prune leaves out. Each record is marked by its states.
 	[BUILT_IN_SCENE.proof]: {
 		viewType: VIEW.td,
-		among: (label) => !typesOfGroups(typeGroups()).has(label),
+		among: (label) => !typesOfGroups(catalog().groups).has(label),
 		seeds: [[{ relation: LinkRelations.CONFORMS_TO, toRecord: true }]],
 		reach: { out: (_edge, rel) => rel !== undefined && PROOF_REACH.some((reached) => isSubPropertyOf(rel, reached)), kindOf: EARL_TEST_CRITERION },
 		state: (types) => ({

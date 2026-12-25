@@ -12,7 +12,7 @@ import { SHU_EVENT, SHU_TAG, UNIFICATION_PARAM } from "../../../domains/elements
 import { route, routeCell } from "../../controllers/route-controller.js";
 import { UnificationController } from "../../controllers/unification-controller.js";
 import { persistedTypeOf } from "../../controllers/registry-controller.js";
-import { typeShownIn } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { mountGraphPresenter, presenterIn } from "../../controllers/presenter-controller.js";
 import { projectDomainChain, waypointNodeId, waypointRelatedNodes, type TChainLinks } from "../../derivations/project-domain-chain.js";
 import { graphToQuads } from "../../derivations/graph-quads.js";
@@ -24,7 +24,7 @@ import { persistingUnder, provideGraphScope } from "./graph-scope.js";
 export const CHAIN_GRAPH = { slot: "domain-chain-graph", scope: "domain-chain" } as const;
 
 /** What a projected graph links its nodes to: the view of the type each domain persists as, which the registry states, and a step's record. */
-export const chainLinks = (): TChainLinks => ({ typeOf: persistedTypeOf, stepShownAs: () => typeShownIn(SHU_TAG.STEP_DETAIL) });
+export const chainLinks = (): TChainLinks => ({ typeOf: persistedTypeOf, stepShownAs: () => catalog().typeShownIn(SHU_TAG.STEP_DETAIL) });
 
 /** The element that shows the step domains: a Lit host whose controllers the controller joins. */
 type TStepDomainsHost = ReactiveControllerHost & HTMLElement;

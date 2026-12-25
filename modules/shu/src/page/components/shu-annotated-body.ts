@@ -59,9 +59,8 @@ import { revealInDocument } from "./reveal.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { renderContentHtml } from "../derivations/markdown-render.js";
-import { classIriOf, getIdField, getPropertyOrder, getRels, getTitledBy, hasCatalog, refContext } from "../controllers/catalog-controller.js";
-import { extractFieldEntries, titleFields } from "../controllers/record-controller.js";
-import { instanceLabel } from "../derivations/record-fields.js";
+import { catalog, hasCatalog, refContext } from "../controllers/catalog-controller.js";
+import { extractFieldEntries, recordOf } from "../controllers/record-controller.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import { AS_DOCUMENT, AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
 import { iconToggle, SHU_METADATA_CSS } from "./styles.js";
@@ -745,12 +744,11 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 
 	private renderRecord(annotation: TAnnotationView): TemplateResult | typeof nothing {
 		const { type, id, record } = annotation;
-		const catalog = hasCatalog();
-		if (catalog && classIriOf(type) === AS_NOTE) return nothing;
-		const title = catalog ? instanceLabel(record, getRels(type), getTitledBy(type), id) : id;
-		const entries: Record<string, string | string[]> = catalog ? extractFieldEntries(record, type) : {};
-		const titles = catalog ? titleFields(type) : [];
-		const fields = catalog ? getPropertyOrder(type).filter((field) => field !== getIdField(type) && !titles.includes(field) && entries[field] !== undefined) : [];
+		const declared = hasCatalog() ? catalog().type(type) : undefined;
+		if (declared?.declared.asType === AS_NOTE) return nothing;
+		const title = declared === undefined ? id : recordOf(record, type).titled();
+		const entries = declared === undefined ? {} : extractFieldEntries(record, type);
+		const fields = (declared?.orderedProperties ?? []).filter((field) => field !== declared?.idField && !declared?.titleFields.includes(field) && entries[field] !== undefined);
 		return html`<div class="annotation-record">
 			${recordRef({ persistedAs: type, id }, `${type} ${title}`)}
 			${fields.length === 0 ? nothing : html`<dl>${fields.map((field) => html`<dt>${field}</dt><dd>${Array.isArray(entries[field]) ? entries[field].join(", ") : entries[field]}</dd>`)}</dl>`}

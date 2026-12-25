@@ -11,6 +11,7 @@ import { hostScopedMethodName, stepMethodName } from "@haibun/core/lib/steps/dom
 import { persistedTypeDefinition, stepsShown } from "../../../test/setup.js";
 import { stepListOf } from "../../machines/registry.js";
 import { CHAT_DOMAINS } from "../components/chat-pane.test-fake.js";
+import { ConcernCatalogModel } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { conversationsOf, unlinkedModelRefusal } from "./ask-steps.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -52,7 +53,7 @@ const page = (steppers: string[], types: ReturnType<typeof persistedTypeDefiniti
 describe("the conversations a page offers", () => {
 	it("offers one for each conversation target type, each through its link's step and that step's stepper's session step", () => {
 		const { list, catalog } = page(["ModelStepper", "GroupStepper"], [targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")]);
-		const offered = conversationsOf(list, catalog);
+		const offered = conversationsOf(list, new ConcernCatalogModel(catalog));
 		expect(offered.map(({ targetType, steps }) => [targetType, steps.ask.method, steps.session?.method])).toEqual([
 			["Model", stepMethodName("ModelStepper", "ask"), stepMethodName("ModelStepper", "session")],
 			["Group", ASK, SESSION_METHOD],
@@ -62,7 +63,7 @@ describe("the conversations a page offers", () => {
 	it("refuses a conversation target type that doesn't link the step that sends it a turn", () => {
 		const unlinked = persistedTypeDefinition("Model", { subClassOf: CONVERSATION_MODEL_CLASS });
 		const { list, catalog } = page(["ModelStepper"], [unlinked]);
-		expect(() => conversationsOf(list, catalog)).toThrow(unlinkedModelRefusal("Model"));
+		expect(() => conversationsOf(list, new ConcernCatalogModel(catalog))).toThrow(unlinkedModelRefusal("Model"));
 	});
 
 	it("gives each conversation the one step the page holds that keeps a question's file, whichever stepper declares it", () => {
@@ -75,18 +76,18 @@ describe("the conversations a page offers", () => {
 		};
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")], resolveOrigin), []);
 		const list = stepListOf(stepsShown([...["ModelStepper", "GroupStepper"].flatMap(conversationSteps), keepsFile], CHAT_DOMAINS, catalog));
-		expect(conversationsOf(list, catalog).map(({ steps }) => steps.file?.method)).toEqual([keepsFile.method, keepsFile.method]);
+		expect(conversationsOf(list, new ConcernCatalogModel(catalog)).map(({ steps }) => steps.file?.method)).toEqual([keepsFile.method, keepsFile.method]);
 	});
 
 	it("takes a conversation's steps from its own host, apart from another host's stepper of the same name", () => {
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Group", "GroupStepper")], resolveOrigin), []);
 		const remote = conversationSteps("GroupStepper").map((step) => ({ ...step, method: hostScopedMethodName(12, step.method) }));
 		const list = stepListOf(stepsShown([...conversationSteps("GroupStepper"), ...remote], CHAT_DOMAINS, catalog));
-		expect(conversationsOf(list, catalog).map(({ steps }) => [steps.ask.method, steps.session?.method])).toEqual([[ASK, SESSION_METHOD]]);
+		expect(conversationsOf(list, new ConcernCatalogModel(catalog)).map(({ steps }) => [steps.ask.method, steps.session?.method])).toEqual([[ASK, SESSION_METHOD]]);
 	});
 
 	it("leaves out a target type whose step the page doesn't hold", () => {
 		const { list, catalog } = page(["ModelStepper"], [targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")]);
-		expect(conversationsOf(list, catalog).map(({ targetType }) => targetType)).toEqual(["Model"]);
+		expect(conversationsOf(list, new ConcernCatalogModel(catalog)).map(({ targetType }) => targetType)).toEqual(["Model"]);
 	});
 });

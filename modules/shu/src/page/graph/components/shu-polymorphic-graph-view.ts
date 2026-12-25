@@ -5,7 +5,7 @@ import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/access.js";
-import { declaredSceneOf, getConcernCatalog, getTypes, hasCatalog } from "../../controllers/catalog-controller.js";
+import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { LOGIC_VIEW, logicViewLabel, RPC_METHOD, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -335,7 +335,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (this.usesExternalData || route()[SCENE_PARAM] !== null || routed()) return;
 		// The scene applies to the filter and the drawing, which exist once the view has rendered and the catalog is held.
 		await Promise.all([getAvailableSteps(), this.updateComplete]);
-		const declared = declaredSceneOf(subject);
+		const declared = catalog().type(subject)?.scene;
 		if (declared !== undefined && declared !== this.activeScene && this.subjectType === subject && !routed()) await this.applySavedScene(declared, subject);
 	}
 
@@ -559,7 +559,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	#restatesFilter({ overrides, queries }: TFilterReport): void {
 		const { types: statedTypes, queries: statedQueries } = graphShownBy(route());
 		if (this.#settingOptions || (statedTypes === undefined && statedQueries === undefined)) return;
-		const { [GRAPH_PARAM.TYPES]: types, [GRAPH_PARAM.QUERIES]: selected } = graphRoute({ types: getTypes().filter((type) => overrides[type]), queries });
+		const { [GRAPH_PARAM.TYPES]: types, [GRAPH_PARAM.QUERIES]: selected } = graphRoute({ types: catalog().labels.filter((type) => overrides[type]), queries });
 		this.#restates({ ...(statedTypes === undefined ? {} : { [GRAPH_PARAM.TYPES]: types }), [GRAPH_PARAM.QUERIES]: selected });
 	}
 
@@ -822,7 +822,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.#access = accessScope(
 			quadsAccess(
 				this.visibleQuads.filter((q) => !hidden.has(q.namedGraph)),
-				(label) => (hasCatalog() ? getConcernCatalog().persisted[label] : undefined),
+				(label) => (hasCatalog() ? catalog().type(label)?.declared : undefined),
 			),
 		);
 		this.latestStep = d.latestStep;

@@ -43,7 +43,7 @@ import { PAGE_DRAWER } from "../domains/settings.js";
 import { startPointerDrag } from "./pointer-drag.js";
 import { PaneDock } from "./pane-dock.js";
 import type { ShuScrollbar } from "./shu-scrollbar.js";
-import { getUiDeclarationOfComponent, hasCatalog } from "../controllers/catalog-controller.js";
+import { catalog, hasCatalog } from "../controllers/catalog-controller.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { domainRef, originLink, paneTitleTpl, sourceRef, typeRef } from "./shu-ref.js";
 import { paneTypeOf } from "../derivations/pane-kinds.js";
@@ -618,7 +618,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	/** What the pane shows of its view's declaration while it shows its details. */
 	private declarationDetails(view: Element | undefined): TemplateResult | typeof nothing {
 		if (view === undefined || !this.state.details) return nothing;
-		const declaration = hasCatalog() ? getUiDeclarationOfComponent(view.localName) : undefined;
+		const declaration = hasCatalog() ? catalog().uiOfComponent(view.localName) : undefined;
 		const ui = declaration?.ui;
 		const subjects = view instanceof ShuElement ? view.paneSubject() : undefined;
 		const typeNames = subjects?.map(({ persistedAs }) => persistedAs);

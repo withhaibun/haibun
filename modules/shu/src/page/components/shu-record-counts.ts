@@ -27,7 +27,7 @@ import { StepCallController } from "../controllers/step-call-controller.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { callRefusalTpl } from "./load-renders.js";
 import { offeredCallForm } from "./offered-call.js";
-import { offeredCallOf } from "../controllers/catalog-controller.js";
+import { catalog } from "../controllers/catalog-controller.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** What a press on a count does: the call it makes, or the link whose form it opens for the one input a reader states, what that does, and the action the
@@ -97,7 +97,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	#toggleFor(count: TCardCount, mineId: string | undefined, value: string | undefined): TToggle | undefined {
 		const rel = mineId === undefined ? count.actLink : count.undoLink;
 		if (rel === undefined) return undefined;
-		const link = mineId === undefined ? this.#record.value?.links[rel] : offeredCallOf(count.from, mineId, rel);
+		const link = mineId === undefined ? this.#record.value?.links[rel] : catalog().type(count.from)?.callOf(mineId, rel);
 		const step = link === undefined ? undefined : findStep(link.method);
 		if (link === undefined || step?.callable !== true) return undefined;
 		const { label } = count;

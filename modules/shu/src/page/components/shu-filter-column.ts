@@ -18,7 +18,7 @@ import { paneHref, type DesiredPane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { FilterColumnSchema } from "../../domains/schemas.js";
 import { aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { getIdField, getQueryableFields, graphOfTypes } from "../controllers/catalog-controller.js";
+import { catalog, graphOfTypes } from "../controllers/catalog-controller.js";
 import { rowTypeOf } from "../derivations/record-fields.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import { readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
@@ -76,7 +76,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	async openFiltered(property: string, value: string, label: string): Promise<void> {
 		// A read refuses a filter on the id field, which isn't in the type's filter surface. A filter on the id names one
 		// record, so the column opens that record in the entity column and doesn't run a graph query.
-		if (property === getIdField(label)) {
+		if (property === catalog().type(label)?.idField) {
 			openRef(this, { kind: REF_DENOTES.individual, target: { persistedAs: label, id: value } });
 			return;
 		}
@@ -100,7 +100,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		// Sort by the clicked property only when the topology declares it sortable; otherwise (the idField, or any field
 		// not in sortColumns, e.g. a SeqPath's id) fall back to the default sort so browsing all of this type still works
 		// instead of the store rejecting an undeclared sortBy.
-		const sorted = getQueryableFields(label).includes(property) ? { sortBy: property } : {};
+		const sorted = (catalog().type(label)?.queryable ?? []).includes(property) ? { sortBy: property } : {};
 		await this.fetchResults({ label, ...sorted, sortOrder: "asc", bound: pageBound(PAGE_ROWS), offset: 0 });
 	}
 
@@ -176,7 +176,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 			sortBy: query?.sortBy,
 			...(query?.sortOrder === undefined ? {} : { sortOrder: query.sortOrder }),
 		});
-		table.setSortableFields(query === undefined || this.state.persistedAs === undefined ? [] : getQueryableFields(this.state.persistedAs));
+		table.setSortableFields(query === undefined || this.state.persistedAs === undefined ? [] : (catalog().type(this.state.persistedAs)?.queryable ?? []));
 		if (this.state.persistedAs) table.persistedAs = this.state.persistedAs;
 		table.collection = paneHref(this.#listing());
 		if (this.#installed?.table !== table || this.#installed.source !== source) {

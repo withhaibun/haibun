@@ -7,12 +7,12 @@ import type { TBadgeAssertion } from "../../domains/schemas.js";
 import { assumeOtherwise, type TAssumeScope } from "../pipelines/assume-otherwise.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import { followCall, recordReadAt } from "./read-controller.js";
-import { statedIdOf } from "./record-controller.js";
+import { recordOf } from "./record-controller.js";
 
 /** The page's calls the hypothesis's write makes. */
 const PAGE_ASSUME_SCOPE: TAssumeScope = {
 	read: ({ persistedAs, id }, level) => recordReadAt(persistedAs, id, level),
-	idOf: statedIdOf,
+	idOf: (record) => recordOf(record).statedId,
 	write: (link) => outcomeOf(() => followCall(link, "assume otherwise: write the assertion set that states an assertion's other outcome", IndividualAddressSchema)),
 	now: () => new Date().toISOString(),
 };

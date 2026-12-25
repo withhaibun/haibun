@@ -39,7 +39,8 @@ import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-step
 import { graphAxioms } from "../derivations/graph-axioms.js";
 import type { TGraphView, TPresentedRecords, TRecordsAxioms, TSampleSelection, TViewAxioms } from "../domains/graph-view.js";
 import { effectiveHiddenTypes } from "../page/graph/derivations/graph-filter.js";
-import { edgeOptions, SUB_SEARCH_BOUND, type TSubSearchRange, type TSelectOption } from "../page/derivations/catalog.js";
+import type { TSubSearchRange } from "@haibun/core/lib/records/derivations/concern-type.js";
+import { edgeOptions, SUB_SEARCH_BOUND, type TSelectOption } from "../page/derivations/catalog.js";
 
 type TClusters = Awaited<ReturnType<IQuadStore["getClusteredQuads"]>>["clusters"];
 
@@ -84,7 +85,7 @@ export const PEER_CALLS: TPeerCalls = {
 
 /** Returns each edge of `topology` that reaches exactly one declared record type, by the type it reaches and the fields that
  *  identify and name such a record. The site reads its own declarations the way the page reads its catalog
- *  (`page/derivations/catalog.ts:edgeSubSearchRanges`), so either supply offers the same edges: an edge of more than one range,
+ *  (core's `ConcernCatalogModel.subSearchRanges`), so either supply offers the same edges: an edge of more than one range,
  *  or one that reaches the generic resource, offers no sub-search. */
 function edgeRangesOf(vocabulary: TLinkVocabulary, topology: THypermediaTopology): Record<string, TSubSearchRange> {
 	const reaching = vocabulary.typeOf(topology.persistedAs);

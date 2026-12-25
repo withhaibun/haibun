@@ -16,7 +16,7 @@ import { openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
-import { edgeRecordType, getFieldRel, validTimeFieldOf, nameMediaOf, relationOfPredicate, threadEdgesOfType } from "../controllers/catalog-controller.js";
+import { catalog, nameMediaOf } from "../controllers/catalog-controller.js";
 import { stalenessOfRow } from "../derivations/state-badge.js";
 import { staleCellTpl } from "./shu-cell-again.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -28,11 +28,11 @@ import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { isSubPropertyOf, LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { extractBodyLiterals, idOf, instanceLabel, instanceName, recordsOfRows, threadRowKey, titleFields } from "../controllers/record-controller.js";
+import { extractBodyLiterals, idOf, recordOf, recordsOfRows, threadRowKey } from "../controllers/record-controller.js";
 import { MAX_PAGE_ROWS, RECORD_REL, validTimeOf } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
-import { persistedTypeOf } from "../derivations/record-fields.js";
+import { persistedTypeOf } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TThreadRow } from "../derivations/spanning-forest.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
@@ -77,7 +77,7 @@ function normalizeItem(item: Record<string, unknown>): TThreadVertex {
  *  thread's own type `label` does. */
 const threadingEdges = (v: TThreadVertex, label: string): TThreadEdge[] => {
 	if (v._edges === undefined) return [];
-	const threads = threadEdgesOfType(persistedTypeOf(v) || label);
+	const threads = catalog().type(persistedTypeOf(v) || label)?.threadEdges ?? [];
 	return v._edges.filter((edge) => threads.includes(edge.type));
 };
 
@@ -85,8 +85,8 @@ const threadingEdges = (v: TThreadVertex, label: string): TThreadEdge[] => {
  *  target, else as the thread's record of its id `typeOf` names. An edge to a record whose type neither states isn't named. */
 const addresseesOf = (v: TThreadVertex, label: string, typeOf: ReadonlyMap<string, string>): TIndividualAddress[] =>
 	(v._edges ?? []).flatMap(({ type, targetId }) => {
-		if (!isSubPropertyOf(relationOfPredicate(type, label), LinkRelations.ADDRESSED_TO.rel)) return [];
-		const persistedAs = edgeRecordType(label, type) ?? typeOf.get(targetId);
+		if (!isSubPropertyOf(catalog().relationOf(type, label), LinkRelations.ADDRESSED_TO.rel)) return [];
+		const persistedAs = catalog().type(label)?.reachedBy(type) ?? typeOf.get(targetId);
 		return persistedAs === undefined ? [] : [{ persistedAs, id: targetId }];
 	});
 
@@ -279,7 +279,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const forest = spanningForest(thread, {
 			idOf,
 			parentsOf: (v) => threadingEdges(v, label).map((e) => ({ id: e.targetId, persistedAs: label, rel: e.type })),
-			timeOf: (v) => validTimeOf(v, validTimeFieldOf(persistedTypeOf(v) || label)) ?? "",
+			timeOf: (v) => validTimeOf(v, catalog().type(persistedTypeOf(v) || label)?.validTimeField) ?? "",
 		});
 		return threadRows(forest, new Set(), MAX_INDENT_DEPTH);
 	}
@@ -314,12 +314,13 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const isCurrent = id === this.state.individualId;
 		const label = persistedTypeOf(v) || this.state.label;
 		// Who sent it is the field its type declares with the attribution rel, which links to the record it names.
-		const senderField = Object.keys(v).find((field) => isAttribution(getFieldRel(label, field)));
+		const type = catalog().type(label);
+		const senderField = Object.keys(v).find((field) => isAttribution(type?.fields[field]));
 		const sender = senderField ? String(v[senderField] ?? "") : "";
-		const name = instanceName(v);
-		const date = validTimeOf(v, validTimeFieldOf(label)) ?? "";
+		const name = recordOf(v).named();
+		const date = validTimeOf(v, type?.validTimeField) ?? "";
 		// A record its type stamps on each edit states when it was last edited, which the card shows beside its time.
-		const editedField = Object.keys(v).find((field) => getFieldRel(label, field) === LinkRelations.UPDATED.rel);
+		const editedField = Object.keys(v).find((field) => type?.fields[field] === LinkRelations.UPDATED.rel);
 		const editedAt = editedField === undefined ? undefined : v[editedField];
 		const edited = typeof editedAt === "string" ? editedAt : "";
 		const bodyLiterals = extractBodyLiterals(v, label);
@@ -327,8 +328,8 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const shown = new Set([
 			...(senderField ? [senderField] : []),
 			...(editedField ? [editedField] : []),
-			...titleFields(label),
-			validTimeFieldOf(label),
+			...(type?.titleFields ?? []),
+			type?.validTimeField,
 			CARRIED_TEXT,
 			...Object.keys(bodyLiterals),
 		]);
@@ -367,7 +368,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			const id = idOf(v);
 			const vlabel = persistedTypeOf(v) || this.state.label;
 			const accessLevel = recordLevel(v);
-			quads.push(leveledQuad({ subject: id, predicate: LinkRelations.NAME.rel, object: instanceLabel(v), namedGraph: vlabel, timestamp: now, accessLevel }));
+			quads.push(leveledQuad({ subject: id, predicate: LinkRelations.NAME.rel, object: recordOf(v).titled(), namedGraph: vlabel, timestamp: now, accessLevel }));
 			for (const edge of v._edges ?? []) {
 				// Only emit edges where both endpoints exist in the thread
 				if (labelById.has(edge.targetId)) {

@@ -4,13 +4,13 @@
  * `data-external` draws only what its host gives it: the quads of the host's graph and the node the host selects. It keeps
  * its settings under the host's scope, apart from the main graph's.
  */
-import { uiPresenting, type TCatalog } from "../derivations/catalog.js";
+import type { PageCatalog } from "../derivations/catalog.js";
 import { loadDeclaredComponent } from "./declared-component.js";
 import type { TClientLog, TElements, TGraphPresenter, TPresenterMount } from "../ports.js";
 
 /** Returns the component `catalog` declares as the site's graph presenter, or undefined where the deployment doesn't declare one. */
-export function graphPresenterTag(catalog: TCatalog): string | undefined {
-	const presenting = uiPresenting(catalog, "graph");
+export function graphPresenterTag(catalog: PageCatalog): string | undefined {
+	const presenting = catalog.uiPresenting("graph");
 	if (presenting === undefined) return undefined;
 	const { component } = presenting.ui;
 	if (typeof component !== "string") throw new Error(`the concern that presents "graph" names its component as ${typeof component}, where a tag is a string`);
@@ -23,7 +23,7 @@ export function graphPresenterTag(catalog: TCatalog): string | undefined {
 export async function mountGraphPresenter(
 	mount: TPresenterMount,
 	elements: TElements,
-	catalog: () => TCatalog,
+	catalog: () => PageCatalog,
 	host: HTMLElement,
 	slot: string,
 	log: TClientLog,

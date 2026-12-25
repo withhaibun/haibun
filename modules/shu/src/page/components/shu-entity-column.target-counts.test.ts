@@ -20,17 +20,14 @@ const [WORKS_OVER, STATUS] = ["targetCollection", "actionStatus"];
 const REFUSED = "the site refuses the count of the invoices";
 const DENSITY = { ...stepNames("GraphStepper", "density"), pattern: "density {query}" };
 
+const [STATED, STATUSES] = [{ [STATUS]: LinkRelations.ACTION_STATUS.rel }, { [STATUS]: [ACTION_STATUS.potential, ACTION_STATUS.completed] }];
 /** The catalog of a ticker that works over two types, whose schemas state the values of their status. */
-const CONCERNS = (() => {
-	const stated = { [STATUS]: LinkRelations.ACTION_STATUS.rel };
-	const catalog = catalogOf({
-		types: [TICKER, DELIVERY, INVOICE],
-		rels: { [TICKER]: { [WORKS_OVER]: LinkRelations.TARGET_COLLECTION.rel }, [DELIVERY]: stated, [INVOICE]: stated },
-		edgeRanges: { [TICKER]: { [WORKS_OVER]: [DELIVERY, INVOICE] } },
-	});
-	const jsonSchema = { properties: { [STATUS]: { enum: [ACTION_STATUS.potential, ACTION_STATUS.completed] } } };
-	return { ...catalog, persisted: Object.fromEntries(Object.entries(catalog.persisted).map(([type, concern]) => [type, type === TICKER ? concern : { ...concern, jsonSchema }])) };
-})();
+const CONCERNS = catalogOf({
+	types: [TICKER, DELIVERY, INVOICE],
+	rels: { [TICKER]: { [WORKS_OVER]: LinkRelations.TARGET_COLLECTION.rel }, [DELIVERY]: STATED, [INVOICE]: STATED },
+	enums: { [DELIVERY]: STATUSES, [INVOICE]: STATUSES },
+	edgeRanges: { [TICKER]: { [WORKS_OVER]: [DELIVERY, INVOICE] } },
+});
 
 describe("the records a ticker works over, in its view", () => {
 	let handle: TShuTestHandle;

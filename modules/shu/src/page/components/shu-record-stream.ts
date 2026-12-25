@@ -13,7 +13,7 @@
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
-import { MAX_PAGE_ROWS, validTimeOf, viewCollection, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PAGE_ROWS, validTimeOf, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
 import { INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -27,7 +27,8 @@ import { SubjectController } from "../controllers/subject-controller.js";
 import { arrayWindowedSource, residentRows, statedCountOf, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import { cardModel, cardOf, type TCardModel } from "../derivations/card-model.js";
 import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TForestNode, type TThreadRow } from "../derivations/spanning-forest.js";
-import { idOf, recordsOfRows, rowKeyOf, threadRowKey } from "../controllers/record-controller.js";
+import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-type.js";
+import { idOf, recordOf, recordsOfRows, threadRowKey } from "../controllers/record-controller.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 
@@ -48,8 +49,8 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		`,
 	];
 
-	/** The concern of the type the stream shows, from which each card states its slots. */
-	@property({ attribute: false }) accessor concern: THypermediaConcern | undefined = undefined;
+	/** The type the stream shows, from which each card states its slots. */
+	@property({ attribute: false }) accessor type: ConcernType | undefined = undefined;
 	/** The layout the stream shows. */
 	@property() accessor layout: TStreamLayout = INDEX_LAYOUT.cards;
 	/** Whether the stream's records state more than one access level, where each card marks a level its type permits. */
@@ -69,7 +70,7 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Selects the card of the page's active record `record` where it is a record of the stream's type. */
 	#selectActive(record: SubjectController["record"]): void {
-		if (record === null || record.label !== this.concern?.label || this.#selected.has(record.id)) return;
+		if (record === null || record.label !== this.type?.label || this.#selected.has(record.id)) return;
 		this.select(record.id);
 	}
 
@@ -107,23 +108,23 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 			name: `the records this index shows as ${this.layout}`,
 			items: residentRows(this.#source, Number.POSITIVE_INFINITY),
 			totalItems: total,
-			stated: { saturated, ...(this.concern === undefined ? {} : { queryType: this.concern.label }) },
+			stated: { saturated, ...(this.type === undefined ? {} : { queryType: this.type.label }) },
 		});
 	}
 
 	/** The records of the stream, each of its own type or the stream's. */
 	override presents(): readonly TRecordName[] {
-		return recordsOfRows(residentRows(this.#source, MAX_PAGE_ROWS), this.concern?.label);
+		return recordsOfRows(residentRows(this.#source, MAX_PAGE_ROWS), this.type?.label);
 	}
 
 	/** Threads the records again where the layout or the type changes, since the threads are of the type's records in this layout, and
 	 *  states each card again where the type changes. */
 	protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
-		const concernChanged = changed.has("concern");
-		if (concernChanged) this.#models = new WeakMap();
+		const typeChanged = changed.has("type");
+		if (typeChanged) this.#models = new WeakMap();
 		// A record activated before the stream is given its type, as a reload's open column states one, is selected as the type is set.
-		if (concernChanged) this.#selectActive(this.#subject.record);
-		if (changed.has("layout") || concernChanged) this.#rethread();
+		if (typeChanged) this.#selectActive(this.#subject.record);
+		if (changed.has("layout") || typeChanged) this.#rethread();
 	}
 
 	/** Threads the records the source holds and shows them. */
@@ -134,15 +135,15 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Threads the records the source holds, where the stream shows threads and states the type of its records. */
 	#rethread(): void {
-		const concern = this.concern;
-		if (this.layout !== INDEX_LAYOUT.thread || concern === undefined) return;
+		const { type } = this;
+		if (this.layout !== INDEX_LAYOUT.thread || type === undefined) return;
 		this.#forest = spanningForest(residentRows(this.#source, Number.POSITIVE_INFINITY), {
 			idOf,
 			parentsOf: (record) => {
 				const parents = cardOf(record).threadParents;
 				return parents === undefined ? [] : parents;
 			},
-			timeOf: (record) => validTimeOf(record, concern.validTimeField) ?? "",
+			timeOf: (record) => validTimeOf(record, type.validTimeField) ?? "",
 		});
 		this.#threadRows();
 	}
@@ -152,19 +153,19 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		this.#threads.set(threadRows(this.#forest, this.#collapsed, MAX_INDENT_DEPTH), unmarked());
 	}
 
-	/** The card of `record`, which a record's card states from its type's concern, held until the record or the concern changes. */
+	/** The card of `record`, which a record's card states from its type, held until the record or the type changes. */
 	#modelOf(record: TRecord): TCardModel {
 		const held = this.#models.get(record);
 		if (held !== undefined) return held;
-		const model = cardModel(record, this.#concern());
+		const model = cardModel(record, this.#declaredType());
 		this.#models.set(record, model);
 		return model;
 	}
 
-	#concern(): THypermediaConcern {
-		const concern = this.concern;
-		if (concern === undefined) throw new Error("<shu-record-stream> has no concern for the type of record it shows. Its host sets the concern property.");
-		return concern;
+	#declaredType(): ConcernType {
+		const { type } = this;
+		if (type === undefined) throw new Error("<shu-record-stream> has no type for the records it shows. Its host sets the type property.");
+		return type;
 	}
 
 	#onSelect = (e: Event): void => {
@@ -217,12 +218,12 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		if (this.concern === undefined) return html``;
+		if (this.type === undefined) return html``;
 		const threaded = this.layout === INDEX_LAYOUT.thread;
 		// A new renderRow on each render repaints the rows the column shows, as a selection changes; each card's model is held.
 		return html`<shu-virtual-column data-concern=${SHU_CONCERNS["query-stream"]}
 			.source=${threaded ? this.#threads : this.#source}
-			.rowKey=${threaded ? threadRowKey : rowKeyOf}
+			.rowKey=${threaded ? threadRowKey : (row: Record<string, unknown>) => recordOf(row).key}
 			.renderRow=${(at: number, row: unknown) => this.#row(at, row)}
 		></shu-virtual-column>`;
 	}

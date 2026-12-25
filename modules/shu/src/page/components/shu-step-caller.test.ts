@@ -20,7 +20,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { SEARCH_DEBOUNCE_MS } from "../controllers/clock-controller.js";
 import { HISTORY, navigate } from "../controllers/route-controller.js";
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
-import { fieldIri } from "../controllers/catalog-controller.js";
+import { catalog } from "../controllers/catalog-controller.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { requiredActionOf, undeclaredStepRefusal } from "../controllers/registry-controller.js";
@@ -208,10 +208,10 @@ describe("shu-step-caller", () => {
 		const create = await aCaller(CREATE_TYPED, {}, concerns, { label: NOTE });
 		expect([named(create, "label"), named(create, "data.title"), named(create, "data.id")]).toEqual([
 			["label", null],
-			["title", fieldIri(NOTE, "title")],
-			["id", fieldIri(NOTE, "id")],
+			["title", catalog().fieldIri(NOTE, "title")],
+			["id", catalog().fieldIri(NOTE, "id")],
 		]);
-		expect(fieldIri(NOTE, "title"), "the title declares a term").toBeDefined();
+		expect(catalog().fieldIri(NOTE, "title"), "the title declares a term").toBeDefined();
 		expect(control<HTMLInputElement>(create, "data.title").getAttribute("aria-label"), "the accessible name is the visible one").toBe("title");
 	});
 

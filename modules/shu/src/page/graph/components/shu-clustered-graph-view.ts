@@ -20,8 +20,7 @@ import { reportToRun } from "../../controllers/client-log-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { getConcernCatalog, getRels, typeGroups, hasCatalog } from "../../controllers/catalog-controller.js";
-import { typesAlong } from "../../derivations/catalog.js";
+import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
@@ -376,7 +375,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 					// render→RPC→observe→render loop this once guarded against is gone: the overview now paints client-side
 					// (graphToSvg), so a repaint doesn't issue an RPC to re-observe. Frequent batches are coalesced by the paint debounce.
 					this.syncFromSnapshot();
-					const restated = changesTaskStates(this.taskStatesRead, quads, hasCatalog() ? getConcernCatalog().persisted : {});
+					const restated = changesTaskStates(this.taskStatesRead, quads, hasCatalog() ? catalog().concerns.persisted : {});
 					if (restated || behind.has(this.graphScope().snapshot)) this.snapshot.reread();
 				},
 				// What was written while the stream was down didn't arrive in a batch.
@@ -414,7 +413,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	 *  that streams in mid-run, without a server cluster yet, is classified the moment it appears). */
 	private hiddenGraphsFor(types: Iterable<string>): string[] {
 		const known = [...types];
-		return effectiveHiddenTypes(known, this.overridesFor(known), typesOfGroups(typeGroups()));
+		return effectiveHiddenTypes(known, this.overridesFor(known), typesOfGroups(catalog().groups));
 	}
 	private computeHiddenGraphs(): string[] {
 		return this.hiddenGraphsFor(this.allKnownGraphs());
@@ -450,8 +449,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		// What a shown record generated, such as a task's commits, and the schedule it repeats by are read with it: a calendar reads their times,
 		// whether or not their types are shown.
 		const readWith = [LinkRelations.GENERATED.rel, LinkRelations.EVENT_SCHEDULE.rel];
-		const { persisted } = getConcernCatalog();
-		const visibleTypes = [...new Set([...shown, ...shown.flatMap((type) => (persisted[type] === undefined ? [] : typesAlong(persisted[type], readWith)))])];
+		const visibleTypes = [...new Set([...shown, ...shown.flatMap((type) => catalog().type(type)?.typesAlong(readWith) ?? [])])];
 		return visibleTypes.length > 0 ? visibleTypes : undefined;
 	}
 
@@ -515,7 +513,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** Reveal a selected subject's bounded neighborhood (both directions, pinned), once per view lifetime. */
 	protected async fetchIfMissing(subject: string, label: string): Promise<void> {
 		if (this.fetchedSubjects.has(subject)) return;
-		if (!getRels(label)) return; // non-individual graphs (facts, observation/*, variables) don't have a neighborhood
+		if (!catalog().type(label)?.properties) return; // non-individual graphs (facts, observation/*, variables) don't have a neighborhood
 		this.fetchedSubjects.add(subject);
 		try {
 			const { types, incoming } = await this.data.expand(label, subject);

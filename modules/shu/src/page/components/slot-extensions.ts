@@ -4,7 +4,7 @@
  * loads none: the site serves each extension, and the slots that hold them act through it.
  */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { slotExtensions } from "../controllers/catalog-controller.js";
+import { catalog } from "../controllers/catalog-controller.js";
 import { scriptLoaded, viewScript } from "../controllers/element-controller.js";
 import { getAvailableSteps } from "../controllers/registry-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
@@ -31,7 +31,7 @@ export async function loadSlotExtensions(source: string, slots: ReadonlyArray<st
 	}
 	// The concern catalog arrives with actuality's steps, after a component connects, so the slots are read once it has.
 	await getAvailableSteps();
-	const slotted = slotExtensions(slots);
+	const slotted = catalog().slotExtensions(slots);
 	report("debug", `${slotted.length} slot extensions found`, { count: slotted.length });
 	const errors: string[] = [];
 	for (const [label, ui] of slotted) {

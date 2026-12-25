@@ -12,7 +12,7 @@ import { readSnapshot } from "../pipelines/snapshot.js";
 import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js";
 import { mergeAt } from "../derivations/snapshot-merge.js";
 import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TNarrowing, type TReadSnapshot } from "../domains/snapshot.js";
-import { getOwnedEdges, getRels, getTitledBy } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
 import { incomingEdges, readIndividual, readsIncoming, heldSelectedRecords } from "../../controllers/read-controller.js";
 import { cachedGraph } from "../../client-cache/controllers/device-controller.js";
@@ -20,7 +20,13 @@ import { holdServedOnDevice } from "../../client-cache/controllers/held-actualit
 import { carriedProducts } from "../../controllers/hydration-controller.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 
-const model = (perTypeLimit: number): QuadGraphModel => new QuadGraphModel(perTypeLimit, getRels, getTitledBy, getOwnedEdges);
+const model = (perTypeLimit: number): QuadGraphModel =>
+	new QuadGraphModel(
+		perTypeLimit,
+		(label) => catalog().type(label)?.properties,
+		(label) => catalog().type(label)?.titledBy,
+		(label) => catalog().type(label)?.ownedEdges ?? new Set(),
+	);
 /** The snapshot a scope starts with where streamed data or a pin arrives before its first read. */
 const fresh = () => model(DEFAULT_PER_TYPE_LIMIT);
 

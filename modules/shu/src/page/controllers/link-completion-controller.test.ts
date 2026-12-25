@@ -4,12 +4,14 @@ import { describe, expect, it } from "vitest";
 import { render } from "lit";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { TYPE_MORE, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
+import { ConcernCatalogModel } from "@haibun/core/lib/records/derivations/concern-type.js";
+import { catalogOf } from "../../test/catalog-fixture.js";
 import { LinkCompletionController } from "./link-completion-controller.js";
 import { linkCompletionTemplate } from "../components/link-completion.js";
 import { catalogVocabulary } from "../derivations/link-vocabulary.js";
 
-const fieldRels = { Action: { id: "identifier", name: LinkRelations.NAME.rel } };
-const vocab = () => catalogVocabulary({ types: ["Action"], idFields: { Action: "id" }, fieldRels, edgeRels: {}, instrumentationTypes: new Set(), locatingFields: {} });
+const vocab = () =>
+	catalogVocabulary(new ConcernCatalogModel(catalogOf({ types: ["Action"], rels: { Action: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel } } })));
 const OVEN = { persistedAs: "Action", id: "heat-oven", title: "Heat the oven" };
 const host = () => ({ addController: () => undefined, removeController: () => undefined, requestUpdate: () => undefined, updateComplete: Promise.resolve(true) });
 

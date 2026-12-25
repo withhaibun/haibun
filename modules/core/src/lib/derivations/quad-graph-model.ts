@@ -29,7 +29,7 @@ const quadKey = (q: TQuad): string =>
 type RelsProvider = (type: string) => Record<string, string> | undefined;
 
 /** Returns the property or edge a type declares as its title (topology.displayLabel), or undefined where it doesn't declare
- *  one. The server reads the registry's titledBy and the client reads getTitledBy from the rels cache. */
+ *  one. The server reads the registry's titledBy and the client reads its `ConcernType`. */
 type TitledByProvider = (type: string) => TTitledBy | undefined;
 
 /** Returns the edges a type owns the targets of, whose targets' content titles the owner. */

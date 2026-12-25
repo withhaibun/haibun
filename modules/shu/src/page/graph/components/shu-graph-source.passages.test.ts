@@ -12,7 +12,7 @@ import { catalogOf } from "../../../test/catalog-fixture.js";
 import { LITERAL_SHOWN_MAX } from "../derivations/source-lines.js";
 import { EXTRACTING_STEP, QUOTE, QUOTED_TASK_SPEC, quotedTaskEntity } from "../../../test/quoted-task.js";
 import { endPage } from "../../adapters/page-held.js";
-import { getPropertyDefinition, relationOfPredicate } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { RPC_METHOD, SHU_TAG } from "../../../domains/elements.js";
 import { NO_AXIOMS_SHOWN } from "./shu-graph-source.js";
@@ -95,8 +95,8 @@ describe("shu-graph-source passages", () => {
 
 	it("links the chosen graph edge to its vocabulary relation and declaring type", async () => {
 		await getAvailableSteps();
-		const relation = relationOfPredicate(EVIDENCE_EDGE.rel, "Task");
-		const definition = getPropertyDefinition(relation);
+		const relation = catalog().relationOf(EVIDENCE_EDGE.rel, "Task");
+		const definition = catalog().definitions[relation];
 		if (definition === undefined) throw new Error(`the test catalog doesn't declare ${relation}`);
 		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
 		pane.products = { ...DERIVATION, selection: { key: "t1-evidence-sr1", predicate: EVIDENCE_EDGE.rel, declaredBy: "Task" } };

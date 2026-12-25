@@ -28,7 +28,7 @@ import { stateBadgeTpl } from "./state-badge.js";
 import { actionRef, calledRef, originLink, recordRef } from "./shu-ref.js";
 import { whyTpl } from "./why.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { typeShownIn } from "../controllers/catalog-controller.js";
+import { catalog } from "../controllers/catalog-controller.js";
 import { recordRead, variablesSetByRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { loadTpl, refusalTpl } from "./load-renders.js";
@@ -123,7 +123,7 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	 *  settles, so a pane's attach ends after the data arrives; a failed read shows in the view. Throws for a record of a
 	 *  type whose declaration doesn't name this view. */
 	async open(id: string, persistedAs: string): Promise<void> {
-		const shown = typeShownIn(SHU_TAG.STEP_DETAIL);
+		const shown = catalog().typeShownIn(SHU_TAG.STEP_DETAIL);
 		if (persistedAs !== shown) throw new Error(recordTypeNotShownRefusal(shown, persistedAs));
 		this.setState({ record: { persistedAs, id } });
 		// Opening a step is a reader's move to it, stated as a record column states its record. The load below runs again

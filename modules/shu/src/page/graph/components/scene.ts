@@ -40,7 +40,7 @@ import { type GroupKeyMode, groupKeyOf, groupRecords, groupTitles } from "../der
 import { GroupTitlesController } from "../controllers/group-titles-controller.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
-import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
+import { quadsToGanttModel, rescheduleWrites, taskTimeFields, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
 import { drawnSummaryOf } from "../derivations/effort-forecast.js";
 import { axisLegendTpl } from "./axis-legend.js";
@@ -74,21 +74,7 @@ import { SceneController } from "../controllers/scene-controller.js";
 import { sceneModes } from "./scene-mode.js";
 import { FRAME, READ_STATE } from "../domains/views.js";
 import { holdsSchema, schemaTypes } from "../../../derivations/ontology-projection.js";
-import {
-	actorTypesFor,
-	fromActorEdgeLabels,
-	ganttTimeFieldsFor,
-	getEdgeRelMap,
-	hasCatalog,
-	relationOfPredicate,
-	roleEdgeLabels,
-	containerEdgeLabels,
-	categoryFieldLabels,
-	categoryFieldsOf,
-	roleNounFor,
-	toActorEdgeLabels,
-	validTimeFieldOf,
-} from "../../controllers/catalog-controller.js";
+import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { compositeRenderer, threeRenderer } from "./renderer.js";
 import { A11yRenderer } from "./a11y-renderer.js";
 import type { TFenceGl } from "../adapters/frame-time.js";
@@ -264,7 +250,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const present = new Set<string>();
 		const sites = new Set<unknown>();
 		for (const n of this.visibleModel().nodes) {
-			for (const field of categoryFieldsOf(n.type)) if (n.properties[field] !== undefined) present.add(field);
+			for (const field of catalog().categoryFieldsOf(n.type)) if (n.properties[field] !== undefined) present.add(field);
 			if (n.properties[SITE_KEY] !== undefined) sites.add(n.properties[SITE_KEY]);
 		}
 		return ["type", "role", ...[...present].sort(), ...(sites.size > 1 ? [SITE_KEY] : [])];
@@ -275,13 +261,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 	/** The title of each group the picture draws, by the group's key, and none where it doesn't draw groups. */
 	private drawnGroups(): ReadonlyMap<string, string> {
-		return this.drawsGroups() ? groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor, this.#groupTitles.titles) : new Map();
+		return this.drawsGroups() ? groupTitles(this.nodeMap.values(), this.groupBy, (edge) => catalog().roleNoun(edge), this.#groupTitles.titles) : new Map();
 	}
 	/** The titles of the records the groups name that the view doesn't draw, which a read brings in and a layout then draws. */
 	readonly #groupTitles = new GroupTitlesController(() => this.relayout());
 	/** Reads the titles of the records the groups name, where the reader groups the graph. */
 	private readGroupTitles(): void {
-		if (this.config.grouped) this.#groupTitles.read(groupRecords(this.visibleModel().nodes, this.model.quads, this.groupBy, roleEdgeLabels()));
+		if (this.config.grouped) this.#groupTitles.read(groupRecords(this.visibleModel().nodes, this.model.quads, this.groupBy, [...catalog().roleEdges]));
 	}
 	private drawsGroups(): boolean {
 		return drawsGroups(this.groupingActive(), this.pipeline.intervals?.ruler ?? null);
@@ -342,7 +328,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		groupBy: () => this.groupBy,
 		sectionAxis: () => (this.config.grouped ? this.groupBy : undefined),
 		groupNames: () => this.#groupTitles.titles,
-		containerRels: containerEdgeLabels,
+		containerRels: () => catalog().containerEdges,
 		quads: () => this.model.quads,
 		visibleQuads: () => this.model.visibleQuads,
 		hiddenGraphs: () => this.model.hiddenGraphs,
@@ -350,13 +336,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		lastModelHash: () => this.repainter.modelHash,
 		timeCursor: () => this.model.timeCursor, // the pinning-aware cursor the host resolved (a snapshot-pinned view reads its frozen instant)
 		zBasis: () => this.config.zBasis,
-		relationOf: relationOfPredicate,
+		relationOf: (predicate, graph) => catalog().relationOf(predicate, graph),
 		taskStates: () => this.model.taskStates,
-		validTimeFieldFor: (type) => validTimeFieldOf(type),
+		validTimeFieldFor: (type) => catalog().type(type)?.validTimeField,
 		groupAnchors: () => this.enclosureCtl.anchors,
 		groupSizes: () => this.enclosureCtl.sizes,
-		actorEdges: () => ({ from: fromActorEdgeLabels(), to: toActorEdgeLabels() }),
-		actorLabel: (id) => actorLabelOf(id, this.nodeMap.get(id), roleNounFor),
+		actorEdges: () => ({ from: catalog().fromActorEdges, to: catalog().toActorEdges }),
+		actorLabel: (id) => actorLabelOf(id, this.nodeMap.get(id), (edge) => catalog().roleNoun(edge)),
 		marksResized: () => {
 			this.nodeRebuildPending = true;
 		},
@@ -415,11 +401,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	});
 	/** One mode for each layout, each of which decides all that differs by layout. All read the scene's current interval model and visible records. */
 	private readonly modes = sceneModes(
-		{ intervals: () => this.pipeline.intervals, drawnSummary: () => drawnSummaryOf(this.visibleModel().nodes, this.pipeline.renderableQuads(), relationOfPredicate, Date.now()) },
+		{
+			intervals: () => this.pipeline.intervals,
+			drawnSummary: () => drawnSummaryOf(this.visibleModel().nodes, this.pipeline.renderableQuads(), (predicate, graph) => catalog().relationOf(predicate, graph), Date.now()),
+		},
 		{
 			nodes: () => this.visible.intervalNodes,
 			edges: () => this.visibleModel().edges,
-			spineRelations: () => (hasCatalog() ? spineRelationsFrom(getEdgeRelMap()) : DEFAULT_SPINE_RELATIONS),
+			spineRelations: () => (hasCatalog() ? spineRelationsFrom(catalog().edgeRels) : DEFAULT_SPINE_RELATIONS),
 		},
 	);
 	/** The mode of the active view. */
@@ -1106,14 +1095,21 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** The gantt tasks of the quads the scene renders, with the task states the host read. */
 	private ganttTasks(): TGanttTask[] {
-		return quadsToGanttModel(this.pipeline.renderableQuads(), relationOfPredicate, this.model.taskStates, this.model.visibleQuads).tasks;
+		return quadsToGanttModel(this.pipeline.renderableQuads(), (predicate, graph) => catalog().relationOf(predicate, graph), this.model.taskStates, this.model.visibleQuads).tasks;
 	}
 
 	/** Moves task `node`'s start and end by `deltaMs`, and every task that depends on it by the same difference, since a dependent
 	 *  can't precede the task it waits on, and emits the reschedule for the host to write through each record's `edit` link. A pointer
 	 *  drag and the reading's controls both reschedule through this. */
 	private rescheduleTask(node: FGNode, deltaMs: number): void {
-		const updates: RescheduleUpdate[] = rescheduleWrites(node.id, node.type, deltaMs, this.ganttTasks(), (id) => this.nodeMap.get(id)?.type, ganttTimeFieldsFor);
+		const updates: RescheduleUpdate[] = rescheduleWrites(
+			node.id,
+			node.type,
+			deltaMs,
+			this.ganttTasks(),
+			(id) => this.nodeMap.get(id)?.type,
+			(type) => taskTimeFields(catalog().type(type)),
+		);
 		if (updates.length === 0) return;
 		// The host persists each vertex + refetches, then calls flushRepaint() so the rescheduled bars redraw at once.
 		this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.RESCHEDULE_REQUEST, { detail: { updates }, bubbles: true, composed: true }));
@@ -1348,7 +1344,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			groupByAxes: this.groupByAxes,
 			forces: this.mode.forces,
 			offersGrouping: this.mode.offersGrouping,
-			paintOptions: availablePaints(this.model.visibleQuads, relationOfPredicate, this.model.taskStates),
+			paintOptions: availablePaints(this.model.visibleQuads, (predicate, graph) => catalog().relationOf(predicate, graph), this.model.taskStates),
 			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, asGroups: this.pipeline.asGroups.size, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
 			axisLegend: this.mode.axisLegend(),
@@ -1420,8 +1416,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			hiddenPredicates,
 			prune: this.config.prune,
 			site,
-			roleRels: roleEdgeLabels(),
-			groupRels: categoryFieldLabels(),
+			roleRels: [...catalog().roleEdges],
+			groupRels: catalog().categoryFields,
 			references,
 			viewType: this.config.viewType,
 			options,
@@ -1438,7 +1434,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private revealActorTypes(): void {
 		const hidden = new Set(this.model.hiddenGraphs);
 		const showing = [...this.model.knownClusters.keys()].filter((t) => !hidden.has(t));
-		const types = actorTypesFor(showing).filter((t) => hidden.has(t));
+		const types = catalog()
+			.actorTypes(showing)
+			.filter((t) => hidden.has(t));
 		if (types.length === 0) return;
 		this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.SCOPE_REVEALED, { detail: { types }, bubbles: true, composed: true }));
 	}

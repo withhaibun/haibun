@@ -14,7 +14,7 @@ import { pageWindowSaid } from "../controllers/page-window-controller.js";
 import { AuthorityController } from "../controllers/authority-controller.js";
 import { PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
-import { followCatalog, getConcernCatalog, getUiExtensionTags, hasCatalog } from "../controllers/catalog-controller.js";
+import { catalog, followCatalog, hasCatalog } from "../controllers/catalog-controller.js";
 import { PERMISSIONS_SUMMARY, summaryOf, type TPermissionsSummary } from "./shu-permissions.js";
 import type { TControllerHost } from "./controller-host.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
@@ -339,7 +339,7 @@ export class PageStripCorners implements ReactiveController {
 									: this.#open === CORNER.ACCESS
 										? html`<shu-permissions .awaiting=${this.#awaiting.count} .awaitingRef=${this.#awaiting.ref}></shu-permissions>`
 										: nothing;
-		const extensions = safeHTML(customElementsHtml(getUiExtensionTags(PERMISSIONS_SLOT)));
+		const extensions = safeHTML(customElementsHtml(catalog().extensionTags(PERMISSIONS_SLOT)));
 		// A manual popover, so it stays put on a press elsewhere; the dismiss rule above closes the pickers. The click does
 		// not reach the strip.
 		return html`<div class="corner-popover" popover="manual" data-concern=${this.#open === CORNER.PLAYBACK ? SHU_CONCERNS["playback-popover"] : nothing} @click=${(e: Event) => e.stopPropagation()}>${content}
@@ -487,7 +487,7 @@ export class PageStripCorners implements ReactiveController {
 
 	/** Follows the types the catalog declares, once the page holds the catalog. */
 	#followTargets = (): void => {
-		if (hasCatalog()) this.#targets.follow(Object.keys(getConcernCatalog().persisted));
+		if (hasCatalog()) this.#targets.follow(Object.keys(catalog().concerns.persisted));
 	};
 
 	#onSummary = (e: Event): void => {

@@ -24,7 +24,7 @@ import { BUILT_IN_AXES } from "../derivations/grouping.js";
 import { offeredScenes } from "../controllers/scenes-controller.js";
 import type { TScene } from "../derivations/scenes.js";
 import { predicateTerm } from "../../../domains/filter-terms.js";
-import { predicateIri } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import "../../components/shu-field.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { isEntered } from "../../domains/keys.js";
@@ -170,7 +170,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 
 	/** Returns the option of one grouping axis, an edge by its standard term and that term's IRI. */
 	private renderAxis(axis: string): TemplateResult {
-		const { label, iri } = BUILT_IN_AXES.includes(axis) ? { label: axis, iri: undefined } : predicateTerm(axis, predicateIri);
+		const { label, iri } = BUILT_IN_AXES.includes(axis) ? { label: axis, iri: undefined } : predicateTerm(axis, (predicate) => catalog().predicateIri(predicate));
 		return optionTpl(axis, this.options.groupBy, label, iri);
 	}
 

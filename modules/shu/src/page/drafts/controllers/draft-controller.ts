@@ -7,7 +7,7 @@ import * as z from "zod";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { IndividualAddressSchema } from "@haibun/core/lib/domains/references.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
-import { fieldMediaOf, offeredCallOf } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { hasEventStream, subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { followCall, recordOnSite, rowsOnSite } from "../../controllers/read-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
@@ -23,7 +23,7 @@ const pageCalls = (mediaType: string): TDraftCalls => ({
 	record: recordOnSite,
 	rows: (query) => rowsOnSite(query, z.record(z.string(), z.unknown())),
 	write: async (link) => (await followCall(link, "draft: write a record of a text's draft", IndividualAddressSchema)).id,
-	offered: offeredCallOf,
+	offered: (label, id, rel) => catalog().type(label)?.callOf(id, rel),
 	mediaType,
 	idOf,
 });
@@ -53,7 +53,7 @@ export class DraftController implements ReactiveController {
 	/** Opens the draft of `text`, and ends the session of any other. */
 	open(text: TDraftedText): DraftSession {
 		this.close();
-		const mediaType = fieldMediaOf(text.record.label, text.field);
+		const mediaType = catalog().type(text.record.label)?.mediaOf(text.field);
 		if (mediaType === undefined) throw new Error(notATextRefusal(text));
 		const session = new DraftSession({ records: new DraftRecords(pageCalls(mediaType), text), ...draftPorts(text) });
 		this.#session = session;

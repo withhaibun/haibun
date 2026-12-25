@@ -24,7 +24,7 @@ import { GraphViewSchema, PresentedRecordsSchema, ViewAxiomsProductsSchema, type
 import { defineElement } from "../../controllers/element-controller.js";
 import { saveFile } from "../../controllers/file-controller.js";
 import { LoadController } from "../../controllers/load-controller.js";
-import { getPropertyDefinition, relationOfPredicate, typeShownIn } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { callStep, recordEvidenceRead, recordRead } from "../../controllers/read-controller.js";
 import { findStep } from "../../controllers/registry-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
@@ -242,7 +242,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	private derivationRead(): { method: string; args: Record<string, unknown>; what: string } | undefined {
 		const [step, requirement] = [this.#step, this.#requirement];
 		if (step !== undefined)
-			return { method: RPC_METHOD.RECORDED_DERIVATION, args: { step: { persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: step } }, what: `the derivation of ${step}` };
+			return { method: RPC_METHOD.RECORDED_DERIVATION, args: { step: { persistedAs: catalog().typeShownIn(SHU_TAG.STEP_DETAIL), id: step } }, what: `the derivation of ${step}` };
 		if (requirement !== undefined) return { method: RPC_METHOD.REQUIREMENT_DERIVATION, args: { requirement }, what: `the derivation of the requirement ${requirement.id}` };
 		return undefined;
 	}
@@ -365,8 +365,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	}
 
 	private renderEdgeDeclaration({ predicate, declaredBy }: TGraphEdgeChosen): TemplateResult {
-		const relation = relationOfPredicate(predicate, declaredBy);
-		if (getPropertyDefinition(relation) === undefined) throw new Error(`the catalog doesn't declare a vocabulary term for ${declaredBy}.${predicate} (${relation})`);
+		const relation = catalog().relationOf(predicate, declaredBy);
+		if (catalog().definitions[relation] === undefined) throw new Error(`the catalog doesn't declare a vocabulary term for ${declaredBy}.${predicate} (${relation})`);
 		return html`Selected edge: ${relationRef(relation, pageConcern("graph-source-edge-relation"))} declared by ${domainRef(DomainKeySchema.parse(declaredBy), pageConcern("graph-source-edge-type"))}`;
 	}
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { incomingRelationsOf, primaryFieldsOfType, typeNotDeclaredRefusal } from "./catalog-controller.js";
+import { typeNotDeclaredRefusal } from "@haibun/core/lib/records/derivations/concern-type.js";
+import { catalog, incomingRelationsOf } from "./catalog-controller.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 
 describe("the relations that reach a type and the fields its record pane shows first", () => {
@@ -17,7 +18,7 @@ describe("the relations that reach a type and the fields its record pane shows f
 
 	it("lists the properties and then the edges a type declares, in its order", () => {
 		declareSpec({ types: ["Mail"], rels: { Mail: { subject: "name", from: "linksTo" } }, edgeRanges: { Mail: { from: ["Person"] } } });
-		expect(primaryFieldsOfType("Mail")).toEqual(["subject", "from"]);
-		expect(() => primaryFieldsOfType("Unknown")).toThrow(typeNotDeclaredRefusal("Unknown"));
+		expect(catalog().requireType("Mail").primaryFields).toEqual(["subject", "from"]);
+		expect(() => catalog().requireType("Unknown").primaryFields).toThrow(typeNotDeclaredRefusal("Unknown"));
 	});
 });

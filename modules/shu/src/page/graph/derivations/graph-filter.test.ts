@@ -9,8 +9,11 @@ import { factDomainDefinition } from "@haibun/core/lib/records/domains/facts.js"
 import { NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL, noteDomainDefinition, Access } from "@haibun/core/lib/domains/resources.js";
 import { principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { projectFilterClusters, effectiveHiddenTypes, groupChips, subjectScopedOverrides, typesOfGroups, offeredTypes } from "./graph-filter.js";
-import { getTitledBy, instrumentationTypes } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+
+/** The types of the hidden groups the declared catalog holds. */
+const grouped = () => typesOfGroups(catalog().groups);
 
 function quad(namedGraph: string, subject: string, timestamp = 1): TQuad {
 	return { accessLevel: Access.private, namedGraph, subject, predicate: "p", object: "o", timestamp };
@@ -156,28 +159,28 @@ describe("effectiveHiddenTypes (instrumentation default + user overrides)", () =
 	beforeEach(() => declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition, factDomainDefinition], resolveOrigin), [])));
 
 	it("hides instrumentation by default without user overrides, and the default is not a stored choice", () => {
-		expect(effectiveHiddenTypes(types, {}, instrumentationTypes()).sort()).toEqual(["SeqPath", "facts"]);
+		expect(effectiveHiddenTypes(types, {}, grouped()).sort()).toEqual(["SeqPath", "facts"]);
 	});
 
 	it("an explicit show override reveals a default-hidden instrumentation type", () => {
-		expect(effectiveHiddenTypes(types, { SeqPath: true }, instrumentationTypes())).toEqual(["facts"]);
+		expect(effectiveHiddenTypes(types, { SeqPath: true }, grouped())).toEqual(["facts"]);
 	});
 
 	it("an explicit hide override hides a default-visible domain type", () => {
-		expect(effectiveHiddenTypes(types, { Person: false }, instrumentationTypes()).sort()).toEqual(["Person", "SeqPath", "facts"]);
+		expect(effectiveHiddenTypes(types, { Person: false }, grouped()).sort()).toEqual(["Person", "SeqPath", "facts"]);
 	});
 
 	it("treats a non-instrumentation (domain) type as visible", () => {
-		expect(effectiveHiddenTypes(["Person"], {}, instrumentationTypes())).toEqual([]);
+		expect(effectiveHiddenTypes(["Person"], {}, grouped())).toEqual([]);
 	});
 
 	it("shows a type the catalog doesn't declare instrumentation, whatever its name", () => {
 		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([], resolveOrigin), []));
-		expect(effectiveHiddenTypes(["SeqPath"], {}, instrumentationTypes()), "the declaration hides a type, not a list of names").toEqual([]);
+		expect(effectiveHiddenTypes(["SeqPath"], {}, grouped()), "the declaration hides a type, not a list of names").toEqual([]);
 	});
 
 	it("honours an explicit hide of a type not yet present in the set", () => {
-		expect(effectiveHiddenTypes(["Person"], { Email: false }, instrumentationTypes())).toEqual(["Email"]);
+		expect(effectiveHiddenTypes(["Person"], { Email: false }, grouped())).toEqual(["Email"]);
 	});
 });
 
@@ -194,13 +197,13 @@ describe("declared labeling property (topology.displayLabel) reaches the browser
 	beforeEach(() => declareCatalog(concerns));
 
 	it("serves each type's labeling property: the one it declares, else the property it declares as its name", () => {
-		expect(getTitledBy(TEXT_QUOTE_SELECTOR_LABEL)).toEqual({ key: "exact", through: false });
-		expect(getTitledBy(SPECIFIC_RESOURCE_LABEL)).toEqual({ key: "hasSelector", through: true });
-		expect(getTitledBy(NOTE_LABEL), "a Note, by its name (as:name)").toEqual({ key: "name", through: false });
-		expect(getTitledBy(PRINCIPAL_LABEL), "a Principal, by its name (as:name)").toEqual({ key: "name", through: false });
+		expect(catalog().type(TEXT_QUOTE_SELECTOR_LABEL)?.titledBy).toEqual({ key: "exact", through: false });
+		expect(catalog().type(SPECIFIC_RESOURCE_LABEL)?.titledBy).toEqual({ key: "hasSelector", through: true });
+		expect(catalog().type(NOTE_LABEL)?.titledBy, "a Note, by its name (as:name)").toEqual({ key: "name", through: false });
+		expect(catalog().type(PRINCIPAL_LABEL)?.titledBy, "a Principal, by its name (as:name)").toEqual({ key: "name", through: false });
 	});
 
 	it("doesn't hide a domain type for being hard to title: a declared type draws like any other", () => {
-		expect(effectiveHiddenTypes(types, {}, instrumentationTypes())).toEqual([]);
+		expect(effectiveHiddenTypes(types, {}, grouped())).toEqual([]);
 	});
 });

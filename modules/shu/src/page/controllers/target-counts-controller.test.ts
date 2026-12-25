@@ -6,11 +6,15 @@ import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 import { LinkRelations, Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { declareSpec } from "../../test/catalog-fixture.js";
 import type { TEvent } from "../ports.js";
 import type { TPageDensity } from "../pipelines/read-records.js";
 import { arriveAt, newPage, movedPageClock, type TManualClock } from "../../test/setup.js";
 
 const [DELIVERY, INVOICE, LOGGED] = ["Delivery", "Invoice", "HttpRequest"];
+const FOLLOWED = [DELIVERY, LOGGED, INVOICE];
+/** Returns `declared` for each type the view follows. */
+const perType = <T>(declared: T): Record<string, T> => Object.fromEntries(FOLLOWED.map((type) => [type, declared]));
 const STATUS_FIELD = "actionStatus";
 const STATUSES = [ACTION_STATUS.potential, ACTION_STATUS.completed];
 /** The batches the controller's stream subscription receives, which a test sends. */
@@ -30,14 +34,6 @@ vi.mock("./event-stream-controller.js", () => ({
 		subscribed.push(onBatch), reconnected.push(onReconnect), () => undefined
 	),
 }));
-vi.mock("./catalog-controller.js", async (actual) => ({
-	...(await actual<typeof import("./catalog-controller.js")>()),
-	getConcernCatalog: () => ({
-		persisted: Object.fromEntries([DELIVERY, LOGGED, INVOICE].map((type) => [type, { jsonSchema: { properties: { [STATUS_FIELD]: { enum: STATUSES } } } }])),
-	}),
-	typeGroups: () => [{ group: "instrumentation", label: "Instrumentation", types: [LOGGED] }],
-	getRels: (type: string) => (type === DELIVERY || type === LOGGED || type === INVOICE ? { [STATUS_FIELD]: LinkRelations.ACTION_STATUS.rel } : undefined),
-}));
 vi.mock("./view-query-controller.js", () => ({ appAccessLevel: () => AccessQuery.public }));
 const { TargetCountsController } = await import("./target-counts-controller.js");
 
@@ -56,13 +52,19 @@ describe("TargetCountsController", () => {
 	let host: TargetsHost;
 	beforeEach(async () => {
 		newPage();
+		declareSpec({
+			types: FOLLOWED,
+			rels: perType({ [STATUS_FIELD]: LinkRelations.ACTION_STATUS.rel }),
+			enums: perType({ [STATUS_FIELD]: STATUSES }),
+			instrumentationTypes: [LOGGED],
+		});
 		time = movedPageClock();
 		density.mockClear();
 		for (const calls of [subscribed, reconnected]) calls.length = 0;
 		held = { [ACTION_STATUS.potential]: 3 };
 		host = document.createElement("test-targets-host") as TargetsHost;
 		document.body.appendChild(host);
-		host.targets.follow([DELIVERY, LOGGED, INVOICE]);
+		host.targets.follow(FOLLOWED);
 		await counted();
 	});
 

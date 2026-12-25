@@ -8,7 +8,7 @@ import { type TCatalogSpec, declareSpec } from "../../../test/catalog-fixture.js
 import { beforeEach, describe, it, expect } from "vitest";
 import { EARL_TEST_CRITERION } from "@haibun/core/lib/domains/vocabularies.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { declaredSceneOf } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -31,7 +31,6 @@ import {
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { clearStoredFields } from "../../../test/setup.js";
 import { FORCE_LAYOUT, SceneLayout, type TLayoutOptions } from "../../../test/scene-layout.js";
-import { containerEdgeLabels } from "../../controllers/catalog-controller.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { SHU_TAG } from "../../../domains/elements.js";
@@ -305,8 +304,8 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 
 	it("reads the scene a type declares its records open in, and none for a type that declares none", () => {
 		declareSpec({ ...ganttSite, ui: { Action: { scene: BUILT_IN_SCENE.tasksGantt } } } as unknown as TCatalogSpec);
-		expect(declaredSceneOf("Action")).toBe(BUILT_IN_SCENE.tasksGantt);
-		expect(declaredSceneOf("Note")).toBeUndefined();
+		expect(catalog().type("Action")?.scene).toBe(BUILT_IN_SCENE.tasksGantt);
+		expect(catalog().type("Note")?.scene).toBeUndefined();
 	});
 
 	it("names each built-in layout that draws a type, and none for a type no layout draws", () => {
@@ -346,7 +345,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			quad(id, LinkRelations.ENDED_AT_TIME.rel, "2026-12-07T14:00:00.000Z"),
 			...(parent === undefined ? [] : [quad(id, partOf, parent, "Action")]),
 		];
-		const layout = new SceneLayout({ ...FORCE_LAYOUT, ...view, containerRels: containerEdgeLabels() });
+		const layout = new SceneLayout({ ...FORCE_LAYOUT, ...view, containerRels: catalog().containerEdges });
 		const bake = "Bake the rye bread";
 		layout.feed([...task(bake, "06"), ...task("Mill the rye flour", "07", bake), ...task("Mix the rye dough", "09", bake), quad("A note", LinkRelations.CONTENT.rel, "text")]);
 		const sections = layout.ruler?.sections ?? [];

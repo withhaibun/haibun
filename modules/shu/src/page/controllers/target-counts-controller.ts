@@ -8,7 +8,7 @@ import type { ReactiveControllerHost } from "lit";
 import { itemAt } from "@haibun/core/lib/util/item-at.js";
 import { targetStatuses, type TTargetCounts, type TTargetStatuses } from "../derivations/target-counts.js";
 import { typesOfGroups } from "../graph/derivations/graph-filter.js";
-import { getConcernCatalog, getRels, typeGroups } from "./catalog-controller.js";
+import { catalog } from "./catalog-controller.js";
 import { LoadController } from "./load-controller.js";
 import { pageSelection } from "./page-window-controller.js";
 import { densityOf, readOutcome } from "./read-controller.js";
@@ -50,12 +50,8 @@ export class TargetCountsController {
 	 *  follows. The records of a configuration or instrumentation type are written by the reads themselves, so a change of one isn't a
 	 *  change of what a ticker works over, and following them would read again for each read. */
 	follow(types: readonly string[]): void {
-		const held = typesOfGroups(typeGroups());
-		const targets = targetStatuses(
-			getConcernCatalog(),
-			getRels,
-			types.filter((type) => !held.has(type)),
-		);
+		const held = typesOfGroups(catalog().groups);
+		const targets = targetStatuses(types.flatMap((label) => (held.has(label) ? [] : (catalog().type(label) ?? []))));
 		if (JSON.stringify(targets) === JSON.stringify(this.followed.map(({ target }) => target))) return;
 		for (const { count } of this.followed) count.end();
 		this.followed = targets.map((target) => ({ target, count: new LoadController(this.host, () => countRead(target, this.takesWindow), undefined, this.takesWindow) }));

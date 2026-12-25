@@ -10,11 +10,14 @@ import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } 
 import { conceptDomainDefinition, taggingDomainDefinition } from "@haibun/core/lib/domains/taxonomy-domains.js";
 import { CONCEPT_LABEL, TAGGING_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { OA_TAGGING } from "@haibun/core/lib/domains/vocabularies.js";
+import { ConcernCatalogModel } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
-const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition], resolveOrigin), []).persisted[NOTE_LABEL];
-if (NOTE === undefined) throw new Error("the catalog holds the Note");
+/** Returns the type `label` as the catalog of `definitions` declares it. */
+const typeOf = (label: string, definitions: Parameters<typeof mapDefinitionsToDomains>[0]) =>
+	new ConcernCatalogModel(buildConcernCatalog(mapDefinitionsToDomains(definitions, resolveOrigin), [])).requireType(label);
+const NOTE = typeOf(NOTE_LABEL, [noteDomainDefinition, bodyDomainDefinition]);
 const AT = "2026-11-28T10:00:00.000Z";
 /** The relation of a Note's audience, whose edge doesn't declare a label, so the field's own name names it. */
 const AUDIENCE_RELATION = "audience";
@@ -56,20 +59,18 @@ describe("a record's card", () => {
 	});
 
 	it("states the record's access against the levels its type permits, and its time and whether it was edited", () => {
-		expect(cardModel(note({}), NOTE).access).toEqual({ state: ACCESS_STATE.permitted, level: Access.public, expected: NOTE.accessLevels });
+		expect(cardModel(note({}), NOTE).access).toEqual({ state: ACCESS_STATE.permitted, level: Access.public, expected: NOTE.declared.accessLevels });
 		expect(cardModel(note({}, { accessLevel: undefined }), NOTE).access.state, "a record without a level").toBe(ACCESS_STATE.unknown);
 		expect(cardModel(note({}), NOTE).time).toEqual({ iso: AT, edited: false });
 		expect(cardModel(note({}, { updated: "2026-11-28T11:00:00.000Z" }), NOTE).time?.edited).toBe(true);
 	});
 
 	it("states the EARL outcome a type declares, as its own field or through the result it reaches, with the record that states it, and none where neither is read", () => {
-		const catalog = buildConcernCatalog(mapDefinitionsToDomains(earlDomainDefinitions, resolveOrigin), []).persisted;
-		const outcomeOfCard = (label: string, fields: Record<string, unknown>, refs: TCardProjection["refs"] = {}) => {
-			const concern = catalog[label];
-			if (concern === undefined) throw new Error(`the catalog holds ${label}`);
-			return cardModel({ "@id": `record:${label}/e1`, "@type": label, id: "e1", generatedAtTime: AT, accessLevel: Access.public, ...fields, [CARD_KEY]: { refs } }, concern)
-				.outcome;
-		};
+		const outcomeOfCard = (label: string, fields: Record<string, unknown>, refs: TCardProjection["refs"] = {}) =>
+			cardModel(
+				{ "@id": `record:${label}/e1`, "@type": label, id: "e1", generatedAtTime: AT, accessLevel: Access.public, ...fields, [CARD_KEY]: { refs } },
+				typeOf(label, earlDomainDefinitions),
+			).outcome;
 		const result = { id: "r1", persistedAs: EARL_LABEL.testResult, displayLabel: EARL_OUTCOME.failed };
 		expect(outcomeOfCard(EARL_LABEL.assertion, {}, { [EARL_ASSERTION_EDGE.result]: [result] })).toEqual({
 			outcome: EARL_OUTCOME.failed,
@@ -101,7 +102,7 @@ describe("a record's card", () => {
 	});
 
 	it("leads with the field a type declares as its name, which titles the type where its display label is unstated, and doesn't summarize it again", () => {
-		expect(NOTE.displayLabel, "the catalog titles the Note by the field it declares as its name").toBe("name");
+		expect(NOTE.declared.displayLabel, "the catalog titles the Note by the field it declares as its name").toBe("name");
 		const named = cardModel(note({}, { name: "The back door sticks" }), NOTE);
 		expect(named.headline, "the record's name, as an email's subject").toBe("The back door sticks");
 		expect(
@@ -111,8 +112,7 @@ describe("a record's card", () => {
 	});
 
 	it("leads with the title of the record that titles its type, and leaves out a field that holds one value in every record of the type", () => {
-		const TAGGING = buildConcernCatalog(mapDefinitionsToDomains([taggingDomainDefinition, conceptDomainDefinition], resolveOrigin), []).persisted[TAGGING_LABEL];
-		if (TAGGING === undefined) throw new Error("the catalog holds the Tagging");
+		const TAGGING = typeOf(TAGGING_LABEL, [taggingDomainDefinition, conceptDomainDefinition]);
 		const concept = { id: "verified", persistedAs: CONCEPT_LABEL, displayLabel: "Verified" };
 		const fields = { "@id": recordIri(TAGGING_LABEL, "t1"), "@type": TAGGING_LABEL, id: "t1", motivatedBy: OA_TAGGING, generatedAtTime: AT, accessLevel: Access.public };
 		const card = cardModel({ ...fields, [CARD_KEY]: { refs: { [LinkRelations.HAS_BODY.rel]: [concept] } } }, TAGGING);

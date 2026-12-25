@@ -9,17 +9,7 @@ import { taskStatesReads, unresolvedOfRow } from "../derivations/task-states.js"
 import { holdsTaskStates } from "@haibun/core/lib/records/derivations/task-state.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import type { TGraphShown } from "../derivations/graph-shown.js";
-import {
-	categoryFieldsOf,
-	fieldIri,
-	getConcernCatalog,
-	getTypes,
-	graphOfTypes,
-	hasCatalog,
-	typeGroups,
-	hasUsableSelectValues,
-	setSelectValues,
-} from "../controllers/catalog-controller.js";
+import { catalog, graphOfTypes, hasCatalog, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { ifDefined } from "lit/directives/if-defined.js";
@@ -55,6 +45,7 @@ import { DEFAULT_INDEX_LAYOUT, INDEX_LAYOUT, type TIndexLayout } from "@haibun/c
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
+import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-type.js";
 import { rowTypeOf } from "../derivations/record-fields.js";
 import { idOf } from "../controllers/record-controller.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
@@ -199,10 +190,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return route().label ?? undefined;
 	}
 
-	/** The concern of the query's type, or undefined for a query of text across every type and before the page reads the catalog. */
-	private get indexedType() {
-		const label = this.qLabel;
-		return label === undefined || !hasCatalog() ? undefined : getConcernCatalog().persisted[label];
+	/** The query's type, or undefined for a query of text across every type and before the page reads the catalog. */
+	get #type(): ConcernType | undefined {
+		return hasCatalog() ? catalog().type(this.qLabel) : undefined;
+	}
+	/** The declaration of the query's type, where it has one. */
+	private get indexedType(): THypermediaConcern | undefined {
+		return this.#type?.declared;
 	}
 	private get qText(): string | undefined {
 		return route().q ?? undefined;
@@ -301,9 +295,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** Reads the records of the type `label` names, keeping what the type declares of the query and clearing the rest (`queryOfType`).
 	 *  The Index settings' type control calls it. */
 	chooseType(label: string): void {
-		const concern = getConcernCatalog().persisted[label];
+		const concern = catalog().type(label)?.declared;
 		if (concern === undefined) return this.#hold(typeNotHeld(label, this.labels));
-		this.#apply(queryOfType(viewQuery(), concern, categoryFieldsOf(concern.label)));
+		this.#apply(queryOfType(viewQuery(), concern, catalog().categoryFieldsOf(concern.label)));
 		void this.#subSearchValues.run();
 	}
 
@@ -381,7 +375,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** Reads the types the query offers: those the catalog declares, read with actuality's steps (CA4B4). */
 	async loadMetadata(): Promise<void> {
 		await getAvailableSteps();
-		this.labels = getTypes();
+		this.labels = [...catalog().labels];
 		// U-DECISION: a type option's value is the type's label, which the address names, rather than its domain key.
 		this.#typeOptions = (await domainOptions()).map((option) => ({ value: option.queryLabel, label: option.queryLabel, group: option.group }));
 		this.requestUpdate();
@@ -528,7 +522,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// from other records of its type, invalidations and assertions, so a change to one of those reads the page again too, as
 		// the end of a feature does where a row states a record a later step of it may still write.
 		const cards = this.#cardsWatch();
-		const states = this.#holdsTaskStates() ? taskStatesReads([this.qLabel], getConcernCatalog().persisted) : undefined;
+		const states = this.#holdsTaskStates() ? taskStatesReads([this.qLabel], catalog().concerns.persisted) : undefined;
 		const watched = cards === undefined || states === undefined ? (cards ?? states) : new Set([...cards, ...states]);
 		if (watched !== undefined) {
 			const awaited = () => endsFeature(quads) && this.results.some((row) => unresolvedOfRow(row).some(mayArrive));
@@ -636,7 +630,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const stream = this.#stream.value;
 		if (stream !== undefined) {
 			if (!streamLoaded()) return;
-			stream.concern = this.indexedType;
+			stream.type = this.#type;
 			stream.mixedAccess = this.#accessScope.mixed;
 			if (this.#source !== this.#installedSource || this.#installedOn !== stream) {
 				stream.setSource(this.#source);
@@ -701,7 +695,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	 *  hides until it is shown. */
 	#typeChoices(): TemplateResult {
 		if (!hasCatalog()) return waitingTpl(html`Reading actuality's types…`);
-		const groups = typeGroups();
+		const groups = catalog().groups;
 		const shown = this.#shownGroups;
 		const chips = groups.map(
 			({ group, label, types }): TChip => ({
@@ -712,7 +706,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				concern: { concern: SHU_CONCERNS["index-type-group"], key: group },
 			}),
 		);
-		const listed = listedTypes(getConcernCatalog().persisted, shown);
+		const listed = listedTypes(catalog().concerns.persisted, shown);
 		return emptyState({
 			message: "The address doesn't name a type or a search. Open a type to list its records.",
 			concern: pageConcern("index-types"),
@@ -811,16 +805,16 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const fieldsOf = (fields: readonly string[], chosen: string | undefined) => fields.map((field) => optionTpl(field, chosen));
 		const choice = (e: Event): string | null => (e.target as HTMLSelectElement).value || null;
 		// A group orders the read, so the field the records are sorted by is offered only where they aren't grouped.
-		return html`<shu-field label=${`${SHU_SYMBOLS.group.glyph} ${fieldLabel(ViewQuerySchema.shape.group)}`} term=${ifDefined(order.grouped ? fieldIri(concern.label, order.field) : undefined)}
+		return html`<shu-field label=${`${SHU_SYMBOLS.group.glyph} ${fieldLabel(ViewQuerySchema.shape.group)}`} term=${ifDefined(order.grouped ? catalog().fieldIri(concern.label, order.field) : undefined)}
 				><select data-concern=${SHU_CONCERNS["query-group"]} @change=${(e: Event) => this.#apply({ group: choice(e) })}>
 					${optionTpl("", order.grouped ? undefined : "", "none")}
-					${fieldsOf(indexGroupFields(concern, categoryFieldsOf(concern.label)), order.grouped ? order.field : undefined)}
+					${fieldsOf(indexGroupFields(concern, catalog().categoryFieldsOf(concern.label)), order.grouped ? order.field : undefined)}
 				</select></shu-field
 			>
 			${
 				order.grouped
 					? nothing
-					: html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)} term=${ifDefined(fieldIri(concern.label, order.field))}
+					: html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)} term=${ifDefined(catalog().fieldIri(concern.label, order.field))}
 							><select data-concern=${SHU_CONCERNS["query-sort"]} @change=${(e: Event) => this.#apply({ sort: choice(e) })}>${fieldsOf(concern.sortable, order.field)}</select></shu-field
 						>`
 			}

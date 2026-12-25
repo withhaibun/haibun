@@ -3,7 +3,7 @@
 import { type TCatalogSpec, declareSpec } from "../../test/catalog-fixture.js";
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { ShuTypeColumn } from "./shu-type-column.js";
-import { getUiPresenting, isSystemSchemaType } from "../controllers/catalog-controller.js";
+import { catalog } from "../controllers/catalog-controller.js";
 import { SCHEMA_PERSON } from "@haibun/core/lib/domains/vocabularies.js";
 import { serveThePage } from "../../test/setup.js";
 import { pressSortHeader } from "../../test/sorted-reads.js";
@@ -42,21 +42,21 @@ beforeAll(() => declareSpec(META));
 
 describe("getUiPresenting, discovering the site's presenter for a capability", () => {
 	it("finds the concern whose ui declares presents, and returns undefined for an undeclared capability", () => {
-		expect(getUiPresenting("graph")).toEqual({ type: "the-graph-view", ui: { component: "site-graph-view", js: "/assets/site-graph-view.js", presents: "graph" } });
-		expect(getUiPresenting("timeline")).toBeUndefined();
+		expect(catalog().uiPresenting("graph")).toEqual({ type: "the-graph-view", ui: { component: "site-graph-view", js: "/assets/site-graph-view.js", presents: "graph" } });
+		expect(catalog().uiPresenting("timeline")).toBeUndefined();
 	});
 
 	it("the type column prefers a dedicated schema presenter over the general graph presenter", () => {
 		// The fixture declares only "graph": the schema lookup falls back to it. A site that also declares
 		// presents:"schema" (the class browser) is chosen first, same accessor, keyed lookup.
-		expect(getUiPresenting("schema") ?? getUiPresenting("graph")).toEqual(getUiPresenting("graph"));
+		expect(catalog().uiPresenting("schema") ?? catalog().uiPresenting("graph")).toEqual(catalog().uiPresenting("graph"));
 	});
 
 	it("flags a haibun-namespace type as a system schema, a standard-vocabulary type not", () => {
 		declareSpec({ ...META, types: [...META.types, "SeqPath", "Person"], classIris: { SeqPath: "hbn:SeqPath", Person: SCHEMA_PERSON } });
-		expect(isSystemSchemaType("SeqPath")).toBe(true); // hbn: is haibun's own vocabulary
-		expect(isSystemSchemaType("Person")).toBe(false); // schema: is a standard
-		expect(isSystemSchemaType("Agent")).toBe(false); // it doesn't declare a class IRI
+		expect(catalog().isSystemType("SeqPath")).toBe(true); // hbn: is haibun's own vocabulary
+		expect(catalog().isSystemType("Person")).toBe(false); // schema: is a standard
+		expect(catalog().isSystemType("Agent")).toBe(false); // it doesn't declare a class IRI
 		declareSpec(META);
 	});
 });

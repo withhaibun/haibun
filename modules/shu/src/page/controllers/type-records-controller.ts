@@ -5,7 +5,7 @@
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { typesOfGroups } from "../graph/derivations/graph-filter.js";
-import { typeGroups } from "./catalog-controller.js";
+import { catalog } from "./catalog-controller.js";
 import { ClockController, SEARCH_DEBOUNCE_MS } from "./clock-controller.js";
 import { LoadController } from "./load-controller.js";
 import { linkVocabulary, typeRecords, type TTypeRecords } from "./read-controller.js";
@@ -34,7 +34,7 @@ export class TypeRecordsController implements ReactiveController {
 		new TypeChangesController(
 			host,
 			() => {
-				const heldBack = typesOfGroups(typeGroups());
+				const heldBack = typesOfGroups(catalog().groups);
 				return new Set(this.#readTypes.filter((type) => !heldBack.has(type)));
 			},
 			() => this.read.reread(),

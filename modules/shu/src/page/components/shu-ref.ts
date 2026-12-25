@@ -10,7 +10,7 @@ import { calledParts, factSeqPath } from "@haibun/core/lib/seq-path.js";
 import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { persistedTypeOf } from "../controllers/registry-controller.js";
-import { edgeRecordType, fieldMediaOf, getPropertyDefinition, nameMediaOf } from "../controllers/catalog-controller.js";
+import { catalog, nameMediaOf } from "../controllers/catalog-controller.js";
 import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import { featureAddress } from "../derivations/feature-address.js";
@@ -72,9 +72,9 @@ export const fileRef = (address: TIndividualAddress, text?: string, concern?: TP
 /** What a field of `label` holds: a link to the record it names where the type declares the field an edge, its markdown rendered
  *  inline where the type declares the field's media markdown, and its text otherwise. */
 export const fieldRef = (label: string, field: string, value: string, concern?: TPageConcern): TemplateResult | string => {
-	const persistedAs = edgeRecordType(label, field);
+	const persistedAs = catalog().type(label)?.reachedBy(field);
 	if (persistedAs) return recordRef({ persistedAs, id: value }, value, concern);
-	return fieldMediaOf(label, field) === MEDIA_TYPE.markdown ? markdownTpl(value) : value;
+	return catalog().type(label)?.mediaOf(field) === MEDIA_TYPE.markdown ? markdownTpl(value) : value;
 };
 
 /** An instance's origin as a link to it: an address the browser opens, not a record a pane shows. */
@@ -94,7 +94,7 @@ export const domainRef = (key: TDomainKey, concern?: TPageConcern): TemplateResu
 
 /** A declared vocabulary relation, linked to its IRI. */
 export const relationRef = (relation: string, concern?: TPageConcern): TemplateResult => {
-	const definition = getPropertyDefinition(relation);
+	const definition = catalog().definitions[relation];
 	if (definition === undefined) throw new Error(`the catalog doesn't declare the vocabulary relation ${relation}`);
 	return externalLinkTpl(definition.iri, definition.label ?? relation, { concern });
 };

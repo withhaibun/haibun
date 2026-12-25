@@ -7,7 +7,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TSelectOption } from "../derivations/catalog.js";
-import { fieldIri, getSelectValues, hasSelectValues, subSearchRanges, subSearchFields } from "../controllers/catalog-controller.js";
+import { catalog, getSelectValues, hasSelectValues, subSearchFields } from "../controllers/catalog-controller.js";
 import { searchExpression, subSearchesOf, type TSubSearches } from "../derivations/index-query.js";
 import { fieldLabel } from "../../domains/aria.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
@@ -23,7 +23,7 @@ export const INDEX_SUB_SEARCH: TSubSearchControls = { control: SHU_CONCERNS["sub
 export const subSearchesOfType = (label: string | undefined, x: string | null): TSubSearches => subSearchesOf(x, label === undefined ? [] : subSearchFields(label));
 
 /** The fields of `label` whose sub-search restricts to a record rather than to text. */
-const edgeFields = (label: string | undefined): string[] => (label === undefined ? [] : Object.keys(subSearchRanges(label)));
+const edgeFields = (label: string | undefined): string[] => (label === undefined ? [] : Object.keys(catalog().subSearchRanges(label)));
 
 /** Returns the expression of `x` with the sub-search of `field` set to `values`, or cleared where there are none, keeping the
  *  rest. A field that reaches another type's records restricts to the record itself, as a filter link's expression does. */
@@ -46,7 +46,7 @@ export const fieldsWithValues = (label: string | undefined): [string, TSelectOpt
 export function subSearchSelects(label: string | undefined, x: string | null, controls: TSubSearchControls, change: (field: string, values: string[]) => void): TemplateResult[] {
 	const { selected } = subSearchesOfType(label, x);
 	return fieldsWithValues(label).map(
-		([field, options]) => html`<shu-field label=${controls.nameOf(field)} term=${ifDefined(label === undefined ? undefined : fieldIri(label, field))}
+		([field, options]) => html`<shu-field label=${controls.nameOf(field)} term=${ifDefined(label === undefined ? undefined : catalog().fieldIri(label, field))}
 			><shu-choices
 				data-concern=${controls.control}
 				data-concern-key=${controls.keyOf(field)}

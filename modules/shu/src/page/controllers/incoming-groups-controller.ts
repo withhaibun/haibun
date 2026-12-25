@@ -10,7 +10,7 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { incomingGroupOf, type TIncomingGroup } from "../derivations/card-model.js";
 import { refusalAmong, type TPageRefusal } from "../domains/refusal.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
-import { concernOfType, incomingRelationsOf, type TIncomingRelation } from "./catalog-controller.js";
+import { catalog, incomingRelationsOf, type TIncomingRelation } from "./catalog-controller.js";
 import { FollowedReadController } from "./followed-read-controller.js";
 import { queryRead } from "./read-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
@@ -28,7 +28,7 @@ async function groupRead({ label, id }: TRecordName, relation: TIncomingRelation
 		offset: 0,
 		present: READ_PRESENTATION.card,
 	});
-	return read.ok ? { ok: true, value: incomingGroupOf(relation, read.value, concernOfType(relation.from)) } : read;
+	return read.ok ? { ok: true, value: incomingGroupOf(relation, read.value, catalog().requireType(relation.from)) } : read;
 }
 
 /** The read of each relation's group. One refused read leaves the other groups shown. */

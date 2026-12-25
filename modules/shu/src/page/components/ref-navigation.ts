@@ -20,7 +20,7 @@ import type { DirectiveResult } from "lit/directive.js";
 import { elementOf, externalOf, stepPathOf, unresolvedOf, type TNamedRef, type TRef, type TRefTarget } from "../derivations/markdown.js";
 import { paneOfEntry, requestPaneFrom } from "../controllers/pane-controller.js";
 import { addsToSelection, paneHref, type DesiredPane } from "../derivations/pane-kinds.js";
-import { typeShownIn } from "../controllers/catalog-controller.js";
+import { catalog } from "../controllers/catalog-controller.js";
 import type { TEvidence } from "../domains/claims.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
@@ -52,7 +52,9 @@ export function desiredPaneFor(ref: TRef): DesiredPane | null {
 	const path = stepPathOf(ref);
 	if (path === undefined) return (PANE_OF[(ref as TNamedRef).kind] as (target: TRef["target"]) => DesiredPane)(ref.target);
 	const actualityFeature = readingActualityFeature();
-	return actualityFeature === undefined ? null : { paneType: "entity", persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: formatRecordName({ actuality: actualityFeature, path }) };
+	return actualityFeature === undefined
+		? null
+		: { paneType: "entity", persistedAs: catalog().typeShownIn(SHU_TAG.STEP_DETAIL), id: formatRecordName({ actuality: actualityFeature, path }) };
 }
 
 /** What a link in the page addresses: the pane its one column names, and what the route states beside the panes. */

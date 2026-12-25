@@ -37,7 +37,7 @@ import { refusalOf } from "../derivations/refusal.js";
 import { TRACE_SEQ_PATH, TracedSchema, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ADD_RELATION_LABEL, ADD_ROW_LABEL, CALL_OUTCOME, DISMISS_LABEL, REMOVE_ROW_LABEL, RERUN_LABEL, RUN_LABEL, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { fieldIri, getConcernCatalog } from "../controllers/catalog-controller.js";
+import { catalog } from "../controllers/catalog-controller.js";
 import { RecordOptionsController } from "../controllers/record-options-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { FIELD_REQUIRED, invalidInput, invalidInputSaid, unfilledSaid, validateStepInput, type TFieldError } from "../derivations/step-input.js";
@@ -314,7 +314,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			const started = typeParam !== undefined && data !== undefined && (this.values[typeParam] ?? typeOf(typeParam)) === typeOf(typeParam);
 			return started ? Object.keys(JsonObjectTextSchema.parse(data)) : [];
 		};
-		return formSchemaOf({ ...desc, inputSchema: desc.inputSchema as TInputSchema }, getConcernCatalog(), { typeOf, fieldsOf });
+		return formSchemaOf({ ...desc, inputSchema: desc.inputSchema as TInputSchema }, catalog().concerns, { typeOf, fieldsOf });
 	}
 
 	/** Assembles the step's parameters from the form's values, validates them against its input schema, and calls the
@@ -529,7 +529,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The term the field `name` declares, where `prop` is a field of a type. */
 	#termOf(name: string, { of }: TInputProperty): string | undefined {
-		return of === undefined ? undefined : fieldIri(of, name);
+		return of === undefined ? undefined : catalog().fieldIri(of, name);
 	}
 
 	/** The input of one parameter, by what its schema and domain declare. */

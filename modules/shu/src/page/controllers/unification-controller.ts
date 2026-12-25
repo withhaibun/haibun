@@ -7,7 +7,7 @@ import type { ReactiveControllerHost } from "lit";
 import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { unificationKeeping, unificationReads } from "../derivations/unification-read.js";
-import { getConcernCatalog } from "./catalog-controller.js";
+import { catalog } from "./catalog-controller.js";
 import { hasConduit } from "./conduit-controller.js";
 import { LoadController } from "./load-controller.js";
 import { unificationRead } from "./read-controller.js";
@@ -52,7 +52,7 @@ export class UnificationController extends LoadController<TUnification> {
 	 *  types, and then those the unification states it reads. */
 	#followed(): ReadonlySet<string> {
 		if (this.pending) return NO_TYPES;
-		const { persisted } = getConcernCatalog();
+		const { persisted } = catalog().concerns;
 		return this.running ? new Set(Object.keys(persisted)) : unificationReads(this.page?.requirementClasses ?? [], persisted);
 	}
 }

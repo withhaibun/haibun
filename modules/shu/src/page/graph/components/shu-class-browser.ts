@@ -37,7 +37,7 @@ import { JSON_DISCLOSURE_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS } from "..
 import type { ShuGraphScene } from "./scene.js";
 import type { GraphSceneModel } from "../domains/scene-model.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
-import { idOf, instanceLabel } from "../../controllers/record-controller.js";
+import { idOf, recordOf } from "../../controllers/record-controller.js";
 import { TypeRecordsController } from "../../controllers/type-records-controller.js";
 import "./shu-graph-filter.js";
 import "./scene.js";
@@ -49,7 +49,7 @@ import { loadTpl } from "../../components/load-renders.js";
 import { emptyState } from "../../components/empty-state.js";
 import { recordRef, typeRef } from "../../components/shu-ref.js";
 import { LOAD_STATUS } from "../../domains/load.js";
-import { getConcernCatalog, getTypes } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { typeDeclarationOf, type TTypeDeclaration } from "../derivations/type-declaration.js";
 import { StepDomainsController } from "../controllers/step-domains-controller.js";
 import { openGraphNode } from "../../components/graph-node-link.js";
@@ -294,9 +294,9 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	 *  properties and edges each record states, with each edge's target types as links. A type the catalog doesn't declare lists the types
 	 *  it does. */
 	private renderDeclaration(): TemplateResult {
-		const concern = getConcernCatalog().persisted[this.focusType];
+		const concern = catalog().type(this.focusType)?.declared;
 		if (concern === undefined)
-			return html`<div class="declaration-view">${emptyState({ message: `The catalog doesn't declare the type ${this.focusType}.`, next: html`The types it declares: ${getTypes().map((type) => html`${typeRef(type)} `)}` })}</div>`;
+			return html`<div class="declaration-view">${emptyState({ message: `The catalog doesn't declare the type ${this.focusType}.`, next: html`The types it declares: ${catalog().labels.map((type) => html`${typeRef(type)} `)}` })}</div>`;
 		return declarationTpl(typeDeclarationOf(concern));
 	}
 
@@ -307,7 +307,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		const listTpl = (list: VertexData[]): TemplateResult => html`<div data-concern=${SHU_CONCERNS["class-browser-individuals"]}>
 				${
 					list.length
-						? html`<ul>${list.map((v) => html`<li>${recordRef({ persistedAs: this.focusType, id: idOf(v) }, instanceLabel(v), pageConcern("class-browser-individual", idOf(v)))}</li>`)}</ul>`
+						? html`<ul>${list.map((v) => html`<li>${recordRef({ persistedAs: this.focusType, id: idOf(v) }, recordOf(v).titled(), pageConcern("class-browser-individual", idOf(v)))}</li>`)}</ul>`
 						: emptyState({ message: "The store has no individual of this type.", next: html`The type's declaration: ${typeRef(this.focusType)}.` })
 				}
 			</div>`;

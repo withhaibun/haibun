@@ -6,7 +6,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 const loaded = vi.fn((_url: string) => Promise.resolve());
 const reported = vi.fn();
 let offline = false;
-vi.mock("../controllers/catalog-controller.js", () => ({ slotExtensions: () => [["Voice", { slot: "ask", js: "/voice.js" }]] }));
+vi.mock("../controllers/catalog-controller.js", () => ({ catalog: () => ({ slotExtensions: () => [["Voice", { slot: "ask", js: "/voice.js" }]] }) }));
 vi.mock("../controllers/registry-controller.js", () => ({ getAvailableSteps: () => Promise.resolve() }));
 vi.mock("../controllers/element-controller.js", () => ({ scriptLoaded: (url: string) => loaded(url), viewScript: (ref: string) => ref }));
 vi.mock("../controllers/client-log-controller.js", () => ({ reportToRun: (...stated: unknown[]) => reported(...stated) }));

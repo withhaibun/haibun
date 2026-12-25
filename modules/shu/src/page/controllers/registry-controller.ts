@@ -17,6 +17,7 @@ import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import { REGISTRY_EVENT, REGISTRY_STATUS, type TRegistryOrigin, type TStepList } from "../machines/registry.js";
 import * as Steps from "../derivations/steps.js";
 import { recordSteps as deriveRecordSteps } from "../derivations/record-steps.js";
+import { catalogOf } from "../derivations/catalog.js";
 import { conversationsOf, fileStepOf, type TConversation } from "../ask/derivations/ask-steps.js";
 import { isOffline } from "./hydration-controller.js";
 import type { TCallLink, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
@@ -85,7 +86,7 @@ export function typeProducedBy(method: string): string | undefined {
 /** Returns the conversations the page offers, one for each conversation target type, or an empty list before the page's first read. */
 export function conversations(): TConversation[] {
 	const list = heldList();
-	return list === undefined ? [] : conversationsOf(list, list.concerns);
+	return list === undefined ? [] : conversationsOf(list, catalogOf(list));
 }
 
 /** Whether actuality offers the step that sends a turn, which the Ask mode and each badge's Discuss control are offered on. A page that carries a

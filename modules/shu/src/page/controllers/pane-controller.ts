@@ -4,7 +4,6 @@ import * as Panes from "../pipelines/panes.js";
 import { navigate, routeCell } from "./route-controller.js";
 import { PanesRouteSchema, type TRoutePatch } from "../domains/route.js";
 import { heldCatalog, holdsCatalog } from "../pipelines/held-catalog.js";
-import { recordComponent, uiOfComponent } from "../derivations/catalog.js";
 import * as Kinds from "../derivations/pane-kinds.js";
 import { hashWithColumns, routeHash } from "../derivations/address.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
@@ -26,7 +25,7 @@ import type { ShuThreadColumn } from "../components/shu-thread-column.js";
  *  reads, where it holds the catalog that lists them. */
 function addressesInPlace(): TRemedyAddress[] {
 	const index = { label: "Open the index", href: hashWithColumns([]), concern: pageConcern("address-index") };
-	const types = holdsCatalog(pageRegistry()) ? heldCatalog(pageRegistry(), "the types a record's entry may name").types : [];
+	const types = holdsCatalog(pageRegistry()) ? heldCatalog(pageRegistry(), "the types a record's entry may name").labels : [];
 	const ofType = (type: string): TRemedyAddress => ({
 		label: `Type: ${type}`,
 		href: hashWithColumns([Kinds.columnEntryOf({ paneType: "type", persistedAs: type })]),
@@ -42,9 +41,9 @@ export const unaddressedRecord = (error: string): TPageRefusal => ({ error, reme
  *  registry takes its tag as its title. */
 export const PANE_CONTEXT: Kinds.TPaneContext = {
 	refused: unaddressedRecord,
-	recordComponent: (type) => recordComponent(heldCatalog(pageRegistry(), `the component of ${type}`), type),
+	recordComponent: (type) => heldCatalog(pageRegistry(), `the component of ${type}`).recordComponent(type),
 	componentTitle: (tag) => {
-		const declared = holdsCatalog(pageRegistry()) ? uiOfComponent(heldCatalog(pageRegistry(), `the title of ${tag}`), tag) : undefined;
+		const declared = holdsCatalog(pageRegistry()) ? heldCatalog(pageRegistry(), `the title of ${tag}`).uiOfComponent(tag)?.ui : undefined;
 		if (declared === undefined && pageViewLoader(tag) === undefined && !pageElements().isDefined(tag)) return undefined;
 		return typeof declared?.summary === "string" ? declared.summary : tag;
 	},

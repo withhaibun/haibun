@@ -1,4 +1,5 @@
 import { mounted } from "../../test/setup.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { LinkRelations, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /**
@@ -85,8 +86,13 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 	it("names non-Note records and their declared fields, and filters their cards, highlights, rail and stale list together", async () => {
 		el = new ShuAnnotatedBody();
 		const kind = { type: "Person", rel: LinkRelations.CITES_AS_EVIDENCE.rel };
-		const person = { ...note("carol", SHOWN.digest), ...kind, record: { name: "Carol" } };
-		const relation = { ...note("works-with", SHOWN.digest), type: "EntityRelation", rel: kind.rel, record: { predicate: "works with", confidence: 0.94 } };
+		const person = { ...note("carol", SHOWN.digest), ...kind, record: { "@id": recordIri("Person", "carol"), name: "Carol" } };
+		const relation = {
+			...note("works-with", SHOWN.digest),
+			type: "EntityRelation",
+			rel: kind.rel,
+			record: { "@id": recordIri("EntityRelation", "works-with"), predicate: "works with", confidence: 0.94 },
+		};
 		const stale = { ...person, id: "removed", sourceDigest: "before", exact: "an earlier passage" };
 		Object.assign(el, { content: "Anyone up for hiking this weekend?", sourceId: "e1", sourceLabel: "Email", quoted: SHOWN, annotations: [person, relation, stale] });
 		await mounted(el);

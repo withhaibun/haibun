@@ -10,6 +10,7 @@ import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { fieldLabel } from "../../../domains/aria.js";
 import { controlState, labelledAs, liveStatus, roleOf } from "../../components/accessible-attributes.js";
 import { ARIA_PARTS } from "../../../domains/aria.js";
+import { targetTypes } from "../derivations/ask-steps.js";
 import { assumingLink, otherOutcome } from "../../derivations/assume-otherwise.js";
 import { writeAssumedOtherwise } from "../../controllers/assume-otherwise-controller.js";
 import { followLink } from "../../controllers/read-controller.js";
@@ -34,14 +35,7 @@ import { loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import { pageRefusal, refusalOf } from "../../derivations/refusal.js";
 import { deploymentAskToolLimit } from "../../controllers/hydration-controller.js";
 import { chooseConversation, chosenConversation, findStep, getAvailableSteps } from "../../controllers/registry-controller.js";
-import {
-	conversationTargetTypes,
-	edgeRecordType,
-	getActionBarAskExtensionTags,
-	getActionBarChatExtensionTags,
-	getEdgeRanges,
-	getFieldRel,
-} from "../../controllers/catalog-controller.js";
+import { catalog, getActionBarAskExtensionTags, getActionBarChatExtensionTags } from "../../controllers/catalog-controller.js";
 import type { TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
 import { ConversationModelSchema, ConversationProviderSchema, type TConversationModel, type TConversationProvider } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -139,15 +133,14 @@ const EMPTY_CATALOG: TAskCatalog = { models: [], targetTypeOf: new Map(), provid
 /** The type under which the records of the model type `models` are grouped, as that type declares it: the provider
  *  that serves each model. */
 function providerType(models: string): string | undefined {
-	const ranges = getEdgeRanges(models);
-	if (ranges === undefined) return undefined;
-	const grouping = Object.keys(ranges).find((field) => getFieldRel(models, field) === LinkRelations.CONTEXT.rel);
-	return grouping ? edgeRecordType(models, grouping) : undefined;
+	const type = catalog().type(models);
+	const grouping = type?.edgeOf(LinkRelations.CONTEXT.rel);
+	return grouping === undefined ? undefined : type?.reachedBy(grouping);
 }
 
 /** The types of the conversation targets and of their provider records. A write of any of them reads the targets again. */
 function modelTypes(): string[] {
-	return conversationTargetTypes().flatMap((targets) => {
+	return targetTypes(catalog()).flatMap((targets) => {
 		const providers = providerType(targets);
 		return providers === undefined ? [targets] : [targets, providers];
 	});
@@ -356,7 +349,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Every target actuality offers, of each conversation target type, with the type of each and the providers whose models actuality didn't register. */
 	private async readCatalog(): Promise<TAskCatalog> {
 		await getAvailableSteps();
-		const types = conversationTargetTypes();
+		const types = targetTypes(catalog());
 		if (types.length === 0 || findStep(READS_A_TYPE)?.callable !== true) return EMPTY_CATALOG;
 		const targets = await Promise.all(types.map(async (type) => ({ type, models: await recordsOnSite(type, ConversationModelSchema) })));
 		return {

@@ -24,7 +24,7 @@ import {
 import { CARD_ACTOR_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
 import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
-import { idOf } from "./record-fields.js";
+import { RecordEntity, type ConcernType } from "@haibun/core/lib/records/derivations/concern-type.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { accessOf, type TRecordAccess } from "./access.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -199,15 +199,16 @@ function outcomeOf(concern: THypermediaConcern, record: Readonly<Record<string, 
 	return result === undefined ? undefined : { outcome: EarlOutcomeSchema.parse(result.displayLabel), statedBy: { persistedAs: result.persistedAs, id: result.id } };
 }
 
-/** Returns the card of `record`, a record of `concern`'s type. */
-export function cardModel(record: Readonly<Record<string, unknown>>, concern: THypermediaConcern): TCardModel {
+/** Returns the card of `record`, a record of `type`. */
+export function cardModel(record: Readonly<Record<string, unknown>>, type: ConcernType): TCardModel {
+	const concern = type.declared;
 	const card = cardOf(record);
 	const slots = cardSlotsOf(concern);
-	const id = idOf(record, () => concern.idField);
+	const { id } = new RecordEntity(() => type, record);
 	const actor = slotOf(concern, record, card, slots.actor, CARD_ACTOR_RELS);
 	const scope = slotOf(concern, record, card, slots.scope, CARD_SCOPE_RELS);
 	const at = validTimeOf(record, concern.validTimeField);
-	const updatedField = Object.entries(concern.properties).find(([, property]) => property.rel === LinkRelations.UPDATED.rel)?.[0];
+	const updatedField = type.fieldOf(LinkRelations.UPDATED.rel);
 	const updated = updatedField === undefined ? undefined : textOf(record[updatedField]);
 	// A card's headline is the field its card states, else the field that titles its type (`titledByOf`).
 	const headlineField = slots.headline === undefined ? concern.displayLabel : slots.headline;
@@ -279,22 +280,22 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
  *  phrase the edge reads as, how many records there are, and the card of each record the read returned. */
 export type TIncomingGroup = { from: string; edge: string; phrase: string; counts: TCounted; cards: TCardModel[] };
 
-/** Returns the group of the records `page` returns, each a record of `concern`'s type whose edge `edge` reaches the record the group is of,
+/** Returns the group of the records `page` returns, each a record of `type` whose edge `edge` reaches the record the group is of,
  *  or undefined where no record does. A page read as cards states each record's card. */
 export function incomingGroupOf(
 	{ edge, phrase }: { edge: string; phrase: string },
 	page: TCounted & { vertices: readonly Readonly<Record<string, unknown>>[] },
-	concern: THypermediaConcern,
+	type: ConcernType,
 ): TIncomingGroup | undefined {
 	const counts = CountedSchema.parse(page);
-	return counts.total === 0 ? undefined : { from: concern.label, edge, phrase, counts, cards: page.vertices.map((record) => cardModel(record, concern)) };
+	return counts.total === 0 ? undefined : { from: type.label, edge, phrase, counts, cards: page.vertices.map((record) => cardModel(record, type)) };
 }
 
 /** The records a record generated (`prov:generated`), as its selected row shows them: how many there are, and the card of each record the
  *  read returned, each of the type it states. */
 export type TOutcomes = { counts: TCounted; cards: TCardModel[] };
 
-/** Returns the outcomes `page` returns, each record read as a card of the type `concernOf` reads from its `@type`. */
-export function outcomesOf(page: TCounted & { vertices: readonly Readonly<Record<string, unknown>>[] }, concernOf: (label: string) => THypermediaConcern): TOutcomes {
-	return { counts: CountedSchema.parse(page), cards: page.vertices.map((record) => cardModel(record, concernOf(String(record["@type"])))) };
+/** Returns the outcomes `page` returns, each record read as a card of the type `typeOf` returns for its `@type`. */
+export function outcomesOf(page: TCounted & { vertices: readonly Readonly<Record<string, unknown>>[] }, typeOf: (label: string) => ConcernType): TOutcomes {
+	return { counts: CountedSchema.parse(page), cards: page.vertices.map((record) => cardModel(record, typeOf(String(record["@type"])))) };
 }

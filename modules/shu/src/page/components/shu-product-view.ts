@@ -21,7 +21,7 @@ import { SHOW_CONTROLS_FIELD, ShuElement, ShowControlsSchema, type TAnyShuElemen
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TGraphShown } from "./graph-shown.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
-import { resolveUi } from "../controllers/catalog-controller.js";
+import { catalog } from "../controllers/catalog-controller.js";
 
 export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -72,7 +72,7 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 		this.#unmounted = undefined;
 		this.#moment = snapshotTime;
 		this.requestUpdate();
-		const tag = resolveUi(products).component;
+		const tag = catalog().resolveUi(products).component;
 		if (!isDefined(tag)) {
 			void loadComponent(tag)
 				.then(() => this.mountProduct(tag, products, snapshotTime))

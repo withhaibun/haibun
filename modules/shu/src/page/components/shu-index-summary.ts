@@ -18,7 +18,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { hrefWith } from "../controllers/route-controller.js";
 import { pageWindowSaid } from "../controllers/page-window-controller.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
-import { getConcernCatalog, hasCatalog, subSearchFields } from "../controllers/catalog-controller.js";
+import { catalog, hasCatalog, subSearchFields } from "../controllers/catalog-controller.js";
 import { CountedSchema, statedRecords, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { joined } from "./joined.js";
 import { countRef, typeRef } from "./shu-ref.js";
@@ -44,7 +44,7 @@ export const foundRef = (found: TCounted, shown?: number): TemplateResult => cou
  *  control, so it opens that control. */
 export function summaryParts(query: TViewQuery, control: (text: string, setting: TPageConcern) => TemplateResult | string): Array<TemplateResult | string> {
 	const label = query.label;
-	const concern = label !== null && hasCatalog() ? getConcernCatalog().persisted[label] : undefined;
+	const concern = label !== null && hasCatalog() ? catalog().type(label)?.declared : undefined;
 	const { selected, written } = subSearchesOf(query.x, label === null ? [] : subSearchFields(label));
 	const layout = resolveLayout(query.layout, concern);
 	const window = pageWindowSaid();

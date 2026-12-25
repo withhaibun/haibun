@@ -29,7 +29,7 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { colorForType } from "../derivations/type-colors.js";
 import { readStoredFields } from "../../controllers/setting-controller.js";
-import { getConcernCatalog, predicateIri, typeGroups } from "../../controllers/catalog-controller.js";
+import { catalog, hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
 import { projectFilterClusters, offeredTypes, type TGroupChip, subjectScopedOverrides, derivePredicates, explicitlyHidden } from "../derivations/graph-filter.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
@@ -44,7 +44,6 @@ import {
 	writtenExpressionField,
 	type TSubSearchControls,
 } from "../../components/sub-search-selects.js";
-import { hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
 import { selectValuesFor } from "../../controllers/read-controller.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
 import "../../components/shu-chip-group.js";
@@ -414,9 +413,9 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			.sort((a, b) => a.type.localeCompare(b.type));
 		// Chip checked = effectively visible: the user's explicit override, else the scope of the subject and the hidden groups. One source.
 		const types = clusters.map((c) => c.type);
-		const offered = offeredTypes(clusters, subjectScopedOverrides(types, this.subject, this.state.overrides), typeGroups(), new Set(Object.keys(this.state.queries)));
+		const offered = offeredTypes(clusters, subjectScopedOverrides(types, this.subject, this.state.overrides), catalog().groups, new Set(Object.keys(this.state.queries)));
 		const hiddenTypes = offered.hidden;
-		const described = Object.fromEntries(Object.values(getConcernCatalog().persisted).map(({ label, description }) => [label, description]));
+		const described = Object.fromEntries(Object.values(catalog().concerns.persisted).map(({ label, description }) => [label, description]));
 		const typeChip = (c: TCluster, drawn?: number): TChip => ({
 			id: c.type,
 			label: c.type,
@@ -451,7 +450,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		]);
 		const renderPanel = (chip: TChip): TemplateResult | typeof nothing => this.panelOf(typesOf.get(chip.id) ?? []);
 		const predicateChips = derivePredicates(visibleQuads).map((p): TChip => {
-			const { label, iri } = predicateTerm(p.predicate, predicateIri);
+			const { label, iri } = predicateTerm(p.predicate, (predicate) => catalog().predicateIri(predicate));
 			return { id: p.predicate, label, checked: !hiddenPreds.has(p.predicate), count: counted(p.count), ...(iri === undefined ? {} : { description: iri }) };
 		});
 		if (this.state.showControls) this.loadSubSearchValues(offered.drawn);

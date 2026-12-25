@@ -10,7 +10,7 @@ import { windowRows } from "../../derivations/settings.js";
 import { pageClock, pageEventStream, pageLiveReads, timeCursor } from "../../root.js";
 import { pageActualityGraph, selectValuesFor } from "../../controllers/read-controller.js";
 import { readSetting } from "../../controllers/setting-controller.js";
-import { componentOfView, declaredViews } from "../../controllers/catalog-controller.js";
+import { catalog } from "../../controllers/catalog-controller.js";
 import { graphActualitySources, actualityRegistry, actualityReport } from "../root.js";
 import type { ActualitySource } from "../ports.js";
 import { ACTUALITY_WINDOW_SIZE } from "../derivations/actuality-rows.js";
@@ -76,7 +76,8 @@ export const atLiveEdge = (instant: number): boolean => Sources.atLiveEdge(actua
 export const readActualityAt = (at: number | null): Promise<void> => Sources.readActualityAt(actualityRegistry(), at);
 
 /** The elements of the views the actuality feature being read has shown, in the order the site declares the views. */
-export const viewsShown = (): Promise<string[]> => ViewsShown.viewsShown({ selectValues: selectValuesFor, declared: declaredViews, componentOf: componentOfView });
+export const viewsShown = (): Promise<string[]> =>
+	ViewsShown.viewsShown({ selectValues: selectValuesFor, declared: () => catalog().views, componentOf: (view) => catalog().componentOfView(view) });
 
 /**
  * A view's reading of actuality. The view's window derives from the reading once per change of it: the controller holds

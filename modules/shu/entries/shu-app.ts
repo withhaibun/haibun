@@ -69,7 +69,7 @@ import {
 	pageBuild,
 	responseTimeoutMs,
 } from "../src/page/controllers/hydration-controller.js";
-import { hasCatalog, landingType } from "../src/page/controllers/catalog-controller.js";
+import { catalog, hasCatalog } from "../src/page/controllers/catalog-controller.js";
 import { getAvailableSteps, heldOwnRootActions, requiredActionOf } from "../src/page/controllers/registry-controller.js";
 import { hydrateClientCache } from "../src/page/client-cache/controllers/device-controller.js";
 import { viewsShown } from "../src/page/client-cache/controllers/actuality-controller.js";
@@ -101,7 +101,7 @@ function openingAt(shown: string[], bare: boolean): TRoutePatch {
 	const panes = shown.length > 0 ? { [COLUMN_PARAM]: shown } : {};
 	const hash = bare ? getHydratedViewHash() : undefined;
 	if (hash !== undefined) return { ...statedBy(hash).patch, ...panes };
-	return bare && shown.length === 0 && hasCatalog() ? { label: landingType() } : panes;
+	return bare && shown.length === 0 && hasCatalog() ? { label: catalog().landingType } : panes;
 }
 
 async function start(): Promise<void> {

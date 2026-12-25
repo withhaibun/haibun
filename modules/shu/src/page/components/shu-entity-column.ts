@@ -44,29 +44,7 @@ import { EntityController } from "../controllers/entity-controller.js";
 import { unread, type TEntityResult, type TEntityView, type TAnnotationDraft } from "../domains/entity.js";
 import type { TRecordFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { elementIdOf, fragmentReads, isFragment, pageOfPassage, pdfPage, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
-import {
-	edgeRecordType,
-	rangeOf,
-	getEdgeTargetLabels,
-	getFieldRel,
-	relationOfPredicate,
-	getSummaryFields,
-	getIdField,
-	getQueryableFields,
-	edgeOfRel,
-	getRels,
-	refContext,
-	locatingFieldOf,
-	validTimeFieldOf,
-	roleEdgeLabelSet,
-	getDeclaredEdgeLabel,
-	fromActorEdgeLabels,
-	toActorEdgeLabels,
-	declaresEdge,
-	editedFieldOf,
-	threadEdgesOfType,
-	primaryFieldsOfType,
-} from "../controllers/catalog-controller.js";
+import { catalog, fileCallOf, refContext } from "../controllers/catalog-controller.js";
 import { formatInstant, isDateValue, readerZone } from "../derivations/time-format.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
 import { planLinkTpl } from "./plan-link.js";
@@ -98,25 +76,14 @@ import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domai
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { fieldRef, fileRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
 import { markdownTpl } from "./shu-markdown.js";
-import { fieldMediaOf, fileCallOf, getTitledBy } from "../controllers/catalog-controller.js";
 import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
 import type { TIncomingGroup } from "../derivations/card-model.js";
 import "./shu-record-card.js";
 import { recordAccessTpl } from "./shu-access-level.js";
 import { bodyFrameSource } from "../derivations/body-frame.js";
-import {
-	idOf,
-	statedIdOf,
-	instanceLabel,
-	nameOfRead,
-	isVisibleKey,
-	extractFieldEntries,
-	extractBodyLiterals,
-	governanceFields,
-	recordTime,
-	titleFields,
-} from "../controllers/record-controller.js";
-import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
+import { idOf, linkedTitleOf, recordOf, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields } from "../controllers/record-controller.js";
+import { persistedTypeOf } from "@haibun/core/lib/records/derivations/concern-type.js";
+import { isReferenceEdge, isReferenceList, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TCallOutcome, TWritten } from "../pipelines/call-step.js";
 import { readPageAgain, refusedRead, refusalAmong, type TPageRefusal } from "../domains/refusal.js";
@@ -372,7 +339,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  that doesn't state a valid time isn't after it. */
 	#isFuture(): boolean {
 		if (this.vertex === null) return false;
-		const at = recordTime(this.vertex, this.state.persistedAs);
+		const at = recordOf(this.vertex, this.state.persistedAs).madeAt;
 		return at !== null && this.#timeline.isFuture(at);
 	}
 
@@ -392,7 +359,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.#stale = undefined;
 		this.products = products;
 		this.annotationsList = [];
-		this.setState({ individualId: statedIdOf({ "@type": label, ...data }) ?? "", persistedAs: label, loading: false, fromStore: undefined });
+		this.setState({ individualId: recordOf(data, label).statedId ?? "", persistedAs: label, loading: false, fromStore: undefined });
 		this.#statedError = this.statedError();
 		void this.#servedContext.follow(label);
 		void this.#claimsRead.follow(undefined);
@@ -462,7 +429,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const stated = pageWindowStated();
 		if (stated === undefined || this.vertex === null) return nothing;
 		if (this.#membership.page !== false) return loadRefusalTpl(this.#membership);
-		const time = stated.by === WINDOW_BY.written ? placedAt(this.vertex, validTimeFieldOf(this.state.persistedAs), stated.basis) : undefined;
+		const time = stated.by === WINDOW_BY.written ? placedAt(this.vertex, catalog().type(this.state.persistedAs)?.validTimeField, stated.basis) : undefined;
 		const controls: TNoticeControl[] = [
 			...(stated.at === null ? [] : [{ does: "now" as const, press: () => selectWindow({ at: null }) }]),
 			...(time === undefined
@@ -475,7 +442,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** Returns the types the open record names in the edge field its type maps to `targetCollection`, or an empty list where its type
 	 *  doesn't map one, as a record other than a ticker's doesn't. */
 	private targetTypes(persistedAs: string): string[] {
-		const field = edgeOfRel(persistedAs, LinkRelations.TARGET_COLLECTION.rel);
+		const field = catalog().type(persistedAs)?.edgeOf(LinkRelations.TARGET_COLLECTION.rel);
 		const held = field === undefined ? undefined : this.vertex?.[field];
 		return Array.isArray(held) ? held.filter((type): type is string => typeof type === "string") : [];
 	}
@@ -514,16 +481,16 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private statedError(): TPageRefusal | undefined {
 		const label = this.state.persistedAs;
 		const fields = this.vertex === null ? {} : extractFieldEntries(this.vertex, label);
-		const reason = Object.entries(fields).find(([k]) => getFieldRel(label, k) === LinkRelations.ERROR.rel)?.[1];
+		const reason = Object.entries(fields).find(([k]) => catalog().type(label)?.fields[k] === LinkRelations.ERROR.rel)?.[1];
 		if (typeof reason !== "string" || reason === "") return undefined;
-		const generating = this.edges.find((e) => relationOfPredicate(e.type, label) === LinkRelations.WAS_GENERATED_BY.rel);
+		const generating = this.edges.find((e) => catalog().relationOf(e.type, label) === LinkRelations.WAS_GENERATED_BY.rel);
 		return { error: itemAt(reason.split(REASON_DETAIL, 1), 0), step: generating === undefined ? undefined : idOf(generating.target) };
 	}
 
 	/** The open record's title, by the title of a record its edges point at where its type is titled by an edge. */
 	private recordTitle(): string {
 		if (this.vertex === null) throw new Error("<shu-entity-column> has no record yet, so it can't give the record's title");
-		return nameOfRead(this.vertex, this.edges);
+		return recordOf(this.vertex).named(linkedTitleOf(this.edges));
 	}
 
 	/** Show the part of the open individual a reference names: a quoted passage is revealed in its body, and a fragment of
@@ -643,7 +610,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		} else {
 			// The fields the type's declaration states first, in its order, read as the record's reading, and each other field of the record
 			// is in its details. A field that a claim names reads with the claim's status, where the record lacks its value.
-			const edgeField = (k: string): boolean => getEdgeTargetLabels(k, persistedAs) !== undefined;
+			const edgeField = (k: string): boolean => catalog().targetsOf(k, persistedAs) !== undefined;
 			const hasValue = (k: string): boolean => copyTextOf(fields[k]) !== "" || this.#claims.some((claim) => claim.field === k);
 			const first = this.#primaryFields(persistedAs, fields).filter(
 				(k) => !headed.has(k) && !edgeField(k) && k !== this.#idHidden && !this.#isProvenance(persistedAs, k) && hasValue(k),
@@ -685,7 +652,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	#idHidden: string | undefined = undefined;
 
 	#identifiedByField(persistedAs: string, fields: Record<string, string | string[]>): void {
-		const idField = getIdField(persistedAs);
+		const idField = catalog().type(persistedAs)?.idField;
 		const id = idField === undefined ? "" : copyTextOf(fields[idField]);
 		const twin = id === "" ? undefined : this.#primaryFields(persistedAs, fields).find((k) => k !== idField && copyTextOf(fields[k]) === id);
 		[this.#idShownIn, this.#idHidden] = twin === undefined ? [idField, undefined] : [twin, idField];
@@ -693,14 +660,14 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	/** Whether the field `k` states where the record came from or when it was written, which its details hold. */
 	#isProvenance(persistedAs: string, k: string): boolean {
-		const rel = getFieldRel(persistedAs, k);
+		const rel = catalog().type(persistedAs)?.fields[k];
 		return rel === LinkRelations.GENERATED_AT_TIME.rel || (rel !== undefined && WRITING_ACTIVITY_RELS.has(rel));
 	}
 
 	/** The fields of the record that its type's declaration states first, in the declaration's order: its properties and edges
 	 *  (`primaryFieldsOf`). A record of a name that isn't a declared type, as a step's products are, states its own fields in their order. */
 	#primaryFields(persistedAs: string, fields: Record<string, string | string[]>): readonly string[] {
-		return getRels(persistedAs) === undefined ? Object.keys(fields) : primaryFieldsOfType(persistedAs);
+		return catalog().type(persistedAs)?.primaryFields ?? Object.keys(fields);
 	}
 
 	/** The row of the field `k`, which holds `value`, in a record's field table: its name, its value and its status. A field the record
@@ -723,11 +690,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  presentation, as an Action's status does), who it is from and to, and when it was published, each as the type's declaration
 	 *  maps it, with the fields it shows. */
 	private renderHeader(persistedAs: string, fields: Record<string, string | string[]>): { template: TemplateResult; fields: string[] } {
-		const withRel = (rel: string): string[] => Object.keys(fields).filter((k) => getFieldRel(persistedAs, k) === rel && copyTextOf(fields[k]) !== "");
-		const [titleField] = titleFields(persistedAs).filter((k) => copyTextOf(fields[k]) !== "");
+		const type = catalog().type(persistedAs);
+		const withRel = (rel: string): string[] => Object.keys(fields).filter((k) => type?.fields[k] === rel && copyTextOf(fields[k]) !== "");
+		const [titleField] = (type?.titleFields ?? []).filter((k) => copyTextOf(fields[k]) !== "");
 		const titles = titleField === undefined ? [] : [titleField];
 		const published = withRel(LinkRelations.PUBLISHED.rel);
-		const isKey = (k: string) => getRelPresentation(getFieldRel(persistedAs, k) ?? k) === REL_PRESENTATION.summary;
+		const isKey = (k: string) => getRelPresentation(type?.fields[k] ?? k) === REL_PRESENTATION.summary;
 		const keyed = Object.keys(fields).filter((k) => !titles.includes(k) && copyTextOf(fields[k]) !== "" && isKey(k));
 		const zone = readerZone();
 		const now = new Date();
@@ -749,14 +717,14 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// A type titled by an edge is headed by a link to the record the edge reaches, titled as that record is: the edge's own value
 		// is a reference to it. The heading states the field's page target, and the edge's row its edge's. A type titled by a field is
 		// headed by the field's value.
-		const through = getTitledBy(persistedAs)?.through === true;
+		const through = type?.titledBy?.through === true;
 		const reached = (k: string): TShown => {
 			const target = this.edges.find((edge) => edge.type === k)?.target;
-			return target === undefined ? this.fieldValueTpl(copyTextOf(fields[k]), k) : this.edgeTargetLink(k, target, instanceLabel(target));
+			return target === undefined ? this.fieldValueTpl(copyTextOf(fields[k]), k) : this.edgeTargetLink(k, target, recordOf(target).titled());
 		};
 		const titled = titles.map(
 			(k) =>
-				html`<h2 class="entity-title" data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${through ? reached(k) : nameTpl(copyTextOf(fields[k]), fieldMediaOf(persistedAs, k))}${this.fieldEvidence(k, fields[k] ?? [])}${this.fieldStatus(k, fields[k] ?? [])}</h2>`,
+				html`<h2 class="entity-title" data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${through ? reached(k) : nameTpl(copyTextOf(fields[k]), type?.mediaOf(k))}${this.fieldEvidence(k, fields[k] ?? [])}${this.fieldStatus(k, fields[k] ?? [])}</h2>`,
 		);
 		// The record's level marks its header, beside its title, so a reader sees how widely it is shared before reading it, and
 		// whether that is the level its type declares.
@@ -769,8 +737,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	/** Who the record is from and who it is to: its source actors, then its target actors, each edge's targets on one line. */
 	#actorLines(): TemplateResult[] {
-		const from = fromActorEdgeLabels();
-		const to = toActorEdgeLabels();
+		const from = catalog().fromActorEdges;
+		const to = catalog().toActorEdges;
 		const byEdge = new Map<string, EdgeData[]>();
 		for (const e of this.#roleEdges().filter((e) => from.has(e.type) || to.has(e.type))) {
 			const group = byEdge.get(e.type);
@@ -818,7 +786,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const { persistedAs } = this.state;
 		return Object.entries(this.vertex).flatMap(([k, v]) => {
 			// An edge field's targets are its links, which the header, roles and references show.
-			if (!isVisibleKey(k, persistedAs) || getEdgeTargetLabels(k, persistedAs) || !Array.isArray(v) || v.length === 0 || typeof v[0] !== "object" || isReferenceList(v)) return [];
+			if (!isVisibleKey(k, persistedAs) || catalog().targetsOf(k, persistedAs) || !Array.isArray(v) || v.length === 0 || typeof v[0] !== "object" || isReferenceList(v)) return [];
 			const items = RecordsSchema.parse(v);
 			// Inner table: items don't have a per-row label, fall back to projection-only filter.
 			const keys = Object.keys(itemAt(items, 0)).filter((key) => isVisibleKey(key));
@@ -846,14 +814,14 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const concern = pageConcern("edge", edgeType);
 		const address = this.edgeTargetAddress(edgeType, target);
 		return address === undefined || fileCallOf(address.persistedAs, address.id) === undefined
-			? this.edgeTargetLink(edgeType, target, instanceLabel(target), concern)
-			: fileRef(address, instanceLabel(target), concern);
+			? this.edgeTargetLink(edgeType, target, recordOf(target).titled(), concern)
+			: fileRef(address, recordOf(target).titled(), concern);
 	}
 
 	/** The link to an edge's target, and after a step that wrote a version of the record the link to who performed that step, as its record states. */
 	#linkedTarget(target: VertexData, edgeType: string): TShown {
 		const link = this.renderEdgeTarget(target, edgeType);
-		const performedBy = WRITING_ACTIVITY_RELS.has(edgeType) ? edgeOfRel(SEQ_PATH_LABEL, LinkRelations.PERFORMED_BY.rel) : undefined;
+		const performedBy = WRITING_ACTIVITY_RELS.has(edgeType) ? catalog().type(SEQ_PATH_LABEL)?.edgeOf(LinkRelations.PERFORMED_BY.rel) : undefined;
 		const [performer] = performedBy === undefined ? [] : referencedIds(target[performedBy]);
 		if (performedBy === undefined || performer === undefined) return link;
 		return html`${link} performed by ${fieldRef(SEQ_PATH_LABEL, performedBy, performer, pageConcern("edge", edgePathKey(edgeType, performedBy)))}`;
@@ -862,7 +830,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The address of an edge's target, typed by the edge's range where it names one type and by the target otherwise. A target
 	 *  whose type neither states isn't addressed, so it shows without a link rather than as a record of another type. */
 	private edgeTargetAddress(edgeType: string, target: VertexData): TIndividualAddress | undefined {
-		const persistedAs = edgeRecordType(this.state.persistedAs, edgeType) ?? persistedTypeOf(target);
+		const persistedAs = catalog().type(this.state.persistedAs)?.reachedBy(edgeType) ?? persistedTypeOf(target);
 		return persistedAs === undefined ? undefined : { persistedAs, id: idOf(target) };
 	}
 
@@ -875,7 +843,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** Plain-language names for the roles CORE's own general rels name. A consumer edge's phrase comes from its declared
-	 *  edge label in the concern catalog (getDeclaredEdgeLabel): this view doesn't name a consumer vocabulary. */
+	 *  edge label in the concern catalog (`edgePhrase`): this view doesn't name a consumer vocabulary. */
 	private static readonly ROLE_PHRASE: Record<string, string> = {
 		delegator: "Delegated by",
 		performedBy: "Performed by",
@@ -908,7 +876,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The record's role edges: one per relation and party, as a role is one fact per (rel, party), so a rel repeated to the same
 	 *  party shows once, as renderLinks dedups its targets. Reads the role edges (the catalog controller's roleEdgeLabelSet). */
 	#roleEdges(): EdgeData[] {
-		const roles = roleEdgeLabelSet();
+		const roles = catalog().roleEdges;
 		const seen = new Set<string>();
 		return this.edges.filter((e) => {
 			if (!roles.has(e.type) || !isReferenceEdge(e.type)) return false;
@@ -919,14 +887,14 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	/** The plain-language phrase for the role an edge names: CORE's own, else its declared label, else its name. */
 	#rolePhrase(type: string): string {
-		return ShuEntityColumn.ROLE_PHRASE[type] ?? getDeclaredEdgeLabel(type) ?? type;
+		return ShuEntityColumn.ROLE_PHRASE[type] ?? catalog().edgePhrase(type) ?? type;
 	}
 
 	/** The node's roles in plain language other than who it is from and to, which its header states, so the roles are explained
 	 *  rather than left as raw rels. */
 	private renderRoles(): TemplateResult | typeof nothing {
-		const from = fromActorEdgeLabels();
-		const to = toActorEdgeLabels();
+		const from = catalog().fromActorEdges;
+		const to = catalog().toActorEdges;
 		const rows = this.#roleEdges()
 			.filter((e) => !from.has(e.type) && !to.has(e.type))
 			.map((e) => html`<div class="role-row"><span class="role-phrase">${this.#rolePhrase(e.type)}</span> ${this.renderEdgeTarget(e.target, e.type)}</div>`);
@@ -965,9 +933,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private renderLinks(declared: boolean): TemplateResult | typeof nothing {
 		// Exclude edges already shown in the summary section
 		const { persistedAs } = this.state;
-		const summaryFields = getSummaryFields(persistedAs);
-		const roles = roleEdgeLabelSet();
-		const outgoing = this.edges.filter((e) => !summaryFields.has(e.type) && isReferenceEdge(e.type) && !roles.has(e.type) && declaresEdge(persistedAs, e.type) === declared);
+		const summaryFields = new Set(catalog().type(persistedAs)?.summaryFields);
+		const roles = catalog().roleEdges;
+		const outgoing = this.edges.filter(
+			(e) => !summaryFields.has(e.type) && isReferenceEdge(e.type) && !roles.has(e.type) && (catalog().type(persistedAs)?.targetsOf(e.type) !== undefined) === declared,
+		);
 
 		if (outgoing.length === 0 && (!declared || this.incomingCount.total === 0)) return nothing;
 
@@ -1002,7 +972,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// U-DECISION: what links here counts every record that points at this one, and the replies link opens its thread, which a type
 		// holds where it declares the edges that thread its records. A record of a type that doesn't thread links its incoming records
 		// alone, so a reader doesn't read an incoming link as a reply.
-		const threads = threadEdgesOfType(persistedAs).length > 0;
+		const threads = (catalog().type(persistedAs)?.threadEdges ?? []).length > 0;
 		const hasReplies = threads && (this.edges.some((e) => isReplyEdge(e.type)) || this.incomingCount.total > 0);
 		const replies = hasReplies ? linkTpl(paneHref({ paneType: "thread", persistedAs, subject }), OPEN_THREAD_LABEL, { linkClass: "section-label thread-link" }) : nothing;
 		const links = linksHere === nothing && replies === nothing ? nothing : html`<nav class="ref-links">${linksHere}${replies}</nav>`;
@@ -1043,7 +1013,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (renderer === undefined) return reading;
 		// A body the page renders shows inline, so each of its links is the page's link component and opens a column. Only a foreign HTML
 		// document keeps a sandboxed frame, since its scripts and styles aren't the page's.
-		const located = locatingFieldOf(this.state.persistedAs);
+		const located = catalog().type(this.state.persistedAs)?.locatingField;
 		const path = located === undefined ? undefined : vertex[located];
 		const document = typeof path === "string" ? { path } : undefined;
 		const shown =
@@ -1117,7 +1087,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const edit = callsAmongLinksOf(this.vertex)[RECORD_REL.edit];
 		if (edit === undefined || findStep(edit.method)?.callable !== true) return undefined;
 		const { media, quoted } = shown;
-		const field = editedFieldOf(label, id, { body: quoted.id, media });
+		const field = catalog().type(label)?.editedField(id, { body: quoted.id, media });
 		return field === undefined ? undefined : { record: { label, id }, field, body: quoted.id, accessLevel: statedLevel(this.vertex[LinkRelations.ACCESS_LEVEL.rel]) };
 	}
 
@@ -1193,7 +1163,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The revoked badge beside the governance field `field` of a `persistedAs` record, where the field states the record's revocation at
 	 *  `value`: it opens the status list that publishes the record's status, or the record. */
 	private revokedTpl(persistedAs: string, field: string, value: string): TemplateResult | typeof nothing {
-		if ((getFieldRel(persistedAs, field) ?? field) !== LinkRelations.REVOKED.rel) return nothing;
+		if ((catalog().type(persistedAs)?.fields[field] ?? field) !== LinkRelations.REVOKED.rel) return nothing;
 		const badge = revokedBadge(this.address(), this.edges, (key) => this.fieldIri(key));
 		return html` ${stateBadgeTpl({ badge, concern: pageConcern("entity-field-revoked", field), sentence: `the record was revoked at ${value}`, about: this.address() })}`;
 	}
@@ -1209,7 +1179,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return Object.entries(extractBodyLiterals(this.vertex, persistedAs)).map(
 			([k, v]) =>
 				html`<div class="literal-body" data-concern=${SHU_CONCERNS["entity-body"]} data-concern-key=${k}>${
-					fieldMediaOf(persistedAs, k) === MEDIA_TYPE.markdown ? markdownTpl(v) : literalWithJson(v)
+					catalog().type(persistedAs)?.mediaOf(k) === MEDIA_TYPE.markdown ? markdownTpl(v) : literalWithJson(v)
 				}</div>`,
 		);
 	}
@@ -1225,10 +1195,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 				: recordRef({ persistedAs: reference.name.label, id: reference.name.id });
 		}
 		const label = this.state.persistedAs;
-		const level = (getFieldRel(label, propertyName) ?? propertyName) === LinkRelations.ACCESS_LEVEL.rel && this.vertex !== null ? recordAccessTpl(label, this.vertex) : undefined;
+		const type = catalog().type(label);
+		const level = (type?.fields[propertyName] ?? propertyName) === LinkRelations.ACCESS_LEVEL.rel && this.vertex !== null ? recordAccessTpl(label, this.vertex) : undefined;
 		if (level !== undefined) return level;
 		if (propertyName === this.#idShownIn) return linkTpl(refHref({ kind: REF_DENOTES.individual, target: { persistedAs: label, id: value } }), value);
-		if (rangeOf(label, propertyName) === "iri" || getQueryableFields(label).includes(propertyName)) return this.valueLink(value, propertyName);
+		if (catalog().rangeOf(label, propertyName) === "iri" || type?.queryable.includes(propertyName)) return this.valueLink(value, propertyName);
 		return fieldRef(label, propertyName, value);
 	}
 
@@ -1346,8 +1317,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private addressees(): TIndividualAddress[] {
 		const label = this.state.persistedAs;
 		return this.edges.flatMap(({ type, target, direction }) => {
-			if (direction === "in" || !isSubPropertyOf(relationOfPredicate(type, label), LinkRelations.ADDRESSED_TO.rel)) return [];
-			const persistedAs = edgeRecordType(label, type) ?? persistedTypeOf(target);
+			if (direction === "in" || !isSubPropertyOf(catalog().relationOf(type, label), LinkRelations.ADDRESSED_TO.rel)) return [];
+			const persistedAs = catalog().type(label)?.reachedBy(type) ?? persistedTypeOf(target);
 			return persistedAs === undefined ? [] : [{ persistedAs, id: idOf(target) }];
 		});
 	}
@@ -1387,7 +1358,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** A field's value as a link: to the record an edge of that relation points at, or else to the records whose field
 	 *  holds the same value. */
 	private valueLink(value: string, propertyName: string): TShown {
-		const target = rangeOf(this.state.persistedAs, propertyName) === "iri" ? this.edges.find((e) => e.type === propertyName && e.direction === "out")?.target : undefined;
+		const target = catalog().rangeOf(this.state.persistedAs, propertyName) === "iri" ? this.edges.find((e) => e.type === propertyName && e.direction === "out")?.target : undefined;
 		if (target) return this.edgeTargetLink(propertyName, target, value);
 		return linkTpl(paneHref({ paneType: "filter-eq", persistedAs: this.state.persistedAs, predicate: propertyName, value }), value);
 	}

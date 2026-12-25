@@ -8,7 +8,7 @@ import { property } from "lit/decorators.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { getConcernCatalog } from "../controllers/catalog-controller.js";
+import { catalog } from "../controllers/catalog-controller.js";
 import { ACCESS_STATE, accessOf, isAccessAnomaly, type TRecordAccess } from "../derivations/access.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -41,7 +41,7 @@ export const accessMarkTpl = (access: TRecordAccess): TemplateResult => html`<sh
 
 /** Returns the mark of a record of `label` against its type's declared levels, where the catalog declares the type. */
 export const recordAccessTpl = (label: string | undefined, record: Record<string, unknown>): TemplateResult | undefined => {
-	const concern = label === undefined ? undefined : getConcernCatalog().persisted[label];
+	const concern = label === undefined ? undefined : catalog().type(label)?.declared;
 	return concern === undefined ? undefined : accessMarkTpl(accessOf(concern, record));
 };
 

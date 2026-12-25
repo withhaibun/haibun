@@ -8,6 +8,7 @@
  */
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import { recordTimeMs, timeAfter } from "@haibun/core/lib/actuality/domains/record-time.js";
+import type { ConcernType } from "@haibun/core/lib/records/derivations/concern-type.js";
 import type { RescheduleUpdate } from "../domains/scene-model.js";
 import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
@@ -196,6 +197,17 @@ export function cascadeReschedule(draggedId: string, deltaMs: number, tasks: TGa
 	return shifted;
 }
 
+/** The fields that state when a task starts and ends. */
+export type TTaskTimeFields = { startField: string; endField?: string };
+
+/** Returns the fields of `type` beneath `schema:startTime` and `schema:endTime`. A type that declares no start takes PROV's start, and one the
+ *  catalog doesn't declare takes PROV's start and end. */
+export function taskTimeFields(type: ConcernType | undefined): TTaskTimeFields {
+	const startField = type?.fieldBeneath(LinkRelations.START_TIME.rel) ?? LinkRelations.STARTED_AT_TIME.rel;
+	const endField = type === undefined ? LinkRelations.ENDED_AT_TIME.rel : type.fieldBeneath(LinkRelations.END_TIME.rel);
+	return { startField, ...(endField === undefined ? {} : { endField }) };
+}
+
 /** Returns the writes that move task `draggedId` by `deltaMs` and every task that depends on it by the same difference (`cascadeReschedule`). `typeOf` names the type
  *  of a task the scene holds, and `fieldsOf` the fields of a type that state its start and end. A task the scene doesn't hold takes the dragged task's type. */
 export function rescheduleWrites(
@@ -204,7 +216,7 @@ export function rescheduleWrites(
 	deltaMs: number,
 	tasks: TGanttTask[],
 	typeOf: (id: string) => string | undefined,
-	fieldsOf: (type: string) => { startField: string; endField?: string },
+	fieldsOf: (type: string) => TTaskTimeFields,
 ): RescheduleUpdate[] {
 	return [...cascadeReschedule(draggedId, deltaMs, tasks)].map(([id, { start, end }]) => {
 		const found = typeOf(id);
