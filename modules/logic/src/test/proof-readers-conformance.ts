@@ -22,6 +22,7 @@ import { EARL, LOG, PROOF_TERMS } from "@haibun/core/lib/domains/vocabularies.js
 import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { AStepper, declareSteps, type CStepper } from "@haibun/core/lib/steps/domains/stepper.js";
+import { SHARED_GRAPH } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { StepRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -119,7 +120,7 @@ class RecordsReader extends AStepper implements IHasCycles {
 export const PROOF_READERS_STEPPERS: CStepper[] = [Haibun, TestSteps, VariablesStepper, AuthorityStepper, LogicStepper, WayfareStepper, RecordsReader];
 
 /** What a test reads after its feature's lines, each as the call in progress reads it: the step records, a step's proof as N3, and `surfaces`, every surface that states what a proof read, as one text: the
- *  step records that state a verdict with each one's derivation and N3, the facts, and the EARL assertions with what they link. `store` is the feature's store, and `events` the feature's events. */
+ *  step records that state a verdict with each one's derivation and N3, the facts, the variables, and the EARL assertions with what they link. `store` is the feature's store, and `events` the feature's events. */
 type TReadAfter = {
 	store: IQuadStore;
 	steps: () => Promise<Record<string, unknown>[]>;
@@ -139,7 +140,7 @@ async function afterLines(steppers: CStepper[], lines: string, within: (held: TR
 		const surfaces = async () => {
 			const explained = [];
 			for (const step of (await steps()).filter(({ verdict }) => verdict !== undefined)) explained.push([step, await derivation(String(step.id)), await proof(String(step.id))]);
-			return JSON.stringify([explained, await Promise.all([FACT_LABEL, ...Object.values(EARL_LABEL)].map(readable))]);
+			return JSON.stringify([explained, await Promise.all([FACT_LABEL, SHARED_GRAPH, ...Object.values(EARL_LABEL)].map(readable))]);
 		};
 		await within({ store, steps, proof, surfaces, events });
 	};
@@ -160,6 +161,9 @@ validate step line
 waypoint It checks {line}
 ${FEATURE_HEADING.wayfare}: Open
 waypoint The period is open with unknown whether the period from began has ended
+${FEATURE_HEADING.wayfare}: Copied
+given two as one
+waypoint One is copied
 Scenario: Reads
 given one as "Ada"
 given began as "2099-01-01T00:00:00.000Z"
@@ -206,14 +210,28 @@ export function describeProofReaders(name: string, steppers: CStepper[]): void {
 			["the argument that a claim about an assumed record names", 'reading at "public", if show steps then file a card under one'],
 			["the argument a step's products quote", 'reading at "public", validate step one'],
 			["the argument that the products beneath a step quote", 'reading at "public", if show steps then validate step one'],
-		])("states no value read above public to a public reader, in a record, its derivation, its N3, a fact, an EARL assertion or an event: %s", { timeout: 60_000 }, (_name, line) =>
-			afterLines(steppers, `${PRIVATE_VALUES}\n${line}`, async ({ surfaces, events }) => {
-				const followed = JSON.stringify(events.filter(({ accessLevel }) => accessLevel === Access.public));
-				expect(await surfaces(), "a private reader reads the value").toMatch(PRIVATE_VALUE);
-				expect(await runInCall(PUBLIC_READER, surfaces)).not.toMatch(PRIVATE_VALUE);
-				expect(events.length).toBeGreaterThan(0);
-				expect(followed).not.toMatch(PRIVATE_VALUE);
-			}),
+			["the argument that a record without a stated level holds", 'reading at "public", given two as one'],
+			["the argument in braces that a record without a stated level holds", 'reading at "public", given two as {one}'],
+			["a member that a record without a stated level holds", 'every name in names is reading at "public", given two as name'],
+			["the argument that a record beneath a waypoint holds", 'reading at "public", if show steps then One is copied'],
+		])(
+			"states no value read above public to a public reader, in a record, its derivation, its N3, a fact, a variable, an EARL assertion or an event: %s",
+			{ timeout: 60_000 },
+			(_name, line) =>
+				afterLines(steppers, `${PRIVATE_VALUES}\n${line}`, async ({ surfaces, events }) => {
+					const followed = JSON.stringify(events.filter(({ accessLevel }) => accessLevel === Access.public));
+					expect(await surfaces(), "a private reader reads the value").toMatch(PRIVATE_VALUE);
+					expect(await runInCall(PUBLIC_READER, surfaces)).not.toMatch(PRIVATE_VALUE);
+					expect(events.length).toBeGreaterThan(0);
+					expect(followed).not.toMatch(PRIVATE_VALUE);
+				}),
+		);
+
+		it.each([
+			["a level the line states", 'at access "public", reading at "public", given two as one', "Ada"],
+			["the level of its call, where its arguments are stated in the line", 'reading at "public", given two as "stated"', "stated"],
+		])("writes a record at %s", { timeout: 60_000 }, (_name, line, value) =>
+			afterLines(steppers, `${PRIVATE_VALUES}\n${line}`, async ({ surfaces }) => expect(await runInCall(PUBLIC_READER, surfaces)).toContain(`"value":"${value}"`)),
 		);
 
 		it("logs the reason of a line that fails to a reader who reads the value it quotes, and states it in no public event", { timeout: 60_000 }, async () => {

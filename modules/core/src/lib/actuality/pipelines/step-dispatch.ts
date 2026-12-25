@@ -157,14 +157,16 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	}
 }
 
-/** Returns the level that the record and the events of `featureStep` state: the level its call reads at, or, where that is more private, the level of the values it reads: those the statement above it binds,
- *  and those its terms name, which it reads as its author does. `node` states whether the step proves its statements as steps of their own. */
+/** Returns the levels of the values `featureStep` reads. `level` is the one its record and its events state: the level its call reads at, or, where that is more private, the level of the values the statement
+ *  above it binds and of those its terms name, which it reads as its author does. `readAt` is that level where its terms name a value above the level its call reads at, and what it writes and states no level
+ *  for is at it. `node` states whether the step proves its statements as steps of their own. */
 // C-DECISION: a step that names such a value is recorded at the value's level whether or not its result quotes the value, since its start is written before it reads one and a result can quote any argument.
-async function levelOfValues(world: TWorld, featureStep: TFeatureStep, node: boolean): Promise<AccessLevel> {
+async function levelOfValues(world: TWorld, featureStep: TFeatureStep, node: boolean): Promise<{ level: AccessLevel; readAt?: AccessLevel }> {
 	const { bound } = featureStep;
 	const level = bound === undefined ? recordLevel() : moreRestricted(recordLevel(), bound.readAt);
-	if (!new StepArguments(world, featureStep).readsNames(node)) return level;
-	return moreRestricted(level, await runInCall(nestedOf(inCall()), () => readingAsStated(async () => recordLevel())));
+	if (!new StepArguments(world, featureStep).readsNames(node)) return { level };
+	const named = moreRestricted(level, await runInCall(nestedOf(inCall()), () => readingAsStated(async () => recordLevel())));
+	return named === recordLevel() ? { level: named } : { level: named, readAt: named };
 }
 
 /** Writes what the step in progress states of the values it read at `narrowed`, where they are more private than its call's level: at that level, and reading as the step's author does, since the call doesn't read
@@ -261,7 +263,8 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	const secretsStated = statedSecrets(featureStep);
 	const secrets = () => [...world.shared.secretTexts(), ...secretsStated];
 	const stated = asRecorded(featureStep, world.domains, secrets());
-	const accessLevel = recorded ? await levelOfValues(world, featureStep, perform !== undefined) : undefined;
+	const values = recorded ? await levelOfValues(world, featureStep, perform !== undefined) : undefined;
+	const accessLevel = values?.level;
 	const narrowed = accessLevel === undefined || accessLevel === recordLevel() ? undefined : accessLevel;
 	const called = { stepperName: action.stepperName, actionName: action.actionName, stepValuesMap: stated.action.stepValuesMap, accessLevel };
 	const quotes = () => world.runtime.stepLevels.quotes(featureStep.seqPath);
@@ -269,7 +272,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	const recordable = (result: TActionResult): TActionResult => recordedResult(result, quotes());
 	let started: TStepRecord | undefined;
 	if (accessLevel !== undefined) {
-		world.runtime.stepLevels.begin(featureStep.seqPath, accessLevel, narrowed !== undefined);
+		world.runtime.stepLevels.begin(featureStep.seqPath, accessLevel, values?.readAt, narrowed !== undefined);
 		await moveActuality(world, stepStartEvent(stated, called, tool.isAsync, world.clock.now()));
 		started = await writeStepStart(
 			world,
@@ -300,6 +303,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		reportsAt: featureStep.isSubStep ? SUBSTEP_LEVEL : undefined,
 		writes: stepWrites(action.step, method, persistedAsOf),
 		servedAt: world.runtime.servedAt,
+		argumentsAt: () => world.runtime.stepLevels.readAt(featureStep.seqPath),
 		...attributed,
 	};
 	let actionResult: TActionResult | undefined;

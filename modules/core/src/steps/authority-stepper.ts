@@ -189,7 +189,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			gwta: qualifierPattern(QUALIFIER.readingAt),
 			contract: { products: { of: "statement" }, changes: [] },
 			description:
-				"Proves a statement as the same caller, with each of its reads bounded to the level stated. The statement keeps the caller's other actions. A level is `public`, `opened` or `private`, and the statement reads at the narrowest level stated around it, as `reading at public, show held calls`. A level the caller doesn't read at is refused, and the refusal names the read action the caller lacks.",
+				"Proves a statement as the same caller, with each of its reads bounded to the level stated. The statement keeps the caller's other actions. A level is `public`, `opened` or `private`, and the statement reads at the narrowest level stated around it, as `reading at public, show held calls`. A step's arguments are read as the statement's author reads them, and a record the step derives from an argument above the level stated is stored at the argument's level, unless `at access` states another. A level the caller doesn't read at is refused, and the refusal names the read action the caller lacks.",
 			reading: READING.within,
 			context: async ({ level }) => {
 				const reads = readAction(level);

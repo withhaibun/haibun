@@ -440,7 +440,7 @@ class Haibun extends AStepper implements IHasCycles {
 		atAccess: {
 			gwta: qualifierPattern(QUALIFIER.atAccess),
 			description:
-				"Proves the statement with each new record a step derives stored at the access level stated, where the step's input doesn't state the record's level. A record a caller states writes the level it states, and a held record writes the level it is held at. The record's type and the caller's capability still bound the level, so a statement isn't written wider than its caller may write.",
+				"Proves the statement with each new record a step derives stored at the access level stated, where the step's input doesn't state the record's level. The level is as stated even where the step reads an argument at a more private one. A record a caller states writes the level it states, and a held record writes the level it is held at. The record's type and the caller's capability still bound the level, so a statement isn't written wider than its caller may write.",
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
 			context: ({ accessLevel }) => Promise.resolve(<T>(run: () => Promise<T>) => runWritingAt(AccessLevelSchema.parse(accessLevel), run)),

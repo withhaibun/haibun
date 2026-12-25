@@ -68,6 +68,7 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
 /** A step in flight: its path, the level its logs report at, the writes its contract allows, the outermost step of its call, and the
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
  *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any.
+ *  `argumentsAt` returns the level the step read its arguments at, where that is above the level its call reads at.
  *  `turns` is each level that a model's turn the step opens reads at, once, which its record states once it ends. `ends` is the end of each period that the step, or a step
  *  beneath it, compared with the time of verification and that hadn't ended, as ISO times, of which its record states the earliest. */
 export type TStepInFlight = {
@@ -77,6 +78,7 @@ export type TStepInFlight = {
 	outermost: string;
 	attributedTo?: string;
 	servedAt?: readonly string[];
+	argumentsAt?: () => AccessLevel | undefined;
 	turns: AccessLevel[];
 	ends: string[];
 };
@@ -167,9 +169,14 @@ const ACTUALITY_CALL: TCallContext = { callerKind: CALLER_KIND.instance };
 /** The call in progress, or actuality's own call outside every call, for a call derived from it. */
 export const callInForce = (): TCallContext => inCall() ?? ACTUALITY_CALL;
 
-/** The level the call in progress writes its records at, where a combinator states it (`at {accessLevel}, {statement}`), or undefined
- *  where it doesn't. */
-export const callWriteLevel = (): AccessLevel | undefined => inCall()?.writeLevel;
+// C-DECISION: `reading at` narrows what a step reads and states no level to write at, and the step still reads its arguments as its author does. So what the step writes and states no level for is at
+// the level of those arguments, and a line that writes a private value at a wider level states that level (`at access`).
+/** The level the call in progress writes its records at: the one a combinator states (`at {accessLevel}, {statement}`), or else the level its step read its arguments at, where that is above the level the
+ *  call reads at. Undefined where neither is. */
+export const callWriteLevel = (): AccessLevel | undefined => {
+	const call = inCall();
+	return call?.writeLevel ?? call?.step?.argumentsAt?.();
+};
 
 /** The value a call holds of each qualifier a step may require. */
 const QUALIFIER_VALUE: Record<TRequirableQualifier, (call: TCallContext) => unknown> = {
