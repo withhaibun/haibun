@@ -5,7 +5,7 @@
  * module doesn't import a node module, because a page imports it too.
  */
 import * as z from "zod";
-import { base64url } from "./content-address.js";
+import { base64url } from "./base64.js";
 import { isReadable, readableBy, type TReadBound } from "./readable.js";
 import {
 	ACCESS_BROADEST_FIRST,

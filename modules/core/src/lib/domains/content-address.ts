@@ -5,17 +5,11 @@
  * so a write in a page derives the same id as a write in a store.
  */
 import { sha256 } from "@noble/hashes/sha2.js";
+import { base64url } from "./base64.js";
 
 /** The scheme and the hash algorithm of a content address (RFC 6920 §3). */
 /** The prefix of a content address, a named information URI over SHA-256 (RFC 6920). */
 export const NAMED_INFORMATION_SHA256 = "ni:///sha-256;";
-
-/** Returns octets in unpadded base64url (RFC 4648 §5). */
-export const base64url = (octets: Uint8Array): string =>
-	btoa(String.fromCharCode(...octets))
-		.replace(/\+/g, "-")
-		.replace(/\//g, "_")
-		.replace(/=+$/, "");
 
 /** Returns the SHA-256 of octets in unpadded base64url. */
 export const octetsHash = (octets: Uint8Array): string => base64url(sha256(octets));

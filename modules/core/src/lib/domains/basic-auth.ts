@@ -2,6 +2,7 @@
  * HTTP basic auth as haibun states it: the people a web server admits, named `user:password`, and the header with which a caller
  * signs in to it.
  */
+import { base64 } from "./base64.js";
 import { MODULE_OPTION_PREFIX } from "./protocol.js";
 
 /** A person a server admits by HTTP basic auth. */
@@ -31,4 +32,4 @@ export const basicAuthUsers = (listed: string): TBasicAuthUser[] =>
 export const basicAuthPasswords = (listed: string): string[] => listedUsers(listed).map(({ password }) => password);
 
 /** The `Authorization` value that signs in to basic auth as `user`. */
-export const basicAuthorization = ({ username, password }: TBasicAuthUser): string => `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`${username}:${password}`)))}`;
+export const basicAuthorization = ({ username, password }: TBasicAuthUser): string => `Basic ${base64(new TextEncoder().encode(`${username}:${password}`))}`;

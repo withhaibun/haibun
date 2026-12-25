@@ -3,6 +3,7 @@
  * actuality keeps its bytes, and their media type. A record holds the reference, and a turn reads the bytes when it sends them.
  */
 import * as z from "zod";
+import { base64Octets } from "./base64.js";
 import { isImageFormat } from "./media-types.js";
 
 /** A media type's form: a type and a subtype. */
@@ -42,7 +43,7 @@ export const recordedFileData = (value: unknown): string => {
 /** A file's bytes as a Blob of its media type, from its data: URL, as a page opens a file it was sent. */
 export function fileDataBlob(data: string): Blob {
 	const { encodingFormat, base64 } = fileDataParts(data);
-	return new Blob([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], { type: encodingFormat });
+	return new Blob([base64Octets(base64)], { type: encodingFormat });
 }
 
 /** A file's media type and its bytes in base64, from its data: URL. */
