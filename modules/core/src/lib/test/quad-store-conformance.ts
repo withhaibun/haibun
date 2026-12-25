@@ -955,8 +955,13 @@ export function describeQuadStore(
 			it("fills a page of named records with those the read returns, in the order of their names, so its pages and its count agree", async () => {
 				await held(["c1", "c2", "c3"]);
 				await store.merge({ "@type": MEMO, id: "c2", status: "done", accessLevel: Access.public });
-				const named = { accessLevel: AccessQuery.all, label: MEMO, named: ["absent", "c3", "c2", "c1"], filters: [{ predicate: "status", operator: "eq", value: "open" }] };
-				const pages = await Promise.all([0, 1].map((offset) => store.readRecords(bounded({ ...named, offset } as never, pageBound(1)))));
+				const named: TGraphQueryFieldsInput = {
+					accessLevel: AccessQuery.all,
+					label: MEMO,
+					named: ["absent", "c3", "c2", "c1"],
+					filters: [{ predicate: "status", operator: "eq", value: "open" }],
+				};
+				const pages = await Promise.all([0, 1].map((offset) => store.readRecords(bounded({ ...named, offset }, pageBound(1)))));
 				expect(pages.map(({ vertices, total }) => [...idsOf(vertices), total])).toEqual([
 					["c3", 2],
 					["c1", 2],
