@@ -12,6 +12,7 @@ import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { fromJsonText, RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { actionNotOK, actionOKWithProducts, actionUnresponsive, errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
+import { carriedRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { type TActionResult, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
 import { basicAuthorization, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -77,9 +78,11 @@ export async function request(
 ): Promise<TActionResult> {
 	const sendsBody = (HTTP_METHODS_WITH_BODY as readonly string[]).includes(method);
 	const body = sendsBody && payload?.postData === undefined ? { postData: "", headers: JSON_CONTENT } : {};
-	const fetched = await fetchInPage(context, endpoint, method, { ...body, ...payload }).catch((caught: unknown) => errorDetail(caught));
 	// A request that doesn't complete, such as one to an endpoint that doesn't respond, ends before a response arrives, so its verdict is unknown.
-	if (typeof fetched === "string") return actionUnresponsive(fetched);
+	// One that a caveat or the egress refused ends so too, and its result carries the refusal's cause and remedy.
+	const unresponsive = (caught: unknown) => ({ ended: { ...actionUnresponsive(errorDetail(caught)), ...carriedRefusal(caught) } });
+	const fetched = await fetchInPage(context, endpoint, method, { ...body, ...payload }).catch(unresponsive);
+	if ("ended" in fetched) return fetched.ended;
 	if (fetched.bytes !== undefined && fetched.mediaType !== undefined && context.storage !== undefined) {
 		const filename = payload?.saveAs !== undefined ? payload.saveAs : `response.${extensionForMediaType(fetched.mediaType)}`;
 		const artifactType = isImageFormat(fetched.mediaType) ? "image" : "file";

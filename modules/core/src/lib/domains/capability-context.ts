@@ -37,7 +37,7 @@ import { RestsOnChainSchema, RestsOnSchema, SignedRequestSchema, type TActingFor
 import { isRefusal } from "./util.js";
 import { VERDICT, type THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
-import { refusalError, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY, requestRemedy, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import { ACTOR_BY_CALLER } from "./index-view.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
 import type { TActorResolver } from "../steps/domains/stepper.js";
@@ -813,11 +813,12 @@ export function admitOpening(opening: TOpening): void {
 	const caveats = inCall()?.caveats;
 	const refusing = caveats === undefined ? undefined : refusingCaveat(caveats, opening);
 	if (refusing === undefined) return;
-	throw new RefusedCall({ error: openingOutsideCaveatRefusal(opening, refusing), verdict: VERDICT.refuted });
+	const { caveat, stated, held } = refusing;
+	throw refusalError(
+		{ refused: { cause: REFUSAL_CAUSE.exceeds, bound: caveat.type, stated, held }, remedy: requestRemedy(opening.action) },
+		openingOutsideCaveatRefusal(opening, caveat),
+	);
 }
-
-/** What a refusal states of an opening that a caveat of type `type` doesn't admit. */
-export const outsideCaveatSaid = (type: string): string => `isn't allowed by the capability's ${type} caveat`;
 
 /** The refusal of `opening` where `refusing`, a caveat of the call's capability, doesn't admit it: the opening, the host, port or executable it names,
  *  and the caveat that refuses it. */
@@ -829,7 +830,7 @@ export const openingOutsideCaveatRefusal = (opening: TOpening, refusing: TOpenin
 	]
 		.filter((part) => part !== "")
 		.join(", ");
-	return `${opening.what} (${opening.action} of ${named}) ${outsideCaveatSaid(refusing.type)} ${JSON.stringify(refusing)}. Request a delegation whose caveat allows it`;
+	return `${opening.what} (${opening.action} of ${named}) isn't allowed by the capability's ${refusing.type} caveat ${JSON.stringify(refusing)}. Request a delegation whose caveat allows it`;
 };
 
 /** The refusal of a tally that finds who acted by a resolver no loaded stepper registers. */

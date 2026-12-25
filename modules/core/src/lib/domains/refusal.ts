@@ -8,6 +8,7 @@ import * as z from "zod";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema, statedBySaid } from "../records/domains/axioms.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 import { VERDICT } from "./protocol.js";
+import { CAVEAT_TYPE } from "./caveats.js";
 import { limitSaid, ReaderLimitSchema, receivedSaid } from "./readable.js";
 import { notRecordOf, REFUSAL_CAUSE } from "./refusal-terms.js";
 
@@ -19,8 +20,8 @@ export const DOMAIN_REFUSAL = "refusal";
 
 /** The stated bound a call or an attempt exceeds: a capability's target or expiry, a level, the dependents one invalidation flags, the
  *  dependency edges between a write and an invalidation, the standing queries one write is matched against, the records one bounded
- *  read returns, the runs a supervisor holds that haven't ended, the test runs that stand at once, and the test runs one question to a
- *  model starts. */
+ *  read returns, the runs a supervisor holds that haven't ended, the test runs that stand at once, the test runs one question to a
+ *  model starts, and what a capability's caveat admits of the host, the port and the executable a step opens. */
 export const EXCEEDED_BOUND = {
 	target: "target",
 	expires: "expires",
@@ -33,10 +34,20 @@ export const EXCEEDED_BOUND = {
 	runningRuns: "runningRuns",
 	standingRuns: "standingRuns",
 	runsOfQuestion: "runsOfQuestion",
+	hostCaveat: CAVEAT_TYPE.host,
+	portRangeCaveat: CAVEAT_TYPE.portRange,
+	executableCaveat: CAVEAT_TYPE.executable,
 } as const;
 export type TExceededBound = (typeof EXCEEDED_BOUND)[keyof typeof EXCEEDED_BOUND];
 /** The exceeded bounds of the authority a call presents, whose refusal states the capability as the holder of the bound. */
-const AUTHORITY_BOUNDS: readonly string[] = [EXCEEDED_BOUND.target, EXCEEDED_BOUND.expires, EXCEEDED_BOUND.accessLevel];
+const AUTHORITY_BOUNDS: readonly string[] = [
+	EXCEEDED_BOUND.target,
+	EXCEEDED_BOUND.expires,
+	EXCEEDED_BOUND.accessLevel,
+	EXCEEDED_BOUND.hostCaveat,
+	EXCEEDED_BOUND.portRangeCaveat,
+	EXCEEDED_BOUND.executableCaveat,
+];
 /** Why the egress refuses a destination: an address on a private network, a scheme it doesn't send through, or a host its list doesn't hold. */
 export const EGRESS_BLOCK = { privateAddress: "private-address", scheme: "scheme", unlisted: "unlisted" } as const;
 

@@ -23,7 +23,8 @@ import AuthorityStepper from "./authority-stepper.js";
 import ResourcesStepper from "./resources-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
-import { admitOpening, openingOutsideCaveatRefusal } from "../lib/domains/capability-context.js";
+import { admitOpening } from "../lib/domains/capability-context.js";
+import { requestRemedy } from "../lib/transport/domains/rpc-wire.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "../lib/domains/caveats.js";
 import { actionOK } from "../lib/domains/util.js";
 import { causeSaid, EXCEEDED_BOUND } from "../lib/domains/refusal.js";
@@ -153,10 +154,9 @@ holding capability cap over "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" w
 		expect((await holding(8080)).ok, "a port within the caveat's range").toBe(true);
 		const result = await holding(9000);
 		expect(result.ok).toBe(false);
-		const refusals = result.featureResults.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage])));
-		expect(refusals.join("\n")).toContain(
-			openingOutsideCaveatRefusal({ action: CAVEATED_ACTION.listen, what: "a test's server", port: 9000 }, { type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 }),
-		);
+		const refusals = result.featureResults.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [{ refused: sr.refused, remedy: sr.remedy }])));
+		const refused = { cause: REFUSAL_CAUSE.exceeds, bound: CAVEAT_TYPE.portRange, stated: "9000", held: "8000 to 8099" };
+		expect(refusals).toContainEqual({ refused, remedy: requestRemedy(CAVEATED_ACTION.listen) });
 	});
 
 	it("fails the step and doesn't write a record when the registered verifier rejects the signed capability", async () => {

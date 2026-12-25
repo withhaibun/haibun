@@ -858,7 +858,10 @@
 									"redispatches",
 									"runningRuns",
 									"standingRuns",
-									"runsOfQuestion"
+									"runsOfQuestion",
+									"HostCaveat",
+									"PortRangeCaveat",
+									"ExecutableCaveat"
 								]
 							},
 							"stated": {
@@ -3351,7 +3354,10 @@
 									"redispatches",
 									"runningRuns",
 									"standingRuns",
-									"runsOfQuestion"
+									"runsOfQuestion",
+									"HostCaveat",
+									"PortRangeCaveat",
+									"ExecutableCaveat"
 								]
 							},
 							"stated": {

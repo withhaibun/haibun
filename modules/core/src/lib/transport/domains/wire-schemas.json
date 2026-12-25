@@ -243,7 +243,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 46
+				"const": 47
 			},
 			"hostId": {
 				"type": "number"
@@ -377,7 +377,10 @@
 											"redispatches",
 											"runningRuns",
 											"standingRuns",
-											"runsOfQuestion"
+											"runsOfQuestion",
+											"HostCaveat",
+											"PortRangeCaveat",
+											"ExecutableCaveat"
 										]
 									},
 									"stated": {
@@ -4838,7 +4841,10 @@
 																	"redispatches",
 																	"runningRuns",
 																	"standingRuns",
-																	"runsOfQuestion"
+																	"runsOfQuestion",
+																	"HostCaveat",
+																	"PortRangeCaveat",
+																	"ExecutableCaveat"
 																]
 															},
 															"stated": {
@@ -6441,7 +6447,10 @@
 															"redispatches",
 															"runningRuns",
 															"standingRuns",
-															"runsOfQuestion"
+															"runsOfQuestion",
+															"HostCaveat",
+															"PortRangeCaveat",
+															"ExecutableCaveat"
 														]
 													},
 													"stated": {

@@ -129,15 +129,31 @@ function namesHost(entry: string, host: string, port: number | undefined): boole
 	return url.hostname.toLowerCase() === host.toLowerCase() && (url.port === "" || port === undefined || Number(url.port) === port);
 }
 
-/** The caveat of `caveats` that refuses `opening`, or undefined where each admits it. A caveat of a kind the opening's action doesn't
- *  exercise doesn't bear on it, and a caveat checks only what the opening names. */
-export function refusingCaveat(caveats: readonly TOpeningCaveat[], { action, host, port, executable }: TOpening): TOpeningCaveat | undefined {
-	return caveats.find((caveat) => {
-		if (!CAVEAT_KINDS_OF[action].includes(caveat.type)) return false;
-		if (caveat.type === CAVEAT_TYPE.host) return host !== undefined && !caveat.host.some((entry) => namesHost(entry, host, port));
-		if (caveat.type === CAVEAT_TYPE.portRange) return port !== undefined && (port < caveat.from || port > caveat.to);
-		return executable !== undefined && !caveat.executable.includes(executableName(executable));
-	});
+/** What an opening states that a caveat doesn't admit, and what the caveat holds, as the refusal's cause states them. */
+export type TOutsideCaveat = { stated: string; held: string };
+
+/** What `opening` states that `caveat` doesn't admit, or undefined where the caveat admits it. A caveat checks only what the opening names. */
+function outsideCaveat(caveat: TOpeningCaveat, { host, port, executable }: TOpening): TOutsideCaveat | undefined {
+	if (caveat.type === CAVEAT_TYPE.host) {
+		if (host === undefined || caveat.host.some((entry) => namesHost(entry, host, port))) return undefined;
+		return { stated: port === undefined ? host : `${host}:${port}`, held: caveat.host.join(", ") };
+	}
+	if (caveat.type === CAVEAT_TYPE.portRange) {
+		if (port === undefined || (port >= caveat.from && port <= caveat.to)) return undefined;
+		return { stated: `${port}`, held: `${caveat.from} to ${caveat.to}` };
+	}
+	if (executable === undefined || caveat.executable.includes(executableName(executable))) return undefined;
+	return { stated: executable, held: caveat.executable.join(", ") };
+}
+
+/** The first caveat of `caveats` that refuses `opening`, with what the opening states and what the caveat holds, or undefined where each admits
+ *  it. A caveat of a kind the opening's action doesn't exercise doesn't bear on it. */
+export function refusingCaveat(caveats: readonly TOpeningCaveat[], opening: TOpening): ({ caveat: TOpeningCaveat } & TOutsideCaveat) | undefined {
+	for (const caveat of caveats) {
+		const outside = CAVEAT_KINDS_OF[opening.action].includes(caveat.type) ? outsideCaveat(caveat, opening) : undefined;
+		if (outside !== undefined) return { caveat, ...outside };
+	}
+	return undefined;
 }
 
 /** The caveats of a delegation that doesn't narrow what its holder opens beyond its actions and target. */
