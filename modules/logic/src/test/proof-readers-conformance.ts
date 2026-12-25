@@ -8,6 +8,11 @@ import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { Access, AccessQuery, FACT_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { endOf, stateEnd, unelapsedRefusal } from "@haibun/core/lib/actuality/domains/verification-time.js";
+import { refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { EARL, LOG, PROOF_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -54,6 +59,18 @@ class RecordsReader extends AStepper {
 		// The injected step stays in the registry of the feature that ends.
 	}
 	steps = declareSteps({
+		periodEnded: {
+			readsAt: Access.public,
+			description: TEST_STEP,
+			gwta: `the period from {start: ${DOMAIN_TEXT}} has ended`,
+			contract: {},
+			action: ({ start }) => {
+				const verified = { at: recordTime(this.getWorld()), period: "P14D" };
+				const ends = endOf(new Date(String(start)), verified);
+				stateEnd(ends, verified);
+				return Promise.resolve({ ...refusedResult(unelapsedRefusal(ends, verified)), verdict: VERDICT.unknown });
+			},
+		},
 		readRecords: {
 			description: TEST_STEP,
 			gwta: PROBE,
@@ -99,9 +116,15 @@ waypoint A line is checked
 ${FEATURE_HEADING.wayfare}: Parsed
 validate step line
 waypoint It checks {line}
+${FEATURE_HEADING.wayfare}: Open
+waypoint The period is open with unknown whether the period from began has ended
 Scenario: Reads
 given one as "Ada"
+given began as "2099-01-01T00:00:00.000Z"
 given names as "Ada" and "Grace"`;
+
+/** A private value the lines read, or the end of a period from one. */
+const PRIVATE_VALUE = /Ada|Grace|2099-01/;
 
 /** Runs the specification with `steppers`, those that hold the store's records among them. */
 export function describeProofReaders(name: string, steppers: CStepper[]): void {
@@ -135,6 +158,8 @@ export function describeProofReaders(name: string, steppers: CStepper[]): void {
 			["the member that a reason beneath a quantifier quotes", 'reading at "public", not that every name in names is parse URL name'],
 			["the argument that the products beneath a waypoint quote", 'reading at "public", if show steps then A line is checked'],
 			["the argument that a reason beneath an item quotes", 'reading at "public", not that for each step of limited to 2, show steps: parse URL one'],
+			["the end of a period from a time", 'reading at "public", if show steps then unknown whether the period from began has ended'],
+			["the end of a period that a step beneath an item compared", 'reading at "public", for each step of limited to 2, show steps: The period is open'],
 			["the member sent to another host", `reading at "public", if show steps then every name in names is on host ${ON_HOST}, validate step name`],
 			["the argument a step's products quote", 'reading at "public", validate step one'],
 			["the argument that the products beneath a step quote", 'reading at "public", if show steps then validate step one'],
@@ -142,10 +167,10 @@ export function describeProofReaders(name: string, steppers: CStepper[]): void {
 			afterLines(steppers, `${PRIVATE_VALUES}\n${line}`, async ({ store, steps, events }) => {
 				const read = async () => JSON.stringify([await steps(), await readUpTo(store, { accessLevel: AccessQuery.all, label: FACT_LABEL }, MAX_PAGE_ROWS)]);
 				const followed = JSON.stringify(events.filter(({ accessLevel }) => accessLevel === Access.public));
-				expect(await read(), "a record that a private reader reads states the value").toMatch(/Ada|Grace/);
-				expect(await runInCall(PUBLIC_READER, read)).not.toMatch(/Ada|Grace/);
+				expect(await read(), "a record that a private reader reads states the value").toMatch(PRIVATE_VALUE);
+				expect(await runInCall(PUBLIC_READER, read)).not.toMatch(PRIVATE_VALUE);
 				expect(events.length).toBeGreaterThan(0);
-				expect(followed).not.toMatch(/Ada|Grace/);
+				expect(followed).not.toMatch(PRIVATE_VALUE);
 			}),
 		);
 

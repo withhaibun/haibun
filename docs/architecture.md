@@ -568,7 +568,8 @@ An ordering comparison of a time takes `the time of verification`, and a length 
 `variable call.published is less than P14D before the time of verification`. That is the time `as of` states, or else actuality's
 clock (`modules/core/src/lib/actuality/domains/verification-time.ts`). A period that hasn't ended by then is unknown, since time
 alone ends it, so its refusal has the cause `unelapsed`, which states when the period ends, and the remedy `wait`. The record of a
-step that compared such a period states `validUntil`, the earliest end among what it and the steps beneath it compared. One rule of
+step that compared such a period states `validUntil`, the earliest end among what it and the steps beneath it compared, except where a
+more private step beneath it read the time: that step's record states the end, and a read of the verdict finds it there. One rule of
 the staleness engine reads it for whatever shows the step's verdict: a standing query is evaluated again after that time, and a step
 cell's write joins the queue with an invalidation of its step that is due then. `whose` doesn't take the time of verification, since
 a filter leaves an item out and can't state that it is unknown.

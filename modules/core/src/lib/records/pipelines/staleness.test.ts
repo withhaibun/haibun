@@ -59,7 +59,7 @@ import { writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
-import { SEQ_PATH_FIELD, seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
+import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
 import { writeStepRecord } from "../../test/actuality-records.js";
 import { EDGE_TARGET } from "../derivations/edge-declarations.js";
 import { recordOf } from "./record-reads.js";
@@ -712,6 +712,22 @@ describe("the staleness engine", () => {
 			depth: 1,
 			atTime: new Date(Date.parse(ENDS) + 1).toISOString(),
 		});
+	});
+
+	it("dispatches a step cell again once the period ends where its step's record leaves the end out, since a more private step it is judged by read the time", async () => {
+		const { store, ports, redispatched, later, note } = thread();
+		const [shown, judged, compared] = ["1790000000000-1.0.7", "1790000000000-1.0.7.1", "1790000000000-1.0.7.1.1"];
+		const judgedBy = (id: string) => ({ accessLevel: Access.public, [SEQ_PATH_EDGE.premises]: [referenceTo(SEQ_PATH_LABEL, id)] });
+		await writeStepRecord(store, shown, AT.getTime(), judgedBy(judged));
+		await writeStepRecord(store, judged, AT.getTime(), judgedBy(compared));
+		await writeStepRecord(store, compared, AT.getTime(), { accessLevel: Access.private, [SEQ_PATH_FIELD.validUntil]: ENDS });
+		const cell = await note(CELL_READ.line, { statement: CELL_READ, seqPath: shown });
+		expect(await written(ports, WRITE_VERB.create, NOTE_LABEL, cell, shown)).toBe(1);
+		later();
+		expect(await settled(ports), "the period hasn't ended").toEqual([]);
+		later();
+		await settled(ports);
+		expect(redispatched).toEqual([cell]);
 	});
 
 	it("evaluates a standing query again once the period its statement compared ends, with no write", async () => {

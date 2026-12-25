@@ -261,8 +261,9 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	const accessLevel = recorded ? await levelOfValues(world, featureStep, perform !== undefined) : undefined;
 	const narrowed = accessLevel === undefined || accessLevel === recordLevel() ? undefined : accessLevel;
 	const called = { stepperName: action.stepperName, actionName: action.actionName, stepValuesMap: stated.action.stepValuesMap, accessLevel };
+	const quotes = () => world.runtime.stepLevels.quotes(featureStep.seqPath);
 	/** The step's result as its record, its events and its facts state it. */
-	const recordable = (result: TActionResult): TActionResult => recordedResult(result, world.runtime.stepLevels.quotes(featureStep.seqPath));
+	const recordable = (result: TActionResult): TActionResult => recordedResult(result, quotes());
 	let started: TStepRecord | undefined;
 	if (accessLevel !== undefined) {
 		world.runtime.stepLevels.begin(featureStep.seqPath, accessLevel, narrowed !== undefined);
@@ -365,7 +366,8 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		...shown(viewShown(result.products)),
 		...readBack,
 		...openedTurn(beneath.step?.turns),
-		...validity,
+		// The end of a period is a time the step read and the period after it, so the record states it as it states the result.
+		...(quotes() === undefined ? validity : {}),
 	});
 	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record, as the step that made them.
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;
