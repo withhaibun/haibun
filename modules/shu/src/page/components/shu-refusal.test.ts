@@ -20,6 +20,7 @@ import { PAGE_DRAWER } from "../domains/settings.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** A read's failed call, named by a read-again remedy. */
 const FAILED_CALL: TReadAgainCall = { method: stepMethodName("GraphSourceStepper", "graphQuery"), params: { label: "Email" } };
@@ -41,12 +42,12 @@ describe("<shu-refusal>", () => {
 		installRemedies({ reloadPage: () => reloads++ });
 	});
 
-	it("shows the cause after the mark of its verdict, which a copy of the cause takes with it, for a refusal without a remedy", async () => {
+	it("shows the cause after the mark of a refusal, which a copy of the cause takes with it, for a refusal without a remedy", async () => {
 		const view = await shown({ error: "the record isn't held here" });
 		const cause = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]));
-		const line = `${SYMBOLS.refuted.glyph} the record isn't held here`;
+		const line = `${SHU_SYMBOLS.refused.glyph} the record isn't held here`;
 		expect([cause?.textContent, cause?.getAttribute("data-copy"), view.copyOf(cause?.getAttribute("data-copy") ?? "")]).toEqual([line, line, line]);
-		expect(cause?.querySelector("[aria-hidden]"), "the mark states the verdict, so a reader hears it").toBeNull();
+		expect(cause?.querySelector("[aria-hidden]"), "the mark is part of the line, so a reader hears it").toBeNull();
 		expect(remedyOf(view)).toBeNull();
 	});
 
@@ -58,7 +59,7 @@ describe("<shu-refusal>", () => {
 		const remedy = { do: "edit", field: "disjointWith" } as const;
 		const refused = { cause: REFUSAL_CAUSE.invalid, field: "disjointWith", issue: "undeclared-type" } as const;
 		const view = await shown({ refused, remedy, error: `Stepper-step: ${causeSaid(refused)} (${remedySaid(remedy)})` });
-		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toBe(`${SYMBOLS.refuted.glyph} ${causeSaid(refused)}`);
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toBe(`${SHU_SYMBOLS.refused.glyph} ${causeSaid(refused)}`);
 		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).not.toContain(remedySaid(remedy));
 		expect(remedyOf(view)).not.toBeNull();
 	});
@@ -67,6 +68,19 @@ describe("<shu-refusal>", () => {
 		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "t", remedy: "r" };
 		const status = (await shown({ error: "refused", statement, step: "f.0.1" })).shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-status"]));
 		expect([status?.textContent.trim(), status?.getAttribute("aria-label")]).toEqual([`${SYMBOLS.refuted.glyph} refuted`, `${VERDICT.refuted}: not that capability is revoked`]);
+	});
+
+	it("states the verdict a refusal carries by its mark and its word, and none for a refusal without one, so a refused call isn't drawn as refuted", async () => {
+		const error = "Acts-ensure: no record states that the oven is hot";
+		const lineOf = async (refusal: TPageRefusal) => {
+			const root = (await shown(refusal)).shadowRoot;
+			const cause = root?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]));
+			expect(cause?.getAttribute("data-copy"), "a copy of the cause takes the whole line").toBe(cause?.textContent);
+			return [root?.querySelector(".refusal")?.getAttribute("data-state"), cause?.textContent, cause?.querySelector(".symbol")?.getAttribute("title")];
+		};
+		for (const verdict of Object.values(VERDICT))
+			expect(await lineOf({ error, verdict, step: "f.0.1" })).toEqual([verdict, `${SYMBOLS[verdict].glyph} ${verdict}: ${error}`, SYMBOLS[verdict].title]);
+		expect(await lineOf({ error, step: "f.0.1" })).toEqual([null, `${SHU_SYMBOLS.refused.glyph} ${error}`, SHU_SYMBOLS.refused.title]);
 	});
 
 	it("offers a sign-in as a link to where the reader signs in", async () => {

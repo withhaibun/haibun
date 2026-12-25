@@ -65,7 +65,7 @@ export const SHU_SYMBOLS = {
 	// The state of a chip.
 	selected: { glyph: "◆", label: "current", title: "selected: the type of the record the page is on" },
 	narrowed: { glyph: "⌕", label: "narrowed", title: "narrowed: fields of its panel narrow what it shows" },
-	// The state of a task and of an action, and a reference the store doesn't hold.
+	// The state of a task and of an action, a call that was refused, and a reference the store doesn't hold.
 	blocked: { glyph: "⊖", label: "blocked", title: "It requires work that isn't done" },
 	unblocked: { glyph: "⊕", label: "unblocked", title: "What it requires is done" },
 	ready: { glyph: "●", label: "ready", title: "An agent can take it now" },
@@ -74,6 +74,7 @@ export const SHU_SYMBOLS = {
 	active: { glyph: "◐", label: "active", title: "It started and hasn't ended" },
 	completed: { glyph: "◉", label: "completed", title: "It is done, which no waypoint has verified" },
 	abandoned: { glyph: "⊗", label: "failed", title: "It ended without being done" },
+	refused: { glyph: "🛑", label: "refused", title: "It was refused before any statement was judged, so it has no verdict" },
 	unheld: { glyph: "◌", label: "not held", title: "Another record names it, and the store doesn't hold it" },
 	mutual: { glyph: "↔", label: "linked both ways", title: "Each links the other" },
 } as const satisfies Record<string, TSymbol>;

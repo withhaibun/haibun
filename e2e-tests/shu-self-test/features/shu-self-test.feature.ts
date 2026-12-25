@@ -25,7 +25,7 @@ import {
 	tapPane,
 } from "@haibun/shu/test/step-ui.js";
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
-import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
@@ -43,6 +43,7 @@ import { concernLocator } from "@haibun/shu/test/step-ui.js";
 import { featureNodeId, waypointNodeId } from "@haibun/shu/page/derivations/project-domain-chain.js";
 import { waypointNodeKind } from "@haibun/shu/page/domains/graph.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 
 const wp = new WebPlaywright();
@@ -51,9 +52,11 @@ const { serveShuApp } = withAction(new ShuStepper());
 const { given, exists, givenProducts } = withAction(new VariablesStepper());
 const { note } = withAction(new ResourcesStepper());
 const { feature, scenario } = withAction(new Haibun());
-const { enterStepMode, passesStepForm, chooseGraphLabel, collapseActionsBar } = createStepUI(wp);
+const { enterStepMode, passesStepForm, failsStepForm, dismissStepCall, chooseGraphLabel, collapseActionsBar } = createStepUI(wp);
 
 const host = configuredServiceHost();
+/** The step that states an outcome of a test, which the store decides. */
+const STATES_OUTCOME = stepMethodName("Haibun", "statesOutcome");
 /** This feature's name, its node and the node of the waypoint that reads a node of a graph in the domain chain. */
 const SELF_TEST = "Shu SPA Self-Test";
 const SELF_TEST_NODE = featureNodeId("/features/shu-self-test.feature.ts", SELF_TEST);
@@ -204,6 +207,17 @@ export const features: TKirejiExport = {
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(UNIFICATION_CONCERN),
 		page.waitFor(T["unification-goals"]),
+
+		scenario({ scenario: "A step whose statement the records don't determine is refused as unknown, and not as refuted" }),
+		"No record states an outcome of the oven's test, so the site returns the step's verdict, unknown, with its refusal. The refusal states the verdict by its mark and its word before the cause. A refusal that judged no statement has a mark of its own and states no verdict.",
+		...failsStepForm(
+			STATES_OUTCOME,
+			`${SYMBOLS.unknown.glyph} ${VERDICT.unknown}: `,
+			{ subject: '"the oven"', test: '"the oven is hot"' },
+			{ chosen: { outcome: EARL_OUTCOME.passed } },
+		),
+		"take a screenshot",
+		...dismissStepCall(STATES_OUTCOME),
 
 		scenario({ scenario: "Ensure on a waypoint whose outcome holds a placeholder takes the placeholder's value" }),
 		"A waypoint's outcome can hold a placeholder, which makes the waypoint a rule. The rule's card holds the ensure form with the outcome as a sentence and an input for the placeholder, in place. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value. The card states no verdict and no refusal, since a rule is proved where a line binds its placeholders.",

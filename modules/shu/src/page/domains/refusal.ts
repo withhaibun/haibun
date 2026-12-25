@@ -45,10 +45,13 @@ export const PageRemedySchema = z.union([
 ]);
 export type TPageRemedy = z.infer<typeof PageRemedySchema>;
 
-/** A refusal the site states, whose cause the page renders beside its remedy, or a failure, whose remedy may be the page's own. The page
- *  shows the refusal of a step and doesn't read the verdict that the site's response states. */
-const WITHOUT_VERDICT = { verdict: true } as const;
-export const PageRefusalSchema = z.union([StructuredRefusalSchema.omit(WITHOUT_VERDICT), FailedCallSchema.omit(WITHOUT_VERDICT).extend({ remedy: PageRemedySchema.optional() })]);
+/** A refusal the site states, whose cause the page renders beside its remedy, or a failure, whose remedy may be the page's own. It states a verdict where a step
+ *  judged a statement, and none where nothing was judged, as where the gate refuses a call, a form is invalid, or a read doesn't reach the site. */
+const VERDICT_WHERE_STATED = { verdict: true } as const;
+export const PageRefusalSchema = z.union([
+	StructuredRefusalSchema.partial(VERDICT_WHERE_STATED),
+	FailedCallSchema.partial(VERDICT_WHERE_STATED).extend({ remedy: PageRemedySchema.optional() }),
+]);
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 
 /** The remedies a page performs without a site: it opens an address or a reference of its own, or a declaration's source, names a field, or names a time. */

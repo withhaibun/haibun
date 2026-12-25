@@ -31,6 +31,7 @@ import { causeLineOf, delegatorNamed } from "../derivations/refusal.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 /** What a reload reads again, as its control states it. */
 const RELOAD_SAID = { client: "Reload the page", actuality: "Read actuality again", authority: "Read the authority again" } as const;
@@ -72,6 +73,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 			:host { display: block; overflow-wrap: anywhere; }
 			.refusal { display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-3); align-items: baseline; padding: var(--shu-space-2) var(--shu-space-3); background: var(--shu-bg-error-soft); border-radius: var(--shu-radius); color: var(--shu-fg); }
 			.symbol { color: var(--shu-error); }
+			.refusal[data-state="unknown"] { background: var(--shu-bg-soft); }
+			.refusal[data-state="unknown"] .symbol { color: var(--shu-fg-muted); }
 			.detail { flex-basis: 100%; color: var(--shu-fg-muted); }
 		`,
 	];
@@ -169,13 +172,15 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		if (refusal === undefined) throw new Error("<shu-refusal> has no refusal to render. Set its refusal property.");
 		// C-DECISION: a saved report has no site to call, so it draws no control for a remedy that needs one. The remedy stays in the refusal's detail, in words.
 		const offered: TPageRefusal = refusal.remedy !== undefined && isOffline() && needsSite(refusal.remedy) ? { ...refusal, remedy: undefined } : refusal;
-		const cause = causeLineOf(refusal);
+		const { verdict } = refusal;
+		// A refusal that carries a verdict states it by its mark and its word, and one that judged no statement has the mark of a refusal, so a refused call isn't read as a refuted statement.
+		const [mark, cause] = verdict === undefined ? [SHU_SYMBOLS.refused, causeLineOf(refusal)] : [SYMBOLS[verdict], `${verdict}: ${causeLineOf(refusal)}`];
 		const delegator = delegatorNamed(refusal);
-		// The mark states the verdict, so a reader hears it and a copy of the cause takes it with the cause.
-		const line = `${SYMBOLS.refuted.glyph} ${cause}`;
-		return html`<div class="refusal">
+		// The mark is part of the line, so a reader hears it and a copy of the cause takes it with the cause.
+		const line = `${mark.glyph} ${cause}`;
+		return html`<div class="refusal" data-state=${verdict ?? nothing}>
 			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, offered)}
-			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${line}><span class="symbol">${SYMBOLS.refuted.glyph}</span> ${this.#said.holds(cause)}</span>
+			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${line}><span class="symbol" title=${mark.title}>${mark.glyph}</span> ${this.#said.holds(cause)}</span>
 			${offered.remedy === undefined ? nothing : this.remedyControl(offered.remedy)}
 			${delegator === undefined ? nothing : delegatorTpl(delegator)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
