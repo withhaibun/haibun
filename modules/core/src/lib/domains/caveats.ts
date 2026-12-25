@@ -9,6 +9,7 @@
  * or a forwarding signer's, states that its holder is a software agent, and nothing beneath it states a person again.
  */
 import * as z from "zod";
+import { connectedHost, connectionOf } from "./egress.js";
 import { HAIBUN_NS, HAIBUN_PREFIX } from "./resource-identity.js";
 import { CAVEAT_TERMS, NAMESPACE, PROV_PERSON, PROV_SOFTWARE_AGENT } from "./vocabularies.js";
 
@@ -122,11 +123,14 @@ export type TOpening = { action: TCaveatedAction; what: string; host?: string; p
 /** The name of an executable without its directory, as an `ExecutableCaveat` lists it. */
 const executableName = (executable: string): string => executable.split(/[\\/]/).at(-1) ?? executable;
 
-/** Whether a `HostCaveat`'s entry, a host or an origin, names `host`, and the port where an origin states one. */
+/** The host a `HostCaveat`'s entry names, and its port where the entry is an address: the port it states, or its scheme's default port. An entry
+ *  that isn't an address names each port of the host it is. */
+const namedBy = (entry: string): { host: string; port?: number } => (URL.parse(entry)?.host ? connectionOf(entry) : { host: connectedHost(entry) });
+
+/** Whether a `HostCaveat`'s entry, a host or an origin, names `host` at `port`. */
 function namesHost(entry: string, host: string, port: number | undefined): boolean {
-	if (!URL.canParse(entry)) return entry.toLowerCase() === host.toLowerCase();
-	const url = new URL(entry);
-	return url.hostname.toLowerCase() === host.toLowerCase() && (url.port === "" || port === undefined || Number(url.port) === port);
+	const named = namedBy(entry);
+	return named.host === connectedHost(host) && (named.port === undefined || port === undefined || named.port === port);
 }
 
 /** What an opening states that a caveat doesn't admit, and what the caveat holds, as the refusal's cause states them. */

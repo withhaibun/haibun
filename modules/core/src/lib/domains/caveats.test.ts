@@ -52,6 +52,18 @@ describe("a caveat of a capability (review C2)", () => {
 		});
 	});
 
+	it("reads an origin without a port at its scheme's default port, an IPv6 host with or without its brackets, and an entry that isn't an address as a host", () => {
+		const admitted = (entry: string, host: string, port: number) =>
+			refusingCaveat([{ type: CAVEAT_TYPE.host, host: [entry] }], { action: CAVEATED_ACTION.egress, what: "a fetch", host, port }) === undefined;
+		expect([443, 5432].map((port) => admitted("https://peer.example", "peer.example", port))).toEqual([true, false]);
+		for (const entry of ["http://[::1]:8080", "[::1]", "::1"]) expect(admitted(entry, "::1", 8080), entry).toBe(true);
+		expect(
+			[8080, 80].map((port) => admitted("Peer.example", "peer.example", port)),
+			"a host names each of its ports",
+		).toEqual([true, true]);
+		expect(admitted("peer.example:8080", "peer.example", 8080), "a host with a port isn't an address").toBe(false);
+	});
+
 	it("reads one caveat or a list, refuses an unknown type or a range whose ends cross, and states which kinds an action exercises", () => {
 		expect(CaveatsSchema.parse(LOOPBACK)).toEqual([LOOPBACK]);
 		expect(CaveatsSchema.safeParse([{ type: "ValidWhileTrue" }]).success).toBe(false);
