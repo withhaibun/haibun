@@ -9,6 +9,7 @@ import * as z from "zod";
 import type { Context } from "hono";
 import { Access, ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_HOST_LABEL, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
+import { PAGE_ORIGINS_OPTION } from "@haibun/core/lib/domains/page-reach.js";
 import { MODULE_OPTION_PREFIX, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { PRESENTED_ASSERTION_HEADER, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
@@ -16,12 +17,13 @@ import { isDev, PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { namedOrigin } from "@haibun/core/lib/request-context.js";
 import { withSelfPorts } from "@haibun/core/lib/domains/self-port.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
-/** The refusal for an ORIGINS entry that isn't an http or https origin, naming the entry. */
-export const notAnOriginRefusal = (entry: string): string => `"${entry}" isn't an origin. ${ORIGINS_HOLD}.`;
+/** The refusal for an entry of ORIGINS, or of the option whose value `holds` states, that isn't an http or https origin, naming the entry. */
+export const notAnOriginRefusal = (entry: string, holds = ORIGINS_HOLD): string => `"${entry}" isn't an origin. ${holds}.`;
 
 /** The port the web server listens on where its PORT option isn't set. */
 export const DEFAULT_PORT = 8123;
@@ -40,7 +42,10 @@ export const WEB_SERVER_ALLOW_WITHOUT_DELEGATION_OPTION = `${MODULE_OPTION_PREFI
 export const configuredServiceHost = (): string => localOrigin(Number(requiredModuleOption(WEB_SERVER_PORT_OPTION)));
 
 /** What the ORIGINS option holds, and an example, which each refusal of its value states. */
-const ORIGINS_HOLD = `Set ${WEB_SERVER_ORIGINS_OPTION} to each address the server is reached at, with its scheme, separated by commas, such as https://example.org or http://localhost:8123`;
+export const ORIGINS_HOLD = `Set ${WEB_SERVER_ORIGINS_OPTION} to each address the server is reached at, with its scheme, separated by commas, such as https://example.org or http://localhost:8123`;
+
+/** What the PAGE_ORIGINS option holds, and an example, which each refusal of its value states. */
+export const PAGE_ORIGINS_HOLD = `Set ${PAGE_ORIGINS_OPTION} to each other origin a page of this server may read from, separated by commas, such as https://tiles.example.org`;
 
 /** Returns the port the web server listens on, as `moduleOptions` state it, or `DEFAULT_PORT` where its PORT option isn't set. */
 export function statedPort(moduleOptions: Record<string, string | undefined>): number {
@@ -57,6 +62,11 @@ export const statedOrigins = (moduleOptions: Record<string, string | undefined>)
 	return stated === undefined ? [] : originList(stated, statedPort(moduleOptions));
 };
 
+/** Returns the origins the web server's PAGE_ORIGINS option states in `moduleOptions`, each `self` port resolved against its PORT. Returns an
+ *  empty list where the option isn't set. */
+export const statedPageOrigins = (moduleOptions: Record<string, string | undefined>): string[] =>
+	originList(moduleOptions[PAGE_ORIGINS_OPTION] ?? "", statedPort(moduleOptions), PAGE_ORIGINS_HOLD);
+
 /** Returns the origins the web server is reached at: those its ORIGINS option states in `moduleOptions`, or its own local origin where the
  *  option isn't set. The instance's records have their addresses under the first one. */
 export function servedOrigins(moduleOptions: Record<string, string | undefined>): [string, ...string[]] {
@@ -64,9 +74,12 @@ export function servedOrigins(moduleOptions: Record<string, string | undefined>)
 	return first === undefined ? [localOrigin(statedPort(moduleOptions))] : [first, ...others];
 }
 
-/** The origins an ORIGINS value names, each `:self` or `:self+<offset>` port resolved against `selfPort`, the web server's own port.
- *  Throws, naming the entry, where an entry isn't an http or https origin. */
-export function originList(input: string, selfPort: number): string[] {
+/** One host and its port. A URL's host may also hold a character a list or a policy reads as its own syntax, such as `;` or `*`. */
+const HOST_AND_PORT = /^(?:[\w.-]+|\[[\da-f:.]+\])(?::\d+)?$/;
+
+/** The origins the value of ORIGINS names, or of another option whose value `holds` states, each `:self` or `:self+<offset>` port resolved
+ *  against `selfPort`, the web server's own port. Throws, naming the entry, where an entry isn't an http or https origin. */
+export function originList(input: string, selfPort: number, holds = ORIGINS_HOLD): string[] {
 	return input
 		.split(",")
 		.map((entry) => entry.trim())
@@ -74,10 +87,22 @@ export function originList(input: string, selfPort: number): string[] {
 		.map((entry) => {
 			const resolved = withSelfPorts(entry, selfPort);
 			const url = URL.canParse(resolved) ? new URL(resolved) : undefined;
-			if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== resolved.replace(/\/$/, "")) throw new Error(notAnOriginRefusal(entry));
+			if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== resolved.replace(/\/$/, "") || !HOST_AND_PORT.test(url.host))
+				throw new Error(notAnOriginRefusal(entry, holds));
 			return url.origin;
 		});
 }
+
+/** The parse of the option `name`, whose value lists the origins `holds` states. The PORT option isn't read yet, so the default port resolves each
+ *  `self` port. */
+export const originsParsed = (name: string, holds: string) => (input: string) => {
+	try {
+		originList(input, DEFAULT_PORT, holds);
+		return { result: input };
+	} catch (e) {
+		return { parseError: `${name}: ${errorDetail(e)}` };
+	}
+};
 
 /** The refusal to start a server in production that doesn't name its origins. */
 export const ORIGINS_REQUIRED = `${WEB_SERVER_ORIGINS_OPTION} isn't set. In production (NODE_ENV=${PRODUCTION}) a server only serves requests addressed to the hosts listed in it. ${ORIGINS_HOLD}.`;

@@ -55,7 +55,7 @@ import { reads } from "../src/page/domains/links.js";
 import { askEmbedderToDelegate, receiveFromEmbedder, type TEmbedding } from "../src/page/pipelines/embedding.js";
 import { openColumnsOf } from "../src/page/adapters/open-columns.js";
 import { openPage } from "../src/page/pipelines/open-page.js";
-import { recordLongFrames, reportRefusedScripts } from "../src/page/pipelines/page-observations.js";
+import { recordLongFrames, reportPolicyRefusals } from "../src/page/pipelines/page-observations.js";
 import { installShuTokens } from "../src/page/components/styles.js";
 import { applyStoredTheme } from "../src/page/components/shu-theme-switch.js";
 import type { ShuPage } from "../src/page/components/shu-page.js";
@@ -173,6 +173,6 @@ async function start(): Promise<void> {
 // The page bundle's own URL, recorded before any view is loaded, so a concern that names a view by its bare bundle file
 // imports it from beside this bundle, under whatever prefix serves the page.
 setPageBundleUrl(import.meta.url);
-reportRefusedScripts(pageObservers(), pageLog);
+reportPolicyRefusals(pageObservers(), pageLog);
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => void start());
 else void start();

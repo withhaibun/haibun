@@ -1,13 +1,14 @@
 /**
- * The Content-Security-Policy of every page shu serves. It states which pages may frame shu: this site's own pages, and
+ * The Content-Security-Policy that shu states for each page it serves, beside the policy every response of the server carries, which states the
+ * addresses a page reaches (core's `page-reach.ts`). It states which pages may frame shu: this site's own pages, and
  * the embedding page's origin where the deployment names one. A page that embeds shu reads the same header to determine
  * whether it may frame shu. The policy also states which scripts run. A document doesn't run its own scripts when a page
  * opens it with the page's origin, as with a file whose type a sender chose.
  */
-import { OWN_PAGES } from "../domains/serving.js";
+import { OWN_ORIGIN } from "@haibun/core/lib/domains/page-reach.js";
 
 /** The frame-ancestors policy. It lets this site's pages frame shu, and `embedderOrigin` where a deployment names one. */
-export const frameAncestors = (embedderOrigin: string | undefined): string => ["frame-ancestors", OWN_PAGES, ...(embedderOrigin ? [embedderOrigin] : [])].join(" ");
+export const frameAncestors = (embedderOrigin: string | undefined): string => ["frame-ancestors", OWN_ORIGIN, ...(embedderOrigin ? [embedderOrigin] : [])].join(" ");
 
 /**
  * The script-src policy, with one source for each kind of script a page runs. The script shu serves with the page carries
@@ -15,7 +16,7 @@ export const frameAncestors = (embedderOrigin: string | undefined): string => ["
  * declares by its `ui.js`. The 3D graph's layout library builds code from text under `'unsafe-eval'`. The voice assistant's speech
  * model compiles WebAssembly under `'wasm-unsafe-eval'`. The browser blocks an inline script without the nonce, an event
  * handler attribute, and a script a page adds other than by loading it from a running script. The page reports each
- * blocked script (`reportRefusedScripts` in `page/pipelines/page-observations.ts`).
+ * blocked script (`reportPolicyRefusals` in `page/pipelines/page-observations.ts`).
  */
 export const scriptSources = (nonce: string): string => ["script-src", `'nonce-${nonce}'`, "'strict-dynamic'", "'unsafe-eval'", "'wasm-unsafe-eval'"].join(" ");
 

@@ -8,6 +8,7 @@ import { inAcceptedFormat, orFailure, refusalResponse, type TServedFormat } from
 import { assetResponse } from "./served-asset.js";
 import { CAVEAT_CONTEXT, CAVEAT_CONTEXT_URL } from "@haibun/core/lib/domains/caveats.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { HAIBUN_NS, HAIBUN_NS_PATH, haibunNsForHost } from "@haibun/core/lib/domains/resource-identity.js";
 import { requestBaseIri } from "@haibun/core/lib/request-context.js";
@@ -41,7 +42,7 @@ export function serveNamespaceRoutes(routes: TAddressRoutes): void {
 	const documentsFor = (c: Context): Promise<TNamespaceDocuments> => namespaceDocuments(getWorld(), haibunNsForHost(requestBaseIri(c.req.header(), webserver.origins)));
 	const respond = (c: Context, text: string, mediaType: string): Promise<Response> => {
 		c.header("X-Content-Type-Options", "nosniff");
-		if (mediaType === MEDIA_TYPE.html) c.header("Content-Security-Policy", PAGE_POLICY);
+		if (mediaType === MEDIA_TYPE.html) c.header(POLICY_HEADER, PAGE_POLICY);
 		return assetResponse(c, bundles.derived(text), mediaType === MEDIA_TYPE.html ? `${mediaType}; charset=utf-8` : mediaType, { varies: VARIES });
 	};
 	webserver.addRouteIfAbsent(ROUTE.get, CAVEAT_CONTEXT_ROUTE, publicly("The JSON-LD @context of a delegation's caveats"), (c) =>

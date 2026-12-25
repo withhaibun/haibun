@@ -6,6 +6,9 @@ import { createServer, request } from "node:http";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { streamSSE } from "hono/streaming";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { POLICY_HEADER, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import {
 	CHECK_MOUNT_AT_REQUIRED,
 	CHECK_RELATIVE_FOLDER_REQUIRED,
@@ -38,7 +41,7 @@ import type { TServing } from "../pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { actionRefuted, actionUnresponsive } from "@haibun/core/lib/domains/util.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { signInRequired } from "./auth.js";
+import { ASKS_TO_SIGN_IN, signInRequired } from "./auth.js";
 import { basicAuthUsers, malformedBasicAuthEntry } from "@haibun/core/lib/domains/basic-auth.js";
 import { aTurn, freePort, callOfTest, turnRefusalFrom } from "@haibun/core/lib/test/lib.js";
 import { TURN_HEADER, turnHeader, unboundRoute, UNSIGNED_TURN } from "@haibun/core/lib/transport/domains/turn-header.js";
@@ -114,6 +117,39 @@ describe("ServerHono", () => {
 		])("is refused where this instance didn't sign what it states, so a caller can't name the model of what it writes: $name", async ({ header }) => {
 			const { opened, call } = await requested({ [TURN_HEADER]: header });
 			expect([call.status, opened, await call.text()]).toEqual([400, {}, expect.stringContaining(UNSIGNED_TURN)]);
+		});
+	});
+
+	describe("what a document of the server reaches", () => {
+		const OWN = "frame-ancestors 'self'";
+		const THROWN = "the handler failed";
+		it("is stated on each response, whatever answers the request, beside the policy a route states", async () => {
+			const [port, admitting] = [await freePort(), await freePort()];
+			server.addRoute("get", "/route", P, (c) => c.html("<p>", 200, { [POLICY_HEADER]: OWN }));
+			server.addRoute("get", "/thrown", P, () => {
+				throw new Error(THROWN);
+			});
+			server.addRoute("get", "/stream", P, (c) => streamSSE(c, (events) => events.writeSSE({ data: "first" })));
+			server.addRoute("get", "/raw", P, () => new Response("<p>", { headers: { [POLICY_HEADER]: OWN, "content-type": MEDIA_TYPE.html } }));
+			server.addRoute("get", "/moved", P, () => Response.redirect(`http://${LOOPBACK_INTERFACE}:${port}/route`));
+			await server.listen("test", port, LOOPBACK_INTERFACE);
+			const signsIn = serverOfTest(new QuadStore(newStoreChain()), { serving: { admitted: basicAuthUsers("reader:one") } });
+			await signsIn.listen("test", admitting, LOOPBACK_INTERFACE);
+			const response = async (path: string, init: RequestInit = {}, at = port) => {
+				const { status, headers, body } = await fetch(`http://${LOOPBACK_INTERFACE}:${at}${path}`, { redirect: "manual", ...init });
+				await body?.cancel();
+				return [status, headers.get(POLICY_HEADER)];
+			};
+			const reach = reachPolicy([]);
+			expect(await response("/route")).toEqual([200, `${OWN}, ${reach}`]);
+			expect(await response("/raw"), "a response a handler makes itself").toEqual([200, `${OWN}, ${reach}`]);
+			expect(await response("/nowhere"), "no route").toEqual([404, reach]);
+			expect(await response("/thrown"), "a handler that throws").toEqual([500, reach]);
+			expect(await response("/stream"), "a stream").toEqual([200, reach]);
+			expect(await response("/moved"), "a redirect, whose headers no handler may change").toEqual([302, reach]);
+			expect(await response("/route", { method: "POST", body: "a".repeat(UNPROVED_BODY_LIMIT_BYTES + 1) }), "a body past its limit").toEqual([413, reach]);
+			expect(await response("/", {}, admitting), "a request for a sign-in").toEqual([ASKS_TO_SIGN_IN, reach]);
+			await signsIn.close();
 		});
 	});
 

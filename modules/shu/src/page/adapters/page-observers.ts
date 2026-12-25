@@ -1,4 +1,4 @@
-/** What the browser reports of the page: each script its Content-Security-Policy refuses, each long animation frame, an
+/** What the browser reports of the page: each script and request its Content-Security-Policies refuse, each long animation frame, an
  *  element's resizes and attribute changes, and the changes of a media query. */
 import type { TPageObservers } from "../ports.js";
 import { isLongFrame } from "../domains/long-frame.js";
@@ -9,7 +9,7 @@ const LONG_FRAME = "long-animation-frame";
 /** Returns the observers of `page`. */
 export function browserObservers(page: Window & typeof globalThis): TPageObservers {
 	return {
-		refusedScripts: (fn) => page.document.addEventListener("securitypolicyviolation", fn),
+		policyRefusals: (fn) => page.document.addEventListener("securitypolicyviolation", fn),
 		longFrames: (fn) => {
 			if (!page.PerformanceObserver.supportedEntryTypes.includes(LONG_FRAME)) return false;
 			new page.PerformanceObserver((list) =>

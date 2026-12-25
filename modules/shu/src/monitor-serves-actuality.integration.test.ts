@@ -21,7 +21,7 @@ import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import WebServerStepper from "@haibun/web-server-hono/web-server-stepper.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
-import { POLICY_HEADER } from "@haibun/web-server-hono/served-folder.js";
+import { POLICY_HEADER, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import StorageFS from "@haibun/storage-fs/storage-fs-stepper.js";
 import MonitorStepper, { MONITOR_PATH } from "./monitor-stepper.js";
 import { MONITOR_OPENS_AT } from "./pipelines/monitor-report.js";
@@ -114,7 +114,7 @@ describe("the monitor serves the shu views of actuality on its own port", () => 
 		expect(report?.body).toBe(readFileSync(String(artifactFileOf(world.options, String(report?.path))), "utf-8"));
 
 		// An artifact opened by its address doesn't run a script here, as one in a frame of the page doesn't.
-		expect(artifactPolicy).toBe(ARTIFACT_POLICY);
+		expect(artifactPolicy).toBe([ARTIFACT_POLICY, reachPolicy([])].join(", "));
 
 		await expect(fetch(`${MONITOR}${MONITOR_PATH}`)).rejects.toThrow();
 	});

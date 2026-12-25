@@ -11,15 +11,15 @@ import { actionList, EVERY_ACTION, readCeilingOf } from "@haibun/core/lib/domain
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { basicAuthUsers, type TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { isDev } from "@haibun/core/lib/domains/dev-mode.js";
-import { isLoopback, ORIGINS_REQUIRED, statedOrigins, statedPort, WEB_SERVER_STEPPER } from "../domains/web-server.js";
+import { isLoopback, ORIGINS_REQUIRED, statedOrigins, statedPageOrigins, statedPort, WEB_SERVER_STEPPER } from "../domains/web-server.js";
 
 /** The refusal for a server that allows a wildcard or a read wider than public to every caller, while other hosts can reach it without basic auth. */
 export const widenedWithoutAuthRefusal = (hostname: string): string =>
 	`${WEB_SERVER_STEPPER}: ALLOW_WITHOUT_DELEGATION allows a wildcard action or a read wider than ${Access.public} to every caller, and the server listens on INTERFACE ${hostname}, which other hosts can reach, without BASIC_AUTH. List only specific actions with reads no wider than ${Access.public}, set BASIC_AUTH, or listen on 127.0.0.1.`;
 
-/** What a server serves: the origins through which it is reached, what every caller may do without a delegation, the callers
+/** What a server serves: the origins through which it is reached, the other origins its pages may read from, what every caller may do without a delegation, the callers
  * its routes admit, and the shared secret verifying a trusted proxy's original-address header, or undefined when unset. */
-export type TServing = { origins: string[]; allowedWithoutDelegation: string[]; admitted: TBasicAuthUser[]; originalUrlSecret: string | undefined };
+export type TServing = { origins: string[]; pageOrigins: string[]; allowedWithoutDelegation: string[]; admitted: TBasicAuthUser[]; originalUrlSecret: string | undefined };
 
 /** Where a server listens, what it serves, and whether it serves RPC. */
 type TServerSettings = { port: number; hostname: string; serving: TServing; rpc: boolean };
@@ -40,5 +40,10 @@ export function serverSettings(stepper: WebServerStepper, moduleOptions: TModule
 	const ceiling = readCeilingOf(allowedWithoutDelegation);
 	const widens = allowedWithoutDelegation.some((action) => action.endsWith(EVERY_ACTION)) || (ceiling !== undefined && ceiling !== Access.public);
 	if (widens && !isLoopback(hostname) && admitted.length === 0) throw new Error(widenedWithoutAuthRefusal(hostname));
-	return { port, hostname, serving: { origins, allowedWithoutDelegation, admitted, originalUrlSecret }, rpc: getStepperOption(stepper, "RPC", moduleOptions) === "true" };
+	return {
+		port,
+		hostname,
+		serving: { origins, pageOrigins: statedPageOrigins(moduleOptions), allowedWithoutDelegation, admitted, originalUrlSecret },
+		rpc: getStepperOption(stepper, "RPC", moduleOptions) === "true",
+	};
 }

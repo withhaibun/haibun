@@ -25,6 +25,7 @@ import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { carriedActuality } from "../page/client-cache/pipelines/carried-actuality.js";
 import { buildReportHtml } from "../derivations/page-html.js";
 import { GraphSource } from "./graph-source.js";
+import { scriptNonce } from "./served-page.js";
 import { CLUSTERED_READ, type TCarriedSnapshot } from "../page/graph/domains/snapshot.js";
 import { carriedLabelFont } from "../derivations/carried-label-font.js";
 import { MATH_CODE_POINTS } from "../derivations/label-font-fallback.js";
@@ -230,5 +231,5 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	const documents = heldDocuments(world, carried);
 	const inlined = reportBundleFile(world.domains, components);
 	const obscured = world.shared.obscured(JSON.stringify({ bundle: scope.bundles.whole(inlined), hydration, documents }));
-	return buildReportHtml(scope.compressed ? { gzipped: Buffer.from(await scope.gzip(obscured)).toString("base64") } : { plain: obscured }, inlined);
+	return buildReportHtml(scope.compressed ? { gzipped: Buffer.from(await scope.gzip(obscured)).toString("base64") } : { plain: obscured }, inlined, scriptNonce());
 }

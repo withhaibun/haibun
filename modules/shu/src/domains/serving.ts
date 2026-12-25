@@ -1,6 +1,5 @@
 /**
- * What serving the page names: the addresses of the served assets, and the Content-Security-Policy values every page
- * carries. Core's `run-artifact.ts` states the policy an artifact carries.
+ * What serving the page names: the addresses of the served assets, and the option that names the page that embeds shu.
  */
 import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
 import { BUNDLE_NAMES, PAGE_CHUNK_DIR, bundleFileName } from "./bundle-files.js";
@@ -34,9 +33,6 @@ export const PAGE_BUNDLE_JS_RELATIVE = PAGE_BUNDLE_JS.slice(1);
 /** The graph view's bundle, named by its bare file so the page imports it from beside the page's own bundle (where it is
  *  served) through `resolveViewScript`, which resolves a bare name under whatever prefix serves the page. */
 export const POLYMORPHIC_VIEW_JS = bundleFileName(BUNDLE_NAMES.polymorphic);
-
-/** A Content-Security-Policy's source for the site's own pages. */
-export const OWN_PAGES = "'self'";
 
 /** ShuStepper's option that names the embedding page's origin. A page that can't frame shu names this option as the setting to change. */
 export const EMBEDDER_ORIGIN_OPTION = `${MODULE_OPTION_PREFIX}SHUSTEPPER_EMBEDDER_ORIGIN`;

@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 
 // X-DECISION: the page doesn't name the space, since anyone who opens the address reads it and a space's record is private.
 export const SPACE_STARTING_TITLE = "This space is starting";
@@ -25,5 +26,5 @@ export function spaceStartingPage(seconds: number): { headers: Record<string, st
 </html>
 `;
 	const policy = `default-src 'none'; script-src 'sha256-${createHash("sha256").update(script).digest("base64")}'; connect-src 'self'; base-uri 'none'; form-action 'none'`;
-	return { headers: { "Content-Type": `${MEDIA_TYPE.html}; charset=utf-8`, "Content-Security-Policy": policy, "Cache-Control": "no-store" }, body };
+	return { headers: { "Content-Type": `${MEDIA_TYPE.html}; charset=utf-8`, [POLICY_HEADER]: policy, "Cache-Control": "no-store" }, body };
 }

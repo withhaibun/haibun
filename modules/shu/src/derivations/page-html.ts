@@ -4,19 +4,21 @@
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
+import { POLICY_HEADER, REFERRER_POLICY, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import { SHU_CONCERNS } from "../domains/concern-targets.js";
 import { DOCUMENTS_ID, HYDRATION_ID } from "../domains/elements.js";
 import type { TServedHydration } from "../domains/hydration.js";
 import { PAGE_BUNDLE_JS_RELATIVE } from "../domains/serving.js";
+import { scriptSources } from "./content-security-policy.js";
 import { scriptJson } from "./script-json.js";
 
 /** The document around the page's scripts: the app's mount point, into which the bundle renders, with `content`, markup the server escaped,
- *  which a reader reads until then. */
-function spaDocument(content: string, scriptsHtml: string): string {
+ *  which a reader reads until then. `heldTo` is the markup that holds the document to what it may reach, where no response's headers do. */
+function spaDocument(content: string, scriptsHtml: string, heldTo = ""): string {
 	return `<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="UTF-8">${heldTo}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Haibun</title>
   <style>
@@ -53,17 +55,20 @@ export function buildSpaHtml(hydration: TServedHydration, nonce: string, { root 
  * an ES module, as the served page's is, and reads the report's own URL as `import.meta.url`. A gzipped payload is in base64, which keeps
  * a shared file small and doesn't need `<` escaped; its caller gzips it off the event loop. A plain payload is JSON with `<` escaped, so a
  * reader audits its redacted text in the file, as the check of obscured secrets does. The payload's element states the file name of the
- * bundle it holds, `inlined`, so a browser that opens the report reads it as loaded.
+ * bundle it holds, `inlined`, so a browser that opens the report reads it as loaded. The report states its own policies, since a file has no
+ * response to state them: the scripts that run are the loader and the bundle, by `nonce`, and it reaches no other origin.
  */
-export function buildReportHtml(payload: { gzipped: string } | { plain: string }, inlined: string): string {
+export function buildReportHtml(payload: { gzipped: string } | { plain: string }, inlined: string, nonce: string): string {
+	const policies = [scriptSources(nonce), reachPolicy([])].map((policy) => `\n  <meta http-equiv="${POLICY_HEADER}" content="${policy}">`).join("");
+	const heldTo = `${policies}\n  <meta name="referrer" content="${REFERRER_POLICY}">`;
 	const holds = `${INLINED_BUNDLES_ATTRIBUTE}="${inlined}"`;
 	const inject = `const h = document.createElement("script"); h.type = "${MEDIA_TYPE.json}"; h.id = "${HYDRATION_ID}"; h.textContent = hydration; document.body.appendChild(h);
     if (documents !== undefined) { const d = document.createElement("script"); d.type = "${MEDIA_TYPE.jsonld}"; d.id = "${DOCUMENTS_ID}"; d.textContent = JSON.stringify(documents); document.body.appendChild(d); }
-    const el = document.createElement("script"); el.type = "module"; el.textContent = bundle; document.body.appendChild(el);`;
+    const el = document.createElement("script"); el.type = "module"; el.nonce = "${nonce}"; el.textContent = bundle; document.body.appendChild(el);`;
 	const loader =
 		"gzipped" in payload
 			? `  <script type="${MEDIA_TYPE.bytes}" id="shu-payload" ${holds}>${payload.gzipped}</script>
-  <script>
+  <script nonce="${nonce}">
   (async () => {
     const raw = Uint8Array.from(atob(document.getElementById("shu-payload").textContent), (c) => c.charCodeAt(0));
     const { bundle, hydration, documents } = JSON.parse(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
@@ -71,11 +76,11 @@ export function buildReportHtml(payload: { gzipped: string } | { plain: string }
   })();
   </script>`
 			: `  <script type="${MEDIA_TYPE.json}" id="shu-payload" ${holds}>${scriptJson(payload.plain)}</script>
-  <script>
+  <script nonce="${nonce}">
   (() => {
     const { bundle, hydration, documents } = JSON.parse(document.getElementById("shu-payload").textContent);
     ${inject}
   })();
   </script>`;
-	return spaDocument("", loader);
+	return spaDocument("", loader, heldTo);
 }

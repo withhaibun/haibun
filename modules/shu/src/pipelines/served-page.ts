@@ -13,6 +13,9 @@ import { FALLBACK_FONT, labelFontFallback } from "../derivations/label-font-fall
 /** How many random bytes a page's script nonce holds: 128 bits, as CSP3 requires of a nonce. */
 const SCRIPT_NONCE_BYTES = 16;
 
+/** A script nonce: a value a policy names, and each script the document runs states, new for each document. */
+export const scriptNonce = (): string => randomBytes(SCRIPT_NONCE_BYTES).toString("base64");
+
 /** The build the served page's code is from: this module's version, and when its bundle was written. A deployment that
  *  serves a page older than its source recognizes it by this. */
 export const servedBuild = (bundles: TBundleFile, version: string): TPageBuild => ({ version, builtAt: bundles.pageBuiltAt(bundleFileName(BUNDLE_NAMES.page)) });
@@ -24,7 +27,7 @@ export const rootFrom = (url: string): string => "../".repeat(Math.max(0, new UR
 /** The page served to the request for `url`, with `content`, markup the server escaped, in its main element, and the
  *  Content-Security-Policy its response carries. */
 export function servedPage(url: string, hydration: TServedHydration, content = ""): { html: string; policy: string } {
-	const nonce = randomBytes(SCRIPT_NONCE_BYTES).toString("base64");
+	const nonce = scriptNonce();
 	return { html: buildSpaHtml(hydration, nonce, { root: rootFrom(url), content }), policy: pagePolicy(hydration.settings.embedderOrigin, nonce) };
 }
 

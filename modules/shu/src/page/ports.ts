@@ -210,13 +210,13 @@ export type TElements = {
 	load(tag: string, script: string): Promise<void>;
 };
 
-/** A script the page's Content-Security-Policy refused, as the browser reports it. */
-export type TRefusedScript = Pick<SecurityPolicyViolationEvent, "blockedURI" | "effectiveDirective" | "sourceFile" | "lineNumber">;
+/** What one of the page's Content-Security-Policies refused, a script or a request, as the browser reports it. */
+export type TPolicyRefusal = Pick<SecurityPolicyViolationEvent, "blockedURI" | "effectiveDirective" | "sourceFile" | "lineNumber">;
 
 /** What the browser reports of the page. */
 export type TPageObservers = {
-	/** Calls `fn` with each script the page's policy refuses. */
-	refusedScripts(fn: (refused: TRefusedScript) => void): void;
+	/** Calls `fn` with each script and each request the page's policies refuse. */
+	policyRefusals(fn: (refused: TPolicyRefusal) => void): void;
 	/** Calls `fn` with each long animation frame, including the frames before the call. Returns false where the browser
 	 *  doesn't report long frames. */
 	longFrames(fn: (frame: TLongFrame) => void): boolean;

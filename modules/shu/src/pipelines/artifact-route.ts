@@ -16,7 +16,7 @@ import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { NO_ARTIFACT_REFUSAL, readableArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
 import type { Context } from "@haibun/web-server-hono/defs.js";
 import { PRESENTED_REQUEST_HEADERS } from "@haibun/web-server-hono/domains/web-server.js";
-import { POLICY_HEADER } from "@haibun/web-server-hono/served-folder.js";
+import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 
 /** What the route serves with. The storage keeps the files. */
 type TArtifactRoutes = Pick<TAddressRoutes, "getWorld" | "webserver"> & { storage: Pick<AStorage, "heldArtifact"> };

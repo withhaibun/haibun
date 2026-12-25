@@ -5,6 +5,7 @@
 import { SHU_TARGET_DECLARATIONS } from "./domains/concern-targets.js";
 import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 import * as z from "zod";
 import { AStepper, type IHasOptions } from "@haibun/core/lib/astepper.js";
 import { actionOK, actionNotOK, actionOKWithProducts, errorDetail, getFromRuntime, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
@@ -53,7 +54,7 @@ type TOptionSettings = Pick<TDeploymentSettings, "responseTimeoutMs" | "streamRe
 const assetType = (path: string): string => (path.endsWith(".map") ? MEDIA_TYPE.json : MEDIA_TYPE.javascript);
 
 /** An origin as a page states it: a scheme and a host, such as `https://example.com` or `chrome-extension://<id>`. */
-const ORIGIN = /^[a-z][a-z0-9+.-]*:\/\/[^/\s]+$/;
+const ORIGIN = /^[a-z][a-z0-9+.-]*:\/\/[^/\s;,*]+$/;
 
 /** The reason a mount path is refused for not starting with a slash. */
 export const MOUNT_PATH_LEADING_SLASH = 'path must start with "/"';
@@ -277,7 +278,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			const { html, policy } = servedPage(c.req.url, { ...hydration(), ...named }, content);
 			c.header("Cache-Control", "no-store, must-revalidate");
 			c.header("Pragma", "no-cache");
-			c.header("Content-Security-Policy", policy);
+			c.header(POLICY_HEADER, policy);
 			return html;
 		};
 		webserver.addRoute("get", path, { description: `Shu SPA mounted at ${path}` }, (c: Context) => c.html(page(c)));

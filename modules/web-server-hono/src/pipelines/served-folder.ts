@@ -6,14 +6,12 @@
  */
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { READS_A_SERVED_FOLDER } from "@haibun/core/lib/domains/actions.js";
+import { POLICY_HEADER } from "@haibun/core/lib/domains/page-reach.js";
 import { ARTIFACT_POLICY } from "@haibun/core/lib/domains/run-artifact.js";
 import type { TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import type { MiddlewareHandler, TServed } from "../ports.js";
 import { requiringElse } from "./capability-verifier.js";
-
-/** The header that carries a response's policy. */
-export const POLICY_HEADER = "Content-Security-Policy";
 
 /** A response's middleware that gives the response the artifact policy as it leaves, while `holds` returns true. */
 const sandboxedWhile =

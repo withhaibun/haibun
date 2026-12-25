@@ -13,6 +13,7 @@ import { inCall } from "@haibun/core/lib/domains/capability-context.js";
 import { DOMAIN_LINK, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { READS_A_SERVED_FOLDER, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { PAGE_ORIGINS_OPTION, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import { ARTIFACT_POLICY } from "@haibun/core/lib/domains/run-artifact.js";
 import { REFUSED_INVOCATION } from "@haibun/core/lib/rpc-wire.js";
 import { servedFileRefusal } from "./pipelines/served-folder.js";
@@ -21,9 +22,11 @@ import {
 	DEFAULT_PORT,
 	notAnOriginRefusal,
 	ORIGINS_REQUIRED,
+	PAGE_ORIGINS_HOLD,
 	originList,
 	servedOrigins,
 	statedOrigins,
+	statedPageOrigins,
 	WEB_SERVER_ORIGINS_OPTION,
 	WEB_SERVER_PORT_OPTION,
 } from "./domains/web-server.js";
@@ -128,6 +131,20 @@ describe("the web server's basic auth option", () => {
 	});
 });
 
+describe("the origins a page may read from", () => {
+	it("are none where the option isn't set, each an origin where it is, and the option is the one core names", () => {
+		expect(getStepperOptionName(WebServerStepper, "PAGE_ORIGINS")).toBe(PAGE_ORIGINS_OPTION);
+		expect(statedPageOrigins({})).toEqual([]);
+		expect(statedPageOrigins({ [PAGE_ORIGINS_OPTION]: "https://tiles.example.org,http://127.0.0.1:self+10", [WEB_SERVER_PORT_OPTION]: "8401" })).toEqual([
+			"https://tiles.example.org",
+			"http://127.0.0.1:8411",
+		]);
+		// A policy's sources are separated by spaces and semicolons, so an entry that isn't an origin alone would state more than one source.
+		for (const entry of ["*", "https:", "https://*.example.org", "https://example.org; script-src *", "https://example.org;script-src", "https://example.org/tiles"])
+			expect(new WebServerStepper().options.PAGE_ORIGINS.parse(entry)).toEqual({ parseError: `PAGE_ORIGINS: ${notAnOriginRefusal(entry, PAGE_ORIGINS_HOLD)}` });
+	});
+});
+
 describe("WebServerStepper Integration", () => {
 	it("refuses a wildcard or a read wider than public to every caller of a server other hosts reach without basic auth, and allows it on this machine or behind basic auth", async () => {
 		const ALLOW = getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION");
@@ -195,7 +212,7 @@ fetch from "http://localhost:${port}/pub/hello.txt" is refused with the read it 
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
 	});
 
-	it("serves a file to a caller that holds the read, under the artifact policy where the server serves rpc calls", async () => {
+	it("serves a file to a caller that holds the read, under the policy of what a page reaches, and the artifact policy where the server serves rpc calls", async () => {
 		const port = await freePort();
 		const hello = `http://localhost:${port}/pub/hello.txt`;
 		const served = (policy: string) => ({
@@ -208,10 +225,13 @@ fetch from "${hello}" carries the policy "${policy}"
 `,
 		});
 		const moduleOptions = { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), ...SERVES_A_SITE };
-		const plain = await passWithDefaults([served("null")], [WebServerStepper, VerifyStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
+		const plain = await passWithDefaults([served(reachPolicy([]))], [WebServerStepper, VerifyStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
 		expect(plain.ok, JSON.stringify(plain.failure)).toBe(true);
 		const rpc = { ...moduleOptions, [getStepperOptionName(WebServerStepper, "RPC")]: "true" };
-		const sandboxed = await passWithDefaults([served(ARTIFACT_POLICY)], [WebServerStepper, VerifyStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions: rpc });
+		const sandboxed = await passWithDefaults([served([ARTIFACT_POLICY, reachPolicy([])].join(", "))], [WebServerStepper, VerifyStepper, LogicStepper], {
+			...DEF_PROTO_OPTIONS,
+			moduleOptions: rpc,
+		});
 		expect(sandboxed.ok, JSON.stringify(sandboxed.failure)).toBe(true);
 	});
 

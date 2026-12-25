@@ -9,7 +9,7 @@ import type { TServing } from "../pipelines/server-settings.js";
 import type { TRouteCalls } from "../ports.js";
 
 /** The settings of a server that names no origin, allows nothing without a delegation and admits every visitor. */
-export const OPEN_SERVING: TServing = { origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined };
+export const OPEN_SERVING: TServing = { origins: [], pageOrigins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined };
 
 /** The calls of a server whose test doesn't state them, each of which throws, so a test states every call its routes run in. */
 const UNSTATED_CALLS: TRouteCalls = {

@@ -1,19 +1,19 @@
 /**
- * Reports what the browser observes of the page to actuality: each script the page's policy refuses, as a failure that
- * states what was refused and how a script runs here, and each long animation frame, as `PAGE_LONG_FRAME_BLIP`
+ * Reports what the browser observes of the page to actuality: each script and each request the page's
+ * policies refuse, as a failure that states what was refused and what a page runs and reaches, and each long animation frame, as `PAGE_LONG_FRAME_BLIP`
  * attributed to its longest script.
  */
 import { recordClientBlip, type TBlipChannel } from "./client-blips.js";
 import { PAGE_LONG_FRAME_BLIP, scriptOf } from "../../domains/blips.js";
-import { HOW_SCRIPTS_RUN, refusal } from "../derivations/refused-script.js";
+import { WHAT_A_PAGE_MAY, refusal } from "../derivations/policy-refusal.js";
 import type { TClientLog, TPageObservers } from "../ports.js";
 
-/** The source a refused script is reported under. */
-const REFUSED_SCRIPTS_SOURCE = "content-security-policy";
+/** The source a refusal is reported under. */
+const REFUSALS_SOURCE = "content-security-policy";
 
-/** Reports each script the page's policy refuses after the call. */
-export function reportRefusedScripts(observers: TPageObservers, log: TClientLog): void {
-	observers.refusedScripts((event) => log.failure(REFUSED_SCRIPTS_SOURCE, refusal(event), new Error(HOW_SCRIPTS_RUN)));
+/** Reports each script and each request the page's policies refuse after the call. */
+export function reportPolicyRefusals(observers: TPageObservers, log: TClientLog): void {
+	observers.policyRefusals((event) => log.failure(REFUSALS_SOURCE, refusal(event), new Error(WHAT_A_PAGE_MAY)));
 }
 
 /** Records each long animation frame of the page, including the frames before the call. Returns whether the browser

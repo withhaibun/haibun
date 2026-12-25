@@ -6,6 +6,6 @@ import { buildReportHtml } from "./page-html.js";
 describe("a report's document", () => {
 	it("states the file name of the bundle its payload holds, whether or not the payload is gzipped", () => {
 		for (const payload of [{ plain: "{}" }, { gzipped: "H4sI" }])
-			expect(buildReportHtml(payload, "shu-report-bundle.js")).toContain(`${INLINED_BUNDLES_ATTRIBUTE}="shu-report-bundle.js"`);
+			expect(buildReportHtml(payload, "shu-report-bundle.js", "a-nonce")).toContain(`${INLINED_BUNDLES_ATTRIBUTE}="shu-report-bundle.js"`);
 	});
 });

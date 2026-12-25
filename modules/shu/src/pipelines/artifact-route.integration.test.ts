@@ -19,7 +19,7 @@ import { runSteppers, type TWorld } from "@haibun/core/lib/world.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { NO_ARTIFACT_REFUSAL, saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
 import StorageFS from "@haibun/storage-fs/storage-fs-stepper.js";
-import { POLICY_HEADER } from "@haibun/web-server-hono/served-folder.js";
+import { POLICY_HEADER, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import { servingInstance, type TServingInstance } from "@haibun/web-server-hono/test/serving-instance.js";
 import GraphSourceStepper from "../graph-source-stepper.js";
 import MonitorStepper from "../monitor-stepper.js";
@@ -84,14 +84,14 @@ describe("an artifact at its address", () => {
 	}, 60_000);
 	afterAll(() => served.stop());
 
-	it("serves the file to a reader whose proof states a private read, so that no cache keeps it and it runs no script", async () => {
+	it("serves the file to a reader whose proof states a private read, so that no cache keeps it and it runs no script and reaches no other origin", async () => {
 		const response = await readAs(READER, paths.own);
 		expect([response.status, await response.text()]).toEqual([200, PAGE]);
 		expect(["content-type", "cache-control", "x-content-type-options", POLICY_HEADER].map((name) => response.headers.get(name))).toEqual([
 			MEDIA_TYPE.html,
 			CACHED.unkept,
 			"nosniff",
-			ARTIFACT_POLICY,
+			[ARTIFACT_POLICY, reachPolicy([])].join(", "),
 		]);
 	});
 

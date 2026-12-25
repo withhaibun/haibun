@@ -5,6 +5,7 @@
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { callTurn, readerAt, REQUEST_CALL, runInCall, turnBound, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
 import { outsideReceiver, turnRefusal } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
+import { POLICY_HEADER, REFERRER_POLICY, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import { isSafeMethod } from "@haibun/core/lib/domains/http-method.js";
 import { callRefused, REFUSED_INVOCATION } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { TURN_HEADER, turnOfHeader, unboundRoute } from "@haibun/core/lib/transport/domains/turn-header.js";
@@ -134,6 +135,15 @@ export class ServerHono implements IWebServer {
 
 	private createApp(): void {
 		this._app = new Hono({ router: new LinearRouter() });
+		// Every response states what a document of this server may reach, beside the policy its route states, so a page that states none is held too. A
+		// browser also resolves the hosts a page links to, before a reader follows one, unless the response states otherwise.
+		const reach = reachPolicy(this.serving.pageOrigins);
+		this._app.use("*", async (c, next) => {
+			await next();
+			c.header(POLICY_HEADER, reach, { append: true });
+			c.header("Referrer-Policy", REFERRER_POLICY);
+			c.header("X-DNS-Prefetch-Control", "off");
+		});
 		// On every interface, the server serves only requests addressed to a host it serves (admitsHost), so a page whose
 		// name rebinds to this machine doesn't reach it as a page of its own. The request's address holds the host its Host
 		// header names, since the Node server builds the address from that header. A request comes from this machine where its

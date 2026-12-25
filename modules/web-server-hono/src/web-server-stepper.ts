@@ -14,7 +14,16 @@ import { basicAuthPasswords, basicAuthUsers } from "@haibun/core/lib/domains/bas
 import { wholeValue } from "@haibun/core/lib/steps/domains/secrets.js";
 import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
-import { DEFAULT_PORT, endpointDomainDefinition, originList, servedOrigins, WEB_SERVER_CAPABILITIES, WEB_SERVER_STEPPER } from "./domains/web-server.js";
+import {
+	DEFAULT_PORT,
+	endpointDomainDefinition,
+	originsParsed,
+	ORIGINS_HOLD,
+	PAGE_ORIGINS_HOLD,
+	servedOrigins,
+	WEB_SERVER_CAPABILITIES,
+	WEB_SERVER_STEPPER,
+} from "./domains/web-server.js";
 import { FOLLOWER_WRITES_IN_FLIGHT } from "./machines/follower.js";
 import { capabilityVerifier, largeBodyRefusal } from "./pipelines/capability-verifier.js";
 import { SSETransport } from "./pipelines/event-stream.js";
@@ -90,15 +99,11 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		INTERFACE: { desc: "The interface the web server listens on, such as 0.0.0.0 for every interface", default: LOOPBACK_INTERFACE, parse: (input: string) => ({ result: input }) },
 		ORIGINS: {
 			desc: "Each address the server is reached at, with its scheme, separated by commas, such as https://example.org. The server only serves requests addressed to one of these hosts, and in development also to a loopback name. A proxy's forwarded host is accepted only when it is one of these hosts, and /mcp allows cross-origin calls only from pages served at one of them. Required in production (NODE_ENV=production)",
-			parse: (input: string) => {
-				try {
-					// This parse checks the option's syntax before the PORT option is read, so the default port resolves each `self` port.
-					originList(input, DEFAULT_PORT);
-					return { result: input };
-				} catch (e) {
-					return { parseError: `ORIGINS: ${errorDetail(e)}` };
-				}
-			},
+			parse: originsParsed("ORIGINS", ORIGINS_HOLD),
+		},
+		PAGE_ORIGINS: {
+			desc: "The other origins a page of this server may read from, with their schemes, separated by commas, such as https://tiles.example.org for the tiles of a map. A page reads images, fonts, media, frames and data from them, and doesn't run a script from them. When unset, a page reaches only this server",
+			parse: originsParsed("PAGE_ORIGINS", PAGE_ORIGINS_HOLD),
 		},
 		ALLOW_WITHOUT_DELEGATION: {
 			desc: "Actions every caller may take without a delegation, separated by commas, in addition to what the caller's delegation allows. For example, Read:public makes a site anyone may read. When unset, a caller may take only the actions its proof allows, and a caller that proves no key may call only steps that require no action",
@@ -129,7 +134,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	port: number = DEFAULT_PORT;
 	hostname: string = LOOPBACK_INTERFACE;
 	/** The origins each feature's server is reached at, what every caller may do without a delegation, and whom every route admits by HTTP basic auth. */
-	serving: TServing = { origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined };
+	serving: TServing = { origins: [], pageOrigins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined };
 	/** Whether each feature's server serves RPC calls to actuality's steps. */
 	rpc = false;
 
