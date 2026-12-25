@@ -6,6 +6,7 @@ import {
 	markdownRef,
 	parseRefHref,
 	parseTextDirective,
+	malformedHrefRefusal,
 	resolveLinkTarget,
 	textDirectiveFor,
 	splitPart,
@@ -92,6 +93,7 @@ describe("resolveLinkTarget", () => {
 		expect(resolveLinkTarget("https://www.w3.org/TR/annotation-model/", isType)).toBeNull();
 		expect(resolveLinkTarget("#introduction", isType)).toBeNull();
 		expect(resolveLinkTarget("#Unknown:x", isType)).toBeNull();
+		expect(resolveLinkTarget("#\\w.%:-", isType), "such as part of a pattern that a model's reply states").toBeNull();
 		expect(resolveLinkTarget("", isType)).toBeNull();
 	});
 });
@@ -113,6 +115,10 @@ describe("a part of a record", () => {
 
 describe("writing a reference", () => {
 	const [DOCUMENT, DID] = ["Document", "did:key:z6Mk(test)"];
+
+	it("refuses a record's id whose percent-encoding is malformed", () => {
+		expect(() => resolveLinkTarget("#Document:50%", isType)).toThrow(malformedHrefRefusal("50%"));
+	});
 
 	it("writes the href resolveLinkTarget reads back, an id with colons and parentheses whole", () => {
 		expect(resolveLinkTarget(typedHref(DOCUMENT, DID), isType)).toEqual({ kind: "individual", persistedAs: DOCUMENT, id: DID });

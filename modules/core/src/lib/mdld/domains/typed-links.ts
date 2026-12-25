@@ -191,12 +191,16 @@ export function typedText(text: string): { readonly rel: string; readonly linkTe
 	return { rel: groups.rel, ...(groups.linkText ? { linkText: groups.linkText } : {}) };
 }
 
-/** Decodes an href to the text the author wrote, because markdown-it percent-encodes link destinations. */
-function decodeHref(href: string, context: string): string {
+/** The refusal of a record's id in an href that can't be decoded. */
+export const malformedHrefRefusal = (id: string): string =>
+	`reference link: "${id}" isn't a valid link destination because its percent-encoding is malformed. Write a literal % as %25.`;
+
+/** Decodes a record's id in an href to the text the author wrote, because markdown-it percent-encodes link destinations. */
+function decodedId(id: string): string {
 	try {
-		return decodeURIComponent(href);
+		return decodeURIComponent(id);
 	} catch {
-		throw new Error(`${context}: "${href}" isn't a valid link destination because its percent-encoding is malformed. Write a literal % as %25.`);
+		throw new Error(malformedHrefRefusal(id));
 	}
 }
 
@@ -272,13 +276,13 @@ export function resolveLinkTarget(href: string | null | undefined, isType: (name
 	if (!href) return null;
 	const { base, directive } = splitDirective(href);
 	if (!base.startsWith("#")) return null;
-	const key = decodeHref(base.slice(1), "reference link");
-	if (!key) return null;
+	const key = base.slice(1);
 	const colon = key.indexOf(":");
 	if (colon === -1) return isType(key) ? { kind: DENOTES.type, persistedAs: key } : null;
 	const persistedAs = key.slice(0, colon);
-	const id = key.slice(colon + 1);
-	if (!persistedAs || !id || !isType(persistedAs)) return null;
+	if (!persistedAs || !isType(persistedAs)) return null;
+	const id = decodedId(key.slice(colon + 1));
+	if (!id) return null;
 	const anchor = directive === undefined ? undefined : parsePart(directive);
 	return { kind: DENOTES.individual, persistedAs, id, ...(anchor ? { anchor } : {}) };
 }
