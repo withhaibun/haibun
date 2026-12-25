@@ -25,7 +25,7 @@ const formOf = (method: string) => ({
 	run: stepRun(method, AUTHORING_CALL),
 });
 const PREVIEW = formOf(RPC_METHOD.INDIVIDUALS_OF);
-const TYPE = formOf(stepMethodName(VARIABLES_STEPPER, "defineHypermediaDomain"));
+const TYPE = formOf(stepMethodName(VARIABLES_STEPPER, "declareType"));
 const RULE = formOf(stepMethodName(WAYFARE_STEPPER, "saveDeclaration"));
 
 /** Enters `text` in the input at `input`. */
