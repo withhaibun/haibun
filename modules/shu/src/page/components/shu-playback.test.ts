@@ -138,11 +138,17 @@ describe("playing through a run", () => {
 		expect(frames.pending(), "a frame isn't left to draw").toBe(0);
 	});
 
-	it("doesn't set a cursor when an event hasn't happened yet, rather than playing an empty run", async () => {
+	it("offers no press that places the cursor until the page has read actuality, which states where it begins", async () => {
 		timeCursor.set(null);
 		const el = await mounted(new ShuPlayback());
-		await click(el, SHU_TARGETS["playback-play"]);
+		const placing = (): boolean[] =>
+			(["playback-restart", "playback-play"] as const).map((id) => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS[id]))?.hasAttribute("disabled") === true);
+		expect(placing()).toEqual([true, true]);
+		for (const id of ["playback-restart", "playback-play"] as const) await click(el, SHU_TARGETS[id]);
 		expect(timeCursor.get()).toBeNull();
+		await graphActualitySource("info", false).ready();
+		await el.updateComplete;
+		expect(placing()).toEqual([false, false]);
 	});
 });
 

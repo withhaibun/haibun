@@ -17,11 +17,12 @@ import { iconToggle, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { followRecordedActualityFeature } from "../client-cache/controllers/device-controller.js";
-import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
+import { actualitySources, actualitySpan, subscribeActualitySources } from "../client-cache/controllers/actuality-controller.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { optionTpl } from "./option.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
+import type { ActualitySource } from "../client-cache/ports.js";
 
 /** Playback rates. The two below 1 run slower than actuality did, for a dense burst to watch as it plays. */
 const SPEED_OPTIONS = [0.02, 0.05, 1, 2];
@@ -61,25 +62,38 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 
 	protected override onConnected(): void {
 		this.autoTeardown(() => this.#stop());
+		// The controls that place the cursor along actuality are offered once a view has read it, which is what states where it begins and ends.
+		// A reading that fails leaves them unoffered, and the view that reads by it states why.
+		const offered = (source: ActualitySource): void => {
+			if (!source.loaded)
+				void source
+					.ready()
+					.finally(() => this.requestUpdate())
+					.catch(() => undefined);
+		};
+		for (const source of actualitySources()) offered(source);
+		this.autoTeardown(subscribeActualitySources(offered));
 	}
 
 	/** What playing runs between: the shared log's span, read without requesting a window of it. This control doesn't keep
-	 *  running bounds of its own, and doesn't register a subscription that would hold actuality in memory after it is put away. */
-	get #span(): { first: number; last: number } {
-		return actualitySpan();
+	 *  running bounds of its own, and doesn't register a subscription that would hold actuality in memory after it is put away.
+	 *  Undefined until a view has read actuality: a cursor placed from no beginning would be played from 1970. */
+	get #span(): { first: number; last: number } | undefined {
+		const span = actualitySpan();
+		return span.last === 0 ? undefined : span;
 	}
 
 	/** Whether the cursor has reached the end of actuality. Derived rather than kept: every place that would have written
 	 *  it is this same comparison, and the template doesn't render from it. */
 	get #atEnd(): boolean {
-		return this.#currentTime >= this.#span.last;
+		return this.#span === undefined || this.#currentTime >= this.#span.last;
 	}
 
 	/** The cursor moved somewhere else: a rail seek, a row click. Playing from here means playing from there. Its own
 	 *  publishes come back through here, and re-reading them would conflict with the frame that is mid-flight. */
 	#cursorMoved(cursor: number | null): void {
-		const at = cursor === null ? this.#span.last : cursor;
-		if (at === this.#currentTime) return;
+		const at = cursor ?? this.#span?.last;
+		if (at === undefined || at === this.#currentTime) return;
 		this.#currentTime = at;
 	}
 
@@ -99,7 +113,9 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 		const now = performance.now();
 		const elapsed = now - this.#lastFrame;
 		this.#lastFrame = now;
-		const last = this.#span.last; // read once: this runs every frame
+		const span = this.#span; // read once: this runs every frame
+		if (span === undefined) return this.#stop();
+		const { last } = span;
 		this.#currentTime = Math.min(last, this.#currentTime + elapsed * this.state.speed);
 		this.#publish();
 		if (this.#currentTime >= last) return this.#stop();
@@ -108,8 +124,8 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 
 	private onPlay = (): void => {
 		if (this.state.playing) return this.#stop();
+		if (this.#span === undefined) return;
 		const { first, last } = this.#span;
-		if (last === 0) return; // actuality doesn't have an event yet, so playback doesn't have a span to play through
 		this.#lastFrame = performance.now();
 		if (this.#currentTime >= last) this.#currentTime = first;
 		this.setState({ playing: true });
@@ -117,6 +133,7 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 	};
 
 	private onRestart = (): void => {
+		if (this.#span === undefined) return;
 		this.#currentTime = this.#span.first - 1;
 		this.#publish();
 	};
@@ -134,9 +151,10 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 	};
 
 	render(): TemplateResult {
+		const disabled = this.#span === undefined;
 		return html`
-			${iconToggle({ concern: pageConcern("playback-restart"), symbol: SHU_SYMBOLS.restart, press: this.onRestart })}
-			${iconToggle({ concern: pageConcern("playback-play"), symbol: this.state.playing ? SHU_SYMBOLS.pause : SYMBOLS.play, press: this.onPlay })}
+			${iconToggle({ concern: pageConcern("playback-restart"), symbol: SHU_SYMBOLS.restart, disabled, press: this.onRestart })}
+			${iconToggle({ concern: pageConcern("playback-play"), symbol: this.state.playing ? SHU_SYMBOLS.pause : SYMBOLS.play, disabled, press: this.onPlay })}
 			${iconToggle({ concern: pageConcern("playback-live"), symbol: SHU_SYMBOLS.live, press: this.onLive })}
 			<select data-concern=${SHU_CONCERNS["playback-speed"]} title="Playback speed" @change=${this.onSpeed}>
 				${SPEED_OPTIONS.map((speed) => optionTpl(String(speed), String(this.state.speed), formatSpeed(speed)))}
