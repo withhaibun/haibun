@@ -1,7 +1,9 @@
 /**
  * <shu-combobox>: a text input that offers options, filters them by what a reader types, and holds the one a reader picks.
  * The list renders in the combobox's own shadow root as a manual popover, so it shows in the top layer above a container
- * that clips, and a click on it lands within the view that holds the combobox. A pick dispatches `combo-change`.
+ * that clips, and a click on it lands within the view that holds the combobox. A pick dispatches `combo-change`, and what a reader types
+ * dispatches `combo-words`, by which a holder whose options are a part of more records searches them and states what it found (`found`,
+ * `matched`).
  */
 import { comboboxPart, roleOf, optionPart, labelledAs, decorative } from "./accessible-attributes.js";
 import { comboboxReadyKey, SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -52,6 +54,8 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			li { display: flex; align-items: baseline; gap: var(--shu-space-2); padding: var(--shu-space-1) var(--shu-space-3); cursor: pointer; white-space: nowrap; }
 			li.focused, li[role="option"]:hover { background: var(--shu-bg-hover); }
 			li.group { font-size: var(--shu-font-xs); font-weight: 600; letter-spacing: 0.05em; color: var(--shu-fg-faded); background: var(--shu-bg-soft); cursor: default; }
+			.choices { display: flex; flex-direction: column; flex: 0 0 auto; }
+			.more { display: block; padding: var(--shu-space-1) var(--shu-space-3); color: var(--shu-fg-faded); }
 			li.unmatched { color: var(--shu-fg-faded); font-style: italic; cursor: default; }
 			.mark { flex: 0 0 1.1em; text-align: center; }
 			.option { flex: 1 1 auto; min-width: 0; }
@@ -67,9 +71,11 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	readonly #list = new ComboboxController(this);
 	/** The value of the option a reader pointed at last, whose details the list shows while it offers the option. */
 	@state() private accessor pointed: string | undefined = undefined;
+	/** The option a reader picked, whose label the closed control shows where a later search's options leave it out. */
+	#picked: TComboboxOption | undefined;
 
 	constructor() {
-		super(ComboboxSchema, { value: "", options: [], placeholder: "", label: "", shown: "", accepts: false });
+		super(ComboboxSchema, { value: "", options: [], placeholder: "", label: "", shown: "", accepts: false, found: "", matched: 0 });
 	}
 
 	protected override onAttributeChanged(name: string, _old: string | null, val: string | null): void {
@@ -89,9 +95,13 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		return this.state.shown;
 	}
 
-	/** The options the control offers. A parent binds `.options`, and a view that builds the element calls `setOptions`. */
+	/** The options the control offers. A parent binds `.options`, and a view that builds the element calls `setOptions`. A title a reader typed
+	 *  and left before the options that hold it were read names its option once they are. */
 	setOptions(options: TComboboxOption[]): void {
 		this.setState({ options });
+		const { accepts, value } = this.state;
+		const named = accepts ? this.#named(value) : undefined;
+		if (named !== undefined && named.value !== value) this.setState({ value: named.value });
 	}
 	set options(options: TComboboxOption[]) {
 		this.setOptions(options);
@@ -103,6 +113,16 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	/** Whether text that doesn't name an option is a value of its own, such as the id of a record not yet stored. */
 	set accepts(accepts: boolean) {
 		this.setState({ accepts });
+	}
+
+	/** The words the holder found the options for, empty where they are the first of what it offers. */
+	set found(found: string) {
+		this.setState({ found });
+	}
+
+	/** How many records match what the holder offers, which may be more than its options. */
+	set matched(matched: number) {
+		this.setState({ matched });
 	}
 
 	/** Holds `value` and closes the list. */
@@ -146,7 +166,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	/** What the closed control shows: the text its holder states, else the chosen option's label, else the value itself. */
 	get #held(): string {
 		if (this.state.shown !== "") return this.state.shown;
-		const chosen = this.state.options.find((o) => o.value === this.state.value);
+		const chosen = this.state.options.find((o) => o.value === this.state.value) ?? (this.#picked?.value === this.state.value ? this.#picked : undefined);
 		return chosen === undefined ? this.state.value : chosen.label;
 	}
 
@@ -156,9 +176,13 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		const text = this.#list.filter.trim();
 		const q = text.toLowerCase();
 		if (q === "") return this.state.options;
+		// Options the holder found for the text may hold it in a field they don't show, so each is offered.
+		const found = text === this.state.found;
 		const entered = this.state.accepts && !this.state.options.some((o) => o.value === text) ? [{ value: text, label: text, secondary: NEW_ENTRY }] : [];
 		const labelled = this.state.options.filter((o) => o.label.toLowerCase().includes(q));
-		const other = this.state.options.filter((o) => !o.label.toLowerCase().includes(q) && (o.value.toLowerCase().includes(q) || o.secondary?.toLowerCase().includes(q) === true));
+		const other = this.state.options.filter(
+			(o) => !o.label.toLowerCase().includes(q) && (found || o.value.toLowerCase().includes(q) || o.secondary?.toLowerCase().includes(q) === true),
+		);
 		return [...entered, ...labelled, ...other];
 	}
 
@@ -169,11 +193,18 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		if (this.#list.open) return;
 		(e.target as HTMLInputElement).select();
 		this.#list.offer();
+		if (this.state.found !== "") this.#words("");
 	};
 
 	/** Filters the options by what the reader typed. The control holds its value until a pick, as its holder does. */
 	#onInput(text: string): void {
 		this.#list.filterBy(text, true);
+		this.#words(text);
+	}
+
+	/** States what a reader typed, for a holder that searches for it. */
+	#words(words: string): void {
+		this.dispatchEvent(new CustomEvent("combo-words", { detail: { words } }));
 	}
 
 	/** Closes the list, whose options a reader no longer points at. */
@@ -196,7 +227,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		const input = e.target as HTMLInputElement;
 		// A driver that fills the input can press a key before the input event commits its text.
 		if (!this.#list.open) this.#list.filterBy(input.value, input.value !== this.#held);
-		else if (input.value !== this.#list.filter) this.#list.filterBy(input.value, true);
+		else if (input.value !== this.#list.filter) this.#onInput(input.value);
 		const offered = this.#offered;
 		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 			e.preventDefault();
@@ -241,6 +272,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	};
 
 	#pick(option: TComboboxOption): void {
+		this.#picked = option;
 		this.setState({ value: option.value });
 		this.#close();
 		this.dispatchEvent(new CustomEvent("combo-change", { detail: { value: option.value, label: option.label }, bubbles: true, composed: true }));
@@ -276,8 +308,13 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 				${pointedAt(o.value, (pointed) => pointed && (this.pointed = o.value))}><span class="mark" ${decorative()}>${chosen ? SYMBOLS.chosen.glyph : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
 			return [header, option];
 		});
+		const more =
+			this.state.matched > this.state.options.length
+				? `${this.state.options.length} of ${this.state.matched} records are offered. Type the title or the id of another to choose it.`
+				: "";
 		return html`<div class="list" popover="manual">
-			<ul id=${LIST_ID} ${roleOf("listbox")} tabindex="-1" @mousedown=${this.#onPress} @click=${this.#onPress}>${offered.length === 0 ? html`<li class="unmatched">The text doesn't match an option</li>` : items}</ul>
+			<div class="choices"><ul id=${LIST_ID} ${roleOf("listbox")} tabindex="-1" @mousedown=${this.#onPress} @click=${this.#onPress}>${offered.length === 0 ? html`<li class="unmatched">The text doesn't match an option</li>` : items}</ul>
+			<span class="more" ${roleOf("status")} data-concern=${SHU_CONCERNS["combobox-more"]}>${more}</span></div>
 			${detailed ? html`<aside data-role="details-panel">${shownDetails}</aside>` : nothing}
 		</div>`;
 	}

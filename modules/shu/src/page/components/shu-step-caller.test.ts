@@ -8,6 +8,7 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ADD_RELATION_LABEL, ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import * as z from "zod";
 import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { deriveNamingDomains, DOMAIN_RECORD_ID, mapDefinitionsToDomains, refDomainKey } from "@haibun/core/lib/domains/domains.js";
@@ -15,6 +16,8 @@ import { Access, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL } from "@haibu
 import { noteDomainDefinition } from "@haibun/core/lib/domains/note-domain.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { SEARCH_DEBOUNCE_MS } from "../controllers/clock-controller.js";
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { persistedTypeDefinition, stepsShown, refusalsIn, stepNames, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
@@ -454,6 +457,37 @@ describe("shu-step-caller", () => {
 		);
 	});
 
+	it("marks the type of a relation whose record is stated by its id alone, and not its id", async () => {
+		const { caller, sent } = await aPostForm({ id: "p1", rating: "low" });
+		await choose(caller, relations(caller) as HTMLSelectElement, "actor");
+		await pickRecord(caller, "data.actor.0.@id", "g1");
+		await submitted(caller);
+		expect(sent).toEqual([]);
+		const marked = (field: string) => caller.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["field-error"](`create-typed-0-data-actor-0-${field}`)))?.textContent;
+		expect([marked("@type"), marked("@id")]).toEqual([FIELD_REQUIRED, undefined]);
+	});
+
+	it("takes a number, true or a structure typed into a field of any value as that value, and other text as text, and states which it took", async () => {
+		const { caller, sent } = await aPostForm({ id: "p1", rating: "low" });
+		const taken = () => caller.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["value-type"]("create-typed-0-data-extra")))?.textContent;
+		const entered: [string, unknown, string][] = [
+			["42", 42, "number"],
+			["true", true, "boolean"],
+			['"42"', "42", "string"],
+			["12 eggs", "12 eggs", "string"],
+			["[1]", [1], "array"],
+		];
+		for (const [text, value, type] of entered) {
+			const input = control<HTMLInputElement>(caller, "data.extra");
+			input.value = text;
+			input.dispatchEvent(new Event("input"));
+			await caller.updateComplete;
+			expect(taken(), text).toBe(type);
+			await submitted(caller);
+			expect((sent.at(-1) as { extra: unknown }).extra, text).toEqual(value);
+		}
+	});
+
 	it("keeps each row's value as a row before it is removed, though a reader changed the row removed", async () => {
 		const { caller } = await aPostForm({ id: "p1", rating: "low", cites: [referenceTo(PERSON, "ann"), referenceTo(PERSON, "ann")] });
 		await pickRecord(caller, "data.cites.0.@id", "bo");
@@ -770,5 +804,119 @@ describe("shu-step-caller", () => {
 		await nextTask();
 		await caller.updateComplete;
 		expect(refusalsIn(caller)).toMatchObject([{ error: undeclaredStepRefusal(STEP) }]);
+	});
+
+	describe("a picker of more records of a type than it offers", () => {
+		/** The records of the type, more than a picker offers at first, whose titles state their place. */
+		const RECORDS = Array.from({ length: 150 }, (_, at) => ({ "@type": NOTE, id: `note-${at + 1}`, title: `Note number ${at + 1}`, generatedAtTime: "2026-11-06T00:00:00Z" }));
+		const CHOSEN = itemAt(RECORDS, 119);
+		const RATE_NOTE: TStepSpec = {
+			...stepNames("NoteStepper", "rateNote"),
+			pattern: "rate note {id: record-id} of {label: persisted-type}",
+			paramDomains: { label: DOMAIN_PERSISTED_TYPE, id: DOMAIN_RECORD_ID },
+			recordIds: { id: "label" },
+			inputSchema: { type: "object", properties: { label: { type: "string" }, id: { type: "string" } }, required: ["label", "id"] },
+		};
+		/** What the site's store holds, which a test adds to, and whether it refuses a search. */
+		let held: typeof RECORDS;
+		let refusing: boolean;
+		let sent: unknown[];
+		/** The words of each search the site is sent. */
+		let searches: string[];
+
+		beforeEach(() => {
+			held = [...RECORDS];
+			refusing = false;
+			sent = [];
+			searches = [];
+			const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin), []);
+			page.siteAnswers((method, params) => {
+				if (method === RATE_NOTE.method) sent.push(params);
+				if (method !== GRAPH_QUERY.method) return rpcAnswer({}, 200);
+				const { textQuery, idPrefix, bound } = params.query as { textQuery?: string; idPrefix?: string; bound: { limit: number } };
+				if (textQuery !== undefined) searches.push(textQuery);
+				if (refusing && textQuery !== undefined) return rpcAnswer({ error: "the store is closed", verdict: VERDICT.refuted }, 422);
+				const matching = held.filter((record) =>
+					textQuery === undefined ? idPrefix === undefined || record.id.startsWith(idPrefix) : record.title.toLowerCase().includes(textQuery.toLowerCase()),
+				);
+				return rpcAnswer({ vertices: matching.slice(0, bound.limit), edges: [], total: matching.length, saturated: false }, 200);
+			});
+			declareRegistry(stepsShown([RATE_NOTE, GRAPH_QUERY], {}, concerns));
+		});
+
+		/** A caller of the step with its picker's list open, once the picker holds the first records. */
+		async function picking(offered = 100, searched: string[] = []): Promise<{ caller: ShuStepCaller; combo: ShuCombobox }> {
+			const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
+			for (const [name, value] of Object.entries({ step: RATE_NOTE.method, inline: "", verb: "rate", params: JSON.stringify({ label: NOTE }) })) caller.setAttribute(name, value);
+			document.body.appendChild(caller);
+			await vi.waitFor(() => expect(control<ShuCombobox>(caller, "id").options.length).toBe(offered));
+			searches = searched;
+			const combo = control<ShuCombobox>(caller, "id");
+			combo.shadowRoot?.querySelector<HTMLInputElement>(".combo-input")?.dispatchEvent(new Event("focus"));
+			await combo.updateComplete;
+			return { caller, combo };
+		}
+		const titles = (combo: ShuCombobox): string[] => combo.options.map(({ label }) => label);
+		const stated = (combo: ShuCombobox): string => combo.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["combobox-more"]))?.textContent ?? "";
+
+		it("states how many records there are, offers the record a reader types the title of, and calls with it", async () => {
+			const { caller, combo } = await picking();
+			expect(stated(combo)).toBe("100 of 150 records are offered. Type the title or the id of another to choose it.");
+			expect(titles(combo)).not.toContain(CHOSEN.title);
+			combo.enter(CHOSEN.title);
+			await vi.waitFor(() => expect(titles(combo)).toEqual([CHOSEN.title]));
+			await pickRecord(caller, "id", CHOSEN.title);
+			await submitted(caller);
+			expect(sent).toEqual([{ label: NOTE, id: CHOSEN.id }]);
+		});
+
+		it("holds the record whose title a reader typed and left before the search ended, once the search finds it", async () => {
+			const { caller, combo } = await picking();
+			combo.enter(CHOSEN.title);
+			combo.shadowRoot?.querySelector(".combo-input")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+			await vi.waitFor(() => expect(combo.value).toBe(CHOSEN.id));
+			await submitted(caller);
+			expect(sent).toEqual([{ label: NOTE, id: CHOSEN.id }]);
+		});
+
+		it("shows the refusal of a search, and keeps the records it offered", async () => {
+			const { caller, combo } = await picking();
+			refusing = true;
+			combo.enter(CHOSEN.title);
+			await vi.waitFor(() =>
+				expect(
+					refusalsIn(caller)
+						.map(({ error }) => error)
+						.join(),
+				).toContain("the store is closed"),
+			);
+			expect(combo.options).toHaveLength(100);
+		});
+
+		it("searches the store only where the type holds more records than the picker offers", async () => {
+			held = RECORDS.slice(0, 3);
+			const searches: string[] = [];
+			const { combo } = await picking(3, searches);
+			vi.useFakeTimers();
+			combo.enter("Note number 2");
+			await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
+			vi.useRealTimers();
+			await combo.updateComplete;
+			expect(combo.shadowRoot?.querySelectorAll("li[data-value]")).toHaveLength(2);
+			expect(searches).toEqual([]);
+		});
+
+		it("reads the records of its search again as a record of the type is written", async () => {
+			const { combo } = await picking();
+			combo.enter(CHOSEN.title);
+			await vi.waitFor(() => expect(titles(combo)).toEqual([CHOSEN.title]));
+			held.push({ ...CHOSEN, id: "note-151" });
+			page.emit(
+				quadObservation("write", 1, [
+					{ accessLevel: Access.private, subject: "note-151", predicate: "title", object: CHOSEN.title, namedGraph: NOTE, timestamp: 1 },
+				]) as unknown as Parameters<typeof page.emit>[0],
+			);
+			await vi.waitFor(() => expect(combo.options.map(({ value }) => value)).toEqual([CHOSEN.id, "note-151"]));
+		});
 	});
 });

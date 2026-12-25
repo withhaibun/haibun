@@ -26,7 +26,7 @@ import { outcomeOf, type TCallOutcome } from "../../pipelines/call-step.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import type { ShuElement } from "../../components/shu-element.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
-import { listRecords } from "../../controllers/read-controller.js";
+import { typeRecords } from "../../controllers/read-controller.js";
 import { getAvailableSteps, requireStep } from "../../controllers/registry-controller.js";
 import { EARL_TEST_CRITERION, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
@@ -350,8 +350,8 @@ export function sceneUnoffered(name: string): TPageRefusal {
 
 /** Reads the scenes saved here, newest first. */
 export async function savedScenes(why: string): Promise<TCallOutcome<TScene[]>> {
-	const read = await listRecords(sceneType(), why);
-	return read.ok ? { ok: true, value: scenesOf(read.value.vertices) } : read;
+	const read = await typeRecords([sceneType()], "", why);
+	return read.ok ? { ok: true, value: scenesOf(read.value.records.map(({ row }) => row)) } : read;
 }
 
 /** Returns the scenes a reader picks among: the `saved` ones, and each built-in one whose name no saved scene takes, since a

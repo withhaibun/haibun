@@ -12,16 +12,15 @@ import { html, css, nothing, type TemplateResult } from "lit";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VARIABLES_STEPPER } from "@haibun/core/steps/domains/variables-actions.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
-import type { TGraphQueryResult } from "@haibun/core/lib/steps/domains/quad-types.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { AUTHORING_CALL, RPC_METHOD, SHU_EVENT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
-import { listRecords } from "../controllers/read-controller.js";
+import type { TTypeRecords } from "../controllers/read-controller.js";
+import { TypeRecordsController } from "../controllers/type-records-controller.js";
 import { idOf } from "../controllers/record-controller.js";
 import { availableStepsRead, typeProducedBy } from "../controllers/registry-controller.js";
-import { TypeChangesController } from "../controllers/type-changes-controller.js";
 import { emptyState } from "./empty-state.js";
 import { loadTpl } from "./load-renders.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js";
@@ -78,15 +77,10 @@ export class ShuAuthoring extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The steps this instance declares, by which the view shows the forms it can offer. */
 	readonly #steps = new LoadController<TStepDefinition[]>(this, availableStepsRead, ({ ok }) => {
-		if (ok && savedType() !== undefined) void this.#saved.run();
+		if (ok && savedType() !== undefined) void this.#saved.read.run();
 	});
 	/** The declarations saved. */
-	readonly #saved = new LoadController<TGraphQueryResult>(this, () => listRecords(requiredSavedType(), "the saved declarations"));
-	readonly #changes = new TypeChangesController(
-		this,
-		() => new Set([savedType()].filter((type) => type !== undefined)),
-		() => this.#saved.reread(),
-	);
+	readonly #saved = new TypeRecordsController(this, () => [requiredSavedType()], "the saved declarations");
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -94,15 +88,15 @@ export class ShuAuthoring extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The saved declarations the view lists, by what each declares. */
 	summarizeForContext(): TLinkedData | null {
-		const saved = this.#saved.page;
-		return saved === undefined ? null : { "@type": requiredSavedType(), name: SHU_VIEW_TITLE.authoring, items: saved.vertices.map((row) => ({ id: idOf(row) })) };
+		const saved = this.#saved.read.page;
+		return saved === undefined ? null : { "@type": requiredSavedType(), name: SHU_VIEW_TITLE.authoring, items: saved.records.map(({ row }) => ({ id: idOf(row) })) };
 	}
 
 	protected override onConnected(): void {
 		void this.#steps.run();
 		// A store that keeps no database doesn't announce a record's write, so the view reads again after a form of its own returns too.
 		this.autoListen(this.renderRoot, SHU_EVENT.STEP_SUCCESS, () => {
-			if (savedType() !== undefined) this.#saved.reread();
+			if (savedType() !== undefined) this.#saved.read.reread();
 		});
 	}
 
@@ -117,10 +111,10 @@ export class ShuAuthoring extends ShuElement<typeof EmptyStateSchema> {
 		);
 	}
 
-	#savedTpl({ vertices }: TGraphQueryResult): TemplateResult {
+	#savedTpl({ records }: TTypeRecords): TemplateResult {
 		const persistedAs = requiredSavedType();
-		if (vertices.length === 0) return emptyState({ message: NONE_SAVED, next: html`A form above saves one as a ${typeRef(persistedAs)}.` });
-		return html`<ul>${vertices.map((row) => {
+		if (records.length === 0) return emptyState({ message: NONE_SAVED, next: html`A form above saves one as a ${typeRef(persistedAs)}.` });
+		return html`<ul>${records.map(({ row }) => {
 			const id = idOf(row);
 			return html`<li>${recordRef({ persistedAs, id }, id, pageConcern("authoring-saved-row", id))}</li>`;
 		})}</ul>`;
@@ -133,7 +127,7 @@ export class ShuAuthoring extends ShuElement<typeof EmptyStateSchema> {
 					? nothing
 					: html`<section data-concern=${SHU_CONCERNS["authoring-saved"]}>
 				<h3>Saved declarations</h3>
-				${loadTpl(this.#saved, html`Reading the saved declarations`, (saved) => this.#savedTpl(saved))}
+				${loadTpl(this.#saved.read, html`Reading the saved declarations`, (saved) => this.#savedTpl(saved))}
 			</section>`
 			}`;
 	}

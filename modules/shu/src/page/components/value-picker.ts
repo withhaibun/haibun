@@ -34,5 +34,5 @@ export const RECORD_ID_PLACEHOLDER = "(pick or type id)";
 export const recordTpl = ({ name, label, key, invalid }: TPickerControl, type: string | undefined, id: string, offered: TRecordOptions | undefined): TemplateResult =>
 	html`${keyed(
 		type,
-		html`<shu-combobox name=${name} label=${label} concern=${SHU_CONCERNS["step-input"]} concern-key=${key} placeholder=${`${label} ${RECORD_ID_PLACEHOLDER}`} .accepts=${true} .value=${id} .options=${offered?.options ?? []} ${controlState("invalid", invalid)}></shu-combobox>`,
+		html`<shu-combobox name=${name} label=${label} concern=${SHU_CONCERNS["step-input"]} concern-key=${key} placeholder=${`${label} ${RECORD_ID_PLACEHOLDER}`} .accepts=${true} .value=${id} .options=${offered?.options ?? []} .found=${offered?.found ?? ""} .matched=${offered?.matched ?? 0} @combo-words=${(e: CustomEvent<{ words: string }>) => offered?.search(e.detail.words)} ${controlState("invalid", invalid)}></shu-combobox>`,
 	)}${offered === undefined ? nothing : loadRefusalTpl(offered.read)}`;

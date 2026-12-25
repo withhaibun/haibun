@@ -59,6 +59,8 @@ import {
 	startValues,
 	takesJson,
 	textOf,
+	anyValueType,
+	unchosenTypes,
 	valuesOfRecord,
 	withoutRow,
 	type TInputProperty,
@@ -189,6 +191,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			form.inline textarea, form.inline input { font: inherit; width: 100%; box-sizing: border-box; }
 			.inline-controls { display: flex; justify-content: flex-end; gap: var(--shu-space-2); }
 			.field-error { display: inline-block; color: var(--shu-error); font-size: var(--shu-font-sm); margin-left: var(--shu-space-1); }
+			.value-type { ${unsafeCSS(SHU_METADATA_CSS)} margin-left: var(--shu-space-1); }
 			.lines-input { font: inherit; flex-basis: 100%; box-sizing: border-box; }
 			.preview { flex-basis: 100%; ${unsafeCSS(SHU_METADATA_CSS)} }
 			[aria-invalid="true"] { outline: var(--shu-border-w) solid var(--shu-error); }
@@ -353,6 +356,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			for (const { name } of phraseParts(phrase)) if (phraseTerms[name] === undefined) unfilled[`${param}.${name}`] = FIELD_REQUIRED;
 			params[param] = lineOfCall(phrase, phraseTerms);
 		}
+		for (const path of unchosenTypes(entered, schema)) unfilled[path] = FIELD_REQUIRED;
 		if (Object.keys(unfilled).length > 0) return this.#refuseInput(desc.method, unfilledSaid(Object.keys(unfilled)), unfilled);
 		// The schema is the one the server exposes through the step's definition, so the form states each field's cause before a call.
 		const fieldErrors = validateStepInput(params, schema as Parameters<typeof validateStepInput>[1]);
@@ -494,6 +498,22 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		return html`<input type=${type} name=${name} class="inline-input" placeholder=${placeholder} .value=${saved} size=${Math.max(saved.length, placeholder.length, 4)} ${controlState("invalid", this.#corrects(name))} data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(testName)} @input=${onInput} />${this.#fieldError(name)}`;
 	}
 
+	/** Holds what a reader types into a field of any value, whose type the form states. */
+	#onAnyValue =
+		(path: string, onInput: (e: Event) => void = this.#resize) =>
+		(e: Event): void => {
+			onInput(e);
+			this.formValues = { ...this.formValues, [path]: (e.target as HTMLInputElement).value };
+		};
+
+	/** The type of value the form takes what the field at `path` holds as, where it holds anything. */
+	#valueTypeTpl(path: string): TemplateResult | typeof nothing {
+		const entered = this.formValues[path] ?? "";
+		return entered === ""
+			? nothing
+			: html`<span class="value-type" data-concern=${SHU_CONCERNS["value-type"]} data-concern-key=${this.#concernKey(path)}>${anyValueType(entered)}</span>`;
+	}
+
 	/** The input of a list of texts, one item a line. */
 	#linesInput(name: string, placeholder: string): TemplateResult {
 		const saved = this.formValues[name] ?? "";
@@ -524,7 +544,14 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		if (kind === INPUT_KIND.composite) return this.#composite(path, prop);
 		if (kind === INPUT_KIND.rows) return this.#rowsInput(path, prop, named);
 		if (kind === INPUT_KIND.pairs) return this.#pairsInput(path, prop);
-		return this.#textInput(path, path, describedAs(declared, named), kind === INPUT_KIND.number ? "number" : "text", onInput);
+		const input = this.#textInput(
+			path,
+			path,
+			describedAs(declared, named),
+			kind === INPUT_KIND.number ? "number" : "text",
+			takesJson(declared) ? this.#onAnyValue(path, onInput) : onInput,
+		);
+		return takesJson(declared) ? html`${input}${this.#valueTypeTpl(path)}` : input;
 	}
 
 	/** The control named `name` of a picker that shows as `label`, with the key of its page target. */

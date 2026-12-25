@@ -149,6 +149,48 @@ export const searchLinkTargets: TSearchLinkTargets = async (draft) => {
 	}
 };
 
+/** A record a read of one or more types returned, with its type. */
+export type TTypedRecord = { readonly type: string; readonly row: Record<string, unknown> };
+
+/** Records of one or more types, in the order a list offers them, and how many records the read matched, which may be more. `words` is what a
+ *  reader typed to find them, and is empty for the first window of the types' records. */
+export type TTypeRecords = { readonly records: readonly TTypedRecord[]; readonly matched: number; readonly words: string };
+
+/** Returns the records of `types` a reader is offered, or the refusal: without `words` the first window of each type, and with words what the
+ *  store finds for them, by link completion's search limited to the types. `why` states the read. */
+export async function typeRecords(types: readonly string[], words: string, why: string): Promise<CallStep.TCallOutcome<TTypeRecords>> {
+	if (words === "") {
+		const listed = await Promise.all(types.map(async (type) => ({ type, read: await listRecords(type, why) })));
+		const records: TTypedRecord[] = [];
+		let matched = 0;
+		for (const { type, read } of listed) {
+			if (!read.ok) return read;
+			records.push(...read.value.vertices.map((row) => ({ type, row })));
+			matched += read.value.total;
+		}
+		return { ok: true, value: { records, matched, words } };
+	}
+	const rows: Record<string, unknown>[] = [];
+	const vocab = linkVocabulary();
+	const searched = await CallStep.outcomeOf(() =>
+		searchedLinkTargets({ from: 0, words, rel: LinkRelations.MENTIONS.rel, types }, vocab, async (query) => {
+			const page = await queryGraph(query);
+			rows.push(...page.vertices);
+			return page;
+		}),
+	);
+	if (!searched.ok) return { ok: false, refusal: { ...searched.refusal, error: `${why}: ${searched.refusal.error}` } };
+	const found = searched.value;
+	if ("unread" in found) return { ok: false, refusal: { error: `${why}: ${found.unread}` } };
+	const records = found.hits.map(({ persistedAs, id }) => {
+		const idField = vocab.typeOf(persistedAs)?.id;
+		const row = rows.find((read) => read["@type"] === persistedAs && idField !== undefined && String(read[idField]) === id);
+		if (row === undefined) throw new Error(`the search for "${words}" offers ${persistedAs}:${id}, which none of its reads returned`);
+		return { type: persistedAs, row };
+	});
+	return { ok: true, value: { records, matched: Math.max(found.matched, records.length + (found.more ? 1 : 0)), words } };
+}
+
 /** Returns a record with its edges, at `accessLevel`. */
 export const readIndividual = (label: string, id: string, accessLevel: TAccessQueryLevel): Promise<TIndividualWithEdges> => Reads.readIndividual(scope(), label, id, accessLevel);
 
@@ -269,7 +311,7 @@ export const selectValuesFor = (label: string) => Reads.selectValuesFor(scope(),
 export const densityOf = (query: Reads.TPageDensity): Promise<TDensityResult> => Reads.densityOf(scope(), query);
 
 /** Returns a bounded list of a type's records at the page's access level, or the refusal. `why` states the read. */
-export async function listRecords(label: string, why: string): Promise<CallStep.TCallOutcome<TGraphQueryResult>> {
+async function listRecords(label: string, why: string): Promise<CallStep.TCallOutcome<TGraphQueryResult>> {
 	const listed = await CallStep.outcomeOf(() => queryGraph({ label, accessLevel: appAccessLevel(), bound: pageBound(LIST_LIMIT) }));
 	return listed.ok ? listed : { ok: false, refusal: { ...listed.refusal, error: `${why}: ${listed.refusal.error}` } };
 }

@@ -5,7 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
-import { ActionsBarQuery, SEARCH_DEBOUNCE_MS } from "./actions-bar-query.js";
+import { ActionsBarQuery } from "./actions-bar-query.js";
+import { SEARCH_DEBOUNCE_MS } from "../controllers/clock-controller.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { viewQuery } from "../controllers/view-query-controller.js";

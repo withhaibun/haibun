@@ -38,8 +38,7 @@ import type { ShuGraphScene } from "./scene.js";
 import type { GraphSceneModel } from "../domains/scene-model.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
 import { idOf, instanceLabel } from "../../controllers/record-controller.js";
-import { listRecords } from "../../controllers/read-controller.js";
-import { TypeChangesController } from "../../controllers/type-changes-controller.js";
+import { TypeRecordsController } from "../../controllers/type-records-controller.js";
 import "./shu-graph-filter.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
@@ -170,19 +169,9 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	readonly #context = new LoadController<unknown>(this, () => readOutcome(() => contextOfType(this.focusType)));
 
 	/** The focus type's individuals for the individuals view: the same bounded slice the type column lists. */
-	readonly #individuals = new LoadController<VertexData[]>(this, async () => {
-		const read = await listRecords(this.focusType, `class-browser individuals: ${this.focusType}`);
-		return read.ok ? { ok: true, value: read.value.vertices } : read;
-	});
+	readonly #individuals = new TypeRecordsController(this, () => [this.focusType], "the class browser's individuals");
 	/** The focus type whose individuals the read holds. */
 	#individualsFocus = "";
-	/** Reads the individuals again as the stream reports a record of the focus type, once they were read for it. */
-	readonly #typeChanges = new TypeChangesController(
-		this,
-		() => new Set(this.#individualsFocus === this.focusType && this.focusType !== "" ? [this.focusType] : []),
-		() => this.#individuals.reread(),
-	);
-
 	/** The step domains: the unification's lint findings and the domain chain, read while the browser shows them. */
 	readonly #steps = new StepDomainsController(
 		this,
@@ -252,9 +241,9 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 
 	/** Read the focus type's individuals, where they weren't read for it or their read failed. */
 	private loadIndividuals(): Promise<void> {
-		if (!this.focusType || (this.#individualsFocus === this.focusType && this.#individuals.state.status !== LOAD_STATUS.FAILED)) return Promise.resolve();
+		if (!this.focusType || (this.#individualsFocus === this.focusType && this.#individuals.read.state.status !== LOAD_STATUS.FAILED)) return Promise.resolve();
 		this.#individualsFocus = this.focusType;
-		return this.#individuals.run();
+		return this.#individuals.read.run();
 	}
 
 	override render(): TemplateResult {
@@ -316,7 +305,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 						: emptyState({ message: "The store has no individual of this type.", next: html`The type's declaration: ${typeRef(this.focusType)}.` })
 				}
 			</div>`;
-		return html`<div class="individuals-view">${loadTpl(this.#individuals, html`Reading the ${this.focusType} records`, listTpl)}</div>`;
+		return html`<div class="individuals-view">${loadTpl(this.#individuals.read, html`Reading the ${this.focusType} records`, ({ records }) => listTpl(records.map(({ row }) => row)))}</div>`;
 	}
 
 	/** The scene is only in the DOM on a graph tab; configure it on each mount. */

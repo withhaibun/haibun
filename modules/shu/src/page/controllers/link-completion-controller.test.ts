@@ -30,7 +30,7 @@ const shown = (links: LinkCompletionController) => {
 describe("a typed link's completion in a field", () => {
 	it("offers the records the search finds, and a pick replaces the link's text with the link, typed as its text states", async () => {
 		const searched: string[] = [];
-		const { field, links } = writing("Bake once [the oven:requires", (draft) => (searched.push(draft.words), Promise.resolve({ hits: [OVEN] })));
+		const { field, links } = writing("Bake once [the oven:requires", (draft) => (searched.push(draft.words), Promise.resolve({ hits: [OVEN], matched: 1 })));
 		await links.read(field);
 		expect(searched).toEqual(["the oven"]);
 		expect([...shown(links).querySelectorAll('[role="option"]')].map((option) => option.textContent.trim().replace(/\s+/g, " "))).toEqual(["Heat the oven Action"]);
@@ -42,7 +42,7 @@ describe("a typed link's completion in a field", () => {
 
 	it("shows a record found by its id as its id, the part typed marked, states to type more where more ids start with it, and completes to the whole id", async () => {
 		const byId = { ...OVEN, id: "heat-oven-1", typed: "heat-ov" };
-		const { field, links } = writing("Bake once [heat-ov", () => Promise.resolve({ hits: [byId], more: true }));
+		const { field, links } = writing("Bake once [heat-ov", () => Promise.resolve({ hits: [byId], matched: 1, more: true }));
 		await links.read(field);
 		const list = shown(links);
 		expect(list.querySelector('[role="option"] mark')?.textContent).toBe("heat-ov");
@@ -61,7 +61,7 @@ describe("a typed link's completion in a field", () => {
 
 	it("doesn't search outside a link's text", async () => {
 		let searches = 0;
-		const { field, links } = writing("Bake once", () => (searches++, Promise.resolve({ hits: [OVEN] })));
+		const { field, links } = writing("Bake once", () => (searches++, Promise.resolve({ hits: [OVEN], matched: 1 })));
 		await links.read(field);
 		expect(searches).toBe(0);
 		expect(shown(links).textContent).toBe("");

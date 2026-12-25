@@ -13,9 +13,9 @@ export const LINK_HITS = 20;
 /** What a writer reads where more records than `LINK_HITS` start with the id a draft types. */
 export const TYPE_MORE = "type more of the id";
 
-/** What a search for a link's target reads: the records it offers, with `more` where more start with the id the draft types than it offers,
- *  or why it read none, as where no instance responds or nothing signs the call. */
-export type TLinkTargets = { readonly hits: readonly TLinkHit[]; readonly more?: true } | { readonly unread: string };
+/** What a search for a link's target reads: the records it offers, `matched`, how many records hold the draft's words, with `more` where more
+ *  start with the id the draft types than it offers, or why it read none, as where no instance responds or nothing signs the call. */
+export type TLinkTargets = { readonly hits: readonly TLinkHit[]; readonly matched: number; readonly more?: true } | { readonly unread: string };
 
 /** The port a writer's surface searches a link's targets through. */
 export type TSearchLinkTargets = (draft: TLinkDraft) => Promise<TLinkTargets>;
@@ -24,12 +24,12 @@ export type TSearchLinkTargets = (draft: TLinkDraft) => Promise<TLinkTargets>;
 export type TLinkRead = (query: TRecordQuery) => Promise<TGraphQueryResult | { readonly refused: string }>;
 
 /** The reads of a draft's targets, each at every level its reader holds, of every type apart from one whose records record actuality itself
- *  (`instrumentation`) unless a word of the draft names that type: the records that hold each of its words, and, for a draft of one word,
+ *  (`instrumentation`) unless a word of the draft names that type, or of the types the draft names: the records that hold each of its words, and, for a draft of one word,
  *  the records whose id starts with it, in one read across the types, shortest id first. */
 export function linkReads(draft: TLinkDraft, vocab: TLinkVocabulary): TRecordQuery[] {
 	const words = draft.words.split(/\s+/);
 	const named = new Set(words.map((word) => word.toLowerCase()));
-	const types = vocab.types().filter((type) => vocab.typeOf(type)?.instrumentation !== true || named.has(type.toLowerCase()));
+	const types = draft.types === undefined ? vocab.types().filter((type) => vocab.typeOf(type)?.instrumentation !== true || named.has(type.toLowerCase())) : [...draft.types];
 	const text = { textQuery: draft.words, types, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS) };
 	return words.length === 1 ? [text, { idPrefix: draft.words, types, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS), countTo: LINK_HITS + 1 }] : [text];
 }
@@ -46,7 +46,7 @@ export async function searchedLinkTargets(draft: TLinkDraft, vocab: TLinkVocabul
 	const named = new Set(ids.map(({ persistedAs, id }) => `${persistedAs}:${id}`));
 	const words = linkHitsOf(text?.vertices ?? [], vocab).filter(({ persistedAs, id }) => !named.has(`${persistedAs}:${id}`));
 	const more = byId !== undefined && byId.total > byId.vertices.length;
-	return { hits: [...ids, ...words].slice(0, LINK_HITS), ...(more ? { more: true } : {}) };
+	return { hits: [...ids, ...words].slice(0, LINK_HITS), matched: text?.total ?? 0, ...(more ? { more: true } : {}) };
 }
 
 /** The records a search's rows hold, each of a type the vocabulary declares, by the id field its type declares, titled by its name, or by

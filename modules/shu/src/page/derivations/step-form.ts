@@ -125,10 +125,40 @@ export const onlyRecordType = ({ recordTypes = [] }: TInputProperty): string | u
 
 /** Text that opens a JSON object or list. */
 const OPENS_STRUCTURE = /^\s*[[{]/;
-/** Whether the text `value` of `prop` is a structure's JSON. A property that takes any JSON value also takes a text, so its value is JSON only where
- *  it opens a structure, and is otherwise the text a person entered, which the step's own check reads. */
-const isStructureText = (value: string, prop: TInputProperty | undefined): boolean =>
-	takesJson(prop) ? OPENS_STRUCTURE.test(value) : (prop?.type === "object" || prop?.type === "array") && value !== "";
+/** What a person writes where they state a JSON value other than bare text: a structure, a quoted text, a number, or one of JSON's words. */
+const WRITTEN_AS_JSON = /^\s*(?:[[{"]|(?:-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)\s*$)/;
+/** The value a person entered into a field that takes any JSON value: the JSON they wrote, or else the text itself, which a person who means a
+ *  number's or a word's text quotes. Throws for a structure or a quoted text that isn't JSON. */
+const anyValue = (entered: string): unknown => (WRITTEN_AS_JSON.test(entered) ? JSON.parse(entered) : entered);
+
+/** The JSON type of the value a form takes what a person entered into a field of any value as, or why it takes none. */
+export function anyValueType(entered: string): string {
+	try {
+		const value = anyValue(entered);
+		if (value === null) return "null";
+		return Array.isArray(value) ? "array" : typeof value;
+	} catch {
+		return "not yet JSON";
+	}
+}
+
+/** The paths of the type inputs a form leaves empty where it states a record by its id and the record may be of several types, each of which a
+ *  reference needs. */
+export function unchosenTypes(values: Record<string, string>, schema: TInputSchema): string[] {
+	const idInput = `${PATH_SEPARATOR}${NODE_KEY.id}`;
+	return Object.entries(values).flatMap(([path, id]) => {
+		if (id === "" || !path.endsWith(idInput)) return [];
+		const record = path.slice(0, -idInput.length);
+		const type = pathBelow(record, NODE_KEY.type);
+		const prop = record
+			.split(PATH_SEPARATOR)
+			.reduce<TInputProperty | undefined>((held, segment) => (inputKindOf(held) === INPUT_KIND.rows ? itemsOf(held) : propertiesOf(held)[segment]), {
+				type: "object",
+				properties: schema.properties,
+			});
+		return (resolved(prop)?.recordTypes ?? []).length > 1 && (values[type] ?? "") === "" ? [type] : [];
+	});
+}
 
 /** Returns a form value as its property states it: each line that holds text for a list, the listed value a choice names, JSON for another
  *  structure, and a number for a number. */
@@ -140,7 +170,8 @@ export function typedValue(value: string, declared: TInputProperty | undefined):
 		return itemsOf(prop)?.type === "string" || itemsOf(prop) === undefined ? lines : lines.map((line) => typedValue(line, itemsOf(prop)));
 	}
 	if (prop?.enum !== undefined) return prop.enum.find((choice) => String(choice) === value) ?? value;
-	if (isStructureText(value, prop)) return JSON.parse(value);
+	if (takesJson(prop)) return anyValue(value);
+	if ((prop?.type === "object" || prop?.type === "array") && value !== "") return JSON.parse(value);
 	if ((prop?.type === "number" || prop?.type === "integer") && value !== "") return Number(value);
 	if (prop?.type === "boolean" && value !== "") return value === "true";
 	return value;

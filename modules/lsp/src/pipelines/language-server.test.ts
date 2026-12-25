@@ -399,7 +399,7 @@ describe("the language server's completion of a typed link", () => {
 		const drafts: TLinkDraft[] = [];
 		const finds: TSearchLinkTargets = (draft) => {
 			drafts.push(draft);
-			return Promise.resolve({ hits: [OVEN] });
+			return Promise.resolve({ hits: [OVEN], matched: 1 });
 		};
 		const mentions = await completeAt("Bake once [oven", finds);
 		expect(mentions.items).toMatchObject([
@@ -419,13 +419,13 @@ describe("the language server's completion of a typed link", () => {
 		const hits = [OVEN, { ...OVEN, id: "elsewhere", title: "Elsewhere" }, spec, { ...OVEN, id: "w", title: "W", url: "https://example.org/w" }];
 		const line = '<a id="Action:heat-oven"></a> once [the oven:requires';
 		const plan = TextDocument.create("file:///repo/docs/planning/plan.md", "markdown", 1, line);
-		const { items } = await completeAt(line, () => Promise.resolve({ hits }), plan);
+		const { items } = await completeAt(line, () => Promise.resolve({ hits, matched: hits.length }), plan);
 		expect(newTexts(items)).toEqual(["[Heat the oven:requires](#Action:heat-oven)", "[Spec:requires](../spec.md)", "[W:requires](https://example.org/w)"]);
 	});
 
 	it("offers a record found by its id under its id, and states where more ids start with the draft than it offers, so the editor reads again", async () => {
 		const byId = { ...OVEN, id: "heat-oven-1", typed: "heat-ov" };
-		const { list } = await completeAt("Bake once [heat-ov", () => Promise.resolve({ hits: [byId, OVEN], more: true }));
+		const { list } = await completeAt("Bake once [heat-ov", () => Promise.resolve({ hits: [byId, OVEN], matched: 2, more: true }));
 		expect(list?.isIncomplete).toBe(true);
 		expect(list?.items.map(({ label, labelDetails }) => `${label} ${labelDetails?.description ?? ""}`.trim())).toEqual([`heat-oven-1 ${TYPE_MORE}`, "Heat the oven"]);
 	});

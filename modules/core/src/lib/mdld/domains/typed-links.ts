@@ -293,8 +293,9 @@ export function parseRefHref(href: string | null | undefined, isType: (name: str
 }
 
 /** A typed link as a writer types it, before its `]`: the offset of its `[` in the line, the words of its link text, which a search for
- *  its target reads, and the rel its text states, `mentions` where it states none or a rel the vocabulary doesn't declare yet. */
-export type TLinkDraft = { readonly from: number; readonly words: string; readonly rel: string };
+ *  its target reads, and the rel its text states, `mentions` where it states none or a rel the vocabulary doesn't declare yet. `types` names the types the
+ *  target may be of, where the writer's surface admits some alone, as a picker of records does. */
+export type TLinkDraft = { readonly from: number; readonly words: string; readonly rel: string; readonly types?: readonly string[] };
 
 /** A record a draft's link can name: its type, its id, its title, its address where its type maps one, a path or a web address, and the
  *  part of its id the draft typed where the draft names it by its id. */

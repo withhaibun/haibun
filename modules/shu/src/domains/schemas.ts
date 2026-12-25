@@ -56,6 +56,10 @@ export const ComboboxSchema = z.object({
 	/** The control's accessible name, which a reader's assistive technology states in place of the placeholder. Empty, the
 	 *  control states its placeholder alone. */
 	label: z.string(),
+	/** The words the holder found the options for, empty where they are the first of what it offers. */
+	found: z.string(),
+	/** How many records match what the holder offers, which may be more than its options. */
+	matched: z.number().int().nonnegative(),
 	/** What the control shows for the value it holds, where its holder states it: the page strip shows the search and
 	 *  what it found. Empty, the control shows the chosen option's label. */
 	shown: z.string(),

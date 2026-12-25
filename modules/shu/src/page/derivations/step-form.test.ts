@@ -137,6 +137,9 @@ describe("paramsFromValues", () => {
 		const params = paramsFromValues({ level: "high", done: "false", bits: "8", "days.0": "Tuesday", "days.1": "Monday", any: '{"a":1}' }, SCHEMA);
 		expect(params).toEqual({ level: "high", done: false, bits: 8, days: ["Tuesday", "Monday"], any: { a: 1 } });
 		expect(paramsFromValues({ any: "plain" }, SCHEMA)).toEqual({ any: "plain" });
+		expect(paramsFromValues({ any: "-1.5e2" }, SCHEMA)).toEqual({ any: -150 });
+		expect(paramsFromValues({ any: "null" }, SCHEMA)).toEqual({ any: null });
+		expect(paramsFromValues({ any: "007" }, SCHEMA)).toEqual({ any: "007" });
 	});
 
 	it("builds a record as its schema takes it: its id, its address, or a reference by its type and id", () => {

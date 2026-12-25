@@ -18,13 +18,10 @@ import type { TControllerHost } from "./controller-host.js";
 import type { ShuActivityHistory } from "./shu-activity-history.js";
 import { ShuSearchSummary } from "./shu-search-summary.js";
 import { readSlashCommand } from "../derivations/step-input.js";
-import { ClockController } from "../controllers/clock-controller.js";
+import { ClockController, SEARCH_DEBOUNCE_MS } from "../controllers/clock-controller.js";
 
 /** The name of the typed search's trailing pause. */
 const TYPED_SEARCH = "typed-search";
-
-/** How long typing rests before the search text is committed. */
-export const SEARCH_DEBOUNCE_MS = 300;
 
 /** What the query reads from the bar: the history searches are recorded in, and the breadcrumb it requests to
  *  read the trail label again. */

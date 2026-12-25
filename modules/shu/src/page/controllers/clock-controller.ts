@@ -6,6 +6,9 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { pageClock } from "../root.js";
 
+/** How long typing rests before a search for what a reader typed is made. */
+export const SEARCH_DEBOUNCE_MS = 300;
+
 /** Calls `fn` after `ms` milliseconds through the page's clock, and returns the call that cancels it. An element that
  *  isn't a Lit host holds the cancel and calls it as it leaves the page. */
 export const delay = (ms: number, fn: () => void): (() => void) => pageClock().after(ms, fn);
