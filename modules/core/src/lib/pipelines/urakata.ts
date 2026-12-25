@@ -35,7 +35,7 @@ import { actualityFeatureOf, ENDED_BY_FIELD, formatSeqPath } from "../actuality/
 import { activityInFlight } from "../actuality/domains/step-in-flight.js";
 import { recordTime } from "../actuality/domains/record-time.js";
 import { startedWork } from "../actuality/pipelines/move-actuality.js";
-import { endRecord, type TStepRecord } from "../actuality/derivations/step-records.js";
+import { endRecord, openedTurn, type TStepRecord } from "../actuality/derivations/step-records.js";
 import { SEQ_PATH_LABEL } from "../domains/record-labels.js";
 import type { TNode } from "../records/domains/unit.js";
 import { ownsUrakata, URAKATA, URAKATA_LABEL, URAKATA_LEVEL, type IUrakataRegistry, type IUrakataTicker, type TUrakata } from "../domains/urakata.js";
@@ -268,7 +268,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 			urakata.actionStatus = RECORDED_STATUS.stopped;
 			const failing = this.failing.ends(urakata.id);
 			if (failing !== undefined) this.reporter.stopped(urakata.id, urakata.seqPath, failing);
-			await this.persistWork(urakata.id, endRecord(work, { status: urakata.actionStatus }, recordTime(this.world)));
+			await this.persistWork(urakata.id, endRecord(work, { status: urakata.actionStatus, ...openedTurn(tickCall.step?.turns) }, recordTime(this.world)));
 			await this.persist(urakata);
 		};
 		schedule();

@@ -67,7 +67,7 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
 /** A step in flight: its path, the level its logs report at, the writes its contract allows, the outermost step of its call, and the
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
  *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any.
- *  `turns` is the level each model's turn the step opens reads at, which its record states once it ends. */
+ *  `turns` is each level that a model's turn the step opens reads at, once, which its record states once it ends. */
 export type TStepInFlight = {
 	seqPath: string;
 	reportsAt: THaibunLogLevel | undefined;
@@ -798,7 +798,7 @@ export function runInvoked<T>(invokedBy: TInvokedBy, within: () => T): T {
 export function runInTurn<T>(ask: string | undefined, within: () => T): T {
 	const call = callInForce();
 	const turn = call.turn ?? { ceiling: readCeiling(), ...audienceOf(call.readScope) };
-	call.step?.turns.push(turn.ceiling);
+	if (call.step !== undefined && !call.step.turns.includes(turn.ceiling)) call.step.turns.push(turn.ceiling);
 	return runInCall({ ...call, ...(ask === undefined ? {} : { ask }), turn }, within);
 }
 

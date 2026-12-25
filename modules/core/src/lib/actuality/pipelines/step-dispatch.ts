@@ -37,7 +37,7 @@ import { heldAuthority } from "../../domains/session-authority.js";
 import { authorityRefusal, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
-import { type AccessLevel, AccessQuery, LinkRelations, moreRestricted, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { AccessQuery, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { SEQ_PATH_EDGE, actualityFeatureOf, formatRecordName, type TRecordName } from "../domains/seq-path.js";
 import { listedStatement, runRegistry, type StepRegistry } from "../../steps/pipelines/step-registry.js";
 import type { TList } from "../../domains/lists.js";
@@ -49,6 +49,7 @@ import {
 	asRecorded,
 	authorizationOf,
 	endRecord,
+	openedTurn,
 	resultText,
 	startRecord,
 	viewShown,
@@ -70,10 +71,6 @@ export type DispatchContext = { registry: StepRegistry; world: TWorld; steppers:
 
 /** The view a step's end states it showed, where it showed one. */
 const shown = (showed: string | undefined): { showed?: string } => (showed === undefined ? {} : { showed });
-
-/** The broadest level that a model's turn a step opened reads at, which `turns` lists, where it opened one. A step's record starts before its turn opens, and the step writes
- *  the model's answer itself, so its end states the level. */
-const openedTurn = (turns: readonly AccessLevel[] = []): { turnCeiling?: AccessLevel } => (turns.length === 0 ? {} : { turnCeiling: turns.reduce(moreRestricted) });
 
 /**
  * Returns the next path under a parent step.

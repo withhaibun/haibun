@@ -17,7 +17,7 @@ import {
 	LIFECYCLE_STAGE,
 } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
-import { LinkRelations, type AccessLevel } from "../../domains/resources.js";
+import { LinkRelations, moreRestricted, type AccessLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TWorld } from "../domains/world.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName, levelPath, parseSeqPath, type TRecordName } from "../domains/seq-path.js";
@@ -170,6 +170,10 @@ export type TStepEnded = {
 	result?: string;
 	turnCeiling?: AccessLevel;
 };
+
+/** The broadest level that a model's turn a step opened reads at, which `turns` lists, where it opened one. A step's record starts before its turn opens, and the step writes
+ *  the model's answer itself, so its end states the level. So does the end of a ticker's work, whose ticks open turns. */
+export const openedTurn = (turns: readonly AccessLevel[] = []): Pick<TStepEnded, "turnCeiling"> => (turns.length === 0 ? {} : { turnCeiling: turns.reduce(moreRestricted) });
 
 /** A step's record at its end, written at `at` (an ISO time): its start with how it ended. The record's time of writing is
  *  its end, so a read of the records written since a given time returns the step's end. */
