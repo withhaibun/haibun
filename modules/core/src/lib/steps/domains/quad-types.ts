@@ -103,7 +103,7 @@ export const GraphQueryFieldsSchema = z
 		idPrefix: z.string().min(1).optional(),
 		/** How the words of `textQuery` combine. A term that doesn't state it reads the records that hold every word. */
 		words: z.enum([TERM_WORDS.every, TERM_WORDS.any]).optional(),
-		/** Names the field that orders a page of one type. A page without it takes the type's default sort. A read that states the order of the records it
+		/** Names the field that orders a page of one type. A page without it takes the type's default sort, or the order of `named` where it names its records. A read that states the order of the records it
 		 *  selects (`selfOrderedBy`) doesn't state it. */
 		sortBy: z.string().min(1).optional(),
 		/** The direction of the sort. A page that doesn't state it sorts descending, the latest first. */
@@ -615,7 +615,7 @@ export function compareByOrder<T>(keys: readonly TOrderKey[], keyValue: (key: st
 }
 
 /** The fields of a read that select its records and state their order, so such a read states no sort (`selfOrderedBy`). */
-const SELF_ORDERED = ["named", "textQuery", "idPrefix", "references", "referencedBy", "reachedFrom"] as const;
+const SELF_ORDERED = ["textQuery", "idPrefix", "references", "referencedBy", "reachedFrom"] as const;
 export type TSelfOrdered = (typeof SELF_ORDERED)[number];
 
 /** Returns the field of `query` that states the order of the records it selects, or undefined where the read's sort orders them. */

@@ -866,7 +866,6 @@ export function describeQuadStore(
 			});
 
 			it.each<[TSelfOrdered, Omit<TGraphQueryFieldsInput, "accessLevel">]>([
-				["named", { label: MEMO, named: ["c1"] }],
 				["textQuery", { label: MEMO, textQuery: "harbour" }],
 				["references", { label: MEMO, references: { label: ISSUE, id: "i1" } }],
 				["referencedBy", { label: ISSUE, referencedBy: { label: MEMO, id: "c1" } }],
@@ -934,6 +933,23 @@ export function describeQuadStore(
 				const page = await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, named: ["c3", "absent", "c1"] }));
 				expect(idsOf(page.vertices)).toEqual(["c3", "c1"]);
 				expect(page.order.map(({ key }) => key)).toEqual(["named", "@id"]);
+			});
+
+			it("reads named records in the order of a stated sort, a page at a time", async () => {
+				for (const [id, minute] of [
+					["c1", 2],
+					["c2", 0],
+					["c3", 1],
+				])
+					await store.merge({ "@type": MEMO, id, generatedAtTime: `2026-01-01T00:0${minute}:00.000Z`, status: "open", accessLevel: Access.public });
+				const named = { accessLevel: AccessQuery.all, label: MEMO, named: ["c1", "absent", "c3"], sortBy: "generatedAtTime" };
+				const earliest = await store.readRecords(query({ ...named, sortOrder: "asc" }));
+				expect(idsOf(earliest.vertices)).toEqual(["c3", "c1"]);
+				expect(earliest.order.map(({ key }) => key)).toEqual(["generatedAtTime", "@id"]);
+				expect(idsOf((await store.readRecords(query(named))).vertices), "the latest first where the read states no direction").toEqual(["c1", "c3"]);
+				const second = await store.readRecords(bounded({ ...named, sortOrder: "asc", offset: 1 }, pageBound(1)));
+				expect(idsOf(second.vertices)).toEqual(["c1"]);
+				expect(second.total).toBe(2);
 			});
 
 			it("reads references in both directions, and counts a record two relations reach once, with both in _via", async () => {

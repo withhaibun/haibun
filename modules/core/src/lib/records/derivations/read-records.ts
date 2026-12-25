@@ -634,7 +634,7 @@ const SCORE_ASCENDING: TOrderKey = { key: ORDER_KEY.score, order: "asc" };
 
 /**
  * Returns the keys that order a read's page. The last key is the record's `@id`, so each record holds one position, or for an
- * `idPrefix` read its type, which orders by the length of the id, then the id. A named read orders by the order of `named`. A term orders by type and score, and a reference read by type, and then by score
+ * `idPrefix` read its type, which orders by the length of the id, then the id. A named read that states no sort orders by the order of `named`. A term orders by type and score, and a reference read by type, and then by score
  * where a term narrows it. A page of one type orders by its sort field, or by `defaultSort`, with ties in the same direction.
  */
 export function readOrder(
@@ -643,7 +643,7 @@ export function readOrder(
 ): TOrderKey[] {
 	if (query.after !== undefined) return [ID_ASCENDING];
 	if (query.idPrefix !== undefined) return [{ key: ORDER_KEY.idLength, order: "asc" }, ID_ASCENDING, TYPE_ASCENDING];
-	if (query.named) return [{ key: ORDER_KEY.named, order: "asc" }, ID_ASCENDING];
+	if (query.named && query.sortBy === undefined) return [{ key: ORDER_KEY.named, order: "asc" }, ID_ASCENDING];
 	if (query.textQuery !== undefined) return [TYPE_ASCENDING, SCORE_ASCENDING, ID_ASCENDING];
 	if (query.references || query.referencedBy || query.reachedFrom) return [TYPE_ASCENDING, ID_ASCENDING];
 	if (query.sortBy === THREAD_ORDER) return [{ key: THREAD_ORDER, order: "desc" }, ID_ASCENDING];
@@ -863,7 +863,8 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 			(query.after === undefined || compareHeld(record.id, query.after) > 0),
 	);
 	const ranked = query.idPrefix === undefined ? narrowed : firstIdsOfEachType(narrowed);
-	const matched = query.named ? ranked : query.sortBy === THREAD_ORDER && declared !== undefined ? inThreadOrder(ranked, declared) : ranked.sort(byOrder(order));
+	const matched =
+		query.named && query.sortBy === undefined ? ranked : query.sortBy === THREAD_ORDER && declared !== undefined ? inThreadOrder(ranked, declared) : ranked.sort(byOrder(order));
 	const byKey = new Map(records.map((record) => [recordKeyOf(record.label, record.id), record]));
 	// The subject of a record's quads is its id, so each record states its declared id field, also where the quads of a read
 	// don't include that field.

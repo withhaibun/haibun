@@ -37,7 +37,7 @@ import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
-import { PAGE_ROWS, type TDensityQuery, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
+import { listOrder, PAGE_ROWS, type TDensityQuery, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
 import { MAX_PAGE_ROWS, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { pageLimitRefusal } from "@haibun/core/lib/domains/counted-pages.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -485,10 +485,9 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 			takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, sortBy: "name", bound: pageBound(5) } }, { order }),
 			"a query's own order stays its list",
 		).toBeUndefined();
-		expect(
-			takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, named: ["a"], bound: pageBound(1) } }, { order }),
-			"a named read orders by its names",
-		).toBeUndefined();
+		expect(takesListQuery({ query: { textQuery: "rye", accessLevel: AccessQuery.all, bound: pageBound(5) } }, { order }), "a search orders by its scores").toBeUndefined();
+		const named = { label: "Note", accessLevel: AccessQuery.all, named: ["a"], bound: pageBound(1) };
+		expect(takesListQuery({ query: named }, { order }), "a list's order sorts the records a read names").toEqual({ query: { ...named, ...listOrder(order) } });
 		expect(takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(5) } }, { limit: 0 }), "a page holds a record at least").toBeUndefined();
 	});
 
