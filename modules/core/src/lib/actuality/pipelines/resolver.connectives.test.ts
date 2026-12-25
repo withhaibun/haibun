@@ -102,6 +102,22 @@ describe("a line that holds a connective", () => {
 		expect(readingOf(resolving(line))).toBe(reading),
 	);
 
+	it.each([
+		["not that serve soup AND eat", "[not that [serve soup]] and [eat]"],
+		["serve soup\tand\u00a0eat", "[serve soup] and [eat]"],
+		["serve [x and eat", "[serve [x] and [eat]"],
+		["serve {x: [y} and eat", "[serve {x: [y}] and [eat]"],
+		["serve it`s [x and eat", "[serve it`s [x] and [eat]"],
+	])("reads the connective of `%s` in either case, between any white space, and after a bracket or a backtick that nothing closes", (line, reading) => {
+		const { statements } = resolving(line);
+		expect(
+			[...statements.values()]
+				.flat()
+				.map((one) => `[${readingOf(one)}]`)
+				.join(" and "),
+		).toBe(reading);
+	});
+
 	it.each(["Course: The soup and then the bread or cheese", "find each Dish and served some Guest", "The soup is served, and then the bread.", "- soup and bread"])(
 		"is one step where `%s` is a title, a term whose domain joins its own terms, a sentence or a list item",
 		(line) => {

@@ -39,23 +39,37 @@ export function textOfQuotedTerm(term: string): string | undefined {
 /** The delimiters of a text's quoted and backticked terms and of its JSON values, each opening one with its closing one. */
 const DELIMITED: Readonly<Record<string, string>> = { '"': '"', "`": "`", "{": "}", "[": "]" };
 
+// C-DECISION: the words of a connective are read without case and across any white space, as a step's words are read without case, and an opening bracket or backtick that nothing
+// closes delimits nothing. A line would otherwise take the statement after ` AND `, or after the `[` of `serve [x and eat`, as the text of a term, and state nothing of it.
+/** Whether `text` holds `words`, which are in lowercase, at the place `at`, without regard to case or to which white space separates them. */
+const holdsAt = (text: string, words: string, at: number): boolean => asWords(text.slice(at, at + words.length)) === words;
+const asWords = (text: string): string => text.toLowerCase().replace(/\s/g, " ");
+
 /** Yields each place of `words` in `text` outside a quoted or a backticked term and a JSON value, reading the text no further than its caller asks. */
 export function* placesOutside(text: string, words: string): Generator<number> {
-	const open: string[] = [];
-	for (let at = 0; at < text.length; at++) {
-		const char = text.charAt(at);
-		const closing = open.at(-1);
-		if (closing === '"' && char === "\\") at++;
-		else if (closing === '"' || closing === "`") {
-			if (char === closing) open.pop();
-		} else if (char === closing) open.pop();
-		else if (DELIMITED[char] !== undefined) open.push(DELIMITED[char]);
-		else if (open.length === 0 && text.startsWith(words, at)) yield at;
+	const unclosed = new Set<number>();
+	let start = 0;
+	for (;;) {
+		const open: { closing: string; from: number }[] = [];
+		for (let at = start; at < text.length; at++) {
+			const char = text.charAt(at);
+			const closing = open.at(-1)?.closing;
+			if (closing === '"' && char === "\\") at++;
+			else if (char === closing) open.pop();
+			else if (closing === '"' || closing === "`") continue;
+			else if (DELIMITED[char] !== undefined && !unclosed.has(at)) open.push({ closing: DELIMITED[char], from: at });
+			else if (open.length === 0 && holdsAt(text, words, at)) yield at;
+		}
+		const opened = open.filter(({ closing }) => closing !== '"').map(({ from }) => from);
+		const [first] = opened;
+		if (first === undefined) return;
+		for (const from of opened) unclosed.add(from);
+		start = first;
 	}
 }
 
 /** Whether `text` holds `words` outside a quoted or a backticked term and a JSON value. */
-export const holdsOutside = (text: string, words: string): boolean => text.includes(words) && placesOutside(text, words).next().done !== true;
+export const holdsOutside = (text: string, words: string): boolean => asWords(text).includes(words) && placesOutside(text, words).next().done !== true;
 
 /** Returns the parts of `text` that each place of `words` outside a quoted or a backticked term and a JSON value separates. */
 export function partsBetween(text: string, words: string): string[] {
