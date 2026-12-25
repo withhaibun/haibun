@@ -24,8 +24,8 @@ export const spaceFiles: TSpaceFiles = {
 };
 
 export const wakeListeners: TWakes = {
-	hold: async ({ name, port }, retryAfterSeconds, wake) => {
-		const page = spaceStartingPage(name, retryAfterSeconds);
+	hold: async (port, retryAfterSeconds, wake) => {
+		const page = spaceStartingPage(retryAfterSeconds);
 		const listener = await listenHttpOn(`the wake listener of the space on port ${port}`, port, LOOPBACK_INTERFACE, (request, response) => {
 			const shown = (request.headers.accept ?? "").includes(MEDIA_TYPE.html) ? page : { headers: {}, body: "" };
 			const length = String(Buffer.byteLength(shown.body));

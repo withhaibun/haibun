@@ -1315,7 +1315,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private async holdWake(held: TSpaceHeld): Promise<void> {
 		if (!this.holdsSpace(held)) return;
 		try {
-			held.listener = await supervisorPorts.wakes.hold(held.space, WAKE_RETRY_AFTER_SECONDS, () => this.wake(held));
+			held.listener = await supervisorPorts.wakes.hold(held.space.port, WAKE_RETRY_AFTER_SECONDS, () => this.wake(held));
 		} catch (e) {
 			this.getWorld().eventLogger.warn(
 				`the stopped space ${held.space.name} couldn't listen on its port ${held.space.port}, so a request to that port won't start it: ${errorDetail(e)}`,

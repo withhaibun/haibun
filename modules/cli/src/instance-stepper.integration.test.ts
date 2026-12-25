@@ -1,7 +1,3 @@
-import { wakeListeners } from "./adapters/spaces.js";
-import { createHash } from "node:crypto";
-import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { spaceStartingTitle } from "./domains/starting-page.js";
 /**
  * Tests InstanceStepper's supervision of sibling processes: restarting an instance, and watching a run.
  *
@@ -16,6 +12,10 @@ import { spaceStartingTitle } from "./domains/starting-page.js";
  */
 import { callerAt, RUN_AUTHORITY, runAsInstance, runAuthorizedWith, runBefore, runInCall, runReadingHostFields } from "@haibun/core/lib/domains/capability-context.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
+import { wakeListeners } from "./adapters/spaces.js";
+import { createHash } from "node:crypto";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { SPACE_STARTING_TITLE } from "./domains/starting-page.js";
 import { afterEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import type { z } from "zod";
 import InstanceStepper, {
@@ -1429,8 +1429,7 @@ describe("provisioning a peer space", () => {
 
 	it("gives a person who opens a stopped space's address a page that says it is starting, and any other caller an empty response", async () => {
 		const port = await freePort();
-		const space = { name: "dessert-review", port };
-		const listener = await wakeListeners.hold(space, 2, () => undefined);
+		const listener = await wakeListeners.hold(port, 2, () => undefined);
 		onTestFinished(() => listener.close());
 		const address = `http://127.0.0.1:${port}/shu`;
 		const [opened, called] = await Promise.all([fetch(address, { headers: { accept: "text/html,*/*" } }), fetch(address, { headers: { accept: MEDIA_TYPE.json } })]);
@@ -1441,7 +1440,7 @@ describe("provisioning a peer space", () => {
 			`${MEDIA_TYPE.html}; charset=utf-8`,
 		]);
 		const page = await opened.text();
-		expect(page).toContain(`<title>${spaceStartingTitle(space.name)}</title>`);
+		expect(page).toContain(`<title>${SPACE_STARTING_TITLE}</title>`);
 		const script = /<script>([\s\S]*)<\/script>/.exec(page)?.[1] ?? "";
 		expect(opened.headers.get("content-security-policy"), "the page's own script alone is admitted").toContain(
 			`script-src 'sha256-${createHash("sha256").update(script).digest("base64")}'`,

@@ -30,6 +30,8 @@ import { VERDICT } from "../../domains/protocol.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
 import type { TProveRequest } from "../ports.js";
 import { RETRY_AFTER, retryAfter } from "../../domains/retry-after.js";
+import { RefusalError } from "../../domains/refusal-terms.js";
+import { LONGEST_TIMER_MS } from "../../domains/timers.js";
 
 /** The sign-ins this process holds by origin, as a browser holds a sign-in for a site. Every call to an origin carries
  *  its sign-in beside the call's own proof. The `Signature` header carries the proof. */
@@ -73,6 +75,8 @@ export async function provedPost(url: string, body: string, prove: TProveRequest
 
 /** The status of a response a host doesn't serve while it can't, such as while it starts. */
 const SERVICE_UNAVAILABLE = 503;
+/** The least wait before a call is sent again, whatever its host states, so a host that states none isn't sent to without pause. */
+const LEAST_WAIT_MS = 250;
 
 /** Whether `ms` passed before `signal` aborted. */
 const waited = (ms: number, signal: AbortSignal | undefined): Promise<boolean> =>
@@ -103,9 +107,10 @@ export async function sendToHost(method: string, proved: () => Promise<TRpcCall>
 			const res = await send(url, { ...init, signal });
 			const at = res.status === SERVICE_UNAVAILABLE ? retryAfter(res.headers.get(RETRY_AFTER), new Date()) : undefined;
 			if (at === undefined) return res;
-			waitMs = Math.max(0, at.getTime() - Date.now());
+			waitMs = Math.min(Math.max(LEAST_WAIT_MS, at.getTime() - Date.now()), LONGEST_TIMER_MS);
 		} catch (err) {
-			if (waitMs === undefined) throw err;
+			// A refusal this process makes states its own reason, which a host that is starting doesn't change.
+			if (waitMs === undefined || err instanceof RefusalError) throw err;
 		}
 		if (!(await waited(waitMs, signal))) throw new RefusedCall(hostStarting(method, Math.ceil(waitMs / 1000)));
 	}

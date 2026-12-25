@@ -31,6 +31,7 @@ import { RELOAD } from "../transport/domains/rpc-wire.js";
 import { errorDetail } from "../domains/util.js";
 import { itemAt } from "../domains/item-at.js";
 import { LinkRelations } from "../domains/link-relations.js";
+import { LONGEST_TIMER_MS } from "../domains/timers.js";
 
 /** The field of an `ok` verdict that lists the actions the verified chain allows. */
 const ALLOWED_ACTION = LinkRelations.ALLOWED_ACTION.rel;
@@ -50,9 +51,6 @@ function statingActions(verdict: TVerdict): TVerdict {
 		remedy: RELOAD.authority,
 	};
 }
-
-/** The longest delay a timer accepts. A longer delay fires at once. */
-const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 /** The event a held call's signal dispatches as the call ends. */
 const ABORT_EVENT = "abort";
