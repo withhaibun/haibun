@@ -14,6 +14,7 @@ import {
 	AccessQuery,
 	LinkRelations,
 	narrowerAccess,
+	moreRestricted,
 	readMoreWidely,
 	narrowerCeiling,
 	broadestOf,
@@ -62,6 +63,9 @@ export type TAction = z.infer<typeof ActionSchema>;
 /** A read action at an access level, distinct from non-read actions at the type level so read gates pass through `mayReadAt` and check audience confinement. */
 export type TReadAction = TAction & z.BRAND<"ReadAction">;
 
+/** The read action of a step that reads nothing itself (`READS_NOTHING_ITSELF`), distinct at the type level, since a step whose capability is another read action also states what it reads. */
+export type TReadsNothing = TReadAction & z.BRAND<"ReadsNothing">;
+
 /** The action a read at `level` requires. */
 export const readAction = (level: AccessLevel): TReadAction => `${READ_PREFIX}${level}` as TReadAction;
 
@@ -75,9 +79,13 @@ function readLevelOf(action: string): AccessLevel | undefined {
 	return parsed.success ? parsed.data : undefined;
 }
 
+/** The most restricted level a step states of what it reads, or undefined where it states none. */
+const levelRead = ({ readsAt, readsRecordsAt }: Pick<TStepReads, "readsAt" | "readsRecordsAt">): AccessLevel | undefined =>
+	readsAt === undefined || readsRecordsAt === undefined ? (readsAt ?? readsRecordsAt) : moreRestricted(readsAt, readsRecordsAt);
+
 /** The level of the read a step requires of its caller, which its record's readers read at too, or undefined where it requires none. */
-export const levelRequired = ({ capability, readsAt }: Pick<TStepReads, "capability" | "readsAt">): AccessLevel | undefined =>
-	readsAt ?? (capability === undefined ? undefined : readLevelOf(capability));
+export const levelRequired = ({ capability, ...step }: Pick<TStepReads, "capability" | "readsAt" | "readsRecordsAt">): AccessLevel | undefined =>
+	levelRead(step) ?? (capability === undefined ? undefined : readLevelOf(capability));
 
 /** A step as `isRead` reads it: its contract as the step declares it, as its descriptor carries it or as a page's fixture states
  *  it, and the process grants it declares. */
@@ -87,11 +95,16 @@ type TReadStated = { contract?: TStepContract | TContractSentences | TStatedCont
  *  - `capability`: the action a caller must hold to run the step, where it differs from the step's own name. A group of
  *    steps declares one action, so a delegation can name them together.
  *  - `alsoRequires`: the actions a caller must hold beside that one, as an upload to a page also requires the read of the host's files.
- *  - `readsAt`: the level of the store's records the step reads. A gate refuses the step to a caller that doesn't hold a read at
- *    this level. A read that reads no records itself, such as a combinator, states `READS_NOTHING_ITSELF` as its `capability` in its place. */
+ *  - `readsRecordsAt`: the level of the records the step reads through a store, or through another reader that confines them to what its caller reads. A caller
+ *    confined to an audience or to types may call the step, and receives the records it reads.
+ *  - `readsAt`: the level of what the instance holds itself and the step reads, such as a source file, a process's health or the browser that is attached. It has
+ *    a level and no audience, so above public the gate refuses the step to a caller confined to an audience or to types.
+ *  A gate refuses the step to a caller that doesn't read at each level it states. A read states one of the two, or both. In their place, a read that reads
+ *  nothing itself, such as a combinator, states `READS_NOTHING_ITSELF` as its `capability`, and a read of what only the holders of an action of its own
+ *  read, such as the host's files, states that action. */
 // U-DECISION: a step states every action it requires, so the gate refuses a caller that lacks one before the step runs, and a listing states it. A
 // step checks an action itself only where an argument of the call determines whether it is required, such as a page's address that opens a file.
-export type TStepReads = TReadStated & { capability?: string; readsAt?: AccessLevel; alsoRequires?: readonly TAction[] };
+export type TStepReads = TReadStated & { capability?: string; readsAt?: AccessLevel; readsRecordsAt?: AccessLevel; alsoRequires?: readonly TAction[] };
 
 /** The grant of a step that starts a process, which acts outside the store. */
 const STARTS_A_PROCESS: TProcessGrant = "child-process";
@@ -170,32 +183,35 @@ export function outlivesFeature({ contract, processGrants }: TReadStated): boole
 /** The action of a step by its own name, which a step that doesn't declare a capability and doesn't read requires. */
 export const namedStepAction = (stepperName: string, stepName: string): TAction => `${stepperName}:${stepName}` as TAction;
 
-/** Why a read is refused as its step is declared: it states neither the level of the records it reads nor an action. */
+/** Why a read is refused as its step is declared: it states neither a level of what it reads nor an action of its own. */
 export const unstatedReadRefusal = (stepperName: string, stepName: string): string =>
-	`${stepperName}.${stepName} is a read and states neither \`readsAt\`, the level of the records it reads, nor \`capability\`, the action a caller holds to call it. State \`readsAt\`, or \`capability: READS_NOTHING_ITSELF\` where the step reads nothing itself`;
+	`${stepperName}.${stepName} is a read and doesn't state what it reads. State \`readsRecordsAt\`, the level of the records it reads through the store, or \`readsAt\`, the level of what the instance itself holds, or \`capability: READS_NOTHING_ITSELF\` where the step reads nothing itself`;
 
 /**
- * Returns the action a step requires. A step that declares a capability requires that action. A read without one requires a read at its
- * `readsAt` level, and is refused where it states neither. Any other step requires its own name, so a gate refuses a step that doesn't
- * declare a requirement to every caller that doesn't hold that name.
+ * Returns the action a step requires. A step that declares a capability requires that action. A read without one requires a read at the level it states, and is
+ * refused where it states none. So is a read whose capability is a read action, which says who may call it and not what it reads. Any other step requires its
+ * own name, so a gate refuses a step that doesn't declare a requirement to every caller that doesn't hold that name.
  */
 export function requiredAction(stepperName: string, stepName: string, step: TStepReads): TAction {
-	if (step.capability !== undefined) return ActionSchema.parse(step.capability);
-	if (!isRead(step)) return namedStepAction(stepperName, stepName);
-	if (step.readsAt === undefined) throw new Error(unstatedReadRefusal(stepperName, stepName));
-	return readAction(step.readsAt);
+	const { capability } = step;
+	const level = levelRead(step);
+	const statesAction = capability !== undefined && (capability === READS_NOTHING_ITSELF || readLevelOf(capability) === undefined);
+	if (isRead(step) && level === undefined && !statesAction) throw new Error(unstatedReadRefusal(stepperName, stepName));
+	if (capability !== undefined) return ActionSchema.parse(capability);
+	return isRead(step) && level !== undefined ? readAction(level) : namedStepAction(stepperName, stepName);
 }
 
 /** The action of a read that reads nothing itself, which any caller holding a read holds: a combinator, whose statement's steps each pass their
  *  own gate, and a view, whose data loads through its own gated reads. */
-export const READS_NOTHING_ITSELF = readAction(Access.public);
+export const READS_NOTHING_ITSELF = readAction(Access.public) as TReadsNothing;
 
 /** The fields that state what a call of a step requires, which its descriptor and its signature state. */
 export const RequirementFields = {
 	/** The action a caller holds to call the step. */
 	capability: ActionSchema,
-	/** The access level of the records the step reads, where the step states one. A caller's read must reach this level. */
+	/** The levels of what the step reads, where it states them: of what the instance itself holds, and of the records it reads (`TStepReads`). A caller's read must reach each. */
 	readsAt: AccessLevelSchema.optional(),
+	readsRecordsAt: AccessLevelSchema.optional(),
 	/** The actions a caller holds beside `capability` to call the step, where the step states them. */
 	alsoRequires: z.array(ActionSchema).min(1).optional(),
 };
@@ -203,9 +219,10 @@ export const RequirementFields = {
 export type TRequirements = z.infer<z.ZodObject<typeof RequirementFields>>;
 
 /** Returns what `step`, a descriptor or another statement of the requirements among other fields, requires. */
-export const requirementsOf = ({ capability, readsAt, alsoRequires }: TRequirements): TRequirements => ({
+export const requirementsOf = ({ capability, readsAt, readsRecordsAt, alsoRequires }: TRequirements): TRequirements => ({
 	capability,
 	...(readsAt === undefined ? {} : { readsAt }),
+	...(readsRecordsAt === undefined ? {} : { readsRecordsAt }),
 	...(alsoRequires === undefined ? {} : { alsoRequires }),
 });
 
@@ -214,14 +231,16 @@ export const stepRequirements = (stepperName: string, stepName: string, step: TS
 	requirementsOf({
 		capability: requiredAction(stepperName, stepName, step),
 		readsAt: step.readsAt,
+		readsRecordsAt: step.readsRecordsAt,
 		alsoRequires: step.alsoRequires === undefined ? undefined : [...step.alsoRequires],
 	});
 
-/** Returns each action a call of `step` requires, in the order a gate checks them: the step's action, a read at its `readsAt` level, and
+/** Returns each action a call of `step` requires, in the order a gate checks them: the step's action, a read at the level of what it reads, and
  *  each action it also requires. */
-export const actionsRequired = ({ capability, readsAt, alsoRequires }: TRequirements): TAction[] => [
-	...new Set([capability, ...(readsAt === undefined ? [] : [readAction(readsAt)]), ...(alsoRequires === undefined ? [] : alsoRequires)]),
-];
+export function actionsRequired(step: TRequirements): TAction[] {
+	const level = levelRead(step);
+	return [...new Set([step.capability, ...(level === undefined ? [] : [readAction(level)]), ...(step.alsoRequires ?? [])])];
+}
 
 /** Returns the actions `stated` names: one, several, or an empty list where a call doesn't state any. */
 export const actionsOf = (stated: string | string[] | undefined): string[] => (stated === undefined ? [] : [stated].flat());

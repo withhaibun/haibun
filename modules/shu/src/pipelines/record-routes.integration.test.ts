@@ -107,7 +107,7 @@ class LettersStepper extends AStepper implements IHasCycles {
 		fileOf: {
 			description: TEST_STEP,
 			gwta: `the file of letter {letter: ${refDomainKey(DOMAIN_LETTER)}}`,
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			contract: { products: DOMAIN_LETTER_FILE },
 			action: ({ letter: { id } }) => actionOKWithProducts(FILES[id] ?? { name: id, file: `data:${MEDIA_TYPE.plain};base64,` }),
 		},

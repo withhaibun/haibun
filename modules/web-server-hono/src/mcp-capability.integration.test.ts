@@ -204,7 +204,7 @@ class AudienceConfinedStepper extends AStepper {
 		readNotes: {
 			description: TEST_STEP,
 			exact: "read mcp audience notes",
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: { products: CONFINED_DOMAIN },
 			action: async () => {
 				const found = await this.getWorld()

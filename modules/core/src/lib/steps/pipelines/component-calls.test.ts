@@ -59,7 +59,7 @@ class ComponentStepper extends AStepper implements IHasCycles {
 		postNotice: {
 			description: TEST_STEP,
 			gwta: "post the notice",
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: { changes: [recordChange(NOTICE)] },
 			action: () => {
 				held = inCall()?.held;
@@ -71,7 +71,7 @@ class ComponentStepper extends AStepper implements IHasCycles {
 		readNotice: {
 			description: TEST_STEP,
 			gwta: "read the notice",
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			action: () => {
 				held = inCall()?.held;
 				principal = inCall()?.principal;
@@ -121,7 +121,7 @@ describe("a component's call", () => {
 		const res = await passWithDefaults(["hold the poster's delegation", "post as the poster"].join("\n"), [AuthorityStepper, ComponentStepper]);
 		expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.at(-1))).toBe(true);
 		expect(held, "the public notice the contract changes").toContain(writeAction(Access.public));
-		expect(held, "the read at the step's readsAt").toContain(readAction(Access.private));
+		expect(held, "the read at the level of the records the step reads").toContain(readAction(Access.private));
 		expect(principal).toBe(POSTER_PARTY);
 		expect(reads, "the types its delegation's target names").toEqual([NOTICE]);
 	});

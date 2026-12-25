@@ -44,7 +44,7 @@ import { MEDIA_TYPE } from "../domains/media-types.js";
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
 export const DECLARED_STEPS = "declares steps";
 export const UNLISTED_CHANGES = "writes without listing its writes beyond its products in contract.changes";
-export const OWN_PRODUCTS = "returns records of a stored type without contract.written or readsAt, so it writes them itself";
+export const OWN_PRODUCTS = "returns records of a stored type without contract.written or readsRecordsAt, so it writes them itself";
 export const LIST_OPERATION = "filters, bounds, pages, orders or counts its own list";
 export const UNDECLARED_LIST = "returns a list of records or a count its domain doesn't declare as a list";
 export const UNINDEXED_FILTER = "filters or orders a quantifier's members by a field its domain doesn't index";
@@ -162,7 +162,7 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 				pattern,
 				parameters: pattern.includes("{"),
 				read: isRead(step),
-				readsRecords: step.readsAt !== undefined,
+				readsRecords: step.readsRecordsAt !== undefined,
 				products: declaredDomains.length > 0,
 			};
 			return [

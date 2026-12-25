@@ -32,7 +32,7 @@ const ANNOTATIONS_STEP = {
 	pattern: "get annotations for {label} {id}",
 	paramDomains: { label: "persisted-type", id: "record-id" },
 	contract: { read: true as const },
-	readsAt: Access.private,
+	readsRecordsAt: Access.private,
 };
 /** What the page returns for each call a record's column makes, by method: the record the graph opens, by its type and id. */
 const COLUMN_ANSWERS: Record<string, (params: Record<string, unknown>) => unknown> = {

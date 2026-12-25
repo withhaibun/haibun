@@ -293,7 +293,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			gwta: `check citations resolve`,
 			description:
 				"Re-anchors every stored anchored passage against its source's current text and returns how many citations it checked. It fails and lists each passage that doesn't resolve, including one whose source doesn't hold text. It is refused while a reading's reference names a record the store doesn't hold, and lists each with its remedies.",
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: { products: DOMAIN_CITATIONS_CHECKED },
 			action: async () => {
 				const store = this.getWorld().shared.getStore();
@@ -339,7 +339,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			gwta: `statements with {rel: ${DOMAIN_LINK_REL}}`,
 			description:
 				"Returns the statements made with the stated relation, each with the reading that asserted it and the line that contains that reading. A coverage table is this read with the citation relation.",
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: { products: DOMAIN_STATEMENTS },
 			action: async ({ rel }) => {
 				const statements = (await statementsWith(this.getWorld().shared.getStore(), rel)) as TStatementRow[];
@@ -405,7 +405,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			action: ({ record, reason }) => this.recalled(record, reason),
 		},
 		annotations: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `get annotations for {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}`,
 			kaname: true,
 			description:

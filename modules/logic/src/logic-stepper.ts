@@ -324,7 +324,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		showUnification: {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: "show unification",
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			readsQualifiers: ["asOf"],
 			description:
 				"Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step. Actuality records a call of it, and its products open the Unification view. The view reads it again after a step to follow actuality, and a call that requests a read isn't recorded.",
@@ -343,7 +343,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			},
 		},
 		recordedDerivation: {
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			gwta: `derivation of step {step: ${DOMAIN_INDIVIDUAL_ADDRESS}}`,
 			description:
 				"Reads the derivation of a step actuality recorded, from the records its proof wrote, without proving it again: its verdict, the frames of its records, the calls among them with the actions that allowed each, and the line of the first goal it couldn't prove.",
@@ -351,7 +351,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: async ({ step }) => actionOKWithProducts(await derivationOfRecord(this.getWorld(), this.steppers, reasoner(), step)),
 		},
 		requirementDerivation: {
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			gwta: `derivation of requirement {requirement: ${DOMAIN_INDIVIDUAL_ADDRESS}}`,
 			description:
 				"Derives the verdict of a test requirement through the reasoner, from the tests it conforms to and the requirements that are part of it, and returns its proof: the verdict, the frames of the facts the proof read and of the statements it derived, and the parts beneath it that aren't told true.",
@@ -367,7 +367,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			},
 		},
 		individualsOf: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `individuals of {expression: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
 				"Returns the records a class expression entails as its members, through the reasoner over the ontology and the records an expression's names reach, under the caller's authority. A member the records don't entail may exist.",
@@ -377,7 +377,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			},
 		},
 		individualIsA: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `individual {address: ${DOMAIN_INDIVIDUAL_ADDRESS}} is a {expression: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
 				"An instance check: holds where the reasoner entails ClassAssertion(E X), the record at an address as a member of a class expression, and is refuted where the membership implies two classes an axiom states disjoint, naming the axioms. A membership the records don't entail and don't contradict is unknown, which isn't false in the open world, so the claim fails closed.",
@@ -386,7 +386,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: ({ address, expression }) => instanceChecked(this.claimScope(), address, expression),
 		},
 		everyIsA: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `every {sub: ${DOMAIN_CLASS_EXPRESSION}} is a {sup: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
 				"A subsumption check: holds where the ontology entails SubClassOf(E1 E2), that every member of the first class expression is a member of the second, and is refuted where the records entail a member of the first and the two expressions are entailed disjoint. Fails closed otherwise, and its products hold the witness as data: the subsumption that isn't entailed and the entailed members of the first that the second doesn't hold.",
@@ -395,7 +395,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: ({ sub, sup }) => subsumptionChecked(this.claimScope(), sub, sup),
 		},
 		someOf: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `some {expression: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
 				"An instance retrieval: holds where the reasoner entails a named individual as a member of a class expression, which its products name as the witness. Without one the claim is unknown, which isn't false in the open world, so it fails closed.",
@@ -405,7 +405,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		},
 		featureEntails: {
 			descriptionMedia: MEDIA_TYPE.markdown,
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `feature {feature: ${DOMAIN_CLAIMED_FEATURE}} entails {claim: ${DOMAIN_CONTRACT_CLAIM}}`,
 			description:
 				"A claim over a background's contracts: binds each parameter of its steps that an earlier step's products don't supply to a fresh individual of its declared domain, chains the steps' `requires` and `states` in order, and holds where the relations' rules derive the claim, a statement as `relation(variable, …)`, for every value of those domains. It is refuted where a contract states the claim's negation, and unknown otherwise, naming the first fact between the claim's individuals that the chain doesn't derive.",

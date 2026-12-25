@@ -25,7 +25,7 @@ import type { AccessLevel, TDomainAugmentation, TDomainDefinition, TRegisteredDo
 import type { TConcernTargetDeclaration } from "../../domains/domain-definition.js";
 import type { TQualifierName, TRequirableQualifier } from "../../domains/qualifiers.js";
 import type { TCallContext } from "../../domains/capability-context.js";
-import type { TStepReads } from "../../domains/actions.js";
+import type { TReadAction, TReadsNothing, TStepReads } from "../../domains/actions.js";
 import type { TListing, TListItem, TListQuery, TListStage } from "../../domains/lists.js";
 import type { TRepresentation } from "../../records/domains/representations.js";
 import type { TEntailment } from "../../records/domains/claim.js";
@@ -518,14 +518,21 @@ export type TDeclaredStep<P, Q = unknown> = Omit<TStepperStepBase, "takesListQue
  *  states for every step. A contract typed as `TStepContract` states each field as optional, so it isn't judged here. */
 type TReadsOnly<C, A> = "written" extends keyof C ? false : C extends { changes: infer G } ? (G extends readonly never[] ? TActsAsRead<C, A> : false) : TActsAsRead<C, A>;
 type TActsAsRead<C, A> = (C extends { actionType: infer Own } ? Own : A) extends (typeof OUTSIDE_ACTION)["read" | "view"] | undefined ? true : false;
-/** What a read lacks that states neither the level it reads at nor an action. A step this type doesn't judge is judged as it registers (`requiredAction`). */
-type TLacksOfRead<S, A> = S extends { capability: string } | { readsAt: AccessLevel } | { processGrants: unknown }
+/** What a read lacks that states neither a level of what it reads nor an action of its own: a read action alone says who may call it, and not what it reads. A step this type doesn't judge is judged as it registers (`requiredAction`). */
+type TLacksOfRead<S, A> = S extends { readsAt: AccessLevel } | { readsRecordsAt: AccessLevel } | { processGrants: unknown }
 	? unknown
-	: S extends { contract: infer C }
-		? TReadsOnly<C, A> extends true
-			? { readsAt: AccessLevel }
-			: unknown
-		: unknown;
+	: S extends { capability: infer Action }
+		? Action extends TReadsNothing
+			? unknown
+			: Action extends TReadAction
+				? TStatesLevel
+				: unknown
+		: S extends { contract: infer C }
+			? TReadsOnly<C, A> extends true
+				? TStatesLevel
+				: unknown
+			: unknown;
+type TStatesLevel = { readsAt: AccessLevel } | { readsRecordsAt: AccessLevel };
 /** The key under which a stepper's steps hold where `declareSteps` was called, which a step's definition links as its source. */
 export const STEPS_SOURCE: unique symbol = Symbol("stepsSource");
 /** A stepper's steps as `declareSteps` takes them, each by its name with its pattern `T[K]` and its list arguments `Q[K]`. */

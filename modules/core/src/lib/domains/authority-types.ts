@@ -108,7 +108,7 @@ export const isUnderComponents = (path: string): boolean => {
 };
 
 /** A step a component calls: its method, and the actions a call of it holds, which are the step's required action, the read at its
- *  `readsAt` level and the write action of each level at which its contract writes. */
+ *  `readsRecordsAt` level and the write action of each level at which its contract writes. */
 export type TComponentStep = { method: string; allowedAction: readonly string[] };
 
 /** A component's delegation as the instance resolves it: the stepper that declares it, its reason, the steps it calls, the actions

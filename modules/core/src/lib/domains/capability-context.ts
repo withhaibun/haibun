@@ -44,7 +44,7 @@ import { PRINCIPAL_LABEL } from "./record-labels.js";
 import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
-import { readableBy, readsEveryRecord, type TReaderLimit } from "./readable.js";
+import { isReadable, readableBy, readsEveryRecord, type TReaderLimit } from "./readable.js";
 import { AccessQuery } from "./access-levels.js";
 import { TurnSchema, turnOfAll, type TTurn } from "./turn.js";
 import { outsideReceiver, refuseTurnAbove, turnRefusal } from "../conversation/domains/egress-ceiling.js";
@@ -454,11 +454,22 @@ export const isNested = (call: TCallContext | undefined): boolean => call?.capab
  * Returns the action `call` lacks to run `step`, or undefined where it may run it. It is the one gate of a dispatched step.
  * The step a call names is checked against the call's capabilityAction, which is ZCAP-LD's check of an invocation, and
  * against each other action it requires among the actions held (`actionsRequired`). A step dispatched beneath another is checked
- * against the actions held alone, so the chain the caller presented bounds every nested step, and the instance's own authority doesn't.
+ * against the actions held alone, so the chain the caller presented bounds every nested step, and the instance's own authority doesn't. The scope the call
+ * reads in is compared last (`unreadIn`), as a statement or the audience of a capability narrows it below what the caller holds.
  */
 export function mayRun(call: TCallContext | undefined, step: TRequirements): string | undefined {
 	if (!isNested(call) && !capabilityAllows(call?.capabilityAction, step.capability)) return step.capability;
-	return lackedAction(call?.held, step);
+	return lackedAction(call?.held, step) ?? unreadIn(call?.readScope, step);
+}
+
+/** Returns the read action that a call whose reads `scope` bounds lacks for what `step` reads, or undefined where the scope reaches it. What the instance itself holds has a level and no
+ *  audience, so a scope confined to an audience or to types reaches it at the levels that every reader within its ceiling reads. The store confines the records the step reads. */
+function unreadIn(scope: TReadScope | undefined, { readsAt, readsRecordsAt }: TRequirements): string | undefined {
+	if (scope === undefined) return undefined;
+	const reaches = (level: AccessLevel, within: TConfinement): boolean =>
+		"ceiling" in scope && isReadable(readableBy({ ceiling: scope.ceiling, ...within }, AccessQuery.all), { level }, () => false);
+	if (readsAt !== undefined && !reaches(readsAt, confinementOf(scope))) return readAction(readsAt);
+	return readsRecordsAt !== undefined && !reaches(readsRecordsAt, {}) ? readAction(readsRecordsAt) : undefined;
 }
 
 /** Returns whether `call` is actuality acting as itself: an outside caller isn't present and the call holds every action. */

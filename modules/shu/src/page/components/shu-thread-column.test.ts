@@ -29,7 +29,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import type { ShuCellAgain } from "./shu-cell-again.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
-const RELATED = { ...stepNames("GraphStepper", "getRelated"), pattern: "getRelated", contract: { read: true as const }, readsAt: Access.public };
+const RELATED = { ...stepNames("GraphStepper", "getRelated"), pattern: "getRelated", contract: { read: true as const }, readsRecordsAt: Access.public };
 const SHOWN = stepsShown([RELATED]);
 const [EMAIL, MESSAGE] = ["Email", "m-1"];
 

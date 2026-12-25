@@ -48,7 +48,7 @@ const stepOf = (stepName: string) => ({
 	stepName,
 	pattern: stepName,
 	contract: { read: true as const },
-	readsAt: Access.public,
+	readsRecordsAt: Access.public,
 });
 const QUERY = stepOf("graphQuery").method;
 const SAVE = stepOf(SAVES_A_SCENE).method;

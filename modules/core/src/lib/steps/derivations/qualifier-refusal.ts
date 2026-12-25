@@ -25,7 +25,7 @@ export function qualifiersReadBy(step: TStepperStep): readonly TQualifierName[] 
 		read.add("atAccess");
 		read.add("atStore");
 	}
-	if (step.readsAt !== undefined) read.add("atStore");
+	if (step.readsRecordsAt !== undefined) read.add("atStore");
 	if (step.action !== undefined || step.context !== undefined) {
 		read.add("holdingOnly");
 		read.add("readingAt");

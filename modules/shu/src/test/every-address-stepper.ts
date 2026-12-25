@@ -71,7 +71,7 @@ export default class EveryAddressStepper extends AStepper implements IHasCycles 
 			},
 		},
 		walkAddresses: {
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			description: TEST_STEP,
 			gwta: `every address of the instance leads where it says, following at most {limit: ${DOMAIN_NUMBER}}`,
 			contract: { products: ADDRESSES_WALKED, changes: [] },

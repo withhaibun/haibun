@@ -69,7 +69,7 @@ const SHOW_UNIFICATION = {
 	stepName: "showUnification",
 	pattern: "show unification",
 	contract: { read: true },
-	readsAt: Access.public,
+	readsRecordsAt: Access.public,
 };
 
 /** A snapshot of the actuality, empty except what `offered` states. */

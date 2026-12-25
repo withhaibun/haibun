@@ -42,7 +42,7 @@ const FILE_STEP = {
 	...stepNames("FileStepper", "contentOf"),
 	pattern: "the bytes of {file}",
 	contract: { read: true },
-	readsAt: Access.public,
+	readsRecordsAt: Access.public,
 	paramDomains: { file: "muskeg-file" },
 };
 

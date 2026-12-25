@@ -74,7 +74,7 @@ describe("a graph view's reads", () => {
 		stepName,
 		pattern: stepName,
 		contract: { read: true as const },
-		readsAt: Access.public,
+		readsRecordsAt: Access.public,
 	});
 	const email = (id: string) => ({ subject: id, predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1, accessLevel: Access.private });
 	const cluster = { type: "Email", totalCount: 2, sampledCount: 2, omittedCount: 0, sampledSubjects: ["a", "b"], displayLabels: {} };

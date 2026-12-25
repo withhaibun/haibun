@@ -192,7 +192,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 
 	steps = declareSteps({
 		getIndividualWithEdges: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: withModifiers(`get {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}`, { as: MODIFIER_USE.optional }),
 			description: `Returns the record of the given type and id with the graph's context and the calls its reader may follow, the edges either way, how many edges point at it and leave it, the invalidation that states it stale or null where it reads as current, and the frame of a Class or Property record, from the store this instance holds. With \`as\` and the media type ${MEDIA_TYPE.jsonld}, it also returns the record as the text of a JSON-LD document. Fails where the record isn't held, stating each record that names it and the collection that lists the records the instance holds.`,
@@ -215,7 +215,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			},
 		},
 		getSelectValues: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `get select values for {label: ${DOMAIN_PERSISTED_TYPE}}`,
 			description:
 				"Returns, for each field of the type, the options a sub-search selects from: an enum's values, the values a field holds, and the records of the one type an edge reaches, each valued by its address and labelled by its display name; a field whose values are more than the sub-search's bound is left out. Fails where a filter topology isn't registered for the type.",
@@ -226,7 +226,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			},
 		},
 		getClusteredQuads: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type( of {types: ${DOMAIN_TYPE_NAMES}})?( selecting {selection: ${DOMAIN_SAMPLE_SELECTION}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
 			description:
@@ -246,7 +246,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			},
 		},
 		showAxioms: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `show axioms of {view: ${DOMAIN_VIEW_SHOWN}}`,
 			description:
 				"Returns the axioms of what a view shows: an individual frame for each record with its class and facts, a class frame for each type with its superclasses, and a property frame for each link relation with the unions of its domain and range, each in Manchester syntax and DL notation. A graph view's axioms state what it reads; the axioms of the records a view presents state those records and each record their edges reach, read in one windowed read. Either is returned beside what it states.",
@@ -261,7 +261,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 				"Checks that this instance's merged view holds the individual of the given type and subject, served by the given site, over the same clustered surface a graph view draws, and returns the subject with the site that serves it. It is refuted where the view doesn't hold the subject or a different site serves it, and unknown where the instance has no record of the subject and where the view samples the type's records and the subject isn't in the sample.",
 			recordIds: { subject: "type" },
 			refutedByRead: true,
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			contract: { products: DOMAIN_SUBJECT_SERVED },
 			// Federation-health inspection: does this instance's merged view hold {subject} (a {type} individual)
 			// SERVED BY {site}? Reads the same clustered surface the views render from, so it asserts exactly what a
@@ -288,7 +288,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			},
 		},
 		density: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `run shape {query: ${DOMAIN_DENSITY_QUERY}}`,
 			description:
 				"Returns how many records fall in each division of the span the query states. The step computes the same counts a page computes over its own copy of the graph, so the two never drift.",
@@ -306,7 +306,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		},
 
 		graphQuery: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `graph query {query: ${DOMAIN_GRAPH_QUERY}}`,
 			description:
 				"Returns the rows the graph query matched, with the count of them. The step reads the same records a page reads from its own copy of the graph, so the two never drift.",

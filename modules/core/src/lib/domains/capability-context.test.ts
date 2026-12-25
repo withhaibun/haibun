@@ -401,6 +401,19 @@ describe("the gate of a dispatched step", () => {
 	it("refuses a nested step that reads above the caller's read, and names the read", () => {
 		expect(mayRun(nested([WAYPOINT, readAction(Access.public)]), { capability: WAYPOINT, readsAt: Access.private })).toBe(readAction(Access.private));
 	});
+
+	it("refuses what the instance itself holds above public to a caller confined to an audience or to types, whose records the store confines", () => {
+		const HELD = readAction(Access.private);
+		const confined = [{ audience: "https://a.example/actors/circle" }, { reads: ["Note"] }].map((within) => callerAt({ held: [HELD], principal: "did:a", ...within }));
+		const whole = callerAt({ held: [HELD], principal: "did:a" });
+		for (const call of confined) {
+			expect(mayRun(call, { capability: HELD, readsAt: Access.private })).toBe(HELD);
+			expect(mayRun(call, { capability: HELD, readsAt: Access.private, readsRecordsAt: Access.public }), "the stricter of the two a step states").toBe(HELD);
+			expect(mayRun(call, { capability: HELD, readsRecordsAt: Access.private })).toBeUndefined();
+			expect(mayRun(call, { capability: HELD, readsAt: Access.opened }), "what every reader within its ceiling reads").toBeUndefined();
+		}
+		expect(mayRun(whole, { capability: HELD, readsAt: Access.private })).toBeUndefined();
+	});
 });
 
 describe("how a call was made", () => {

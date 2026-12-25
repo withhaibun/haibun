@@ -74,13 +74,13 @@ export class ComponentCalls {
 	}
 
 	/** Returns the actions a call of the step `method` holds: each action the step requires, and the read and the write
-	 *  action of each level its contract writes at (`writeLevels`). Throws where another host runs the step or it doesn't state `readsAt`. */
+	 *  action of each level its contract writes at (`writeLevels`). Throws where another host runs the step or it doesn't state the level of the records it reads. */
 	private actionsOf(method: string): string[] {
 		const { descriptor, stepDef } = runRegistry(this.world).named(method);
-		const { readsAt } = descriptor;
+		const { readsRecordsAt } = descriptor;
 		if (stepDef === undefined) throw new Error(`${method} runs at another host, and a component calls a step this process runs. Name a step of this process`);
-		if (readsAt === undefined) throw new Error(`${method} is called from a component and doesn't state readsAt, the level of the records it reads`);
-		return [...actionsRequired(descriptor), ...actionsToReadAndWrite(readsAt, writeLevels(stepDef, this.world.domains))];
+		if (readsRecordsAt === undefined) throw new Error(`${method} is called from a component and doesn't state readsRecordsAt, the level of the records it reads`);
+		return [...actionsRequired(descriptor), ...actionsToReadAndWrite(readsRecordsAt, writeLevels(stepDef, this.world.domains))];
 	}
 
 	/** Throws where a component reads a type whose schema requires the ids of records it may not read: records of a type that is kept at private and that `reads` doesn't name. */

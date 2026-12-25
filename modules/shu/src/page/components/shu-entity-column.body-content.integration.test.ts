@@ -219,7 +219,7 @@ describe("annotations presented with the record", () => {
 				pattern: "get annotations of {label} {id}",
 				paramDomains: { label: "persisted-type", id: "record-id" },
 				contract: { read: true },
-				readsAt: Access.private,
+				readsRecordsAt: Access.private,
 			},
 		]);
 		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalogOf({ types: ["File"] }), predicates: [] });

@@ -21,8 +21,8 @@ import { SHU_TAG } from "../../domains/elements.js";
 
 const DELEGATE = "Authority:delegate";
 const [PUBLIC_READ, PRIVATE_READ, DELEGATES, REVOKES] = [
-	{ ...stepNames("GraphStepper", "graphQuery"), pattern: "query {label}", contract: { read: true }, capability: readAction(Access.public) },
-	{ ...stepNames("GraphStepper", "getPrivate"), pattern: "get private {id}", contract: { read: true }, capability: readAction(Access.private) },
+	{ ...stepNames("GraphStepper", "graphQuery"), pattern: "query {label}", contract: { read: true }, readsRecordsAt: Access.public },
+	{ ...stepNames("GraphStepper", "getPrivate"), pattern: "get private {id}", contract: { read: true }, readsRecordsAt: Access.private },
 	{ ...stepNames("DelegationStepper", "delegate"), pattern: "delegate {actions}", capability: DELEGATE },
 	{ ...stepNames("DelegationStepper", "revoke"), pattern: "revoke {capability}", capability: "Authority:revoke" },
 ];

@@ -95,7 +95,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 			action: ({ name, statement }) => this.watched(name, statement),
 		},
 		isStale: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: `{record: ${DOMAIN_INDIVIDUAL_ADDRESS}} is stale`,
 			// X-DECISION: the approved pattern starts with its placeholder, so each line that ends with `is stale` matches it, such as
 			// `not that {record} is stale`, `given {what} as {record} is stale` or `variable {what} is stale`. Another step takes such a

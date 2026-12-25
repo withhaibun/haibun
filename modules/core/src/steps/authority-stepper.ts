@@ -164,7 +164,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		},
 		showHeldCalls: {
 			// The held calls show which callers are connected under which capability, so reading them requires the private read action.
-			capability: readAction(Access.private),
+			readsAt: Access.private,
 			gwta: "show held calls",
 			description: "Returns the calls held open at this instance, by the capability on which each rests. Revoking a capability ends the calls that rest on it.",
 			contract: { products: DOMAIN_HELD_CALLS },

@@ -60,8 +60,13 @@ describe("what a step requires", () => {
 		expect(requiredAction("Pool", "hours", { contract: {}, readsAt: Access.private })).toBe("Read:private");
 	});
 
-	it("refuses a read that states neither the level it reads at nor an action, so no level is taken in its place", () => {
-		const unstated = [{ contract: {} }, { contract: { products: "pool-view", changes: [] } }, { contract: { actionType: OUTSIDE_ACTION.view, products: "pool-view" } }];
+	it("refuses a read that states neither a level of what it reads nor an action of its own, so no level is taken in its place", () => {
+		const unstated = [
+			{ contract: {} },
+			{ contract: {}, capability: readAction(Access.private) },
+			{ contract: { products: "pool-view", changes: [] } },
+			{ contract: { actionType: OUTSIDE_ACTION.view, products: "pool-view" } },
+		];
 		for (const step of unstated) expect(() => requiredAction("Pool", "hours", step)).toThrow(unstatedReadRefusal("Pool", "hours"));
 	});
 
@@ -74,7 +79,11 @@ describe("what a step requires", () => {
 			declareSteps({ hours: { ...read, exact: "hours", contract: { products: "pool-hours" } } }),
 			// @ts-expect-error a view, by the Action type its stepper states for each step
 			declareSteps({ hours: { ...read, exact: "hours", contract: {} } }, OUTSIDE_ACTION.view),
+			// @ts-expect-error a read action, which says who may call the read and not what it reads
+			declareSteps({ hours: { ...read, exact: "hours", contract: {}, capability: readAction(Access.private) } }),
 			declareSteps({ hours: { ...read, exact: "hours", contract: {}, readsAt: Access.public } }),
+			declareSteps({ hours: { ...read, exact: "hours", contract: {}, readsRecordsAt: Access.public } }),
+			declareSteps({ hours: { ...read, exact: "hours", contract: {}, capability: "Pool:look" } }),
 			declareSteps({ hours: { ...read, exact: "hours", contract: {}, capability: READS_NOTHING_ITSELF } }),
 			declareSteps({ drain: { ...read, exact: "drain", contract: { actionType: OUTSIDE_ACTION.update } } }),
 			declareSteps({ drain: { ...read, exact: "drain", contract: {} } }, OUTSIDE_ACTION.update),
@@ -99,6 +108,8 @@ describe("what a step requires", () => {
 		expect(lackedAction([enter, readAction(Access.private)], step)).toBe(key);
 		expect(lackedAction(actionsRequired(step), step)).toBeUndefined();
 		expect(actionsRequired(stepRequirements("Pool", "hours", { contract: {}, readsAt: Access.private })), "a read's action is its read").toEqual([readAction(Access.private)]);
+		const both = { contract: {}, readsAt: Access.opened, readsRecordsAt: Access.private };
+		expect(actionsRequired(stepRequirements("Pool", "hours", both)), "the most restricted of the levels it states").toEqual([readAction(Access.private)]);
 	});
 });
 

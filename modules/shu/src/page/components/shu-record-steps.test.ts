@@ -84,7 +84,7 @@ describe("<shu-record-steps>", () => {
 					description: "Audits a permit.",
 					kaname: true,
 					contract: { read: true },
-					readsAt: Access.public,
+					readsRecordsAt: Access.public,
 					paramDomains: { permit: "permit-ref" },
 				},
 				{
@@ -112,7 +112,7 @@ describe("<shu-record-steps>", () => {
 					pattern: "inspect permit {permit}",
 					description: "Inspects a permit.",
 					contract: { read: true },
-					readsAt: Access.public,
+					readsRecordsAt: Access.public,
 					paramDomains: { permit: "permit-ref" },
 				},
 			],

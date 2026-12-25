@@ -5,7 +5,7 @@
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { PROCESS_GRANT, AStepper, CycleWhen, READING, StepperKinds, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { ActionSchema, readAction, type TAction } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { admitConnection, inCall } from "@haibun/core/lib/domains/capability-context.js";
 import {
 	DOMAIN_FILE_PATH,
@@ -671,7 +671,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 			showBrowserRelay: {
 				// The person who attached a browser, and their tabs, are theirs alone, so the read is private.
-				capability: readAction(Access.private),
+				readsAt: Access.private,
 				gwta: "show the browser relay",
 				description: "Whether a person's browser is attached through the relay, the key that attached it, and its tabs, each with whether actuality controls it.",
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_RELAY_ATTACHMENT },

@@ -14,7 +14,6 @@ import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/doma
 import { deriveNamingDomains, DOMAIN_RECORD_ID, mapDefinitionsToDomains, refDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { Access, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { noteDomainDefinition } from "@haibun/core/lib/domains/note-domain.js";
-import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { SEARCH_DEBOUNCE_MS } from "../controllers/clock-controller.js";
@@ -89,7 +88,7 @@ const INDIVIDUAL_IS_A: TStepSpec = {
 };
 
 /** The step that reads the records a parameter offers. */
-const GRAPH_QUERY: TStepSpec = { ...stepNames("GraphStepper", "graphQuery"), pattern: "graph query {query}", contract: { read: true }, capability: readAction(Access.public) };
+const GRAPH_QUERY: TStepSpec = { ...stepNames("GraphStepper", "graphQuery"), pattern: "graph query {query}", contract: { read: true }, readsRecordsAt: Access.public };
 
 /** A caller of `step`, once it has read the step's definition from the page's registry and drawn its form. */
 async function aCaller(step: TStepSpec, attributes: Record<string, string> = {}, concerns?: TConcernCatalog, values: Record<string, string> = {}): Promise<ShuStepCaller> {
@@ -660,7 +659,7 @@ describe("shu-step-caller", () => {
 		const MEMBERS: TStepSpec = {
 			...stepNames("LogicStepper", "individualsOf"),
 			pattern: "individuals of {expression: class-expression}",
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			contract: { read: true },
 			paramDomains: { expression: "class-expression" },
 			inputSchema: { type: "object", properties: { expression: { type: "string" } }, required: ["expression"] },

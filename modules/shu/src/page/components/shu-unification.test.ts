@@ -67,7 +67,7 @@ const UNIFICATION_STEP = {
 	stepName: "showUnification",
 	pattern: "show unification",
 	contract: { read: true as const },
-	readsAt: Access.public,
+	readsRecordsAt: Access.public,
 };
 
 /** The actuality from which a snapshot records its facts. */

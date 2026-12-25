@@ -8,7 +8,7 @@ import { buildStepRegistry, createStepHandler, StepRegistry, stepThrewSaid, type
 import { stepMethodName } from "../../steps/domains/step-method.js";
 import { previewNotReadRefusal, stepDefinitions } from "../../steps/pipelines/discover-steps.js";
 import { buildFeatureStepForTransport, validatedFeatureStep } from "../../steps/pipelines/call-step.js";
-import { authorizeToolCapability, readLevelRefusal } from "../../steps/pipelines/gate.js";
+import { authorizeToolCapability } from "../../steps/pipelines/gate.js";
 import { DeclaredQuorumSchema, type TDeclaredQuorum } from "../../domains/quorum.js";
 import { REFUSAL_CAUSE, lacksActionSaid } from "../../domains/refusal.js";
 import { carriedRefusal, PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
@@ -54,6 +54,7 @@ import type { TWorld } from "../domains/world.js";
 import {
 	Access,
 	type AccessLevel,
+	narrowerCeiling,
 	NOTE_LABEL,
 	DOMAIN_PERSISTED_TYPE,
 	FACT_LABEL,
@@ -306,10 +307,10 @@ describe("step-dispatch", () => {
 
 		it("rejects missing or wrong capability", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-protectedPing"), capability: ActionSchema.parse("CapabilityStepper:protected") };
-			expect(() => authorizeToolCapability(tool, { capabilityAction: undefined, held: undefined, callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
+			expect(() => authorizeToolCapability(tool, { capabilityAction: undefined, held: undefined, callerKind: CALLER_KIND.agent }, undefined)).toThrow(
 				lacksActionSaid("CapabilityStepper:protected"),
 			);
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "Other:*", held: "Other:*", callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
+			expect(() => authorizeToolCapability(tool, { capabilityAction: "Other:*", held: "Other:*", callerKind: CALLER_KIND.agent }, undefined)).toThrow(
 				lacksActionSaid("CapabilityStepper:protected"),
 			);
 		});
@@ -317,17 +318,17 @@ describe("step-dispatch", () => {
 		it("authorizes a call for the action it invoked, and not for another its caller holds", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-protectedPing"), capability: ActionSchema.parse("CapabilityStepper:protected") };
 			const held = ["CapabilityStepper:protected", "LlmStepper:ask"];
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "LlmStepper:ask", held, callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
+			expect(() => authorizeToolCapability(tool, { capabilityAction: "LlmStepper:ask", held, callerKind: CALLER_KIND.agent }, undefined)).toThrow(
 				lacksActionSaid("CapabilityStepper:protected"),
 			);
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "CapabilityStepper:protected", held, callerKind: CALLER_KIND.agent }, undefined, undefined)).not.toThrow();
+			expect(() => authorizeToolCapability(tool, { capabilityAction: "CapabilityStepper:protected", held, callerKind: CALLER_KIND.agent }, undefined)).not.toThrow();
 		});
 
 		it("refuses a caller that holds a step's own action and lacks one the step also requires, before the step runs", async () => {
 			const stepper = new CapabilityStepper();
 			await stepper.setWorld(world, [stepper]);
 			const { descriptor } = buildStepRegistry([stepper], world).get("CapabilityStepper-copyOut") as StepTool;
-			const calledBy = (held: string[]) => () => authorizeToolCapability(descriptor, { capabilityAction: held, held, callerKind: CALLER_KIND.agent }, undefined, undefined);
+			const calledBy = (held: string[]) => () => authorizeToolCapability(descriptor, { capabilityAction: held, held, callerKind: CALLER_KIND.agent }, undefined);
 			expect(calledBy([descriptor.capability])).toThrow(lacksActionSaid(WRITE_FILES_ACTION));
 			expect(calledBy([WRITE_FILES_ACTION]), "its own action is still required").toThrow(lacksActionSaid(descriptor.capability));
 			expect(calledBy([descriptor.capability, WRITE_FILES_ACTION])).not.toThrow();
@@ -336,17 +337,21 @@ describe("step-dispatch", () => {
 		it("refuses a step that reads above its caller's read or above the read ceiling in force for the call", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-look"), capability: ActionSchema.parse("CapabilityStepper:look"), readsAt: Access.private };
 			const invoked = "CapabilityStepper:look";
-			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:public"], callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
+			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:public"], callerKind: CALLER_KIND.agent }, undefined)).toThrow(
 				lacksActionSaid("Read:private"),
 			);
 			expect(
-				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:private"], callerKind: CALLER_KIND.agent }, undefined, undefined),
+				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:private"], callerKind: CALLER_KIND.agent }, undefined),
 				"the read is bounded by what the caller holds",
 			).not.toThrow();
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance }, Access.public, undefined)).toThrow(
-				readLevelRefusal("CapabilityStepper-look", Access.private, Access.public),
-			);
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance }, Access.private, undefined)).not.toThrow();
+			const within = (ceiling: AccessLevel) => () =>
+				authorizeToolCapability(
+					tool,
+					{ capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance, readScope: { ceiling: narrowerCeiling(undefined, ceiling) } },
+					undefined,
+				);
+			expect(within(Access.public), "the read action the call lacks as it is narrowed").toThrow(lacksActionSaid("Read:private"));
+			expect(within(Access.private)).not.toThrow();
 		});
 
 		it("refuses an action the quorum lists outside an invoked call of that action, after the action the caller lacks", () => {
@@ -362,7 +367,7 @@ describe("step-dispatch", () => {
 			const every: TCallContext = { capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance };
 			const refusalOf = (call: TCallContext, stated: TDeclaredQuorum | undefined, called: Parameters<typeof authorizeToolCapability>[0] = tool) => {
 				try {
-					authorizeToolCapability(called, call, undefined, stated);
+					authorizeToolCapability(called, call, stated);
 					return undefined;
 				} catch (caught) {
 					return carriedRefusal(caught);

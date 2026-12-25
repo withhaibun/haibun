@@ -32,7 +32,7 @@ import { PATHS_OF_NOW_SAID, ShuPathColumn } from "./shu-path-column.js";
 const ACTUALITY = "1790000000000-1";
 const GRAPH_SLOT = "path-graph";
 const ENSURE = stepMethodName("Acts", "ensure");
-const SHOW_UNIFICATION = { ...stepNames("LogicStepper", "showUnification"), pattern: "show unification", contract: { read: true as const }, readsAt: Access.public };
+const SHOW_UNIFICATION = { ...stepNames("LogicStepper", "showUnification"), pattern: "show unification", contract: { read: true as const }, readsRecordsAt: Access.public };
 
 const plan = (stepName: string, bindings: TOfferedPlan["bindings"] = []): TOfferedPlan => ({
 	steps: [{ stepperName: "Issue", stepName, gwta: `${stepName} now`, produces: "report" }],

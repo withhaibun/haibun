@@ -267,7 +267,7 @@ class StoringStepper extends AStepper {
 	steps = declareSteps({
 		writtenByDispatch: { gwta: "note {id: string} through dispatch", contract: { products: "note", written: WRITE_VERB.create }, ...ACTS },
 		writtenItself: { gwta: "note {id: string} itself", contract: { products: "note" }, ...ACTS },
-		readNote: { gwta: "read note {id: string}", readsAt: Access.public, contract: { products: "note" }, ...ACTS },
+		readNote: { gwta: "read note {id: string}", readsRecordsAt: Access.public, contract: { products: "note" }, ...ACTS },
 		draft: { gwta: "draft {id: string}", contract: { products: "draft" }, ...ACTS },
 	});
 }

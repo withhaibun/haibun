@@ -1,11 +1,10 @@
 /**
  * The gate of a call: it refuses a call whose caller doesn't hold each action a step requires, a read at the
- * step's level among them, and a call of an action the quorum lists that isn't the invoked call of a change request granted for that action.
+ * step's level within the scope the call reads in among them, and a call of an action the quorum lists that isn't the invoked call of a change request granted for that action.
  * It checks an action that only a call's argument determines as it checks one the step states (`requireHeld`).
  * A refusal of a lacked action carries the request of that action as its remedy.
  */
 import { VERDICT } from "../../domains/protocol.js";
-import { withinAccess, type AccessLevel } from "../../domains/resources.js";
 import { inCall, mayRun, type TCallContext } from "../../domains/capability-context.js";
 import { callRefused, CausedRefusal, lacksActionCallRefused, RefusedCall, REMEDY, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, type TCausedRefusal } from "../../domains/refusal-terms.js";
@@ -32,8 +31,8 @@ function actionRefusal(action: TAction, call: TCallContext | undefined, quorum: 
 }
 
 /** Refuses a call that its caller may not make, as `mayRun` determines, and then one that requires an action `actionRefusal` refuses under the
- *  quorum the instance declares. A call is also refused where the read in force is narrower than the step's `readsAt` level. */
-export function authorizeToolCapability(step: TGatedStep, call: TCallContext | undefined, readsIn: AccessLevel | undefined, quorum: TDeclaredQuorum | undefined): void {
+ *  quorum the instance declares. */
+export function authorizeToolCapability(step: TGatedStep, call: TCallContext | undefined, quorum: TDeclaredQuorum | undefined): void {
 	const lacked = mayRun(call, step);
 	// U-DECISION: the refusal states the action the caller lacks as its cause; the actions the caller holds stay in the call's record.
 	if (lacked) throw new RefusedCall(lacksActionCallRefused(step.method, lacked));
@@ -41,7 +40,6 @@ export function authorizeToolCapability(step: TGatedStep, call: TCallContext | u
 		const refusal = actionRefusal(action, call, quorum);
 		if (refusal !== undefined) throw new RefusedCall(callRefused(step.method, refusal.refused, refusal.remedy));
 	}
-	if (step.readsAt && readsIn && !withinAccess(step.readsAt, readsIn)) throw new Error(readLevelRefusal(step.method, step.readsAt, readsIn));
 }
 
 /** Refuses the call in progress where it may not do what `action` names, which only some calls of a step require, as an argument of the
@@ -54,9 +52,6 @@ export function requireHeld({ runtime }: Pick<TWorld, "runtime">, action: typeof
 	const refusal = call === undefined ? undefined : actionRefusal(action, call, runtime.quorum);
 	if (refusal !== undefined) throw new CausedRefusal(refusal.refused, refusal.remedy, why);
 }
-
-/** Why a call is refused where its read is narrower than the step's read level: the step reads at `readsAt`, and the call reads at `readsIn`. */
-export const readLevelRefusal = (method: string, readsAt: AccessLevel, readsIn: AccessLevel): string => `${method} reads at ${readsAt}, and this call reads at ${readsIn}`;
 
 /** A caller from outside actuality as its refusal reads it: `delegate`, the key it proved, where it proves a delegation of this instance, and
  *  the chain its proof rests on. */

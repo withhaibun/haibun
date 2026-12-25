@@ -520,7 +520,12 @@ describe("the rows a graph query names, without a server to query", () => {
 });
 
 describe("an individual the page holds a copy of", () => {
-	const READ = { ...stepNames("GraphSourceStepper", "getIndividualWithEdges"), pattern: "getIndividualWithEdges", contract: { read: true as const }, readsAt: Access.public };
+	const READ = {
+		...stepNames("GraphSourceStepper", "getIndividualWithEdges"),
+		pattern: "getIndividualWithEdges",
+		contract: { read: true as const },
+		readsRecordsAt: Access.public,
+	};
 	const NOT_HELD = "Email a isn't held here";
 	const pageHolding = async (answer: TDispatch, read: Parameters<typeof stepsShown>[0][number] = READ) => {
 		page.answers(answer);

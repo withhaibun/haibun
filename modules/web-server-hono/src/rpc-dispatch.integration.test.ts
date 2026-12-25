@@ -866,7 +866,7 @@ class KeptStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: `count the private records of {label: ${DOMAIN_KEPT_LABEL}}`,
 			capability: KEPT_COUNT_ACTION,
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: { products: TEST_DOMAIN.count },
 			action: async ({ label }) => {
 				const query = GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: String(label), bound: pageBound(PAGE_ROWS) });

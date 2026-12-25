@@ -132,7 +132,7 @@ export const GRAPH_READ_STEPS = (["graphQuery", "density", "getClusteredQuads", 
 	stepName,
 	pattern: stepName,
 	contract: { read: true as const },
-	readsAt: Access.public,
+	readsRecordsAt: Access.public,
 }));
 
 /** Declares the catalog `spec` states, with the graph source's reads, as the registry of a page that reads a run. */

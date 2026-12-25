@@ -301,7 +301,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		showVars: {
 			gwta: "show vars",
 			description: "Returns every feature variable and its value.",
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: { products: DOMAIN_VARS_SNAPSHOT },
 			action: async () => {
 				const vars = Object.fromEntries(Object.entries(await this.getWorld().shared.all()).map(([key, variable]) => [key, variable.value]));
@@ -310,7 +310,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		is: {
 			refutedByRead: true,
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.is,
@@ -335,7 +335,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		isLessThan: {
 			refutedByRead: true,
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is less than {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.lessThan,
@@ -347,7 +347,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		isMoreThan: {
 			refutedByRead: true,
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is more than {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.moreThan,
@@ -358,7 +358,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, COMPARES.moreThan.operator),
 		},
 		exists: {
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} exists`,
 			description: "Holds where the variable is set, or the environment holds a variable of the same name, and refuses otherwise.",
@@ -376,7 +376,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		contains: {
 			refutedByRead: true,
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} contains {text: ${DOMAIN_TEXT}}`,
 			compares: COMPARES.contains,
@@ -394,7 +394,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		showVar: {
 			gwta: `show var {what: ${DOMAIN_VARIABLE_NAME}}`,
 			description: "Returns the variable's value and domain, and marks it a secret where it is one. It returns the variable with an undefined value where it isn't set.",
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: { products: DOMAIN_VAR_SNAPSHOT },
 			action: async ({ what: term }, featureStep) => {
 				const shared = this.getWorld().shared;
@@ -410,7 +410,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		isIn: {
 			refutedByRead: true,
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: {},
 			gwta: `{value: ${DOMAIN_VARIABLE_VALUE}} is in {domain: ${DOMAIN_DOMAIN_NAME}}`,
 			predicate: PREDICATE.memberOf,
@@ -434,7 +434,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		matches: {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			refutedByRead: true,
-			readsAt: Access.private,
+			readsRecordsAt: Access.private,
 			contract: {},
 			gwta: `matches {value: ${DOMAIN_VARIABLE_VALUE}} with {pattern: ${DOMAIN_GLOB}}`,
 			description:

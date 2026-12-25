@@ -30,7 +30,7 @@ const declared = (method: string) => {
 		stepperName,
 		stepName,
 		pattern: `${stepName} {term}`,
-		...(saves ? { contract: { read: false, products: SAVED_DECLARATION_DOMAIN } } : { contract: { read: true }, readsAt: Access.public }),
+		...(saves ? { contract: { read: false, products: SAVED_DECLARATION_DOMAIN } } : { contract: { read: true }, readsRecordsAt: Access.public }),
 	};
 };
 

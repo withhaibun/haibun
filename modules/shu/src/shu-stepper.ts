@@ -240,7 +240,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			gwta: "get graph layout",
 			description:
 				"Returns where the graph view placed each node: the nodes and edges as pipe-delimited tokens, and the clusters with the count of each type's records and the count sampled. Fails, stating why the layout wasn't read, where the read throws.",
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			contract: { products: DOMAIN_GRAPH_LAYOUT },
 			action: async () => {
 				try {

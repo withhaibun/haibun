@@ -116,7 +116,15 @@ describe("a reference to a record that carries bytes", () => {
 		newPage();
 		declareRegistry(
 			stepsShown(
-				[{ ...stepNames("FileStepper", "contentOf"), pattern: "the bytes of {file}", contract: { read: true }, readsAt: Access.public, paramDomains: { file: "muskeg-file" } }],
+				[
+					{
+						...stepNames("FileStepper", "contentOf"),
+						pattern: "the bytes of {file}",
+						contract: { read: true },
+						readsRecordsAt: Access.public,
+						paramDomains: { file: "muskeg-file" },
+					},
+				],
 				{},
 				catalogOf(FILE_SPEC),
 			),

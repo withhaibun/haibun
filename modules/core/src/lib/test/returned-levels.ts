@@ -26,7 +26,7 @@ export async function publicReturns(steppers: AStepper[]): Promise<Record<string
 	const found: Record<string, string[]> = {};
 	class ReturnsStepper extends AStepper implements IHasCycles {
 		description = "Calls each declared step as a caller that reads public records alone, with a marked value in place of the step's own.";
-		cycles: IStepperCycles = { getConcerns: () => ({ domains: steppers.flatMap((stepper) => (stepper as Partial<IHasCycles>).cycles?.getConcerns?.()?.domains ?? []) }) };
+		cycles: IStepperCycles = { getConcerns: () => ({ domains: steppers.flatMap((stepper) => (stepper as Partial<IHasCycles>).cycles?.getConcerns?.().domains ?? []) }) };
 		steps = declareSteps({
 			returnMarkers: {
 				description: TEST_STEP,

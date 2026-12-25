@@ -244,12 +244,11 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	// The read scope in force where the statement was stated. Its arguments are read in this scope, and
 	// authorizeToolCapability refuses a step that reads above its ceiling. A nested step is refused first where the chain its
 	// call rests on lapsed since the call began.
-	const statedAt = call?.readScope;
 	const lapse = await lapseOf(world.runtime, call);
 	const refusal =
 		lapse === undefined
 			? await refusalOf(async () => {
-					authorizeToolCapability(tool.descriptor, call, statedAt !== undefined && "ceiling" in statedAt ? statedAt.ceiling : undefined, world.runtime.quorum);
+					authorizeToolCapability(tool.descriptor, call, world.runtime.quorum);
 					refuseUnstated(featureStep, (name) => callStates(call, name));
 					await refuseAnothersQuestion(world, call);
 				})

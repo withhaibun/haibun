@@ -55,7 +55,6 @@ import {
 	DOMAIN_STEP_SUMMARIES,
 	SHOW_STEP_DEFINITIONS_LINE,
 	SHOW_STEP_DEFINITIONS_METHOD,
-	SHOW_STEPS_ACTION,
 	SHOW_STEPS_LINE,
 	StepDefinitionsSchema,
 	StepSummariesSchema,
@@ -290,7 +289,7 @@ class Haibun extends AStepper implements IHasCycles {
 	/** A read of actuality's declarations, which every caller may make before it reads any step's declaration. */
 	private declarationRead(gwta: string, description: string, domain: string, read: () => Record<string, unknown>) {
 		return {
-			capability: SHOW_STEPS_ACTION,
+			readsAt: Access.public,
 			gwta,
 			description,
 			descriptionMedia: MEDIA_TYPE.markdown,
@@ -307,7 +306,7 @@ class Haibun extends AStepper implements IHasCycles {
 		stage: { transformsList(values: TArgsOf<P>): TListing; listQuery?(values: TArgsOf<P>): TListQuery; resolvesValues?(values: TArgsOf<P>): Promise<TArgsOf<P>> },
 	) {
 		return {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta,
 			description,
 			contract: { products: STATEMENT_PRODUCTS },
@@ -440,7 +439,7 @@ class Haibun extends AStepper implements IHasCycles {
 		),
 
 		asOf: {
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			gwta: qualifierPattern(QUALIFIER.asOf),
 			description:
 				"Proves the statement as of a step of actuality, so a read the statement makes that reads actuality at a step, such as the affordances, reads it at that step; or as of a time, so a comparison with the time of verification compares with that time. A statement proved as of a time is a read.",
@@ -461,7 +460,7 @@ class Haibun extends AStepper implements IHasCycles {
 			gwta: `assuming {${ASSUMING_PLACEHOLDER.set}: ${DOMAIN_INDIVIDUAL_ADDRESS}}, {${ASSUMING_PLACEHOLDER.statements}: ${DOMAIN_STATEMENT}}`,
 			description:
 				"Proves the statements under the hypothesis an AssertionSet states: each read of EARL assertions returns the set's members as assertions, in addition to the stored ones or in place of those of the same subject and test case, as the set's mode states. The statements are reads, run as a caller that holds read actions alone, write no record and aren't recorded. Refuses a set the caller doesn't read, and an assuming inside another.",
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			contract: { products: { of: ASSUMING_PLACEHOLDER.statements } },
 			reading: READING.within,
 			assumes: true,
@@ -474,7 +473,7 @@ class Haibun extends AStepper implements IHasCycles {
 			fallback: true,
 			description:
 				"Holds where the EARL assertions of the subject and the test case the caller reads state the outcome, of the assertions that prevail: a manual one over an automatic one. Is refuted where they state another outcome, unknown where none states the test, and a contradiction where the prevailing assertions state different outcomes. Under assuming, it reads the set's members with the stored assertions.",
-			readsAt: Access.public,
+			readsRecordsAt: Access.public,
 			contract: {},
 			action: async ({ subject, outcome, test }) => this.statesOutcome(String(subject), EarlOutcomeSchema.parse(outcome), String(test)),
 		},
