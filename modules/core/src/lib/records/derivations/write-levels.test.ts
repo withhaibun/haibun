@@ -44,8 +44,8 @@ const OWNS: TEdgeDeclaration = {
 	composed: false,
 };
 const DECLARATIONS: Record<string, TPartDeclaration> = {
-	[NOTE]: { id: "id", fields: new Set(["id", "says"]), lists: new Set(), edges: {}, contents: [{ field: "says", mediaType: MEDIA_TYPE.plain }] },
-	[FOLDER]: { id: "id", fields: new Set(["id"]), lists: new Set(), edges: { holds: OWNS } },
+	[NOTE]: { id: "id", fields: new Set(["id", "says"]), lists: new Set(), required: new Set(), edges: {}, contents: [{ field: "says", mediaType: MEDIA_TYPE.plain }] },
+	[FOLDER]: { id: "id", fields: new Set(["id"]), lists: new Set(), required: new Set(), edges: { holds: OWNS } },
 };
 const statedUnitOf = (node: TMergeNode) =>
 	withBodies(

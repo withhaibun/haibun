@@ -24,7 +24,8 @@ import {
 } from "../../domains/resources.js";
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
 import { heldOutsideAudience, outsideAudience, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
-import { ownedEdges, returnedFields, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
+import { fieldsRead, namedByEdges, requiredReferencesOf, typesNamedBy } from "../../records/derivations/named-records.js";
+import { ownedEdges, recordsOfQuads, returnedFields, type THeldRecord, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { NotUnique, recordKey, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
 import { changedFields, partDeclarationIn, restatesHeld, statesEdge, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
@@ -130,6 +131,9 @@ export abstract class OwnLayerStore {
 	/** What a write reads of a type's declaration: its id field, its schema's fields and its edges, or the id field alone for a type
 	 *  the store's declarations don't name. */
 	protected readonly partDeclaration = (label: string) => (this.declarations === undefined ? undefined : partDeclarationIn(this.declarations(), label));
+
+	/** Returns the fields that name records and that a type's schema requires, which a read leaves out where its caller doesn't read the record they name. */
+	readonly requiredReferences = (label: string): readonly string[] => requiredReferencesOf(this.partDeclaration(label));
 
 	/** Returns the fields and relations a part changes in this store's own layer: each field whose value differs from the held
 	 *  value, and each relation of an edge the layer doesn't hold. */
@@ -449,9 +453,33 @@ export abstract class OwnLayerStore {
 		return false;
 	}
 
-	/** Returns the quads of this store's own layer a read of `pattern` returns at the call's level. Under `assuming`, the read of EARL
-	 *  assertions composes the call's assertion set (`composedQuads`). */
+	/** Returns the quads of this store's own layer that a read of `pattern` returns to the call: those it sees, as its caller reads them. */
 	protected localQuery(pattern: TQuadPattern): TQuad[] {
+		return this.asRead(this.seenQuads(pattern));
+	}
+
+	/** Returns `records` of this store's own layer, each with the edges the call sees, as its caller reads them (`fieldsRead`). */
+	protected recordsRead(records: readonly THeldRecord[]): THeldRecord[] {
+		const readable = this.readable(AccessQuery.all);
+		if (readsEveryRecord(readable)) return [...records];
+		return records.map((record) => ({ ...record, fields: fieldsRead(readable, record.fields, this.partDeclaration(record.label), namedByEdges(record.edges)) }));
+	}
+
+	/** Returns `quads`, each of which the call sees, as its caller reads them: the quad of a field that names records holds what `recordsRead` returns of the field. */
+	protected asRead(quads: readonly TQuad[]): TQuad[] {
+		if (readsEveryRecord(this.readable(AccessQuery.all))) return [...quads];
+		const seen = this.seen(AccessQuery.all);
+		return quads.flatMap((quad) => {
+			if (quad.objectType !== undefined || typesNamedBy(this.declarations?.().of(quad.namedGraph), quad.predicate).length === 0) return [quad];
+			const [record] = this.recordsRead(recordsOfQuads([...this.quads.ofSubject(quad.namedGraph, quad.subject)].filter(seen)));
+			const object = record?.fields[quad.predicate];
+			return object === undefined ? [] : [{ ...quad, object }];
+		});
+	}
+
+	/** Returns the quads of this store's own layer that match `pattern` and that the call sees, each as the layer holds it. Under `assuming`, the read of EARL assertions
+	 *  composes the call's assertion set (`composedQuads`). */
+	protected seenQuads(pattern: TQuadPattern): TQuad[] {
 		const seen = this.seen(AccessQuery.all);
 		const matched = (at: TQuadPattern) => [...this.quads.candidates(at)].filter((q) => matchesQuadPattern(q, at) && seen(q));
 		const held = matched(pattern);

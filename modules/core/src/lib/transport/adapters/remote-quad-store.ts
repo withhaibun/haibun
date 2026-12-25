@@ -40,7 +40,8 @@ import type {
 	TRecordType,
 } from "../../steps/domains/quad-types.js";
 
-export type TRemoteQuadStoreConfig = { url: string; sign: TRequestSigner; graphs: string[]; fetchImpl: typeof fetch };
+/** `requiredReferences` returns the fields of a type that name records and that its schema requires, as the store that mounts this one declares them. */
+export type TRemoteQuadStoreConfig = { url: string; sign: TRequestSigner; graphs: string[]; fetchImpl: typeof fetch; requiredReferences: (label: string) => readonly string[] };
 
 export class RemoteQuadStore implements IQuadStore {
 	readonly isRemote = true;
@@ -136,7 +137,7 @@ export class RemoteQuadStore implements IQuadStore {
 
 	/** The far side reads the record by its label, and this side parses what it returns with the type's schema. */
 	readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel: AccessQueryLevel): Promise<z.output<S> | undefined> {
-		return typedRecord(type, id, accessLevel, (query) => this.readRecords(query));
+		return typedRecord(type, id, accessLevel, this.config.requiredReferences(type.label), (query) => this.readRecords(query));
 	}
 
 	distinctPropertyValues(label: string, property: string): Promise<TDistinctValues> {

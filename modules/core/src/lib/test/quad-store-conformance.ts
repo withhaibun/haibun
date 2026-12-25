@@ -4,7 +4,7 @@
  * each store runs these cases. Core exports the suite, since the contract is core's. A consumer runs it against its own store.
  *
  * The suite declares the types `Memo` and `Issue`, with two relations from a memo to an issue and one from an issue
- * to the issue that contains it, and `Post` and `Mark`, a post that a card shows and a mark that it counts, and builds each store over those declarations. A type states `generatedAtTime`, the time every
+ * to the issue that contains it, `Post` and `Mark`, a post that a card shows and a mark that it counts, and `Verdict`, whose fields require the ids of the issues its edges reach, and builds each store over those declarations. A type states `generatedAtTime`, the time every
  * persisted type states, and `status`. The density cases group records by `status`.
  *
  * An authoritative store requires the identity field a type declares, and a page holds what it read under its `@id`. Each
@@ -26,6 +26,7 @@ import {
 	type TPageBound,
 	type TQuad,
 	type TSearchCondition,
+	unreadReferenceRefused,
 } from "../steps/domains/quad-types.js";
 import { runReadingAt, runReadingHostFields } from "../domains/capability-context.js";
 import { carriedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
@@ -52,6 +53,7 @@ import {
 } from "../domains/resources.js";
 import { ChangedSinceRead, curieOf, isWritten, keptLevel, NotUnique, notUniqueRefusal, referencedIds, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
+import { errorDetail } from "../domains/util.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain, withResolvedOrigin } from "../domains/declared-at.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
@@ -87,7 +89,7 @@ import { UNADDRESSED_ID_ISSUE } from "../records/derivations/unit-parts.js";
 import type { TQuadPattern } from "../steps/domains/quad-types.js";
 
 /** The types the suite declares. */
-export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue", post: "Post", mark: "Mark", body: BODY_LABEL } as const;
+export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue", post: "Post", mark: "Mark", verdict: "Verdict", body: BODY_LABEL } as const;
 /** The relations from a memo to an issue, and from an issue to the issue that contains it. A memo reaches its issue
  *  through one or both. A memo's `audience` and `addressedTo` reach any record or IRI: a memo links to a record as an edge, and
  *  states an IRI that no record has as its id as the value of its field, one in `audience` and several in `addressedTo`. A memo's
@@ -108,7 +110,7 @@ const NARRATE = LinkRelations.NARRATE.rel;
 const CREATED_AT = "2026-01-01T00:00:00.000Z";
 const MEMO = CONFORMANCE_TYPES.memo;
 const ISSUE = CONFORMANCE_TYPES.issue;
-const { post: POST, mark: MARK } = CONFORMANCE_TYPES;
+const { post: POST, mark: MARK, verdict: VERDICT } = CONFORMANCE_TYPES;
 /** The types every store under the suite holds, in the order its refusals name them. */
 const HELD_TYPES = Object.values(CONFORMANCE_TYPES).sort();
 const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF, audience: AUDIENCE, addressedTo: ADDRESSED_TO, inReplyTo: IN_REPLY_TO, cites: CITES } = CONFORMANCE_RELATIONS;
@@ -131,6 +133,9 @@ const MemoSchema = RecordSchema.extend({
 	[IN_REPLY_TO]: z.string().optional(),
 	[CITES]: z.array(z.string()).optional(),
 }).strict();
+
+/** The schema of a verdict, whose type requires the id of the issue it replies to and the list of the ids of the issues it cites. */
+const VerdictSchema = PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), [IN_REPLY_TO]: z.string(), [CITES]: z.array(z.string()) });
 
 /** Returns the declaration of one of the suite's types. `edges` are its relations, and `unique` the sets of its properties that
  *  two of its records don't share. */
@@ -215,6 +220,20 @@ export const CONFORMANCE_DOMAINS: Record<string, TRegisteredDomain> = {
 					id: "id",
 					properties: { ...NAMED_PROPERTIES, invalidatedAtTime: LinkRelations.INVALIDATED_AT_TIME.rel },
 					edges: { [ABOUT]: { rel: LinkRelations.TARGET.rel, range: POST } },
+				},
+			}),
+			declareDomain({
+				selectors: ["conformance-verdict"],
+				schema: VerdictSchema,
+				description: "Verdict of the quad store specification",
+				topology: {
+					persistedAs: VERDICT,
+					accessLevel: ACCESS_BROADEST_FIRST,
+					id: "id",
+					properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, accessLevel: LinkRelations.ACCESS_LEVEL.rel },
+					edges: { [IN_REPLY_TO]: { rel: IN_REPLY_TO, range: ISSUE, reference: true }, [CITES]: { rel: CITES, range: ISSUE, reference: true } },
+					// A verdict's issue orders and groups its records, as the group of a membership does.
+					sortColumns: { [IN_REPLY_TO]: "TEXT" },
 				},
 			}),
 			bodyDomainDefinition,
@@ -993,6 +1012,60 @@ export function describeQuadStore(
 				expect(await runReadingAt(Access.public, cited), "a caller that reads public records").toEqual({ record: within, reached: within, quads: within });
 				const every = ["i1", "unheld", "unread"];
 				expect(await cited(), "a caller that reads every record").toEqual({ record: every, reached: every, quads: every });
+			});
+
+			inBoundingStore("names no record its caller doesn't read in a field that holds the ids of its edges' targets, in any read", async () => {
+				const [unread, alsoUnread] = ["z-unread", "a-unread"];
+				await held(["c1", "c2", "c3"]);
+				for (const id of [unread, alsoUnread]) await store.merge({ "@type": ISSUE, id, generatedAtTime: CREATED_AT, accessLevel: Access.private });
+				await store.merge({ "@type": MEMO, "@id": "c1", accessLevel: Access.public, [IN_REPLY_TO]: unread, [CITES]: ["i1", unread, "unheld"] });
+				await store.merge({ "@type": MEMO, "@id": "c2", accessLevel: Access.public, [IN_REPLY_TO]: "unheld", [CITES]: [unread] });
+				await store.merge({ "@type": MEMO, "@id": "c3", accessLevel: Access.public, [CITES]: [] });
+				const verdict = (id: string, issue: string, cites: string[]) =>
+					store.merge({ "@type": VERDICT, id, generatedAtTime: CREATED_AT, accessLevel: Access.public, [IN_REPLY_TO]: issue, [CITES]: cites });
+				await verdict("v1", unread, [unread]);
+				await verdict("v2", alsoUnread, ["i1", alsoUnread]);
+				await verdict("v3", "i1", []);
+				const all = { accessLevel: AccessQuery.all } as const;
+				const typedVerdict = (id: string) => store.readRecord({ label: VERDICT, schema: VerdictSchema }, id, AccessQuery.all);
+				const fieldsOf = (vertices: ReadonlyArray<Record<string, unknown>>) =>
+					Object.fromEntries(
+						vertices.map((vertex) => [vertex.id, Object.fromEntries([IN_REPLY_TO, CITES].filter((field) => field in vertex).map((field) => [field, vertex[field]]))]),
+					);
+				const reads = async () => ({
+					records: fieldsOf([
+						...(await store.readRecords(query({ ...all, label: MEMO, named: ["c1", "c2", "c3"] }))).vertices,
+						...(await store.readRecords(query({ ...all, label: VERDICT }))).vertices,
+					]),
+					projected: fieldsOf((await store.readRecords(query({ ...all, label: MEMO, named: ["c1", "c2", "c3"], fields: [IN_REPLY_TO, CITES] }))).vertices),
+					facts: [await store.get("c1", IN_REPLY_TO, MEMO), await store.get("c2", IN_REPLY_TO, MEMO)],
+					quads: [...(await store.query({ subject: "c1", namedGraph: MEMO })), ...(await store.query({ subject: "v1", namedGraph: VERDICT }))],
+					sample: (await store.getClusteredQuads({ ...all, perTypeLimit: PAGE_ROWS, records: "whole" })).quads,
+					drawn: await store.getClusteredQuads({ ...all, perTypeLimit: 1, records: "drawn" }),
+					groups: (await store.density({ ...all, label: VERDICT, groupBy: IN_REPLY_TO })).buckets,
+					ordered: idsOf((await store.readRecords(query({ ...all, label: VERDICT, sortBy: IN_REPLY_TO, sortOrder: "asc" }))).vertices).filter((id) => id !== "v3"),
+					typed: await Promise.all(["v1", "v3"].map((id) => typedVerdict(id).catch((err: unknown) => ({ message: errorDetail(err), ...carriedRefusal(err) })))),
+				});
+				const read = await runReadingAt(Access.public, reads);
+				expect(read.records, "each field of the records").toEqual({
+					c1: { [CITES]: ["i1", "unheld"] },
+					c2: { [IN_REPLY_TO]: "unheld" },
+					c3: {},
+					v1: { [CITES]: [] },
+					v2: { [CITES]: ["i1"] },
+					v3: { [IN_REPLY_TO]: "i1", [CITES]: [] },
+				});
+				expect(read.projected, "each field a read projects").toEqual({ c1: { [CITES]: ["i1", "unheld"] }, c2: { [IN_REPLY_TO]: "unheld" }, c3: {} });
+				expect(read.facts).toEqual([undefined, "unheld"]);
+				expect(read.groups, "the groups of a count").toEqual([{ "": 2, i1: 1 }]);
+				expect(read.ordered, "records whose issue the caller doesn't read, which its id doesn't order").toEqual(["v1", "v2"]);
+				const { refused, remedy, message } = unreadReferenceRefused({ label: VERDICT, id: "v1" }, IN_REPLY_TO);
+				expect(read.typed, "a record whose type requires a reference the caller doesn't read").toEqual([{ message, refused, remedy }, expect.objectContaining({ id: "v3" })]);
+				for (const id of [unread, alsoUnread]) expect(JSON.stringify(read), "everything the caller read").not.toContain(id);
+				const every = await reads();
+				expect(every.records.c1, "a caller that reads every record").toEqual({ [IN_REPLY_TO]: unread, [CITES]: ["i1", unread, "unheld"] });
+				expect(every.typed[0]).toMatchObject({ [IN_REPLY_TO]: unread });
+				expect(every.ordered).toEqual(["v2", "v1"]);
 			});
 
 			describe("presents each record of a page as a card", () => {

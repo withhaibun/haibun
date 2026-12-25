@@ -303,7 +303,7 @@ class Haibun extends AStepper implements IHasCycles {
 			action: async ({ where, types: graphs }) => {
 				const store = this.getWorld().shared.getStore();
 				if (!(store instanceof QuadStore)) return actionNotOK("use the store of: the world store does not support backing registration");
-				const remote = remoteQuadStore({ url: where, sign: requestSigner(this.getWorld().runtime), graphs });
+				const remote = remoteQuadStore({ url: where, sign: requestSigner(this.getWorld().runtime), graphs, requiredReferences: store.requiredReferences });
 				const site = await remote.connect();
 				await store.registerStore(remote, graphs);
 				return actionOKWithProducts({ site, types: graphs });

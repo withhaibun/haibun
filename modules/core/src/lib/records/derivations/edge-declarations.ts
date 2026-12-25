@@ -38,11 +38,12 @@ export type TEdgeDeclaration = {
 };
 
 /** What a write reads of a type's declaration: the field that identifies a record, the fields its schema holds, the fields that
- *  hold a list, and its edges. A store reads the schema's fields to place a record in time by a field its schema holds. */
+ *  hold a list, the fields a record can't be without, and its edges. A store reads the schema's fields to place a record in time by a field its schema holds. */
 export type TPartDeclaration = {
 	readonly id: string;
 	readonly fields: ReadonlySet<string> | undefined;
 	readonly lists: ReadonlySet<string>;
+	readonly required: ReadonlySet<string>;
 	readonly edges: Readonly<Record<string, TEdgeDeclaration>>;
 	/** Each text field whose digest a write states, with the field that holds it. */
 	readonly digests?: Readonly<Record<string, string>>;

@@ -60,6 +60,8 @@ import {
 } from "../derivations/read-records.js";
 import { cardConcernOf, cardReachOf, heldCard, titleEdgeOf } from "../derivations/cards.js";
 import { comparedRelations, filterTargets } from "../derivations/filter-targets.js";
+import { fieldsRead, recordsNamedIn } from "../derivations/named-records.js";
+import { partDeclarationIn } from "../derivations/unit-parts.js";
 import { curieOf, NODE_KEY, type TRecordName } from "../domains/unit.js";
 import { heldIdOf, readIdOf } from "../derivations/record-iri.js";
 import { unreadLevelRefusal } from "../derivations/write-levels.js";
@@ -198,19 +200,16 @@ export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, declar
  *  the caller acts as by a tally's `actorBy`. The quads don't state which audience holds a record, so an audience's read isn't one of these. */
 export type TQuadReads = { read: TPatternRead; declarations: TReadDeclarations; readable: TReadableUnposted; actorOf: (actorBy: string) => string | undefined };
 
-/** Returns the records of `quads` that the caller reads, each without its edges to a record the store holds and the caller doesn't read. An
- *  edge to a record the store doesn't hold is kept, since it is a reference. */
-async function readableRecords(quads: readonly TQuad[], { read, readable }: Pick<TQuadReads, "read" | "readable">): Promise<THeldRecord[]> {
+/** Returns the records of `quads` that the caller reads, each without its edges to a record the store holds and the caller doesn't read, and without the id of one in a
+ *  field (`fieldsRead`). An edge to a record the store doesn't hold is kept, since it is a reference. */
+async function readableRecords(quads: readonly TQuad[], { read, readable, declarations }: Pick<TQuadReads, "read" | "readable" | "declarations">): Promise<THeldRecord[]> {
 	const held = recordsOfQuads(quads).filter((record) => isReadable(readable, record));
 	if (readsEveryRecord(readable)) return held;
-	const reached = recordsOfQuads(
-		await quadsOfNames(
-			held.flatMap(({ edges }) => edges),
-			read,
-		),
-	);
-	const unread = new Set(reached.filter((record) => !isReadable(readable, record)).map(({ label, id }) => recordKeyOf(label, id)));
-	return held.map((record) => ({ ...record, edges: record.edges.filter(({ label, id }) => !unread.has(recordKeyOf(label, id))) }));
+	const declared = new Map([...new Set(held.map(({ label }) => label))].map((label) => [label, partDeclarationIn(declarations, label)]));
+	const named = held.flatMap(({ label, fields, edges }) => [...edges, ...recordsNamedIn(fields, declared.get(label))]);
+	const unread = new Set(recordsOfQuads(await quadsOfNames(named, read)).flatMap((record) => (isReadable(readable, record) ? [] : [recordKeyOf(record.label, record.id)])));
+	const reads = ({ label, id }: TRecordName): boolean => !unread.has(recordKeyOf(label, id));
+	return held.map((record) => ({ ...record, fields: fieldsRead(readable, record.fields, declared.get(record.label), reads), edges: record.edges.filter(reads) }));
 }
 
 /** Returns `page`, which `query` read, each record with its card under `CARD_KEY` where the read presents its records as cards. Reads the page's

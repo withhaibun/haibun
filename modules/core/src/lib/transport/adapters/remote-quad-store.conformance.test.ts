@@ -41,6 +41,7 @@ describeQuadStore(
 			sign: new FakeInvoker("delegated").signer,
 			graphs: Object.values(CONFORMANCE_TYPES),
 			fetchImpl: servedBy(serving),
+			requiredReferences: serving.requiredReferences,
 		});
 		await remote.connect();
 		return remote;

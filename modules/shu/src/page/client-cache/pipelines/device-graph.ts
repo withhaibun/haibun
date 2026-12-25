@@ -16,6 +16,7 @@ import type {
 	TRecordsPage,
 	TRecordType,
 } from "@haibun/core/lib/quad-types.js";
+import { requiredReferencesOf } from "@haibun/core/lib/records/derivations/named-records.js";
 import { distinctOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
 import { assertRegisteredSchema, leveledQuad, subjectKey, typedRecord } from "@haibun/core/lib/quad-types.js";
 import { readQuadRecords, type TRecordReader } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -239,8 +240,9 @@ export class DeviceGraph implements TDeviceGraph {
 
 	/** Reads a record the device holds, parsed once by its type's schema, which the device's declaration of the type registers. */
 	readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel: AccessQueryLevel): Promise<z.output<S> | undefined> {
-		assertRegisteredSchema(this.declarations(), type);
-		return typedRecord(type, id, accessLevel, (query) => this.readRecords(query));
+		const declarations = this.declarations();
+		assertRegisteredSchema(declarations, type);
+		return typedRecord(type, id, accessLevel, requiredReferencesOf(partDeclarationIn(declarations, type.label)), (query) => this.readRecords(query));
 	}
 
 	density(query: TDensityQuery): Promise<TDensityResult> {

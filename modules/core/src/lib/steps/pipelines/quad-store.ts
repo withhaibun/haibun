@@ -20,7 +20,6 @@ import { itemAt } from "../../domains/item-at.js";
 import {
 	SHARED_GRAPH,
 	assertRegisteredSchema,
-	matchesQuadPattern,
 	typedRecord,
 	type TCluster,
 	type TClusteredQuads,
@@ -37,7 +36,17 @@ import {
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { STORE_WIDE, type TStoreObserver } from "../../actuality/domains/feature-trace.js";
 import { graphKeyOf, readKeysOf } from "../../actuality/derivations/store-keys.js";
-import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, HELD_BY, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
+import {
+	Access,
+	ACCESS_BROADEST_FIRST,
+	AccessLevelSchema,
+	AccessQuery,
+	HELD_BY,
+	LinkRelations,
+	readsEveryRecord,
+	type AccessLevel,
+	type AccessQueryLevel,
+} from "../../domains/resources.js";
 import { storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
@@ -586,15 +595,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			const backing = this.storeFor(namedGraph);
 			if (backing) return backing.get(subject, predicate, namedGraph);
 		}
-		// This store's own layer is read first, through its smallest index of the pattern, the most recent quad first. That index
-		// can hold quads of every graph, so each quad is matched against the whole pattern. Under `assuming`, the read composes the set.
-		const seen = this.seen(AccessQuery.all);
-		const pattern = { subject, predicate, ...(namedGraph === undefined ? {} : { namedGraph }) };
-		const candidates = callAssuming() === undefined ? [...this.quads.candidates(pattern)] : this.localQuery(pattern);
-		for (let i = candidates.length - 1; i >= 0; i--) {
-			const q = itemAt(candidates, i);
-			if (matchesQuadPattern(q, pattern) && seen(q)) return Promise.resolve(q.object);
-		}
+		// This store's own layer is read first, and the most recent quad of the pattern is the value.
+		const held = this.localQuery({ subject, predicate, ...(namedGraph === undefined ? {} : { namedGraph }) }).at(-1);
+		if (held !== undefined) return Promise.resolve(held.object);
 		// A read that doesn't name a graph then reads each backing store.
 		return namedGraph === undefined ? this.getFromBackingStores(subject, predicate) : Promise.resolve(undefined);
 	}
@@ -749,7 +752,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	async all(): Promise<TQuad[]> {
 		this.observeRead(STORE_WIDE);
-		const local = [...this.quads].filter(this.seen(AccessQuery.all));
+		const local = this.asRead([...this.quads].filter(this.seen(AccessQuery.all)));
 		const backingResults = await Promise.all(this.allStores.map((s) => s.all()));
 		return [...local, ...backingResults.flat()].sort((a, b) => a.timestamp - b.timestamp);
 	}
@@ -803,12 +806,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Reads a page of this store's own layer. A held record crosses into code only where its type's schema parses it: here, where
-	 *  `parsed` holds, and in a typed read, which parses the record it returns, so a record is parsed once. */
+	 *  `parsed` holds, and in a typed read, which parses the record it returns, so a record is parsed once. The schema parses a record as it is
+	 *  held, and the page is selected from the records as the caller reads them (`recordsRead`). */
 	private async ownRecords(query: TGraphQuery, parsed: boolean): Promise<TRecordsPage> {
 		const declarations = this.declarations;
 		if (!declarations) throw new Error("this store doesn't hold the declarations of its types, so it doesn't read records by type; build it with the declarations it reads");
 		const declared = declarations();
-		const held = recordsOfQuads(await quadsOfRead(query, (pattern) => Promise.resolve(this.localQuery(pattern)), declared));
+		const held = recordsOfQuads(await quadsOfRead(query, (pattern) => Promise.resolve(this.seenQuads(pattern)), declared));
 		const elsewhere = await this.referencedElsewhere(held, query);
 		if (parsed)
 			for (const { label, fields } of held) {
@@ -817,7 +821,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 					declaration !== undefined && Object.keys(fields).every((key) => key === this.idFieldOf(label) || key === LinkRelations.ACCESS_LEVEL.rel || key in declaration.edges);
 				if (declaration?.schema !== undefined && !isRef) schemaRecord(storedFieldsOf(declaration.schema, declaration.contents, label), label, fields, false);
 			}
-		const page = await withHeldCards(readFromRecords([...held, ...elsewhere], query, declared), query, {
+		const page = await withHeldCards(readFromRecords([...this.recordsRead(held), ...elsewhere], query, declared), query, {
 			read: (pattern) => this.query(pattern),
 			declarations: declared,
 			// Each store bounds its own reads by the caller's levels.
@@ -846,7 +850,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (backing) return await backing.readRecord(type, id, accessLevel);
 		assertRegisteredSchema(this.declarations?.(), type);
 		const derived = this.derivedReaderOf(type.label);
-		const record = await typedRecord(type, id, accessLevel, (query) => (derived ? derived.readRecords(query) : this.ownRecords(query, false)));
+		// A reader of every record is never without a reference, so a record that lacks one is refused by its schema.
+		const references = readsEveryRecord(this.readable(AccessQuery.all)) ? [] : this.requiredReferences(type.label);
+		const record = await typedRecord(type, id, accessLevel, references, (query) => (derived ? derived.readRecords(query) : this.ownRecords(query, false)));
 		if (record !== undefined) {
 			const rawLevel = (record as Record<string, unknown>)[LinkRelations.ACCESS_LEVEL.rel];
 			const level = AccessLevelSchema.safeParse(rawLevel);
@@ -961,7 +967,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 						return declaration === undefined ? undefined : declarationSnapshotFields(type, declaration);
 					}
 				: undefined;
-		const localClustered = sliceOnlyPerType(held.filter(seen), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type), opts.only, statedFields);
+		const localClustered = sliceOnlyPerType(this.asRead(held.filter(seen)), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type), opts.only, statedFields);
 		allQuads.push(...localClustered.quads);
 		for (const c of localClustered.clusters) mergeCluster(c);
 

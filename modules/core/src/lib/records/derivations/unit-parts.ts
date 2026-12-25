@@ -498,11 +498,11 @@ export function partDeclarationIn(declarations: Pick<TReadDeclarations, "of">, l
 	return declaration === undefined ? undefined : partDeclarationOf(declaration);
 }
 
-/** Each schema's field names and the names of its fields that hold a list, read once. */
-const schemaFields = new WeakMap<z.ZodType, Pick<TPartDeclaration, "fields" | "lists">>();
+/** Each schema's field names, the names of its fields that hold a list and of those it requires, read once. */
+const schemaFields = new WeakMap<z.ZodType, Pick<TPartDeclaration, "fields" | "lists" | "required">>();
 
-/** Returns what a write reads of a type's read declaration: its id field, its schema's fields, those that hold a list, and its
- *  edges. */
+/** Returns what a write reads of a type's read declaration: its id field, its schema's fields, those that hold a list, those it requires, and
+ *  its edges. */
 export function partDeclarationOf({
 	id,
 	keys,
@@ -531,12 +531,16 @@ export function partDeclarationOf({
 		...(claim === undefined ? {} : { claim }),
 		...(idNamesNode === undefined ? {} : { idNamesNode }),
 	};
-	if (schema === undefined) return { id, fields: undefined, lists: new Set(), edges, ...digested };
+	if (schema === undefined) return { id, fields: undefined, lists: new Set(), required: new Set(), edges, ...digested };
 	let held = schemaFields.get(schema);
 	if (held === undefined) {
 		const shaped = unwrapToShape(schema);
 		const shape = shaped === null ? [] : Object.entries(shaped);
-		held = { fields: new Set(shape.map(([field]) => field)), lists: new Set(shape.flatMap(([field, type]) => (zodTypeLabel(unwrap(type).inner) === "array" ? [field] : []))) };
+		held = {
+			fields: new Set(shape.map(([field]) => field)),
+			lists: new Set(shape.flatMap(([field, type]) => (zodTypeLabel(unwrap(type).inner) === "array" ? [field] : []))),
+			required: new Set(shape.flatMap(([field, type]) => (type.isOptional() ? [] : [field]))),
+		};
 		schemaFields.set(schema, held);
 	}
 	return { id, ...held, edges, ...digested };

@@ -11,7 +11,7 @@ import { siteNotConnectedRefusal } from "./rpc-client.js";
 import { FakeInvoker } from "../../test/fake-authority.js";
 import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles } from "../../steps/domains/stepper.js";
-import { Access, GeneratedAtTimeTextSchema, LinkRelations, openWorld, AccessQuery } from "../../domains/resources.js";
+import { Access, GeneratedAtTimeTextSchema, LinkRelations, openWorld, AccessQuery, PersistedVertexSchema } from "../../domains/resources.js";
 import { recordTime } from "../../actuality/domains/record-time.js";
 import { ASSUMED_CHECK, CHECK_NAMESPACE, field } from "../../steps/domains/contract.js";
 import { actionOK } from "../../domains/util.js";
@@ -25,6 +25,7 @@ import { EVERY_ACTION } from "../../domains/actions.js";
 import { ChangedSinceRead, WRITE_VERB, WriteOutsideContract, type TUnitWrite } from "../../records/domains/unit.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
+import { unreadReferenceRefused } from "../../steps/domains/quad-types.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { recordIri } from "../../records/derivations/record-iri.js";
 
@@ -65,11 +66,15 @@ function servingPeer(store: QuadStore) {
 	return { calls, fetchImpl: fetchImpl as typeof fetch };
 }
 
+/** Returns the store that a peer at `fetchImpl` serves widgets from. */
+const mounting = (fetchImpl: typeof fetch): RemoteQuadStore =>
+	new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl, requiredReferences: storeDeclaring(WIDGETS).requiredReferences });
+
 describe("RemoteQuadStore", () => {
 	it("handshakes the serving site, signs every store call for the action its method takes, and round-trips individuals", async () => {
 		const backing = storeDeclaring(WIDGETS);
 		const peer = servingPeer(backing);
-		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: peer.fetchImpl });
+		const remote = mounting(peer.fetchImpl);
 		expect(() => remote.site).toThrow(siteNotConnectedRefusal("http://main:1"));
 		expect(await remote.connect()).toBe("did:site:main");
 		expect(await remote.merge({ "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private })).toBe("w-1");
@@ -85,7 +90,7 @@ describe("RemoteQuadStore", () => {
 	it("routes through QuadStore registration: a satellite write lands in the serving store, reads come back", async () => {
 		const backing = storeDeclaring(WIDGETS);
 		const peer = servingPeer(backing);
-		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: peer.fetchImpl });
+		const remote = mounting(peer.fetchImpl);
 		await remote.connect();
 		const satellite = new QuadStore(newStoreChain());
 		await satellite.registerStore(remote, ["Widget"]);
@@ -95,12 +100,34 @@ describe("RemoteQuadStore", () => {
 		expect(await readUpTo(satellite, { accessLevel: AccessQuery.all, label: "Widget", filters: equalTo({ id: "w-9" }) }, MAX_PAGE_ROWS)).toEqual([nine]);
 	});
 
+	it("refuses a typed record that the serving store served without a reference its schema requires", async () => {
+		const schema = PersistedVertexSchema.extend({ id: z.string(), partOf: z.string() });
+		const label = "Part";
+		const types = { [label]: { schema, relations: { partOf: ["Widget"] } } };
+		const served = (record: Record<string, unknown>) => {
+			const page = { vertices: [{ "@type": label, id: "p-1", accessLevel: Access.public, ...record }], total: 1, saturated: false, order: [] };
+			const fetchImpl = ((_input: RequestInfo | URL, init?: RequestInit) => {
+				const { method } = JSON.parse(String(init?.body)) as { method: string };
+				const answer = method === ACTION_BEGIN ? hostHandshake(7, "did:site:main") : { result: page };
+				return Promise.resolve(new Response(JSON.stringify(answer), { headers: { "Content-Type": "application/json" } }));
+			}) as typeof fetch;
+			return new RemoteQuadStore({ url: "http://main:1", sign, graphs: [label], fetchImpl, requiredReferences: storeDeclaring(types).requiredReferences });
+		};
+		const read = async (record: Record<string, unknown>) => {
+			const remote = served(record);
+			await remote.connect();
+			return await remote.readRecord({ label, schema }, "p-1", AccessQuery.all);
+		};
+		expect(await read({ partOf: "w-1" })).toMatchObject({ id: "p-1", partOf: "w-1" });
+		await expect(read({}), "the caller doesn't read the record that partOf names").rejects.toThrow(unreadReferenceRefused({ label, id: "p-1" }, "partOf").message);
+	});
+
 	it("stays mount-scoped: all() covers only the mounted graphs and clustered reads intersect the type filter", async () => {
 		const backing = new QuadStore(newStoreChain());
 		await backing.merge({ "@type": "Widget", "@id": "w-1", name: "One", accessLevel: Access.private });
 		await backing.merge({ "@type": "Elsewhere", "@id": "p-1", name: "Private", accessLevel: Access.private });
 		const peer = servingPeer(backing);
-		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: peer.fetchImpl });
+		const remote = mounting(peer.fetchImpl);
 		await remote.connect();
 		expect([...new Set((await remote.all()).map((q) => q.namedGraph))]).toEqual(["Widget"]);
 		const clustered = await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "drawn" });
@@ -115,14 +142,14 @@ describe("RemoteQuadStore", () => {
 			if (body.method === ACTION_BEGIN) return json(hostHandshake(7, "did:site:main"));
 			return json(callFailed(body.method, "capability store.write required"), 422);
 		}) as typeof fetch;
-		const denied = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: denyingFetch });
+		const denied = mounting(denyingFetch);
 		await denied.connect();
 		await expect(denied.merge({ accessLevel: Access.private, "@type": "Widget", id: "w-1" })).rejects.toThrow(/capability store.write required/);
 	});
 
 	it("lists each record a batch writes and each change it refuses within the writes of the step in progress, as a local batch does", async () => {
 		const backing = storeDeclaring(WIDGETS, TEST_LEVELS);
-		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: servingPeer(backing).fetchImpl });
+		const remote = mounting(servingPeer(backing).fetchImpl);
 		await remote.connect();
 		const writes: TStepWrites = {
 			step: "WidgetStepper-colour",
@@ -150,7 +177,7 @@ describe("RemoteQuadStore", () => {
 
 	it("throws a refusal of a unit as the serving store threw it, and adds its change to the step's refused writes", async () => {
 		const backing = storeDeclaring(WIDGETS, TEST_LEVELS);
-		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: servingPeer(backing).fetchImpl });
+		const remote = mounting(servingPeer(backing).fetchImpl);
 		await remote.connect();
 		const writes: TStepWrites = { step: "WidgetStepper-colour", products: [], changes: [], typeOf: [], unitsGiven: false, refused: [], written: [] };
 		await expect(
@@ -163,7 +190,7 @@ describe("RemoteQuadStore", () => {
 
 	it("lists each record an assumed step writes through it, and the step's record holds the check of each one", async () => {
 		const backing = storeDeclaring(WIDGETS, TEST_LEVELS);
-		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: servingPeer(backing).fetchImpl });
+		const remote = mounting(servingPeer(backing).fetchImpl);
 		/** Reads a widget from outside input and writes it to the store that a serving instance holds. */
 		class ReadsWidgets extends AStepper implements IHasCycles {
 			description = "Reads a widget from outside input into a Widget record that a serving instance's store holds.";

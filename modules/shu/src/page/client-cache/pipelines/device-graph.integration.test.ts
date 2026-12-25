@@ -17,7 +17,7 @@ import { deviceQuads, heldDatabases, servedDatabase } from "../root.js";
 import { IndexedDbQuads } from "../adapters/quad-store.js";
 import { cacheFormatClearedWarning, deviceDatabase } from "../adapters/device-store.js";
 import { DEVICE_STORES, META_KEY } from "../ports.js";
-import { GraphQuerySchema, pageBound } from "@haibun/core/lib/quad-types.js";
+import { GraphQuerySchema, leveledQuad, pageBound } from "@haibun/core/lib/quad-types.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { servedTypes } from "@haibun/core/lib/test/declared-types.js";
@@ -67,6 +67,11 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 		const citedWithin = async (limit?: AccessLevel) => itemAt((await graph.within(limit).readRecords(query)).vertices, 0)[CITES];
 		expect(await citedWithin(Access.public)).toEqual([cited[0], cited[2]]);
 		expect(await citedWithin()).toEqual(cited);
+		// A site serves a field that holds the ids of its edge's targets beside the edges.
+		const ids = ["open", "secret", "unheld"];
+		await graph.setMany([leveledQuad({ subject: "citing", predicate: CITES, object: ids, namedGraph: "Note", accessLevel: Access.public, timestamp: 0 })]);
+		expect(await citedWithin(Access.public)).toEqual(["open", "unheld"]);
+		expect(await citedWithin()).toEqual(ids);
 	});
 
 	it("reads a record once before it writes it", async () => {

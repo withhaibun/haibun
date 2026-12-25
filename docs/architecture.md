@@ -582,6 +582,22 @@ Monitors receive `THaibunEvent` via `onEvent` throughout actuality. They track p
 | ConsoleMonitorStepper | Simple console output. |
 | MonitorTuiStepper | Terminal UI showing live progress. |
 
+## What a reader reads
+
+A record states its access level, and `readableBy` (`modules/core/src/lib/domains/readable.ts`) decides which records a caller
+reads. A record can name another record twice: by an edge, and by the field under the edge's key, which holds the id of each
+record the edge reaches. A read leaves out an edge to a record its caller doesn't read, and `fieldsRead`
+(`modules/core/src/lib/records/derivations/named-records.ts`) leaves the id out of the field. Every store and the records a
+page holds apply that one rule, so a record, a projection of it, its quads, a group, a card and an export state the same
+references to the same caller.
+
+- A field that names one record is left out, and the record is returned with its other fields. A typed read (`readRecord`) returns a
+  record whole, so it is refused where the type requires that field.
+- A list keeps the ids that its caller reads. A list that keeps none is left out, or is empty where the type requires it.
+- An id whose record no store holds stays, as its edge does.
+- A read doesn't state which ids it left out, so code doesn't take a missing reference for a fact about the record. It decides
+  by what the record states: the root of a chain of capabilities is the one whose id is a root's, and not one without a parent.
+
 ## Running for years
 
 An actuality that serves requests runs until it is stopped, so each thing it does again and again touches as many rows

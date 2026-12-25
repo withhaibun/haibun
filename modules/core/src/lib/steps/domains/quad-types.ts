@@ -6,14 +6,15 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
 import type { TListQuery } from "../../domains/lists.js";
-import { AccessLevelSchema, AccessQueryLevelSchema, broadestOf, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
+import { readAction, widening } from "../../domains/actions.js";
+import { Access, AccessLevelSchema, AccessQueryLevelSchema, broadestOf, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { REFUSAL_CAUSE, RefusalError, REMEDY } from "../../domains/refusal-terms.js";
 import { parsedRecord } from "../../domains/json-text.js";
 import { COUNT_CEILING, CountedFields, CountedSchema, DEFAULT_SORT_ORDER, MAX_PAGE_ROWS, SORT_ORDER } from "../../domains/hypermedia.js";
 import type { TJsonArtifact } from "../../domains/protocol.js";
 import { ellipsize } from "../../domains/util.js";
-import { recordKey, referencedName } from "../../records/domains/unit.js";
+import { curieOf, recordKey, referencedName, type TRecordName } from "../../records/domains/unit.js";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 import { uiOnly } from "../../domains/json-schema-of.js";
 import { ReadPresentationSchema } from "./card-projection.js";
@@ -631,14 +632,29 @@ export function assertRegisteredSchema(declarations: { of(label: string): { sche
 	if (declarations?.of(label)?.schema !== schema) throw new Error(typedReadSchemaRefusal(label));
 }
 
+/** The refusal of a typed read of the record `name` names, whose required field `field` names a record its caller doesn't read. */
+export function unreadReferenceRefused({ label, id }: TRecordName, field: string): RefusalError {
+	const { refused, remedy } = widening(readAction(Access.private));
+	return new RefusalError(
+		refused,
+		remedy,
+		`${curieOf({ label, id })} names a record in ${field}, which its type requires, and this call doesn't read that record, so it isn't returned as a whole ${label}. Make the call with an action that reads the record that ${field} names`,
+	);
+}
+
 /** Reads one record of `type` by its id through `read`, which doesn't parse it, and returns what the type's schema parses of it:
- *  the one parse of a typed read, of the record's fields without its projection keys. Returns undefined where the read doesn't return the record. */
+ *  the one parse of a typed read, of the record's fields without its projection keys. `references` names the fields the schema requires that name records, which a
+ *  read leaves out where its caller doesn't read the record they name, and the typed read then refuses. Returns undefined where the read doesn't return the record. */
 export async function typedRecord<S extends z.ZodType>(
 	type: TRecordType<S>,
 	id: string,
 	accessLevel: AccessQueryLevel,
+	references: readonly string[],
 	read: (query: TGraphQuery) => Promise<TRecordsPage>,
 ): Promise<z.output<S> | undefined> {
 	const [record] = (await read(GraphQuerySchema.parse({ label: type.label, named: [id], bound: pageBound(1), skipCount: true, accessLevel }))).vertices;
-	return record === undefined ? undefined : parsedRecord(type.schema, type.label, fieldsOfNode(record, type.schema), false);
+	if (record === undefined) return undefined;
+	const unread = references.find((field) => record[field] === undefined);
+	if (unread !== undefined) throw unreadReferenceRefused({ label: type.label, id }, unread);
+	return parsedRecord(type.schema, type.label, fieldsOfNode(record, type.schema), false);
 }
