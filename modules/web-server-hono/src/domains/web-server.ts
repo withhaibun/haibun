@@ -90,7 +90,8 @@ const addressedHost = (host: string | undefined): string | undefined => (host &&
  * or not: the host of one of its origins, or, in development, a loopback name on a request from this machine. A page another site
  * serves can rebind its own name to this machine's address, and its requests then reach the server as same-origin requests
  * addressed to that name, so the name a request is addressed to shows whether it was sent for this server. Another host names
- * whatever host it likes, so a loopback name counts only where the connection's own address is loopback.
+ * whatever host it likes, so a loopback name that isn't the host of an origin counts only where the connection's own address is loopback. An
+ * origin that states a loopback name, such as the address of a published container's port, admits that name from every machine.
  */
 export function admitsHost(origins: readonly string[], host: string | undefined, fromThisMachine: boolean): boolean {
 	if (namedOrigin(origins, host) !== undefined) return true;
