@@ -36,7 +36,15 @@ describe("the records a ticker works over, in its view", () => {
 		endPage();
 		time = movedPageClock();
 		const vertex = { "@id": recordIri(TICKER, "nightly"), id: "nightly", [WORKS_OVER]: [DELIVERY, INVOICE] };
-		const entity = () => ({ vertex, edges: [], incomingCount: counted(0), stale: { invalidation: null }, corrected: { correction: null }, taskStates: { tasks: [] } });
+		const entity = () => ({
+			vertex,
+			edges: [],
+			incomingCount: counted(0),
+			stale: { invalidation: null },
+			corrected: { correction: null },
+			modelDerived: { verdict: VERDICT.refuted },
+			taskStates: { tasks: [] },
+		});
 		const dispatch = makeEntityDispatch({ entity, concerns: CONCERNS, asks: { ...ASKING, steps: [...ASKING.steps, DENSITY] } });
 		handle = setupShuTest({
 			dispatch: (method, params, link) => {

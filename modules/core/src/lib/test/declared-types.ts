@@ -33,6 +33,7 @@ import {
 	type TCallContext,
 } from "../domains/capability-context.js";
 import { activityInFlight } from "../actuality/domains/step-in-flight.js";
+import { influenceDomainDefinition } from "../records/domains/influence.js";
 import { formatRecordName, seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { principalDomainDefinition } from "../domains/resource-domains.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
@@ -154,9 +155,9 @@ export const inTestStep = <T>(seqPath: string, call: () => T): T => runInCall(in
 /** Runs `call` in a step of the caller `caller` states, as a caller outside actuality writes in the step it calls. */
 export const inTestCallOf = <T>(caller: TCallContext, call: () => T): T => runInCall(caller, () => inTestStep("0", call));
 
-/** The types through which a record names its writer: the activity that wrote it and the principal who performed that activity. A test of a store
+/** The types through which a record names its writer: the activity that wrote it, the principal who performed that activity, and each model that took part. A test of a store
  *  whose edges reach declared types alone declares them beside its own. */
-export const WRITER_DEFINITIONS: readonly TDomainDefinition[] = [seqPathDomainDefinition, principalDomainDefinition];
+export const WRITER_DEFINITIONS: readonly TDomainDefinition[] = [seqPathDomainDefinition, principalDomainDefinition, influenceDomainDefinition];
 
 /** Returns the record name of the step that `inTestStep` runs at `seqPath`. */
 export const testStepRecord = (seqPath: string): string => formatRecordName({ actuality: TEST_ACTUALITY, path: seqPath.split(".").map(Number) });

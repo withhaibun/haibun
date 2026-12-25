@@ -68,7 +68,7 @@ import { PRINCIPAL_LABEL } from "./record-labels.js";
 import { REFUSAL_CAUSE } from "./refusal.js";
 import { isRefusal } from "./util.js";
 import { CausedRefusal, PROVE_KEY } from "../transport/domains/rpc-wire.js";
-import { callOfTest } from "../test/lib.js";
+import { callOfTest, aTurn, TURN_MODEL } from "../test/lib.js";
 import { ActionSchema, readAction, writeAction } from "./actions.js";
 import { Access, AccessQuery, NOTE_LABEL, ceilingFor } from "./resources.js";
 import { HOLDER_KIND, type THolderKind } from "./caveats.js";
@@ -265,7 +265,7 @@ describe("the audience and the types a call reads and writes within", () => {
 	});
 
 	it("runs a boundary caller that states a model's turn inside that turn's bound", async () => {
-		const opened = { ceiling: Access.private, audience: CIRCLE };
+		const opened = { ...aTurn(Access.private), audience: CIRCLE };
 		const turn = callerAt({ held: [readAction(Access.public)], principal: undefined, turn: opened });
 		expect(await runInCall(turn, () => Promise.resolve(turnBound()))).toEqual(opened);
 		expect(await runInCall(turn, () => Promise.resolve(callTurn())), "and sends that turn on to the next instance").toEqual({ turn: opened });
@@ -274,13 +274,17 @@ describe("the audience and the types a call reads and writes within", () => {
 
 	it("bounds a turn by what it opened at, whichever qualifier a call inside the turn states", async () => {
 		const reader = callerAt({ held: [readAction(Access.private)], principal: undefined });
-		const inTurn = <T>(within: () => Promise<T>): Promise<T> => runInCall(reader, () => runReadingAt(Access.private, () => runInTurn("turn-1", within)));
+		const inTurn = <T>(within: () => Promise<T>): Promise<T> =>
+			runInCall(reader, () => runReadingAt(Access.private, () => runInTurn({ agent: TURN_MODEL, ask: "turn-1" }, within)));
 		const bound = () => Promise.resolve(turnBound());
-		const opened = { ceiling: Access.private };
-		expect(await inTurn(bound)).toMatchObject(opened);
+		const opened = aTurn(Access.private);
+		expect(await inTurn(bound)).toEqual(opened);
 		expect(await inTurn(() => runStatementReadingAt(Access.public, bound)), "reading at public").toMatchObject(opened);
 		expect(await inTurn(() => runAuthorizedWith([readAction(Access.public)], () => runNested(bound))), "holding only a public read").toMatchObject(opened);
-		expect(await inTurn(() => runReadingAt(Access.public, () => runInTurn("turn-2", bound))), "a turn the first one asked").toMatchObject(opened);
+		expect(await inTurn(() => runReadingAt(Access.public, () => runInTurn({ agent: "example:other", ask: "turn-2" }, bound))), "a turn the first one asked").toEqual({
+			...opened,
+			agents: ["example:other"],
+		});
 		const overCircle = (within: () => Promise<unknown>) => {
 			const confined = confinedCall(inCall(), { audience: CIRCLE });
 			if (isRefusal(confined)) throw new Error(confined.refused);

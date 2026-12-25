@@ -6,11 +6,12 @@ import { callerAt, runInCall, writesInFlight } from "../domains/capability-conte
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { itemAt } from "../domains/item-at.js";
 import { RECORDED_STATUS } from "../domains/protocol.js";
-import { Access, AccessQuery, SEQ_PATH_LABEL } from "../domains/resources.js";
-import type { TReaderLimit } from "../domains/readable.js";
+import { Access, AccessQuery, LinkRelations, SEQ_PATH_LABEL } from "../domains/resources.js";
+import type { TTurn } from "../domains/turn.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
 import { NODE_KEY, referencedIds } from "../records/domains/unit.js";
+import { influencesOf } from "../records/derivations/stated-influences.js";
 import { readUpTo, recordOf } from "../records/pipelines/record-reads.js";
 import { ENGINE_WRITE_ISSUE } from "../records/domains/engine-writes.js";
 import { aStepRecord } from "../test/actuality-records.js";
@@ -18,7 +19,7 @@ import { rejectionOf } from "../test/refusals.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { typeCollectionRemedy } from "../domains/references.js";
 import type { TStepWrites } from "../steps/domains/contract.js";
-import { getDefaultWorld } from "../test/lib.js";
+import { aTurn, getDefaultWorld } from "../test/lib.js";
 import { SERVED_WRITES_LINE, ServedWrites } from "./served-writes.js";
 
 const [SIBLING, ANOTHER] = ["did:example:sibling", "did:example:another"];
@@ -30,7 +31,7 @@ describe("the writes of callers through a served store", () => {
 		const served = new ServedWrites(() => world);
 		const feature = actualityFeatureOf(world.tag);
 		/** The activity a write of `principal` names as its writer. */
-		const writes = (principal: string, turn?: TReaderLimit) =>
+		const writes = (principal: string, turn?: TTurn) =>
 			runInCall(callerAt({ held: [EVERY_ACTION], principal, turn }), () =>
 				served.run({ nodes: [], removes: [], writes: undefined }, () => Promise.resolve(activityInFlight(feature))),
 			);
@@ -52,12 +53,13 @@ describe("the writes of callers through a served store", () => {
 		expect(await writes(SIBLING), "a write after the end starts another activity").not.toBe(first);
 	});
 
-	it("are apart where a caller makes them in a model's turn, in an activity that states the level the turn reads at", async () => {
+	it("are apart where a caller makes them in a model's turn, in an activity that links the influence of the turn's model", async () => {
 		const { writes, recorded } = serving();
-		const [own, inTurn] = [await writes(SIBLING), await writes(SIBLING, { ceiling: Access.private })];
-		const read = Object.fromEntries((await recorded()).map((record) => [record[SEQ_PATH_FIELD.id], record[SEQ_PATH_FIELD.turnCeiling]]));
-		expect(read).toEqual({ [own]: undefined, [inTurn]: Access.private });
-		expect(await writes(SIBLING, { ceiling: Access.private })).toBe(inTurn);
+		const [own, inTurn] = [await writes(SIBLING), await writes(SIBLING, aTurn(Access.private))];
+		const read = Object.fromEntries((await recorded()).map((record) => [record[SEQ_PATH_FIELD.id], referencedIds(record[LinkRelations.QUALIFIED_INFLUENCE.rel])]));
+		expect(read).toEqual({ [own]: [], [inTurn]: influencesOf(aTurn(Access.private)).map(({ id }) => id) });
+		expect(await writes(SIBLING, { ceiling: Access.private, agents: ["example:other"] }), "another model's turn").not.toBe(inTurn);
+		expect(await writes(SIBLING, aTurn(Access.private))).toBe(inTurn);
 	});
 
 	it("run within the writes the contract of the caller's own step allows", async () => {

@@ -8,6 +8,7 @@
  * closes. A session is read back from the store, a new conversation leaves it, and the page's route names it. A turn of
  * the conversation activates the actions bar's scope with each note it records.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import type { TLink } from "../../domains/links.js";
 import { fileDataParts } from "@haibun/core/lib/domains/media-object.js";
 import { DENOTES } from "@haibun/core/lib/domains/references.js";
@@ -1077,6 +1078,7 @@ describe("a discussion of a badge", () => {
 		incomingCount: counted(0),
 		stale: { invalidation: null },
 		corrected: { correction: null },
+		modelDerived: { verdict: VERDICT.refuted },
 		taskStates: { tasks: [] },
 	});
 	const assume = (pane: Driven) => pane.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["chat-assume-otherwise"])) ?? null;

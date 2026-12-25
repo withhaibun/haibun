@@ -27,10 +27,10 @@ import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/co
 import { RecordEntity, type ConcernType } from "@haibun/core/lib/records/derivations/concern-type.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { accessOf, type TRecordAccess } from "./access.js";
-import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import type { TCorrectionRead, TModelDerivation, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { EarlOutcomeSchema, type TEarlOutcome } from "@haibun/core/lib/domains/earl.js";
 import { EARL_OUTCOME_PROPERTY, EARL_RESULT } from "@haibun/core/lib/domains/vocabularies.js";
-import { correctionOfRow, stalenessOfRow } from "./state-badge.js";
+import { correctionOfRow, modelInfluencesOfRow, stalenessOfRow } from "./state-badge.js";
 
 /** A record a slot names: its address, its title, and the origin of its web address where it has one. */
 export type TCardRef = { address: TIndividualAddress; text: string; origin?: string };
@@ -82,6 +82,8 @@ export type TCardModel = {
 	stale: TStaleness | undefined;
 	/** The record's held correction, which the card shows as its refuted badge, or undefined where the read of the record doesn't state it. */
 	corrected: TCorrectionRead | undefined;
+	/** Whether a model took part in the record, which the card shows as its model-derived badge, or undefined where its read doesn't state it. */
+	modelDerived: TModelDerivation | undefined;
 };
 
 /** A count as a card and a thread state it: what it counts, then how many, so a reply count reads alike in both. */
@@ -273,6 +275,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, type: Conce
 		...(outcome === undefined ? {} : { outcome }),
 		stale: stalenessOfRow(record),
 		corrected: correctionOfRow(record),
+		modelDerived: modelInfluencesOfRow(record),
 	};
 }
 

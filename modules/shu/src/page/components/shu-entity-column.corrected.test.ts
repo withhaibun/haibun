@@ -2,6 +2,7 @@
 /** A record whose read states a held correction shows the refuted badge, which names the correction and whose Discuss control states the
  *  assertion it rests on; a record whose read states none, or didn't read one, shows no refuted badge. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { Access, TAGGING_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { EARL_LABEL, EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
@@ -46,6 +47,7 @@ describe("a record's refuted badge", () => {
 			incomingCount: counted(0),
 			stale: { invalidation: null },
 			corrected,
+			modelDerived: { verdict: VERDICT.refuted },
 			taskStates: { tasks: [] },
 		});
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity, concerns: catalogOf({ types: [TAGGING_LABEL] }), asks: ASKING }) });

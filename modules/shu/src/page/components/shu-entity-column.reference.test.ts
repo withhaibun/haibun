@@ -53,6 +53,7 @@ const read = (id: string, targets: object[]) => ({
 	incomingCount: counted(0),
 	stale: { invalidation: null },
 	corrected: { correction: null },
+	modelDerived: { verdict: VERDICT.refuted },
 	taskStates: { tasks: [] },
 });
 const UNHELD = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: ACTION, id: OVEN }, namedBy: [{ record: { persistedAs: ACTION, id: BAKE }, rel: REQUIRES }] };

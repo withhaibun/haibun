@@ -22,7 +22,6 @@ import { EARL_LABEL } from "../../domains/earl.js";
 import { SOURCE_VERSION_LABEL } from "../../domains/record-labels.js";
 import {
 	ACCESS_BROADEST_FIRST,
-	AccessLevelSchema,
 	type TTypeLevels,
 	NOTE_LABEL,
 	LinkRelations,
@@ -282,8 +281,6 @@ export const SEQ_PATH_FIELD = {
 	result: "result",
 	/** The agent the call is attributed to, where its caller states one: the model whose turn made the call. */
 	attributedTo: "attributedTo",
-	/** The broadest level the model's turn reads at, stated by each activity a turn calls and by the step that opens a turn, once it ends. */
-	turnCeiling: "turnCeiling",
 	/** A level's digests as JSON text (digest.ts): the actuality's of each dependency root, and a scenario's of its declared lines. */
 	digest: "digest",
 	/** The record of the start-up step that ended this record as interrupted, where its process ended before it did. */
@@ -371,7 +368,6 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.params]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.result]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.attributedTo]: OPTIONAL_TEXT,
-	[SEQ_PATH_FIELD.turnCeiling]: AccessLevelSchema.optional(),
 	[SEQ_PATH_FIELD.digest]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.endedBy]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.generatedKeys]: z.array(z.string()).optional(),
@@ -464,7 +460,7 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 		displayLabel: SEQ_PATH_FIELD.stepText,
 		instrumentation: true,
 		observesActuality: true,
-		// A record states who performed the activity and the level its turn reads at, so no caller writes one.
+		// A record states who performed the activity, so no caller writes one.
 		writtenByEngine: true,
 		// Actuality writes every step's record, so the steps' graph is complete.
 		complete: true,
@@ -504,8 +500,6 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			[SEQ_PATH_FIELD.result]: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.plain, kind: SEQ_PATH_FIELD.result },
 			// C-DECISION: the agent is the id a deployment gives its model, whose type haibun doesn't know, so the field states an id that no edge links.
 			[SEQ_PATH_FIELD.attributedTo]: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.unlinkedId },
-			// Grouped-as, so the type offers the activities of the turns that read at one level as a filter.
-			[SEQ_PATH_FIELD.turnCeiling]: { rel: LinkRelations.CONTEXT.rel, iri: TRACE_TERMS.turnCeiling },
 			// Grouped-as, so the type offers the records of one state as a filter, such as the scenarios that declare the same lines.
 			[SEQ_PATH_FIELD.digest]: LinkRelations.CONTEXT.rel,
 			[SEQ_PATH_FIELD.generatedKeys]: { rel: LinkRelations.TAG.rel, iri: TRACE_TERMS.generatedKeys },

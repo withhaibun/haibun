@@ -9,25 +9,25 @@
  * The type can also be one whose records a check of authority or identity trusts, as a capability or a passkey is. The steps its declaration names then write its
  * records, each once it has checked what the record states, on a path that is open for that type alone (`runWritingOf`).
  *
- * The records of activities have two narrower paths. A reading of a feature's line writes the line's links into the record of its step alone, and a
- * write that carries another instance's records here writes those of its activities that `carriedActivities` allows.
+ * The records of what wrote a record, which are activities and influences, have two narrower paths. A reading of a feature's line writes the line's links into the record of its step
+ * alone, and a write that carries another instance's records here writes those that `carriedProvenance` allows.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
-import { LinkRelations, WRITING_ACTIVITY_RELS } from "../../domains/link-relations.js";
+import { INFLUENCE_LABEL, SEQ_PATH_LABEL } from "../../domains/record-labels.js";
+import { LinkRelations, PROVENANCE_RELS } from "../../domains/link-relations.js";
 import type { TWrittenByEngine } from "../../domains/domain-topology.js";
 import { fieldRefusal, REMEDY } from "../../domains/refusal-terms.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
-import { NODE_KEY, type TRemoval } from "./unit.js";
+import { curieOf, NODE_KEY, type TRecordName, type TRemoval } from "./unit.js";
 
-/** The activities of another instance a write carries here: each one's id, with whether this store held it when the write was allowed, and whether the
+/** The records of another instance's activities and influences that a write carries here: the typed CURIE of each, with whether this store held it when the write was allowed, and whether the
  *  records the write carries keep what their own store states generated them, as the records of a document do. */
-export type TCarried = { readonly activities: ReadonlyMap<string, boolean>; readonly keepsGeneration: boolean };
+export type TCarried = { readonly provenance: ReadonlyMap<string, boolean>; readonly keepsGeneration: boolean };
 
 /** What the write in progress may write of the types the engine alone writes: every record, copied from another of its stores where `copies` is set, the records of one type, the record
- *  of one activity, or the activities it carries. */
+ *  of one activity, or the activities and influences it carries. */
 type TWritePath = { readonly engine: true; readonly copies?: true } | { readonly only: string } | { readonly activity: string } | TCarried | undefined;
 
 const writePath = new AsyncLocalStorage<TWritePath>();
@@ -48,13 +48,13 @@ export const runWritingOf = <T>(label: string, within: () => T): T => writePath.
 /** Runs `within` where a store writes the record of the activity `id`, and no other record of a type the engine alone writes. */
 export const runWritingActivity = <T>(id: string, within: () => T): T => writePath.run({ activity: id }, within);
 
-/** Runs `within` where a store writes the records of the activities `carried` names, and no other record of a type the engine alone writes. */
+/** Runs `within` where a store writes the records of the activities and influences `carried` names, and no other record of a type the engine alone writes. */
 export const runCarrying = <T>(carried: TCarried, within: () => T): T => writePath.run(carried, within);
 
-/** The activities the write in progress carries, or undefined where it carries none. */
+/** What the write in progress carries, or undefined where it carries none. */
 function carriedNow(): TCarried | undefined {
 	const path = writePath.getStore();
-	return path !== undefined && "activities" in path ? path : undefined;
+	return path !== undefined && "provenance" in path ? path : undefined;
 }
 
 /** Whether the write in progress copies records of another store of this instance (`runEngineCopy`). */
@@ -63,12 +63,15 @@ export function copiesRecords(): boolean {
 	return path !== undefined && "engine" in path && path.copies === true;
 }
 
+/** Whether the write in progress writes the records of a document. */
+export const carriesDocument = (): boolean => carriedNow()?.keepsGeneration === true;
+
 /** Whether the write in progress writes records as another store holds them: a copy of one of this instance's stores, or a document's records. A write that another
  *  instance's caller makes here isn't one, since its nodes state what that caller chose. */
-export const keepsRecords = (): boolean => copiesRecords() || carriedNow()?.keepsGeneration === true;
+export const keepsRecords = (): boolean => copiesRecords() || carriesDocument();
 
-/** Whether this store held the activity `id` when the write in progress was allowed to carry it, or undefined where the write doesn't carry it. */
-export const heldWhenCarried = (id: string): boolean | undefined => carriedNow()?.activities.get(id);
+/** Whether this store held the record `name` when the write in progress was allowed to carry it, or undefined where the write doesn't carry it. */
+export const heldWhenCarried = (name: TRecordName): boolean | undefined => carriedNow()?.provenance.get(curieOf(name));
 
 /** Whether the write in progress may write the `label` record `id`, whose type the engine alone writes. */
 function writesHere(label: string, id: string | undefined): boolean {
@@ -76,8 +79,8 @@ function writesHere(label: string, id: string | undefined): boolean {
 	if (path === undefined) return false;
 	if ("engine" in path) return true;
 	if ("only" in path) return path.only === label;
-	if (label !== SEQ_PATH_LABEL || id === undefined) return false;
-	return "activity" in path ? path.activity === id : path.activities.has(id);
+	if (id === undefined) return false;
+	return "activity" in path ? label === SEQ_PATH_LABEL && path.activity === id : path.provenance.has(curieOf({ label, id }));
 }
 
 /** Why a write of a record of a type the engine alone writes is refused outside the engine's path, and one of a type the steps its declaration names write. */
@@ -108,20 +111,22 @@ export function refuseEngineWrite(declaration: { readonly writtenByEngine?: TWri
 /** Why a write or a removal that states what wrote a record is refused. */
 export const WRITER_STATED_ISSUE = "writer-stated";
 
-/** The refusal of a write or a removal that states `rel` of a `label` record, through which a store states the activity that wrote the record. */
+/** The refusal of a write or a removal that states `rel` of a `label` record, through which a store states what wrote the record. */
 const writerStatedRefusal = (label: string, rel: string): CausedRefusal =>
 	refusalError(
 		fieldRefusal(rel, WRITER_STATED_ISSUE),
-		`the store states ${rel} of a ${label} itself, as an activity that wrote the record, so a write or a removal that states it is refused. Leave ${rel} out, and state an activity whose outcome the record holds through ${LinkRelations.WAS_STATED_BY.rel}`,
+		`the store states ${rel} of a ${label} itself, as what wrote the record, so a write or a removal that states it is refused. Leave ${rel} out, and state an activity whose outcome the record holds through ${LinkRelations.WAS_STATED_BY.rel}`,
 	);
 
 // C-DECISION: a document's record keeps the activity its own store states generated it: that activity is part of the record's history, and of what its key reads. What revised it there
-// is left out, since `wasRevisedBy` names the writer of the version this store holds, which is the import, and so is each update there, which changed the records of that store.
-/** Whether a write leaves out what its node states under `key`, as an import does of the activity that wrote the record in the store its document is from. Throws where `key` states
+// is left out, since `wasRevisedBy` names the writer of the version this store holds, which is the import, and so is each update there, which changed the records of that store. It keeps the influences its own store states too: each only restricts what a turn may
+// do with the record, and names a model to a reader who may read that far.
+/** Whether a write leaves out what its node states under `key`, as an import does of the activity that last wrote the record in the store its document is from. Throws where `key` states
  *  what wrote the record and the write doesn't carry a document's records. */
 export function leavesWriterOut(label: string, key: string): boolean {
-	if (!WRITING_ACTIVITY_RELS.has(key) || copiesRecords()) return false;
+	if (!PROVENANCE_RELS.has(key) || copiesRecords()) return false;
 	if (!keepsRecords()) throw writerStatedRefusal(label, key);
+	if (key === LinkRelations.QUALIFIED_INFLUENCE.rel) return false;
 	return key !== LinkRelations.WAS_GENERATED_BY.rel || label === SEQ_PATH_LABEL;
 }
 
@@ -131,11 +136,23 @@ export const DEPENDS_ISSUE = "depends-on-target";
 /** What the check of a removal reads of a type's declaration: which edges reach what a record depends on (`TEdgeDef.dependent`). */
 type TRemovalDeclaration = { readonly edges: Readonly<Record<string, { readonly dependent: boolean }>> };
 
-/** Throws for the removal of a link that no caller removes alone: the one to the activity that wrote a record, and the one to what a record depends on, through which a restriction
- *  or a removal of that target reaches the record. */
-export function refuseUnlinked(declaration: TRemovalDeclaration | undefined, { label, id, edge }: TRemoval): void {
-	if (edge === undefined) return;
-	if (WRITING_ACTIVITY_RELS.has(edge.rel)) throw writerStatedRefusal(label, edge.rel);
+/** Why the removal of the record that a record's link states a model's part by is refused. */
+export const INFLUENCE_KEPT_ISSUE = "influence-kept";
+
+/** Throws for a removal that no path makes: of a link that no caller removes alone, which is one to what wrote a record or the one to what a record depends on, through which a restriction
+ *  or a removal of that target reaches the record, and of an influence, the engine's own removal included. */
+// C-DECISION: a removal of a record removes the links to it, so a removal of an influence would leave each record a model took part in as one that no model did. One record for each model and
+// level is all a store holds of them, so nothing needs to remove one.
+export function refuseRemoval(declaration: TRemovalDeclaration | undefined, { label, id, edge }: TRemoval): void {
+	if (edge === undefined) {
+		if (label !== INFLUENCE_LABEL) return;
+		throw new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: INFLUENCE_KEPT_ISSUE },
+			typeCollectionRemedy(label),
+			`the ${label} "${id}" states which model took part in each record that links it, so no path removes it`,
+		);
+	}
+	if (PROVENANCE_RELS.has(edge.rel)) throw writerStatedRefusal(label, edge.rel);
 	if (declaration?.edges[edge.rel]?.dependent === true)
 		throw refusalError(
 			fieldRefusal(edge.rel, DEPENDS_ISSUE),

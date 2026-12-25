@@ -92,7 +92,7 @@ export const updateContext = (updates: readonly TRecordUpdate[], info: (said: st
 	updates: () => Promise.resolve(updates),
 	started: (description) => {
 		const work = { description, seqPath: [0, -1, ++activities] };
-		return backgroundRecord(TEST_ACTUALITY, work, testStepRecord("0"), { accessLevel: Access.private, performedBy: "did:key:updater", turnCeiling: undefined }, AT);
+		return backgroundRecord(TEST_ACTUALITY, work, testStepRecord("0"), { accessLevel: Access.private, performedBy: "did:key:updater" }, AT);
 	},
 	now: () => UPDATED_AT,
 	logger: { info },

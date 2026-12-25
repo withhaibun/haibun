@@ -26,7 +26,8 @@ import { Prompter } from "../prompts/pipelines/prompter.js";
 import { consolePrompter } from "../prompts/root.js";
 import type { IPrompter, TPromptResponse } from "../prompts/ports.js";
 import { getCoreDomains } from "../pipelines/core-domains.js";
-import { Access, UNSERVED_RECORDS } from "../domains/resources.js";
+import { Access, UNSERVED_RECORDS, type AccessLevel } from "../domains/resources.js";
+import type { TTurn } from "../domains/turn.js";
 import assert from "assert";
 import { createServer } from "node:net";
 import { EventLogger } from "../steps/pipelines/event-logger.js";
@@ -243,12 +244,14 @@ export const caveatRefusal = (action: TCaveatedAction, caveat: TOpeningCaveat, s
 	remedy: requestRemedy(action),
 });
 
+/** The model a test's turn is of. */
+export const TURN_MODEL = "example:thinker";
+/** A turn of that model that opened at `ceiling`. */
+export const aTurn = (ceiling: AccessLevel): TTurn => ({ ceiling, agents: [TURN_MODEL] });
+
 /** Runs `act` in a step of a model's turn that reads at private, on an instance that serves the origins of `servedAt`. */
 export const inPrivateTurn = <T>(act: () => T, servedAt: readonly string[] = []): T =>
-	runInCall(
-		inStep(callerAt({ principal: undefined, held: [readAction(Access.private)], turn: { ceiling: Access.private } }), { seqPath: "0.1", reportsAt: undefined, servedAt }),
-		act,
-	);
+	runInCall(inStep(callerAt({ principal: undefined, held: [readAction(Access.private)], turn: aTurn(Access.private) }), { seqPath: "0.1", reportsAt: undefined, servedAt }), act);
 /** The fields of the refusal of what a turn that reads at private sends to `to`, which receives what a public reader does. */
 export const turnRefusalFrom = (to: string) => turnRefusal(outsideReceiver(to), { ceiling: Access.private });
 

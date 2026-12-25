@@ -12,8 +12,9 @@
  */
 import { Access, AccessQuery, type AccessLevel } from "../../domains/resources.js";
 import { audienceFields } from "../../domains/actions.js";
-import { isReadable, limitOfBoth, limitSaid, readableBy, receivedSaid, type TReaderLimit } from "../../domains/readable.js";
+import { isReadable, limitSaid, readableBy, receivedSaid, type TReaderLimit } from "../../domains/readable.js";
 import { REFUSAL_CAUSE, REMEDY, type TCausedRefusal } from "../../domains/refusal-terms.js";
+import { turnOfBoth, type TTurn } from "../../domains/turn.js";
 import { StatedRefusalError } from "../../domains/util.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
 import type { TTurnEnvelope } from "./conversation.js";
@@ -60,26 +61,27 @@ export function refuseContextAbove(target: TEgressTarget, named: readonly TConte
 /** The field of a question that states the level its turn reads at, which the person who asks it corrects. */
 const TURN_LEVEL: keyof TTurnEnvelope = "readingAt";
 
-/** Returns why `target` refuses what a call of a turn that opened at `turn` sends. Returns undefined when the target receives a record at the
+/** Returns why `target` refuses what a call of a turn that opened at `opened` sends. Returns undefined when the target receives a record at the
  *  turn's ceiling in the turn's audience. */
-export function turnRefusal({ name, ceiling, audience }: TEgressTarget, turn: TReaderLimit): TCausedRefusal | undefined {
+export function turnRefusal({ name, ceiling, audience }: TEgressTarget, opened: TReaderLimit): TCausedRefusal | undefined {
 	const target = { ceiling, ...audienceFields(audience) };
-	if (receives(target, { accessLevel: turn.ceiling, audience: turn.audience })) return undefined;
+	const turn = { ceiling: opened.ceiling, ...audienceFields(opened.audience) };
+	if (receives(target, { accessLevel: opened.ceiling, audience: opened.audience })) return undefined;
 	return { refused: { cause: REFUSAL_CAUSE.sendsAbove, to: name, receives: target, turn }, remedy: { do: REMEDY.edit, field: TURN_LEVEL } };
 }
 
 /** The turn a call runs in, as a field of its caller, where one is stated, or why the turns stated for it aren't one. */
-export type TNarrowedTurn = { turn?: TReaderLimit } | { refused: string };
+export type TNarrowedTurn = { turn?: TTurn } | { refused: string };
 /** The refusal of a call stated to run in two turns of which neither reads what the other does, such as turns of two audiences. */
 export const twoTurnsRefusal = ([one, other]: readonly [TReaderLimit, TReaderLimit]): string =>
 	`the call is stated to run in two turns, one that reads at ${limitSaid(one)} and one that reads at ${limitSaid(other)}. What they read can't be compared, so nothing states where the call may send it. Make the call in one of them`;
 
-/** Returns the one turn that a call stated to run in `one` and in `other` runs in: their limit of both (`limitOfBoth`), which a receiver receives where it receives what each turn
- *  reads. Returns a refusal for two turns that read the private records of two audiences, since neither reads what the other does. */
-export function narrowedTurn(one: TReaderLimit | undefined, other: TReaderLimit | undefined): TNarrowedTurn {
+/** Returns the one turn that a call stated to run in `one` and in `other` runs in (`turnOfBoth`): their limit of both, which a receiver receives where it receives what each turn
+ *  reads, with the agents of each. Returns a refusal for two turns that read the private records of two audiences, since neither reads what the other does. */
+export function narrowedTurn(one: TTurn | undefined, other: TTurn | undefined): TNarrowedTurn {
 	if (one === undefined) return other === undefined ? {} : { turn: other };
 	if (other === undefined) return { turn: one };
-	const both = limitOfBoth(one, other);
+	const both = turnOfBoth(one, other);
 	const ofTwoAudiences = both.ceiling === Access.private && both.audience === undefined && one.audience !== undefined && other.audience !== undefined;
 	return ofTwoAudiences ? { refused: twoTurnsRefusal([one, other]) } : { turn: both };
 }

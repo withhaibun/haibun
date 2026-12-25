@@ -110,7 +110,8 @@ const testCaseDerivation = ({ invalidation, generatedBy }: TCriterion, record: T
 /** The state a criterion's entry shows: stale where an invalidation flags it, else its verdict. */
 const criterionState = ({ verdict, stale }: TCriterion): TBadgeState => (stale ? BADGE_STATE.stale : verdict);
 
-/** The place of each state in a section, C9: what failed leads, then what is stale or assumed, then what is proved, then what is unknown. */
+/** The place of each state in a section, C9: what failed leads, then what is stale or assumed, then what is proved, then what is unknown
+ *  or states no verdict. */
 const STATE_RANK: Record<TBadgeState, number> = {
 	[BADGE_STATE.refuted]: 0,
 	[BADGE_STATE.contradiction]: 0,
@@ -119,6 +120,7 @@ const STATE_RANK: Record<TBadgeState, number> = {
 	[BADGE_STATE.assumed]: 1,
 	[BADGE_STATE.proved]: 2,
 	[BADGE_STATE.unknown]: 3,
+	[BADGE_STATE.modelDerived]: 3,
 };
 
 /** The criteria of each facet in the order C9 states, each facet in the order `CRITERION_FACETS` states, a facet without a criterion left out. */

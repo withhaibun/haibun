@@ -15,7 +15,7 @@ import { Access, GeneratedAtTimeTextSchema, LinkRelations, openWorld, AccessQuer
 import { recordTime } from "../../actuality/domains/record-time.js";
 import { ASSUMED_CHECK, CHECK_NAMESPACE, field } from "../../steps/domains/contract.js";
 import { actionOK } from "../../domains/util.js";
-import { passWithDefaults } from "../../test/lib.js";
+import { aTurn, passWithDefaults, TURN_MODEL } from "../../test/lib.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS, testServedWrite, testStepRecord, WRITER_DEFINITIONS } from "../../test/declared-types.js";
 import { noteDomainDefinition } from "../../domains/note-domain.js";
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
@@ -24,8 +24,8 @@ import { BODY_LABEL, NOTE_LABEL, PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "../../d
 import { TEST_STEP } from "../../test/test-step.js";
 import { getSteppers } from "../../adapters/workspace-lib.js";
 import { LOGIC_STEPPER } from "../../domains/protocol.js";
-import { callerAt, runInCall, runWritingIn } from "../../domains/capability-context.js";
-import { EVERY_ACTION } from "../../domains/actions.js";
+import { callerAt, runInCall, runInTurn, runWritingIn } from "../../domains/capability-context.js";
+import { EVERY_ACTION, readAction } from "../../domains/actions.js";
 import { ChangedSinceRead, referenceTo, WRITE_VERB, WriteOutsideContract, type TUnitWrite } from "../../records/domains/unit.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
@@ -52,11 +52,11 @@ const SERVED_CALLER = callerAt({ held: [EVERY_ACTION], principal: undefined });
 
 /** A canned serving instance: a real in-memory QuadStore behind the real protocol handler, plus the handshake. */
 function servingPeer(store: QuadStore) {
-	const calls: Array<{ method: string; params: Record<string, unknown>; invoked?: string }> = [];
+	const calls: Array<{ method: string; params: Record<string, unknown>; invoked?: string; turn?: unknown }> = [];
 	const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-		const body = JSON.parse(String(init?.body)) as { method: string; params: Record<string, unknown> };
+		const body = JSON.parse(String(init?.body)) as { method: string; params: Record<string, unknown>; turn?: unknown };
 		const headers = init?.headers as Record<string, string>;
-		calls.push({ method: body.method, params: body.params, invoked: headers["capability-invocation"]?.match(/action="([^"]+)"/)?.[1] });
+		calls.push({ method: body.method, params: body.params, invoked: headers["capability-invocation"]?.match(/action="([^"]+)"/)?.[1], turn: body.turn });
 		const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
 		if (body.method === ACTION_BEGIN) return json(hostHandshake(7, "did:site:main"));
 		if (!isStoreMethod(body.method)) return json(callFailed(body.method, "unexpected"), 422);
@@ -162,6 +162,21 @@ describe("RemoteQuadStore", () => {
 		const clustered = await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "drawn" });
 		expect(clustered.clusters.map((c) => c.type)).toEqual(["Widget"]);
 		expect(await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", types: ["Elsewhere"], records: "drawn" })).toEqual({ quads: [], clusters: [] });
+	});
+
+	it("states on a write the turn that the step in progress opened before it, and none on a write before the turn or on a read", async () => {
+		const peer = servingPeer(storeDeclaring(WIDGETS));
+		const remote = mounting(peer.fetchImpl);
+		const written = (id: string) => remote.merge({ "@type": "Widget", id, name: "One", accessLevel: Access.private });
+		await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () =>
+			inTestStep("0.1", async () => {
+				await written("before");
+				await runInTurn({ agent: TURN_MODEL }, () => Promise.resolve());
+				await written("after");
+				await recordOf(remote, "Widget", "after", AccessQuery.all);
+			}),
+		);
+		expect(peer.calls.filter(({ method }) => isStoreMethod(method)).map(({ turn }) => turn)).toEqual([undefined, aTurn(Access.private), undefined]);
 	});
 
 	it("surfaces a serving-side refusal as an error, never a silent empty result", async () => {

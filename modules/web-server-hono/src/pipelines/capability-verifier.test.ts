@@ -29,10 +29,10 @@ import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.j
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
 import { admitOpening, callerAt, openingOutsideCaveatRefusal, runInCall, runReadingAt, turnBound } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
-import { boundaryCaller } from "./dispatch-call.js";
+import { boundaryCaller, UNPROVED_TURN } from "./dispatch-call.js";
 import { actingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
-import { getDefaultWorld, callOfTest } from "@haibun/core/lib/test/lib.js";
+import { aTurn, getDefaultWorld, callOfTest } from "@haibun/core/lib/test/lib.js";
 import type { IAuthorityVerifier, TAuthorityEvidence, TRestsOn, TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
@@ -147,10 +147,18 @@ describe("what a request carries to a boundary", () => {
 	it("bounds what a call sends by what the turn its envelope states opened at, though the call itself reads at a narrower level", async () => {
 		const authority = new SessionAuthority(actualityClock());
 		authority.registerVerifier(readerVerifier());
-		const turn = { ceiling: Access.private };
+		const turn = aTurn(Access.private);
 		const caller = boundaryCaller({ delegateOf: () => READER }, await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(authority), PUBLIC_SITE), undefined, { turn });
 		if ("refused" in caller) throw new Error(caller.refused);
 		expect(await runInCall(callerAt(caller), () => runReadingAt(Access.public, () => Promise.resolve(turnBound())))).toEqual(turn);
+	});
+
+	it("refuses a call without a proof that acts and states a model's turn, and keeps the turn of one that reads", async () => {
+		const turn = aTurn(Access.public);
+		const unproved = await grantedCapabilityForRequest(undefined, runtimeWith(new SessionAuthority(actualityClock())), PUBLIC_SITE);
+		const calledAs = (asks?: "read" | "act") => boundaryCaller({ delegateOf: () => undefined }, unproved, undefined, { turn, asks });
+		for (const asks of ["act", undefined] as const) expect(calledAs(asks), String(asks)).toEqual({ refused: UNPROVED_TURN });
+		expect(calledAs("read")).toMatchObject({ turn });
 	});
 
 	it("grants what the deployment allows without a delegation beside what a proof invokes", async () => {

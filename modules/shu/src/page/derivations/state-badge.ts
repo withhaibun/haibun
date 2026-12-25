@@ -2,18 +2,25 @@
  * The badges a view shows and what each one names: the badge of a record's staleness, of its held correction, of a revoked record, of
  * an assumed field, and of a statement's status, each with its derivation, and the records a discussion of a badge is about.
  */
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { BADGE_STATE, REQUIREMENT_DERIVATION, STEP_DERIVATION, stepDerivation, type TBadgeDerivation, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
 import { individualRemedy, partRemedy, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import { SEQ_PATH_LABEL, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
+import { INFLUENCE_LABEL, SEQ_PATH_LABEL, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { CRED_CREDENTIAL_STATUS, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { INVALIDATION_LABEL, type TInvalidation } from "@haibun/core/lib/records/domains/invalidation.js";
 import {
 	CORRECTED_FIELD,
+	DERIVATION_UNREAD,
+	MODEL_DERIVED_FIELD,
+	ModelDerivationSchema,
 	CorrectionReadSchema,
 	STALE_FIELD,
 	STALENESS_UNREAD,
 	StalenessSchema,
 	type TCorrectionRead,
+	type TDerivationUnread,
+	type TModelDerivation,
 	type TStaleness,
 	type TStalenessUnread,
 } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -63,6 +70,34 @@ export function correctionBadge(corrected: TCorrectionRead): { badge: TStateBadg
  *  a query that doesn't state `corrections`. */
 export const correctionOfRow = (row: Readonly<Record<string, unknown>>): TCorrectionRead | undefined =>
 	row[CORRECTED_FIELD] === undefined ? undefined : CorrectionReadSchema.parse(row[CORRECTED_FIELD]);
+
+/** The sentence of the unknown badge of a record whose read didn't state whether a model took part in it, by why it didn't. */
+const DERIVATION_UNREAD_SENTENCE: Record<TDerivationUnread, string> = {
+	[DERIVATION_UNREAD.heldCopy]: "this page read the record from the copy it holds, which doesn't read whether a model took part in it",
+	[DERIVATION_UNREAD.unreadable]: "you can't read whether a model took part in it",
+};
+
+/** The badge of `record` where a model took part in what it states, which names each model and opens the first one's influence, or where the read doesn't state it, which shows `unknown`.
+ *  Undefined where no model did. */
+export function modelDerivedBadge(derivation: TModelDerivation, record: TIndividualAddress): { badge: TStateBadge; sentence: string } | undefined {
+	if (derivation.verdict === VERDICT.refuted) return undefined;
+	if (derivation.verdict === VERDICT.unknown)
+		return { badge: { state: BADGE_STATE.unknown, derivation: individualRemedy(record) }, sentence: DERIVATION_UNREAD_SENTENCE[derivation.unread] };
+	const influence = itemAt(derivation.influences, 0);
+	const agents = [...new Set(derivation.influences.map(({ agent }) => agent))].join(" and ");
+	return {
+		badge: { state: BADGE_STATE.modelDerived, derivation: individualRemedy({ persistedAs: INFLUENCE_LABEL, id: influence.id }) },
+		sentence: `${agents} took part in what it states`,
+	};
+}
+
+/** What a row of a page states of the models that took part in it under `MODEL_DERIVED_FIELD`, or undefined where the read doesn't state them, as of a query that doesn't state `derivations`. */
+// U-DECISION: a row and a card show the badge where a model took part and nothing where the read doesn't state it, since a list of one source's records would repeat the same unknown badge on
+// each row. The record's own pane states the unknown state with its cause.
+export function modelInfluencesOfRow(row: Readonly<Record<string, unknown>>): TModelDerivation | undefined {
+	const derivation = row[MODEL_DERIVED_FIELD] === undefined ? undefined : ModelDerivationSchema.parse(row[MODEL_DERIVED_FIELD]);
+	return derivation?.verdict === VERDICT.unknown ? undefined : derivation;
+}
 
 /** The badge of the EARL outcome `outcome` a record states, itself or through its result, which opens the record `statedBy` that states it. */
 export const outcomeBadge = (outcome: TEarlOutcome, statedBy: TIndividualAddress): { badge: TStateBadge; sentence: string } => ({

@@ -2,6 +2,7 @@
 /** A record a reader opens by name while the page shows a window of time: the record stays readable outside the window, under a notice whose controls show a window
  *  that holds it, and its own read takes no window. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -32,6 +33,7 @@ describe("a record outside the page's window of time", () => {
 				incomingCount: { total: 0, saturated: false },
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				modelDerived: { verdict: VERDICT.refuted },
 				taskStates: { tasks: [] },
 			}),
 			asks: { steps: [QUERY_STEP], domains: {}, concerns: buildConcernCatalog({}, []) },

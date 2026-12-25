@@ -40,8 +40,8 @@ import { actionRefuted, actionUnresponsive } from "@haibun/core/lib/domains/util
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { signInRequired } from "./auth.js";
 import { basicAuthUsers, malformedBasicAuthEntry } from "@haibun/core/lib/domains/basic-auth.js";
-import { freePort, callOfTest, turnRefusalFrom } from "@haibun/core/lib/test/lib.js";
-import { TURN_HEADER, turnHeader, unboundRoute } from "@haibun/core/lib/transport/domains/turn-header.js";
+import { aTurn, freePort, callOfTest, turnRefusalFrom } from "@haibun/core/lib/test/lib.js";
+import { TURN_HEADER, turnHeader, unboundRoute, UNSIGNED_TURN } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { EventLogger } from "@haibun/core/lib/steps/pipelines/event-logger.js";
 import { serverOfTest } from "../test/server-of-test.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -76,7 +76,7 @@ describe("ServerHono", () => {
 	});
 
 	describe("a request of a page that a model's turn acted on", () => {
-		const TURN = { ceiling: Access.private };
+		const TURN = aTurn(Access.private);
 		/** Serves a route that reads, a route that acts, and one whose handler runs each call in its turn, and returns what each request of a page of the turn receives. */
 		const requested = async (headers: Record<string, string>) => {
 			const port = await freePort();
@@ -101,13 +101,19 @@ describe("ServerHono", () => {
 		});
 
 		it("is served by each route where the turn opened at public, or where the request states none", async () => {
-			const { opened, act } = await requested({ [TURN_HEADER]: turnHeader({ ceiling: Access.public }) });
-			expect([act.status, opened["/act"]]).toEqual([200, { ceiling: Access.public }]);
+			const { opened, act } = await requested({ [TURN_HEADER]: turnHeader(aTurn(Access.public)) });
+			expect([act.status, opened["/act"]]).toEqual([200, aTurn(Access.public)]);
 		});
 
-		it("is refused where what it states of its turn doesn't read", async () => {
-			const { opened, call } = await requested({ [TURN_HEADER]: "private" });
-			expect([call.status, opened]).toEqual([400, {}]);
+		const signed = turnHeader(TURN);
+		const forged = encodeURIComponent(JSON.stringify({ ...TURN, agents: ["example:other"] }));
+		it.each([
+			{ name: "a level", header: Access.private },
+			{ name: "a turn without a signature", header: forged },
+			{ name: "another model's turn under the signature of this one", header: `${forged}${signed.slice(signed.lastIndexOf("."))}` },
+		])("is refused where this instance didn't sign what it states, so a caller can't name the model of what it writes: $name", async ({ header }) => {
+			const { opened, call } = await requested({ [TURN_HEADER]: header });
+			expect([call.status, opened, await call.text()]).toEqual([400, {}, expect.stringContaining(UNSIGNED_TURN)]);
 		});
 	});
 

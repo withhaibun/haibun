@@ -5,6 +5,7 @@
  * site's refusal is what it returns, a record it doesn't hold among them. The page reads what it holds only of a type the
  * catalog declares, and otherwise the site's failure is what the read throws.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { counted, MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import * as z from "zod";
 import {
@@ -49,7 +50,10 @@ import {
 	CORRECTED_FIELD,
 	STALE_FIELD,
 	STALENESS_UNREAD,
+	DERIVATION_UNREAD,
+	MODEL_DERIVED_FIELD,
 	type TCorrectionRead,
+	type TModelDerivation,
 	type TTaskStatesOfRead,
 	type TIndividualWithEdges,
 	type TStaleness,
@@ -101,14 +105,21 @@ async function askElseHeld<T>(scope: TReadScope, ask: (list: TStepList) => Promi
 const HELD_STALENESS: TStaleness = { unread: STALENESS_UNREAD.heldCopy };
 /** The held correction of a record the page reads from its held copy, which doesn't read the assertions as the instance either. */
 const HELD_CORRECTION: TCorrectionRead = { unread: STALENESS_UNREAD.heldCopy };
+/** Whether a model took part in a record the page reads from its held copy, which doesn't read the record's influences. */
+const HELD_DERIVATION: TModelDerivation = { verdict: VERDICT.unknown, unread: DERIVATION_UNREAD.heldCopy };
 /** A held copy's task states, which the page doesn't read. */
 const HELD_TASK_STATES: TTaskStatesOfRead = { unread: STALENESS_UNREAD.heldCopy };
 
 /** `page`, rows the page read from its held copy, each stating that the read didn't read its staleness, and where the query states
- *  `corrections`, that it didn't read its held correction. */
-const heldRows = (page: TGraphQueryResult, corrections: boolean): TGraphQueryResult => ({
+ *  `corrections` or `derivations`, that it didn't read its held correction or whether a model took part in it. */
+const heldRows = (page: TGraphQueryResult, { corrections, derivations }: Pick<TPageQuery, "corrections" | "derivations">): TGraphQueryResult => ({
 	...page,
-	vertices: page.vertices.map((vertex) => ({ ...vertex, [STALE_FIELD]: HELD_STALENESS, ...(corrections ? { [CORRECTED_FIELD]: HELD_CORRECTION } : {}) })),
+	vertices: page.vertices.map((vertex) => ({
+		...vertex,
+		[STALE_FIELD]: HELD_STALENESS,
+		...(corrections === true ? { [CORRECTED_FIELD]: HELD_CORRECTION } : {}),
+		...(derivations === true ? { [MODEL_DERIVED_FIELD]: HELD_DERIVATION } : {}),
+	})),
 });
 
 /** Whether the catalog declares the type `label`, whose records the page reads where the site doesn't respond. */
@@ -181,7 +192,7 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 			if (narrowed.named?.length === 0) return { vertices: [], ...counted(0), ran };
 			const parsed = GraphQuerySchema.safeParse({ ...stated, label, ...narrowed });
 			if (!parsed.success || parsed.data.label === undefined) return undefined;
-			return { ...heldRows(await scope.held().readRecords(parsed.data), stated.corrections === true), ...(ran === undefined ? {} : { ran }) };
+			return { ...heldRows(await scope.held().readRecords(parsed.data), stated), ...(ran === undefined ? {} : { ran }) };
 		},
 	);
 }
@@ -221,7 +232,7 @@ export const readIndividual = (scope: TReadScope, label: string, id: string, acc
 		(list) => individualOn(scope, list, label, id, accessLevel),
 		async () => {
 			const held = await recordWithEdges(scope.held().within(ceilingFor(accessLevel)), label, id, AccessQuery.all);
-			return held === undefined ? undefined : { ...held, stale: HELD_STALENESS, corrected: HELD_CORRECTION, taskStates: HELD_TASK_STATES };
+			return held === undefined ? undefined : { ...held, stale: HELD_STALENESS, corrected: HELD_CORRECTION, modelDerived: HELD_DERIVATION, taskStates: HELD_TASK_STATES };
 		},
 	);
 

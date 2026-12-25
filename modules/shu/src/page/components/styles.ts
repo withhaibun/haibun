@@ -274,6 +274,7 @@ export const STATE_TOKEN: Record<TBadgeState, string> = {
 	[BADGE_STATE.assumed]: "--shu-warn",
 	[BADGE_STATE.stale]: "--shu-warn",
 	[BADGE_STATE.revoked]: "--shu-error",
+	[BADGE_STATE.modelDerived]: "--shu-info",
 };
 
 /** The soft background token of the colour token `token`, such as `--shu-bg-success-soft` of `--shu-success`. */

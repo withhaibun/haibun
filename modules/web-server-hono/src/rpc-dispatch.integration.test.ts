@@ -24,7 +24,7 @@ import { ActionSchema, FOLLOWS_THE_RUN, readAction, READS_NOTHING_ITSELF } from 
 import { STORE_METHOD_PREFIX, STORE_READ } from "@haibun/core/lib/domains/store-protocol.js";
 import { GraphQuerySchema, PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import * as z from "zod";
-import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
+import { aTurn, passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
@@ -42,7 +42,7 @@ import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { streamContext, type TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import { callerAt, inCall, readingAt, runInCall, turnBound } from "@haibun/core/lib/domains/capability-context.js";
 import { twoTurnsRefusal } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
-import type { TReaderLimit } from "@haibun/core/lib/domains/readable.js";
+import type { TTurn } from "@haibun/core/lib/domains/turn.js";
 import { TURN_HEADER, turnHeader } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { HOST_CALL_TIMING, RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -289,13 +289,13 @@ class RpcVerifyStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: `rpc call at {url: ${DOMAIN_LINK}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} runs in the turn its page's header states`,
 			action: async ({ url, holder }) => {
-				const [reading, publicly]: [TReaderLimit, TReaderLimit] = [{ ceiling: Access.private }, { ceiling: Access.public }];
-				const [inGroup, inAnother]: [TReaderLimit, TReaderLimit] = [
+				const [reading, publicly]: [TTurn, TTurn] = [aTurn(Access.private), aTurn(Access.public)];
+				const [inGroup, inAnother]: [TTurn, TTurn] = [
 					{ ...reading, audience: "a group" },
 					{ ...reading, audience: "another group" },
 				];
 				/** The turn a call runs in, by what its header and its envelope state one, or what refuses it. */
-				const opened = async (header?: TReaderLimit, turn?: TReaderLimit) => {
+				const opened = async (header?: TTurn, turn?: TTurn) => {
 					const body = await rpcBody(String(url), { id: JSON.stringify([header, turn]), method: OPENED_AT_METHOD, under: [0, 1, 1, 1], ...(turn === undefined ? {} : { turn }) });
 					const headers = { "content-type": "application/json" };
 					const signed = await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, readAction(Access.public), SIGNING_AS_ITSELF);

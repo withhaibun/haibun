@@ -3,6 +3,7 @@
  * an assertion set, and the set written through the create call the assertion's read states; each part the read doesn't state is
  * refused with the remedy that opens the assertion.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it, vi } from "vitest";
 import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { counted, RECORD_REL } from "@haibun/core/lib/domains/hypermedia.js";
@@ -32,6 +33,7 @@ const readOf = (links: Record<string, unknown>, edges = EDGES): TIndividualWithE
 	incomingCount: counted(0),
 	stale: { invalidation: null },
 	corrected: { correction: null },
+	modelDerived: { verdict: VERDICT.refuted },
 	taskStates: { tasks: [] },
 });
 

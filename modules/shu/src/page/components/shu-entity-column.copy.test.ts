@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** A copy of the body container takes the body the column shows, and drawing the column again leaves the body's element in place. */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { bodyRendered, setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
@@ -41,6 +42,7 @@ describe("shu-entity-column copying its body", () => {
 			incomingCount: { total: 0, saturated: false },
 			stale: { invalidation: null },
 			corrected: { correction: null },
+			modelDerived: { verdict: VERDICT.refuted },
 			taskStates: { tasks: [] },
 		});
 		const entity = (params: Record<string, unknown>) => (params.format === MEDIA_TYPE.n3 ? { ...read(task), statements: PROOF } : read(params.label === BODY_LABEL ? body : task));

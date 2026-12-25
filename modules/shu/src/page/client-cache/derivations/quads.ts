@@ -4,16 +4,16 @@
 import { leveledQuad, recordLevel, subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { CORRECTED_FIELD, STALE_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { CORRECTED_FIELD, MODEL_DERIVED_FIELD, STALE_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 /** The keys under which a row of a page carries a state of its read, which isn't a field of its record. */
-const READ_STATE_FIELDS: ReadonlySet<string> = new Set([STALE_FIELD, CORRECTED_FIELD]);
+const READ_STATE_FIELDS: ReadonlySet<string> = new Set([STALE_FIELD, CORRECTED_FIELD, MODEL_DERIVED_FIELD]);
 
 /** One individual as the quads that state it. Exported so what a page holds a window of records by is one write of the
  *  same quads a single upsert would have written. A record's identity is the id its served `@id` states, read back through
  *  recordOfIri, else the `id` it states: the page holds what a site serves and what a site records, and both are one record.
  *  The served `@id` is held with the record, and a read states it again; the page doesn't derive an `@id`. `heldAt` is the time the
- *  page's clock reads when it holds the record. A record's staleness and its held correction are the read's, to its caller at the time of the read,
+ *  page's clock reads when it holds the record. A record's staleness, its held correction and its derivation by a model are the read's, to its caller at the time of the read,
  *  and aren't fields of the record, so the device doesn't hold them, and a record read from the device states each as unread. */
 export function individualAsQuads(label: string, individual: Readonly<Record<string, unknown>>, heldAt: number): [string, TQuad[]] {
 	const named = recordOfIri(individual["@id"]);

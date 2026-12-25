@@ -2,6 +2,7 @@
 /** A stale cell's control: a stale step cell's view shows it beside the stale badge, a question cell's control raises the event the actions bar
  *  sends its question again on, a step cell's control shows the refusal of a dispatch the page can't write back, and a step cell that
  *  states an assertion set is proved under the set. */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -53,6 +54,7 @@ describe("a stale cell's control", () => {
 			incomingCount: counted(0),
 			stale: STALE,
 			corrected: { correction: null },
+			modelDerived: { verdict: VERDICT.refuted },
 			taskStates: { tasks: [] },
 		});
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity, concerns: catalogOf({ types: [NOTE_LABEL] }) }) });

@@ -20,7 +20,7 @@ import {
 	LIFECYCLE_STAGE,
 } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
-import { LinkRelations, moreRestricted, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
+import { LinkRelations, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TWorld } from "../domains/world.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName, levelPath, parseRecordName, parseSeqPath, type TRecordName } from "../domains/seq-path.js";
@@ -59,9 +59,8 @@ export function authorizationOf(call: TCallContext | undefined, required: string
 	};
 }
 
-/** What a record of actuality states of the call that writes it: the level the record is written at, the principal that performs the activity, and the level the model's
- *  turn that made the call reads at, where a turn made it. */
-export type TRecordedAs = { accessLevel: AccessLevel; performedBy: string; turnCeiling: AccessLevel | undefined };
+/** What a record of actuality states of the call that writes it: the level the record is written at, and the principal that performs the activity. */
+export type TRecordedAs = { accessLevel: AccessLevel; performedBy: string };
 
 /** The call a step's record states: what every record of actuality states of it, the ask that holds the call, and the agent that made the call, where its caller names them. */
 export type TStepCall = TRecordedAs & { askedIn?: string; attributedTo?: string };
@@ -83,9 +82,6 @@ export type TStepRan = { ranVia: string; ranOn?: string };
 /** A step's record as its start writes it, and as its end writes it again with how it ended, at the level it states. */
 export type TStepRecord = Record<string, unknown> & TLeveledFields;
 
-/** The level the model's turn of an activity reads at, as the activity's record states it, or no field outside a turn. */
-const statedTurn = (turnCeiling: AccessLevel | undefined) => (turnCeiling === undefined ? {} : { [SEQ_PATH_FIELD.turnCeiling]: turnCeiling });
-
 /** What a record of actuality states at its start, whoever writes it: its name, the level of actuality it records (`type`), its line or its heading, who
  *  may read it, the principal that performs it, who wrote each record that states the activity as its writer, and the time it began at, `at` (an ISO time). A nested step's record has the same level as its events, which is below the level of
  *  actuality's own steps, so a reader of actuality isn't shown the calls of other readers. */
@@ -93,7 +89,7 @@ const startedFields = (
 	name: TRecordName,
 	type: TActualityLevel,
 	text: string,
-	{ accessLevel, performedBy, turnCeiling }: TRecordedAs,
+	{ accessLevel, performedBy }: TRecordedAs,
 	at: string,
 	nested: boolean | undefined,
 ): TStepRecord => ({
@@ -108,7 +104,6 @@ const startedFields = (
 	[SEQ_PATH_FIELD.level]: stepLevel(nested),
 	[SEQ_PATH_FIELD.actualityLevel]: type,
 	[SEQ_PATH_EDGE.performedBy]: performedBy,
-	...statedTurn(turnCeiling),
 	[LinkRelations.ACCESS_LEVEL.rel]: accessLevel,
 });
 
@@ -170,7 +165,7 @@ export const backgroundRecord = (
 
 /** How a step ended, as its record states it: its status, its goal's verdict, why where it failed, a claim's result, each write a
  *  store refused during it, the checks of its contract, the parts its verdict is judged by, the view it showed where it showed one, and the whole text a call carried by a transport read back
- *  where the step produced products, which the record's result Body holds. `turnCeiling` is the level the turn the step ran in, or opened, reads at. */
+ *  where the step produced products, which the record's result Body holds. */
 export type TStepEnded = {
 	status: TRecordedStatus;
 	verdict?: TVerdict;
@@ -182,12 +177,7 @@ export type TStepEnded = {
 	premises?: readonly number[];
 	showed?: string;
 	result?: string;
-	turnCeiling?: AccessLevel;
 };
-
-/** The broadest level that a model's turn a step opened reads at, which `turns` lists, where it opened one. A step's record starts before its turn opens, and the step writes
- *  the model's answer itself, so its end states the level. So does the end of a ticker's work, whose ticks open turns. */
-export const openedTurn = (turns: readonly AccessLevel[] = []): Pick<TStepEnded, "turnCeiling"> => (turns.length === 0 ? {} : { turnCeiling: turns.reduce(moreRestricted) });
 
 /** The error of a step's record where its reason quotes a value read at `level`, which is more private than the record. */
 export const quotedReason = (level: AccessLevel): string => `the reason quotes a value read at ${level}, so the record of the step beneath it that read the value states it`;
@@ -228,7 +218,6 @@ export const endRecord = (start: TStepRecord, ended: TStepEnded, at: string): TS
 	...(ended.premises === undefined ? {} : { [SEQ_PATH_FIELD.premiseCount]: ended.premises.length, [SEQ_PATH_EDGE.premises]: ended.premises.map((path) => partOf(start, path)) }),
 	...(ended.showed ? { [SEQ_PATH_FIELD.showed]: ended.showed } : {}),
 	...(ended.result === undefined ? {} : { [SEQ_PATH_FIELD.result]: ended.result }),
-	...statedTurn(ended.turnCeiling),
 });
 
 /** What names actuality's levels: the key of the process that runs it, and the host that leads its step paths. */

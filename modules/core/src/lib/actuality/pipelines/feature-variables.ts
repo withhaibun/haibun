@@ -53,7 +53,7 @@ import { isRefusal } from "../../domains/util.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { activityInFlight } from "../domains/step-in-flight.js";
-import { Access, EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery, isReadable, readableBy } from "../../domains/resources.js";
+import { Access, EDGE, INFLUENCE_LABEL, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery, isReadable, readableBy } from "../../domains/resources.js";
 import { recordTime } from "../domains/record-time.js";
 import { verificationTimeOf } from "../domains/verification-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
@@ -315,12 +315,12 @@ export class FeatureVariables {
 		return Object.fromEntries(variables.map((variable) => [variable.term, { ...variable, value: this.valueOf(variable), generatedBy: stepsOf(generatedBy, variable.term) }]));
 	}
 
-	/** Removes every record of this store's own layer but the SeqPath records, and every secret's value. The store then holds
+	/** Removes every record of this store's own layer but the SeqPath records and the influences they link, and every secret's value. The store then holds
 	 *  the records of the actuality and of every feature, scenario and step it ran, and an observation such as a feature's
 	 *  requests reads only that feature's records. A backing store holds what persists, so the clear doesn't read it. The clear removes
 	 *  the records an engine writes with the rest, as the reset of the actuality's own layer, so it runs on the engine's write path. */
 	async clear(): Promise<void> {
-		for (const graph of this.store.ownGraphs()) if (graph !== SEQ_PATH_LABEL) await runEngineWrite(() => this.store.clear(graph));
+		for (const graph of this.store.ownGraphs()) if (graph !== SEQ_PATH_LABEL && graph !== INFLUENCE_LABEL) await runEngineWrite(() => this.store.clear(graph));
 		this.secretValues.clear();
 	}
 

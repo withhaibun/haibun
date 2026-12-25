@@ -2,6 +2,7 @@
 /** A reader should be able to tell a stored copy from a fresh one: an individual served from the session copy or, when
  *  the server cannot be reached, the persisted browser store carries such a claim; a freshly fetched one doesn't. A copy that lacks its
  *  body's text states so once its read ends, with the read of the record as its remedy. */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { bodyWithoutTextRefusal, ShuEntityColumn } from "./shu-entity-column.js";
@@ -32,6 +33,7 @@ describe("shu-entity-column stored-copy indication", () => {
 					incomingCount: { total: 0, saturated: false },
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					modelDerived: { verdict: VERDICT.refuted },
 					taskStates: { tasks: [] },
 				}),
 			}),

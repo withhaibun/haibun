@@ -40,8 +40,8 @@ import { selectedAfter } from "../derivations/row-selection.js";
 import { groupCountKeyOf, groupHeadingOf } from "../derivations/row-groups.js";
 import { decorative, tablePart } from "./accessible-attributes.js";
 import { TABLE_ROLE } from "../../domains/aria.js";
-import { correctionBadgeTpl, stalenessBadgeTpl } from "./state-badge.js";
-import { correctionOfRow, stalenessOfRow } from "../derivations/state-badge.js";
+import { correctionBadgeTpl, modelDerivedBadgeTpl, stalenessBadgeTpl } from "./state-badge.js";
+import { correctionOfRow, modelInfluencesOfRow, stalenessOfRow } from "../derivations/state-badge.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 // U-DECISION: a column's floor is stated in the type scale's tokens rather than in `ch`. A `ch` resolves against the font of the grid
@@ -380,7 +380,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		return html`<div class="group-header pinned" data-concern=${SHU_CONCERNS["query-group-pinned"]}>${this.#groupLabelTpl(row[field])}</div>`;
 	}
 
-	/** The badges of the row `row`'s record, in its first cell: its staleness and its held correction, each where the row's read states it. */
+	/** The badges of the row `row`'s record, in its first cell: its staleness, its held correction and its derivation by a model, each where the row's read states it. */
 	#readStatesTpl(row: VertexRow): TemplateResult | typeof nothing {
 		const id = idOf(row);
 		const label = persistedTypeOf(row);
@@ -388,7 +388,8 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		const record = { persistedAs: label, id };
 		const stale = stalenessOfRow(row);
 		const corrected = correctionOfRow(row);
-		return html`${stale === undefined ? nothing : stalenessBadgeTpl(stale, record, pageConcern("record-staleness", id))}${corrected === undefined ? nothing : correctionBadgeTpl(corrected, record, pageConcern("record-correction", id))}`;
+		const derived = modelInfluencesOfRow(row);
+		return html`${stale === undefined ? nothing : stalenessBadgeTpl(stale, record, pageConcern("record-staleness", id))}${corrected === undefined ? nothing : correctionBadgeTpl(corrected, record, pageConcern("record-correction", id))}${derived === undefined ? nothing : modelDerivedBadgeTpl(derived, record, pageConcern("record-model-derived", id))}`;
 	}
 
 	#isFutureRow(v: VertexRow): boolean {

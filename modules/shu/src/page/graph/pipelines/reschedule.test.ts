@@ -1,3 +1,4 @@
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
@@ -15,6 +16,7 @@ const readWith = (links: Record<string, TCallLink>): TCallOutcome<TIndividualWit
 		incomingCount: { total: 0, saturated: false },
 		stale: { invalidation: null },
 		corrected: { correction: null },
+		modelDerived: { verdict: VERDICT.refuted },
 		taskStates: { tasks: [] },
 	},
 });

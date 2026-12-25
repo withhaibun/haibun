@@ -11,7 +11,7 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/resources.js";
-import { ReaderLimitSchema } from "../../domains/readable.js";
+import { TurnSchema } from "../../domains/turn.js";
 import { VERDICT, type TActionResult, type TArtifactEvent, type TContractRefusal, type TStatedRefusal, type TVerdict } from "../../domains/protocol.js";
 import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
@@ -83,9 +83,10 @@ export const RpcEnvelopeSchema = z.object({
 	// C-DECISION: a call states its types beside its audience, so a component reads no more through another instance than it reads here. The
 	// server only narrows by them: a call that states no types reads what its proof and its level allow.
 	reads: z.array(z.string().min(1)).readonly().optional(),
-	/** What the model's turn that makes the call opened at. The server runs the call as a call of that turn, so what the call sends outside
-	 *  the server is checked against it. `readingAt` and `audience` state what the call itself reads, which a qualifier inside the turn narrows. */
-	turn: ReaderLimitSchema.optional(),
+	/** The model's turn that makes the call: what it opened at, and its agents. The server runs the call as a call of that turn, so what the call
+	 *  sends outside the server is checked against it, and the record of what the call writes states its agents. The server refuses a call that acts
+	 *  and states a turn without a proof that covers it. `readingAt` and `audience` state what the call itself reads, which a qualifier inside the turn narrows. */
+	turn: TurnSchema.optional(),
 	/** The question a reader's call replies to, as a reader runs a call its turn was refused with the page's own key. The server records
 	 *  the step as a reply to it where the caller is the question's author, and doesn't run the call in the turn. */
 	askedIn: z.string().min(1).optional(),

@@ -32,6 +32,7 @@ export const SYMBOLS = {
 	unknown: { glyph: "?", label: "unknown", title: "The records don't prove or refute the statement" },
 	contradiction: { glyph: "⊥", label: "contradiction", title: "The records both prove and refute the statement" },
 	assumed: { glyph: "≈", label: "assumed", title: "The statement rests on input from outside actuality that no claim has determined" },
+	"model-derived": { glyph: "✧", label: "model-derived", title: "A model took part in what it states" },
 	stale: { glyph: "↻", label: "stale", title: "A later write ended what it depends on as current" },
 	revoked: { glyph: "⊘", label: "revoked", title: "It was revoked, so it no longer holds" },
 	// Structure, and a line that states no outcome.

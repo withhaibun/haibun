@@ -419,6 +419,7 @@ export function makeEntityDispatch(over: {
 				incomingCount: counted(0),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				modelDerived: { verdict: VERDICT.refuted },
 				taskStates: { tasks: [] },
 			};
 		}
@@ -432,6 +433,7 @@ export function makeEntityDispatch(over: {
 				incomingCount: counted(0),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				modelDerived: { verdict: VERDICT.refuted },
 				taskStates: { tasks: [] },
 			};
 		}

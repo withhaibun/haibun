@@ -156,6 +156,9 @@ export const GraphQueryFieldsSchema = z
 		 *  `placed`. A list that reads its query again finds by it where the record a reader was at is now. A read that states it doesn't state a term, a
 		 *  reference, an id prefix, `after` or a bound per type. Only the page sets it. */
 		placing: uiOnly(z.string().min(1).optional()),
+		/** When true, each record of the page states under `MODEL_DERIVED_FIELD` the models that took part in it, read in two bounded reads over
+		 *  the page (`Influences`). Only the page sets it. */
+		derivations: uiOnly(z.literal(true).optional()),
 	})
 	.strict();
 

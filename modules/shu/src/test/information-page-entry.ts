@@ -3,6 +3,7 @@
  * above it, whose menu (≡) offers the column's Information. The record's claims include its consistency with the ontology, which
  * the column shows only in its information view.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { type CSSResult } from "lit";
@@ -33,6 +34,7 @@ setupShuTest({
 			incomingCount: counted(0),
 			stale: { invalidation: null },
 			corrected: { correction: null },
+			modelDerived: { verdict: VERDICT.refuted },
 			taskStates: { tasks: [] },
 		}),
 		claims: (subject) => (subject === "Task:t1" ? CLAIMS : []),

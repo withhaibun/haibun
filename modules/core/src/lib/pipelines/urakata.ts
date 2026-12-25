@@ -27,7 +27,7 @@
 
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
 import { releaseSeqPaths } from "../actuality/pipelines/step-dispatch.js";
-import { callConfinement, inCall, inStep, runInCall, startedCall, turnBound, type TCallContext } from "../domains/capability-context.js";
+import { callConfinement, inCall, inStep, runAsTaken, runInCall, startedCall, turnBound, turnTaken, type TCallContext } from "../domains/capability-context.js";
 import { capabilityAllows } from "../domains/actions.js";
 import type { TRestsOn } from "../domains/authority-types.js";
 import { getAuthority } from "../domains/session-authority.js";
@@ -36,8 +36,9 @@ import { actualityFeatureOf, ENDED_BY_FIELD, formatSeqPath } from "../actuality/
 import { activityInFlight } from "../actuality/domains/step-in-flight.js";
 import { recordTime } from "../actuality/domains/record-time.js";
 import { startedWork } from "../actuality/pipelines/move-actuality.js";
-import { endRecord, openedTurn, type TStepRecord } from "../actuality/derivations/step-records.js";
+import { endRecord, type TStepRecord } from "../actuality/derivations/step-records.js";
 import { SEQ_PATH_LABEL } from "../domains/record-labels.js";
+import { turnOfAll, type TTurn } from "../domains/turn.js";
 import type { TNode } from "../records/domains/unit.js";
 import { ownsUrakata, URAKATA, URAKATA_LABEL, URAKATA_LEVEL, type IUrakataRegistry, type IUrakataTicker, type TUrakata } from "../domains/urakata.js";
 import { errorDetail, getFromRuntime } from "../domains/util.js";
@@ -145,7 +146,9 @@ export class UrakataRegistry implements IUrakataRegistry {
 		const work = startedWork(this.world, urakata, activityInFlight(actualityFeatureOf(this.world.tag)));
 		// The record of the ticker's work is written before the first tick, whose records name it.
 		void this.persistWork(spec.id, work);
-		const tickCall = inStep(startedCall(inCall(), [...spec.needs]), { seqPath: formatSeqPath(seqPath), reportsAt: undefined });
+		const started = startedCall(inCall(), [...spec.needs]);
+		// Each tick is a call of its own, so what one tick writes isn't of a model's turn that an earlier tick opened.
+		const tickCall = () => inStep(started, { seqPath: formatSeqPath(seqPath), reportsAt: undefined });
 		this.entries.set(spec.id, this.startTicker(spec, urakata, tickCall, work));
 		if (restsOn) this.stopWhenLapsed(urakata, restsOn);
 		this.persistStart(urakata);
@@ -206,9 +209,11 @@ export class UrakataRegistry implements IUrakataRegistry {
 		if (entry) this.entries.set(urakata.id, { ...entry, stop: () => entry.stop().finally(held.release) });
 	}
 
-	private startTicker(spec: IUrakataTicker, urakata: TUrakata, tickCall: TCallContext, work: TStepRecord): RuntimeEntry {
+	private startTicker(spec: IUrakataTicker, urakata: TUrakata, tickCall: () => TCallContext, work: TStepRecord): RuntimeEntry {
 		let cancel: (() => void) | null = null;
 		let stopped = false;
+		/** The model's turn of every turn a tick opened, which the ticker's work took part in. */
+		let taken: TTurn | undefined;
 		/** The running tick's controller and settlement, or null between ticks. stop() aborts the tick through it and awaits the settlement. */
 		let inflight: { controller: AbortController; settled: Promise<void> } | null = null;
 		const schedule = () => {
@@ -225,7 +230,8 @@ export class UrakataRegistry implements IUrakataRegistry {
 			// reads at the access ceiling those actions grant, and acts as its starter. It doesn't inherit the actions the
 			// starting step held through the async context. That context lasts for the life of the process and would grant
 			// a tick more than its work requires.
-			const settled: Promise<void> = runInCall(tickCall, async () => {
+			const tick = tickCall();
+			const settled: Promise<void> = runInCall(tick, async () => {
 				try {
 					await Promise.resolve(spec.tick({ seqPath: tickSeqPath, tickIndex: urakata.tickIndex - 1, signal: controller.signal }));
 					if (!controller.signal.aborted) this.tickHeld(urakata, tickSeqPath);
@@ -233,6 +239,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 					if (stopped && controller.signal.aborted) return;
 					this.tickFailed(urakata, tickSeqPath, err instanceof Error ? err : new Error(String(err)));
 				} finally {
+					taken = turnOfAll([taken, turnTaken(tick)]);
 					releaseSeqPaths(this.world, tickSeqPath);
 				}
 			});
@@ -269,7 +276,8 @@ export class UrakataRegistry implements IUrakataRegistry {
 			urakata.actionStatus = RECORDED_STATUS.stopped;
 			const failing = this.failing.ends(urakata.id);
 			if (failing !== undefined) this.reporter.stopped(urakata.id, urakata.seqPath, failing);
-			await this.persistWork(urakata.id, endRecord(work, { status: urakata.actionStatus, ...openedTurn(tickCall.step?.turns) }, recordTime(this.world)));
+			const ended = endRecord(work, { status: urakata.actionStatus }, recordTime(this.world));
+			await runAsTaken({ ...tickCall(), turn: taken }, () => this.persistWork(urakata.id, ended));
 			await this.persist(urakata);
 		};
 		schedule();

@@ -1,6 +1,6 @@
 /**
  * A state badge: the state a view shows of a statement, a claim or a record, and the derivation of that state, which pressing the badge
- * opens. A state is a statement's status (`STATEMENT_STATUS`), or a record's staleness or revocation. A derivation is a remedy's open
+ * opens. A state is a statement's status (`STATEMENT_STATUS`), or a record's staleness, revocation or derivation by a model. A derivation is a remedy's open
  * kind (an individual, which names a passage by its selector, or a declaration's source), the step a reader calls next, or the record
  * of a step, whose derivation `derivation of step` reads, or the record of a test requirement, whose derivation `derivation of requirement` reads.
  */
@@ -9,8 +9,9 @@ import { STATEMENT_STATUS } from "./protocol.js";
 import { CallStepSchema, OpenDeclarationSchema, OpenRefSchema } from "../transport/domains/rpc-wire.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 
-/** The states a badge shows: each statement status, `stale` for a record a write it depends on ended as current, and `revoked`. */
-export const BADGE_STATE = { ...STATEMENT_STATUS, stale: "stale", revoked: "revoked" } as const;
+/** The states a badge shows: each statement status, `stale` for a record a write it depends on ended as current, `revoked`, and
+ *  `model-derived` for a record a model took part in. */
+export const BADGE_STATE = { ...STATEMENT_STATUS, stale: "stale", revoked: "revoked", modelDerived: "model-derived" } as const;
 export type TBadgeState = (typeof BADGE_STATE)[keyof typeof BADGE_STATE];
 
 /** The derivation that the record of a step names: the step's proof, which `derivation of step` reads. */

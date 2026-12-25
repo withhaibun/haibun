@@ -18,8 +18,8 @@ import { openRequirementDerivation, openStepDerivation } from "./why.js";
 import { openRef } from "./ref-navigation.js";
 import { offersAsk } from "../controllers/registry-controller.js";
 import { refOf } from "../derivations/markdown.js";
-import { correctionBadge, discussionOf, stalenessBadge } from "../derivations/state-badge.js";
-import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { correctionBadge, discussionOf, modelDerivedBadge, stalenessBadge } from "../derivations/state-badge.js";
+import type { TCorrectionRead, TModelDerivation, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TBadgeAssertion } from "../../domains/schemas.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
@@ -95,5 +95,11 @@ export function stalenessBadgeTpl(staleness: TStaleness, record: TIndividualAddr
  *  read one. */
 export function correctionBadgeTpl(corrected: TCorrectionRead, record: TIndividualAddress, concern: TPageConcern): TemplateResult | typeof nothing {
 	const shown = correctionBadge(corrected);
+	return shown === undefined ? nothing : html` ${stateBadgeTpl({ ...shown, concern, about: record })}`;
+}
+
+/** The badge that states whether a model took part in `record`, as its read `derivation` states it, under `concern`, or nothing where none did. */
+export function modelDerivedBadgeTpl(derivation: TModelDerivation, record: TIndividualAddress, concern: TPageConcern): TemplateResult | typeof nothing {
+	const shown = modelDerivedBadge(derivation, record);
 	return shown === undefined ? nothing : html` ${stateBadgeTpl({ ...shown, concern, about: record })}`;
 }

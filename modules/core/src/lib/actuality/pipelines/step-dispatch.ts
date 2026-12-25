@@ -29,6 +29,7 @@ import {
 	nestedOf,
 	readingAsStated,
 	recordingTheCall,
+	runAsTaken,
 	runInCall,
 	runWritingAt,
 	type TCallContext,
@@ -53,7 +54,6 @@ import {
 	authorizationOf,
 	endRecord,
 	heldUntil,
-	openedTurn,
 	recordedResult,
 	resultText,
 	startRecord,
@@ -364,7 +364,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	);
 	// A call a transport carries states what it read back, since its caller reads the result and not a line.
 	const readBack = featureStep.programmatic === true && result.products !== undefined ? { result: resultText(result.products) } : {};
-	await writeStepEnd(world, started, {
+	const stepEnded: TStepEnded = {
 		status: RECORDED_STATUS[ended],
 		verdict,
 		...(error === undefined ? {} : { error }),
@@ -374,10 +374,10 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		...(result.premises === undefined ? {} : { premises: result.premises }),
 		...shown(viewShown(result.products)),
 		...readBack,
-		...openedTurn(beneath.step?.turns),
 		// The end of a period is a time the step read and the period after it, so the record states it as it states the result.
 		...(quotes() === undefined ? validity : {}),
-	});
+	};
+	await runAsTaken(beneath, () => writeStepEnd(world, started, stepEnded));
 	// The claims about the records an assumed step wrote are actuality's EARL assertions, written beside the step's record, as the step that made them.
 	const claims = actionResult.ok ? actionResult.contract?.assumed : undefined;
 	if (claims !== undefined)
@@ -418,7 +418,7 @@ async function refusalOf(authorize: () => Promise<void>): Promise<Error | undefi
 }
 
 /** Returns the call a step's record states: the level at which the call writes a SeqPath record, which is its read level, the
- *  principal that performs it (`performingPrincipal`), the level its turn reads at, the question the call replies to, as the model's turn that holds the call or the question a reader's call replies to, where the call was
+ *  principal that performs it (`performingPrincipal`), the question the call replies to, as the model's turn that holds the call or the question a reader's call replies to, where the call was
  *  `admitted`, since a refused call's question may be another's, and the agent to
  *  which the call is attributed, where the step that dispatched it doesn't act for that agent too, so the record of the step an agent
  *  called names the agent and the records of the steps beneath it don't. The call beneath keeps the agent. */

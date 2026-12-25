@@ -21,9 +21,11 @@ import {
 	RevisionSchema,
 	SEQ_PATH_LABEL,
 	type TDomainDefinition,
+	type AccessLevel,
 	type TRegisteredDomain,
 	AccessQuery,
-	WRITING_ACTIVITY_RELS,
+	INFLUENCE_LABEL,
+	PROVENANCE_RELS,
 } from "../domains/resources.js";
 import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
 import { BODY_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "../domains/record-labels.js";
@@ -40,17 +42,27 @@ import { newStoreChain, QuadStore } from "../steps/pipelines/quad-store.js";
 import { readDeclarationsOf } from "../records/derivations/read-records.js";
 import { readVersioned } from "../records/pipelines/record-versions.js";
 import { readUpTo, recordOf } from "../records/pipelines/record-reads.js";
-import { carriedActivities, writingActivities } from "../records/pipelines/writing-activities.js";
-import { DEPENDS_ISSUE, ENGINE_WRITE_ISSUE, runCarrying, runEngineWrite, WRITER_STATED_ISSUE } from "../records/domains/engine-writes.js";
+import { Influences } from "../records/pipelines/influences.js";
+import { InfluenceSchema } from "../records/domains/influence.js";
+import { influencesOf } from "../records/derivations/stated-influences.js";
+import { fieldsOfNode } from "../steps/domains/quad-types.js";
+import { carriedProvenance } from "../records/pipelines/writing-activities.js";
+import { DEPENDS_ISSUE, ENGINE_WRITE_ISSUE, INFLUENCE_KEPT_ISSUE, runCarrying, runEngineWrite, WRITER_STATED_ISSUE } from "../records/domains/engine-writes.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { carriedRefusal } from "../transport/domains/rpc-wire.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
-import { ChangedSinceRead, curieOf, NODE_KEY, referencedIds, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
+import { VERDICT } from "../domains/protocol.js";
+import type { TModelDerivation } from "../records/domains/individual-with-edges.js";
+import { ChangedSinceRead, NODE_KEY, referenceTo, WRITE_VERB, type TMergeNode, type TNode, type TUnitWrite } from "../records/domains/unit.js";
 import { nameMismatchRefusal } from "../records/derivations/unit-parts.js";
 import { NOTE_TEXT_FIELD } from "../domains/note-domain.js";
 import { declareDomain } from "../domains/declared-at.js";
+import { EVERY_ACTION, readAction } from "../domains/actions.js";
+import { callerAt, runInCall } from "../domains/capability-context.js";
+import { itemAt } from "../domains/item-at.js";
 import { aStepRecord } from "./actuality-records.js";
 import { inTestStep, OPEN_TEST_LEVELS, TEST_ACTUALITY, testStepRecord, WRITER_DEFINITIONS, writersOf } from "./declared-types.js";
+import { TURN_MODEL } from "./lib.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 
 export const [WRITTEN, EDITED] = ["2026-11-22T08:00:00.000Z", "2026-11-22T09:00:00.000Z"];
@@ -369,9 +381,11 @@ export function describeStoreEdits(
 			await inTestStep("1", () => store.create({ ...titled("First"), id: "d1", generatedAtTime: WRITTEN }));
 			await inTestStep("2", () => store.merge({ ...titled("Second"), id: "d1" }));
 			const { version } = await readVersioned(store, DRAFT_TYPE, "d1");
-			for (const rel of WRITING_ACTIVITY_RELS) {
+			for (const rel of PROVENANCE_RELS) {
 				const refused = { cause: REFUSAL_CAUSE.invalid, field: rel, issue: WRITER_STATED_ISSUE };
-				const forged = { [rel]: referenceTo(SEQ_PATH_LABEL, testStepRecord("9")) };
+				const [label, stated, held] =
+					rel === LinkRelations.QUALIFIED_INFLUENCE.rel ? [INFLUENCE_LABEL, "forged", "held"] : [SEQ_PATH_LABEL, testStepRecord("9"), testStepRecord("1")];
+				const forged = { [rel]: referenceTo(label, stated) };
 				const node = { ...titled("Third"), id: "d1", ...forged };
 				const writes: [string, () => Promise<unknown>][] = [
 					["a create", () => store.create({ ...titled("Another"), id: "d2", generatedAtTime: WRITTEN, ...forged })],
@@ -380,7 +394,7 @@ export function describeStoreEdits(
 					["a write of the edge alone", () => store.merge({ "@type": DRAFT, "@id": "d1", accessLevel: Access.public, ...forged })],
 					["a write that clears the edge", () => store.merge({ "@type": DRAFT, "@id": "d1", accessLevel: Access.public, [rel]: null })],
 					["a write of the step in progress itself", () => store.merge({ ...node, [rel]: referenceTo(SEQ_PATH_LABEL, testStepRecord("3")) })],
-					["a removal", () => store.remove({ label: DRAFT, id: "d1", edge: { rel, to: { label: SEQ_PATH_LABEL, id: testStepRecord("1") } } })],
+					["a removal", () => store.remove({ label: DRAFT, id: "d1", edge: { rel, to: { label, id: held } } })],
 				];
 				for (const [said, write] of writes) expect(await inTestStep("3", () => refusalOf(write)), `${said} that states ${rel}`).toEqual(refused);
 				expect(await inTestStep("3", () => store.writeMany([{ verb: WRITE_VERB.merge, node }])), `a unit of a batch that states ${rel}`).toMatchObject([{ caused: { refused } }]);
@@ -393,10 +407,11 @@ export function describeStoreEdits(
 		/** A step of another instance's actuality, and its record. */
 		const ELSEWHERE = "77-1.0.1";
 		const elsewhere = (stated: Record<string, unknown> = {}) => aStepRecord(ELSEWHERE, Date.parse(WRITTEN), { accessLevel: WRITER.accessLevel, ...stated });
+		const stepNamed = (id: string) => ({ label: SEQ_PATH_LABEL, id });
 		/** Runs `write` as one that carries the activities `ids` names for `writer`. */
 		const carrying = async <T>(store: IQuadStore, writer: string | undefined, write: () => Promise<T>, ids: readonly string[] = [ELSEWHERE]): Promise<T> => {
-			const { allowed } = await carriedActivities(store, ids, TEST_ACTUALITY, writer);
-			return await runCarrying({ activities: allowed, keepsGeneration: false }, write);
+			const { allowed } = await carriedProvenance(store, ids.map(stepNamed), TEST_ACTUALITY, writer);
+			return await runCarrying({ provenance: allowed, keepsGeneration: false }, write);
 		};
 		/** Writes the record of a step of this instance that `performer` performed, as the engine does. */
 		const recordStep = (store: IQuadStore, seqPath: string, performer: string, stated: Record<string, unknown> = {}) =>
@@ -412,7 +427,7 @@ export function describeStoreEdits(
 				wasRevisedBy: referenceTo(SEQ_PATH_LABEL, "77-1.0.2"),
 				wasReshapedBy: referenceTo(SEQ_PATH_LABEL, "77-1.0.3"),
 			};
-			const id = await inTestStep("1", () => runCarrying({ activities: new Map(), keepsGeneration: true }, () => store.create(document)));
+			const id = await inTestStep("1", () => runCarrying({ provenance: new Map(), keepsGeneration: true }, () => store.create(document)));
 			expect(await writersOf(store, NOTE_LABEL, id)).toEqual([[[SEQ_PATH_LABEL, ELSEWHERE]], [step("1")]]);
 			expect(await store.query({ subject: id, predicate: LinkRelations.WAS_RESHAPED_BY.rel, namedGraph: NOTE_LABEL })).toEqual([]);
 			await done?.();
@@ -426,10 +441,10 @@ export function describeStoreEdits(
 			const create = () => inTestStep("2", () => store.create(edited));
 			const taken = { cause: REFUSAL_CAUSE.mismatch, field: "id", stated: id };
 			expect(await refusalOf(create), "a caller's create").toMatchObject(taken);
-			expect(await refusalOf(() => runCarrying({ activities: new Map(), keepsGeneration: false }, create)), "a write that another instance's caller makes here").toMatchObject(
+			expect(await refusalOf(() => runCarrying({ provenance: new Map(), keepsGeneration: false }, create)), "a write that another instance's caller makes here").toMatchObject(
 				taken,
 			);
-			expect(await runCarrying({ activities: new Map(), keepsGeneration: true }, create), "a document's record").toBe(id);
+			expect(await runCarrying({ provenance: new Map(), keepsGeneration: true }, create), "a document's record").toBe(id);
 			await done?.();
 		});
 
@@ -442,7 +457,6 @@ export function describeStoreEdits(
 			const writes: [string, () => Promise<unknown>][] = [
 				["a create", () => store.create(aStepRecord(testStepRecord("5"), Date.parse(WRITTEN)))],
 				["another performer", () => store.merge({ ...forged, performedBy: "did:example:another" })],
-				["another turn's level", () => store.merge({ ...forged, turnCeiling: Access.public })],
 				["a removal", () => store.remove({ label: SEQ_PATH_LABEL, id })],
 				["a removal of its performer", () => store.remove({ label: SEQ_PATH_LABEL, id, edge: { rel: "performedBy", to: { label: PRINCIPAL_LABEL, id: "did:example:person" } } })],
 				[
@@ -464,11 +478,11 @@ export function describeStoreEdits(
 			const change = (writer: string | undefined) => () => carrying(store, writer, () => store.merge(elsewhere({ stepText: "a forged step" })));
 			const refused = { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE };
 			for (const writer of ["did:example:another", undefined]) expect(await inTestStep("2", () => refusalOf(change(writer))), String(writer)).toEqual(refused);
-			const { allowed } = await carriedActivities(store, ["77-1.0.3"], TEST_ACTUALITY, "did:example:another");
+			const { allowed } = await carriedProvenance(store, [stepNamed("77-1.0.3")], TEST_ACTUALITY, "did:example:another");
 			await inTestStep("1", () => carrying(store, "did:example:sibling", () => store.merge(aStepRecord("77-1.0.3", Date.parse(WRITTEN))), ["77-1.0.3"]));
 			await expect(
 				inTestStep("2", () =>
-					runCarrying({ activities: allowed, keepsGeneration: false }, () => store.merge(aStepRecord("77-1.0.3", Date.parse(WRITTEN), { stepText: "a race" }))),
+					runCarrying({ provenance: allowed, keepsGeneration: false }, () => store.merge(aStepRecord("77-1.0.3", Date.parse(WRITTEN), { stepText: "a race" }))),
 				),
 				"a write allowed before another caller wrote the activity",
 			).rejects.toThrow(ChangedSinceRead);
@@ -476,30 +490,126 @@ export function describeStoreEdits(
 			await done?.();
 		});
 
-		it("returns the activities that wrote a record as this instance recorded them, the latest and the first, and none where one isn't known", async () => {
+		/** Runs `write` as a call of a turn of `agent` that opened at `ceiling`, in the step `seqPath`. */
+		const inTurnOf = <T>(agent: string, ceiling: AccessLevel, seqPath: string, write: () => Promise<T>): Promise<T> =>
+			runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined, turn: { ceiling, agents: [agent] } }), () => inTestStep(seqPath, write));
+		const ANOTHER_MODEL = "example:solver";
+		const titled = (id: string, title: string) => ({ "@type": DRAFT, id, title, accessLevel: Access.public, generatedAtTime: WRITTEN });
+		const byPerson = (store: IQuadStore, node: TMergeNode) => inTestStep("1", () => store.merge(node));
+		const byModel = (store: IQuadStore, node: TMergeNode, ceiling: AccessLevel = Access.public, agent = TURN_MODEL) => inTurnOf(agent, ceiling, "2", () => store.merge(node));
+		/** The models each record of `ids` states to a reader at `level`, by the record's id: their agents, or why the read doesn't state them. */
+		const modelsAt = async (store: IQuadStore, level: AccessLevel, ids: readonly string[]) => {
+			const names = ids.map((id) => ({ label: DRAFT, id }));
+			const read = await runInCall(callerAt({ held: [readAction(level)], principal: undefined }), () => new Influences(store).of(names));
+			return Object.fromEntries(
+				ids.map((id, n) => [id, ((of: TModelDerivation) => (of.verdict === VERDICT.proved ? of.influences.map(({ agent }) => agent).sort() : of.verdict))(itemAt(read, n))]),
+			);
+		};
+		const above = (store: IQuadStore, id: string) => new Influences(store).ofTurnAboveOutside([{ label: DRAFT, id }]);
+
+		it("states each model that took part in a record to a reader of its influence, whoever wrote the record before and since, and unknown to a reader of none", async () => {
 			const { store } = await opened();
-			const titled = (id: string, title: string) => ({ "@type": DRAFT, id, title, accessLevel: Access.public, generatedAtTime: WRITTEN });
-			const names = ["ended", "revised", "running", "begun", "unrecorded", "imported", "importedHere"].map((id) => ({ label: DRAFT, id }));
-			await recordStep(store, "1", "did:example:person");
-			await recordStep(store, "2", "did:example:model", { turnCeiling: Access.private });
-			await runEngineWrite(() => store.merge(aStepRecord(testStepRecord("3"), Date.parse(WRITTEN), { endedAtTime: undefined })));
-			await inTestStep("1", () => store.create(titled("ended", "One")));
-			await inTestStep("1", () => store.create(titled("revised", "One")));
-			await inTestStep("2", () => store.merge(titled("revised", "Two")));
-			await inTestStep("3", () => store.create(titled("running", "One")));
-			await inTestStep("3", () => store.create(titled("begun", "One")));
-			await inTestStep("1", () => store.merge(titled("begun", "Two")));
-			await inTestStep("4", () => store.create(titled("unrecorded", "One")));
-			const importing = (id: string, generatedBy: string) => () =>
-				runCarrying({ activities: new Map(), keepsGeneration: true }, () => store.create({ ...titled(id, "One"), wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, generatedBy) }));
-			await inTestStep("4", importing("imported", testStepRecord("1")));
-			await inTestStep("1", importing("importedHere", ELSEWHERE));
-			const written = await writingActivities(store, names);
-			expect(Object.fromEntries([...written].map(([curie, writers]) => [curie, writers.map(({ performedBy }) => referencedIds(performedBy))]))).toEqual({
-				[curieOf({ label: DRAFT, id: "ended" })]: [["did:example:person"]],
-				[curieOf({ label: DRAFT, id: "revised" })]: [["did:example:model"], ["did:example:person"]],
-				[curieOf({ label: DRAFT, id: "importedHere" })]: [["did:example:person"]],
+			const writes: Record<string, ((id: string) => Promise<unknown>)[]> = {
+				"a person's": [(id) => byPerson(store, titled(id, "0"))],
+				"a model's": [(id) => byModel(store, titled(id, "0"))],
+				"a model's, which a person edited": [(id) => byModel(store, titled(id, "0")), (id) => byPerson(store, titled(id, "1"))],
+				"a person's, which a model and then a person edited": [
+					(id) => byPerson(store, titled(id, "0")),
+					(id) => byModel(store, titled(id, "1")),
+					(id) => byPerson(store, titled(id, "2")),
+				],
+				"a person's, which a model wrote again as it is": [(id) => byPerson(store, titled(id, "0")), (id) => byModel(store, titled(id, "0"))],
+				"two models'": [(id) => byModel(store, titled(id, "0")), (id) => byModel(store, titled(id, "1"), Access.public, ANOTHER_MODEL)],
+				"a private turn's": [(id) => byModel(store, titled(id, "0"), Access.private)],
+				"a person's, to which a private turn added a link": [
+					(id) => byPerson(store, titled(id, "0")),
+					(id) => byModel(store, { "@type": DRAFT, "@id": id, accessLevel: Access.public, [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(DRAFT, "a person's") }, Access.private),
+				],
+				"one of two turns, at public and at private": [(id) => byModel(store, titled(id, "0")), (id) => byModel(store, titled(id, "1"), Access.private, ANOTHER_MODEL)],
+			};
+			for (const [id, each] of Object.entries(writes)) for (const write of each) await write(id);
+			const ids = Object.keys(writes);
+			const toEachReader = {
+				"a person's": VERDICT.refuted,
+				"a model's": [TURN_MODEL],
+				"a model's, which a person edited": [TURN_MODEL],
+				"a person's, which a model and then a person edited": [TURN_MODEL],
+				"a person's, which a model wrote again as it is": VERDICT.refuted,
+				"two models'": [ANOTHER_MODEL, TURN_MODEL],
+			};
+			expect(await modelsAt(store, Access.private, ids)).toEqual({
+				...toEachReader,
+				"a private turn's": [TURN_MODEL],
+				"a person's, to which a private turn added a link": [TURN_MODEL],
+				"one of two turns, at public and at private": [ANOTHER_MODEL, TURN_MODEL],
 			});
+			expect(await modelsAt(store, Access.public, ids), "a reader who may not read an influence reads neither the model nor that the link is there").toEqual({
+				...toEachReader,
+				"a private turn's": VERDICT.unknown,
+				"a person's, to which a private turn added a link": VERDICT.unknown,
+				"one of two turns, at public and at private": [TURN_MODEL],
+			});
+			const aboveOutside = [];
+			for (const id of ids) if (await above(store, id)) aboveOutside.push(id);
+			expect(aboveOutside).toEqual(["a private turn's", "a person's, to which a private turn added a link", "one of two turns, at public and at private"]);
+			await done?.();
+		});
+
+		it("holds one influence for each model and level, however many records link it, which no path removes and no caller writes, and none for a write that is refused", async () => {
+			const { store } = await opened();
+			const held = () => readUpTo(store, { accessLevel: AccessQuery.all, label: INFLUENCE_LABEL }, MAX_PAGE_ROWS);
+			const forged = { ...titled("d0", "One"), [LinkRelations.QUALIFIED_INFLUENCE.rel]: referenceTo(INFLUENCE_LABEL, "forged") };
+			expect(await refusalOf(() => byModel(store, forged, Access.private))).toBeDefined();
+			expect(await held(), "a refused write").toEqual([]);
+			for (const id of ["d1", "d2", "d3"]) await byModel(store, titled(id, "One"), Access.private);
+			const influences = await held();
+			const [influence, ...others] = influences.map((record) => InfluenceSchema.parse(fieldsOfNode(record, InfluenceSchema)));
+			expect([influence, others]).toEqual([{ id: expect.any(String), agent: TURN_MODEL, accessLevel: Access.private, generatedAtTime: WRITTEN }, []]);
+			if (influence === undefined) throw new Error("the turn's writes state no influence");
+			const name = { label: INFLUENCE_LABEL, id: influence.id };
+			const refused = { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE };
+			for (const write of [() => store.merge({ "@type": INFLUENCE_LABEL, ...influence }), () => store.remove(name)])
+				for (const as of [inTestStep, (step: string, act: () => Promise<unknown>) => inTurnOf(TURN_MODEL, Access.private, step, act)])
+					expect(await refusalOf(() => as("3", write))).toEqual(refused);
+			expect(await refusalOf(() => runEngineWrite(() => store.remove(name))), "a removal by the engine, which would remove each link to it").toEqual({
+				...refused,
+				issue: INFLUENCE_KEPT_ISSUE,
+			});
+			await done?.();
+		});
+
+		it("adds what a document states of a model's part, and keeps what a record it already holds states of one, whatever the document states or leaves out", async () => {
+			const { store } = await opened();
+			const importing = async (units: readonly TUnitWrite[]) => {
+				const named = units.flatMap(({ node }) => (node["@type"] === INFLUENCE_LABEL && typeof node.id === "string" ? [{ label: INFLUENCE_LABEL, id: node.id }] : []));
+				const { allowed, held } = await carriedProvenance(store, named, TEST_ACTUALITY, undefined);
+				const provenance = new Map([...allowed, ...held.map((name) => [name, true] as const)]);
+				return await inTestStep("1", () => runCarrying({ provenance, keepsGeneration: true }, () => store.writeMany(units)));
+			};
+			const influenceAt = (ceiling: AccessLevel) => itemAt([...influencesOf({ ceiling, agents: [TURN_MODEL] })], 0);
+			const [private_, public_] = [influenceAt(Access.private), influenceAt(Access.public)];
+			const linking = (id: string) => ({ [LinkRelations.QUALIFIED_INFLUENCE.rel]: referenceTo(INFLUENCE_LABEL, id) });
+			await byModel(store, titled("held", "One"), Access.private);
+			const written: TNode[] = [
+				{ "@type": INFLUENCE_LABEL, ...private_, generatedAtTime: EDITED },
+				{ "@type": INFLUENCE_LABEL, ...public_, generatedAtTime: WRITTEN },
+				{ ...titled("stated", "One"), ...linking(public_.id) },
+				titled("unstated", "One"),
+				titled("held", "One"),
+			];
+			await importing(written.map((node) => ({ verb: WRITE_VERB.create, node })));
+			expect(await modelsAt(store, Access.private, ["stated", "unstated", "held"])).toEqual({ stated: [TURN_MODEL], unstated: VERDICT.unknown, held: [TURN_MODEL] });
+			expect(await modelsAt(store, Access.public, ["unstated", "held"])).toEqual({ unstated: VERDICT.unknown, held: VERDICT.unknown });
+			// A document may leave out an influence, so each of its records counts as one that a turn which read private records took part in.
+			for (const id of ["stated", "unstated", "held"]) expect(await above(store, id), id).toBe(true);
+			for (const stated of [{ [LinkRelations.QUALIFIED_INFLUENCE.rel]: [] }, { [LinkRelations.QUALIFIED_INFLUENCE.rel]: null }, linking(public_.id)]) {
+				await importing([{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, "@id": "held", accessLevel: Access.public, ...stated } }]);
+				expect(await above(store, "held"), JSON.stringify(stated)).toBe(true);
+			}
+			const influenceHeld = await recordOf(store, INFLUENCE_LABEL, private_.id, AccessQuery.all);
+			expect(influenceHeld, "the influence the store held keeps what it states").toMatchObject({ agent: TURN_MODEL, accessLevel: Access.private, generatedAtTime: WRITTEN });
+			const widened = await importing([{ verb: WRITE_VERB.create, node: { "@type": INFLUENCE_LABEL, ...private_, accessLevel: Access.public, generatedAtTime: WRITTEN } }]);
+			expect(widened, "an influence whose id isn't the address of what it states").toMatchObject([{ caused: { refused: { cause: REFUSAL_CAUSE.mismatch, field: "id" } } }]);
 			await done?.();
 		});
 

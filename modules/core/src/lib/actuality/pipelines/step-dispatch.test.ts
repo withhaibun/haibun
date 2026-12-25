@@ -1,3 +1,4 @@
+import { recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import * as z from "zod";
 
@@ -33,7 +34,7 @@ import { AStepper, type IHasCycles, type TFeatureStep, type TStepperStep } from 
 import { OK, RECORDED_STATUS } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
 import { actionOK, actionOKWithProducts, actionNotOK, errorDetail } from "../../domains/util.js";
-import { getDefaultWorld, testWithWorld, callOfTest, warmPipeline } from "../../test/lib.js";
+import { getDefaultWorld, testWithWorld, callOfTest, warmPipeline, aTurn, TURN_MODEL } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "../../test/test-domains.js";
 import {
@@ -90,7 +91,8 @@ import { DomainKeySchema } from "../../domains/domains.js";
 import { StepMethodSchema } from "../../steps/domains/step-method.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
-import { WRITE_VERB } from "../../records/domains/unit.js";
+import { referencedIds, WRITE_VERB } from "../../records/domains/unit.js";
+import { influencesOf } from "../../records/derivations/stated-influences.js";
 import { bodyByMediaType } from "../../records/pipelines/body-reads.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
@@ -985,7 +987,7 @@ describe("step-dispatch", () => {
 			expect(agents, "the agent of the call, on the step and on the step beneath it").toEqual(["a-model", "a-model"]);
 		});
 
-		it("states the level a model's turn reads at on the step that opens the turn, on the step the turn calls and on the step beneath that one, and on no step beside them", async () => {
+		it("links the influence of a turn's model on the step that opens the turn, on the step the turn calls and on the step beneath that one, and on no step beside them", async () => {
 			let caller: { registry: StepRegistry; world: TWorld; steppers: AStepper[] } | undefined;
 			const dispatched = async (name: string, path: number[]) => {
 				const tool = caller?.registry.get(`Turning-${name}`);
@@ -997,7 +999,7 @@ describe("step-dispatch", () => {
 			const stepper = new (class Turning extends AStepper {
 				description = "A step that asks a model, whose turn calls another step.";
 				steps = declareSteps({
-					ask: { ...acts, gwta: "ask the model", action: () => runReadingAt(Access.opened, () => runInTurn(undefined, () => dispatched("called", [0, 33, 1, 1]))) },
+					ask: { ...acts, gwta: "ask the model", action: () => runReadingAt(Access.opened, () => runInTurn({ agent: TURN_MODEL }, () => dispatched("called", [0, 33, 1, 1]))) },
 					called: { ...acts, gwta: "act in the turn", action: () => dispatched("beneath", [0, 33, 1, 1, 1]) },
 					beneath: { ...acts, gwta: "act beneath the turn's step", action: () => Promise.resolve(actionOK()) },
 				});
@@ -1007,10 +1009,13 @@ describe("step-dispatch", () => {
 				await dispatched("ask", [0, 33, 1]);
 				await dispatched("beneath", [0, 33, 2]);
 			});
-			const turnOf = (...path: number[]) =>
-				world.shared.getStore().get(formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), SEQ_PATH_FIELD.turnCeiling, SEQ_PATH_LABEL);
-			expect([await turnOf(0, 33, 1), await turnOf(0, 33, 1, 1), await turnOf(0, 33, 1, 1, 1)]).toEqual([Access.opened, Access.opened, Access.opened]);
-			expect(await turnOf(0, 33, 2), "a step beside the turn").toBeUndefined();
+			const influencesAt = async (...path: number[]) => {
+				const step = await recordOf(world.shared.getStore(), SEQ_PATH_LABEL, formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), AccessQuery.all);
+				return referencedIds(step?.[LinkRelations.QUALIFIED_INFLUENCE.rel]);
+			};
+			const inTurn = influencesOf(aTurn(Access.opened)).map(({ id }) => id);
+			expect([await influencesAt(0, 33, 1), await influencesAt(0, 33, 1, 1), await influencesAt(0, 33, 1, 1, 1)]).toEqual([inTurn, inTurn, inTurn]);
+			expect(await influencesAt(0, 33, 2), "a step beside the turn").toEqual([]);
 		});
 
 		it("lists on the step's record each write a store refused during the step, where the step continues past the refusal", async () => {

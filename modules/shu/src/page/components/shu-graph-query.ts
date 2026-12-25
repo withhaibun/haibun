@@ -453,6 +453,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			...(cards ? { present: READ_PRESENTATION.card } : {}),
 			// Each record states its held correction, which a row and a card show as the refuted badge.
 			corrections: true,
+			// Each record states whether a model took part in it, which a row and a card show as the model-derived badge.
+			derivations: true,
 		};
 		this.#reading = { key: queryKey, payload, readAt: accessLevel, offset: this.qOffset, threaded, pageRows };
 		this.#countGroups(order, label, expression, accessLevel, resultsChanged);

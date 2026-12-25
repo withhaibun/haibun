@@ -3,6 +3,7 @@
 // observations into the held copy in place; the column re-renders from that copy without a per-change refetch.
 // Observations for other subjects are ignored. The store's merge/notify is covered by entity-controller.records.test.ts;
 // this exercises only the column's subscribe-and-rerender wiring.
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 
@@ -28,6 +29,7 @@ describe("shu-entity-column live refresh", () => {
 					incomingCount: { total: 0, saturated: false },
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					modelDerived: { verdict: VERDICT.refuted },
 					taskStates: { tasks: [] },
 				}),
 			}),

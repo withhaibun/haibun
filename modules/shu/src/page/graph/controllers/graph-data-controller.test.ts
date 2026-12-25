@@ -10,6 +10,7 @@
  * import of the module in a new module-graph context (achieved here by
  * deleting the cached module) sees the same singleton store.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { PageWindowSchema, type TPageWindow } from "../../domains/page-window.js";
 import { visitsHeldBy, VISIT, WINDOW_DOMAINS } from "@haibun/core/lib/test/time-window-conformance.js";
 import { newStoreChain, QuadStore } from "@haibun/core/lib/steps/pipelines/quad-store.js";
@@ -162,6 +163,7 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 				incomingCount: counted(0),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				modelDerived: { verdict: VERDICT.refuted },
 				taskStates: { tasks: [] },
 			};
 			page.teardown();
@@ -533,7 +535,15 @@ describe("an individual the page holds a copy of", () => {
 		const calls: Array<{ method: string; stated: unknown; readingAt: unknown }> = [];
 		await pageHolding((method, stated, link) => {
 			calls.push({ method, stated, readingAt: link.readingAt });
-			return { vertex, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null }, corrected: { correction: null }, taskStates: { tasks: [] } };
+			return {
+				vertex,
+				edges: [],
+				incomingCount: { total: 0, saturated: false },
+				stale: { invalidation: null },
+				corrected: { correction: null },
+				modelDerived: { verdict: VERDICT.refuted },
+				taskStates: { tasks: [] },
+			};
 		});
 		expect((await readIndividual("Email", "a", AccessQuery.all)).vertex).toEqual(vertex);
 		expect((await readIndividual("Email", "a", Access.public)).vertex).toEqual(vertex);

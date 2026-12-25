@@ -1,3 +1,4 @@
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { subjectKey } from "@haibun/core/lib/quad-types.js";
@@ -16,6 +17,7 @@ describe("a record's neighbourhood", () => {
 			incomingCount: { total: 1, saturated: false },
 			stale: { invalidation: null },
 			corrected: { correction: null },
+			modelDerived: { verdict: VERDICT.refuted },
 			taskStates: { tasks: [] },
 		};
 		const incoming = { edges: [{ type: "about", direction: "in" as const, target: { "@type": "Note", id: "n1", body: "aside", accessLevel: Access.private } }], saturated: false };
@@ -41,6 +43,7 @@ describe("a record's neighbourhood", () => {
 			incomingCount: { total: 0, saturated: false },
 			stale: { invalidation: null },
 			corrected: { correction: null },
+			modelDerived: { verdict: VERDICT.refuted },
 			taskStates: { tasks: [] },
 		};
 		expect(neighbourhoodOf("Email", "e1", individual, { edges: [] }, idOf, 7).quads).toEqual([]);

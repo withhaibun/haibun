@@ -67,7 +67,7 @@ describe("a step as its records state it", () => {
 	});
 
 	it("states the values that the statement right above a step binds, and no value that one further up binds", () => {
-		const call = { accessLevel: Access.public, performedBy: "did:example:a", turnCeiling: undefined };
+		const call = { accessLevel: Access.public, performedBy: "did:example:a" };
 		const step = { ...recorded("enter hall with my ticket"), runtimeArgs: { name: "Ada", count: 2 } };
 		const started = (bound?: TFeatureStep["bound"]) =>
 			startRecord("1-1", { ...step, ...(bound === undefined ? {} : { bound }) }, {}, { ranVia: "local" }, call, undefined, "2026-12-25T00:00:00.000Z");

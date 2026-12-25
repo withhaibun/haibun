@@ -3,10 +3,10 @@
  * serves. Both state each edge as a reference to a record IRI, which the served context expands to the address of the record it reaches.
  */
 import { classIriOf } from "../../domains/context-terms.js";
-import { HYPERMEDIA } from "../../domains/protocol.js";
+import { HYPERMEDIA, VERDICT } from "../../domains/protocol.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { isRecord } from "../../domains/json-text.js";
-import { CORRECTED_FIELD, STALE_FIELD, type TIndividualWithEdges } from "../domains/individual-with-edges.js";
+import { CORRECTED_FIELD, MODEL_DERIVED_FIELD, STALE_FIELD, type TIndividualWithEdges } from "../domains/individual-with-edges.js";
 import { NODE_KEY, referencedName } from "../domains/unit.js";
 import type { TPartDeclaration } from "./edge-declarations.js";
 import { readDeclarationsOf } from "./read-records.js";
@@ -53,15 +53,19 @@ export const documentNode =
 
 /**
  * Returns the JSON-LD document of a record a read dereferenced: its node under the context the read names, with the links its reader may
- * follow, and the invalidation and the correction that hold over it. The served context maps no term to those keys, so a JSON-LD
- * processor reads the record's statements alone, and a reader of plain JSON reads what it may do next.
+ * follow, and the invalidation and the correction that hold over it. Its `qualifiedInfluence` links the influence of each model that took part in it, and the document states where its reader can't
+ * read whether one did. The served context maps no term to those keys, so a JSON-LD processor reads the record's statements alone, and a reader of plain JSON reads what it may do next.
  */
-export function recordDocument(partOf: TPartOf, { vertex, stale, corrected }: Pick<TIndividualWithEdges, "vertex" | "stale" | "corrected">): Record<string, unknown> {
+export function recordDocument(
+	partOf: TPartOf,
+	{ vertex, stale, corrected, modelDerived }: Pick<TIndividualWithEdges, "vertex" | "stale" | "corrected" | "modelDerived">,
+): Record<string, unknown> {
 	const { [HYPERMEDIA.LINKS]: links } = vertex;
 	return {
 		...documentNode(partOf)(vertex),
 		...(links === undefined ? {} : { [HYPERMEDIA.LINKS]: links }),
 		...("invalidation" in stale && stale.invalidation !== null ? { [STALE_FIELD]: stale.invalidation } : {}),
 		...("correction" in corrected && corrected.correction !== null ? { [CORRECTED_FIELD]: corrected.correction } : {}),
+		...(modelDerived.verdict === VERDICT.unknown ? { [MODEL_DERIVED_FIELD]: modelDerived } : {}),
 	};
 }

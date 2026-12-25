@@ -83,6 +83,7 @@ describe("the rules over a repository's text", () => {
 			runWritingIn: [],
 			writingAsCycle: [],
 			runDelegatedWrites: [],
+			runAsTaken: [],
 			readingAsStated: [],
 			resumingCall: [],
 			runAttributedTo: [],

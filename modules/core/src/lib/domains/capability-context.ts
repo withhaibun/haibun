@@ -44,7 +44,8 @@ import { PRINCIPAL_LABEL } from "./record-labels.js";
 import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
-import { ReaderLimitSchema, type TReaderLimit } from "./readable.js";
+import type { TReaderLimit } from "./readable.js";
+import { TurnSchema, turnOfAll, type TTurn } from "./turn.js";
 import { outsideReceiver, refuseTurnAbove, turnRefusal } from "../conversation/domains/egress-ceiling.js";
 import { connectionOf } from "./egress.js";
 import { CAVEATED_ACTION, HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
@@ -69,8 +70,8 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
  *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any.
  *  `argumentsAt` returns the level the step read the values its arguments name at, where they name any.
- *  `turns` is each level that a model's turn the step opens reads at, once, which its record states once it ends. `ends` is the end of each period that the step, or a step
- *  beneath it, compared with the time of verification and that hadn't ended, as ISO times, of which its record states the earliest. */
+ *  `turns` is each model's turn the step opened, or a step above it opened before, which what the step writes from then on comes from (`turnTaken`). `ends` is the end of each period
+ *  that the step, or a step beneath it, compared with the time of verification and that hadn't ended, as ISO times, of which its record states the earliest. */
 export type TStepInFlight = {
 	seqPath: string;
 	reportsAt: THaibunLogLevel | undefined;
@@ -79,7 +80,7 @@ export type TStepInFlight = {
 	attributedTo?: string;
 	servedAt?: readonly string[];
 	argumentsAt?: () => AccessLevel | undefined;
-	turns: AccessLevel[];
+	turns: TTurn[];
 	ends: string[];
 };
 /** A step as its dispatch states it, before a call runs in it. */
@@ -105,8 +106,8 @@ type TConfinement = { audience?: string; reads?: readonly string[] };
  *   call is attributed, such as the model whose turn made it. A call derived from it keeps the agent.
  * - `readScope` bounds what the call reads. `stated` holds the read scope of the statement a dispatch states, and `asOf`
  *   the path of the step whose actuality a read reads, or the time a comparison reads as the time of verification.
- * - `turn` is what the model's turn that makes the call opened at, on this instance or on another one, which bounds what the call sends
- *   outside (`turnBound`). `ask` is the id of the question that turn replies to, where this instance holds it; `repliesTo` the
+ * - `turn` is the model's turn that makes the call, on this instance or on another one: what it opened at bounds what the call sends
+ *   outside, and its agents derived what the call writes (`turnBound`). `ask` is the id of the question that turn replies to, where this instance holds it; `repliesTo` the
  *   question a caller outside actuality states its call replies to, as a reader runs a call its turn was refused, which the dispatch of the
  *   call's step refuses unless the caller's key wrote it; `askedIn` the question the work of a dispatched step replies to, which each
  *   step's record names without the call running in the turn; `shown` what a listing of steps shows, and `step` the step in flight, which for a write
@@ -136,7 +137,7 @@ const CallContextSchema = z
 		/** The named store targeted by `at store {store}, {statement}` for the duration of the call. */
 		storeName: z.string().min(1).optional(),
 		ask: z.string().optional(),
-		turn: ReaderLimitSchema.optional(),
+		turn: TurnSchema.optional(),
 		repliesTo: z.string().optional(),
 		askedIn: z.string().optional(),
 		shown: ActionsSchema,
@@ -291,6 +292,7 @@ export const CALL_PRIMITIVES = [
 	"runWritingIn",
 	"writingAsCycle",
 	"runDelegatedWrites",
+	"runAsTaken",
 	"readingAsStated",
 	"resumingCall",
 	"runAttributedTo",
@@ -318,8 +320,8 @@ export type TBoundaryCaller = {
 	capabilityAction?: string[];
 	principal: string | undefined;
 	restsOn?: TRestsOn;
-	/** What the model's turn that made the call opened at, where a turn on another instance made it. */
-	turn?: TReaderLimit;
+	/** The model's turn that made the call, where a turn on another instance or a page a turn acted on made it. */
+	turn?: TTurn;
 	/** The question the call states it replies to, which the dispatch of its step checks that the caller's key wrote. */
 	repliesTo?: string;
 	caveats?: TOpeningCaveat[];
@@ -413,10 +415,16 @@ export function startedCall(starter: TCallContext | undefined, held: string[]): 
 	return principal === undefined && outside !== true ? { ...call, outside: undefined, callerKind: CALLER_KIND.instance } : call;
 }
 
+/** Returns the turns that the step in progress of `call` opened, or none inside one of them, whose own model alone writes there. */
+function turnsBeside(call: TCallContext | undefined): readonly TTurn[] {
+	const opened = call?.step?.turns ?? [];
+	return call?.turn !== undefined && opened.includes(call.turn) ? [] : opened;
+}
+
 /** Returns `call` inside the step `step`: each write, log and record of the call names that step, and the outermost step of
  *  the call stays the first step the call ran. */
 export function inStep(call: TCallContext | undefined, step: TDispatchedStep): TCallContext {
-	return { ...(call ?? ACTUALITY_CALL), step: { ...step, turns: [], ends: [], outermost: call?.step?.outermost ?? step.seqPath } };
+	return { ...(call ?? ACTUALITY_CALL), step: { ...step, turns: [...turnsBeside(call)], ends: [], outermost: call?.step?.outermost ?? step.seqPath } };
 }
 
 /**
@@ -645,16 +653,29 @@ export function accessBound(): TAccessBound {
 	return { ceiling: readingAt(), held: call?.held, ...confinementOf(call?.readScope) };
 }
 
-/** Returns what the model's turn the call in progress runs in opened at, here or on the instance that sent the call, and undefined outside a
- *  turn. The model writes each argument of its calls from what the turn reads, so this bounds what a call of the turn sends outside, whatever
- *  level, actions or audience a qualifier around the call narrows it to. */
-export const turnBound = (): TReaderLimit | undefined => inCall()?.turn;
+/** Returns the model's turn the call in progress runs in, opened here or on the instance that sent the call, and undefined outside a
+ *  turn. The model writes each argument of its calls from what the turn reads, so what the turn opened at bounds what a call of the turn sends
+ *  outside, whatever level, actions or audience a qualifier around the call narrows it to, and its agents derived what the call writes. */
+export const turnBound = (): TTurn | undefined => inCall()?.turn;
 
 /** Returns `turnBound`, as the field of an envelope that carries it to another instance. */
-export const callTurn = (): { turn?: TReaderLimit } => {
+export const callTurn = (): { turn?: TTurn } => {
 	const turn = turnBound();
 	return turn === undefined ? {} : { turn };
 };
+
+// C-DECISION: a step holds what a turn it opened returned from the turn's opening on, so what it writes from then on is of the turn, as an ask's answer is. What it wrote before, as the
+// question, isn't. A step beside it or above it that reads the answer later isn't in the turn, since a line that a person wrote states what that step writes.
+/** Returns the model's turn that what the call in progress writes comes from: the turn the call runs in, and each turn its step, or a step above it, opened. Undefined where a model took no part. */
+export function turnTaken(call: TCallContext | undefined = inCall()): TTurn | undefined {
+	return turnOfAll([call?.turn, ...turnsBeside(call)]);
+}
+
+/** Runs `within`, a write that comes from the turns the step that ran in `call` took part in, as a call of those turns. */
+export function runAsTaken<T>(call: TCallContext | undefined, within: () => T): T {
+	const turn = turnTaken(call);
+	return turn === undefined ? within() : runInCall({ ...callInForce(), turn }, within);
+}
 
 /** Returns the bound of the writes and events of the call in progress: the call's ceiling, what its caller holds, whether it reads records, and
  *  what confines its private reads, with the level its arguments were read at where the call itself doesn't read that level. The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't
@@ -835,13 +856,15 @@ export function runInvoked<T>(invokedBy: TInvokedBy, within: () => T): T {
 
 // C-DECISION: a turn's audience is recorded with its level where the turn opens, since `holding capability` narrows a call's audience as `reading at`
 // narrows its level. A turn that opened outside an audience therefore doesn't post to the readers of one audience under a capability over it.
-/** Runs `within` in a model's turn, so each step it calls records `ask`, the question the turn replies to, where one is recorded. The turn opens at
- *  the level and the audience the call in force reads at. A turn that a call of another turn opens keeps what that turn opened at, since the model
- *  of that turn wrote its prompt, and a call of a turn doesn't read more than its turn. */
-export function runInTurn<T>(ask: string | undefined, within: () => T): T {
+// C-DECISION: a turn that a call of another turn opens names its own model alone, which writes what its calls write. What the step that opened it
+// writes from then on is of both, since the first one wrote the step's arguments and the second one the text the step reads.
+/** Runs `within` in a turn of the model `agent`, so each step it calls records that agent and `ask`, the question the turn replies to, where one is
+ *  recorded. The turn opens at the level and the audience the call in force reads at. A turn that a call of another turn opens keeps what that turn
+ *  opened at, since the model of that turn wrote its prompt, and a call of a turn doesn't read more than its turn. */
+export function runInTurn<T>({ agent, ask }: { agent: string; ask?: string }, within: () => T): T {
 	const call = callInForce();
-	const turn = call.turn ?? { ceiling: readCeiling(), ...audienceOf(call.readScope) };
-	if (call.step !== undefined && !call.step.turns.includes(turn.ceiling)) call.step.turns.push(turn.ceiling);
+	const turn: TTurn = { ...(call.turn ?? { ceiling: readCeiling(), ...audienceOf(call.readScope) }), agents: [agent] };
+	call.step?.turns.push(turn);
 	return runInCall({ ...call, ...(ask === undefined ? {} : { ask }), turn }, within);
 }
 

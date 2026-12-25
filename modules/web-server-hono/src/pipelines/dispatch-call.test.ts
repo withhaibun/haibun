@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AStepper, READING } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { ActionSchema, derivedUndeclaredLevelRefusal, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
-import { getDefaultWorld, warmPipeline } from "@haibun/core/lib/test/lib.js";
+import { aTurn, getDefaultWorld, warmPipeline } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
@@ -12,7 +12,7 @@ import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { callLevelOf, callWriteLevel, type TEnvelopeLevels } from "@haibun/core/lib/domains/capability-context.js";
-import type { TReaderLimit } from "@haibun/core/lib/domains/readable.js";
+import type { TTurn } from "@haibun/core/lib/domains/turn.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { boundaryCaller, calledStep, dispatchCall, NOT_RUN, recordedRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -59,9 +59,13 @@ const WRITTEN_AT: Array<string | undefined> = [];
 const CALLER = "did:example:caller";
 const ROOT_KEY = "did:example:root";
 const REVOKED = "urn:cap:revoked";
-/** Returns a branded caller from boundaryCaller for dispatch tests. */
-const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn, turn?: TReaderLimit): TCaller => {
-	const caller = boundaryCaller({ delegateOf: () => CALLER }, { allowedAction, held, principal: CALLER, restsOn }, undefined, { turn });
+/** The request whose proof covers what a call states of its turn. */
+const signedRequest = { method: "POST", url: "http://space.test/rpc/RelayStepper-relay", headers: { host: "space.test" }, body: "{}" };
+/** Returns a branded caller from boundaryCaller for dispatch tests, whose signed request states `turn` where it is given. */
+const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn, turn?: TTurn): TCaller => {
+	const caller = boundaryCaller({ delegateOf: () => CALLER }, { allowedAction, held, principal: CALLER, restsOn, ...(turn === undefined ? {} : { signedRequest }) }, undefined, {
+		turn,
+	});
 	if ("refused" in caller) throw new Error(caller.refused);
 	return caller;
 };
@@ -211,7 +215,7 @@ describe("a call's write level", () => {
 	});
 
 	it("is no wider than its arguments where a turn that reads less makes the call, unless its envelope states a level", async () => {
-		const inPublicTurn = callerOf([RELAY], ["*"], undefined, { ceiling: Access.public });
+		const inPublicTurn = callerOf([RELAY], ["*"], undefined, aTurn(Access.public));
 		const readingAt = Access.public;
 		const envelopes = [{ readingAt }, { readingAt, argumentsAt: Access.opened }, { readingAt, argumentsAt: Access.opened, writingAt: Access.public }];
 		expect(await notedBy("notesItsDerivedLevel", inPublicTurn, envelopes)).toEqual([Access.public, Access.opened, Access.public]);

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
-import { HYPERMEDIA } from "../../domains/protocol.js";
+import { HYPERMEDIA, VERDICT } from "../../domains/protocol.js";
 import { readingDomainDefinition } from "../../domains/resource-domains.js";
 import { Access, isPersisted, NOTE_LABEL, READING_LABEL, noteDomainDefinition } from "../../domains/resources.js";
-import { CORRECTED_FIELD, STALE_FIELD, correctionRead, stalenessRead } from "../domains/individual-with-edges.js";
+import { CORRECTED_FIELD, DERIVATION_UNREAD, MODEL_DERIVED_FIELD, STALE_FIELD, correctionRead, stalenessRead } from "../domains/individual-with-edges.js";
 import { referenceTo } from "../domains/unit.js";
 import { documentNode, partsOfDomains, recordDocument } from "./record-document.js";
 import { recordIri } from "./record-iri.js";
@@ -39,13 +39,20 @@ describe("recordDocument", () => {
 	const vertex = { "@context": "https://example.org/ns/context.jsonld", ...reading, [HYPERMEDIA.LINKS]: LINKS };
 
 	it("states the record's node under its context, with the links its reader may follow", () => {
-		expect(recordDocument(partOf, { vertex, stale: stalenessRead(undefined), corrected: correctionRead(undefined) })).toEqual(vertex);
+		expect(recordDocument(partOf, { vertex, stale: stalenessRead(undefined), corrected: correctionRead(undefined), modelDerived: { verdict: VERDICT.refuted } })).toEqual(vertex);
 	});
 
 	it("states the invalidation and the correction that hold over the record", () => {
 		const invalidation = { id: "invalidation-1" } as unknown as Parameters<typeof stalenessRead>[0];
 		const correction = { id: "correction-1" } as unknown as Parameters<typeof correctionRead>[0];
-		const document = recordDocument(partOf, { vertex, stale: stalenessRead(invalidation), corrected: correctionRead(correction) });
+		const document = recordDocument(partOf, { vertex, stale: stalenessRead(invalidation), corrected: correctionRead(correction), modelDerived: { verdict: VERDICT.refuted } });
 		expect(document).toMatchObject({ [STALE_FIELD]: invalidation, [CORRECTED_FIELD]: correction });
+	});
+
+	it("states that its reader can't read whether a model took part in the record, and nothing beside the record's link where the reader can", () => {
+		const read = { vertex, stale: stalenessRead(undefined), corrected: correctionRead(undefined) };
+		expect(recordDocument(partOf, { ...read, modelDerived: { verdict: VERDICT.proved, influences: [{ id: "influence-1", agent: "example:thinker" }] } })).toEqual(vertex);
+		const unread = { verdict: VERDICT.unknown, unread: DERIVATION_UNREAD.unreadable };
+		expect(recordDocument(partOf, { ...read, modelDerived: unread })).toEqual({ ...vertex, [MODEL_DERIVED_FIELD]: unread });
 	});
 });

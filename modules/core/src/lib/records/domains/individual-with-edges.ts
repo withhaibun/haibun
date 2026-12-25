@@ -5,6 +5,7 @@
  * what it holds return this one shape, and a site's read adds the frame of a Class or Property record, which `FramedIndividualSchema`
  * checks. The module is apart from the axioms' domain, which the refusal terms read, since an invalidation reads the refusal terms.
  */
+import { VERDICT } from "../../domains/protocol.js";
 import * as z from "zod";
 import { CountedSchema } from "../../domains/hypermedia.js";
 import { QuadEdgeSchema } from "../../steps/domains/quad-types.js";
@@ -50,6 +51,23 @@ export const correctionRead = (correction: THeldCorrection | undefined): TCorrec
  *  key, so it isn't a field of the record. */
 export const CORRECTED_FIELD = "_corrected";
 
+/** Why a read doesn't state which models took part in a record: it read the page's held copy, or its reader can't read whether one did. */
+export const DERIVATION_UNREAD = { ...STALENESS_UNREAD, unreadable: "unreadable" } as const;
+export type TDerivationUnread = (typeof DERIVATION_UNREAD)[keyof typeof DERIVATION_UNREAD];
+
+/** The verdict of whether a model took part in a record, as a read states it: proved by each influence its reader reads, by its id and its model's, refuted where the record links none, or unknown with
+ *  why the read doesn't state it. */
+// C-DECISION: a claim over a class expression reads the records in the open world, so it leaves a record that links no influence unknown. A store links each model that took part, so its own read refutes.
+export const ModelDerivationSchema = z.discriminatedUnion("verdict", [
+	z.object({ verdict: z.literal(VERDICT.proved), influences: z.array(z.object({ id: z.string(), agent: z.string() }).strict()).min(1) }).strict(),
+	z.object({ verdict: z.literal(VERDICT.refuted) }).strict(),
+	z.object({ verdict: z.literal(VERDICT.unknown), unread: z.enum(DERIVATION_UNREAD) }).strict(),
+]);
+export type TModelDerivation = z.infer<typeof ModelDerivationSchema>;
+
+/** The key under which a record of a page whose read states `derivations` carries the models that took part in it. A view reads it as a projection key, so it isn't a field of the record. */
+export const MODEL_DERIVED_FIELD = "_modelDerived";
+
 /** A record's task states as a read states them: the read of task states over the record, or why the read didn't read them. */
 export const TaskStatesOfReadSchema = z.union([TaskStatesReadSchema, z.object({ unread: z.enum(STALENESS_UNREAD) }).strict()]);
 export type TTaskStatesOfRead = z.infer<typeof TaskStatesOfReadSchema>;
@@ -60,6 +78,7 @@ export const IndividualWithEdgesSchema = z.object({
 	incomingCount: CountedSchema,
 	stale: StalenessSchema,
 	corrected: CorrectionReadSchema,
+	modelDerived: ModelDerivationSchema,
 	/** The record's task states, the prerequisites it waits for and those the store doesn't hold, as the read of task states states
 	 *  them over the record, or the refusal of that read. A record whose type states no actionStatus holds no state. */
 	taskStates: TaskStatesOfReadSchema,
@@ -67,7 +86,7 @@ export const IndividualWithEdgesSchema = z.object({
 export type TIndividualWithEdges = z.infer<typeof IndividualWithEdgesSchema> & { frame?: TRecordFrame };
 
 /** The states a read of a record states beside its fields and edges. */
-export const READ_STATES = ["stale", "corrected", "taskStates"] as const satisfies readonly (keyof TIndividualWithEdges)[];
+export const READ_STATES = ["stale", "corrected", "modelDerived", "taskStates"] as const satisfies readonly (keyof TIndividualWithEdges)[];
 export const isReadState = (key: string): key is (typeof READ_STATES)[number] => (READ_STATES as readonly string[]).includes(key);
 
 /** An individual as a site reads it: the record, the edges either way, how many edges point at it and leave it, its staleness, its held

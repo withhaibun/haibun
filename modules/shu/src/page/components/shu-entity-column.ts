@@ -31,6 +31,7 @@ import {
 	getRelPresentation,
 	isReplyEdge,
 	isSubPropertyOf,
+	PROVENANCE_RELS,
 	WRITING_ACTIVITY_RELS,
 	statedLevel,
 	type TAnchorSource,
@@ -70,9 +71,9 @@ import { TargetCountsController } from "../controllers/target-counts-controller.
 import { LEVEL_AND_WINDOW } from "../controllers/selection-controller.js";
 import { countAt, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
-import { correctionBadgeTpl, stateBadgeTpl } from "./state-badge.js";
+import { correctionBadgeTpl, modelDerivedBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
-import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import type { TCorrectionRead, TModelDerivation, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { fieldRef, fileRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
 import { markdownTpl } from "./shu-markdown.js";
@@ -264,6 +265,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	#stale: TStaleness | undefined = undefined;
 	/** The record's held correction to the reader, undefined until a read of the record returns. */
 	#corrected: TCorrectionRead | undefined = undefined;
+	/** Whether a model took part in the record, as its read states it. */
+	#modelDerived: TModelDerivation | undefined = undefined;
 	/** The record's task states as its read states them, or undefined before the read. */
 	#taskStates: TTaskStatesOfRead | undefined = undefined;
 	private predicateLinkCount = 0;
@@ -455,6 +458,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.incomingCount = result.incomingCount;
 		this.#stale = result.stale;
 		this.#corrected = result.corrected;
+		this.#modelDerived = result.modelDerived;
 		this.#taskStates = result.taskStates;
 		this.products = result;
 		this.#statedError = this.statedError();
@@ -661,7 +665,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** Whether the field `k` states where the record came from or when it was written, which its details hold. */
 	#isProvenance(persistedAs: string, k: string): boolean {
 		const rel = catalog().type(persistedAs)?.fields[k];
-		return rel === LinkRelations.GENERATED_AT_TIME.rel || (rel !== undefined && WRITING_ACTIVITY_RELS.has(rel));
+		return rel === LinkRelations.GENERATED_AT_TIME.rel || (rel !== undefined && PROVENANCE_RELS.has(rel));
 	}
 
 	/** The fields of the record that its type's declaration states first, in the declaration's order: its properties and edges
@@ -1270,11 +1274,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration: its staleness, its held
-	 *  correction, its task states with what it waits for, and the claims its fields don't show, or null where its read states none. */
+	 *  correction, whether a model took part in it, its task states with what it waits for, and the claims its fields don't show, or null where its read states none. */
 	override inspectionStates(): TemplateResult | null {
 		const stated =
 			(this.#stale !== undefined && this.vertex !== null) ||
 			this.#corrected !== undefined ||
+			this.#modelDerived !== undefined ||
 			this.#taskStates !== undefined ||
 			this.#claimsRefusal !== undefined ||
 			this.#unplaced.length > 0;
@@ -1283,8 +1288,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 
 	private readStatesTpl(): TemplateResult {
 		const corrected = this.#corrected === undefined ? nothing : correctionBadgeTpl(this.#corrected, this.address(), pageConcern("record-correction", this.state.individualId));
+		const derived =
+			this.#modelDerived === undefined ? nothing : modelDerivedBadgeTpl(this.#modelDerived, this.address(), pageConcern("record-model-derived", this.state.individualId));
 		const tasks = this.#taskStates === undefined ? nothing : taskStatesOfReadTpl(this.#taskStates);
-		return html`${this.staleTpl()}${corrected}${tasks}${this.#claimsTpl()}`;
+		return html`${this.staleTpl()}${corrected}${derived}${tasks}${this.#claimsTpl()}`;
 	}
 
 	/** The claims the record's fields don't show, each as a badge beside the record's heading: a claim of the whole record, as its consistency

@@ -73,6 +73,9 @@ export const TEXT_DRAFT_UPDATE_LABEL = "TextDraftUpdate";
  */
 export const SEQ_PATH_LABEL = "SeqPath";
 
+/** A model's part in what an instance holds, by the model and the level its turns read at, which each record that a turn of the model wrote links. */
+export const INFLUENCE_LABEL = "Influence";
+
 /** A version of a source, by the source's key and its digest: a PROV entity that each feature which read the source at that digest used. */
 export const SOURCE_VERSION_LABEL = "SourceVersion";
 

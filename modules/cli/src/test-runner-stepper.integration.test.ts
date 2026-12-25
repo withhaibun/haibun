@@ -32,7 +32,7 @@ import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
-import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { getDefaultWorld, TURN_MODEL } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { openRunRegistry, runRegistry } from "@haibun/core/lib/step-registry.js";
@@ -266,7 +266,7 @@ describe("the test-runner agent's limits", () => {
 
 	/** Starts a test run of `filter` in the turn that the question `ask` asked for, and ends it. */
 	const askedRun = async (ask: string, filter: string) => {
-		const started = await runInTurn(ask, () => h.run("tests", filter));
+		const started = await runInTurn({ agent: TURN_MODEL, ask }, () => h.run("tests", filter));
 		h.stepper.finishRun();
 		return started;
 	};

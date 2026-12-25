@@ -345,6 +345,9 @@ export const PROV_ASSOCIATION = "prov:Association" as const;
 export const PROV_QUALIFIED_ASSOCIATION = "prov:qualifiedAssociation" as const;
 /** The relation from an association to the agent it names. */
 export const PROV_AGENT_OF = "prov:agent" as const;
+/** What an agent, an activity or an entity has on another thing, by any of PROV's relations. */
+export const PROV_INFLUENCE = "prov:Influence" as const;
+export const PROV_QUALIFIED_INFLUENCE = "prov:qualifiedInfluence" as const;
 export const PROV_GENERATED = "prov:generated" as const;
 export const PROV_GENERATED_AT_TIME = "prov:generatedAtTime" as const;
 export const PROV_INVALIDATED = "prov:invalidated" as const;
@@ -429,7 +432,6 @@ export const TRACE_TERMS = {
 	conditions: "hbn:conditions",
 	stepCount: "hbn:stepCount",
 	external: "hbn:externalDigests",
-	turnCeiling: "hbn:turnCeiling",
 	BackgroundLines: "hbn:BackgroundLines",
 	config: "hbn:config",
 	optionsDigest: "hbn:optionsDigest",

@@ -4,17 +4,28 @@
 import { describe, expect, it } from "vitest";
 import { BADGE_STATE, stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { individualRemedy, partRemedy } from "@haibun/core/lib/domains/references.js";
-import { noteAnnotation, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { INFLUENCE_LABEL, noteAnnotation, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { CRED_CREDENTIAL_STATUS, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { INVALIDATION_LABEL, InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
-import { CORRECTED_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { CORRECTED_FIELD, DERIVATION_UNREAD, MODEL_DERIVED_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { EARL_LABEL, EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import type { THeldCorrection } from "@haibun/core/lib/records/domains/correction.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { DiscussionSchema } from "../../domains/schemas.js";
-import { assumedBadge, claimBadge, correctionBadge, correctionOfRow, discussionOf, noteStaleBadge, revokedBadge, stalenessBadge } from "./state-badge.js";
+import {
+	assumedBadge,
+	claimBadge,
+	correctionBadge,
+	correctionOfRow,
+	discussionOf,
+	modelDerivedBadge,
+	modelInfluencesOfRow,
+	noteStaleBadge,
+	revokedBadge,
+	stalenessBadge,
+} from "./state-badge.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const PERSON = { persistedAs: "Person", id: "p1" };
@@ -68,6 +79,28 @@ describe("a badge's derivation", () => {
 			() => correctionOfRow({ id: "p1", [CORRECTED_FIELD]: { correction: { ...CORRECTION, outcome: EARL_OUTCOME.passed } } }),
 			"a passed assertion isn't a correction",
 		).toThrow();
+	});
+
+	it("names each model that took part in a record, opens the first one's influence, and shows none where no model did", () => {
+		const influences = [
+			{ id: "i-1", agent: "example:thinker" },
+			{ id: "i-2", agent: "example:other" },
+			{ id: "i-3", agent: "example:thinker" },
+		];
+		expect(modelDerivedBadge({ verdict: VERDICT.proved, influences }, PERSON)).toEqual({
+			badge: { state: BADGE_STATE.modelDerived, derivation: individualRemedy({ persistedAs: INFLUENCE_LABEL, id: "i-1" }) },
+			sentence: "example:thinker and example:other took part in what it states",
+		});
+		expect(modelDerivedBadge({ verdict: VERDICT.refuted }, PERSON)).toBeUndefined();
+	});
+
+	it("shows whether a model took part in a record as unknown, with its cause, where the read doesn't state it, and on the row of a list shows nothing for it", () => {
+		const [unreadable, held] = [DERIVATION_UNREAD.unreadable, DERIVATION_UNREAD.heldCopy].map((unread) => modelDerivedBadge({ verdict: VERDICT.unknown, unread }, PERSON));
+		for (const shown of [unreadable, held]) expect(shown?.badge).toEqual({ state: BADGE_STATE.unknown, derivation: individualRemedy(PERSON) });
+		expect(unreadable?.sentence).not.toBe(held?.sentence);
+		expect(modelInfluencesOfRow({ id: "p1", [MODEL_DERIVED_FIELD]: { verdict: VERDICT.unknown, unread: DERIVATION_UNREAD.unreadable } })).toBeUndefined();
+		expect(modelInfluencesOfRow({ id: "p1" })).toBeUndefined();
+		expect(modelInfluencesOfRow({ id: "p1", [MODEL_DERIVED_FIELD]: { verdict: VERDICT.refuted } })).toEqual({ verdict: VERDICT.refuted });
 	});
 
 	it("opens the invalidation of a stale record, and the record itself where its read didn't read its staleness, and shows none where it is current", () => {

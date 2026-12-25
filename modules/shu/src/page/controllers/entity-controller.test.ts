@@ -1,3 +1,4 @@
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { annotationListOf, Access } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /** The per-view handle to one individual: it relays the store's view to its host on open, on a live change, and on a
@@ -35,6 +36,7 @@ describe("EntityController", () => {
 					incomingCount: { total: 0, saturated: false },
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					modelDerived: { verdict: VERDICT.refuted },
 					taskStates: { tasks: [] },
 				}),
 				annotations: () => {

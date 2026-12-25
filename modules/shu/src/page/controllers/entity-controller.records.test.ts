@@ -1,3 +1,4 @@
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { annotationListOf, noteAnnotation, BODY_LABEL, HAS_BODY_EDGE, LinkRelations, SPECIFIC_RESOURCE_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /**
@@ -36,6 +37,7 @@ const entity = (subject: string) => ({
 	incomingCount: { total: 0, saturated: false },
 	stale: { invalidation: null },
 	corrected: { correction: null },
+	modelDerived: { verdict: VERDICT.refuted },
 	taskStates: { tasks: [] },
 });
 /** The id of the body a record links once its edge is written. */

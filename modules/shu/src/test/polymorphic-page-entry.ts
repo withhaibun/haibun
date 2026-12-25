@@ -4,6 +4,7 @@
  * list, reads those steps, and then loads the view's bundle, so the view draws on a page that holds actuality's catalog.
  * Each call the page makes of its site is kept, in order, for a test that reads which calls the page made.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { Access, annotationListOf } from "@haibun/core/lib/domains/resources.js";
@@ -41,6 +42,7 @@ const COLUMN_ANSWERS: Record<string, (params: Record<string, unknown>) => unknow
 		incomingCount: counted(0),
 		stale: { invalidation: null },
 		corrected: { correction: null },
+		modelDerived: { verdict: VERDICT.refuted },
 		taskStates: { tasks: [] },
 	}),
 	[LIMITED_TO_METHOD]: () => ({ edges: [], ...counted(0) }),

@@ -2,16 +2,17 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { tickerNeedsUndelegatedRefusal, UrakataRegistry, urakataNotRegisteredRefusal, urakataRunningRefusal, urakataStartInTurnRefusal, type TTickReporter } from "./urakata.js";
 import { undeclaredTickerTypesRefusal } from "../steps/derivations/ticker-declarations.js";
 import { RETAINED_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
-import { actualityFeatureOf, ENDED_BY_FIELD, formatRecordName, SEQ_PATH_EDGE, SEQ_PATH_FIELD, seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
+import { actualityFeatureOf, ENDED_BY_FIELD, formatRecordName, SEQ_PATH_EDGE, seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { activityInFlight } from "../actuality/domains/step-in-flight.js";
 import { referencedIds } from "../records/domains/unit.js";
+import { influencesOf } from "../records/derivations/stated-influences.js";
 import { inTestStep } from "../test/declared-types.js";
-import { getDefaultWorld as defaultWorld, callOfTest } from "../test/lib.js";
+import { getDefaultWorld as defaultWorld, callOfTest, aTurn, TURN_MODEL } from "../test/lib.js";
 import { accessBound, actingFor, callerAt, inCall, runAuthorizedWith, runInCall, runInTurn, runReadingAt } from "../domains/capability-context.js";
 import { SessionAuthority } from "./session-authority.js";
 import { AUTHORITY_KEY } from "../domains/session-authority.js";
 import { actionsToReadAndWrite, EVERY_ACTION, readAction, writeAction, writtenAt } from "../domains/actions.js";
-import { Access, AccessQuery, SEQ_PATH_LABEL } from "../domains/resources.js";
+import { Access, AccessQuery, LinkRelations, SEQ_PATH_LABEL } from "../domains/resources.js";
 import { RECORDED_STATUS } from "../domains/protocol.js";
 import { itemAt } from "../domains/item-at.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
@@ -113,7 +114,7 @@ describe("UrakataRegistry", () => {
 			tick: () => undefined,
 		});
 		const starting = (call: Parameters<typeof callerAt>[0], id: string) => () => runInCall(callerAt(call), () => registry.register(ticker(id)));
-		expect(starting({ held: [EVERY_ACTION], principal: undefined, turn: { ceiling: Access.private } }, "in-a-turn")).toThrow(urakataStartInTurnRefusal("in-a-turn"));
+		expect(starting({ held: [EVERY_ACTION], principal: undefined, turn: aTurn(Access.private) }, "in-a-turn")).toThrow(urakataStartInTurnRefusal("in-a-turn"));
 		expect(starting({ held: [EVERY_ACTION], principal: undefined, audience: "https://a.example/actors/circle" }, "confined")).toThrow(urakataStartInTurnRefusal("confined"));
 		expect(starting({ held: [EVERY_ACTION], principal: undefined, reads: TICKED }, "of-types")).toThrow(urakataStartInTurnRefusal("of-types"));
 	});
@@ -520,20 +521,21 @@ describe("UrakataRegistry persistence of transitions", () => {
 		expect(afterStop?.stoppedAt).toBeDefined();
 	});
 
-	it("states on the record of a ticker's work, once it stops, the broadest level that a model's turn one of its ticks opened reads at", async () => {
+	it("links on the record of a ticker's work, once it stops, the influence of the model whose turn one of its ticks opened, at the most private level a turn read at", async () => {
 		const world = getDefaultWorld();
 		const registry = new UrakataRegistry(world, reporting());
 		const levels = [Access.private, Access.public];
 		const needs = [readAction(Access.private)];
 		const opens = async () => {
 			const level = levels.shift();
-			if (level !== undefined) await runReadingAt(level, () => runInTurn(undefined, () => Promise.resolve()));
+			if (level !== undefined) await runReadingAt(level, () => runInTurn({ agent: TURN_MODEL }, () => Promise.resolve()));
 		};
 		const u = registry.register({ needs, id: "asks", targetCollection: TICKED, description: "asks a model", intervalMs: 5, tick: opens });
 		await until(() => expect(levels).toEqual([]));
 		await registry.stop(u.id);
 		const work = formatRecordName({ actuality: actualityFeatureOf(world.tag), path: u.seqPath });
-		expect(await recordOf(world.shared.getStore(), SEQ_PATH_LABEL, work, AccessQuery.all)).toMatchObject({ [SEQ_PATH_FIELD.turnCeiling]: Access.private });
+		const held = await recordOf(world.shared.getStore(), SEQ_PATH_LABEL, work, AccessQuery.all);
+		expect(referencedIds(held?.[LinkRelations.QUALIFIED_INFLUENCE.rel])).toEqual(influencesOf(aTurn(Access.private)).map(({ id }) => id));
 	});
 
 	it("leaves the store as it was after a tick that holds, so a periodic sample writes only at its transitions", async () => {

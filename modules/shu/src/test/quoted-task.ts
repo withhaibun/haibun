@@ -2,6 +2,7 @@
  * A test site's Task t1, whose title the Body b1 quotes in a passage a step extracted: the Task cites the passage as evidence of its
  * value, and the passage names its quote by its selector, its source and the step that generated it.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { BODY_DIGEST, BODY_LABEL, EVIDENCE_EDGE, LinkRelations, SEQ_PATH_LABEL, SOURCE_DIGEST, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
@@ -33,6 +34,7 @@ export const quotedTaskReads = (stated: string) => (params: Record<string, unkno
 				incomingCount: counted(0),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				modelDerived: { verdict: VERDICT.refuted },
 				taskStates: { tasks: [] },
 			}
 		: params.label === BODY_LABEL
@@ -42,6 +44,7 @@ export const quotedTaskReads = (stated: string) => (params: Record<string, unkno
 					incomingCount: counted(0),
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					modelDerived: { verdict: VERDICT.refuted },
 					taskStates: { tasks: [] },
 				}
 			: {
@@ -50,6 +53,7 @@ export const quotedTaskReads = (stated: string) => (params: Record<string, unkno
 					incomingCount: counted(0),
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					modelDerived: { verdict: VERDICT.refuted },
 					taskStates: { tasks: [] },
 				};
 

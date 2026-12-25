@@ -7,7 +7,7 @@
 import * as z from "zod";
 import { relOfProperty } from "../domains/domain-topology.js";
 import { getRelRange, isPersisted, levelsOf, LinkRelations, REL_RANGE, type TRegisteredDomain, type THypermediaTopology } from "../domains/resources.js";
-import { WRITING_ACTIVITY_RELS } from "../domains/link-relations.js";
+import { PROVENANCE_RELS } from "../domains/link-relations.js";
 import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
 import { itemAt } from "../domains/item-at.js";
 import { runEngineWrite } from "../records/domains/engine-writes.js";
@@ -141,7 +141,7 @@ type TMade = {
 function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z.ZodType }, stated: Readonly<Record<string, unknown>>): TMade {
 	const label = topology.persistedAs;
 	const edges = Object.fromEntries(
-		Object.entries(edgeDeclarationsOf(topology.edges)).filter(([key, { composed, owns }]) => !composed && !owns && !WRITING_ACTIVITY_RELS.has(key) && !(key in stated)),
+		Object.entries(edgeDeclarationsOf(topology.edges)).filter(([key, { composed, owns }]) => !composed && !owns && !PROVENANCE_RELS.has(key) && !(key in stated)),
 	);
 	const root = statedSchema(schema);
 	const levels = levelsOf(topology);

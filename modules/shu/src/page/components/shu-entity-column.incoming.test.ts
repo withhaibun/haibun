@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A record shows the records that reach it, in a group for each relation that points at its type, with the count and a card for each
  *  of the first records, and each card's headline opens its record. */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
@@ -50,6 +51,7 @@ describe("shu-entity-column the records that reach it", () => {
 				incomingCount: counted(held.length),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				modelDerived: { verdict: VERDICT.refuted },
 				taskStates: { tasks: [] },
 			}),
 			concerns: catalogOf(SPEC),

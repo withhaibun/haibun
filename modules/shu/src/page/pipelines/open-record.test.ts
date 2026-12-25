@@ -1,5 +1,6 @@
 /** A record whose read was refused is read again as it is written, and one that awaits a step of a running feature as a feature ends. A record whose edge names a
  *  record held as a reference is read again as that record is written, so the link to it resolves. */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it, vi } from "vitest";
 import { Access, annotationListOf, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -45,7 +46,15 @@ async function openedRecord(edges: TQuadEdge[], first?: Awaited<ReturnType<TOpen
 		.fn<TOpenScope["readAt"]>()
 		.mockResolvedValue({
 			ok: true,
-			value: { vertex: { id: EMAIL.id }, edges, incomingCount: counted(0), stale: { invalidation: null }, corrected: { correction: null }, taskStates: { tasks: [] } },
+			value: {
+				vertex: { id: EMAIL.id },
+				edges,
+				incomingCount: counted(0),
+				stale: { invalidation: null },
+				corrected: { correction: null },
+				modelDerived: { verdict: VERDICT.refuted },
+				taskStates: { tasks: [] },
+			},
 		});
 	if (first !== undefined) readAt.mockResolvedValueOnce(first);
 	const scope: TOpenScope = {

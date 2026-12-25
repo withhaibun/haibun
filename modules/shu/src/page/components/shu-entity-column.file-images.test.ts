@@ -5,6 +5,7 @@
  * one file reference, whose bytes are read through the call the File's type declares.
  */
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -58,6 +59,7 @@ async function openActionColumn(): Promise<ShuEntityColumn> {
 			incomingCount: counted(0),
 			stale: { invalidation: null },
 			corrected: { correction: null },
+			modelDerived: { verdict: VERDICT.refuted },
 			taskStates: { tasks: [] },
 		}),
 		concerns: catalogOf(SPEC),

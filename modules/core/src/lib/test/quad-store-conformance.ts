@@ -42,6 +42,7 @@ import {
 	OutsideIdentityPart,
 	EDGE,
 	LinkRelations,
+	INFLUENCE_LABEL,
 	PRINCIPAL_LABEL,
 	SEQ_PATH_LABEL,
 	PROPERTY_HOLDS,
@@ -119,7 +120,7 @@ const MEMO = CONFORMANCE_TYPES.memo;
 const ISSUE = CONFORMANCE_TYPES.issue;
 const { post: POST, mark: MARK, verdict: VERDICT } = CONFORMANCE_TYPES;
 /** The types every store under the suite holds, in the order its refusals name them. */
-const HELD_TYPES = [...Object.values(CONFORMANCE_TYPES), SEQ_PATH_LABEL, PRINCIPAL_LABEL].sort();
+const HELD_TYPES = [...Object.values(CONFORMANCE_TYPES), SEQ_PATH_LABEL, PRINCIPAL_LABEL, INFLUENCE_LABEL].sort();
 const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF, audience: AUDIENCE, addressedTo: ADDRESSED_TO, inReplyTo: IN_REPLY_TO, cites: CITES } = CONFORMANCE_RELATIONS;
 
 const RecordSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape)
@@ -1090,6 +1091,14 @@ export function describeQuadStore(
 				expect(await runReadingAt(Access.public, cited), "a caller that reads public records").toEqual({ record: within, reached: within, quads: within });
 				const every = ["i1", "unheld", "unread"];
 				expect(await cited(), "a caller that reads every record").toEqual({ record: every, reached: every, quads: every });
+			});
+
+			it("states the edges of a relation that a read's fields name, whether the type declares the relation or the shared vocabulary holds it", async () => {
+				await held(["c1"]);
+				const relations = [ABOUT, NARRATE];
+				for (const relation of relations) await relate("c1", relation);
+				const [record] = (await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, named: ["c1"], fields: relations }))).vertices;
+				expect(relations.map((relation) => referencedIds(record?.[relation]))).toEqual([["i1"], ["i1"]]);
 			});
 
 			inBoundingStore("names no record its caller doesn't read in a field that holds the ids of its edges' targets, in any read", async () => {

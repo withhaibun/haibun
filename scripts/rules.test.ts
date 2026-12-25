@@ -162,6 +162,8 @@ describeRepositoryRules({
 			"modules/core/src/lib/actuality/pipelines/feature-variables.ts",
 			"modules/core/src/lib/pipelines/session-authority.ts",
 			"modules/core/src/lib/records/pipelines/discourse-writes.ts",
+			// Which records link an influence is read whatever the caller reads, and the caller is given the influences it reads alone.
+			"modules/core/src/lib/records/pipelines/influences.ts",
 			// Who wrote a record is read whatever the caller reads, and the caller is given the activity alone where it asks for it.
 			"modules/core/src/lib/records/pipelines/writing-activities.ts",
 			"modules/core/src/lib/records/root.ts",
@@ -175,6 +177,12 @@ describeRepositoryRules({
 		// A cycle writes beside the step in flight within the changes its own list names.
 		writingAsCycle: ["modules/core/src/lib/records/staleness-stepper.ts"],
 		runDelegatedWrites: ["modules/core/src/lib/pipelines/served-writes.ts"],
+		// The end of a step's record, and of a ticker's, states each turn its work opened, once the work ended, and a write to a store another process serves states each turn its step opened before it.
+		runAsTaken: [
+			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
+			"modules/core/src/lib/pipelines/urakata.ts",
+			"modules/core/src/lib/transport/adapters/remote-quad-store.ts",
+		],
 		readingAsStated: [
 			"modules/core/src/lib/actuality/pipelines/feature-variables.ts",
 			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",

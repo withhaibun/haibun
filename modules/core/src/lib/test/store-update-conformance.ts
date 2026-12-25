@@ -129,7 +129,7 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 				await inTestStep("1", () => store.writeMany([unrevised, revised].map((node) => ({ verb: "create" as const, node }))));
 				await inTestStep("2", () => store.merge({ ...revised, weight: "9" }));
 				const document = { ...imported, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, elsewhere) };
-				await inTestStep("3", () => runCarrying({ activities: new Map(), keepsGeneration: true }, () => store.create(document)));
+				await inTestStep("3", () => runCarrying({ provenance: new Map(), keepsGeneration: true }, () => store.create(document)));
 			});
 			const updatesOf = async (store: IQuadStore, id: unknown) =>
 				(await store.query({ subject: String(id), predicate: LinkRelations.WAS_RESHAPED_BY.rel, namedGraph: PARCEL })).map(({ object }) => String(object)).sort();

@@ -5,6 +5,7 @@
  * columns, row page targets, selection, group headers, future-dimming, and the sort/row/deselect events. Scroll geometry
  * (thumb, marker jump, O(viewport) window) needs real layout and is covered by shu-scrollbar's tests and the browser e2e.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -21,7 +22,7 @@ import { RDF_STATEMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { CORRECTED_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { CORRECTED_FIELD, DERIVATION_UNREAD, MODEL_DERIVED_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
@@ -389,6 +390,21 @@ describe("shu-result-table", () => {
 		el.updateState({ displayMode: "pairs", fixedProperty: "folder" });
 		await rowsDrawn(el);
 		expect(q(el, ".grid-header .th").map((h) => h.textContent.trim())).toEqual(["messageId", "folder"]);
+	});
+
+	it("shows on a row that a model took part in it, and nothing where none did or the read doesn't state it, without a column of it", async () => {
+		const [derived, plain, unread] = rows(3);
+		const el = await mount();
+		el.setResults([
+			{ ...derived, [MODEL_DERIVED_FIELD]: { verdict: VERDICT.proved, influences: [{ id: "i-1", agent: "example:thinker" }] } },
+			{ ...plain, [MODEL_DERIVED_FIELD]: { verdict: VERDICT.refuted } },
+			{ ...unread, [MODEL_DERIVED_FIELD]: { verdict: VERDICT.unknown, unread: DERIVATION_UNREAD.unreadable } },
+		]);
+		await rowsDrawn(el);
+		expect(q(el, ".grid-header .th").map((h) => h.textContent.trim())).toEqual(["age", "name"]);
+		const badge = one(el, targetSelector(SHU_TARGETS["record-model-derived"]("0")));
+		expect(badge.getAttribute("aria-label")).toBe(`${BADGE_STATE.modelDerived}: example:thinker took part in what it states`);
+		for (const row of ["1", "2"]) expect(q(el, targetSelector(SHU_TARGETS["record-model-derived"](row)))).toHaveLength(0);
 	});
 
 	it("shows the refuted badge on a row whose read states a held correction, and none on a row whose read states none or didn't read one, without a column of it", async () => {

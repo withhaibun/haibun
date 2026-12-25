@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A task's view states its task states in its Details, with a link to each record it waits for, as its read states them; a record its
  *  read states no task state for, and a held copy whose read didn't read them, show none. */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -34,6 +35,7 @@ describe("a task's states in its view", () => {
 			incomingCount: counted(0),
 			stale: { invalidation: null },
 			corrected: { correction: null },
+			modelDerived: { verdict: VERDICT.refuted },
 			taskStates,
 		});
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity, concerns: catalogOf({ types: [ACTION] }), asks: ASKING }) });

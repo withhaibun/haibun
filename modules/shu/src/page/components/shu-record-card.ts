@@ -35,7 +35,7 @@ import "./shu-record-steps.js";
 import "./shu-record-counts.js";
 import type { TParentEdge, TThreadRow } from "../derivations/spanning-forest.js";
 import { provideRecord } from "../controllers/record-context.js";
-import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
+import { correctionBadgeTpl, modelDerivedBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { outcomeBadge } from "../derivations/state-badge.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
@@ -227,6 +227,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 					${model.outcome === undefined ? nothing : stateBadgeTpl({ ...outcomeBadge(model.outcome.outcome, model.outcome.statedBy), concern: pageConcern("card-outcome"), about: model.address })}
 					${model.stale === undefined ? nothing : stalenessBadgeTpl(model.stale, model.address, pageConcern("record-staleness", id))}
 					${model.corrected === undefined ? nothing : correctionBadgeTpl(model.corrected, model.address, pageConcern("record-correction", id))}
+					${model.modelDerived === undefined ? nothing : modelDerivedBadgeTpl(model.modelDerived, model.address, pageConcern("record-model-derived", id))}
 					${marksRecord(model.access, { mixed: this.mixedAccess }) ? accessMarkTpl(model.access) : nothing}
 					${time === undefined ? nothing : html`<time datetime=${time.iso} title=${time.iso}>${formatInstant(time.iso, new Date(), zone)}${time.edited ? " · edited" : ""}</time>`}
 				</span>

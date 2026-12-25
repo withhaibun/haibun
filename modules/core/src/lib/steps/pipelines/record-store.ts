@@ -14,7 +14,7 @@ import { provenanceBy } from "../../records/derivations/provenance.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { unitParts, type TStatedUnit } from "../../records/derivations/unit-parts.js";
 import { ACCESS_KIND, ACCESS_RING_CAPACITY, ACCESS_SCOPE } from "../../records/domains/access-ring.js";
-import { refuseEngineWrite, refuseUnlinked } from "../../records/domains/engine-writes.js";
+import { refuseEngineWrite, refuseRemoval } from "../../records/domains/engine-writes.js";
 import { NODE_KEY, WRITE_VERB, type TMergeNode, type TNode, type TReadVersion, type TRemoval, type TUnitWrite, type TWriteVerb } from "../../records/domains/unit.js";
 import type { AccessRing } from "../../records/machines/access-ring.js";
 import { WINDOW_BY, type TTimeWindow } from "../../records/domains/time-window.js";
@@ -120,7 +120,7 @@ export abstract class RecordStore {
 	protected assertRemovable(removals: readonly TRemoval[]): void {
 		for (const removal of removals) {
 			this.refuseUnwritable(removal);
-			refuseUnlinked(this.partDeclaration(removal.label), removal);
+			refuseRemoval(this.partDeclaration(removal.label), removal);
 		}
 		for (const { label, id } of removals) this.observer()?.wrote(label, id);
 	}

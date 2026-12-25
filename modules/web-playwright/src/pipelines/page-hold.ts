@@ -6,7 +6,7 @@ import { isTurnHeld, refuseTurnAt, refuseTurnOutside, servedOrigins, turnBound }
 import { holdsItsContent } from "@haibun/core/lib/domains/egress.js";
 import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
 import { outsideReceiver, refuseTurnAbove } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
-import { limitOfBoth, type TReaderLimit } from "@haibun/core/lib/domains/readable.js";
+import { turnOfBoth, type TTurn } from "@haibun/core/lib/domains/turn.js";
 import { TURN_HEADER, turnHeader } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { ownDocumentReceiver } from "./page-opening.js";
 
@@ -34,7 +34,7 @@ const heldTo = (own: ReadonlySet<string>) => [
 
 /** A page a turn acted on: the origins its requests are held to, the limit of every turn that acted on it, the addresses of other hosts the page asked to open in its
  *  place during an action, and the end of the hold. */
-type THeld = { readonly own: ReadonlySet<string>; turn: TReaderLimit; readonly refused: string[]; readonly end: () => Promise<void> };
+type THeld = { readonly own: ReadonlySet<string>; turn: TTurn; readonly refused: string[]; readonly end: () => Promise<void> };
 
 /** The page `request` is made in, or undefined where Playwright doesn't give it, as for the first request of a page another one opens. */
 function pageOf(request: Request): Page | undefined {
@@ -79,8 +79,10 @@ export class PageHold {
 			if (use === PAGE_USE.input) requireOwnFrames(page);
 			await this.#hold(page, adopted);
 		} else if (use === PAGE_USE.open) return await this.#leaving(page, act);
-		const held = this.#held.get(page);
+		const [held, turn] = [this.#held.get(page), turnBound()];
 		if (held === undefined) return await act();
+		// The page can hold what each turn put in it, a turn that isn't held among them.
+		if (turn !== undefined) held.turn = turnOfBoth(held.turn, turn);
 		held.refused.length = 0;
 		const [acted] = await Promise.allSettled([Promise.resolve().then(act)]);
 		const [refused] = held.refused;
@@ -91,13 +93,7 @@ export class PageHold {
 
 	async #hold(page: Page, adopted: boolean): Promise<void> {
 		const turn = turnBound();
-		if (turn === undefined) return;
-		const held = this.#held.get(page);
-		if (held !== undefined) {
-			// The page can hold what each turn put in it.
-			held.turn = limitOfBoth(held.turn, turn);
-			return;
-		}
+		if (turn === undefined || this.#held.has(page)) return;
 		if (adopted) return refuseTurnOutside(unheldReceiver(ADOPTED));
 		await this.#holdTo(page, { own: new Set(servedOrigins()), turn }).catch((err: unknown) => refuseTurnOutside(unheldReceiver(errorDetail(err))));
 	}

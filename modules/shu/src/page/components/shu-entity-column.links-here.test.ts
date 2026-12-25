@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** An individual that other records point at links to them, with how many there are: "or more" where the site's count
  *  stopped at its ceiling, since a stopped count is a floor. */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { buildConcernCatalog, countedTo } from "@haibun/core/lib/domains/hypermedia.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
@@ -39,6 +40,7 @@ describe("shu-entity-column what links here", () => {
 					incomingCount: countedTo(CEILING, CEILING),
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					modelDerived: { verdict: VERDICT.refuted },
 					taskStates: { tasks: [] },
 				}),
 			}),

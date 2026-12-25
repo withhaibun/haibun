@@ -46,7 +46,8 @@ import {
 	statedLevel,
 	type AccessLevel,
 	type AccessQueryLevel,
-	WRITING_ACTIVITY_RELS,
+	PROVENANCE_RELS,
+	INFLUENCE_LABEL,
 } from "../../domains/resources.js";
 import { storedFieldsOf } from "../../records/derivations/bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
@@ -88,7 +89,7 @@ import { nodeOf, recordNode, type TPart, type TStatedPart, type TStatedUnit, typ
 import { runEngineCopy } from "../../records/domains/engine-writes.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
 import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
-import { writtenParts } from "../../records/derivations/provenance.js";
+import { influenceParts, influencesOfWrite, writtenParts } from "../../records/derivations/provenance.js";
 import { ACCESS_SCOPE, STORE_ACCESS_FIELD, storeAccessId, type THeldAccess, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
 import { marksReference, OwnLayerStore, type TStoreChain } from "./own-layer-store.js";
 
@@ -225,7 +226,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		// next write of one of them reads it here, and the caller receives the store's refusal.
 		try {
 			for (const { label, id, fields, edges, level } of held) {
-				const stated = store.isRemote ? edges.filter(({ rel }) => !WRITING_ACTIVITY_RELS.has(rel)) : edges;
+				const stated = store.isRemote ? edges.filter(({ rel }) => !PROVENANCE_RELS.has(rel)) : edges;
 				const node = nodeOf(label, { ...recordNode(fields, stated), [this.idField(label)]: id, [LinkRelations.ACCESS_LEVEL.rel]: statedLevel(level) });
 				await (store.isRemote ? store.merge(node) : runEngineCopy(() => store.merge(node)));
 			}
@@ -479,21 +480,38 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 				: writtenParts(unit.record, parts, levels.currentStep, {
 						declarationOf: this.partDeclaration,
 						heldOf: ({ part, held }) => (held ? { fields: this.heldFields(part), level: statedLevel(this.heldLevelOf(part)) } : undefined),
+						restates: ({ part }) => this.restatesHeld(part),
 						unheld: (part) => ({ part, held: false }),
 						at: () => levels.recordTime(),
 					});
+		const influences =
+			levels === undefined
+				? []
+				: this.unheldInfluences(
+						written.flatMap(({ part }) => part.edges),
+						levels.recordTime,
+					);
 		// C-DECISION: a record that moves to another level with the record that owns it, or that it depends on, isn't linked to the write's activity: the
 		// record its writer moved is, and a reader reaches it from there.
 		const moved = this.movedWith(unit.parts).map((part) => ({ part, held: true }));
 		// X-DECISION: a part that states what this layer holds of its record writes nothing and leaves the record's version, so a restated
 		// record doesn't refuse the update of a writer that read it earlier.
-		const changes = [...written, ...moved]
+		const changes = [...influences, ...written, ...moved]
 			.filter(({ part, held }) => !(held && this.restatesHeld(part)))
 			.map(({ part, held }) => ({ name: { label: part.label, id: part.id }, changes: this.changesOf(part, held) }));
 		for (const { name, changes: of } of changes) this.assertUnique(name, of);
 		this.apply(changes.flatMap(({ changes: of }) => of));
 		for (const { name } of changes) this.versions.changed(name);
 		return writtenRecordOf(unit.record, unit.parts, this.versions.of(unit.record, this.holds(unit.record)));
+	}
+
+	/** Returns the part of each influence that `links`, the edges of the write in progress, name and this store's own layer doesn't hold, stated at the time `at` returns. A store that this one
+	 *  routes the type to writes its own. */
+	private unheldInfluences(links: readonly TUnitEdge[], at: () => string): { part: TPart; held: boolean }[] {
+		if (this.storeFor(INFLUENCE_LABEL) !== undefined) return [];
+		return influenceParts(influencesOfWrite(), at).flatMap((part) =>
+			links.some(({ label, id }) => label === part.label && id === part.id) && !this.holds(part) ? [{ part, held: false }] : [],
+		);
 	}
 
 	/** Refuses a unit with an edge to a record that the unit doesn't write and this store's own layer doesn't hold, where the edge

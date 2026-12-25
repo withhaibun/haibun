@@ -13,6 +13,7 @@ import { statedCount, type TCardModel } from "../derivations/card-model.js";
 import { REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import { expectedAccess, recordAccess } from "../derivations/access.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { callFormIn, stateInline, stepsShown, type TReportedToRun, mounted, refusalsIn, nextTask, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
@@ -58,6 +59,7 @@ const modelOf = (mine: string | undefined): TCardModel => ({
 	threadParentsTruncated: false,
 	stale: { invalidation: null },
 	corrected: { correction: null },
+	modelDerived: undefined,
 	links: {
 		react: { method: REACT, params: { note: { id: "n1" } } },
 		tag: { method: WAYPOINT_ENSURE_METHOD, params: outcome(TAG, { label: NOTE, id: "n1" }), waypointFills: { input: "concept" } },
@@ -308,6 +310,16 @@ describe("a selected card's counts", () => {
 		expect(likes(await mount(atZero, false)), "a card that isn't selected").toBeUndefined();
 		document.body.replaceChildren();
 		expect(likes(await mount(atZero, true))?.textContent.trim()).toBe("♥ 0");
+	});
+
+	it("shows the badge of a record a model took part in, which names the model, and none where the read states no model", async () => {
+		const modelDerived = { verdict: VERDICT.proved, influences: [{ id: "influence-1", agent: "example:thinker" }] };
+		const shown = await mount({ ...modelOf(undefined), modelDerived }, false);
+		const badge = shown.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-model-derived"]("n1")));
+		expect(badge?.getAttribute("aria-label")).toBe(`${BADGE_STATE.modelDerived}: example:thinker took part in what it states`);
+		document.body.replaceChildren();
+		const plain = await mount(modelOf(undefined), false);
+		expect(plain.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-model-derived"]("n1")))).toBeNull();
 	});
 
 	it("shows the refuted badge of a record whose claim a person corrected, and none where no correction holds or its read didn't read one", async () => {

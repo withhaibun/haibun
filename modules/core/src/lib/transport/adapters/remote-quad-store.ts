@@ -8,7 +8,7 @@
  */
 import { RemoteInstance } from "./rpc-client.js";
 import { STORE_METHOD_PREFIX, appliedWrite, requiredStoreCapability, sentWrites, UnitsRemovedSchema, UnitsWrittenSchema, WrittenIdSchema } from "../../domains/store-protocol.js";
-import { writesInFlight } from "../../domains/capability-context.js";
+import { inCall, runAsTaken, writesInFlight } from "../../domains/capability-context.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
 import * as z from "zod";
 import type { AccessQueryLevel } from "../../domains/resources.js";
@@ -102,7 +102,9 @@ export class RemoteQuadStore implements IQuadStore {
 	private async write<V extends z.ZodType>(method: TWriteVerb | "writeMany", value: V, params: Record<string, unknown>): Promise<z.output<V>> {
 		const writes = writesInFlight();
 		// The result holds the write's value beside the writes the serving store made, which `appliedWrite` parses.
-		return appliedWrite(value, await this.call(method, { ...params, ...sentWrites(writes) }, z.unknown()), writes);
+		// The serving store links the influence of each turn that the step in progress opened before the write, as this process's own store does.
+		const written = await runAsTaken(inCall(), () => this.call(method, { ...params, ...sentWrites(writes) }, z.unknown()));
+		return appliedWrite(value, written, writes);
 	}
 
 	get(subject: string, predicate: string, namedGraph?: string): Promise<unknown | undefined> {

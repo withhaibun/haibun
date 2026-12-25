@@ -22,11 +22,13 @@ export const UPDATED = LinkRelations.UPDATED.rel;
  *  that publishes the record raises, and the step that wrote the record, which a dispatch of a step cell states again. */
 const UNEDITED_FIELDS: ReadonlySet<string> = new Set([UPDATED, LinkRelations.ACCESS_LEVEL.rel, LinkRelations.SEQ_PATH.rel]);
 
-/** What an edit reads of a store's write: each part's declaration, the fields and the level the store holds a part's record at, the time
+/** What an edit reads of a store's write: each part's declaration, the fields and the level the store holds a part's record at, whether a part changes them, the time
  *  of the write, read only where the write edits a record, and a part the store doesn't hold, as the store's write holds it. */
 export type TEditReads<T extends { part: TPart }> = {
 	declarationOf: (label: string) => TPartDeclaration | undefined;
 	heldOf: (held: T) => { readonly fields: Readonly<Record<string, unknown>>; readonly level: AccessLevel } | undefined;
+	/** Whether a part the store holds states its fields and its edges as the store holds them, so its write leaves them. */
+	restates: (held: T) => boolean;
 	unheld: (part: TPart) => T;
 	at: () => string;
 };

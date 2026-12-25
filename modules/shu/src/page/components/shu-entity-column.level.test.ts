@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A record column at the page's access level: the record is read again as a reader chooses another level, and a refused read again is drawn above the
  *  record an earlier read returned. */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { Access, AccessQuery, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
@@ -32,6 +33,7 @@ describe("shu-entity-column at the page's access level", () => {
 					incomingCount: { total: 0, saturated: false },
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					modelDerived: { verdict: VERDICT.refuted },
 					taskStates: { tasks: [] },
 				};
 			},

@@ -26,20 +26,26 @@ import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
  *  delegate to. */
 export type TCaller = TBoundaryCaller & { capabilityAction: string[]; delegate: string | undefined } & z.BRAND<"BoundaryCaller">;
 
+/** The refusal of a call that acts and states a model's turn where the request has no proof that covers it. */
+export const UNPROVED_TURN =
+	"the call states the model's turn that makes it, and the request has no proof that covers the statement. Sign the request under a delegation, so the record of what it writes names the model";
+
 /** Returns the caller a boundary serves from the authority its request proved, or the refusal of the request. The caller reads within the
  *  one audience that the capability, `pathAudience` and the call's envelope name, and the private records of the types the envelope
  *  names. Two audiences refuse the call. It runs in the turn that the envelope states and the one the request's header states, by the one of them that
- *  admits less. The question the envelope replies to is the caller's statement, which dispatch checks. */
+ *  admits less, with the agents of both. A call that acts and states a turn is refused where the request has no proof that covers its envelope. The question the envelope replies to is the caller's statement, which dispatch checks. */
 export function boundaryCaller(
 	verifier: Pick<TCapabilityVerifier, "delegateOf">,
 	authority: TRequestAuthority,
 	pathAudience?: string,
-	{ audience, reads, turn, askedIn }: Pick<TRpcRequest, "audience" | "reads" | "turn" | "askedIn"> = {},
+	{ audience, reads, turn, askedIn, asks }: Pick<TRpcRequest, "audience" | "reads" | "turn" | "askedIn" | "asks"> = {},
 ): TCaller | { refused: string } {
 	const { allowedAction, held, principal, refused, restsOn } = authority;
 	if (refused !== undefined) return { refused };
 	const confined = narrowedAudience(authority.audience, pathAudience, audience);
 	if (isRefusal(confined)) return confined;
+	// C-DECISION: a read without a proof keeps the turn its envelope states, since the turn bounds the read and a read writes no record that would name the turn's agents.
+	if (turn !== undefined && authority.signedRequest === undefined && asks !== "read") return { refused: UNPROVED_TURN };
 	const inTurn = narrowedTurn(turn, turnBound());
 	if (isRefusal(inTurn)) return inTurn;
 	return {

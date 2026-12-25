@@ -322,6 +322,7 @@ export const {
 	"record-staleness": keyed(
 		"The staleness badge of a record, by the record's id: stale, which opens the invalidation that states it stale, or unknown, where its read didn't read its staleness, which opens the record",
 	),
+	"record-model-derived": keyed("The badge of a record that a model took part in, which opens the model's influence, by the record's id"),
 	"record-correction": keyed("The refuted badge of a record whose claim a person corrected, which opens the correction, by the record's id"),
 	"state-badge-discuss": keyed("The control that opens the ask about a badge's record and its derivation, by the badge's page target and its key"),
 	"cell-again": keyed("The control of a stale cell of a thread that evaluates it again, by the cell's id: a step cell's dispatch, or a question cell's question sent again"),

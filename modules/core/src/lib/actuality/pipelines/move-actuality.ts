@@ -7,7 +7,7 @@ import type { TLifecycleEvent, TStepEndEvent } from "../../domains/protocol.js";
 import type { TWorld } from "../domains/world.js";
 import type { TWritePort } from "../../records/domains/unit.js";
 import { SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
-import { callReadLevelOf, turnBound } from "../../domains/capability-context.js";
+import { callReadLevelOf } from "../../domains/capability-context.js";
 import { actualityFeatureOf, SEQ_PATH_LEVELS } from "../domains/seq-path.js";
 import { recordTime } from "../domains/record-time.js";
 import type { TActuality, TActualityMove } from "../machines/actuality.js";
@@ -32,9 +32,8 @@ const levelNode = (record: TStepRecord) => ({ "@type": SEQ_PATH_LABEL, ...record
 /** The level at which the call in progress writes a SeqPath record, which is the level it reads at. */
 export const recordLevel = (): AccessLevel => callReadLevelOf(SEQ_PATH_LEVELS);
 
-/** What a SeqPath record that the call in progress writes of an activity `performedBy` performs states of the call: the level the call writes it at, that principal, and the
- *  level the call's turn reads at. */
-export const recordedAs = (performedBy: string): TRecordedAs => ({ accessLevel: recordLevel(), performedBy, turnCeiling: turnBound()?.ceiling });
+/** What a SeqPath record that the call in progress writes of an activity `performedBy` performs states of the call: the level the call writes it at, and that principal. */
+export const recordedAs = (performedBy: string): TRecordedAs => ({ accessLevel: recordLevel(), performedBy });
 
 /** Returns the record of the work `work` states, which the call in progress starts now as part of the activity `partOf`: the activity that wrote each record written in it. */
 export const startedWork = (world: TWorld, work: Parameters<typeof backgroundRecord>[1], partOf: string): TStepRecord =>

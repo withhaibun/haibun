@@ -94,10 +94,20 @@
 							"audience": {
 								"type": "string",
 								"minLength": 1
+							},
+							"agents": {
+								"readOnly": true,
+								"minItems": 1,
+								"type": "array",
+								"items": {
+									"type": "string",
+									"minLength": 1
+								}
 							}
 						},
 						"required": [
-							"ceiling"
+							"ceiling",
+							"agents"
 						],
 						"additionalProperties": false
 					},
@@ -216,10 +226,20 @@
 							"audience": {
 								"type": "string",
 								"minLength": 1
+							},
+							"agents": {
+								"readOnly": true,
+								"minItems": 1,
+								"type": "array",
+								"items": {
+									"type": "string",
+									"minLength": 1
+								}
 							}
 						},
 						"required": [
-							"ceiling"
+							"ceiling",
+							"agents"
 						],
 						"additionalProperties": false
 					},
@@ -4030,6 +4050,7 @@
 											"wasRevisedBy",
 											"wasInfluencedBy",
 											"wasReshapedBy",
+											"qualifiedInfluence",
 											"wasStatedBy",
 											"wasDerivedFrom",
 											"used",
@@ -4221,6 +4242,7 @@
 											"wasRevisedBy",
 											"wasInfluencedBy",
 											"wasReshapedBy",
+											"qualifiedInfluence",
 											"wasStatedBy",
 											"wasDerivedFrom",
 											"used",
@@ -6377,6 +6399,78 @@
 					}
 				]
 			},
+			"modelDerived": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"verdict": {
+								"type": "string",
+								"const": "proved"
+							},
+							"influences": {
+								"minItems": 1,
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"agent": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"id",
+										"agent"
+									],
+									"additionalProperties": false
+								}
+							}
+						},
+						"required": [
+							"verdict",
+							"influences"
+						],
+						"additionalProperties": false
+					},
+					{
+						"type": "object",
+						"properties": {
+							"verdict": {
+								"type": "string",
+								"const": "refuted"
+							}
+						},
+						"required": [
+							"verdict"
+						],
+						"additionalProperties": false
+					},
+					{
+						"type": "object",
+						"properties": {
+							"verdict": {
+								"type": "string",
+								"const": "unknown"
+							},
+							"unread": {
+								"type": "string",
+								"enum": [
+									"held-copy",
+									"unreadable"
+								]
+							}
+						},
+						"required": [
+							"verdict",
+							"unread"
+						],
+						"additionalProperties": false
+					}
+				]
+			},
 			"taskStates": {
 				"anyOf": [
 					{
@@ -7902,6 +7996,7 @@
 			"incomingCount",
 			"stale",
 			"corrected",
+			"modelDerived",
 			"taskStates"
 		]
 	}

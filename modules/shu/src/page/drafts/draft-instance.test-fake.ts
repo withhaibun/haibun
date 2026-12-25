@@ -2,6 +2,7 @@
  * An instance's records of a Note's text and its drafts, held by core's store, as a page's session calls them: each call is made as the
  * page's key, a write states the version its step reads, and an instance that a test takes offline isn't reached.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { locks } from "node:worker_threads";
 import * as z from "zod";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -108,7 +109,14 @@ export class DraftInstance {
 							"unheld",
 						);
 					const links = { [RECORD_REL.edit]: { method: METHOD.edit, params: name }, [RECORD_REL.create]: { method: METHOD.create, params: { label: name.label } } };
-					return { ...held, vertex: { ...held.vertex, _links: links }, stale: { invalidation: null }, corrected: { correction: null }, taskStates: { tasks: [] } };
+					return {
+						...held,
+						vertex: { ...held.vertex, _links: links },
+						stale: { invalidation: null },
+						corrected: { correction: null },
+						modelDerived: { verdict: VERDICT.refuted },
+						taskStates: { tasks: [] },
+					};
 				}),
 			rows: async ({ withEdges, ...query }) =>
 				await as(async () => {
