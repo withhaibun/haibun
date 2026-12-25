@@ -9,6 +9,8 @@ import { DECLARATION_ISSUE, REGISTERED_DOMAIN, DECLARE_FIELD, declareType, origi
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { REMEDY } from "../../transport/domains/rpc-wire.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
+import { RESERVED_FIELD_NAMES, reservedNamesRefusal } from "../../domains/declared-names.js";
+import { Access, REL_CONTEXT } from "../../domains/resources.js";
 import { ORIGIN_IN } from "../../domains/declared-at.js";
 
 const ORIGIN = { in: ORIGIN_IN.feature, path: "/features/types.feature", seqPath: "0.1" } as const;
@@ -43,6 +45,17 @@ describe("a type's declaration", () => {
 		["id, with name", DECLARATION_ISSUE.storageLevel],
 	])("refuses the prose declaration %j with the issue %s and the remedy that edits it", (spec, issue) => {
 		expect(declareType(getDefaultWorld({}), "Recipe", spec, ORIGIN)).toMatchObject({ ok: false, refused: invalidSpec(issue), remedy: EDIT_SPEC });
+	});
+
+	it.each(RESERVED_FIELD_NAMES)("refuses a field a read compares named %s, which a store's table keeps for a column of its own, and registers nothing", (name) => {
+		const world = getDefaultWorld({});
+		const spec = JSON.stringify({ "@context": { code: "@id", [name]: REL_CONTEXT.name }, "@queryable": [name], "@accessLevel": Access.private });
+		expect(declareType(world, "Recipe", spec, ORIGIN)).toMatchObject({
+			ok: false,
+			remedy: EDIT_SPEC,
+			errorMessage: expect.stringContaining(reservedNamesRefusal("Recipe", [name])),
+		});
+		expect(world.domains.recipe).toBeUndefined();
 	});
 
 	it("refuses a JSON-LD declaration its schema rejects at the field its issue names", () => {

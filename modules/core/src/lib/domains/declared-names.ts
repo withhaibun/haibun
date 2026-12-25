@@ -18,6 +18,9 @@ const PLAIN_NAME = /^[A-Za-z]\w*$/;
  *  names a type's table after it and the table's sequence and partitions after the table, so a name leaves room for what those add. */
 export const MAX_NAME_LENGTH = 48;
 
+/** The names a store's table keeps for the columns it adds to a type's fields. Each field that a read compares has a column of its name, so a type can't give such a field one of these names. */
+export const RESERVED_FIELD_NAMES: readonly string[] = ["id", "label", "properties", "start_id", "end_id", "record_id", "record_level", "record_reference"];
+
 /** What the records' prefix stands for, in the words of a refusal: each instance has its own namespace for its records. */
 const RECORDS_OF_THE_INSTANCE = "the records of the instance";
 
@@ -28,6 +31,10 @@ export const unplainNamesRefusal = (label: string, domainKey: string, names: rea
 /** The refusal of names that are longer than a store's table holds. */
 export const longNamesRefusal = (label: string, domainKey: string, names: readonly string[]): string =>
 	`${persistedDomainNamed(label, domainKey)} declares the names ${names.join(", ")}, and a name has at most ${MAX_NAME_LENGTH} characters. Shorten each one`;
+
+/** The refusal of fields that a read compares, named as a column a store's table keeps for itself. */
+export const reservedNamesRefusal = (label: string, reserved: readonly string[]): string =>
+	`the type ${label} is read by the fields ${reserved.join(", ")}, and a store's table keeps those names for columns of its own. Rename each one`;
 
 /** Returns why the type of `domainKey` can't declare `names` as they are written, or undefined where it can. */
 function writtenNamesRefusal(label: string, domainKey: string, names: readonly string[]): string | undefined {
@@ -70,6 +77,12 @@ export function typeNameRefusal(domains: TDomains, domainKey: string, label: str
 	const held = beside.find(([, { persistedAs }]) => persistedAs.toLowerCase() === label.toLowerCase());
 	if (held !== undefined) return sharedAddressRefusal(label, domainKey, held[1].persistedAs, held[0]);
 	return prefixesOf(beside.map(([, topology]) => topology)).has(label) ? prefixNamedRefusal(label, domainKey, [label]) : undefined;
+}
+
+/** Throws where the type `label` declares a field that a read compares by a name a store's table keeps for itself. `queryable` is the fields a read compares. */
+export function assertColumnsFree(label: string, queryable: readonly string[]): void {
+	const reserved = queryable.filter((field) => RESERVED_FIELD_NAMES.includes(field));
+	if (reserved.length > 0) throw new Error(reservedNamesRefusal(label, reserved));
 }
 
 /** Throws where a name the type of `domainKey` declares isn't plain, or already names something else beside the other types of `domains`. */

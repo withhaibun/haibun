@@ -50,6 +50,7 @@ import { plainText } from "./markdown-parser.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import { DEFAULT_SORT_ORDER, mediaTypeOfDef, relOf, SORT_ORDER } from "./type-fields.js";
 import { isSubPropertyOf } from "./link-relations.js";
+import { assertColumnsFree } from "./declared-names.js";
 import { isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, type TQuerySurface, type TReachedBy } from "./query-surface.js";
 import { assertIndexView, assertTallies } from "./concern-tallies.js";
 import { statedLandings } from "./type-groups.js";
@@ -579,6 +580,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			incomingTallies: topology.incomingTallies === undefined ? [] : topology.incomingTallies,
 		});
 		assertIndexView(persisted[label]);
+		assertColumnsFree(label, persisted[label].queryable);
 	}
 	for (const concern of Object.values(persisted)) assertTallies(concern, persisted);
 	statedLandings(persisted);
