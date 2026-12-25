@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import SWIPL from "swipl-wasm";
 import * as z from "zod";
-import { DIFFERENT_BUILDS, ProofExportSchema, ProofStateSchema } from "../domains/logic.js";
+import { DIFFERENT_BUILDS, ProofStateSchema } from "../domains/logic.js";
 import type { TLogicEngine } from "../ports.js";
 import { N3_BUILTINS_SOURCE } from "../domains/reasoning.js";
 
@@ -56,7 +56,6 @@ export async function startSwipl(): Promise<TLogicEngine> {
 		forget: (top) => {
 			once(runtime, "haibun:forget(Top)", { Top: top });
 		},
-		exported: (top) => ProofExportSchema.parse(once(runtime, "haibun:n3_export(Top, Export)", { Top: top }).Export),
 		load: ({ module, clauses }) => {
 			runtime.FS.writeFile(`${module}.pl`, clauses);
 			once(runtime, `consult('${module}.pl')`);

@@ -20,7 +20,7 @@ const { passed, failed, refused, contradicted } = CALL_OUTCOME;
 /** The outcome of each effect a case doesn't state by position. */
 const EFFECTS: Record<string, string> = { [EFFECT.open]: "opened", [EFFECT.close]: "closed", [EFFECT.members]: "rows([a, b])" };
 /** A waypoint effect's outcome whose proof is a contradiction. */
-const CONTRADICTED = `proved(${VERDICT.contradiction}, [])`;
+const CONTRADICTED = `proved(${VERDICT.contradiction})`;
 
 /** Proves a term with the outcome each position states, and returns its verdict and the position of each call it performed. */
 function verdictOf(engine: TLogicEngine, term: string, outcomes: Record<string, string>): { verdict: TVerdict; called: string[] } {
@@ -66,8 +66,8 @@ const VERDICTS: [string, string, Record<string, string>, TVerdict, string[]][] =
 	["a disjunction keeps a contradiction ahead of a later refuted", "any_of(n1, [[apply(n2)], [call(n3)]])", { "1": CONTRADICTED, "2": failed }, VERDICT.contradiction, ["2"]],
 	["a disjunction keeps a contradiction ahead of an earlier refuted", "any_of(n1, [[call(n2)], [apply(n3)]])", { "1": failed, "2": CONTRADICTED }, VERDICT.contradiction, ["1"]],
 	["a search keeps unknown ahead of a later refuted", "some(n1, [call(n2)])", { "1": refused, "2": failed }, VERDICT.unknown, ["1", "2"]],
-	["a search keeps a contradiction ahead of a later unknown", "some(n1, [apply(n2)])", { "1": CONTRADICTED, "2": `proved(${VERDICT.unknown}, [])` }, VERDICT.contradiction, []],
-	["a search keeps a contradiction ahead of an earlier refuted", "some(n1, [apply(n2)])", { "1": `proved(${VERDICT.refuted}, [])`, "2": CONTRADICTED }, VERDICT.contradiction, []],
+	["a search keeps a contradiction ahead of a later unknown", "some(n1, [apply(n2)])", { "1": CONTRADICTED, "2": `proved(${VERDICT.unknown})` }, VERDICT.contradiction, []],
+	["a search keeps a contradiction ahead of an earlier refuted", "some(n1, [apply(n2)])", { "1": `proved(${VERDICT.refuted})`, "2": CONTRADICTED }, VERDICT.contradiction, []],
 	["a conjunction proves a read after an unknown, and a refuted read refutes it", "all([call(n1), read(n2)])", { "1": refused, "2": failed }, VERDICT.refuted, ["1", "2"]],
 	["a conjunction stays unknown where each read after an unknown is proved", "all([call(n1), read(n2)])", { "1": refused, "2": passed }, VERDICT.unknown, ["1", "2"]],
 	["a conjunction doesn't run an action after an unknown", "all([call(n1), call(n2), read(n3)])", { "1": refused }, VERDICT.unknown, ["1"]],

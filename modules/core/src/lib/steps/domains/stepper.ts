@@ -27,6 +27,7 @@ import type { TQualifierName, TRequirableQualifier } from "../../domains/qualifi
 import type { TCallContext } from "../../domains/capability-context.js";
 import type { TStepReads } from "../../domains/actions.js";
 import type { TListing, TListItem, TListQuery, TListStage } from "../../domains/lists.js";
+import type { TRepresentation } from "../../records/domains/representations.js";
 import type { TEntailment } from "../../records/domains/claim.js";
 import type { TRelation, TStepContract } from "./contract.js";
 import type { TComparisonOperator } from "./statement-ast.js";
@@ -173,6 +174,8 @@ export type TFeatureStep = {
 	/** The bindings of the statement a step is in: a quantifier's member, an item of `for each` and a waypoint's arguments, each a
 	 *  variable within the statement. */
 	runtimeArgs?: Record<string, string | number>;
+	/** The domain of each variable of `runtimeArgs` whose statement declares one, by which the step's record states its value. */
+	argDomains?: Readonly<Record<string, string>>;
 	/** The item each member or item variable of `runtimeArgs` binds, whose fields the statement reads as `variable.field`. */
 	boundItems?: Readonly<Record<string, TListItem>>;
 	/**
@@ -572,6 +575,8 @@ export interface IStepperConcerns {
 	augment?: Readonly<Record<string, TDomainAugmentation>>;
 	/** The actor of the caller by each resolver's name, which a tally's `actorBy` names to state the caller's own record. */
 	actorResolvers?: Readonly<Record<string, TActorResolver>>;
+	/** The representation of each type whose records the stepper states as text in a format of the type's own, which the step that reads a record returns. */
+	representations?: readonly TRepresentation[];
 	/** The action phrase of each step the stepper declares, by its key: the words a surface shows for the step apart from the
 	 *  arguments its pattern takes. Every step states one, which the step rules refuse a step without, so a label comes from the
 	 *  declaration and not from the step's pattern read by a rule of thumb. */

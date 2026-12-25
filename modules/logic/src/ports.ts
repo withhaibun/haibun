@@ -1,9 +1,8 @@
 /**
  * The logic engine's port: the query that starts a proof of a line, the query that resumes it with the outcome of the effect it
- * needed, the removal of what the engine holds for a proof and a line's proof as its N3 export reads it; and the reasoner's sessions, which run one
- * at a time.
+ * needed and the removal of what the engine holds for a proof; and the reasoner's sessions, which run one at a time.
  */
-import type { TProofExport, TProofState } from "./domains/logic.js";
+import type { TProofState } from "./domains/logic.js";
 import type { TReasonerState, TReasonerValue, TRuleSource, TTranslation } from "./domains/reasoning.js";
 
 export type TLogicEngine = {
@@ -13,8 +12,6 @@ export type TLogicEngine = {
 	resume: (top: string, outcome: string) => TProofState;
 	/** Removes what the engine holds for a line once its proof ended. */
 	forget: (top: string) => void;
-	/** A line's proof as its N3 export reads it: each part with its node, verdict and bindings, and the rules of each node's reading. */
-	exported: (top: string) => TProofExport;
 	/** Loads the clauses a translation wrote into their module. */
 	load: (translation: TTranslation) => void;
 	/** Returns the triples the translated query of a module selects over the facts, as N3. The facts are fact/3 terms: `facts` are read by this

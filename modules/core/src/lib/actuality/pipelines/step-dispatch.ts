@@ -320,6 +320,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 		...entailmentRecorded(actionResult.products),
 		...(step.writes === undefined ? {} : { refusedWrites: step.writes.refused }),
 		...(actionResult.contract === undefined ? {} : { contract: actionResult.contract.checks }),
+		...(actionResult.premises === undefined ? {} : { premises: actionResult.premises }),
 		...shown(viewShown(actionResult.products)),
 		...result,
 		...openedTurn(beneath.step?.turns),

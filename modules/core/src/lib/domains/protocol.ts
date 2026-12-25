@@ -410,8 +410,15 @@ export const LOGIC_STEPPER = "@haibun/logic/logic-stepper";
  */
 /** What a result carries beside its outcome. `untested` (`earl:untested`) marks an unknown result whose cause is outside the actuality: a read
  *  whose service doesn't respond (`actionUnresponsive`), or a feature whose prose requires a task that isn't completed. A feature that stops on
- *  it is untested, and a plan states the one cause for both. */
-type TActionResultCarries = { products?: THypermediaProducts; controlSignal?: TDebugSignal; artifact?: TArtifactEvent; verdict?: TVerdict; untested?: true };
+ *  it is untested, and a plan states the one cause for both. `premises` holds the last path segment of each part that the verdict of a node of a proof is judged by. */
+type TActionResultCarries = {
+	premises?: readonly number[];
+	products?: THypermediaProducts;
+	controlSignal?: TDebugSignal;
+	artifact?: TArtifactEvent;
+	verdict?: TVerdict;
+	untested?: true;
+};
 /** The checks of a step's contract a call ran, as the N3 facts each check read, which the step's record holds and from which a
  *  why view requests the check's proof, and, for a step whose products are assumed, the claims about each record it wrote. */
 type TContractChecks = { checks: string; assumed?: readonly TAssumedClaim[] };

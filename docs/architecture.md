@@ -760,6 +760,7 @@ export const features: TKirejiExport = {
 | Lifecycle Hooks | Implement `IStepperCycles` (`startFeature`, `afterStep`, `onEvent`, etc.) |
 | Domains | Declare `TDomainDefinition` in the cycles' `getConcerns`: a schema that takes each form of the value and yields it |
 | Member domains | Declare a domain's `members`, whose `read` returns the records a quantifier ranges over (`every x in domain is …`), with the fields its store indexes |
+| Representations | Declare a type's `representations` in `getConcerns`: a media type and the function that returns a record's text in it. The step that reads a record, the record's address, its `alternate` link and its pane's copy each serve it. A type has one |
 | Monitors | Implement `onEvent` to receive actuality's telemetry |
 
 # How code is organized

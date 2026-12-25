@@ -21,7 +21,7 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import * as z from "zod";
-import { Access, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { Access, SEQ_PATH_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { inCall } from "@haibun/core/lib/domains/capability-context.js";
 import {
 	DOMAIN_UNIFICATION,
@@ -40,7 +40,7 @@ import { TestRequirements } from "./pipelines/requirements.js";
 import { heldDerivations } from "./pipelines/held-derivations.js";
 import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { proverOf } from "./pipelines/prove.js";
-import { derivationOfRecord, derivationUnder, refuseDeclarations } from "./pipelines/registry-reads.js";
+import { derivationOfRecord, derivationUnder, proofOfRecord, refuseDeclarations } from "./pipelines/registry-reads.js";
 import { callAndLine, lineAst, lineOfAst } from "@haibun/core/lib/steps/pipelines/statement-asts.js";
 import { declareVocabularies, logicEngine, reasoner, taskStatesPorts } from "./root.js";
 import { checkedExpression, ClassExpressionClaims, countedMembers, expressionCompletions, expressionReading, queryBasis } from "./pipelines/members.js";
@@ -163,6 +163,8 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			// Whether an anchor, or a record that quotes through anchors, quotes its Body as the Body reads: a contract states it over a
 			// grant, and a claim over an extracted record.
 			relations: [...ANCHOR_RELATIONS],
+			// A step's record holds its proof, so the proof as N3 is the record in another format.
+			representations: [{ persistedAs: SEQ_PATH_LABEL, mediaType: MEDIA_TYPE.n3, text: (id) => proofOfRecord(this.getWorld(), this.steppers, id) }],
 		}),
 	};
 

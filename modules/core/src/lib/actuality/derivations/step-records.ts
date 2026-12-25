@@ -126,6 +126,7 @@ export function startRecord(
 	at: string,
 ): TStepRecord {
 	const params = paramsOf(featureStep);
+	const { runtimeArgs } = featureStep;
 	const name: TRecordName = { actuality: actualityFeature, path: featureStep.seqPath };
 	const record: TStepRecord = {
 		...startedFields(name, EVENT_TYPE.step, featureStep.in, call, at, featureStep.isSubStep),
@@ -134,6 +135,7 @@ export function startRecord(
 		[SEQ_PATH_FIELD.called]: calledOf(featureStep.action.stepperName, featureStep.action.actionName),
 		[SEQ_PATH_FIELD.ranVia]: ran.ranVia,
 		...(params === undefined ? {} : { [SEQ_PATH_FIELD.params]: params }),
+		...(runtimeArgs === undefined ? {} : { [SEQ_PATH_FIELD.bindings]: JSON.stringify(runtimeArgs) }),
 		...(call.askedIn === undefined ? {} : { [SEQ_PATH_EDGE.askedIn]: call.askedIn }),
 		...(call.attributedTo === undefined ? {} : { [SEQ_PATH_FIELD.attributedTo]: call.attributedTo }),
 		...(authorization.delegation === undefined ? {} : { [SEQ_PATH_EDGE.delegation]: referenceTo(authorization.delegation.label, authorization.delegation.id) }),
@@ -162,7 +164,7 @@ export const backgroundRecord = (
 ): TStepRecord => ({ ...startedFields({ actuality: actualityFeature, path: seqPath }, EVENT_TYPE.step, description, as, at, true), [LinkRelations.PART_OF.rel]: partOf });
 
 /** How a step ended, as its record states it: its status, its goal's verdict, why where it failed, a claim's result, each write a
- *  store refused during it, the checks of its contract, the view it showed where it showed one, and the whole text a call carried by a transport read back
+ *  store refused during it, the checks of its contract, the parts its verdict is judged by, the view it showed where it showed one, and the whole text a call carried by a transport read back
  *  where the step produced products, which the record's result Body holds. `turnCeiling` is the level the turn the step ran in, or opened, reads at. */
 export type TStepEnded = {
 	status: TRecordedStatus;
@@ -171,6 +173,7 @@ export type TStepEnded = {
 	entailment?: string;
 	refusedWrites?: readonly string[];
 	contract?: string;
+	premises?: readonly number[];
 	showed?: string;
 	result?: string;
 	turnCeiling?: AccessLevel;
@@ -192,6 +195,7 @@ export const endRecord = (start: TStepRecord, ended: TStepEnded, at: string): TS
 	...(ended.entailment === undefined ? {} : { [SEQ_PATH_FIELD.entailment]: ended.entailment }),
 	...(ended.refusedWrites === undefined || ended.refusedWrites.length === 0 ? {} : { [SEQ_PATH_FIELD.refusedWrites]: [...ended.refusedWrites] }),
 	...(ended.contract === undefined ? {} : { [SEQ_PATH_FIELD.contract]: ended.contract }),
+	...(ended.premises === undefined ? {} : { [SEQ_PATH_FIELD.premises]: JSON.stringify(ended.premises) }),
 	...(ended.showed ? { [SEQ_PATH_FIELD.showed]: ended.showed } : {}),
 	...(ended.result === undefined ? {} : { [SEQ_PATH_FIELD.result]: ended.result }),
 	...statedTurn(ended.turnCeiling),
@@ -320,6 +324,18 @@ export function viewShown(products: Record<string, unknown> | undefined): string
 	return typeof view === "string" ? view : undefined;
 }
 
+/** The values a step's statement binds, each as the `recordedAs` of its domain returns it where the domain declares one. */
+const recordedArgs = ({ runtimeArgs, argDomains }: TFeatureStep, domains: TWorld["domains"]): TFeatureStep["runtimeArgs"] =>
+	runtimeArgs === undefined
+		? undefined
+		: Object.fromEntries(
+				Object.entries(runtimeArgs).map(([name, value]) => {
+					const domain = argDomains?.[name];
+					const recordedAs = domain === undefined ? undefined : domains[domain]?.recordedAs;
+					return [name, recordedAs === undefined ? value : recordedAs(value)];
+				}),
+			);
+
 /** A step with the text that `recordedAs` returns in place of each value whose domain declares it, in its values and in each statement it holds. The line of a step that holds
  *  such a value is rendered from its values, and any other step is `featureStep` itself. */
 export function withRecordedValues(featureStep: TFeatureStep, domains: TWorld["domains"]): TFeatureStep {
@@ -345,11 +361,12 @@ export function withRecordedValues(featureStep: TFeatureStep, domains: TWorld["d
 	return { ...featureStep, in: lineOfAction(action, Object.fromEntries(terms)), action: { ...action, stepValuesMap }, statements };
 }
 
-/** Returns a step as its events, its records and its result state it: its line and values with each of `secrets` obscured, and with the text that `recordedAs` returns in place of a value, where the value's domain declares `recordedAs`. */
+/** Returns a step as its events, its records and its result state it: its line, its values and the values its statement binds, with each of `secrets` obscured, and with the text that `recordedAs` returns in place of a value, where the value's domain declares `recordedAs`. */
 // C-DECISION: a call's secrets are obscured in what states the call alone, since a caller whose call is refused would otherwise have its text obscured in
 // every later event. The step that sets a secret states it for every event (`stateSecrets`).
 export function asRecorded(featureStep: TFeatureStep, domains: TWorld["domains"], secrets: readonly string[]): TFeatureStep {
-	const recorded = withRecordedValues(featureStep, domains);
+	const bound = recordedArgs(featureStep, domains);
+	const recorded = { ...withRecordedValues(featureStep, domains), ...(bound === undefined ? {} : { runtimeArgs: obscuredData(bound, secrets) }) };
 	const { action } = recorded;
 	if (action.stepValuesMap === undefined) return recorded;
 	return { ...recorded, in: obscuredText(recorded.in, secrets), action: { ...action, stepValuesMap: obscuredData(action.stepValuesMap, secrets) } };

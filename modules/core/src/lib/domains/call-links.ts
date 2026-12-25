@@ -15,9 +15,19 @@ export type TWaypointFills = z.infer<typeof WaypointFillsSchema>;
 /** The IANA link relations a dereferenced record states among its links: `self` reads the record again, `collection` reads its
  *  type's records, `describes` reads the records of the type it describes (RFC 6892), and `edit` writes its fields (RFC 5023). `create` is the call that creates a record of a type, with the type and the data under
  *  the call's params, `recall` is the call that recalls a claim for a reason a reader states, and `content` is the read of the bytes a
- *  record describes, as a File's, which the record's content address serves. A
+ *  record describes, as a File's, which the record's content address serves. `alternate` reads the record in the format its own type is stated in, as a step's
+ *  proof is in N3. A
  *  page resolves an operation on a record through the link its record states, rather than naming a step. */
-export const RECORD_REL = { self: "self", collection: "collection", describes: "describes", edit: "edit", create: "create", recall: "recall", content: "content" } as const;
+export const RECORD_REL = {
+	self: "self",
+	collection: "collection",
+	describes: "describes",
+	edit: "edit",
+	create: "create",
+	recall: "recall",
+	content: "content",
+	alternate: "alternate",
+} as const;
 
 /** A call a link names: the step it runs, by method, and the parameters it takes. A view's `next` is one, and so is the
  *  link a record offers to read it. */

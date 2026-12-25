@@ -16,6 +16,7 @@ import { DOMAIN_RECORD_ID, registeredDomain, takesOneStatement, TYPE_NAMING_DOMA
 import type { TInputSchema, TStepDescriptor } from "../domains/step-discovery.js";
 import { resolveOutputSchema } from "./tool-validation.js";
 import { CONTRACT_CHECK, contractProducts, StepContractSchema, type TContractSentences } from "../domains/contract.js";
+import { RECORD_READ } from "../../records/domains/individual-with-edges.js";
 import { statementSentence } from "./predicate-registry.js";
 
 /** A contract as a descriptor and a step's link carry it: whether the step is a read, as `isRead` derives it, its Action type outside the store,
@@ -80,7 +81,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 		...(stepDef.admitsOwnRoot === undefined ? {} : { admitsOwnRoot: OwnRootSchema.parse(stepDef.admitsOwnRoot) }),
 		kaname: stepDef.kaname === true,
 		fallback: stepDef.fallback === true,
-		...(stepDef.formats === undefined ? {} : { formats: [...stepDef.formats] }),
+		...(stepDef.formats === undefined ? {} : { formats: [...stepDef.formats, ...(stepName === RECORD_READ ? (world.runtime.representations?.formats() ?? []) : [])] }),
 		answersTheTurn: stepDef.answersTheTurn === true,
 		...(stepDef.answeredBy ? { answeredBy: stepDef.answeredBy } : {}),
 		inputSchema,

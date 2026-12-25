@@ -235,6 +235,12 @@ export const SEQ_PATH_FIELD = {
 	/** The facts each check of the step's contract read, as N3: each check's IRI related to the formula of its facts. It is
 	 *  written on a step whose contract held or refused the call, and a why view requests EYE's proof of each check from it. */
 	contract: "contract",
+	/** The parts under this step that its verdict is judged by, in their order, each as the last segment of its record's path, as JSON. It is written on a step whose verdict
+	 *  the logic engine judges by its parts. A part an until proved before its last time, and a line of a wayfare, isn't one of them. */
+	premises: "premises",
+	/** The value of each variable the statement a step is in binds, such as a quantifier's member and a waypoint's argument, by the variable's name, as JSON. The step's text
+	 *  states the variable. */
+	bindings: "bindings",
 	/** The name of the view this step showed, as the site declares it. The site's declaration holds how the view
 	 *  looks, so the record holds the view's name and not a copy of the declaration. */
 	showed: "showed",
@@ -340,6 +346,8 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.entailment]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.refusedWrites]: z.array(z.string()).optional(),
 	[SEQ_PATH_FIELD.contract]: OPTIONAL_TEXT,
+	[SEQ_PATH_FIELD.premises]: OPTIONAL_TEXT,
+	[SEQ_PATH_FIELD.bindings]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.showed]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.capabilityAction]: OPTIONAL_ACTION,
 	[SEQ_PATH_FIELD.allowedAction]: OPTIONAL_ACTION,
@@ -465,6 +473,8 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			[SEQ_PATH_FIELD.entailment]: LinkRelations.CONTENT.rel,
 			[SEQ_PATH_FIELD.refusedWrites]: LinkRelations.TAG.rel,
 			[SEQ_PATH_FIELD.contract]: LinkRelations.CONTENT.rel,
+			[SEQ_PATH_FIELD.premises]: { rel: LinkRelations.CONTENT.rel, iri: TRACE_TERMS.premises },
+			[SEQ_PATH_FIELD.bindings]: { rel: LinkRelations.CONTENT.rel, iri: TRACE_TERMS.bindings },
 			// Grouped-as, so the type offers a filter such as "the steps that showed the graph".
 			[SEQ_PATH_FIELD.showed]: LinkRelations.CONTEXT.rel,
 			[SEQ_PATH_FIELD.capabilityAction]: LinkRelations.CAPABILITY_ACTION.rel,

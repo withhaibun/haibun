@@ -58,14 +58,13 @@ import {
 	type TWaypointEffect,
 } from "../domains/logic.js";
 import { FAILED_CAUSE, joinedParam, quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
-import { atom, lineVerdictSaid, list, partTerm, whyText } from "../derivations/terms.js";
+import { atom, lineVerdictSaid, list, whyText } from "../derivations/terms.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { containment } from "./containment.js";
 import { ClassExpressionClaims } from "./members.js";
 import {
 	MAX_APPLICATIONS,
 	SESSION_MODE,
-	proofGroup,
 	waypointProof,
 	type TApplied,
 	type TProofLine,
@@ -132,14 +131,16 @@ class Proof {
 	private lineWork: (<T>(within: () => T) => T) | undefined;
 	/** The arguments each open node read when it opened, by position. */
 	private readonly argsAt = new Map<string, TStepArgs>();
-	/** Each quantifier's members by the value its variable binds, by the quantifier's node. */
-	private readonly memberItems = new Map<string, Map<string, TListItem>>();
+	/** Each quantifier's domain, and its members by the value its variable binds, by the quantifier's node. */
+	private readonly quantified = new Map<string, { domain: string; items: Map<string, TListItem> }>();
 	/** The key of each application the proof opened, its outcome with the arguments it read, by its position. */
 	private readonly keys = new Map<string, string>();
 	/** The lines of each waypoint's proof a session read, by its outcome. */
 	private readonly proofLines = new Map<string, readonly TProofLine[]>();
 	/** The waypoint scope of the line's proof. */
 	private readonly enclosing: TWaypointScope;
+	/** The segments of the parts that each open node's verdict is judged by, by the node's position: its statements' parts, and those of the last of its proofs where it proves them again. */
+	private readonly judgedBy = new Map<string, number[]>();
 	/** The segment of the line's path each first position of the proof takes, allocated once each position opens. */
 	private readonly segments = new Map<number, number>();
 
@@ -238,27 +239,38 @@ class Proof {
 			isSubStep: true,
 			...(placed?.targetHostId === undefined ? {} : { targetHostId: placed.targetHostId }),
 			source: node.step.source === undefined ? line.source : node.step.source,
-			...(Object.keys(bound.runtimeArgs).length === 0 ? {} : { runtimeArgs: bound.runtimeArgs }),
+			...(Object.keys(bound.runtimeArgs).length === 0 ? {} : { runtimeArgs: bound.runtimeArgs, argDomains: bound.argDomains }),
 			...(Object.keys(bound.boundItems).length === 0 ? {} : { boundItems: bound.boundItems }),
 			...(line.programmatic === true ? { programmatic: true } : {}),
 		};
 	}
 
 	/** The arguments a call reads from its bindings, outermost first, over the line's own: each waypoint's arguments, and each
-	 *  quantifier's member with the item whose fields its statement reads as `variable.field`. */
-	private boundOf(bindings: TBinding[]): { runtimeArgs: Record<string, string | number>; boundItems: Record<string, TListItem> } {
+	 *  quantifier's member with the item whose fields its statement reads as `variable.field`, with the domain each is stated in. */
+	private boundOf(bindings: TBinding[]): Required<Pick<TFeatureStep, "runtimeArgs" | "argDomains" | "boundItems">> {
 		const runtimeArgs: Record<string, string | number> = { ...this.line.runtimeArgs };
+		const argDomains: Record<string, string> = { ...this.line.argDomains };
 		const boundItems: Record<string, TListItem> = { ...this.line.boundItems };
 		for (const binding of [...bindings].reverse()) {
 			if ("member" in binding) {
 				const { what } = this.node(binding.node);
-				const item = this.memberItems.get(binding.node)?.get(binding.member);
-				if (what === undefined || item === undefined) throw this.differentBuilds("gives a value to a variable outside the line's quantifiers");
+				const quantified = this.quantified.get(binding.node);
+				const item = quantified?.items.get(binding.member);
+				if (what === undefined || quantified === undefined || item === undefined) throw this.differentBuilds("gives a value to a variable outside the line's quantifiers");
 				runtimeArgs[what] = boundValue(item);
+				argDomains[what] = quantified.domain;
 				boundItems[what] = item;
-			} else if ("args" in binding) for (const { name, value } of binding.args) runtimeArgs[name] = value;
+			} else if ("args" in binding) {
+				const { stepValuesMap } = this.node(binding.node).step.action;
+				for (const { name, value } of binding.args) {
+					const domain = stepValuesMap?.[name]?.domain;
+					runtimeArgs[name] = value;
+					if (domain === undefined) delete argDomains[name];
+					else argDomains[name] = domain;
+				}
+			}
 		}
-		return { runtimeArgs, boundItems };
+		return { runtimeArgs, argDomains, boundItems };
 	}
 
 	/** Runs a call inside each context its bindings name, outermost first. */
@@ -304,8 +316,19 @@ class Proof {
 		return this.callIn(path, request, this.scopeAt(path), () => dispatchStep(this.ctx, this.instance(this.node(request.node), path, request.bindings)));
 	}
 
+	/** States the part at a position as one that the verdict of the node above it is judged by. */
+	private judge(path: readonly number[]): void {
+		const segment = path.length === 1 ? this.segmentOf(itemAt(path, 0)) : path.at(-1);
+		if (segment === undefined) return;
+		const above = keyOf(path.slice(0, -1));
+		const held = this.judgedBy.get(above);
+		if (held === undefined) this.judgedBy.set(above, [segment]);
+		else held.push(segment);
+	}
+
 	/** Performs a call in a waypoint scope inside the contexts its bindings name, and holds its result at its position. */
 	private async callIn(path: readonly number[], request: TNodeRequest, scope: TWaypointScope, proving: () => Promise<TStepResult>): Promise<string> {
+		this.judge(path);
 		try {
 			return this.held(path, await waypointScope.run(scope, () => this.withinContexts(request.bindings, () => runBefore(this.deadlineAbove(path), proving))));
 		} catch (caught) {
@@ -373,6 +396,7 @@ class Proof {
 	}
 
 	private async open(path: number[], request: TNodeRequest): Promise<string> {
+		this.judge(path);
 		const node = this.node(request.node);
 		const step = this.instance(node, path, request.bindings);
 		// A node reads its arguments and opens its context inside the contexts that enclose it, so a statement holds less than its
@@ -426,10 +450,11 @@ class Proof {
 		const opened = this.opened.get(keyOf(path));
 		if (opened === undefined) throw this.differentBuilds("ends a step it didn't open");
 		const products = request.verdict === VERDICT.proved ? this.provedProducts(path, request.node) : undefined;
+		const premises = this.judgedBy.get(keyOf(path)) ?? [];
 		opened.close(
 			request.verdict === VERDICT.proved
-				? { ok: true, verdict: request.verdict, ...(products === undefined ? {} : { products }) }
-				: { ok: false, verdict: request.verdict, errorMessage: this.why(path, request, opened.step), ...this.refusedBy(path, request) },
+				? { ok: true, verdict: request.verdict, premises, ...(products === undefined ? {} : { products }) }
+				: { ok: false, verdict: request.verdict, premises, errorMessage: this.why(path, request, opened.step), ...this.refusedBy(path, request) },
 		);
 		this.hold(path, await opened.dispatched);
 		return "closed";
@@ -532,7 +557,7 @@ class Proof {
 		const { domain } = quantifierOf(this.openedArgs(path));
 		const items = await this.ctx.world.shared.getDomainMembers(domain, opened.at, opened.step.listings === undefined ? [] : opened.step.listings);
 		const byMember = new Map(items.map((item) => [String(boundValue(item)), item]));
-		this.memberItems.set(id, byMember);
+		this.quantified.set(id, { domain, items: byMember });
 		return [...byMember.keys()];
 	}
 
@@ -557,20 +582,24 @@ class Proof {
 
 	/** Proves the waypoint a node applies, as the waypoint effect requests: in a proof, the reasoner's proof of the waypoint as a
 	 *  goal; under a negation, its proof alone; in ensure, its proof, and where that doesn't hold, its wayfare and its proof again;
-	 *  and in a line run alone, its proof, and where that doesn't hold, its wayfare. Returns the verdict and the parts of the
-	 *  proofs, as the line's proof asserts them. */
+	 *  and in a line run alone, its proof, and where that doesn't hold, its wayfare. Returns the verdict. The waypoint is judged by the lines of
+	 *  the last proof, or by none where its wayfare alone reached its state. */
 	private async waypoint(path: readonly number[], { mode, node, bindings }: TWaypointEffect): Promise<string> {
 		const { rule } = this.node(node).step.action.step;
 		if (rule === undefined) throw this.differentBuilds("requests the proof of a waypoint that a node doesn't apply");
-		const parts: string[] = [];
-		const session = async (sessionMode: TSessionMode, attempt: number, base: number, opened?: TApplied) => {
-			const request = { mode: sessionMode, node, outcome: rule.outcome, bindings, base, group: proofGroup(attempt), ...(opened === undefined ? {} : { opened }) };
-			const ended = await waypointProof(this.reasoner, this.waypointHost(), path, request);
-			parts.push(...ended.parts);
-			return ended;
+		const session = (sessionMode: TSessionMode, base: number, opened?: TApplied) => {
+			this.judgedBy.delete(keyOf(path));
+			return waypointProof(this.reasoner, this.waypointHost(), path, {
+				mode: sessionMode,
+				node,
+				outcome: rule.outcome,
+				bindings,
+				base,
+				...(opened === undefined ? {} : { opened }),
+			});
 		};
-		const proved = (verdict: TVerdict): string => `proved(${verdict}, ${list(parts)})`;
-		if (mode === APPLY_MODE.prove) return proved((await session(SESSION_MODE.prove, 1, 0)).verdict);
+		const proved = (verdict: TVerdict): string => `proved(${verdict})`;
+		if (mode === APPLY_MODE.prove) return proved((await session(SESSION_MODE.prove, 0)).verdict);
 		if ((await this.open([...path], { node, bindings })) !== "opened") return proved(VERDICT.unknown);
 		const opened = this.applied(path, node, rule.outcome);
 		const { ancestors } = this.scopeAt(path);
@@ -579,17 +608,16 @@ class Proof {
 			const hasProof = rule.proof.length > 0;
 			// A waypoint without a proof is unknown under a negation and in ensure, since only its wayfare reaches its state.
 			if (!hasProof && (mode !== APPLY_MODE.run || rule.wayfare.length === 0)) return { verdict: mode === APPLY_MODE.run ? VERDICT.refuted : VERDICT.unknown, why: "no_proof" };
-			const first = hasProof
-				? await session(mode === APPLY_MODE.ensure ? SESSION_MODE.judge : SESSION_MODE.check, 1, 0, opened)
-				: { verdict: VERDICT.refuted, why: "none", used: 0 };
+			const first = hasProof ? await session(mode === APPLY_MODE.ensure ? SESSION_MODE.judge : SESSION_MODE.check, 0, opened) : { verdict: VERDICT.refuted, why: "none", used: 0 };
 			// U-DECISION: a negation reads a waypoint's proof as the check session states it, so `not that` holds where the proof is
 			// refuted, while ensure's judge session leaves a refuted proof unknown.
 			if (first.verdict === VERDICT.proved || mode === APPLY_MODE.check || rule.wayfare.length === 0) return first;
-			const wayfare = await this.wayfare(path, rule, [opened.binding, ...bindings], first.used, parts);
+			const wayfare = await this.wayfare(path, rule, [opened.binding, ...bindings], first.used);
+			this.judgedBy.delete(keyOf(path));
 			if (mode === APPLY_MODE.run) return wayfare;
 			// A line of the wayfare that doesn't hold, such as a create another caller's write refused, leaves the proof to
 			// judge: where it holds now, the waypoint holds, and where it doesn't, the line's refusal is why.
-			const again = await session(SESSION_MODE.judge, 2, wayfare.used, opened);
+			const again = await session(SESSION_MODE.judge, wayfare.used, opened);
 			if (wayfare.verdict === VERDICT.proved || again.verdict === VERDICT.proved) return again;
 			return { verdict: wayfare.verdict === VERDICT.refuted ? VERDICT.unknown : wayfare.verdict, why: wayfare.why };
 		};
@@ -600,13 +628,7 @@ class Proof {
 
 	/** Runs a waypoint's wayfare under its application, each line at the position after the last, in the scope of the position,
 	 *  until a line doesn't hold. Returns its verdict, why, and the last position its lines took. */
-	private async wayfare(
-		path: readonly number[],
-		rule: TWaypointRule,
-		bindings: TBinding[],
-		base: number,
-		parts: string[],
-	): Promise<{ verdict: TVerdict; why: TWhy; used: number }> {
+	private async wayfare(path: readonly number[], rule: TWaypointRule, bindings: TBinding[], base: number): Promise<{ verdict: TVerdict; why: TWhy; used: number }> {
 		const steps = this.heldSteps(rule.wayfare);
 		let used = base;
 		for (const step of steps) {
@@ -614,7 +636,6 @@ class Proof {
 			const position = [...path, used];
 			const node = this.add({ step });
 			const verdict = await this.lineVerdict(position, { node, bindings }, this.scopeAt(position));
-			parts.push(partTerm(position, "wayfare(1)", `call(${node}, ${verdict})`, bindings));
 			if (verdict !== VERDICT.proved) return { verdict, why: position, used };
 		}
 		return { verdict: VERDICT.proved, why: "none", used };
@@ -677,6 +698,7 @@ class Proof {
 		if (clock.now() >= opened.at + durationOf(opened.step, this.openedArgs(path))) return "expired";
 		if (this.failedAtEvent(path, opened.step)) return "expired";
 		await clock.wait(UNTIL_RETRY_MS);
+		this.judgedBy.delete(keyOf(path));
 		return "again";
 	}
 

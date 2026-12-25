@@ -8,6 +8,7 @@ import type { Prompter } from "../../prompts/pipelines/prompter.js";
 import type { IEventLogger } from "../../steps/ports.js";
 import type { TStepResult, TFeatureSteps } from "../../domains/protocol.js";
 import { CONTINUE_AFTER_ERROR, INHERITED_OPTIONS, LOGIC_STEPPER, NDJSON, ShownLogLevelSchema } from "../../domains/protocol.js";
+import type { Representations } from "../../records/domains/representations.js";
 import type { TRecordNamespace, TRegisteredDomain } from "../../domains/resources.js";
 import type { StepRegistry } from "../../steps/pipelines/step-registry.js";
 import type { TFeature } from "./actuality.js";
@@ -66,6 +67,8 @@ export type TRuntime = {
 	featureCauses?: Readonly<Record<string, TCause>>;
 	/** The actor resolvers the steppers register, by name, which a card's tallies read. Actuality sets them as it registers its domains. */
 	actorResolvers?: Readonly<Record<string, TActorResolver>>;
+	/** The representation of each type that the steppers declare one for. Actuality sets them as it registers its domains. */
+	representations?: Representations;
 	/** The source that declares each step and each domain, which the Haibun stepper holds, and which their definitions link. */
 	declaredSources?: TDeclaredSources;
 	/** Generic keyed store for subsystem runtime state. */

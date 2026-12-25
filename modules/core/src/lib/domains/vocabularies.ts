@@ -93,7 +93,7 @@ const termsIn = <T extends string>(prefix: keyof typeof NAMESPACE, names: readon
 export const RDF = /* @__PURE__ */ termsIn("rdf", ["type", "Property", "subject", "predicate", "object", "first", "rest", "nil", "JSON", "value"]);
 export const RDFS = /* @__PURE__ */ termsIn("rdfs", ["Class", "subClassOf", "subPropertyOf", "domain", "range", "label", "comment", "isDefinedBy"]);
 /** PROV-O's terms that a control is named by. */
-export const PROV = /* @__PURE__ */ termsIn("prov", ["generatedAtTime"]);
+export const PROV = /* @__PURE__ */ termsIn("prov", ["generatedAtTime", "wasGeneratedBy"]);
 /** shu's terms that name what its controls choose. */
 export const SHU_TERMS = /* @__PURE__ */ termsIn("shu", ["TypeGroup", "recordsPerClass", "showOnly"]);
 /** The specification of N-Quads, the serialization of the RDF quads a graph holds. */
@@ -166,9 +166,6 @@ export const SCHEMA = /* @__PURE__ */ termsIn("schema", ["contentUrl", "isPartOf
 /** The terms of iCalendar that schema.org doesn't name: an event's revision number (RFC 5545 §3.8.7.4). */
 export const ICAL = /* @__PURE__ */ termsIn("ical", ["sequence"]);
 
-/** The namespace of the individuals a proof's N3 export names: each part's assertion and result by its position, and each node's
- *  statement by its node. */
-export const PROOF_NAMESPACE = "urn:haibun:proof#";
 /** The namespace of the predicate a statement's functor names: the registry's predicate of the step or the waypoint that proves it. */
 export const PREDICATE_NAMESPACE = "urn:haibun:predicate:";
 /** The namespace of the operator of a comparison a statement states, by the operator's name. */
@@ -184,9 +181,8 @@ export const CLAIM_NAMESPACE = "urn:haibun:claim:";
 /** The namespace of a record's quorum as an EARL test case, by the record's typed CURIE, against which each principal that requests or
  *  grants the record attests. */
 export const QUORUM_NAMESPACE = "urn:haibun:quorum:";
-/** The terms of a proof's N3 export that EARL doesn't name: a part's binding, the node whose variable or arguments it binds, and an
- *  argument's name. */
-export const PROOF_TERMS = { binding: `${PROOF_NAMESPACE}binding`, node: `${PROOF_NAMESPACE}node`, argument: `${PROOF_NAMESPACE}argument` } as const;
+/** The terms of a proof as N3 that EARL doesn't name: a value an assertion's statement was proved under, and the name of the variable or argument it binds. */
+export const PROOF_TERMS = { binding: "urn:haibun:proof#binding", argument: "urn:haibun:proof#argument" } as const;
 
 /** The compact IRIs served JSON-LD names, `prefix:name`, each a const of its own, so a bundle holds only those its code reads,
  *  each once. */
@@ -425,6 +421,8 @@ export const TRACE_TERMS = {
 	recordsWhole: "hbn:recordsWhole",
 	untestedLine: "hbn:untestedLine",
 	untestedWhy: "hbn:untestedWhy",
+	premises: "hbn:premises",
+	bindings: "hbn:bindings",
 	machine: "hbn:machine",
 	conditions: "hbn:conditions",
 	stepCount: "hbn:stepCount",

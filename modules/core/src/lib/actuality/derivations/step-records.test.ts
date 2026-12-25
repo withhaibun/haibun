@@ -13,12 +13,14 @@ import { CONJUNCTION_PATTERN } from "../../steps/domains/connectives.js";
 import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { Resolver } from "../pipelines/resolver.js";
+import { OBSCURED_VALUE } from "../../steps/domains/secrets.js";
 import { asRecorded } from "./step-records.js";
 
 /** A domain whose value a record leaves the part after `#` out of, as an invite's link is recorded without its token. */
 const DOMAIN_TICKET = "ticket";
 const TOKEN = "0b7e";
 const TICKET = `/door#${TOKEN}`;
+const SECRET = "a-held-secret";
 const ticket = declareDomain({
 	selectors: [DOMAIN_TICKET],
 	schema: z.string(),
@@ -55,5 +57,10 @@ describe("a step as its records state it", () => {
 
 	it("states a line whose values it replaces nothing of as the line is written", () => {
 		expect(recorded("enter hall  with my ticket").in).toBe("enter hall  with my ticket");
+	});
+
+	it("records the values a statement binds, each as its domain states and with each secret obscured", () => {
+		const held = { ...recorded("enter hall with my ticket"), runtimeArgs: { pass: TICKET, who: SECRET, count: 2 }, argDomains: { pass: DOMAIN_TICKET } };
+		expect(asRecorded(held, domains, [SECRET]).runtimeArgs).toEqual({ pass: "/door", who: OBSCURED_VALUE, count: 2 });
 	});
 });

@@ -15,7 +15,6 @@ import type { TArgsBinding, TBinding, TCloseRequest } from "../domains/logic.js"
 import { RULE_SET, REASONER_NAMESPACE, type TReasonerValue } from "../domains/reasoning.js";
 import { derive } from "./reason.js";
 import { listItems, quadsOf, termIn } from "../derivations/n3.js";
-import { partTerm } from "../derivations/terms.js";
 import type { TReasoner } from "../ports.js";
 
 /** The most waypoint sessions that nest, each in an effect of the one above it, before a proof is refused as unknown. */
@@ -47,16 +46,15 @@ export type TWaypointHost = {
  *  the line opened, open world, so a proof that doesn't hold leaves the waypoint unknown; and `check`, that application's proof alone. */
 export const SESSION_MODE = { prove: "prove", judge: "judge", check: "check" } as const;
 export type TSessionMode = (typeof SESSION_MODE)[keyof typeof SESSION_MODE];
-/** A session's request: what it proves, the outcome's node, outcome and bindings, the position its lines start after, the group they take
- *  in the line's proof, and the application the line opened where it opened one. */
-type TWaypointRequest = { mode: TSessionMode; node: string; outcome: string; bindings: readonly TBinding[]; base: number; group: string; opened?: TApplied };
-/** A session's outcome: the verdict, why, how many positions under the outcome its lines took, and the parts of the proof, each a call
- *  or an application by its position and group, as the line's proof asserts them. */
-type TSessionOutcome = { verdict: TVerdict; why: TWhy; used: number; parts: string[] };
+/** A session's request: what it proves, the outcome's node, outcome and bindings, the position its lines start after, and the
+ *  application the line opened where it opened one. */
+type TWaypointRequest = { mode: TSessionMode; node: string; outcome: string; bindings: readonly TBinding[]; base: number; opened?: TApplied };
+/** A session's outcome: the verdict, why, and how many positions under the outcome its lines took. */
+type TSessionOutcome = { verdict: TVerdict; why: TWhy; used: number };
 
 /** An application of the session: its record's position, node, outcome and key, the bindings its lines read, its arguments first,
- *  the position its lines start after, the group they take, and the application above it. */
-type TApplication = { path: number[]; node: string; outcome: string; key: string; bindings: TBinding[]; base: number; group: string; above?: TApplication };
+ *  the position its lines start after, and the application above it. */
+type TApplication = { path: number[]; node: string; outcome: string; key: string; bindings: TBinding[]; base: number; above?: TApplication };
 
 /** The IRI a value names, where it is a named node. */
 const iriOf = (value: TReasonerValue | undefined): string | undefined => (typeof value === "object" && "termType" in value ? value.value : undefined);
@@ -67,8 +65,6 @@ const RESULT = h("result").value;
 const APPLICATION = `${REASONER_NAMESPACE}application/`;
 const waypointIri = (outcome: string): string => `<${REASONER_NAMESPACE}waypoint/${encodeURIComponent(outcome)}>`;
 const EFFECT_KIND = { open: h("open").value, call: h("call").value, close: h("close").value };
-/** The group of the lines of an application the session opened, as the line's proof names its first proof. */
-export const proofGroup = (attempt: number): string => `proof(${attempt})`;
 /** The verdicts the rules write, and the reason they state where an application is past its bound. */
 const VERDICTS: ReadonlySet<string> = new Set(Object.values(VERDICT));
 const DEPTH = "depth";
@@ -80,25 +76,15 @@ const QUERY: Record<TSessionMode, string> = {
 	check: "{ h:session h:opened (?p ?k ?w) ; h:ancestors ?a . (?p ?k ?w ?a) h:checked ?r } => { h:session h:result ?r } .",
 };
 
-/** Proves a waypoint in a session, and returns the session's verdict, why and parts. */
+/** Proves a waypoint in a session, and returns the session's outcome. */
 export async function waypointProof(reasoner: TReasoner, host: TWaypointHost, path: readonly number[], request: TWaypointRequest): Promise<TSessionOutcome> {
 	const enclosing = host.scope(path);
-	const parts: string[] = [];
 	let used = 0;
-	const ended = (verdict: TVerdict, why: TWhy): TSessionOutcome => ({ verdict, why, used, parts });
+	const ended = (verdict: TVerdict, why: TWhy): TSessionOutcome => ({ verdict, why, used });
 	if (enclosing.sessions >= MAX_NESTED_SESSIONS) return await refusedNesting(host, path, request, ended);
 	const applications: TApplication[] = [];
 	const applicationOf = (opened: TApplied, at: readonly number[], node: string, outcome: string, bindings: readonly TBinding[], above?: TApplication): TApplication => {
-		const application = {
-			path: [...at],
-			node,
-			outcome,
-			key: opened.key,
-			bindings: [opened.binding, ...bindings],
-			base: above === undefined ? request.base : 0,
-			group: above === undefined ? request.group : proofGroup(1),
-			above,
-		};
+		const application = { path: [...at], node, outcome, key: opened.key, bindings: [opened.binding, ...bindings], base: above === undefined ? request.base : 0, above };
 		applications.push(application);
 		return application;
 	};
@@ -137,16 +123,12 @@ export async function waypointProof(reasoner: TReasoner, host: TWaypointHost, pa
 			const application = applicationAt(named);
 			const position = positionOf(application, Number(at));
 			const line = lineAt(proofs, application.outcome, Number(at));
-			const verdict = await host.call(position, line.node, application.bindings, { ancestors: [...enclosing.ancestors, ...keysOf(application)], sessions: enclosing.sessions + 1 });
-			parts.push(partTerm(position, application.group, `call(${line.node}, ${verdict})`, application.bindings));
-			return verdict;
+			return await host.call(position, line.node, application.bindings, { ancestors: [...enclosing.ancestors, ...keysOf(application)], sessions: enclosing.sessions + 1 });
 		},
 		[EFFECT_KIND.close]: async ([named, result]) => {
 			const application = applicationAt(named);
 			const [verdict, why] = resultOf(result);
 			await host.close(application.path, application.node, verdict, whyOf(application, why));
-			const { above } = application;
-			if (above !== undefined) parts.push(partTerm(application.path, above.group, `node(apply, ${application.node}, ${verdict})`, application.bindings));
 			return verdict;
 		},
 	};
