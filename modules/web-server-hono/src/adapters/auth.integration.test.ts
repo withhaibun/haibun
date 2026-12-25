@@ -1,13 +1,16 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { listenHttpOn, type THttpHandler, type THttpListener } from "@haibun/core/lib/adapters/listen.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { caveatRefusal, ELSEWHERE_AT, ELSEWHERE_URL, LOOPBACK_CAVEAT, underCaveat, unlistedHostRefusal, withReadsHosts } from "@haibun/core/lib/test/lib.js";
-import { ASKS_TO_SIGN_IN, CHECK_ITS_PROXY, SET_BASIC_AUTH, unsignedRequest, whyNotSignedInOnly } from "./auth.js";
+import { ASKS_TO_SIGN_IN, CHECK_ITS_PROXY, SET_BASIC_AUTH, SIGN_IN_CHECK_MS, unsignedRequest, whyNotSignedInOnly } from "./auth.js";
 
 describe("the check that an address asks its visitors to sign in", () => {
 	const listening: THttpListener[] = [];
-	afterEach(() => Promise.all(listening.splice(0).map(({ close }) => close())));
+	afterEach(async () => {
+		vi.restoreAllMocks();
+		await Promise.all(listening.splice(0).map(({ close }) => close()));
+	});
 	/** The address of a server that responds to each request with `handle`. */
 	const served = async (handle: THttpHandler): Promise<string> => {
 		const listener = await listenHttpOn("a test's site", 0, LOOPBACK_INTERFACE, handle);
@@ -28,5 +31,23 @@ describe("the check that an address asks its visitors to sign in", () => {
 		expect(await check("http://127.0.0.1:1/")()).toContain(CHECK_ITS_PROXY);
 		expect(await check(await served((_request, response) => response.writeHead(200).end("a page")))()).toContain(SET_BASIC_AUTH);
 		expect(await check(await served((_request, response) => response.writeHead(ASKS_TO_SIGN_IN).end()))()).toBeUndefined();
+	});
+
+	it("ends the response's connection once its status is read, where its body goes on", async () => {
+		let closed: () => void = () => undefined;
+		const ended = new Promise<void>((resolve) => {
+			closed = resolve;
+		});
+		const address = await served((_request, response) => void response.writeHead(ASKS_TO_SIGN_IN).on("close", closed).write("a body that goes on"));
+		expect(await check(address)()).toBeUndefined();
+		await ended;
+	});
+
+	it("fails where the address accepts the request and doesn't respond within the check's time limit", async () => {
+		const limits: number[] = [];
+		const withinOneTick = AbortSignal.timeout(0);
+		vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (limits.push(ms), withinOneTick));
+		expect(await check(await served(() => undefined))()).toContain(CHECK_ITS_PROXY);
+		expect(limits).toEqual([SIGN_IN_CHECK_MS]);
 	});
 });
