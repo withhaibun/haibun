@@ -109,7 +109,7 @@ export const isUnderComponents = (path: string): boolean => {
 
 /** A step a component calls: its method, and the actions a call of it holds, which are the step's required action, the read at its
  *  `readsAt` level and the write action of each level at which its contract writes. */
-export type TComponentStep = { method: string; case?: string; allowedAction: readonly string[] };
+export type TComponentStep = { method: string; allowedAction: readonly string[] };
 
 /** A component's delegation as the instance resolves it: the stepper that declares it, its reason, the steps it calls, the actions
  *  its delegation allows, which are the actions of every step it calls or the actions it states, and the types it reads. */
@@ -117,7 +117,7 @@ export type TComponentGrant = { component: string; stepper: string; steps: reado
 
 /** A step a component calls, acting as `principal`: the party its protocol proved, such as an activity's signer, or undefined where its
  *  protocol doesn't prove a party. */
-export type TComponentStepCall = { method: string; case?: string; principal: string | undefined };
+export type TComponentStepCall = { method: string; principal: string | undefined };
 
 /** Whether a component holds its delegation: the delegation it presents and its chain's earliest expiry, or why it doesn't hold one. */
 export type TComponentHold = { held: true; delegation: string; expires: string } | { held: false; refused: string };

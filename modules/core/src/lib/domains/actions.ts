@@ -179,7 +179,7 @@ export function requiredAction(stepperName: string, stepName: string, step: TSte
 	return readAction(step.readsAt === undefined ? Access.public : step.readsAt);
 }
 
-/** The fields that state what a call of a step requires, which its descriptor, each of its cases and its signature state. */
+/** The fields that state what a call of a step requires, which its descriptor and its signature state. */
 export const RequirementFields = {
 	/** The action a caller holds to call the step. */
 	capability: ActionSchema,

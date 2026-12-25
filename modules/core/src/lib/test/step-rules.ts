@@ -13,7 +13,6 @@
  */
 import { STATEMENT_BINDING_PATTERN, VALUE_BINDING_PATTERN } from "../steps/domains/binding.js";
 import { execFileSync } from "node:child_process";
-import { stepForms } from "../steps/domains/step-cases.js";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import ts from "typescript";
@@ -146,10 +145,8 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 			if (pattern === undefined || seen.has(`${declaredBy}.${key}`)) return [];
 			seen.add(`${declaredBy}.${key}`);
 			const kind: TPatternKind = step.gwta === undefined ? "exact" : "gwta";
-			// A step with cases is read as its cases: what each of them reads, returns and changes.
-			const forms = stepForms(declaredBy, key, step).map((form) => form.step);
-			const changes = forms.flatMap((form) => form.contract?.changes ?? []);
-			const declaredDomains = [...new Set(forms.flatMap(productDomains))];
+			const changes = step.contract?.changes ?? [];
+			const declaredDomains = productDomains(step);
 			const combinator = step.transformsList !== undefined;
 			const declared = {
 				file,
@@ -158,8 +155,8 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 				kind,
 				pattern,
 				parameters: pattern.includes("{"),
-				read: forms.every(isRead),
-				readsRecords: forms.some((form) => form.readsAt !== undefined),
+				read: isRead(step),
+				readsRecords: step.readsAt !== undefined,
 				products: declaredDomains.length > 0,
 			};
 			return [
@@ -167,10 +164,10 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 					...declared,
 					combinator,
 					productDomains: declaredDomains,
-					listsChanges: forms.every((form) => form.contract?.changes !== undefined),
+					listsChanges: step.contract?.changes !== undefined,
 					changedTypes: changes.flatMap((change) => ("persistedAs" in change ? [change.persistedAs] : [])),
 					changedEdges: changes.flatMap((change) => ("relation" in change ? [change.relation] : [])),
-					written: forms.some((form) => form.contract?.written !== undefined),
+					written: step.contract?.written !== undefined,
 					declaresComparison: step.compares !== undefined,
 					phrase: phrases[key],
 					reading: step.reading,
@@ -395,7 +392,7 @@ export function undeclaredEffects(repository: string, steppers: readonly { file:
 		.filter(({ file }) => holdsOutside(repository, file, reachesOutside))
 		.flatMap(({ file, stepper }) =>
 			Object.entries(stepper.steps)
-				.filter(([key, step]) => stepForms(constructorName(stepper), key, step).some((form) => isRead(form.step) && form.step.contract?.actionType === undefined))
+				.filter(([, step]) => isRead(step) && step.contract?.actionType === undefined)
 				.map(([key]) => ({ file, finding: `${UNDECLARED_EFFECT}: ${constructorName(stepper)}.${key}` })),
 		);
 }
@@ -409,9 +406,8 @@ export function addressReads(repository: string, steppers: readonly { file: stri
 		.filter(({ file }) => opensConnections(repository, file))
 		.flatMap(({ file, stepper }) => {
 			const name = constructorName(stepper);
-			const readsAddress = ({ step }: { step: TStepperStep }) =>
-				isRead(step) && step.gwta !== undefined && domainsOfPattern(step.gwta).some((domain) => ADDRESS_DOMAINS.has(domain));
-			return Object.entries(stepper.steps).flatMap(([key, step]) => (stepForms(name, key, step).some(readsAddress) ? [{ file, finding: `${ADDRESS_READ}: ${name}.${key}` }] : []));
+			const readsAddress = (step: TStepperStep) => isRead(step) && step.gwta !== undefined && domainsOfPattern(step.gwta).some((domain) => ADDRESS_DOMAINS.has(domain));
+			return Object.entries(stepper.steps).flatMap(([key, step]) => (readsAddress(step) ? [{ file, finding: `${ADDRESS_READ}: ${name}.${key}` }] : []));
 		});
 }
 
@@ -439,7 +435,7 @@ export function listOperations(steps: readonly TDeclaredStep[], selections: Read
 	];
 }
 
-/** Each form of a step with a parameter that is a path of the host (`DOMAIN_FILE_PATH`), which requires neither the read nor the write of the host's
+/** Each step with a parameter that is a path of the host (`DOMAIN_FILE_PATH`), which requires neither the read nor the write of the host's
  *  files, so its caller reaches a file under the step's own action alone. `bounded` states each step whose own act bounds the path, such as to the
  *  sources of the project or a record's address, with how. A statement in it that names no such step is a finding, so it holds only what it excuses. */
 export function unstatedFiles(steppers: readonly { file: string; stepper: AStepper }[], bounded: Readonly<Record<string, string>>): TFound[] {
@@ -447,9 +443,9 @@ export function unstatedFiles(steppers: readonly { file: string; stepper: AStepp
 		Object.entries(stepper.steps).flatMap(([key, step]) => {
 			const name = constructorName(stepper);
 			const takesPath = ({ gwta }: TStepperStep) => gwta !== undefined && domainsOfPattern(gwta).includes(DOMAIN_FILE_PATH);
-			const requiresFiles = (form: TStepperStep) =>
-				actionsRequired(stepRequirements(name, key, form)).some((required) => capabilityAllows(required, READ_FILES_ACTION) || capabilityAllows(required, WRITE_FILES_ACTION));
-			return stepForms(name, key, step).some((form) => takesPath(form.step) && !requiresFiles(form.step)) ? [{ file, step: `${name}.${key}` }] : [];
+			const requiresFiles = () =>
+				actionsRequired(stepRequirements(name, key, step)).some((required) => capabilityAllows(required, READ_FILES_ACTION) || capabilityAllows(required, WRITE_FILES_ACTION));
+			return takesPath(step) && !requiresFiles() ? [{ file, step: `${name}.${key}` }] : [];
 		}),
 	);
 	return [
@@ -529,7 +525,7 @@ const undeclaredMarkdown = ({ description, descriptionMedia }: { description?: s
 export function undeclaredMedia(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
 	return steppers.flatMap(({ file, stepper }) => [
 		...Object.entries(stepper.steps)
-			.filter(([key, step]) => stepForms(constructorName(stepper), key, step).some((form) => undeclaredMarkdown(form.step)))
+			.filter(([, step]) => undeclaredMarkdown(step))
 			.map(([key]) => ({ file, finding: `${UNDECLARED_MEDIA}: ${constructorName(stepper)}.${key}` })),
 		...declaredDomains(stepper)
 			.filter(undeclaredMarkdown)

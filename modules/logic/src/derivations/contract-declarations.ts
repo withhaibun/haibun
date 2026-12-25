@@ -25,7 +25,7 @@ import {
 import { statementPredicates } from "@haibun/core/lib/steps/derivations/statement-predicates.js";
 import { phraseParts, stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { declaredForms, sentenceTerm, statementSentence, statementTerm } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
+import { declaredSteps, sentenceTerm, statementSentence, statementTerm } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { sameStatement } from "@haibun/core/lib/steps/derivations/statement-ast.js";
 
 type TContractFinding = { method: string; finding: string };
@@ -95,7 +95,7 @@ export function contractFindings(steppers: readonly AStepper[]): TContractFindin
 	const fieldFindings = (fieldOf: TField): string[] =>
 		fields.get(fieldOf.persistedAs)?.has(fieldOf.key) === true ? [] : [`${UNDECLARED_FIELD} (${fieldOf.persistedAs}.${fieldOf.key})`];
 	const changedFieldFindings = (fieldOf: TField): string[] => (edges.get(fieldOf.persistedAs)?.has(fieldOf.key) === true ? [] : fieldFindings(fieldOf));
-	const stepFindings = declaredForms(steppers).flatMap(({ stepperName, actionName, step }) => {
+	const stepFindings = declaredSteps(steppers).flatMap(({ stepperName, actionName, step }) => {
 		const { contract } = step;
 		if (contract === undefined) return [];
 		const named = new Set(stepParts(step).map(({ name }) => name));

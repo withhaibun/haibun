@@ -276,7 +276,7 @@ export const LINT_FINDING = {
 	/** A feature of this actuality has no recorded verdict: its level hasn't ended, and the last recorded actuality doesn't trace it. */
 	FEATURE_WITHOUT_EVIDENCE: "feature-without-evidence",
 } as const;
-/** A step no line states, and the actions a caller holds to call it: its own, or that of each of its cases. */
+/** A step no line states, and the actions a caller holds to call it. */
 const UnusedStepSchema = z.object({ stepName: z.string(), actions: z.array(ActionSchema).min(1) }).strict();
 /** A finding of the step graph's lint, or of the chain's, whose remedy opens the declaration it names, or is null where a package doesn't
  *  hold the declaration's file, as for a feature or a waypoint a caller sends as text. */

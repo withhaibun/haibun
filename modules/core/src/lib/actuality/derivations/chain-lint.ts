@@ -15,9 +15,8 @@ import type { TSourceLink } from "../../domains/source-link.js";
 import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";
 import type { TCause, TFeatureTrace } from "../domains/feature-trace.js";
 import type { TLinkLine } from "./feature-waypoints.js";
-import { actionsRequired } from "../../domains/actions.js";
+import { actionsRequired, stepRequirements } from "../../domains/actions.js";
 import { stepMethodName } from "../../steps/domains/step-method.js";
-import { formRequirements } from "../../steps/domains/step-cases.js";
 
 /** A feature's level in this actuality: its status, and whether the status ends the level. */
 type TFeatureLevel = { status: TLevelStatus; ended: boolean };
@@ -103,7 +102,7 @@ export const unusedSteps = (steppers: readonly AStepper[], stated: ReadonlySet<s
 			{
 				kind: LINT_FINDING.UNUSED_STEP,
 				stepperName,
-				steps: steps.map(([stepName, step]) => ({ stepName, actions: [...new Set(formRequirements(stepperName, stepName, step).flatMap(actionsRequired))] })),
+				steps: steps.map(([stepName, step]) => ({ stepName, actions: actionsRequired(stepRequirements(stepperName, stepName, step)) })),
 			},
 		];
 	});

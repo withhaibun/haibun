@@ -25,10 +25,8 @@ export function qualifiersReadBy(step: TStepperStep): readonly TQualifierName[] 
 		read.add("atAccess");
 		read.add("atStore");
 	}
-	// A step with cases reads what its cases read: a call of it runs a case, which acts, and reads at the level the case states.
-	const cases = step.cases === undefined ? [] : Object.values(step.cases.of);
-	if (step.readsAt !== undefined || cases.some((stated) => stated.readsAt !== undefined)) read.add("atStore");
-	if (step.action !== undefined || step.context !== undefined || step.cases !== undefined) {
+	if (step.readsAt !== undefined) read.add("atStore");
+	if (step.action !== undefined || step.context !== undefined) {
 		read.add("holdingOnly");
 		read.add("readingAt");
 		read.add("onHost");

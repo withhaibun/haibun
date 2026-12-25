@@ -34,7 +34,7 @@ describe("WayfareStepper runs the steps after an ensure", () => {
 
 		expect(result.ok).toBe(true);
 		// "ensure Main Flow Done" passing implies the waypoint proof "variable ran_steps is 'yes'"
-		// held, so the body's `set ran_steps` step was not skipped.
+		// held, so the body's binding of `ran_steps` was not skipped.
 	});
 
 	it.each(["The table is laid", "A table is laid"])("ensures a waypoint whose name starts with an article: %s", async (name) => {

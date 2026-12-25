@@ -5,8 +5,7 @@
 import { OwnRootSchema } from "../../domains/authority-types.js";
 import { DomainKeySchema } from "../../domains/domains.js";
 import { jsonSchemaFor } from "../../domains/json-schema-of.js";
-import { declaredPhrases, type AStepper, type TStepCases, type TStepperStep } from "../domains/stepper.js";
-import { caseStep } from "../domains/step-cases.js";
+import { declaredPhrases, type AStepper, type TStepperStep } from "../domains/stepper.js";
 import { MODIFIER } from "../../domains/modifiers.js";
 import { isRead, stepRequirements } from "../../domains/actions.js";
 import { constructorName } from "../../domains/constructor-name.js";
@@ -14,7 +13,7 @@ import { stepMethodName } from "../domains/step-method.js";
 import { requiredNames, stepParts } from "../domains/phrase.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import { DOMAIN_RECORD_ID, registeredDomain, takesOneStatement, TYPE_NAMING_DOMAINS } from "../../domains/domains.js";
-import type { TInputSchema, TStepCaseDescriptor, TStepDescriptor } from "../domains/step-discovery.js";
+import type { TInputSchema, TStepDescriptor } from "../domains/step-discovery.js";
 import { resolveOutputSchema } from "./tool-validation.js";
 import { CONTRACT_CHECK, contractProducts, StepContractSchema, type TContractSentences } from "../domains/contract.js";
 import { statementSentence } from "./predicate-registry.js";
@@ -78,7 +77,6 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 		...(stepDef.recordIds ? { recordIds: stepDef.recordIds } : {}),
 		...(stepDef.recordData ? { recordData: stepDef.recordData } : {}),
 		...stepRequirements(stepperName, stepName, stepDef),
-		...(stepDef.cases === undefined ? {} : { cases: declaredCases(stepperName, stepName, stepDef, paramDomainKeys, world) }),
 		...(stepDef.admitsOwnRoot === undefined ? {} : { admitsOwnRoot: OwnRootSchema.parse(stepDef.admitsOwnRoot) }),
 		kaname: stepDef.kaname === true,
 		fallback: stepDef.fallback === true,
@@ -89,27 +87,6 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 		outputSchema: outputSchema === undefined ? undefined : jsonSchemaFor(`${step}: its products schema`, outputSchema, "output"),
 	};
 	return { descriptor, paramDomainKeys };
-}
-
-/** Returns the cases a step's descriptor states. Throws where the parameter that states the case isn't one of the pattern's, where its
- *  domain doesn't state its values, and where a case isn't one of those values, so a line can't state a case without its declaration. */
-function declaredCases(stepperName: string, stepName: string, stepDef: TStepperStep, paramDomainKeys: Map<string, string>, world: TWorld): TStepCaseDescriptor[] {
-	const step = `step ${stepperName}.${stepName}`;
-	const { by } = stepDef.cases as TStepCases;
-	const takes = paramDomainKeys.get(by);
-	if (takes === undefined) throw new Error(`${step}: its cases are stated by {${by}}, which its pattern doesn't take`);
-	const values = registeredDomain(world.domains, takes, `${step}: {${by}}`).values;
-	if (values === undefined) throw new Error(`${step}: {${by}} states its case in ${takes}, which doesn't state its values; declare the domain with an enumerated schema`);
-	return Object.entries((stepDef.cases as TStepCases).of).map(([name, stated]) => {
-		const form = { step: caseStep(stepperName, stepName, stepDef, name) as TStepperStep };
-		if (!values.includes(name)) throw new Error(`${step}: declares the case ${name}, which isn't a value of ${takes}: ${values.join(", ")}`);
-		return {
-			name,
-			description: stated.description,
-			...stepRequirements(stepperName, stepName, form.step),
-			...(form.step.contract === undefined ? {} : { contract: contractSentences(form.step) }),
-		};
-	});
 }
 
 /** The refusal of a `field` that pairs a parameter with a parameter that doesn't name a record's type. */

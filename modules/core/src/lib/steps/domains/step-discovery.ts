@@ -71,14 +71,9 @@ const OptionalText = z.string().optional();
 const InputSchemaSchema = z.looseObject({ type: z.literal("object"), properties: z.record(z.string(), z.record(z.string(), z.unknown())), required: z.array(z.string()) });
 export type TInputSchema = z.infer<typeof InputSchemaSchema>;
 
-/** A step as every caller discovers it. A step another host declares is named with that host's prefix. */
-/** A case of a step with cases as a caller discovers it: the value of the step's parameter that states it, what a call of it requires,
- *  what it does, and its contract. */
-const StepCaseSchema = z.object({ name: z.string().min(1), description: z.string(), ...RequirementFields, contract: StepContractSchema.optional() }).strict();
-export type TStepCaseDescriptor = z.infer<typeof StepCaseSchema>;
-
 const StepFormatSchema = z.object({ mediaType: z.string().min(1), of: z.string().min(1).optional() }).strict() satisfies z.ZodType<TStepFormat>;
 
+/** A step as every caller discovers it. A step another host declares is named with that host's prefix. */
 export const StepDescriptorSchema = z
 	.object({
 		method: StepMethodSchema,
@@ -104,9 +99,6 @@ export const StepDescriptorSchema = z
 		/** Each parameter taking a record's fields, with the parameter naming the record's type. */
 		recordData: z.record(z.string(), z.string()).optional(),
 		...RequirementFields,
-		/** The cases of a step with cases, each with the value that states it and what a call of it requires. A call of the step requires
-		 *  the action of the case it states, and the descriptor's own `capability` holds no case. A listing shows a caller the cases it holds. */
-		cases: z.array(StepCaseSchema).min(1).optional(),
 		/** The reason a key calls the step by invoking its own root, where the step admits that root. */
 		admitsOwnRoot: OwnRootSchema.optional(),
 		/** The access levels of the records the step writes, where it states them for a route that calls it. */

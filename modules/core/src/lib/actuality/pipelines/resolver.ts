@@ -1,4 +1,3 @@
-import { statedCase } from "../../steps/domains/step-cases.js";
 import type { TExpandedFeature, TExpandedLine, TFeature, TFeatures } from "../domains/actuality.js";
 import type { TWorld } from "../domains/world.js";
 import { type TSeqPath, SCENARIO_START, HEADINGS, isPendingScenario, type TStepValue } from "../../domains/protocol.js";
@@ -317,7 +316,7 @@ export class Resolver {
 	 * written.
 	 */
 	findSingleStepAction(line: string, read = this.lineReadings(line)): TStepAction {
-		return this.refusingWritten(line, statedCase(statingDuration(line, this.parsedStepAction(line, LOOSENESS.implication, read))));
+		return this.refusingWritten(line, statingDuration(line, this.parsedStepAction(line, LOOSENESS.implication, read)));
 	}
 
 	/** Returns the one step a line parses to, as findSingleStepAction does, without holding the terms it writes to their domains. `looseness` states how loosely the statement
@@ -777,7 +776,7 @@ function dispatchedStatement(
 			];
 		}),
 	);
-	return { source, in: line, seqPath, action: statedCase({ ...action, stepValuesMap, options: [...statement.options] }), statements };
+	return { source, in: line, seqPath, action: { ...action, stepValuesMap, options: [...statement.options] }, statements };
 }
 
 /** The step a record's statement dispatches to (`dispatchedStatement`), or a Resolver error step where it doesn't dispatch, since a record's statement can name a

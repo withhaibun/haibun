@@ -15,7 +15,6 @@ import { constructorName } from "../../domains/constructor-name.js";
 import { actionRefused, carriedRefusal, refusedResult } from "../../transport/domains/rpc-wire.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
 import { stepDeclaration } from "../derivations/step-tools.js";
-import { stepForms } from "../domains/step-cases.js";
 import { ownRootActions } from "../derivations/own-root.js";
 import { validateProducts } from "../derivations/tool-validation.js";
 import { argumentsOf, parsedStatement } from "./populate-action-args.js";
@@ -38,22 +37,7 @@ export type StepTool = {
 	/** True if the step action is an async function. The step start event carries it, since an async action's running time is observable. */
 	isAsync: boolean;
 	handler: (featureStep: TFeatureStep, world: TWorld) => Promise<TActionResult>;
-	/** The tool of each case of a step with cases, by the case's name. A call of the step runs the tool of the case it states. */
-	cases?: ReadonlyMap<string, StepTool>;
 };
-
-/** Returns the tool a call of `tool` runs: the tool itself, or the tool of the case the call states where the step declares cases.
- *  Undefined where the step declares cases and the call doesn't state one of them, so no call runs a step with cases as the step itself. */
-export const calledTool = (tool: StepTool | undefined, stated: string | undefined): StepTool | undefined =>
-	tool === undefined || tool.descriptor.cases === undefined ? tool : stated === undefined ? undefined : tool.cases?.get(stated);
-
-/** Returns a descriptor as a caller holding `held` reads it: the step where the caller may call it, with the cases the caller holds
- *  where it declares cases. Undefined where the caller may not call it, or holds none of its cases. */
-function heldForm(held: string | string[] | undefined, step: TStepDescriptor): TStepDescriptor | undefined {
-	if (step.cases === undefined) return mayCall(held, step) ? step : undefined;
-	const cases = step.cases.filter((stated) => mayCall(held, stated));
-	return cases.length === 0 ? undefined : { ...step, cases };
-}
 
 /** The refusal of a step name that actuality doesn't register, which names where the registered steps are listed. */
 export const notRegisteredStepRefusal = (name: string): string => `"${name}" isn't a step actuality registers; show steps lists the method names actuality registers`;
@@ -133,24 +117,6 @@ export class StepRegistry {
 		return tool;
 	}
 
-	/** Returns the case a call of `name` with `input` states, or undefined where the step doesn't declare cases. Throws where the step
-	 *  declares cases and the call doesn't state one of them, so a caller reads what the call requires from the case alone. */
-	caseStatedBy(name: string, input: Record<string, unknown>): string | undefined {
-		const tool = this.named(name);
-		const by = tool.stepDef?.cases?.by;
-		if (by === undefined) return undefined;
-		const stated = input[by];
-		if (typeof stated === "string" && tool.cases?.has(stated) === true) return stated;
-		throw new Error(`"${name}" runs as the case its {${by}} states, and the call doesn't state one of ${[...(tool.cases?.keys() ?? [])].join(", ")}`);
-	}
-
-	/** Returns the tool a call of `name` with `input` runs: the step's tool, or the tool of the case `input` states. */
-	calledWith(name: string, input: Record<string, unknown>): StepTool {
-		const tool = this.named(name);
-		const stated = this.caseStatedBy(name, input);
-		return stated === undefined ? tool : (tool.cases?.get(stated) ?? tool);
-	}
-
 	list(): StepTool[] {
 		return Array.from(this.tools.values());
 	}
@@ -167,7 +133,7 @@ export class StepRegistry {
 	/** The steps whose required action `held` holds. Every listing of actuality's steps to a caller reads this, so a listing
 	 *  shows a caller only the steps it may call. */
 	heldBy(held: string | string[] | undefined): TStepDescriptor[] {
-		return this.descriptors().flatMap((step) => heldForm(held, step) ?? []);
+		return this.descriptors().filter((step) => mayCall(held, step));
 	}
 
 	get size(): number {
@@ -221,13 +187,8 @@ export function createStepTool(stepper: AStepper, stepName: string, stepDef: TSt
 		// A step the engine proves by its reading runs apart from its caller, as its proof awaits each of its calls.
 		isAsync: stepDef.action === undefined || constructorName(stepDef.action) === "AsyncFunction",
 		handler: createStepHandler(descriptor.stepperName, stepName, stepDef),
-		...(stepDef.cases === undefined ? {} : { cases: caseTools(stepper, stepName, stepDef, world) }),
 	};
 }
-
-/** Returns the tool of each case of a step: the step's own tool, with the case's step, its descriptor and its handler. */
-const caseTools = (stepper: AStepper, stepName: string, stepDef: TStepperStep, world: TWorld): Map<string, StepTool> =>
-	new Map(stepForms(constructorName(stepper), stepName, stepDef).map((form) => [form.case as string, createStepTool(stepper, stepName, form.step, world)]));
 
 /** A call with the stages of a statement's list: a list combinator's call passes them on to the last step of its statement,
  *  and the step whose products domain declares the list takes the query of their first stages where it takes one, and
@@ -296,7 +257,6 @@ export const stepThrewSaid = (detail: string): string => `the step threw: ${deta
  */
 export function createStepHandler(stepperName: string, stepName: string, stepDef: TStepperStep): (featureStep: TFeatureStep, world: TWorld) => Promise<TActionResult> {
 	return async (featureStep: TFeatureStep, world: TWorld): Promise<TActionResult> => {
-		if (stepDef.cases !== undefined) return actionNotOK(`${stepperName}.${stepName} runs as the case its {${stepDef.cases.by}} states; dispatch it through proveStep`);
 		if (stepDef.action === undefined)
 			return actionNotOK(`${stepperName}.${stepName} is proved by the logic engine from its reading ${stepDef.reading}; prove it through proveStep`);
 		try {
