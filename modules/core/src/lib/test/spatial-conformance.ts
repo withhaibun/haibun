@@ -10,7 +10,7 @@ import { declareDomain } from "../domains/declared-at.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { callerAt, runInCall } from "../domains/capability-context.js";
 import { EVERY_ACTION, readAction } from "../domains/actions.js";
-import { DensityQuerySchema, GraphQuerySchema, MAX_BOX_CELLS, MAX_CELL_PRECISION, pageBound, startsWithOneOf } from "../steps/domains/quad-types.js";
+import { DensityQuerySchema, GraphQuerySchema, holdsOneOf, MAX_BOX_CELLS, MAX_CELL_PRECISION, pageBound, startsWithOneOf } from "../steps/domains/quad-types.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { referenceTo } from "../records/domains/unit.js";
 import { SPATIAL_CELL_FIELD, boxCondition, cellKeyOf } from "../records/derivations/spatial-cell.js";
@@ -236,6 +236,8 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 			expect(GraphQuerySchema.safeParse({ label: PLACE, accessLevel: Access.public, filters: [startsWithOneOf(SPATIAL_CELL_FIELD, tooMany)], bound: pageBound(5) }).success).toBe(
 				false,
 			);
+			const manyIn = Array.from({ length: 300 }, (_, i) => `id-${i}`);
+			expect(GraphQuerySchema.safeParse({ label: PLACE, accessLevel: Access.public, filters: [holdsOneOf("id", manyIn)], bound: pageBound(5) }).success).toBe(true);
 			expect(DensityQuerySchema.safeParse({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: MAX_CELL_PRECISION + 1, accessLevel: Access.public }).success).toBe(false);
 		});
 	});

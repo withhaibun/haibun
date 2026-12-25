@@ -37,8 +37,6 @@ export const SPATIAL_CELL_FIELD = "spatialCell";
 export const MAX_CELL_PRECISION = 12;
 /** Maximum number of whole-cell prefixes allowed in a single `startsWith` condition. */
 export const MAX_BOX_CELLS = 64;
-/** Maximum number of values allowed in a single `in` condition. */
-export const MAX_CONDITION_VALUES = 256;
 
 export const SearchConditionSchema = z
 	.object({
@@ -47,7 +45,7 @@ export const SearchConditionSchema = z
 		value: z.string(),
 		value2: z.string().optional(),
 		/** The values of an `in` or multi-prefix `startsWith` condition: the field holds or starts with any one of them. */
-		values: z.array(z.string()).max(MAX_CONDITION_VALUES).optional(),
+		values: z.array(z.string()).optional(),
 		/** The relations beneath the relation `predicate` (`rdfs:subPropertyOf`) that the condition compares as well: a link of one of them is a link of
 		 *  `predicate`, so a record that states either satisfies it. A condition without them compares the relation `predicate` alone. */
 		beneath: z.array(z.string().min(1)).min(1).optional(),
