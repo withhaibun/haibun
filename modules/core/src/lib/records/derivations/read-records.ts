@@ -72,6 +72,7 @@ import {
 	type TRegisteredDomain,
 	declaredEdgeRel,
 } from "../../domains/resources.js";
+import { classFieldOf, type TClassField } from "../../domains/context-terms.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { readIdOf, recordIri } from "./record-iri.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
@@ -139,6 +140,8 @@ export type TReadDeclaration = {
 	nameFrom?: string;
 	/** Set where a published context the type conforms to (`standardContexts`) names the record by the type's id field, as the W3C's does by `id`. */
 	idNamesNode?: true;
+	/** The field that states the classes of a record beside the type's own, where the type declares one. */
+	classes?: TClassField;
 };
 
 /** Returns the params of a call a record of type `label`, id `id` and fields `record` offers: the record by its id under the call's
@@ -222,6 +225,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 		const { id, heldBy, digests, keys, claim, links, observesActuality, writtenByEngine, keepsRevisions, writtenOnce, nameFrom, standardContexts = [] } = domain.topology;
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
+		const classes = classFieldOf(domain.topology);
 		const contents = contentFieldsOf(domain.topology.properties);
 		const hostOnly = hostOnlyFieldsOf(domain.topology.properties);
 		const rels = withUniversalLabel(Object.fromEntries(Object.entries(domain.topology.properties).map(([field, def]) => [field, relOf(def)])));
@@ -260,6 +264,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			...(writtenOnce === undefined ? {} : { writtenOnce }),
 			...(nameFrom === undefined ? {} : { nameFrom }),
 			...(standardContexts.length > 0 && id === STANDARD_ID ? { idNamesNode: true as const } : {}),
+			...(classes === undefined ? {} : { classes }),
 		};
 	};
 	const declarations: TReadDeclarations = {

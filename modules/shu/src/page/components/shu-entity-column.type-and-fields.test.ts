@@ -21,6 +21,7 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, targetSelector, concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { RDF_TYPE_TERM } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The href of a link to a type's view, as the column's markup serializes it. */
 const typeHref = (domain: string) => `href="${refHref({ kind: REF_DENOTES.type, target: { domain } })}"`;
@@ -31,7 +32,10 @@ const SERVED_CONTEXT = {
 	"@version": 1.1,
 	hbn: HAIBUN_NS,
 	vcstatus: "https://w3id.org/vc-status#",
-	Document: { "@id": "cred:Document", "@context": { type: { "@id": "@type" }, statusListIndex: { "@id": "vcstatus:statusListIndex" }, accessLevel: { "@id": "hbn:accessLevel" } } },
+	Document: {
+		"@id": "cred:Document",
+		"@context": { type: { "@id": RDF_TYPE_TERM }, statusListIndex: { "@id": "vcstatus:statusListIndex" }, accessLevel: { "@id": "hbn:accessLevel" } },
+	},
 };
 
 /** The name a Flag declares an edge and a Widget a property. */

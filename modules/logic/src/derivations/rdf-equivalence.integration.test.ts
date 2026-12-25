@@ -16,22 +16,29 @@ import { getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js"
 import { recordTermsOf } from "../pipelines/record-terms.js";
 import { Access, GeneratedAtTimeTextSchema, HAIBUN_NS, HAS_BODY_EDGE, LinkRelations, PROPERTY_HOLDS, recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/domains/util.js";
-import { DID_DID_DOCUMENT, DID_SERVICE, DID_VERIFICATION_METHOD, EARL_OUTCOME_PROPERTY, NAMESPACE, RDF, SEC, XSD } from "@haibun/core/lib/domains/vocabularies.js";
+import { DID_DID_DOCUMENT, DID_SERVICE, DID_VERIFICATION_METHOD, EARL_OUTCOME_PROPERTY, NAMESPACE, RDF, RDF_TYPE_TERM, SEC, XSD } from "@haibun/core/lib/domains/vocabularies.js";
 import { DEF_PROTO_OPTIONS, getTestWorldWithOptions } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "../logic-stepper.js";
 import { equivalenceDifferences, fieldComparisons, STRUCTURED_FORMS, VALUE_FORMS, type TFieldComparison } from "../test/rdf-equivalence.js";
 
 const RECORDS = recordsAt("https://records.example");
-/** A context a standard publishes, which states `expires` a time under ZCAP-LD's term and `controller` an IRI under ZCAP-LD's term. */
+/** A context a standard publishes, which states `expires` a time under ZCAP-LD's term, `controller` an IRI under ZCAP-LD's term, and `id` and `type` the
+ *  keywords that name a node and state its classes. */
 const STANDARD_CONTEXT = "https://context.example/standard/v1";
-registerContext(STANDARD_CONTEXT, { "@context": { expires: { "@id": SEC.expires, "@type": XSD.dateTime }, controller: { "@id": SEC.controller, "@type": "@id" } } });
+registerContext(STANDARD_CONTEXT, {
+	"@context": { id: "@id", type: "@type", expires: { "@id": SEC.expires, "@type": XSD.dateTime }, controller: { "@id": SEC.controller, "@type": "@id" } },
+});
+/** The vocabulary that a class of a record of the type of each kind is a term of. */
+const CLASSES = "https://classes.example/ns#";
 
-/** A type that declares a field of each kind: text, an IRI, a term of a vocabulary, two text fields a standard context defines, a structured value and a list of them. */
+/** A type that declares a field of each kind: text, an IRI, a term of a vocabulary, two text fields a standard context defines, a structured value and a list of them, and the classes
+ *  of its record. */
 const KINDS = "EquivalenceKinds";
 const kindsDomain = declareDomain({
 	selectors: [KINDS],
 	schema: z.object({
 		id: z.string(),
+		type: z.array(z.string()),
 		generatedAtTime: GeneratedAtTimeTextSchema,
 		name: z.string(),
 		attributedTo: z.string(),
@@ -49,6 +56,7 @@ const kindsDomain = declareDomain({
 		standardContexts: [STANDARD_CONTEXT],
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,
+			type: { rel: LinkRelations.CONTEXT.rel, iri: RDF_TYPE_TERM, vocab: CLASSES },
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 			name: LinkRelations.NAME.rel,
 			attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
@@ -108,6 +116,18 @@ describe("a record's N3 quads and the quads of its JSON-LD", () => {
 		expect(objectIn(comparisons, "parts", "list"), "a list of structured values is one JSON literal, not one of each item").toBe(json(STRUCTURED_FORMS.list));
 		const predicates = comparisons.filter(({ field, form }) => field === "controller" && form === "iri").flatMap(({ n3 }) => n3);
 		expect(predicates.join("\n"), "the field's predicate is the standard's IRI").toContain(`<${SEC.controller}>`);
+	});
+
+	it("state each class a record states as an IRI, a bare name as a term of the vocabulary the field declares", { timeout: 60_000 }, async () => {
+		const comparisons = (await fieldComparisons(mapDefinitionsToDomains([kindsDomain], resolveOrigin), RECORDS)).filter(({ label, field }) => label === KINDS && field === "type");
+		const classes = Object.fromEntries(
+			comparisons.map(({ form, n3 }) => [
+				form,
+				n3.flatMap((quad) => (quad.includes(`<${RDF.type}>`) && !quad.endsWith(`<${HAIBUN_NS}${KINDS}>`) ? [quad.split(" ").slice(2).join(" ")] : [])),
+			]),
+		);
+		const { text, iri, compact, name } = VALUE_FORMS;
+		expect(classes).toEqual({ text: [`<${CLASSES}${encodeURIComponent(text)}>`], iri: [`<${iri}>`], compact: [`<${CLASSES}${compact}>`], name: [`<${CLASSES}${name}>`] });
 	});
 
 	it("expands each term of the DID vocabulary through its prefix, and states a DID as written, in JSON-LD and in N3", { timeout: 60_000 }, async () => {

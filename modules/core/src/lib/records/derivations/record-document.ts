@@ -2,6 +2,7 @@
  * A record as JSON-LD states it: as a node of a document, which an export writes and an import reads, and as the document its address
  * serves. Both state each edge as a reference to a record IRI, which the served context expands to the address of the record it reaches.
  */
+import { classIriOf } from "../../domains/context-terms.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { isRecord } from "../../domains/json-text.js";
@@ -28,7 +29,7 @@ const iriReference = ({ label, id }: { label: string; id: string }): { "@id": st
  * Returns a record a read states, with its edges and the records it owns, as a JSON-LD node. Each value is stated as the document holds
  * it: a reference by its target's record IRI, a record the read embeds as a node, and a literal as it is. A literal under an edge field
  * of the record's type is the id of the edge's target, as a write reads it (`edgeFieldOf`), and the node states it as a reference too. A
- * JSON-LD processor reads the id alone as a relative IRI and drops its statement. The node leaves out the record's links, the calls its
+ * JSON-LD processor reads the id alone as a relative IRI and drops its statement. A class a record states is stated by its IRI. The node leaves out the record's links, the calls its
  * type offers a reader, which each read derives from the type and no record states. Where a published context of the type names the record
  * by its id field, the node states its `@id` alone, since a JSON-LD processor refuses a node named twice.
  */
@@ -41,6 +42,7 @@ export const documentNode =
 			const named = referencedName(value);
 			if (named !== undefined) return iriReference(named);
 			if (isRecord(value)) return documentNode(partOf)(value);
+			if (declaration?.classes?.field === key && typeof value === "string") return classIriOf(declaration.classes, value);
 			const fieldEdge = edgeFieldOf(declaration, key);
 			return fieldEdge === undefined || value === null ? value : iriReference(namedByField(String(label), key, fieldEdge, value));
 		};

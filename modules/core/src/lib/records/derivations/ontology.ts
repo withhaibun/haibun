@@ -35,6 +35,7 @@ import {
 	type TRegisteredDomain,
 	edgeRelOf,
 } from "../../domains/resources.js";
+import { classFieldOf } from "../../domains/context-terms.js";
 import { relOf } from "../../domains/hypermedia.js";
 import type { TCluster, TClusteredQuads, TQuad } from "../../steps/domains/quad-types.js";
 import { ONTOLOGY_FIELD } from "../domains/ontology.js";
@@ -200,9 +201,12 @@ export function ontologyToQuads(domains: Record<string, TRegisteredDomain>): TCl
 	for (const d of Object.values(domains)) {
 		const { topology } = d;
 		if (!isPersisted(topology)) continue;
-		const { persistedAs, properties, edges } = topology;
+		const { persistedAs, edges } = topology;
+		// The classes a record states are the object of `rdf:type`, RDF's own property, which isn't a property of the type.
+		const classes = classFieldOf(topology)?.field;
+		const properties = Object.entries(topology.properties).filter(([field]) => field !== classes);
 		const fields = [
-			...Object.entries(properties).map(([field, def]) => ({ field, rel: relOf(def), iri: fieldIri(topology, field, relOf(def), propertyIriOf(def)), ranges: [] as string[] })),
+			...properties.map(([field, def]) => ({ field, rel: relOf(def), iri: fieldIri(topology, field, relOf(def), propertyIriOf(def)), ranges: [] as string[] })),
 			...Object.entries(edges === undefined ? {} : edges).flatMap(([edge, def]) => {
 				const rel = edgeRelOf(edge, def);
 				return rel === undefined ? [] : [{ field: edge, rel, iri: fieldIri(topology, edge, rel, def.iri), ranges: edgeRanges(def) }];

@@ -3,8 +3,9 @@
  * IRI, the kind of RDF term its value is, and the IRI a string value names. `resolveTermDefinitions` reads the definitions from the
  * processed context, and a projection of records to RDF reads them, so its terms are those the records' JSON-LD states.
  */
+import type { TClassField } from "../../domains/context-terms.js";
 import { isAbsoluteIri } from "../../domains/iri.js";
-import { JSON_LD_JSON } from "../../domains/vocabularies.js";
+import { JSON_LD_JSON, RDF } from "../../domains/vocabularies.js";
 
 /** The kinds of RDF term a field's value is: an IRI, an IRI of a vocabulary's term, a JSON literal, or a literal. The first three are
  *  the JSON-LD keywords a term definition states as its `@type`. */
@@ -18,6 +19,26 @@ export type TValueScope = { readonly terms: ReadonlyMap<string, string>; readonl
 export type TTermDefinition = { readonly iri: string; readonly kind: TTermKind; readonly datatype?: string; readonly scope: TValueScope };
 /** Each persisted type's processed definitions, by its label and the field's name. */
 export type TTermDefinitions = ReadonlyMap<string, ReadonlyMap<string, TTermDefinition>>;
+
+/** The definition of the field that states the classes of a type's records: `rdf:type`, with the vocabulary that names a class (`classIriOf`). */
+export type TClassDefinition = { readonly iri: string; readonly classes: TClassField };
+
+/** The refusal of a type's field that the served context leaves without a definition. */
+export const undefinedTermRefusal = (label: string, key: string): string =>
+	`the served context doesn't define the field ${key} of ${label}, so no term states its value. Declare the field with a term of a vocabulary, or pass the definitions that resolveTermDefinitions returns for the same domains`;
+
+/** Returns the definition of the field or edge `key` of a type. The field that states a record's classes is `rdf:type`, whichever keyword a published context maps
+ *  it to. The id field that a published context names the record by has none, since the record's own IRI states it. Throws for another key without one. */
+export function statedDefinition(
+	{ label, idField, classes }: { readonly label: string; readonly idField: string; readonly classes?: TClassField },
+	defined: ReadonlyMap<string, TTermDefinition>,
+	key: string,
+): TTermDefinition | TClassDefinition | undefined {
+	if (classes !== undefined && key === classes.field) return { iri: RDF.type, classes };
+	const definition = defined.get(key);
+	if (definition === undefined && key !== idField) throw new Error(undefinedTermRefusal(label, key));
+	return definition;
+}
 
 /** The separator of a compact IRI's prefix, and what follows it in an IRI with an authority, which a prefix doesn't expand. */
 const [PREFIX_END, AUTHORITY_START] = [":", "//"];

@@ -128,6 +128,7 @@ import { normalizeStepKey } from "../derivations/steps.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
 import { referencedIds, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { RDF_TYPE_TERM } from "@haibun/core/lib/domains/vocabularies.js";
 import { safeHTML } from "../derivations/safe-html.js";
 
 type VertexData = Record<string, unknown>;
@@ -1303,10 +1304,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		});
 	}
 
-	/** True when the served @context aliases this field to the JSON-LD `@type` keyword, whose values are the entity's
-	 *  classes rather than ordinary data. */
+	/** True when the served @context states this field as `rdf:type`, whose values are the entity's classes rather than ordinary data. */
 	private isTypeField(propertyName: string): boolean {
-		return this.fieldIri(propertyName) === "@type";
+		return this.fieldIri(propertyName) === RDF_TYPE_TERM;
 	}
 
 	/** Render the rdf:type field the standard JSON-LD way: named `@type`, its values the entity's classes: each a link

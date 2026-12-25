@@ -1,4 +1,5 @@
 /** Declares what a write reads of a type's declaration. A store derives a unit's parts from it. */
+import type { TClassField } from "../../domains/context-terms.js";
 import { RESOURCE_LABEL, type TContentField, type TRecordKey } from "../../domains/resources.js";
 
 /** Whether an edge's target is a record the store holds or the unit writes, or a record the store may not hold yet. A store
@@ -80,6 +81,8 @@ export type TPartDeclaration = {
 	readonly nameFrom?: string;
 	/** Set where the context of a record's document names the record by its id field, so the document states the id as `@id` alone. */
 	readonly idNamesNode?: true;
+	/** The field that states the classes of a record beside the type's own, where the type declares one. */
+	readonly classes?: TClassField;
 	/** The fields and edges that state the claim a record of the type makes, where the type declares one. */
 	readonly claim?: { readonly key: readonly string[] };
 };

@@ -8,7 +8,7 @@ import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { getJsonLdContext, iriIn } from "../../domains/hypermedia.js";
 import { ontologyToQuads } from "../derivations/ontology.js";
 import { ONTOLOGY_FIELD } from "../domains/ontology.js";
-import { NAMESPACE, OWL, RDF, RDFS, SH, XSD } from "../../domains/vocabularies.js";
+import { NAMESPACE, OWL, RDF, RDF_TYPE_TERM, RDFS, SH, XSD } from "../../domains/vocabularies.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { projectShapeQuads } from "../derivations/shapes.js";
@@ -49,6 +49,7 @@ const domains = mapDefinitionsToDomains(
 				tags: z.array(z.string()),
 				steps: z.array(z.string()).min(1),
 				attributedTo: z.string(),
+				kinds: z.array(z.string()).optional(),
 			}),
 			description: "A ticket",
 			topology: {
@@ -65,6 +66,7 @@ const domains = mapDefinitionsToDomains(
 					ratio: LinkRelations.TAG.rel,
 					tags: LinkRelations.TAG.rel,
 					steps: LinkRelations.TAG.rel,
+					kinds: { rel: LinkRelations.CONTEXT.rel, iri: RDF_TYPE_TERM, vocab: "https://classes.example/ns#" },
 				},
 				edges: { attributedTo: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: PERSON } },
 			},
@@ -169,6 +171,12 @@ describe("the two ontology sources", () => {
 		ontologyToQuads(domains)
 			.quads.filter((one) => predicates.includes(one.predicate))
 			.map(({ subject, object }) => `${iriOfProperty.get(subject) ?? iriIn(context, `hbn:${subject}`)} ${iriOfProperty.get(String(object)) ?? iriIn(context, String(object))}`);
+
+	it("state no property for the field that states a record's classes, which is RDF's own `rdf:type`", async () => {
+		const quads = await projectOntologyQuads(domains, HAIBUN_NS, RECORDS);
+		expect(quads.filter(({ subject, predicate }) => subject.value === RDF.type || predicate.value.startsWith("@") || subject.value.startsWith("@"))).toEqual([]);
+		expect(ontologyToQuads(domains).quads.filter(({ object }) => object === RDF_TYPE_TERM)).toEqual([]);
+	});
 
 	it("state the same superclasses and superproperties, so the served axioms and the graph view's ontology don't differ", async () => {
 		const context = getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"];

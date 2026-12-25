@@ -13,6 +13,11 @@ const SCHEME = /^[A-Za-z][A-Za-z\d+.-]*:./;
 /** Returns whether text holds only what an IRI's text can. */
 export const isIriText = (text: string): boolean => IRI_TEXT.test(text);
 
+/** Each character that text loses its meaning by where an IRI ends with it: one `IRIREF` excludes, `%`, which starts an escape, and `#`, which starts a fragment. */
+const NOT_LITERAL = /[\s\p{Cc}<>"{}|^`\\%#]/gu;
+/** Returns text as an IRI can end with it, each character of NOT_LITERAL percent-encoded, which `decodeURIComponent` reverses. */
+export const iriEndOf = (text: string): string => text.replace(NOT_LITERAL, encodeURIComponent);
+
 /** Returns whether text is an absolute IRI. */
 export const isAbsoluteIri = (text: string): boolean => SCHEME.test(text) && isIriText(text);
 

@@ -12,7 +12,7 @@
 
 import * as z from "zod";
 import { ConcernTargetSchema, type TConcernTargetDeclaration } from "./domain-definition.js";
-import { RDFS_CLASS, hbnTerm, RDF_PROPERTY, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
+import { RDFS_CLASS, hbnTerm, RDF_PROPERTY, RDF_TYPE_TERM, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
 import {
 	CLASS_LABEL,
 	DOMAIN_PERSISTED_TYPE,
@@ -57,6 +57,8 @@ import {
 	assertBoundPrefixes,
 	assertFieldsNamed,
 	assertTagUnclaimed,
+	classFieldOf,
+	ClassFieldSchema,
 	fieldTermOf,
 	persistedDomainNamed,
 	STANDARD_NAMESPACES,
@@ -83,7 +85,7 @@ import {
 import { endingOf, retentionOf, type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
 
 export * from "./type-fields.js";
-export { assertDeclaredEdge, holdsEdge, isVocabularyEdge, JSON_LD_KEYWORD, pointsThrough, QuerySurfaceSchema, REACHED_BY, reachedBy, type TQuerySurface } from "./query-surface.js";
+export { assertDeclaredEdge, holdsEdge, isVocabularyEdge, pointsThrough, QuerySurfaceSchema, REACHED_BY, reachedBy, type TQuerySurface } from "./query-surface.js";
 export { landingTypeOf, TYPE_GROUP, typeGroupOf, typeGroupsOf, type TTypeGroup, type TTypeGroupKey } from "./type-groups.js";
 export {
 	cardReadsOf,
@@ -100,7 +102,17 @@ export {
 } from "./concern-tallies.js";
 export * from "./call-links.js";
 export * from "./counted-pages.js";
-export { declaredFieldIri, fieldTermOf, HypermediaContextSchema, iriIn, nameIn, namespacesOfType, type THypermediaContext, type TLinkedData } from "./context-terms.js";
+export {
+	declaredFieldIri,
+	fieldTermOf,
+	HypermediaContextSchema,
+	iriIn,
+	JSON_LD_KEYWORD,
+	nameIn,
+	namespacesOfType,
+	type THypermediaContext,
+	type TLinkedData,
+} from "./context-terms.js";
 export { jsonDocumentTitle, MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
 export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
 import { edgeReach, hostOnlyFieldsOf, PROPERTY_HOLDS, type TEdgeDef, type TPropertyDef } from "./domain-topology.js";
@@ -370,6 +382,8 @@ const HypermediaConcernSchema = z.object({
 	asType: z.string().optional(),
 	/** The classes this type states it is a kind of (`topology.subClassOf`), by which a client finds the type of a contract. */
 	subClassOf: z.array(z.string()),
+	/** The field that states the classes of a record beside the type's own, where the type declares one. */
+	classes: ClassFieldSchema.optional(),
 	/** JSON Schema derived from the Zod domain schema at registration time. */
 	jsonSchema: z.record(z.string(), z.unknown()),
 	properties: z.record(z.string(), PropertyConcernSchema),
@@ -511,6 +525,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		}
 
 		assertBoundPrefixes(label, domainKey, topology);
+		const classes = classFieldOf(topology);
 
 		if (topology.instrumentation === true && topology.configuration === true) throw new Error(instrumentationAndConfigurationRefusal(label, domainKey));
 
@@ -530,6 +545,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			keys: topology.keys === undefined ? [] : [...topology.keys],
 			...(topology.type ? { asType: topology.type } : {}),
 			subClassOf: topology.subClassOf === undefined ? [] : [topology.subClassOf].flat(),
+			...(classes === undefined ? {} : { classes }),
 			jsonSchema,
 			properties,
 			edges,
@@ -1026,6 +1042,11 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 			// A field carries the standard term it declares, or else its own term, a subproperty of its rel, so two fields that
 			// share a rel stay apart.
 			const uri = fieldTermOf(topology, prop);
+			// A record's document states each of its classes by its IRI (`classIriOf`), and `rdf:type` is RDF's own property, which no type declares.
+			if (uri === RDF_TYPE_TERM) {
+				put(prop, { "@id": uri, "@type": "@id" });
+				continue;
+			}
 			const linkRel = linkRelFromSemantic(rel);
 			// A path the instance serves expands under the origin of the records, so a context without their namespace leaves it a path.
 			const served = records === undefined ? undefined : servedUnder(rel);

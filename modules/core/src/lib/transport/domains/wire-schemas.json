@@ -3862,6 +3862,28 @@
 								"type": "string"
 							}
 						},
+						"classes": {
+							"type": "object",
+							"properties": {
+								"field": {
+									"type": "string"
+								},
+								"label": {
+									"type": "string"
+								},
+								"declared": {
+									"type": "string"
+								},
+								"vocab": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"field",
+								"label",
+								"vocab"
+							]
+						},
 						"jsonSchema": {
 							"type": "object",
 							"propertyNames": {

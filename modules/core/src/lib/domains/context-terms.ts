@@ -3,9 +3,25 @@
  * the term and the IRI of a type's field, and the checks that hold a type's declaration to the vocabularies it binds.
  */
 import * as z from "zod";
-import { JSON_LD_JSON, NAMESPACE, XSD_BOOLEAN, XSD_DATE_TIME, XSD_INTEGER } from "./vocabularies.js";
-import { DeclaredLevelsSchema, edgeRelOf, fieldIri, HAIBUN_NS, HAIBUN_PREFIX, LinkRelations, propertyIriOf, topologyEdges, type THypermediaTopology } from "./resources.js";
+import { iriEndOf, isIriText } from "./iri.js";
+import { JSON_LD_JSON, NAMESPACE, RDF_TYPE_TERM, XSD_BOOLEAN, XSD_DATE_TIME, XSD_INTEGER } from "./vocabularies.js";
+import {
+	DeclaredLevelsSchema,
+	edgeRelOf,
+	fieldIri,
+	HAIBUN_NS,
+	HAIBUN_PREFIX,
+	LinkRelations,
+	propertyIriOf,
+	propertyVocabOf,
+	topologyEdges,
+	type THypermediaTopology,
+} from "./resources.js";
 import { relOf } from "./type-fields.js";
+import { segmentText } from "./web-address.js";
+
+/** The character every JSON-LD keyword begins with, such as `@id` and `@type` (JSON-LD 1.1 §1.7). */
+export const JSON_LD_KEYWORD = "@";
 
 /** A JSON-LD @context as a feature declares a type by one: each term's IRI, or its IRI with its type and range, the
  *  terms a reader filters by, and the level at which the type's records are stored. */
@@ -44,6 +60,14 @@ export const tagUnclaimedRefusal = (label: string, domainKey: string, field: str
 /** The refusal of a term whose CURIE prefix the type does not bind to a namespace. */
 export const prefixUnboundRefusal = (label: string, domainKey: string, where: string, term: string, prefix: string): string =>
 	`${persistedDomainNamed(label, domainKey)} ${where} uses "${term}", but the prefix "${prefix}:" has no namespace. Declare it in topology.namespaces so that the served @context can resolve it`;
+
+/** The refusal of a JSON-LD keyword as a term. A keyword is part of a node's syntax, so no vocabulary defines it and no statement has it for its predicate. */
+export const keywordTermRefusal = (term: string): string =>
+	`"${term}" is a keyword of JSON-LD, which no vocabulary defines, so it can't be the term of a field. Declare a field whose values are classes of the record with the term ${RDF_TYPE_TERM}, and name the record by its type's id field`;
+
+/** The refusal of a field that states the classes of a record and doesn't declare the vocabulary that defines them. */
+export const classVocabularyRefusal = (label: string, domainKey: string, field: string): string =>
+	`${persistedDomainNamed(label, domainKey)} states the classes of its records by the property "${field}", and doesn't declare the vocabulary that a class's name is a term of. Declare it as the property's \`vocab\``;
 
 /** Throws where a schema field isn't a property or an edge of the topology. The store holds such a field and serves it
  *  without a term. */
@@ -95,7 +119,10 @@ export function assertBoundPrefixes(label: string, domainKey: string, topology: 
 	for (const [edgeField, edgeDef] of topology.edges === undefined ? [] : Object.entries(topology.edges)) {
 		if (edgeDef.iri) claims.push([`edge "${edgeField}"`, edgeDef.iri]);
 	}
+	const classField = Object.keys(topology.properties).find((field) => statesClasses(topology.properties[field]));
+	if (classField !== undefined && classFieldOf(topology) === undefined) throw new Error(classVocabularyRefusal(label, domainKey, classField));
 	for (const [where, term] of claims) {
+		if (term.startsWith(JSON_LD_KEYWORD)) throw new Error(`${persistedDomainNamed(label, domainKey)} ${where}: ${keywordTermRefusal(term)}`);
 		const prefix = curiePrefix(term);
 		if (prefix && !bound.has(prefix)) throw new Error(prefixUnboundRefusal(label, domainKey, where, term, prefix));
 	}
@@ -158,8 +185,9 @@ export const unboundPrefixRefusal = (prefix: string, term: string): string =>
 	`the prefix ${prefix} of ${term} isn't bound in the served @context. Declare it in the type's \`namespaces\`.`;
 
 /** Returns the IRI a term names: an absolute IRI as itself, a CURIE through the context's prefixes, and a bare name in the
- *  haibun namespace. Throws where a CURIE's prefix isn't bound in the context. */
+ *  haibun namespace. Throws where a CURIE's prefix isn't bound in the context, and for a keyword of JSON-LD. */
 export function iriIn(context: Record<string, unknown>, term: string): string {
+	if (term.startsWith(JSON_LD_KEYWORD)) throw new Error(keywordTermRefusal(term));
 	if (ABSOLUTE_IRI.test(term)) return term;
 	const curie = CURIE.exec(term);
 	const [prefix, local] = curie === null ? [HAIBUN_PREFIX, term] : [curie[1], curie[2]];
@@ -170,6 +198,44 @@ export function iriIn(context: Record<string, unknown>, term: string): string {
 
 /** Returns the IRI of a type's field or edge: its term, expanded through the namespaces the served context binds for the type. */
 export const declaredFieldIri = (topology: THypermediaTopology, field: string): string => iriIn(namespacesOfType(topology), fieldTermOf(topology, field));
+
+/** The field of a type whose values are the classes its records state beside the type's own: the field, the name and the IRI of the class the type declares, and
+ *  the vocabulary that a class's name is a term of. */
+export const ClassFieldSchema = z.object({ field: z.string(), label: z.string(), declared: z.string().optional(), vocab: z.string() });
+export type TClassField = z.infer<typeof ClassFieldSchema>;
+
+/** Returns whether a property's values are classes of its record. */
+const statesClasses = (def: Parameters<typeof propertyIriOf>[0]): boolean => propertyIriOf(def) === RDF_TYPE_TERM;
+
+/** Returns the field of a type that states the classes of its records, where the type declares one. */
+export function classFieldOf(topology: THypermediaTopology): TClassField | undefined {
+	const [field, def] = Object.entries(topology.properties).find(([, stated]) => statesClasses(stated)) ?? [];
+	const vocab = propertyVocabOf(def);
+	if (field === undefined || vocab === undefined || topology.persistedAs === undefined) return undefined;
+	return { field, label: topology.persistedAs, vocab, ...(topology.type === undefined ? {} : { declared: iriIn(namespacesOfType(topology), topology.type) }) };
+}
+
+/** Text that is an IRI and can't be a compact IRI of a context: a URL, a URN or a DID. */
+const OWN_IRI = /^(?:[a-z][a-z\d+.-]*:\/\/|(?:urn|did):)./i;
+
+/**
+ * Returns the IRI of the class a record states by `text`: the type's own name as the class the type declares, an IRI as itself, and any other text as a term of the
+ * field's vocabulary.
+ */
+// C-DECISION: a party outside the instance can choose the text, as the issuer of a credential does. So text that names a type of this instance, by its name, as a
+// compact IRI or by the type's IRI, is a term of the field's vocabulary too. Otherwise the text would state the record a member of a class whose records this
+// instance alone writes. A character an IRI can't end with is percent-encoded, so two texts don't name one class, and `classTextOf` returns the text.
+export function classIriOf({ label, declared, vocab }: TClassField, text: string): string {
+	if (text === label && declared !== undefined) return declared;
+	return OWN_IRI.test(text) && isIriText(text) && !text.startsWith(HAIBUN_NS) ? text : `${vocab}${iriEndOf(text)}`;
+}
+
+/** Returns the text that names the class `iri`, the inverse of `classIriOf`: an IRI that no other text names is its own text. */
+export function classTextOf(classes: TClassField, iri: string): string {
+	if (iri === classes.declared) return classes.label;
+	const text = iri.startsWith(classes.vocab) ? segmentText(iri.slice(classes.vocab.length)) : undefined;
+	return text !== undefined && classIriOf(classes, text) === iri ? text : iri;
+}
 
 /** Returns the name an IRI has in the context, the inverse of `iriIn`: a term of the haibun namespace by its bare name, a term of a
  *  namespace a prefix binds as a CURIE of the longest such namespace, and any other IRI as itself. */

@@ -12,7 +12,7 @@ import { contentFieldsOf } from "../../domains/domain-topology.js";
 import { HAIBUN_PREFIX, LinkRelations, type THypermediaTopology, type TRegisteredDomain } from "../../domains/resources.js";
 import { OWL, RDF, SCHEMA, SH, XSD } from "../../domains/vocabularies.js";
 import { linksContent } from "./record-iri.js";
-import { TERM_KIND, type TTermDefinition, type TTermDefinitions } from "./term-definitions.js";
+import { statedDefinition, TERM_KIND, type TTermDefinition, type TTermDefinitions } from "./term-definitions.js";
 
 const { namedNode, literal, quad } = DataFactory;
 /** A blank node labelled by `label` with each character a Turtle label can't hold replaced, so a writer states it as the label states it. */
@@ -142,14 +142,15 @@ function typeShapeQuads(
 	const states = (field: string) => isSchema(stored[field]) && !content.has(field);
 	const counts = (field: string, rel: string, { list, mayBeEmpty }: TValueCount) => ({ required: required.has(field) && !mayBeEmpty && !SERVER_MANAGED_RELS.includes(rel), list });
 	const properties = Object.entries(concern.properties).flatMap(([field, { rel }]) => {
-		const definition = fields.get(field);
-		if (definition === undefined || !states(field)) return [];
+		const definition = statedDefinition(concern, fields, field);
+		// A closed shape admits the classes a record states (`STATED_OF_ANY_RECORD`), and a record's own IRI states its id.
+		if (definition === undefined || "classes" in definition || !states(field)) return [];
 		const kind = valueKindOf(stored[field] as TJsonSchema);
 		const count = counts(field, rel, definition.kind === TERM_KIND.json ? ONE_VALUE : kind);
 		return propertyShape(shape, field, definition.iri, (property) => constraintsOf(property, definition, kind), count);
 	});
 	const edges = Object.entries(concern.edges).flatMap(([edge, { rel }]) => {
-		const definition = fields.get(edge);
+		const definition = statedDefinition(concern, fields, edge);
 		if (definition === undefined) return [];
 		const count = counts(edge, rel, isSchema(stored[edge]) ? valueKindOf(stored[edge]) : { list: true, mayBeEmpty: true });
 		return propertyShape(shape, edge, definition.iri, (property) => [quad(property, namedNode(SH.nodeKind), namedNode(SH.IRI))], count);
