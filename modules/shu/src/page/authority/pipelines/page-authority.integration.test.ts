@@ -4,7 +4,7 @@
  * delegation to the page's key, rather than possession of anything that could be copied out of the page.
  */
 import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
-import { ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
+import { DELEGATION_PURPOSE, ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
 import "fake-indexeddb/auto";
 import { describe, it, expect, afterEach } from "vitest";
 import { DELEGATION_BEFORE_READ_REFUSAL, delegationToOtherKeyRefusal } from "../pipelines/page-authority.js";
@@ -82,7 +82,7 @@ describe("the key a page controls", () => {
 
 	it("names the nearest key of its delegation's chain that can delegate an action the page lacks, and none before it holds a delegation that states one", async () => {
 		const root = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(SITE)}`;
-		const signedBy = (key: string, capabilityChain: unknown[]) => ({ verificationMethod: `${key}#keys-1`, capabilityChain });
+		const signedBy = (key: string, capabilityChain: unknown[]) => ({ proofPurpose: DELEGATION_PURPOSE, verificationMethod: `${key}#keys-1`, capabilityChain });
 		const owner = { ...delegatedAll, parentCapability: root, allowedAction: ["Pool:*"], proof: signedBy("did:key:zSite", [root]) };
 		expect(pageDelegator("Pool:drain")).toBeUndefined();
 		await opened([delegatedReading, { ...delegatedReading, parentCapability: owner.id, proof: signedBy("did:key:zOwner", [root, owner]) }]);

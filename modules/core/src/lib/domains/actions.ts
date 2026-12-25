@@ -432,7 +432,7 @@ export const EVERY_ACTION = "*";
 export const ZCAP_ROOT_PREFIX = "urn:zcap:root:";
 
 /** The purpose zcap-LD gives the proof that delegates a capability. */
-const DELEGATION_PURPOSE = "capabilityDelegation";
+export const DELEGATION_PURPOSE = "capabilityDelegation";
 
 /** Returns the proof that delegates `delegation`, or undefined for a root, which has none. A document can carry other proofs, which any holder of it can
  *  add and which its delegator's signature doesn't cover, so each reader of who delegated a capability, when and from what reads this one. */

@@ -15,6 +15,7 @@ import {
 	type TDelegate,
 	type TSign,
 } from "@haibun/core/lib/rpc-wire.js";
+import { DELEGATION_PURPOSE } from "@haibun/core/lib/domains/actions.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { TestConduit } from "../../test/setup.js";
 import { heldForApproval, issuingCall, recordingCall, type TCallScope } from "./call-step.js";
@@ -51,7 +52,7 @@ describe("recordingCall", () => {
 			parent: { id: "urn:zcap:root:x", controller: "did:key:zPage", invocationTarget: "https://x.example" },
 			delegation: { controller: "did:key:zChild", invocationTarget: "https://x.example/a", expires: "2099-01-01T00:00:00Z" },
 		};
-		const signed = { ...remedy.delegation, id: "urn:uuid:child", proof: { proofPurpose: "capabilityDelegation" } };
+		const signed = { ...remedy.delegation, id: "urn:uuid:child", proof: { proofPurpose: DELEGATION_PURPOSE } };
 		expect(await recordingCall(remedy, () => Promise.resolve(signed))).toEqual({ method: remedy.step, params: { [DELEGATION_PARAM]: JSON.stringify(signed) } });
 	});
 });

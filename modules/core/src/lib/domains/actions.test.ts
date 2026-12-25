@@ -5,6 +5,7 @@
 import Haibun from "../../steps/haibun-stepper.js";
 import { describe, expect, it, vi } from "vitest";
 import {
+	DELEGATION_PURPOSE,
 	EVERY_ACTION,
 	actionUnder,
 	documentActions,
@@ -224,7 +225,7 @@ describe("what a delegation lists", () => {
 		const carrying = (carried: Record<string, unknown>) => ({
 			id: "urn:cap:child",
 			parentCapability: carried.id,
-			proof: { proofPurpose: "capabilityDelegation", capabilityChain: [ROOT, carried] },
+			proof: { proofPurpose: DELEGATION_PURPOSE, capabilityChain: [ROOT, carried] },
 		});
 
 		it("allows every action under the root capability, as zcap-LD reads it", () => {
@@ -269,7 +270,7 @@ describe("what a delegation lists", () => {
 describe("the keys that delegated a chain", () => {
 	const ROOT = `${ZCAP_ROOT_PREFIX}${encodeURIComponent("https://pool.example")}`;
 	const [OWNER, LIFEGUARD] = ["did:key:zOwner", "did:key:zLifeguard"];
-	const signedBy = (key: string, capabilityChain: unknown[]) => ({ proofPurpose: "capabilityDelegation", verificationMethod: `${key}#keys-1`, capabilityChain });
+	const signedBy = (key: string, capabilityChain: unknown[]) => ({ proofPurpose: DELEGATION_PURPOSE, verificationMethod: `${key}#keys-1`, capabilityChain });
 	const lifeguard = { id: "urn:cap:lifeguard", parentCapability: ROOT, controller: LIFEGUARD, allowedAction: ["Pool:*"], proof: signedBy(OWNER, [ROOT]) };
 	const swimmer = { id: "urn:cap:swimmer", parentCapability: lifeguard.id, allowedAction: ["Pool:enter"], proof: signedBy(LIFEGUARD, [ROOT, lifeguard]) };
 
