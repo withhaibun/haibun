@@ -18,7 +18,7 @@ import {
 	type TRelRange,
 } from "./resources.js";
 import { locatedAtOf, type TLinkedType, type TLinkVocabulary, type TLocator } from "../mdld/domains/typed-links.js";
-import { hostOnlyFieldsOf, locatingField, relOfProperty } from "./domain-topology.js";
+import { hostOnlyFieldsOf, locatingField, relOfProperty, statesGenerated } from "./domain-topology.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
@@ -564,13 +564,14 @@ function outsideIdentityError(topology: THypermediaTopology, schema: z.ZodType):
 }
 
 /**
- * A persisted type's topology with the properties every record states: its level and when it was generated. Every
- * persisted type states both, as fields and as these properties, so the properties are added here, where every type is
- * registered, and a declaration doesn't repeat them. A consumer reads each by its name.
+ * A persisted type's topology with the properties every record states: its level and, except where core derives the record from the
+ * declarations, when it was generated (`statesGenerated`). The properties are added here, where every type is registered, and a
+ * declaration doesn't repeat them. A consumer reads each by its name.
  */
 function withRecordProperties(topology: TDomainTopology | undefined): TDomainTopology | undefined {
 	if (!isPersisted(topology)) return topology;
-	return { ...topology, properties: { ...topology.properties, accessLevel: LinkRelations.ACCESS_LEVEL.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } };
+	const generated: THypermediaTopology["properties"] = statesGenerated(topology) ? { generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } : {};
+	return { ...topology, properties: { ...topology.properties, accessLevel: LinkRelations.ACCESS_LEVEL.rel, ...generated } };
 }
 
 /** The refusal of a domain whose description is empty, which states what its values are. */

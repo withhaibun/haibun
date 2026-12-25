@@ -187,7 +187,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		if (concern.asType !== undefined) catalog.classIris[label] = concern.asType;
 		if (concern.queryable.length > 0) catalog.queryable[label] = concern.queryable;
 		catalog.enums[label] = concern.enums;
-		catalog.validTimeFields[label] = concern.validTimeField;
+		if (concern.validTimeField !== undefined) catalog.validTimeFields[label] = concern.validTimeField;
 		catalog.rels[label] = Object.fromEntries(Object.entries(concern.properties).map(([field, prop]) => [field, prop.rel]));
 		catalog.fieldRels[label] = { ...catalog.rels[label], ...Object.fromEntries(Object.entries(concern.edges).map(([edgeName, edge]) => [edgeName, edge.rel])) };
 		catalog.properties[label] = Object.keys(concern.properties);

@@ -43,9 +43,9 @@ import { recordsOfQuads, type THeldRecord } from "./read-records.js";
 /** A term of a standard vocabulary that a type conforms to and doesn't model, with its IRI. */
 export type TStandardTerm = { term: string; iri: string };
 
-/** The time each quad and record of the ontology states. The ontology doesn't change while the declarations hold, so every term states one time. */
+/** The timestamp a quad's shape requires, which each quad of the ontology states alike, since nothing records when a term was declared. A record
+ *  of the ontology states no time. */
 const ONTOLOGY_TS = 0;
-export const ONTOLOGY_GENERATED_AT = new Date(ONTOLOGY_TS).toISOString();
 
 /** Returns a term and every term it reaches through an immediate-parents map. */
 export function ancestorsWith(term: string, supers: Map<string, string[]>): Set<string> {
@@ -286,10 +286,7 @@ export function withStandardTerms(ontology: TClusteredQuads, standardVocab: Read
 	return { quads, clusters };
 }
 
-/** Returns the ontology's records: each Class and Property the quads state, with the time and the level every term states. */
+/** Returns the ontology's records: each Class and Property the quads state, with the level every term states. */
 export function ontologyRecords(ontology: TClusteredQuads): THeldRecord[] {
-	return recordsOfQuads(ontology.quads).map((record) => ({
-		...record,
-		fields: { ...record.fields, [ONTOLOGY_FIELD.generatedAtTime]: ONTOLOGY_GENERATED_AT, [ONTOLOGY_FIELD.accessLevel]: Access.public },
-	}));
+	return recordsOfQuads(ontology.quads).map((record) => ({ ...record, fields: { ...record.fields, [ONTOLOGY_FIELD.accessLevel]: Access.public } }));
 }

@@ -369,7 +369,7 @@ export type THypermediaTopology = {
 	 * recent reads and writes holds them, as `StoreAccess` records.
 	 */
 	heldBy?: THeldBy;
-	/** The default sort field when a query doesn't specify one. It must be one of this type's sort columns. Declare it for a type whose event or content time differs from its record creation time, such as an email's received time and its import time. Queries sort by generatedAtTime where a type doesn't declare it. */
+	/** The default sort field when a query doesn't specify one. It must be one of this type's sort columns. Declare it for a type whose event or content time differs from its record creation time, such as an email's received time and its import time. Where a type doesn't declare it, queries sort by the field `sortFieldOf` returns. */
 	defaultSort?: string;
 	/**
 	 * The property or edge that titles records of this type. It is the vocabulary's labelling property, as foaf:name or
@@ -421,6 +421,10 @@ export const ANNOTATABLE = "*annotatable";
 /** Where core holds the records of a type that core writes or derives (`THypermediaTopology.heldBy`). */
 export const HELD_BY = { inMemoryStore: "in-memory store", declarations: "declarations", accessRing: "access ring" } as const;
 export type THeldBy = (typeof HELD_BY)[keyof typeof HELD_BY];
+
+/** Whether each record of a type states when it was generated (`prov:generatedAtTime`). A record that a store, the memory or the access ring
+ *  holds was written at a time. A record core derives from the declarations wasn't, so its type doesn't declare the field and no view shows one. */
+export const statesGenerated = ({ heldBy }: { heldBy?: THeldBy }): boolean => heldBy !== HELD_BY.declarations;
 
 /**
  * A lightweight topology for a non-persisted domain whose fields range over registered persisted domains. Step input

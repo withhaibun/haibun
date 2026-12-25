@@ -171,7 +171,6 @@ const domainRecordDefinition: TDomainDefinition = declareDomain({
 			[DOMAIN_FIELD.values]: LinkRelations.TAG.rel,
 			[DOMAIN_FIELD.component]: LinkRelations.TAG.rel,
 			[DOMAIN_FIELD.topology]: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.json },
-			[DOMAIN_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[DOMAIN_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,
 		},
 		// A persisted domain's record links the Class of the type it is persisted as.

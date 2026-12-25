@@ -52,7 +52,6 @@ export const ONTOLOGY_FIELD = {
 	category: "category",
 	/** What a declared type's records are, from the declaration that states the type. */
 	description: "description",
-	generatedAtTime: "generatedAtTime",
 	accessLevel: "accessLevel",
 } as const;
 
@@ -68,7 +67,6 @@ const ClassSchema = PersistedVertexSchema.extend({
 	// A class a type declares states its declaration's origin; a class a standard vocabulary defines isn't declared here.
 	[ONTOLOGY_FIELD.declaredIn]: DeclarationOriginSchema.optional(),
 	[ONTOLOGY_FIELD.sourcePath]: z.string().min(1).optional(),
-	[ONTOLOGY_FIELD.generatedAtTime]: z.string(),
 });
 
 const PropertySchema = PersistedVertexSchema.extend({
@@ -78,7 +76,6 @@ const PropertySchema = PersistedVertexSchema.extend({
 	[ONTOLOGY_FIELD.field]: z.string().optional(),
 	[ONTOLOGY_FIELD.inData]: z.boolean(),
 	[ONTOLOGY_FIELD.inverseFunctional]: z.boolean().optional(),
-	[ONTOLOGY_FIELD.generatedAtTime]: z.string(),
 });
 
 export const classDomainDefinition: TDomainDefinition = declareDomain({
@@ -103,7 +100,6 @@ export const classDomainDefinition: TDomainDefinition = declareDomain({
 			[ONTOLOGY_FIELD.definedBy]: { rel: LinkRelations.IS_DEFINED_BY.rel, holds: PROPERTY_HOLDS.address },
 			[ONTOLOGY_FIELD.declaredIn]: { rel: LinkRelations.TAG.rel, iri: DECLARED_IN },
 			[ONTOLOGY_FIELD.sourcePath]: LinkRelations.SOURCE_PATH.rel,
-			[ONTOLOGY_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[ONTOLOGY_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,
 		},
 		edges: {
@@ -135,7 +131,6 @@ export const propertyDomainDefinition: TDomainDefinition = declareDomain({
 			[ONTOLOGY_FIELD.field]: LinkRelations.TAG.rel,
 			[ONTOLOGY_FIELD.inData]: LinkRelations.TAG.rel,
 			[ONTOLOGY_FIELD.inverseFunctional]: LinkRelations.TAG.rel,
-			[ONTOLOGY_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[ONTOLOGY_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,
 		},
 		edges: {

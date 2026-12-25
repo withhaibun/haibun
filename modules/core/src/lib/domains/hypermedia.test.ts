@@ -13,6 +13,7 @@ import {
 	talliesOf,
 	threadEdgesOf,
 	displayLabelUnknownRefusal,
+	generatedAtDerivedRefusal,
 	generatedAtOptionalRefusal,
 	instrumentationAndConfigurationRefusal,
 	startTimeAmbiguousRefusal,
@@ -44,6 +45,7 @@ import type { TDomainDefinition, THypermediaTopology, TIncomingTally } from "./r
 import { mapDefinitionsToDomains } from "./domains.js";
 import {
 	Access,
+	CLASS_LABEL,
 	GeneratedAtTimeSchema,
 	GeneratedAtTimeTextSchema,
 	isPersisted,
@@ -56,6 +58,7 @@ import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, pr
 import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT } from "./vocabularies.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
+import { classDomainDefinition } from "../records/domains/ontology.js";
 import { MEDIA_TYPE } from "./media-types.js";
 
 const props = (o: Record<string, unknown>) => (f: string) => o[f];
@@ -304,6 +307,15 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 		expect(catalogOf(z.string().default("2026-07-01T00:00:00.000Z"))).toThrow(generatedAtOptionalRefusal("Dated", "dated", "generatedAtTime"));
 		expect(catalogOf(GeneratedAtTimeSchema)).not.toThrow();
 		expect(catalogOf(GeneratedAtTimeTextSchema)).not.toThrow();
+	});
+
+	it("refuses a field for it on a type core derives from the declarations, whose records nothing generated at a time", () => {
+		const { topology, ...definition } = classDomainDefinition;
+		if (!isPersisted(topology)) throw new Error("the Class type is persisted");
+		const timed = { ...topology, properties: { ...topology.properties, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } };
+		expect(() => buildConcernCatalog(mapDefinitionsToDomains([{ ...definition, topology: timed }], resolveOrigin), [])).toThrow(
+			generatedAtDerivedRefusal(CLASS_LABEL, "ontology-class", "generatedAtTime"),
+		);
 	});
 });
 

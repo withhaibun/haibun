@@ -20,7 +20,6 @@ export const DOMAIN_FIELD = {
 	component: "component",
 	persisted: "persisted",
 	topology: "topology",
-	generatedAtTime: "generatedAtTime",
 	accessLevel: "accessLevel",
 } as const;
 
@@ -31,5 +30,4 @@ export const DomainRecordSchema = PersistedVertexSchema.extend({
 	[DOMAIN_FIELD.component]: z.string().optional(),
 	[DOMAIN_FIELD.persisted]: z.string().optional(),
 	[DOMAIN_FIELD.topology]: z.record(z.string(), z.unknown()).optional(),
-	[DOMAIN_FIELD.generatedAtTime]: z.string(),
 });

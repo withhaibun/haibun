@@ -135,16 +135,9 @@ export function getQueryableFields(label: string): string[] {
 	return queryable === undefined ? [] : queryable;
 }
 
-/** Returns the field that carries a type's valid time. Throws for a type the catalog doesn't declare. */
-/** Returns the field of a type's valid time, or undefined for a name the catalog doesn't declare as a type, such as a
- *  domain a graph of the domain chain draws. */
+/** Returns the field of a type's valid time, or undefined for a type whose records state no time and for a name the catalog
+ *  doesn't declare as a type, such as a domain a graph of the domain chain draws. */
 export const validTimeFieldOf = (label: string): string | undefined => catalog(`the valid time of ${label}`).validTimeFields[label];
-
-export function getValidTimeField(label: string): string {
-	const field = validTimeFieldOf(label);
-	if (field === undefined) throw new Error(`the catalog doesn't declare the type ${label}, so it doesn't name the field of its valid time`);
-	return field;
-}
 
 /** Returns the summary fields of a type: its key fields, whose relations declare the summary presentation, and its context field. */
 export function getSummaryFields(label: string): Set<string> {

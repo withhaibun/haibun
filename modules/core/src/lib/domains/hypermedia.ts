@@ -34,6 +34,7 @@ import {
 	propertyVocabOf,
 	REL_CONTEXT,
 	sortFieldOf,
+	statesGenerated,
 	topologyEdges,
 	WRITING_ACTIVITY_RELS,
 	type THypermediaTopology,
@@ -47,7 +48,6 @@ import { unwrap, unwrapToShape, zodTypeLabel } from "./zod-unwrap.js";
 import { ellipsize } from "./util.js";
 import { plainText } from "./markdown-parser.js";
 import { MEDIA_TYPE } from "./media-types.js";
-import { itemAt } from "./item-at.js";
 import { DEFAULT_SORT_ORDER, mediaTypeOfDef, relOf, SORT_ORDER } from "./type-fields.js";
 import { isSubPropertyOf } from "./link-relations.js";
 import { isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, type TQuerySurface, type TReachedBy } from "./query-surface.js";
@@ -119,6 +119,10 @@ export type TBoundedPrimitiveKind = typeof BOUNDED_PRIMITIVE_KINDS extends Set<i
 export const startTimeAmbiguousRefusal = (persistedAs: string, started: string[]): string =>
 	`${persistedAs} declares ${started.join(", ")}, each a kind of startTime. Set defaultSort to the one that gives when a record happened`;
 
+/** The refusal of a field for the time of generation on a type whose records core derives from the declarations, which nothing generated at a time. */
+export const generatedAtDerivedRefusal = (label: string, domainKey: string, field: string): string =>
+	`persisted domain "${label}" (${domainKey}) declares "${field}" as when each record was generated, and its records are derived from the declarations. Leave the field out`;
+
 /** The refusal of a generatedAtTime field whose schema accepts a missing value, so a record could be stored without its time. */
 export const generatedAtOptionalRefusal = (label: string, domainKey: string, field: string): string =>
 	`${persistedDomainNamed(label, domainKey)} generatedAtTime field "${field}" accepts a missing value. Declare it required, without .optional() or .default()`;
@@ -180,25 +184,26 @@ export function queryableFields(domain: { schema: z.ZodType | undefined; topolog
 }
 
 /** The field that states when what a record records happened: the declared `defaultSort`, else the one property whose rel is
- *  beneath `startTime`, else `generatedAtTime`, the time the record was written. A type with several properties beneath
+ *  beneath `startTime`, else `generatedAtTime`, the time the record was written, and undefined for a type whose records state none
+ *  (`statesGenerated`). A type with several properties beneath
  *  `startTime` and no `defaultSort` is refused, so its time doesn't depend on the order its properties are declared in. */
-export function validTimeFieldOf(topology: THypermediaTopology): string {
+export function validTimeFieldOf(topology: THypermediaTopology): string | undefined {
 	if (topology.defaultSort !== undefined) return topology.defaultSort;
 	const started = Object.entries(topology.properties).flatMap(([field, def]) => (isSubPropertyOf(relOf(def), LinkRelations.START_TIME.rel) ? [field] : []));
 	if (started.length > 1) throw new Error(startTimeAmbiguousRefusal(topology.persistedAs, started));
-	return started[0] ?? LinkRelations.GENERATED_AT_TIME.rel;
+	return started[0] ?? (statesGenerated(topology) ? LinkRelations.GENERATED_AT_TIME.rel : undefined);
 }
 
-/** When what a record records happened: the value of its type's `validTimeField`, else its `generatedAtTime`, which every record
- *  states. A record whose type's time field is optional and that doesn't state it is placed by when it was written. */
-export function validTimeOf(record: Readonly<Record<string, unknown>>, validTimeField: string): string | undefined {
-	const at = record[validTimeField] ?? record[LinkRelations.GENERATED_AT_TIME.rel];
+/** When what a record records happened: the value of its type's `validTimeField`, else its `generatedAtTime`, and undefined
+ *  for a record that states neither. A record whose type's time field is optional and that doesn't state it is placed by when it was written. */
+export function validTimeOf(record: Readonly<Record<string, unknown>>, validTimeField: string | undefined): string | undefined {
+	const at = (validTimeField === undefined ? undefined : record[validTimeField]) ?? record[LinkRelations.GENERATED_AT_TIME.rel];
 	return typeof at === "string" ? at : at instanceof Date ? at.toISOString() : undefined;
 }
 
 /** The fields a read of a persisted type may order its records by, which each store accepts and refuses another: its declared
  *  `sortColumns`, each field its schema types as a date, which places a record in time, the field it orders by where a read doesn't
- *  state one, and `generatedAtTime`, which every record states. A number or a flag that a filter compares is outside the set
+ *  state one, and `generatedAtTime`. A number or a flag that a filter compares is outside the set
  *  unless the type declares a sort column for it. */
 export function sortableFields({ schema, topology }: { schema: z.ZodType | undefined; topology: THypermediaTopology }): string[] {
 	const dated = Object.entries(schemaShape(schema)).flatMap(([field, zodField]) => (boundedPrimitiveKind(zodField) === DATE_KIND ? [field] : []));
@@ -383,8 +388,9 @@ const HypermediaConcernSchema = z.object({
 	accessLevels: z.array(AccessLevelSchema).min(1),
 	/** The field carrying the type's VALID time, when the thing happened in the world (an email's received time, a
 	 *  file's own date; the declared defaultSort), as distinct from generatedAtTime, its INDEXED time. Every time-aware
-	 *  consumer reads this one derivation, so an individual places by its own time unless a reader requests indexed time. */
-	validTimeField: z.string(),
+	 *  consumer reads this one derivation, so an individual places by its own time unless a reader requests indexed time. Absent for a
+	 *  type whose records state no time (`statesGenerated`). */
+	validTimeField: z.string().optional(),
 	/** The property or edge that titles this type (`topology.displayLabel`): a property by its value, an edge by the
 	 *  title of the record at which it points. Absent for a type titled by the cross-domain rdfs:label / as:name / content. */
 	displayLabel: z.string().optional(),
@@ -433,6 +439,23 @@ export type TConcernCatalog = z.infer<typeof ConcernCatalogSchema>;
 const instanceStates = ({ composed, attributesWriter, observesActuality }: TEdgeDef, rel: string): boolean =>
 	composed === true || attributesWriter === true || observesActuality === true || WRITING_ACTIVITY_RELS.has(rel);
 
+/** Refuses a type whose records state when they were generated and that doesn't declare one required field for it, and a type whose records
+ *  state no such time (`statesGenerated`) and that declares a field for it. */
+function assertGeneratedField(domainKey: string, topology: THypermediaTopology, fields: readonly string[], shape: Readonly<Record<string, z.ZodType>>): void {
+	const [label, rel] = [topology.persistedAs, LinkRelations.GENERATED_AT_TIME.rel];
+	const [field, ...further] = fields;
+	if (!statesGenerated(topology)) {
+		if (field !== undefined) throw new Error(generatedAtDerivedRefusal(label, domainKey, field));
+		return;
+	}
+	if (field === undefined) throw new Error(`persisted domain "${label}" (${domainKey}) doesn't have a property with rel "${rel}"`);
+	if (further.length > 0)
+		throw new Error(`persisted domain "${label}" (${domainKey}) declares ${fields.length} properties with rel "${rel}": ${fields.join(", ")}; expected exactly one`);
+	const fieldSchema = shape[field];
+	if (!fieldSchema) throw new Error(`persisted domain "${label}" (${domainKey}) maps generatedAtTime rel to "${field}" but the schema doesn't have that field`);
+	if (fieldSchema.safeParse(undefined).success) throw new Error(generatedAtOptionalRefusal(label, domainKey, field));
+}
+
 /**
  * Build a ConcernCatalog from world.domains after getConcerns has run.
  * Non-persisted domains (without topology.persistedAs) are skipped.
@@ -455,20 +478,11 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		const identifierFields = propertiesByRel.get(LinkRelations.IDENTIFIER.rel) ?? [];
 		if (identifierFields.length === 0) throw new Error(`persisted domain "${label}" (${domainKey}) doesn't have a property with rel "${LinkRelations.IDENTIFIER.rel}"`);
 
-		const generatedFields = propertiesByRel.get(LinkRelations.GENERATED_AT_TIME.rel) ?? [];
-		if (generatedFields.length === 0) throw new Error(`persisted domain "${label}" (${domainKey}) doesn't have a property with rel "${LinkRelations.GENERATED_AT_TIME.rel}"`);
-		if (generatedFields.length > 1)
-			throw new Error(
-				`persisted domain "${label}" (${domainKey}) declares ${generatedFields.length} properties with rel "${LinkRelations.GENERATED_AT_TIME.rel}": ${generatedFields.join(", ")}; expected exactly one`,
-			);
-		const generatedField = itemAt(generatedFields, 0);
 		const shape = unwrapToShape(domain.schema);
 		if (!shape) throw new Error(`persisted domain "${label}" (${domainKey}) has a schema that isn't an object: a persisted type's value is an object of its fields`);
 		assertFieldsNamed(label, domainKey, topology, Object.keys(shape));
 		assertTagUnclaimed(label, domainKey, topology);
-		const fieldSchema = shape[generatedField];
-		if (!fieldSchema) throw new Error(`persisted domain "${label}" (${domainKey}) maps generatedAtTime rel to "${generatedField}" but the schema doesn't have that field`);
-		if (fieldSchema.safeParse(undefined).success) throw new Error(generatedAtOptionalRefusal(label, domainKey, generatedField));
+		assertGeneratedField(domainKey, topology, propertiesByRel.get(LinkRelations.GENERATED_AT_TIME.rel) ?? [], shape);
 
 		const properties: Record<string, TPropertyConcern> = {};
 		for (const [field, propDef] of Object.entries(topology.properties)) {

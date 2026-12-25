@@ -16,7 +16,7 @@ import { openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
-import { edgeRecordType, getFieldRel, getValidTimeField, nameMediaOf, relationOfPredicate, threadEdgesOfType } from "../controllers/catalog-controller.js";
+import { edgeRecordType, getFieldRel, validTimeFieldOf, nameMediaOf, relationOfPredicate, threadEdgesOfType } from "../controllers/catalog-controller.js";
 import { stalenessOfRow } from "../derivations/state-badge.js";
 import { staleCellTpl } from "./shu-cell-again.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -279,7 +279,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const forest = spanningForest(thread, {
 			idOf,
 			parentsOf: (v) => threadingEdges(v, label).map((e) => ({ id: e.targetId, persistedAs: label, rel: e.type })),
-			timeOf: (v) => validTimeOf(v, getValidTimeField(persistedTypeOf(v) || label)) ?? "",
+			timeOf: (v) => validTimeOf(v, validTimeFieldOf(persistedTypeOf(v) || label)) ?? "",
 		});
 		return threadRows(forest, new Set(), MAX_INDENT_DEPTH);
 	}
@@ -317,7 +317,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const senderField = Object.keys(v).find((field) => isAttribution(getFieldRel(label, field)));
 		const sender = senderField ? String(v[senderField] ?? "") : "";
 		const name = instanceName(v);
-		const date = validTimeOf(v, getValidTimeField(label)) ?? "";
+		const date = validTimeOf(v, validTimeFieldOf(label)) ?? "";
 		// A record its type stamps on each edit states when it was last edited, which the card shows beside its time.
 		const editedField = Object.keys(v).find((field) => getFieldRel(label, field) === LinkRelations.UPDATED.rel);
 		const editedAt = editedField === undefined ? undefined : v[editedField];
@@ -328,7 +328,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			...(senderField ? [senderField] : []),
 			...(editedField ? [editedField] : []),
 			...titleFields(label),
-			getValidTimeField(label),
+			validTimeFieldOf(label),
 			CARRIED_TEXT,
 			...Object.keys(bodyLiterals),
 		]);

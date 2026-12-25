@@ -243,7 +243,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 51
+				"const": 52
 			},
 			"hostId": {
 				"type": "number"
@@ -4649,7 +4649,6 @@
 						"sortable",
 						"defaultOrder",
 						"accessLevels",
-						"validTimeField",
 						"configuration",
 						"links",
 						"description",
