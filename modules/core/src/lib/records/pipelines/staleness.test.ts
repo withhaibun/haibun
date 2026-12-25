@@ -4,7 +4,7 @@
  * reads the invalidation that flags a record over the same store. A flagged step cell whose statement is a read is dispatched again and
  * written again, within a bound of dispatches in one tick, and a cell that doesn't hold a statement, as a model's turn, stays flagged.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runEngineWrite } from "../domains/engine-writes.js";
 import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
@@ -63,6 +63,7 @@ import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, seqPathDomainDefinition } from "../../ac
 import { writeStepRecord } from "../../test/actuality-records.js";
 import { EDGE_TARGET } from "../derivations/edge-declarations.js";
 import { recordOf } from "./record-reads.js";
+import { itemAt } from "../../domains/item-at.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { setStepperWorldsAndDomains } from "../../domains/util.js";
 import { holdStalenessStore } from "../domains/write-queues.js";
@@ -728,6 +729,32 @@ describe("the staleness engine", () => {
 		later();
 		await settled(ports);
 		expect(redispatched).toEqual([cell]);
+	});
+
+	it("reads the earliest end beneath a step in one read of one record, however many steps its proof has, and nothing beneath a step whose record leaves nothing out", async () => {
+		const { store, ports, note } = thread();
+		const [shown, neighbour, own] = ["1790000000000-1.0.7", "1790000000000-1.0.70", "1790000000000-1.0.8"];
+		const [earlier, later] = [500, 900].map((after) => new Date(AT.getTime() + after).toISOString());
+		const parts = Array.from({ length: 40 }, (_, at) => `${shown}.${at}`);
+		await writeStepRecord(store, shown, AT.getTime(), { accessLevel: Access.public, [SEQ_PATH_EDGE.premises]: parts.map((id) => referenceTo(SEQ_PATH_LABEL, id)) });
+		for (const id of parts) await writeStepRecord(store, id, AT.getTime(), { accessLevel: Access.public });
+		for (const [id, end] of [
+			[`${shown}.3.1`, ENDS],
+			[`${shown}.4.1`, later],
+			[`${neighbour}.1`, earlier],
+		])
+			await writeStepRecord(store, String(id), AT.getTime(), { [SEQ_PATH_FIELD.validUntil]: end });
+		await writeStepRecord(store, own, AT.getTime());
+		const read = vi.spyOn(store, "readRecords");
+		const stepsRead = async (step: string) => {
+			const cell = await note(CELL_READ.line, { statement: CELL_READ, seqPath: step });
+			read.mockClear();
+			await written(ports, WRITE_VERB.create, NOTE_LABEL, cell, step);
+			const pages = await Promise.all(read.mock.settledResults.map(({ value }) => value as Awaited<ReturnType<typeof store.readRecords>>));
+			return read.mock.calls.flatMap(([query], at) => (query.label === SEQ_PATH_LABEL ? [itemAt(pages, at).vertices.map(({ id }) => id)] : []));
+		};
+		expect(await stepsRead(shown)).toEqual([[shown], [`${shown}.4.1`]]);
+		expect(await stepsRead(own)).toEqual([[own]]);
 	});
 
 	it("evaluates a standing query again once the period its statement compared ends, with no write", async () => {

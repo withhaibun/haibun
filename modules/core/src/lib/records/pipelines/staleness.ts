@@ -16,7 +16,7 @@ import { runEngineWrite, runOutsideEngineWrite } from "../domains/engine-writes.
 import type { TWaypointVerdict } from "../../actuality/pipelines/prove-waypoint.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, verdictAssertions } from "../../domains/earl.js";
 import { LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "../../actuality/domains/seq-path.js";
+import { SEQ_PATH_FIELD } from "../../actuality/domains/seq-path.js";
 import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
@@ -26,7 +26,7 @@ import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
 import type { TAttemptOutcome, TQueue, TQueued, TQueueTick } from "../domains/queue.js";
-import { curieOf, NODE_KEY, recordOfCurie, referencedIds, referencedNames, referenceTo, WRITE_VERB, type TNode, type TRecordName } from "../domains/unit.js";
+import { curieOf, NODE_KEY, recordOfCurie, referencedNames, referenceTo, WRITE_VERB, type TNode, type TRecordName } from "../domains/unit.js";
 import type { TStatedUnit } from "../derivations/unit-parts.js";
 import {
 	INVALIDATION_FANOUT,
@@ -63,9 +63,9 @@ import {
 } from "../derivations/dependencies.js";
 import { attemptDue, type TQueueAt, type TQueueStore } from "./queue.js";
 import { mergeAll, writeUnlessChanged } from "./write-many.js";
-import { readUpTo, recordOf, recordsNamed, unreadRecords, type TRecordReader } from "./record-reads.js";
+import { readUpTo, recordOf, unreadRecords, type TRecordReader } from "./record-reads.js";
 import type { TReadAsInstance } from "../../steps/ports.js";
-import { holdsOneOf, pageBound, type TSearchCondition } from "../../steps/domains/quad-types.js";
+import { holdsOneOf, pageBound, SortOrderSchema, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import type { TRefusalCause } from "../../domains/refusal.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
@@ -223,20 +223,38 @@ export async function invalidationOfWrite(ports: TStalenessPorts, unit: TStatedU
 // X-DECISION: one rule states until when a verdict holds: the `validUntil` of the record of the step that read it, which dispatch writes from the periods the step compared with
 // the time of verification. What shows that verdict reads it from there: a standing query's next evaluation is due at that time, and a step cell's write joins the queue with
 // the invalidation of its step at that time, which flags the cell as a write of a record it depends on does. A cell that ran again since names another step, so it isn't flagged.
-// C-DECISION: a record states no `validUntil` where a more private step beneath it read the time, so a record that states none and isn't at the most private level is read with the
-// steps its verdict is judged by, a level of the proof at a time. A record at the most private level leaves nothing out, so no other proof is read.
-/** The first time at which the verdict of the step `step`, read as the instance, may no longer hold: a millisecond after the `validUntil` of its record, or after the earliest one of the steps its verdict is
- *  judged by where the record leaves its own out. Undefined where no period ends it. */
+// C-DECISION: a record states no `validUntil` where a more private step beneath it read the time, so where it states none and isn't at the most private level, the earliest end that a
+// step beneath it states is read, in one read of one record however many steps the proof has. These are the steps whose ends dispatch reads for the record itself, so an end can be of
+// a part the verdict isn't judged by, and the statement is then proved again earlier than it must be, and never later.
+/** The first time at which the verdict of the step `step`, read as the instance, may no longer hold: a millisecond after the `validUntil` of its record, or, where the record leaves that out, after the
+ *  earliest one a step beneath it states. Undefined where no period ends it. */
 async function verdictEnd(ports: TStalenessPorts, step: string): Promise<Date | undefined> {
-	const ends: number[] = [];
-	for (let ids = [step]; ids.length > 0; ) {
-		const named = ids.map((id) => ({ label: SEQ_PATH_LABEL, id }));
-		const held = [...(await ports.asInstance(() => recordsNamed(ports.store, named, AccessQuery.all))).values()];
-		const [stating, silent] = [held.filter((record) => record[SEQ_PATH_FIELD.validUntil] !== undefined), held.filter((record) => record[SEQ_PATH_FIELD.validUntil] === undefined)];
-		ends.push(...stating.map((record) => Date.parse(z.iso.datetime().parse(record[SEQ_PATH_FIELD.validUntil]))));
-		ids = silent.filter(({ accessLevel }) => statedLevel(accessLevel) !== Access.private).flatMap((record) => referencedIds(record[SEQ_PATH_EDGE.premises]));
-	}
-	return ends.length === 0 ? undefined : new Date(Math.min(...ends) + 1);
+	return await ports.asInstance(async () => {
+		const held = await recordOf(ports.store, SEQ_PATH_LABEL, step, AccessQuery.all);
+		if (held === undefined) return undefined;
+		const leavesOut = held[SEQ_PATH_FIELD.validUntil] === undefined && statedLevel(held.accessLevel) !== Access.private;
+		const until = (leavesOut ? await firstEndBeneath(ports.store, step, String(held[SEQ_PATH_FIELD.generatedAtTime])) : held)?.[SEQ_PATH_FIELD.validUntil];
+		return until === undefined ? undefined : new Date(Date.parse(z.iso.datetime().parse(until)) + 1);
+	});
+}
+
+/** The record of a step beneath the step `step`, which started at `start`, that states the earliest end of a period, or undefined where none states one. */
+async function firstEndBeneath(store: TRecordReader, step: string, start: string): Promise<Record<string, unknown> | undefined> {
+	const filters: TSearchCondition[] = [
+		{ predicate: SEQ_PATH_FIELD.id, operator: "startsWith", value: `${step}.` },
+		// A period's end is stated where it hadn't passed as the statement was proved, so it isn't before the start of the step.
+		{ predicate: SEQ_PATH_FIELD.validUntil, operator: "gte", value: start },
+	];
+	const { vertices } = await store.readRecords({
+		label: SEQ_PATH_LABEL,
+		accessLevel: AccessQuery.all,
+		filters,
+		sortBy: SEQ_PATH_FIELD.validUntil,
+		sortOrder: SortOrderSchema.enum.asc,
+		bound: pageBound(1),
+		skipCount: true,
+	});
+	return vertices[0];
 }
 
 /** The invalidation, due once its verdict no longer holds, of each step whose record `unit` names as the one its record last ran. */

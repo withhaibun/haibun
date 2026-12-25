@@ -538,11 +538,13 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 		index: { threadEdges: [SEQ_PATH_EDGE.isPartOf] },
 		// endedAtTime orders steps by their end. A reader that follows actuality compares recordedAtTime with the time of
 		// its last read. actuality selects the steps of one feature of an actuality, called selects the steps that called one
-		// step, and lineDigest selects the steps of one line, so a quantifier over steps reads them by an index. A line's text
-		// isn't a column, since a line can be longer than an index entry holds, and its digest is.
+		// step, and lineDigest selects the steps of one line, so a quantifier over steps reads them by an index. validUntil orders the
+		// steps beneath one by the end of the period each compared. A line's text isn't a column, since a line can be longer than an index entry holds,
+		// and its digest is.
 		sortColumns: {
 			[SEQ_PATH_FIELD.endedAtTime]: "TIMESTAMPTZ",
 			[SEQ_PATH_FIELD.recordedAtTime]: "TIMESTAMPTZ",
+			[SEQ_PATH_FIELD.validUntil]: "TIMESTAMPTZ",
 			[SEQ_PATH_FIELD.actuality]: "TEXT",
 			[SEQ_PATH_FIELD.called]: "TEXT",
 			[SEQ_PATH_FIELD.lineDigest]: "TEXT",
