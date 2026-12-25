@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { SpineMode } from "../components/scene-mode.js";
 import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import {
 	settableVector,
@@ -172,7 +173,7 @@ describe("the calendar's lanes", () => {
 	/** The records the pipeline doesn't fix at the place their lane states, on the plane, as it feeds them to the graph library. */
 	const unfixed = (layout: SceneLayout): string[] =>
 		layout.pipeline.toGraphData(false).nodes.flatMap((n) => {
-			const lane = layout.renderType.lanePlacement(n.id);
+			const lane = layout.mode.placeOf(n.id);
 			return lane === undefined || (n.fx === 0 && n.fy === lane.y) ? [] : [`${n.id} fixed at ${n.fx},${n.fy}, its lane ${lane.y}`];
 		});
 
@@ -222,7 +223,7 @@ describe("the edges a grouping by folder draws as its boxes", () => {
 			const box = boxes.get(folder);
 			if (box === undefined) throw new Error(`the gantt view drew no box for ${folder}`);
 			for (const n of layout.nodes.filter((m) => (ids as readonly string[]).includes(m.id))) {
-				const half = (layout.renderType.markOf(n).zExtent ?? 0) / 2;
+				const half = (layout.mode.markOf(n).zExtent ?? 0) / 2;
 				expect(Math.abs(n.y - box.cy) <= box.sy / 2 && n.z - half >= box.cz - box.sz / 2 && n.z + half <= box.cz + box.sz / 2, `${n.id}'s bar is inside ${folder}'s box`).toBe(
 					true,
 				);
@@ -242,7 +243,7 @@ describe("the spine view of the mailbox", () => {
 	it("places every node on a balanced spine, keeps zBasis depth until flatten, preserves userPins, and switches back to force", () => {
 		const layout = laidOut({}, { withPeople: false });
 		layout.relayout({ viewType: VIEW.spine });
-		const spine = layout.renderType.spineModel?.();
+		const spine = layout.mode instanceof SpineMode ? layout.mode.spineModel() : undefined;
 		expect(spine, "spine view produces a spine model").toBeDefined();
 		expect(spine?.trunkIds.length, "extracts a central spine").toBeGreaterThanOrEqual(2);
 		expect(Math.max(...layout.nodes.map((n) => Math.abs(n.z))), "keeps compressed z depth when unflattened").toBeGreaterThan(0);
@@ -283,7 +284,7 @@ describe("the lane views of the mailbox", () => {
 	it("places each message on the gantt calendar, and spreads the graph again on the force view", () => {
 		const layout = laidOut({}, { withPeople: true });
 		layout.relayout({ viewType: VIEW.gantt });
-		expect(layout.renderType.axisLegend(), "each message, its body and each person drawn is counted").toHaveProperty(
+		expect(layout.mode.axisLegend(), "each message, its body and each person drawn is counted").toHaveProperty(
 			"records.length",
 			MAILBOX.messages.length * 2 + MAILBOX.people.length,
 		);
@@ -297,12 +298,10 @@ describe("the layered views of the mailbox", () => {
 		it(`reads the ${viewType} view as a ranked flow: each rank past the one before along the flow, spanning more than the depth time adds`, () => {
 			const layout = laidOut({}, { withPeople: false });
 			layout.relayout({ viewType });
-			const flow = layout.renderType.layeredFlow();
-			expect(flow, "a layered view states its flow").not.toBeNull();
-			const along = (p: { x: number; y: number }): number => (flow?.flowAxis === "y" ? p.y : p.x);
+			const along = (p: { x: number; y: number }): number => (viewType === VIEW.td ? p.y : p.x);
 			const ranks = new Map<number, number[]>();
 			for (const n of layout.nodes) {
-				const target = layout.renderType.lanePlacement(n.id);
+				const target = layout.mode.placeOf(n.id);
 				if (target === undefined) continue;
 				const rank = Math.round(along({ x: target.x, y: target.y }));
 				ranks.set(rank, [...(ranks.get(rank) ?? []), along(n)]);

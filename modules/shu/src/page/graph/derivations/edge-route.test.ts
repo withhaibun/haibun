@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrowAt, edgeShape, laneEdgeEnds, laneElbow } from "./edge-route.js";
+import { edgeShape, freeRoute, laneEdgeEnds, laneElbow, laneRoute, rowRoute } from "./edge-route.js";
 import { GANTT_ROW_H } from "./gantt-layout.js";
 
 describe("an edge's route", () => {
@@ -47,10 +47,25 @@ describe("an edge's route", () => {
 		});
 	});
 
-	it("points its arrowhead at the target's start in a lane view, and past the middle in a free view", () => {
-		expect(arrowAt(true)).toBe(1);
-		expect(arrowAt(false)).toBeGreaterThan(0.5);
-		expect(arrowAt(false)).toBeLessThan(1);
+	it("points its arrowhead at the target's side in a lane view, and past the middle in a free view, whose line ends under the mark", () => {
+		const [start, end] = [
+			{ x: 0, y: 0, z: 0 },
+			{ x: 0, y: -4, z: 40 },
+		];
+		expect(laneRoute({ ...start, halfLength: 0 }, { ...end, halfLength: 0 })).toMatchObject({ start, end, shape: { kind: "elbow" }, arrowAt: 1 });
+		const free = freeRoute(start, end, 0);
+		expect(free).toMatchObject({ start, end, shape: { kind: "line" } });
+		expect(free.arrowAt).toBeGreaterThan(0.5);
+		expect(free.arrowAt).toBeLessThan(1);
+	});
+
+	it("runs a message straight to the target's lane at the row it was sent in, wherever the target's own mark stands", () => {
+		expect(rowRoute({ x: 0, y: 10, z: 24 }, { x: 0, y: -60, z: 200 })).toEqual({
+			start: { x: 0, y: 10, z: 24 },
+			end: { x: 0, y: -60, z: 24 },
+			shape: { kind: "line" },
+			arrowAt: 1,
+		});
 	});
 
 	it("is straight without curvature", () => {

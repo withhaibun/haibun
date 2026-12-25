@@ -5,7 +5,7 @@
  * basis, by generatedAtTime under the indexed basis, and by generatedAtTime as the fallback when a type doesn't declare
  * another field, and that the depth ordering the renderer derives from those times flips between the bases.
  */
-import { INTERVAL_LAYOUT } from "../derivations/interval-model.js";
+import { timelineOf } from "../derivations/interval-model.js";
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
@@ -88,10 +88,13 @@ describe("polymorphic valid-time placement from snapshot quads", () => {
 	});
 });
 
+/** A mode that leaves each node to the force, at the depth its time gives it. */
+const FREE: ReturnType<DataPipelineDeps["mode"]> = { placesByRecord: false, model: () => undefined, placeOf: () => undefined, depthOf: (_id, recorded) => recorded };
+
 /** The deps toGraphData reads, with one node and without a layout of its own; each case states the pins under test. */
 const placementDeps = (over: Partial<DataPipelineDeps>): DataPipelineDeps =>
 	({
-		intervalLayout: () => undefined,
+		mode: () => FREE,
 		flatten: () => false,
 		grouped: () => false,
 		groupBy: () => "type",
@@ -109,9 +112,6 @@ const placementDeps = (over: Partial<DataPipelineDeps>): DataPipelineDeps =>
 		actorEdges: () => ({ from: new Set(), to: new Set() }),
 		actorLabel: (id) => id,
 		marksResized: () => undefined,
-		zFactor: () => 1,
-		laneZ: () => undefined,
-		lanePinXY: () => undefined,
 		userPinXY: () => undefined,
 		startNewcomerPop: () => undefined,
 		taskStates: () => new Map(),
@@ -174,15 +174,29 @@ describe("where a node the user dropped is placed", () => {
 	});
 
 	it("keeps it in a view that has its own layout too: a placement by hand outranks the lane the view would give it", () => {
-		const pipeline = new DataPipeline(placementDeps({ lanePinXY: () => ({ x: 300, y: 300 }), userPinXY: () => ({ x: 40, y: -25 }) }));
+		const pipeline = new DataPipeline(placementDeps({ mode: () => ({ ...FREE, placeOf: () => ({ x: 300, y: 300 }) }), userPinXY: () => ({ x: 40, y: -25 }) }));
 		const { nodes } = pipeline.toGraphData(false);
 		expect({ x: itemAt(nodes, 0).x, y: itemAt(nodes, 0).y }).toEqual({ x: 40, y: -25 });
 	});
 
 	it("leaves every other node to the view's own layout", () => {
-		const pipeline = new DataPipeline(placementDeps({ lanePinXY: () => ({ x: 300, y: 300 }) }));
+		const pipeline = new DataPipeline(placementDeps({ mode: () => ({ ...FREE, placeOf: () => ({ x: 300, y: 300 }) }) }));
 		const { nodes } = pipeline.toGraphData(false);
 		expect({ x: itemAt(nodes, 0).x, y: itemAt(nodes, 0).y }).toEqual({ x: 300, y: 300 });
+	});
+});
+
+describe("what counts as a change of the model where a mode places each node by its record", () => {
+	const hashAt = (mode: Partial<ReturnType<DataPipelineDeps["mode"]>>): number => {
+		const pipeline = new DataPipeline(placementDeps({ mode: () => ({ ...FREE, ...mode }) }));
+		const { nodes, links } = pipeline.toGraphData(false);
+		return pipeline.hashCurrentModel(nodes, links);
+	};
+	const placed = (x: number, y: number) => ({ placeOf: () => ({ x, y, z: 0 }) });
+
+	it("is a record's move along any axis, as to another lane at the same time, and never a move the layout makes", () => {
+		expect(hashAt({ placesByRecord: true, ...placed(0, 40) })).not.toBe(hashAt({ placesByRecord: true, ...placed(0, 0) }));
+		expect(hashAt(placed(0, 40))).toBe(hashAt(placed(0, 0)));
 	});
 });
 
@@ -191,7 +205,7 @@ describe("a calendar's lanes grouped by an edge to a record the view doesn't dra
 		const WORKER = "did:key:zWorker";
 		const pipeline = new DataPipeline(
 			placementDeps({
-				intervalLayout: () => INTERVAL_LAYOUT.timeline,
+				mode: () => ({ ...FREE, placesByRecord: true, model: timelineOf }),
 				sectionAxis: () => "agent",
 				groupNames: () => new Map([[WORKER, "local/1"]]),
 				visibleModel: () => ({ nodes: [{ id: "n1", type: "Action", properties: { agent: WORKER } }], edges: [] }) as unknown as ReturnType<DataPipelineDeps["visibleModel"]>,

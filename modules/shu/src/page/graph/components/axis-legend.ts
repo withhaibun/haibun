@@ -10,7 +10,7 @@ import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit
 import { joined } from "../../components/joined.js";
 import { recordsLinkTpl } from "../../components/record-links.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
-import type { TAxisLegend, TTimelineLegend } from "./render-type.js";
+import type { TAxisLegend, TTimelineLegend } from "../domains/scene-mode.js";
 
 const linked = (figure: string, text: string, records: readonly TRecordName[]): TemplateResult | string =>
 	recordsLinkTpl(text, records, pageConcern("polymorphic-axis-figure", figure));

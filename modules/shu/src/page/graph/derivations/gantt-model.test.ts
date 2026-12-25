@@ -6,7 +6,7 @@ import { SCHEMA_DAYS_OF_WEEK } from "@haibun/core/lib/domains/vocabularies.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { buildGraphModelFromQuads } from "../../../derivations/graph-model.js";
 import { groupKeyOf } from "./grouping.js";
-import { INTERVAL_LAYOUT, intervalModel } from "./interval-model.js";
+import { timelineOf } from "./interval-model.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { TASK_STATE, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TStatesOf } from "./gantt-model.js";
@@ -266,14 +266,7 @@ describe("a calendar's lanes by an edge to a record", () => {
 			return { id: key, title: key };
 		};
 		const shown = tasks.map(({ id }) => ({ id, type: "Action" }));
-		const { ruler, places } = intervalModel(INTERVAL_LAYOUT.timeline, {
-			nodes: shown,
-			edges: [],
-			tasks,
-			sectionOf,
-			actorEdges: { from: new Set(), to: new Set() },
-			labelOf: (id) => id,
-		});
+		const { ruler, places } = timelineOf({ nodes: shown, edges: [], tasks: () => tasks, sectionOf, actorEdges: { from: new Set(), to: new Set() }, labelOf: (id) => id });
 		expect(ruler?.sections.map((s) => s.title)).toEqual(["w1", "w2"]);
 		const lane = (id: string): number => places.get(id)?.y ?? Number.NaN;
 		expect(lane("t1") > lane("t3") && lane("t3") > lane("t2"), "the lanes of w1 are both above w2's").toBe(true);

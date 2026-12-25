@@ -21,7 +21,7 @@ vi.mock("troika-three-text", () => ({
 
 import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { formatInstant, readerZone } from "../../derivations/time-format.js";
-import { GANTT_BAR_H, GANTT_DAY_W, GANTT_GHOST_PAD, GANTT_MIN_BAR_W, GANTT_RULER_LABEL_Y, ganttScale } from "../derivations/gantt-layout.js";
+import { GANTT_BAR_H, GANTT_DAY_W, GANTT_GHOST_PAD, GANTT_MIN_BAR_W, GANTT_RULER_LABEL_Y } from "../derivations/gantt-layout.js";
 import type { TRuler } from "../derivations/interval-model.js";
 import type { FGNode } from "../domains/graph-types.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
@@ -126,24 +126,22 @@ describe("the timeline's ruler", () => {
 });
 
 describe("the bar a reader drags", () => {
-	const scale = ganttScale(START, START + 10 * DAY_MS);
-
 	it("is outlined where it stands, a short one at the least width a bar is drawn at, with the start its drop would set", () => {
 		const parent = new Part();
 		const overlay = overlayOn(parent);
-		overlay.drawGhost(bar(), 0, scale);
+		overlay.drawGhost(bar(), { zExtent: 0, start: START, movedMs: 0 });
 		const [outline] = parent.children[0]?.children ?? [];
 		expect(outline?.at).toEqual([0, 12, 0]);
 		expect(outline?.sized[2]).toBe(GANTT_MIN_BAR_W + GANTT_GHOST_PAD);
-		expect(placed(overlay)).toEqual([[formatInstant(new Date(START + 5 * DAY_MS).toISOString(), new Date(), readerZone()), [0, 12 + GANTT_BAR_H, 0]]]);
+		expect(placed(overlay)).toEqual([[formatInstant(new Date(START).toISOString(), new Date(), readerZone()), [0, 12 + GANTT_BAR_H, 0]]]);
 	});
 
 	it("moves the one outline with the bar, and leaves the ruler as the drag ends", () => {
 		const parent = new Part();
 		const overlay = overlayOn(parent);
 		overlay.drawAxis(RULER);
-		overlay.drawGhost(bar(), 20, scale);
-		overlay.drawGhost(bar({ z: 30 }), 20, scale);
+		overlay.drawGhost(bar(), { zExtent: 20, start: START, movedMs: 0 });
+		overlay.drawGhost(bar({ z: 30 }), { zExtent: 20, start: START, movedMs: 0 });
 		expect(parent.children, "the ruler and one outline").toHaveLength(2);
 		expect(parent.children[1]?.children[0]?.at).toEqual([0, 12, 30]);
 		overlay.clearGhost();
@@ -153,7 +151,7 @@ describe("the bar a reader drags", () => {
 
 	it("isn't outlined before the layout places it", () => {
 		const parent = new Part();
-		overlayOn(parent).drawGhost(bar({ x: undefined, y: undefined, z: undefined }), 20, scale);
+		overlayOn(parent).drawGhost(bar({ x: undefined, y: undefined, z: undefined }), { zExtent: 20, start: START, movedMs: 0 });
 		expect(parent.children).toEqual([]);
 	});
 });

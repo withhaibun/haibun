@@ -4,19 +4,10 @@
  * from the scene's own THREE (SH21, CA3D5).
  */
 import { formatInstant, readerZone } from "../../derivations/time-format.js";
-import {
-	ganttBarSpan,
-	GANTT_BAR_D,
-	GANTT_BAR_H,
-	GANTT_DAY_W,
-	GANTT_GHOST_PAD,
-	GANTT_MIN_BAR_W,
-	GANTT_ROW_H,
-	GANTT_RULER_LABEL_Y,
-	type GanttScale,
-} from "../derivations/gantt-layout.js";
+import { GANTT_BAR_D, GANTT_BAR_H, GANTT_DAY_W, GANTT_GHOST_PAD, GANTT_MIN_BAR_W, GANTT_ROW_H, GANTT_RULER_LABEL_Y } from "../derivations/gantt-layout.js";
 import type { TRuler } from "../derivations/interval-model.js";
 import { isPlaced, type FGNode, type LabelVisual } from "../domains/graph-types.js";
+import type { TBarDrop } from "../domains/scene-mode.js";
 import { makeTroikaText, type TTextAnchor } from "./troika-label.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
 import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Disposable, type EnclosureThree, type Obj3D } from "./enclosure.js";
@@ -92,7 +83,7 @@ export class GanttOverlay {
 	}
 
 	/** Outline a dragged bar at its live position, with the start its drop would set, updated each move. */
-	drawGhost(node: FGNode, zExtent: number, scale: GanttScale): void {
+	drawGhost(node: FGNode, { zExtent, start }: TBarDrop): void {
 		const T = this.deps.three();
 		if (!T || !isPlaced(node)) return;
 		const unitEdges = this.deps.unitEdges(T);
@@ -116,7 +107,7 @@ export class GanttOverlay {
 		const { x, y } = node;
 		edges.scale.set(GANTT_BAR_D + GANTT_GHOST_PAD, GANTT_BAR_H + GANTT_GHOST_PAD, Math.max(zExtent, GANTT_MIN_BAR_W) + GANTT_GHOST_PAD);
 		edges.position.set(x, y, node.z);
-		label.text = formatInstant(new Date(ganttBarSpan(node.z, zExtent, scale).start).toISOString(), new Date(), readerZone());
+		label.text = formatInstant(new Date(start).toISOString(), new Date(), readerZone());
 		label.object.position.set(x, y + GANTT_BAR_H, node.z);
 	}
 

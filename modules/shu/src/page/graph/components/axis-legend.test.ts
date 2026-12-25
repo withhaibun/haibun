@@ -8,7 +8,7 @@ import { render } from "lit";
 import { parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
 import { finishDay } from "@haibun/core/lib/records/domains/plan-forecast.js";
 import { axisLegendTpl } from "./axis-legend.js";
-import type { TAxisLegend, TTimelineLegend } from "./render-type.js";
+import type { TAxisLegend, TTimelineLegend } from "../domains/scene-mode.js";
 import { deepLinkOf } from "../../components/ref-navigation.js";
 
 const HOUR = 3_600_000;

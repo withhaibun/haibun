@@ -40,6 +40,9 @@ export interface NodeVisual {
 	drawn(): TPlaneExtent | undefined;
 }
 
+/** An axis of the scene. */
+export type TAxis = keyof XYZ;
+
 /** A reach along one axis about a point, from the lower side to the upper. */
 export type TReach = readonly [number, number];
 
@@ -106,6 +109,9 @@ export type FGLink = {
  *  an elbow of straight runs through its corners. */
 export type TEdgeShape = { kind: "line" } | { kind: "bend"; control: XYZ } | { kind: "loop"; controls: [XYZ, XYZ] } | { kind: "elbow"; corners: XYZ[] };
 
+/** Where an edge's line starts and ends, how it runs between, and where along it (0 to 1) the point of its arrowhead stands. */
+export type TEdgeRoute = { start: XYZ; end: XYZ; shape: TEdgeShape; arrowAt: number };
+
 /** An edge's colour and opacity under the focus. */
 export type TEdgeColor = { color: string; opacity: number };
 
@@ -115,8 +121,8 @@ export type TEdgeCurve = { getPoint(t: number): XYZ; getPointAt(u: number): XYZ;
 /** The handle the scene holds for an edge's drawn parts. */
 export type TEdgeVisual = {
 	object: Obj3D;
-	/** Draws the edge from `start` to `end` in `shape`, with its arrowhead's point at `arrowAt` (0 to 1) along the route, and returns the route. */
-	place(start: XYZ, end: XYZ, shape: TEdgeShape, arrowAt: number): TEdgeCurve;
+	/** Draws the edge along `route`, and returns the curve it runs on. */
+	place(route: TEdgeRoute): TEdgeCurve;
 	paint(color: TEdgeColor): void;
 };
 

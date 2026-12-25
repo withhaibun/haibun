@@ -12,7 +12,7 @@ import { SHU_TAG } from "../../../domains/elements.js";
 import { VIEW, VIEW_TYPES } from "../domains/views.js";
 import { SETTINGS_GROUP_NAMES, viewActions } from "./view-head.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
-import type { TViewForces } from "./render-type.js";
+import type { TViewForces } from "../domains/scene-mode.js";
 import { declareSpec } from "../../../test/catalog-fixture.js";
 import "./shu-polymorphic-settings.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";

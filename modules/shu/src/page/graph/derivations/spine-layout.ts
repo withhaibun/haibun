@@ -15,7 +15,7 @@ import { orderTimeOf } from "./time-axis.js";
 import { linkKey } from "./model-hash.js";
 import type { TIntervalEdge, TIntervalNode } from "./interval-model.js";
 
-/** Edge classifications used by RenderType link width and curvature hooks. */
+/** Edge classifications the spine mode reads a link's width and curvature by. */
 export const SPINE_EDGE_ROLE = { trunk: "trunk", branch: "branch", cross: "cross" } as const;
 export type TSpineEdgeRole = (typeof SPINE_EDGE_ROLE)[keyof typeof SPINE_EDGE_ROLE];
 export type TSpineEdgeInfo = { role: TSpineEdgeRole; mass: number };

@@ -114,7 +114,7 @@ export class RepaintController {
 		const inputHash = d.inputHash();
 		if (inputHash === this.#inputHash && !d.rebuildPending()) return;
 		this.#inputHash = inputHash;
-		d.invalidateModel(); // a fresh repaint: rebuild the model and its sequence nodes once, so the render-type caches re-key
+		d.invalidateModel(); // a fresh repaint: rebuild the model and its sequence nodes once, so the modes' layouts are computed again
 		const firstFeed = this.#modelHash === undefined; // the from-scratch layout is springy; later feeds are incremental clumps, damped
 		const existing = new Set(d.nodes().map((n) => n.id)); // before toGraphData rebuilds the map
 		const { nodes, links, freshLinks } = d.toGraphData(false);

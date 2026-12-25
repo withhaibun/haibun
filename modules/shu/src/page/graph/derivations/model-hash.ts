@@ -1,13 +1,15 @@
 /**
  * A stable hash of the visible graph model: the "unchanged-model skip" that lets a data merge avoid reheating the
- * layout when it didn't bring a new node or link. Node identity + name + link endpoints. In gantt view the time z (the model's
- * calendar position, a faithful function of each task's scheduled time) is mixed in too, so a reschedule, which leaves
- * the node/link set untouched but moves bars along the time axis, registers as a genuine model change and repaints.
+ * layout when it didn't bring a new node or link. Node identity + name + link endpoints. In a mode that places each node
+ * by its record, that place is mixed in too, so a reschedule, which leaves the node/link set untouched but moves bars along the time axis,
+ * registers as a genuine model change and repaints.
  * `extra` mixes in a non-model scalar that nonetheless reshapes the rendering: the scrub time cursor, which re-places
  * every node's depth without touching the node/link set; without it, a scrub would hit the unchanged-model skip and the
  * view would only refresh on an incidental resize. Pure arithmetic, unit-tested without a scene.
  */
-export type HashNode = { id: string; name: string; z?: number };
+import type { TModePlace } from "../domains/scene-mode.js";
+
+export type HashNode = { id: string; name: string };
 export type HashLink = { source: string | { id: string }; target: string | { id: string }; predicate: string };
 
 const SEP = String.fromCharCode(0); // NUL: can't appear in an id/predicate, so distinct links never collide
@@ -32,12 +34,14 @@ export function stableHash(write: (mix: (s: string) => void) => void): number {
 	return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 }
 
-export function hashModel(nodes: HashNode[], links: HashLink[], mixZ: boolean, extra: number | null): number {
+export function hashModel(nodes: HashNode[], links: HashLink[], placeOf: ((id: string) => TModePlace | undefined) | undefined, extra: number | null): number {
 	return stableHash((mix) => {
 		for (const n of nodes) {
 			mix(n.id);
 			mix(n.name);
-			if (mixZ) mix(n.z === undefined ? "" : String(Math.round(n.z))); // gantt: the calendar position is part of the model, and an unplaced node differs from one at 0
+			if (placeOf === undefined) continue;
+			const place = placeOf(n.id); // the place a record states is part of the model, and an unplaced node differs from one at 0
+			mix(place === undefined ? "" : [place.x, place.y, place.z ?? 0].map(Math.round).join(" "));
 		}
 		for (const l of links) mix(linkKey(l));
 		if (extra !== null) mix(String(extra)); // the scrub cursor (live/null doesn't mix a value, so live streaming is unaffected)

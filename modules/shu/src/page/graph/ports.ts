@@ -6,7 +6,12 @@
  */
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Vec3 } from "./components/enclosure.js";
-import type { FGLink, FGNode } from "./domains/graph-types.js";
+import type { TIntervalInput, TIntervalModel } from "./derivations/interval-model.js";
+import type { NodeMark } from "./domains/graph-scene.js";
+import type { FGLink, FGNode, TAxis, TEdgeRoute, TExtent, XYZ } from "./domains/graph-types.js";
+import type { TAxisLegend, TBarDrop, TModePlace, TViewForces } from "./domains/scene-mode.js";
+import type { FrameMove, ReframeMode } from "./domains/views.js";
+import type { TScreenAxes } from "./machines/camera.js";
 
 /** What the scene displays each repaint: the pipeline's own output. */
 export type TDrawn = { nodes: FGNode[]; links: FGLink[] };
@@ -19,6 +24,51 @@ export type TGraphRenderer = {
 	/** The node shapes changed kind (a chip became a bar), not just their places. */
 	rebuildNodes(): void;
 };
+
+/** What each layout of the graph decides. The scene holds the drawing and one mode (`components/scene-mode.ts`), and asks the mode. */
+// C-DECISION: a mode doesn't state which layout it is, so nothing that holds one can test it. What differs between layouts is a member here.
+export interface ISceneMode {
+	/** The axes the mode places a node along, by the layout's forces or by its own place for the node, which a change of layout glides along. The
+	 *  data places a node along an axis the list leaves out, as the recorded time places it along z, and a change of layout doesn't move it there. */
+	readonly placedAxes: readonly TAxis[];
+	/** Whether each place is computed from the node's own record, so a reader's drop doesn't replace it and a change of layout doesn't shift it. */
+	readonly placesByRecord: boolean;
+	/** Whether the mode draws on the lanes' plane, with time along it, so marks are drawn flat on that plane. */
+	readonly onLanes: boolean;
+	/** Whether each lane is an actor's, so the actors' types must be shown for the view to read, and an actor's name caps its lane. */
+	readonly lanesAreActors: boolean;
+	/** Whether the view places records by their dates, so it reads every task of a type rather than a sample. */
+	readonly readsTasksWhole: boolean;
+	/** Whether a drag slides a bar along time, in place of moving a node to where the reader drops it. */
+	readonly dragReschedules: boolean;
+	/** Whether the view groups by the reader's choice, in group cells or in sections of its lanes, so the controls offer it. */
+	readonly offersGrouping: boolean;
+	/** The layout options the mode settles over the reader's, stated once so every reader of the options agrees. */
+	readonly forces: TViewForces;
+	/** The camera's aim as the reader enters the view. */
+	readonly reframe: ReframeMode;
+	/** The framing the fit button returns to. */
+	readonly fitMove: FrameMove;
+	/** Returns where a lane view places the records of `input` along time, and undefined where the mode has no lanes. */
+	model(input: TIntervalInput): TIntervalModel | undefined;
+	/** Returns the place the mode gives node `id`, which the force holds it at, and undefined where the force places it. */
+	placeOf(id: string): TModePlace | undefined;
+	/** Returns the z of node `id`, whose depth by the reader's basis is `recorded`. */
+	depthOf(id: string, recorded: number): number;
+	/** Returns the mark the node's type presents it as in this view. */
+	markOf(n: FGNode): NodeMark;
+	/** Returns what the node draws about its point, which its group's box holds. */
+	extentOf(n: FGNode): TExtent;
+	/** Returns the corners of what the node draws on a screen with `axes`. A chip whose text isn't measured yet draws at its point alone. */
+	cornersOf(n: FGNode & XYZ, axes: TScreenAxes): XYZ[];
+	linkWidth(link: FGLink): number;
+	/** Returns the route of an edge between two marks whose centres are `start` and `end`. `nodeOf` finds the node an end of the link names. */
+	routeOf(link: FGLink, start: XYZ, end: XYZ, nodeOf: (end: string | FGNode) => FGNode): TEdgeRoute;
+	/** Returns what a drop of the node's bar where it now stands would set, and undefined for a node a drag doesn't reschedule. */
+	dropOf(node: FGNode): TBarDrop | undefined;
+	/** Returns what the view's axes mean, for the reader, and null where they have no meaning of their own. */
+	axisLegend(): TAxisLegend | null;
+}
 
 /** A 4x4 matrix's 16 entries, column-major, as three.js holds them in `Matrix4.elements`. */
 export type TMatrix4Elements = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];

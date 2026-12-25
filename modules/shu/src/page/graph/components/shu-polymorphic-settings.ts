@@ -17,11 +17,9 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
-// The view catalog itself, never the render-type module that re-exports it: that pulls the whole 3D layout chain in
-// behind a name this element only reads.
 import { VIEW_LABELS, type ViewType } from "../domains/views.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
-import type { TViewForces } from "./render-type.js";
+import type { TViewForces } from "../domains/scene-mode.js";
 import { BUILT_IN_AXES } from "../derivations/grouping.js";
 import { offeredScenes } from "../controllers/scenes-controller.js";
 import type { TScene } from "../derivations/scenes.js";

@@ -1,0 +1,197 @@
+import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { ganttScale } from "../derivations/gantt-layout.js";
+import { describe, it, expect } from "vitest";
+import { sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads } from "./scene-mode.js";
+import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
+import type { TIntervalModel } from "../derivations/interval-model.js";
+import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
+import { VIEW, VIEW_TYPES, type ViewType } from "../domains/views.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+
+// Every choice a layout makes about its axes, plane, marks and edges is its mode's, so the scene draws any of them without testing which one it
+// holds. These tests read each mode as the scene does.
+
+const rows: [TRecordName, TRecordName] = [
+	{ label: "muskeg-action", id: "a" },
+	{ label: "muskeg-action", id: "b" },
+];
+
+/** An interval model that places nothing, with what `over` states. */
+const model = (over: Partial<TIntervalModel> = {}): TIntervalModel => ({
+	places: new Map(),
+	order: [],
+	lanes: [],
+	edges: new Set(),
+	spans: new Map(),
+	ruler: null,
+	first: [],
+	last: [],
+	undated: [],
+	extent: null,
+	...over,
+});
+
+const FREE: ViewType[] = [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine];
+const LANES: ViewType[] = [VIEW.gantt, VIEW.calendar, VIEW.sequence];
+
+const modes = (reads: Partial<TSceneReads> = {}, structure: Partial<TStructureReads> = {}) =>
+	sceneModes({ intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }), ...reads }, { nodes: () => [], edges: () => [], ...structure });
+
+describe("what each view type declares about its own drawing", () => {
+	it("draws the gantt, the calendar and the sequence on lanes, and no other view", () => {
+		const all = modes();
+		expect(VIEW_TYPES.filter((v) => all[v].onLanes)).toEqual(LANES);
+	});
+
+	it("places a node along x and y, and leaves z to the recorded time, since each axis of a view is the mode's or the data's", () => {
+		const all = modes();
+		for (const v of VIEW_TYPES) expect(all[v].placedAxes).toEqual(["x", "y"]);
+	});
+
+	it("computes each place from the node's record in a lane view alone, where neither a drop nor a chosen node moves it", () => {
+		const all = modes();
+		expect(VIEW_TYPES.filter((v) => all[v].placesByRecord)).toEqual(LANES);
+	});
+
+	it("reads every task in the views that place by date, and heads the lanes with actors in the sequence", () => {
+		const all = modes();
+		expect(VIEW_TYPES.filter((v) => all[v].readsTasksWhole)).toEqual([VIEW.gantt, VIEW.calendar]);
+		expect(VIEW_TYPES.filter((v) => all[v].lanesAreActors)).toEqual([VIEW.sequence]);
+	});
+
+	it("aims each lane view at its own frame, which its fit returns to, and keeps the reader's orbit as it fits a free view", () => {
+		const all = modes();
+		for (const v of LANES) expect(all[v].fitMove).toBe(all[v].reframe);
+		for (const v of FREE) expect([all[v].reframe, all[v].fitMove]).toEqual(["front", "fit"]);
+	});
+
+	it("turns off, in a lane view, the options that would move a record off its lane or its time, and leaves every option to the reader in a free view", () => {
+		const all = modes();
+		for (const v of LANES) expect(all[v].forces).toEqual({ grouped: false, flatten: false, labelAsZ: false });
+		for (const v of FREE) expect(all[v].forces).toEqual({});
+	});
+
+	it("offers grouping in the free views, which place nodes in group cells, and in gantt, which sections its lanes, and not in the calendar or the sequence", () => {
+		const all = modes();
+		expect([VIEW.force, VIEW.gantt, VIEW.calendar, VIEW.sequence].map((v) => all[v].offersGrouping)).toEqual([true, true, false, false]);
+	});
+});
+
+describe("the axis legend names what the axes mean, and only a calendar's do", () => {
+	const scale = ganttScale(Date.UTC(2026, 0, 5), Date.UTC(2026, 0, 5) + 3 * DAY);
+
+	it("gantt names the calendar span it placed its bars on with the records at each end, the ones no record dates, and what the drawn records state together", () => {
+		const effort = { ms: 90 * 60_000, records: [rows[0]] };
+		const gantt = modes({ intervals: () => model({ scale, first: ["a"], last: ["b"], undated: ["b", "reference"] }), drawnSummary: () => ({ records: rows, effort }) })[VIEW.gantt];
+		expect(gantt.axisLegend()).toEqual({
+			from: { day: "2026-01-05", records: [rows[0]] },
+			to: { day: "2026-01-08", records: [rows[1]] },
+			records: rows,
+			undated: [rows[1]],
+			effort,
+		});
+	});
+
+	it("a calendar states the day its repeats are drawn to and the records that repeat, where it leaves any out, and has no legend otherwise", () => {
+		const legendOf = (over: Partial<TIntervalModel>) =>
+			modes({ intervals: () => model(over), drawnSummary: () => ({ records: rows, effort: { ms: 0, records: [] } }) })[VIEW.calendar].axisLegend();
+		expect(legendOf({ repeatsUntil: { time: Date.UTC(2026, 0, 9, 12), ids: ["b"] } })).toEqual({ repeatsUntil: { day: "2026-01-09", records: [rows[1]] } });
+		expect(legendOf({})).toBeNull();
+	});
+
+	it("a gantt without a calendar doesn't have a legend, since it doesn't have a span to name", () => {
+		expect(modes()[VIEW.gantt].axisLegend()).toBeNull();
+	});
+
+	it("every other view leaves its axes unnamed", () => {
+		const all = modes({ intervals: () => model({ scale }) });
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) expect(all[v].axisLegend()).toBeNull();
+	});
+});
+
+describe("the depth and the edges of a free view", () => {
+	const trunk: FGLink = { source: "s1", target: "s0", predicate: "precededBy" };
+	const branch: FGLink = { source: "b0", target: "s0", predicate: "isPartOf" };
+	const cross: FGLink = { source: "s0", target: "p0", predicate: "performedBy" };
+	const all = modes(
+		{},
+		{
+			nodes: () => [
+				{ id: "s0", type: "SeqPath", __t: 1 },
+				{ id: "s1", type: "SeqPath", __t: 2 },
+				{ id: "b0", type: "LogMessage", __t: 3 },
+				{ id: "p0", type: "Principal", __t: 4 },
+			],
+			edges: () => [trunk, branch, cross].map(({ source, target, predicate }) => ({ from: String(source), to: String(target), predicate })),
+		},
+	);
+	const nowhere = (): never => {
+		throw new Error("a free view's edge joins its marks' centres, so it reads no node");
+	};
+	/** How far the edge `link` bends off the line between its ends, for each unit of that line's length. */
+	const bendOf = (view: ViewType, link: FGLink): number => {
+		const { shape } = all[view].routeOf(link, { x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, nowhere);
+		return shape.kind === "bend" ? Math.abs(shape.control.y) / 10 : 0;
+	};
+
+	it("draws a part of the recorded depth in the views that read a structure, and all of it in the force view", () => {
+		expect(all[VIEW.force].depthOf("s0", 100)).toBe(100);
+		for (const v of [VIEW.td, VIEW.lr, VIEW.spine]) expect(all[v].depthOf("s0", 100)).toBe(100 * LAYERED_Z_FACTOR);
+	});
+
+	it("draws every edge alike, and in the spine a trunk wider and straighter than a branch, and a branch than a cross link", () => {
+		for (const v of VIEW_TYPES.filter((view) => view !== VIEW.spine))
+			expect(new Set([trunk, branch, cross].map((link) => all[v].linkWidth(link)))).toEqual(new Set([DEFAULT_LINK_WIDTH]));
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr]) expect(new Set([trunk, branch, cross].map((link) => bendOf(v, link))).size).toBe(1);
+		const drawn = [trunk, branch, cross].map((link) => ({ width: all[VIEW.spine].linkWidth(link), bend: bendOf(VIEW.spine, link) }));
+		expect(drawn.map(({ width }) => width)).toEqual(drawn.map(({ width }) => width).toSorted((a, b) => b - a));
+		expect(drawn.map(({ bend }) => bend)).toEqual(drawn.map(({ bend }) => bend).toSorted((a, b) => a - b));
+		expect(new Set(drawn.map(({ width }) => width)).size + new Set(drawn.map(({ bend }) => bend)).size).toBe(6);
+	});
+});
+
+describe("a lane view's placement, marks, edges and drags come from the one interval model", () => {
+	const scale = ganttScale(Date.UTC(2026, 0, 5), Date.UTC(2026, 0, 15));
+	const placed = model({
+		scale,
+		places: new Map([
+			["task-1", { y: 10, z: 40, zExtent: 20 }],
+			["person", { y: -4, z: -10 }],
+		]),
+		spans: new Map([["task-1", { start: Date.UTC(2026, 0, 6), end: Date.UTC(2026, 0, 7), dated: true }]]),
+	});
+	const all = modes({ intervals: () => placed });
+	const node = (id: string, at: XYZ = { x: 0, y: 0, z: 0 }): FGNode & XYZ => ({ id, name: id, type: "Thing", isCluster: false, ...at });
+	const nodeOf = (end: string | FGNode): FGNode => (typeof end === "string" ? node(end) : end);
+
+	it("places a node where the model states, the lane and the time in one reading, and a node off the lanes on the front plane", () => {
+		expect(all[VIEW.gantt].placeOf("task-1")).toEqual({ x: 0, y: 10, z: 40 });
+		expect(all[VIEW.gantt].depthOf("task-1", 300), "the depth by the reader's basis isn't drawn").toBe(40);
+		expect(all[VIEW.gantt].placeOf("task-2")).toBeUndefined();
+		expect(all[VIEW.gantt].depthOf("task-2", 300)).toBe(0);
+	});
+
+	it("draws a placed span as a box as long as the span, and a record without one as a chip", () => {
+		expect(all[VIEW.gantt].markOf(node("task-1"))).toMatchObject({ kind: "box", zExtent: 20 });
+		expect(all[VIEW.gantt].markOf(node("person"))).toMatchObject({ kind: "chip" });
+	});
+
+	it("runs an edge between the sides of its marks, and in the sequence straight along its source's row", () => {
+		const link: FGLink = { source: "task-1", target: "person", predicate: "requires" };
+		const [start, end] = [
+			{ x: 0, y: 10, z: 40 },
+			{ x: 0, y: -4, z: -10 },
+		];
+		expect(all[VIEW.gantt].routeOf(link, start, end, nodeOf)).toMatchObject({ start: { z: 30 }, end, shape: { kind: "elbow" } });
+		expect(all[VIEW.sequence].routeOf(link, start, end, nodeOf)).toMatchObject({ start, end: { y: -4, z: 40 }, shape: { kind: "line" } });
+	});
+
+	it("reads what a drop of a bar would set in the gantt, whose drag reschedules, and nothing for a record it doesn't date or in another view", () => {
+		const day = scale.width / 10;
+		const drop = all[VIEW.gantt].dropOf(node("task-1", { x: 0, y: 10, z: 0 }));
+		expect(drop).toMatchObject({ zExtent: 20, start: Date.UTC(2026, 0, 10) - (10 / day) * DAY });
+		expect(drop?.movedMs).toBe((drop?.start ?? 0) - Date.UTC(2026, 0, 6));
+		expect(all[VIEW.gantt].dropOf(node("person"))).toBeUndefined();
+		for (const v of VIEW_TYPES.filter((view) => view !== VIEW.gantt)) expect([all[v].dragReschedules, all[v].dropOf(node("task-1"))]).toEqual([false, undefined]);
+	});
+});

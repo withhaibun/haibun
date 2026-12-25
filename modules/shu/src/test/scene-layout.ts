@@ -8,29 +8,18 @@
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { Access, BODY_LABEL, HAS_BODY_EDGE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { DataPipeline } from "../page/graph/pipelines/data-pipeline.js";
-import { buildRenderTypeRegistry, type RenderType } from "../page/graph/components/render-type.js";
+import { sceneModes } from "../page/graph/components/scene-mode.js";
 import { visibleGraphModel } from "../page/graph/derivations/scene-data.js";
 import { intervalNodesOf, type TIntervalNode } from "../page/graph/derivations/interval-model.js";
 import { forceLayout } from "../page/graph/derivations/polymorphic-layout.js";
-import {
-	ENCLOSURE_PAD,
-	GROUP_GAP,
-	centredExtent,
-	groupBounds,
-	groupKeyOf,
-	shelfPack,
-	type GroupAnchor,
-	type GroupBox,
-	type GroupKeyMode,
-} from "../page/graph/derivations/grouping.js";
+import { ENCLOSURE_PAD, GROUP_GAP, groupBounds, groupKeyOf, shelfPack, type GroupAnchor, type GroupBox, type GroupKeyMode } from "../page/graph/derivations/grouping.js";
 import { groupCellSize } from "../page/graph/derivations/group-grid.js";
 import { drawnSummaryOf } from "../page/graph/derivations/effort-forecast.js";
 import { drawsGroups, type TRuler } from "../page/graph/derivations/interval-model.js";
-import { markHalfExtent } from "../page/graph/components/node-shapes.js";
 import { VIEW, type ViewType } from "../page/graph/domains/views.js";
 import { isPlaced, linkEndId, type FGLink, type FGNode, type XYZ } from "../page/graph/domains/graph-types.js";
 import type { GraphModel } from "../domains/graph-model.js";
-import type { TDrawn } from "../page/graph/ports.js";
+import type { ISceneMode, TDrawn } from "../page/graph/ports.js";
 
 export const MESSAGE = "Email";
 export const PERSON = "Person";
@@ -184,7 +173,7 @@ export class SceneLayout {
 	#links: FGLink[] = [];
 	#anchors = new Map<string, GroupAnchor>();
 	#sizes = new Map<string, { w: number; h: number }>();
-	readonly #renderTypes = buildRenderTypeRegistry(
+	readonly #modes = sceneModes(
 		{ intervals: () => this.pipeline.intervals, drawnSummary: () => drawnSummaryOf(this.#visible().nodes, this.pipeline.renderableQuads(), messageRelOf, Date.now()) },
 		{ nodes: () => this.#intervalNodes(), edges: () => this.#visible().edges },
 	);
@@ -193,7 +182,7 @@ export class SceneLayout {
 	constructor(options: TLayoutOptions) {
 		this.options = options;
 		this.pipeline = new DataPipeline({
-			intervalLayout: () => this.renderType.intervals,
+			mode: () => this.mode,
 			flatten: () => this.#effective().flatten,
 			grouped: () => this.#effective().grouped,
 			groupBy: () => this.options.groupBy,
@@ -214,9 +203,6 @@ export class SceneLayout {
 			actorEdges: () => ({ from: new Set<string>(), to: new Set<string>() }),
 			actorLabel: (id) => id,
 			marksResized: () => undefined,
-			zFactor: () => this.renderType.zFactor,
-			laneZ: (id) => this.renderType.lanePlacement(id)?.z,
-			lanePinXY: (id) => this.renderType.lanePlacement(id),
 			userPinXY: (id) => this.userPins.get(id),
 			startNewcomerPop: () => undefined,
 			taskStates: () => new Map(),
@@ -228,10 +214,9 @@ export class SceneLayout {
 		return this.pipeline.intervals?.ruler ?? null;
 	}
 
-	get renderType(): RenderType {
-		const rt = this.#renderTypes.get(this.options.viewType);
-		if (rt === undefined) throw new Error(`the render-type registry doesn't hold the view ${this.options.viewType}`);
-		return rt;
+	/** The mode of the active view. */
+	get mode(): ISceneMode {
+		return this.#modes[this.options.viewType];
 	}
 
 	get nodes(): Array<FGNode & XYZ> {
@@ -304,7 +289,7 @@ export class SceneLayout {
 		}
 		return new Map(
 			[...byKey].flatMap(([key, members]) => {
-				const box = groupBounds(members, ENCLOSURE_PAD, (n) => centredExtent(markHalfExtent(this.renderType.markOf(n), n)));
+				const box = groupBounds(members, ENCLOSURE_PAD, (n) => this.mode.extentOf(n));
 				return box === null ? [] : [[key, box] as const];
 			}),
 		);
@@ -317,12 +302,12 @@ export class SceneLayout {
 	}
 
 	#effective(): TLayoutOptions {
-		return { ...this.options, ...this.renderType.forces };
+		return { ...this.options, ...this.mode.forces };
 	}
 
 	#place(nodes: FGNode[], links: FGLink[], damped: boolean): void {
 		const grouped = this.#effective().grouped;
-		forceLayout({ grouped, groupBy: this.options.groupBy, anchors: this.#anchors, nodeMap: this.pipeline.nodeMap, lanePlacement: (id) => this.renderType.lanePlacement(id) }).place(
+		forceLayout({ grouped, groupBy: this.options.groupBy, anchors: this.#anchors, nodeMap: this.pipeline.nodeMap, lanePlacement: (id) => this.mode.placeOf(id) }).place(
 			nodes,
 			links,
 			{ damped },

@@ -53,7 +53,7 @@ export function makeEdgeVisual(three: EdgeThree, label: LabelVisual, width: numb
 	group.add(label.object);
 	return {
 		object: group,
-		place(start, end, shape, arrowAt) {
+		place({ start, end, shape, arrowAt }) {
 			const curve = curveOf(three, start, end, shape);
 			const geometry = new three.TubeGeometry(curve, TUBE_SEGMENTS, width / 2, RADIAL_SEGMENTS, false);
 			if (tube === undefined) {

@@ -640,10 +640,11 @@ describe("a report opens on the type the reader was looking at", () => {
 			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: SETTINGS_GROUP.layout })).click();
 			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-view-type"] })).selectOption(VIEW.calendar);
 			const drawn = await page.waitForFunction(() => {
-				type TCalendar = { layout: string; places: Map<string, { zExtent?: number }>; ruler: { rows: { label: string }[]; ticks: { label: string }[] } | null };
+				type TCalendar = { places: Map<string, { zExtent?: number }>; ruler: { rows: { label: string }[]; ticks: { label: string }[] } | null };
 				const scene = document.querySelector("shu-graph-scene") as (Element & { pipeline?: { intervals?: TCalendar } }) | null;
 				const intervals = scene?.pipeline?.intervals;
-				if (intervals?.layout !== "calendar" || intervals.ruler === null) return false;
+				// A gantt's ticks are dates, and a calendar's are the days of a week.
+				if (!intervals?.ruler?.ticks.some(({ label }) => label === "Mon")) return false;
 				return {
 					bars: [...intervals.places.values()].filter(({ zExtent }) => zExtent !== undefined).length,
 					weeks: intervals.ruler.rows.length,

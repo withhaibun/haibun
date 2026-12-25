@@ -3,7 +3,7 @@
  * arrowhead and its label along this route, and the library's particles read the same curve.
  */
 
-import type { TEdgeShape, XYZ } from "../domains/graph-types.js";
+import type { TEdgeRoute, TEdgeShape, XYZ } from "../domains/graph-types.js";
 import { GANTT_ROW_H } from "./gantt-layout.js";
 
 /** A mark an edge joins: its centre, and half its extent along the time axis (z). */
@@ -46,9 +46,20 @@ export const laneEdgeEnds = (source: TEdgeEnd, target: TEdgeEnd): TLaneEnds => {
 	return { start: { x: source.x, y: source.y, z: source.z + along * source.halfLength }, end: { x: target.x, y: target.y, z: target.z - along * target.halfLength }, along };
 };
 
-/** Returns where the point of an edge's arrowhead stands along its route, from 0 to 1: at the target's side in a lane view, whose
- *  line ends there, and past the middle in a free view, whose line ends under the target's mark. */
-export const arrowAt = (lane: boolean): number => (lane ? 1 : FREE_ARROW_AT);
+/** Where it stands in a lane view, whose line ends at the target's side. */
+const LANE_ARROW_AT = 1;
+
+/** Returns the route of an edge in a lane view: an elbow between the sides of its marks that face each other along time. */
+export function laneRoute(source: TEdgeEnd, target: TEdgeEnd): TEdgeRoute {
+	const ends = laneEdgeEnds(source, target);
+	return { start: ends.start, end: ends.end, shape: laneElbow(ends), arrowAt: LANE_ARROW_AT };
+}
+
+/** Returns the route of a message between two lifelines: straight from its source's row to the target's lane at that row. */
+export const rowRoute = (start: XYZ, end: XYZ): TEdgeRoute => ({ start, end: { ...end, z: start.z }, shape: { kind: "line" }, arrowAt: LANE_ARROW_AT });
+
+/** Returns the route of an edge in a free view: from centre to centre, bent by `curvature`. */
+export const freeRoute = (start: XYZ, end: XYZ, curvature: number): TEdgeRoute => ({ start, end, shape: edgeShape(start, end, curvature), arrowAt: FREE_ARROW_AT });
 
 /** Returns how an edge from `start` to `end` bends by `curvature`. A bend's control point stands off the line's midpoint by
  *  `curvature` times the line's length, at a right angle to the line in the x/y plane, or in the y/z plane for a line along z.

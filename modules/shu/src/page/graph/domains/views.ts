@@ -1,5 +1,5 @@
 // The polymorphic's central CATALOG of view-type + camera identifiers: the SINGLE source for these strings. Other modules don't
-// declare them as bare literals: the render types, the camera, the data pipeline, the view, and the controls all
+// declare them as bare literals: the scene modes, the camera, the data pipeline, the view, and the controls all
 // reference VIEW.* / REFRAME.*. A rename or a new view is one edit here.
 
 /** The view types the polymorphic view can render. force/td/lr/spine place x/y over recorded depth z; gantt, calendar and sequence are time-on-z views. */
@@ -32,15 +32,6 @@ export type ReframeMode = (typeof REFRAME)[keyof typeof REFRAME];
  *  rotate). One vocabulary, one camera dispatcher. */
 export const FRAME = { ...REFRAME, fit: "fit", side: "side" } as const;
 export type FrameMove = (typeof FRAME)[keyof typeof FRAME];
-
-/** The shape a view paints its participant nodes as: the three groups whose node objects differ: chips (force/td/lr),
- *  duration bars (gantt and calendar), and sequence activation bars (the same bars, an upright name capping each lifeline). */
-const nodeShapeClass = (v: ViewType): string => (v === VIEW.gantt || v === VIEW.calendar ? "gantt-bar" : v === VIEW.sequence ? "sequence-bar" : "chip");
-
-/** Does switching prev→next change the node SHAPE, so the lib's identity-cached node objects must be rebuilt? True across
- *  a shape-class boundary (force→sequence is chip→activation bar), false within one (force→td keeps the chips). Without
- *  the flag the actors keep stale chip objects on the first switch into the sequence: a pure decision, not a render fact. */
-export const viewChangeRebuildsNodes = (prev: ViewType, next: ViewType): boolean => nodeShapeClass(prev) !== nodeShapeClass(next);
 
 /** How an accessible reading states a node the reader dropped, one a focus or a preview dims, and one that stands for a record the store doesn't hold. */
 export const READ_STATE = {

@@ -9,7 +9,7 @@ import type { TStatesOf } from "../derivations/gantt-model.js";
 import type { GroupKeyMode } from "../derivations/grouping.js";
 import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import type { TLatestStep } from "../derivations/summary.js";
-import type { TAxisLegend, TViewForces } from "../components/render-type.js";
+import type { TAxisLegend, TViewForces } from "./scene-mode.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./snapshot.js";
 import { VIEW, type ViewType } from "./views.js";
 

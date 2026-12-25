@@ -1,5 +1,5 @@
 /**
- * The visible model of the graph scene, built once for each repaint. The layered and sequence render types cache their layout on the
+ * The visible model of the graph scene, built once for each repaint. The layered and sequence modes cache their layout on the
  * array reference of the sequence nodes and expect a fresh array only per repaint, so the model and its sequence nodes are held until
  * the repaint that invalidates them.
  */

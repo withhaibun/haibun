@@ -259,6 +259,15 @@ describe("the page draws no hover text of its own", () => {
 	});
 });
 
+/** Each layout of the graph is a mode, which states what the layout decides, so a layout is added as a mode and nothing else tests which one is drawn. */
+describe("the graph asks its mode what a layout decides", () => {
+	const TESTED = /[!=]==\s*VIEW\.|\bVIEW\.\w+\s*[!=]==|\bcase VIEW\.|\bviewType\s*[!=]==(?!\s*undefined\b)|\[[^\]]*\bVIEW\.[^\]]*\]\.includes/;
+	it("compares no layout with another in shu's sources", () => {
+		const files = typescriptFiles(REPOSITORY, [`${MODULES}/shu/src`]).filter((file) => !file.endsWith(".test.ts"));
+		expect(files.filter((file) => TESTED.test(readFileSync(join(REPOSITORY, file), "utf8")))).toEqual([]);
+	});
+});
+
 /** An editor and a reader take a doc comment as the comment of what follows it, so one that another doc comment follows documents no declaration. */
 // C-DECISION: the rule holds shu's sources. The other modules hold such comments still, and each joins the rule with the change that places its own.
 describe("the doc comments of shu", () => {

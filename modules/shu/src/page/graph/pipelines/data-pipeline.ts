@@ -7,21 +7,22 @@
 //
 // Wired the same way as PolymorphicCamera: constructor-injected accessor deps, read at CALL time, so a late-bound scene
 // ref or a per-repaint-refreshed component field is always current. The pipeline places a lane view's interval model, which the
-// render types, the camera and the reading read from it; the component drives the group anchors and the magnify pop.
+// scene modes, the camera and the reading read from it; the component drives the group anchors and the magnify pop.
 
 import { containerLabelOf, drawnAsGroup, groupKeyOf, type GroupKeyMode, type GroupAnchor } from "../derivations/grouping.js";
 import type { TLaneSection } from "../domains/graph-scene.js";
 import { timeZScale, timeZ, spanZScale, spanZ, subjectValidTimes, type TimeZScale, type TSubjectTimes } from "../derivations/time-axis.js";
-import { quadsToGanttModel, type RelOf, type TStatesOf } from "../derivations/gantt-model.js";
+import { quadsToGanttModel, type RelOf, type TGanttTask, type TStatesOf } from "../derivations/gantt-model.js";
 import { TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
-import { intervalModel, isTimeline, placesByDate, intervalNodesOf, type TActorEdges, type TIntervalLayout, type TIntervalModel } from "../derivations/interval-model.js";
+import { intervalNodesOf, type TActorEdges, type TIntervalModel } from "../derivations/interval-model.js";
 import { hashModel, linkKey } from "../derivations/model-hash.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { GraphModel } from "../../../domains/graph-model.js";
 import { omittedLabel } from "../../../derivations/graph-model.js";
 import { type FGNode, type FGLink, type XYZ, isPlaced, linkEndId } from "../domains/graph-types.js";
+import type { ISceneMode } from "../ports.js";
 
 const NEWCOMER_SEED_SPREAD = 40; // a streamed node spawns within this radius of its neighbour/type so it eases in instead of flying from the origin
 const TIME_DEPTH_MAX = 700; // depth range in world units, full span of the visible dates fills this. The auto-fit frames the 3D bounds, so more depth mostly backs the camera off (it reads as separation only up to ~the x/y layout spread) and pushes the deepest nodes small enough that the focus magnifier pops them harder: a moderate range. The sqrt scale (time-axis) does the real work of making long gaps read deeper than short ones.
@@ -38,7 +39,7 @@ const degreeOf = (degrees: ReadonlyMap<string, number>, id: string): number => {
 
 /** Accessors the component supplies; every getter is read at CALL time (per-repaint component fields stay current). */
 export type DataPipelineDeps = {
-	intervalLayout: () => TIntervalLayout | undefined; // the layout of time the active lane view draws, undefined off a lane view
+	mode: () => Pick<ISceneMode, "placesByRecord" | "model" | "placeOf" | "depthOf">; // the active mode, whose one place for a node both the force and the depth read
 	flatten: () => boolean;
 	grouped: () => boolean;
 	groupBy: () => GroupKeyMode;
@@ -60,9 +61,6 @@ export type DataPipelineDeps = {
 	actorEdges: () => TActorEdges; // the edge labels whose target is a record's source actor, and its destination actor, which lifelines read
 	actorLabel: (id: string) => string; // the label an actor's lane is headed with
 	marksResized: () => void; // a lane view's marks changed length, so each node's object is built again
-	zFactor: () => number; // depth compression factor for structural {x,y} layouts (1 in free force, LAYERED_Z_FACTOR in td/lr/spine)
-	laneZ: (id: string) => number | undefined; // the node's z on a lane view's time axis: the SAME RenderType.lanePlacement source the force lane-y reads, so force target and node-z can't diverge mid-settle
-	lanePinXY: (id: string) => { x: number; y: number } | undefined; // the layered (td/lr) view's EXACT Sugiyama {x,y}, seeded into the data on a re-place so the deterministic layout isn't force-approximated (and compressed); undefined off td/lr
 	userPinXY: (id: string) => { x: number; y: number } | undefined; // where the user dropped this node (persisted across reloads). It outranks every deterministic pin: a placement by hand is a decision, and a layout that puts the node back rejects it
 	startNewcomerPop: (n: FGNode) => void; // welcome a streamed node: its glow, and the cartoon grow-in where decoration runs (the magnify subsystem owns the easing)
 };
@@ -101,13 +99,14 @@ export class DataPipeline {
 		return this.deps.visibleQuads().filter((q) => !hidden.has(q.namedGraph));
 	}
 
-	/** Hash the visible model for the unchanged-model skip. A lane view counts the time z in the hash (a reschedule moves
+	/** Hash the visible model for the unchanged-model skip. A mode that places nodes by their records counts each place (a reschedule moves
 	 *  bars without touching nodes/links); the scrub cursor counts too (a scrub re-places every node's depth without touching
 	 *  the node/link set, so a cursor-only move must still register as a change, else the skip drops it and the view
 	 *  refreshes only on an incidental resize). Both rules are stated HERE, not at each call site, repaint and repaintLayout
 	 *  share it and can't silently diverge. */
 	hashCurrentModel(nodes: FGNode[], links: FGLink[]): number {
-		return hashModel(nodes, links, this.deps.intervalLayout() !== undefined, this.deps.timeCursor());
+		const mode = this.deps.mode();
+		return hashModel(nodes, links, mode.placesByRecord ? (id) => mode.placeOf(id) : undefined, this.deps.timeCursor());
 	}
 
 	/** Where each placed node is now. A node the layout hasn't placed is left out, so a tween starts it at its target. */
@@ -142,11 +141,10 @@ export class DataPipeline {
 	/** Places the records the active lane view draws through the interval model, before the node loop reads each node's place: the tasks of
 	 *  the quads the view renders for a timeline and a calendar, a timeline's sectioned as the reader groups the graph, and the actor edges for lifelines. */
 	private placeIntervals(times: TSubjectTimes): void {
-		const layout = this.deps.intervalLayout();
 		const { nodes, edges } = this.deps.visibleModel();
 		const byId = new Map(nodes.map((n) => [n.id, n]));
 		// A timeline groups its lanes as the reader groups the graph: a lane's section is its group on the chosen axis, titled as its enclosure is.
-		const axis = isTimeline(layout) ? this.deps.sectionAxis() : undefined;
+		const axis = this.deps.sectionAxis();
 		const labelById = new Map([...this.deps.groupNames(), ...nodes.map((n) => [n.id, n.displayLabel ?? n.id] as const)]);
 		const sectionOf = (id: string): TLaneSection | undefined => {
 			const node = byId.get(id);
@@ -154,11 +152,8 @@ export class DataPipeline {
 			const key = groupKeyOf(node, axis);
 			return { id: key, title: containerLabelOf(key, axis, labelById) };
 		};
-		const tasks = placesByDate(layout) ? quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates(), this.deps.visibleQuads()).tasks : [];
-		this.intervals =
-			layout === undefined
-				? undefined
-				: intervalModel(layout, { nodes: intervalNodesOf(nodes, times), edges, tasks, sectionOf, actorEdges: this.deps.actorEdges(), labelOf: this.deps.actorLabel });
+		const tasks = (): TGanttTask[] => quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates(), this.deps.visibleQuads()).tasks;
+		this.intervals = this.deps.mode().model({ nodes: intervalNodesOf(nodes, times), edges, tasks, sectionOf, actorEdges: this.deps.actorEdges(), labelOf: this.deps.actorLabel });
 		this.sectionsDrawn = (this.intervals?.ruler?.sections.length ?? 0) > 0 ? axis : undefined;
 		// A mark's length and its repeats are built into its object, so a change of any rebuilds every mark.
 		const lengths = [...(this.intervals?.places ?? [])].flatMap(([id, { zExtent, repeats }]) => (zExtent === undefined ? [] : [JSON.stringify([id, zExtent, repeats])])).join("|");
@@ -211,7 +206,7 @@ export class DataPipeline {
 		// The scale spans the linked nodes; a node without a visible link rests at the back with the least linked.
 		const linkedDegrees = degrees ? [...degrees.values()].filter((degree) => degree > 0) : undefined;
 		const degreeScale = linkedDegrees ? spanZScale(linkedDegrees, TIME_DEPTH_MAX) : undefined;
-		const onLanes = this.deps.intervalLayout() !== undefined;
+		const mode = this.deps.mode();
 		const flatten = this.deps.flatten();
 		const grouped = this.deps.grouped();
 		const groupBy = this.deps.groupBy();
@@ -252,10 +247,11 @@ export class DataPipeline {
 			const gi = anchor ? groupIndex.get(n.id) : undefined;
 			const groupPin = anchor && size && gi ? gridSlot(anchor, size, gi.i, gi.c) : undefined;
 			// A node the user dragged stays where they dropped it: a placement by hand is a decision, and a layout that puts it
-			// back rejects it. A lane view doesn't hold a hand's place, since it computes each node's place from its record. Every
+			// back rejects it. A mode that computes each node's place from its record doesn't hold a hand's place. Every
 			// other node keeps the view's own deterministic pin, grouped: the container cell; ungrouped: the lane.
-			const dropped = onLanes ? undefined : this.deps.userPinXY(n.id);
-			const pin = dropped ?? (grouped ? (groupPin ?? this.deps.lanePinXY(n.id)) : (this.deps.lanePinXY(n.id) ?? groupPin));
+			const dropped = mode.placesByRecord ? undefined : this.deps.userPinXY(n.id);
+			const place = mode.placeOf(n.id);
+			const pin = dropped ?? (grouped ? (groupPin ?? place) : (place ?? groupPin));
 			const pinAt = (node: FGNode): void => {
 				if (!pin) return;
 				node.x = pin.x;
@@ -301,16 +297,9 @@ export class DataPipeline {
 			// A node without a time reads as made at the cursor, the front plane.
 			const timeDepth = subjectTime === undefined ? 0 : Math.min(TIME_DEPTH_MAX, timeZ(subjectTime.ms, cursorMs, zScale));
 			const depthZ = degreeScale === undefined || degree === undefined ? timeDepth : TIME_DEPTH_MAX - spanZ(degree, degreeScale);
-			// z is the time axis. gantt/calendar/sequence place it on their lane z; td/lr COMPRESS it so the rank
-			// structure dominates and the ranks pack close (a subtle depth cue, not flat); the force family uses the full
-			// sqrt-age depth; flatten collapses everything to one plane.
-			if (isSchemaType(n.type))
-				fgNode.z = 0; // schema is timeless: pinned to the front z=0 plane, off the sqrt-age axis (its t=0 would otherwise sink it to zMax)
-			else if (flatten) fgNode.z = 0;
-			else if (onLanes) {
-				const laneZ = this.deps.laneZ(n.id);
-				fgNode.z = laneZ === undefined ? 0 : laneZ; // a node off the lanes rests on the front z=0 plane
-			} else fgNode.z = depthZ * this.deps.zFactor();
+			// z is the time axis, which the mode reads the depth on. Flattening stands every node on the front plane, where a schema's
+			// types, which have no time, always stand.
+			fgNode.z = isSchemaType(n.type) || flatten ? 0 : mode.depthOf(n.id, depthZ);
 			nextMap.set(n.id, fgNode);
 			fgNodes.push(fgNode);
 		}

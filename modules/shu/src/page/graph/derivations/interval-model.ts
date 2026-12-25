@@ -37,11 +37,6 @@ import {
 /** The rel an order relation is, or is below: OWL-Time's `intervalAfter`, of which `dcterms:requires` is one. */
 const ORDER_REL = LinkRelations.INTERVAL_AFTER.rel;
 
-/** The layouts of time a lane view draws: a timeline, a lane per record on a linear calendar; a calendar, a row per week and a column per
- *  day; and lifelines, a lane per actor on rows in the order records were made. */
-export const INTERVAL_LAYOUT = { timeline: "timeline", calendar: "calendar", lifelines: "lifelines" } as const;
-export type TIntervalLayout = (typeof INTERVAL_LAYOUT)[keyof typeof INTERVAL_LAYOUT];
-
 /** A record a lane view draws: its id, @type and label, and the time it was made. */
 export type TIntervalNode = { id: string; type: string; displayLabel?: string; __t?: number };
 /** The visible model's nodes with the time each was made, which `times` holds, as a lane view and a structural layout read them. */
@@ -66,12 +61,12 @@ export type TIntervalEdge = { from: string; to: string; predicate: string };
 /** The edge labels whose target is a record's source actor (`from`) and its destination actor (`to`), from the catalog. */
 export type TActorEdges = { from: ReadonlySet<string>; to: ReadonlySet<string> };
 
-/** What a lane view places: the records it draws and the edges between them, the tasks among them with their spans and prerequisites, the
- *  section the reader groups each record in, the actor edges, and the label of an actor. */
+/** What a lane view places: the records it draws and the edges between them, the section the reader groups each record in, the actor
+ *  edges, and the label of an actor. `tasks` reads the tasks among them with their spans and prerequisites, which only a layout of dates needs. */
 export type TIntervalInput = {
 	nodes: ReadonlyArray<TIntervalNode>;
 	edges: ReadonlyArray<TIntervalEdge>;
-	tasks: ReadonlyArray<TGanttTask>;
+	tasks: () => ReadonlyArray<TGanttTask>;
 	sectionOf: (id: string) => TLaneSection | undefined;
 	actorEdges: TActorEdges;
 	labelOf: (id: string) => string;
@@ -90,7 +85,6 @@ export type TRuler = { baseY: number; zMin: number; zMax: number; ticks: GanttTi
 
 /** Where a lane view places its records, and what it draws with them. `scale` is the timeline's, `ruler` and `spans` the timeline's and the calendar's; `lanes` are the lifelines'. */
 export type TIntervalModel = {
-	layout: TIntervalLayout;
 	places: ReadonlyMap<string, TIntervalPlace>;
 	/** The records in the order the layout places them, top to bottom and then along time: the order the accessible reading states them in. */
 	order: readonly string[];
@@ -113,33 +107,8 @@ export type TIntervalModel = {
  *  lanes by the same groups, so one group mechanism draws them in every view. */
 export const drawsGroups = (grouped: boolean, ruler: TRuler | null): boolean => grouped || (ruler?.sections.length ?? 0) > 0;
 
-/** Returns whether a lane view draws an edge from its source's row to the target's lane at that row: a message between lifelines does,
- *  where an order relation between tasks runs between the sides of its marks. */
-export const drawsAtRow = (layout: TIntervalLayout): boolean => layout === INTERVAL_LAYOUT.lifelines;
-/** Returns whether a lane view places on a linear calendar, which a drag reschedules along and the reader's grouping sections. */
-export const isTimeline = (layout: TIntervalLayout | undefined): boolean => layout === INTERVAL_LAYOUT.timeline;
-/** Returns whether a lane view places records by their dates, so it reads every task of a type and a ruler dates it: a timeline and a calendar. */
-export const placesByDate = (layout: TIntervalLayout | undefined): boolean => layout === INTERVAL_LAYOUT.timeline || layout === INTERVAL_LAYOUT.calendar;
-/** Returns whether a lane view's lanes are its actors, so the actors' types must be shown for it to read, and an actor's name caps its lane. */
-export const lanesAreActors = (layout: TIntervalLayout | undefined): boolean => layout === INTERVAL_LAYOUT.lifelines;
-
-/** Returns where a lane view of `layout` places the records of `input`. */
-export const intervalModel = (layout: TIntervalLayout, input: TIntervalInput): TIntervalModel => LAYOUT_OF[layout](input);
-
 /** A model that places nothing. */
-const emptyModel = (layout: TIntervalLayout): TIntervalModel => ({
-	layout,
-	places: new Map(),
-	order: [],
-	lanes: [],
-	edges: new Set(),
-	spans: new Map(),
-	ruler: null,
-	first: [],
-	last: [],
-	undated: [],
-	extent: null,
-});
+const EMPTY_MODEL: TIntervalModel = { places: new Map(), order: [], lanes: [], edges: new Set(), spans: new Map(), ruler: null, first: [], last: [], undated: [], extent: null };
 
 /** The link key of an edge, as the scene keys the link it draws. */
 const linkOf = ({ from, to, predicate }: TIntervalEdge): string => linkKey({ source: from, target: to, predicate });
@@ -177,7 +146,9 @@ const barsAt = ({ repeats = [], ...own }: TIntervalPlace): TIntervalPlace[] => [
 /** The tasks of `input` its nodes show, by start and id, and the other records it shows, by id. */
 function datedOf({ nodes, tasks }: TIntervalInput): { timed: TGanttTask[]; others: string[] } {
 	const shown = new Set(nodes.map(({ id }) => id));
-	const timed = tasks.filter(({ id }) => shown.has(id)).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+	const timed = tasks()
+		.filter(({ id }) => shown.has(id))
+		.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
 	const taskIds = new Set(timed.map(({ id }) => id));
 	return { timed, others: [...shown].filter((id) => !taskIds.has(id)).sort((a, b) => a.localeCompare(b)) };
 }
@@ -204,10 +175,10 @@ function spanReadingOf(timed: readonly TGanttTask[]): Pick<TIntervalModel, "span
  * a task's bar is centred on its span and as long as it. The edges it draws are the order relations between two of its tasks: an edge whose
  * rel is `time:intervalAfter` or below it, from a task to one of its prerequisites.
  */
-function timelineOf(input: TIntervalInput): TIntervalModel {
+export function timelineOf(input: TIntervalInput): TIntervalModel {
 	const { edges, sectionOf } = input;
 	const { timed, others } = datedOf(input);
-	if (timed.length === 0) return emptyModel(INTERVAL_LAYOUT.timeline);
+	if (timed.length === 0) return EMPTY_MODEL;
 	const rows = [...timed.map(({ id }) => id), ...others];
 	const sectionOrder = [...new Set(rows.map((id) => sectionOf(id)?.id))];
 	rows.sort((a, b) => sectionOrder.indexOf(sectionOf(a)?.id) - sectionOrder.indexOf(sectionOf(b)?.id));
@@ -229,7 +200,7 @@ function timelineOf(input: TIntervalInput): TIntervalModel {
 	});
 	const ordered = ({ from, to, predicate }: TIntervalEdge): boolean => isSubPropertyOf(predicate, ORDER_REL) && byId.get(from)?.prerequisites.includes(to) === true;
 	return {
-		...emptyModel(INTERVAL_LAYOUT.timeline),
+		...EMPTY_MODEL,
 		...reading,
 		places,
 		order: rows,
@@ -292,9 +263,9 @@ function calendarBars(timed: readonly TGanttTask[]): { bars: TBar[] } & Pick<TIn
  * first lane free at its start. The other records stand on a lane each after the last week, at the week's start. A calendar draws no edges,
  * and its frame holds each row's whole week and its label.
  */
-function calendarOf(input: TIntervalInput): TIntervalModel {
+export function calendarOf(input: TIntervalInput): TIntervalModel {
 	const { timed, others } = datedOf(input);
-	if (timed.length === 0) return emptyModel(INTERVAL_LAYOUT.calendar);
+	if (timed.length === 0) return EMPTY_MODEL;
 	const places = new Map<string, TIntervalPlace>();
 	const rows: TRuler["rows"] = [];
 	const { bars, ...left } = calendarBars(timed);
@@ -323,7 +294,7 @@ function calendarOf(input: TIntervalInput): TIntervalModel {
 	for (const [id, again] of repeats) places.set(id, { ...valueAt(places, id, "the calendar's places"), repeats: again });
 	const first = itemAt(weeks, 0);
 	return {
-		...emptyModel(INTERVAL_LAYOUT.calendar),
+		...EMPTY_MODEL,
 		...spanReadingOf(timed),
 		...left,
 		places,
@@ -332,9 +303,6 @@ function calendarOf(input: TIntervalInput): TIntervalModel {
 		extent: barsExtentOf([...[...places.values()].flatMap(barsAt), ...rows.map(({ y: rowY }) => ({ y: rowY, ...week }))]),
 	};
 }
-
-/** The layout of each kind a lane view draws. */
-const LAYOUT_OF: Record<TIntervalLayout, (input: TIntervalInput) => TIntervalModel> = { timeline: timelineOf, calendar: calendarOf, lifelines: lifelinesOf };
 
 /** y spacing between lifelines, wide enough that a message between adjacent lifelines reads clearly. */
 export const LIFELINE_SPACING = 70;
@@ -352,7 +320,7 @@ const MARGIN_LANE = "";
  * directed to, else on a margin lane outside the lifelines. An actor's mark spans the rows of its own records. A record that came from one
  * actor and is directed to another is a message, drawn as an arrow from its row on the sender's lane to the recipient's lane at that row.
  */
-function lifelinesOf({ nodes, edges, actorEdges, labelOf }: TIntervalInput): TIntervalModel {
+export function lifelinesOf({ nodes, edges, actorEdges, labelOf }: TIntervalInput): TIntervalModel {
 	const byId = new Map(nodes.map((n) => [n.id, n] as const));
 	const sources = new Map<string, Set<string>>();
 	const destinations = new Map<string, Set<string>>();
@@ -401,7 +369,7 @@ function lifelinesOf({ nodes, edges, actorEdges, labelOf }: TIntervalInput): TIn
 		(e) => actorEdges.to.has(e.predicate) && isActor.has(e.to) && laneOf.has(e.from) && laneOf.get(e.from) !== e.to && (sources.get(e.from)?.size ?? 0) > 0,
 	);
 	return {
-		...emptyModel(INTERVAL_LAYOUT.lifelines),
+		...EMPTY_MODEL,
 		places,
 		order: [...actorIds, ...records.map(({ id }) => id)],
 		lanes,

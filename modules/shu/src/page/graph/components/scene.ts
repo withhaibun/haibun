@@ -31,7 +31,7 @@ import { SITE_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { omittedOf } from "../../../derivations/graph-model.js";
 import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd, type TVisibleGraphLd } from "../derivations/summary.js";
 import { DEFAULT_CONFIG, DEFAULT_MODEL, type GraphSceneChangedDetail, type GraphSceneConfig, type GraphSceneModel, type RescheduleUpdate } from "../domains/scene-model.js";
-import type { TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
+import type { ISceneMode, TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
 import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } from "../adapters/force-graph.js";
 import { configureLabelFonts, makeTroikaText, type ChipThree } from "./troika-label.js";
 import { FULL_BURN, glowColorAt, RESTING_INTENSITY } from "../derivations/highlight.js";
@@ -44,10 +44,8 @@ import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttT
 import { availablePaints } from "../derivations/paint-select.js";
 import { drawnSummaryOf } from "../derivations/effort-forecast.js";
 import { axisLegendTpl } from "./axis-legend.js";
-import { ganttBarSpan } from "../derivations/gantt-layout.js";
-import { actorLabelOf, drawsAtRow, drawsGroups, isTimeline, lanesAreActors, placesByDate, type TIntervalLane } from "../derivations/interval-model.js";
+import { actorLabelOf, drawsGroups, type TIntervalLane } from "../derivations/interval-model.js";
 import { CameraController } from "../controllers/camera-controller.js";
-import type { TScreenAxes } from "../machines/camera.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
 import { EgoOverlay, type EgoThree, type TEgoOverlayDeps } from "./ego-overlay.js";
@@ -64,7 +62,6 @@ import { decorative, labelledAs } from "../../components/accessible-attributes.j
 import { hoverText, linkText, zFactorOf } from "../derivations/node-info.js";
 import { SCENE_STYLES } from "./scene-styles.js";
 import { configureLibraryGraph } from "../controllers/library-config.js";
-import { arrowAt, edgeShape, laneEdgeEnds, laneElbow } from "../derivations/edge-route.js";
 import { makeEdgeVisual, type EdgeThree } from "./edge-visual.js";
 import { VisibleModel } from "../controllers/visible-model.js";
 import { nodeVisualOf } from "./node-visual.js";
@@ -74,8 +71,8 @@ import { LayoutTweenDriver } from "../controllers/layout-tween-driver.js";
 import { ScenePointer } from "../controllers/scene-pointer.js";
 import { RenderContext } from "./render-context.js";
 import { SceneController } from "../controllers/scene-controller.js";
-import { type RenderType, buildRenderTypeRegistry } from "./render-type.js";
-import { type ViewType, FRAME, READ_STATE, VIEW, viewChangeRebuildsNodes } from "../domains/views.js";
+import { sceneModes } from "./scene-mode.js";
+import { FRAME, READ_STATE } from "../domains/views.js";
 import { holdsSchema, schemaTypes } from "../../../derivations/ontology-projection.js";
 import {
 	actorTypesFor,
@@ -101,21 +98,10 @@ import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../dom
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
-import {
-	type FGNode,
-	type FGLink,
-	GRAPH_SCENE_EVENT,
-	extentCorners,
-	linkEndId,
-	isPlaced,
-	type TCameraPose,
-	type TExtent,
-	type TGraphEdgeChosen,
-	type XYZ,
-} from "../domains/graph-types.js";
+import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
-import { centredExtent, lanePlaneExtent, scaledExtent } from "../derivations/grouping.js";
+import { scaledExtent } from "../derivations/grouping.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
 import { EVERY_FRAME, type NodeMark } from "../domains/graph-scene.js";
@@ -250,13 +236,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const n of this.nodeMap.values()) if (n.__visual?.layingOut) return true;
 		return false;
 	}
-	private get viewType(): ViewType {
-		return this.config.viewType;
-	}
 	/** THE layout options in force: the reader's choices with the active view's own settled values over them. Every
 	 *  consumer reads this rather than `config`, so a view that forces a value settles it once for all of them. */
 	private get effective(): GraphSceneConfig {
-		return { ...this.config, ...this.renderType.forces };
+		return { ...this.config, ...this.mode.forces };
 	}
 	private get flatten(): boolean {
 		return this.effective.flatten;
@@ -325,10 +308,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// camera machine owns the arithmetic of every move; both read the render world and the layout through call-time accessors.
 	private cameraCtl: CameraController = new CameraController({
 		world: this.ctx,
-		fitMove: () => this.renderType.fitMove(),
-		reframeMode: () => this.renderType.reframeMode(),
+		fitMove: () => this.mode.fitMove,
+		reframeMode: () => this.mode.reframe,
 		laneExtent: () => this.pipeline.intervals?.extent ?? null,
-		drawnCorners: (n, axes) => this.drawnCorners(n, axes),
+		drawnCorners: (n, axes) => this.mode.cornersOf(n, axes),
 		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.measuresText(),
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,
@@ -351,7 +334,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// call time, so a per-repaint-refreshed component field (group anchors, the layout-target caches) is always current.
 	// Public so the host delegates its `pipeline` accessor 1:1 (unit tests write pipeline.nodeMap= to feed a node set).
 	pipeline = this.#parts.pipeline({
-		intervalLayout: () => this.renderType.intervals,
+		mode: () => this.mode,
 		flatten: () => this.flatten,
 		// The ONE grouping predicate every consumer reads: a lane view's bars ARE its grouping, so a remembered "grouped"
 		// choice must not place its nodes in container cells: that overrides the lane placement and the diagram is lost.
@@ -377,11 +360,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		marksResized: () => {
 			this.nodeRebuildPending = true;
 		},
-		zFactor: () => this.renderType.zFactor,
-		// THE crux: node-z reads the SAME RenderType.lanePlacement the force lane-y reads (layoutForFeed), so the
-		// force target and the data-assigned z come from one source and can't diverge mid-settle.
-		laneZ: (id) => this.renderType.lanePlacement(id)?.z,
-		lanePinXY: (id) => this.renderType.lanePlacement(id),
 		userPinXY: (id) => this.userPins.get(id),
 		startNewcomerPop: (n) => this.focusCtl.seedNewcomerPop(n),
 	});
@@ -422,25 +400,21 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		groupBy: () => this.groupBy,
 		grouped: () => this.drawsGroups(),
 		groupNames: () => this.#groupTitles.titles,
-		extentOf: (n) => this.extentOf(n),
+		extentOf: (n) => this.mode.extentOf(n),
 		screenAxes: () => {
 			const e = this.ctx.camera?.matrixWorld?.elements;
 			return e === undefined ? undefined : { right: { x: e[0], y: e[1], z: e[2] }, up: { x: e[4], y: e[5], z: e[6] } };
 		},
 		edgeLabelColor: () => this.palette.edgeLabel,
 		background: () => this.palette.background,
-		flat: () => this.onLanes,
+		flat: () => this.mode.onLanes,
 		strokeOf: (typeColor) => this.palette.strokeOf(typeColor),
 		enclosureParent: () => this.enclosureParent(),
 		applyEnclosureFocus: () => this.focusCtl.applyEnclosureFocus(),
 		laidOut: () => this.markDirty(WAKE_LABEL),
 	});
-	// The render-type subsystem: one RenderType per layout (force, td/lr layered, gantt, sequence), each owning BOTH sides
-	// of every layout dispatch (the shared pin placement, mark time, drag mode, z included in the model hash) so the force config and the
-	// node placement can't diverge. The registry shares one injected deps (the live gantt target cache) plus the visible
-	// model deps (nodes + edges + label resolvers) the sequence and the layered flow read. `renderType` resolves the
-	// active one from state.viewType, so switching the view-type select swaps it.
-	private renderTypes = buildRenderTypeRegistry(
+	/** One mode for each layout, each of which decides all that differs by layout. All read the scene's current interval model and visible records. */
+	private readonly modes = sceneModes(
 		{ intervals: () => this.pipeline.intervals, drawnSummary: () => drawnSummaryOf(this.visibleModel().nodes, this.pipeline.renderableQuads(), relationOfPredicate, Date.now()) },
 		{
 			nodes: () => this.visible.intervalNodes,
@@ -448,14 +422,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			spineRelations: () => (hasCatalog() ? spineRelationsFrom(getEdgeRelMap()) : DEFAULT_SPINE_RELATIONS),
 		},
 	);
-	/** Whether the active view draws its records on a lane plane, with time along it. */
-	private get onLanes(): boolean {
-		return this.renderType.intervals !== undefined;
-	}
-	private get renderType(): RenderType {
-		const rt = this.renderTypes.get(this.viewType) ?? this.renderTypes.get(VIEW.force);
-		if (!rt) throw new Error("shu-graph-scene: render-type registry is missing the force fallback");
-		return rt;
+	/** The mode of the active view. */
+	private get mode(): ISceneMode {
+		return this.modes[this.config.viewType];
 	}
 	// Nodes pinned only for the duration of a streamed-data settle so the feed's engine reheat can't move them
 	// (visible jitter); released at the next engine stop. Proven in polymorphic-forces.test.ts.
@@ -511,7 +480,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		parent: () => this.enclosureParent(),
 		unitEdges: (T) => {
 			this.enclosureCtl.ensureUnitBox(T);
-			return this.enclosureCtl.unitEdges(this.onLanes);
+			return this.enclosureCtl.unitEdges(this.mode.onLanes);
 		},
 		colors: () => ({ text: this.palette.compass.fg, accent: this.palette.compass.accent }),
 		laidOut: () => this.markDirty(WAKE_LABEL),
@@ -531,7 +500,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			highlighted: this.palette.highlighted,
 			badge: this.palette.badge,
 		}),
-		markFor: (n) => this.markFor(n),
+		markFor: (n) => this.mode.markOf(n),
 		chipLabelOf: (n, m) => this.chipLabelOf(n, m),
 		markDirty: (cause) => this.markDirty(cause),
 		clock: this.#parts.clock,
@@ -566,7 +535,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		},
 		// A lane view's places are computed, so a drop on it isn't a place the reader chose for the free views.
 		pinByUser: (id, at) => {
-			if (!this.onLanes) this.userPins.set(id, at);
+			if (!this.mode.placesByRecord) this.userPins.set(id, at);
 		},
 		markShown: () => this.markShown(),
 		emitChanged: () => this.emitSceneChanged(),
@@ -577,14 +546,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		drag: {
 			hold: () => this.#parts.engine.hold(),
 			freeze: () => this.#parts.engine.freeze(),
-			dragReschedules: () => isTimeline(this.renderType.intervals),
+			dragReschedules: () => this.mode.dragReschedules,
 			updateGhost: (n) => {
-				const model = this.pipeline.intervals;
-				const zExtent = model?.places.get(n.id)?.zExtent;
-				if (zExtent !== undefined && model?.scale !== undefined) this.ganttOverlay.drawGhost(n, zExtent, model.scale);
+				const drop = this.mode.dropOf(n);
+				if (drop !== undefined) this.ganttOverlay.drawGhost(n, drop);
 			},
 			clearGhost: () => this.ganttOverlay.clearGhost(),
-			commit: (n) => this.commitGanttDrag(n),
+			commit: (n) => this.commitDrop(n),
 			selectedId: () => this.activeSubject,
 			dropDataPin: this.pointer.dropped,
 		},
@@ -662,7 +630,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		reducedMotion: this.#parts.reducedMotion,
 		nodeOf: (id) => this.nodeMap.get(id),
 		nodes: () => this.nodeMap.values(),
-		laneView: () => this.onLanes,
+		mode: () => this.mode,
 		selectedId: () => this.selectedSubject,
 		userPinned: (id) => this.userPins.has(id),
 		focused: () => this.hoverSubject !== null || this.selectedSubject !== null,
@@ -696,7 +664,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	arrangeModel(model: GraphSceneModel): void {
 		this.holdsPlacesThroughChange = false;
 		this.takeModel(model);
-		this.cameraCtl.camera.queueFrame(this.renderType.fitMove());
+		this.cameraCtl.camera.queueFrame(this.mode.fitMove);
 		this.repainter.scheduleLayout();
 	}
 
@@ -735,29 +703,27 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.emitSceneChanged();
 			return;
 		}
-		const nextView = patch.viewType;
-		const viewChanged = nextView !== undefined && nextView !== prev.viewType;
-		const prevType = viewChanged ? (this.renderTypes.get(prev.viewType) ?? this.renderTypes.get(VIEW.force)) : undefined;
+		const { mode } = this;
+		const prevMode = this.modes[prev.viewType];
+		const viewChanged = mode !== prevMode;
 		if (viewChanged) {
 			// A view built on ACTORS needs its actors: a hidden actor type leaves the exchange without a participant, so
 			// choosing the view reveals them, exactly as it settles the layout options it cannot honour.
-			if (lanesAreActors(this.renderType.intervals)) this.revealActorTypes();
+			if (mode.lanesAreActors) this.revealActorTypes();
 			this.readTasksWhole();
 			// The new view may force options the old one honoured (a lane view settles grouping, flatten and label-as-depth),
 			// so the enclosures and the chip text both still show the view being left.
-			if (this.renderType.forces.grouped === false) this.enclosureCtl.clearEnclosures();
-			const nextMode = this.renderType.reframeMode();
-			if (prevType && nextMode !== prevType.reframeMode()) this.cameraCtl.camera.queueFrame(nextMode);
-			// Crossing a node-shape boundary (chip ↔ gantt bar ↔ sequence activation bar) must rebuild the lib's identity-cached
-			// node objects; a force↔td↔lr↔spine switch keeps the chips and must not.
-			if (viewChangeRebuildsNodes(prev.viewType, nextView)) this.nodeRebuildPending = true;
-			this.graph?.linkWidth((l) => this.renderType.linkWidth(l)); // builds each edge again, at the new view's width, along its route
+			if (mode.forces.grouped === false) this.enclosureCtl.clearEnclosures();
+			if (mode.reframe !== prevMode.reframe) this.cameraCtl.camera.queueFrame(mode.reframe);
+			// The library holds each node's object, so a view that draws its marks another way, flat on the lanes or headed by an actor's name, builds them again.
+			if (mode.onLanes !== prevMode.onLanes || mode.lanesAreActors !== prevMode.lanesAreActors) this.nodeRebuildPending = true;
+			this.graph?.linkWidth((l) => mode.linkWidth(l)); // builds each edge again, at the new view's width, along its route
 		}
 		if (patch.follow !== undefined && patch.follow && !prev.follow && this.activeSubject) this.cameraCtl.follow(this.activeSubject); // turning follow on centres the active node at once
 		if (patch.readAsDocument !== undefined && patch.readAsDocument !== prev.readAsDocument) this.requestUpdate();
 		const zBasisChanged = patch.zBasis !== undefined && patch.zBasis !== prev.zBasis;
 		if (zBasisChanged && this.labelAsZ) this.nodeRebuildPending = true;
-		const prevLabelAsZ = prevType?.forces.labelAsZ === undefined ? prev.labelAsZ : prevType.forces.labelAsZ;
+		const prevLabelAsZ = prevMode.forces.labelAsZ ?? prev.labelAsZ;
 		const labelAsZChanged = (patch.labelAsZ !== undefined && patch.labelAsZ !== prev.labelAsZ) || (viewChanged && prevLabelAsZ !== this.labelAsZ);
 		const nodeLabelsChanged = patch.nodeLabels !== undefined && patch.nodeLabels !== prev.nodeLabels;
 		const edgeLabelsChanged = patch.edgeLabels !== undefined && patch.edgeLabels !== prev.edgeLabels;
@@ -779,7 +745,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	override render(): TemplateResult {
-		const legend = this.renderType.axisLegend();
+		const legend = this.mode.axisLegend();
 		// The orbit compass is a minimal wire XYZ indicator in the upper-left, transparent to pointer events. The axis legend
 		// shows only where the layout gives the axes meaning (gantt: x is the time span, y the task rows), in a row above the
 		// canvas with the compass. The canvas is pinned to its grid cell and clipped: A-Frame may size its buffer larger, but it never overflows or pushes scrollbars, and
@@ -856,7 +822,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			region: () => this.querySelector<HTMLElement>("#polymorphic-a11y"),
 			bars: () => this.actorBars(),
 			order: () => this.pipeline.intervals?.order ?? null,
-			labelOf: (n) => this.chipLabelOf(n, this.markFor(n)),
+			labelOf: (n) => this.chipLabelOf(n, this.mode.markOf(n)),
 			marks: () => ({
 				active: this.activeSubject,
 				tierOf: this.focusCtl.tierOf(),
@@ -873,7 +839,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
 			onFocus: (id) => this.setHoveredNode(id ?? null),
-			reschedulable: (n) => this.reschedulable(n),
+			reschedulable: (n) => this.mode.dropOf(n) !== undefined,
 			onReschedule: (n, deltaMs) => this.rescheduleTask(n, deltaMs),
 		});
 		this.renderer = compositeRenderer(
@@ -905,18 +871,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.autoListen(scene, "loaded", () => this.onSceneLoaded(scene, container, drawing, frameTime), { once: true });
 	}
 
-	/** Hand a node off to its @type presenter for a backend-neutral mark: the single place the calendar placement (the
-	 *  bar's span) becomes presenter context. nodeObject paints it, and the reading names it as its chip reads. */
-	private markFor(n: FGNode): NodeMark {
-		return this.renderType.markOf(n);
-	}
-
 	/** Build a node's 3D object: hand the node off to its @type presenter for a backend-neutral mark, then paint it for
 	 *  the polymorphic view. The presenter chooses shape/colour/label/role; this view supplies only the medium config. */
 	private nodeObject(n: FGNode): unknown {
 		const three = aframeThree();
 		if (!three) throw new Error("shu-graph-scene: A-Frame's THREE isn't loaded on this page, so a node's object can't be built");
-		const mark = this.markFor(n);
+		const mark = this.mode.markOf(n);
 		// "Label as z factor" labels each chip with the value that places its depth: the date under a time basis, the
 		// connection count under connections, so the z factor reads straight off the graph. Off (or without a value), the usual label.
 		const chipLabel = this.chipLabelOf(n, mark);
@@ -924,8 +884,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			palette: this.palette,
 			highlightColor: this.activeHighlightColor,
 			showLabel: this.nodeLabels,
-			headerLabel: lanesAreActors(this.renderType.intervals),
-			flat: this.onLanes,
+			headerLabel: this.mode.lanesAreActors,
+			flat: this.mode.onLanes,
 			laidOut: () => this.nodeLaidOut(),
 		});
 		const obj = visual.object;
@@ -937,21 +897,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// A visual built after the focus was applied wears it from the next pass at rest, however late the library builds it.
 		if (this.hoverSubject || this.selectedSubject) this.requestFocusAtRest();
 		return obj;
-	}
-
-	/** What the node `n` draws about its point, which its group's box holds. A calendar's mark is read as drawn, its label's measured
-	 *  text included; any other view's mark, and a chip whose text isn't measured yet, as its presenter declares it. */
-	private extentOf(n: FGNode): TExtent {
-		const drawn = this.onLanes ? n.__visual?.drawn() : undefined;
-		return drawn === undefined ? centredExtent(markHalfExtent(this.markFor(n), n)) : lanePlaneExtent(drawn);
-	}
-
-	/** The corners of what the node `n` draws on a screen with `axes`: a lane view's mark stands on the lanes' plane, and any other faces the
-	 *  camera. A chip whose text isn't measured yet draws at its point alone. */
-	private drawnCorners(n: FGNode & XYZ, { right, up }: TScreenAxes): XYZ[] {
-		if (this.onLanes) return extentCorners(n, this.extentOf(n));
-		const drawn = n.__visual?.drawn() ?? { right: [0, 0], up: [0, 0] };
-		return drawn.right.flatMap((r) => drawn.up.map((u) => ({ x: n.x + right.x * r + up.x * u, y: n.y + right.y * r + up.y * u, z: n.z + right.z * r + up.z * u })));
 	}
 
 	/** A node's measured text arrived: draw it, and once for the labels of one frame, draw the group boxes around them again, and frame the
@@ -1028,24 +973,15 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		});
 		if (!this.edgeLabels) label.opacity = 0;
 		l.__label = label;
-		const edge = makeEdgeVisual(three, label, this.renderType.linkWidth(l));
+		const edge = makeEdgeVisual(three, label, this.mode.linkWidth(l));
 		edge.paint(this.focusCtl.lineColorFor(l));
 		l.__edge = edge;
 		return edge.object;
 	}
 
-	/** Draws the edge `l` between its marks, whose centres are `start` and `end`. A message between lifelines runs straight from its source's
-	 *  row to the target's lane at that row. Another edge in a lane view runs as an elbow between the sides of its marks that face each other
-	 *  along time. Either way its arrowhead's point stands at the target. The library's particles follow its route. */
+	/** Draws the edge `l` between its marks, whose centres are `start` and `end`, along the route the mode gives it, which the library's particles follow. */
 	private placeEdge(l: FGLink, start: XYZ, end: XYZ): void {
-		const layout = this.renderType.intervals;
-		if (layout !== undefined && drawsAtRow(layout)) {
-			l.__curve = l.__edge?.place(start, { ...end, z: start.z }, { kind: "line" }, arrowAt(true));
-			return;
-		}
-		const ends = layout ? laneEdgeEnds({ ...start, halfLength: this.halfLengthOf(l.source) }, { ...end, halfLength: this.halfLengthOf(l.target) }) : undefined;
-		const shape = ends ? laneElbow(ends) : edgeShape(start, end, this.renderType.linkCurvature(l));
-		l.__curve = l.__edge?.place(ends?.start ?? start, ends?.end ?? end, shape, arrowAt(layout !== undefined));
+		l.__curve = l.__edge?.place(this.mode.routeOf(l, start, end, (at) => this.endNode(at)));
 	}
 
 	/** Returns the height in px the picture draws node `id` at, from its mark's extent, its focus scale and the camera's scale at it, or null
@@ -1054,15 +990,15 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const n = this.nodeMap.get(id);
 		if (n === undefined || !isPlaced(n)) return null;
 		const worldPerPx = this.cameraCtl.camera.worldPerPxAt(n);
-		return worldPerPx === null ? null : (2 * markHalfExtent(this.markFor(n), n).ry * (n.__k ?? 1)) / worldPerPx;
+		return worldPerPx === null ? null : (2 * markHalfExtent(this.mode.markOf(n), n).ry * (n.__k ?? 1)) / worldPerPx;
 	}
 
-	/** Returns half the extent along the time axis of the mark of an edge's end `end`: the node the library holds the edge to, which until
-	 *  the library applies a feed is the previous feed's node, a node the new feed may leave out, or the node the graph holds by its id. */
-	private halfLengthOf(end: string | FGNode): number {
+	/** Returns the node an edge's end `end` names: the node the library holds the edge to, which until the library applies a feed is the
+	 *  previous feed's node, a node the new feed may leave out, or the node the graph holds by its id. */
+	private endNode(end: string | FGNode): FGNode {
 		const n = typeof end === "string" ? this.nodeMap.get(end) : end;
 		if (n === undefined) throw new Error(`shu-graph-scene: an edge ends at node ${linkEndId(end)}, which isn't in the graph`);
-		return markHalfExtent(this.markFor(n), n).rz;
+		return n;
 	}
 
 	/** The engine came to rest: releases the data-feed pins, re-asserts an active focus, and draws the enclosures and the settle hook after a data settle. */
@@ -1093,7 +1029,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	private configureGraph(g: FGInstance): void {
 		configureLibraryGraph(g, {
-			linkWidth: (l) => this.renderType.linkWidth(l),
+			linkWidth: (l) => this.mode.linkWidth(l),
 			particleColor: () => this.palette.particle,
 			linkDrawn: (l) => this.pipeline.drawsLink(l),
 			edgeObject: (l) => this.edgeObject(l),
@@ -1125,7 +1061,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			groupBy: this.groupBy,
 			anchors: this.enclosureCtl.anchors,
 			nodeMap: this.nodeMap,
-			lanePlacement: (id) => this.renderType.lanePlacement(id),
+			lanePlacement: (id) => this.mode.placeOf(id),
 		});
 	}
 
@@ -1162,24 +1098,15 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.nodeRebuildPending = false;
 	}
 
-	/** A timeline's bar dragged along the time axis: map its new centre z back to a start, keeping its length, then reschedule it by the
-	 *  difference. No-op off a timeline or for a node that isn't a placed task. The drag sets node.z directly, so z is where the bar is drawn. */
-	private commitGanttDrag(node: FGNode): void {
-		const model = this.pipeline.intervals;
-		const zExtent = model?.places.get(node.id)?.zExtent;
-		const span = model?.spans.get(node.id);
-		if (!isTimeline(model?.layout) || model?.scale === undefined || zExtent === undefined || span === undefined || node.z === undefined || node.isCluster) return;
-		this.rescheduleTask(node, ganttBarSpan(node.z, zExtent, model.scale).start - span.start);
+	/** Reschedules the task whose bar the reader dropped, by how far it moved. */
+	private commitDrop(node: FGNode): void {
+		const drop = this.mode.dropOf(node);
+		if (drop !== undefined) this.rescheduleTask(node, drop.movedMs);
 	}
 
 	/** The gantt tasks of the quads the scene renders, with the task states the host read. */
 	private ganttTasks(): TGanttTask[] {
 		return quadsToGanttModel(this.pipeline.renderableQuads(), relationOfPredicate, this.model.taskStates, this.model.visibleQuads).tasks;
-	}
-
-	/** Whether `node` is a task the gantt view places, which a drag or the reading's controls reschedule. */
-	private reschedulable(node: FGNode): boolean {
-		return isTimeline(this.renderType.intervals) && !node.isCluster && this.pipeline.intervals?.spans.has(node.id) === true;
 	}
 
 	/** Moves task `node`'s start and end by `deltaMs`, and every task that depends on it by the same difference, since a dependent
@@ -1375,7 +1302,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** In a view that reads whole the types it places, requests the next page of a type whose sample leaves tasks out, once per sample:
 	 *  the host raises the limit to its ceiling, past which the counts state what the sample omits. */
 	private readTasksWhole(): void {
-		if (!placesByDate(this.renderType.intervals)) return;
+		if (!this.mode.readsTasksWhole) return;
 		const omitting = clusterOmittingTasks(this.model.clusters, this.ganttTasks());
 		const sample = omitting && `${omitting.type}:${omitting.sampledCount}`;
 		if (omitting === undefined || sample === this.pagedSample) return;
@@ -1419,12 +1346,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const references = this.visibleModel().nodes.filter((node) => node.properties[REFERENCE_MARK] === true).length;
 		const detail: GraphSceneChangedDetail = {
 			groupByAxes: this.groupByAxes,
-			forces: this.renderType.forces,
-			offersGrouping: this.renderType.offersGrouping,
+			forces: this.mode.forces,
+			offersGrouping: this.mode.offersGrouping,
 			paintOptions: availablePaints(this.model.visibleQuads, relationOfPredicate, this.model.taskStates),
 			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, asGroups: this.pipeline.asGroups.size, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
-			axisLegend: this.renderType.axisLegend(),
+			axisLegend: this.mode.axisLegend(),
 			pins: this.getUserPins(),
 		};
 		this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.SCENE_CHANGED, { detail, bubbles: true, composed: true }));
@@ -1496,7 +1423,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			roleRels: roleEdgeLabels(),
 			groupRels: categoryFieldLabels(),
 			references,
-			viewType: this.viewType,
+			viewType: this.config.viewType,
 			options,
 			timeCursor,
 		};
@@ -1519,7 +1446,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** The lanes the active view's actors head, each with the records on it in the order the layout places them: what the accessible
 	 *  document reads, so the document and the picture give one account. Null off a view whose lanes are actors. */
 	private actorBars(): readonly TIntervalLane[] | null {
-		const lanes = lanesAreActors(this.renderType.intervals) ? this.pipeline.intervals?.lanes : undefined;
+		const lanes = this.pipeline.intervals?.lanes;
 		return lanes === undefined || lanes.length === 0 ? null : lanes;
 	}
 
@@ -1690,7 +1617,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Every mark the scene draws: each placed node's place, and what its mark draws about that place at the size the focus puts
 	 *  on it now. */
 	private drawnMarks(): TDrawnMark[] {
-		return [...this.nodeMap.values()].flatMap((n) => (isPlaced(n) ? [{ at: { x: n.x, y: n.y, z: n.z }, extent: scaledExtent(this.extentOf(n), n.__k ?? 1) }] : []));
+		return [...this.nodeMap.values()].flatMap((n) => (isPlaced(n) ? [{ at: { x: n.x, y: n.y, z: n.z }, extent: scaledExtent(this.mode.extentOf(n), n.__k ?? 1) }] : []));
 	}
 
 	/** Draws the search's virtual node clear of the marks the picture draws, where its found nodes stand now. A found node outside
@@ -1713,7 +1640,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 * sanctioned camera changes: the explicit, user-initiated re-framing. Another change (a
 	 * node click, focus, data feed, or a resize) may not reset the zoom: the graph never auto-determines its framing. */
 
-	/** Re-frame so the whole graph fits the viewport: the "fit" button/step, view-relative: the render type declares
+	/** Re-frame so the whole graph fits the viewport: the "fit" button/step, view-relative: the mode states
 	 *  what fit means for its view (a lane view re-establishes its canonical frame; the force family keeps the orbit
 	 *  orientation and re-sizes). While the layout is still moving the move is queued for the settle; framing now would
 	 *  frame where the nodes are, not where they stop. Delegates to the camera controller, the sole owner of framing. */
@@ -1740,7 +1667,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  view switch cannot leave the previous view's ruler behind. A sequence's lifelines are the actor chips themselves,
 	 *  so it doesn't need an overlay of its own. */
 	private updateLaneAxis(): void {
-		const ruler = placesByDate(this.renderType.intervals) ? this.pipeline.intervals?.ruler : undefined;
+		const ruler = this.pipeline.intervals?.ruler;
 		if (ruler) this.ganttOverlay.drawAxis(ruler);
 		else this.ganttOverlay.clearAxis();
 	}

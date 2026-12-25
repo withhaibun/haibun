@@ -33,7 +33,7 @@ type FgCamera = {
 export type TPicture = { x: number; y: number; width: number; height: number; aspect: number; zoomHeight: number };
 type FgRenderer = { setSize(w: number, h: number, updateStyle: boolean): void; getPixelRatio(): number; setPixelRatio(ratio: number): void; xr?: { isPresenting?: boolean } };
 /** The placed-gantt extent the camera frames, computed by the active gantt view from its bars, kept out of here so
- *  the controller never reaches into render-type state. */
+ *  the controller never reads the scene's mode. */
 const RAD_PER_DEG = Math.PI / 180;
 
 /** The extent a lane view frames. A `window` frames part of the lanes, which a reader pans along, so the nodes outside it don't widen it. */
@@ -56,7 +56,7 @@ export type CameraDeps = {
 	/** The corners of what each node the layout has placed draws. */
 	drawnPoints: TFramedPoints;
 	hasNodes: () => boolean;
-	reframeMode: () => ReframeMode; // the active RenderType's camera aim, gantt looks down +x (time flat), front the default
+	reframeMode: () => ReframeMode; // the active mode's camera aim, gantt looks down +x (time flat), front the default
 	/** The extent of the active lane view's plane, which its interval model states; null off a lane view or with nothing placed. */
 	laneExtent: () => GanttExtent | null;
 	refreshPickBounds: () => void;

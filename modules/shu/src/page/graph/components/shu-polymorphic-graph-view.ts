@@ -67,7 +67,7 @@ import "./shu-graph-source.js";
 import type { TGraphSourcePane } from "./shu-graph-source.js";
 import { callRefusalTpl, loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import { StepCallController } from "../../controllers/step-call-controller.js";
-import type { TViewForces } from "./render-type.js";
+import type { TViewForces } from "../domains/scene-mode.js";
 import "./shu-polymorphic-settings.js";
 import { viewHeadCss, viewActions, rotateControls, SETTINGS_GROUP_NAMES } from "./view-head.js";
 import { iconToggle } from "../../components/styles.js";
@@ -221,7 +221,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	] as const;
 
 	// Control-bar inputs the scene derives from its data/layout (via graph-scene-changed): the axes that vary with the
-	// data. type + role are always offered, so they seed the pre-data render; suppressesGrouping is false in the force view.
+	// data. type + role are always offered, so they seed the pre-data render, and the force view offers grouping.
 	private groupByAxes: string[] = ["type", "role"];
 	private forces: TViewForces = {};
 	private offersGrouping = true;

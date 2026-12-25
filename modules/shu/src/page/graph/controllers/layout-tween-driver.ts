@@ -5,7 +5,7 @@
 import type { TClock } from "../../ports.js";
 import type { FGNode, XYZ } from "../domains/graph-types.js";
 import type { LayoutTween } from "../machines/layout-tween.js";
-import type { TGraphEngine } from "../ports.js";
+import type { ISceneMode, TGraphEngine } from "../ports.js";
 
 /** What the driver reads of the scene and calls on it, each at the call. */
 export type TLayoutTweenDriverDeps = {
@@ -15,8 +15,8 @@ export type TLayoutTweenDriverDeps = {
 	reducedMotion: () => boolean;
 	nodeOf: (id: string) => FGNode | undefined;
 	nodes: () => Iterable<FGNode>;
-	/** Whether the active view places each node on its plane at its lane and time. */
-	laneView: () => boolean;
+	/** The active mode, whose axes the tween glides along. */
+	mode: () => Pick<ISceneMode, "placedAxes" | "placesByRecord">;
 	/** The node the reader chose, whose place the tween holds. */
 	selectedId: () => string | null;
 	/** Whether the reader dropped the node where it is. */
@@ -38,11 +38,12 @@ export class LayoutTweenDriver {
 
 	/** Rewind every node to where it was and glide its pin to where the solved layout places it, keeping the engine ticking
 	 *  so it applies the pins and redraws links and chips; pinned nodes ignore the forces, so only the eased motion shows.
-	 *  The tween translates the layout so the chosen node holds its place, except in a lane view. A lane view places each
-	 *  node on its plane at its lane and time, and a translated layout would draw every node away from that placement. */
+	 *  The tween translates the layout so the chosen node holds its place, except in a mode that places each node by its record, as a
+	 *  lane view does at its lane and time, where a translated layout would draw every node away from its place. */
 	begin(from: Map<string, XYZ>, nodes: FGNode[]): void {
-		const { tween, engine, clock, laneView, selectedId, focused, requestFocusAtRest } = this.deps;
-		tween.begin(clock.now(), from, nodes, laneView() ? null : selectedId());
+		const { tween, engine, clock, mode, selectedId, focused, requestFocusAtRest } = this.deps;
+		const { placedAxes, placesByRecord } = mode();
+		tween.begin(clock.now(), from, nodes, placedAxes, placesByRecord ? null : selectedId());
 		engine.hold();
 		if (focused()) requestFocusAtRest();
 	}

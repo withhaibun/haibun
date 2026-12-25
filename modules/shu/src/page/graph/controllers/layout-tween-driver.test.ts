@@ -19,7 +19,7 @@ function driverOf(patch: Partial<TLayoutTweenDriverDeps> = {}) {
 		reducedMotion: () => false,
 		nodeOf: (id) => nodes.find((n) => n.id === id),
 		nodes: () => nodes,
-		laneView: () => false,
+		mode: () => ({ placedAxes: ["x", "y"], placesByRecord: false }),
 		selectedId: () => null,
 		userPinned: () => false,
 		focused: () => false,
@@ -75,5 +75,16 @@ describe("LayoutTweenDriver", () => {
 		const { driver, calls } = driverOf();
 		driver.update();
 		expect([calls.freeze, calls.settled]).toEqual([0, 0]);
+	});
+
+	it("holds the chosen node where it was, except in a mode that places each node by its record", () => {
+		const heldAt = (placesByRecord: boolean) => {
+			const { driver, nodes, at } = driverOf({ selectedId: () => "a", mode: () => ({ placedAxes: ["x", "y"], placesByRecord }) });
+			driver.begin(new Map([["a", { x: 0, y: 0, z: 0 }]]), nodes);
+			at(100);
+			driver.update();
+			return nodes[0]?.x;
+		};
+		expect([heldAt(false), heldAt(true)]).toEqual([0, 10]);
 	});
 });
