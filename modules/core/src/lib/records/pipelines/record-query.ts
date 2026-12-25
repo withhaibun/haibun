@@ -25,9 +25,8 @@ import { TASK_STATES_FIELD, TASK_UNRESOLVED_FIELD, TASK_WAITS_FOR_FIELD, type TT
 import { itemAt } from "../../domains/item-at.js";
 import { readTaskStates, taskTypes, type TTaskStatesPorts } from "./task-states.js";
 import { recordsWithEdges, type TUnitWithEdges } from "./record-reads.js";
-import { rowsWithStale } from "./stale-reads.js";
-import { correctionsOfRecords } from "./corrections.js";
-import { CORRECTED_FIELD, correctionRead, EDGES_FIELD } from "../domains/individual-with-edges.js";
+import { readStatesAsked, rowsWithReadStates } from "./read-states.js";
+import { EDGES_FIELD } from "../domains/individual-with-edges.js";
 
 /** A store's read of a compiled query: its page, or why the store refuses it. */
 type TRecordRead = (query: TGraphQuery) => Promise<TGraphQueryResult | { refused: string }>;
@@ -92,11 +91,11 @@ export async function readRecordQuery(
 	const compiled = await compiledRead(world, query);
 	if ("refused" in compiled) return compiled;
 	if ("none" in compiled) return { vertices: [], ...counted(0), ran: compiled.none };
-	const { corrections, withEdges, ...stated } = compiled.query;
+	const { asked, records } = readStatesAsked(compiled.query);
+	const { withEdges, ...stated } = records;
 	const page = await read(stated);
 	if ("refused" in page) return page;
-	const stale = await rowsWithStale(ports, page.vertices);
-	const rows = corrections === true ? await withCorrections(ports, stale) : stale;
+	const rows = await rowsWithReadStates(ports, page.vertices, asked);
 	const withStates = await withTaskStates(ports, rows);
 	if ("refused" in withStates) return withStates;
 	const vertices = withEdges === undefined ? withStates : await withOutgoingEdges(ports, withStates, withEdges, stated.accessLevel);
@@ -128,13 +127,6 @@ async function withOutgoingEdges(
 	} catch (caught) {
 		return { refused: `withEdges: ${errorDetail(caught)}` };
 	}
-}
-
-/** Returns `vertices`, each with its held correction under `CORRECTED_FIELD`. */
-async function withCorrections(ports: TTaskStatesPorts, vertices: TGraphQueryResult["vertices"]): Promise<TGraphQueryResult["vertices"]> {
-	const named = vertices.map((vertex) => ({ label: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) }));
-	const held = await correctionsOfRecords(ports, named);
-	return vertices.map((vertex, n) => ({ ...vertex, [CORRECTED_FIELD]: correctionRead(held.get(curieOf(itemAt(named, n)))) }));
 }
 
 /** Returns `vertices`, each of a type that states an actionStatus with its task states under `TASK_STATES_FIELD`, a reference to each

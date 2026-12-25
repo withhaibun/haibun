@@ -1,11 +1,14 @@
 /**
  * The read of what a record's read states beside its fields and edges: its staleness, its held correction and its task states to the call
- * in force, each read in one bounded read over the record, as a page of records reads them over the page.
+ * in force, each read in one bounded read over the record, and over the page for a page of records.
  */
-import { correctionRead, stalenessRead, type TCorrectionRead, type TStaleness } from "../domains/individual-with-edges.js";
-import { curieOf, type TRecordName } from "../domains/unit.js";
+import { itemAt } from "../../domains/item-at.js";
+import type { TGraphQuery, TGraphQueryResult } from "../../steps/domains/quad-types.js";
+import { CORRECTED_FIELD, correctionRead, stalenessRead, type TCorrectionRead, type TStaleness } from "../domains/individual-with-edges.js";
+import { readIdOf } from "../derivations/record-iri.js";
+import { curieOf, NODE_KEY, type TRecordName } from "../domains/unit.js";
 import { correctionsOfRecords } from "./corrections.js";
-import { staleOfRecords } from "./stale-reads.js";
+import { rowsWithStale, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { readTaskStates, taskTypes, type TTaskStatesPorts } from "./task-states.js";
 import type { TTaskStatesRead } from "../domains/task-state.js";
 
@@ -22,4 +25,23 @@ export async function withReadStates<T extends object>(
 		taskTypes(ports.domains).has(record.label) ? readTaskStates(ports, [{ persistedAs: record.label, id: record.id }]) : { tasks: [] },
 	]);
 	return { ...read, stale: stalenessRead(stale.get(curieOf(record))), corrected: correctionRead(corrections.get(curieOf(record))), taskStates };
+}
+
+/** The read states that a page's query asks for, which its records don't state unasked. */
+type TReadStatesAsked = Pick<TGraphQuery, "corrections">;
+
+/** Returns a page's query as the read states it asks for, and the query of the records, which a store reads. */
+export const readStatesAsked = ({ corrections, ...records }: TGraphQuery) => ({ asked: { corrections }, records });
+
+/** Returns `vertices`, the records of a page, each with its staleness to the call in force under `STALE_FIELD`, and with its held correction under `CORRECTED_FIELD` where `asked` asks for it. */
+export async function rowsWithReadStates(
+	ports: TStaleRecordsPorts,
+	vertices: TGraphQueryResult["vertices"],
+	{ corrections }: TReadStatesAsked,
+): Promise<TGraphQueryResult["vertices"]> {
+	const stale = await rowsWithStale(ports, vertices);
+	if (corrections !== true) return stale;
+	const named = vertices.map((vertex) => ({ label: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) }));
+	const held = await correctionsOfRecords(ports, named);
+	return stale.map((vertex, n) => ({ ...vertex, [CORRECTED_FIELD]: correctionRead(held.get(curieOf(itemAt(named, n)))) }));
 }
