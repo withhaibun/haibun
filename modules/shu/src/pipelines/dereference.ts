@@ -3,7 +3,17 @@
  * the call that reads the record at the other end of each edge. haibun's read and a deployment's read of its own store both make it, so a
  * record states the same links, the same refusal and the same JSON-LD document whichever serves it.
  */
-import { AccessQuery, HELD_BY, LinkRelations, contextDocumentAddress, declaredEdgeRel, isPersisted, isSubPropertyOf, topologyEdges } from "@haibun/core/lib/domains/resources.js";
+import {
+	AccessQuery,
+	HELD_BY,
+	LinkRelations,
+	contextDocumentAddress,
+	declaredEdgeRel,
+	isPersisted,
+	isSubPropertyOf,
+	topologyEdges,
+	type THypermediaTopology,
+} from "@haibun/core/lib/domains/resources.js";
 import { CallLinksSchema, RECORD_REL, type TCallLink, type TCallLinks } from "@haibun/core/lib/domains/call-links.js";
 import { typeDescribedBy } from "@haibun/core/lib/domains/hypermedia.js";
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
@@ -19,7 +29,7 @@ import { withReadStates } from "@haibun/core/lib/records/pipelines/read-states.j
 import { recordWithEdges, type TRecordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { readReferenceNaming } from "@haibun/core/lib/records/pipelines/reference-naming.js";
 import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
-import { fieldRefusal, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { fieldRefusal, REMEDY, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { recordFrame } from "../derivations/record-frame.js";
 
 /** The calls of the instance that serves a record: the step that reads a record with its edges, the step that reads the records of a
@@ -29,6 +39,8 @@ export type TRecordCalls = {
 	query: string;
 	/** Returns the calls that change `record`, whose type declares the edges `replies` as replies to it. */
 	changes?: (record: TRecordName, replies: readonly string[]) => TCallLinks;
+	/** Returns the call that creates a record of the type `label` from `data`, or undefined where the reader may not create one. */
+	create?: (label: string, data: Readonly<Record<string, string>>) => Pick<TCallLink, "method" | "params"> | undefined;
 };
 
 /** A dereferenced record: the record with the graph's `@context` and its links, its edges, the counts of its edges, its states to the
@@ -45,9 +57,19 @@ export const recordLinkBy = (method: string, { label, id }: TRecordName): TCallL
 /** Returns the call that reads a page of the records of a type, at each level its reader reads. */
 const collectionLinkBy = (method: string, label: string): TCallLink => ({ method, params: { query: { label, accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) } } });
 
+/** Returns what a link that names a record of a type by its id states of the record: its id, and each field the type declares its id the value of, as a
+ *  person's mailbox is. Undefined where the id may be a digest of other fields, which the link doesn't state. */
+function statedByLink({ id: idField, keys = [] }: Pick<THypermediaTopology, "id" | "keys">, id: string): Record<string, string> | undefined {
+	const fields = keys.flatMap((key) => ("inverseFunctional" in key ? [key.inverseFunctional] : []));
+	return fields.length < keys.length ? undefined : Object.fromEntries([idField, ...fields].map((field) => [field, id]));
+}
+
 /** Returns the refusal of a read of a record the store doesn't hold: an id that is a record's `@id` names the short id, and another id
- *  states the record as unheld, with each record that names it through a declared edge, and the collection of its type as the remedy. */
-async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName): Promise<TCausedRefusal> {
+ *  states the record as unheld, with each record that names it through a declared edge. The remedy is the call that creates the record, with what the link
+ *  states of it, where a record the reader reads names it and the reader may create it, and otherwise the collection of its type. */
+// C-DECISION: a record that a document declares isn't offered for creation, since a read of the document writes it, and would replace what a person stated.
+// C-DECISION: a record that nothing the reader reads names isn't offered either, so a private record reads as an absent one, whose id no link states.
+async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName, create: TRecordCalls["create"]): Promise<TCausedRefusal> {
 	const named = recordOfIri(id);
 	if (named !== undefined && recordIri(label, named.id) === id) return fieldRefusal("id", fullIdIssue(id, named.id));
 	const ref = { persistedAs: label, id };
@@ -56,7 +78,11 @@ async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName): Prom
 	if (readDeclarationsOf(ports.domains).of(label)?.heldBy === HELD_BY.inMemoryStore)
 		return { refused: { cause: REFUSAL_CAUSE.unheld, ref, heldWhile: HELD_WHILE.featureRuns }, remedy };
 	const naming = await readReferenceNaming(ports, ref);
-	return "refused" in naming ? naming : { refused: naming, remedy };
+	if ("refused" in naming) return naming;
+	const topology = persistedDomainOf(ports.domains, label)?.topology;
+	const stated = naming.namedBy === undefined || naming.definedBy !== undefined || !isPersisted(topology) ? undefined : statedByLink(topology, id);
+	const call = stated === undefined ? undefined : create?.(label, stated);
+	return { refused: naming, remedy: call === undefined ? remedy : { do: REMEDY.call, step: call.method, params: call.params } };
 }
 
 /** Reads the named record with its edges at each level its call reads, and returns it with what it offers its reader, the terms of its
@@ -65,7 +91,7 @@ export async function dereference(ports: TTaskStatesPorts, record: TRecordName, 
 	const { store, domains } = ports;
 	const { label, id } = record;
 	const held = await recordWithEdges(store, label, id, AccessQuery.all);
-	if (held === undefined) return await unread(ports, record);
+	if (held === undefined) return await unread(ports, record, calls.create);
 	const read = await withReadStates(ports, record, held);
 	const projected = read.vertex;
 	const topology = persistedDomainOf(domains, label)?.topology;

@@ -46,7 +46,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 47;
+export const RPC_PROTOCOL = 48;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -130,8 +130,8 @@ export type TOpenDeclaration = z.infer<typeof OpenDeclarationSchema>;
 /** The remedy that opens a reference: its kind and the target the kind names, such as an individual by its address. */
 export const OpenRefSchema = z.object({ do: z.literal("open"), ref: OpenedRefSchema });
 export type TOpenRef = z.infer<typeof OpenRefSchema>;
-/** The remedy that names the step that reads further or acts next, by its method. */
-export const CallStepSchema = z.object({ do: z.literal(REMEDY.call), step: z.string().min(1) });
+/** The remedy that names the step that reads further or acts next, by its method, with the parameters the refusal states of the call, if any. */
+export const CallStepSchema = z.object({ do: z.literal(REMEDY.call), step: z.string().min(1), params: z.record(z.string(), z.unknown()).optional() });
 /** The remedy of a call that holds only with the person's verification of that very request. The caller signs the call again without
  *  sending it, and calls `step` with the signed request as its `request` parameter. The step holds the request under a challenge and
  *  returns the challenge. The person then opens `page` at the challenge (`approvalAddress`), reviews the request the challenge binds, and
@@ -179,7 +179,7 @@ export const CREDENTIAL_PARAM = "credential";
  *  remedy doesn't name an action, so it reads the same whether the step exists. `open` names a reference to open in place of
  *  what was refused, such as the collection of a type whose record actuality doesn't hold. `open-declaration` holds the source link
  *  of a refused declaration, which opens the file and line that state it. `call` names the step that reads further or acts next, by
- *  its method, such as the step that examines a failed test run. `approve` holds a call for the person's approval of that very request.
+ *  its method, such as the step that examines a failed test run, with the parameters the refusal states of the call, as the id of a record to create. `approve` holds a call for the person's approval of that very request.
  *  `delegate` names a delegation the caller signs with its own key, and `sign` a credential it signs with its own key. `edit` names the input field the person corrects. */
 export const RemedySchema = z.discriminatedUnion("do", [
 	z.object({ do: z.literal("sign-in"), at: z.url() }),

@@ -33,7 +33,8 @@ import { dereference, fullIdIssue, jsonLdText, recordLinkBy, type TDereferenced,
 import type { TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
-const [LETTER, ITEM, PASSING] = ["Letter", "Item", "Passing"];
+const [LETTER, ITEM, PASSING, PERSON, DIGESTED, FOLDER] = ["Letter", "Item", "Passing", "Correspondent", "Digested", "Folder"];
+const HOLDS = LinkRelations.MENTIONS.rel;
 const REPLY = LinkRelations.IN_REPLY_TO.rel;
 const RECORDS = recordsAt("https://example.org");
 const CALLS: TRecordCalls = { record: stepMethodName("Reader", "read"), query: stepMethodName("Reader", "query") };
@@ -55,6 +56,9 @@ const DEFINITIONS = [
 		links: { [DELIVER]: { method: stepMethodName("Post", "deliver"), params: ["name", "inbox"], template: "deliver {name} to {inbox}", summary: "Send this item" } },
 	} as unknown as Partial<THypermediaTopology>),
 	typed(PASSING, { heldBy: HELD_BY.inMemoryStore }),
+	typed(PERSON, { keys: [{ inverseFunctional: "mailbox" }], properties: { id: LinkRelations.IDENTIFIER.rel, mailbox: LinkRelations.NAME.rel } }),
+	typed(DIGESTED, { keys: [{ address: ["name"] }] }),
+	typed(FOLDER, { edges: { [HOLDS]: { rel: HOLDS, range: [LETTER, PERSON, DIGESTED], reference: true } } }),
 ];
 const domains = mapDefinitionsToDomains(DEFINITIONS, resolveOrigin);
 
@@ -89,6 +93,23 @@ describe("dereference", () => {
 		const remedy = typeCollectionRemedy(LETTER);
 		expect(await refused(LETTER, "l-absent")).toEqual({ refused: unheld("l-absent"), remedy });
 		expect(await refused(LETTER, "l-outside")).toEqual({ refused: { ...unheld("l-outside"), namedBy: [{ record: { persistedAs: LETTER, id: "l-3" }, rel: REPLY }] }, remedy });
+	});
+
+	it("offers the call that creates a record it holds as a reference, with what the link states of the record: its id, and the key the id is the value of", async () => {
+		const create = stepMethodName("Writer", "create");
+		const calls: TRecordCalls = { ...CALLS, create: (label, data) => ({ method: create, params: { label, data } }) };
+		const named = [referenceTo(LETTER, "l-outside"), referenceTo(PERSON, "ada@example.org"), referenceTo(DIGESTED, "d-1")];
+		await store.merge({ "@type": FOLDER, id: "f-1", ...LEVEL, [HOLDS]: named });
+		const remedyOf = async (label: string, id: string, offered = calls) => ((await read(label, id, offered)) as TCausedRefusal).remedy;
+		expect(await remedyOf(LETTER, "l-outside")).toEqual({ do: REMEDY.call, step: create, params: { label: LETTER, data: { id: "l-outside" } } });
+		expect(await remedyOf(PERSON, "ada@example.org")).toEqual({
+			do: REMEDY.call,
+			step: create,
+			params: { label: PERSON, data: { id: "ada@example.org", mailbox: "ada@example.org" } },
+		});
+		expect(await remedyOf(DIGESTED, "d-1"), "an id that is a digest of fields the link doesn't state").toEqual(typeCollectionRemedy(DIGESTED));
+		expect(await remedyOf(LETTER, "l-absent"), "a record nothing the reader reads names, as a private one is").toEqual(typeCollectionRemedy(LETTER));
+		expect(await remedyOf(LETTER, "l-outside", CALLS), "a reader who may not create the record").toEqual(typeCollectionRemedy(LETTER));
 	});
 
 	it("names a page of the records that name a record it doesn't hold, and states that there are others", async () => {
