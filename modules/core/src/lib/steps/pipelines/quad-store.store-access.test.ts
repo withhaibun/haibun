@@ -33,6 +33,14 @@ describe("the records of what a store read and wrote", () => {
 		).toEqual(["n2", "n1"]);
 	});
 
+	it("states its earliest access by a page of one, oldest first, which is where what a window of accesses holds begins", async () => {
+		const store = storeDeclaring({ Note: {}, [STORE_ACCESS_LABEL]: { heldBy: HELD_BY.accessRing } });
+		for (const id of ["n1", "n2", "n3"]) await store.merge({ "@type": "Note", id, accessLevel: "public" });
+		const oldest = { sortBy: STORE_ACCESS_FIELD.generatedAtTime, sortOrder: "asc" };
+		const { vertices } = await store.readRecords(GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: STORE_ACCESS_LABEL, bound: pageBound(1), ...oldest }));
+		expect(vertices.flatMap((vertex) => referencedIds(vertex[STORE_ACCESS_FIELD.accessed]))).toEqual(["n1"]);
+	});
+
 	it("states no read of a record that a count counts, since a count returns none", async () => {
 		const store = storeDeclaring({ Note: { filters: ["status"] }, [STORE_ACCESS_LABEL]: { heldBy: HELD_BY.accessRing } });
 		await store.merge({ "@type": "Note", id: "n1", status: "open", accessLevel: "public" });

@@ -663,7 +663,8 @@ and count to the records it holds. A window states what places a record in it: w
   queryable by that declaration, so a store with a query engine keeps a column of it.
 - **Accessed or read.** The store's ring of recent accesses names the records. The ring is bounded and holds no access from before the process started, so a
   window that begins earlier holds the accesses since. A read of such a window isn't an access of what it holds, and neither is a count. The accesses of a
-  page's own copy and of the records core derives aren't recorded, so a window of them is refused there.
+  page's own copy and of the records core derives aren't recorded, so a window of them is refused there. The oldest `StoreAccess` record its caller reads
+  states where the accesses begin, which a view reads as a page of one record, sorted by `generatedAtTime` ascending.
 - The window narrows what a read selects. The records a card names and the ends of a record's edges are read whatever their time.
 - A read of `reachedFrom` takes no narrowing, and refuses a window.
 

@@ -110,7 +110,7 @@ const TEXT_COLUMN = "TEXT";
 
 /** Domain definition for `StoreAccess`, held in memory and queried through `graphQuery`, `since`, and `limitedTo`. */
 export const storeAccessDomainDefinition: TDomainDefinition = declareDomain({
-	noun: { singular: "store grant", plural: "store grants" },
+	noun: { singular: "store access", plural: "store accesses" },
 	selectors: [STORE_ACCESS_DOMAIN],
 	schema: StoreAccessSchema,
 	description: "A recent read or write observed by the store, held in an in-memory ring buffer.",
