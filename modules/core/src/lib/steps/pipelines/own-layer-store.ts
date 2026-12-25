@@ -18,6 +18,8 @@ import {
 	LinkRelations,
 	readableBy,
 	readsEveryRecord,
+	readMoreWidely,
+	statedLevel,
 	type AccessLevel,
 	type AccessQueryLevel,
 	type TReadable,
@@ -203,11 +205,6 @@ export abstract class OwnLayerStore {
 		return [...this.quads.ofSubject(label, id)].some((q) => q.objectType === undefined && !marksReference(q) && seen(q));
 	}
 
-	/** Returns whether this store's own layer holds a reference in place of the record `name` names. */
-	private holdsReference({ label, id }: TRecordName): boolean {
-		return [...this.quads.ofSubject(label, id)].some(marksReference);
-	}
-
 	/** Runs `fn` in one transaction of this store's layer where the layer has transactions, so another process that writes the layer's
 	 *  file reads none of its changes before they are all made, and writes nothing between its reads and its writes. */
 	protected atomically<T>(fn: () => T): T {
@@ -272,11 +269,10 @@ export abstract class OwnLayerStore {
 	}
 
 	/** Returns the change that writes a reference in place of a record this store's own layer doesn't hold: the reference's mark at the
-	 *  part's level. A reference the layer holds keeps the level it was first written at, so a write from a text read more widely
-	 *  doesn't widen the reference another text made. */
-	// X-DECISION: a held reference keeps its first level, so no reading widens what another reading wrote.
+	 *  part's level. A reference the layer holds at a level as wide stays as it is, so a reference is held at the widest level a write of it states. */
 	private referenceChanges({ label, id, fields }: TPart): TChange[] {
-		if (this.holdsReference({ label, id })) return [];
+		const held = [...this.quads.ofSubject(label, id)].find(marksReference);
+		if (held !== undefined && !readMoreWidely(fields.accessLevel, statedLevel(held.accessLevel))) return [];
 		return [holding({ subject: id, predicate: REFERENCE_MARK, object: true, namedGraph: label, accessLevel: fields.accessLevel }, marksReference)];
 	}
 

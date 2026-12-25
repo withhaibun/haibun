@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ChangedSinceRead } from "../domains/unit.js";
 import { rereadAndRetry, writeTriedRefusal } from "./record-versions.js";
 
-const refusal = () => new ChangedSinceRead({ label: "Note", id: "c1" }, "1", "2");
+const refusal = () => new ChangedSinceRead({ label: "Note", id: "c1" }, { read: "1", held: "2" });
 
 describe("a write made from a read of its record", () => {
 	it("runs again after a refusal of a record that changed since its read, and returns what the written attempt returns", async () => {

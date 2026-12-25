@@ -49,6 +49,7 @@ import { AN_UNREAD_RECORD, levelBreachRefused, WIDER_THAN_EDGE_TARGET } from "..
 import { errorDetail } from "../domains/util.js";
 import { REFUSAL_CAUSE } from "../domains/refusal-terms.js";
 import { equalTo, readUpTo } from "../records/pipelines/record-reads.js";
+import { mergeAll } from "../records/pipelines/write-many.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { ACCESS_SCOPE, type THeldAccess } from "../records/domains/access-ring.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "../steps/domains/card-projection.js";
@@ -481,24 +482,48 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			expect(unchanged).toEqual(answered.flatMap(([read]) => (wider.some((level) => read.endsWith(atLevel("", level))) ? [read] : [])));
 		});
 
+		// An id an IRI states as it is, so a read that names the record by its IRI alone states the id too.
+		const [MARKED, NAMED] = ["mark", "named-by-a-mark"];
+		/** Writes a Mark by each of `marks`, its id with its level, in one batch, each of which names the record `NAMED`. A Mark names the caller that writes it, so the record it names is
+		 *  its writer. */
+		const mark = async (store: IQuadStore, ...marks: [string, AccessLevel][]) => {
+			const units = marks.map(([id, accessLevel]) => ({ "@type": MARK, id, generatedAtTime: WRITTEN, accessLevel, [LinkRelations.ATTRIBUTED_TO.rel]: NAMED }));
+			await runInCall(callerAt({ held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: NAMED }), () => mergeAll(store, units));
+		};
+		/** The reads of the Mark `MARKED` whose outcome names `NAMED` to a caller that reads to `level`. */
+		const readsNaming = async (store: IQuadStore, level: AccessLevel) => {
+			const marks: TNamedRecords = { label: MARK, schema: MarkSchema, ids: [MARKED], one: MARKED, field: LinkRelations.ATTRIBUTED_TO.rel };
+			const outcomes = await readingTo(level, () => outcomesOf(store, marks, { ...FINDING_READS, ...FOLLOWING_READS }));
+			return Object.entries(outcomes).flatMap(([read, outcome]) => (JSON.stringify(outcome).includes(NAMED) ? [read] : []));
+		};
+		const stating = ["readRecords", "readRecord", "getClusteredQuads", ...["by id", "as cards", ...Object.keys(FOLLOWING_READS)].map(recordsRead)];
+		const everyRead = expect.arrayContaining(["get", "query", ...stating.map((read) => atLevel(read, AccessQuery.all))]);
+
 		it("names a record no store holds, and doesn't name it once a store holds it, in each read of the record that references it", async () => {
 			const store = await make(AUDIENCE_DOMAINS);
-			// An id an IRI states as it is, so a read that names the record by its IRI alone states the id too.
-			const [mark, named] = ["mark", "named-by-a-mark"];
-			const marks: TNamedRecords = { label: MARK, schema: MarkSchema, ids: [mark], one: mark, field: LinkRelations.ATTRIBUTED_TO.rel };
-			// A Mark names the caller that writes it, so the record it names is its writer.
-			const writer = callerAt({ held: actionsToReadAndWrite(Access.public, [Access.public]), principal: named });
-			await runInCall(writer, () => store.merge({ "@type": MARK, id: mark, generatedAtTime: WRITTEN, accessLevel: Access.public, [marks.field]: named }));
-			const naming = async (level: AccessLevel) => {
-				const outcomes = await readingTo(level, () => outcomesOf(store, marks, { ...FINDING_READS, ...FOLLOWING_READS }));
-				return Object.entries(outcomes).flatMap(([read, outcome]) => (JSON.stringify(outcome).includes(named) ? [read] : []));
-			};
-			const stating = ["readRecords", "readRecord", "getClusteredQuads", ...["by id", "as cards", ...Object.keys(FOLLOWING_READS)].map(recordsRead)];
-			const reads = expect.arrayContaining(["get", "query", ...stating.map((read) => atLevel(read, AccessQuery.all))]);
-			expect(await naming(Access.public), "a record no store holds").toEqual(reads);
-			await store.merge({ "@type": LEDGER, id: named, name: "Named", generatedAtTime: WRITTEN, accessLevel: Access.private });
-			expect(await naming(Access.public)).toEqual([]);
-			expect(await naming(Access.private), "a caller that reads the record").toEqual(reads);
+			await mark(store, [MARKED, Access.public]);
+			expect(await readsNaming(store, Access.public), "a record no store holds").toEqual(everyRead);
+			await store.merge({ "@type": LEDGER, id: NAMED, name: "Named", generatedAtTime: WRITTEN, accessLevel: Access.private });
+			expect(await readsNaming(store, Access.public)).toEqual([]);
+			expect(await readsNaming(store, Access.private), "a caller that reads the record").toEqual(everyRead);
+		});
+
+		it.each<[string, [string, AccessLevel][][]]>([
+			["a private record referenced it first", [[["private-mark", Access.private]], [[MARKED, Access.public]]]],
+			[
+				"one batch writes a private reference to it after the public one",
+				[
+					[
+						[MARKED, Access.public],
+						["private-mark", Access.private],
+					],
+				],
+			],
+			["the record was private when it referenced it", [[[MARKED, Access.private]], [[MARKED, Access.public]]]],
+		])("names a record no store holds in each read of a public record that references it, where %s", async (_order, batches) => {
+			const store = await make(AUDIENCE_DOMAINS);
+			for (const marks of batches) await mark(store, ...marks);
+			expect(await readsNaming(store, Access.public)).toEqual(everyRead);
 		});
 	});
 	describe(`a write over a record its writer doesn't read (${name})`, () => {

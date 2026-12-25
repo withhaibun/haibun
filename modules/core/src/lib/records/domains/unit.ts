@@ -148,21 +148,24 @@ export type TUnitWritten = TWrittenRecord | TUnitRefused;
 /** Returns whether one unit of a batch was written, with the id of its record and the level it was written at. */
 export const isWritten = (outcome: TUnitWritten): outcome is TWrittenRecord => "id" in outcome;
 
-/** Returns the version a write states, and the version the store holds, as a refusal names them. */
-const statedText = (version: TReadVersion): string => (version === null ? "that the store didn't hold the record" : `version ${version}`);
-const heldText = (version: TReadVersion): string => (version === null ? "the store doesn't hold it" : `the store holds version ${version}`);
+/** The version a refused write states of its record's read, with the version the store holds. A write that states that the store didn't hold the record, as a `create` does, has read no
+ *  version of it, so its refusal states none: its writer may not read the record. */
+export const VersionChangeSchema = z.union([z.strictObject({ read: z.null() }), z.strictObject({ read: z.string(), held: ReadVersionSchema })]);
+export type TVersionChange = z.infer<typeof VersionChangeSchema>;
 
-/** The refusal of a unit whose record changed since its caller read it, or of a `create` of a record the store holds. The caller
- *  reads the record again and writes from what the store holds. */
+/** The refusal of a unit whose record isn't the one its writer read, as `change` states it. */
+export const changedSinceReadRefusal = ({ label, id }: TRecordName, change: TVersionChange): string =>
+	change.read === null
+		? `the store holds ${label} "${id}" already, and the write states that it didn't. Write the record with another id, or update the held one from a read of it`
+		: `${label} "${id}" changed since it was read: the write states version ${change.read}, and ${change.held === null ? "the store doesn't hold it" : `the store holds version ${change.held}`}. Read the record again and write from what the store holds`;
+
+/** The refusal of a unit whose record changed since its caller read it, or of a `create` of a record the store holds. */
 export class ChangedSinceRead extends Error {
 	constructor(
 		readonly record: TRecordName,
-		readonly read: TReadVersion,
-		readonly held: TReadVersion,
+		readonly change: TVersionChange,
 	) {
-		super(
-			`${record.label} "${record.id}" changed since it was read: the write states ${statedText(read)}, and ${heldText(held)}. Read the record again and write from what the store holds`,
-		);
+		super(changedSinceReadRefusal(record, change));
 	}
 }
 
@@ -181,7 +184,7 @@ export function assertReadVersion(record: TRecordName, read: TReadVersion | unde
 	if (read === undefined || read === held) return;
 	const values = read === null ? taken() : undefined;
 	if (values !== undefined) throw new NotUnique(record, values);
-	throw new ChangedSinceRead(record, read, held);
+	throw new ChangedSinceRead(record, read === null ? { read } : { read, held });
 }
 
 /** Returns the values of the first of `sets` that `stated` states and `held` holds alike. Returns undefined where `stated` and `held` differ in each set. */

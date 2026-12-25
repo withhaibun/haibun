@@ -28,7 +28,8 @@ import {
 	type TSearchCondition,
 	unreadReferenceRefused,
 } from "../steps/domains/quad-types.js";
-import { runReadingAt, runReadingHostFields } from "../domains/capability-context.js";
+import { callerAt, runInCall, runReadingAt, runReadingHostFields } from "../domains/capability-context.js";
+import { actionsToReadAndWrite } from "../domains/actions.js";
 import { carriedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { type IQuadStore } from "../steps/ports.js";
@@ -334,17 +335,19 @@ export function describeQuadStore(
 			const held = await store.versionOf(name);
 			expect(held).not.toBe(read);
 			const refused = store.update({ "@type": GRAPH, accessLevel: Access.public, "@id": "versioned", content: "stale" }, read);
-			await expect(refused).rejects.toThrow(new ChangedSinceRead({ label: GRAPH, id: "versioned" }, read, held).message);
+			await expect(refused).rejects.toThrow(new ChangedSinceRead({ label: GRAPH, id: "versioned" }, { read: String(read), held }).message);
 			expect(await store.get("versioned", "content", GRAPH), "the refused unit isn't written").toBe("second");
 		});
 
 		it("refuses a create of a record held above the level its caller reads at, alone and in a batch, and leaves the record as it is", async () => {
 			const create = (content: string) => ({ "@type": GRAPH, id: "unread", generatedAtTime: CREATED_AT, content, accessLevel: Access.private });
 			await store.create(create("held"));
+			const refusal = new ChangedSinceRead({ label: GRAPH, id: "unread" }, { read: null });
 			await runReadingAt(Access.public, async () => {
-				await expect(store.create(create("alone")), "a create of its own").rejects.toThrow(ChangedSinceRead);
+				await expect(store.create(create("alone")), "a create of its own, whose refusal states no version").rejects.toEqual(refusal);
 				const wrote = await store.writeMany(["batched", "again"].map((content) => ({ verb: WRITE_VERB.create, node: create(content) })));
-				expect(wrote, "each create of a batch").toEqual([expect.objectContaining({ changedSinceRead: true }), expect.objectContaining({ changedSinceRead: true })]);
+				const refused = { refused: refusal.message, changedSinceRead: true };
+				expect(wrote, "each create of a batch").toEqual([refused, refused]);
 			});
 			expect(await store.get("unread", "content", GRAPH)).toBe("held");
 		});
@@ -630,13 +633,19 @@ export function describeQuadStore(
 				await expect(about("c1", "r1"), "the record is a held target").resolves.toBeDefined();
 			});
 
-			it("writes a reference once, and a write of it again keeps the level it was first written at", async () => {
-				await reference("r1", Access.public);
-				await reference("r1", Access.private);
-				expect(await store.query({ subject: "r1", namedGraph: ISSUE })).toEqual([]);
-				await partOf("p1", "r1");
-				expect(await wholeOf("p1"), "a public reader reads the edge to the reference first written at public").toEqual(["r1"]);
-			});
+			it.each([[[Access.public, Access.private]], [[Access.private, Access.public]]])(
+				"writes a reference once, at the widest of the levels %s its writes state",
+				async (levels) => {
+					for (const level of levels) await reference("r1", level);
+					expect(await store.query({ subject: "r1", namedGraph: ISSUE })).toEqual([]);
+					const writer = callerAt({ held: actionsToReadAndWrite(Access.public, [Access.public]), principal: undefined });
+					// A writer of public records alone removes it, which a store refuses of one held at a narrower level.
+					await runInCall(writer, () => store.remove({ label: ISSUE, id: "r1", reference: true }));
+					await partOf("p1", "r1");
+					for (const level of levels) await reference("r1", level);
+					expect(await wholeOf("p1"), "a public reader reads the edge to it").toEqual(["r1"]);
+				},
+			);
 
 			it("removes a reference that no edge reaches, and keeps a reference an edge reaches and a record that replaced one", async () => {
 				await reference("r1", Access.public);

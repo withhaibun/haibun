@@ -18,6 +18,7 @@ import {
 	ChangedSinceRead,
 	NODE_KEY,
 	ReadVersionSchema,
+	VersionChangeSchema,
 	WRITE_VERB,
 	WriteOutsideContract,
 	KeptLevelSchema,
@@ -64,7 +65,7 @@ const WrittenSchema = z.array(RecordNameSchema);
 /** A refusal a serving store throws for a unit, as a transport carries it: the unit's record changed since its caller read it, or
  *  the unit is outside the contract of the caller's step. */
 const WriteRefusalSchema = z.union([
-	z.object({ changedSinceRead: z.object({ record: RecordNameSchema, read: ReadVersionSchema, held: ReadVersionSchema }) }),
+	z.object({ changedSinceRead: z.object({ record: RecordNameSchema, change: VersionChangeSchema }) }),
 	z.object({ outsideContract: z.object({ step: z.string(), outside: z.array(z.string()) }) }),
 ]);
 
@@ -252,7 +253,7 @@ async function inCallerWrites<T>(writes: z.infer<typeof StepWritesSchema> | unde
 
 /** Returns a refusal of a unit as a transport carries it, and rethrows any other error. */
 function refusalOf(error: unknown): z.infer<typeof WriteRefusalSchema> {
-	if (error instanceof ChangedSinceRead) return { changedSinceRead: { record: error.record, read: error.read, held: error.held } };
+	if (error instanceof ChangedSinceRead) return { changedSinceRead: { record: error.record, change: error.change } };
 	if (error instanceof WriteOutsideContract) return { outsideContract: { step: error.step, outside: [...error.outside] } };
 	throw error;
 }
@@ -265,6 +266,6 @@ export function appliedWrite<V extends z.ZodType>(value: V, result: unknown, wri
 	writes?.refused.push(...ended.refused);
 	if (!("refusal" in ended)) return value.parse(ended.value);
 	const { refusal } = ended;
-	if ("changedSinceRead" in refusal) throw new ChangedSinceRead(refusal.changedSinceRead.record, refusal.changedSinceRead.read, refusal.changedSinceRead.held);
+	if ("changedSinceRead" in refusal) throw new ChangedSinceRead(refusal.changedSinceRead.record, refusal.changedSinceRead.change);
 	throw new WriteOutsideContract(refusal.outsideContract.step, refusal.outsideContract.outside);
 }
