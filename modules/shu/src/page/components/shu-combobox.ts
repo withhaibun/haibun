@@ -73,6 +73,8 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	@state() private accessor pointed: string | undefined = undefined;
 	/** The option a reader picked, whose label the closed control shows where a later search's options leave it out. */
 	#picked: TComboboxOption | undefined;
+	/** The text a reader typed and left that named no option, which an option read later may hold as its label. */
+	#left: string | undefined;
 
 	constructor() {
 		super(ComboboxSchema, { value: "", options: [], placeholder: "", label: "", shown: "", accepts: false, found: "", matched: 0 });
@@ -99,9 +101,10 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	 *  and left before the options that hold it were read names its option once they are. */
 	setOptions(options: TComboboxOption[]): void {
 		this.setState({ options });
-		const { accepts, value } = this.state;
-		const named = accepts ? this.#named(value) : undefined;
-		if (named !== undefined && named.value !== value) this.setState({ value: named.value });
+		const named = this.#left !== undefined && this.#left === this.state.value ? this.#named(this.#left) : undefined;
+		if (named === undefined) return;
+		this.#left = undefined;
+		this.setState({ value: named.value });
 	}
 	set options(options: TComboboxOption[]) {
 		this.setOptions(options);
@@ -215,7 +218,9 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 
 	/** Closes the list without a pick. A control that accepts any text holds what the reader entered, and any other keeps its value. */
 	#putAway(): void {
-		this.setState({ value: this.entered });
+		const { entered } = this;
+		if (this.#list.typed !== undefined) this.#left = this.#named(entered) === undefined ? entered : undefined;
+		this.setState({ value: entered });
 		this.#close();
 	}
 
@@ -273,6 +278,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 
 	#pick(option: TComboboxOption): void {
 		this.#picked = option;
+		this.#left = undefined;
 		this.setState({ value: option.value });
 		this.#close();
 		this.dispatchEvent(new CustomEvent("combo-change", { detail: { value: option.value, label: option.label }, bubbles: true, composed: true }));

@@ -272,4 +272,12 @@ describe("the combobox", () => {
 		await combo.updateComplete;
 		expect(input(combo).value, "which stands until its holder states another").toBe("Email: 3");
 	});
+
+	it("keeps a value its holder states or a reader picked as options are read, though it is the label of another option", async () => {
+		const combo = await aCombobox();
+		combo.accepts = true;
+		combo.value = "Notes";
+		combo.options = [{ value: "notes-domain", label: "Notes" }];
+		expect([combo.value, combo.entered]).toEqual(["Notes", "Notes"]);
+	});
 });
