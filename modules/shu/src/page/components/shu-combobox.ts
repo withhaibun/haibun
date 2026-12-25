@@ -125,10 +125,17 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		this.#onInput(text);
 	}
 
-	/** What a form reads from the control: the text a reader is typing where the control accepts any text, and the value it holds otherwise. */
+	/** What a form reads from the control. Where the control accepts any text and a reader is typing one, it is the option that text names, or else the text,
+	 *  and it is the value the control holds otherwise. */
 	get entered(): string {
-		const { typed } = this.#list;
-		return this.state.accepts && typed !== undefined ? typed : this.state.value;
+		const typed = this.state.accepts ? this.#list.typed?.trim() : undefined;
+		return typed === undefined ? this.state.value : (this.#named(typed)?.value ?? typed);
+	}
+
+	/** The option `text` names: the one whose value it is, or else the one whose label it is. */
+	#named(text: string): TComboboxOption | undefined {
+		const { options } = this.state;
+		return options.find((o) => o.value === text) ?? options.find((o) => o.label === text);
 	}
 
 	/** Moves the focus to the input, as the reader pressing it does. */
@@ -175,10 +182,9 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		this.#list.close();
 	}
 
-	/** Closes the list without a pick. A control that accepts any text holds what the reader typed, and any other keeps its value. */
+	/** Closes the list without a pick. A control that accepts any text holds what the reader entered, and any other keeps its value. */
 	#putAway(): void {
-		const { typed } = this.#list;
-		if (this.state.accepts && typed !== undefined) this.setState({ value: typed });
+		this.setState({ value: this.entered });
 		this.#close();
 	}
 
@@ -214,10 +220,9 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		const focus = this.#list.focus;
 		if (focus !== undefined) return offered[focus];
 		if (offered.length === 1) return offered[0];
-		const q = this.#list.filter;
-		const words = `${q.trim().toLowerCase()} `;
-		const { options } = this.state;
-		return options.find((o) => o.value === q || o.label === q) ?? options.find((o) => o.label.toLowerCase().startsWith(words)) ?? offered.find((o) => o.value === q);
+		const q = this.#list.filter.trim();
+		const words = `${q.toLowerCase()} `;
+		return this.#named(q) ?? this.state.options.find((o) => o.label.toLowerCase().startsWith(words)) ?? offered.find((o) => o.value === q);
 	}
 
 	#onBlur = (): void => {

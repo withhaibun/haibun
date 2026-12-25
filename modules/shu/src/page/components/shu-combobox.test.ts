@@ -199,6 +199,22 @@ describe("the combobox", () => {
 		expect([combo.value, input(combo).value]).toEqual(["did:key:z6MkNew", "did:key:z6MkNew"]);
 	});
 
+	it("holds the option whose title a reader typed whole and left without a pick, as Enter picks it, and any other text without the spaces around it", async () => {
+		const combo = await aCombobox();
+		combo.accepts = true;
+		for (const [typed, held] of [
+			["File", "file-domain"],
+			["file-domain", "file-domain"],
+			[" a new one ", "a new one"],
+		] as const) {
+			combo.enter(typed);
+			await combo.updateComplete;
+			expect(combo.entered, `a form reads ${typed} while its list is open`).toBe(held);
+			input(combo).dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", cancelable: true }));
+			expect(combo.value, `${typed} left with Tab`).toBe(held);
+		}
+	});
+
 	it("tells a screen reader whether its list is open, and which option the arrow keys focus", async () => {
 		const combo = await aCombobox();
 		const stated = () => ["role", "aria-expanded", "aria-activedescendant"].map((name) => input(combo).getAttribute(name));
