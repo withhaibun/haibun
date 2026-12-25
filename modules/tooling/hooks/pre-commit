@@ -5,6 +5,7 @@
 # A commit that changes only markdown files checks those files with Biome and runs the rules suite scoped via RULE_FILES.
 # A staged package manifest, lockfile, vitest config, or tsconfig runs `npm run lint` and `npm test`.
 # A change that reaches a bundle's entries also runs the tests that read that bundle's built outputs, which its bundles.ts declares.
+# A staged test file runs in whichever project includes it, an integration or a page test too.
 # A repository's scripts/bundle-tests.ts can also name tests that read the changed sources as text, as a scan of a page's sources does.
 set -e
 
@@ -24,6 +25,8 @@ if [ -n "$non_docs" ] && [ -f scripts/bundle-tests.ts ]; then
 else
 	bundle_tests=""
 fi
+
+staged_tests=$(printf '%s\n' "$non_docs" | grep -E '\.test\.tsx?$' || true)
 
 if [ -n "$staged" ] && [ -z "$full_rules" ]; then
 	RULE_FILES=$(printf '%s\n' "$staged" | paste -sd, -)
@@ -46,8 +49,8 @@ else
 	npx vitest related --run --passWithNoTests --project unit --project rules $non_docs scripts/rules.test.ts
 fi
 
-# Each bundle test the staged files reach runs in whichever project includes it, beside the unit and rules projects above.
-if [ -n "$bundle_tests" ]; then
+# Each staged test and each bundle test the staged files reach runs in whichever project includes it, beside the unit and rules projects above.
+if [ -n "$staged_tests$bundle_tests" ]; then
 	# shellcheck disable=SC2086
-	npx vitest related --run --passWithNoTests $bundle_tests
+	npx vitest related --run --passWithNoTests $staged_tests $bundle_tests
 fi
