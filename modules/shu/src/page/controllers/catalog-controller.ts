@@ -16,7 +16,7 @@ import {
 	type TTypeGroup,
 } from "@haibun/core/lib/domains/hypermedia.js";
 import { isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { bodyIdOf, formsByKind, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
+import type { TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import { CallLinksSchema, type TCallLink } from "@haibun/core/lib/domains/call-links.js";
 import { offeredLinksOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import { pageRegistry, selectValues } from "../root.js";
@@ -297,17 +297,9 @@ export const refContext: TRefContext = {
 /** The media type a type declares for a content field, where the field is one. */
 export const fieldMediaOf = (persistedAs: string, field: string): string | undefined => catalog("the media type of a content field").fieldMedia[persistedAs]?.[field];
 
-/** Returns the content field that holds a reading of the record `id` of `label`, where the type keeps the texts an edit replaces, so several people may edit it,
- *  or undefined where it doesn't. */
-export function editedFieldOf(label: string, id: string, { body, media }: Pick<TReading, "body" | "media">): string | undefined {
-	const { keepsRevisions, properties } = concernOfType(label);
-	if (!keepsRevisions) return undefined;
-	const fields = Object.entries(properties).flatMap(([field, { mediaType, kind }]) =>
-		mediaType === undefined ? [] : [{ field, mediaType, ...(kind === undefined ? {} : { kind }) }],
-	);
-	const forms = [...formsByKind(label, fields)].find(([kind, declared]) => bodyIdOf(id, kind, declared) === body)?.[1];
-	return forms?.find(({ mediaType }) => mediaType === media)?.field;
-}
+/** Returns the content field that holds a reading of the record `id` of `label`, where several people may edit it (`editedField`). */
+export const editedFieldOf = (label: string, id: string, reading: Pick<TReading, "body" | "media">): string | undefined =>
+	Catalog.editedField(concernOfType(label), { label, id }, reading);
 
 /** Returns the call that the record `id` of `label` offers under `rel`, as its type declares it, bound to the record by its type and its id, or undefined where
  *  the type doesn't declare one. */

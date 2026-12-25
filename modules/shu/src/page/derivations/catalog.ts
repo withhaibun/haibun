@@ -23,6 +23,8 @@ import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.
 import { DomainKeySchema, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { locatingField } from "@haibun/core/lib/domains/domain-topology.js";
 import { ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG } from "../../domains/elements.js";
+import { bodyIdOf, formsByKind, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
 
 /** What a catalog derives from: the concern catalog and the domains actuality declares, as a read of its steps holds them. */
@@ -242,6 +244,17 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		roleNouns,
 		declaredEdgeLabels,
 	};
+}
+
+/** Returns the content field that holds `reading` of the record `of`, where its type keeps the texts an edit replaces, so several people may edit it, or
+ *  undefined where it doesn't. */
+export function editedField({ keepsRevisions, properties }: THypermediaConcern, of: TRecordName, reading: Pick<TReading, "body" | "media">): string | undefined {
+	if (!keepsRevisions) return undefined;
+	const contents = Object.entries(properties).flatMap(([field, { mediaType, kind }]) =>
+		mediaType === undefined ? [] : [{ field, mediaType, ...(kind === undefined ? {} : { kind }) }],
+	);
+	const forms = [...formsByKind(of.label, contents)].find(([kind, declared]) => bodyIdOf(of.id, kind, declared) === reading.body)?.[1];
+	return forms?.find(({ mediaType }) => mediaType === reading.media)?.field;
 }
 
 /** Returns the range of the relation the field `field` of `label` declares, a property or an edge, from the relation's

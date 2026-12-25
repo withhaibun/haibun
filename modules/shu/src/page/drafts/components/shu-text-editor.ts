@@ -6,7 +6,6 @@
  */
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
-import { REVISION_LABEL, TEXT_DRAFT_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { locateQuoteOffsets } from "@haibun/core/lib/domains/quote-anchor.js";
 import { principalAddress, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
@@ -24,7 +23,7 @@ import { refusedRead } from "../../domains/refusal.js";
 import { DraftController } from "../controllers/draft-controller.js";
 import { statedLines, type TStatedLine } from "../derivations/text-completions.js";
 import { draftText } from "../derivations/draft-state.js";
-import { DRAFT_SAID, DRAFT_STATUS, NOTHING_UNSAVED, type TDraftedText, type TDraftView } from "../domains/draft-session.js";
+import { DRAFT_SAID, DRAFT_STATUS, NOTHING_UNSAVED, REPLACED_TEXT_LABEL, type TDraftedText, type TDraftView } from "../domains/draft-session.js";
 import { DraftTextView, type TQuotedRange } from "./draft-text-view.js";
 
 /** The name of the control that writes the draft's text to the record, and what a press does. */
@@ -74,11 +73,13 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 		`,
 	];
 
-	/** The draft as the page holds it, so a conversation about the pane reads the text the person edits. */
+	/** The record whose text the person edits, with the text as the page holds it, so a conversation about the pane reads what the person sees. */
 	summarizeForContext(): TLinkedData | null {
 		const { drafted } = this;
 		const session = this.#draft.session;
-		return drafted === undefined || session === undefined ? null : { "@type": TEXT_DRAFT_LABEL, "@id": drafted.body, text: draftText(session.document.get()).toString() };
+		if (drafted === undefined || session === undefined) return null;
+		const { record, field } = drafted;
+		return { "@type": record.label, "@id": record.id, [field]: draftText(session.document.get()).toString() };
 	}
 
 	protected override willUpdate(changed: PropertyValues<this>): void {
@@ -159,7 +160,7 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 			}
 			${held ? html`<div class="draft-text" data-concern=${SHU_CONCERNS["draft-text"]}></div>` : nothing}
 			<div class="draft-notes">
-				<p>A save keeps the text it replaces as a ${typeRef(REVISION_LABEL)}.</p>
+				<p>A save keeps the text it replaces as a ${typeRef(REPLACED_TEXT_LABEL)}.</p>
 				${view.incomplete ? html`<p>${INCOMPLETE}</p>` : nothing}
 				${view.unreadable.length > 0 ? html`<p>${unreadableSaid(view.unreadable)}</p>` : nothing}
 			</div>`;

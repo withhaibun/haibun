@@ -1,11 +1,15 @@
 /** What a page states of a text that it edits with others (collab-crdt.md): the text, the words it holds, and how they stand with the instance. */
 import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { REVISION_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { recordKey, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 
 /** The text a draft changes, and who reads the draft: the record that holds the text, the content field that holds it, the Body that
  *  holds it for the record, and the level the draft's records are written at. */
 export type TDraftedText = { readonly record: TRecordName; readonly field: string; readonly body: string; readonly accessLevel: AccessLevel };
+
+/** The type of the record that keeps a text which a save replaces. */
+export const REPLACED_TEXT_LABEL = REVISION_LABEL;
 
 /** Whether a draft of `one` is a draft of `other`. */
 export const isSameText = (one: TDraftedText, other: TDraftedText): boolean =>

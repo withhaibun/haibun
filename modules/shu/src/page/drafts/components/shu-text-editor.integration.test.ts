@@ -8,7 +8,7 @@ import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { BODY_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { BODY_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { LinkRelations, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
@@ -73,7 +73,7 @@ describe("the editor of a text", () => {
 		surface(editor).dispatch({ changes: { from: 0, insert: "Now. " } });
 		await states(editor, DRAFT_SAID.following);
 		expect(await instance.records(TEXT_DRAFT_UPDATE_LABEL)).toHaveLength(2);
-		expect(editor.summarizeForContext()).toMatchObject({ "@type": TEXT_DRAFT_LABEL, text: "Now. Look: The cat sat." });
+		expect(editor.summarizeForContext()).toEqual({ "@type": text.record.label, "@id": text.record.id, body: "Now. Look: The cat sat." });
 	});
 
 	it("saves the text where the person presses Save, which it offers only for a text that changed", async () => {
@@ -100,7 +100,7 @@ describe("the editor of a text", () => {
 		await vi.waitFor(() => expect(view.state.doc.toString()).toBe("Look: The cat sat."));
 		expect(view.state.sliceDoc(0, view.state.selection.main.head)).toBe("Look: The cat");
 		view.dispatch({ changes: { from: 0, insert: "Now. " } });
-		expect(editor.summarizeForContext()).toMatchObject({ text: "Now. Look: The cat sat." });
+		expect(editor.summarizeForContext()).toMatchObject({ body: "Now. Look: The cat sat." });
 	});
 
 	it("shows the text of another draft it is given, and keeps the keyboard only where the person had it", async () => {
