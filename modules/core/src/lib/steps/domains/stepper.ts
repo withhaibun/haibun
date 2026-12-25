@@ -21,7 +21,7 @@ import {
 	VERDICT,
 } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
-import type { TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
+import type { AccessLevel, TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
 import type { TConcernTargetDeclaration } from "../../domains/domain-definition.js";
 import type { TQualifierName, TRequirableQualifier } from "../../domains/qualifiers.js";
 import type { TCallContext } from "../../domains/capability-context.js";
@@ -176,6 +176,11 @@ export type TFeatureStep = {
 	runtimeArgs?: Record<string, string | number>;
 	/** The domain of each variable of `runtimeArgs` whose statement declares one, by which the step's record states its value. */
 	argDomains?: Readonly<Record<string, string>>;
+	/** The names of `runtimeArgs` that the statement above the step binds for it, and the level that statement read their values at. The step's record states these values alone, at no wider a level, and
+	 *  a record above it states each other one. */
+	bound?: { names: readonly string[]; readAt: AccessLevel };
+	/** The names of `runtimeArgs` that a step binds for the statements it proves alone, as `for each` binds its item, so its own record doesn't state them. */
+	bindsWithin?: readonly string[];
 	/** The item each member or item variable of `runtimeArgs` binds, whose fields the statement reads as `variable.field`. */
 	boundItems?: Readonly<Record<string, TListItem>>;
 	/**

@@ -149,6 +149,7 @@ export const boundTo = (step: TFeatureStep, variable: string, item: TListItem): 
 	...step,
 	runtimeArgs: { ...step.runtimeArgs, [variable]: boundValue(item) },
 	boundItems: { ...step.boundItems, [variable]: item },
+	bindsWithin: [variable],
 });
 
 /** What separates the names of a field path, such as `record.hasBody`, which names a field of the value an item holds. */

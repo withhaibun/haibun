@@ -422,6 +422,7 @@ export const TRACE_TERMS = {
 	untestedLine: "hbn:untestedLine",
 	untestedWhy: "hbn:untestedWhy",
 	premises: "hbn:premises",
+	premiseCount: "hbn:premiseCount",
 	bindings: "hbn:bindings",
 	machine: "hbn:machine",
 	conditions: "hbn:conditions",

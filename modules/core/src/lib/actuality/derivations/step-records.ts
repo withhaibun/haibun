@@ -18,10 +18,10 @@ import {
 	LIFECYCLE_STAGE,
 } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
-import { LinkRelations, moreRestricted, type AccessLevel } from "../../domains/resources.js";
+import { LinkRelations, moreRestricted, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TWorld } from "../domains/world.js";
-import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName, levelPath, parseSeqPath, type TRecordName } from "../domains/seq-path.js";
+import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName, levelPath, parseRecordName, parseSeqPath, type TRecordName } from "../domains/seq-path.js";
 import type { TActuality, TActualityMove } from "../machines/actuality.js";
 import type { TStepFailure } from "../domains/step-failure.js";
 import { actsAsItself, isNested, type TCallContext } from "../../domains/capability-context.js";
@@ -113,6 +113,9 @@ const startedFields = (
 /** The id of the record that holds the step `name` names: the record of its scenario, or of the step whose statement it is. */
 const holderOf = ({ actuality, path }: TRecordName): string => formatRecordName({ actuality, path: path.slice(0, -1) });
 
+/** The values of `names` among those the statements above a step bind. */
+const boundValues = ({ runtimeArgs }: TFeatureStep, names: readonly string[]) => Object.fromEntries(Object.entries({ ...runtimeArgs }).filter(([name]) => names.includes(name)));
+
 /** A step's record at its start, written at `at` (an ISO time), which is also its `generatedAtTime`. It states every field the
  *  SeqPath schema requires, so a reader that reads the record during the step reads a whole record. `sourcePath` names the file that states
  *  the step's line, where a package holds it. */
@@ -126,16 +129,18 @@ export function startRecord(
 	at: string,
 ): TStepRecord {
 	const params = paramsOf(featureStep);
-	const { runtimeArgs } = featureStep;
+	const { bound } = featureStep;
+	// The record of the statement above states no value it binds, and a record states one it is bound at no wider a level than the value was read at.
+	const as = bound === undefined ? call : { ...call, accessLevel: moreRestricted(call.accessLevel, bound.readAt) };
 	const name: TRecordName = { actuality: actualityFeature, path: featureStep.seqPath };
 	const record: TStepRecord = {
-		...startedFields(name, EVENT_TYPE.step, featureStep.in, call, at, featureStep.isSubStep),
+		...startedFields(name, EVENT_TYPE.step, featureStep.in, as, at, featureStep.isSubStep),
 		// The stepper and action that ran, beside the line's text. Without this field a step's record states only the
 		// words of the line.
 		[SEQ_PATH_FIELD.called]: calledOf(featureStep.action.stepperName, featureStep.action.actionName),
 		[SEQ_PATH_FIELD.ranVia]: ran.ranVia,
 		...(params === undefined ? {} : { [SEQ_PATH_FIELD.params]: params }),
-		...(runtimeArgs === undefined ? {} : { [SEQ_PATH_FIELD.bindings]: JSON.stringify(runtimeArgs) }),
+		...(bound === undefined ? {} : { [SEQ_PATH_FIELD.bindings]: JSON.stringify(boundValues(featureStep, bound.names)) }),
 		...(call.askedIn === undefined ? {} : { [SEQ_PATH_EDGE.askedIn]: call.askedIn }),
 		...(call.attributedTo === undefined ? {} : { [SEQ_PATH_FIELD.attributedTo]: call.attributedTo }),
 		...(authorization.delegation === undefined ? {} : { [SEQ_PATH_EDGE.delegation]: referenceTo(authorization.delegation.label, authorization.delegation.id) }),
@@ -183,6 +188,13 @@ export type TStepEnded = {
  *  the model's answer itself, so its end states the level. So does the end of a ticker's work, whose ticks open turns. */
 export const openedTurn = (turns: readonly AccessLevel[] = []): Pick<TStepEnded, "turnCeiling"> => (turns.length === 0 ? {} : { turnCeiling: turns.reduce(moreRestricted) });
 
+/** A reference to the record of the part of `whole` whose path ends at `segment`. */
+function partOf(whole: TStepRecord, segment: number) {
+	const name = parseRecordName(String(whole[SEQ_PATH_FIELD.id]));
+	if (name === undefined) throw new Error(`the record ${String(whole[SEQ_PATH_FIELD.id])} is judged by its parts, and its id doesn't state its place in an actuality`);
+	return referenceTo(SEQ_PATH_LABEL, formatRecordName({ actuality: name.actuality, path: [...name.path, segment] }));
+}
+
 /** A step's record at its end, written at `at` (an ISO time): its start with how it ended. The record's time of writing is
  *  its end, so a read of the records written since a given time returns the step's end. */
 export const endRecord = (start: TStepRecord, ended: TStepEnded, at: string): TStepRecord => ({
@@ -195,7 +207,7 @@ export const endRecord = (start: TStepRecord, ended: TStepEnded, at: string): TS
 	...(ended.entailment === undefined ? {} : { [SEQ_PATH_FIELD.entailment]: ended.entailment }),
 	...(ended.refusedWrites === undefined || ended.refusedWrites.length === 0 ? {} : { [SEQ_PATH_FIELD.refusedWrites]: [...ended.refusedWrites] }),
 	...(ended.contract === undefined ? {} : { [SEQ_PATH_FIELD.contract]: ended.contract }),
-	...(ended.premises === undefined ? {} : { [SEQ_PATH_FIELD.premises]: JSON.stringify(ended.premises) }),
+	...(ended.premises === undefined ? {} : { [SEQ_PATH_FIELD.premiseCount]: ended.premises.length, [SEQ_PATH_EDGE.premises]: ended.premises.map((path) => partOf(start, path)) }),
 	...(ended.showed ? { [SEQ_PATH_FIELD.showed]: ended.showed } : {}),
 	...(ended.result === undefined ? {} : { [SEQ_PATH_FIELD.result]: ended.result }),
 	...statedTurn(ended.turnCeiling),

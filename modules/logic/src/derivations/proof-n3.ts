@@ -2,18 +2,20 @@
  * The proof a step's record holds as typed N3, in EARL 1.0's terms. The step's record and each premise its verdict is judged by give an `earl:Assertion` that the
  * record's activity generated, whose `earl:test` is the step's statement and whose `earl:result` states the EARL outcome of its verdict. A statement is an
  * `earl:TestCase` that relates, by its functor's predicate, to the list of its arguments in its pattern's order, as a contract statement's triple relates its
- * arguments. An assertion states each binding its statement was proved under. A rule states a proved node's outcome from its premises by the node's reading, so a
+ * arguments. An assertion states each binding its statement was proved under, which the records from it up state. A rule states a proved node's outcome from its premises by the node's reading, so a
  * reasoner derives it, and every other record's outcome is a fact.
  *
- * A reader reads the records it may read. The outcome of a node with a premise the reader doesn't read is a fact without a rule, and the export doesn't name the premise.
+ * A reader reads the records it may read. A record states how many premises it has, so the outcome of a node with a premise the reader doesn't read is a fact without a rule, and neither the
+ * record the reader reads nor the export names the premise.
  */
 import { DataFactory, type NamedNode, type Quad } from "n3";
 import * as z from "zod";
-import { formatRecordName, parseRecordName, SEQ_PATH_FIELD, type TSeqPath } from "@haibun/core/lib/actuality/domains/seq-path.js";
+import { compareSeqPath, parseRecordName, SEQ_PATH_EDGE, SEQ_PATH_FIELD, SeqPathSchema } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { EARL_OUTCOME, OUTCOME_OF_VERDICT } from "@haibun/core/lib/domains/earl.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { COMPARISON_NAMESPACE, EARL, LOG, MATH, NAMESPACE, PREDICATE_NAMESPACE, PROOF_TERMS, PROV, RDF, RDFS, XHV } from "@haibun/core/lib/domains/vocabularies.js";
 import { EXPR, type TExpr, type TStatementAst } from "@haibun/core/lib/steps/domains/statement-ast.js";
+import { referencedIds } from "@haibun/core/lib/records/domains/unit.js";
 import { READING, type TReading } from "@haibun/core/lib/steps/domains/stepper.js";
 import { literalOf, pattern, patternText, quadsText, ruleText, type TN3List, type TN3Part, type TN3Pattern } from "./n3.js";
 
@@ -42,22 +44,28 @@ function exprPart(expr: TExpr): TN3Part {
 
 const argumentsOf = ({ args }: TStatementAst): TN3List => ({ list: args.map(({ expr }) => exprPart(expr)) });
 
-const PremisesSchema = z.array(z.number().int());
 const BindingsSchema = z.record(z.string(), z.union([z.string(), z.number()]));
 
-/** The ids of the records a step's verdict is judged by, in their order. Throws for a record that states premises under an id that isn't a step's. */
-export function premiseIds(record: TSeqPath): string[] {
-	const { id, premises } = record;
-	if (premises === undefined) return [];
+/** Returns the path of the step whose record is `id`. */
+function pathOf(id: string): readonly number[] {
 	const name = parseRecordName(id);
-	if (name === undefined) throw new Error(`the record ${id} states premises, and its id doesn't state its place in an actuality`);
-	return PremisesSchema.parse(JSON.parse(premises)).map((segment) => formatRecordName({ actuality: name.actuality, path: [...name.path, segment] }));
+	if (name === undefined) throw new Error(`${id} is a premise or a holder of a step's record, and its id doesn't state its place in an actuality`);
+	return name.path;
 }
+
+/** A step's record as its proof reads it, with the ids of the records its verdict is judged by that its reader reads, in their order. */
+export const ProofRecordSchema = SeqPathSchema.extend({
+	[SEQ_PATH_EDGE.premises]: z
+		.unknown()
+		.optional()
+		.transform((stated) => referencedIds(stated).sort((one, other) => compareSeqPath([...pathOf(one)], [...pathOf(other)]))),
+});
+export type TProofRecord = z.infer<typeof ProofRecordSchema>;
 
 /** What the proof of a record reads: the records its reader reads, by id, the address of a record, the reading of the step a record states it called, and the statement
  *  of a recorded line, or why this process doesn't parse it. */
 export type TProofRecords = {
-	records: ReadonlyMap<string, TSeqPath>;
+	records: ReadonlyMap<string, TProofRecord>;
 	address: (id: string) => string;
 	readingOf: (called: string | undefined) => TReading | undefined;
 	statement: (line: string) => TStatementAst | { unparsed: string };
@@ -84,31 +92,38 @@ export class ProofN3 {
 	}
 
 	/** The record `id` and each record under it that a verdict is judged by, each once, as its reader reads them. */
-	private reached(id: string): TSeqPath[] {
+	private reached(id: string): TProofRecord[] {
 		const record = this.read.records.get(id);
-		return record === undefined ? [] : [record, ...premiseIds(record).flatMap((premise) => this.reached(premise))];
+		return record === undefined ? [] : [record, ...record.premises.flatMap((premise) => this.reached(premise))];
 	}
 
 	/** The individual of a record's proof that `part` names, at the record's address. */
-	private named(record: TSeqPath, part: Parameters<typeof proofPartAddress>[1]): NamedNode {
+	private named(record: TProofRecord, part: Parameters<typeof proofPartAddress>[1]): NamedNode {
 		return namedNode(proofPartAddress(this.read.address(record[SEQ_PATH_FIELD.id]), part));
 	}
 
+	/** The values a record's statement was proved under: those its record states, and those the records above it state, each as far up as its reader reads them. A value bound nearer the record
+	 *  takes the place of one of the same name above it. */
+	private boundIn({ bindings, isPartOf }: TProofRecord): Record<string, string | number> {
+		const above = isPartOf === undefined ? undefined : this.read.records.get(isPartOf);
+		return { ...(above === undefined ? {} : this.boundIn(above)), ...(bindings === undefined ? {} : BindingsSchema.parse(JSON.parse(bindings))) };
+	}
+
 	/** The pattern that states the statement of a record passed. */
-	private passed(record: TSeqPath): TN3Pattern {
+	private passed(record: TProofRecord): TN3Pattern {
 		return pattern(this.named(record, "result"), EARL.outcome, outcomeIri(EARL_OUTCOME.passed));
 	}
 
 	/** The facts of a record: its assertion with the values it was proved under, its statement's line, and its result, with the outcome where no rule states it. */
-	private facts(record: TSeqPath, unparsed: string | undefined): Quad[] {
+	private facts(record: TProofRecord, unparsed: string | undefined): Quad[] {
 		const [assertion, statement, result] = [this.named(record, "assertion"), this.named(record, "statement"), this.named(record, "result")];
-		const { verdict, bindings } = record;
+		const { verdict } = record;
 		return [
 			quad(assertion, namedNode(RDF.type), namedNode(EARL.Assertion)),
 			quad(assertion, namedNode(PROV.wasGeneratedBy), namedNode(this.read.address(record[SEQ_PATH_FIELD.id]))),
 			quad(assertion, namedNode(EARL.test), statement),
 			quad(assertion, namedNode(EARL.result), result),
-			...(bindings === undefined ? [] : Object.entries(BindingsSchema.parse(JSON.parse(bindings)))).flatMap(([name, value]) => {
+			...Object.entries(this.boundIn(record)).flatMap(([name, value]) => {
 				const bound = blankNode();
 				return [
 					quad(assertion, namedNode(PROOF_TERMS.binding), bound),
@@ -126,11 +141,10 @@ export class ProofN3 {
 
 	/** The conditions from which a proved node's reading derives its outcome, or undefined where its outcome is a fact: a call, a verdict other than proved, a node whose
 	 *  premise its reader doesn't read, and a reading of an unknown or of a refusal, which N3's builtins don't state. */
-	private ruleBody(record: TSeqPath): TN3Pattern[] | undefined {
+	private ruleBody(record: TProofRecord): TN3Pattern[] | undefined {
 		const reading = this.read.readingOf(record[SEQ_PATH_FIELD.called]);
-		const ids = premiseIds(record);
-		const premises = ids.flatMap((id) => this.read.records.get(id) ?? []);
-		if (reading === undefined || record.verdict !== VERDICT.proved || premises.length === 0 || premises.length < ids.length) return undefined;
+		const premises = record.premises.flatMap((id) => this.read.records.get(id) ?? []);
+		if (reading === undefined || record.verdict !== VERDICT.proved || premises.length === 0 || premises.length !== record.premiseCount) return undefined;
 		const all = premises.map((premise) => this.passed(premise));
 		const notAll = [pattern(DOCUMENT, LOG.notIncludes, { formula: all })];
 		const lastUnproved = premises.findLastIndex(({ verdict }) => verdict !== VERDICT.proved);

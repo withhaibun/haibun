@@ -20,6 +20,8 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { anchorCurrentCheck } from "../domains/anchor-relations.js";
 import { boundValue, type TListItem } from "@haibun/core/lib/domains/lists.js";
 import type { TProver } from "@haibun/core/lib/actuality/ports.js";
+import { recordLevel } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
+import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { withRecordedValues } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { heldToDomains } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { parsedStatement, StepArguments } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
@@ -94,8 +96,8 @@ const CALL_VERDICT: Record<string, TVerdict | undefined> = {
 
 /** A node of a line's proof: the step it states, and the variable a quantifier binds. */
 type TNode = { step: TFeatureStep; what?: string };
-/** An open node: its step, how its proof closes it, its dispatch, and the time its step started. */
-type TOpened = { node: string; step: TFeatureStep; close: (result: TActionResult) => void; dispatched: Promise<TStepResult>; at: number };
+/** An open node: its step, how its proof closes it, its dispatch, the time its step started, and the level it reads its arguments and its members at. */
+type TOpened = { node: string; step: TFeatureStep; close: (result: TActionResult) => void; dispatched: Promise<TStepResult>; at: number; readAt: AccessLevel };
 
 const keyOf = (path: readonly number[]): string => path.join(".");
 
@@ -139,6 +141,8 @@ class Proof {
 	private readonly proofLines = new Map<string, readonly TProofLine[]>();
 	/** The waypoint scope of the line's proof. */
 	private readonly enclosing: TWaypointScope;
+	/** The level the line reads the values it binds at. */
+	private readonly readAt = recordLevel();
 	/** The segments of the parts that each open node's verdict is judged by, by the node's position: its statements' parts, and those of the last of its proofs where it proves them again. */
 	private readonly judgedBy = new Map<string, number[]>();
 	/** The segment of the line's path each first position of the proof takes, allocated once each position opens. */
@@ -230,6 +234,7 @@ class Proof {
 	private instance(node: TNode, path: readonly number[], bindings: TBinding[]): TFeatureStep {
 		if (path.length === 0) return this.line;
 		const bound = this.boundOf(bindings);
+		const boundAbove = this.boundAbove(path, bound.runtimeArgs);
 		const { line, placed } = this;
 		const [first, ...rest] = path;
 		const seqPath = first === undefined ? line.seqPath : [...line.seqPath, this.segmentOf(first), ...rest];
@@ -240,6 +245,7 @@ class Proof {
 			...(placed?.targetHostId === undefined ? {} : { targetHostId: placed.targetHostId }),
 			source: node.step.source === undefined ? line.source : node.step.source,
 			...(Object.keys(bound.runtimeArgs).length === 0 ? {} : { runtimeArgs: bound.runtimeArgs, argDomains: bound.argDomains }),
+			...(boundAbove === undefined ? {} : { bound: boundAbove }),
 			...(Object.keys(bound.boundItems).length === 0 ? {} : { boundItems: bound.boundItems }),
 			...(line.programmatic === true ? { programmatic: true } : {}),
 		};
@@ -271,6 +277,15 @@ class Proof {
 			}
 		}
 		return { runtimeArgs, argDomains, boundItems };
+	}
+
+	/** The names of `args` that the statement right above a position binds, and the level it read them at, or undefined where it binds none. It binds each value that its own step doesn't hold. */
+	private boundAbove(path: readonly number[], args: Record<string, string | number>): TFeatureStep["bound"] {
+		const above = path.length === 1 ? { step: this.line, readAt: this.readAt } : this.opened.get(keyOf(path.slice(0, -1)));
+		if (above === undefined) throw this.differentBuilds("reaches a part of a step it didn't open");
+		const { runtimeArgs, bindsWithin } = above.step;
+		const names = Object.keys(args).filter((name) => runtimeArgs?.[name] !== args[name] || bindsWithin?.includes(name));
+		return names.length === 0 ? undefined : { names, readAt: above.readAt };
 	}
 
 	/** Runs a call inside each context its bindings name, outermost first. */
@@ -401,7 +416,9 @@ class Proof {
 		const step = this.instance(node, path, request.bindings);
 		// A node reads its arguments and opens its context inside the contexts that enclose it, so a statement holds less than its
 		// caller, and never more.
-		const opening = await this.withinContexts(request.bindings, () => runNested(() => this.contextOf(node, step))).catch((caught: unknown) => ({ refused: errorDetail(caught) }));
+		const opening = await this.withinContexts(request.bindings, () => runNested(async () => ({ ...(await this.contextOf(node, step)), readAt: recordLevel() }))).catch(
+			(caught: unknown) => ({ refused: errorDetail(caught) }),
+		);
 		const at = this.ctx.world.clock.now();
 		const begun = Promise.withResolvers<"begun">();
 		const closed = Promise.withResolvers<TActionResult>();
@@ -424,7 +441,7 @@ class Proof {
 		}
 		this.contexts.set(keyOf(path), opening.context);
 		this.argsAt.set(keyOf(path), opening.args);
-		this.opened.set(keyOf(path), { node: request.node, step, close: closed.resolve, dispatched, at });
+		this.opened.set(keyOf(path), { node: request.node, step, close: closed.resolve, dispatched, at, readAt: opening.readAt });
 		return "opened";
 	}
 

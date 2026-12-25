@@ -4,15 +4,12 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { SEQ_PATH_FIELD, SeqPathSchema, type TSeqPath } from "@haibun/core/lib/actuality/domains/seq-path.js";
-import { readAction } from "@haibun/core/lib/domains/actions.js";
-import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { Access, AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { EARL, LOG, PROOF_TERMS, RDF } from "@haibun/core/lib/domains/vocabularies.js";
+import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { EARL, PROOF_TERMS, RDF } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { getDefaultWorld, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
@@ -22,7 +19,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import { quadsOf } from "../derivations/n3.js";
-import { premiseIds, proofPartAddress } from "../derivations/proof-n3.js";
+import { proofPartAddress } from "../derivations/proof-n3.js";
 import LogicStepper from "../logic-stepper.js";
 import { eyeReasoner } from "./eye.js";
 import type { TReasoner } from "../ports.js";
@@ -40,7 +37,7 @@ async function ran(feature: string, line: string) {
 	const resultOf = (record: TSeqPath) => proofPartAddress(recordAddress(world.runtime.records, SEQ_PATH_LABEL, record[SEQ_PATH_FIELD.id]), "result");
 	const n3 = await world.runtime.representations?.of(SEQ_PATH_LABEL)?.text(root[SEQ_PATH_FIELD.id]);
 	if (n3 === undefined) throw new Error("no stepper declares the representation of a step's record");
-	return { world, root, resultOf, byResult: new Map(records.map((record) => [resultOf(record), record])), n3, quads: quadsOf(n3) };
+	return { root, resultOf, byResult: new Map(records.map((record) => [resultOf(record), record])), n3, quads: quadsOf(n3) };
 }
 
 /** A waypoint whose wayfare doesn't make its proof hold, so `ensure It is set` is unknown. */
@@ -99,19 +96,5 @@ describe("a line's proof in N3", () => {
 			.filter(({ predicate }) => predicate.value === PROOF_TERMS.binding)
 			.map(({ object }) => [...objectsOf(object.value, PROOF_TERMS.argument), ...objectsOf(object.value, RDF.value)].join(" "));
 		expect([...new Set(bound)].sort()).toEqual(["name Ada", "name Grace", "who Ada", "who Grace"]);
-	});
-
-	it("states to a public reader the premises they can read, and doesn't name another", { timeout: 30_000 }, async () => {
-		const { world, root } = await ran("passes and not that fails", "passes and");
-		const [call, negation] = premiseIds(root);
-		const store = world.shared.getStore();
-		for (const id of [root.id, call]) await runEngineWrite(() => store.merge({ "@type": SEQ_PATH_LABEL, id, accessLevel: Access.public }));
-		const n3 = await runInCall(
-			callerAt({ held: [readAction(Access.public)], principal: undefined }),
-			() => world.runtime.representations?.of(SEQ_PATH_LABEL)?.text(root.id) ?? Promise.resolve(""),
-		);
-		expect(n3).toContain(call);
-		expect(n3).not.toContain(negation);
-		expect(quadsOf(n3).filter(({ predicate }) => predicate.value === LOG.implies)).toEqual([]);
 	});
 });

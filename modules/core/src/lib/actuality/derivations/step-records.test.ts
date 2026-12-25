@@ -14,7 +14,9 @@ import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { Resolver } from "../pipelines/resolver.js";
 import { OBSCURED_VALUE } from "../../steps/domains/secrets.js";
-import { asRecorded } from "./step-records.js";
+import { Access } from "../../domains/resources.js";
+import { SEQ_PATH_FIELD } from "../domains/seq-path.js";
+import { asRecorded, startRecord } from "./step-records.js";
 
 /** A domain whose value a record leaves the part after `#` out of, as an invite's link is recorded without its token. */
 const DOMAIN_TICKET = "ticket";
@@ -62,5 +64,15 @@ describe("a step as its records state it", () => {
 	it("records the values a statement binds, each as its domain states and with each secret obscured", () => {
 		const held = { ...recorded("enter hall with my ticket"), runtimeArgs: { pass: TICKET, who: SECRET, count: 2 }, argDomains: { pass: DOMAIN_TICKET } };
 		expect(asRecorded(held, domains, [SECRET]).runtimeArgs).toEqual({ pass: "/door", who: OBSCURED_VALUE, count: 2 });
+	});
+
+	it("states the values that the statement right above a step binds, at no wider a level than that statement read them at, and no value that one further up binds", () => {
+		const call = { accessLevel: Access.public, performedBy: "did:example:a", turnCeiling: undefined };
+		const step = { ...recorded("enter hall with my ticket"), runtimeArgs: { name: "Ada", count: 2 } };
+		const started = (bound?: TFeatureStep["bound"]) =>
+			startRecord("1-1", { ...step, ...(bound === undefined ? {} : { bound }) }, {}, { ranVia: "local" }, call, undefined, "2026-12-25T00:00:00.000Z");
+		expect(started()).toMatchObject({ accessLevel: Access.public });
+		expect(started()).not.toHaveProperty(SEQ_PATH_FIELD.bindings);
+		expect(started({ names: ["name"], readAt: Access.private })).toMatchObject({ accessLevel: Access.private, [SEQ_PATH_FIELD.bindings]: '{"name":"Ada"}' });
 	});
 });
