@@ -124,10 +124,10 @@ export function chatDispatch(
 	};
 }
 
-/** The question record of the turn a case names, which names the turn, and the response record of that turn. */
 /** A catalog read that returns one model, which takes tool calls. */
 export const A_CATALOG = { vertices: [{ id: "openai:a-model", displayName: "a model", capabilities: { tools: true } }], ...counted(1) };
 
+/** The question record of the turn a case names, which names the turn, and the response record of that turn. */
 export const question = (turn: string): string => `question-${turn}`;
 export const answer = (turn: string): string => `response-${turn}`;
 

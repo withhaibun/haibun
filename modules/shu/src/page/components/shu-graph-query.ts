@@ -110,8 +110,6 @@ const streamLoaded = (): boolean => customElements.get(SHU_TAG.RECORD_STREAM) !=
 /** A vertex row: flat property object. */
 type VertexRow = Record<string, unknown>;
 
-/** The layouts in which this pane renders records. The index offers a layout a type has where the pane renders it. */
-
 /** A query the index reads: its key, the page query it sends, the row it starts at, whether it reads whole threads, the rows a page holds, and whether
  *  its rows replace another query's. */
 type TQueryRead = { key: string; payload: TPageQuery; readAt: TAccessQueryLevel; offset: number; threaded: boolean; pageRows: number };
@@ -134,7 +132,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		shuFieldRowStyles,
 	];
 
-	static schema = QueryViewSchema;
 	static domainSelector = SHU_TAG.GRAPH_QUERY;
 	static attributeFields = SHOW_CONTROLS_FIELD;
 

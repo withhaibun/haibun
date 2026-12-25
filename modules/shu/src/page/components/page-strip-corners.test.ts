@@ -29,8 +29,6 @@ import { SHU_SYMBOLS } from "../../domains/symbols.js";
 // The drawer renders in the popover beside the permissions extensions, which the catalog names once actuality's steps are read.
 vi.mock("../controllers/catalog-controller.js", async (original) => ({ ...(await original<object>()), getUiExtensionTags: () => [] }));
 
-/** A reference a ref opens: an individual, by its address. */
-
 /** The corner used beside the view, which only its own control closes; every other corner is a picker. */
 const PANEL = "playback";
 

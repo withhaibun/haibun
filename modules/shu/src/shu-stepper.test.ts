@@ -24,10 +24,10 @@ import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 /** A page's script nonce, as a test states one. */
 const NONCE = "a-test-nonce";
 
-/** A web server as the stepper reaches it: each route added through `addRoute`, and a route already added left as it is. */
 /** A route added to a web server: its method, its path, and how it is described and handled. */
 type TAddRoute = Mock<(type: string, path: string, ...rest: unknown[]) => void>;
 
+/** A web server as the stepper reaches it: each route added through `addRoute`, and a route already added left as it is. */
 const fakeServer = (addRoute: TAddRoute, allowedWithoutDelegation: string[]) => ({
 	addRoute,
 	addRouteIfAbsent: (type: string, path: string, ...rest: unknown[]) => {

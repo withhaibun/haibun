@@ -94,16 +94,6 @@ const offeredPanel = async (offered: Partial<TOffered>, read?: TCriteriaVerdicts
 	return panel;
 };
 
-/**
- * The panel always reaches a terminal display state, rendering the forward/goals lists when
- * products arrive, or showing a clear "no data yet, trigger X" message when products haven't
- * been supplied. A persistent spinner is a defect.
- *
- * Tests use `await el.updateComplete` after every mutation because the component is a
- * `LitElement` subclass, `setState` / `products` mutations schedule a microtask-bound
- * update, so synchronous shadowRoot reads would race the render.
- */
-
 /** The cause a waypoint's entry states where its proof isn't a read. */
 const UNREAD = { cause: REFUSAL_CAUSE.invalid, field: "proof", issue: UNREAD_ISSUE.notRead } as const;
 /** The type of the requirements a test's unification lists. */
@@ -152,6 +142,15 @@ const openGoal = async (panel: ShuUnification, domain: string): Promise<void> =>
 	await applied(panel);
 };
 
+/**
+ * The panel always reaches a terminal display state, rendering the forward/goals lists when
+ * products arrive, or showing a clear "no data yet, trigger X" message when products haven't
+ * been supplied. A persistent spinner is a defect.
+ *
+ * Tests use `await el.updateComplete` after every mutation because the component is a
+ * `LitElement` subclass, `setState` / `products` mutations schedule a microtask-bound
+ * update, so synchronous shadowRoot reads would race the render.
+ */
 describe("shu-unification", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {

@@ -336,7 +336,6 @@ export const declaringSteps =
 		throw new Error(`unexpected ${method}`);
 	};
 
-/** The two steps the entity surface calls, as the read of the step definitions returns them: the fixture every entity test installs. */
 /** The steps the entity surface reads, as the show steps step describes them. */
 const ENTITY_STEPS = [
 	{ ...stepNames("GraphStepper", "getIndividualWithEdges"), pattern: "get vertex {label} {id}" },
@@ -347,10 +346,6 @@ export const ENTITY_STEP_LIST = stepsShown(ENTITY_STEPS);
 
 /** A windowed read of the edges that reach a record, as the page sends it: the read inside a skip inside a limit. */
 const WindowedReadSchema = z.object({ statement: z.object({ params: z.object({ statement: z.object({ params: z.record(z.string(), z.unknown()) }) }) }) });
-
-/** A dispatch over the entity surface: the read of the step definitions returns {@link ENTITY_STEP_LIST}, the two entity steps route
- *  to the given responders (annotations defaults to an empty list), and anything else throws: the loud-failure signal. */
-/** The notes anchored in a record, as the annotations step returns them. */
 
 /** The step that reads the derivation actuality recorded for a step, which a site that serves a derivation holds. */
 const DERIVATION_STEPS = [
@@ -365,6 +360,8 @@ const CLAIM_STEPS = [
 	{ method: RPC_METHOD.EVERY_IS_A, stepperName: "LogicStepper", stepName: "everyIsA", pattern: "every {sub} is a {sup}" },
 ];
 
+/** A dispatch over the entity surface: the read of the step definitions returns {@link ENTITY_STEP_LIST}, the two entity steps route
+ *  to the given responders (annotations defaults to an empty list), and anything else throws: the loud-failure signal. */
 export function makeEntityDispatch(over: {
 	entity: (params: Record<string, unknown>) => unknown;
 	annotations?: () => unknown;

@@ -33,11 +33,11 @@ const RECORDS = TYPES.flatMap((type) =>
 /** What places depth under the view's indexed basis: the date each record was written down. */
 const GENERATED_AT_TIME = LinkRelations.GENERATED_AT_TIME.rel;
 const FIRST_DAY = Date.parse("2026-01-05T00:00:00.000Z");
+/** A record's quad, with the type of the record an edge points at, which the harness's plain quad doesn't name. */
+type TFed = TQuadFed & { objectType?: string };
 /** Each record's name and date, and an edge from its hub: hiding four of the types takes every leaf and every edge out of the
  *  layout, and with the leaves goes the depth their dates spread the graph over. What the filter leaves is 8 hubs standing
  *  where their clumps were, which a layout of them alone packs into a fraction of that space. */
-/** A record's quad, with the type of the record an edge points at, which the harness's plain quad doesn't name. */
-type TFed = TQuadFed & { objectType?: string };
 const ALL: TFed[] = RECORDS.flatMap(({ at, type, id, hub }) => {
 	const quads: TFed[] = [
 		{ accessLevel: Access.private, subject: id, namedGraph: type, predicate: "name", object: id, timestamp: 0 },

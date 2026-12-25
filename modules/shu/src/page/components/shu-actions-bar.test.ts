@@ -31,10 +31,10 @@ import { CHAT_STEP, MODEL_TYPE_DEFINITION, chatDispatch } from "../ask/component
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
-/** The actuality the bar reads: it offers the step an ask runs, so a chosen ask mode renders, declares one type to search, and
- *  doesn't declare an extension for the bar. */
 /** The page's site declares the values its records hold for a context field, and doesn't respond, as a report's doesn't. */
 const SELECT_VALUES = "getSelectValues";
+/** The actuality the bar reads: it offers the step an ask runs, so a chosen ask mode renders, declares one type to search, and
+ *  doesn't declare an extension for the bar. */
 const AN_ASK_AND_A_TYPE = chatDispatch(
 	(step) => {
 		if (step === SELECT_VALUES) throw new ServerUnreachable(step, new TypeError("a record of actuality doesn't have a server"));

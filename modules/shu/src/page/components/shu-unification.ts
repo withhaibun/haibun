@@ -381,7 +381,6 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		this.#unification.show(this.productsAs(ShownUnificationSchema, p));
 	}
 
-	/** A step on a path opens in the actions bar to be run; a fact opens the step that produced it. */
 	/** A node a reader opened in a goal's graph: a step opens in the actions bar, a fact opens the step that produced it. */
 	private onGraphNodeClick(e: Event): void {
 		const { nodeId } = (e as CustomEvent<TPresenterNodeClick>).detail;

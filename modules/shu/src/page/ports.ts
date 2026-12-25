@@ -298,10 +298,9 @@ export type TStripElement = HTMLElement & {
 	applyActive(): void;
 };
 
-/** The names a pane strip marks its panes with and follows their controls by: the pane element's tag, the attributes of a
- *  pane's column type, its pin and its close control, and the events of a pane's minimize, maximize, dock and expand. */
-/** The names a strip's panes carry, and the view tags of the views that follow the page's active record, whose panes a prune
- *  keeps open as it keeps a pinned pane. */
+/** The names a pane strip marks its panes with and follows their controls by: the pane element's tag, the attributes of a pane's column type, its pin and its
+ *  close control, and the events of a pane's minimize, maximize, dock and expand. `followsActive` lists the tags of the views that follow the page's active
+ *  record, whose panes a prune keeps open as it keeps a pinned pane. */
 export type TPaneMarks = {
 	paneTag: string;
 	columnType: string;

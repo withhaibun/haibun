@@ -92,10 +92,10 @@ const CALLS_LABEL = "the calls of the derivation, each beneath the call that mad
 const GraphSourcePaneSchema = z.union([GivenAxiomsSchema, z.object({ step: z.string() }), z.object({ requirement: IndividualAddressSchema }).strict(), PresentedRecordsSchema]);
 export type TGraphSourcePane = z.input<typeof GraphSourcePaneSchema>;
 
-/** The source format a reader chose, and the frames whose reason a claim didn't hold they keep open. */
 /** What a pane that has no axioms to show says in place of them. */
 export const NO_AXIOMS_SHOWN = "This pane has no axioms to show yet.";
 
+/** The source format a reader chose, and the frames whose reason a claim didn't hold they keep open. */
 const GraphSourceStateSchema = z.object({ format: z.enum(SOURCE_FORMAT_IDS), openReasons: z.array(z.string()) });
 
 /** A claim's verdict, and why the claim didn't hold, naming its witness, where it didn't. */

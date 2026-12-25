@@ -87,7 +87,6 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		return null;
 	}
 
-	static schema = EmptyStateSchema;
 	static domainSelector = SHU_TAG.PAGE;
 
 	/** How the page opened, which the page's start sets before it mounts the page. */

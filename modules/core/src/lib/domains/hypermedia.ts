@@ -106,15 +106,13 @@ export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels
 import { edgeReach, hostOnlyFieldsOf, PROPERTY_HOLDS, type TEdgeDef, type TPropertyDef } from "./domain-topology.js";
 export { edgeReach, isOpenRange } from "./domain-topology.js";
 
-/** Schema field kinds that are queryable by their nature, bounded values a store can index and compare.
- *  A string is queryable only as a CONTEXT facet, never from its type. */
 /** The kind of a field its schema types as a date. */
 const DATE_KIND = "date";
+/** Schema field kinds that are queryable by their nature, bounded values a store can index and compare.
+ *  A string is queryable only as a CONTEXT facet, never from its type. */
 const BOUNDED_PRIMITIVE_KINDS = new Set(["number", "int", "boolean", DATE_KIND, "enum", "literal"] as const);
 export type TBoundedPrimitiveKind = typeof BOUNDED_PRIMITIVE_KINDS extends Set<infer K> ? K : never;
 
-/** THE classification of a schema field's queryable kind (wrapper-unwrapped; a safe-int number reports "int").
- *  Consumers that must match, the offered surface here and a store's column mapping, all read this one function. */
 /** The refusal of a type whose startTime properties are several, with no defaultSort to choose the one its time is read from. */
 export const startTimeAmbiguousRefusal = (persistedAs: string, started: string[]): string =>
 	`${persistedAs} declares ${started.join(", ")}, each a kind of startTime. Set defaultSort to the one that gives when a record happened`;
@@ -148,6 +146,8 @@ export const undeclaredResourceTypeRefusal = (type: string, consequence: string)
 /** The refusal of a type `type` that the registry doesn't declare, so it has no id field. */
 export const undeclaredIdFieldRefusal = (type: string) => `${type} isn't a declared resource type, so it doesn't have an id field; declare the type`;
 
+/** THE classification of a schema field's queryable kind (wrapper-unwrapped; a safe-int number reports "int").
+ *  Consumers that must match, the offered surface here and a store's column mapping, all read this one function. */
 export function boundedPrimitiveKind(field: z.ZodType): TBoundedPrimitiveKind | undefined {
 	const { inner } = unwrap(field);
 	const def = (inner as { _zod?: { def?: { type?: string; format?: string } } })._zod?.def;
@@ -324,7 +324,6 @@ function subPropertyOfRel(rel: string): string | string[] | undefined {
 const relValues = Object.values(LinkRelations).map((lr) => lr.rel) as [string, ...string[]];
 export const RelSchema = z.enum(relValues);
 
-/** A single persisted-domain property mapped to its ActivityStreams predicate. */
 /** A property with its vocabulary term, its rel, and the media type of the text it holds where its type declares one. */
 const PropertyConcernSchema = z.object({ term: z.string(), rel: RelSchema, mediaType: z.string().optional() });
 type TPropertyConcern = z.infer<typeof PropertyConcernSchema>;

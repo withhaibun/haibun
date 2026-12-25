@@ -79,10 +79,6 @@ export function pruneOntologyToUse(ontology: TClusteredQuads, evidence: TQuad[])
 	return { quads, clusters };
 }
 
-/** Scope schema quads to ONE type's own vocabulary: the type's Class, every schema term connected to it in either
- *  direction (its properties via their rdfs:domain edges, its superclass via subClassOf, any subclass pointing at it),
- *  and those kept terms' own scalar quads (name, uri, abstract) so they render labelled. Non-schema quads pass through
- *  untouched: instance visibility stays the type filter's concern. The class browser's single-type scope. */
 /** The schema terms directly connected to `type` in either edge direction: the shared core of the type-scoped views. */
 function keepConnectedToType(quads: TQuad[], type: string): Set<string> {
 	const keep = new Set<string>([type]);
@@ -99,6 +95,10 @@ function filterSchemaTo(quads: TQuad[], keep: Set<string>): TQuad[] {
 	return quads.filter((q) => (isSchemaType(q.namedGraph) ? keep.has(q.subject) : true));
 }
 
+/** Scope schema quads to ONE type's own vocabulary: the type's Class, every schema term connected to it in either
+ *  direction (its properties via their rdfs:domain edges, its superclass via subClassOf, any subclass pointing at it),
+ *  and those kept terms' own scalar quads (name, uri, abstract) so they render labelled. Non-schema quads pass through
+ *  untouched: instance visibility stays the type filter's concern. The class browser's single-type scope. */
 export function scopeSchemaToType(quads: TQuad[], type: string): TQuad[] {
 	return filterSchemaTo(quads, keepConnectedToType(quads, type));
 }

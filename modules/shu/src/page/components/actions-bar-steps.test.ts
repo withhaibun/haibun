@@ -74,8 +74,8 @@ async function aStepsPage(selectedLabel = "") {
 }
 
 const callers = (history: HTMLElement) => Array.from(history.querySelectorAll(SHU_TAG.STEP_CALLER));
-/** A caller placed in the history waits a turn of the queue for its step's definition, which it starts reading as it connects. */
-/** A caller already in the history, which has called its step or not. A call this page's run refuses is still a call. */
+/** A caller already in the history, which has called its step or not. A call this page's run refuses is still a call. It waits a turn of the queue for its
+ *  step's definition, which it starts reading as it connects. */
 async function aCaller(history: HTMLElement, method: string, executed: boolean): Promise<ShuStepCaller> {
 	const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 	caller.setAttribute("step", method);

@@ -9,17 +9,7 @@
  * Two-layer contract: the part that makes theming work across shadow DOM:
  *   1. TOKENS are declared ONCE, at the document level, via `installShuTokens()` → `<style>` in `document.head`. CSS custom properties inherit through every shadow boundary, so a `data-theme` flip on `<html>` reaches every component for free.
  *   2. Components NEVER re-declare tokens in their own shadow root. A `:host { --shu-bg: <default> }` rule inside a shadow tree overrides the inherited value on the host and dams the cascade: the component is then stranded on the default palette regardless of the document theme. Components consume only: `static styles = [shuBaseStyles, css\`…component layout with var(--shu-…)…\`]`. The shared `shuBaseStyles` CSSResult is one constructable stylesheet lit adopts by reference into every shadow root (parsed once, not per-component).
- */
-
-import type { TPageConcern } from "../../domains/concern-targets.js";
-import { css, html, nothing, unsafeCSS, type CSSResult, type TemplateResult } from "lit";
-import { SHU_LINK_CSS } from "./link-styles.js";
-import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
-import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
-import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
-export { SHU_LINK_CSS };
-
-/**
+ *
  * The foreground set. Each token is a rank of emphasis, and each rank is legible: every one of these clears 4.5:1
  * against --shu-bg in BOTH themes, so choosing by MEANING can never choose an unreadable colour. Pick by what the text
  * IS, never by how light you want it to look:
@@ -30,6 +20,14 @@ export { SHU_LINK_CSS };
  * divider drawn in a text colour and a label drawn in a border colour are the same mistake. `--shu-invert` is 1 in a dark
  * theme, from which the graph chooses the ramp its glow burns through.
  */
+
+import type { TPageConcern } from "../../domains/concern-targets.js";
+import { css, html, nothing, unsafeCSS, type CSSResult, type TemplateResult } from "lit";
+import { SHU_LINK_CSS } from "./link-styles.js";
+import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
+import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
+import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
+export { SHU_LINK_CSS };
 
 /** The light theme's colours, which the page takes by default and where `data-theme="light"` chooses them. */
 const LIGHT_PALETTE = `
@@ -192,7 +190,6 @@ ${LIGHT_PALETTE}
 	${tapCss("", "")}
 `;
 
-/** Base reset + element defaults reused by every shu component. Tokens must be in scope (i.e. `${SHU_TOKENS}` precedes this in the template). */
 /** A JSON value as disclosures: what holds parts indents under its container, and a name reads before its value. The
  *  disclosure itself is the browser's, styled only with the indent that shows what contains what. A view that renders
  *  in light DOM, outside the base sheet, includes these rules itself. */
@@ -306,6 +303,7 @@ export const shuButtonCss = (button: string): string =>
 	${button}:hover:not(:disabled) { background: var(--shu-bg-hover); }
 	${button}:disabled { color: var(--shu-fg-faded); cursor: default; }`;
 
+/** Base reset + element defaults reused by every shu component. Tokens must be in scope (i.e. `${SHU_TOKENS}` precedes this in the template). */
 export const SHU_BASE = `
 	* { box-sizing: border-box; }
 	[hidden], :host([hidden]) { display: none !important; }

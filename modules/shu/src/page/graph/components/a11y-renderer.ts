@@ -164,7 +164,6 @@ type TReadState = { state: string; mark?: TEventMarkerStyle };
 /** The attribute of a state's chip that names the state, by which a feature and a style read it. */
 const STATE_ATTR = "data-state";
 
-/** The chip of one state: its mark, hidden from assistive technology, and its word, which assistive technology reads as part of the entry. */
 /** One part of a node's entry, under the class `reading-<kind>`: the group the picture draws it in, its estimated effort, or its forecast or why it is placed nowhere. */
 function readingPart(doc: Document, kind: "group" | "effort" | "forecast", text: string): HTMLSpanElement {
 	const span = doc.createElement("span");
@@ -173,6 +172,7 @@ function readingPart(doc: Document, kind: "group" | "effort" | "forecast", text:
 	return span;
 }
 
+/** The chip of one state: its mark, hidden from assistive technology, and its word, which assistive technology reads as part of the entry. */
 function stateChip(doc: Document, { state, mark }: TReadState): HTMLSpanElement {
 	const chip = doc.createElement("span");
 	chip.className = "reading-state";

@@ -9,6 +9,15 @@ import { isJsonMedia } from "./media-types.js";
 import { JsonObjectTextSchema } from "./json-text.js";
 import * as z from "zod";
 
+/** rdfs:label alone: the reader's explicit display label, which outranks even the type's own declared labeling property. */
+export const DISPLAY_LABEL_EXPLICIT: ReadonlyArray<{ rel: string; bare: boolean }> = [{ rel: LinkRelations.LABEL.rel, bare: true }];
+/** The cross-domain title rels every domain shares, resolved when a type doesn't designate a labeling property of its own. */
+export const DISPLAY_LABEL_SHARED: ReadonlyArray<{ rel: string; bare: boolean }> = [
+	{ rel: LinkRelations.NAME.rel, bare: true },
+	{ rel: LinkRelations.CONTENT.rel, bare: true },
+];
+/** The rels whose field value titles a record. composeDisplayLabel reads them in this order. */
+export const TITLE_RELS: readonly string[] = [...DISPLAY_LABEL_EXPLICIT, ...DISPLAY_LABEL_SHARED].map(({ rel }) => rel);
 /**
  * Property rels searched to derive an individual's display label, split by strength.
  * HEADLINE rels (LABEL, NAME, CONTENT) are the node's own title, returned bare. LABEL
@@ -21,25 +30,11 @@ import * as z from "zod";
  * seqPath) is titled by its body, never by its seqPath. Shared by every cluster producer so
  * priorities can't drift.
  */
-/** rdfs:label alone: the reader's explicit display label, which outranks even the type's own declared labeling property. */
-export const DISPLAY_LABEL_EXPLICIT: ReadonlyArray<{ rel: string; bare: boolean }> = [{ rel: LinkRelations.LABEL.rel, bare: true }];
-/** The cross-domain title rels every domain shares, resolved when a type doesn't designate a labeling property of its own. */
-export const DISPLAY_LABEL_SHARED: ReadonlyArray<{ rel: string; bare: boolean }> = [
-	{ rel: LinkRelations.NAME.rel, bare: true },
-	{ rel: LinkRelations.CONTENT.rel, bare: true },
-];
-/** The rels whose field value titles a record. composeDisplayLabel reads them in this order. */
-export const TITLE_RELS: readonly string[] = [...DISPLAY_LABEL_EXPLICIT, ...DISPLAY_LABEL_SHARED].map(({ rel }) => rel);
 export const DISPLAY_LABEL_WEAK: ReadonlyArray<{ rel: string; bare: boolean }> = [
 	{ rel: LinkRelations.SEQ_PATH.rel, bare: false },
 	{ rel: LinkRelations.SCHEMA_OBJECT.rel, bare: false },
 	{ rel: LinkRelations.CONTEXT.rel, bare: false },
 ];
-/**
- * Whether a declared label resolves THROUGH the property, to the label of the individual it points at, rather than
- * reading the property's own value. The rel's declared range determines it, so a type states only WHICH property titles it,
- * never how that property resolves.
- */
 /** What titles a type: the property or edge it declares (`topology.displayLabel`), whether it is an edge, which titles it by
  *  the record at which it points, and the media type that property declares. */
 export type TTitledBy = { key: string; through: boolean; mediaType?: string };

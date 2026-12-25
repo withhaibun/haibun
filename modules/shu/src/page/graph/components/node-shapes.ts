@@ -80,7 +80,6 @@ export type NodeShapeDeps = {
 	flat: boolean;
 };
 
-/** What a mark paints: its object, the labels the scene turns to the camera each frame, and what its shape draws on the plane it faces. */
 /** A painted mark: its object, its labels and its extent, the colours it was painted in, and the call that paints it in others. */
 type TPainted = { object: Obj3D; labels: LabelVisual[]; shape: TPlaneExtent; colors: TMarkColors; recolor: (colors: TMarkColors) => void };
 /** Returns the extent of a shape `width` wide and `height` tall centred on the mark's point. */

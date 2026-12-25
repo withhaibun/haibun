@@ -81,7 +81,6 @@ import { isEntered } from "../domains/keys.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
-/** How long a quoted passage stays marked after the view reveals it, and the name of that delay. */
 /** The class of the passage the body shows selected. */
 const QUOTE_SELECTED = "quote-selected";
 

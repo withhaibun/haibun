@@ -198,6 +198,9 @@ export const stepInput = (method: string, callIndex: number | string, param: str
 /** An entry of a row of a list input, `<list>-<row>-<field>`, as the form keys each input of a row. */
 const ROW_ENTRY = /^(.+)-(\d+)-[^-]+$/;
 
+/** A list of scalars, which the step form enters as a lines input, one item a line, as its `inputKindOf` states. */
+const isLines = (value: unknown): value is unknown[] => Array.isArray(value) && value.length > 0 && value.every((item) => item === null || typeof item !== "object");
+
 /**
  * Encode a JS-literal composite sub-field value for the gwta form-input
  * argument. Always emits a literal, never a variable reference, because
@@ -212,9 +215,6 @@ const ROW_ENTRY = /^(.+)-(\d+)-[^-]+$/;
  * top level of `params`, not nested inside a composite, since composite
  * sub-fields here are always literal.
  */
-/** A list of scalars, which the step form enters as a lines input, one item a line, as its `inputKindOf` states. */
-const isLines = (value: unknown): value is unknown[] => Array.isArray(value) && value.length > 0 && value.every((item) => item === null || typeof item !== "object");
-
 function encodeCompositeFieldLiteral(value: unknown): string {
 	const text = typeof value === "string" ? value : JSON.stringify(value);
 	if (text.includes('"')) return text;

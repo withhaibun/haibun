@@ -34,7 +34,6 @@ export class ShuSearchSummary extends ShuElement<typeof EmptyStateSchema> {
 		return null;
 	}
 
-	static schema = EmptyStateSchema;
 	static domainSelector = SHU_TAG.SEARCH_SUMMARY;
 
 	/** The exact query this entry restores. Set once at record time; never mutated by later searches. */

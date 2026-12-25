@@ -1,5 +1,3 @@
-import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-
 /**
  * A node's type avatar: the initials of its @type, so a reader tells a Principal from a Person, or a SpecificResource
  * from its selector, without reading the label or the colours.
@@ -8,6 +6,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
  * (SpecificResource → SR, Principal → P, observation/http-request → OHR). A new type doesn't need a registration: this module doesn't
  * keep a list to append to or a table to keep in step with the schema.
  */
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 
 /** Initials kept, so a long type name cannot stretch the avatar past a glanceable badge. */
 export const AVATAR_MAX_CHARS = 3;

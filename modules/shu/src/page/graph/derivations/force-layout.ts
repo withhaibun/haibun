@@ -12,10 +12,10 @@ import { CHARGE, GROUPED_CHARGE, CONTAIN_STRENGTH, GROUPED_LINK_STRENGTH, PINNED
 import { type FGNode, type FGLink, linkEndId } from "../domains/graph-types.js";
 import { LANE_PLANE_X } from "../domains/views.js";
 
-/** The slice of the force-graph instance the configuration touches: getting and (re)setting named d3 forces. */
 /** Where the layout gently draws a node outside a lane and outside an anchored group, so the layout stays bounded. */
 const ORIGIN = { x: 0, y: 0 };
 
+/** The slice of the force-graph instance the configuration touches: getting and (re)setting named d3 forces. */
 type ForceConfigurable = { d3Force: (name: string, force?: unknown) => unknown };
 
 export type ForceContext = {

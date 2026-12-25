@@ -86,9 +86,6 @@ function depthlessText(content: string, d: { fontSize: number; color: string; re
  *  mark that doesn't parent a child never needs it. */
 type Group3D = Obj3D & { add(child: unknown): void };
 
-/** The uniform handle the view holds for a node's render object (FGNode.__visual). Every subsystem that used to reach
- *  into the concrete object, pick, billboard, focus dim, inspect, uses this instead, so the object's type
- *  (a troika chip group vs a sprite/mesh) is named in exactly one place: whichever factory built it. */
 /** The slice of the scene's THREE a chip's background + highlight need, passed in (never a separately imported three). */
 export type ChipThree = GlowThree & {
 	Group: new () => Obj3D;
@@ -170,12 +167,12 @@ export function compactChipGeometry(fontSize: number): ChipGeometry {
 	};
 }
 
-/** Build a chip visual: a solid type-coloured background quad behind an avatar badge and an SDF text label, the node's
- *  exact point at the chip's TOP-LEFT corner (content flows right + down, so the point stays eyeball-able against the
- *  axes). sync() builds the SDF on troika's worker and, when done, sizes the background to the measured content. */
 /** The outline that gives a chip's text a crisp medium weight without clogging counters at small sizes. */
 const CHIP_OUTLINE = "1%";
 
+/** Build a chip visual: a solid type-coloured background quad behind an avatar badge and an SDF text label, the node's
+ *  exact point at the chip's TOP-LEFT corner (content flows right + down, so the point stays eyeball-able against the
+ *  axes). sync() builds the SDF on troika's worker and, when done, sizes the background to the measured content. */
 export function makeTroikaChip(label: string, bgColor: string, three: ChipThree, d: ChipDeps): NodeVisual {
 	if (!sharedPlane) sharedPlane = new three.PlaneGeometry(1, 1);
 	const group = new three.Group() as Group3D;

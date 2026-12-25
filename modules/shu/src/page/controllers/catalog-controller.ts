@@ -177,7 +177,6 @@ export const getActionBarAskExtensionTags = (): string[] => (hasCatalog() ? getU
 /** Returns each edge's relation, by the edge's name. */
 export const getEdgeRelMap = (): Record<string, string> => catalog("the edges' relations").edgeRels;
 
-/** Returns a type's description, or undefined for a view that isn't a registered type. */
 /** Returns the edges that thread a record of `label` under another of its type: those its index declares, else its reply edges.
  *  A type outside the catalog has an empty list of thread edges. */
 export const threadEdgesOfType = (label: string): string[] => {
@@ -185,6 +184,7 @@ export const threadEdgesOfType = (label: string): string[] => {
 	return concern === undefined ? [] : threadEdgesOf(concern);
 };
 
+/** Returns a type's description, or undefined for a view that isn't a registered type. */
 export const getTypeDescription = (label: string): string | undefined => getConcernCatalog().persisted[label]?.description;
 
 /** Returns the role edges, highest declared priority first. */
@@ -293,7 +293,6 @@ export const refContext: TRefContext = {
 		locatedAtOf(Object.keys(catalog("the types that name a record by its path").locatingFields).map((persistedAs) => ({ scheme: "", persistedAs })))(location),
 };
 
-/** The field whose value, a path or a web address, names a record of `persistedAs`, where its type names its records so. */
 /** The media type a type declares for a content field, where the field is one. */
 export const fieldMediaOf = (persistedAs: string, field: string): string | undefined => catalog("the media type of a content field").fieldMedia[persistedAs]?.[field];
 
@@ -320,6 +319,7 @@ export const fileCallOf = (label: string, id: string): TFileCall | undefined => 
 export const nameMediaOf = (persistedAs: string): string | undefined =>
 	hasCatalog() ? fieldMediaOf(persistedAs, catalog("the media of a type's name").nameFields[persistedAs] ?? "") : undefined;
 
+/** The field whose value, a path or a web address, names a record of `persistedAs`, where its type names its records so. */
 export const locatingFieldOf = (persistedAs: string): string | undefined => catalog("the field that names a record by its path").locatingFields[persistedAs];
 
 /** Returns the component a product renders in, and the slot its type's UI names. */

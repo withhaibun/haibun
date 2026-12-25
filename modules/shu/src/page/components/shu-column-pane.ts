@@ -56,9 +56,9 @@ import { jsonTpl } from "./json-disclosure.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle", DRAGGING: "dragging" } as const;
-/** What a drag along the right edge of a pane whose view scrolls on a rail does, chosen by its first movement's axis. */
 /** What a view's inspection states of a view that doesn't summarize. */
 const NO_SUMMARY = "This view doesn't summarize what it shows.";
+/** What a drag along the right edge of a pane whose view scrolls on a rail does, chosen by its first movement's axis. */
 const EDGE_DRAG = { RESIZE: "resize", SEEK: "seek" } as const;
 type TEdgeDrag = (typeof EDGE_DRAG)[keyof typeof EDGE_DRAG];
 const FIELD = ColumnPaneSchema.keyof().enum;
@@ -707,8 +707,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		return Math.max(MIN_RESIZED_WIDTH, strip.clientWidth - othersMin);
 	}
 
-	/** Drag the edge to set this pane's width: the pointer's distance from where it was pressed, held between the
-	 *  narrowest a pane may be and the widest the strip can spare, and reported once the drag is over. */
 	/** A resize in flight, so a pane that goes away mid-drag takes its drag with it. */
 	#stopResize: (() => void) | null = null;
 

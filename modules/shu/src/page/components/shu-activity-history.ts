@@ -40,7 +40,6 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		return null;
 	}
 
-	static schema = EmptyStateSchema;
 	static domainSelector = SHU_TAG.ACTIVITY_HISTORY;
 
 	/** Each message of the transcript by its key, with the message it was last given. */

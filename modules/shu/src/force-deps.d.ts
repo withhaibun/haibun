@@ -21,8 +21,6 @@ declare module "d3-force-3d" {
 		alphaDecay(d: number): Simulation;
 		velocityDecay(d: number): Simulation;
 		nodes(nodes?: unknown[]): Simulation;
-		/** Register a force under a name, or read the one registered. Returns the simulation so calls chain, which is how
-		 *  the library is used and what a caller building a simulation writes. */
 		/** Register a force under a name, or read the one registered. Registering returns the simulation so calls chain;
 		 *  reading returns the registered force, whose shape the caller states. */
 		force(name: string, force: unknown): Simulation;

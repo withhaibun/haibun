@@ -55,8 +55,7 @@ export type TSceneRenderer = {
 	forceContextLoss?(): void;
 };
 
-/** The a-scene element as A-Frame extends it: the renderer and camera it holds once loaded, and the events it emits. */
-
 /** The library's A-Frame entity: its component, which holds the inner three-forcegraph instance, and its objects. */
 export type TForcegraphElement = Element & { components?: { forcegraph?: { forceGraph?: TGraphEnginePacing } }; getObject3D(type: string): unknown };
+/** The a-scene element as A-Frame extends it: the renderer and camera it holds once loaded, and the events it emits. */
 export type TSceneElement = HTMLElement & TAframeScene & { renderer?: TSceneRenderer; camera?: TSceneCamera; emit(name: string, detail?: unknown, bubbles?: boolean): void };

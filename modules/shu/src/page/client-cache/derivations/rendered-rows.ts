@@ -68,8 +68,6 @@ function stepRecord(row: TActualityRow, seqPath: number[] | undefined): TEventRe
 	};
 }
 
-/** Actuality as a view reads it, at one level. `at` moves the window; absent, it follows the newest records. */
-
 /** Returns the instant a rendered row records, which every rendered row states. */
 export function renderedAt(event: TEventRecord): number {
 	const at = event.timestamp;

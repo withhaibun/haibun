@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { join, relative } from "node:path";
 import { describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.js";
-import { sourceDirectoryOf, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
+import { sourceDirectoryOf, typescriptFiles, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
 import { fileSystem } from "@haibun/cli/adapters/processes.js";
 import { suiteConfigFiles } from "@haibun/cli/pipelines/suite.js";
 
@@ -245,5 +245,18 @@ describe("the page draws no hover text of its own", () => {
 				.map((path) => join(source, path)),
 		);
 		expect(files.filter((file) => DRAWN.test(readFileSync(join(REPOSITORY, file), "utf8")))).toEqual([]);
+	});
+});
+
+/** An editor and a reader take a doc comment as the comment of what follows it, so one that another doc comment follows documents no declaration. */
+// C-DECISION: the rule holds shu's sources. The other modules hold such comments still, and each joins the rule with the change that places its own.
+describe("the doc comments of shu", () => {
+	const HEADER = /^(?:\s|\/\/[^\n]*\n)*\/\*\*[\s\S]*?\*\//;
+	const FOLLOWED = /\/\*\*(?:(?!\*\/)[\s\S])*\*\/(?=\s*\/\*\*)/g;
+	it("each stand above the declaration they document, apart from a file's own", () => {
+		const misplaced = typescriptFiles(REPOSITORY, [`${MODULES}/shu/src`]).flatMap((file) =>
+			[...readFileSync(join(REPOSITORY, file), "utf8").replace(HEADER, "").matchAll(FOLLOWED)].map(([comment]) => `${file}: ${comment.slice(0, 80)}`),
+		);
+		expect(misplaced).toEqual([]);
 	});
 });

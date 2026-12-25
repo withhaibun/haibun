@@ -19,11 +19,11 @@ export type TEntry = { record: TRecord | null; turn?: string; bundle: TBundle };
 /** The scopes that activate records on this page. */
 export const SCOPE = { page: "page", actionsBar: "actions-bar" } as const;
 
-/** The entry for a set of context patterns: the record the first of them names, where it names one, with the patterns
- *  as its bundle. A type doesn't name a record. */
 /** The entry a view's stated context names. */
 export const entryOfContext = (context: TPageContext): TEntry => entryOf(context.patterns, context.readLevel);
 
+/** The entry for a set of context patterns: the record the first of them names, where it names one, with the patterns
+ *  as its bundle. A type doesn't name a record. */
 export function entryOf(patterns: TContextPattern[], accessLevel: AccessQueryLevel): TEntry {
 	const first = patterns[0];
 	const record = first && first.kind === DENOTES.individual ? recordOf(first) : null;

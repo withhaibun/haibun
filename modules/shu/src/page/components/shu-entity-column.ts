@@ -133,11 +133,11 @@ import { safeHTML } from "../derivations/safe-html.js";
 type VertexData = Record<string, unknown>;
 type EdgeData = { type: string; target: VertexData; direction?: "out" | "in" };
 
+/** The label of the control that picks which reading of a record's body shows. */
+const READING_LABEL = "Readings";
 /** The inline annotated body and its annotator, loaded at the first body a reader reads with its annotations inline. The
  *  element upgrades once its module loads, with the properties the column set on it. A single-file bundle holds the
  *  module, and reads it without a fetch. */
-/** The label of the control that picks which reading of a record's body shows. */
-const READING_LABEL = "Readings";
 const annotatedBody = loadedOnFirstUse(() => import("./shu-annotated-body.js").then(() => undefined));
 
 /** The frame of a Class or Property record: its axioms in DL notation, one to a line, and then its Manchester syntax. A record of
@@ -154,9 +154,9 @@ const LIST_SEPARATOR = ", ";
 /** `items` in their order, each after the first set off by `separator`. */
 const listed = (items: readonly TShown[], separator: string): TemplateResult[] => items.map((item, at) => html`${at === 0 ? nothing : separator}${item}`);
 
-/** Returns the text a field's value copies as: a list's items joined, else the value as text. */
 /** The `data-copy` key of the record's body. A field's key is its name. */
 const BODY_COPY_KEY = "@body";
+/** Returns the text a field's value copies as: a list's items joined, else the value as text. */
 const copyTextOf = (value: unknown): string => {
 	if (Array.isArray(value)) return value.map(copyTextOf).join(LIST_SEPARATOR);
 	return referenceOf(value)?.text ?? (value === null || value === undefined ? "" : String(value));

@@ -70,7 +70,6 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		return this._history.copied();
 	}
 
-	static schema = ActionsBarSchema;
 	static domainSelector = SHU_TAG.ACTIONS_BAR;
 
 	/** The shared output region: one node for the bar's lifetime, so accumulated activity survives mode switches

@@ -67,7 +67,6 @@ type TStepsHeld = { of: string; activeStep?: string | undefined; outcome?: TStep
 
 export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	static domainSelector = SHU_TAG.RECORD_STEPS;
-	static schema = RecordStepsStateSchema;
 	static attributeFields = { label: "label", "record-id": "recordId", compact: "compact" };
 	static override persistFields = ["moreOpen"];
 

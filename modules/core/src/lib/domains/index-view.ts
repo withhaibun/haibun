@@ -10,9 +10,9 @@ import { waypointPlaceholders } from "../steps/domains/waypoint-call.js";
 export const INDEX_LAYOUTS = ["table", "cards", "thread"] as const;
 export const IndexLayoutSchema = z.enum(INDEX_LAYOUTS);
 export type TIndexLayout = z.infer<typeof IndexLayoutSchema>;
-/** The layout of a type's index where the type doesn't declare one. */
 /** The layouts of the index, by name. */
 export const INDEX_LAYOUT = IndexLayoutSchema.enum;
+/** The layout of a type's index where the type doesn't declare one. */
 export const DEFAULT_INDEX_LAYOUT: TIndexLayout = INDEX_LAYOUT.table;
 /** The most of a record's body a card shows, and the share it shows where the type doesn't state one. */
 export const MAX_CARD_PREVIEW_CHARS = 800;
@@ -90,8 +90,6 @@ export type TIncomingTally = z.infer<typeof IncomingTallySchema>;
  *  step changes them. */
 const ChangedBySchema = z.array(z.string().min(1)).readonly().optional();
 
-/** A call each record of a type offers: the step's method, and the parameter that takes the record by its id or the parameters
- *  whose values the record's fields of the same names hold, what the call does, and the types whose writes change its results. */
 /** How a page runs a call a record offers: at once on a press (`direct`), with one field it fills in place (`inline`), or through the
  *  step's form (`form`). A read whose inputs the record fills runs at once without stating it. */
 export const CALL_INVOKE = { direct: "direct", inline: "inline", form: "form" } as const;
@@ -156,6 +154,8 @@ const WaypointOfferSchema = z
 	});
 export type TWaypointOffer = z.infer<typeof WaypointOfferSchema>;
 
+/** A call each record of a type offers: the step's method, and the parameter that takes the record by its id or the parameters
+ *  whose values the record's fields of the same names hold, what the call does, and the types whose writes change its results. */
 export const OfferedCallSchema = z.union([
 	z.object({ method: z.string(), param: z.string(), summary: z.string(), changedBy: ChangedBySchema, ...OfferFields }).strict(),
 	z.object({ method: z.string(), params: z.array(z.string()).readonly(), values: FixedValuesSchema, summary: z.string(), changedBy: ChangedBySchema, ...OfferFields }).strict(),

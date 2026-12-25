@@ -242,7 +242,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		.send-btn:hover, .stop-btn:hover { filter: brightness(1.1); }
 	`,
 	];
-	static schema = ChatSchema;
 	static domainSelector = SHU_TAG.ASK;
 	/** A new visit restores the chosen model and tool limit. */
 	static persistFields = ["model", "toolLimit"] as const;

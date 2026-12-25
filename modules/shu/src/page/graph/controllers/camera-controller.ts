@@ -252,8 +252,6 @@ export class CameraController {
 		this.keepFollowedInView();
 	}
 
-	/** Fit the whole graph as the active view defines fit. While the layout moves the fit waits for the settle, since
-	 *  framing now would frame where the nodes are, not where they stop. */
 	/** Frame exactly the named nodes, plus the `extra` points a caller holds (a search's own node, which stands clear of the marks
 	 *  it links), keeping the aim: what a search frames when it frames the nodes it found. */
 	frameSubjects(ids: readonly string[], extra: readonly XYZ[] = []): void {
@@ -272,6 +270,8 @@ export class CameraController {
 		this.camera.restorePose(pose);
 	}
 
+	/** Fit the whole graph as the active view defines fit. While the layout moves the fit waits for the settle, since
+	 *  framing now would frame where the nodes are, not where they stop. */
 	fit(): void {
 		const move = this.deps.fitMove();
 		if (this.deps.layoutRests()) this.camera.reframe(move, "fit");

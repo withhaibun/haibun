@@ -1,4 +1,24 @@
 /// <reference path="./three-controls.d.ts" />
+/**
+ * shu-graph-scene: the A-Frame / ForceGraphVR rendering surface, extracted from shu-polymorphic-graph-view so the scene is
+ * reusable independent of the data feed and the control bar. It owns the WebGL scene, camera, render loop, node objects,
+ * focus/highlight, drag, enclosures, and the gantt/sequence axes, and is driven entirely by inputs pushed from a host:
+ *
+ *   setModel(model): the quads/clusters to render (the host's time-filtered slice)
+ *   setConfig(patch): the layout choices (view type, flatten, grouping, z basis, label-as-z)
+ *   setAxioms(overlay): the DL view's axioms on the nodes and edges it draws, or null without them
+ *   setTimeCursorValue(ms): the depth-basis cursor (a re-style, not a data change)
+ *   setSelectedSubject(id): the highlighted node (pins it, dims the rest)
+ *   setPreview(preview): a type hovered in a legend, or nodes a host points at (dims the rest)
+ *   scopeToType(type): an embedded schema view: fit around one type's node
+ *
+ * It emits (bubbles, composed) the constants in GRAPH_SCENE_EVENT. The host (a data-feeding wrapper such as
+ * shu-polymorphic-graph-view, or an embedding column) owns fetch/SSE/selection publication and the controls, and forwards
+ * those events to the app.
+ *
+ * Light DOM (createRenderRoot returns this): A-Frame resolves its scene/camera through document.querySelector, which a
+ * shadow root would hide: a shadow-mounted scene boots but never attaches its graph.
+ */
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import "aframe";
@@ -92,27 +112,6 @@ import { PaneOpenSchema, addsToSelection, type DesiredPane, type TPaneOpen } fro
 import { drawCompass } from "./compass.js";
 import { INITIAL_PALETTE, scenePalette, type TScenePalette } from "./scene-theme.js";
 import { nodeOpens } from "../derivations/node-pane.js";
-
-/**
- * shu-graph-scene: the A-Frame / ForceGraphVR rendering surface, extracted from shu-polymorphic-graph-view so the scene is
- * reusable independent of the data feed and the control bar. It owns the WebGL scene, camera, render loop, node objects,
- * focus/highlight, drag, enclosures, and the gantt/sequence axes, and is driven entirely by inputs pushed from a host:
- *
- *   setModel(model): the quads/clusters to render (the host's time-filtered slice)
- *   setConfig(patch): the layout choices (view type, flatten, grouping, z basis, label-as-z)
- *   setAxioms(overlay): the DL view's axioms on the nodes and edges it draws, or null without them
- *   setTimeCursorValue(ms): the depth-basis cursor (a re-style, not a data change)
- *   setSelectedSubject(id): the highlighted node (pins it, dims the rest)
- *   setPreview(preview): a type hovered in a legend, or nodes a host points at (dims the rest)
- *   scopeToType(type): an embedded schema view: fit around one type's node
- *
- * It emits (bubbles, composed) the constants in GRAPH_SCENE_EVENT. The host (a data-feeding wrapper such as
- * shu-polymorphic-graph-view, or an embedding column) owns fetch/SSE/selection publication and the controls, and forwards
- * those events to the app.
- *
- * Light DOM (createRenderRoot returns this): A-Frame resolves its scene/camera through document.querySelector, which a
- * shadow root would hide: a shadow-mounted scene boots but never attaches its graph.
- */
 
 /** Empty state schema: the scene doesn't hold persisted state: all inputs are pushed via setModel/setConfig. */
 const SceneStateSchema = z.object({});
@@ -1203,11 +1202,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	/**
-	 * The lib wraps the scene in its own position:relative div sized by its width/height props, which DEFAULT TO
-	 * WINDOW SIZE: the scene then displays at that size regardless of the column (the measured stretch/blur).
-	 * Keep that frame matched to the column via the lib's own width()/height() API.
-	 */
-	/**
 	 * Light geometry watchdog, sampled every 15 frames from the rAF tick (per-frame layout reads would force a
 	 * synchronous layout flush 60×/s for the component's lifetime). Re-asserts the buffer size aspect-only via
 	 * syncViewport (an A-Frame body-sized resize must not persist), NEVER the fov-preserving resize path, so it
@@ -1424,14 +1418,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return entity?.object3D ?? undefined;
 	}
 
-	/** New edges announce themselves: a short staggered particle burst runs along each (capped: a bulk arrival is its own signal). */
 	/** Whether decorative motion (the breath, a newcomer's grow-in, particles on fresh links) may run: not while the
 	 *  regulator rests it, since a frame then takes longer than decoration may. */
 	private decorates(): boolean {
 		return !this.#parts.reducedMotion() && this.gate.decorating;
 	}
 
-	/** Particles run along the links a feed brought, as decorative motion. Each particle wakes the scene for the frames
+	/** Particles run along the links a feed brought, twenty at most, as decorative motion. Each particle wakes the scene for the frames
 	 *  it takes to cross its link. */
 	private animateFreshLinks(fresh: FGLink[]): void {
 		if (!this.graph || fresh.length === 0 || !this.decorates()) return;

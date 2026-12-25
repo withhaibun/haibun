@@ -1,5 +1,3 @@
-import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-
 /**
  * Single source of truth for node-type colors. Both the SVG render (group
  * fills) and the 3D scene (plate colors) call
@@ -11,6 +9,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
  * the palette, so loading a different subset of types doesn't reshuffle
  * colours, and a type's colour is stable across page reloads.
  */
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 
 /** 24-colour palette, broad enough that a typical schema (under ~20 node types) gets distinct colours, with collision-resistant spacing across the wheel. */
 export const TYPE_PALETTE: readonly [string, ...string[]] = [

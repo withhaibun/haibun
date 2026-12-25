@@ -87,7 +87,6 @@ type TDeviceRead = { held: THeldActuality[]; databases: TIdbDatabaseSummary[]; r
 /** The device before its first read completes. */
 const UNREAD_DEVICE: TDeviceRead = { held: [], databases: [], registry: undefined, graphs: [] };
 
-/** What this view reads of the device, as its section titles it and as a read again of the device states it. */
 /** What a read of this device's held actualities is named as, in the states and remedies that refer to it. */
 export const THE_HELD_ACTUALITIES = "the actualities stored on this device";
 /** The cursor's state at the live edge, where it sits on the newest row. */

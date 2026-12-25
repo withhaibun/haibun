@@ -15,10 +15,10 @@ import type { TStreamChunk } from "../page/domains/links.js";
 import { UNFITTING_ANSWER_SAID } from "@haibun/core/lib/rpc-wire.js";
 import { reads } from "../page/domains/links.js";
 
-/** A conduit ready to call, with the results a case arranges for it. */
 /** The products of the rows the conformance cases read. */
 const ROWS = z.object({ rows: z.array(z.number()) });
 
+/** A conduit ready to call, with the results a case arranges for it. */
 export type TConduitUnderTest = {
 	conduit: TConduit;
 	/** A call to `method` returns `value`. */

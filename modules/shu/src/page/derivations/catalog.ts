@@ -364,15 +364,14 @@ export type TSelectOption = { value: string; label: string };
 /** The most options a sub-search will hold: a field whose found values are more than this offers no sub-search at all, rather
  *  than a truncated list, so no reader is handed a hundred thousand records to pick one from (haibun#197, "not where there's
  *  going to be a zillion objects"). One bound for every field, enum, property or edge: the rule names no type and no edge. */
+// X-DECISION: a chip's sub-searches are the records its edges reach, offered from the records the surface found and bounded
+// by `SUB_SEARCH_BOUND`. A sub-search stays a `value` restriction among the conjuncts of the address's one class expression
+// (`page/derivations/index-query.ts`): a property restricts to a literal, an edge to the reached record's address
+// (`agent value Agent:local/1`), which `compiled-expression.ts` already runs as the same store filter a filter link runs, so
+// no second filter language is written. Which edges a type offers comes from its declared topology (`edgeRanges`, one
+// declared record type as the range), and which values from the records of that range the reading found, as the type chips
+// offer only found types (`selectValuesFor`, `pipelines/graph-source.ts`).
 export const SUB_SEARCH_BOUND = 20;
-
-/** X-DECISION: a chip's sub-searches are the records its edges reach, offered from the records the surface found and bounded
- *  by `SUB_SEARCH_BOUND`. A sub-search stays a `value` restriction among the conjuncts of the address's one class expression
- *  (`page/derivations/index-query.ts`): a property restricts to a literal, an edge to the reached record's address
- *  (`agent value Agent:local/1`), which `compiled-expression.ts` already runs as the same store filter a filter link runs, so
- *  no second filter language is written. Which edges a type offers comes from its declared topology (`edgeRanges`, one
- *  declared record type as the range), and which values from the records of that range the reading found, as the type chips
- *  offer only found types (`selectValuesFor`, `pipelines/graph-source.ts`). */
 
 /** Returns a type's category fields, whose values categorise its records: those it declares as a facet (`as:context`), those its schema
  *  states as an enum, which take the enum's values (`enumValuesIn`), and those it declares as an edge to one record type, which take the

@@ -98,7 +98,6 @@ export type TLogRow = {
 	mark?: TEventMarkerStyle;
 };
 
-/** What a produced thing is called: what kind it is and where it is, as actuality recorded it. */
 /** Whether the row of the step that produced this carries it, which is where a reader is shown it. Such a row is read
  *  by actuality's document, which places it by its own reading, and doesn't take room here. */
 const carried = (e: Record<string, unknown> | undefined): boolean => e?.carriedBy !== undefined;

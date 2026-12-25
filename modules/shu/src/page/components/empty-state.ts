@@ -1,7 +1,3 @@
-import { html, nothing, type TemplateResult } from "lit";
-import type { TPageConcern } from "../../domains/concern-targets.js";
-import "./shu-spinner.js";
-
 /**
  * The one pathway for every view's empty, unavailable or failed state. A state names the missing data and the next step
  * (`TLeadsOn`): a reference to its subject, a control that reads again or opens a view, or a refusal with its remedy. A state
@@ -12,6 +8,9 @@ import "./shu-spinner.js";
  * per-view fetch flag); the render is shared so the distinction is made identically everywhere. Uses the shared base
  * sheet's `.empty` presentation and the globally-registered `<shu-spinner>`.
  */
+import { html, nothing, type TemplateResult } from "lit";
+import type { TPageConcern } from "../../domains/concern-targets.js";
+import "./shu-spinner.js";
 
 /** The next step a state offers: a reference, a control or a refusal with its remedy. */
 export type TLeadsOn = TemplateResult;

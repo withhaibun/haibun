@@ -65,7 +65,6 @@ export class ShuIndexSummary extends ShuElement<typeof EmptyStateSchema> {
 		return null;
 	}
 
-	static schema = EmptyStateSchema;
 	static domainSelector = SHU_TAG.INDEX_SUMMARY;
 
 	static styles = [

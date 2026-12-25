@@ -50,10 +50,10 @@ import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 const DOMAIN_LOG_EVENT = "shu-log-event";
 
-/** Where the monitor serves the shu views of actuality on its own port. */
 /** The line a diagnostic is logged as: its message, after the source the page states in brackets when it states one. */
 export const logLineOf = (source: string | undefined, message: string): string => `${source ? `[${source}] ` : ""}${message}`;
 
+/** Where the monitor serves the shu views of actuality on its own port. */
 export const MONITOR_PATH = "/monitor";
 
 /** What the console states once of a store that closed while records were being written: how many it didn't take. */
@@ -225,11 +225,6 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		},
 	};
 
-	/**
-	 * What a run logged, written as a record under the step it was logged during. A reader receives it over the stream as
-	 * actuality logs it; this is the durable copy of that same statement, which a reader requests when they weren't
-	 * following the stream. The type declares that writing it is not announced, so logging it once is logging it once.
-	 */
 	/** How many statements have been recorded, so two logged in one millisecond are two records rather than one written
 	 *  over the other. A record's identity cannot rest on a clock a run can outpace. */
 	private saidCount = 0;

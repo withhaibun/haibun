@@ -105,10 +105,10 @@ type TGraphGroup = {
 	kind?: string;
 };
 
-/** The node `id` names in `graph`, which `where` names. A node the graph doesn't hold is refused. */
 /** The refusal of a node `id` that the graph `where` names doesn't hold. */
 export const nodeMissingRefusal = (where: string, id: string): string => `${where} doesn't hold a node "${id}"`;
 
+/** The node `id` names in `graph`, which `where` names. A node the graph doesn't hold is refused. */
 export function nodeIn(graph: TGraph | null | undefined, id: string, where: string): TGraphNode {
 	const node = graph?.nodes.find((n) => n.id === id);
 	if (!node) throw new Error(nodeMissingRefusal(where, id));

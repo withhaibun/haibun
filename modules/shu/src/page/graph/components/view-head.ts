@@ -50,6 +50,19 @@ export function viewHeadCss(host: string): string {
 `;
 }
 
+/** One head toggle: what it is called, how it shows, and what pressing it means. */
+type TViewToggle = { concern: TPageConcern; symbol: TSymbol; label?: string; on: boolean; onToggle: (on: boolean) => void };
+
+/** The page target of each head-on aim's control. */
+type TRotateIds = { xyConcern: TPageConcern; zConcern: TPageConcern; onRotate: (aim: "xy" | "z") => void };
+
+/** The two head-on aims, wherever they are offered: on a host's head (the class browser) or inside the polymorphic view's
+ *  orientation settings row. One definition, so the wording and the behaviour cannot drift between them. */
+export function rotateControls(o: TRotateIds): TemplateResult {
+	return html`${iconToggle({ concern: o.xyConcern, label: "xy", title: "rotate to face the layout plane", press: () => o.onRotate("xy") })}
+		${iconToggle({ concern: o.zConcern, label: "z", title: "rotate to face the depth axis (time reads left to right)", press: () => o.onRotate("z") })}`;
+}
+
 /**
  * The one icon row. Every host gets the actions (⛶ fit, ⧉ copy: a graph never frames itself, and the copy source is
  * provided lazily so the graph serializes only when the person copies). A host with persisted layout choices
@@ -58,19 +71,6 @@ export function viewHeadCss(host: string): string {
  *
  * Each host passes its own page targets: both hosts can be on the page at once, and one shared target would make a query ambiguous.
  */
-/** One head toggle: what it is called, how it shows, and what pressing it means. */
-type TViewToggle = { concern: TPageConcern; symbol: TSymbol; label?: string; on: boolean; onToggle: (on: boolean) => void };
-
-/** The two head-on aims, wherever they are offered: on a host's head (the class browser) or inside the polymorphic view's
- *  orientation settings row. One definition, so the wording and the behaviour cannot drift between them. */
-/** The page target of each head-on aim's control. */
-type TRotateIds = { xyConcern: TPageConcern; zConcern: TPageConcern; onRotate: (aim: "xy" | "z") => void };
-
-export function rotateControls(o: TRotateIds): TemplateResult {
-	return html`${iconToggle({ concern: o.xyConcern, label: "xy", title: "rotate to face the layout plane", press: () => o.onRotate("xy") })}
-		${iconToggle({ concern: o.zConcern, label: "z", title: "rotate to face the depth axis (time reads left to right)", press: () => o.onRotate("z") })}`;
-}
-
 export function viewActions(o: {
 	fitConcern: TPageConcern;
 	onFit: () => void;

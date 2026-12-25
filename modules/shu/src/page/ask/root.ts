@@ -55,8 +55,8 @@ const kept = (): TKept => {
 	return { read: (name) => store.read(name), keep: (name, value) => store.keep(name, value) };
 };
 
-/** What the page allows its turns, kept in its store and held in a cell, read once per page. */
 /** The delegation the page holds for its turns, one per page. */
 export const heldTurn = (): THeldTurnHolder => pagePinned(HELD_TURN_KEY, () => ({}));
 
+/** What the page allows its turns, kept in its store and held in a cell, read once per page. */
 export const allowanceScope = (): TAllowanceScope => ({ kept: kept(), allowed: turnAllowance, reading: pagePinned(ALLOWANCE_KEY, () => ({})) });

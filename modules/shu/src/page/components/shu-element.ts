@@ -488,15 +488,15 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		}
 	}
 
-	/** Reflect every changed attributeField state value back onto its bound attribute (inverse of #reflectAttribute). The
-	 *  change each write reports reaches #reflectAttribute, which reads it as the state the element already holds. Fields
-	 *  without a bound attribute are ignored. */
 	/** The attribute each state field is reflected to: the attributes the element binds (`attributeFields`), and the ARIA attribute
 	 *  each field its schema marks states (`.meta(aria(part))`). */
 	#bindings(): [string, string][] {
 		return [...Object.entries((this.constructor as typeof ShuElement).attributeFields), ...ariaBindings(this._schema.shape)];
 	}
 
+	/** Reflect every changed attributeField state value back onto its bound attribute (inverse of #reflectAttribute). The
+	 *  change each write reports reaches #reflectAttribute, which reads it as the state the element already holds. Fields
+	 *  without a bound attribute are ignored. */
 	#reflectFieldsToAttributes(changed: string[]): void {
 		const bound = this.#bindings().filter(([, field]) => changed.includes(field));
 		if (bound.length === 0) return;
@@ -794,8 +794,6 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 /** Longest a single value runs in a state-write description before it is cut, enough to recognize, short of a whole graph. */
 const DESCRIBE_VALUE_MAX = 60;
 
-/** The write a setState call requested, as `{field: value, …}`: the field names alone leave "received undefined"
- *  ambiguous between "the caller passed undefined" and "the caller omitted a field the merge needed". */
 /** The mark that ends a value `describeStateWrite` cuts short. */
 export const CUT_MARK = "…";
 
@@ -820,6 +818,8 @@ export const attributeWriteLead = (tag: string, field: string, name: string, val
 /** The refusal of an attribute write the state's field rejects, naming the element, the field, the attribute and its cause. */
 export const attributeWriteRefusal = (tag: string, field: string, name: string, val: unknown, cause: string): string => `${attributeWriteLead(tag, field, name, val)}${cause}`;
 
+/** The write a setState call requested, as `{field: value, …}`: the field names alone leave "received undefined"
+ *  ambiguous between "the caller passed undefined" and "the caller omitted a field the merge needed". */
 export function describeStateWrite(partial: object): string {
 	const fields = Object.entries(partial).map(([field, value]) => {
 		let shown: string;
@@ -904,8 +904,6 @@ export function applyTapTarget(path: readonly EventTarget[], target: HTMLElement
 	const view = from.slice(from.indexOf(target)).find((node): node is ShuElement<z.ZodObject> => node instanceof ShuElement);
 	copyToClipboard(view === undefined ? key : view.copyOf(key));
 }
-
-/** Re-export so components import the time-sync class names from the same module as ShuElement. */
 
 /** A ShuElement of any state schema, as a caller that reads its contract sees it. */
 export type TAnyShuElement = ShuElement<z.ZodObject>;

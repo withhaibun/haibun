@@ -60,10 +60,10 @@ export const GRAPH_BOUND = 100_000;
  *  bounds the reads of a call that states `reading at`. */
 export type TCachedGraph = IQuadStore & { setMany(quads: TQuad[]): Promise<void>; within(limit: AccessLevel | undefined): TRecordReader };
 
-/** The quads one actuality's database holds: the facts as the device writes and reads them, and how full it is. */
 /** One unit's change of the quads a device holds: the patterns of the quads it removes, then the quads it adds. */
 export type TDeviceChange = { readonly removes: readonly TQuadPattern[]; readonly adds: readonly Omit<TQuad, "timestamp">[] };
 
+/** The quads one actuality's database holds: the facts as the device writes and reads them, and how full it is. */
 export type TDeviceQuads = Pick<IQuadStore, "get" | "query" | "clear" | "all"> & {
 	/** Makes one unit's change in one transaction, so a reader reads the unit whole or not at all. */
 	change(change: TDeviceChange): Promise<void>;

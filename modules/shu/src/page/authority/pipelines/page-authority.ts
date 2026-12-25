@@ -93,9 +93,6 @@ export function pageProvesDelegation(scope: TAuthorityScope): boolean {
 export const pageDelegator = (scope: TAuthorityScope, action: string): string | undefined =>
 	delegatorAllowing((pageAuthority(scope)?.delegations ?? []).flatMap(delegatorsOf), action);
 
-/** Holds a delegation the embedding page gave the page's key, in place of `replacing`, the one it gave before, or beside
- *  what the page holds where `replacing` is undefined. Throws for a delegation to another key, and for a page that hasn't
- *  read what it holds. */
 /** The refusal of a delegation given before the page finished reading its own key and delegations, which it doesn't add. */
 export const DELEGATION_BEFORE_READ_REFUSAL = "the page was given a delegation before it finished reading its own key and delegations, so the delegation wasn't added";
 
@@ -103,6 +100,9 @@ export const DELEGATION_BEFORE_READ_REFUSAL = "the page was given a delegation b
 export const delegationToOtherKeyRefusal = (controller: unknown, pageKey: string): string =>
 	`the delegation is made out to ${String(controller)}, but this page's key is ${pageKey}, so the page can't use it`;
 
+/** Holds a delegation the embedding page gave the page's key, in place of `replacing`, the one it gave before, or beside
+ *  what the page holds where `replacing` is undefined. Throws for a delegation to another key, and for a page that hasn't
+ *  read what it holds. */
 export function holdGiven({ held }: TAuthorityScope, delegation: TDelegation, replacing: TDelegation | undefined): void {
 	const current = held.held;
 	if (current === undefined) throw new Error(DELEGATION_BEFORE_READ_REFUSAL);
