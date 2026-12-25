@@ -12,6 +12,7 @@ import type { TBrowserPages, TTwin } from "../ports.js";
 import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import type { TPageTargets } from "../derivations/page-target.js";
 import type { TLocatedTarget, TLocating } from "./locate.js";
+import { PAGE_USE, PageHold, type TPageUse } from "./page-hold.js";
 
 /** Where a step finds elements: within the container `in {container}, {what}` names, or on the page. */
 export type TPageScope = Page | Locator;
@@ -61,6 +62,8 @@ export class BrowserSession implements TLocating {
 	readonly #container = new AsyncLocalStorage<TContainerScope>();
 	/** The pages the current call chain holds, so an action nested in another doesn't wait behind it. */
 	readonly #holding = new AsyncLocalStorage<Set<Page>>();
+	/** The pages a model's turn acted on whose requests are held. */
+	readonly #hold = new PageHold();
 	/** The last action queued on each page. */
 	readonly #queues = new WeakMap<Page, Promise<unknown>>();
 
@@ -122,15 +125,16 @@ export class BrowserSession implements TLocating {
 
 	/** Runs one action on the page, after any action another caller is running on it: every caller of a running instance
 	 *  shares its page. An action nested in another, such as the steps `in {container}, {what}` runs, holds the page
-	 *  already and runs at once. Within a container, the page is the container's page. */
-	async withPage<TReturn>(action: TPageAction<TReturn>): Promise<TReturn> {
+	 *  already and runs at once. Within a container, the page is the container's page. An action that doesn't state its use of the
+	 *  page is an input, the use a model's turn is refused where a read isn't (`PageHold`). */
+	async withPage<TReturn>(action: TPageAction<TReturn>, use: TPageUse = PAGE_USE.input): Promise<TReturn> {
 		const container = this.#container.getStore();
 		const page = container === undefined ? await this.page() : container.scope.page();
 		const held = this.#holding.getStore();
-		if (held?.has(page)) return await this.#act(page, action);
+		if (held?.has(page)) return await this.#act(page, action, use);
 		const queued = this.#queues.get(page);
 		const after = queued === undefined ? Promise.resolve() : queued;
-		const turn = after.then(() => this.#holding.run(new Set([...(held === undefined ? [] : held), page]), () => this.#act(page, action)));
+		const turn = after.then(() => this.#holding.run(new Set([...(held === undefined ? [] : held), page]), () => this.#act(page, action, use)));
 		this.#queues.set(
 			page,
 			turn.catch((): void => undefined),
@@ -139,9 +143,9 @@ export class BrowserSession implements TLocating {
 	}
 
 	/** Runs one action where a step finds elements, as `withPage` runs one on the page. */
-	async withScope<TReturn>(action: (scope: TPageScope) => TReturn | Promise<TReturn>): Promise<TReturn> {
+	async withScope<TReturn>(action: (scope: TPageScope) => TReturn | Promise<TReturn>, use: TPageUse = PAGE_USE.input): Promise<TReturn> {
 		const container = this.#container.getStore();
-		return await this.withPage((page) => action(container === undefined ? page : container.scope));
+		return await this.withPage((page) => action(container === undefined ? page : container.scope), use);
 	}
 
 	/** The container the current call chain's finds are scoped to, where it is within one. */
@@ -215,14 +219,14 @@ export class BrowserSession implements TLocating {
 
 	/** Runs one action on the page with its tab in front, since a browser doesn't draw a page in a background tab, and an
 	 *  action such as a click waits for the page to draw. A page another tab took the front from comes back to it first. */
-	async #act<TReturn>(page: Page, action: TPageAction<TReturn>): Promise<TReturn> {
+	async #act<TReturn>(page: Page, action: TPageAction<TReturn>, use: TPageUse): Promise<TReturn> {
 		if (this.#front !== page) {
 			await page.bringToFront();
 			this.#front = page;
 		}
 		const twin = this.#context.twin();
 		if (this.#container.getStore() === undefined && twin !== undefined) await twin.patchPage(page);
-		return await action(page);
+		return await this.#hold.during(page, use, this.#pages?.isAdopted(page) === true, () => action(page));
 	}
 
 	#emitVideoStart(): void {

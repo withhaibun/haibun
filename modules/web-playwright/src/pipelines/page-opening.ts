@@ -4,8 +4,7 @@ import type { Page } from "playwright";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { requireHeld } from "@haibun/core/lib/steps/pipelines/gate.js";
-import { admitConnection, isConnectionBounded, turnBound } from "@haibun/core/lib/domains/capability-context.js";
-import { outsideReceiver, refuseTurnAbove } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
+import { admitConnection, isConnectionBounded, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
 import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 
@@ -38,7 +37,7 @@ export class PageOpening {
 	require(address: URL): void {
 		if (!OPENED_SCHEMES.has(address.protocol)) requireHeld(this.world, READ_FILES_ACTION);
 		if (isWebAddress(address.href)) admitConnection("the page a step opens", address);
-		else if (!HELD_SCHEMES.has(address.protocol)) refuseTurnAbove(outsideReceiver(ownDocumentReceiver(address.protocol)), turnBound());
+		else if (!HELD_SCHEMES.has(address.protocol)) refuseTurnOutside(ownDocumentReceiver(address.protocol));
 	}
 
 	/** Throws where `require` does, and where a tab the attached browser opens would follow a redirect that a bound of the call doesn't admit. */

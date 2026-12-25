@@ -5,6 +5,7 @@ import { HYPERMEDIA, OK, type TActionResult, type TStepValue } from "@haibun/cor
 import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { BrowserSession } from "./browser-session.js";
 import { locateByDomain, locateWith } from "./locate.js";
+import { PAGE_USE } from "./page-hold.js";
 import { pickLocator } from "../derivations/locators.js";
 import { DOMAIN_PAGE_LOCATOR } from "../domains/web-playwright.js";
 import { timedOut } from "./browser-pages.js";
@@ -21,7 +22,7 @@ export async function readThePage(session: BrowserSession, links: Record<string,
 	const read = await session.withScope(async (scope) => {
 		const page = "page" in scope ? scope.page() : scope;
 		return { url: page.url(), title: await page.title(), snapshot: await scope.ariaSnapshot({ mode: "ai" }) };
-	});
+	}, PAGE_USE.read);
 	return { ...read, [HYPERMEDIA.LINKS]: links };
 }
 
@@ -41,7 +42,7 @@ export async function canvasIsEmpty(session: BrowserSession, what: string): Prom
 			const context = canvas.getContext("2d");
 			return context !== null && new Uint32Array(context.getImageData(0, 0, canvas.width, canvas.height).data.buffer).some((color) => color !== 0);
 		});
-	});
+	}, PAGE_USE.read);
 	return drawn ? actionNotOK(`canvas ${what} is not empty`) : OK;
 }
 
@@ -53,7 +54,7 @@ export async function screenshotOf(session: BrowserSession, what: TStepValue, wh
 			const count = await locator.count();
 			if (count !== 1) throw new Error(`${String(locator)} matches ${count} elements for ${String(what.value)}, and a screenshot needs exactly one`);
 			await locator.screenshot({ path: where });
-		});
+		}, PAGE_USE.read);
 		return OK;
 	} catch (e) {
 		return actionNotOK(`the screenshot of ${String(what.value)} wasn't saved to ${where}: ${errorDetail(e)}`);

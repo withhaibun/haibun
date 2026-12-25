@@ -3,6 +3,7 @@
  * Node. Every read runs inside the session's scope, so a statement the `in {container}, {what}` combinator scopes finds
  * its elements within the container, an iframe included. */
 import { locateWith } from "./locate.js";
+import { PAGE_USE } from "./page-hold.js";
 import type { Locator, Page } from "playwright";
 import { globSource } from "@haibun/core/lib/domains/domains.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -35,20 +36,21 @@ export function browserPages(session: BrowserSession, world: TWorld): TBrowserPa
 		argument: string,
 	): Promise<TReturn | undefined> => {
 		try {
-			return await session.withScope(async (scope) => await locate(scope, mode, target).first().evaluate(action, argument));
+			return await session.withScope(async (scope) => await locate(scope, mode, target).first().evaluate(action, argument), PAGE_USE.read);
 		} catch (error) {
 			if (timedOut(error)) return undefined;
 			throw error;
 		}
 	};
 	return {
-		matches: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).count()),
-		isVisible: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).first().isVisible()),
+		matches: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).count(), PAGE_USE.read),
+		isVisible: (mode, target) => session.withScope(async (scope) => await locate(scope, mode, target).first().isVisible(), PAGE_USE.read),
 		// A state reads the elements there now, without waiting for one to arrive, so a read of an absent element is false at once.
-		holdsState: (mode, target, state) => session.withScope(async (scope) => await locate(scope, mode, target).evaluateAll(ELEMENT_STATES[state])),
+		holdsState: (mode, target, state) => session.withScope(async (scope) => await locate(scope, mode, target).evaluateAll(ELEMENT_STATES[state]), PAGE_USE.read),
 		textOf: async (mode, target) => await atFirst(mode, target, (element) => element.textContent, ""),
 		checkText: async (mode, target, operator, expected): Promise<TTextVerdict | undefined> => {
-			// A glob is given as its text; the page checks the comparison, and only the verdict and the length cross.
+			// A glob is given as its text; the page checks the comparison, and only the verdict and the length cross. The page's own scripts can
+			// read the text the comparison is with, so it is an input and not a read.
 			const seek = operator === "matches" ? globSource(expected) : expected;
 			const verdict = await session
 				.withScope(async (scope) =>
@@ -78,7 +80,7 @@ export function browserPages(session: BrowserSession, world: TWorld): TBrowserPa
 			atFirst(mode, target, (element) => ("value" in element && typeof (element as HTMLInputElement).value === "string" ? (element as HTMLInputElement).value : undefined), ""),
 		attributeOf: async (mode, target, name) => {
 			try {
-				return (await session.withScope(async (scope) => await locate(scope, mode, target).first().getAttribute(name))) ?? undefined;
+				return (await session.withScope(async (scope) => await locate(scope, mode, target).first().getAttribute(name), PAGE_USE.read)) ?? undefined;
 			} catch (error) {
 				if (timedOut(error)) return undefined;
 				throw error;

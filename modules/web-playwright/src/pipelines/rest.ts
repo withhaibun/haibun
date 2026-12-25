@@ -11,6 +11,7 @@ import { trackOutboundRequest } from "@haibun/core/lib/pipelines/http-observatio
 import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { fromJsonText, RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { actionNotOK, actionOKWithProducts, actionUnresponsive, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { carriedRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { type TActionResult, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
@@ -21,6 +22,7 @@ import { saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact
 import { AUTHORIZATION_SCHEMES, HTTP_METHODS_WITH_BODY, type TAuthorizationScheme, type TCapturedResponse } from "../domains/web-playwright.js";
 import type { TFetchedResponse, TPageFetch } from "../ports.js";
 import type { BrowserSession } from "./browser-session.js";
+import { PAGE_USE } from "./page-hold.js";
 
 export const AUTHORIZATION = "Authorization";
 const ACCESS_TOKEN = "access_token";
@@ -38,11 +40,22 @@ export function authorization(scheme: TAuthorizationScheme, credentials: string)
 	return basicAuthorization(user);
 }
 
-/** Sets the headers every request carries, and updates the browser context's extra headers when a page is open. */
+/** What receives a header a step sets for the requests after it. */
+export const LATER_REQUESTS = "each host a later request of the feature reaches";
+
+/** Sets the user agent every later request step sends, which a model's turn that reads above public is refused, since a later call's request carries it. */
+export function setApiUserAgent(session: BrowserSession, agent: string): void {
+	refuseTurnOutside(LATER_REQUESTS);
+	session.apiUserAgent = agent;
+}
+
+/** Sets the headers every request carries, and updates the browser context's extra headers when a page is open. A model's turn that reads above public
+ *  is refused each header it states, as `setApiUserAgent` refuses it. */
 export async function setExtraHTTPHeaders(session: BrowserSession, headers: Record<string, string>): Promise<void> {
+	if (Object.keys(headers).length > 0) refuseTurnOutside(LATER_REQUESTS);
 	session.extraHTTPHeaders = headers;
 	if (session.hasPage(session.tab)) {
-		await session.withPage((page) => page.context().setExtraHTTPHeaders(headers));
+		await session.withPage((page) => page.context().setExtraHTTPHeaders(headers), PAGE_USE.read);
 	}
 }
 

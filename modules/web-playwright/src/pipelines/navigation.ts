@@ -8,6 +8,7 @@ import { OK, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import type { BrowserSession } from "./browser-session.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { attempted } from "./locate.js";
+import { PAGE_USE } from "./page-hold.js";
 import { PageOpening } from "./page-opening.js";
 
 const DOM_READY_TIMEOUT_MS = 1900;
@@ -49,7 +50,7 @@ export const goTo = (world: TWorld, session: BrowserSession, name: string): Prom
 			const inDocument = isFragmentNavigation(page.url(), address);
 			const response = await opening.through(page, address, () => navigate(page, (options) => page.goto(address.href, options)));
 			return { response, inDocument };
-		});
+		}, PAGE_USE.open);
 		if (inDocument) return OK;
 		if (response === null) return actionNotOK(`Did not go to ${name}: the navigation returned without a response`);
 		if (response.ok()) return OK;
@@ -60,7 +61,7 @@ export const goTo = (world: TWorld, session: BrowserSession, name: string): Prom
 	});
 
 export const reload = (session: BrowserSession): Promise<TActionResult> =>
-	attempted("reload the page", () => session.withPage(async (page) => void (await navigate(page, (options) => page.reload(options)))));
+	attempted("reload the page", () => session.withPage(async (page) => void (await navigate(page, (options) => page.reload(options))), PAGE_USE.open));
 
 /** The failure of a move through the tab's history that holds no page that way, so the tab stays at its page. */
 export const noPageSaid = (way: "back" | "forward"): string => `the tab's history holds no page to go ${way} to`;
@@ -79,10 +80,10 @@ const goThroughHistory = (session: BrowserSession, way: "back" | "forward"): Pro
 				page.off("framenavigated", note);
 			}
 			if (!navigated.includes(page.mainFrame())) throw new Error(noPageSaid(way));
-		}),
+		}, PAGE_USE.open),
 	);
 export const goBack = (session: BrowserSession): Promise<TActionResult> => goThroughHistory(session, "back");
 export const goForward = (session: BrowserSession): Promise<TActionResult> => goThroughHistory(session, "forward");
 
 /** Waits for the page as a navigation does. */
-export const settle = (session: BrowserSession): Promise<void> => session.withPage(waitForLoaded);
+export const settle = (session: BrowserSession): Promise<void> => session.withPage(waitForLoaded, PAGE_USE.read);

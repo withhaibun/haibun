@@ -1,0 +1,144 @@
+/** What a call does to a page of the browser, and what a model's turn that reads above public sends through one: an input is made only in a page of this
+ *  instance's own origins, and the requests of a page the turn acts on are held to those origins. */
+import type { BrowserContext, Page, Request } from "playwright";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { isTurnHeld, refuseTurnAt, refuseTurnOutside, servedOrigins, turnBound } from "@haibun/core/lib/domains/capability-context.js";
+import { holdsItsContent } from "@haibun/core/lib/domains/egress.js";
+import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
+import { outsideReceiver, refuseTurnAbove } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
+import type { TReaderLimit } from "@haibun/core/lib/domains/readable.js";
+import { ownDocumentReceiver } from "./page-opening.js";
+
+/** What an action does to its page: it reads the page and puts nothing of the call in it, it opens an address in it, or it makes an input, which puts a
+ *  value in the page or triggers an event of it. */
+export const PAGE_USE = { read: "read", open: "open", input: "input" } as const;
+export type TPageUse = (typeof PAGE_USE)[keyof typeof PAGE_USE];
+
+/** What receives the requests of a page this instance can't hold, for the reason `why`. */
+export const unheldReceiver = (why: string): string => `each host the page requests from, which this instance can't hold (${why})`;
+/** Why the requests of a page of a person's own browser aren't held. */
+export const ADOPTED = "the browser is a person's own, whose requests are its owner's. Use a Chromium browser that this instance launches";
+
+const [BLANK, ABOUT] = ["about:blank", "about:"];
+/** A network condition of the browser that delays or slows nothing. */
+const UNSLOWED = { latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
+/** The network conditions of a page held to the origins `own`: a request or a socket of one of them connects, and every other one is offline. The browser
+ *  takes the first condition whose pattern an address matches, and an empty pattern matches each address. */
+const heldTo = (own: ReadonlySet<string>) => [
+	...[...own].flatMap((origin) => [origin, origin.replace(/^http/, "ws")]).map((origin) => ({ urlPattern: `${origin}/*`, offline: false, ...UNSLOWED })),
+	{ urlPattern: "", offline: true, ...UNSLOWED },
+];
+
+/** A page a turn acted on: the origins its requests are held to, what the turn opened at, the last address of another host the page asked to open in its
+ *  place, and the end of the hold. */
+type THeld = { readonly own: ReadonlySet<string>; readonly turn: TReaderLimit; refused?: string; readonly end: () => Promise<void> };
+
+/** The page `request` is made in, or undefined where Playwright doesn't give it, as for the first request of a page another one opens. */
+function pageOf(request: Request): Page | undefined {
+	try {
+		const page = request.frame().page();
+		return page.context().pages().includes(page) ? page : undefined;
+	} catch {
+		// Playwright throws for a request whose frame it doesn't give yet, which `admits` refuses while a page of the context is held.
+		return undefined;
+	}
+}
+
+/** Throws in a call of a held turn, unless each frame of `page` shows a document of this instance's own origins. */
+// C-DECISION: each frame is checked and not only the one that receives the input, since a page moves its focus between the check and a key's press.
+function requireOwnFrames(page: Page): void {
+	for (const frame of page.frames()) {
+		const address = new URL(frame.url() === "" ? BLANK : frame.url());
+		// The document of a frame at an `about:` address is written by the frame that holds it, which is checked as each other one is.
+		if (address.protocol === ABOUT && frame.parentFrame() !== null) continue;
+		if (isWebAddress(address.href)) refuseTurnAt(address);
+		else if (!servedOrigins().includes(address.origin)) refuseTurnOutside(ownDocumentReceiver(address.protocol));
+	}
+}
+
+/** The pages of a session that a held turn acted on (`isTurnHeld`). */
+// C-DECISION: a hold lasts after the call that starts it, since a page's timer or a slow script makes a request later. It ends as a call outside such a
+// turn opens an address in the page, which is that caller's act, or as the page closes.
+// C-DECISION: a page's requests are held in two ways, since neither holds each one: the browser's network conditions hold a redirect and a socket, which
+// Playwright's route isn't asked about, and the route holds a worker's fetch and the first request of a window the page opens.
+export class PageHold {
+	readonly #held = new Map<Page, THeld>();
+	/** The windows held pages opened. The conditions of the page that opens a window don't apply to it, so it doesn't make a request until a call opens an address in it. */
+	readonly #windows = new WeakSet<Page>();
+	readonly #routed = new WeakSet<BrowserContext>();
+
+	/** Runs `act`, an action of the use `use`, on `page`, which `adopted` states is a person's own. In a held turn, an input is refused outside this instance's
+	 *  own origins, and an input and an opening each hold the page's requests. An action during which a held page asks to open another host's address in its
+	 *  place throws the turn's refusal of it. */
+	async during<T>(page: Page, use: TPageUse, adopted: boolean, act: () => T | Promise<T>): Promise<T> {
+		if (use === PAGE_USE.read) return await act();
+		if (isTurnHeld()) {
+			if (use === PAGE_USE.input) requireOwnFrames(page);
+			await this.#hold(page, adopted);
+		} else if (use === PAGE_USE.open) await this.#release(page);
+		const held = this.#held.get(page);
+		if (held === undefined) return await act();
+		held.refused = undefined;
+		const [acted] = await Promise.allSettled([Promise.resolve().then(act)]);
+		if (held.refused !== undefined) refuseTurnAbove(outsideReceiver(new URL(held.refused).hostname), held.turn);
+		if (acted.status === "rejected") throw acted.reason;
+		return acted.value;
+	}
+
+	async #hold(page: Page, adopted: boolean): Promise<void> {
+		const turn = turnBound();
+		if (turn === undefined || this.#held.has(page)) return;
+		if (adopted) return refuseTurnOutside(unheldReceiver(ADOPTED));
+		const own = new Set(servedOrigins());
+		const end = await this.#networkHeld(page, own).catch((err: unknown) => refuseTurnOutside(unheldReceiver(errorDetail(err))));
+		if (end === undefined) return;
+		const [asked, opened] = [(request: Request) => this.#noteOpening(page, request), (window: Page) => void this.#windows.add(window)];
+		page.on("request", asked).on("popup", opened);
+		page.on("close", () => this.#held.delete(page));
+		this.#windows.delete(page);
+		this.#held.set(page, {
+			own,
+			turn,
+			end: async () => {
+				page.off("request", asked).off("popup", opened);
+				await end();
+			},
+		});
+	}
+
+	/** Holds the network of `page`, and of what it opens in its context, to the origins `own`, and returns what ends the page's conditions. */
+	async #networkHeld(page: Page, own: ReadonlySet<string>): Promise<() => Promise<void>> {
+		const context = page.context();
+		if (!this.#routed.has(context)) {
+			await context.route("**/*", (route) => (this.#admits(context, route.request()) ? route.fallback() : route.abort("blockedbyclient")));
+			this.#routed.add(context);
+		}
+		const cdp = await context.newCDPSession(page);
+		await cdp.send("Network.enable");
+		await cdp.send("Network.emulateNetworkConditionsByRule", { matchedNetworkConditions: heldTo(own) });
+		return () => cdp.detach();
+	}
+
+	#admits(context: BrowserContext, request: Request): boolean {
+		const page = pageOf(request);
+		if (page === undefined) return ![...this.#held.keys()].some((held) => held.context() === context);
+		if (this.#windows.has(page)) return false;
+		const held = this.#held.get(page);
+		return held === undefined || holdsItsContent(request.url()) || held.own.has(new URL(request.url()).origin);
+	}
+
+	/** Notes an address that `request` asks to open in the place of `page`, itself or as a redirect leads to it, where it isn't one of the held origins. */
+	#noteOpening(page: Page, request: Request): void {
+		const held = this.#held.get(page);
+		if (held === undefined || !request.isNavigationRequest() || request.frame() !== page.mainFrame()) return;
+		if (!held.own.has(new URL(request.url()).origin)) held.refused = request.url();
+	}
+
+	async #release(page: Page): Promise<void> {
+		this.#windows.delete(page);
+		const held = this.#held.get(page);
+		if (held === undefined) return;
+		this.#held.delete(page);
+		await held.end();
+	}
+}

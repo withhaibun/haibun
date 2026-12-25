@@ -104,7 +104,7 @@ import {
 } from "./pipelines/page-input.js";
 import { canvasIsEmpty, readThePage, screenshotOf } from "./pipelines/page-reads.js";
 import { RelayTabs } from "./pipelines/relay-tabs.js";
-import { AUTHORIZATION, authorization, logout, request, requestToken, setExtraHTTPHeaders, type TRestContext, jsonResponse } from "./pipelines/rest.js";
+import { AUTHORIZATION, authorization, logout, request, requestToken, setApiUserAgent, setExtraHTTPHeaders, type TRestContext, jsonResponse } from "./pipelines/rest.js";
 import { captureScreenshot } from "./pipelines/screenshots.js";
 import type { TBrowserOptions, TBrowserRelay, TTwin } from "./ports.js";
 import { browserPorts, closeBrowsers, serveRelay, type TBrowserPorts } from "./root.js";
@@ -862,7 +862,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				description: "Sets the User-Agent header that the HTTP request steps send, for the rest of the feature.",
 				contract: { changes: [] },
 				action: ({ agent }) => {
-					this.session.apiUserAgent = agent;
+					setApiUserAgent(this.session, agent);
 					return OK;
 				},
 			},

@@ -835,8 +835,25 @@ export function admitOpening(opening: TOpening): void {
  *  `what` doesn't hold the address, which may state a user and a password. */
 export const admitNamedConnection = (what: string, address: string | URL): void => admitOpening({ action: CAVEATED_ACTION.egress, what, ...connectionOf(address) });
 
-/** Whether the instance that runs the step in flight serves the origin of `address`. Outside a step, it serves none. */
-const isServedHere = (address: string | URL): boolean => inCall()?.step?.servedAt?.includes(new URL(address).origin) === true;
+/** Returns the origins that the instance that runs the step in flight serves. Outside a step, it serves none. */
+export function servedOrigins(): readonly string[] {
+	const served = inCall()?.step?.servedAt;
+	return served === undefined ? [] : served;
+}
+
+/** Whether the call in force is of a model's turn that opened above what a receiver outside the instance's records receives. */
+export function isTurnHeld(): boolean {
+	const turn = turnBound();
+	return turn !== undefined && turnRefusal(outsideReceiver("another host"), turn) !== undefined;
+}
+
+/** Throws in a model's turn that `isTurnHeld` holds, for what a call of it sends to `receiver`, outside the instance's records. */
+export const refuseTurnOutside = (receiver: string): void => refuseTurnAbove(outsideReceiver(receiver), turnBound());
+
+/** Throws as `refuseTurnOutside` does, for what a call sends to `address`, unless this instance serves its origin. The refusal names the address by its host. */
+export function refuseTurnAt(address: string | URL): void {
+	if (!servedOrigins().includes(new URL(address).origin)) refuseTurnOutside(connectionOf(address).host);
+}
 
 /** Admits a connection to `address`, which a step's argument states and `what` names, as `admitNamedConnection` does, and refuses it in a model's
  *  turn that opened above what a receiver outside the instance's records receives. The refusal names the address by its host. */
@@ -846,15 +863,12 @@ const isServedHere = (address: string | URL): boolean => inCall()?.step?.servedA
 // verifies a credential.
 export function admitConnection(what: string, address: string | URL): void {
 	admitNamedConnection(what, address);
-	if (!isServedHere(address)) refuseTurnAbove(outsideReceiver(connectionOf(address).host), turnBound());
+	refuseTurnAt(address);
 }
 
 /** Whether something bounds where the call in force connects: a caveat of its capability, or a turn whose reads an outside receiver doesn't receive.
  *  A client that follows redirects itself holds each one to `admitConnection` in such a call. */
-export function isConnectionBounded(): boolean {
-	const [caveats, turn] = [inCall()?.caveats, turnBound()];
-	return caveats !== undefined || (turn !== undefined && turnRefusal(outsideReceiver("another host"), turn) !== undefined);
-}
+export const isConnectionBounded = (): boolean => inCall()?.caveats !== undefined || isTurnHeld();
 
 /** The refusal of `opening` where `refusing`, a caveat of the call's capability, doesn't admit it: the opening, the host, port or executable it names,
  *  and the caveat that refuses it. */

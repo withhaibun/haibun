@@ -7,13 +7,14 @@ import type { TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
 import type { BrowserSession } from "./browser-session.js";
+import { PAGE_USE } from "./page-hold.js";
 
 /** The media type of a saved screenshot. */
 const SCREENSHOT_FORMAT = MEDIA_TYPE.png;
 
 /** Screenshots the page for `event` of `step`, into actuality's storage, and returns the address actuality serves it at, logging where it was saved. */
 export async function captureScreenshot(session: BrowserSession, world: TWorld, storage: AStorage, event: string, step: Pick<TStepResult, "seqPath">): Promise<TImageReference> {
-	const buffer = await session.withPage((page) => page.screenshot());
+	const buffer = await session.withPage((page) => page.screenshot(), PAGE_USE.read);
 	const { path } = await saveStepArtifact(world, storage, step.seqPath, { artifactType: "image", filename: `${event}.png`, contents: buffer, mimetype: SCREENSHOT_FORMAT });
 	const contentUrl = artifactAddress(path);
 	world.eventLogger.debug(`${event} screenshot at ${contentUrl}`);

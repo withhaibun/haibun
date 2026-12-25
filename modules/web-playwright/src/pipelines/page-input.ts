@@ -7,6 +7,7 @@ import { locatorOf, wayLocator } from "../derivations/locators.js";
 import { pageTargetOf } from "../derivations/page-target.js";
 import type { BrowserSession, TPageScope } from "./browser-session.js";
 import { attempted, locateByDomain, locateWith } from "./locate.js";
+import { PAGE_USE } from "./page-hold.js";
 
 /** What a dialog the page opened holds, as the step that accepts it keeps it. */
 type TDialogSays = { defaultValue: string; message: string; type: string };
@@ -124,12 +125,14 @@ export const waitFor = (session: BrowserSession, target: TStepValue): Promise<TA
 			await locateByDomain(scope, target, session)
 				.first()
 				.waitFor({ state: attached ? "attached" : VISIBLE });
-		}),
+		}, PAGE_USE.read),
 	);
 
 /** Waits until the first element a target locates is gone: detached or hidden, so a page that took it away is proved at once. */
 export const waitGone = (session: BrowserSession, target: TStepValue): Promise<TActionResult> =>
-	attempted(`wait until ${String(target.value)} is gone`, () => session.withScope((scope) => locateByDomain(scope, target, session).first().waitFor({ state: "hidden" })));
+	attempted(`wait until ${String(target.value)} is gone`, () =>
+		session.withScope((scope) => locateByDomain(scope, target, session).first().waitFor({ state: "hidden" }), PAGE_USE.read),
+	);
 
 /** Turns the mouse wheel over the element a target locates, up by the element's own height, as a reader reading back does. */
 export const scrollUpAScreen = (session: BrowserSession, target: TStepValue): Promise<TActionResult> =>
@@ -167,7 +170,7 @@ export const setTimeouts = (session: BrowserSession, timeout: number): Promise<v
 	session.withPage((page) => {
 		page.setDefaultTimeout(timeout);
 		page.setDefaultNavigationTimeout(timeout);
-	});
+	}, PAGE_USE.read);
 
 /** Accepts each dialog the page opens from now, and keeps what it held through `keep`. */
 export const acceptDialogs = (session: BrowserSession, keep: (said: TDialogSays) => void): Promise<void> =>
@@ -198,7 +201,7 @@ export async function withinContainer<T>(session: BrowserSession, container: TSt
 				throw new Error(`the container ${source} isn't on the page: ${errorDetail(error)}`);
 			});
 		return { located, ...read };
-	});
+	}, PAGE_USE.read);
 	const scope = found.tag === "IFRAME" ? found.located.contentFrame().locator(":root") : found.located;
 	const result = await session.withinScope({ scope, source }, run);
 	if (!found.slotted || !isRefused(result)) return result;
