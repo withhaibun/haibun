@@ -13,6 +13,8 @@ const PORTRAIT = { width: 1000, height: 1400 };
 /** A window whose columns stand in one row, and one narrow enough that they wrap. */
 const WIDE = { width: 1440, height: 900 };
 const NARROW = { width: 390, height: 844 };
+/** A window whose columns wrap, and which is wide enough that two stand side by side. */
+const SQUARE = { width: 900, height: 900 };
 /** The key of the column that holds a view longer than it. */
 const LONG_KEY = "long";
 /** How far a reader scrolled it. */
@@ -72,13 +74,19 @@ test("keeps a reader's place in a column as the window narrows until the columns
 	}
 });
 
-test("shows the whole of the active column as the window narrows until the columns wrap", async () => {
+test.each([
+	{ through: "from a row", windows: [NARROW] },
+	{ through: "from side by side", windows: [SQUARE, NARROW] },
+])("shows the whole of the active column as the window narrows until the columns stand under one another, $through", async ({ windows }) => {
 	await readsLongView();
 	await mounted.page.evaluate((strip) => {
 		const held = document.querySelector<ShuColumnStrip>(strip);
 		held?.activatePane(held.panes.length - 1);
 	}, SHU_TAG.COLUMN_STRIP);
-	await mounted.page.setViewportSize(NARROW);
+	for (const window of windows) {
+		await mounted.page.setViewportSize(window);
+		await mounted.page.waitForFunction((width) => document.querySelector("shu-column-strip")?.clientWidth === width, window.width);
+	}
 	await expect
 		.poll(() =>
 			mounted.page.evaluate(
@@ -90,6 +98,22 @@ test("shows the whole of the active column as the window narrows until the colum
 			),
 		)
 		.toBe(true);
+});
+
+test("gives a wrapped column that stands alone the height of the strip", async () => {
+	await mounted.page.setViewportSize(NARROW);
+	const below = () =>
+		mounted.page.evaluate(
+			async ({ strip, pane }) => {
+				const [index, column] = [...document.querySelectorAll<ShuColumnPane>(pane)];
+				index?.setMinimized(true);
+				await index?.updateComplete;
+				const [shown, box] = [document.querySelector(strip), column].map((held) => held?.getBoundingClientRect());
+				return Math.round((shown?.bottom ?? 0) - (box?.bottom ?? 0));
+			},
+			{ strip: SHU_TAG.COLUMN_STRIP, pane: SHU_TAG.COLUMN_PANE },
+		);
+	await expect.poll(below).toBe(0);
 });
 
 test("holds a wrapped column where it stands as the column before it takes in what it shows, so the column a reader opened stays in the window", async () => {
