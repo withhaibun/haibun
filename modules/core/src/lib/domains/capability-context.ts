@@ -169,14 +169,9 @@ const ACTUALITY_CALL: TCallContext = { callerKind: CALLER_KIND.instance };
 /** The call in progress, or actuality's own call outside every call, for a call derived from it. */
 export const callInForce = (): TCallContext => inCall() ?? ACTUALITY_CALL;
 
-// C-DECISION: `reading at` narrows what a step reads and states no level to write at, and the step still reads its arguments as its author does. So what the step writes and states no level for is at
-// the level of those arguments, and a line that writes a private value at a wider level states that level (`at access`).
-/** The level the call in progress writes its records at: the one a combinator states (`at {accessLevel}, {statement}`), or else the level its step read its arguments at, where that is above the level the
- *  call reads at. Undefined where neither is. */
-export const callWriteLevel = (): AccessLevel | undefined => {
-	const call = inCall();
-	return call?.writeLevel ?? call?.step?.argumentsAt?.();
-};
+/** The level the call in progress writes its records at, where a combinator states it (`at {accessLevel}, {statement}`), or undefined
+ *  where it doesn't. */
+export const callWriteLevel = (): AccessLevel | undefined => inCall()?.writeLevel;
 
 /** The value a call holds of each qualifier a step may require. */
 const QUALIFIER_VALUE: Record<TRequirableQualifier, (call: TCallContext) => unknown> = {
@@ -192,6 +187,9 @@ export const callStates = (call: TCallContext | undefined, name: TRequirableQual
 /** Returns the level a writer states on a record of `declared`'s type where the writer's input doesn't state one: the level the call
  *  writes at, where a combinator states it (`at access`), else the type's level within the writer's bound (`writtenAt`). */
 export const callLevelOf = (declared: TTypeLevels): AccessLevel => writtenAt(callWriteLevel(), declared, writeBound());
+
+/** Returns the level of a record of `declared`'s type that states the level the call in progress reads at, as a step's record and a standing query do, whatever level its arguments were read at. */
+export const callReadLevelOf = (declared: TTypeLevels): AccessLevel => writtenAt(undefined, declared, { ...writeBound(), argumentsAt: undefined });
 
 /** The named store targeted by `at store {store}, {statement}`, or undefined when using the default store. */
 export const callStoreName = (): string | undefined => inCall()?.storeName;
@@ -641,13 +639,15 @@ export const callTurn = (): { turn?: TReaderLimit } => {
 };
 
 /** Returns the bound of the writes and events of the call in progress: the call's ceiling, what its caller holds, whether it reads records, and
- *  what confines its private reads. The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't
+ *  what confines its private reads, with the level its step read its arguments at. The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't
  *  read a record, so a ceiling doesn't bound its writes. Its write is gated by the write's own action, and `writtenAt` writes it at the level it
  *  states or its type declares. */
+// C-DECISION: `reading at` narrows what a step reads and states no level to write at, and the step still reads its arguments as its author does. So what the step writes and states no level for, a record
+// or an event, is at least as private as those arguments, and a line that writes a private value at a wider level states that level (`at access`).
 export function writeBound(): TWriteBound {
-	const { readScope: scope, held } = { ...inCall() };
+	const { readScope: scope, held, step } = { ...inCall() };
 	const refused = scope !== undefined && "refusal" in scope;
-	return { ceiling: refused ? undefined : scope?.ceiling, held, readsRecords: !refused, ...confinementOf(scope) };
+	return { ceiling: refused ? undefined : scope?.ceiling, held, readsRecords: !refused, argumentsAt: step?.argumentsAt?.(), ...confinementOf(scope) };
 }
 
 /** Returns `call` with its reads also confined to the `audience` a presented capability states, and its openings also bounded by the

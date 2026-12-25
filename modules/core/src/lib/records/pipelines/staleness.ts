@@ -20,8 +20,7 @@ import { SEQ_PATH_FIELD } from "../../actuality/domains/seq-path.js";
 import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
-import { runAsInstance, writeBound } from "../../domains/capability-context.js";
-import { writtenAt } from "../../domains/actions.js";
+import { callReadLevelOf, runAsInstance } from "../../domains/capability-context.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
@@ -167,7 +166,7 @@ async function latestInvalidation(store: TRecordReader, record: TRecordName): Pr
 /** The record of the standing query `subscriber` registers as `name` for `statement`, at the level the store writes a standing query of the
  *  call in force, due at `now`, with the path `sourcePath` of the file whose line watches it where the line states one. */
 export const watchedQuery = (name: string, statement: TStatedStatement, subscriber: string, now: Date, sourcePath?: string): TNode =>
-	registeredQuery(name, statement, writtenAt(undefined, STANDING_QUERY_LEVELS, writeBound()), subscriber, now, sourcePath);
+	registeredQuery(name, statement, callReadLevelOf(STANDING_QUERY_LEVELS), subscriber, now, sourcePath);
 
 /** Whether `latest`, the latest invalidation of a record, states the record stale: a write of a record it depends on started it, and
  *  the record's own write didn't. */

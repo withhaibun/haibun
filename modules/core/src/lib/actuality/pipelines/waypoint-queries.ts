@@ -12,8 +12,7 @@ import { phraseParts } from "../../steps/domains/phrase.js";
 import { readCheck, UNREAD_ISSUE, unreadCause } from "../../steps/derivations/read-statement.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import { ACCESS_BROADEST_FIRST, AccessQuery, statedLevel } from "../../domains/access-levels.js";
-import { writeBound } from "../../domains/capability-context.js";
-import { writtenAt } from "../../domains/actions.js";
+import { callReadLevelOf } from "../../domains/capability-context.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -117,7 +116,7 @@ export class WaypointQueries {
 		if ("refused" in query) return;
 		const { world } = this;
 		const store = world.shared.getStore();
-		const level = writtenAt(undefined, STANDING_QUERY_LEVELS, writeBound());
+		const level = callReadLevelOf(STANDING_QUERY_LEVELS);
 		const id = waypointQueryIdOf(rule.outcome, level);
 		const held = await recordOf(store, STANDING_QUERY_LABEL, id, AccessQuery.all);
 		if (held === undefined || !evaluatesStatement(query.statement, StandingQuerySchema.parse(held))) {

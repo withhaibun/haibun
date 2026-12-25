@@ -14,6 +14,7 @@ import {
 	AccessQuery,
 	LinkRelations,
 	narrowerAccess,
+	readMoreWidely,
 	narrowerCeiling,
 	broadestOf,
 	type AccessCeiling,
@@ -287,8 +288,9 @@ export const writeAction = (level: AccessLevel): string => `${WRITE_PREFIX}${lev
 export type TAccessBound = TReadBound & { held: string | string[] | undefined };
 
 /** The bounds on a writer: those on the caller, and `readsRecords`, whether it reads any record. A ceiling bounds neither the instance's own
- *  writes nor those of a caller without a read action, and the instance reads every record and that caller none. */
-export type TWriteBound = TAccessBound & { readonly readsRecords: boolean };
+ *  writes nor those of a caller without a read action, and the instance reads every record and that caller none. `argumentsAt` is the level the
+ *  step that writes read its arguments at, where that is above the level its call reads at. */
+export type TWriteBound = TAccessBound & { readonly readsRecords: boolean; readonly argumentsAt?: AccessLevel | undefined };
 
 /** The types a component's delegation names, as a refusal states them. */
 export const typesRead = (reads: readonly string[]): string => (reads.length === 0 ? "no type" : reads.join(", "));
@@ -346,7 +348,11 @@ export const undeclaredLevelRefusal = (type: string, stated: AccessLevel, levels
 export const followedUndeclaredLevelRefusal = (type: string, level: AccessLevel, levels: readonly AccessLevel[]): string =>
 	`a record of ${type} with no access level would be written at the writer's ceiling ${level}, and the type doesn't declare that level: it declares ${levels.join(", ")}. Set one of the declared levels on the record.`;
 
-export function writtenAt(stated: AccessLevel | undefined, declared: TTypeLevels | undefined, bound: TAccessBound): AccessLevel {
+/** The refusal of a write with no stated level, derived from a value read at `readAt`, where the type declares only levels that more readers read. */
+export const derivedUndeclaredLevelRefusal = (type: string, readAt: AccessLevel, levels: readonly AccessLevel[]): string =>
+	`a record of ${type} with no access level would hold a value read at ${readAt}, and the type only declares the levels ${levels.join(", ")}, which more readers read. Set one of the declared levels on the record.`;
+
+export function writtenAt(stated: AccessLevel | undefined, declared: TTypeLevels | undefined, bound: TAccessBound & Pick<TWriteBound, "argumentsAt">): AccessLevel {
 	if (stated !== undefined) {
 		if (declared !== undefined && !declared.levels.includes(stated)) throw new Error(undeclaredLevelRefusal(declared.type, stated, declared.levels));
 		return withinBound(stated, bound);
@@ -354,10 +360,17 @@ export function writtenAt(stated: AccessLevel | undefined, declared: TTypeLevels
 	if (declared === undefined)
 		throw new Error("the record has no access level, and its type doesn't declare one, so it can't be written. Set accessLevel on the record, or declare accessLevel on its type.");
 	const [only, ...others] = declared.levels;
-	if (only !== undefined && others.length === 0) return withinBound(only, bound);
-	const level = followedLevel(declared.levels, bound);
+	const level = only !== undefined && others.length === 0 ? withinBound(only, bound) : followedLevel(declared.levels, bound);
+	if (bound.argumentsAt !== undefined && readMoreWidely(level, bound.argumentsAt)) return derivedLevel(declared, bound.argumentsAt, bound);
 	if (declared.levels.includes(level)) return level;
 	throw new Error(followedUndeclaredLevelRefusal(declared.type, level, declared.levels));
+}
+
+/** Returns the level of a write derived from a value read at `readAt`: of the levels the type declares that no more readers read than the value, the one most readers read. */
+function derivedLevel({ type, levels }: TTypeLevels, readAt: AccessLevel, bound: TAccessBound): AccessLevel {
+	const admitted = levels.filter((level) => !readMoreWidely(level, readAt));
+	if (admitted.length === 0) throw new Error(derivedUndeclaredLevelRefusal(type, readAt, levels));
+	return withinBound(admitted.reduce(narrowerAccess), bound);
 }
 
 /** Returns the level a write takes where it follows its writer: the narrower of the broadest of `levels` and the writer's

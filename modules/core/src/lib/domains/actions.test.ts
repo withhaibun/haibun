@@ -31,12 +31,13 @@ import {
 	writeAction,
 	writesAtEveryLevel,
 	writtenAt,
+	derivedUndeclaredLevelRefusal,
 	narrowedAudience,
 	followedUndeclaredLevelRefusal,
 	undeclaredLevelRefusal,
 } from "./actions.js";
 import { STORED_RECORD_WITHOUT_LEVEL, unknownAccessLevelRefusal } from "./access-levels.js";
-import { Access, levelsWithin, withinAccess } from "./resources.js";
+import { Access, type AccessLevel, levelsWithin, withinAccess } from "./resources.js";
 import { REFUSAL_CAUSE } from "./refusal.js";
 import { OUTSIDE_ACTION } from "./vocabularies.js";
 import { recordChange } from "../steps/domains/contract.js";
@@ -366,6 +367,16 @@ describe("the level of a written record", () => {
 		expect(() => writtenAt(Access.opened, { type: "Shared", levels: [Access.private, Access.public] }, run)).toThrow(
 			undeclaredLevelRefusal("Shared", Access.opened, [Access.private, Access.public]),
 		);
+	});
+
+	it("is no more widely read than the arguments its step read where it states none, and the one most readers read of those the type declares", () => {
+		const derived = (levels: AccessLevel[], argumentsAt: AccessLevel) => writtenAt(undefined, { type: "Derived", levels }, { ...publicReader, argumentsAt });
+		expect(derived(EVERY.levels, Access.private)).toBe(Access.private);
+		expect(derived(EVERY.levels, Access.opened)).toBe(Access.opened);
+		expect(derived([Access.private, Access.public], Access.opened), "a type that doesn't declare the arguments' level").toBe(Access.private);
+		expect(derived(KEPT.levels, Access.opened)).toBe(Access.private);
+		expect(() => derived(PUBLISHED.levels, Access.private)).toThrow(derivedUndeclaredLevelRefusal("Derived", Access.private, PUBLISHED.levels));
+		expect(writtenAt(Access.public, EVERY, { ...publicReader, argumentsAt: Access.private }), "a level the write states").toBe(Access.public);
 	});
 
 	it("is the narrower of a type's broadest level and the writer's ceiling where a write to a type of several levels doesn't state one, so the writer reads back what it wrote", () => {

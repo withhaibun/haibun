@@ -68,6 +68,8 @@ const CARD = {
 class RecordsReader extends AStepper implements IHasCycles {
 	description = "Reads the records and the events of the lines before its own, as a test states.";
 	private readonly events: THaibunEvent[] = [];
+	/** What a line does after it ends. */
+	private later: Promise<void> | undefined;
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
 		world.eventLogger.subscribe((event) => void this.events.push(event));
@@ -104,10 +106,27 @@ class RecordsReader extends AStepper implements IHasCycles {
 				return actionOK();
 			},
 		},
+		note: {
+			description: TEST_STEP,
+			gwta: `log that {who: ${DOMAIN_TEXT}} came`,
+			action: ({ who }) => {
+				this.getWorld().eventLogger.info(`${who} came`);
+				return actionOK();
+			},
+		},
+		noteLater: {
+			description: TEST_STEP,
+			gwta: `log after the line that {who: ${DOMAIN_TEXT}} came`,
+			action: ({ who }) => {
+				this.later = new Promise((resolve) => setImmediate(resolve)).then(() => this.getWorld().eventLogger.info(`${who} came`));
+				return actionOK();
+			},
+		},
 		readRecords: {
 			description: TEST_STEP,
 			gwta: PROBE,
 			action: async () => {
+				await this.later;
 				await reads?.(this.getWorld(), this.events);
 				reads = undefined;
 				return actionOK();
@@ -213,6 +232,8 @@ export function describeProofReaders(name: string, steppers: CStepper[]): void {
 			["the argument that a record without a stated level holds", 'reading at "public", given two as one'],
 			["the argument in braces that a record without a stated level holds", 'reading at "public", given two as {one}'],
 			["a member that a record without a stated level holds", 'every name in names is reading at "public", given two as name'],
+			["the argument a step logs without a level", 'reading at "public", log that one came'],
+			["the argument a step logs after its line ends", 'reading at "public", log after the line that one came'],
 			["the argument that a record beneath a waypoint holds", 'reading at "public", if show steps then One is copied'],
 		])(
 			"states no value read above public to a public reader, in a record, its derivation, its N3, a fact, a variable, an EARL assertion or an event: %s",

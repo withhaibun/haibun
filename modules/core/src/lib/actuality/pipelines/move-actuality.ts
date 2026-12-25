@@ -7,8 +7,7 @@ import type { TLifecycleEvent, TStepEndEvent } from "../../domains/protocol.js";
 import type { TWorld } from "../domains/world.js";
 import type { TWritePort } from "../../records/domains/unit.js";
 import { SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
-import { turnBound, writeBound } from "../../domains/capability-context.js";
-import { writtenAt } from "../../domains/actions.js";
+import { callReadLevelOf, turnBound } from "../../domains/capability-context.js";
 import { actualityFeatureOf, SEQ_PATH_LEVELS } from "../domains/seq-path.js";
 import { recordTime } from "../domains/record-time.js";
 import type { TActuality, TActualityMove } from "../machines/actuality.js";
@@ -31,7 +30,7 @@ export type TLineEnded = { ended: TStepEndEvent; began: number };
 const levelNode = (record: TStepRecord) => ({ "@type": SEQ_PATH_LABEL, ...record });
 
 /** The level at which the call in progress writes a SeqPath record, which is the level it reads at. */
-export const recordLevel = (): AccessLevel => writtenAt(undefined, SEQ_PATH_LEVELS, writeBound());
+export const recordLevel = (): AccessLevel => callReadLevelOf(SEQ_PATH_LEVELS);
 
 /** What a SeqPath record that the call in progress writes of an activity `performedBy` performs states of the call: the level the call writes it at, that principal, and the
  *  level the call's turn reads at. */

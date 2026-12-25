@@ -42,6 +42,7 @@ import { AccessQuery, LinkRelations, moreRestricted, NOTE_LABEL, SEQ_PATH_LABEL,
 import { SEQ_PATH_EDGE, actualityFeatureOf, formatRecordName, type TRecordName } from "../domains/seq-path.js";
 import { listedStatement, runRegistry, type StepRegistry } from "../../steps/pipelines/step-registry.js";
 import type { TList } from "../../domains/lists.js";
+import type { TStepLevel } from "../machines/step-levels.js";
 import { stepMethodName, hostScopedMethodName } from "../../steps/domains/step-method.js";
 import { StepArguments } from "../../steps/pipelines/populate-action-args.js";
 import { authorizeToolCapability } from "../../steps/pipelines/gate.js";
@@ -271,8 +272,9 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	/** The step's result as its record, its events and its facts state it. */
 	const recordable = (result: TActionResult): TActionResult => recordedResult(result, quotes());
 	let started: TStepRecord | undefined;
+	let begun: Readonly<TStepLevel> | undefined;
 	if (accessLevel !== undefined) {
-		world.runtime.stepLevels.begin(featureStep.seqPath, accessLevel, values?.readAt, narrowed !== undefined);
+		begun = world.runtime.stepLevels.begin(featureStep.seqPath, accessLevel, values?.readAt, narrowed !== undefined);
 		await moveActuality(world, stepStartEvent(stated, called, tool.isAsync, world.clock.now()));
 		started = await writeStepStart(
 			world,
@@ -303,7 +305,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 		reportsAt: featureStep.isSubStep ? SUBSTEP_LEVEL : undefined,
 		writes: stepWrites(action.step, method, persistedAsOf),
 		servedAt: world.runtime.servedAt,
-		argumentsAt: () => world.runtime.stepLevels.readAt(featureStep.seqPath),
+		argumentsAt: () => begun?.readAt,
 		...attributed,
 	};
 	let actionResult: TActionResult | undefined;

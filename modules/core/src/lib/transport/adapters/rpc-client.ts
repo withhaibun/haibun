@@ -3,7 +3,7 @@ import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { RefusalError } from "../../domains/refusal-terms.js";
 import { errorDetail } from "../../domains/util.js";
 import { backoffMs } from "../../domains/pacing.js";
-import { callConfinement, callTurn, callWriteLevel, readingAt } from "../../domains/capability-context.js";
+import { callConfinement, callTurn, callWriteLevel, readingAt, writeBound } from "../../domains/capability-context.js";
 import {
 	parsedAnswer,
 	RPC_CALL_FAILED,
@@ -200,7 +200,7 @@ export class RpcClient {
 	/** Returns what a call to `method` states: its call id under `idPrefix`, its params, the caller's read and write levels, and the audience
 	 *  and the types that confine its private reads. */
 	private statedCall(idPrefix: string, method: string, params: Record<string, unknown>, under: number[] | undefined): TStatedCall {
-		return { id: rpcCallId(idPrefix), method, params, under, readingAt: readingAt(), writingAt: callWriteLevel(), ...callConfinement(), ...callTurn() };
+		return { id: rpcCallId(idPrefix), method, params, under, readingAt: readingAt(), writingAt: callWriteLevel() ?? writeBound().argumentsAt, ...callConfinement(), ...callTurn() };
 	}
 
 	/** Performs the instance's handshake and returns its hostId, site principal and actualityId. Every later call states that
