@@ -53,11 +53,16 @@ export const OWNED_BODY = { rel: HAS_BODY_EDGE, range: BODY_LABEL, owns: true } 
 export const READING_LABEL = "Reading";
 
 /**
- * A Revision is an earlier state of a part of a record whose type keeps its revisions (`THypermediaTopology.edits`): the part's
- * fields as the store held them before an edit changed them, at the part's level, naming the part by `revisionOf`
- * (`dcterms:isVersionOf`). A store writes it in the unit of the edit, so an edit and its Revision are written together or not at all.
+ * A Revision is an earlier state of a part of a record whose type keeps its revisions (`THypermediaTopology.keepsRevisions`): the
+ * part's fields as the store held them before an edit changed them, naming the part by `revisionOf` (`dcterms:isVersionOf`). Its level is the
+ * narrower of the part's levels before and after the edit. A store writes it in the unit of the edit, so an edit and its Revision are written
+ * together or not at all.
  */
 export const REVISION_LABEL = "Revision";
+
+/** A draft of a Body's text, which several people edit at the same time, and one change of it. `text-draft.ts` declares their schemas. */
+export const TEXT_DRAFT_LABEL = "TextDraft";
+export const TEXT_DRAFT_UPDATE_LABEL = "TextDraftUpdate";
 
 /**
  * A SeqPath is the hierarchical step identifier reified as a graph node.

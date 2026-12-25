@@ -13,7 +13,7 @@ import type { z } from "zod";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 import type { TReadDeclaration, TReadDeclarations } from "./read-records.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
-import { edgeWriteOf, type TEdgeDeclaration, type TEdgeWrite, type TPartDeclaration } from "./edge-declarations.js";
+import { edgeWriteOf, reaches, type TEdgeDeclaration, type TEdgeWrite, type TPartDeclaration } from "./edge-declarations.js";
 import type { TPartChanges } from "./contract-writes.js";
 import {
 	NODE_KEY,
@@ -114,6 +114,7 @@ const VOCABULARY_EDGE: TEdgeDeclaration = {
 	boundsLevel: false,
 	recallBy: false,
 	attributesWriter: false,
+	dependent: false,
 	observesActuality: false,
 	composed: false,
 };
@@ -195,8 +196,6 @@ export const derivedIdMismatchRefusal = (label: string, keyNames: string, derive
 	`a ${label} record's id is derived from its key ${keyNames}, which gives ${derived}, but this record gives the id ${stated}. Leave the id out.`;
 /** Why a write that states a target of a type its edge doesn't reach is refused. */
 export const EDGE_RANGE_ISSUE = "edge-range";
-/** Whether an edge reaches a record of the type `label`: one of its ranges, or any type where its range is open. */
-const reaches = ({ ranges }: TEdgeDeclaration, label: string): boolean => ranges.length === 0 || ranges.includes(label);
 /** The refusal of a record embedded under an edge that doesn't reach its type. */
 export const embeddedTypeRefusal = (label: string, rel: string, ranges: readonly string[], toLabel: string): string =>
 	`${label}'s edge ${rel} must point to ${ranges.join(" or ")}, but the record embedded under it is a ${toLabel}. Embed a record of a type the edge reaches.`;
@@ -512,13 +511,13 @@ export function partDeclarationOf({
 	contents,
 	observesActuality,
 	writtenByEngine,
-	edits,
+	keepsRevisions,
 	nameFrom,
 	claim,
 	idNamesNode,
 }: Pick<
 	TReadDeclaration,
-	"id" | "keys" | "schema" | "edges" | "digests" | "contents" | "observesActuality" | "writtenByEngine" | "edits" | "nameFrom" | "claim" | "idNamesNode"
+	"id" | "keys" | "schema" | "edges" | "digests" | "contents" | "observesActuality" | "writtenByEngine" | "keepsRevisions" | "nameFrom" | "claim" | "idNamesNode"
 >): TPartDeclaration {
 	const digested = {
 		...(digests === undefined ? {} : { digests }),
@@ -526,7 +525,7 @@ export function partDeclarationOf({
 		...(contents === undefined ? {} : { contents }),
 		...(observesActuality === undefined ? {} : { observesActuality }),
 		...(writtenByEngine === undefined ? {} : { writtenByEngine }),
-		...(edits === undefined ? {} : { edits }),
+		...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 		...(nameFrom === undefined ? {} : { nameFrom }),
 		...(claim === undefined ? {} : { claim }),
 		...(idNamesNode === undefined ? {} : { idNamesNode }),

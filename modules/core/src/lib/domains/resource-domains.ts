@@ -233,13 +233,13 @@ export const revisionDomainDefinition: TDomainDefinition = declareDomain({
 	topology: {
 		persistedAs: REVISION_LABEL,
 		displayLabel: LinkRelations.REVISION_OF.rel,
-		// A Revision is written at the level of the part it keeps, which can be any level.
+		// A Revision is written at the level its part was read at, or at the part's new level where fewer readers read it.
 		accessLevel: ACCESS_BROADEST_FIRST,
 		type: PROV_ENTITY,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, fields: LinkRelations.VALUE.rel },
 		// The record whose earlier state a Revision keeps. A reference, since a Revision of a Body names a part its record owns.
-		edges: { [LinkRelations.REVISION_OF.rel]: { rel: LinkRelations.REVISION_OF.rel, range: RESOURCE_LABEL, reference: true } },
+		edges: { [LinkRelations.REVISION_OF.rel]: { rel: LinkRelations.REVISION_OF.rel, range: RESOURCE_LABEL, reference: true, dependent: true } },
 		sortColumns: { generatedAtTime: TIME_COLUMN },
 	},
 });

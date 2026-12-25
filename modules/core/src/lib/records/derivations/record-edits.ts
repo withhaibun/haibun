@@ -1,12 +1,13 @@
 /**
  * An edit of a record a store holds, as each store's write derives it from a unit's parts and what it holds of them: a write that
- * changes a held part of a record whose type states its edits (`THypermediaTopology.edits`) stamps `updated` on the record, so a
- * reader reads that it was edited and when, and where the type keeps its revisions, the write states a `Revision` of each part it
- * changes: the part's earlier fields, at the part's level, naming the part by `revisionOf`. Each store calls it in its one write, so
- * each path that edits a record, a step's, a page's call's and an inbound activity's, is stamped and kept alike.
+ * changes a held part of a record whose type keeps its revisions (`THypermediaTopology.keepsRevisions`) stamps `updated` on the record,
+ * so a reader reads that it was edited and when, and states a `Revision` of each part it changes: the part's earlier fields, naming the
+ * part by `revisionOf`, at the more restricted of the level the store held the part at and the level the write gives it, so an edit
+ * that opens a record doesn't open its earlier text. Each store calls it in its one write, so each path that edits a record, a step's,
+ * a page's call's and an inbound activity's, is stamped and kept alike.
  */
 import { contentAddress } from "../../domains/content-address.js";
-import { EDIT_REVISIONS, LinkRelations, REVISION_LABEL } from "../../domains/resources.js";
+import { type AccessLevel, LinkRelations, moreRestricted, REVISION_LABEL } from "../../domains/resources.js";
 import type { TRecordName } from "../domains/unit.js";
 import { EDGE_TARGET, type TPartDeclaration } from "./edge-declarations.js";
 import { changedFields, type TPart } from "./unit-parts.js";
@@ -14,64 +15,63 @@ import { changedFields, type TPart } from "./unit-parts.js";
 /** The field an edit stamps with the time of the write. */
 export const UPDATED = LinkRelations.UPDATED.rel;
 
-/** The fields whose change isn't an edit of what a record states: the stamp of an edit, and the level the record is read at, which a
- *  write that publishes the record raises. */
-const UNEDITED_FIELDS: ReadonlySet<string> = new Set([UPDATED, LinkRelations.ACCESS_LEVEL.rel]);
+/** The fields whose change isn't an edit of what a record states: the stamp of an edit, the level the record is read at, which a write
+ *  that publishes the record raises, and the step that wrote the record, which a dispatch of a step cell states again. */
+const UNEDITED_FIELDS: ReadonlySet<string> = new Set([UPDATED, LinkRelations.ACCESS_LEVEL.rel, LinkRelations.SEQ_PATH.rel]);
 
-/** What an edit reads of a store's write: each part's declaration, the fields the store holds of a part's record, the time of the
- *  write, read only where the write edits a record, and a part the store doesn't hold, as the store's write holds it. */
+/** What an edit reads of a store's write: each part's declaration, the fields and the level the store holds a part's record at, the time
+ *  of the write, read only where the write edits a record, and a part the store doesn't hold, as the store's write holds it. */
 export type TEditReads<T extends { part: TPart }> = {
 	declarationOf: (label: string) => TPartDeclaration | undefined;
-	heldFieldsOf: (held: T) => Readonly<Record<string, unknown>> | undefined;
+	heldOf: (held: T) => { readonly fields: Readonly<Record<string, unknown>>; readonly level: AccessLevel } | undefined;
 	unheld: (part: TPart) => T;
 	at: () => string;
 };
 
-/** The id of the Revision of a part's earlier fields: the content address of the part's name and its canonical fields, so a write that states the same
- *  earlier fields again names the same Revision regardless of key order. */
-export const revisionIdOf = (part: TRecordName, held: Readonly<Record<string, unknown>>): string => contentAddress(REVISION_LABEL, [part.label, part.id, held]);
+/** The id of the Revision of a part's earlier fields, `held` until the edit at the time `at`: the content address of the part's name, the
+ *  time and the canonical fields, so the id doesn't depend on the fields' order, and a part whose fields return to an earlier state has a
+ *  Revision of each. */
+export const revisionIdOf = (part: TRecordName, held: Readonly<Record<string, unknown>>, at: string): string => contentAddress(REVISION_LABEL, [part.label, part.id, at, held]);
 
 /** Whether a part is the record's own part. */
 const namesRecord = (part: TRecordName, record: TRecordName): boolean => part.label === record.label && part.id === record.id;
 
 /** Returns the fields of a held part that the part changes, apart from its id, the stamp of an edit and its level. */
 function editedFieldsOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>): string[] {
-	const fields = reads.heldFieldsOf(held);
-	if (fields === undefined) return [];
+	const earlier = reads.heldOf(held);
+	if (earlier === undefined) return [];
 	const idField = reads.declarationOf(held.part.label)?.id;
 	if (idField === undefined) throw new Error(`${held.part.label} isn't a declared type, so there is no way to tell which of its fields is a record's id`);
-	return changedFields(held.part, fields, idField).filter((field) => !UNEDITED_FIELDS.has(field));
+	return changedFields(held.part, earlier.fields, idField).filter((field) => !UNEDITED_FIELDS.has(field));
 }
 
-/** The Revision of a held part's earlier fields, written at the part's level. */
+/** The Revision of a held part's earlier fields, read no more widely than they were, nor than the part is once it is written. */
 function revisionOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>, at: string): T {
-	const fields = reads.heldFieldsOf(held);
-	if (fields === undefined) throw new Error(`the ${held.part.label} "${held.part.id}" isn't in the store yet, so it has no earlier fields to save as a revision`);
+	const earlier = reads.heldOf(held);
+	if (earlier === undefined) throw new Error(`the ${held.part.label} "${held.part.id}" isn't in the store yet, so it has no earlier fields to save as a revision`);
 	const { label, id } = held.part;
 	const revision: TPart = {
 		label: REVISION_LABEL,
-		id: revisionIdOf({ label, id }, fields),
-		fields: { fields: JSON.stringify(fields), generatedAtTime: at, [LinkRelations.ACCESS_LEVEL.rel]: held.part.fields.accessLevel },
+		id: revisionIdOf({ label, id }, earlier.fields, at),
+		fields: { fields: JSON.stringify(earlier.fields), generatedAtTime: at, accessLevel: moreRestricted(held.part.fields.accessLevel, earlier.level) },
 		edges: [{ rel: LinkRelations.REVISION_OF.rel, label, id, target: EDGE_TARGET.reference, replaces: false }],
 	};
 	return reads.unheld(revision);
 }
 
 /**
- * Returns a unit's parts as its write states them where it edits `record`: where the record's type states its edits and the write
- * changes a held part, the record is stamped `updated` at the write's time, and where the type keeps its revisions, a Revision of
- * each changed part follows the parts. Returns the parts unchanged where the type doesn't state its edits, or the write leaves each
- * held part as the store holds it. Throws where the type states its edits and the unit doesn't hold the record's part.
+ * Returns a unit's parts as its write states them where it edits `record`: where the record's type keeps its revisions and the write
+ * changes a held part, the record is stamped `updated` at the write's time, and a Revision of each changed part follows the parts.
+ * Returns the parts unchanged where the type doesn't keep its revisions, or the write leaves each held part as the store holds it.
+ * Throws where the type keeps its revisions and the unit doesn't hold the record's part.
  */
 export function editedParts<T extends { part: TPart }>(record: TRecordName, parts: readonly T[], reads: TEditReads<T>): T[] {
-	const edits = reads.declarationOf(record.label)?.edits;
-	if (edits === undefined) return [...parts];
+	if (reads.declarationOf(record.label)?.keepsRevisions !== true) return [...parts];
 	const changed = parts.filter((held) => editedFieldsOf(held, reads).length > 0);
 	if (changed.length === 0) return [...parts];
 	if (!parts.some(({ part }) => namesRecord(part, record)))
 		throw new Error(`the write of the ${record.label} "${record.id}" doesn't include the record itself among its parts, so the time of the edit can't be set on it`);
 	const at = reads.at();
 	const stamp = (held: T): T => ({ ...held, part: { ...held.part, fields: { ...held.part.fields, [UPDATED]: at } } });
-	const stamped = parts.map((held) => (namesRecord(held.part, record) ? stamp(held) : held));
-	return edits.revisions === EDIT_REVISIONS.kept ? [...stamped, ...changed.map((held) => revisionOf(held, reads, at))] : stamped;
+	return [...parts.map((held) => (namesRecord(held.part, record) ? stamp(held) : held)), ...changed.map((held) => revisionOf(held, reads, at))];
 }

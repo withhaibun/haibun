@@ -60,6 +60,7 @@ import {
 	textQuoteSelectorDomainDefinition,
 	fragmentSelectorDomainDefinition,
 } from "../lib/domains/resource-domains.js";
+import { textDraftDomainDefinition, textDraftUpdateDomainDefinition } from "../lib/domains/text-draft-domains.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
 import { readAnnotations } from "../lib/records/pipelines/annotation-reads.js";
 import { createNote, readProseLinks, writeAnnotation, writeTagging, type TNoteWriter } from "../lib/records/pipelines/discourse-writes.js";
@@ -171,6 +172,8 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 		domains: [
 			bodyDomainDefinition,
 			revisionDomainDefinition,
+			textDraftDomainDefinition,
+			textDraftUpdateDomainDefinition,
 			noteDomainDefinition,
 			conceptDomainDefinition,
 			taggingDomainDefinition,

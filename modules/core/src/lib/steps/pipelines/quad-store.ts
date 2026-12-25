@@ -12,7 +12,7 @@ import { actingFor, assumedWriteRefusal, attributedFor, callAssuming, callAttrib
 import { attributedWrite, attributingRelsOf, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { automaticClaims, refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
-import { boundingEdgesOf, levelBoundBreach, levelBreachRefused, opensHeld, type THeldBound } from "../../records/derivations/level-bounds.js";
+import { boundingEdgesOf, levelBoundBreach, levelBreachRefused, opensHeld, restrictedPart, type THeldBound } from "../../records/derivations/level-bounds.js";
 import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
 import { schemaRecord } from "../../domains/json-text.js";
@@ -44,6 +44,7 @@ import {
 	HELD_BY,
 	LinkRelations,
 	readsEveryRecord,
+	statedLevel,
 	type AccessLevel,
 	type AccessQueryLevel,
 } from "../../domains/resources.js";
@@ -78,7 +79,7 @@ import {
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
-import { EDGE_TARGET } from "../../records/derivations/edge-declarations.js";
+import { EDGE_TARGET, dependentEdges } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, unitParts, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { refuseEngineWrite } from "../../records/domains/engine-writes.js";
 import { refuseLocalFileIdentity } from "../../records/derivations/outside-identity.js";
@@ -476,7 +477,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 *  the corrections of the claims it writes. Each is read once the one before it passes, so an anchor into a Body the store doesn't
 	 *  hold is refused as an edited Body's is. A unit that needs none is applied without an await. */
 	private *awaitedChecks(unit: TStatedUnit): Generator<() => Promise<void>, void> {
-		const anchors = anchorWrites(unit);
+		const anchors = anchorWrites(unit, this.partDeclaration);
 		if (anchors.length > 0) yield () => assertAnchorsCurrent(unit, anchors, ({ id }) => heldDigestIn(this, id));
 		for (const edge of this.unheldTargets(unit)) {
 			yield async () => {
@@ -524,14 +525,15 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 				? parts
 				: editedParts(unit.record, parts, {
 						declarationOf: this.partDeclaration,
-						heldFieldsOf: ({ part, held }) => (held ? this.heldFields(part) : undefined),
+						heldOf: ({ part, held }) => (held ? { fields: this.heldFields(part), level: statedLevel(this.heldLevelOf(part)) } : undefined),
 						unheld: (part) => ({ part, held: false }),
 						at: () => levels.recordTime(),
 					});
+		const moved = this.movedWith(unit.parts).map((part) => ({ part, held: true }));
 		const provenance: TProvenance | undefined = this.levels && { step: this.levels.currentStep() };
 		// X-DECISION: a part that states what this layer holds of its record writes nothing and leaves the record's version, so a restated
 		// record doesn't refuse the update of a writer that read it earlier.
-		const changes = edited
+		const changes = [...edited, ...moved]
 			.filter(({ part, held }) => !(held && this.restatesHeld(part)))
 			.map(({ part, held }) => {
 				const generated = provenance === undefined ? part : withProvenance(part, held, provenance);
@@ -695,9 +697,10 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		// A confined removal of a record this store doesn't hold is refused as one outside the audience is.
 		if (audience !== undefined && held.length === 0) throw new Error(outsideAudience(label, id, audience));
 		const { own, inBacking } = this.ownedClosure({ label, id });
+		const dependents = this.dependentsOf(own);
 		this.assertWritesInAudience(own);
-		if (audience !== undefined) this.assertHoldersInAudience({ label, id }, audience);
-		this.removeRecords(own);
+		if (audience !== undefined) this.assertHoldersInAudience({ label, id }, audience, dependents);
+		this.removeRecords([...dependents, ...own]);
 		return inBacking;
 	}
 
@@ -734,6 +737,38 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			pending.push(...this.ownedBy(next));
 		}
 		return { own: [...own.values()], inBacking: [...inBacking.values()] };
+	}
+
+	/** Returns the records of this store's own layer that depend on `names`, by the edges their types declare `dependent`, transitively. The
+	 *  layer doesn't index quads by their object, so this reads the records of each type that declares one. */
+	private dependentsOf(names: readonly TRecordName[]): TRecordName[] {
+		const dependents = new Map<string, TRecordName>();
+		for (let pending = [...names], next = pending.pop(); next !== undefined; next = pending.pop()) {
+			const target = next;
+			const declarations = this.declarations?.();
+			const edges = declarations === undefined ? [] : dependentEdges(target.label, declarations.types, (label) => declarations.of(label)?.edges);
+			for (const { label, rel } of edges)
+				for (const { predicate, objectType, object, subject: id } of this.quads.ofGraph(label)) {
+					if (predicate !== rel || objectType !== target.label || object !== target.id || dependents.has(recordKey({ label, id }))) continue;
+					dependents.set(recordKey({ label, id }), { label, id });
+					pending.push({ label, id });
+				}
+		}
+		return [...dependents.values()];
+	}
+
+	/** Returns the parts that move the records read with a held record that one of `parts` moves to another level: each record it owns, and where
+	 *  fewer readers read that level, each record that depends on it or on what it owns. A record that `parts` writes takes the level its part states. */
+	private movedWith(parts: readonly TPart[]): TPart[] {
+		const moved = new Map<string, TPart>();
+		for (const part of parts.filter((each) => this.holds(each) && this.heldLevelOf(each) !== each.fields.accessLevel)) {
+			const { accessLevel } = part.fields;
+			const { own } = this.ownedClosure(part);
+			const dependents = this.dependentsOf(own).flatMap((name) => restrictedPart(name, statedLevel(this.heldLevelOf(name)), accessLevel));
+			for (const each of [...own.map(({ label, id }): TPart => ({ label, id, fields: { accessLevel }, edges: [] })), ...dependents]) moved.set(recordKey(each), each);
+		}
+		for (const written of parts) moved.delete(recordKey(written));
+		return [...moved.values()];
 	}
 
 	/** Returns the records that the record `name` of this store's own layer owns. */

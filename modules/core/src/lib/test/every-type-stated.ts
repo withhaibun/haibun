@@ -6,6 +6,7 @@ import { SOFTWARE_AGENT_KIND } from "../domains/principal-record.js";
 import { ASSERTION_SET_EDGE, EARL_ASSERTION_EDGE, TEST_CASE_KIND, TEST_SUBJECT_KIND, waypointTestCase } from "../domains/earl.js";
 import { VERDICT } from "../domains/protocol.js";
 import { ORIGIN_IN } from "../domains/declared-at.js";
+import { TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "../domains/record-labels.js";
 import { SAVED_DECLARATION_LABEL } from "../domains/saved-declaration.js";
 import { sourcePathOf } from "../domains/source-link.js";
 import { stepRecordOf } from "../actuality/domains/seq-path.js";
@@ -18,6 +19,8 @@ export const EVERY_TYPE_WRITER = "did:web:principal.example";
 
 /** The text of the Body's record, whose digest the store derives and the anchor that quotes it states. */
 const BODY_TEXT = { content: "the text of a Body", mediaType: MEDIA_TYPE.plain, representations: undefined };
+/** What a record of a part of a Body's text states of the text: its digest. */
+const OF_BODY_TEXT = { sourceDigest: bodyDigestOf(BODY_TEXT) };
 
 /** The step the records name, by its record's id. */
 export const EVERY_TYPE_STEP = stepRecordOf({ key: "every-type", featureNum: 1 }, [1, 1]);
@@ -56,6 +59,8 @@ export const HAIBUN_STATED: TStatedFields = {
 		dataDirectory: "/repository/spaces/every-type",
 	},
 	Principal: { id: EVERY_TYPE_WRITER, controller: EVERY_TYPE_WRITER, kind: SOFTWARE_AGENT_KIND, provenBy: undefined },
-	SpecificResource: { sourceDigest: bodyDigestOf(BODY_TEXT) },
+	SpecificResource: OF_BODY_TEXT,
 	StandingQuery: { verdict: VERDICT.proved, cause: undefined, refused: undefined, remedy: undefined },
+	[TEXT_DRAFT_LABEL]: OF_BODY_TEXT,
+	[TEXT_DRAFT_UPDATE_LABEL]: { ...OF_BODY_TEXT, update: "AA" },
 };

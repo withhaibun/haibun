@@ -12,7 +12,7 @@ import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { OutsideIdentityPart, PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { ASSERTION_SET_LABEL, HAS_BODY_EDGE, NOTE_DOMAIN, NOTE_LABEL, OWNED_BODY, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
-import { EDIT_REVISIONS, PROPERTY_HOLDS, type THypermediaTopology, type TTypeLevels } from "./domain-topology.js";
+import { PROPERTY_HOLDS, type THypermediaTopology, type TTypeLevels } from "./domain-topology.js";
 
 import type { TDomainDefinition } from "./domain-definition.js";
 
@@ -159,8 +159,9 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 	},
 	// A read of a group's Notes compares the Note another server sent, which a copy names by sameAs.
 	sortColumns: { author: TEXT_COLUMN, seqPath: TEXT_COLUMN, sameAs: TEXT_COLUMN },
-	// A note shows that it was edited, and its earlier text isn't kept.
-	edits: { revisions: EDIT_REVISIONS.replaced },
+	// C-DECISION: an edited note keeps its earlier texts. A page that joins the edit of a note's text computes each change another write
+	// made of it from those texts, so each page computes the same changes (collab-crdt.md), and a reader reads what an edit replaced.
+	keepsRevisions: true,
 	nameFrom: NOTE_TEXT_FIELD,
 };
 

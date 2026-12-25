@@ -70,7 +70,6 @@ import {
 	isWaypointOffer,
 	type TRecordKey,
 	type TRegisteredDomain,
-	type TEditRevisions,
 	declaredEdgeRel,
 } from "../../domains/resources.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
@@ -132,8 +131,8 @@ export type TReadDeclaration = {
 	observesActuality?: true;
 	/** Set where the type's records are written by the engine that keeps them alone. */
 	writtenByEngine?: true;
-	/** How an edit of a record is kept, where the type states it. */
-	edits?: { revisions: TEditRevisions };
+	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
+	keepsRevisions?: true;
 	/** The content field whose text names each record, where the type states it. */
 	nameFrom?: string;
 	/** Set where a published context the type conforms to (`standardContexts`) names the record by the type's id field, as the W3C's does by `id`. */
@@ -214,7 +213,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 	const declarationOf = (label: string): TReadDeclaration | undefined => {
 		const domain = persistedDomainOf(domains, label);
 		if (!domain) return undefined;
-		const { id, heldBy, digests, keys, claim, links, observesActuality, writtenByEngine, edits, nameFrom, standardContexts = [] } = domain.topology;
+		const { id, heldBy, digests, keys, claim, links, observesActuality, writtenByEngine, keepsRevisions, nameFrom, standardContexts = [] } = domain.topology;
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
 		const contents = contentFieldsOf(domain.topology.properties);
@@ -250,7 +249,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			...(links === undefined || Object.keys(links).length === 0 ? {} : { links }),
 			...(observesActuality === undefined ? {} : { observesActuality }),
 			...(writtenByEngine === undefined ? {} : { writtenByEngine }),
-			...(edits === undefined ? {} : { edits }),
+			...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 			...(nameFrom === undefined ? {} : { nameFrom }),
 			...(standardContexts.length > 0 && id === STANDARD_ID ? { idNamesNode: true as const } : {}),
 		};

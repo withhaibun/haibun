@@ -17,26 +17,21 @@ import { WIDER_THAN_EDGE_TARGET } from "../../records/derivations/level-bounds.j
 import { declaredTypes, inTestStep, OPEN_TEST_LEVELS, storeDeclaring, storeOfDomains, TEST_LEVELS } from "../../test/declared-types.js";
 import type { IQuadStore } from "../ports.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
+import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
 
 const NOTE = "Note";
 /** The time each Note a test writes is generated at. */
 const AT = "2026-07-01T00:00:00.000Z";
-const edge = (ranges: string[], kind: { owns?: true; functional?: true; reference?: true; boundsLevel?: true } = {}) => ({
-	ranges,
-	owns: kind.owns === true,
-	reference: kind.reference === true,
-	functional: kind.functional === true,
-	boundsLevel: kind.boundsLevel === true,
-	recallBy: false,
-	attributesWriter: false,
-	observesActuality: false,
-	composed: false,
-});
 /** Notes, each of which may reach other notes through `about`, one note through `in`, one note the store may not hold through
  *  `after`, and owns the notes it holds through `holds`. */
 const NOTES = {
 	[NOTE]: {
-		edges: { about: edge([NOTE]), in: edge([NOTE], { functional: true }), after: edge([NOTE], { functional: true, reference: true }), holds: edge([NOTE], { owns: true }) },
+		edges: edgeDeclarationsOf({
+			about: { range: NOTE },
+			in: { range: NOTE, functional: true },
+			after: { range: NOTE, functional: true, reference: true },
+			holds: { range: NOTE, owns: true },
+		}),
 	},
 };
 const noteStore = (): QuadStore => storeDeclaring(NOTES);
@@ -206,7 +201,7 @@ describe("a unit the in-memory store writes", () => {
 		await store.create({ "@type": NOTE, id: "n1", holds: { id: "n2", title: "part", accessLevel: Access.private }, accessLevel: Access.private });
 		expect(await backing.get("n2", "title", NOTE), "the part is in the backing store").toBe("part");
 		const OTHER = "Other";
-		const spanning = new QuadStore(chain, undefined, () => declaredTypes({ ...NOTES, [OTHER]: { edges: { holds: edge([NOTE], { owns: true }) } } }));
+		const spanning = new QuadStore(chain, undefined, () => declaredTypes({ ...NOTES, [OTHER]: { edges: edgeDeclarationsOf({ holds: { range: NOTE, owns: true } }) } }));
 		await expect(spanning.create({ "@type": OTHER, id: "o1", holds: { id: "n3", title: "part", accessLevel: Access.private }, accessLevel: Access.private })).rejects.toThrow(
 			ownedByDifferentStoresRefusal({ label: OTHER, id: "o1" }, [heldByStoreLabel(NOTE, true), heldByStoreLabel(OTHER, false)]),
 		);

@@ -5,6 +5,7 @@ import * as z from "zod";
 import { GraphQuerySchema, MAX_REACHING_RECORDS, type TGraphQuery, pageBound } from "../../steps/domains/quad-types.js";
 import { curieOf, referenceTo } from "../domains/unit.js";
 import { bodiesByMediaType } from "./body-reads.js";
+import { edgeDeclarationsOf } from "../derivations/edge-declarations.js";
 import { OWNED_WITHOUT_NAMED_REFUSAL, recordKeyOf } from "../derivations/read-records.js";
 import {
 	heldLevels,
@@ -27,47 +28,8 @@ const [NOTE, RESOURCE, SELECTOR, BODY] = ["Note", "SpecificResource", "TextQuote
 const store = () =>
 	storeDeclaring(
 		{
-			[NOTE]: {
-				edges: {
-					hasBody: {
-						ranges: [BODY],
-						owns: true,
-						reference: false,
-						functional: false,
-						boundsLevel: false,
-						recallBy: false,
-						attributesWriter: false,
-						observesActuality: false,
-						composed: false,
-					},
-					target: {
-						ranges: [RESOURCE],
-						owns: true,
-						reference: false,
-						functional: false,
-						boundsLevel: false,
-						recallBy: false,
-						attributesWriter: false,
-						observesActuality: false,
-						composed: false,
-					},
-				},
-			},
-			[RESOURCE]: {
-				edges: {
-					hasSelector: {
-						ranges: [SELECTOR],
-						owns: true,
-						reference: false,
-						functional: false,
-						boundsLevel: false,
-						recallBy: false,
-						attributesWriter: false,
-						observesActuality: false,
-						composed: false,
-					},
-				},
-			},
+			[NOTE]: { edges: edgeDeclarationsOf({ hasBody: { range: BODY, owns: true }, target: { range: RESOURCE, owns: true } }) },
+			[RESOURCE]: { edges: edgeDeclarationsOf({ hasSelector: { range: SELECTOR, owns: true } }) },
 			[SELECTOR]: {},
 			[BODY]: {},
 		},
@@ -240,28 +202,7 @@ describe("the level a store holds a record at", () => {
 
 describe("bodiesByMediaType", () => {
 	it("reads the units of the named records in one read, and returns each text by the id the record's type identifies it by", async () => {
-		const held = storeDeclaring(
-			{
-				[MESSAGE]: {
-					id: "messageKey",
-					edges: {
-						hasBody: {
-							ranges: [BODY],
-							owns: true,
-							reference: false,
-							functional: false,
-							boundsLevel: false,
-							recallBy: false,
-							attributesWriter: false,
-							observesActuality: false,
-							composed: false,
-						},
-					},
-				},
-				[BODY]: {},
-			},
-			TEST_LEVELS,
-		);
+		const held = storeDeclaring({ [MESSAGE]: { id: "messageKey", edges: edgeDeclarationsOf({ hasBody: { range: BODY, owns: true } }) }, [BODY]: {} }, TEST_LEVELS);
 		for (const key of ["k-1", "k-2"])
 			await held.create({
 				accessLevel: Access.private,

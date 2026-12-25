@@ -1,7 +1,8 @@
 /**
- * The Body an anchor quotes and the digest of its forms. An anchor's writer states the digest of the Body as it read it, and a
- * store's write compares it with the Body the store holds, so an anchor quotes the text its writer read, and an edit of the Body
- * leaves an anchor into its earlier text stale.
+ * The Body an anchor names and the digest of its forms. An anchor is a record of a type that declares `hasSource`: the anchor of a
+ * passage it quotes, or a draft of its text. An anchor's writer states the digest of the Body as it read it, and a store's write
+ * compares it with the Body the store holds, so an anchor is written on the text its writer read, and an edit of the Body leaves an
+ * anchor into its earlier text stale.
  */
 import {
 	BODY_DIGEST,
@@ -9,19 +10,23 @@ import {
 	BodySchema,
 	LinkRelations,
 	SOURCE_DIGEST,
-	SPECIFIC_RESOURCE_LABEL,
+	SOURCE_DIGEST_ISSUE,
 	type TAnchorSource,
 	type TPart as TQuotedPart,
 	type TQuotedBody,
+	type TSourceDigestIssue,
 	AccessQuery,
 } from "../../domains/resources.js";
 import { heldBodyDigest } from "../../domains/body-digest.js";
 import { isFragment } from "../../domains/media-fragments.js";
+import { fieldRefusal, type RefusalError } from "../../domains/refusal-terms.js";
 import { locateQuoteOffsets } from "../../domains/quote-anchor.js";
 import type { TRecordName } from "../domains/unit.js";
 import { formsOfBody } from "../derivations/bodies.js";
+import type { TPartDeclaration } from "../derivations/edge-declarations.js";
 import { maximalText } from "../derivations/body-text.js";
 import type { TStatedPart, TStatedUnit } from "../derivations/unit-parts.js";
+import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { bodyIn, unitBodiesOf } from "./body-reads.js";
 import type { TRecordReader } from "./record-reads.js";
 
@@ -88,23 +93,23 @@ export type TAnchorWrite = { readonly part: TStatedPart; readonly source: TRecor
 
 /** Returns each anchor `unit` writes with its source or its digest. A store whose write applies a unit without an await reads the
  *  Bodies of the anchors only where the unit writes one. */
-export const anchorWrites = (unit: TStatedUnit): TAnchorWrite[] =>
+export const anchorWrites = (unit: Pick<TStatedUnit, "parts">, declarationOf: (label: string) => TPartDeclaration | undefined): TAnchorWrite[] =>
 	unit.parts.flatMap((part) => {
-		if (part.label !== SPECIFIC_RESOURCE_LABEL) return [];
+		if (declarationOf(part.label)?.edges[LinkRelations.HAS_SOURCE.rel] === undefined) return [];
 		const source = part.edges.find(({ rel }) => rel === LinkRelations.HAS_SOURCE.rel);
 		return source === undefined && part.fields[SOURCE_DIGEST] === undefined ? [] : [{ part, source }];
 	});
 
 /** The refusal of an anchor whose write states a digest without the source the digest is compared with. */
-export const anchorDigestWithoutSourceRefusal = (id: string): string =>
-	`the write of the anchor "${id}" includes a digest but not the anchor's source. Include the source whenever the digest is included.`;
+export const anchorDigestWithoutSourceRefusal = ({ label, id }: TRecordName): string =>
+	`the write of the ${label} "${id}" includes a digest but not the Body it is the digest of. Include the source whenever the digest is included.`;
 
-/** The statement, after an anchor's name and its Body's, that the Body it quotes is not the version the store holds. */
-export const ANCHOR_STALE_BODY_SAID =
-	"that doesn't match the store: the Body was edited after it was read, or it can't be read. Read the Body again and anchor the passage in its current text.";
+/** The refusal of an anchor that is written on a version of a Body the store doesn't hold at the digest the anchor states. */
+export const anchorStaleBodyRefusal = ({ label, id }: TRecordName, bodyId: string): string =>
+	`the ${label} "${id}" is written on a version of the Body "${bodyId}" that doesn't match the store: the Body was edited after it was read, or it can't be read. Read the Body again, and write from its current text.`;
 
-/** The refusal of an anchor that quotes a version of a Body the store doesn't hold at the digest the anchor states. */
-export const anchorStaleBodyRefusal = (anchorId: string, bodyId: string): string => `the anchor "${anchorId}" quotes a version of the Body "${bodyId}" ${ANCHOR_STALE_BODY_SAID}`;
+/** Returns the refusal of the digest an anchor states, for the issue it has. */
+const digestRefusal = (issue: TSourceDigestIssue, said: string): RefusalError => refusalError(fieldRefusal(SOURCE_DIGEST, issue), said);
 
 /** Refuses each anchor `unit` writes whose source isn't a Body, whose source's digest differs from the Body's, or that is written
  *  without its source or without that digest: an anchor's source and digest are written together, so a write can't state a digest
@@ -112,9 +117,9 @@ export const anchorStaleBodyRefusal = (anchorId: string, bodyId: string): string
  *  read once, through `digestOf`, from the store that writes the unit. */
 export async function assertAnchorsCurrent(unit: TStatedUnit, anchors: readonly TAnchorWrite[], digestOf: (source: TRecordName) => Promise<string | undefined>): Promise<void> {
 	const sourced = anchors.map(({ part, source }) => {
-		if (source === undefined) throw new Error(anchorDigestWithoutSourceRefusal(part.id));
+		if (source === undefined) throw digestRefusal(SOURCE_DIGEST_ISSUE.unsourced, anchorDigestWithoutSourceRefusal(part));
 		if (source.label !== BODY_LABEL)
-			throw new Error(`the anchor "${part.id}" gives the ${source.label} "${source.id}" as its source. An anchor's source must be the Body whose text it quotes.`);
+			throw new Error(`the ${part.label} "${part.id}" gives the ${source.label} "${source.id}" as its source. Its source must be the Body whose text it is written on.`);
 		return { part, source };
 	});
 	const written = new Map(
@@ -125,11 +130,12 @@ export async function assertAnchorsCurrent(unit: TStatedUnit, anchors: readonly 
 	for (const { part, source } of sourced) {
 		const stated = part.fields[SOURCE_DIGEST];
 		if (typeof stated !== "string")
-			throw new Error(
-				`the write of the anchor "${part.id}" into the Body "${source.id}" doesn't include the Body's digest. Include the digest the Body had when the passage was read.`,
+			throw digestRefusal(
+				SOURCE_DIGEST_ISSUE.unstated,
+				`the write of the ${part.label} "${part.id}" into the Body "${source.id}" doesn't include the Body's digest. Include the digest the Body had when its text was read.`,
 			);
 		// A Body the store doesn't hold and a Body edited after its writer read it are refused alike, so a refusal is the same for a writer
 		// whether a Body it can't read exists or not.
-		if (stated !== held.get(source.id)) throw new Error(anchorStaleBodyRefusal(part.id, source.id));
+		if (stated !== held.get(source.id)) throw digestRefusal(SOURCE_DIGEST_ISSUE.changed, anchorStaleBodyRefusal(part, source.id));
 	}
 }

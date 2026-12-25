@@ -1,17 +1,18 @@
 /**
  * The specification of an edit, which each store that holds its records as their record runs: core's store with levels, and a
- * consumer's graph engine. A write that changes a held record of a type that states its edits stamps `updated`, a type named from its
- * text is renamed, a type that keeps its revisions keeps each earlier state as a Revision at the record's level, a write that restates
- * what the store holds isn't an edit, and the later of two edits from one read is refused.
+ * consumer's graph engine. A write that changes a held record of a type that keeps its revisions stamps `updated` and keeps the earlier
+ * state as a Revision, which is read no more widely than that state was, a type named from its text is renamed, a write that restates
+ * what the store holds isn't an edit, the later of two edits from one read is refused, and a removed record's revisions and drafts are
+ * removed with it.
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import {
 	Access,
+	ACCESS_BROADEST_FIRST,
 	noteDomainDefinition,
 	NOTE_LABEL,
 	NoteRecord,
-	EDIT_REVISIONS,
 	LinkRelations,
 	PersistedVertexSchema,
 	REVISION_LABEL,
@@ -21,14 +22,18 @@ import {
 	type TRegisteredDomain,
 	AccessQuery,
 } from "../domains/resources.js";
-import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
+import { bodyDomainDefinition, principalDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
+import { BODY_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "../domains/record-labels.js";
+import { DRAFT_SOURCE, UPDATE_DRAFT } from "../domains/text-draft.js";
+import { textDraftDomainDefinition, textDraftUpdateDomainDefinition } from "../domains/text-draft-domains.js";
+import { quotedBodiesOf } from "../records/pipelines/anchor-digests.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { readVersioned } from "../records/pipelines/record-versions.js";
 import { readUpTo } from "../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../domains/hypermedia.js";
-import { ChangedSinceRead, referenceTo } from "../records/domains/unit.js";
+import { ChangedSinceRead, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { nameMismatchRefusal } from "../records/derivations/unit-parts.js";
 import { NOTE_TEXT_FIELD } from "../domains/note-domain.js";
 import { declareDomain } from "../domains/declared-at.js";
@@ -36,7 +41,7 @@ import { resolveOrigin } from "../adapters/source-files.js";
 
 export const [WRITTEN, EDITED] = ["2026-11-22T08:00:00.000Z", "2026-11-22T09:00:00.000Z"];
 
-/** A type whose edits keep each earlier state. */
+/** A type that keeps its revisions. */
 export const DRAFT = "Draft";
 export const DraftSchema = PersistedVertexSchema.extend({ id: z.string(), title: z.string(), generatedAtTime: z.string(), updated: z.string().optional() });
 export const draftDefinition: TDomainDefinition = declareDomain({
@@ -46,16 +51,25 @@ export const draftDefinition: TDomainDefinition = declareDomain({
 	topology: {
 		persistedAs: DRAFT,
 		id: "id",
-		accessLevel: Access.public,
+		accessLevel: ACCESS_BROADEST_FIRST,
 		properties: { id: LinkRelations.IDENTIFIER.rel, title: LinkRelations.NAME.rel, updated: LinkRelations.UPDATED.rel },
-		edits: { revisions: EDIT_REVISIONS.kept },
+		keepsRevisions: true,
 		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
 	},
 });
-/** The declarations every store under the suite holds: a Note, whose edits replace its text, with its Body; a Draft, whose edits
- *  keep each earlier state; the Revision that keeps it; and the step a Note names as its writer. */
+/** The declarations every store under the suite holds: a Note with its Body, and a Draft, each of which keeps its revisions; the Revision;
+ *  the draft of a text and its updates; and the step and the principal those records name as their writers. */
 export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains(
-	[noteDomainDefinition, bodyDomainDefinition, revisionDomainDefinition, seqPathDomainDefinition, draftDefinition],
+	[
+		noteDomainDefinition,
+		bodyDomainDefinition,
+		revisionDomainDefinition,
+		textDraftDomainDefinition,
+		textDraftUpdateDomainDefinition,
+		seqPathDomainDefinition,
+		principalDomainDefinition,
+		draftDefinition,
+	],
 	resolveOrigin,
 );
 
@@ -86,17 +100,51 @@ export function describeStoreEdits(
 		const revisionsIn = async (store: IQuadStore) =>
 			(await readUpTo(store, { accessLevel: AccessQuery.all, label: REVISION_LABEL }, MAX_PAGE_ROWS)).map((record) => RevisionSchema.parse(record));
 
-		it("stamps a Note's edit and renames it from its text, without keeping the earlier text", async () => {
+		/** Writes `body` as the text of the Note `id`, at the version the store holds. */
+		const edit = async (store: IQuadStore, id: string, body: string) => {
+			const { version } = await readVersioned(store, NoteRecord, id);
+			await store.update({ "@type": NOTE_LABEL, "@id": id, accessLevel: WRITER.accessLevel, body }, version);
+		};
+		/** The earlier texts the store keeps of a Note's Body, the earliest edit first. */
+		const earlierTexts = async (store: IQuadStore) =>
+			(await revisionsIn(store))
+				.map(({ fields, generatedAtTime }) => ({ at: generatedAtTime, content: JSON.parse(fields).content }))
+				.filter(({ content }) => content !== undefined)
+				.sort((a, b) => a.at.localeCompare(b.at))
+				.map(({ content }) => content);
+
+		it("stamps a Note's edit, renames it from its text, and keeps the earlier text and name", async () => {
 			const { clock, store } = await opened();
 			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "The first text" });
 			const written = await store.readRecord(NoteRecord, id, AccessQuery.all);
 			expect([written?.name, written?.updated], "a written Note is named from its text, and isn't stamped").toEqual(["The first text", undefined]);
 			clock.now = EDITED;
-			const { version } = await readVersioned(store, NoteRecord, id);
-			await store.update({ "@type": NOTE_LABEL, "@id": id, accessLevel: WRITER.accessLevel, body: "The edited text" }, version);
+			await edit(store, id, "The edited text");
 			const edited = await store.readRecord(NoteRecord, id, AccessQuery.all);
 			expect([edited?.name, edited?.updated, edited?.generatedAtTime]).toEqual(["The edited text", EDITED, WRITTEN]);
-			expect(await revisionsIn(store), "a Note's edit replaces its text").toEqual([]);
+			expect(await earlierTexts(store)).toEqual(["The first text"]);
+			expect((await revisionsIn(store)).map(({ fields }) => JSON.parse(fields).name).filter((name) => name !== undefined)).toEqual(["The first text"]);
+			await done?.();
+		});
+
+		it("keeps each earlier text of a Note whose text returns to an earlier one", async () => {
+			const { clock, store } = await opened();
+			const texts = ["First", "Second", "First", "Third"];
+			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: texts[0] });
+			for (const [at, body] of texts.slice(1).entries()) {
+				clock.now = new Date(Date.parse(EDITED) + at * 1000).toISOString();
+				await edit(store, id, body);
+			}
+			expect(await earlierTexts(store)).toEqual(texts.slice(0, -1));
+			await done?.();
+		});
+
+		it("doesn't stamp a write that states only the step that wrote the record again, as a dispatch of a step cell does", async () => {
+			const { store } = await opened();
+			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "Text", [LinkRelations.SEQ_PATH.rel]: "actuality-1:0.1" });
+			await store.merge({ "@type": NOTE_LABEL, "@id": id, accessLevel: WRITER.accessLevel, [LinkRelations.SEQ_PATH.rel]: "actuality-1:0.2" });
+			expect((await store.readRecord(NoteRecord, id, AccessQuery.all))?.updated).toBeUndefined();
+			expect(await revisionsIn(store)).toEqual([]);
 			await done?.();
 		});
 
@@ -107,6 +155,92 @@ export function describeStoreEdits(
 			await store.merge({ "@type": DRAFT, id: "d1", accessLevel: Access.public });
 			expect((await store.readRecord(DRAFT_TYPE, "d1", AccessQuery.all))?.updated).toBeUndefined();
 			expect(await revisionsIn(store)).toEqual([]);
+			await done?.();
+		});
+
+		it("keeps an earlier state at the level it was read at, where one write edits the record and opens it", async () => {
+			const { store } = await opened();
+			await store.create({ "@type": DRAFT, id: "d1", title: "Private", generatedAtTime: WRITTEN, accessLevel: Access.private });
+			await store.merge({ "@type": DRAFT, id: "d1", title: "For everyone", accessLevel: Access.public });
+			expect((await revisionsIn(store)).map(({ accessLevel, fields }) => [accessLevel, JSON.parse(fields).title])).toEqual([[Access.private, "Private"]]);
+			await done?.();
+		});
+
+		it("keeps an earlier state at the record's new level, where one write edits the record and restricts it", async () => {
+			const { store } = await opened();
+			await store.create({ "@type": DRAFT, id: "d1", title: "For everyone", generatedAtTime: WRITTEN, accessLevel: Access.public });
+			await store.merge({ "@type": DRAFT, id: "d1", title: "Private", accessLevel: Access.private });
+			expect((await revisionsIn(store)).map(({ accessLevel, fields }) => [accessLevel, JSON.parse(fields).title])).toEqual([[Access.private, "For everyone"]]);
+			await done?.();
+		});
+
+		/** The types of the records that state something of a Note or of its text alone. */
+		const STATED_OF_A_NOTE = [REVISION_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL];
+		/** The levels of the records of each of those types that the store holds. */
+		const levelsStated = (store: IQuadStore) =>
+			Promise.all(STATED_OF_A_NOTE.map(async (label) => (await readUpTo(store, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS)).map((record) => record.accessLevel)));
+		/** Writes a Note, edits its text, and writes a draft of the text with one update, each at the Note's level, and returns the Note's id. */
+		const editedAndDrafted = async (store: IQuadStore, text: string) => {
+			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: text });
+			await edit(store, id, `${text}, edited`);
+			const [body] = await quotedBodiesOf(store, { label: NOTE_LABEL, id });
+			if (body === undefined) throw new Error("a written Note holds its text in a Body, and this one holds none");
+			const source = { accessLevel: WRITER.accessLevel, [DRAFT_SOURCE]: body.id, sourceDigest: body.digest, generatedAtTime: EDITED };
+			const draft = await store.merge({ "@type": TEXT_DRAFT_LABEL, ...source });
+			await store.merge({ "@type": TEXT_DRAFT_UPDATE_LABEL, ...source, [UPDATE_DRAFT]: draft, update: "AAA" });
+			return id;
+		};
+
+		it("removes a record's revisions, and the drafts of its text with their updates, with the record alone", async () => {
+			const { store } = await opened();
+			const heldAfter = async () => (await levelsStated(store)).map(({ length }) => length);
+			const [removed] = [await editedAndDrafted(store, "One"), await editedAndDrafted(store, "Two")];
+			expect(await heldAfter(), "each Note's edit keeps its earlier text and its earlier name").toEqual([4, 2, 2]);
+			await store.remove({ label: NOTE_LABEL, id: removed });
+			expect(await heldAfter()).toEqual([2, 1, 1]);
+			await done?.();
+		});
+
+		it("restricts a record's revisions, and the drafts of its text with their updates, with the record alone, and opens none with it", async () => {
+			const { store } = await opened();
+			const [restricted] = [await editedAndDrafted(store, "One"), await editedAndDrafted(store, "Two")];
+			const [shut, open] = [Access.private, Access.public];
+			const sorted = async () => (await levelsStated(store)).map((levels) => levels.sort());
+			await store.merge({ "@type": NOTE_LABEL, "@id": restricted, accessLevel: shut });
+			const after = [
+				[shut, shut, open, open],
+				[shut, open],
+				[shut, open],
+			];
+			expect(await sorted()).toEqual(after);
+			await store.merge({ "@type": NOTE_LABEL, "@id": restricted, accessLevel: open });
+			expect(await sorted(), "a draft holds what its writers deleted, so a record that is opened again doesn't open it").toEqual(after);
+			await done?.();
+		});
+
+		it("moves a record's text with the record, where a write states the record's level alone", async () => {
+			const { store } = await opened();
+			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "The text" });
+			const textsAtPublic = async () => (await readUpTo(store, { accessLevel: Access.public, label: BODY_LABEL }, MAX_PAGE_ROWS)).length;
+			await store.merge({ "@type": NOTE_LABEL, "@id": id, accessLevel: Access.private });
+			expect(await textsAtPublic(), "a public reader doesn't read the text of a Note made private").toBe(0);
+			await store.merge({ "@type": NOTE_LABEL, "@id": id, accessLevel: Access.public });
+			expect(await textsAtPublic(), "a public reader reads the text of a Note made public").toBe(1);
+			await done?.();
+		});
+
+		it("restricts the revision that one unit of a batch writes, where a later unit restricts its record", async () => {
+			const { store } = await opened();
+			await store.create({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN, accessLevel: Access.public });
+			const wrote = await store.writeMany([
+				{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, id: "d1", title: "Second", accessLevel: Access.public } },
+				{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, id: "d1", accessLevel: Access.private } },
+			]);
+			expect(wrote).toMatchObject([
+				{ id: "d1", accessLevel: Access.public },
+				{ id: "d1", accessLevel: Access.private },
+			]);
+			expect((await revisionsIn(store)).map(({ accessLevel }) => accessLevel)).toEqual([Access.private]);
 			await done?.();
 		});
 

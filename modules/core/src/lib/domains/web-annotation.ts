@@ -21,6 +21,11 @@ export const BODY_DIGEST = "digest";
 /** The field of an anchor that states the digest of its source's Bodies, as its writer read them. */
 export const SOURCE_DIGEST = LinkRelations.SOURCE_DIGEST.rel;
 
+/** Why a store refuses the digest an anchor states: the anchor doesn't name the Body the digest is of, names its Body without a digest, or
+ *  states the digest of another text than the one the store holds, so its writer reads the Body again. */
+export const SOURCE_DIGEST_ISSUE = { unsourced: "unsourced", unstated: "unstated", changed: "changed" } as const;
+export type TSourceDigestIssue = (typeof SOURCE_DIGEST_ISSUE)[keyof typeof SOURCE_DIGEST_ISSUE];
+
 /**
  * A Body holds opaque content with a declared media type. Any resource links it through `hasBody`. The format is data
  * on the Body and not metadata on the parent resource's topology, so JSON-LD round-trips and graph queries read

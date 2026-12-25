@@ -33,6 +33,7 @@ import type {
 	ResultFormatSchema,
 	StepPathSchema,
 	StringSchema,
+	TextDigestSchema,
 } from "./value-schemas.js";
 import { parseJsonText, type JsonObjectTextSchema } from "./json-text.js";
 import { actionList, type ActionSchema } from "./actions.js";
@@ -79,6 +80,8 @@ export const DOMAIN_ALLOWED_ACTIONS = "allowed-actions";
 export const DOMAIN_EXPIRY = "expiry";
 /** The media type an action's result is written in, which a modifier closes the action's line with. */
 export const DOMAIN_RESULT_FORMAT = "result-format";
+/** The digest of the text an edit replaces, which a modifier closes the action's line with. */
+export const DOMAIN_TEXT_DIGEST = "text-digest";
 /** The origin of the instance an action is taken at, which a modifier closes the action's line with. */
 export const DOMAIN_INSTANCE_ADDRESS = "instance-address";
 /** One action, as a step requires it or a refusal states the action its call lacked. */
@@ -222,6 +225,7 @@ export interface DomainTypes {
 	[DOMAIN_ALLOWED_ACTIONS]: z.output<typeof actionsSchema>;
 	[DOMAIN_EXPIRY]: z.output<typeof ExpirySchema>;
 	[DOMAIN_RESULT_FORMAT]: z.output<typeof ResultFormatSchema>;
+	[DOMAIN_TEXT_DIGEST]: z.output<typeof TextDigestSchema>;
 	[DOMAIN_INSTANCE_ADDRESS]: z.output<typeof InstanceAddressSchema>;
 	[DOMAIN_BACKGROUND_NAMES]: z.output<typeof backgroundNamesSchema>;
 	[DOMAIN_SET_VALUES]: z.output<typeof setValuesSchema>;
@@ -588,7 +592,7 @@ export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TReso
 		if (needed.length > 0) throw new Error(hostOnlyRequiredRefusal(topology.persistedAs, needed));
 		// An edit is stamped on the record, and a name read from a text is written as the record's name, so the schema holds each.
 		const unheld = [
-			...(topology.edits !== undefined && shape?.[UPDATED_FIELD] === undefined ? [editFieldUnheldPhrase(UPDATED_FIELD)] : []),
+			...(topology.keepsRevisions === true && shape?.[UPDATED_FIELD] === undefined ? [editFieldUnheldPhrase(UPDATED_FIELD)] : []),
 			...(topology.nameFrom !== undefined && shape?.[NAME_FIELD] === undefined ? [nameFieldUnheldPhrase(topology.nameFrom)] : []),
 			...(topology.nameFrom !== undefined && shape?.[topology.nameFrom] === undefined ? [nameFromUnheldPhrase(topology.nameFrom)] : []),
 		];

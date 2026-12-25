@@ -39,6 +39,7 @@ import {
 	BODY_DIGEST,
 	BODY_LABEL,
 	SOURCE_DIGEST,
+	SOURCE_DIGEST_ISSUE,
 	type TDiscourseStore,
 	Access,
 	ACCESS_BROADEST_FIRST,
@@ -60,7 +61,8 @@ import { recordOf } from "../records/pipelines/record-reads.js";
 import { RelSchema, getJsonLdContext, buildConcernCatalog } from "./hypermedia.js";
 import { mapDefinitionsToDomains } from "./domains.js";
 import { replyAudienceRefusal, writeAnnotation, type TNoteWriter } from "../records/pipelines/discourse-writes.js";
-import { anchorDigestWithoutSourceRefusal, ANCHOR_STALE_BODY_SAID, anchorStaleBodyRefusal } from "../records/pipelines/anchor-digests.js";
+import { fieldRefusal } from "./refusal-terms.js";
+import { anchorDigestWithoutSourceRefusal, anchorStaleBodyRefusal } from "../records/pipelines/anchor-digests.js";
 import { WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
 import { ungroundedNoteRefusal } from "./discourse-writes.js";
 import { vocabularyUnboundRefusal } from "./domain-topology.js";
@@ -891,7 +893,9 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const { specificResourceId } = await writeAnnotation(store, noLinkVocabulary, written, { ...note, quoted: { id: DOC.id, digest } });
 		expect(await recordOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId, AccessQuery.all)).toMatchObject({ [SOURCE_DIGEST]: digest });
 		await store.merge({ ...DOC, content: "Here is a passage of the document, edited." });
-		await expect(writeAnnotation(store, noLinkVocabulary, written, { ...note, quoted: { id: DOC.id, digest } })).rejects.toThrow(ANCHOR_STALE_BODY_SAID);
+		await expect(writeAnnotation(store, noLinkVocabulary, written, { ...note, quoted: { id: DOC.id, digest } })).rejects.toMatchObject(
+			fieldRefusal(SOURCE_DIGEST, SOURCE_DIGEST_ISSUE.changed),
+		);
 	});
 
 	it("is refused for a write of an anchor's digest without its source, so the digest it states is compared with the Body's", async () => {
@@ -899,7 +903,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const { specificResourceId } = await writeAnnotation(store, noLinkVocabulary, written, note);
 		await expect(
 			store.merge({ accessLevel: Access.private, "@type": SPECIFIC_RESOURCE_LABEL, "@id": specificResourceId, [SOURCE_DIGEST]: "a digest a caller chose" }),
-		).rejects.toThrow(anchorDigestWithoutSourceRefusal(specificResourceId));
+		).rejects.toThrow(anchorDigestWithoutSourceRefusal({ label: SPECIFIC_RESOURCE_LABEL, id: specificResourceId }));
 	});
 
 	it("anchors at most eight passages of a value a text repeats, each apart from the one before", async () => {
@@ -921,7 +925,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 				(e: unknown) => errorDetail(e).replaceAll(/"[^"]*"/g, '"{name}"'),
 			);
 		const edited = await refusalOf({ id: DOC.id, digest: "the digest of an earlier text" });
-		expect(edited).toContain(anchorStaleBodyRefusal("{name}", "{name}"));
+		expect(edited).toContain(anchorStaleBodyRefusal({ label: SPECIFIC_RESOURCE_LABEL, id: "{name}" }, "{name}"));
 		expect(await refusalOf({ id: "doc-2", digest: "a digest" }), "the refusal of a Body the store doesn't hold").toBe(edited);
 	});
 });

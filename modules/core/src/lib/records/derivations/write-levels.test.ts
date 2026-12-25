@@ -6,7 +6,7 @@ import { comparesHeld, leveledUnit, SERVED_LEVELS, unitWithoutRecordRefusal, unr
 import { unitParts, type TPart, type TStatedPart } from "./unit-parts.js";
 import { withBodies } from "./unit-bodies.js";
 import { keptLevel, WRITE_VERB, type TMergeNode, type TNode, type TWriteVerb } from "../domains/unit.js";
-import type { TEdgeDeclaration, TPartDeclaration } from "./edge-declarations.js";
+import { edgeDeclarationsOf, type TPartDeclaration } from "./edge-declarations.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 
 const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
@@ -32,20 +32,9 @@ const levelsOf = (part: TStatedPart, rule: TLevelRule, heldLevelOf: Parameters<t
 const LEVEL_REFUSAL = expect.objectContaining({ refused: expect.objectContaining({ cause: REFUSAL_CAUSE.invalid, field: LEVEL }), remedy: { do: REMEDY.edit, field: LEVEL } });
 
 /** A Note holds its text in a Body, and a Folder owns the Notes it embeds. */
-const OWNS: TEdgeDeclaration = {
-	ranges: [NOTE],
-	owns: true,
-	reference: false,
-	functional: false,
-	boundsLevel: false,
-	recallBy: false,
-	attributesWriter: false,
-	observesActuality: false,
-	composed: false,
-};
 const DECLARATIONS: Record<string, TPartDeclaration> = {
 	[NOTE]: { id: "id", fields: new Set(["id", "says"]), lists: new Set(), required: new Set(), edges: {}, contents: [{ field: "says", mediaType: MEDIA_TYPE.plain }] },
-	[FOLDER]: { id: "id", fields: new Set(["id"]), lists: new Set(), required: new Set(), edges: { holds: OWNS } },
+	[FOLDER]: { id: "id", fields: new Set(["id"]), lists: new Set(), required: new Set(), edges: edgeDeclarationsOf({ holds: { range: NOTE, owns: true } }) },
 };
 const statedUnitOf = (node: TMergeNode) =>
 	withBodies(

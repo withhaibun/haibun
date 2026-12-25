@@ -32,6 +32,15 @@ const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 /** Whether `part` is written at a level read more widely than `held`, the level its record is held at where its store holds it. */
 export const opensHeld = (part: TPart, held: AccessLevel | undefined): boolean => held !== undefined && readMoreWidely(part.fields[LEVEL], held);
 
+/** Whether `part` is written at a level that fewer readers read than `held`, the level its record is held at where its store holds it. */
+export const restrictsHeld = (part: TPart, held: AccessLevel | undefined): boolean => held !== undefined && readMoreWidely(held, part.fields[LEVEL]);
+
+/** Returns the part that restricts the record `name`, held at `held`, to `level`, or none where the readers of `level` read each record of `held`. */
+// C-DECISION: a record that depends on another (`TEdgeDef.dependent`) is restricted with it, since it holds the other's words: a revision its
+// earlier text, and a draft what people typed and deleted. A tag or a reaction holds its writer's own, so it stays at its level.
+export const restrictedPart = ({ label, id }: TRecordName, held: AccessLevel, level: AccessLevel): TPart[] =>
+	readMoreWidely(held, level) ? [{ label, id, fields: { [LEVEL]: level }, edges: [] }] : [];
+
 /** Returns the bounding edges of `parts` that reach a record none of the parts writes, whose levels a store reads for the bound. */
 export const boundingEdgesOf = (parts: readonly TStatedPart[]): TUnitEdge[] =>
 	parts.flatMap(({ edges }) => edges.filter((edge) => edge.boundsLevel === true && !parts.some(({ label, id }) => label === edge.label && id === edge.id)));
@@ -39,7 +48,8 @@ export const boundingEdgesOf = (parts: readonly TStatedPart[]): TUnitEdge[] =>
 /** Returns the first part of `parts` that a bounding edge's target doesn't bound: one written at a level read more widely than its
  *  target's, or whose reference's level the writer doesn't read, which fails closed. A part written at a level read more widely than the one its
  *  record is held at is compared with the targets of the bounding edges the store holds of it as well, apart from those the part replaces. */
-// C-DECISION: a record is narrowed whatever reaches it, since a read leaves an edge to a record its caller doesn't read out.
+// C-DECISION: a record is narrowed whatever reaches it, since a read leaves an edge to a record its caller doesn't read out, and the records that
+// depend on it are narrowed with it (`restrictedPart`).
 export function levelBoundBreach(parts: readonly TPart[], { levelOf, heldLevelOf, heldBounds }: TBoundReads): TLevelBreach | undefined {
 	const writtenLevel = (name: TRecordName) => parts.find(({ label, id }) => label === name.label && id === name.id)?.fields[LEVEL];
 	for (const part of parts) {

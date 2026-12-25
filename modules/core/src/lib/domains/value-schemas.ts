@@ -30,6 +30,8 @@ export const ReasonSchema = z
 export const ExpirySchema = z.iso.datetime({ offset: true, error: "an expiry is an ISO 8601 date and time with its offset, such as 2027-01-01T00:00:00Z" });
 /** The media type a result is written in, as IANA registers one: a type and a subtype, without a parameter or a wildcard. */
 export const ResultFormatSchema = z.string().regex(/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i, "a result's format is a media type, such as text/turtle");
+/** The digest of a text, as `contentHash` writes it: a SHA-256 in base64url without padding. */
+export const TextDigestSchema = z.string().regex(/^[\w-]{43}$/, "a text's digest is its SHA-256 in base64url, 43 characters without padding, as a read of the text states it");
 /** The origin of an instance, as `URL.origin` writes it: a scheme and a host, a port only where it isn't the scheme's own, and no path. */
 export const InstanceAddressSchema = z
 	.string()

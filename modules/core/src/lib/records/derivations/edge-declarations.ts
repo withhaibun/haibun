@@ -1,5 +1,5 @@
 /** Declares what a write reads of a type's declaration. A store derives a unit's parts from it. */
-import { RESOURCE_LABEL, type TContentField, type TEditRevisions, type TRecordKey } from "../../domains/resources.js";
+import { RESOURCE_LABEL, type TContentField, type TRecordKey } from "../../domains/resources.js";
 
 /** Whether an edge's target is a record the store holds or the unit writes, or a record the store may not hold yet. A store
  *  refuses a unit whose edge to a held target reaches a record the store doesn't hold and the unit doesn't write. */
@@ -32,10 +32,27 @@ export type TEdgeDeclaration = {
 	readonly recallBy: boolean;
 	/** Whether the store states the record's writer through the edge where a create leaves it out. */
 	readonly attributesWriter: boolean;
+	/** Whether a store that removes or restricts the target removes or restricts the record with it. */
+	readonly dependent: boolean;
 	readonly observesActuality: boolean;
 	/** Whether a read composes the edge and no write states it. */
 	readonly composed: boolean;
 };
+
+/** Whether an edge reaches a record of the type `label`: one of its ranges, or any type where its range is open. */
+export const reaches = ({ ranges }: Pick<TEdgeDeclaration, "ranges">, label: string): boolean => ranges.length === 0 || ranges.includes(label);
+
+/** Returns the edges whose records depend on a record of the type `target` (`dependent`), each as the type that declares it and its relation, among
+ *  the types `labels`, whose declared edges `edgesOf` returns. */
+export const dependentEdges = (
+	target: string,
+	labels: readonly string[],
+	edgesOf: (label: string) => Readonly<Record<string, TEdgeDeclaration>> | undefined,
+): { readonly label: string; readonly rel: string }[] =>
+	labels.flatMap((label) => {
+		const edges = edgesOf(label);
+		return edges === undefined ? [] : Object.entries(edges).flatMap(([rel, declared]) => (declared.dependent && reaches(declared, target) ? [{ label, rel }] : []));
+	});
 
 /** What a write reads of a type's declaration: the field that identifies a record, the fields its schema holds, the fields that
  *  hold a list, the fields a record can't be without, and its edges. A store reads the schema's fields to place a record in time by a field its schema holds. */
@@ -55,8 +72,8 @@ export type TPartDeclaration = {
 	readonly observesActuality?: true;
 	/** Set where the type's records are written by the engine that keeps them alone. */
 	readonly writtenByEngine?: true;
-	/** How an edit of a record is kept, where the type's records are edited. */
-	readonly edits?: { readonly revisions: TEditRevisions };
+	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
+	readonly keepsRevisions?: true;
 	/** The content field whose text names each record. */
 	readonly nameFrom?: string;
 	/** Set where the context of a record's document names the record by its id field, so the document states the id as `@id` alone. */
@@ -80,6 +97,7 @@ export function edgeDeclarationsOf(
 						boundsLevel?: true;
 						recallBy?: true;
 						attributesWriter?: true;
+						dependent?: true;
 						observesActuality?: true;
 						composed?: true;
 					}
@@ -88,19 +106,22 @@ export function edgeDeclarationsOf(
 		| undefined,
 ): Record<string, TEdgeDeclaration> {
 	return Object.fromEntries(
-		Object.entries(edges === undefined ? {} : edges).map(([key, { range, owns, reference, functional, boundsLevel, recallBy, attributesWriter, observesActuality, composed }]) => [
-			key,
-			{
-				ranges: [range].flat().includes(RESOURCE_LABEL) ? [] : [range].flat(),
-				owns: owns === true,
-				reference: reference === true,
-				functional: functional === true,
-				boundsLevel: boundsLevel === true,
-				recallBy: recallBy === true,
-				attributesWriter: attributesWriter === true,
-				observesActuality: observesActuality === true,
-				composed: composed === true,
-			},
-		]),
+		Object.entries(edges === undefined ? {} : edges).map(
+			([key, { range, owns, reference, functional, boundsLevel, recallBy, attributesWriter, dependent, observesActuality, composed }]) => [
+				key,
+				{
+					ranges: [range].flat().includes(RESOURCE_LABEL) ? [] : [range].flat(),
+					owns: owns === true,
+					reference: reference === true,
+					functional: functional === true,
+					boundsLevel: boundsLevel === true,
+					recallBy: recallBy === true,
+					attributesWriter: attributesWriter === true,
+					dependent: dependent === true,
+					observesActuality: observesActuality === true,
+					composed: composed === true,
+				},
+			],
+		),
 	);
 }

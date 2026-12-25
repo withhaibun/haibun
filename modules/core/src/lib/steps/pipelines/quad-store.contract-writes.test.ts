@@ -5,51 +5,16 @@ import { storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
 import type { QuadStore } from "./quad-store.js";
 import { relationChange, type TStepWrites } from "../domains/contract.js";
 import { outsideContractRefusal, referenceTo, WriteOutsideContract } from "../../records/domains/unit.js";
+import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
 
 const [CAPABILITY, NOTE, BODY, STEP_RECORD, TIME] = ["Capability", "Note", "Body", "SeqPath", "2026-11-08T00:00:00.000Z"];
 /** A Capability owns its Body, and a Note reaches a Capability it mentions. */
-const OWNS_BODY = {
-	hasBody: {
-		ranges: [BODY],
-		owns: true,
-		reference: false,
-		functional: false,
-		boundsLevel: false,
-		recallBy: false,
-		attributesWriter: false,
-		observesActuality: false,
-		composed: false,
-	},
-};
+const OWNS_BODY = edgeDeclarationsOf({ hasBody: { range: BODY, owns: true } });
 const MENTIONS_REL = LinkRelations.MENTIONS.rel;
-const MENTIONS = {
-	[MENTIONS_REL]: {
-		ranges: [CAPABILITY],
-		owns: false,
-		reference: true,
-		functional: false,
-		boundsLevel: false,
-		recallBy: false,
-		attributesWriter: false,
-		observesActuality: false,
-		composed: false,
-	},
-};
+const MENTIONS = edgeDeclarationsOf({ [MENTIONS_REL]: { range: CAPABILITY, reference: true } });
 /** A Note's edge to the step that observed it, which records what actuality did. */
 const OBSERVED_REL = "observedIn";
-const OBSERVED = {
-	[OBSERVED_REL]: {
-		ranges: [STEP_RECORD],
-		owns: false,
-		reference: true,
-		functional: false,
-		boundsLevel: false,
-		recallBy: false,
-		attributesWriter: false,
-		observesActuality: true,
-		composed: false,
-	},
-};
+const OBSERVED = edgeDeclarationsOf({ [OBSERVED_REL]: { range: STEP_RECORD, reference: true, observesActuality: true } });
 const DELEGATE = "CredentialsStepper-delegate";
 /** The writes of a step whose products are Capabilities and whose contract lists a Note's `revoked`, with the writes refused during the step. */
 const delegates = (): TStepWrites => ({

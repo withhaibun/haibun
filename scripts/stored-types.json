@@ -5032,6 +5032,114 @@
 			"isPartOf": "edge: TestSubject"
 		}
 	},
+	"TextDraft": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"accessLevel": {
+				"type": "string",
+				"enum": [
+					"private",
+					"public",
+					"opened"
+				],
+				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
+			},
+			"id": {
+				"type": "string"
+			},
+			"hasSource": {
+				"type": "string",
+				"minLength": 1,
+				"description": "The id of the Body whose text it changes."
+			},
+			"sourceDigest": {
+				"type": "string",
+				"minLength": 1,
+				"description": "The digest of the Body's text as the writer read it, which a store compares with the text it holds."
+			},
+			"generatedAtTime": {
+				"type": "string"
+			}
+		},
+		"required": [
+			"accessLevel",
+			"id",
+			"hasSource",
+			"sourceDigest",
+			"generatedAtTime"
+		],
+		"forms": {
+			"id": "id",
+			"sourceDigest": "text",
+			"hasSource": "edge: Body"
+		}
+	},
+	"TextDraftUpdate": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"accessLevel": {
+				"type": "string",
+				"enum": [
+					"private",
+					"public",
+					"opened"
+				],
+				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
+			},
+			"id": {
+				"type": "string"
+			},
+			"isPartOf": {
+				"type": "string",
+				"minLength": 1,
+				"description": "The id of the draft the update is part of."
+			},
+			"hasSource": {
+				"type": "string",
+				"minLength": 1,
+				"description": "The id of the Body whose text it changes."
+			},
+			"sourceDigest": {
+				"type": "string",
+				"minLength": 1,
+				"description": "The digest of the Body's text as the writer read it, which a store compares with the text it holds."
+			},
+			"update": {
+				"type": "string",
+				"maxLength": 1398102,
+				"pattern": "^[\\w-]+$",
+				"description": "The change as the octets of a Yjs update, in base64url."
+			},
+			"digest": {
+				"description": "The digest of the text a person saves, where the update holds the whole state of the draft at that text. An update without it holds words nobody has saved.",
+				"type": "string",
+				"minLength": 1
+			},
+			"generatedAtTime": {
+				"type": "string"
+			}
+		},
+		"required": [
+			"accessLevel",
+			"id",
+			"isPartOf",
+			"hasSource",
+			"sourceDigest",
+			"update",
+			"generatedAtTime"
+		],
+		"forms": {
+			"id": "id",
+			"sourceDigest": "text",
+			"update": "text",
+			"digest": "text",
+			"isPartOf": "edge: TextDraft",
+			"hasSource": "edge: Body",
+			"wasAttributedTo": "edge: Principal"
+		}
+	},
 	"TextQuoteSelector": {
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
 		"type": "object",

@@ -1,24 +1,24 @@
 /**
  * An edit of a record core's store holds: with levels, the store holds its records as their record and runs the edit specification;
- * without them, it holds each record as it was served, and doesn't stamp it. A type that states its edits or names its records from a
+ * without them, it holds each record as it was served, and doesn't stamp it. A type that keeps its revisions or names its records from a
  * text is refused where its schema doesn't hold the fields they write.
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { Access, EDIT_REVISIONS, LinkRelations, PersistedVertexSchema, REVISION_LABEL, type THypermediaTopology, AccessQuery } from "../../domains/resources.js";
+import { Access, ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, REVISION_LABEL, type THypermediaTopology, AccessQuery } from "../../domains/resources.js";
 import { editFieldUnheldPhrase, mapDefinitionsToDomains, nameFieldUnheldPhrase, nameFromUnheldPhrase, schemaMissingRefusal } from "../../domains/domains.js";
 import { TEST_LEVELS } from "../../test/declared-types.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { NAMED_INFORMATION_SHA256 } from "../../domains/content-address.js";
 import { revisionIdOf, UPDATED } from "../../records/derivations/record-edits.js";
-import { DRAFT, DraftSchema, draftDefinition, EDITS_DOMAINS, describeStoreEdits, WRITTEN, type TEditClock } from "../../test/store-edits-conformance.js";
+import { DRAFT, DraftSchema, draftDefinition, EDITED, EDITS_DOMAINS, describeStoreEdits, WRITTEN, type TEditClock } from "../../test/store-edits-conformance.js";
 import type { TStoreLevels } from "../ports.js";
 import { newStoreChain, QuadStore } from "./quad-store.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { declareDomain } from "../../domains/declared-at.js";
 
-/** Each type a case writes, written at public. */
-const declared = (type: string) => ({ type, levels: [Access.public] });
+/** Each type a case writes, at any level. */
+const declared = (type: string) => ({ type, levels: ACCESS_BROADEST_FIRST });
 /** A store's levels whose clock reads `clock`, so each write's time is the one a case states. */
 const levelsAt = (clock: TEditClock): TStoreLevels => ({ ...TEST_LEVELS, declared, recordTime: () => clock.now });
 
@@ -34,8 +34,8 @@ describe("a record a store without levels holds", () => {
 	});
 });
 
-describe("a type that states its edits or names its records from a text", () => {
-	const shaped = (fields: z.ZodRawShape, topology: Pick<THypermediaTopology, "edits" | "nameFrom">) =>
+describe("a type that keeps its revisions or names its records from a text", () => {
+	const shaped = (fields: z.ZodRawShape, topology: Pick<THypermediaTopology, "keepsRevisions" | "nameFrom">) =>
 		declareDomain({
 			...draftDefinition,
 			schema: PersistedVertexSchema.extend({ id: z.string(), generatedAtTime: z.string(), ...fields }),
@@ -43,9 +43,7 @@ describe("a type that states its edits or names its records from a text", () => 
 		});
 
 	it("is refused where its schema doesn't hold the field an edit is stamped on, or the fields a name is read from and written to", () => {
-		expect(() => mapDefinitionsToDomains([shaped({}, { edits: { revisions: EDIT_REVISIONS.replaced } })], resolveOrigin)).toThrow(
-			schemaMissingRefusal(DRAFT, [editFieldUnheldPhrase(UPDATED)]),
-		);
+		expect(() => mapDefinitionsToDomains([shaped({}, { keepsRevisions: true })], resolveOrigin)).toThrow(schemaMissingRefusal(DRAFT, [editFieldUnheldPhrase(UPDATED)]));
 		expect(() => mapDefinitionsToDomains([shaped({ text: z.string() }, { nameFrom: "text" })], resolveOrigin)).toThrow(
 			schemaMissingRefusal(DRAFT, [nameFieldUnheldPhrase("text")]),
 		);
@@ -53,8 +51,8 @@ describe("a type that states its edits or names its records from a text", () => 
 	});
 
 	it("states a Revision's id as a content address regardless of the held fields' key order", () => {
-		const first = revisionIdOf({ label: DRAFT, id: "d1" }, { title: "First", generatedAtTime: WRITTEN });
-		const reordered = revisionIdOf({ label: DRAFT, id: "d1" }, { generatedAtTime: WRITTEN, title: "First" });
+		const first = revisionIdOf({ label: DRAFT, id: "d1" }, { title: "First", generatedAtTime: WRITTEN }, EDITED);
+		const reordered = revisionIdOf({ label: DRAFT, id: "d1" }, { generatedAtTime: WRITTEN, title: "First" }, EDITED);
 		expect(first.startsWith(NAMED_INFORMATION_SHA256)).toBe(true);
 		expect(first).toBe(reordered);
 	});

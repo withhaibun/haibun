@@ -24,6 +24,7 @@ import {
 	NOTE_LABEL,
 	noteDomainDefinition,
 	PersistedVertexSchema,
+	REVISION_LABEL,
 	SEQ_PATH_LABEL,
 	type AccessLevel,
 	type TDomainDefinition,
@@ -34,7 +35,7 @@ import {
 	withinAccess,
 	type AccessQueryLevel,
 } from "../domains/resources.js";
-import { bodyDomainDefinition } from "../domains/resource-domains.js";
+import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { actionsToReadAndWrite, heldOutsideAudience, outsideAudience, readAction, widenedInAudience } from "../domains/actions.js";
@@ -91,9 +92,10 @@ const markDefinition: TDomainDefinition = declareDomain({
 	},
 });
 
-/** The declarations every store under the suite holds: a Note with the Body it owns, the step a Note names as its writer, a Ledger and a Mark. */
+/** The declarations every store under the suite holds: a Note with the Body it owns, the Revision that keeps an earlier state of it, the step a
+ *  Note names as its writer, a Ledger and a Mark. */
 export const AUDIENCE_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains(
-	[noteDomainDefinition, bodyDomainDefinition, seqPathDomainDefinition, ledgerDefinition, markDefinition],
+	[noteDomainDefinition, bodyDomainDefinition, revisionDomainDefinition, seqPathDomainDefinition, ledgerDefinition, markDefinition],
 	resolveOrigin,
 );
 
@@ -281,7 +283,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			expect(await idsOf(store, LEDGER, undefined)).toEqual([SECRET]);
 		});
 
-		it("writes into the records of its audience and public records, creates records, and removes a Note with the Body it owns", async () => {
+		it("writes into the records of its audience and public records, creates records, and removes a Note with the Body it owns and its revisions", async () => {
 			const { store, ids } = await held();
 			await callingAs(CIRCLE, async () => {
 				await edit(store, ids.inCircle, Access.private, "edited in the circle");
@@ -292,6 +294,11 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			await callingAs(CIRCLE, () => store.remove({ label: NOTE_LABEL, id: ids.inCircle }));
 			expect(await idsOf(store, NOTE_LABEL, undefined), "the Notes after the removal").toEqual([ids.inOther, ids.opened, ids.public].sort());
 			expect(await privateBodies(store, undefined), "the private Body the removed Note owned").toHaveLength(1);
+			const revisions = await callingAs(undefined, () => readUpTo(store, { accessLevel: AccessQuery.all, label: REVISION_LABEL }, MAX_PAGE_ROWS));
+			expect(
+				revisions.map(({ accessLevel }) => accessLevel),
+				"the earlier name and text of the public Note, whose edit the removal leaves",
+			).toEqual([Access.public, Access.public]);
 			// A new private Note posted in the audience holds an edge to the Body it owns, which its unit writes.
 			const posted = await callingAs(CIRCLE, () => store.merge(noteOf("posted in the circle", Access.private, CIRCLE, {})));
 			expect(await idsOf(store, NOTE_LABEL, CIRCLE), "the new Note of the audience").toContain(posted);

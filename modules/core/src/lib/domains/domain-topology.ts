@@ -184,6 +184,10 @@ export type TEdgeDef = {
 	 *  that doesn't name its record leaves the edge out, and refuses a write that states another principal there. Unlike `recallBy`,
 	 *  a record whose writer the store can't state is written without it, and any caller that may remove the record removes it. */
 	attributesWriter?: true;
+	/** Set where the record states something of the edge's target alone, as a revision keeps an earlier state of its record: a store that
+	 *  removes the target removes the record with it, and one that restricts the target to fewer readers restricts the record, whatever audience
+	 *  the write is confined to. A target that is opened leaves the record at its level. */
+	dependent?: true;
 	/** Set where the edge records what actuality did, as the host an observed request reached does, and not a feature's data. A
 	 *  step's contract doesn't list a write of it, since actuality writes it while any step is in progress. */
 	observesActuality?: true;
@@ -388,12 +392,11 @@ export type THypermediaTopology = {
 	 */
 	links?: Record<string, TOfferedCall>;
 	/**
-	 * How an edit of a record of this type is kept: a store stamps `updated` (`as:updated`) on each write that changes a record it
-	 * holds, so a reader reads that the record was edited, and where the revisions are kept, it writes the earlier state of each part
-	 * the write changes as a `Revision` in the same unit. A type that states it declares `updated` in its schema. Absent means a
-	 * write replaces what the store holds without a stamp.
+	 * Set where people edit the type's records: a store stamps `updated` (`as:updated`) on each write that changes a record it holds, so
+	 * a reader reads that the record was edited, and writes the earlier state of each part the write changes as a `Revision` in the same
+	 * unit. A type that states it declares `updated` in its schema. Absent means a write replaces what the store holds without a stamp.
 	 */
-	edits?: { revisions: TEditRevisions };
+	keepsRevisions?: true;
 	/** The content field whose text names each record, which a write states as the record's `name`, so an edit of the text renames
 	 *  the record. */
 	nameFrom?: string;
@@ -408,10 +411,6 @@ export type THypermediaTopology = {
 
 /** The key of an augmentation that reaches every type a reader annotates (`annotatableTypes`). */
 export const ANNOTATABLE = "*annotatable";
-
-/** How a type keeps its edits (`THypermediaTopology.edits`): each earlier state kept as a Revision, or replaced. */
-export const EDIT_REVISIONS = { kept: "kept", replaced: "replaced" } as const;
-export type TEditRevisions = (typeof EDIT_REVISIONS)[keyof typeof EDIT_REVISIONS];
 
 /** Where core holds the records of a type that core writes or derives (`THypermediaTopology.heldBy`). */
 export const HELD_BY = { inMemoryStore: "in-memory store", declarations: "declarations", accessRing: "access ring" } as const;
