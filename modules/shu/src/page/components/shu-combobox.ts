@@ -14,6 +14,7 @@ import { ComboboxSchema, type TComboboxOption } from "../../domains/schemas.js";
 import { SHU_METADATA_CSS, SHU_POPOVER_CSS, shuBaseStyles } from "./styles.js";
 import { revealInDocument } from "./reveal.js";
 import { placeAt } from "./popover-place.js";
+import { pointedAt } from "./pointed.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { ComboboxController } from "../controllers/combobox-controller.js";
 import { isEntered } from "../domains/keys.js";
@@ -188,6 +189,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		const offered = this.#offered;
 		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 			e.preventDefault();
+			this.hovered = undefined;
 			this.#list.move(e.key === "ArrowDown" ? 1 : -1, offered.length);
 		} else if (isEntered(e)) {
 			e.preventDefault();
@@ -261,7 +263,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			group = o.group;
 			const chosen = o.value === this.state.value;
 			const option = html`<li ${optionPart(chosen, optionId(i))} data-value=${o.value} class=${i === focus ? "focused" : ""}
-				@mouseenter=${() => (this.hovered = i)}><span class="mark" ${decorative()}>${chosen ? SYMBOLS.chosen.glyph : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
+				${pointedAt(o.value, (pointed) => pointed && (this.hovered = i))}><span class="mark" ${decorative()}>${chosen ? SYMBOLS.chosen.glyph : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
 			return [header, option];
 		});
 		return html`<div class="list" popover="manual">

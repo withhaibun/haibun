@@ -18,7 +18,7 @@ export const edgeKey = (from: string, label: string, to: string): string => JSON
 export const linkKey = (l: FGLink): string => edgeKey(linkEndId(l.source), l.predicate, linkEndId(l.target));
 
 /** Whether a preview lights a link: a link between two nodes it lights. */
-export const previewLightsLink = (preview: TGraphPreview, l: FGLink, lit: (id: string) => boolean): boolean => lit(linkEndId(l.source)) && lit(linkEndId(l.target));
+export const previewLightsLink = (l: FGLink, lit: (id: string) => boolean): boolean => lit(linkEndId(l.source)) && lit(linkEndId(l.target));
 
 /** Whether a preview lights a node. */
 export const previewLights = (preview: TGraphPreview, node: { id: string; type: string }): boolean =>

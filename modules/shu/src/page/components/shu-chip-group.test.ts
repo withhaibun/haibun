@@ -78,8 +78,8 @@ describe("a chip's preview", () => {
 		const chip = chipOf(el, "Email");
 		const box = chip?.querySelector("input");
 		if (!chip || !box) throw new Error("the group doesn't render its chip");
-		chip.dispatchEvent(new MouseEvent("mouseenter"));
-		chip.dispatchEvent(new MouseEvent("mouseleave"));
+		chip.dispatchEvent(new PointerEvent("pointermove"));
+		chip.dispatchEvent(new PointerEvent("pointerleave"));
 		box.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
 		box.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
 		expect(previewed.mock.calls).toEqual([["Email"], [null], ["Email"], [null]]);

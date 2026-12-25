@@ -48,12 +48,8 @@ describe("opacityFor / isFullContrast, per-kind mapping", () => {
 
 describe("previewLightsLink: the links a preview lights", () => {
 	const link = { source: "a", target: "b", predicate: "knows" };
-	const lit = (id: string): boolean => id === "a" || id === "b";
-	it("lights a link between two lit nodes where the preview doesn't name links", () => {
-		expect(previewLightsLink({ subjects: new Set(["a", "b"]) }, link, lit)).toBe(true);
-		expect(previewLightsLink({ subjects: new Set(["a"]) }, link, (id) => id === "a")).toBe(false);
-	});
-	it("lights a link whose ends a type preview lights", () => {
-		expect(previewLightsLink({ type: "Person" }, link, lit)).toBe(true);
+	it("lights a link between two nodes it lights, and no other", () => {
+		expect(previewLightsLink(link, (id) => id === "a" || id === "b")).toBe(true);
+		expect(previewLightsLink(link, (id) => id === "a")).toBe(false);
 	});
 });

@@ -49,6 +49,24 @@ describe("the combobox", () => {
 		expect(input(combo).getAttribute("aria-label")).toBe("Model");
 	});
 
+	it("shows the details of the option a reader pointed at or moved to with the keys last", async () => {
+		const combo = await aCombobox();
+		combo.options = OPTIONS.map((o) => ({ ...o, details: `about ${o.label}` }));
+		input(combo).dispatchEvent(new FocusEvent("focus"));
+		const detailed = async (): Promise<string | undefined> => {
+			await combo.updateComplete;
+			return combo.shadowRoot?.querySelector("aside")?.textContent;
+		};
+		const point = (type: string): boolean | undefined => combo.shadowRoot?.querySelector('li[data-value="file-domain"]')?.dispatchEvent(new PointerEvent(type));
+		expect(await detailed(), "the first option before either").toBe("about Email");
+		point("pointermove");
+		expect(await detailed()).toBe("about File");
+		point("pointerleave");
+		expect(await detailed(), "the pointer left the option on its way to the details").toBe("about File");
+		input(combo).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
+		expect(await detailed(), "the keys moved to an option after the pointer").toBe("about Email");
+	});
+
 	it("puts its list away 150 ms after the input loses focus, on the page's clock", async () => {
 		const time = movedPageClock();
 		const combo = await aCombobox();

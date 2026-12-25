@@ -10,9 +10,10 @@ import { SHU_TAG } from "../../domains/elements.js";
 import type { TBadgeState } from "@haibun/core/lib/domains/state-badge.js";
 import { stateBadgeTpl, type TBadgeShown } from "./state-badge.js";
 import { STATE_BADGE_CSS, STATE_TOKEN } from "./styles.js";
+import { pointedAt } from "./pointed.js";
 
 /** An entry as a view states it: its page target, its badge where it holds a state, its subject, why it holds its state, its detail where
- *  it is open, whether the reader selected it, and what the view previews while the pointer is on it. */
+ *  it is open, whether the reader selected it, and what the view previews while a reader points at it. */
 export type TStatedEntry = {
 	readonly concern: TPageConcern;
 	readonly badge?: TBadgeShown;
@@ -41,7 +42,7 @@ export const STATED_ENTRY_CSS = `
 
 /** Returns the markup of `entry`. */
 export const statedEntryTpl = ({ concern, badge, subject, said, detail, selected, onPoint }: TStatedEntry): TemplateResult =>
-	html`<div class="stated-entry" data-state=${badge?.badge.state ?? nothing} ?data-selected=${selected === true} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} @mouseenter=${onPoint === undefined ? nothing : () => onPoint(true)} @mouseleave=${onPoint === undefined ? nothing : () => onPoint(false)}>
+	html`<div class="stated-entry" data-state=${badge?.badge.state ?? nothing} ?data-selected=${selected === true} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} ${pointedAt(concern.key, onPoint)}>
 		<div class="stated-line">${badge === undefined ? nothing : stateBadgeTpl(badge)}<span class="stated-subject">${subject}</span></div>
 		${said === undefined ? nothing : html`<div class="stated-said">${said}</div>`}
 		${detail === undefined ? nothing : html`<div class="stated-detail">${detail}</div>`}

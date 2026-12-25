@@ -159,6 +159,30 @@ describe("a focus", () => {
 		expect(opacity("p")).toBe(TIERS.dimmed);
 	});
 
+	it("leaves the graph as it is while the graph draws nothing of what is previewed or focused, such as a type the reader hides with the pointer on its chip", () => {
+		const { focus, state, nodes, links, opacity, lineAlpha } = mailbox();
+		const drawn = (): number[] => [...nodes.map((n) => opacity(n.id)), ...links.map(lineAlpha)];
+		focus.applyFocus();
+		const atRest = drawn();
+		state.preview = { type: "Report" };
+		focus.applyFocus();
+		expect(drawn(), "a preview of a type without a drawn node").toEqual(atRest);
+		state.preview = { subjects: new Set(["gone"]) };
+		focus.applyFocus();
+		expect(drawn(), "a preview of a node that isn't drawn").toEqual(atRest);
+		state.preview = null;
+		state.hovered = "gone";
+		focus.applyFocus();
+		expect(drawn(), "a hovered node that left the graph").toEqual(atRest);
+		state.hovered = null;
+		state.selected = "a";
+		focus.applyFocus();
+		const focused = drawn();
+		state.preview = { type: "Report" };
+		focus.applyFocus();
+		expect(drawn(), "the focus stays under a preview that lights nothing").toEqual(focused);
+	});
+
 	it("doesn't move a node, whichever node it lands on in turn", () => {
 		const { focus, state, nodes } = mailbox();
 		const placed = (): string => nodes.map((n) => `${n.x},${n.y},${n.z}`).join("|");

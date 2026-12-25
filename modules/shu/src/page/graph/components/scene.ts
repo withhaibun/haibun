@@ -858,7 +858,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			monochrome: () => this.effective.monochrome,
 			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
-			onFocus: (id) => this.setHoveredNode(id),
+			onFocus: (id) => this.setHoveredNode(id ?? null),
 			reschedulable: (n) => this.reschedulable(n),
 			onReschedule: (n, deltaMs) => this.rescheduleTask(n, deltaMs),
 		});

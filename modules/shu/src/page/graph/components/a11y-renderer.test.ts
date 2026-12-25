@@ -215,14 +215,15 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	it("highlights the entry a pointer moves onto, and not an entry a repaint or a reflow moves under a pointer that stays", () => {
 		const { renderer, region, onFocus } = harness();
 		renderer.draw({ nodes, links });
-		const pointAt = (id: string, clientY: number) =>
-			region.querySelector<HTMLElement>(`ol > li > [data-node-id="${id}"]`)?.dispatchEvent(new MouseEvent("pointerover", { bubbles: true, clientX: 1, clientY }));
-		pointAt("c1", 10);
+		const send = (type: string, id: string) => region.querySelector<HTMLElement>(`ol > li > [data-node-id="${id}"]`)?.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+		send("pointermove", "c1");
 		expect(onFocus).toHaveBeenLastCalledWith("c1");
-		pointAt("c2", 10);
+		send("pointerover", "c2");
 		expect(onFocus, "the entries moved under the pointer").toHaveBeenCalledTimes(1);
-		pointAt("c2", 20);
+		send("pointermove", "c2");
 		expect(onFocus, "the pointer moved onto the entry").toHaveBeenLastCalledWith("c2");
+		region.dispatchEvent(new PointerEvent("pointerleave"));
+		expect(onFocus, "the pointer left the reading").toHaveBeenLastCalledWith(undefined);
 	});
 
 	it("the status line announces the whole graph first, then only what changed", () => {

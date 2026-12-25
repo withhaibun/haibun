@@ -18,6 +18,7 @@
  */
 import { ARIA_PART } from "../../../domains/aria.js";
 import { setAccessible } from "../../components/accessible-attributes.js";
+import { onPointed } from "../../components/pointed.js";
 import { linkEndId, type FGNode } from "../domains/graph-types.js";
 import { DRAWN_IN_MONOCHROME, READ_STATE } from "../domains/views.js";
 import { render } from "lit";
@@ -61,8 +62,8 @@ export type TA11yRendererDeps = {
 	onActivate(id: string): void;
 	/** Open an edge's source: the relation is a separate choice from following its target node. */
 	onEdgeActivate(sourceId: string, predicate: string, targetId: string): void;
-	/** Highlight the node in the visual media: the same entry a pointer hover drives. */
-	onFocus(id: string): void;
+	/** Highlight the node a reader points at in the visual media, as a pointer over the picture does, or end the highlight where they point at none. */
+	onFocus(id: string | undefined): void;
 	/** Whether the view places node `n` as a task a reader reschedules, as the gantt view does each bar. */
 	reschedulable(n: FGNode): boolean;
 	/** Move task `n`'s start and end by `deltaMs`: the same reschedule a pointer's drag of its bar makes. */
@@ -116,7 +117,7 @@ function rescheduleFocused(el: Element | null): { concern: string; key: string }
 	if (concern === undefined || concern === null || key === undefined || key === null) return null;
 	return RESCHEDULE_CONTROLS.some((c) => c.concern === concern) ? { concern, key } : null;
 }
-const idOfEvent = (e: Event): string | null => (e.target as Element | null)?.closest(`[${NODE_ID_ATTR}]`)?.getAttribute(NODE_ID_ATTR) ?? null;
+const idOfEvent = (e: Event): string | undefined => (e.target as Element | null)?.closest(`[${NODE_ID_ATTR}]`)?.getAttribute(NODE_ID_ATTR) ?? undefined;
 
 /** How far one press of a reschedule control moves a task's start and end: one day, in milliseconds. */
 export const RESCHEDULE_STEP_MS = DAY_MS;
@@ -263,29 +264,12 @@ export class A11yRenderer implements TGraphRenderer {
 				const id = idOfEvent(e);
 				if (id) this.deps.onActivate(id);
 			});
-			region.addEventListener("focusin", (e) => {
-				const pressed = pressing;
-				pressing = false;
-				const id = idOfEvent(e);
-				if (id && !pressed) this.deps.onFocus(id);
-			});
-			// The pointer highlights the node of each entry that it enters. A repaint or a reflow moves the entries under a pointer
-			// that stays, and the browser then dispatches pointerover at the same point, so an event at the last point doesn't
-			// highlight the entry that moved there.
-			let at = "";
-			const moved = (e: MouseEvent): boolean => {
-				const was = at;
-				at = `${e.clientX},${e.clientY}`;
-				return at !== was;
+			const pointedId = (e: Event): string | undefined => {
+				const pressed = pressing && e.type === "focusin";
+				if (pressed) pressing = false;
+				return pressed ? undefined : idOfEvent(e);
 			};
-			region.addEventListener("pointerover", (e) => {
-				const id = idOfEvent(e);
-				if (moved(e) && id) this.deps.onFocus(id);
-			});
-			region.addEventListener("pointerleave", (e) => {
-				moved(e);
-				this.deps.onFocus("");
-			});
+			onPointed(region, pointedId, (id) => this.deps.onFocus(id));
 		}
 		return { status: this.statusEl, content: this.contentEl };
 	}

@@ -3,7 +3,7 @@
  * two columns, the width of the name column, where the content column begins, where a row's trailing control ends, what opening a chip adds to
  * the row, and whether a chip keeps its width when the selection moves, are measured here, where the styles the component adopts are applied.
  */
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
 import { SHU_TOKENS } from "./styles.js";
 import { fileURLToPath } from "node:url";
@@ -220,4 +220,35 @@ test("spaces the fields a chip's panel draws further apart than a name from its 
 		return { between: second.x - first.right, within: parseFloat(getComputedStyle(el).getPropertyValue("--shu-space-1")) || 2 };
 	});
 	expect(gaps.between).toBeGreaterThan(gaps.within * 4);
+});
+
+test("previews the chip the pointer moves onto until either leaves, and not a chip that the layout moves under a pointer that rests", async () => {
+	const { page } = mounted;
+	await mountRows("pointed", "unpointed");
+	await setStates("pointed", {});
+	await page.evaluate(() => {
+		const held = window as unknown as { pointed: { onPreview: (id: string | null) => void }; previewed: (string | null)[] };
+		held.previewed = [];
+		held.pointed.onPreview = (id) => held.previewed.push(id);
+		// A page that draws frames, as one with a graph does, enters whatever comes under a pointer that rests.
+		const draw = (): number => requestAnimationFrame(draw);
+		draw();
+	});
+	const previewed = (): Promise<(string | null)[]> => page.evaluate(() => (window as unknown as { previewed: (string | null)[] }).previewed);
+	const underPointer = (id: string): Promise<unknown> =>
+		page.waitForFunction((id) => (window as unknown as { pointed: HTMLElement }).pointed.shadowRoot?.querySelector(".chip:hover")?.getAttribute("data-chip") === id, id);
+	const row = await readRow("pointed");
+	const [from, to] = [chipOf(row, "Email").box, chipOf(row, "Maple").box];
+	await page.mouse.move(from.x + 2, from.y + 2);
+	expect(await previewed()).toEqual(["Email"]);
+	await page.evaluate((px) => ((window as unknown as { pointed: HTMLElement }).pointed.style.marginLeft = `${px}px`), from.x - to.x);
+	await underPointer("Maple");
+	expect(await previewed(), "the row moved, and the pointer didn't").toEqual(["Email", null]);
+	await page.mouse.move(from.x + 3, from.y + 2);
+	expect(await previewed(), "the pointer moved onto the chip").toEqual(["Email", null, "Maple"]);
+	await page.evaluate(() => {
+		const { pointed } = window as unknown as { pointed: { chips: { id: string }[] } };
+		pointed.chips = pointed.chips.filter(({ id }) => id !== "Maple");
+	});
+	await vi.waitFor(async () => expect(await previewed(), "the chip left the row").toEqual(["Email", null, "Maple", null]));
 });

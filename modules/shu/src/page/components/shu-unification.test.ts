@@ -298,9 +298,9 @@ describe("shu-unification", () => {
 		).toBe(true);
 
 		const card = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["path-card"]("0-0"))) as HTMLElement;
-		card.dispatchEvent(new MouseEvent("mouseenter"));
+		card.dispatchEvent(new PointerEvent("pointermove"));
 		expect(presenter.previewed).toContain(step);
-		card.dispatchEvent(new MouseEvent("mouseleave"));
+		card.dispatchEvent(new PointerEvent("pointerleave"));
 		expect(presenter.previewed).toBeNull();
 
 		const chosen: string[] = [];

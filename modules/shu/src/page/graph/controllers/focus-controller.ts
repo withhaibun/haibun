@@ -87,26 +87,39 @@ export class PolymorphicFocus {
 		this.magnifyAnims.set(n, { from: 0.25, to: 1, start: performance.now() });
 	}
 
-	/** A link's focus state: incident edges go full, everything else dims; preview overrides (see focus-policy.ts). */
-	private linkFocusState(l: FGLink): FocusState {
-		const focus = this.deps.focusId();
+	/** What is focused, while the graph draws it: a focus on a node that left the graph dims nothing. */
+	private get focus(): string | null {
+		const id = this.deps.focusId();
+		return id !== null && this.deps.nodeMap().has(id) ? id : null;
+	}
+
+	/** What is previewed, while the graph draws a node it lights: the preview of a type the reader hides, with the pointer still on its chip,
+	 *  leaves the graph as it is rather than dimming the whole of it. */
+	private get preview(): TGraphPreview | null {
 		const preview = this.deps.preview();
+		return preview !== null && [...this.deps.nodeMap().values()].some((n) => previewLights(preview, n)) ? preview : null;
+	}
+
+	/** Each link's focus tier: incident edges go full, everything else dims; preview overrides (see focus-policy.ts). */
+	private linkTierOf(): (l: FGLink) => FocusState {
+		const { focus, preview } = this;
 		const nodeMap = this.deps.nodeMap();
-		const s = linkEndId(l.source);
-		const t = linkEndId(l.target);
-		const incident = focus !== null && (s === focus || t === focus);
 		const lit = (id: string): boolean => {
 			const n = nodeMap.get(id);
 			return preview !== null && n !== undefined && previewLights(preview, n);
 		};
-		const matchesPreview = preview !== null && previewLightsLink(preview, l, lit);
-		return focusStateFor({ focusActive: focus !== null, isInFocus: incident, previewActive: preview !== null, matchesPreview });
+		return (l) =>
+			focusStateFor({
+				focusActive: focus !== null,
+				isInFocus: linkEndId(l.source) === focus || linkEndId(l.target) === focus,
+				previewActive: preview !== null,
+				matchesPreview: previewLightsLink(l, lit),
+			});
 	}
 
 	/** The colour and opacity an edge's line and arrowhead are drawn in: the full-contrast foreground when focused, the resting line
 	 *  colour otherwise, at the opacity of the edge's focus tier. */
-	lineColorFor(l: FGLink): TEdgeColor {
-		const state = this.linkFocusState(l);
+	lineColorFor(l: FGLink, state = this.linkTierOf()(l)): TEdgeColor {
 		// A disjointness stands apart from every other edge, focused or not, since a claim it contradicts is refuted.
 		const color = l.predicate === LinkRelations.DISJOINT_WITH.rel ? this.deps.disjointEdgeColor() : isFullContrast(state) ? this.deps.focusEdgeColor() : this.deps.edgeLineColor();
 		return { color, opacity: opacityFor(state, this.deps.lineTiers) };
@@ -116,8 +129,7 @@ export class PolymorphicFocus {
 	 *  its neighbours are full and the rest dimmed, and without either every node rests. The drawn nodes and the reading of
 	 *  the graph both read it. */
 	tierOf(): (n: { id: string; type: string }) => FocusState {
-		const focus = this.deps.focusId();
-		const preview = this.deps.preview();
+		const { focus, preview } = this;
 		const neighbours = focus === null ? null : neighboursOf(focus, this.deps.currentLinks());
 		return (n) =>
 			focusStateFor({
@@ -135,13 +147,14 @@ export class PolymorphicFocus {
 	 * rescales the neighbourhood. Everything returns to full opacity and unit scale without a focus.
 	 */
 	applyFocus(): void {
-		const focus = this.deps.focusId();
+		const { focus, preview } = this;
 		const nodeMap = this.deps.nodeMap();
 		// One pass over links paints each edge's line and arrowhead and dims its label. It writes materials alone, so the layout doesn't move.
 		const showEdgeLabels = this.deps.edgeLabels();
+		const linkTierOf = this.linkTierOf();
 		for (const l of this.deps.currentLinks()) {
-			const state = this.linkFocusState(l);
-			l.__edge?.paint(this.lineColorFor(l));
+			const state = linkTierOf(l);
+			l.__edge?.paint(this.lineColorFor(l, state));
 			const label = l.__label;
 			if (label) {
 				label.opacity = showEdgeLabels ? opacityFor(state, this.deps.edgeLabelTiers) : 0;
@@ -158,7 +171,6 @@ export class PolymorphicFocus {
 		for (const n of nodeMap.values()) {
 			const state = tierOf(n);
 			if (n.__visual) n.__visual.opacity = opacityFor(state, this.deps.nodeTiers); // the visual owns how its concrete object dims (a chip's text fill, a sprite's material)
-			const preview = this.deps.preview();
 			n.__visual?.setHighlighted(n.id === selected || this.freshGlows.has(n) || (preview !== null && previewLights(preview, n)), FULL_BURN); // the glow: the ACTIVE node, a newcomer, and a search's found nodes wear it
 			const isFocus = n.id === focus;
 			this.aimMagnify(n, isFocus, isFocus && freshFocus);
@@ -171,9 +183,9 @@ export class PolymorphicFocus {
 		const enclosures = this.deps.enclosures();
 		if (enclosures.size === 0) return;
 		const nodeMap = this.deps.nodeMap();
-		const focusNode = this.deps.focusId() === null ? undefined : nodeMap.get(this.deps.focusId() as string);
+		const { focus, preview } = this;
+		const focusNode = focus === null ? undefined : nodeMap.get(focus);
 		const focusGroup = focusNode ? this.deps.groupOf(focusNode) : null;
-		const preview = this.deps.preview();
 		const litGroups = new Set(preview === null ? [] : [...nodeMap.values()].filter((n) => previewLights(preview, n)).map((n) => this.deps.groupOf(n)));
 		for (const [key, e] of enclosures) {
 			const state = focusStateFor({ focusActive: focusGroup !== null, isInFocus: key === focusGroup, previewActive: preview !== null, matchesPreview: litGroups.has(key) });
@@ -200,8 +212,8 @@ export class PolymorphicFocus {
 
 	/** Re-aim the focus chip as the camera moves, so "readable" holds while zooming. Sampled from the rAF tick. */
 	retargetMagnify(): void {
-		const focus = this.deps.focusId();
-		if (!focus) return;
+		const { focus } = this;
+		if (focus === null) return;
 		const n = this.deps.nodeMap().get(focus);
 		if (n) this.aimMagnify(n, true, false);
 	}

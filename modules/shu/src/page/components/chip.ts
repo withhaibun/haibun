@@ -15,6 +15,7 @@ import { FOLDER_TAB } from "./folder-tab-styles.js";
 import { CHIP_COUNT, CHIP_STATE, CHIP_STATES, type TChipCount, type TChipState, type TStateMark } from "../../domains/chip-states.js";
 import { accessibleAttributes, decorative, descriptionOf, labelledAs } from "./accessible-attributes.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
+import { pointedAt } from "./pointed.js";
 
 /** One chip: its identity, what it shows, whether it is drawn, and (optionally) how many it stands for, how many of those the host draws, its
  *  swatch, the controls its panel holds, its description, the page target its box is, and whether it is the page's selected one. A count that
@@ -118,10 +119,7 @@ export function renderChip(chip: TChip, { open, panelId, shows }: { open: boolea
 		data-chip=${chip.id}
 		title=${chip.description ?? nothing}
 		style=${chip.color === undefined ? nothing : `--chip-color:${chip.color}`}
-		@mouseenter=${() => on.preview?.(chip.id)}
-		@mouseleave=${() => on.preview?.(null)}
-		@focusin=${() => on.preview?.(chip.id)}
-		@focusout=${() => on.preview?.(null)}
+		${pointedAt(chip.id, (pointed) => on.preview?.(pointed ? chip.id : null))}
 		><input
 			type="checkbox"
 			${labelledAs(chip.label)}
