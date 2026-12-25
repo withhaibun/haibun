@@ -124,8 +124,7 @@ export class ReadsHostRefused extends CausedRefusal {
 type TGateRefusal = EgressRefused | ReadsHostRefused;
 
 /** Holds the gate's host check to the hosts an actuality's config names: every connection to a host these don't name is refused, and so
- *  is the lookup of one. A worker's isolate installs the gate but not this list, since only the config of the actuality that starts it
- *  states what it reads, and Node's grant is the limit there. */
+ *  is the lookup of one, in this isolate and in each worker `workerGuard` guards from now on. */
 export const holdReadsHosts = (hosts: readonly string[]): void => {
 	Reflect.set(globalThis, READS_HOSTS_MARK, { hosts: [...hosts] });
 };
@@ -241,10 +240,23 @@ export const withinEgressZone = <T>(act: () => T): T => zone.run({}, act);
 /** The module a worker loads first where its process is guarded. */
 const GUARDED_WORKER = siblingModule(import.meta.url, "guarded-worker").href;
 /** The Node arguments that guard a worker this process starts, where the process is guarded: each worker thread holds its own isolate,
- *  so it installs the gate itself. A process that isn't guarded starts its workers as they are. */
-export const workerGuard = (): string[] => (Reflect.get(globalThis, WHOLE_PROCESS_MARK) === true ? ["--import", GUARDED_WORKER] : []);
+ *  so it installs the gate itself, held to the hosts the config names, which the address of its first module states. A process that isn't guarded
+ *  starts its workers as they are. */
+export const workerGuard = (): string[] => {
+	if (Reflect.get(globalThis, WHOLE_PROCESS_MARK) !== true) return [];
+	const guarded = new URL(GUARDED_WORKER);
+	const hosts = readsHostsHeld();
+	if (hosts !== undefined) guarded.searchParams.set(READS_HOSTS_FIELD, JSON.stringify({ hosts }));
+	return ["--import", guarded.href];
+};
 /** Puts every connection this process opens from now on in the zone. */
 export const guardProcess = (): void => void Reflect.set(globalThis, WHOLE_PROCESS_MARK, true);
+/** Guards a worker's isolate as `workerGuard` states in `address`, the address of the module the worker loads first. */
+export function guardWorker(address: string): void {
+	const stated = new URL(address).searchParams.get(READS_HOSTS_FIELD);
+	if (stated !== null) holdReadsHosts(NamedHostsSchema.parse(JSON.parse(stated)).hosts);
+	guardProcess();
+}
 /** Runs `act` inside the exit for `destination`: a connection it opens is admitted to that destination's host and port alone. */
 export const egress = <T>(destination: TDestination, act: () => T): T => zone.run({ destination: DestinationSchema.parse(destination) }, act);
 

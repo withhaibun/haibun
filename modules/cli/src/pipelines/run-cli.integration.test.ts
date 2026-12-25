@@ -713,6 +713,20 @@ describe("a run's permissions", () => {
 		expect(run?.grants.write).not.toContain("/code");
 	});
 
+	it("holds the hosts its config names before it starts the permitted process, so the process that starts it reaches no other host", async () => {
+		const dir = testTempDir("reads-hosts-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], readsHosts: ["peer.example"] }));
+		const did: string[] = [];
+		const permission = {
+			...cliPorts().permission,
+			held: () => false,
+			holdReadsHosts: (hosts: readonly string[]) => void did.push(`holds ${hosts.join()}`),
+			run: () => (did.push("starts"), Promise.resolve(0)),
+		};
+		await expect(lib.runCli(["--config", dir, "--show-steppers"], {}, { ...cliPorts(), permission })).resolves.toBe(0);
+		expect(did).toEqual(["holds peer.example", "starts"]);
+	});
+
 	it("starts a config named directly in the config's directory, naming the config by its absolute path", async () => {
 		const started: { args: readonly string[]; cwd: string }[] = [];
 		const ports = {

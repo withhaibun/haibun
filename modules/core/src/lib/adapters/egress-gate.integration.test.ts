@@ -3,7 +3,7 @@ import dns, { lookup } from "node:dns";
 import http, { createServer, request, type Server } from "node:http";
 import os from "node:os";
 import net from "node:net";
-import { ELSEWHERE, ELSEWHERE_URL } from "../test/lib.js";
+import { ELSEWHERE, ELSEWHERE_URL, withReadsHosts } from "../test/lib.js";
 import { Worker } from "node:worker_threads";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { DNS_PORT, endpointAt, endpointOn, HTTP_PORT } from "../domains/egress.js";
@@ -193,13 +193,23 @@ describe("a worker of a guarded process", () => {
 		Reflect.deleteProperty(globalThis, WHOLE_PROCESS_MARK);
 	});
 
-	it("installs the gate in its own isolate, so its connections are in the zone", async () => {
+	/** The first message of a worker of this guarded process that runs `probe`. */
+	const saidBy = async (probe: string): Promise<unknown> => {
 		guardProcess();
-		const probe = `import net from "node:net"; import { parentPort } from "node:worker_threads"; const socket = net.connect(1, "127.0.0.1"); socket.on("error", (err) => parentPort.postMessage(err.constructor.name)); socket.on("connect", () => parentPort.postMessage("connected"));`;
 		const worker = new Worker(new URL(`data:text/javascript,${encodeURIComponent(probe)}`), { execArgv: workerGuard() });
 		const said = await new Promise<unknown>((resolve) => worker.once("message", resolve));
 		await worker.terminate();
-		expect(said).toBe(EgressRefused.name);
+		return said;
+	};
+
+	it("installs the gate in its own isolate, so its connections are in the zone", async () => {
+		const probe = `import net from "node:net"; import { parentPort } from "node:worker_threads"; const socket = net.connect(1, "127.0.0.1"); socket.on("error", (err) => parentPort.postMessage(err.constructor.name)); socket.on("connect", () => parentPort.postMessage("connected"));`;
+		expect(await saidBy(probe)).toBe(EgressRefused.name);
+	});
+
+	it("holds the hosts the config of the process that starts it names", async () => {
+		const probe = `import dns from "node:dns"; import { parentPort } from "node:worker_threads"; try { dns.lookup("elsewhere.example", () => parentPort.postMessage("looked up")); } catch (err) { parentPort.postMessage(err.constructor.name); }`;
+		expect(await withReadsHosts(["nextcloud.example"], () => saidBy(probe))).toBe(ReadsHostRefused.name);
 	});
 });
 

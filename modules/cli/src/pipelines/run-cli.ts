@@ -110,6 +110,9 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	}
 	const specl = await speclOf(configBases, ports);
 	if (typeof specl === "number") return specl;
+	// The hosts the config names are the network its features reach, so the one gate that holds every connection of this process, and of the
+	// process it starts under its permissions, refuses every other host, which a Node that can't scope its flag would otherwise hold.
+	ports.permission.holdReadsHosts(specl.readsHosts ?? []);
 	const command: TRunCommand = { ...line, config: new RunConfig(ports.fs, specl, runDir) };
 	// Whether a config's steppers open a port is whether it serves, and a run that serves binds one, which the model refuses a process that
 	// holds no network. The launcher reads it from the same declarations PORT_OFFSET moves, so a config's grant and its server state one
@@ -190,9 +193,6 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			recording = directRecording(world, world.shared.openRecordingStore(records), handed, configBases, ports);
 		}
 		pr.world = world;
-		// The hosts the config names are the network its features reach, so the one gate that holds every connection this process opens
-		// refuses every other host, which a Node that can't scope its flag would otherwise hold.
-		ports.permission.holdReadsHosts(specl.readsHosts ?? []);
 
 		// A process states the permissions it holds, so its log shows what it may read, write, reach and start (review C6), and what the
 		// hosts its config names did to the network it was granted.
