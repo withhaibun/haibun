@@ -28,7 +28,7 @@ import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/ref
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL } from "../domains/invalidation.js";
 import { NODE_KEY, referenceTo } from "../domains/unit.js";
 import { TASK_STATE, TASK_STATES_FIELD, TASK_WAITS_FOR_FIELD } from "../domains/task-state.js";
-import { pageRecordGoneRefusal, readRecordQuery } from "./record-query.js";
+import { pageRecordGoneRefusal, RecordQueries } from "./record-query.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { GraphQuerySchema, MAX_REACHING_RECORDS, PAGE_ROWS, pageBound } from "../../steps/domains/quad-types.js";
 import { EDGES_FIELD } from "../domains/individual-with-edges.js";
@@ -387,14 +387,14 @@ describe("incompleteTasks", () => {
 	});
 });
 
-describe("readRecordQuery's derived column", () => {
+describe("a page of RecordQueries: its derived column", () => {
 	const query = (label = TASK) => ({ label, bound: pageBound(PAGE_ROWS), accessLevel: AccessQuery.all });
 	it("adds each task's states to every page of a type that states an actionStatus, and none to a page of a type that doesn't", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("done", ACTION_STATUS.completed));
 		await store.merge(taskNode("waiting", ACTION_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "done") }));
 		await store.merge({ [NODE_KEY.type]: NOTE, id: "r1", accessLevel: Access.public });
-		const read = (q: ReturnType<typeof query>) => readRecordQuery(getDefaultWorld(), q, (compiled) => store.readRecords(compiled), ports);
+		const read = (q: ReturnType<typeof query>) => new RecordQueries(getDefaultWorld()).page(q, (compiled) => store.readRecords(compiled), ports);
 		const derived = await read(query());
 		if (!("vertices" in derived)) throw new Error(`the page is refused: ${JSON.stringify(derived)}`);
 		expect(Object.fromEntries(derived.vertices.map((vertex) => [vertex.id, vertex[TASK_STATES_FIELD]]))).toEqual({
@@ -410,20 +410,19 @@ describe("readRecordQuery's derived column", () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("first", ACTION_STATUS.active));
 		await store.merge(taskNode("next", ACTION_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "first") }));
-		const page = await readRecordQuery(getDefaultWorld(), query(), (compiled) => store.readRecords(compiled), ports);
+		const page = await new RecordQueries(getDefaultWorld()).page(query(), (compiled) => store.readRecords(compiled), ports);
 		if (!("vertices" in page)) throw new Error(`the page is refused: ${JSON.stringify(page)}`);
 		expect(Object.fromEntries(page.vertices.map((vertex) => [vertex.id, vertex[TASK_WAITS_FOR_FIELD]]))).toEqual({ first: [], next: [referenceTo(TASK, "first")] });
 	});
 });
 
-describe("readRecordQuery's withEdges", () => {
+describe("a page of RecordQueries: its withEdges", () => {
 	const read = (withEdges?: number) => {
 		const { store, ports } = storeWithPorts();
 		return {
 			store,
 			run: () =>
-				readRecordQuery(
-					getDefaultWorld(),
+				new RecordQueries(getDefaultWorld()).page(
 					{ label: TASK, bound: pageBound(PAGE_ROWS), accessLevel: AccessQuery.all, ...(withEdges === undefined ? {} : { withEdges }) },
 					(compiled) => store.readRecords(compiled),
 					ports,
@@ -446,7 +445,7 @@ describe("readRecordQuery's withEdges", () => {
 		const elsewhere = storeWithPorts().store;
 		await elsewhere.merge(taskNode("gone", ACTION_STATUS.completed));
 		const query = { label: TASK, bound: pageBound(PAGE_ROWS), accessLevel: AccessQuery.all, withEdges: 1 };
-		const page = await readRecordQuery(getDefaultWorld(), query, (compiled) => elsewhere.readRecords(compiled), ports);
+		const page = await new RecordQueries(getDefaultWorld()).page(query, (compiled) => elsewhere.readRecords(compiled), ports);
 		expect(page).toEqual({ refused: pageRecordGoneRefusal(TASK, "gone") });
 	});
 

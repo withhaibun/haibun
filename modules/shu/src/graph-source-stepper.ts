@@ -26,7 +26,7 @@ import { requestHaibunNs } from "@haibun/core/lib/request-context.js";
 import { dereference, jsonLdText, type TRecordCalls } from "./pipelines/dereference.js";
 import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, QUERY_BOUND, DOMAIN_DENSITY_QUERY, DensityResultSchema } from "@haibun/core/lib/quad-types.js";
 import { queriedList } from "@haibun/core/lib/steps/domains/query-bound.js";
-import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
+import { RecordQueries } from "@haibun/core/lib/records/pipelines/record-query.js";
 import { TaskStatesReadSchema } from "@haibun/core/lib/records/domains/task-state.js";
 import { refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
@@ -297,7 +297,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			retainProducts: false,
 			// The same counts a page computes over its own copy of the graph, so the two never drift.
 			action: async ({ query }) => {
-				const compiled = compiledDensity(this.getWorld(), query);
+				const compiled = new RecordQueries(this.getWorld()).compiledDensity(query);
 				if ("refused" in compiled) return actionNotOK(compiled.refused);
 				const { buckets } = await this.getWorld().shared.getStore().density(compiled);
 				return actionOKWithProducts({ buckets, ...counted(buckets.length) });
@@ -315,7 +315,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			// The same records a page reads from its own copy of the graph, so the two never drift.
 			action: async ({ query }) => {
 				const store = this.getWorld().shared.getStore();
-				const page = await readRecordQuery(this.getWorld(), query, (compiled) => store.readRecords(compiled), taskStatesPorts(this.getWorld()));
+				const page = await new RecordQueries(this.getWorld()).page(query, (compiled) => store.readRecords(compiled), taskStatesPorts(this.getWorld()));
 				if ("remedy" in page) return refusedResult(page);
 				return "refused" in page ? actionNotOK(page.refused) : actionOKWithProducts(page);
 			},

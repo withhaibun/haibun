@@ -31,76 +31,76 @@ import { EDGES_FIELD } from "../domains/individual-with-edges.js";
 /** A store's read of a compiled query: its page, or why the store refuses it. */
 type TRecordRead = (query: TGraphQuery) => Promise<TGraphQueryResult | { refused: string }>;
 
-/** Returns the parts of `expression` as the world's declarations compile them within `label`, or why it doesn't read. */
-function compiledIn(world: TWorld, expression: string, label: string | undefined): ReturnType<typeof compiledExpression> | { refused: string } {
-	try {
-		return compiledExpression(parseClassExpression(expression), label, filterableOf(readDeclarationsOf(world.domains)));
-	} catch (caught) {
-		return { refused: errorDetail(caught) };
-	}
-}
-
-/** Returns the count `request` states with its expression compiled to the filters a store's index counts by, or why it doesn't
- *  compile: a count reads the index alone, so a part the reasoner entails is refused. */
-export function compiledDensity(world: TWorld, request: TDensityRequest): TDensityQuery | { refused: string } {
-	const { expression, ...stated } = request;
-	if (expression === undefined) return DensityQuerySchema.parse(stated);
-	const compiled = compiledIn(world, expression, stated.label);
-	if ("refused" in compiled) return compiled;
-	if (compiled.entailed !== undefined)
-		return {
-			refused: `a count reads only the store's index and can't use the reasoner, which \`${compiled.ran.reasoner}\` needs. Count the members that \`individuals of\` returns instead.`,
-		};
-	return DensityQuerySchema.parse({ ...stated, filters: compiled.filters });
-}
-
 /** A caller's query compiled to a store's read: the read, where each part of its expression ran, and whether the members the
  *  reasoner entails are a floor; or that the members the reasoner entails are empty; or why it doesn't compile. */
 type TCompiledRead = { query: TGraphQuery; ran?: TRan; floor: boolean } | { none: TRan } | { refused: string };
 
-/** Returns `query` compiled to a store's read: its expression's index part as filters, and a part that needs entailment as the
- *  members the reasoner entails, which needs a type. */
-export async function compiledRead(world: TWorld, query: TRecordQuery): Promise<TCompiledRead> {
-	const { expression, ...stated } = query;
-	if (expression === undefined) return { query: GraphQuerySchema.parse(stated), floor: false };
-	const compiled = compiledIn(world, expression, stated.label);
-	if ("refused" in compiled) return compiled;
-	const { label, filters, entailed, ran } = compiled;
-	const narrowed = { ...stated, ...(label === undefined ? {} : { label }), filters };
-	if (entailed === undefined) return { query: GraphQuerySchema.parse(narrowed), ran, floor: false };
-	if (label === undefined) return { refused: unlabelledEntailmentRefusal(manchesterOf(entailed)) };
-	const { members, truncated } = await proverOf(world).entailed(world, manchesterOf(allOf([{ named: label }, entailed])));
-	const named = members.filter(({ persistedAs }) => persistedAs === label).map(({ id }) => id);
-	// The reasoner's reads stopped at its ceiling, so the members it entails are a floor and so is the count.
-	return named.length === 0 ? { none: ran } : { query: GraphQuerySchema.parse({ ...narrowed, named }), ran, floor: truncated.length > 0 };
-}
+/** The reads a caller's queries state, compiled by the declarations and the reasoner of one world. */
+export class RecordQueries {
+	constructor(private readonly world: TWorld) {}
 
-/** Returns the page of the records `query` states, read through `read`, with where each part of its expression ran, or why it
- *  doesn't read. Each record that an invalidation states stale to the caller carries it under `STALE_FIELD`, read through `ports` over
- *  the page's records. Each record of a type that states an actionStatus carries its task states under `TASK_STATES_FIELD`, read through
- *  `ports` in one bounded read of the page's tasks, and each prerequisite it states that the store doesn't hold under
- *  `TASK_UNRESOLVED_FIELD`, or the page is refused with the read's refusal. A query that
- *  states `corrections` reads each record's held correction through `ports` in one bounded read of the page's claims, and each record
- *  carries it under `CORRECTED_FIELD`. */
-export async function readRecordQuery(
-	world: TWorld,
-	query: TRecordQuery,
-	read: TRecordRead,
-	ports: TTaskStatesPorts,
-): Promise<TGraphQueryResult | { refused: string } | TTaskReadRefusal> {
-	const compiled = await compiledRead(world, query);
-	if ("refused" in compiled) return compiled;
-	if ("none" in compiled) return { vertices: [], ...counted(0), ran: compiled.none };
-	const { asked, records } = readStatesAsked(compiled.query);
-	const { withEdges, ...stated } = records;
-	const page = await read(stated);
-	if ("refused" in page) return page;
-	const rows = await rowsWithReadStates(ports, page.vertices, asked);
-	const withStates = await withTaskStates(ports, rows);
-	if ("refused" in withStates) return withStates;
-	const vertices = withEdges === undefined ? withStates : await withOutgoingEdges(ports, withStates, withEdges, stated.accessLevel);
-	if ("refused" in vertices) return vertices;
-	return { ...page, vertices, ...(compiled.floor ? { saturated: true } : {}), ...(compiled.ran === undefined ? {} : { ran: compiled.ran }) };
+	/** Returns the count `request` states with its expression compiled to the filters a store's index counts by, or why it doesn't
+	 *  compile: a count reads the index alone, so a part the reasoner entails is refused. */
+	compiledDensity(request: TDensityRequest): TDensityQuery | { refused: string } {
+		const { expression, ...stated } = request;
+		if (expression === undefined) return DensityQuerySchema.parse(stated);
+		const compiled = this.partsOf(expression, stated.label);
+		if ("refused" in compiled) return compiled;
+		if (compiled.entailed !== undefined)
+			return {
+				refused: `a count reads only the store's index and can't use the reasoner, which \`${compiled.ran.reasoner}\` needs. Count the members that \`individuals of\` returns instead.`,
+			};
+		return DensityQuerySchema.parse({ ...stated, filters: compiled.filters });
+	}
+
+	/** Returns `query` compiled to a store's read: its expression's index part as filters, and a part that needs entailment as the
+	 *  members the reasoner entails, which needs a type. */
+	async compiled(query: TRecordQuery): Promise<TCompiledRead> {
+		const { expression, ...stated } = query;
+		if (expression === undefined) return { query: GraphQuerySchema.parse(stated), floor: false };
+		const compiled = this.partsOf(expression, stated.label);
+		if ("refused" in compiled) return compiled;
+		const { label, filters, entailed, ran } = compiled;
+		const narrowed = { ...stated, ...(label === undefined ? {} : { label }), filters };
+		if (entailed === undefined) return { query: GraphQuerySchema.parse(narrowed), ran, floor: false };
+		if (label === undefined) return { refused: unlabelledEntailmentRefusal(manchesterOf(entailed)) };
+		const { members, truncated } = await proverOf(this.world).entailed(this.world, manchesterOf(allOf([{ named: label }, entailed])));
+		const named = members.filter(({ persistedAs }) => persistedAs === label).map(({ id }) => id);
+		// The reasoner's reads stopped at its ceiling, so the members it entails are a floor and so is the count.
+		return named.length === 0 ? { none: ran } : { query: GraphQuerySchema.parse({ ...narrowed, named }), ran, floor: truncated.length > 0 };
+	}
+
+	/** Returns the page of the records `query` states, read through `read`, with where each part of its expression ran, or why it
+	 *  doesn't read. Each record that an invalidation states stale to the caller carries it under `STALE_FIELD`, read through `ports` over
+	 *  the page's records. Each record of a type that states an actionStatus carries its task states under `TASK_STATES_FIELD`, read through
+	 *  `ports` in one bounded read of the page's tasks, and each prerequisite it states that the store doesn't hold under
+	 *  `TASK_UNRESOLVED_FIELD`, or the page is refused with the read's refusal. A query that
+	 *  states `corrections` reads each record's held correction through `ports` in one bounded read of the page's claims, and each record
+	 *  carries it under `CORRECTED_FIELD`. */
+	async page(query: TRecordQuery, read: TRecordRead, ports: TTaskStatesPorts): Promise<TGraphQueryResult | { refused: string } | TTaskReadRefusal> {
+		const compiled = await this.compiled(query);
+		if ("refused" in compiled) return compiled;
+		if ("none" in compiled) return { vertices: [], ...counted(0), ran: compiled.none };
+		const { asked, records } = readStatesAsked(compiled.query);
+		const { withEdges, ...stated } = records;
+		const page = await read(stated);
+		if ("refused" in page) return page;
+		const rows = await rowsWithReadStates(ports, page.vertices, asked);
+		const withStates = await withTaskStates(ports, rows);
+		if ("refused" in withStates) return withStates;
+		const vertices = withEdges === undefined ? withStates : await withOutgoingEdges(ports, withStates, withEdges, stated.accessLevel);
+		if ("refused" in vertices) return vertices;
+		return { ...page, vertices, ...(compiled.floor ? { saturated: true } : {}), ...(compiled.ran === undefined ? {} : { ran: compiled.ran }) };
+	}
+
+	/** Returns the parts of `expression` as the world's declarations compile them within `label`, or why it doesn't read. */
+	private partsOf(expression: string, label: string | undefined): ReturnType<typeof compiledExpression> | { refused: string } {
+		try {
+			return compiledExpression(parseClassExpression(expression), label, filterableOf(readDeclarationsOf(this.world.domains)));
+		} catch (caught) {
+			return { refused: errorDetail(caught) };
+		}
+	}
 }
 
 /** The refusal of a record a page read that the store no longer holds at the page's access level. */

@@ -348,7 +348,7 @@ each reader citing its production of the W3C OWL 2 Manchester Syntax grammar) an
 store's filters (`compiled-expression.ts`): a named type, a field's or a relation's `value`, an `or` of one property's values,
 the facets `>=`, `>`, `<=` and `<`, and a `pattern` of plain text as `contains`. The reasoner reads the rest: a subclass, `some`
 over a relation, `inverse`, a field the type doesn't compare, a pattern that isn't plain text. A caller states a graph query's
-records as an expression (`RecordQuerySchema`), never as filters; `readRecordQuery` compiles it, narrows a read to the members
+records as an expression (`RecordQuerySchema`), never as filters; `RecordQueries` compiles it, narrows a read to the members
 the reasoner entails where a part needs entailment, and the page states where each part ran (`ran`). The page sends an
 expression's text, and builds the expressions of its own reads as parts, which the graph it holds compiles where the site
 doesn't respond. A list combinator's filter reaches a graph query's read as a conjunct of its expression.

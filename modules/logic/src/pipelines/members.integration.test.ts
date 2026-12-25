@@ -16,7 +16,7 @@ import { ClassExpressionClaims, countedMembers, expressionCompletions, truncatio
 import { unknownPropertyRefusal } from "@haibun/core/lib/records/derivations/class-expression.js";
 import { REASONING_READ_CEILING } from "../domains/reasoning.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
-import { readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
+import { RecordQueries } from "@haibun/core/lib/records/pipelines/record-query.js";
 import { NAMESPACE, PROV_ACTIVITY, PROV_ENTITY, PROV_PLAN } from "@haibun/core/lib/domains/vocabularies.js";
 import { registerVocabulary, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -169,7 +169,11 @@ describe("a record query's expression", () => {
 		// The query doesn't state taskStates, so the read of task states its ports reach doesn't run.
 		const ports = directStaleRecordsPorts(store, domains);
 		const read = (text: string) =>
-			readRecordQuery(worldOver(store), { accessLevel: AccessQuery.all, label: NOTE, expression: text, bound: pageBound(PAGE_ROWS) }, (query) => store.readRecords(query), ports);
+			new RecordQueries(worldOver(store)).page(
+				{ accessLevel: AccessQuery.all, label: NOTE, expression: text, bound: pageBound(PAGE_ROWS) },
+				(query) => store.readRecords(query),
+				ports,
+			);
 		expect(await read('kind value "kept"')).toMatchObject({ vertices: [{ id: "n2" }], ran: { index: 'kind value "kept"' } });
 		expect(await read("about some Step")).toMatchObject({ vertices: [{ id: "n1" }], ran: { reasoner: "about some Step" } });
 		expect(await read("about only Step")).toMatchObject({ refused: expect.stringMatching(/uses `only`/) });
@@ -189,8 +193,7 @@ describe("a relation that a type states beside a relation beneath it", () => {
 		return store;
 	};
 	const read = async (store: IQuadStore, expression: string) => {
-		const page = await readRecordQuery(
-			worldOver(store),
+		const page = await new RecordQueries(worldOver(store)).page(
 			{ accessLevel: AccessQuery.all, label: NOTE, expression, bound: pageBound(PAGE_ROWS) },
 			(query) => store.readRecords(query),
 			directStaleRecordsPorts(store, domains),
