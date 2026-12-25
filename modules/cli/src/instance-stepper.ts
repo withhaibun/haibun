@@ -79,6 +79,7 @@ import {
 	OPTION_ONCE,
 	OPTION_STATEMENT,
 	OPTIONS_END,
+	RunConfig,
 	runCommandOf,
 	runsOnce,
 	type TRunCommand,
@@ -93,8 +94,8 @@ import type { TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-r
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import type { TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { INSTANCE_LABEL, INSTANCE_LEVEL, instanceRecordDomainDefinition, instanceServes, instanceSubject } from "./domains/instance.js";
-import { admitOpening, inCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
-import { recordedOutcome, signInOf } from "./pipelines/run-conditions.js";
+import { inCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
+import { admitStart, recordedOutcome, serverOf, type TRunServer } from "./pipelines/run-conditions.js";
 import { recordedFailures, verifiedFields, writeWaypointAssertions, RunRecording } from "./pipelines/run-records.js";
 import {
 	INSTANCE_DOMAIN,
@@ -121,7 +122,6 @@ import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
-import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { TEST_SUBJECT_KIND, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import type { TTickerDeclaration } from "@haibun/core/lib/domains/urakata.js";
@@ -544,9 +544,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				contract: { products: INSTANCE_DOMAIN.startedTogether, changes: [] },
 				action: async ({ launches }, step) => {
-					const launched = await Promise.all(
-						launches.map(({ where, port, hostId }) => this.launchedBy(step, { ...configIn(this.getWorld(), "start instances", where), port, hostId, own: {} })),
-					);
+					const asked = launches.map(({ where, port, hostId }) => ({ ...configIn(this.getWorld(), "start instances", where), port, hostId, own: {} }));
+					// Each start is admitted before the first one starts, so a refusal of one leaves none of them running.
+					for (const launch of asked) this.admitted(launch);
+					const launched = await Promise.all(asked.map((launch) => this.launchedBy(step, launch)));
 					const refused = launched.filter(isRefused);
 					const [first] = refused;
 					if (first !== undefined) return actionNotOK(refused.map((one) => one.refused.issue).join("; "), { remedy: first.remedy });
@@ -589,6 +590,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 							),
 						);
 					const feature = this.feature.signal;
+					this.admitted(held.launch);
 					await supervisorPorts.processes.terminate(held.child);
 					this.children = this.children.filter((c) => c !== held);
 					return launchResult(await this.launchedBy(step, held.launch, feature));
@@ -790,9 +792,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 *  a recorded outcome against their present dependencies, and returns why with the exit status the run takes. */
 	private async forkedRun({ run, args, cwd, port, standing, hostId, env: given, refusesRepeat, label, hashed }: TRunRequest): Promise<TStarted> {
 		const feature = this.feature.signal;
+		if (!supervisorPorts.fs.existsSync(cwd)) return notStartedFor(fieldRefusal(RUN_FIELD.from, `the starting directory ${cwd} doesn't exist`));
+		const command = runCommandOf(args, cwd, supervisorPorts.fs);
+		const config = new ConfigReader(supervisorPorts.fs).fileFrom(command.configBases);
+		const server = serverOf(command.config, given);
+		admitStart(`a run of ${config} in ${cwd}`, server);
 		const occupied = await this.occupiedRefusal(port);
 		if (occupied !== undefined) return notStartedFor(occupied);
-		if (!supervisorPorts.fs.existsSync(cwd)) return notStartedFor(fieldRefusal(RUN_FIELD.from, `the starting directory ${cwd} doesn't exist`));
 		// A run's key names the child's actuality and each of its actuality features, so this process writes the records of
 		// the actuality's levels under the names the child's own records take. A key is the time a run started, later than
 		// every key this process gave before.
@@ -801,14 +807,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const env = { ...given, [KEY_ENV]: naming.key };
 		// This process reads what the child's launcher reads before its features run, from the environment the child receives, so it
 		// determines as that launcher would whether a run given --once starts, and a run that wouldn't start doesn't fork a process.
-		const command = runCommandOf(args, cwd, supervisorPorts.fs);
-		const config = new ConfigReader(supervisorPorts.fs).fileFrom(command.configBases);
 		const refusal = await this.repeatRefusal(run, command, env, config, refusesRepeat, naming, hashed, label);
 		if ("refusal" in refusal) return refusal.refusal;
 		if (feature.aborted) return notStartedFor(fieldRefusal(RUN_FIELD.port, STARTED_FEATURE_ENDED));
-		if (port > 0) this.holdSignInAt(port, signInOf(supervisorPorts, command.configBases, cwd, env));
+		if (port > 0) this.holdSignInAt(port, server.user);
 		// A standing run can outlive its feature, but not this process.
-		admitOpening({ action: CAVEATED_ACTION.spawn, what: `a run of ${config} in ${cwd}`, executable: process.execPath, ...(port > 0 ? { port } : {}) });
 		// The child's launcher takes the verification this process read, so it doesn't read the dependencies again.
 		const handoff = refusal.handed === undefined ? env : { ...env, [VERIFICATION_HANDOFF]: supervisorPorts.actualities.handOver(refusal.handed, os.tmpdir()) };
 		const child = supervisorPorts.processes.forkCli(args, { cwd, env: handoff });
@@ -1085,13 +1088,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		});
 	}
 
-	/** Forks an instance and waits until it serves, or doesn't fork it where `feature`, the one its start was asked for in, has ended. The instance is
-	 *  that of the space `space` where it names one. */
-	private async launch(launch: TLaunch, space: string | null, feature: AbortSignal): Promise<TLaunched> {
-		const { dir, config, bases, port, hostId, own } = launch;
-		const occupied = await this.occupiedRefusal(port);
-		if (occupied !== undefined) return occupied;
-		if (feature.aborted) return fieldRefusal(RUN_FIELD.port, STARTED_FEATURE_ENDED);
+	/** Returns the environment of the instance `launch` starts and its web server, read as the instance reads it, once the call in force admits the start. */
+	private admitted({ dir, config, port, hostId, own }: TLaunch): { env: NodeJS.ProcessEnv; server: TRunServer } {
 		// The child inherits this process's environment with its own port, so it can't read the launcher's port from it.
 		// This process passes the launcher's origin as LAUNCHED_FROM in HAIBUN_ENV. A launched instance reads it as
 		// $LAUNCHED_FROM$ to mount the launcher's store and report to the launcher without naming a port in its source. The
@@ -1101,10 +1099,23 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const passed = launcherPort ? { HAIBUN_ENV: `${LAUNCHED_FROM}=${localOrigin(Number(launcherPort))}` } : {};
 		// An instance serves, so it stays after its features end, as a standing run does.
 		const env = { ...runEnvironment(shellEnvironment(), port, true, hostId, this.inheritedOptions()), ...passed, ...own };
+		// The child reads the config its command line names, which a space's config names beside its template's directory.
+		const server = serverOf(new RunConfig(supervisorPorts.fs, new ConfigReader(supervisorPorts.fs).ofBases([config]), dir), env);
+		admitStart(`an instance of ${config} in ${dir}`, server);
+		return { env, server };
+	}
+
+	/** Forks an instance and waits until it serves, or doesn't fork it where `feature`, the one its start was asked for in, has ended. The instance is
+	 *  that of the space `space` where it names one. */
+	private async launch(launch: TLaunch, space: string | null, feature: AbortSignal): Promise<TLaunched> {
+		const { dir, config, bases, port, hostId } = launch;
+		const { env, server } = this.admitted(launch);
+		const occupied = await this.occupiedRefusal(port);
+		if (occupied !== undefined) return occupied;
+		if (feature.aborted) return fieldRefusal(RUN_FIELD.port, STARTED_FEATURE_ENDED);
 		// The child's cwd is its base, since a base's config paths are relative to that base. A launched instance whose
 		// stepper paths resolved against the launcher's directory couldn't load its own steppers. The child ends with this
 		// process: a staying session that ends by signal terminates its children.
-		admitOpening({ action: CAVEATED_ACTION.spawn, what: `an instance of ${config} in ${dir}`, executable: process.execPath, port });
 		const child = supervisorPorts.processes.forkCli(["-c", config, OPTIONS_END, bases.join(",")], { cwd: dir, env });
 		supervisorPorts.processes.print(child, `[instance:${hostId}]`);
 		const stderrTail = new RunTail(STDERR_TAIL_CHARS);
@@ -1114,8 +1125,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		child.events.on("data", (data) => void readRunEvents(outcome, String(data)));
 		this.children.push({ child, label: `${dir} host ${hostId}`, launch, space });
 
-		// The child reads the config its command line names, which a space's config names beside its template's directory.
-		this.holdSignInAt(port, signInOf(supervisorPorts, [config], dir, env));
+		this.holdSignInAt(port, server.user);
 		const url = localOrigin(port);
 		// Ready means serving: the instance's feature has executed every step that sets it up. Its port responds before then, and
 		// a caller that treated that response as ready would race the steps the feature executes after listening.
@@ -1151,6 +1161,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			if (e instanceof RefusalError) throw e;
 			return spaceRefused(templateUnread(errorDetail(e)));
 		}
+		// The space's config extends its template's, and its environment states its port, so its web server is read before its directory is written.
+		this.admitted({ ...bases, port: request.port, hostId: request.hostId, own: {} });
 		const provisioned = await reserving(this.provisioning, request.name, async () => {
 			const written = await provisionSpace(supervisorPorts, request, bases, path.resolve(spacesDir), recordTime(this.getWorld()));
 			if (isSpaceRefusal(written)) return written;

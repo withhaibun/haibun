@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 import { BASIC_AUTH_OPTION } from "@haibun/core/lib/domains/basic-auth.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { supervisorPorts } from "../root.js";
-import { signInOf } from "./run-conditions.js";
-import { DOTENV } from "./specl.js";
+import { serverOf } from "./run-conditions.js";
+import { RunConfig } from "./run-command.js";
+import { ConfigReader, DOTENV } from "./specl.js";
 
 const USER = { username: "keiko", password: "tampopo" };
 const LISTED = `${USER.username}:${USER.password}`;
@@ -22,6 +23,7 @@ describe("the sign-in of a run's web server", () => {
 		const at = join(dir, "config.json");
 		writeFileSync(at, JSON.stringify({ steppers: [], ...config }));
 		if (dotenv !== undefined) writeFileSync(join(dir, DOTENV), dotenv);
-		expect(signInOf(supervisorPorts, [at], dir, env === undefined ? {} : env)).toMatchObject(USER);
+		const run = new RunConfig(supervisorPorts.fs, new ConfigReader(supervisorPorts.fs).ofBases([at]), dir);
+		expect(serverOf(run, env === undefined ? {} : env).user).toMatchObject(USER);
 	});
 });

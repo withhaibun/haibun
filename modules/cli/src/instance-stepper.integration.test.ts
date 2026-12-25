@@ -76,8 +76,11 @@ import { EARL_LABEL, EARL_OUTCOME, TEST_SUBJECT_KIND, waypointTestCase } from "@
 import { INSTANCE_LABEL, instanceServes } from "./domains/instance.js";
 import { boundRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
-import { REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
+import { REMEDY, requestRemedy, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { CAVEAT_TYPE, CAVEATED_ACTION, HOLDER_KIND, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
+import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
+import type { TStepArgs } from "@haibun/core/lib/domains/protocol.js";
+import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { ACTUALITY_LEVELS, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
@@ -93,7 +96,7 @@ import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refu
 import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { OWNER_KEYS_ENV, PEER_SPACE_LABEL, QUORUM_ISSUE, SPACE_FIELD, SPACE_STATUS, statedQuorumOf, type TPeerSpaceRequest } from "./domains/peer-space.js";
 import { TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
-import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV, RUN_STATE, runStateRefusal } from "./domains/run.js";
+import { INSTANCE_INTERFACE_ENV, INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV, RUN_STATE, runStateRefusal } from "./domains/run.js";
 import { grantFlags, grantsOf } from "./domains/permission.js";
 import { causeInfo } from "@haibun/core/lib/records/derivations/suite-runs.js";
 
@@ -266,7 +269,7 @@ describe("watching a run", () => {
 
 	it("refuses to start a run where the runs that haven't ended reach MAX_RUNNING, without counting a run that ended", async () => {
 		const dir = testTempDir("running-bound-");
-		nodeFS.writeFileSync(path.join(dir, "config.json"), "{}");
+		nodeFS.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ steppers: [] }));
 		const s = stepper();
 		s.getWorld().moduleOptions[getStepperOptionName(s, "MAX_RUNNING")] = "2";
 		s.hold("first");
@@ -320,7 +323,7 @@ describe("watching a run", () => {
 		await new Promise<void>((resolve) => server.listen(0, resolve));
 		const port = (server.address() as { port: number }).port;
 		const dir = testTempDir("busy-port-");
-		writeFileSync(path.join(dir, "config.json"), "{}");
+		writeFileSync(path.join(dir, "config.json"), JSON.stringify({ steppers: [] }));
 		const s = stepper();
 		const result = (await (s.steps.startRun.action as (a: { where: string; filter: string; from: string; port: number; run: string }) => Promise<TResult>)({
 			where: dir,
@@ -890,6 +893,17 @@ describe("a run's feature filter", () => {
 /** The line of a feature that launches an instance, as the step receives it. */
 const LAUNCHING_LINE = { seqPath: [0, 1, 1, 1] };
 
+/** An instance that serves, which has served no request and serves none now. */
+const SERVES = (hostId: number): THandshake => ({
+	protocol: RPC_PROTOCOL,
+	hostId,
+	site: "did:key:site",
+	actualityId: newActualityId(),
+	serving: true,
+	lastRequestAt: null,
+	requestsInFlight: 0,
+});
+
 describe("launching an instance", () => {
 	afterEach(() => vi.restoreAllMocks());
 	const HOST_ID = 9;
@@ -1013,16 +1027,6 @@ describe("launching an instance", () => {
 		expect(await started).toMatchObject({ ok: true, products: { url: "http://localhost:8297", site: "did:key:site", hostId: HOST_ID } });
 	});
 
-	/** An instance that serves, which has served no request and serves none now. */
-	const SERVES = (hostId: number): THandshake => ({
-		protocol: RPC_PROTOCOL,
-		hostId,
-		site: "did:key:site",
-		actualityId: newActualityId(),
-		serving: true,
-		lastRequestAt: null,
-		requestsInFlight: 0,
-	});
 	const ORIGIN = "http://localhost:8297";
 	/** The assertions of the waypoint an instance at `ORIGIN` proves, as the supervisor's store holds them, with the outcome of each result. */
 	const assertedServes = async (supervisor: InstanceStepper) => {
@@ -1093,6 +1097,74 @@ describe("launching an instance", () => {
 		const action = stepper().steps.startInstances.action as (a: { launches: { where: string; port: number; hostId: number }[] }, step: { seqPath: number[] }) => Promise<TResult>;
 		const started = await action({ launches: LAUNCHES.map((launch) => ({ where, ...launch })) }, LAUNCHING_LINE);
 		expect(started).toMatchObject({ ok: true, products: { instances: LAUNCHES.map(({ port, hostId }) => ({ url: `http://localhost:${port}`, hostId })), total: 2 } });
+	});
+});
+
+describe("a start under a capability's caveats", () => {
+	afterEach(() => vi.restoreAllMocks());
+	const LOOPBACK: TOpeningCaveat = { type: CAVEAT_TYPE.host, host: [LOOPBACK_INTERFACE] };
+	const PORTS: TOpeningCaveat = { type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 };
+	const [INSIDE, OUTSIDE, HOST_ID] = [8050, 8461, 9];
+	/** What a refusal states of a start that `caveat` doesn't admit. */
+	const refusedBy = ({ type }: TOpeningCaveat, stated: string) => ({
+		refused: { cause: REFUSAL_CAUSE.exceeds, bound: type, stated },
+		remedy: requestRemedy(CAVEATED_ACTION.spawn),
+	});
+	/** A supervisor whose children serve once they are forked, the calls of its processes, and a directory whose config states `moduleOptions`. */
+	const supervising = (moduleOptions: Record<string, string> = {}) => {
+		const supervisor = stepper();
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild());
+		const probed = vi.spyOn(supervisorPorts.processes, "occupant").mockResolvedValue(undefined);
+		const terminated = vi.spyOn(supervisorPorts.processes, "terminate").mockResolvedValue();
+		vi.spyOn(supervisorPorts.hosts, "begin").mockResolvedValue(SERVES(HOST_ID));
+		const where = testTempDir("haibun-caveated-");
+		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [], moduleOptions }));
+		return { supervisor, forked, probed, terminated, where };
+	};
+	/** The line each call is of, since a launch records its verdict by its line. */
+	let line = 0;
+	/** Runs the step `name` of `supervisor` with `args`, as a call of a capability that allows it under `caveat` where one is stated. */
+	const calling = (supervisor: AStepper, name: string, args: TStepArgs, caveat?: TOpeningCaveat): Promise<TResult> => {
+		const action = supervisor.steps[name]?.action;
+		if (action === undefined) throw new Error(`the supervisor has no step ${name}`);
+		const held = [...Object.values(SUPERVISOR_CAPABILITIES), CAVEATED_ACTION.spawn, WRITE_FILES_ACTION];
+		const caller = callerAt({ principal: "did:key:zCaller", held, ...(caveat === undefined ? {} : { caveats: [caveat] }) });
+		line += 1;
+		return runInCall(caller, () => action(args, { seqPath: [0, 1, 1, line] } as TFeatureStep) as Promise<TResult>);
+	};
+
+	it("is refused for the interface its config states, before its port is probed or a child is forked", async () => {
+		const { supervisor, forked, probed, where } = supervising({ [INSTANCE_INTERFACE_ENV]: "0.0.0.0" });
+		await expect(calling(supervisor, "startInstance", { where, port: INSIDE, hostId: HOST_ID }, LOOPBACK)).rejects.toMatchObject(refusedBy(LOOPBACK, `0.0.0.0:${INSIDE}`));
+		expect([...forked.mock.calls, ...probed.mock.calls]).toEqual([]);
+		const { supervisor: admitting, where: unstated } = supervising();
+		expect(await calling(admitting, "startInstance", { where: unstated, port: INSIDE, hostId: HOST_ID }, LOOPBACK), "a config that states no interface").toMatchObject({
+			ok: true,
+		});
+	});
+
+	it("is refused as a restart before the instance it replaces is terminated", async () => {
+		const { supervisor, terminated, where } = supervising();
+		expect(await calling(supervisor, "startInstance", { where, port: OUTSIDE, hostId: HOST_ID })).toMatchObject({ ok: true });
+		await expect(calling(supervisor, "restartInstance", { port: OUTSIDE }, PORTS)).rejects.toMatchObject(refusedBy(PORTS, `${OUTSIDE}`));
+		expect(terminated).not.toHaveBeenCalled();
+		expect(await calling(supervisor, "restartInstance", { port: OUTSIDE }), "the instance is still held").toMatchObject({ ok: true });
+	});
+
+	it("is refused for one instance of several before any of them starts", async () => {
+		const { supervisor, forked, where } = supervising();
+		const launches = [INSIDE, OUTSIDE].map((port) => ({ where, port, hostId: HOST_ID }));
+		await expect(calling(supervisor, "startInstances", { launches }, PORTS)).rejects.toMatchObject(refusedBy(PORTS, `${OUTSIDE}`));
+		expect(forked).not.toHaveBeenCalled();
+	});
+
+	it("is refused as a run for the port its config states, where the call leaves the port to the config, and for a port neither states", async () => {
+		const asked = { filter: "", from: "", port: 0, hostId: 0 };
+		const { supervisor, forked, where } = supervising({ [INSTANCE_PORT_ENV]: `${OUTSIDE}` });
+		await expect(calling(supervisor, "startRun", { ...asked, where, run: "stated" }, PORTS)).rejects.toMatchObject(refusedBy(PORTS, `${OUTSIDE}`));
+		const { supervisor: another, where: unstated } = supervising();
+		await expect(calling(another, "startRun", { ...asked, where: unstated, run: "unstated" }, PORTS), "any free port").rejects.toMatchObject(refusedBy(PORTS, "0"));
+		expect(forked).not.toHaveBeenCalled();
 	});
 });
 
@@ -1194,6 +1266,15 @@ describe("provisioning a peer space", () => {
 		expect((await provision()).refused).toMatchObject({ cause: REFUSAL_CAUSE.lifecycle, state: SPACE_STATUS.serving, requires: [SPACE_STATUS.stopped] });
 		world.moduleOptions = Object.fromEntries(Object.entries(world.moduleOptions).filter(([name]) => name !== getStepperOptionName(supervisor, "SPACES_DIR")));
 		expect((await provision({ ...space, name: "other" })).refused).toEqual({ cause: REFUSAL_CAUSE.invalid, field: "SPACES_DIR", issue: "unstated" });
+	});
+
+	it("refuses a space outside a caveat of its call before it writes the space's directory, so a provision without that caveat starts the space", async () => {
+		const { spacesDir, forked, provision } = supervising(8466);
+		const held = [...Object.values(SUPERVISOR_CAPABILITIES), CAVEATED_ACTION.spawn, WRITE_FILES_ACTION];
+		const caveated = callerAt({ principal: "did:key:zCaller", held, caveats: [{ type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 }] });
+		await expect(runInCall(caveated, () => provision())).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.exceeds, bound: CAVEAT_TYPE.portRange, stated: "8466" } });
+		expect([nodeFS.existsSync(spacesDir), forked.mock.calls.length]).toEqual([false, 0]);
+		expect(await provision()).toMatchObject({ ok: true });
 	});
 
 	it("writes the option a template's stepper declares for the space's quorum", async () => {

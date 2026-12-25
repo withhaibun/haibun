@@ -7,6 +7,7 @@ import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY, type TContainerSpec
 import type { TContainerPorts } from "../ports.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
+import { connectionOf } from "@haibun/core/lib/domains/egress.js";
 
 /** The message for a container of `name` that another process started, which the start refuses to replace. */
 export const containerNameTakenRefusal = (name: string): string =>
@@ -26,10 +27,12 @@ export class FeatureContainers {
 
 	constructor(private readonly ports: TContainerPorts) {}
 
-	/** Starts the container `spec` names, and returns once a GET of its address returns a success status. A container of the name that an
-	 *  earlier run started and didn't remove, as a run that was killed leaves it, is removed first; one another process started is refused. */
+	/** Starts the container `spec` names, once the call in force admits its engine and the address it serves at, and returns once a GET of its address
+	 *  returns a success status. A container of the name that an earlier run started and didn't remove, as a run that was killed leaves it, is removed
+	 *  first; one another process started is refused. */
 	async start(spec: TContainerSpec): Promise<void> {
 		const { containers, clock, logged } = this.ports;
+		admitOpening({ action: CAVEATED_ACTION.spawn, what: `the container ${spec.name} from ${spec.image}`, executable: CONTAINER_ENGINE, ...connectionOf(spec.ready) });
 		const held = await containers.labelsOf(spec.name);
 		if (held !== undefined && held?.[CONTAINER_LABEL] !== spec.name) throw new Error(containerNameTakenRefusal(spec.name));
 		if (held !== undefined) {
@@ -38,7 +41,6 @@ export class FeatureContainers {
 		}
 		if (await containers.succeeds(spec.ready)) throw new Error(addressInUseRefusal(spec.name, spec.ready));
 		logged(`starting the container ${spec.name} from ${spec.image}, which is pulled first when this host doesn't have it, and waiting for a GET of ${spec.ready} to succeed`);
-		admitOpening({ action: CAVEATED_ACTION.spawn, what: `the container ${spec.name} from ${spec.image}`, executable: CONTAINER_ENGINE });
 		await containers.start(spec);
 		const started = clock.now();
 		const ready = await waitUntil(clock, CONTAINER_READY.withinMs, CONTAINER_READY.everyMs, async () => {

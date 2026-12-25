@@ -48,6 +48,9 @@ export const NOTE_CHANGED_STEP = "TestRunnerStepper-noteEverythingChanged";
  * steppers the launcher registers.
  */
 export const INSTANCE_PORT_ENV = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_PORT`;
+/** The environment variable that holds the interface an instance listens on: the web server's own INTERFACE option, which a start states to the
+ *  caveats of its call, as it states its port. */
+export const INSTANCE_INTERFACE_ENV = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_INTERFACE`;
 /** The environment variable that holds the origins an instance serves at, comma-separated: the web server's own ORIGINS option, which a
  *  supervisor states for a space it provisions, as it states its port. */
 export const INSTANCE_ORIGINS_ENV = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_ORIGINS`;

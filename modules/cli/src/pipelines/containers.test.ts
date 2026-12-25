@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
+import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { requestRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 import type { TContainerPorts } from "../ports.js";
 import { addressInUseRefusal, containerNameTakenRefusal, containerNotReadyRefusal, containerStoppedRefusal, FeatureContainers } from "./containers.js";
 
@@ -68,6 +72,22 @@ describe("a container a feature starts", () => {
 		const another = recorded(0, null);
 		await expect(new FeatureContainers(another.ports).start(SPEC)).rejects.toThrow(containerNameTakenRefusal(SPEC.name));
 		expect(another.calls).toEqual([]);
+	});
+
+	it("is refused outside a caveat of its call, for its engine or the address it serves at, before the engine or the address is asked", async () => {
+		const asked: string[] = [];
+		const { ports, calls, logged } = recorded(0);
+		const { labelsOf, succeeds } = ports.containers;
+		ports.containers = { ...ports.containers, labelsOf: (name) => (asked.push(name), labelsOf(name)), succeeds: (address) => (asked.push(address), succeeds(address)) };
+		const starting = (caveat: TOpeningCaveat) =>
+			runInCall(callerAt({ principal: "did:key:zCaller", held: [CAVEATED_ACTION.spawn], caveats: [caveat] }), () => new FeatureContainers(ports).start(SPEC));
+		const refused = (bound: string, stated: string) => ({ refused: { cause: REFUSAL_CAUSE.exceeds, bound, stated }, remedy: requestRemedy(CAVEATED_ACTION.spawn) });
+		await expect(starting({ type: CAVEAT_TYPE.portRange, from: 9000, to: 9099 })).rejects.toMatchObject(refused(CAVEAT_TYPE.portRange, "8090"));
+		await expect(starting({ type: CAVEAT_TYPE.host, host: ["peer.example"] })).rejects.toMatchObject(refused(CAVEAT_TYPE.host, "127.0.0.1:8090"));
+		await expect(starting({ type: CAVEAT_TYPE.executable, executable: ["node"] })).rejects.toMatchObject(refused(CAVEAT_TYPE.executable, CONTAINER_ENGINE));
+		expect([calls, logged, asked]).toEqual([[], [], []]);
+		await starting({ type: CAVEAT_TYPE.host, host: ["127.0.0.1"] });
+		expect(calls.map(([call]) => call)).toEqual(["start"]);
 	});
 
 	it("doesn't start where another process already responds at its address, so that process isn't taken for the container", async () => {
