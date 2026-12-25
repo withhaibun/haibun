@@ -9,12 +9,12 @@ import { itemAt } from "../domains/item-at.js";
 export type TSequenceChange = { readonly at: number; readonly removed: number; readonly from: number; readonly added: number };
 
 /** The most cells of the table that two sequences are compared in, one for each pair of their members that differ in place. Two
- *  sequences past it are compared at their ends alone, so a comparison ends in a bounded time. */
+ *  sequences past it are compared at their ends alone, so a comparison ends in a bounded time. A caller that compares many pairs divides it among them. */
 export const SEQUENCE_CELLS = 4_000_000;
 
-/** Returns the changes that turn `before` into `after`, in order. No two of them touch, and a member that both sequences start or end
- *  with isn't in one. */
-export function sequenceChanges<T>(before: readonly T[], after: readonly T[]): TSequenceChange[] {
+/** Returns the changes that turn `before` into `after`, in order, compared in a table of fewer than `most` cells. No two of them touch,
+ *  and a member that both sequences start or end with isn't in one. */
+export function sequenceChanges<T>(before: readonly T[], after: readonly T[], most = SEQUENCE_CELLS): TSequenceChange[] {
 	const shorter = Math.min(before.length, after.length);
 	let start = 0;
 	while (start < shorter && before[start] === after[start]) start++;
@@ -23,7 +23,7 @@ export function sequenceChanges<T>(before: readonly T[], after: readonly T[]): T
 	const [rows, columns] = [before.length - start - ended, after.length - start - ended];
 	if (rows === 0 && columns === 0) return [];
 	const width = columns + 1;
-	if (rows === 0 || columns === 0 || rows * columns >= SEQUENCE_CELLS) return [{ at: start, removed: rows, from: start, added: columns }];
+	if (rows === 0 || columns === 0 || rows * columns >= most) return [{ at: start, removed: rows, from: start, added: columns }];
 	// The cell of a row and a column holds how many members the two sequences have in common from that row and that column to their ends.
 	const cells = new Uint32Array((rows + 1) * width);
 	const common = (row: number, column: number): number => itemAt(cells, row * width + column);

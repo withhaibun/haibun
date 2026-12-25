@@ -28,6 +28,13 @@ describe("the changes between two versions of a text", () => {
 		for (const parts of [written, typed]) for (const before of versions) for (const after of versions) expect(changed(before, textChanges(before, after, parts))).toBe(after);
 	});
 
+	it("replace a line from its first changed word to its last where a comparison of every changed line's words would pass the bound of one comparison", () => {
+		const words = (word: string) => Array.from({ length: 600 }, (_, at) => (at % 2 === 0 ? "kept" : `${word}${at}`)).join(" ");
+		const text = (word: string, lines: number) => Array.from({ length: lines }, (_, at) => `${words(word)}\nline ${at}\n`).join("");
+		expect(textChanges(text("a", 1), text("b", 1), written).length, "the changed words of one line are compared").toBe(300);
+		expect(textChanges(text("a", 20), text("b", 20), written).length, "each of twenty lines is one change").toBe(20);
+	});
+
 	it("keep a character of two code units whole", () => {
 		// The two loaves share their first code unit, so a comparison by code unit would leave half of a character.
 		expect(textChanges("a 🍞 b", "a 🥖 b", typed)).toEqual([{ at: 2, removed: "🍞", inserted: "🥖" }]);

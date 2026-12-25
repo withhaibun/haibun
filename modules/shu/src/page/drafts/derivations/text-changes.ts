@@ -3,7 +3,7 @@
  * change, the characters that differ. An edit of one word in a long line is then a change of that word, and what another person writes
  * elsewhere in the line at the same time stays where they wrote it.
  */
-import { sequenceChanges } from "@haibun/core/lib/derivations/sequence-changes.js";
+import { SEQUENCE_CELLS, sequenceChanges } from "@haibun/core/lib/derivations/sequence-changes.js";
 
 /** One change of a text: the text `removed` at `at`, counted in UTF-16 code units as a string is, is replaced by `inserted`. */
 export type TTextChange = { readonly at: number; readonly removed: string; readonly inserted: string };
@@ -24,13 +24,14 @@ export const CHANGED_PARTS = {
 
 const partsOf = (text: string, part: RegExp): string[] => [...text.matchAll(part)].map(([found]) => found);
 
-/** Returns the changes that turn `before` into `after`, in order, each of the smallest of `parts` that differ. */
+/** Returns the changes that turn `before` into `after`, in order, each of the smallest of `parts` that differ. The changes of one kind of part share the bound of
+ *  one comparison, so a text of many long lines is compared in a bounded time too, and a line past its share is replaced whole. */
 export const textChanges = (before: string, after: string, parts: readonly RegExp[]): TTextChange[] =>
 	parts.reduce<TTextChange[]>(
 		(changes, part) =>
 			changes.flatMap(({ at: start, removed, inserted }) => {
 				const [was, is] = [partsOf(removed, part), partsOf(inserted, part)];
-				return sequenceChanges(was, is).map(({ at, removed: count, from, added }) => ({
+				return sequenceChanges(was, is, SEQUENCE_CELLS / changes.length).map(({ at, removed: count, from, added }) => ({
 					at: start + was.slice(0, at).join("").length,
 					removed: was.slice(at, at + count).join(""),
 					inserted: is.slice(from, from + added).join(""),
