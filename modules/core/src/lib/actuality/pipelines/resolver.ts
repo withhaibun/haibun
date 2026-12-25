@@ -33,7 +33,6 @@ import { refuseUnlimitedWaits } from "../../steps/derivations/event-wait.js";
 import { refuseUnboundedLists } from "../../steps/derivations/list-bound.js";
 import { UNREAD_ISSUE, readCheck, unreadRefusal, type TLinkUnread, type TReadCheck } from "../../steps/derivations/read-statement.js";
 import { stepDeclaration } from "../../steps/derivations/step-tools.js";
-import type { TStepDescriptor } from "../../steps/domains/step-discovery.js";
 import { EXPR, type TStatementAst } from "../../steps/domains/statement-ast.js";
 import { lineOfStatementValue, StatedStatementSchema, type TStatedStatement, type TStatementValue } from "../../steps/domains/statement-value.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
@@ -533,7 +532,7 @@ export class Resolver {
 		try {
 			return typeof statement === "string"
 				? refuseProse(this.nestedStep(statement, source, path, takes, read))
-				: dispatchedStatement(statement, this.steppers, this.domains, source, path);
+				: dispatchedStatement(statement.statement, this.steppers, this.domains, source, path);
 		} catch (e) {
 			const detail = statementDoesNotResolve(lineOfStatementValue(statement), errorDetail(e));
 			throw carriedRefusal(e).refused === undefined ? refusalError(fieldRefusal(name, detail), detail) : statedAs(e, detail);
@@ -663,18 +662,28 @@ function statingDuration(line: string, action: TStepAction): TStepAction {
 export const stepOfStatement = (statement: string, steppers: AStepper[], world: TWorld, path: string | undefined, seqPath: TSeqPath): TFeatureStep =>
 	refuseProse(Resolver.within(steppers, world).parsedStep(statement, { path: path === undefined ? WITHOUT_SOURCE : path }, seqPath));
 
+/** The refusal of a call whose line `line` reads as `reading`, another statement than the call states. */
+export const readsOtherwiseRefusal = (line: string, reading: string): string =>
+	`\`${line}\`, the line of this call, reads as \`${reading}\`, which isn't the statement the call states. State the statement it holds as a waypoint, and name the waypoint's outcome in its place`;
+
 // C-DECISION: a call whose line reads as another statement than the call states is refused as it arrives, since its record holds the line, which a later run would
 // prove as the other statement.
-/** Why the line of a call of the step a descriptor names reads as another statement than the call states, or undefined where it reads as the call. The line of `on host`
- *  around statements `and` joins has two readings, and a call's record states its line, so such a call is refused. */
-export function misreadOf(line: string, { stepperName, stepName }: Pick<TStepDescriptor, "stepperName" | "stepName">, steppers: AStepper[], world: TWorld): string | undefined {
-	if (!holdsConnective(line)) return undefined;
+/** Throws where the line of a call reads as another statement than the call states: as another step, or as the same one over another statement. A line has no parentheses, so the
+ *  line of a refusal of `not that passes` is `not that passes is refused`, which negates a refusal, and that of `on host` around statements `and` joins has two readings. The
+ *  refusal is `invalid` at the place of the call that holds a statement. Each other value of a call is a term of its own on its line. */
+export function refuseMisread({ in: line, action }: Pick<TFeatureStep, "in" | "action">, steppers: AStepper[], world: TWorld): void {
+	const held = Object.entries({ ...action.stepValuesMap }).filter(([, { domain }]) => takenBy(domain) !== undefined);
+	const [first] = held;
+	if (first === undefined) return;
+	const refused = (detail: string) => refusalError(fieldRefusal(first[0], detail), detail);
+	let read: TStepAction;
 	try {
-		const read = Resolver.within(steppers, world).parsedStepAction(line);
-		return read.stepperName === stepperName && read.actionName === stepName ? undefined : joinedWithinRefusal(line);
+		read = Resolver.within(steppers, world).parsedStepAction(line);
 	} catch (e) {
-		return errorDetail(e);
+		throw refused(errorDetail(e));
 	}
+	const same = read.stepperName === action.stepperName && read.actionName === action.actionName;
+	if (!same || held.some(([name, { term }]) => read.stepValuesMap?.[name]?.term !== term.trim())) throw refused(readsOtherwiseRefusal(line, readingText({ action: read })));
 }
 
 /** The error that states `detail` in place of `err`'s message: the refusal `err` carries, with its cause and its remedy, or an error
@@ -756,10 +765,11 @@ export const notOnePredicateRefusal = (functor: string, proving: number): string
 // prove is refused.
 /** The step a statement dispatches to at `seqPath`: the one step in scope that proves the statement's functor, with each placeholder
  *  given the statement's argument, so a statement's values don't pass through a parse of its line, and each statement it holds
- *  dispatched the same way, by its placeholder. The statement's line is the step's line. Throws where one step in scope doesn't prove the functor of the statement,
+ *  dispatched the same way, by its placeholder. The step's line is the one the statement renders as, so a record of a run states what ran whatever line a record held beside the
+ *  statement. Throws where one step in scope doesn't prove the functor of the statement,
  *  or of one it holds, or its step's pattern doesn't name an argument. */
 function dispatchedStatement(
-	{ statement, line }: TStatedStatement,
+	statement: TStatementAst,
 	steppers: AStepper[],
 	domains: Readonly<Record<string, TRegisteredDomain>>,
 	source: TFeatureStep["source"],
@@ -773,12 +783,10 @@ function dispatchedStatement(
 		statement.args.flatMap((arg) => {
 			const held = heldStatements(arg);
 			if (held === undefined) return [];
-			return [
-				[arg.name, held.map((one, at) => dispatchedStatement({ statement: one, line: astToLine(one, patternOf, domains) }, steppers, domains, source, [...seqPath, at]))] as const,
-			];
+			return [[arg.name, held.map((one, at) => dispatchedStatement(one, steppers, domains, source, [...seqPath, at]))] as const];
 		}),
 	);
-	return { source, in: line, seqPath, action: { ...action, stepValuesMap, options: [...statement.options] }, statements };
+	return { source, in: astToLine(statement, patternOf, domains), seqPath, action: { ...action, stepValuesMap, options: [...statement.options] }, statements };
 }
 
 /** The step a record's statement dispatches to (`dispatchedStatement`), or a Resolver error step where it doesn't dispatch, since a record's statement can name a
@@ -791,7 +799,7 @@ export function featureStepOfStatement(
 	seqPath: TSeqPath,
 ): TFeatureStep {
 	const source = { path: base === undefined ? WITHOUT_SOURCE : base };
-	return orUnresolved(stated.line, source, seqPath, () => dispatchedStatement(stated, steppers, domains, source, seqPath));
+	return orUnresolved(stated.line, source, seqPath, () => dispatchedStatement(stated.statement, steppers, domains, source, seqPath));
 }
 
 /** A resolver over `steppers` for reading terms against their domains, made again only where a stepper's steps change. */

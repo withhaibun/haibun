@@ -131,9 +131,9 @@ const READ_OF: TStatementAst = {
 const NEGATED: TStatementAst = { functor: stepMethodName("Reads", "notThat"), args: [{ name: "statements", expr: { kind: EXPR.statement, statement: READ_OF } }], options: [] };
 
 describe("a statement's dispatch", () => {
-	it("reaches the one step that proves its functor, with each value its argument states, its options, and each statement it holds dispatched below it", () => {
-		const step = featureStepOfStatement({ statement: NEGATED, line: "the negation's line" }, steppers(), DOMAINS, undefined, [3]);
-		expect(step).toMatchObject({ in: "the negation's line", seqPath: [3], action: { stepperName: "Reads", actionName: "notThat", options: [] } });
+	it("reaches the one step that proves its functor, with each value its argument states, its options, and each statement it holds dispatched below it, and states the line the statement renders as in place of another its record holds", () => {
+		const step = featureStepOfStatement({ statement: NEGATED, line: "read pages" }, steppers(), DOMAINS, undefined, [3]);
+		expect(step).toMatchObject({ in: 'not that read page "p \\"1\\"" of "Page" newest', seqPath: [3], action: { stepperName: "Reads", actionName: "notThat", options: [] } });
 		expect(step.action.stepValuesMap?.statements).toMatchObject({ term: 'read page "p \\"1\\"" of "Page" newest', origin: Origin.defined });
 		const [held] = step.statements.get("statements") ?? [];
 		expect(held).toMatchObject({ in: 'read page "p \\"1\\"" of "Page" newest', seqPath: [3, 0], action: { actionName: "readOf", options: ["newest"] } });

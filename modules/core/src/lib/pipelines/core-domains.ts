@@ -94,13 +94,13 @@ import {
 	StringSchema,
 	TextDigestSchema,
 } from "../domains/value-schemas.js";
-import { lineOfCall } from "../steps/derivations/named-vars.js";
 import { waypointCallStatement } from "../steps/derivations/waypoint-call-statement.js";
 import { WaypointCallSchema } from "../steps/domains/waypoint-call.js";
 import { StatementValueSchema } from "../steps/domains/statement-value.js";
 import { declareDomain } from "../domains/declared-at.js";
-import { isRefusal } from "../domains/util.js";
-import { misreadOf } from "../actuality/pipelines/resolver.js";
+import { errorDetail, isRefusal } from "../domains/util.js";
+import { refuseMisread } from "../actuality/pipelines/resolver.js";
+import { featureStepOfCall } from "../steps/pipelines/call-step.js";
 
 const [statementSchema] = StatementValueSchema.options;
 /** A statement as a call states it: its step's method and the step's parameters. */
@@ -121,9 +121,15 @@ function callLine(world: TWorld, { method, params }: z.infer<typeof StatementCal
 			stated[name] = nested;
 		}
 	}
-	const line = lineOfCall(tool.descriptor.pattern, stated);
-	const misread = misreadOf(line, tool.descriptor, runSteppers(world), world);
-	return misread === undefined ? line : { refused: misread };
+	const step = featureStepOfCall(tool, stated, stated, [0]);
+	// The host that runs a remote step reads its line.
+	if (tool.stepDef === undefined) return step.in;
+	try {
+		refuseMisread(step, runSteppers(world), world);
+	} catch (e) {
+		return { refused: errorDetail(e) };
+	}
+	return step.in;
 }
 
 /** The definition of a domain `selector` whose value is a statement. A caller over a transport states a statement as a call: the method of its step and the step's

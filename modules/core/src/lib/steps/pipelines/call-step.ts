@@ -20,7 +20,7 @@ import { actionNotOK, errorDetail } from "../../domains/util.js";
 import { DOMAIN_STATEMENT, registeredDomain, takesOneStatement } from "../../domains/domains.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { proveClaimed, stepperContext, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
-import { misreadOf, Resolver } from "../../actuality/pipelines/resolver.js";
+import { refuseMisread, Resolver } from "../../actuality/pipelines/resolver.js";
 import { refuseUnqualified } from "../derivations/qualifier-refusal.js";
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
@@ -49,8 +49,7 @@ export function validatedFeatureStep(tool: StepTool, input: Record<string, unkno
 	// The host that runs a remote step parses the statements its call states.
 	if (tool.stepDef === undefined) return step;
 	const called = Resolver.within(steppers, world).withStatements(step);
-	const misread = misreadOf(step.in, tool.descriptor, steppers, world);
-	if (misread !== undefined) throw Error(misread);
+	refuseMisread(step, steppers, world);
 	// Dispatch reads whether the call holds the value of each qualifier its step requires, since the envelope that states a level is in force there. The
 	// statements the call holds are enclosed by the same.
 	return refuseUnqualified(called, new Set(tool.stepDef.requiresQualifiers));

@@ -15,10 +15,12 @@ import {
 	lineMatchesNoStepRefusal,
 	notJoinedRefusal,
 	proofOnlyRefusal,
+	readsOtherwiseRefusal,
 	severalReadingsRefusal,
 	statementDoesNotResolve,
 } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { joinedWithinRefusal } from "@haibun/core/lib/steps/derivations/statement-ast.js";
+import { invalidInputLead } from "@haibun/core/lib/steps/derivations/tool-validation.js";
 import { REMEDY } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
 import { proveStep, stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
@@ -77,6 +79,15 @@ describe("a call's statements", () => {
 			severalReadingsRefusal(line, ['on host "51", [passes and passes]', "[on host 51, passes] and [passes]"]),
 		);
 		await expect(calls("LogicStepper-notThat", { [FIELD]: statement })).rejects.toThrow(joinedWithinRefusal(statement));
+	});
+
+	it("refuses a call whose line reads as another step's, whose statement closes with the words of the call's step", async () => {
+		const reading = "not that [passes is refused]";
+		const issue = readsOtherwiseRefusal("not that passes is refused", reading);
+		await expect(calls("LogicStepper-refused", { [FIELD]: "not that passes" })).rejects.toMatchObject(invalid(issue));
+		const nested = { method: "LogicStepper-refused", params: { [FIELD]: "not that passes" } };
+		await expect(calls("LogicStepper-unknownWhether", { [FIELD]: nested }), "as a statement of another call").rejects.toThrow(invalidInputLead("LogicStepper-unknownWhether"));
+		expect(await calls("LogicStepper-notThat", { [FIELD]: "passes is refused" }), "the statement the line reads as").toMatchObject({ ok: true });
 	});
 
 	it("doesn't prove a stored negation of a statement whose step isn't in scope", async () => {
