@@ -4,7 +4,7 @@ import * as z from "zod";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { getDefaultWorld } from "../test/lib.js";
 import { declareDomain } from "./declared-at.js";
-import { prefixClashRefusal, prefixNamedRefusal, sharedAddressRefusal, unplainNamesRefusal } from "./declared-names.js";
+import { longNamesRefusal, MAX_NAME_LENGTH, prefixClashRefusal, prefixNamedRefusal, sharedAddressRefusal, unplainNamesRefusal } from "./declared-names.js";
 import { mapDefinitionsToDomains, registerDomains } from "./domains.js";
 import { getJsonLdContext } from "./hypermedia.js";
 import { documentLoader, jsonld } from "./jsonld-loader.js";
@@ -22,6 +22,8 @@ const typeOf = (persistedAs: string, declares: Partial<Pick<THypermediaTopology,
 		description: persistedAs,
 		topology: { persistedAs, id: "id", accessLevel: Access.private, ...declares, properties: { id: LinkRelations.IDENTIFIER.rel, ...declares.properties } },
 	});
+/** The longest name a type can declare, and one a letter longer. */
+const [LONGEST, TOO_LONG] = ["N".repeat(MAX_NAME_LENGTH), "N".repeat(MAX_NAME_LENGTH + 1)];
 const NOTE = typeOf("Note", { namespaces: { app: VOCABULARY } });
 
 describe("the names a persisted type declares", () => {
@@ -29,10 +31,14 @@ describe("the names a persisted type declares", () => {
 		["a name another type has in another case, whose records would share its addresses", typeOf("NOTE", {}, "notes"), sharedAddressRefusal("NOTE", "notes", "Note", "note")],
 		["another type's own name under another domain", typeOf("Note", {}, "memo"), sharedAddressRefusal("Note", "memo", "Note", "note")],
 		["a name an address reads as a path", typeOf("..", {}, "parent"), unplainNamesRefusal("..", "parent", [".."])],
+		["a name with a hyphen, which a store's table can't hold", typeOf("Two-parts", {}, "parts"), unplainNamesRefusal("Two-parts", "parts", ["Two-parts"])],
 		["the prefix the records' addresses use", typeOf(RECORD_PREFIX), prefixNamedRefusal(RECORD_PREFIX, RECORD_PREFIX, [RECORD_PREFIX])],
 		["a standard vocabulary's prefix", typeOf("prov"), prefixNamedRefusal("prov", "prov", ["prov"])],
 		["another type's prefix", typeOf("app"), prefixNamedRefusal("app", "app", ["app"])],
 		["a field that isn't a plain name", typeOf("Memo", { properties: { "a b": LinkRelations.NAME.rel } }), unplainNamesRefusal("Memo", "memo", ["a b"])],
+		["a name longer than a store's table holds", typeOf(TOO_LONG, {}, "long"), longNamesRefusal(TOO_LONG, "long", [TOO_LONG])],
+		["a field's longer name", typeOf("Memo", { properties: { [TOO_LONG]: LinkRelations.NAME.rel } }), longNamesRefusal("Memo", "memo", [TOO_LONG])],
+		["an edge's longer name", typeOf("Memo", { edges: { [TOO_LONG]: { rel: LinkRelations.MENTIONS.rel, range: "Note" } } }), longNamesRefusal("Memo", "memo", [TOO_LONG])],
 		["a field named as a prefix", typeOf("Memo", { properties: { [RECORD_PREFIX]: LinkRelations.NAME.rel } }), prefixNamedRefusal("Memo", "memo", [RECORD_PREFIX])],
 		["an edge named as a prefix", typeOf("Memo", { edges: { oa: { rel: LinkRelations.MENTIONS.rel, range: "Note" } } }), prefixNamedRefusal("Memo", "memo", ["oa"])],
 		[
@@ -52,6 +58,14 @@ describe("the names a persisted type declares", () => {
 		expect(() => registerDomains(world, [[declaration]])).toThrow(refusal);
 		expect(Object.keys(world.domains)).toEqual(before);
 		expect(() => mapDefinitionsToDomains([NOTE, declaration], resolveOrigin)).toThrow(refusal);
+	});
+
+	it("can each be as long as a store's table holds", () => {
+		const longest = typeOf(LONGEST, {
+			properties: { [LONGEST.toLowerCase()]: LinkRelations.NAME.rel },
+			edges: { [`m${LONGEST.slice(1)}`]: { rel: LinkRelations.MENTIONS.rel, range: "Note" } },
+		});
+		expect(() => mapDefinitionsToDomains([NOTE, longest], resolveOrigin)).not.toThrow();
 	});
 
 	it("can bind a prefix to the namespace it already stands for, as types of one vocabulary do", () => {
