@@ -90,7 +90,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		watch: {
 			gwta: `watch {name: ${DOMAIN_STANDING_QUERY_NAME}} for {${WATCHED}: ${DOMAIN_READ_STATEMENT}}`,
 			description:
-				"Registers a read statement as a standing query, under a name and at the caller's read level. The staleness engine evaluates the statement immediately, and again each time a record that its last evaluation read is written. Returns the standing query's address. The statement must only read: one that acts, waits or runs a waypoint's wayfare is rejected. Registering a name the caller has already used replaces the earlier statement.",
+				"Registers a read statement as a standing query, under a name. The query is stored at the level the call writes at, which is the caller's read level unless the line states another or the name is read at a more private one, and the statement is evaluated as a reader at that level. The staleness engine evaluates the statement immediately, and again each time a record that its last evaluation read is written. Returns the standing query's address. The statement must only read: one that acts, waits or runs a waypoint's wayfare is rejected. Registering a name the caller has already used replaces the earlier statement.",
 			contract: { products: DOMAIN_INDIVIDUAL_ADDRESS, changes: [recordChange(STANDING_QUERY_LABEL)] },
 			action: ({ name, statement }) => this.watched(name, statement),
 		},
@@ -148,8 +148,8 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 	}
 
 	/** Registers the standing query `name` of the caller, the principal it proved or the instance's own, for the one statement `statements`
-	 *  holds, at the level the store writes a standing query of the call in force, evaluates it, and returns its address. The record holds the
-	 *  statement as data with the canonical line it renders as. A caller that didn't prove a key is refused, with the remedy of proving one. */
+	 *  holds, at the level the call writes at, evaluates it, and returns its address. The record holds the statement as data with the canonical line it renders as. A caller that didn't
+	 *  prove a key is refused, with the remedy of proving one. */
 	private async watched(name: string, statements: readonly TFeatureStep[]): Promise<TActionResult> {
 		const [watched, ...others] = statements;
 		if (watched === undefined || others.length > 0) return refusedResult(fieldRefusal(WATCHED, ONE_STATEMENT));
@@ -159,9 +159,8 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		const statement = statementOf(watched, world.domains);
 		const stated = new StatementLines(world, this.steppers).stated(statement);
 		const ports = this.ports();
-		const [id] = await runEngineWrite(() =>
-			writeAll(ports.store, [{ verb: WRITE_VERB.merge, node: watchedQuery(name, stated, subscriber, ports.now(), declaredPathOf(world, watched.source)) }]),
-		);
+		const node = await watchedQuery(name, stated, subscriber, ports.now(), declaredPathOf(world, watched.source));
+		const [id] = await runEngineWrite(() => writeAll(ports.store, [{ verb: WRITE_VERB.merge, node }]));
 		if (id === undefined) throw new Error(`the store didn't return the id of the standing query "${name}" it wrote`);
 		await evaluateAtRegistration(ports, id);
 		return actionOKWithProducts({ persistedAs: STANDING_QUERY_LABEL, id });

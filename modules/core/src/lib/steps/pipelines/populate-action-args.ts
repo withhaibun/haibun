@@ -9,6 +9,7 @@ import {
 	DOMAIN_BACKGROUND_NAMES,
 	DOMAIN_BINDING_VALUE,
 	DOMAIN_FIELD_COMPARISON,
+	DOMAIN_READ_STATEMENT,
 	DOMAIN_STRING,
 	DOMAIN_VERIFICATION_TIME,
 	STATEMENT_STEPS_DOMAINS,
@@ -123,10 +124,13 @@ export class StepArguments {
 	}
 
 	/** Whether the step reads a value that its line doesn't state, such as a variable's. A step that proves its statements as steps of their own reads its own terms alone, and
-	 *  any other step reads the terms of its statements too, at any depth, since it states or sends them. */
+	 *  any other step reads the terms of its statements too, at any depth, since it states or sends them, apart from a statement it keeps as a read of another time, which states
+	 *  each term by its name. */
 	readsNames(provesStatements: boolean): boolean {
 		if (this.terms().some(([, stated]) => this.namesValue(stated))) return true;
-		return !provesStatements && [...this.featureStep.statements.values()].flat().some((step) => new StepArguments(this.world, step).readsNames(false));
+		if (provesStatements) return false;
+		const kept = new Set(this.terms().flatMap(([name, { domain }]) => (paramDomainKey(domain) === DOMAIN_READ_STATEMENT ? [name] : [])));
+		return [...this.featureStep.statements].some(([name, steps]) => !kept.has(name) && steps.some((step) => new StepArguments(this.world, step).readsNames(false)));
 	}
 
 	/** Whether a term names what holds its value, such as a variable, and doesn't state the value itself. */

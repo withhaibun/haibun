@@ -14,6 +14,7 @@ import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { endOf, stateEnd, unelapsedRefusal } from "@haibun/core/lib/actuality/domains/verification-time.js";
 import { refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { Access, AccessQuery, FACT_LABEL, GeneratedAtTimeTextSchema, LinkRelations, openWorld, PersistedVertexSchema, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
@@ -139,7 +140,7 @@ class RecordsReader extends AStepper implements IHasCycles {
 export const PROOF_READERS_STEPPERS: CStepper[] = [Haibun, TestSteps, VariablesStepper, AuthorityStepper, LogicStepper, WayfareStepper, RecordsReader];
 
 /** What a test reads after its feature's lines, each as the call in progress reads it: the step records, a step's proof as N3, and `surfaces`, every surface that states what a proof read, as one text: the
- *  step records that state a verdict with each one's derivation and N3, the facts, the variables, and the EARL assertions with what they link. `store` is the feature's store, and `events` the feature's events. */
+ *  step records that state a verdict with each one's derivation and N3, the facts, the variables, the standing queries, and the EARL assertions with what they link. `store` is the feature's store, and `events` the feature's events. */
 type TReadAfter = {
 	store: IQuadStore;
 	steps: () => Promise<Record<string, unknown>[]>;
@@ -159,7 +160,7 @@ async function afterLines(steppers: CStepper[], lines: string, within: (held: TR
 		const surfaces = async () => {
 			const explained = [];
 			for (const step of (await steps()).filter(({ verdict }) => verdict !== undefined)) explained.push([step, await derivation(String(step.id)), await proof(String(step.id))]);
-			return JSON.stringify([explained, await Promise.all([FACT_LABEL, SHARED_GRAPH, ...Object.values(EARL_LABEL)].map(readable))]);
+			return JSON.stringify([explained, await Promise.all([FACT_LABEL, SHARED_GRAPH, STANDING_QUERY_LABEL, ...Object.values(EARL_LABEL)].map(readable))]);
 		};
 		await within({ store, steps, proof, surfaces, events });
 	};
@@ -300,6 +301,25 @@ export function describeEvaluationReaders(name: string, steppers: CStepper[]): v
 				expect(await runInCall(PUBLIC_READER, surfaces)).not.toMatch(PRIVATE_VALUE);
 			});
 		});
+
+		// C-DECISION: a statement a watch keeps states each term by its name, a quantifier's variable among them, and reads none, so it doesn't narrow the query's level.
+		it.each([
+			["a watch's name read above public, and evaluates that watch at the name's level", 'reading at "public", watch one for show steps'],
+			["a member that names a watch, and evaluates that watch at the member's level", 'every name in names is reading at "public", watch name for show steps'],
+		])("doesn't state %s", { timeout: 60_000 }, (_name, line) =>
+			afterLines(steppers, `${PRIVATE_VALUES}\n${line}`, async ({ surfaces }) => {
+				expect(await surfaces()).toMatch(/"name":"Ada"/);
+				expect(await runInCall(PUBLIC_READER, surfaces)).not.toMatch(PRIVATE_VALUE);
+			}),
+		);
+
+		it("states a query that names a private variable in its statement alone to a public reader, by the variable's name", { timeout: 60_000 }, () =>
+			afterLines(steppers, `${PRIVATE_VALUES}\nevery name in names is reading at "public", watch "public" for matches name with "{one}"`, async ({ surfaces }) => {
+				const read = await runInCall(PUBLIC_READER, surfaces);
+				expect(read).toContain("matches name with");
+				expect(read).not.toMatch(PRIVATE_VALUE);
+			}),
+		);
 
 		// C-DECISION: only a line that applies a waypoint itself registers its standing query, at the level the line reads at, so no waypoint under `reading at` has one.
 		it("states the proof of an applied waypoint to a reader who reads the level it was applied at alone", { timeout: 60_000 }, () =>

@@ -32,7 +32,7 @@ import {
 import { invalidationOfWrite, staleInvalidation, stalenessTick, type TRedispatch, type TStalenessPorts } from "./staleness.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/references.js";
-import { refusalSaid } from "../../transport/domains/rpc-wire.js";
+import { refusalSaid, requestRemedy } from "../../transport/domains/rpc-wire.js";
 import type { TQueueAt } from "./queue.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";
 import {
@@ -49,8 +49,8 @@ import {
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { callerAt, readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
-import { EVERY_ACTION } from "../../domains/actions.js";
+import { callerAt, readerAt, runAsInstance, runInCall, runReadingAsTheInstance, runWritingAt } from "../../domains/capability-context.js";
+import { EVERY_ACTION, readAction, writeAction } from "../../domains/actions.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 import { AccessQuery } from "../../domains/access-levels.js";
@@ -65,6 +65,8 @@ import { EDGE_TARGET } from "../derivations/edge-declarations.js";
 import { recordOf } from "./record-reads.js";
 import { itemAt } from "../../domains/item-at.js";
 import { getDefaultWorld } from "../../test/lib.js";
+import { Resolver } from "../../actuality/pipelines/resolver.js";
+import Haibun from "../../../steps/haibun-stepper.js";
 import { setStepperWorldsAndDomains } from "../../domains/util.js";
 import { holdStalenessStore } from "../domains/write-queues.js";
 import { StalenessStepper } from "../staleness-stepper.js";
@@ -277,6 +279,20 @@ describe("the staleness engine", () => {
 		const isStale = (id: string) => inTestStep("0.1", () => stepper.steps.isStale.action({ record: { persistedAs: SUMMARY, id } }));
 		expect(await isStale("s1")).toMatchObject({ ok: true, products: { invalidatedType: SUMMARY, invalidatedId: "s1", depth: 1 } });
 		expect(await isStale("s2")).toMatchObject({ ok: false });
+	});
+
+	it("refuses a watch whose call writes at a level it doesn't read at, which its evaluation would read at, with the read action the caller lacks", async () => {
+		const { store } = engine();
+		const world = getDefaultWorld();
+		const stepper = new StalenessStepper();
+		const steppers = [stepper, new Haibun()];
+		await setStepperWorldsAndDomains(steppers, world);
+		holdStalenessStore(world, { store, readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
+		const caller = callerAt({ held: [readAction(Access.public), writeAction(Access.private)], principal: "did:key:zWriter" });
+		const statement = [new Resolver(steppers, []).parsedStep("show steps", undefined, [0])];
+		const watched = runInCall(caller, () => runWritingAt(Access.private, () => inTestStep("0.1", () => stepper.steps.watch.action({ name: "above", statement }))));
+		const action = readAction(Access.private);
+		await expect(watched).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action) });
 	});
 
 	it("fails an invalidation whose dependents pass the fan-out bound with the bound as its cause and the remedy that opens the written record, and flags none", async () => {

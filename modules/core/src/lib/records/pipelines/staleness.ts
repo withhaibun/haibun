@@ -9,7 +9,7 @@
  * of it flags the later cells of its branch, which are dispatched again in turn. A tick dispatches at most `REDISPATCH_BOUND` cells.
  */
 import * as z from "zod";
-import { Access, ACCESS_BROADEST_FIRST, AccessQuery, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
+import { Access, ACCESS_BROADEST_FIRST, AccessQuery, moreRestricted, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { canonicalJson } from "../../domains/content-address.js";
 import { runEngineWrite, runOutsideEngineWrite } from "../domains/engine-writes.js";
@@ -20,7 +20,10 @@ import { SEQ_PATH_FIELD } from "../../actuality/domains/seq-path.js";
 import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
-import { callReadLevelOf, runAsInstance } from "../../domains/capability-context.js";
+import { callLevelOf, readCeiling, readingAsStated, runAsInstance } from "../../domains/capability-context.js";
+import { readAction } from "../../domains/actions.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { refusalError, requestRemedy } from "../../transport/domains/rpc-wire.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
@@ -163,10 +166,16 @@ async function latestInvalidation(store: TRecordReader, record: TRecordName): Pr
 	return (await latestInvalidations(store, [record])).get(curieOf(record));
 }
 
-/** The record of the standing query `subscriber` registers as `name` for `statement`, at the level the store writes a standing query of the
- *  call in force, due at `now`, with the path `sourcePath` of the file whose line watches it where the line states one. */
-export const watchedQuery = (name: string, statement: TStatedStatement, subscriber: string, now: Date, sourcePath?: string): TNode =>
-	registeredQuery(name, statement, callReadLevelOf(STANDING_QUERY_LEVELS), subscriber, now, sourcePath);
+/** The record of the standing query `subscriber` registers as `name` for `statement`, at the level the call in force writes at, due at `now`, with the path `sourcePath` of the file whose line
+ *  watches it where the line states one. */
+// C-DECISION: an evaluation reads as a reader at its query's level, so a query is registered at a level its line's author reads at, and a call that writes above what it reads is refused.
+export async function watchedQuery(name: string, statement: TStatedStatement, subscriber: string, now: Date, sourcePath?: string): Promise<TNode> {
+	const level = callLevelOf(STANDING_QUERY_LEVELS);
+	const readsAt = await readingAsStated(async () => readCeiling());
+	const action = readAction(level);
+	if (moreRestricted(readsAt, level) !== readsAt) throw refusalError({ refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: requestRemedy(action) });
+	return registeredQuery(name, statement, level, subscriber, now, sourcePath);
+}
 
 /** Whether `latest`, the latest invalidation of a record, states the record stale: a write of a record it depends on started it, and
  *  the record's own write didn't. */

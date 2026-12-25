@@ -176,6 +176,8 @@ describeRepositoryRules({
 		readingAsStated: [
 			"modules/core/src/lib/actuality/pipelines/feature-variables.ts",
 			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
+			// A watch is registered at a level the line's author reads at, whatever `reading at` narrows the call to.
+			"modules/core/src/lib/records/pipelines/staleness.ts",
 			"modules/logic/src/pipelines/prove.ts",
 		],
 		// A proof performs a line's work, and the monitor writes a saved report again as its feature ends, each in the call that began it.
