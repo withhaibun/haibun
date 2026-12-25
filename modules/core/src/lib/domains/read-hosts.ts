@@ -58,11 +58,17 @@ export type THostEntry = { port?: number } & (
 	| { kind: "network"; address: bigint; width: number; bits: number }
 );
 
-/** A host as the matcher reads it: lower case, without its brackets, its zone, its trailing dot, and an IPv4-mapped IPv6 address as
- *  the IPv4 address it is. */
+/** An IPv6 address with its zone, which follows a percent sign (RFC 4007). A name may hold a percent sign too, and isn't the name before it. */
+const ZONED = /^([^%]*:[^%]*)%.*$/;
+/** A host as the matcher reads it: lower case, without its brackets, an IPv6 address's zone, its trailing dot, and an IPv4-mapped IPv6 address
+ *  as the IPv4 address it is. */
 export const readHost = (host: string): string => {
-	const [withoutZone = ""] = host.replace(/^\[|\]$/g, "").split("%");
-	const bare = withoutZone.trim().toLowerCase().replace(/\.$/, "");
+	const bare = host
+		.replace(/^\[|\]$/g, "")
+		.replace(ZONED, "$1")
+		.trim()
+		.toLowerCase()
+		.replace(/\.$/, "");
 	const mapped = /^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(bare);
 	return mapped?.[1] ?? bare;
 };

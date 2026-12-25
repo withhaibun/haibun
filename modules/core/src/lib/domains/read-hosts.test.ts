@@ -33,6 +33,11 @@ describe("the grammar of a host a config names", () => {
 		expect(held("nextcloud.example", "192.0.2.1"), "a name entry holds no address").toBe(false);
 	});
 
+	it("reads a zone from an IPv6 address alone, so a name that holds a percent sign isn't read as the name before it", () => {
+		expect(namesHost(["[fe80::1]"], "fe80::1%eth0")).toBe(true);
+		for (const name of ["localhost%.attacker.example", "localhost%a:b"]) expect(namesHost(LOOPBACK_HOSTS, name), name).toBe(false);
+	});
+
 	it("holds every address of a CIDR range, and none outside it", () => {
 		expect(held("10.0.0.0/8", "10.42.7.9")).toBe(true);
 		expect(held("10.0.0.0/8", "10.0.0.0")).toBe(true);
