@@ -448,12 +448,10 @@ export abstract class OwnLayerStore {
 	}
 
 	/** Refuses a confined removal of `name` where a private record of this layer outside `audience` holds an edge to it, other than the records
-	 *  `withIt` that the removal takes with it. The refusal doesn't name that record, because the caller doesn't read it. The layer doesn't
-	 *  index quads by their object, so this reads each quad. */
+	 *  `withIt` that the removal takes with it. The refusal doesn't name that record, because the caller doesn't read it. */
 	protected assertHoldersInAudience(name: TRecordName, audience: string, withIt: readonly TRecordName[]): void {
 		const taken = new Set(withIt.map(recordKey));
-		const holders: TRecordName[] = [];
-		for (const q of this.quads) if (q.objectType === name.label && q.object === name.id) holders.push({ label: q.namedGraph, id: q.subject });
+		const holders = [...this.quads.edgesTo(name)].map(({ namedGraph, subject }): TRecordName => ({ label: namedGraph, id: subject }));
 		const outside = this.firstOutside(
 			holders.filter((holder) => !taken.has(recordKey(holder))),
 			audience,

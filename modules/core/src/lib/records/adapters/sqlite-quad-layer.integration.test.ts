@@ -316,6 +316,10 @@ describe("the quads of a graph a read of their object reads", () => {
 		const field = quad("Note", "n2", "title", "t1");
 		for (const held of [edge, field, quad("Note", "n3", "about", "t2", "Topic"), quad("Comment", "c1", "about", "t1", "Topic")]) layer.add(held);
 		expect(layer.candidates({ namedGraph: "Note", object: "t1" })).toEqual([edge, field]);
+		expect(
+			layer.edgesTo({ label: "Topic", id: "t1" }).map(({ subject }) => subject),
+			"the edges alone, of every graph",
+		).toEqual(["c1", "n1"]);
 		layer.close();
 	});
 });

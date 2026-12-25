@@ -30,6 +30,8 @@ export interface IQuadLayer extends Iterable<TQuad> {
 	ofGraph(namedGraph: string): Iterable<TQuad>;
 	ofSubject(namedGraph: string, subject: string): Iterable<TQuad>;
 	candidates(pattern: TQuadPattern): Iterable<TQuad>;
+	/** Returns the quad of each edge that reaches the record `name` names, without reading another edge. */
+	edgesTo(name: TRecordName): Iterable<TQuad>;
 	removeWhere(candidates: Iterable<TQuad>, matches: (quad: TQuad) => boolean): TQuad[];
 	clear(): void;
 	/** Runs `fn` in one transaction. A transaction inside another is undone alone where `fn` throws, and the outer one keeps its other changes. */

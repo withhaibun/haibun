@@ -87,7 +87,7 @@ import {
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
-import { EDGE_TARGET, dependentEdges } from "../../records/derivations/edge-declarations.js";
+import { EDGE_TARGET } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, recordNode, unitParts, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { refuseEngineWrite } from "../../records/domains/engine-writes.js";
 import { refuseLocalFileIdentity } from "../../records/derivations/outside-identity.js";
@@ -681,7 +681,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (this.recalls(removal)) this.assertRecallable(removal);
 		const held = [...this.quads.ofSubject(label, id)];
 		if (removal.reference === true) {
-			if (this.holds(removal) || this.reached(removal)) return [];
+			if (this.holds(removal) || [...this.quads.edgesTo(removal)].length > 0) return [];
 			this.assertWritesInAudience([removal]);
 			this.removeQuads(this.removableAtLevels(held.filter(marksReference)));
 			return [];
@@ -702,13 +702,6 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (audience !== undefined) this.assertHoldersInAudience({ label, id }, audience, dependents);
 		this.removeRecords([...dependents, ...own]);
 		return inBacking;
-	}
-
-	/** Returns whether an edge of this store's own layer reaches the record `name` names. The layer doesn't index quads by their
-	 *  object, so this reads each quad. */
-	private reached({ label, id }: TRecordName): boolean {
-		for (const q of this.quads) if (q.objectType === label && q.object === id) return true;
-		return false;
 	}
 
 	/** Refuses the removal of a record its type attributes through an edge declared `recallBy`, for a caller other than the principal
@@ -739,21 +732,16 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return { own: [...own.values()], inBacking: [...inBacking.values()] };
 	}
 
-	/** Returns the records of this store's own layer that depend on `names`, by the edges their types declare `dependent`, transitively. The
-	 *  layer doesn't index quads by their object, so this reads the records of each type that declares one. */
+	/** Returns the records of this store's own layer that depend on `names`, by the edges their types declare `dependent`, transitively. */
 	private dependentsOf(names: readonly TRecordName[]): TRecordName[] {
 		const dependents = new Map<string, TRecordName>();
-		for (let pending = [...names], next = pending.pop(); next !== undefined; next = pending.pop()) {
-			const target = next;
-			const declarations = this.declarations?.();
-			const edges = declarations === undefined ? [] : dependentEdges(target.label, declarations.types, (label) => declarations.of(label)?.edges);
-			for (const { label, rel } of edges)
-				for (const { predicate, objectType, object, subject: id } of this.quads.ofGraph(label)) {
-					if (predicate !== rel || objectType !== target.label || object !== target.id || dependents.has(recordKey({ label, id }))) continue;
-					dependents.set(recordKey({ label, id }), { label, id });
-					pending.push({ label, id });
-				}
-		}
+		for (let pending = [...names], next = pending.pop(); next !== undefined; next = pending.pop())
+			for (const { namedGraph: label, subject: id, predicate } of this.quads.edgesTo(next)) {
+				const key = recordKey({ label, id });
+				if (dependents.has(key) || this.declarations?.().of(label)?.edges[predicate]?.dependent !== true) continue;
+				dependents.set(key, { label, id });
+				pending.push({ label, id });
+			}
 		return [...dependents.values()];
 	}
 

@@ -1,17 +1,18 @@
 /**
- * A layer's reads of a subject, a predicate and a graph read only those quads, through the layer's indexes (PF23).
+ * A layer's reads of a subject, a predicate, a graph and the edges to a record read only those quads, through the layer's indexes (PF23).
  */
 import { describe, expect, it } from "vitest";
 import { QuadLayer } from "./quad-layer.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
 import { Access } from "../../domains/resources.js";
 
-const quad = (namedGraph: string, subject: string, predicate: string, object: unknown): TQuad => ({
+const quad = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TQuad => ({
 	accessLevel: Access.private,
 	namedGraph,
 	subject,
 	predicate,
 	object,
+	...(objectType === undefined ? {} : { objectType }),
 	timestamp: 0,
 });
 
@@ -49,5 +50,16 @@ describe("the candidates a pattern reads", () => {
 		layer.add(held);
 		layer.delete(held);
 		expect([layer.candidates({ subject: "s" }).size, layer.candidates({ predicate: "subject" }).size, layer.candidates({ namedGraph: "Letter" }).size]).toEqual([0, 0, 0]);
+	});
+});
+
+describe("the edges to a record", () => {
+	it("are each graph's edges that reach it, and neither a field of the same value nor an edge to a record of another type, until they are removed", () => {
+		const layer = crowded();
+		const edges = [quad("Note", "n1", "about", "t1", "Topic"), quad("Comment", "c1", "context", "t1", "Topic")];
+		for (const held of [...edges, quad("Note", "n2", "title", "t1"), quad("Note", "n3", "about", "t1", "Person")]) layer.add(held);
+		expect([...layer.edgesTo({ label: "Topic", id: "t1" })]).toEqual(edges);
+		for (const held of edges) layer.delete(held);
+		expect(layer.edgesTo({ label: "Topic", id: "t1" }).size).toBe(0);
 	});
 });

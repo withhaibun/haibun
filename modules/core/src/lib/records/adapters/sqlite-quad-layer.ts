@@ -4,6 +4,7 @@ import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/resources.js";
 import type { TQuad, TQuadPattern } from "../../steps/domains/quad-types.js";
 import type { IQuadLayer } from "../../steps/ports.js";
+import type { TRecordName } from "../domains/unit.js";
 import type { TStoredShapes } from "../domains/stored-shapes.js";
 
 /** Configuration for a SQLite-backed quad layer. */
@@ -283,6 +284,10 @@ export class SqliteQuadLayer implements IQuadLayer {
 		if (object !== undefined) return this.graphs().flatMap((graph) => this.#selectByGraphObjectStmt.all(graph, JSON.stringify(object)).map(rowToQuad));
 		if (predicate !== undefined) return this.#selectByPredicateStmt.all(predicate).map(rowToQuad);
 		return [...this];
+	}
+
+	edgesTo({ label, id }: TRecordName): TQuad[] {
+		return this.candidates({ object: id }).filter(({ objectType }) => objectType === label);
 	}
 
 	removeWhere(candidates: Iterable<TQuad>, matches: (quad: TQuad) => boolean): TQuad[] {
