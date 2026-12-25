@@ -408,10 +408,9 @@ export class PageStripCorners implements ReactiveController {
 			${TAP_ACTION_BUTTONS.map(({ action, symbol, concern }) => {
 				const columnTarget = column ? this.#columnTarget(action) : null;
 				if (column && columnTarget === null) return nothing;
-				const applied = columnTarget?.target instanceof ShuElement ? columnTarget.target.isTapActionApplied(action) : active?.isTapActionApplied(action);
+				const applied = columnTarget?.target instanceof ShuElement && columnTarget.target.isTapActionApplied(action);
 				const named = applied ? `Undo ${symbol.label}` : symbol.label;
-				if (column)
-					return iconToggle({ concern, symbol, title: actionTitle(named, action, false), name: named, on: applied === true, press: () => this.#applyColumnAction(action) });
+				if (column) return iconToggle({ concern, symbol, title: actionTitle(named, action, false), name: named, on: applied, press: () => this.#applyColumnAction(action) });
 				return html`<button class="pane-icon tap-action-btn" ${labelledAs(named)} title=${actionTitle(named, action, true)} ${controlState(ARIA_PARTS.pressed, primed === action)} data-concern=${concern.concern}
 					@click=${(e: Event) => {
 						e.stopPropagation();
@@ -439,11 +438,12 @@ export class PageStripCorners implements ReactiveController {
 		)}</fieldset>`;
 	}
 
+	/** What the active pane applies `action` to, by the path a press on the pane's title takes: its view, else the pane itself, or null where neither
+	 *  supports the action, which the drawer then leaves out. */
 	#columnTarget(action: TTapAction): { path: EventTarget[]; target: HTMLElement } | null {
 		const pane = this.#deps.activePane();
 		if (pane === null) return null;
-		const view = pane.columnView;
-		const path = action === "copy" && view !== undefined ? [view, pane] : [pane];
+		const path = [pane];
 		const target = findTapTarget(path, action);
 		return target === null ? null : { path, target };
 	}

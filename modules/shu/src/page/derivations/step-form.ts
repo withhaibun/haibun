@@ -315,3 +315,14 @@ export function withoutRow({ values, rows }: TStartValues, path: string, at: num
 		);
 	return { values: moved(values), rows: { ...moved(rows), [path]: Math.max((rows[path] ?? 0) - 1, 0) } };
 }
+
+/** Returns what the form of a call that states `params`, as a refusal's remedy does, opens with: the arguments it fixes and the values its inputs start with. */
+// C-DECISION: a text the call states is fixed, as the type of the record it creates is, since the refused read settles it. A record it states starts
+// the form's inputs, so the reader reads each value stated beside the fields the type declares, and completes them.
+export function remedyInputs(params: Readonly<Record<string, unknown>> = {}): { args: Record<string, unknown>; values: Record<string, string> } {
+	const stated = Object.entries(params);
+	return {
+		args: Object.fromEntries(stated.filter(([, value]) => typeof value === "string")),
+		values: Object.fromEntries(stated.flatMap(([param, value]) => (typeof value === "string" ? [] : [[param, JSON.stringify(value)]]))),
+	};
+}

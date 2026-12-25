@@ -192,9 +192,15 @@ export const PageContextSchema = z.object({
 });
 export type TPageContext = z.infer<typeof PageContextSchema>;
 
-/** A step a view requests the actions bar to open with `STEP_CHOOSE`: its method, the arguments it fixes, and whether the
- *  step runs as soon as its caller mounts. */
-export const StepChoiceSchema = z.object({ method: z.string().min(1), args: z.record(z.string(), z.unknown()).optional(), auto: z.boolean().optional() });
+/** A step a view requests the actions bar to open with `STEP_CHOOSE`: its method, the arguments it fixes, the values its inputs start
+ *  with, which a reader changes before the call, and whether the step runs as soon as its caller mounts. */
+export const StepChoiceSchema = z.object({
+	method: z.string().min(1),
+	args: z.record(z.string(), z.unknown()).optional(),
+	values: z.record(z.string(), z.string()).optional(),
+	auto: z.boolean().optional(),
+});
+export type TStepChoice = z.infer<typeof StepChoiceSchema>;
 
 /** The context that goes with an active record: the patterns an ask about the record carries, and the access level
  *  at which they are read. */

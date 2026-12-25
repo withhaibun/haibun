@@ -1,6 +1,7 @@
 import type { TAction, TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
+import { lacksActionCallRefused, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { Access, AccessQuery, principalRow, principalsQuery, type TPrincipalRow } from "@haibun/core/lib/domains/resources.js";
 import { actionsRequired, capabilityAllows, delegatedActions, readAction, recordReadAction } from "@haibun/core/lib/domains/actions.js";
 import { getAvailableSteps } from "./registry-controller.js";
@@ -22,6 +23,13 @@ export const pageLacks = (step: TRequirements): TAction | undefined => actionsRe
 
 /** Returns the action the page lacks to call `step`, which actuality states it may not call: the one its own holdings lack, or the step's. */
 export const pageLacksFor = (step: TRequirements): TAction => pageLacks(step) ?? step.capability;
+
+/** Returns the refusal of a call of `method` that the page may not make, as the site refuses it: the action the page lacks to call `step`, its request as the
+ *  remedy, and the key that can delegate it, where the page's delegations state one. */
+export function pageLacksRefused(method: string, step: TRequirements): TRpcRefusal {
+	const action = pageLacksFor(step);
+	return lacksActionCallRefused(method, action, pageAuthorityPort().delegator(action));
+}
 
 /** Whether the page's key proves a delegation of this instance, which a refusal the page states reads as a site's refusal does. */
 export const pageProvesDelegation = (): boolean => pageAuthorityPort().provesDelegation();
@@ -54,13 +62,15 @@ function delegationsOf(authority: TPageAuthority | undefined): Record<string, TI
 }
 
 /** Whether the page's key holds an action, and the delegation of the action to it, where it holds the action through a
- *  delegation whose record it may read. */
-export type THolder = { holds: boolean; delegation?: TIndividualAddress };
+ *  delegation whose record it may read. `delegator` is the key that can delegate an action the page's key doesn't hold. */
+export type THolder = { holds: boolean; delegation?: TIndividualAddress; delegator?: string };
 
 /** Who holds `action` here: whether this page's key does, and the delegation of the action to it. */
 export async function holderOf(action: TAction): Promise<THolder> {
 	const delegation = Object.entries(delegationsOf(await pageAuthorityReady())).find(([listed]) => capabilityAllows(listed, action))?.[1];
-	return { holds: pageMay(action), ...(delegation === undefined ? {} : { delegation }) };
+	const holds = pageMay(action);
+	const delegator = holds ? undefined : pageAuthorityPort().delegator(action);
+	return { holds, ...(delegation === undefined ? {} : { delegation }), ...(delegator === undefined ? {} : { delegator }) };
 }
 
 /**

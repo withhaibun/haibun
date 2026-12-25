@@ -29,7 +29,10 @@ import { externalLinkTpl } from "./ref-navigation.js";
 import { StepLineSchema, type TStepLine } from "@haibun/core/lib/seq-path.js";
 import { stepPathOfEvent } from "../derivations/steps.js";
 import { artifactOf } from "@haibun/core/lib/domains/run-artifact.js";
-import { principalAddress } from "@haibun/core/lib/domains/resources.js";
+import { principalAddress, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import type { TGraphShown } from "../derivations/graph-shown.js";
+import { graphOfTypes } from "../controllers/catalog-controller.js";
+import { VIEW } from "../graph/domains/views.js";
 import { cursorMark, rowAtCursor, timedRows, type TScrollMarker, type TTimedRows } from "../derivations/rail.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { requestPaneFrom } from "../controllers/pane-controller.js";
@@ -160,6 +163,12 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 			totalItems: this.rows.length,
 			items: this.rows.map((r) => ({ time: r.time, level: r.level, step: r.step, message: r.message })),
 		};
+	}
+
+	/** The graph on the steps of the log, left to right, each after the one it follows. */
+	override graphShown(): TGraphShown | undefined {
+		const steps = graphOfTypes([SEQ_PATH_LABEL]);
+		return steps === undefined ? undefined : { types: [SEQ_PATH_LABEL], layout: VIEW.lr };
 	}
 
 	// The log this view reads is actuality at its level: a window of the records actuality wrote, which the rail spans by

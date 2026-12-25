@@ -24,6 +24,11 @@ import { targetTypes } from "../ask/derivations/ask-steps.js";
 import { heldCatalog, heldSteps, holdsCatalog } from "../pipelines/held-catalog.js";
 import type { TRefContext } from "../derivations/markdown.js";
 import { browserRelOf } from "../graph/derivations/paint-select.js";
+import { VIEW } from "../graph/domains/views.js";
+import { graphShownBy, type TGraphShown } from "../derivations/graph-shown.js";
+import { restrictedFields } from "../derivations/index-query.js";
+import { GRAPH_PARAM, type TRouteParam, type TRouteState } from "../domains/route.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 
 /** Returns the catalog the page holds. Throws before the page reads actuality's steps, and names what `what` read. */
 const catalog = (what: string): Catalog.TCatalog => heldCatalog(pageRegistry(), what);
@@ -197,6 +202,42 @@ export const declaredSceneOf = (label: string): string | undefined => {
 	const scene = catalog(`the scene of ${label}`).ui[label]?.scene;
 	return typeof scene === "string" ? scene : undefined;
 };
+
+/** Whether the type `label` declares when its records start, by which a chart of time places them. */
+export const declaresStart = (label: string): boolean =>
+	Object.values(catalog(`the start of ${label}`).fieldRels[label] ?? {}).some((rel) => isSubPropertyOf(rel, LinkRelations.START_TIME.rel));
+
+// C-DECISION: an address is checked for the names it states of the graph itself: each type it draws, and each field a type's query restricts directly. The
+// names a query states of other types, beneath one of its relations, are resolved by the read, which refuses an unknown one and suggests the nearest.
+/** Returns the parameters of the graph that `route` states with a type or a field the catalog doesn't declare. */
+export function undeclaredIn(route: TRouteState): TRouteParam[] {
+	const { types = [], queries = {}, focus } = graphShownBy(route);
+	const declaresType = (label: string): boolean => getRels(label) !== undefined;
+	const declaresField =
+		(label: string) =>
+		(field: string): boolean =>
+			getRels(label)?.[field] !== undefined || getEdgeRanges(label)?.[field] !== undefined || getPropertyDefinition(field) !== undefined;
+	const refused: Array<[TRouteParam, boolean]> = [
+		[GRAPH_PARAM.TYPES, !types.every(declaresType)],
+		[GRAPH_PARAM.QUERIES, !Object.entries(queries).every(([label, expression]) => declaresType(label) && (restrictedFields(expression)?.every(declaresField(label)) ?? false))],
+		[GRAPH_PARAM.FOCUS, focus !== undefined && !declaresType(focus.label)],
+	];
+	return refused.flatMap(([name, isRefused]) => (isRefused ? [name] : []));
+}
+
+/** Returns the graph that marks `record` with what it links to, or undefined where the page holds no catalog that declares its type. */
+export const graphOfRecord = (record: TRecordName): TGraphShown | undefined => (hasCatalog() && getRels(record.label) !== undefined ? { focus: record } : undefined);
+
+/** Returns the graph of the records of `labels` that `queries` select: in the scene the one type declares, else those types alone, along time where each
+ *  declares when its records start. Undefined where the page holds no catalog that declares one of them. */
+export function graphOfTypes(labels: readonly string[], queries?: Readonly<Record<string, string>>): TGraphShown | undefined {
+	const types = hasCatalog() ? [...new Set(labels)].filter((label) => getRels(label) !== undefined) : [];
+	const [only, another] = types;
+	if (only === undefined) return undefined;
+	const scene = another === undefined ? declaredSceneOf(only) : undefined;
+	const selected = queries === undefined ? {} : { queries };
+	return scene === undefined ? { types, ...selected, ...(types.every(declaresStart) ? { layout: VIEW.gantt } : {}) } : { scene, ...selected };
+}
 
 /** Returns the edges that name the record a record is part of, which a view groups records by as it groups them by an actor. */
 export const containerEdgeLabels = (): readonly string[] => catalog("the container edges").containerEdgeLabels;

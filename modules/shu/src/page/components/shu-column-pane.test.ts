@@ -36,7 +36,8 @@ class ShuControlledView extends ShuEntityColumn {
 customElements.define("shu-controlled-view-test", ShuControlledView);
 import { ShuTypeColumn } from "./shu-type-column.js";
 import type { EntityColumnSchema } from "../../domains/schemas.js";
-import type { ShuElement } from "./shu-element.js";
+import { applyTapTarget, findTapTarget, type ShuElement } from "./shu-element.js";
+import type { TTapAction } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
 import { ShuScrollbar } from "./shu-scrollbar.js";
 import { html } from "lit";
@@ -63,6 +64,13 @@ function makePane(label = "Test", columnType = "entity"): ShuColumnPane {
 	pane.setAttribute("column-type", columnType);
 	pane.dataset.columnKey = label;
 	return pane;
+}
+
+/** Applies `action` to what a press on the title of `pane` reaches: the pane's view where the view takes the action, else the pane. */
+function pressTitle(pane: ShuColumnPane, action: TTapAction): void {
+	const target = findTapTarget([pane], action);
+	if (target === null) throw new Error(`neither the pane nor its view takes ${action}`);
+	applyTapTarget([pane], target, action);
 }
 
 async function nextFrame(el: HTMLElement): Promise<void> {
@@ -204,7 +212,7 @@ describe("shu-column-pane tap actions", () => {
 	});
 
 	const tap = async (action: "close" | "minimize" | "maximize" | "pin" | "position" | "settings") => {
-		pane.applyTapAction(action);
+		pressTitle(pane, action);
 		await nextFrame(pane);
 	};
 
@@ -338,7 +346,7 @@ describe("shu-column-pane tap actions", () => {
 		pane.setActive(true);
 		await nextFrame(pane);
 		expect(settingsControls()).toHaveLength(0);
-		pane.applyTapAction("settings");
+		pressTitle(pane, "settings");
 		await nextFrame(pane);
 		await nextFrame(view);
 		const [undo] = settingsControls();
@@ -879,7 +887,7 @@ describe("a docked pane", () => {
 	it("opens from its strip as its view's controls show and as it maximizes to fill the app, and a drag of its edge ends the maximize", async () => {
 		pane.setDocked(true);
 		await nextFrame(pane);
-		pane.applyTapAction("settings");
+		pressTitle(pane, "settings");
 		await nextFrame(pane);
 		expect(view.hasAttribute(SHU_ATTR.SHOW_CONTROLS)).toBe(true);
 		expect(pane.isCollapsed, "the controls show inside the pane, so it opens").toBe(false);
@@ -899,19 +907,19 @@ describe("a docked pane", () => {
 		await nextFrame(pane);
 		const asked: Event[] = [];
 		pane.addEventListener(SHU_EVENT.COLUMN_EXPAND, (e) => asked.push(e));
-		pane.applyTapAction("settings");
+		pressTitle(pane, "settings");
 		await nextFrame(pane);
 		expect(asked).toHaveLength(1);
 	});
 
-	it("states its view's settings and reverses them through the pane's delegated action", async () => {
+	it("states its view's settings, which a press on its title reverses", async () => {
 		view.applyTapAction("settings");
 		await nextFrame(pane);
 		expect(pane.hasAttribute(SHU_ATTR.DATA_CONTROLS_ON), "the pane states the view's settings").toBe(true);
-		expect(pane.isTapActionApplied("settings")).toBe(true);
-		pane.applyTapAction("settings");
+		expect(view.isTapActionApplied("settings")).toBe(true);
+		pressTitle(pane, "settings");
 		await nextFrame(pane);
-		expect(view.hasAttribute(SHU_ATTR.SHOW_CONTROLS), "the pane's action hides the settings").toBe(false);
+		expect(view.hasAttribute(SHU_ATTR.SHOW_CONTROLS), "the press hides the settings").toBe(false);
 	});
 
 	it("closes from its minimize tap action to its strip without minimizing the column", async () => {

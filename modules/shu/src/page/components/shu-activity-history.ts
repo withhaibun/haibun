@@ -17,7 +17,10 @@
 import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { type TemplateResult, html } from "lit";
-import { ariaFlag, ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
+import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TCopied } from "../ports.js";
+import { ariaFlag, copiedData, ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { ShuChatMessage } from "../ask/components/shu-chat-message.js";
 import { CHAT_VIEW_PARAM, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -163,6 +166,16 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		this.#newestShown = [...turnTimes, ...appended].reduce<number | null>((at, entryAt) => (this.#view.shows(entryAt) ? Math.max(at ?? 0, entryAt) : at), null);
 		this.#awaitsTime = entries.some(({ awaitsTime }) => awaitsTime);
 		if (!this.#view.tracking && this.#view.cursor === null && !this.#awaitsTime) this.#view.hold(this.#newestShown);
+	}
+
+	/** The conversation as far as the history shows it: each question and response, with the record it is stored as. */
+	override copied(): Promise<TCopied | null> {
+		const items = [...this.#messages.values()].flatMap(({ el }) => {
+			if (el.hidden || el.message === undefined) return [];
+			const { role, text, recordId } = el.message;
+			return [{ ...(recordId === undefined ? {} : { "@id": recordId, "@type": NOTE_LABEL }), role, content: text }];
+		});
+		return Promise.resolve(items.length === 0 ? null : copiedData(viewCollection({ id: "view:conversation", name: "the conversation shown in this pane", items })));
 	}
 
 	/** Place the transcript's messages: remove the ones it no longer holds, update the ones that changed, and append new

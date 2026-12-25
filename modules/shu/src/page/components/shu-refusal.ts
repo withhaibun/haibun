@@ -14,6 +14,7 @@ import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
 import { FORGET_CACHED, OPEN_ADDRESS, READ_AGAIN_DO, readAgainOf, type TPageRefusal, type TPageRemedy, type TReadAgainRemedy } from "../domains/refusal.js";
 import { APPROVE_CALL_LABEL, OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { chooseRemedyCall } from "../controllers/step-choice.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -24,7 +25,7 @@ import { linkTpl } from "./ref-navigation.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { whyTpl } from "./why.js";
 import { disclosure, shuBaseStyles } from "./styles.js";
-import { causeLineOf } from "../derivations/refusal.js";
+import { causeLineOf, delegatorNamed } from "../derivations/refusal.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -52,6 +53,10 @@ export const refusedByStatement = (statement: string, decidedBy: string, remedy:
 // the panel, and every refusal and holder statement that names the page's key reuses this one control.
 export const pageKeyControl = (concern?: TPageConcern): TemplateResult =>
 	html`<button type="button" data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${openAuthority}>${PAGE_KEY_CONTROL_LABEL}</button>`;
+
+/** The key a reader requests an action from, whole, so the reader selects or copies it to find its holder. */
+// U-DECISION: the key is text rather than a link to its principal, since the reader may not read that principal's record.
+export const delegatorTpl = (key: string): TemplateResult => html`<span data-concern=${SHU_CONCERNS["refusal-delegator"]} data-copy=${key}>from the key <code>${key}</code></span>`;
 
 export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	/** A refusal is part of the view that shows it, so it doesn't contribute to a conversation's context on its own. */
@@ -102,6 +107,9 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 			return this.approval === undefined
 				? refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, callStepSaid(remedy.step), concern)
 				: linkTpl(this.approval, APPROVE_CALL_LABEL, { concern, linkClass: "" });
+		// C-DECISION: a call the remedy states values of opens the step's form with them, so a reader doesn't write again what the refusal states.
+		if (remedy.do === REMEDY.call && remedy.params !== undefined)
+			return html`<button type="button" data-concern=${concern.concern} @click=${(e: Event) => chooseRemedyCall(e.currentTarget ?? this, remedy)}>${callStepSaid(remedy.step)}</button>`;
 		// A step form signs a delegate or sign remedy's document and calls its step itself, so a refusal that offers the remedy links its step.
 		if (remedy.do === REMEDY.call || remedy.do === REMEDY.delegate || remedy.do === REMEDY.sign)
 			return refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, callStepSaid(remedy.step), concern);
@@ -156,12 +164,14 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		const { refusal } = this;
 		if (refusal === undefined) throw new Error("<shu-refusal> has no refusal to render. Set its refusal property.");
 		const cause = causeLineOf(refusal);
+		const delegator = delegatorNamed(refusal);
 		// The mark states the verdict, so a reader hears it and a copy of the cause takes it with the cause.
 		const line = `${SYMBOLS.refuted.glyph} ${cause}`;
 		return html`<div class="refusal">
 			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, refusal)}
 			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${line}><span class="symbol">${SYMBOLS.refuted.glyph}</span> ${this.#said.holds(cause)}</span>
 			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy)}
+			${delegator === undefined ? nothing : delegatorTpl(delegator)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
 			${this.detailTpl(refusal)}
 		</div>`;

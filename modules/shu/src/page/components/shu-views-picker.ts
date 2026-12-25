@@ -7,7 +7,9 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
-import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
+import { viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TCopied } from "../ports.js";
+import { copiedData, ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles, SHU_NARROW_CONTAINER } from "./styles.js";
 import { domainsRead } from "../controllers/registry-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -20,6 +22,12 @@ export class ShuViewsPicker extends ShuElement<typeof EmptyStateSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
 	summarizeForContext(): TLinkedData | null {
 		return null;
+	}
+
+	/** The views listed, each with the address of its pane. */
+	override copied(): Promise<TCopied | null> {
+		const items = this.views.map(({ title, description, component }) => ({ name: title, description, url: paneHref({ paneType: "component", tag: component, label: title }) }));
+		return Promise.resolve(items.length === 0 ? null : copiedData(viewCollection({ id: "view:views", name: "the views this deployment offers", items })));
 	}
 
 	static styles = [

@@ -1,13 +1,15 @@
 /** The page's route (`page/pipelines/route.ts`), as a view reads, follows and changes it. A render that reads the route draws again as it changes. */
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import { pageBrowserAddress, pageOffline, pagePinned, pageRoute, panesHeld, returnedPlaces } from "../root.js";
-import { PageRoute } from "../pipelines/route.js";
+import { PageRoute, type TDeclaredNames } from "../pipelines/route.js";
 import { EntryPlaces } from "../pipelines/entry-places.js";
 import { NO_PLACES } from "../domains/entry-places.js";
 import { patched, routeHash } from "../derivations/address.js";
 import type { THistory, TRoutePatch, TRouteState } from "../domains/route.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { TNamedByAddress } from "../../domains/hydration.js";
+
+import { followCatalog, hasCatalog, undeclaredIn } from "./catalog-controller.js";
 
 export { HISTORY } from "../domains/route.js";
 
@@ -28,11 +30,14 @@ const pagePlaces = (): EntryPlaces =>
 		(places) => places.stop(),
 	);
 
+/** The names the page's catalog declares. A page that holds none, such as one that carries a record without the site's registry, checks none. */
+const DECLARED_NAMES: TDeclaredNames = { undeclaredIn: (route) => (hasCatalog() ? undeclaredIn(route) : []), follow: followCatalog };
+
 /** Returns the page's route, which follows the address from its first use until the page ends. */
 const followed = (): PageRoute =>
 	pagePinned(
 		ROUTE_KEY,
-		() => new PageRoute({ address: pageBrowserAddress(), places: pagePlaces(), state: pageRoute }),
+		() => new PageRoute({ address: pageBrowserAddress(), places: pagePlaces(), state: pageRoute, declared: DECLARED_NAMES }),
 		(held) => held.stop(),
 	).follow();
 

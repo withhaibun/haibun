@@ -14,12 +14,13 @@ import type { TDomainKey } from "@haibun/core/lib/domains.js";
 import { StepMethodSchema, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { declaredStepRead } from "../controllers/registry-controller.js";
 import { holderOf, pageLacksFor, type THolder } from "../controllers/authority-controller.js";
 import { actionsRequired, isRead, leavesRecord, requirementsOf, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { LoadController } from "../controllers/load-controller.js";
+import { chooseStep } from "../controllers/step-choice.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { actionRef, domainRef, originLink, sourceRef } from "./shu-ref.js";
 import { loadTpl } from "./load-renders.js";
@@ -85,7 +86,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 	}
 
 	private onChoose = (): void => {
-		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CHOOSE, { detail: { method: this.state.method }, bubbles: true, composed: true }));
+		chooseStep(this, { method: this.state.method });
 	};
 
 	render(): TemplateResult {

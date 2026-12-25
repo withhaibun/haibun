@@ -211,17 +211,6 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return scene;
 	}
 
-	/** The queries a pane opened on the graph carries (a filter link's records): the filter narrows each type's sample to them. A pane
-	 *  that carries a step's products instead leaves the queries as they are. */
-	set products(data: Record<string, unknown>) {
-		const { queries } = this.productsAs(z.looseObject({ queries: z.record(z.string(), z.string()).optional() }), data);
-		if (queries === undefined) return; // the products of a step's end, which the graph reads from its carrier
-		const filter = this.filterEl;
-		if (filter) filter.setQueries(queries);
-		else this.pendingQueries = queries; // a pane opens its view before the view renders its filter
-	}
-	private pendingQueries: Record<string, string> | undefined;
-
 	protected get filterEl(): ShuGraphFilter | null {
 		return this.ownElement<ShuGraphFilter>("shu-graph-filter");
 	}
@@ -242,11 +231,9 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** Runs each time the view has rendered on the page, before it reads its snapshot: its scene and filter exist by then, so the scene
 	 *  outputs every host takes the same way are listened to here. A host adds its own after this. */
 	protected onGraphConnected(): void {
-		if (this.pendingQueries) this.filterEl?.setQueries(this.pendingQueries);
-		this.pendingQueries = undefined;
 		// A graph a host embeds is found by the host's page target, so a page holding it beside the main graph finds one of each.
 		if (!this.usesExternalData) this.dataset.concern = this.rootConcern;
-		this.#showSubject(this.#subject.record);
+		this.#showSubject(this.marked);
 		// Hovering a type chip previews its cluster: every other type dims while the pointer is on it.
 		this.autoListen(this, SHU_EVENT.GRAPH_TYPE_PREVIEW, ((e: CustomEvent<{ type: string | null }>) => {
 			const type = e.detail.type ?? null;
@@ -263,10 +250,20 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	}
 	/** What the reader is on, as the machine states it: the scene highlights it, and its neighborhood is fetched where
 	 *  the graph does not hold it yet. */
-	#subject = new SubjectController(this, (record) => {
+	#subject = new SubjectController(this, () => this.showMarked());
+
+	/** The record the graph marks: the page's active record, which a view that states a record of its own overrides. */
+	protected get marked(): TRecord | null {
+		return this.#subject.record;
+	}
+
+	/** Marks the record the graph marks, and reads its neighbourhood where the graph doesn't hold it. */
+	protected showMarked(): void {
+		const record = this.marked;
 		this.#showSubject(record);
 		if (record && !this.usesExternalData) void this.fetchIfMissing(record.id, record.label);
-	});
+	}
+
 	#showSubject(record: TRecord | null): void {
 		if (this.usesExternalData) return;
 		this.filterEl?.setSelectedType(record?.label ?? null);

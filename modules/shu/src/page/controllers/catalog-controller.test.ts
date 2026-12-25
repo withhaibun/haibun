@@ -1,7 +1,24 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { actorTypesFor, getEdgeRelMap, getSelectValues, getTypes, hasSelectValues, landingType, nameMediaOf, typeGroups, unfetchedValuesRefusal } from "./catalog-controller.js";
+import {
+	actorTypesFor,
+	getEdgeRelMap,
+	getSelectValues,
+	getTypes,
+	graphOfRecord,
+	graphOfTypes,
+	hasSelectValues,
+	landingType,
+	nameMediaOf,
+	typeGroups,
+	undeclaredIn,
+	unfetchedValuesRefusal,
+} from "./catalog-controller.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
+import { GRAPH_PARAM, INITIAL_ROUTE } from "../domains/route.js";
+import { graphRoute, type TGraphShown } from "../derivations/graph-shown.js";
+import { patched } from "../derivations/address.js";
+import { VIEW } from "../graph/domains/views.js";
 import { newPage } from "../../test/setup.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { unreadStepsRefusal } from "../pipelines/held-catalog.js";
@@ -84,4 +101,44 @@ describe("a type's name field's media", () => {
 		expect(nameMediaOf("Memo")).toBe(MEDIA_TYPE.markdown);
 		expect(nameMediaOf("Tag")).toBeUndefined();
 	});
+});
+
+describe("the graph of a view's records", () => {
+	const [EVENT, NOTE, TASK, GHOST] = ["Event", "Note", "Action", "Ghost"];
+	beforeEach(() => {
+		newPage();
+		declareSpec({
+			types: [EVENT, NOTE, TASK],
+			rels: { [EVENT]: { begins: LinkRelations.START_TIME.rel, title: "name" }, [NOTE]: { title: "name" }, [TASK]: { begins: LinkRelations.START_TIME.rel } },
+			edgeRanges: { [NOTE]: { about: [EVENT] } },
+			ui: { [TASK]: { scene: "tasks-gantt" } },
+		});
+	});
+
+	it("is along time where each type declares when its records start, in the scene one type declares, and of the declared types alone", () => {
+		expect(graphOfTypes([EVENT])).toEqual({ types: [EVENT], layout: VIEW.gantt });
+		expect(graphOfTypes([EVENT, NOTE, EVENT, GHOST], { [NOTE]: "title value 'door'" })).toEqual({ types: [EVENT, NOTE], queries: { [NOTE]: "title value 'door'" } });
+		expect(graphOfTypes([TASK]), "a type's own scene states its layout and its types").toEqual({ scene: "tasks-gantt" });
+		expect([graphOfTypes([GHOST]), graphOfTypes([])]).toEqual([undefined, undefined]);
+	});
+
+	it("marks one record, and is none for a record of an undeclared type or before the page holds a catalog", () => {
+		expect(graphOfRecord({ label: NOTE, id: "1" })).toEqual({ focus: { label: NOTE, id: "1" } });
+		expect(graphOfRecord({ label: GHOST, id: "1" })).toBeUndefined();
+		newPage();
+		expect([graphOfRecord({ label: NOTE, id: "1" }), graphOfTypes([NOTE])]).toEqual([undefined, undefined]);
+	});
+
+	it.each<[string, TGraphShown, string[]]>([
+		["a declared type, field, edge and record", { types: [NOTE], queries: { [NOTE]: "title value 'door' and about some Event" }, focus: { label: EVENT, id: "1" } }, []],
+		["a field of the record a relation reaches, which the read resolves", { queries: { [NOTE]: "about some (Event and begins value 'x')" } }, []],
+		["an undeclared type", { types: [NOTE, GHOST] }, [GRAPH_PARAM.TYPES]],
+		["an undeclared field", { queries: { [NOTE]: "colour value 'red'" } }, [GRAPH_PARAM.QUERIES]],
+		["another type's field", { queries: { [NOTE]: "begins value 'x'" } }, [GRAPH_PARAM.QUERIES]],
+		["a query of an undeclared type", { queries: { [GHOST]: "title value 'x'" } }, [GRAPH_PARAM.QUERIES]],
+		["a query that isn't a class expression", { queries: { [NOTE]: "title value" } }, [GRAPH_PARAM.QUERIES]],
+		["a record of an undeclared type", { focus: { label: GHOST, id: "1" } }, [GRAPH_PARAM.FOCUS]],
+	])("an address that states %s is checked for the names the catalog declares", (_, shown, refused) =>
+		expect(undeclaredIn(patched(INITIAL_ROUTE, graphRoute(shown)))).toEqual(refused),
+	);
 });

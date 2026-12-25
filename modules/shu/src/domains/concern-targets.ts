@@ -296,6 +296,7 @@ export const {
 	"field-error": keyedFault("The error of a form's field, by the field's input"),
 	"refusal-status": plain("A refusal's status"),
 	"refusal-remedy": plain("A refusal's remedy, a control"),
+	"refusal-delegator": plain("The key a refused reader requests the action from"),
 	"reference-statement": plain("The statement of a record the instance holds only as a reference"),
 	"reference-remedy": plain("The remedy of a reference, a control"),
 	"entity-claim-status": plain("The status of a claim of the whole record, or of a field the record's view doesn't show, which opens the derivation of the step that made it"),

@@ -21,6 +21,10 @@ const EVERY: TRouteState = RouteStateSchema.parse({
 	"u-waypoint": "VC issued",
 	"u-criterion": "e:Requirement:hang",
 	"u-plan": "e:Action:hang",
+	"g-layout": "lr",
+	"g-type": ["Email", "Action"],
+	"g-query": ["Email:folder%20value%20'INBOX'"],
+	"g-focus": "Email:msg-1",
 	col: ["e:Email:msg-1~max", SHU_TAG.MONITOR_COLUMN],
 	active: SHU_TAG.MONITOR_COLUMN,
 });

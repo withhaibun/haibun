@@ -8,7 +8,9 @@ import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-ta
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newPage, nextTask } from "../../test/setup.js";
 import { html, render } from "lit";
-import { SHU_ATTR, SHU_EVENT } from "../../domains/elements.js";
+import { declareSpec } from "../../test/catalog-fixture.js";
+import { EmptyStateSchema, findTapTarget, ShuElement } from "./shu-element.js";
+import { SHU_ATTR, SHU_EVENT, type TTapAction } from "../../domains/elements.js";
 import { PageStripCorners, CORNERS, timeOffsetDescription, timeOffsetLabel, timeOffsetName } from "./page-strip-corners.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { aControllerHost, ControllerHostFake } from "./controller-host.test-fake.js";
@@ -369,6 +371,48 @@ describe("the page strip's corners", () => {
 		expect(pane.acceptsTapAction("copy")).toBe(false);
 		expect(getPageTapAction().state.get().primed).toBeNull();
 		await vi.waitFor(() => expect(getPageTapAction().state.get().copied).toBe("copied"));
+	});
+
+	it("offers copy, graph, inspect and settings where the pane's view or the pane supports each, and applies it to the one a press on the pane's title reaches", async () => {
+		declareSpec({ types: ["Email"] });
+		class PlainView extends ShuElement<typeof EmptyStateSchema> {
+			constructor() {
+				super(EmptyStateSchema);
+			}
+			summarizeForContext() {
+				return { "@id": "view:plain", name: "plain" };
+			}
+			override render() {
+				return html``;
+			}
+		}
+		class RecordView extends PlainView {
+			override presents() {
+				return [{ label: "Email", id: "m1" }];
+			}
+		}
+		customElements.define("shu-plain-view-probe", PlainView);
+		customElements.define("shu-record-view-probe", RecordView);
+		const page = aCornersPage();
+		const actions = ["copy", "graph", "inspect", "settings"] as const;
+		for (const [view, offered] of [
+			[new PlainView(), { copy: "view", graph: null, inspect: "pane", settings: null }],
+			[new RecordView(), { copy: "view", graph: "view", inspect: "pane", settings: null }],
+			[new ShuEntityColumn(), { copy: "view", graph: null, inspect: "pane", settings: "view" }],
+		] as const) {
+			const pane = document.body.appendChild(new ShuColumnPane());
+			pane.append(view);
+			await Promise.all([pane.updateComplete, view.updateComplete]);
+			page.active.pane = pane;
+			pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
+			const drawer = document.createElement("div");
+			render(page.corners.popoverTemplate(), drawer);
+			const reached = (action: TTapAction) => ({ [view.localName]: "view", [pane.localName]: "pane" })[findTapTarget([pane], action)?.localName ?? ""] ?? null;
+			expect(Object.fromEntries(actions.map((action) => [action, reached(action)]))).toEqual(offered);
+			expect(actions.filter((action) => drawer.querySelector(targetSelector(SHU_TARGETS[`tap-action-${action}`])) !== null)).toEqual(
+				actions.filter((action) => offered[action] !== null),
+			);
+		}
 	});
 
 	it("open one popover at a time above the strip, and close the corner open when its control is pressed again", async () => {

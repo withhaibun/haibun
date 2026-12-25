@@ -433,8 +433,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	/** Toggle active state. Reflects to the `[active]` host attribute so the `:host([active])` CSS rules apply without re-rendering, and dispatches `VIEW_ACTIVE` to the slotted child so it can adjust selection/update behavior. */
 	setActive(active: boolean): void {
 		if (this.state.active === active) return;
-		const view = this.columnView;
-		if (!active && view instanceof ShuElement && view.isTapActionApplied(TapActionSchema.enum.settings)) view.applyTapAction(TapActionSchema.enum.settings);
+		const view = this.hostedView;
+		if (!active && view?.isTapActionApplied(TapActionSchema.enum.settings)) view.applyTapAction(TapActionSchema.enum.settings);
 		this.setState({ active }); // the `active` attribute reflects automatically (bidirectional attributeFields), driving :host([active]) CSS
 	}
 
@@ -476,12 +476,15 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		this.#reflectLayout();
 	}
 
-	/** The pane takes every tap action but copy, which its view takes: close where the pane is closable, position where it
-	 *  isn't the index pane, inspect, which shows its view's details and explains what it presents, and settings where its view takes it,
-	 *  while the view's own spine stands in for it. */
-	protected override tapActions(): TTapActions {
+	/** The pane's view, where it is a ShuElement, which takes copy, graph and settings where it supports them, and among whose items the column's keys move. */
+	override get hostedView(): TAnyShuElement | undefined {
 		const view = this.columnView;
-		const settings = view instanceof ShuElement && view.acceptsTapAction("settings") ? view : undefined;
+		return view instanceof ShuElement ? view : undefined;
+	}
+
+	/** The tap actions of the pane itself: close where the pane is closable, position where it isn't the index pane, and inspect, which shows its view's
+	 *  details and the control that explains what it presents. */
+	protected override tapActions(): TTapActions {
 		return {
 			...(this.state.closable && { close: { applied: () => false, apply: this.onClose } }),
 			// A pane the strip's accordion collapses opens, and a minimized or docked pane toggles its minimize, which the address follows.
@@ -490,7 +493,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			pin: { applied: () => this.state.pinned, apply: this.onPin },
 			inspect: { applied: () => this.state.details, apply: () => this.openWith(() => this.setState({ details: !this.state.details })) },
 			...(this.state.columnType !== INDEX_PANE_KEY && { position: { applied: () => this.docked, apply: this.onDock } }),
-			...(settings && { settings: { applied: () => settings.isTapActionApplied("settings"), apply: () => this.openWith(() => settings.applyTapAction("settings")) } }),
 		};
 	}
 
@@ -588,12 +590,6 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		return this.renderRoot.querySelector(`.${CLASS.LABEL}`);
 	}
 
-	/** The view the column shows, where it is a ShuElement, whose items the column's keys move among. */
-	get view(): TAnyShuElement | undefined {
-		const view = this.children[0];
-		return view instanceof ShuElement ? view : undefined;
-	}
-
 	private onTitlePress = (): void => {
 		if (this.isCollapsed) this.open();
 	};
@@ -667,7 +663,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		const onSchemaToggle = (schemaOpen: boolean): void => this.setState({ schemaOpen });
 		return html`<dt>Schema</dt><dd>${disclosure("fields", jsonTpl(view.stateSchema()), this.state.schemaOpen, { onToggle: onSchemaToggle, concern: pageConcern("pane-declaration-schema") })}</dd>
 			<dt>Summary</dt><dd>${disclosure("linked data", read, summary !== undefined, { onToggle: readSummary, concern: pageConcern("pane-declaration-summary") })}</dd>
-			${view.acceptsTapAction(TapActionSchema.enum.inspect) ? html`<dt>${LOGIC_VIEW.name}</dt><dd><button type="button" data-concern=${SHU_CONCERNS["pane-declaration-explain"]} @click=${() => view.applyTapAction(TapActionSchema.enum.inspect)}>${LOGIC_VIEW.explain}</button></dd>` : nothing}`;
+			${view.presents().length > 0 ? html`<dt>${LOGIC_VIEW.name}</dt><dd><button type="button" data-concern=${SHU_CONCERNS["pane-declaration-explain"]} @click=${() => view.explain()}>${LOGIC_VIEW.explain}</button></dd>` : nothing}`;
 	}
 
 	/** A control the pane's view offers, which takes its own clicks. The rest of the strip opens the pane. */

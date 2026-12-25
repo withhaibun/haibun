@@ -41,4 +41,13 @@ describe("the views a deployment offers", () => {
 		expect(links.map((link) => link?.getAttribute("href"))).toEqual(views.map(({ component, title }) => paneHref({ paneType: "component", tag: component, label: title })));
 		expect(rowsOf(picker).map((row) => row.querySelector(".view-desc")?.textContent)).toEqual(views.map(({ description }) => description));
 	});
+
+	it("copies the views it lists, each with the address of its pane, and nothing before it lists one", async () => {
+		const copied = async (picker: ShuViewsPicker) => (await picker.copied())?.text;
+		expect(JSON.parse((await copied(await pickerOf())) ?? "")).toMatchObject({
+			totalItems: 2,
+			items: views.map(({ title, description, component }) => ({ name: title, description, url: paneHref({ paneType: "component", tag: component, label: title }) })),
+		});
+		expect(await copied(await pickerOf([]))).toBeUndefined();
+	});
 });

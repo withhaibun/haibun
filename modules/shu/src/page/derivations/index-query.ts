@@ -46,6 +46,14 @@ function parsedConjuncts(x: string): TClassExpression[] | undefined {
 	}
 }
 
+/** Returns the fields an expression restricts on the records it selects, or undefined where it doesn't parse. What a relation reaches is another record, whose
+ *  fields aren't among them. */
+export function restrictedFields(x: string): string[] | undefined {
+	const restricted = (part: TClassExpression): string[] =>
+		"and" in part ? part.and.flatMap(restricted) : "or" in part ? part.or.flatMap(restricted) : "property" in part && !part.inverse ? [part.property] : [];
+	return parsedConjuncts(x)?.flatMap(restricted);
+}
+
 /** Returns the field and value of a conjunct that restricts a field to a text value or to a record, which a sub-search selects.
  *  An edge's restriction names the record by its id, which the store's index matches at the edge's other end. */
 const restrictionOf = (part: TClassExpression): { field: string; value: string } | undefined =>

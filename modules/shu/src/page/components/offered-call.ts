@@ -7,6 +7,7 @@ import { html, type TemplateResult } from "lit";
 import type { TCallLink } from "@haibun/core/lib/domains/call-links.js";
 import { CALL_INVOKE } from "@haibun/core/lib/domains/index-view.js";
 import type { REMEDY, TRemedy } from "@haibun/core/lib/rpc-wire.js";
+import { remedyInputs } from "../derivations/step-form.js";
 import "./shu-step-caller.js";
 
 /** Returns the form of the call `link` names, titled `verb`. `succeeded` receives what the call returned, and `cancelled` follows a reader who closes the
@@ -26,11 +27,7 @@ export const offeredCallForm = (
 ></shu-step-caller>`;
 
 /** Returns the form of the call `remedy` names. `succeeded` receives what the call returned. */
-// C-DECISION: a text the remedy states is fixed, as the type of the record it creates is, since the refused read settles it. A record it states starts
-// the form's inputs, so the reader reads each value the link stated beside the fields the type declares, and completes them.
-export function remedyCallForm({ step, params = {} }: Extract<TRemedy, { do: typeof REMEDY.call }>, succeeded: (e: CustomEvent<unknown>) => void): TemplateResult {
-	const stated = Object.entries(params);
-	const fixed = Object.fromEntries(stated.filter(([, value]) => typeof value === "string"));
-	const values = Object.fromEntries(stated.flatMap(([param, value]) => (param in fixed ? [] : [[param, JSON.stringify(value)]])));
-	return html`<shu-step-caller step=${step} params=${JSON.stringify(fixed)} .values=${values} @step-success=${succeeded}></shu-step-caller>`;
+export function remedyCallForm({ step, params }: Extract<TRemedy, { do: typeof REMEDY.call }>, succeeded: (e: CustomEvent<unknown>) => void): TemplateResult {
+	const { args, values } = remedyInputs(params);
+	return html`<shu-step-caller step=${step} params=${JSON.stringify(args)} .values=${values} @step-success=${succeeded}></shu-step-caller>`;
 }

@@ -33,16 +33,18 @@ const DELEGATION = { id: "urn:uuid:delegation-1", persistedAs: "Delegation" };
 
 describe("an action's view", () => {
 	let handle: TShuTestHandle;
-	beforeEach(() => {
+	const start = (delegator?: string): void => {
 		endPage();
 		installMemoryDeviceStore();
 		handle = setupShuTest({
+			delegator,
 			dispatch: (method) => {
 				if (method === SHOW_STEP_DEFINITIONS_METHOD) return stepsShown([PUBLIC_READ, PRIVATE_READ, DELEGATES, REVOKES, SUSPEND]);
 				throw new Error(`unexpected ${method}`);
 			},
 		});
-	});
+	};
+	beforeEach(() => start());
 	afterEach(() => {
 		handle.teardown();
 	});
@@ -72,6 +74,13 @@ describe("an action's view", () => {
 		expect(linked(view, SHU_TARGETS["action-column-requirer"], "method")).toEqual([SUSPEND.method]);
 		expect(linked(view, SHU_TARGETS["action-column-holds"], "action")).toEqual([SUSPENDS]);
 		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["action-column-holds"]))?.textContent).toContain("doesn't hold");
+	});
+
+	it("names the key that can delegate an action the page doesn't hold, as the page's own delegations state it", async () => {
+		handle.teardown();
+		start("did:key:zOwner");
+		const named = (await opened(SUSPENDS)).shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-delegator"]));
+		expect(named?.querySelector("code")?.textContent).toBe("did:key:zOwner");
 	});
 
 	it("links the delegation of an action this page holds", async () => {

@@ -14,13 +14,17 @@ import type { TNamedByAddress } from "../../domains/hydration.js";
 import { arrivedAt, atLine, patched, routeHash, statedBy, statedByQuery } from "../derivations/address.js";
 import { paneIdOfEntry } from "../derivations/pane-kinds.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
-import { COLUMN_PARAM, HISTORY, INITIAL_ROUTE, type THistory, type TRoutePatch, type TRouteState } from "../domains/route.js";
+import { COLUMN_PARAM, HISTORY, INITIAL_ROUTE, ROUTE_PARAMS, type THistory, type TRouteParam, type TRoutePatch, type TRouteState } from "../domains/route.js";
 import type { TBrowserAddress } from "../ports.js";
 import type { EntryPlaces } from "./entry-places.js";
 
-/** What the route reads and writes: the browser's address, where the reader was at each entry of its history, and the cell that holds the route's state, which
- *  outlasts a page. */
-type TRoutePorts = { address: TBrowserAddress; places: Pick<EntryPlaces, "next" | "arrived">; state: ICell<TRouteState> };
+/** What the route reads of the types the site declares: the parameters of a route that state a type or a field it doesn't declare, none while the page holds
+ *  no declaration, and each change of what the page holds. */
+export type TDeclaredNames = { undeclaredIn: (route: TRouteState) => TRouteParam[]; follow: (listener: () => void) => () => void };
+
+/** What the route reads and writes: the browser's address, where the reader was at each entry of its history, the cell that holds the route's state, which
+ *  outlasts a page, and the types the site declares. */
+type TRoutePorts = { address: TBrowserAddress; places: Pick<EntryPlaces, "next" | "arrived">; state: ICell<TRouteState>; declared: TDeclaredNames };
 
 /** The cause a page states for an address that states `parameters` with text that isn't a value of theirs. */
 export const malformedCause = (parameters: readonly string[]): string =>
@@ -42,12 +46,14 @@ export class PageRoute {
 	readonly refused: ICell<TPageRefusal | null> = new Cell<TPageRefusal | null>(null);
 	readonly #address: TBrowserAddress;
 	readonly #places: TRoutePorts["places"];
+	readonly #declared: TDeclaredNames;
 	/** The pane the address the page was served at names, that address's path, and the path of the application's root. */
 	#served: { pane: string; path: string; root: string } | undefined;
 	#unfollow: (() => void) | undefined;
 
-	constructor({ address, places, state }: TRoutePorts) {
+	constructor({ address, places, state, declared }: TRoutePorts) {
 		this.#address = address;
+		this.#declared = declared;
 		this.#places = places;
 		this.state = state;
 	}
@@ -56,10 +62,16 @@ export class PageRoute {
 	 *  address that states no parameter. A view that the first call tells of the route reads the route here in turn. */
 	follow(): this {
 		if (this.#unfollow !== undefined) return this;
-		this.#unfollow = this.#address.onArrival(() => {
-			this.#places.arrived();
-			this.#arrive();
-		});
+		const unfollows = [
+			this.#address.onArrival(() => {
+				this.#places.arrived();
+				this.#arrive();
+			}),
+			this.#declared.follow(() => this.#checkNames()),
+		];
+		this.#unfollow = () => {
+			for (const unfollow of unfollows) unfollow();
+		};
 		this.state.set(INITIAL_ROUTE);
 		this.#arrive();
 		return this;
@@ -105,8 +117,7 @@ export class PageRoute {
 			this.#arrive();
 			return true;
 		}
-		if (malformed.length === 0) this.navigate(patch, { history: HISTORY.replace });
-		else this.refused.set(malformedRefusal(malformed, patched(INITIAL_ROUTE, patch)));
+		if (!this.#refuses(patched(INITIAL_ROUTE, patch), malformed)) this.navigate(patch, { history: HISTORY.replace });
 		return named !== undefined;
 	}
 
@@ -125,11 +136,26 @@ export class PageRoute {
 		const at = this.#address.at();
 		const arrival = arrivedAt(this.state.get(), at.hash);
 		if (arrival === undefined) return;
-		if (arrival.malformed.length > 0) return this.refused.set(malformedRefusal(arrival.malformed, arrival.route));
+		if (this.#refuses(arrival.route, arrival.malformed)) return;
 		const canonical = this.#addressOf(arrival.route);
 		if (at.hash !== "" && new URL(canonical, at).href !== at.href) this.#address.replace(canonical);
 		this.refused.set(null);
 		this.#show(arrival.route);
+	}
+
+	/** Refuses an address that states `route` and the `malformed` parameters, or a name the site doesn't declare. Returns whether it is refused. */
+	#refuses(route: TRouteState, malformed: readonly string[]): boolean {
+		const undeclared = this.#declared.undeclaredIn(route);
+		const refused = ROUTE_PARAMS.filter((name) => malformed.includes(name) || undeclared.includes(name));
+		if (refused.length === 0) return false;
+		this.refused.set(malformedRefusal(refused, patched(route, Object.fromEntries(undeclared.map((name) => [name, INITIAL_ROUTE[name]])))));
+		return true;
+	}
+
+	/** Checks the route the page shows as the page comes to hold the site's types, since it read the address before. A route it refuses is one the page
+	 *  opened at, so the page shows what an address without a route does. */
+	#checkNames(): void {
+		if (this.refused.get() === null && this.#refuses(this.state.get(), [])) this.#show(INITIAL_ROUTE);
 	}
 
 	/** Sets the state where `route` states another, so a view isn't told of an address that states what it shows. */

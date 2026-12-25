@@ -8,6 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { REQUIREMENT_DERIVATION, STEP_DERIVATION, type TBadgeDerivation, type TBadgeState, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
 import { openDeclaration } from "../controllers/file-controller.js";
+import { chooseRemedyCall } from "../controllers/step-choice.js";
 import { OPEN_DECLARATION, REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
@@ -41,10 +42,7 @@ function openDerivation(e: Event, derivation: TBadgeDerivation): void {
 	if (derivation.do === STEP_DERIVATION) return openStepDerivation(e, derivation.step);
 	if (derivation.do === REQUIREMENT_DERIVATION) return openRequirementDerivation(e, derivation.requirement);
 	if (derivation.do === OPEN_DECLARATION) return openDeclaration(e, derivation.source);
-	if (derivation.do === REMEDY.call) {
-		e.target?.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CHOOSE, { detail: { method: derivation.step }, bubbles: true, composed: true }));
-		return;
-	}
+	if (derivation.do === REMEDY.call) return chooseRemedyCall(e.target ?? document, derivation);
 	const ref = refOf(derivation.ref.kind, derivation.ref.target);
 	if (ref === undefined) throw new Error(`a badge can't open its reference: the target it was given isn't a valid target for a reference of the kind ${derivation.ref.kind}`);
 	openRef(e, ref);

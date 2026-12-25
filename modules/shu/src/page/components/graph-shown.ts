@@ -1,36 +1,26 @@
 /**
  * Showing what a view shows in the graph: the one control every view offers it through, its mark beside its words, and the graph tap
- * action each view takes. A view states the graph it opens: the page's graph, which marks the page's active record, a built-in scene,
- * or the records of its types that queries select. The control opens the graph pane through `SHU_EVENT.PANE_OPEN`, so a view of any
- * bundle opens it.
+ * action each view takes. A view states the graph it opens (`TGraphShown`), which the page's address holds. The control opens the graph
+ * pane through `SHU_EVENT.PANE_OPEN`, so a view of any bundle opens it.
  */
 import type { TemplateResult } from "lit";
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { SCENE_PARAM } from "../domains/route.js";
+import { graphRoute, type TGraphShown } from "../derivations/graph-shown.js";
 import { GRAPH_PANE_LABEL, type TPaneOpen } from "../derivations/pane-kinds.js";
 import { iconToggle } from "./styles.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
-/** The graph a view shows what it shows in: the built-in scene it opens, or the query each type's records are selected by, or neither,
- *  where the page's graph marks the page's active record. */
-export type TGraphShown = { readonly scene?: string; readonly queries?: Readonly<Record<string, string>> };
-
-/** The graph that marks the page's active record. */
-export const ACTIVE_IN_GRAPH: TGraphShown = {};
+export type { TGraphShown } from "../derivations/graph-shown.js";
 
 /** The title of a control that shows `shown` in the graph. */
 export const showInGraphTitle = (shown: string): string => `Show ${shown} in the graph`;
 
 /** Opens the graph pane `shown` states, beside the pane that holds `from`. */
-export function showInGraph(from: EventTarget, { scene, queries }: TGraphShown): void {
-	const pane: TPaneOpen["pane"] = { paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: GRAPH_PANE_LABEL, ...(queries === undefined ? {} : { data: { queries } }) };
+export function showInGraph(from: EventTarget, shown: TGraphShown): void {
+	const pane: TPaneOpen["pane"] = { paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: GRAPH_PANE_LABEL };
 	from.dispatchEvent(
-		new CustomEvent(SHU_EVENT.PANE_OPEN, {
-			detail: { pane, addToSelection: false, ...(scene === undefined ? {} : { route: { [SCENE_PARAM]: scene } }) } satisfies TPaneOpen,
-			bubbles: true,
-			composed: true,
-		}),
+		new CustomEvent(SHU_EVENT.PANE_OPEN, { detail: { pane, addToSelection: false, route: graphRoute(shown) } satisfies TPaneOpen, bubbles: true, composed: true }),
 	);
 }
 

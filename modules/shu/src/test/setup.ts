@@ -163,6 +163,8 @@ type TShuTestConfig = {
 	site?: TSite;
 	/** Which actions the page's authority holds. Default is what the page's own authority states. */
 	may?: (action: string) => boolean;
+	/** The key that can delegate an action to the page's key. Default is what the page's own delegations state. */
+	delegator?: string;
 	/** What actuality returns for a read of one of its artifacts, given the read as the page sent it: an empty image unless a test specifies otherwise. */
 	artifact?: (url: string, init?: RequestInit) => Response;
 };
@@ -552,7 +554,7 @@ export const unconfiguredDispatchRefusal = (method: string): string =>
 
 export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 	clearEveryStoredField();
-	const { may, artifact = () => new Response(new Uint8Array(), { headers: { "content-type": MEDIA_TYPE.png } }) } = config;
+	const { may, delegator, artifact = () => new Response(new Uint8Array(), { headers: { "content-type": MEDIA_TYPE.png } }) } = config;
 	const eventStream = installCarriedEventStream();
 	let site: TSite | undefined;
 	const stopServing = servingThePage(artifact, () => site);
@@ -570,7 +572,7 @@ export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 				}),
 		);
 	holdPageAuthority();
-	if (may !== undefined) installAuthority({ ...authorityPort(), may });
+	installAuthority({ ...authorityPort(), ...(may === undefined ? {} : { may }), ...(delegator === undefined ? {} : { delegator: () => delegator }) });
 	installMemoryDeviceStore();
 	serveThePage();
 	return {
@@ -579,6 +581,8 @@ export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 		teardown: () => {
 			// The views leave before the page ends, since a view that is still drawn reads what the page holds.
 			document.body.replaceChildren();
+			// A page that ends writes the fields it holds, so none is written during the next test.
+			pagePreferences().flush();
 			stopServing();
 			eventStream.close();
 			endPage();

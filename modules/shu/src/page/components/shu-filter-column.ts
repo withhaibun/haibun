@@ -18,7 +18,7 @@ import { paneHref, type DesiredPane } from "../derivations/pane-kinds.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { FilterColumnSchema } from "../../domains/schemas.js";
 import { aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { getIdField, getQueryableFields } from "../controllers/catalog-controller.js";
+import { getIdField, getQueryableFields, graphOfTypes } from "../controllers/catalog-controller.js";
 import { rowTypeOf } from "../derivations/record-fields.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import { readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
@@ -141,10 +141,10 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		requestPaneFrom(this, expression === "" ? { paneType: "type", persistedAs } : { paneType: "filter-query", persistedAs, expression }, false);
 	};
 
-	/** The graph on the records this column's query selects, where it holds a query: its type's sample narrows to them. */
+	/** The graph on the column's type, narrowed to the records its query selects, where it holds a query. */
 	override graphShown(): TGraphShown | undefined {
 		const { persistedAs, expression } = this.state;
-		return persistedAs === undefined || expression === undefined ? super.graphShown() : { queries: { [persistedAs]: expression } };
+		return persistedAs === undefined ? undefined : graphOfTypes([persistedAs], expression === undefined ? undefined : { [persistedAs]: expression });
 	}
 
 	private onRowClick = (e: Event): void => {

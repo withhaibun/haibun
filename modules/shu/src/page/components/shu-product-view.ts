@@ -15,7 +15,9 @@ import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { refusalTpl } from "./load-renders.js";
 import { html, css, type TemplateResult, unsafeCSS } from "lit";
-import { SHOW_CONTROLS_FIELD, ShuElement, ShowControlsSchema, type TLinkedData } from "./shu-element.js";
+import { SHOW_CONTROLS_FIELD, ShuElement, ShowControlsSchema, type TAnyShuElement, type TLinkedData } from "./shu-element.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import type { TGraphShown } from "./graph-shown.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { resolveUi } from "../controllers/catalog-controller.js";
 
@@ -25,6 +27,20 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	summarizeForContext(): TLinkedData | null {
 		const child = this.firstElementChild as (Element & Partial<{ summarizeForContext(): TLinkedData | null }>) | null;
 		return child?.summarizeForContext?.() ?? null;
+	}
+
+	/** The component mounted for the product, whose records and graph are this view's. */
+	override get hostedView(): TAnyShuElement | undefined {
+		const child = this.firstElementChild;
+		return child instanceof ShuElement ? child : undefined;
+	}
+
+	override presents(): readonly TRecordName[] {
+		return this.hostedView?.presents() ?? [];
+	}
+
+	override graphShown(): TGraphShown | undefined {
+		return this.hostedView?.graphShown();
 	}
 
 	static styles = [

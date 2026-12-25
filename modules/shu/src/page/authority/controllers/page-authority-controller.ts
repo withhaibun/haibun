@@ -31,6 +31,9 @@ export const pageMay = (action: string): boolean => Authority.pageMay(authorityS
 /** Whether the page's key proves a delegation of this instance. */
 export const pageProvesDelegation = (): boolean => Authority.pageProvesDelegation(authorityScope());
 
+/** Returns the key that can delegate `action` to the page's key, or undefined where the page's delegations state none. */
+export const pageDelegator = (action: string): string | undefined => Authority.pageDelegator(authorityScope(), action);
+
 /** Holds a delegation the embedding page gave the page's key, in place of `replacing`. */
 export const holdGiven = (delegation: TDelegation, replacing: TDelegation | undefined): void => Authority.holdGiven(authorityScope(), delegation, replacing);
 
@@ -51,6 +54,7 @@ export const authorityPort = (): TAuthority => ({
 	may: pageMay,
 	holds: pageHolds,
 	provesDelegation: pageProvesDelegation,
+	delegator: pageDelegator,
 	ready: pageAuthorityReady,
 	hold: holdGiven,
 	forget: forgetPageAuthority,

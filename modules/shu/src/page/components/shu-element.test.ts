@@ -11,6 +11,9 @@
  * tests stayed green while the live UI was unstyled. This test pins the mechanism that
  * jsdom *can* see: declaring `observedHtmlAttributes` must still finalize styles.
  */
+import { declareSpec } from "../../test/catalog-fixture.js";
+import { graphRoute } from "../derivations/graph-shown.js";
+import { VIEW } from "../graph/domains/views.js";
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { css, html, render, type TemplateResult } from "lit";
 import { Signal } from "@lit-labs/signals";
@@ -39,7 +42,6 @@ import { pagePreferences } from "../root.js";
 import { shuBaseStyles } from "./styles.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { Cell } from "@haibun/core/lib/machines/cell.js";
-import { SCENE_PARAM } from "../domains/route.js";
 
 /** The place zod's account of a refused value names the field it refused, as its issue's path. */
 const ZOD_ISSUE_PATH = "at label";
@@ -703,32 +705,35 @@ describe("findTapTarget", () => {
 		]);
 	});
 
-	it("shows a view in the graph it states: the page's graph for a view that presents records, and its own scene where it states one", () => {
+	it("opens the graph a view states, as the page's address holds it, and the marked record of a view that presents one", () => {
 		class SceneProbe extends FinalizeProbe {
 			override graphShown() {
-				return { scene: "proof" };
+				return { scene: "proof", layout: VIEW.lr };
 			}
 		}
-		class RecordsProbe extends FinalizeProbe {
+		class RecordProbe extends FinalizeProbe {
 			override presents() {
 				return [{ label: "Email", id: "m1" }];
 			}
 		}
 		customElements.define("shu-scene-probe", SceneProbe);
-		customElements.define("shu-records-probe", RecordsProbe);
+		customElements.define("shu-record-probe", RecordProbe);
 		const handle = setupShuTest();
-		const [plain, scene, records] = [new FinalizeProbe(), new SceneProbe(), new RecordsProbe()];
+		const [plain, scene, record] = [new FinalizeProbe(), new SceneProbe(), new RecordProbe()];
 		expect(findTapTarget([plain, document.body], "graph"), "a view that states no graph doesn't take the action").toBeNull();
+		declareSpec({ types: ["Note"] });
+		expect(findTapTarget([record], "graph"), "nor does a view of a record whose type the catalog doesn't declare").toBeNull();
+		declareSpec({ types: ["Email"] });
 		const opened: TPaneOpen[] = [];
-		for (const view of [records, scene]) {
+		for (const view of [record, scene]) {
 			view.addEventListener(SHU_EVENT.PANE_OPEN, (e) => opened.push((e as CustomEvent<TPaneOpen>).detail));
 			applyTapTarget([view], view, "graph");
 		}
 		expect(opened.map(({ pane }) => pane.paneType === "component" && pane.tag)).toEqual([SHU_TAG.POLYMORPHIC_GRAPH_VIEW, SHU_TAG.POLYMORPHIC_GRAPH_VIEW]);
 		expect(
 			opened.map(({ route }) => route),
-			"a view's own scene opens the graph in it",
-		).toEqual([undefined, { [SCENE_PARAM]: "proof" }]);
+			"each states the whole graph, so nothing an earlier link stated stays",
+		).toEqual([graphRoute({ focus: { label: "Email", id: "m1" } }), graphRoute({ scene: "proof", layout: VIEW.lr })]);
 		handle.teardown();
 	});
 

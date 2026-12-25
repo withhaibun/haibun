@@ -120,7 +120,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		const columns = this.#keyColumns();
 		const titled = columns.findIndex((pane) => pane.titleControl === pressed);
 		const column = titled >= 0 ? columns[titled] : columns.find((pane) => event.composedPath().includes(pane));
-		const view = column?.view;
+		const view = column?.hostedView;
 		const items = view === undefined ? [] : view.items();
 		if (column === undefined || (titled < 0 && !items.includes(pressed))) return;
 		if (event.key === KEY.ESCAPE) {
@@ -150,7 +150,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Moves among a column's items by the key, through its view, which draws an item it moves to that isn't drawn. */
 	#moveItem(event: KeyboardEvent, column: PaneEl, pressed: HTMLElement): void {
-		const view = column.view;
+		const view = column.hostedView;
 		if (view === undefined || !ITEM_KEYS.has(event.key)) return;
 		event.preventDefault();
 		void view.itemAfterKey(pressed, event.key).then((reached) => {

@@ -4,6 +4,7 @@
  * delegation to the page's key, rather than possession of anything that could be copied out of the page.
  */
 import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
+import { ZCAP_ROOT_PREFIX } from "@haibun/core/lib/domains/actions.js";
 import "fake-indexeddb/auto";
 import { describe, it, expect, afterEach } from "vitest";
 import { DELEGATION_BEFORE_READ_REFUSAL, delegationToOtherKeyRefusal } from "../pipelines/page-authority.js";
@@ -18,6 +19,7 @@ import {
 	pageMay,
 	signedHeaders,
 	authorityPort,
+	pageDelegator,
 } from "../controllers/page-authority-controller.js";
 import { heldOwnRootActions, requiredActionOf } from "../../controllers/registry-controller.js";
 import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
@@ -76,6 +78,15 @@ describe("the key a page controls", () => {
 		expect(pageMay("Read:opened"), "a private read allows a narrower one").toBe(true);
 		expect(pageMay("ResourcesStepper:note"), "and doesn't allow a call it wasn't given").toBe(false);
 		expect(pageAuthority()?.records, "and where each delegation is recorded").toEqual(records);
+	});
+
+	it("names the nearest key of its delegation's chain that can delegate an action the page lacks, and none before it holds a delegation that states one", async () => {
+		const root = `${ZCAP_ROOT_PREFIX}${encodeURIComponent(SITE)}`;
+		const signedBy = (key: string, capabilityChain: unknown[]) => ({ verificationMethod: `${key}#keys-1`, capabilityChain });
+		const owner = { ...delegatedAll, parentCapability: root, allowedAction: ["Pool:*"], proof: signedBy("did:key:zSite", [root]) };
+		expect(pageDelegator("Pool:drain")).toBeUndefined();
+		await opened([delegatedReading, { ...delegatedReading, parentCapability: owner.id, proof: signedBy("did:key:zOwner", [root, owner]) }]);
+		expect(["Pool:drain", "Gym:enter"].map(pageDelegator)).toEqual(["did:key:zOwner", "did:key:zSite"]);
 	});
 
 	it("signs a diagnostic and a batch of occurrences once it holds its delegations, before it reads actuality's steps, as after a reload (TX20)", async () => {

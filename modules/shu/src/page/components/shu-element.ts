@@ -49,7 +49,8 @@ import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import type { TLinkedData, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { openAxiomsPane } from "./axioms-pane.js";
-import { ACTIVE_IN_GRAPH, showInGraph, type TGraphShown } from "./graph-shown.js";
+import { graphOfRecord, graphOfTypes } from "../controllers/catalog-controller.js";
+import { showInGraph, type TGraphShown } from "./graph-shown.js";
 import { unwrap as unwrapWrappers } from "@haibun/core/lib/domains/zod-unwrap.js";
 // Re-exported so every view can annotate its summarizeForContext as `TLinkedData | null` from the same import it already
 // takes for ShuElement, instead of each reaching into core for the node-object type.
@@ -364,9 +365,16 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		if (resumed) this.#preferences.changed((this.constructor as typeof ShuElement).persistFields);
 	}
 
+	/** The reader's stored choices, by field: each field of `persistFields` as they left it, else its initial value. */
+	savedChoices(): Record<string, unknown> {
+		const initial = this.#initial as Record<string, unknown>;
+		const names = (this.constructor as typeof ShuElement).persistFields;
+		return { ...Object.fromEntries(names.map((name) => [name, initial[name]])), ...this.#preferences.saved() };
+	}
+
 	/** Shows the reader's stored choices again, after options the element showed without storing them. */
 	returnToChoices(): void {
-		this.applySceneState(this.#preferences.saved());
+		this.applySceneState(this.savedChoices());
 		this.#storesChoices = true;
 	}
 
@@ -547,7 +555,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	/** The part of its pane this element scrolls, to which the page returns a reader: a column's view scrolls itself. A view that scrolls a part it draws states
 	 *  that part. */
 	protected scrolledPart(): TScrolledPart | undefined {
-		return this.pane?.columnView === this ? (this.#ownScroll ??= new ElementScroll(this, () => this)) : undefined;
+		return this.#isHosted ? (this.#ownScroll ??= new ElementScroll(this, () => this)) : undefined;
 	}
 
 	/** Override instead of connectedCallback. Runs after super.connectedCallback() and the time-sync effect are installed. */
@@ -639,40 +647,64 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return undefined;
 	}
 
-	/** The graph this view shows what it shows in, which its graph tap action opens: the page's graph, which marks the page's active
-	 *  record, where the view presents records, and none otherwise. A view whose graph is a scene of its own, or the records a query
-	 *  selects, states it. */
+	/** The graph this view shows what it shows in, which its graph tap action opens: the one record the view presents with what it links to, the types of
+	 *  several, and none where it presents none. A view that knows more of its graph, such as a query or a layout, states it here, which is the one place a
+	 *  view states it. */
 	graphShown(): TGraphShown | undefined {
-		return this.presents().length > 0 ? ACTIVE_IN_GRAPH : undefined;
+		const records = this.presents();
+		const [record, another] = records;
+		if (record === undefined) return undefined;
+		return another === undefined ? graphOfRecord(record) : graphOfTypes(records.map(({ label }) => label));
 	}
 
-	/** The tap actions this element takes, each with whether it stands applied and the change that applies or reverses it. A
-	 *  view whose schema holds `showControls` takes settings, a copyable view takes copy, a view that presents records takes
-	 *  inspect, which opens the logic view that explains them (review X6, L2), and a view that states its graph takes graph, which
-	 *  opens it. A view declares its others. */
 	/** The element's state schema as JSON Schema, which its inspection shows (review X6). */
 	stateSchema(): Record<string, unknown> {
 		return z.toJSONSchema(this._schema, { unrepresentable: "any" });
 	}
 
+	/** The view this element hosts, which takes an action pressed on this element's own parts before this element does (`findTapTarget`). A pane states its
+	 *  view; the default is none. */
+	get hostedView(): TAnyShuElement | undefined {
+		return undefined;
+	}
+
+	/** Whether this element is the view its pane hosts, so its pane's actions reach it. */
+	get #isHosted(): boolean {
+		return this.pane?.columnView === this;
+	}
+
+	/** Shows this view's controls, or hides them. A pane that is collapsed opens as its view's controls show. */
+	#toggleControls(): void {
+		const showControls = !this.showControls;
+		if (showControls) this.pane?.open();
+		this.setState({ showControls } as unknown as Partial<z.infer<T>>);
+	}
+
+	/** Opens the logic view that explains the records this view presents (review X6, L2). */
+	explain(): void {
+		openAxiomsPane(this, EXPLAIN_LABEL, { records: this.presents() });
+	}
+
+	// C-DECISION: the inspect of a pane's view is its pane's, which shows the view's declaration, its summary and the control that explains its records, so a press
+	// on the view and the pane's own control give one result. A view inside another, such as a table's row, is explained in the logic view directly.
+	/** The tap actions this element takes, each with whether it stands applied and the change that applies or reverses it. A view whose schema holds
+	 *  `showControls` takes settings, a copyable view takes copy, a view inside its pane's view that presents records takes inspect, which explains them, and a
+	 *  view that states its graph takes graph, which opens it. A view declares its others. */
 	protected tapActions(): TTapActions {
-		const settings =
-			"showControls" in this._schema.shape
-				? { applied: () => this.showControls, apply: () => this.setState({ showControls: !this.showControls } as unknown as Partial<z.infer<T>>) }
-				: undefined;
+		const settings = "showControls" in this._schema.shape ? { applied: () => this.showControls, apply: () => this.#toggleControls() } : undefined;
 		const graph = this.graphShown();
 		return {
 			...(settings && { settings }),
 			...(this.copyable && { copy: { applied: () => false, apply: () => copyToClipboard(this.copied()) } }),
-			...(this.presents().length > 0 && { inspect: { applied: () => false, apply: () => openAxiomsPane(this, EXPLAIN_LABEL, { records: this.presents() }) } }),
+			...(!this.#isHosted && this.presents().length > 0 && { inspect: { applied: () => false, apply: () => this.explain() } }),
 			...(graph !== undefined && { graph: { applied: () => false, apply: () => showInGraph(this, graph) } }),
 		};
 	}
 
-	/** Whether a copy reads text from this element: a pane's view copies its summary. The text is computed only when the copy is
+	/** Whether a copy reads text from this element: a pane's view copies what it shows. The text is computed only when the copy is
 	 *  pressed. */
 	protected get copyable(): boolean {
-		return this.pane?.columnView === this;
+		return this.#isHosted;
 	}
 
 	/** The pane that hosts this element, through the shadow roots between them, undefined outside a pane. */
@@ -704,7 +736,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		const summary = this.summarizeForContext();
 		if (summary === null) return Promise.resolve(null);
 		const [record] = this.presents();
-		if (record === undefined || this.presents().length > 1) return Promise.resolve({ text: JSON.stringify(summary, null, 2) });
+		if (record === undefined || this.presents().length > 1) return Promise.resolve(copiedData(summary));
 		return import("./record-copy.js").then(({ recordCopy }) => recordCopy(record, summary));
 	}
 
@@ -728,17 +760,21 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return this.tapActions()[action]?.applied() === true;
 	}
 
-	/** Renders a highlighted button for each tap action applied to this element, which reverses it. */
+	/** Renders a highlighted button for each tap action applied to the view this element hosts or to this element, which reverses it. */
 	renderTapUndoButtons(): TemplateResult | typeof nothing {
-		const actions = SHU_TAP_ACTIONS.filter((action) => this.isTapActionApplied(action));
-		if (actions.length === 0) return nothing;
-		return html`<span class="tap-undo-group">${actions.map(
-			(
+		const applied = SHU_TAP_ACTIONS.flatMap((action) => {
+			const target = throughHostedViews([this]).find((node): node is TAnyShuElement => node instanceof ShuElement && node.isTapActionApplied(action));
+			return target === undefined ? [] : [{ action, target }];
+		});
+		if (applied.length === 0) return nothing;
+		return html`<span class="tap-undo-group">${applied.map(
+			({
 				action,
-			) => html`<button class="pane-icon tap-undo" type="button" ${controlState(ARIA_PARTS.pressed, true)} data-tap-undo=${action} data-concern=${SHU_CONCERNS["tap-undo"]} data-concern-key=${action}
+				target,
+			}) => html`<button class="pane-icon tap-undo" type="button" ${controlState(ARIA_PARTS.pressed, true)} data-tap-undo=${action} data-concern=${SHU_CONCERNS["tap-undo"]} data-concern-key=${action}
 				title=${tapUndoTitle(action)} ${labelledAs(tapUndoLabel(action))} @click=${(e: Event) => {
 					e.stopPropagation();
-					this.applyTapAction(action);
+					target.applyTapAction(action);
 				}}>${SHU_SYMBOLS[action].glyph}</button>`,
 		)}</span>`;
 	}
@@ -839,13 +875,24 @@ function attributeValueOf(attribute: string, fieldSchema: z.ZodTypeAny | undefin
 /** Whether the event path `path` passes through the tap actions' toolbar, whose own presses don't apply an action. */
 export const withinTapToolbar = (path: readonly EventTarget[]): boolean => path.some((node) => node instanceof HTMLElement && node.hasAttribute(SHU_ATTR.TAP_TOOLBAR));
 
+/** Returns the copy of the data `shown` that a view shows, as JSON. */
+export const copiedData = (shown: TLinkedData): TCopied => ({ text: JSON.stringify(shown, null, 2) });
+
+/** Returns the event path `path` with the view an element of it hosts before that element, where the press reached the element past its view: a press on a
+ *  pane's title reaches the pane's view and then the pane, as a press on the view does. */
+const throughHostedViews = (path: readonly EventTarget[]): readonly EventTarget[] =>
+	path.flatMap((node) => {
+		const view = node instanceof ShuElement ? node.hostedView : undefined;
+		return view === undefined || path.includes(view) ? [node] : [view, node];
+	});
+
 /** Returns the finest element of the event path `path` that takes the tap action `action`: a value a view marks to copy, or a
- *  view that accepts the action. A path through the toolbar doesn't have one. */
+ *  view that accepts the action, among them the view a pane on the path hosts. A path through the toolbar doesn't have one. */
 export function findTapTarget(path: readonly EventTarget[], action: TTapAction): HTMLElement | null {
 	if (withinTapToolbar(path)) return null;
 	const takes = (node: EventTarget): node is HTMLElement =>
 		(action === "copy" && node instanceof HTMLElement && Boolean(node.getAttribute(SHU_ATTR.DATA_COPY))) || (node instanceof ShuElement && node.acceptsTapAction(action));
-	return path.find(takes) ?? null;
+	return throughHostedViews(path).find(takes) ?? null;
 }
 
 /** Applies the tap action `action` to `target` on the event path `path`. A marked value copies the text its view computes for
@@ -853,7 +900,8 @@ export function findTapTarget(path: readonly EventTarget[], action: TTapAction):
 export function applyTapTarget(path: readonly EventTarget[], target: HTMLElement, action: TTapAction): void {
 	const key = target.getAttribute(SHU_ATTR.DATA_COPY);
 	if (action !== "copy" || !key) return target instanceof ShuElement ? target.applyTapAction(action) : undefined;
-	const view = path.slice(path.indexOf(target)).find((node): node is ShuElement<z.ZodObject> => node instanceof ShuElement);
+	const from = throughHostedViews(path);
+	const view = from.slice(from.indexOf(target)).find((node): node is ShuElement<z.ZodObject> => node instanceof ShuElement);
 	copyToClipboard(view === undefined ? key : view.copyOf(key));
 }
 

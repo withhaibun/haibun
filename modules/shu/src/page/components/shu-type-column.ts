@@ -20,7 +20,8 @@ import type { TWindowQuery } from "../pipelines/read-records.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { loadTpl } from "./load-renders.js";
-import { getQueryableFields, getTypeDescription, getTypes, getUiPresenting, isSystemSchemaType, refContext } from "../controllers/catalog-controller.js";
+import type { TGraphShown } from "../derivations/graph-shown.js";
+import { getQueryableFields, getTypeDescription, getTypes, getUiPresenting, graphOfTypes, isSystemSchemaType, refContext } from "../controllers/catalog-controller.js";
 import { arrayWindowedSource, type WindowedSource } from "../derivations/windowed-source.js";
 
 /** How many of a type's individuals one read returns. The column lists every individual the type has, a page at a time
@@ -64,6 +65,11 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 	/** The records of the type the column has read, so far as a page of them. */
 	override presents(): readonly TRecordName[] {
 		return recordsOfRows(this.#read().slice(0, MAX_PAGE_ROWS), this.state.persistedAs);
+	}
+
+	/** The graph on the column's type, however many of its records the column has read. */
+	override graphShown(): TGraphShown | undefined {
+		return graphOfTypes([this.state.persistedAs]);
 	}
 
 	static styles = [

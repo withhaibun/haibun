@@ -22,7 +22,7 @@ import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { actionRef, recordRef, stepRef } from "./shu-ref.js";
 import { loadTpl } from "./load-renders.js";
-import { pageKeyControl } from "./shu-refusal.js";
+import { delegatorTpl, pageKeyControl } from "./shu-refusal.js";
 const StateSchema = z.object({ action: ActionSchema.or(z.literal("")) });
 
 /** What an action allows: the steps this page may call that it allows, or, where it doesn't allow one, the steps actuality declares
@@ -30,12 +30,12 @@ const StateSchema = z.object({ action: ActionSchema.or(z.literal("")) });
 type TAllows = ({ allowed: TStepDefinition[] } | { requiring: TStepDefinition[] }) & { holder: THolder };
 
 /** Who holds an action here: this page's key, with the delegation of the action to it where the page may read it, or, where the
- *  key doesn't hold it, a control that copies the action to request from a key that delegates it, and the control that opens the
- *  page's key to hand to that key's holder. */
-export function holderTpl(action: TAction, { holds, delegation }: THolder): TemplateResult {
+ *  key doesn't hold it, the key that can delegate it, as the page's delegations state it, and the control that opens the page's key
+ *  to hand to that key's holder. */
+export function holderTpl(action: TAction, { holds, delegation, delegator }: THolder): TemplateResult {
 	if (!holds)
 		return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]} data-copy=${action}>
-			This page's key doesn't hold ${actionRef(action)}. Request it from a key that delegates it. ${pageKeyControl()}
+			This page's key doesn't hold ${actionRef(action)}. Request it ${delegator === undefined ? html`from a key that delegates it` : delegatorTpl(delegator)}. ${pageKeyControl()}
 		</p>`;
 	if (delegation === undefined) return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]}>This page's key holds ${actionRef(action)}.</p>`;
 	return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]}>This page's key holds ${actionRef(action)}, delegated by ${recordRef(delegation, "its delegation")}.</p>`;

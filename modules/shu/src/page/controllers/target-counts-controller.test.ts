@@ -29,7 +29,8 @@ vi.mock("./event-stream-controller.js", () => ({
 		subscribed.push(onBatch), reconnected.push(onReconnect), () => undefined
 	),
 }));
-vi.mock("./catalog-controller.js", () => ({
+vi.mock("./catalog-controller.js", async (actual) => ({
+	...(await actual<typeof import("./catalog-controller.js")>()),
 	getConcernCatalog: () => ({
 		persisted: Object.fromEntries([DELIVERY, LOGGED, INVOICE].map((type) => [type, { jsonSchema: { properties: { [STATUS_FIELD]: { enum: STATUSES } } } }])),
 	}),

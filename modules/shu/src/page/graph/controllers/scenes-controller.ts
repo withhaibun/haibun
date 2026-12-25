@@ -7,6 +7,8 @@
  * gate that carries every other write.
  */
 import { AccessLevelSchema, isSubPropertyOf, LinkRelations, RESOURCE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import * as z from "zod";
+import type { TGraphShown } from "../../derivations/graph-shown.js";
 import { sceneRecord, sceneType, scenesOf, type TScene, type TSceneState } from "../derivations/scenes.js";
 import {
 	concernOfType,
@@ -41,13 +43,36 @@ import { typesOfGroups } from "../derivations/graph-filter.js";
 import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
 
 /** An element whose options a scene states. */
-export type TSceneView = Element & Pick<ShuElement<never>, "captureSceneState" | "applySceneState" | "showsChoices" | "returnToChoices">;
+export type TSceneView = Element & Pick<ShuElement<never>, "captureSceneState" | "applySceneState" | "showsChoices" | "returnToChoices" | "savedChoices">;
 
 /** Read the durable options of the given views, keyed by tag: what a scene saves. */
 export function captureScene(views: readonly (Element & Pick<TSceneView, "captureSceneState">)[]): TSceneState {
 	const state: TSceneState = {};
 	for (const view of views) state[view.tagName.toLowerCase()] = view.captureSceneState();
 	return state;
+}
+
+/** The filter's choices that an address states: which types it draws and each type's query. */
+const FilterChoicesSchema = z.looseObject({ overrides: z.record(z.string(), z.boolean()).default({}), queries: z.record(z.string(), z.string()).default({}) });
+
+/** Returns the options that show `shown`: over those of `scene`, whose own queries stay in force beside the stated ones, or over the reader's `saved` choices,
+ *  whose queries give way to the stated ones. The types stated are the ones drawn, and where none is stated, the type of a query or of the marked record is
+ *  drawn beside the reader's choice. A layout is laid out afresh, so it leaves the places a reader dragged nodes to. */
+export function shownState({ layout, types, queries, focus }: TGraphShown, from: { scene: TSceneState } | { saved: TSceneState }): TSceneState {
+	const base = "scene" in from ? from.scene : from.saved;
+	const filter = FilterChoicesSchema.parse(base[SHU_TAG.GRAPH_FILTER] ?? {});
+	const drawn = [...Object.keys(queries ?? {}), ...(focus === undefined ? [] : [focus.label])];
+	const overrides = types === undefined ? { ...filter.overrides, ...Object.fromEntries(drawn.map((type) => [type, true])) } : typeOverrides(types);
+	const narrowed = "scene" in from ? { ...filter.queries, ...queries } : queries === undefined && types === undefined ? filter.queries : { ...queries };
+	return {
+		...base,
+		[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: {
+			...base[SHU_TAG.POLYMORPHIC_GRAPH_VIEW],
+			...(layout === undefined ? {} : { viewType: layout, pins: {} }),
+			...(focus === undefined ? {} : { follow: true }),
+		},
+		[SHU_TAG.GRAPH_FILTER]: { ...filter, overrides, queries: narrowed },
+	};
 }
 
 /** Set each view's options from a scene. A view the scene does not name keeps what it has; a view the scene names but the page lacks is an error, not a silent partial restore. */

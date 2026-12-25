@@ -60,7 +60,8 @@ import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-s
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { domainRef, factIdRef, featureRef, recordRef, sourceRef, stepRef, termRef, typeRef } from "./shu-ref.js";
 import { findDomain, findStep, heldStepsOf, persistedTypeOf } from "../controllers/registry-controller.js";
-import { pageLacksFor } from "../controllers/authority-controller.js";
+import { pageLacksRefused } from "../controllers/authority-controller.js";
+import { chooseStep } from "../controllers/step-choice.js";
 import { describedTpl } from "./shu-markdown.js";
 import { whyTpl } from "./why.js";
 import { taskStatesTpl } from "./task-states-mark.js";
@@ -74,7 +75,7 @@ import { nodeIn, type TGraph } from "../domains/graph.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { revealInDocument } from "./reveal.js";
 import { individualRemedy, REF_DENOTES, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
-import { lacksActionCallRefused, REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
 import "./shu-spinner.js";
 import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
@@ -86,6 +87,7 @@ import { latestFeatures } from "@haibun/core/lib/records/derivations/suite-runs.
 import { layoutLinksTpl } from "./layout-links.js";
 import { layoutsDrawing } from "../graph/controllers/scenes-controller.js";
 import type { TGraphShown } from "./graph-shown.js";
+import { VIEW } from "../graph/domains/views.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
@@ -289,10 +291,10 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	/** The unification the panel shows: read from actuality, or given as a step's products. */
 	readonly #unification = new UnificationController(this, () => this.getAttribute("as-of") ?? undefined);
 
-	/** The graph in the proof scene, which draws each criterion with what it conforms to and what it is part of, where the page offers that
+	/** The graph in the proof scene, left to right, which draws each criterion with what it conforms to and what it is part of, where the page offers that
 	 *  scene and it draws the record of a criterion. */
 	override graphShown(): TGraphShown | undefined {
-		return layoutsDrawing(this.#criteriaTypes()).some(({ id }) => id === BUILT_IN_SCENE.proof) ? { scene: BUILT_IN_SCENE.proof } : undefined;
+		return layoutsDrawing(this.#criteriaTypes()).some(({ id }) => id === BUILT_IN_SCENE.proof) ? { scene: BUILT_IN_SCENE.proof, layout: VIEW.lr } : undefined;
 	}
 
 	/** The type of each criterion's record. */
@@ -310,7 +312,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		if (!this.unification) return null;
 		return {
 			"@id": "view:unification",
-			name: "the steps this deployment offers from its current state, and the stated goals with their resolutions",
+			name: "the steps this deployment offers from its current state, its criteria with their verdicts, and the stated goals with their resolutions",
 			forward: this.unification.forward.map((f) => ({
 				method: f.method,
 				gwta: f.gwta ?? "",
@@ -318,6 +320,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				outputDomains: f.outputDomains,
 				readyToRun: f.readyToRun,
 			})),
+			criteria: this.unification.criteria.map(({ address, name, verdict }) => ({ "@id": address, name, verdict })),
 			goals: this.unification.goals.map((g) => ({ domain: g.domain, description: g.description, resolution: g.resolution })),
 		};
 	}
@@ -400,7 +403,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	}
 
 	private chooseStep(method: string, args?: Record<string, unknown>, auto?: boolean): void {
-		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CHOOSE, { detail: { method, args, auto }, bubbles: true, composed: true }));
+		chooseStep(this, { method, args, auto });
 	}
 
 	/**
@@ -685,7 +688,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				? this.configsTpl(criteria, cards, u)
 				: this.criteriaTpl(placements === undefined ? criteria : (placements.under.get(null) ?? []), cards, u, placements);
 		const body = html`<div class="facet-holds" data-concern=${SHU_CONCERNS["unification-facet-holds"]} data-concern-key=${facet}>${FACET_HOLDS[facet]}</div>
-			<div class="criteria" data-copy=${JSON.stringify(criteria, null, 2)}>${locked.map((step) => refusalTpl(lacksActionCallRefused(step.method, pageLacksFor(step))))}${entries}</div>`;
+			<div class="criteria" data-copy=${JSON.stringify(criteria, null, 2)}>${locked.map((step) => refusalTpl(pageLacksRefused(step.method, step)))}${entries}</div>`;
 		const label = html`${UNIFICATION_FACET[facet]} <span class="facet-terms">${facetTermsTpl(facet, u.requirementClasses)}</span>`;
 		return disclosure(label, open ? body : html``, open, {
 			count: criteria.length,

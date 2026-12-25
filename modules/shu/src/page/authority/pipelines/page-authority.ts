@@ -4,7 +4,16 @@
  * doesn't send or keep a secret, and a delegation taken from the page doesn't serve whoever took it, since a signature
  * needs the key.
  */
-import { ActionSchema, actionUnder, capabilityAllows, delegatedActions, type TAction, type TDelegation } from "@haibun/core/lib/domains/actions.js";
+import {
+	ActionSchema,
+	actionUnder,
+	capabilityAllows,
+	delegatedActions,
+	delegatorAllowing,
+	delegatorsOf,
+	type TAction,
+	type TDelegation,
+} from "@haibun/core/lib/domains/actions.js";
 import { DELEGATIONS_READ_ACTION, provesDelegation, type TDelegationRecord, type TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { didKeyOf } from "../derivations/did-key.js";
@@ -78,6 +87,11 @@ export function pageProvesDelegation(scope: TAuthorityScope): boolean {
 	const authority = pageAuthority(scope);
 	return authority !== undefined && provesDelegation(authority.delegations.flatMap(delegatedActions), authority.withoutDelegation);
 }
+
+/** Returns the key that can delegate `action` to the page's key, as the documents of the page's own delegations state it, or undefined where they
+ *  state none, as for a page without a delegation. */
+export const pageDelegator = (scope: TAuthorityScope, action: string): string | undefined =>
+	delegatorAllowing((pageAuthority(scope)?.delegations ?? []).flatMap(delegatorsOf), action);
 
 /** Holds a delegation the embedding page gave the page's key, in place of `replacing`, the one it gave before, or beside
  *  what the page holds where `replacing` is undefined. Throws for a delegation to another key, and for a page that hasn't

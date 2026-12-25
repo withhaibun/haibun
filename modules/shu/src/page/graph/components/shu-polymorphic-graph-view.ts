@@ -5,7 +5,7 @@ import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/access.js";
-import { declaredSceneOf, getConcernCatalog, hasCatalog } from "../../controllers/catalog-controller.js";
+import { declaredSceneOf, getConcernCatalog, getTypes, hasCatalog } from "../../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { LOGIC_VIEW, logicViewLabel, RPC_METHOD, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -13,12 +13,22 @@ import { SubjectController } from "../../controllers/subject-controller.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import type { TPresenterNodeClick } from "../../ports.js";
 import { HISTORY, navigate, route, routeCell } from "../../controllers/route-controller.js";
-import { SCENE_PARAM, type TRouteState } from "../../domains/route.js";
-import { applyScene, captureScene, readScene, savedScenes, SAVES_A_SCENE, sceneSave, type TSceneView } from "../controllers/scenes-controller.js";
+import { GRAPH_PARAM, SCENE_PARAM, type TRoutePatch, type TRouteState } from "../../domains/route.js";
+import { patched, routeHash } from "../../derivations/address.js";
+import { graphRoute, graphShownBy, NO_GRAPH_HINT, type TGraphShown } from "../../derivations/graph-shown.js";
+import type { TRecord } from "../../domains/current-subject.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import type { TFilterReport } from "./shu-graph-filter.js";
+import { applyScene, captureScene, readScene, savedScenes, SAVES_A_SCENE, sceneSave, shownState, type TSceneView } from "../controllers/scenes-controller.js";
 import { sceneType, type TScene, type TSceneState } from "../derivations/scenes.js";
 
 /** The time a reader is looking at, held in a scene beside the views' own options. It is not an element's option but the shared time signal, so it is recorded under its own key. */
 const TIME_CURSOR_KEY = "time-cursor";
+
+/** The hash of a route that states nothing of the graph beside its scene. */
+const NOTHING_HINTED = routeHash({});
+/** Returns what `route` states of the graph beside its scene, as a hash. */
+const hintHash = (route: TRouteState): string => routeHash(graphRoute({ ...graphShownBy(route), scene: undefined }));
 
 /** A step's end whose products hold a witness: a refused claim's, its own and those of `not that` and `unknown whether` over it, or the frames
  *  of the records a derivation's proof wrote. */
@@ -231,6 +241,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	readonly #save = new StepCallController(this, ({ ok }) => {
 		if (!ok) return;
 		this.#shows();
+		this.#restates(NO_GRAPH_HINT);
 		this.#showsScene({ id: this.#saving, state: this.captureScene() });
 		void this.#scenes.refresh();
 	});
@@ -247,14 +258,21 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		() => readScene(this.#returnTo.name, "polymorphic: return to a saved scene"),
 		(read) => {
 			if (!read.ok || !this.#returnStands) return;
-			this.#shows(this.#returnTo.declaredBy);
-			this.applyScene(read.value.state);
+			const { declaredBy } = this.#returnTo;
+			const hint = declaredBy === undefined ? this.#routeHint : undefined;
+			this.#shows(declaredBy);
+			if (hint === undefined) this.applyScene(read.value.state);
+			else this.#showsHint(hint, { scene: read.value.state });
 			this.#showsScene(read.value);
 		},
 	);
 	/** The type whose declared scene the view opened, whichever options its reader changed since. Undefined where the view shows its reader's own
 	 *  choices, which are the ones it stores. */
 	#openedFor: string | undefined;
+	/** What the route states of the graph beside its scene, as its hash, that the view last showed. Empty where it states nothing. */
+	#hinted = NOTHING_HINTED;
+	/** Whether the view is setting options itself, which aren't a reader's change of them. */
+	#settingOptions = false;
 	/** The refusal of the last reschedule a reader dragged, shown on the status line; null when the last one was written. */
 	private rescheduleRefusal: TPageRefusal | null = null;
 
@@ -301,11 +319,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** Opens the records of the index's type in the scene the type declares, where the route names no scene: a route names a scene its
 	 *  reader chose alone. */
 	async #openDeclaredScene(subject: string): Promise<void> {
-		if (this.usesExternalData || route()[SCENE_PARAM] !== null) return;
+		if (this.usesExternalData || route()[SCENE_PARAM] !== null || this.#routeHint !== undefined) return;
 		// The scene applies to the filter and the drawing, which exist once the view has rendered and the catalog is held.
 		await Promise.all([getAvailableSteps(), this.updateComplete]);
 		const declared = declaredSceneOf(subject);
-		if (declared !== undefined && declared !== this.activeScene && this.subjectType === subject) await this.applySavedScene(declared, subject);
+		if (declared !== undefined && declared !== this.activeScene && this.subjectType === subject && this.#routeHint === undefined) await this.applySavedScene(declared, subject);
 	}
 
 	/** What the reader is on: the main graph marks its node as the active one. An external host states its own selection
@@ -313,8 +331,21 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	 *  record the page opened, and the graph marks that one again. */
 	#subject = new SubjectController(this, (record) => {
 		if (this.usesExternalData) return;
-		this.selectNode(record?.id ?? null);
+		// The reader went on to another record, so the address no longer states the one the graph opened on.
+		const focus = this.#focus;
+		if (focus !== undefined && this.#hinted !== NOTHING_HINTED && record !== null && record.id !== focus.id) this.#restates({ [GRAPH_PARAM.FOCUS]: null });
+		this.selectNode(this.marked?.id ?? null);
 	});
+
+	/** The record the route states the graph opened on. */
+	get #focus(): TRecordName | undefined {
+		return this.usesExternalData ? undefined : graphShownBy(route()).focus;
+	}
+
+	/** The graph marks the record its address states, and the page's active record where it states none. */
+	protected override get marked(): TRecord | null {
+		return this.#focus ?? super.marked;
+	}
 
 	/** The scope that holds its settings and filter choices: its host's graph scope, apart from the main graph's, or the main
 	 *  graph's own. */
@@ -405,7 +436,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	applyScene(state: TSceneState): void {
 		const { [TIME_CURSOR_KEY]: cursor, ...views } = state;
 		if (!this.usesExternalData && this.data.release()) void this.snapshot.refresh();
-		applyScene(this.#sceneViews, views);
+		this.#settingOptions = true;
+		try {
+			applyScene(this.#sceneViews, views);
+		} finally {
+			this.#settingOptions = false;
+		}
 		if (cursor) this.setTimeCursor(typeof cursor.timeCursor === "number" ? cursor.timeCursor : null);
 		this.#drawOptions();
 	}
@@ -423,7 +459,10 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	/** The settings report the reader's intent; the host does the saving and the returning, as it does for every option. */
 	private onSaveScene = (name: string): void => void this.saveSceneAs(name);
-	private onApplyScene = (name: string): void => void this.applySavedScene(name);
+	private onApplyScene = (name: string): void => {
+		this.#restates(NO_GRAPH_HINT); // the scene the reader chooses is shown as it was saved
+		void this.applySavedScene(name);
+	};
 
 	/** Saves this view as the scene `name`. */
 	private async saveSceneAs(name: string): Promise<void> {
@@ -459,6 +498,56 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.sceneOptions = new Set(Object.keys(scene.state[this.localName] ?? {}));
 		this.setAttribute(SHU_ATTR.SCENE, scene.id);
 		if (!this.usesExternalData && this.#openedFor === undefined) navigate({ [SCENE_PARAM]: scene.id }, { history: HISTORY.replace });
+	}
+
+	/** What the route states of the graph beside its scene, or undefined where it states nothing. */
+	get #routeHint(): TGraphShown | undefined {
+		const { scene: _, ...hint } = graphShownBy(route());
+		return this.usesExternalData || Object.keys(hint).length === 0 ? undefined : hint;
+	}
+
+	// C-DECISION: what an address states of the graph is shown as a declared scene is, without storing it, so opening another view's graph leaves the reader's own
+	// choices as they were, and the graph returns to them where the address states nothing. A layout, a type or a query the reader then changes is written to the
+	// address that states it, so the address stays a link to the graph shown. The marked record dims what it doesn't link to rather than hiding it.
+	/** Shows what the route states of the graph: `hint`, over the options of a scene or the reader's choices. */
+	#showsHint(hint: TGraphShown, over: { scene: TSceneState } | { saved: TSceneState }): void {
+		for (const view of this.#sceneViews) view.showsChoices(false);
+		this.applyScene(shownState(hint, over));
+		this.showMarked();
+	}
+
+	/** Shows the scene and the rest of what the route states of the graph, where it states another than the view shows. */
+	async #followRoute(): Promise<void> {
+		const stated = hintHash(route());
+		if (stated === this.#hinted) return this.#followSceneParam();
+		this.#hinted = stated;
+		const scene = route()[SCENE_PARAM];
+		if (scene !== null) return this.applySavedScene(scene);
+		// The options apply to the types the catalog declares.
+		await getAvailableSteps();
+		if (this.#hinted !== stated) return;
+		this.#openedFor = undefined;
+		this.#statesNoScene();
+		const hint = this.#routeHint;
+		if (hint !== undefined) return this.#showsHint(hint, { saved: Object.fromEntries(this.#sceneViews.map((view) => [view.localName, view.savedChoices()])) });
+		for (const view of this.#sceneViews) view.returnToChoices();
+		this.#drawOptions();
+		if (this.subjectType !== null) await this.#openDeclaredScene(this.subjectType);
+	}
+
+	/** Changes what the route states of the graph to what the view shows already. */
+	#restates(patch: TRoutePatch): void {
+		if (this.usesExternalData) return;
+		this.#hinted = hintHash(patched(route(), patch));
+		navigate(patch, { history: HISTORY.replace });
+	}
+
+	/** Writes a reader's change of the types or the queries to an address that states either. */
+	#restatesFilter({ overrides, queries }: TFilterReport): void {
+		const { types: statedTypes, queries: statedQueries } = graphShownBy(route());
+		if (this.#settingOptions || (statedTypes === undefined && statedQueries === undefined)) return;
+		const { [GRAPH_PARAM.TYPES]: types, [GRAPH_PARAM.QUERIES]: selected } = graphRoute({ types: getTypes().filter((type) => overrides[type]), queries });
+		this.#restates({ ...(statedTypes === undefined ? {} : { [GRAPH_PARAM.TYPES]: types }), [GRAPH_PARAM.QUERIES]: selected });
 	}
 
 	/** The scene the route names, which the view returns to unless it shows that scene as its reader's choice or is returning to it. */
@@ -652,14 +741,16 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		}
 		// A link to a record's layout names its scene in the route, so the graph returns to the scene a later route names too.
 		const followScene = (now: TRouteState, before: TRouteState): void => {
-			if (now[SCENE_PARAM] !== before[SCENE_PARAM]) void this.#followSceneParam();
+			if (now[SCENE_PARAM] !== before[SCENE_PARAM] || hintHash(now) !== this.#hinted) void this.#followRoute();
 		};
-		if (!this.usesExternalData) this.autoTeardown(routeCell().subscribe(followScene));
+		if (this.usesExternalData) return;
+		this.autoTeardown(routeCell().subscribe(followScene));
+		this.autoListen(this, SHU_EVENT.GRAPH_FILTER_CHANGE, ((e: CustomEvent<TFilterReport>) => this.#restatesFilter(e.detail)) as EventListener);
 	}
 
 	/** Applies the scene the page's address names, and reads the saved scenes where their controls are open. */
 	protected override async openScenes(): Promise<void> {
-		await this.#followSceneParam();
+		await this.#followRoute();
 		this.#readScenes();
 	}
 
@@ -869,6 +960,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// A reader who changes an option the scene of its last return states moves the view away from the scene; an option the scene doesn't
 		// state, such as showing the reading beside a built-in scene, keeps the view at the scene, until a return sets the option to its initial value.
 		if (Object.keys(change).some((option) => this.sceneOptions.has(option))) this.leaveScene();
+		if (change.viewType !== undefined && !this.usesExternalData && route()[GRAPH_PARAM.LAYOUT] !== null) this.#restates({ [GRAPH_PARAM.LAYOUT]: change.viewType });
 		this.setState(change);
 		this.configureScene();
 		// The DL view reads its axioms at once as it starts, and again where prune changes what they state; leaving it draws the

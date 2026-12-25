@@ -7,6 +7,7 @@ import {
 	paramsFromValues,
 	recordExpectedRefusal,
 	recordKeys,
+	remedyInputs,
 	rowsExpectedRefusal,
 	startValues,
 	withoutRow,
@@ -234,5 +235,13 @@ describe("withoutRow", () => {
 
 	it("moves up a row that is one input, whose key is the row's own", () => {
 		expect(withoutRow({ values: { "days.0": "Monday", "days.1": "Tuesday" }, rows: { days: 2 } }, "days", 0)).toEqual({ values: { "days.0": "Tuesday" }, rows: { days: 1 } });
+	});
+});
+
+describe("remedyInputs", () => {
+	it("fixes a text a remedy states and starts the inputs of a record it states, so the form holds each value the remedy does", () => {
+		const record = { id: "door", title: "The door" };
+		expect(remedyInputs({ label: "Note", data: record })).toEqual({ args: { label: "Note" }, values: { data: JSON.stringify(record) } });
+		expect(remedyInputs(undefined)).toEqual({ args: {}, values: {} });
 	});
 });

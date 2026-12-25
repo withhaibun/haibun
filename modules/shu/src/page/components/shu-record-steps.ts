@@ -17,7 +17,7 @@ import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
-import { pageLacks } from "../controllers/authority-controller.js";
+import { pageLacks, pageLacksRefused } from "../controllers/authority-controller.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
@@ -25,7 +25,7 @@ import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { lockedStepTitle, operationLabel, pressedParams } from "../derivations/record-steps.js";
-import { lacksActionCallRefused, REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { refusalOf } from "../derivations/refusal.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
@@ -298,9 +298,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		}
 
 		// A step the page may not call takes no form: its press states the action it lacks, with the request of that action as its remedy.
-		const lacks = pageLacks(step);
-		if (lacks !== undefined) {
-			this.#hold({ activeStep: undefined, outcome: { step, refusal: lacksActionCallRefused(step.method, lacks) } });
+		if (pageLacks(step) !== undefined) {
+			this.#hold({ activeStep: undefined, outcome: { step, refusal: pageLacksRefused(step.method, step) } });
 			return;
 		}
 

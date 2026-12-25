@@ -12,7 +12,7 @@ import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { VIEW } from "../graph/domains/views.js";
 import { layoutLinkSaid } from "./layout-links.js";
-import { SCENE_PARAM } from "../domains/route.js";
+import { graphRoute } from "../derivations/graph-shown.js";
 import { type TEvent } from "../ports.js";
 import { UNIFICATION_PARAM, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { DOMAIN_UNIFICATION, FACET_HOLDS, GOAL_HOLDS, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
@@ -1022,7 +1022,7 @@ describe("shu-unification", () => {
 		declareSpec({ types: ["Action", "TestCase"], rels: { Action: { conformsTo: "conformsTo" } }, edgeRanges: { Action: { conformsTo: ["TestCase"] } } });
 		const single = await offeredPanel({}, { requirements: [row], tests: [] });
 		expect(single.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["row-layout"](BUILT_IN_SCENE.proof))), "one scene is the view's graph, without a bar").toBeNull();
-		expect(single.graphShown(), "the view's graph tap action opens the proof scene").toEqual({ scene: BUILT_IN_SCENE.proof });
+		expect(single.graphShown(), "the view's graph tap action opens the proof scene left to right").toEqual({ scene: BUILT_IN_SCENE.proof, layout: VIEW.lr });
 		single.remove();
 		declareSpec({
 			types: ["Action", "TestCase"],
@@ -1038,7 +1038,7 @@ describe("shu-unification", () => {
 		control?.click();
 		document.removeEventListener(SHU_EVENT.PANE_OPEN, opened);
 		expect(opened.mock.calls[0]?.[0].detail.pane.tag).toBe(SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
-		expect(opened.mock.calls[0]?.[0].detail.route, "the control opens the graph in the layout's scene").toEqual({ [SCENE_PARAM]: BUILT_IN_SCENE.proof });
+		expect(opened.mock.calls[0]?.[0].detail.route, "the control opens the graph in the layout's scene").toEqual(graphRoute({ scene: BUILT_IN_SCENE.proof }));
 	});
 
 	it("draws an open goal's graph again only where a new unification changes its resolution, and leaves each node where a read returns the same", async () => {

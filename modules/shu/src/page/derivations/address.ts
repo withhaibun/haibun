@@ -7,6 +7,7 @@ import {
 	ACTIVE_PARAM,
 	COLUMN_PARAM,
 	INITIAL_ROUTE,
+	LISTED_PARAMS,
 	ONE_AT_A_TIME,
 	ROUTE_PARAMS,
 	RouteStateSchema,
@@ -56,7 +57,7 @@ function statedIn(params: URLSearchParams): TStatedRoute {
 	for (const name of ROUTE_PARAMS) {
 		const texts = params.getAll(name).filter((text) => text !== "");
 		if (texts.length === 0) continue;
-		const read = RouteStateSchema.shape[name].safeParse(name === COLUMN_PARAM ? texts : texts[0]);
+		const read = RouteStateSchema.shape[name].safeParse(LISTED_PARAMS.has(name) ? texts : texts[0]);
 		if (read.success) patch[name] = read.data;
 		else malformed.push(name);
 	}

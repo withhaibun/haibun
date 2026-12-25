@@ -4,7 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LitElement } from "lit";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
-import { SCENE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, SCENE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
@@ -12,6 +13,10 @@ import { catalogOf, declareRegistry, type TCatalogSpec } from "../../../test/cat
 import { setupShuTest, stepsShown, type TShuTestHandle, mounted, nextTask, refusalsIn, arriveAt } from "../../../test/setup.js";
 import type { ShuRefusal } from "../../components/shu-refusal.js";
 import { SCENE_PARAM } from "../../domains/route.js";
+import { graphRoute, graphShownBy } from "../../derivations/graph-shown.js";
+import type { ShuGraphScene } from "./scene.js";
+import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
+import { entryOf, SCOPE } from "../../domains/current-subject.js";
 import { storedFields } from "../../controllers/setting-controller.js";
 import type { TSceneState } from "../derivations/scenes.js";
 import { VIEW } from "../domains/views.js";
@@ -189,6 +194,8 @@ describe("the graph view's saved scenes", () => {
 			overrides: filterOf(shown).captureSceneState().overrides,
 			queries: filterOf(shown).captureSceneState().queries,
 		});
+		/** The choice of each type the site declares that draws `types` alone. */
+		const only = (types: string[]): Record<string, boolean> => Object.fromEntries(site.types.map((type) => [type, types.includes(type)]));
 		/** The index's type, as a reader chooses it. */
 		const choose = (label: string): void => navigate({ label }, { history: HISTORY.replace });
 		const CHOSEN = { [PLAIN]: true };
@@ -242,6 +249,51 @@ describe("the graph view's saved scenes", () => {
 			await nextTask();
 			expect(shows()).toMatchObject({ scene: BUILT_IN_SCENE.tasksGantt, viewType: VIEW.gantt });
 			expect(route()[SCENE_PARAM]).toBe(BUILT_IN_SCENE.tasksGantt);
+		});
+
+		it("shows the layout, types and queries the address states without storing them, and the reader's own choices where it states nothing", async () => {
+			await mounted(view);
+			filterOf(view).setTypeVisibility([PLAIN], true);
+			const hint = { layout: VIEW.lr, types: [SCENED], queries: { [SCENED]: "title value 'door'" } };
+			navigate(graphRoute(hint), { history: HISTORY.push });
+			await vi.waitFor(() => expect(shows()).toEqual({ scene: null, viewType: VIEW.lr, overrides: only([SCENED]), queries: hint.queries }));
+			expect(storedFields(SHU_TAG.GRAPH_FILTER, ""), "the reader's own choices stay stored").toMatchObject({ overrides: CHOSEN });
+			navigate(graphRoute({}), { history: HISTORY.push });
+			await vi.waitFor(() => expect(shows()).toEqual({ scene: null, viewType: VIEW.force, overrides: CHOSEN, queries: {} }));
+		});
+
+		it("shows a query and a layout over the scene the address names, which keeps the scene's types", async () => {
+			await mounted(view);
+			navigate(graphRoute({ scene: NIGHT, layout: VIEW.lr, queries: { [SCENED]: "title value 'door'" } }), { history: HISTORY.push });
+			await vi.waitFor(() =>
+				expect(shows()).toEqual({ scene: NIGHT, viewType: VIEW.lr, overrides: { [PLAIN]: false, [SCENED]: true }, queries: { [SCENED]: "title value 'door'" } }),
+			);
+		});
+
+		it("writes a type, a query and a layout the reader changes to the address that states them, and leaves the hint as the reader picks a scene", async () => {
+			await openScenes();
+			navigate(graphRoute({ layout: VIEW.lr, types: [SCENED] }), { history: HISTORY.push });
+			await vi.waitFor(() => expect(shows().viewType).toBe(VIEW.lr));
+			filterOf(view).setTypeVisibility([PLAIN], true);
+			filterOf(view).setQueries({ [PLAIN]: "folder value 'in'" });
+			expect(graphShownBy(route())).toEqual({ layout: VIEW.lr, types: [PLAIN, SCENED], queries: { [PLAIN]: "folder value 'in'" } });
+			await vi.waitFor(() => expect(offered()).toContain(NIGHT));
+			const picker = drawn<HTMLSelectElement>(SHU_TARGETS["polymorphic-scene-picker"]);
+			if (picker === null) throw new Error("the view offers no scene to pick");
+			picker.value = NIGHT;
+			picker.dispatchEvent(new Event("change"));
+			await vi.waitFor(() => expect([graphShownBy(route()), shows().viewType]).toEqual([{ scene: NIGHT }, VIEW.td]));
+		});
+
+		it("marks the record the address states, shows its type, and lets it go as the reader goes on to another", async () => {
+			await mounted(view);
+			const marks = vi.spyOn(view.querySelector(SHU_TAG.GRAPH_SCENE) as ShuGraphScene, "setSelectedSubject");
+			navigate(graphRoute({ focus: { label: SCENED, id: "m1" } }), { history: HISTORY.push });
+			await vi.waitFor(() => expect(marks).toHaveBeenLastCalledWith("m1"));
+			expect(shows().overrides).toEqual({ [SCENED]: true });
+			dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([{ kind: DENOTES.individual, persistedAs: SCENED, id: "m2" }], AccessQuery.private) });
+			expect([graphShownBy(route()), marks.mock.lastCall]).toEqual([{}, ["m2"]]);
+			expect(shows().overrides, "and stays as it is otherwise").toEqual({ [SCENED]: true });
 		});
 
 		it("keeps the type's scene as the view leaves the page and returns to it", async () => {

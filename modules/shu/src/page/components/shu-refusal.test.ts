@@ -4,13 +4,15 @@ import "./shu-refusal.js"; // the module defines the element
 import { callAgainSaid, callStepSaid, FORGET_CACHED_LABEL, readAgainSaid, refusedByStatement, unnotedReadRefusal, type ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
 import { newPage, mounted } from "../../test/setup.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { StepChoiceSchema } from "../../domains/schemas.js";
+import { ActionSchema, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { CachedRecordRefused, OPEN_ADDRESS, READ_AGAIN_DO, readAgain, readPageAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGET_DECLARATIONS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { OPEN_DECLARATION, PROVE_KEY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
@@ -145,6 +147,25 @@ describe("<shu-refusal>", () => {
 			"Request Pool:drain",
 		]);
 		expect(view.shadowRoot?.querySelector("details")?.textContent).toContain(remedySaid(remedy));
+	});
+
+	it("names the key a refused call's caller requests the action from beside the request, whole to copy, and no key where the refusal names none", async () => {
+		const [caller, key] = ["did:key:zSwimmer", "did:key:zPoolOwner"];
+		const restsOn = { delegators: [{ key, allowedAction: [ActionSchema.parse(EVERY_ACTION)] }] };
+		const named = (view: ShuRefusal) => view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-delegator"]));
+		const refused = named(await shown(gateRefusal(stepMethodName("Pool", "drain"), "Pool:drain", { delegate: caller, restsOn })));
+		expect([refused?.querySelector("code")?.textContent, refused?.getAttribute(SHU_ATTR.DATA_COPY)]).toEqual([key, key]);
+		expect(named(await shown(gateRefusal(stepMethodName("Pool", "drain"), "Pool:drain", { delegate: caller }))), "a caller whose delegation states none").toBeNull();
+		expect(named(await shown(gateRefusal(stepMethodName("Pool", "drain"), "Pool:drain", { delegate: undefined, restsOn }))), "a caller without a delegation").toBeNull();
+	});
+
+	it("opens the form of a call its remedy names with the values the remedy states", async () => {
+		const [step, data] = [stepMethodName("Pool", "open"), { name: "East" }];
+		const remedy = remedyOf(await shown({ error: "the pool isn't held", remedy: { do: REMEDY.call, step, params: { type: "Pool", data } } }));
+		const chosen: unknown[] = [];
+		document.addEventListener(SHU_EVENT.STEP_CHOOSE, (e) => chosen.push(StepChoiceSchema.parse((e as CustomEvent).detail)), { once: true });
+		remedy?.click();
+		expect([remedy?.textContent, chosen]).toEqual([callStepSaid(step), [{ method: step, args: { type: "Pool" }, values: { data: JSON.stringify(data) } }]]);
 	});
 
 	it("offers a caller that doesn't prove a key the control that opens the page's key, alike for a registered and an unregistered step", async () => {

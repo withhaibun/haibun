@@ -14,6 +14,7 @@ import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
 import type { CSSResultGroup } from "lit";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
+import type { TCopied } from "../ports.js";
 import { ActionsBarSteps } from "./actions-bar-steps.js";
 import { ActionsBarQuery } from "./actions-bar-query.js";
 import { ACTIONS_BAR_STYLES } from "./actions-bar-styles.js";
@@ -29,6 +30,7 @@ import {
 	QuestionAgainSchema,
 	QuestionForkSchema,
 	StepChoiceSchema,
+	type TStepChoice,
 	type TDiscussion,
 	type TPassageQuote,
 	type TQuestionAgain,
@@ -61,6 +63,11 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
 	summarizeForContext(): TLinkedData | null {
 		return null;
+	}
+
+	/** The bar's pane shows the conversation, which its copy takes. */
+	override copied(): Promise<TCopied | null> {
+		return this._history.copied();
 	}
 
 	static schema = ActionsBarSchema;
@@ -116,14 +123,14 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	/**
 	 * Open the step input pre-selected to `method`, for a `STEP_CHOOSE` a view raises: the Unification view's cards route
 	 * through the same step-caller flow as the actions-bar combo. When `args` are supplied, they are passed as fixed params
-	 * (rendered inline, not editable); when `auto` is true, the step-caller dispatches immediately on mount without
+	 * (rendered inline, not editable); `values` start the form's inputs; when `auto` is true, the step-caller dispatches immediately on mount without
 	 * showing the input form.
 	 */
-	private async chooseStep(method: string, args?: Record<string, unknown>, auto?: boolean): Promise<void> {
+	private async chooseStep({ method, ...opening }: TStepChoice): Promise<void> {
 		this.setState({ mode: "step" });
 		this.openPane();
 		await this.updateComplete;
-		this.#steps.pick(method, { args, auto });
+		this.#steps.pick(method, opening);
 	}
 
 	/** The ask pane, opened in the ask mode, for `why`. Fails where actuality doesn't offer an ask step. */
@@ -185,8 +192,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		this.watchSignal(routeCell(), this.followConversationRoute);
 		// A view raises a step choice wherever it is placed, and the bar is not its ancestor, so the bar listens for it on the document.
 		this.autoListen(document, SHU_EVENT.STEP_CHOOSE, (e: Event) => {
-			const { method, args, auto } = StepChoiceSchema.parse((e as CustomEvent).detail);
-			void this.chooseStep(method, args, auto);
+			void this.chooseStep(StepChoiceSchema.parse((e as CustomEvent).detail));
 		});
 		// A slash command in any mode's input line is read before the line's own Enter reads it.
 		this.autoListen(this.renderRoot, "keydown", this.onInputLineKeydown as EventListener, { capture: true });

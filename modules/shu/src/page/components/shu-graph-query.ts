@@ -8,7 +8,18 @@ import { endsFeature, mayArrive } from "../derivations/reference.js";
 import { taskStatesReads, unresolvedOfRow } from "../derivations/task-states.js";
 import { holdsTaskStates } from "@haibun/core/lib/records/derivations/task-state.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
-import { categoryFieldsOf, fieldIri, getConcernCatalog, getTypes, hasCatalog, typeGroups, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
+import type { TGraphShown } from "../derivations/graph-shown.js";
+import {
+	categoryFieldsOf,
+	fieldIri,
+	getConcernCatalog,
+	getTypes,
+	graphOfTypes,
+	hasCatalog,
+	typeGroups,
+	hasUsableSelectValues,
+	setSelectValues,
+} from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { ifDefined } from "lit/directives/if-defined.js";
@@ -165,6 +176,14 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			stated: { saturated: this.#counted.saturated, ...(label ? { queryType: label } : {}), ...(textQuery ? { textQuery } : {}) },
 		});
 	}
+
+	// C-DECISION: the graph draws the records the index's expression selects and leaves out its text search, which ranks records and selects none.
+	/** The graph on the index's type, narrowed to the records its class expression selects. */
+	override graphShown(): TGraphShown | undefined {
+		const [label, { x }] = [this.qLabel, route()];
+		return label === undefined ? undefined : graphOfTypes([label], x === null ? undefined : { [label]: x });
+	}
+
 	/** The window size `<shu-window-size>` stores. A change of it reads the query again, since it sets the page's limit. */
 	readonly #windowSize = new SettingController(this, SHU_TAG.WINDOW_SIZE, WindowSizeSchema, INITIAL_WINDOW_SIZE, () => void this.executeQuery());
 	/** The page size: the window size every windowed view reads. */

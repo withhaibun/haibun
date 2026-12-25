@@ -12,9 +12,12 @@ import { recordAddress } from "@haibun/core/lib/records/derivations/record-iri.j
 import { PANES, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG, UNIFICATION_PARAM } from "@haibun/shu/domains/elements.js";
 import { routeHash } from "@haibun/shu/page/derivations/address.js";
+import { graphRoute, type TGraphShown } from "@haibun/shu/page/derivations/graph-shown.js";
+import { GRAPH_PARAM } from "@haibun/shu/page/domains/route.js";
+import { VIEW } from "@haibun/shu/page/graph/domains/views.js";
 import { columnEntryOf } from "@haibun/shu/page/derivations/pane-kinds.js";
 import { malformedCause } from "@haibun/shu/page/pipelines/route.js";
-import { createStepUI, holdsText, pageFollowsActuality, stateIs } from "@haibun/shu/test/step-ui.js";
+import { activeColumnActions, columnAction, createStepUI, holdsText, pageFollowsActuality, stateIs } from "@haibun/shu/test/step-ui.js";
 import { captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 
@@ -47,6 +50,18 @@ const refusesAccess = () => [
 	page.waitFor(T["query-row-first"]),
 	addressIs(`${APP}${routeHash(CLASSES)}`),
 ];
+/** Waits until the graph shows `shown`, by the address that states it and by each of the `nodes` it lists, and reads the same after a reload. */
+const showsGraphOf = (shown: TGraphShown, ...nodes: string[]) => {
+	const shows = () => [
+		addressIs(`*${routeHash(graphRoute(shown)).slice(HASH_LEAD)}*`),
+		views.showGraphReading(PANES.GRAPH),
+		...nodes.map((node) => views.graphListsNode(PANES.GRAPH, node)),
+		views.putAwayGraphReading(PANES.GRAPH),
+	];
+	return [...shows(), reloadPage({}), pageFollowsActuality(), ...shows()];
+};
+/** The length of what starts a hash that states a route. */
+const HASH_LEAD = routeHash({}).length;
 /** Two waypoints the Unification view lists, neither of which takes an argument. */
 const [FIRST, SECOND] = [pageFollowsActuality(), captures.inEachTheme()];
 /** Waits until the Unification view shows the waypoint `outcome` as selected. */
@@ -122,6 +137,41 @@ export const features: TKirejiExport = {
 		gotoPage({ name: `"${CLASS_ADDRESS}"` }),
 		page.waitFor(T["entity-details"]),
 		...refusesAccess(),
+
+		scenario({ scenario: "A column copies what it lists, and opens a graph that its address holds" }),
+		"Each column offers its actions from its title bar, and offers only those its view supports. Copy takes what the column lists as data. The graph opens on the types the column lists, without changing the choices the reader made for the graph before, and the address states what it opened on, so a person who is sent it sees the same graph.",
+		gotoPage({ name: `"${APP}${routeHash(CLASSES)}"` }),
+		page.waitFor(T["query-row-first"]),
+		...columnAction(T["tap-action-copy"], PANES.QUERY),
+		holdsText(T["tap-action-notice"], "Copied"),
+		...columnAction(T["tap-action-graph"], PANES.QUERY),
+		...showsGraphOf({ types: [CLASS_LABEL] }, quotedTerm(SEQ_PATH_LABEL)),
+		captures.inEachTheme(),
+
+		scenario({ scenario: "The log opens a graph of its steps from left to right" }),
+		"Steps follow one another, so the graph of the log reads as a path: left to right, and of the steps alone.",
+		gotoPage({ name: `"${APP}${routeHash({ col: [SHU_TAG.MONITOR_COLUMN], active: SHU_TAG.MONITOR_COLUMN })}"` }),
+		pageFollowsActuality(),
+		...columnAction(T["tap-action-graph"], PANES.MONITOR),
+		...showsGraphOf({ types: [SEQ_PATH_LABEL], layout: VIEW.lr }),
+		captures.inEachTheme(),
+
+		scenario({ scenario: "A record opens the graph on itself and what it links to" }),
+		"The graph of a record marks the record and dims what it doesn't link to, and the address names the record, so a person who is sent the address starts from the same record.",
+		gotoPage({ name: `"${CLASS_ADDRESS}"` }),
+		page.waitFor(T["entity-details"]),
+		...activeColumnActions(),
+		click({ target: T["tap-action-graph"] }),
+		...showsGraphOf({ focus: { label: CLASS_LABEL, id: SEQ_PATH_LABEL } }, quotedTerm(SEQ_PATH_LABEL)),
+		captures.inEachTheme(),
+
+		scenario({ scenario: "An address of a graph that names a type the site doesn't declare is refused" }),
+		"The graph of an address with a mistyped type would show the records of the other types alone, which reads as if the site held nothing more. The page refuses the whole address instead, and names the parameter.",
+		gotoPage({ name: `"${APP}${routeHash({ ...CLASSES, ...graphRoute({ types: [CLASS_LABEL, "Undeclared"] }) })}"` }),
+		holdsText(T["refusal-cause"], malformedCause([GRAPH_PARAM.TYPES])),
+		click({ target: T["address-rest"] }),
+		page.waitForGone(T["address-refused"]),
+		addressIs(`${APP}${routeHash(CLASSES)}`),
 
 		scenario({ scenario: "The path of a record's address names the record while the page shows it" }),
 		"A record has an address of its own, and the page opened there keeps that path as the reader opens more beside the record, so the address stays the record's. Once the reader closes the record, the path is the application's, since a path that named the record would open it again at a reload.",

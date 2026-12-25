@@ -7,23 +7,26 @@ import { Cell } from "@haibun/core/lib/machines/cell.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import type { TNamedByAddress } from "../../domains/hydration.js";
 import { hashWithColumns, routeHash } from "../derivations/address.js";
-import { HISTORY, INITIAL_ROUTE, type TRouteState } from "../domains/route.js";
+import { GRAPH_PARAM, HISTORY, INITIAL_ROUTE, type TRouteState } from "../domains/route.js";
 import { OPEN_ADDRESS } from "../domains/refusal.js";
 import { HeldHistory } from "../../test/held-history.js";
 import { NO_PLACES, type TPlaces } from "../domains/entry-places.js";
 import { EntryPlaces } from "./entry-places.js";
-import { malformedCause, PageRoute } from "./route.js";
+import { malformedCause, PageRoute, type TDeclaredNames } from "./route.js";
 
 const SITE = "https://site.example";
 const RECORD = "/spa/records/note/door";
 const NOTE = "e:Note:door";
 const NAMED: TNamedByAddress = { hash: hashWithColumns([NOTE]), root: "../../" };
 
+/** A page that holds no declaration of the site's types, which checks no name. */
+const NOTHING_DECLARED: TDeclaredNames = { undeclaredIn: () => [], follow: () => () => undefined };
+
 /** A page at `at`, with every address it wrote and every route its views were told of. */
-function aPage(at: string, { refusesWrites = false } = {}) {
+function aPage(at: string, { refusesWrites = false, declared = NOTHING_DECLARED }: { refusesWrites?: boolean; declared?: TDeclaredNames } = {}) {
 	const address = new HeldHistory(new URL(at, SITE).href, refusesWrites);
 	const places = new EntryPlaces({ address, returned: new Cell<TPlaces>(NO_PLACES), shown: () => NO_PLACES });
-	const route = new PageRoute({ address, places, state: new Cell<TRouteState>(INITIAL_ROUTE) }).follow();
+	const route = new PageRoute({ address, places, state: new Cell<TRouteState>(INITIAL_ROUTE), declared }).follow();
 	const told: TRouteState[] = [];
 	return {
 		navigate: route.navigate.bind(route),
@@ -165,5 +168,27 @@ describe("the route a page opens at", () => {
 		expect(page.at()).toBe(`/spa/${routeHash({ col: [SHU_TAG.MONITOR_COLUMN] })}`);
 		page.go(-1);
 		expect([page.at(), page.route().col]).toEqual([`${RECORD}${routeHash({ col: [NOTE, SHU_TAG.MONITOR_COLUMN] })}`, [NOTE, SHU_TAG.MONITOR_COLUMN]]);
+	});
+});
+
+describe("an address that states a name the site doesn't declare", () => {
+	const HELD = "#?label=Email&g-type=Email";
+	const UNDECLARED = "#?label=Email&g-type=Email&g-type=Ghost";
+	const undeclaredIn: TDeclaredNames["undeclaredIn"] = (route) => (route[GRAPH_PARAM.TYPES].includes("Ghost") ? [GRAPH_PARAM.TYPES] : []);
+	const refusal = { error: malformedCause([GRAPH_PARAM.TYPES]), remedy: { do: OPEN_ADDRESS, addresses: [expect.objectContaining({ href: "#?label=Email" })] } };
+
+	it("is refused whole: the page keeps the route it showed, the address stays as written, and the refusal links the rest", () => {
+		const page = aPage(`/spa${HELD}`, { declared: { undeclaredIn, follow: () => () => undefined } });
+		page.arriveAt(`/spa${UNDECLARED}`);
+		expect(page.refusal()).toEqual(refusal);
+		expect([page.route()[GRAPH_PARAM.TYPES], page.at()]).toEqual([["Email"], `/spa${UNDECLARED}`]);
+	});
+
+	it("is refused as the page comes to hold the site's types, where it opened at the address before", () => {
+		const held = new Cell(false);
+		const page = aPage(`/spa${UNDECLARED}`, { declared: { undeclaredIn: (route) => (held.get() ? undeclaredIn(route) : []), follow: (listener) => held.subscribe(listener) } });
+		expect(page.refusal(), "the page can't tell before it holds the types").toBeNull();
+		held.set(true);
+		expect([page.refusal(), page.route(), page.at()]).toEqual([refusal, INITIAL_ROUTE, `/spa${UNDECLARED}`]);
 	});
 });

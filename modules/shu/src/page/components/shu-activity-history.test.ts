@@ -164,5 +164,20 @@ describe("the actions bar's history", () => {
 		expect(arrivedIn(history)?.hidden, "and the control stays hidden").toBe(true);
 	});
 
+	it("copies the questions and responses it shows, each with its record, and nothing where it shows none", async () => {
+		navigate({ [CHAT_VIEW_PARAM]: Date.parse(readBack("0.1.1").generatedAtTime) }, { history: HISTORY.replace });
+		const history = await aHistory(2);
+		const copied = JSON.parse((await history.copied())?.text ?? "");
+		expect(
+			copied.items.map((item: Record<string, unknown>) => [item["@id"], item["@type"], item.role]),
+			"the turn asked after the reader's place isn't shown, so it isn't copied",
+		).toEqual([
+			[question("0.1.1"), NOTE_LABEL, "user"],
+			[answer("0.1.1"), NOTE_LABEL, "llm"],
+		]);
+		conversationState.set(CLOSED_CONVERSATION);
+		expect(await new ShuActivityHistory().copied()).toBeNull();
+	});
+
 	afterEach(() => teardown());
 });
