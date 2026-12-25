@@ -1,5 +1,4 @@
 import { AStepper, type TStepAction } from "../steps/domains/stepper.js";
-import type { TFeatures } from "../actuality/domains/actuality.js";
 import { Resolver, TermRefused, type TRefusedTerm } from "../actuality/pipelines/resolver.js";
 import { errorDetail } from "../domains/util.js";
 import { lackedAction, mayCall, stepRequirements, type TAction } from "../domains/actions.js";
@@ -14,33 +13,22 @@ export const unheldStepSaid = (text: string, lacks: string): string => `"${text}
 type StepValidationResult = { valid: true; action: TStepAction } | { valid: false; error: string; refused?: TRefusedTerm; lacks?: TAction };
 
 /**
- * Validate a line against the steps of the registered steppers that a caller holding `held` may call, so a line
- * that names a step the caller doesn't hold is treated as one that doesn't name a step. Returns the matched action if valid, or
- * an error message if not. Where the caller proved a key (`proven`) and the line states exactly one step it may not call, the
- * error names the action that step requires, which the caller requests from a key that delegates it.
+ * Validate a line against the steps of the registered steppers. Returns the action the line states if valid, or an error message if not.
+ * Where the caller proved a key (`proven`), the line is read among every step, as a feature reads it, and a line that states a step the
+ * caller may not call is refused with the action that step requires, which the caller requests from a key that delegates it. An unproven
+ * caller's line is read among the steps that a caller holding `held` may call.
  */
 // U-DECISION: only a proven caller receives the action an unheld step requires, as the gate's refusal names it only to a proven
 // caller; an unproven caller's validation is the same for a step that exists and one that doesn't.
-export function validateStep(text: string, steppers: AStepper[], held: string | string[] | undefined, proven: boolean, backgrounds?: TFeatures): StepValidationResult {
-	const features = backgrounds || [];
-	const resolver = new Resolver(steppers, features, (stepperName, actionName, step) => mayCall(held, stepRequirements(stepperName, actionName, step)));
+// C-DECISION: a proven caller's line isn't read as another step the caller may call, so `given x as show vars` isn't the text "show vars" where the caller may bind a
+// value and not a statement's products.
+export function validateStep(text: string, steppers: AStepper[], held: string | string[] | undefined, proven: boolean): StepValidationResult {
+	const resolver = new Resolver(steppers, [], (stepperName, actionName, step) => proven || mayCall(held, stepRequirements(stepperName, actionName, step)));
 	try {
-		return { valid: true, action: resolver.findSingleStepAction(text) };
+		const action = resolver.findSingleStepAction(text);
+		const lacks = lackedAction(held, stepRequirements(action.stepperName, action.actionName, action.step));
+		return lacks === undefined ? { valid: true, action } : { valid: false, error: unheldStepSaid(text, lacks), lacks };
 	} catch (e) {
-		const lacks = proven ? lackedByLine(text, steppers, held, features) : undefined;
-		if (lacks !== undefined) return { valid: false, error: unheldStepSaid(text, lacks), lacks };
 		return e instanceof TermRefused ? { valid: false, error: e.message, refused: e.refused } : { valid: false, error: errorDetail(e) };
-	}
-}
-
-/** The action a caller holding `held` lacks of those the one step `text` states requires, or undefined where the line doesn't state
- *  exactly one step it may not call. */
-function lackedByLine(text: string, steppers: AStepper[], held: string | string[] | undefined, features: TFeatures): TAction | undefined {
-	const unheld = new Resolver(steppers, features, (stepperName, actionName, step) => !mayCall(held, stepRequirements(stepperName, actionName, step)));
-	try {
-		const { stepperName, actionName, step } = unheld.findSingleStepAction(text);
-		return lackedAction(held, stepRequirements(stepperName, actionName, step));
-	} catch {
-		return undefined;
 	}
 }

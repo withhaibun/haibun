@@ -378,6 +378,15 @@ describe("show steps", () => {
 		expect(validateStep("passes", steppers, ["Read:public"], true)).toEqual({ valid: false, error: unheldStepSaid("passes", action), lacks: action });
 		expect(validateStep("no step reads this", steppers, ["Read:public"], true)).toEqual(validateStep("no step reads this", steppers, ["Read:public"], false));
 	});
+
+	it("reads a proven caller's line as a feature reads it, and not as another step the caller may call", () => {
+		const { given, givenProducts } = new VariablesSteppers().steps;
+		const line = "given probe as variable unset probe exists";
+		const held = ["Read:private", requiredAction("VariablesStepper", "given", given)];
+		const lacks = requiredAction("VariablesStepper", "givenProducts", givenProducts);
+		expect(validateStep(line, [new VariablesSteppers()], held, true)).toEqual({ valid: false, error: unheldStepSaid(line, lacks), lacks });
+		expect(validateStep(line, [new VariablesSteppers()], [...held, lacks], true)).toMatchObject({ valid: true, action: { actionName: "givenProducts" } });
+	});
 });
 
 describe("nothing", () => {
