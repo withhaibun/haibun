@@ -197,7 +197,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			if (this.savedStated) return;
 			this.savedStated = true;
 			const saved = await readUpTo(this.getWorld().shared.getStore(), { label: SAVED_DECLARATION_LABEL, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS);
-			this.stateSavedDeclarations(saved.map((record) => SavedDeclarationSchema.parse(record)));
+			await this.stateSavedDeclarations(saved.map((record) => SavedDeclarationSchema.parse(record)));
 		},
 		// A rule over step records reads the record of each step a feature's line states, so a substep doesn't apply it. A line that
 		// applies a waypoint whose proof reads registers the waypoint as a standing query, and so does a call of `ensure` by name, which
@@ -533,14 +533,15 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	 *  refused is reported and not applied, and its record stays as it was saved. */
 	// C-DECISION: a saved declaration can conflict with what a later release declares, such as its outcome or its type. The instance starts without
 	// it, since the person who removes or changes the record needs the instance running.
-	private stateSavedDeclarations(saved: readonly TSavedDeclaration[]): void {
+	private async stateSavedDeclarations(saved: readonly TSavedDeclaration[]): Promise<void> {
 		const world = this.getWorld();
 		const steppers = runSteppers(world);
+		const unapplied = (declaration: TSavedDeclaration, reason: string): void => world.eventLogger.warn(savedUnappliedWarning(declaration, reason));
 		const stated = <T>(declaration: TSavedDeclaration, state: () => T): T[] => {
 			try {
 				return [state()];
 			} catch (refusal) {
-				world.eventLogger.warn(savedUnappliedWarning(declaration, errorDetail(refusal)));
+				unapplied(declaration, errorDetail(refusal));
 				return [];
 			}
 		};
@@ -551,12 +552,11 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			}),
 		);
 		const [types, waypoints] = [resolved.filter(({ steps }) => this.declaresType(steps)), resolved.filter(({ steps }) => !this.declaresType(steps))];
-		for (const { declaration, steps } of types)
-			stated(declaration, () => {
-				const values = itemAt(steps, 0).action.stepValuesMap;
-				const declared = declareType(world, String(values?.domain?.term), String(values?.spec?.term), declaration.origin);
-				if (!declared.ok) throw new Error(declared.errorMessage);
-			});
+		for (const { declaration, steps } of types) {
+			const values = itemAt(steps, 0).action.stepValuesMap;
+			const declared = await declareType(world, String(values?.domain?.term), String(values?.spec?.term), declaration.origin);
+			if (!declared.ok) unapplied(declaration, declared.errorMessage);
+		}
 		const byLine = new Map(saved.flatMap(({ statements, origin }) => statements.map((one) => [one.line, { one, origin }] as const)));
 		const again: TParseRuleLine = ({ in: line, source }, names) => {
 			const held = byLine.get(line);

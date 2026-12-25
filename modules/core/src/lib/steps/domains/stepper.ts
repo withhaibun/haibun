@@ -21,7 +21,7 @@ import {
 	VERDICT,
 } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
-import type { AccessLevel, TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
+import type { AccessLevel, TDomainAugmentation, TDomainDefinition, TRegisteredDomain } from "../../domains/resources.js";
 import type { TConcernTargetDeclaration } from "../../domains/domain-definition.js";
 import type { TQualifierName, TRequirableQualifier } from "../../domains/qualifiers.js";
 import type { TCallContext } from "../../domains/capability-context.js";
@@ -598,6 +598,9 @@ export interface IStepperCycles {
 	startFeature?(startFeature: TStartFeature): Promise<void> | void;
 	/** Runs once each stepper's startFeature has returned, before the feature's first step. */
 	featureStarted?(startFeature: TStartFeature): Promise<void> | void;
+	/** Runs before a type that is declared as actuality runs registers, so a store holds the type before a record of it can be written. A stepper that can't hold the type throws, and
+	 *  the type isn't declared. */
+	declaringType?(declaring: TDeclaringType): Promise<void>;
 	startScenario?(startScenario: TStartScenario): Promise<void>;
 	beforeStep?(beforeStep: TBeforeStep): Promise<void>;
 	/** A stepper that doesn't change how the step ends returns undefined. */
@@ -615,6 +618,8 @@ export type TEndFeature = { featurePath: string; shouldClose: boolean; isLast: b
  *  `staysAfterActuality` computes it from `HAIBUN_STAY`. */
 export type TEndActuality = TExecutorResult & { stays: boolean };
 export type TStartFeature = { resolvedFeature: TResolvedFeature; index: number };
+/** The name of a type about to register, and the registered domains with the type's own among them. */
+export type TDeclaringType = { label: string; domains: Readonly<Record<string, TRegisteredDomain>> };
 export type TStartScenario = { scopedVars: FeatureVariables };
 export type TBeforeStep = { featureStep: TFeatureStep };
 export type TAfterStep = { featureStep: TFeatureStep; actionResult: TActionResult };

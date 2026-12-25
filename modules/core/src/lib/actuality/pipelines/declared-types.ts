@@ -4,7 +4,7 @@
  * WayfareStepper declares a saved type again from its saved declaration, with the origin it was first declared at.
  */
 import { XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_INTEGER } from "../../domains/vocabularies.js";
-import type { TWorld } from "../domains/world.js";
+import { runSteppers, type TWorld } from "../domains/world.js";
 import { OK, type TActionResult } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, refusedResult, CausedRefusal, REMEDY, actionRefused, carriedRefusal, parseRefused } from "../../transport/domains/rpc-wire.js";
@@ -21,6 +21,7 @@ import { AccessLevelSchema, REL_CONTEXT, LinkRelations, isPersisted, type TRel, 
 import { ORIGIN_IN, type TDeclarationOrigin } from "../../domains/declared-at.js";
 import { declaredPathOf } from "./waypoint-cycles.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
+import { doStepperCycle } from "../../steps/pipelines/stepper-cycles.js";
 import { formatSeqPath } from "../domains/seq-path.js";
 
 /** The field of a type's declaration that names the types it doesn't share a record with. */
@@ -70,8 +71,8 @@ export const unparsedRefusal = (field: string, error: unknown): TActionResult =>
 export const declaredTypeKey = (domain: string): string => normalizeDomainKey(domain.toLowerCase());
 
 /** Registers the persisted type `domain` as `checkedType` returns it. A refused declaration leaves the registered types as they were. */
-export function declareType(world: TWorld, domain: string, spec: string, origin: TDeclarationOrigin): TActionResult {
-	const checked = checkedType(world, domain, spec, origin);
+export async function declareType(world: TWorld, domain: string, spec: string, origin: TDeclarationOrigin): Promise<TActionResult> {
+	const checked = await checkedType(world, domain, spec, origin);
 	if ("ok" in checked) return checked;
 	registerDomains(world, [[checked.definition]]);
 	return OK;
@@ -79,8 +80,8 @@ export function declareType(world: TWorld, domain: string, spec: string, origin:
 
 /** Returns the definition of the persisted type `domain` from its declaration `spec` at `origin`, which registers in `world`, with its
  *  topology and schema and the declared types that don't share a record with it. Refuses a domain already registered, a name another type
- *  or the served context has, a declaration that doesn't parse and a type it names that isn't declared. */
-export function checkedType(world: TWorld, domain: string, spec: string, origin: TDeclarationOrigin): { definition: TDomainDefinition } | TActionResult {
+ *  or the served context has, a declaration that doesn't parse, a type it names that isn't declared, and a type that a stepper's store can't hold. */
+export async function checkedType(world: TWorld, domain: string, spec: string, origin: TDeclarationOrigin): Promise<{ definition: TDomainDefinition } | TActionResult> {
 	const domainKey = declaredTypeKey(domain);
 	const registered = registeredRefusal(world, domainKey);
 	if (registered !== undefined) return registered;
@@ -96,7 +97,9 @@ export function checkedType(world: TWorld, domain: string, spec: string, origin:
 		// The catalog checks each type by itself, so a declaration it refuses is refused here, before it registers.
 		buildConcernCatalog(mapDefinitionsToDomains([definition], world.resolveOrigin), []);
 		// Registering it among a copy of the registered types refuses what registering it would.
-		registerDomains({ ...world, domains: { ...world.domains } }, [[definition]]);
+		const trial = { ...world, domains: { ...world.domains } };
+		registerDomains(trial, [[definition]]);
+		await doStepperCycle(runSteppers(world), "declaringType", { label: domain, domains: trial.domains });
 		return { definition };
 	} catch (error) {
 		const { refused, remedy } = error instanceof z.ZodError ? carriedRefusal(parseRefused(error, [DECLARE_FIELD.spec])) : carriedRefusal(error);

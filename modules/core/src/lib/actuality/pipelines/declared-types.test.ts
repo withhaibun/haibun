@@ -10,31 +10,32 @@ import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { REMEDY } from "../../transport/domains/rpc-wire.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { RESERVED_FIELD_NAMES, reservedNamesRefusal } from "../../domains/declared-names.js";
-import { Access, REL_CONTEXT } from "../../domains/resources.js";
+import { Access, REL_CONTEXT, isPersisted } from "../../domains/resources.js";
 import { ORIGIN_IN } from "../../domains/declared-at.js";
+import { AStepper, declareSteps, type IHasCycles, type IStepperCycles } from "../../steps/domains/stepper.js";
 
 const ORIGIN = { in: ORIGIN_IN.feature, path: "/features/types.feature", seqPath: "0.1" } as const;
 const EDIT_SPEC = { do: REMEDY.edit, field: DECLARE_FIELD.spec };
 const invalidSpec = (issue: string) => ({ cause: REFUSAL_CAUSE.invalid, field: DECLARE_FIELD.spec, issue });
 
 describe("a type's declaration", () => {
-	it("registers the type, and refuses it again with the remedy that opens the registered type", () => {
+	it("registers the type, and refuses it again with the remedy that opens the registered type", async () => {
 		const world = getDefaultWorld({});
-		expect(declareType(world, "Recipe", "id, with name, stored at private", ORIGIN).ok).toBe(true);
-		expect(declareType(world, "Recipe", "id, with name, stored at private", ORIGIN)).toMatchObject({
+		expect((await declareType(world, "Recipe", "id, with name, stored at private", ORIGIN)).ok).toBe(true);
+		expect(await declareType(world, "Recipe", "id, with name, stored at private", ORIGIN)).toMatchObject({
 			ok: false,
 			refused: { cause: REFUSAL_CAUSE.invalid, field: DECLARE_FIELD.domain, issue: REGISTERED_DOMAIN },
 			remedy: typeCollectionRemedy("Recipe"),
 		});
 	});
 
-	it("registers a field stated as an address, and refuses its relation without the statement", () => {
+	it("registers a field stated as an address, and refuses its relation without the statement", async () => {
 		const world = getDefaultWorld();
-		expect(declareType(world, "Recipe", "id, with author, stored at private", ORIGIN)).toMatchObject({
+		expect(await declareType(world, "Recipe", "id, with author, stored at private", ORIGIN)).toMatchObject({
 			ok: false,
 			errorMessage: expect.stringContaining(undecidedFormRefusal("Recipe", ["author"])),
 		});
-		expect(declareType(world, "Recipe", "id, with author as address, stored at private", ORIGIN).ok).toBe(true);
+		expect((await declareType(world, "Recipe", "id, with author as address, stored at private", ORIGIN)).ok).toBe(true);
 	});
 
 	it.each([
@@ -43,14 +44,14 @@ describe("a type's declaration", () => {
 		["id, with name as colour, stored at private", DECLARATION_ISSUE.unknownFieldType],
 		["id, painted blue, stored at private", DECLARATION_ISSUE.unrecognizedClause],
 		["id, with name", DECLARATION_ISSUE.storageLevel],
-	])("refuses the prose declaration %j with the issue %s and the remedy that edits it", (spec, issue) => {
-		expect(declareType(getDefaultWorld({}), "Recipe", spec, ORIGIN)).toMatchObject({ ok: false, refused: invalidSpec(issue), remedy: EDIT_SPEC });
+	])("refuses the prose declaration %j with the issue %s and the remedy that edits it", async (spec, issue) => {
+		expect(await declareType(getDefaultWorld({}), "Recipe", spec, ORIGIN)).toMatchObject({ ok: false, refused: invalidSpec(issue), remedy: EDIT_SPEC });
 	});
 
-	it.each(RESERVED_FIELD_NAMES)("refuses a field a read compares named %s, which a store's table keeps for a column of its own, and registers nothing", (name) => {
+	it.each(RESERVED_FIELD_NAMES)("refuses a field a read compares named %s, which a store's table keeps for a column of its own, and registers nothing", async (name) => {
 		const world = getDefaultWorld({});
 		const spec = JSON.stringify({ "@context": { code: "@id", [name]: REL_CONTEXT.name }, "@queryable": [name], "@accessLevel": Access.private });
-		expect(declareType(world, "Recipe", spec, ORIGIN)).toMatchObject({
+		expect(await declareType(world, "Recipe", spec, ORIGIN)).toMatchObject({
 			ok: false,
 			remedy: EDIT_SPEC,
 			errorMessage: expect.stringContaining(reservedNamesRefusal("Recipe", [name])),
@@ -58,8 +59,29 @@ describe("a type's declaration", () => {
 		expect(world.domains.recipe).toBeUndefined();
 	});
 
-	it("refuses a JSON-LD declaration its schema rejects at the field its issue names", () => {
-		expect(declareType(getDefaultWorld({}), "Recipe", JSON.stringify({ "@context": 3 }), ORIGIN)).toMatchObject({
+	it("is refused where a stepper's store can't hold it, before it registers, and a stepper reads the type among the registered ones", async () => {
+		const reason = "the store holds a table of that name";
+		const world = getDefaultWorld({});
+		const read: string[] = [];
+		class Store extends AStepper implements IHasCycles {
+			description = "a store that holds one type";
+			steps = declareSteps({});
+			cycles: IStepperCycles = {
+				declaringType: ({ label, domains }) => {
+					read.push(...Object.values(domains).flatMap(({ topology }) => (isPersisted(topology) && topology.persistedAs === label ? [label] : [])));
+					return label === "Recipe" ? Promise.reject(new Error(reason)) : Promise.resolve();
+				},
+			};
+		}
+		world.runtime.steppers = [new Store()];
+		expect(await declareType(world, "Recipe", "id, with name, stored at private", ORIGIN)).toMatchObject({ ok: false, refused: invalidSpec(reason), remedy: EDIT_SPEC });
+		expect(world.domains.recipe).toBeUndefined();
+		expect((await declareType(world, "Cook", "id, with name, stored at private", ORIGIN)).ok).toBe(true);
+		expect(read).toEqual(["Recipe", "Cook"]);
+	});
+
+	it("refuses a JSON-LD declaration its schema rejects at the field its issue names", async () => {
+		expect(await declareType(getDefaultWorld({}), "Recipe", JSON.stringify({ "@context": 3 }), ORIGIN)).toMatchObject({
 			ok: false,
 			refused: { cause: REFUSAL_CAUSE.invalid, field: `${DECLARE_FIELD.spec}.@context` },
 			remedy: { do: REMEDY.edit, field: `${DECLARE_FIELD.spec}.@context` },

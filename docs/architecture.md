@@ -200,7 +200,8 @@ endActuality(results)
 ```
 
 `featureStarted` runs once each stepper's `startFeature` has returned, and urakata-stepper registers in it each declared ticker
-whose options start it. Throughout actuality, `onEvent(event)` is called for each lifecycle event, log, or artifact. Monitors use this to observe and record actuality.
+whose options start it. `declaringType(label, domains)` runs before a type that a step or a saved
+declaration declares registers: a store makes the type's table in it, and a store that can't refuses the declaration. Throughout actuality, `onEvent(event)` is called for each lifecycle event, log, or artifact. Monitors use this to observe and record actuality.
 
 For example, when `click "Sign In"` executes:
 1. `beforeStep` debugger can pause here

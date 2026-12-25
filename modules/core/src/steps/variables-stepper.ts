@@ -564,7 +564,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		const id = declaredTypeKey(domain);
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, id, AccessQuery.all);
 		if (held !== undefined && world.domains[id] !== undefined && sameDeclaration(held, { origin, statements })) return actionOKWithProducts(held);
-		const checked = checkedType(world, domain, spec, origin);
+		const checked = await checkedType(world, domain, spec, origin);
 		if ("ok" in checked) return checked;
 		const declaration = { id, statements, origin, ...originSource(origin), generatedAtTime: recordTime(world), accessLevel: SAVED_DECLARATION_LEVEL };
 		return actionOKWithProducts(this.#unwritten.hold(declaration, () => registerDomains(world, [[checked.definition]])));
