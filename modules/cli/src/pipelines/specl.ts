@@ -45,6 +45,9 @@ function extendedSpecl(base: TSpecl, own: TSpecl, ownFile: string, baseFile: str
 	return merged;
 }
 
+/** Returns the bases a config states, each read from the config's directory, or that directory alone where it states none. */
+export const statedBases = ({ bases }: Pick<TSpecl, "bases">): readonly string[] => (bases === undefined ? ["."] : bases);
+
 /** Reads configs through one file system: the config a word or the bases name, with the config it extends, and the bases by their paths. */
 export class ConfigReader {
 	constructor(private readonly fs: TConfigFiles) {}

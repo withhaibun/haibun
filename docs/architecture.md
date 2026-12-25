@@ -479,9 +479,9 @@ and `@haibun/shu/waypoints` (views, and the ontology). An application's service 
 them once, in the `haibun-cli` call of its `serve` script, and its other launches run that script or read its bases through
 `haibunCliCalls`.
 
-A config names a library by its package beside its own base, such as `"bases": [".", "@haibun/shu/waypoints"]`, which `haibun-cli <config directory>` reads,
-and an instance's launch names it after the instance's directory in the same way, such as `start a haibun instance from
-"service,@example/waypoints" on port 8737 as host 3`. A group's config names a stepper, the config it extends and a
+A config names a library by its package beside its own base, such as `"bases": [".", "@haibun/shu/waypoints"]`, which `haibun-cli <config directory>` reads.
+A step that starts a run or an instance from a directory reads the same bases, and one that names libraries after the directory reads
+those in place of them, such as `start a haibun instance from "service,@example/waypoints" on port 8737 as host 3`. A group's config names a stepper, the config it extends and a
 `dependsOn` path by its package in the same way, such as `@haibun/cli/config.base.json`, and the cli finds the package from the
 group's directory as Node does, so a group doesn't name a parent path.
 

@@ -87,7 +87,7 @@ import {
 } from "./pipelines/run-command.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { JSON_FILE } from "./domains/config-file.js";
-import { ConfigReader } from "./pipelines/specl.js";
+import { ConfigReader, statedBases } from "./pipelines/specl.js";
 import { actualityEnded, INITIAL_ACTUALITY, transition, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
@@ -351,22 +351,23 @@ function admittedPlace(world: TWorld, doing: string, named: string, locate: () =
 
 /** Returns the bases `where` names, comma-separated as a command line names them: the first a config the child reads, or a directory
  *  that holds the config.json it reads, by its path or its package's export, and each after it a waypoint library by its path or its
- *  package, which is found from the config's directory. Each is resolved, so the child reads the bases this process names. Throws with
+ *  package, which is found from the config's directory. Where `where` names the config alone, they are those the config states, as a command line
+ *  that names a config reads them. Each is resolved, so the child reads the bases this process names. Throws with
  *  `doing` as the prefix when the config isn't there. */
 function configIn(world: TWorld, doing: string, where: string): TBases {
 	const [first, ...libraries] = basesFrom(where);
 	// The place is admitted before it is looked for, so a refused caller doesn't learn whether the host has a file.
 	const config = admittedPlace(world, doing, String(first), () => locatedConfig(String(first), process.cwd()));
 	const dir = path.dirname(config);
-	if (!supervisorPorts.fs.existsSync(config)) throw refusalError(configMissingRefusal(config));
-	return {
-		dir,
-		config,
-		bases: [
-			admittedPlace(world, doing, String(first), () => dir),
-			...libraries.map((library) => admittedPlace(world, doing, library, () => locatedBase(library, namesPackage(library) ? dir : process.cwd()))),
-		],
-	};
+	const { fs } = supervisorPorts;
+	if (!fs.existsSync(config)) throw refusalError(configMissingRefusal(config));
+	const located = (named: string, base: string, from: string) => admittedPlace(world, doing, named, () => locatedBase(base, from));
+	// A refusal states the caller's own word for a base that the config names by its path, and not that path.
+	const bases =
+		libraries.length === 0
+			? statedBases(new ConfigReader(fs).ofBases([config])).map((base) => located(namesPackage(base) ? base : String(first), base, dir))
+			: [located(String(first), ".", dir), ...libraries.map((library) => located(library, library, namesPackage(library) ? dir : process.cwd()))];
+	return { dir, config, bases };
 }
 
 /** Returns the bases of the space template `template` names: a config file, by its path or its package's export, which a space's config

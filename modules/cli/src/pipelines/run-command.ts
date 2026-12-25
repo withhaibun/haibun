@@ -17,7 +17,7 @@ import { OPTION_LIST } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { planOf } from "./plan-features.js";
-import { ConfigReader, readsDotenv } from "./specl.js";
+import { ConfigReader, readsDotenv, statedBases } from "./specl.js";
 import { externalDirectoriesOf } from "../domains/external-directories.js";
 import { obscuredSetting } from "@haibun/core/lib/steps/derivations/setting-secrets.js";
 import { dotenvAddresses } from "../derivations/dotenv-addresses.js";
@@ -145,7 +145,7 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 	const { parsed, config, configBases, direct, first, runDir } = r;
 	const { specl } = config;
 	const reader = new ConfigReader(ports.fs);
-	const bases = direct === undefined ? runBases(first, ports.fs, runDir) : reader.locate(specl.bases === undefined ? DIRECT_BASES : specl.bases, runDir);
+	const bases = direct === undefined ? runBases(first, ports.fs, runDir) : reader.locate(statedBases(specl), runDir);
 	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
 	const { env, environment, addresses, stated } = config.environment(shell);
 	const policyConfig = config.policy(parsed.policyConfig, stated);
@@ -231,9 +231,6 @@ export const runBases = (named: string | undefined, fs: TConfigFiles, from: stri
 /** A base a command names, read from `runDir`: a package's export found from there, and a path joined to it. */
 const inRunDir = (base: string, runDir: string, fs: TConfigFiles): string =>
 	namesPackage(base) ? fs.packageLocation(base, runDir) : path.isAbsolute(base) ? base : path.join(runDir, base);
-
-/** The bases of a direct run of a config that doesn't state them: the config's directory. */
-const DIRECT_BASES = ["."];
 
 /** The reason a run of statements doesn't skip its features by a recorded pass. */
 export const STATEMENTS_NOT_RECORDED = "a pass isn't recorded for a run of statements";

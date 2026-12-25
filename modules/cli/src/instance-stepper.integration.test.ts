@@ -1056,18 +1056,44 @@ describe("launching an instance", () => {
 		expect((await started).errorMessage).toContain(instanceFeaturesEndedRefusal(where, ""));
 	});
 
-	it("runs the child with the waypoint libraries named after its directory, a package's found from that directory", async () => {
+	describe("the bases a child reads", () => {
 		const LIBRARY = "@haibun/launched-library";
+		const EXPORT = `${LIBRARY}/waypoints`;
+		/** Installs the library in the directory `where`. */
 		const installed = (where: string) => {
 			const at = path.join(where, "node_modules", LIBRARY);
 			nodeFS.mkdirSync(at, { recursive: true });
 			nodeFS.writeFileSync(path.join(at, "package.json"), JSON.stringify({ name: LIBRARY, exports: { "./waypoints": "./waypoints" } }));
-			return [`${LIBRARY}/waypoints`, path.join(where, "own-waypoints")];
 		};
-		const { started, where, forked } = launching(() => Promise.resolve(SERVES(HOST_ID)), installed);
-		await started;
-		const bases = [where, path.join(where, "node_modules", LIBRARY, "waypoints"), path.join(where, "own-waypoints")];
-		expect(forked.mock.calls[0]?.[0]).toEqual(["-c", path.join(where, "config.json"), OPTIONS_END, bases.join(",")]);
+		const argsOf = (where: string) => {
+			const bases = [where, path.join(where, "node_modules", LIBRARY, "waypoints"), path.join(where, "own-waypoints")];
+			return ["-c", path.join(where, "config.json"), OPTIONS_END, bases.join(",")];
+		};
+
+		it("are its directory and the waypoint libraries named after it, a package's found from that directory", async () => {
+			const { started, where, forked } = launching(
+				() => Promise.resolve(SERVES(HOST_ID)),
+				(at) => {
+					installed(at);
+					return [EXPORT, path.join(at, "own-waypoints")];
+				},
+			);
+			await started;
+			expect(forked.mock.calls[0]?.[0]).toEqual(argsOf(where));
+		});
+
+		it("are those its config states where the call names the config alone, as a run of that config from a command line reads them", async () => {
+			const { started, where, forked } = launching(
+				() => Promise.resolve(SERVES(HOST_ID)),
+				(at) => {
+					installed(at);
+					nodeFS.writeFileSync(path.join(at, "config.json"), JSON.stringify({ steppers: [], bases: [".", EXPORT, "own-waypoints"] }));
+					return [];
+				},
+			);
+			await started;
+			expect(forked.mock.calls[0]?.[0]).toEqual(argsOf(where));
+		});
 	});
 
 	it("returns the instance once its handshake states that it serves", async () => {
