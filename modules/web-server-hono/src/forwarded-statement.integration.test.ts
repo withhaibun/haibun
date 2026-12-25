@@ -26,11 +26,14 @@ import { OF_FEATURE_ACTION, PROVE_KEY } from "@haibun/core/lib/transport/domains
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { SHOW_STEPS_ACTION } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { ASSUMING_MODE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
-import { Access, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, ACCESS_BROADEST_FIRST, AccessQuery, NOTE_LABEL, noteDomainDefinition, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
-import { OK, VERDICT, verdictOf, type TStepResult } from "@haibun/core/lib/domains/protocol.js";
-import { UNITS_GIVEN } from "@haibun/core/lib/steps/domains/contract.js";
+import { OK, VERDICT, verdictOf, type THaibunEvent, type TStepResult } from "@haibun/core/lib/domains/protocol.js";
+import { callLevelOf } from "@haibun/core/lib/domains/capability-context.js";
+import { recordChange, UNITS_GIVEN } from "@haibun/core/lib/steps/domains/contract.js";
+import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import WebServerStepper from "./web-server-stepper.js";
 
 /** The host's id, which `on host` names and its handshake states. */
@@ -74,6 +77,7 @@ const SUPPLIED = "urn:example:supplied";
 /** Steps that each require an action of their own. */
 class Probe extends AStepper {
 	description = "Steps that require an action each.";
+	cycles = { getConcerns: () => ({ domains: [noteDomainDefinition] }) };
 	steps = declareSteps({
 		supplies: {
 			capability: READS_NOTHING_ITSELF,
@@ -99,14 +103,27 @@ class Probe extends AStepper {
 				return Promise.resolve(OK);
 			},
 		},
+		keeps: {
+			description: TEST_STEP,
+			gwta: `probe keeps {value: ${DOMAIN_TEXT}}`,
+			contract: { changes: [recordChange(NOTE_LABEL)] },
+			action: async ({ value }: { value: string }) => {
+				const world = this.getWorld();
+				await world.shared
+					.getStore()
+					.create({ "@type": NOTE_LABEL, body: value, author: "probe", generatedAtTime: AT, accessLevel: callLevelOf({ type: NOTE_LABEL, levels: ACCESS_BROADEST_FIRST }) });
+				world.eventLogger.info(`${value} is kept`);
+				return OK;
+			},
+		},
 		a: { description: TEST_STEP, gwta: "probe a", capability: PROBE.a, action: async () => OK },
 		b: { description: TEST_STEP, gwta: "probe b", capability: PROBE.b, action: async () => OK },
 		undecided: { description: TEST_STEP, gwta: "probe undecided", action: async () => ({ ...actionNotOK("no assertion"), verdict: VERDICT.unknown }) },
 	});
 }
 
-/** The host serves until the cases end. */
-const serving = { ready: Promise.withResolvers<void>(), released: Promise.withResolvers<void>() };
+/** The host serves until the cases end, and is ready with its world, whose store holds the feature's records. */
+const serving = { ready: Promise.withResolvers<TWorld>(), released: Promise.withResolvers<void>() };
 class Serves extends AStepper {
 	description = "Serves until the cases end.";
 	steps = declareSteps({
@@ -114,7 +131,7 @@ class Serves extends AStepper {
 			description: TEST_STEP,
 			gwta: "serves until released",
 			action: async () => {
-				serving.ready.resolve();
+				serving.ready.resolve(this.getWorld());
 				await serving.released.promise;
 				return OK;
 			},
@@ -127,6 +144,9 @@ const SHARED: CStepper[] = [AuthorityStepper, Haibun, LogicStepper, VariablesSte
 
 describe("a statement on another host", () => {
 	let port: number;
+	let host: TWorld;
+	/** The events the host logged. */
+	const logged: THaibunEvent[] = [];
 	let hostRan: Promise<unknown>;
 
 	beforeAll(async () => {
@@ -136,10 +156,11 @@ describe("a statement on another host", () => {
 			moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },
 		});
 		world.tag = actualityTag(HOST);
+		world.eventLogger.subscribe((event) => void logged.push(event));
 		const grants = Object.values(HOLDER).map(({ name, grant }) => `accept authority from "${name}" for "${grant.join(",")}"`);
 		const content = ['webserver is listening for "forwarded statements"', ...grants, "serves until released"].join("\n");
 		hostRan = testWithWorld(world, content, [WebServerStepper, FakeAuthorityStepper, Serves, ...SHARED]);
-		await Promise.race([serving.ready.promise, hostRan.then((ran) => Promise.reject(new Error(`the host ended before serving: ${JSON.stringify(ran)}`)))]);
+		host = await Promise.race([serving.ready.promise, hostRan.then((ran) => Promise.reject<TWorld>(new Error(`the host ended before serving: ${JSON.stringify(ran)}`)))]);
 	});
 
 	afterAll(async () => {
@@ -238,5 +259,25 @@ describe("a statement on another host", () => {
 		const last = await lastOf(HOLDER.every, [`on host ${HOST}, probe notes because "its key was revoked"`]);
 		expect(last.ok, JSON.stringify(last)).toBe(true);
 		expect(READ).toEqual(["its key was revoked"]);
+	});
+
+	it.each([
+		["at a level no more readers read than its arguments, where the launcher states none", "", Access.private],
+		["at the level the launcher states", `at access "${Access.public}", `, Access.public],
+	])("holds what the host derives from a private argument %s", async (_name, stated, level) => {
+		const word = `word at ${level}`;
+		const last = await lastOf(HOLDER.every, [`given word as "${word}"`, `on host ${HOST}, ${stated}reading at "${Access.public}", probe keeps word`]);
+		expect(last.ok, JSON.stringify(last)).toBe(true);
+		const notes = await readUpTo(host.shared.getStore(), { accessLevel: AccessQuery.all, label: NOTE_LABEL }, MAX_PAGE_ROWS);
+		expect(
+			notes.filter((note) => JSON.stringify(note).includes(word)).map(({ accessLevel }) => accessLevel),
+			"the record its step writes",
+		).toEqual([level]);
+		const events = logged.filter((event) => JSON.stringify(event).includes(word));
+		expect(events.length).toBeGreaterThan(0);
+		expect(
+			events.filter(({ accessLevel }) => accessLevel !== Access.private).map(({ kind }) => kind),
+			"the events that quote it",
+		).toEqual([]);
 	});
 });

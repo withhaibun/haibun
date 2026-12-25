@@ -60,6 +60,14 @@
 							"opened"
 						]
 					},
+					"argumentsAt": {
+						"type": "string",
+						"enum": [
+							"private",
+							"public",
+							"opened"
+						]
+					},
 					"audience": {
 						"type": "string",
 						"minLength": 1
@@ -174,6 +182,14 @@
 							"opened"
 						]
 					},
+					"argumentsAt": {
+						"type": "string",
+						"enum": [
+							"private",
+							"public",
+							"opened"
+						]
+					},
 					"audience": {
 						"type": "string",
 						"minLength": 1
@@ -243,7 +259,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 54
+				"const": 55
 			},
 			"hostId": {
 				"type": "number"

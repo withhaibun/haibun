@@ -46,7 +46,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 54;
+export const RPC_PROTOCOL = 55;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -72,6 +72,9 @@ export const RpcEnvelopeSchema = z.object({
 	 *  level and a combinator states one (`at access`). The server writes at it within the record's type's levels and the caller's
 	 *  write bound, so a caller doesn't write wider than it may. */
 	writingAt: AccessLevelSchema.optional(),
+	/** The level at which the caller read the values its arguments hold, where the caller's line names them. It limits what the server records of the
+	 *  call and what the call derives without a stated level, and it isn't a level the caller states for them, which `writingAt` is. */
+	argumentsAt: AccessLevelSchema.optional(),
 	/** The audience of a confined caller. The server adds it to the audiences that already confine the call. A call that a confined
 	 *  caller makes to another instance stays within the caller's audience. */
 	audience: z.string().min(1).optional(),

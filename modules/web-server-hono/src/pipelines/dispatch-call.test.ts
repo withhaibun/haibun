@@ -171,7 +171,7 @@ describe("a call that doesn't prove a key", () => {
 });
 
 describe("a call's write level", () => {
-	it("is the level its envelope states, which each record its step writes that doesn't state one is written at", async () => {
+	it("is the level its envelope states to write at, and not the level its arguments were read at, which limits what the call derives", async () => {
 		const world = getDefaultWorld();
 		world.runtime.backgrounds = [];
 		const stepper = new RelayStepper();
@@ -179,12 +179,12 @@ describe("a call's write level", () => {
 		const within = { registry: new StepRegistry([stepper], world), world, steppers: [stepper] };
 		const caller = callerOf([RELAY], ["*"]);
 		WRITTEN_AT.length = 0;
-		for (const writingAt of [Access.opened, undefined]) {
+		for (const levels of [{ writingAt: Access.opened }, { argumentsAt: Access.opened }, {}]) {
 			const called = calledStep(within, { method: "RelayStepper-notesItsWriteLevel", params: {}, asks: undefined, under: undefined }, caller);
 			if ("refused" in called) throw new Error(called.refused.error);
-			expect((await dispatchCall(within, caller, called.featureStep, { writingAt })).ok).toBe(true);
+			expect((await dispatchCall(within, caller, called.featureStep, levels)).ok).toBe(true);
 		}
-		expect(WRITTEN_AT).toEqual([Access.opened, undefined]);
+		expect(WRITTEN_AT).toEqual([Access.opened, undefined, undefined]);
 	});
 });
 

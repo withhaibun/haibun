@@ -14,9 +14,8 @@ import { InvalidInput } from "@haibun/core/lib/tool-validation.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import type { StepTool } from "@haibun/core/lib/step-registry.js";
 import { allocateCallPath, allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
-import { verifiedCallerAt, mayRun, runInCall, runReadingAt, runWritingAt, turnBound, type TBoundaryCaller } from "@haibun/core/lib/domains/capability-context.js";
+import { verifiedCallerAt, mayRun, runAtLevels, runInCall, turnBound, type TBoundaryCaller, type TEnvelopeLevels } from "@haibun/core/lib/domains/capability-context.js";
 import { narrowedTurn } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
-import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { notARead } from "../domains/web-server.js";
 import { isRead, leavesRecord, narrowedAudience, recordsCall } from "@haibun/core/lib/domains/actions.js";
 import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
@@ -144,19 +143,11 @@ export const thrownRefusal = (method: string, err: unknown, said: string): TRpcR
 	refusalStating(method, err instanceof InvalidInput ? err.refusal : carriedRefusal(err), `${said}: ${errorDetail(err)}`);
 
 /** Runs a call's step as whoever proved themselves at the boundary, holding only what the request presented, so what the step
- *  records names the reader who called it rather than the process that carried it out, reading at `readingAt` at most and writing a
- *  record that doesn't state its level at `writingAt`, where the
- *  call requests a level. The server was started inside a step of actuality, and a caller doesn't hold what that step held. */
-export function dispatchCall(
-	within: DispatchContext,
-	caller: TCaller,
-	featureStep: TFeatureStep,
-	levels: { readingAt?: AccessLevel; writingAt?: AccessLevel },
-	asks?: TStepCall["asks"],
-): Promise<TStepResult> {
+ *  records names the reader who called it rather than the process that carried it out, at the levels the call's envelope states. The server was started inside a step of actuality, and a caller doesn't hold what that step held. */
+export function dispatchCall(within: DispatchContext, caller: TCaller, featureStep: TFeatureStep, levels: TEnvelopeLevels, asks?: TStepCall["asks"]): Promise<TStepResult> {
 	// A call that requests a read leaves no record, as the envelope states, a ViewAction's included: a view reads its step again to follow
 	// actuality, and a record of each such read would announce a step's end to the view that read it.
 	return runInCall(asks === "read" ? { ...verifiedCallerAt(caller), unrecorded: true } : verifiedCallerAt(caller), () =>
-		runReadingAt(levels.readingAt, () => runWritingAt(levels.writingAt, () => proveClaimed(within, featureStep))),
+		runAtLevels(levels, () => proveClaimed(within, featureStep)),
 	);
 }

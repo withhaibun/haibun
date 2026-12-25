@@ -16,7 +16,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as z from "zod";
-import { Access, AccessLevelSchema, narrowerAccess, narrowerCeiling, type AccessCeiling, type AccessLevel } from "./resources.js";
+import { Access, AccessLevelSchema, narrowerAccess, narrowerCeiling, readMoreWidely, type AccessCeiling, type AccessLevel } from "./resources.js";
 import {
 	AllowedActionsSchema,
 	capabilityAllows,
@@ -68,7 +68,7 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
 /** A step in flight: its path, the level its logs report at, the writes its contract allows, the outermost step of its call, and the
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
  *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any.
- *  `argumentsAt` returns the level the step read its arguments at, where that is above the level its call reads at.
+ *  `argumentsAt` returns the level the step read the values its arguments name at, where they name any.
  *  `turns` is each level that a model's turn the step opens reads at, once, which its record states once it ends. `ends` is the end of each period that the step, or a step
  *  beneath it, compared with the time of verification and that hadn't ended, as ISO times, of which its record states the earliest. */
 export type TStepInFlight = {
@@ -129,6 +129,8 @@ const CallContextSchema = z
 		asOf: z.custom<TAsOf>().optional(),
 		/** The level each record the call writes is stored at where the write doesn't state one and the store doesn't hold the record. */
 		writeLevel: AccessLevelSchema.optional(),
+		/** The level at which another instance read the values that the call's arguments hold, as the call's envelope states it. */
+		argumentsAt: AccessLevelSchema.optional(),
 		/** The time the `until` around the call ends at, in the clock's milliseconds, which a step that waits for an event waits until at most. */
 		deadline: z.number().optional(),
 		/** The named store targeted by `at store {store}, {statement}` for the duration of the call. */
@@ -211,6 +213,22 @@ export function runWritingAt<T>(level: AccessLevel | undefined, within: () => T)
 	if (call === undefined) throw new Error(`a write at ${level} was started outside a call, so no caller's actions limit it. Run it inside a call`);
 	return runInCall({ ...call, writeLevel: level }, within);
 }
+
+/** The levels a call's envelope states: the level the caller reads at, the level a combinator around the call states for its writes, and the level at
+ *  which the caller read the values it sends. */
+export type TEnvelopeLevels = { readingAt?: AccessLevel | undefined; writingAt?: AccessLevel | undefined; argumentsAt?: AccessLevel | undefined };
+
+/** Runs `within` as the call in progress at the levels its envelope states. `argumentsAt` is a limit and not a stated level: what the call records or
+ *  derives from its arguments, and states no level for, is read by no more readers than the arguments are. */
+export const runAtLevels = <T>({ readingAt, writingAt, argumentsAt }: TEnvelopeLevels, within: () => Promise<T>): Promise<T> =>
+	runInCall({ ...callInForce(), argumentsAt }, () => runReadingAt(readingAt, () => runWritingAt(writingAt, within)));
+
+/** Returns the level at which the values that the arguments of the step in flight name were read, by the step or by the instance that sent its
+ *  call, or undefined where they name none. */
+export const callArgumentsAt = (): AccessLevel | undefined => {
+	const call = inCall();
+	return call?.step?.argumentsAt?.() ?? call?.argumentsAt;
+};
 
 /** Runs `within` with `deadline` as the time its call's waits end at, or the call's own where that is sooner; outside a call, as it is. */
 export function runBefore<T>(deadline: number | undefined, within: () => T): T {
@@ -639,15 +657,18 @@ export const callTurn = (): { turn?: TReaderLimit } => {
 };
 
 /** Returns the bound of the writes and events of the call in progress: the call's ceiling, what its caller holds, whether it reads records, and
- *  what confines its private reads, with the level its step read its arguments at. The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't
+ *  what confines its private reads, with the level its arguments were read at where that is above the ceiling. The call writes into private records of its audience only. A caller that doesn't hold a read action hasn't
  *  read a record, so a ceiling doesn't bound its writes. Its write is gated by the write's own action, and `writtenAt` writes it at the level it
  *  states or its type declares. */
 // C-DECISION: `reading at` narrows what a step reads and states no level to write at, and the step still reads its arguments as its author does. So what the step writes and states no level for, a record
 // or an event, is at least as private as those arguments, and a line that writes a private value at a wider level states that level (`at access`).
 export function writeBound(): TWriteBound {
-	const { readScope: scope, held, step } = { ...inCall() };
+	const { readScope: scope, held } = { ...inCall() };
 	const refused = scope !== undefined && "refusal" in scope;
-	return { ceiling: refused ? undefined : scope?.ceiling, held, readsRecords: !refused, argumentsAt: step?.argumentsAt?.(), ...confinementOf(scope) };
+	const ceiling = refused ? undefined : scope?.ceiling;
+	const readAt = callArgumentsAt();
+	const argumentsAt = ceiling !== undefined && readAt !== undefined && readMoreWidely(ceiling, readAt) ? readAt : undefined;
+	return { ceiling, held, readsRecords: !refused, argumentsAt, ...confinementOf(scope) };
 }
 
 /** Returns `call` with its reads also confined to the `audience` a presented capability states, and its openings also bounded by the

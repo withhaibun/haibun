@@ -1,7 +1,7 @@
 import { moreRestricted, type AccessLevel } from "../../domains/resources.js";
 import type { TSeqPath } from "../../domains/protocol.js";
 
-/** A step in progress: the level its record states, and the most private level at which it, or a step beneath it, read arguments above the level its call reads at, where one did. */
+/** A step in progress: the level its record states, and the most private level at which it, or a step beneath it, read a value its arguments name, where one did. */
 export type TStepLevel = { readonly level: AccessLevel; readAt: AccessLevel | undefined };
 
 const morePrivate = (one: AccessLevel | undefined, other: AccessLevel): AccessLevel => (one === undefined ? other : moreRestricted(one, other));
@@ -13,7 +13,7 @@ const morePrivate = (one: AccessLevel | undefined, other: AccessLevel): AccessLe
 export class StepLevels {
 	readonly #held = new Map<string, TStepLevel>();
 
-	/** Holds the step at `path`, whose record states `level`. `readAt` is the level it reads its arguments at, where they are above its call's level. Each step above it in progress may quote what its record
+	/** Holds the step at `path`, whose record states `level`. `readAt` is the level it reads the values its arguments name at, where they name any. Each step above it in progress may quote what its record
 	 *  states above the call's level, as `narrowed` states it does. Returns the step's level, which a write the step makes after it ends reads too. */
 	begin(path: TSeqPath, level: AccessLevel, readAt: AccessLevel | undefined, narrowed: boolean): Readonly<TStepLevel> {
 		const begun: TStepLevel = { level, readAt };

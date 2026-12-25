@@ -30,7 +30,7 @@ import { recordsCall, mayCall } from "@haibun/core/lib/domains/actions.js";
 import { activeSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { SERVING } from "@haibun/core/lib/domains/serving.js";
 import { streamContext } from "@haibun/core/lib/step-stream-context.js";
-import { REQUEST_CALL, verifiedCallerAt, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { REQUEST_CALL, verifiedCallerAt, runAtLevels, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
@@ -85,7 +85,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 					// Whoever proved themselves at this boundary acts inside it, holding what it presented and reading within the
 					// read it holds, or the narrower level it requested, as in a dispatched step. A caller that doesn't
 					// hold a read action is refused each read and write of records.
-					return await runInCall(verifiedCallerAt(caller), () => runReadingAt(msg.readingAt, () => runWritingAt(msg.writingAt, () => served.handle(params))));
+					return await runInCall(verifiedCallerAt(caller), () => runAtLevels(msg, () => served.handle(params)));
 				} catch (err) {
 					return thrownRefusal(method, err, "the served method failed");
 				}
@@ -104,7 +104,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 				// What a step reads is bounded by the read its caller holds, in dispatch, and by the level the call requested,
 				// which can only be narrower.
 				const baseIri = requestBaseIri(request?.headers, webserver.origins);
-				const hr = await runWithRequestContext({ baseIri }, () => dispatchCall(within, caller, featureStep, { readingAt: msg.readingAt, writingAt: msg.writingAt }, msg.asks));
+				const hr = await runWithRequestContext({ baseIri }, () => dispatchCall(within, caller, featureStep, msg, msg.asks));
 				if (!hr.ok) return resultRefusal(within, called, hr, msg.asks);
 				// A step that isn't a read states the path and the id of its record, from which a reader reads why it holds and names what it did.
 				const answered = hr.products === undefined ? ANSWERED_WITHOUT_PRODUCTS : hr.products;
