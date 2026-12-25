@@ -598,6 +598,10 @@ references to the same caller.
 - A read doesn't state which ids it left out, so code doesn't take a missing reference for a fact about the record. It decides
   by what the record states: the root of a chain of capabilities is the one whose id is a root's, and not one without a parent.
 
+Every store runs `describeAudience` (`modules/core/src/lib/test/audience-conformance.ts`), which has an entry for each read of the
+store's port. A read added to the port compiles once it has one. The suite reads as a public caller before and after the store holds a
+private record, by each entry, and the two outcomes are equal, refusals included. A record that names the private one then doesn't name it.
+
 ## Running for years
 
 An actuality that serves requests runs until it is stopped, so each thing it does again and again touches as many rows
