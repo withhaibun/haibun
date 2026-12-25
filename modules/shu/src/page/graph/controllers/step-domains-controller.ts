@@ -23,8 +23,8 @@ import { persistingUnder, provideGraphScope } from "./graph-scope.js";
 /** The slot the chain's graph is placed in, and the scope it keeps its settings under. */
 export const CHAIN_GRAPH = { slot: "domain-chain-graph", scope: "domain-chain" } as const;
 
-/** What the chain links its nodes to: the view of the type each domain persists as, which the registry states, and a step's record. */
-const chainLinks = (): TChainLinks => ({ typeOf: persistedTypeOf, stepShownAs: () => typeShownIn(SHU_TAG.STEP_DETAIL) });
+/** What a projected graph links its nodes to: the view of the type each domain persists as, which the registry states, and a step's record. */
+export const chainLinks = (): TChainLinks => ({ typeOf: persistedTypeOf, stepShownAs: () => typeShownIn(SHU_TAG.STEP_DETAIL) });
 
 /** The element that shows the step domains: a Lit host whose controllers the controller joins. */
 type TStepDomainsHost = ReactiveControllerHost & HTMLElement;

@@ -20,6 +20,8 @@ export const SCENE_STYLES = html`
 	shu-graph-scene #polymorphic-a11y button { user-select: text; background: none; border: 0; padding: 0; margin: 0; font: inherit; text-align: left; color: var(--shu-accent); cursor: pointer; }
 	shu-graph-scene #polymorphic-a11y button:hover, shu-graph-scene #polymorphic-a11y button:focus-visible { text-decoration-thickness: 2px; }
 	shu-graph-scene #polymorphic-a11y button[aria-current="true"] { font-weight: 600; }
+	shu-graph-scene #polymorphic-a11y button[aria-disabled="true"] { color: var(--shu-fg); cursor: default; }
+	shu-graph-scene #polymorphic-a11y button[aria-disabled="true"] .reading-label { text-decoration: none; }
 	shu-graph-scene #polymorphic-a11y ol { margin: 0; padding-left: 3em; }
 	shu-graph-scene #polymorphic-a11y ol > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--shu-space-1) var(--shu-space-3); padding: var(--shu-space-1) 0; }
 	shu-graph-scene #polymorphic-a11y ol > li > button { display: inline-flex; align-items: baseline; gap: var(--shu-space-2); }

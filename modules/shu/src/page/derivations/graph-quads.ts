@@ -5,13 +5,13 @@
  */
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { kindOfEdge, kindOfNode, type TGraph } from "../domains/graph.js";
+import { kindOfEdge, kindOfNode, type TGraphShape } from "../domains/graph.js";
 
 /** The message for an edge that names a node the graph doesn't hold. */
 export const edgeNamesUnheldNodeRefusal = (id: string): string => `graph edge names node "${id}", which the graph does not hold`;
 
 /** The quads of a projected graph, and one cluster per kind titling each of its nodes. */
-export function graphToQuads(graph: TGraph): { quads: TQuad[]; clusters: TCluster[] } {
+export function graphToQuads(graph: TGraphShape): { quads: TQuad[]; clusters: TCluster[] } {
 	const kinds = new Map(graph.nodes.map((node) => [node.id, kindOfNode(node)]));
 	const kindOf = (id: string): string => {
 		const kind = kinds.get(id);
@@ -30,7 +30,7 @@ export function graphToQuads(graph: TGraph): { quads: TQuad[]; clusters: TCluste
 		const predicate = edge.label ?? edge.rel ?? kindOfEdge(edge);
 		quads.push({ subject: edge.from, predicate, object: edge.to, namedGraph: kindOf(edge.from), objectType: kindOf(edge.to), timestamp: 0, accessLevel });
 	}
-	const byKind = new Map<string, TGraph["nodes"]>();
+	const byKind = new Map<string, TGraphShape["nodes"]>();
 	for (const node of graph.nodes) {
 		const kind = byKind.get(kindOf(node.id));
 		if (kind === undefined) byKind.set(kindOf(node.id), [node]);

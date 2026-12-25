@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { edgeNamesUnheldNodeRefusal, graphToQuads } from "./graph-quads.js";
 import { buildGraphModelFromQuads } from "../../derivations/graph-model.js";
-import { EDGE_KIND, NODE_KIND, type TGraph } from "../domains/graph.js";
+import { EDGE_KIND, NODE_KIND, type TGraphShape } from "../domains/graph.js";
 
-const GRAPH: TGraph = {
+const GRAPH: TGraphShape = {
 	nodes: [
 		{ id: "doc", label: "doc", kind: NODE_KIND.reachable },
 		{ id: "holder", label: "holder", kind: NODE_KIND.satisfied },

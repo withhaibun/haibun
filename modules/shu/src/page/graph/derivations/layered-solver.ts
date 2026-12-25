@@ -5,7 +5,7 @@
  * option can still flatten it). Pure and headless, asserted without a scene.
  */
 import { layeredLayout, type LayeredMetrics } from "./layered-layout.js";
-import type { TGraph } from "../../domains/graph.js";
+import type { TGraphShape } from "../../domains/graph.js";
 import { labelHalfWidth, chipTextHeight, LAYERED_RANK_GAP, LAYERED_SIBLING_GAP } from "./layout-forces.js";
 
 type LayeredNode = { id: string; label: string };
@@ -33,7 +33,7 @@ export const CHIP_METRICS: LayeredMetrics = {
 };
 
 export function layeredPositions(nodes: ReadonlyArray<LayeredNode>, edges: ReadonlyArray<LayeredEdge>, direction: LayeredDirection): Map<string, { x: number; y: number }> {
-	const graph: TGraph = { nodes: nodes.map((n) => ({ id: n.id, label: n.label })), edges: edges.map((e) => ({ from: e.from, to: e.to })), direction };
+	const graph: TGraphShape = { nodes: nodes.map((n) => ({ id: n.id, label: n.label })), edges: edges.map((e) => ({ from: e.from, to: e.to })), direction };
 	const laid = layeredLayout(graph, CHIP_METRICS);
 	const out = new Map<string, { x: number; y: number }>();
 	// LaidOutGraph boxes are top-left + w/h; the force target is the box centre.

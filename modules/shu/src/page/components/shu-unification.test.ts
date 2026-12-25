@@ -36,7 +36,7 @@ import { RPC_METHOD } from "../../domains/elements.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-presenter.test-fake.js";
 import { presenterIn } from "../controllers/presenter-controller.js";
-import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { desiredPaneFor } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
@@ -69,6 +69,8 @@ const ISSUE_REPORT = stepMethodName("Issue", "issueReport");
 
 /** The panes a view requests through a reference, in order. */
 const requested: unknown[] = [];
+/** The ids of two facts, each the record of the step that asserted it. */
+const [FACT_ID, OTHER_FACT_ID] = ["1790000000000-1.0.1.1", "1790000000000-1.0.1.2"] as const;
 vi.mock("../controllers/pane-controller.js", async (actual) => ({
 	...(await actual<typeof import("../controllers/pane-controller.js")>()),
 	requestPaneFrom: (_from: unknown, pane: unknown) => requested.push(pane),
@@ -177,7 +179,8 @@ describe("shu-unification", () => {
 			class FakeSpinner extends HTMLElement {}
 			customElements.define(SHU_TAG.SPINNER, FakeSpinner);
 		}
-		declareFakeGraphPresenter({}, []);
+		// A fact in a goal's graph opens the step that produced it, whose type the site shows in the step's view.
+		declareFakeGraphPresenter({ [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } }, [SEQ_PATH_LABEL]);
 	});
 
 	afterEach(() => handle.teardown());
@@ -319,8 +322,12 @@ describe("shu-unification", () => {
 		};
 		document.addEventListener("step-choose", onChoose);
 		presenter.openNode(step);
+		presenter.openNode("arg:issuer");
 		document.removeEventListener("step-choose", onChoose);
-		expect(chosen).toEqual([ISSUE_REPORT]);
+		expect(chosen, "a step opens its form, and an argument the form of the step that takes it").toEqual([ISSUE_REPORT, ISSUE_REPORT]);
+		requested.length = 0;
+		presenter.openNode("goal:report");
+		expect(requested, "the goal opens the view of its type").toEqual([{ paneType: "type", persistedAs: "report" }]);
 
 		await openGoal(panel, "report");
 		expect(presenterIn(panel, "goal-graph-report"), "a closed goal's graph goes with it").toBeUndefined();
@@ -371,14 +378,14 @@ describe("shu-unification", () => {
 					kind: "composite",
 					domain: "report",
 					fields: [
-						{ fieldName: "issuer", fieldDomain: "issuer-vertex", fieldType: "object", optional: false, kind: "fact", factId: "fact-1" },
+						{ fieldName: "issuer", fieldDomain: "issuer-vertex", fieldType: "object", optional: false, kind: "fact", factId: FACT_ID },
 						{ fieldName: "subject", fieldDomain: "", fieldType: "string", optional: false, kind: "argument" },
 					],
 				},
 				{
 					kind: "composite",
 					domain: "report",
-					fields: [{ fieldName: "issuer", fieldDomain: "issuer-vertex", fieldType: "object", optional: false, kind: "fact", factId: "fact-2" }],
+					fields: [{ fieldName: "issuer", fieldDomain: "issuer-vertex", fieldType: "object", optional: false, kind: "fact", factId: OTHER_FACT_ID }],
 				},
 			],
 		};
@@ -424,14 +431,14 @@ describe("shu-unification", () => {
 					resolution: {
 						verdict: "proved",
 						goal: "permit",
-						factIds: ["fact-1"],
+						factIds: [FACT_ID],
 						plans: [{ steps: [{ stepperName: "Issue", stepName: "issuePermit", gwta: "issue", produces: "report" }], bindings: [{ kind: "argument", domain: "issuer" }] }],
 					},
 				},
 			],
 		});
 		await openGoal(panel, "permit");
-		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("permit")))?.textContent).toContain("fact-1");
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("permit")))?.textContent).toContain(FACT_ID);
 		expect(entryPart(panel.shadowRoot, targetSelector(SHU_TARGETS.goal("permit")), "detail")).toContain(RUN_AGAIN_SAID);
 		expect(panel.shadowRoot?.querySelectorAll(concernSelector({ concern: SHU_CONCERNS["start-path"] })).length).toBe(1);
 	});

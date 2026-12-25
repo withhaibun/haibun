@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { layeredLayout } from "./layered-layout.js";
 import { CHIP_METRICS } from "./layered-solver.js";
-import type { TGraph } from "../../domains/graph.js";
+import type { TGraphShape } from "../../domains/graph.js";
 
-const chain: TGraph = {
+const chain: TGraphShape = {
 	nodes: [
 		{ id: "a", label: "A" },
 		{ id: "b", label: "B" },
@@ -37,7 +37,7 @@ describe("layeredLayout", () => {
 	});
 
 	it("siblings in one layer stack on the cross axis without overlapping", () => {
-		const branch: TGraph = {
+		const branch: TGraphShape = {
 			nodes: [
 				{ id: "root", label: "root" },
 				{ id: "x", label: "x" },
@@ -59,7 +59,7 @@ describe("layeredLayout", () => {
 	});
 
 	it("a group box encloses its member nodes", () => {
-		const g: TGraph = {
+		const g: TGraphShape = {
 			nodes: [
 				{ id: "a", label: "A", group: "G" },
 				{ id: "b", label: "B", group: "G" },
@@ -80,7 +80,12 @@ describe("layeredLayout", () => {
 	});
 
 	it("a parent group encloses its child group (nesting)", () => {
-		const g: TGraph = { nodes: [{ id: "a", label: "A", group: "child" }], edges: [], groups: { parent: { label: "P" }, child: { label: "C", parent: "parent" } }, direction: "LR" };
+		const g: TGraphShape = {
+			nodes: [{ id: "a", label: "A", group: "child" }],
+			edges: [],
+			groups: { parent: { label: "P" }, child: { label: "C", parent: "parent" } },
+			direction: "LR",
+		};
 		const out = layeredLayout(g, CHIP_METRICS);
 		const p = out.groups.find((x) => x.id === "parent");
 		const c = out.groups.find((x) => x.id === "child");
@@ -93,7 +98,7 @@ describe("layeredLayout", () => {
 
 describe("the parts of a node", () => {
 	/** A root with a part that has three parts of its own, and a leaf part beside it: each part points to its whole. */
-	const parts: TGraph = {
+	const parts: TGraphShape = {
 		direction: "TB",
 		nodes: ["root", "mid", "leaf", "a", "b", "c"].map((id) => ({ id, label: id })),
 		edges: [{ from: "mid", to: "root" }, { from: "leaf", to: "root" }, ...["a", "b", "c"].map((from) => ({ from, to: "mid" }))],
@@ -107,7 +112,7 @@ describe("the parts of a node", () => {
 	});
 
 	it("wrap into rows where one whole has more parts than a row holds, so the parts draw as a block under it", () => {
-		const many: TGraph = {
+		const many: TGraphShape = {
 			direction: "TB",
 			nodes: [{ id: "whole", label: "whole" }, ...Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, label: "part" }))],
 			edges: Array.from({ length: 20 }, (_, i) => ({ from: `p${i}`, to: "whole" })),

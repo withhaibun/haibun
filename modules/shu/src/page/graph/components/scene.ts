@@ -75,7 +75,7 @@ import { ScenePointer } from "../controllers/scene-pointer.js";
 import { RenderContext } from "./render-context.js";
 import { SceneController } from "../controllers/scene-controller.js";
 import { type RenderType, buildRenderTypeRegistry } from "./render-type.js";
-import { type ViewType, FRAME, VIEW, viewChangeRebuildsNodes } from "../domains/views.js";
+import { type ViewType, FRAME, READ_STATE, VIEW, viewChangeRebuildsNodes } from "../domains/views.js";
 import { holdsSchema, schemaTypes } from "../../../derivations/ontology-projection.js";
 import {
 	actorTypesFor,
@@ -123,7 +123,7 @@ import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { PaneOpenSchema, addsToSelection, type DesiredPane, type TPaneOpen } from "../../derivations/pane-kinds.js";
 import { drawCompass } from "./compass.js";
 import { INITIAL_PALETTE, scenePalette, type TScenePalette } from "./scene-theme.js";
-import { nodeOpens } from "../derivations/node-pane.js";
+import { nodeOpens, nowhereSaid } from "../derivations/node-pane.js";
 
 /** Empty state schema: the scene doesn't hold persisted state: all inputs are pushed via setModel/setConfig. */
 const SceneStateSchema = z.object({});
@@ -869,6 +869,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			groups: () => [...this.drawnGroups().values()],
 			groupOf: (n) => this.drawnGroups().get(groupKeyOf(n, this.groupBy)),
 			monochrome: () => this.effective.monochrome,
+			leadsNowhere: (n) => nowhereSaid(n, this.model.quads) !== undefined,
 			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
 			onFocus: (id) => this.setHoveredNode(id ?? null),
@@ -1137,9 +1138,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const name of ["link", "charge", "center"]) this.graph?.d3Force(name, null);
 	}
 
-	/** Essentials for the node under the pointer, overlaid above the controls. */
+	/** Essentials for the node under the pointer, overlaid above the controls, and the cursor of a control over a node that a press opens. */
 	private updateHoverInfo(n: FGNode | null): void {
-		this.showInfo(!n || n.isCluster ? null : hoverText(n, this.config.zBasis));
+		const nowhere = n === null ? undefined : nowhereSaid(n, this.model.quads);
+		if (this.fgCanvas) this.fgCanvas.style.cursor = n !== null && nowhere === undefined ? "pointer" : "";
+		const essentials = !n || n.isCluster ? null : hoverText(n, this.config.zBasis);
+		this.showInfo(essentials !== null && nowhere !== undefined ? `${essentials}\n${READ_STATE.nowhere}: ${nowhere}` : essentials);
 	}
 
 	/** Shows `text` overlaid above the controls, or hides the overlay. */
@@ -1525,7 +1529,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.CLUSTER_EXPAND, { detail: { type: opens.cluster }, bubbles: true, composed: true }));
 			return;
 		}
-		if ("nothing" in opens) return;
+		if ("nowhere" in opens) return;
 		if (opens.individual) {
 			// Opening a node hands the view to the user: from here the camera is theirs, exactly as after a zoom/pan/orbit.
 			// The load-time auto-fit ends so that selecting/focusing a node, which re-pools link colours and can nudge the

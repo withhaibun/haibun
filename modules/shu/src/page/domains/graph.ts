@@ -15,6 +15,7 @@
 import type { TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import type { TLevelStatus } from "@haibun/core/lib/actuality/domains/level-status.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
+import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The built-in kinds that style a node. */
 export const NODE_KIND = {
@@ -50,6 +51,9 @@ export const EDGE_KIND = {
 	informedBy: "informedBy",
 } as const;
 
+/** What a press on a node opens: the pane an address of the page names, the form of a step, or the source of a declaration. */
+export type TNodeLink = { readonly href: string } | { readonly method: TStepMethod } | { readonly source: TSourceLink };
+
 export type TGraphNode = {
 	/** Unique within the graph. */
 	id: string;
@@ -61,21 +65,8 @@ export type TGraphNode = {
 	kind?: string;
 	/** The group of this node: a key in `groups`. */
 	group?: string;
-	/** Optional click target for the consumer to handle. */
-	link?: { method?: string; href?: string };
-	/**
-	 * `hbn:invoke`: this node represents a runnable step. The consumer of
-	 * GRAPH_NODE_CLICK opens the actions-bar for the step.
-	 */
-	invokes?: { stepperName: string; stepName: string; pathIndex?: number; stepIndex?: number };
-	/**
-	 * `prov:wasGeneratedBy`: this node represents a fact produced by a
-	 * step. `factId` is the producing seqPath (string form). The
-	 * consumer opens the record of the step at that seqPath.
-	 */
-	wasGeneratedBy?: { factId: string; domain?: string };
-	/** The source link of the declaration this node stands for, such as a feature's file, which the consumer opens. */
-	declaration?: TSourceLink;
+	/** What a press on the node opens. A projection states it for each node, so no node leads nowhere. */
+	link: TNodeLink;
 };
 
 export type TGraphEdge = {
@@ -124,11 +115,14 @@ export type TGraph = {
 	groups?: Record<string, TGraphGroup>;
 };
 
+/** What a layout and the quads of a graph read: a graph without what its nodes lead to. */
+export type TGraphShape = Omit<TGraph, "nodes"> & { nodes: Omit<TGraphNode, "link">[] };
+
 /** A node's kind: the kind it states, or NODE_KIND.default where it doesn't state one. */
-export const kindOfNode = (node: TGraphNode): string => (node.kind === undefined ? NODE_KIND.default : node.kind);
+export const kindOfNode = (node: Pick<TGraphNode, "kind">): string => (node.kind === undefined ? NODE_KIND.default : node.kind);
 
 /** An edge's kind: the kind it states, or EDGE_KIND.default where it doesn't state one. */
 export const kindOfEdge = (edge: TGraphEdge): string => (edge.kind === undefined ? EDGE_KIND.default : edge.kind);
 
 /** A graph's flow direction: the direction it states, or left to right where it doesn't state one. */
-export const directionOf = (graph: TGraph): NonNullable<TGraph["direction"]> => (graph.direction === undefined ? "LR" : graph.direction);
+export const directionOf = (graph: Pick<TGraph, "direction">): NonNullable<TGraph["direction"]> => (graph.direction === undefined ? "LR" : graph.direction);

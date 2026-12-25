@@ -8,6 +8,7 @@ import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { A11yRenderer, linkEndsOutsideRefusal, MONOCHROME_STATED, RESCHEDULE_STEP_MS, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
+import { ARIA_PART } from "../../../domains/aria.js";
 import { READ_STATE } from "../domains/views.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
@@ -43,6 +44,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 		groups: () => [],
 		groupOf: () => undefined,
 		monochrome: () => false,
+		leadsNowhere: () => false,
 		onActivate,
 		onEdgeActivate,
 		onFocus,
@@ -54,6 +56,17 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 }
 
 describe("A11yRenderer: the graph as an accessible document", () => {
+	it("states of a node that a press opens nothing of that it leads nowhere, and offers no press on it or on an edge's way to it, until it leads somewhere", () => {
+		let nowhere = new Set(["p1"]);
+		const { renderer, region } = harness({ leadsNowhere: ({ id }) => nowhere.has(id) });
+		const offered = () => [...region.querySelectorAll('[data-node-id="p1"]')].map((way) => way.getAttribute(ARIA_PART.disabled));
+		renderer.draw({ nodes, links });
+		expect([statesOf(region, "p1"), statesOf(region, "c1"), offered()]).toEqual([[READ_STATE.nowhere], [], ["true", "true"]]);
+		nowhere = new Set();
+		renderer.draw({ nodes, links });
+		expect([statesOf(region, "p1"), offered()]).toEqual([[], [null, null]]);
+	});
+
 	it("gives each task the view places controls that move its start and end a day at a time, through the reschedule a drag makes", () => {
 		const { renderer, region, onReschedule, onActivate } = harness({ reschedulable: (n) => n.type === "Note" });
 		renderer.draw({ nodes, links });

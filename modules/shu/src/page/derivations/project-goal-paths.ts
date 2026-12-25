@@ -5,8 +5,7 @@
  * any earlier step in `m.steps` produces a sub-domain that fills one of the
  * goal-step's composite field slots. The projection mirrors this exactly:
  *
- *   - Step nodes are emitted up-front with the default kind and an `invokes`
- *     payload so a click handler can start the chain. Steps are shared
+ *   - Step nodes are emitted up-front with the default kind. Steps are shared
  *     across paths by `(stepperName, stepName)`; a step that appears in
  *     every path renders as one node with its incoming edges tagged with
  *     every participating path id. Every step also carries its
@@ -35,14 +34,19 @@
  * the domain name: the field slot itself stays a structural `field` node
  * because the typed value, not the slot, is supplied as an argument.
  *
+ * Each node leads somewhere: a step to its form, an argument to the form of the step that takes it, a fact to the record of the step that
+ * produced it, a composite and a typed field to their domain's goal or type, and the goal to the view of its type.
+ *
  * `pathId(i)` is the stable id used in `TGraphEdge.paths`: a consumer
  * emphasises a path by that id.
  */
 import type { TBinding, TFieldBinding, TGoalResolution } from "@haibun/core/lib/domains/goal-resolution.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { EDGE_KIND, NODE_KIND, kindOfEdge, type TGraph, type TGraphEdge, type TGraphNode } from "../domains/graph.js";
+import { EDGE_KIND, NODE_KIND, kindOfEdge, type TGraph, type TGraphEdge, type TGraphNode, type TNodeLink } from "../domains/graph.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { stepLabelOf } from "./steps.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import type { TNodeLinks } from "./project-domain-chain.js";
 
 export function pathId(index: number): string {
 	return `path-${index}`;
@@ -95,39 +99,42 @@ type TEmitContext = {
 	nodes: Map<string, TGraphNode>;
 	edges: EdgeBag;
 	pid: string;
-	/** produces → stepNodeId. Used to route a composite field through the step that produces its domain. */
-	producerByDomain: Map<string, string>;
+	/** The step that produces each domain, which a composite field of the domain is routed through. */
+	producerByDomain: Map<string, TStepNode>;
+	links: TNodeLinks;
 };
 
+/** A step's node, as what flows into it names it: its id, and the link that opens its form. */
+type TStepNode = { readonly id: string; readonly form: TNodeLink };
+
 /**
- * Emit a top-level binding (the input to the goal step). Returns the node id
- * the binding ultimately resolves to, so the caller can connect it to the
- * step that consumes it.
+ * Emit a top-level binding, an input of the step `taker`. Returns the node id
+ * the binding ultimately resolves to, so the caller can connect it to that step.
  */
-function emitBinding(binding: TBinding, ctx: TEmitContext): string {
+// C-DECISION: an argument leads to the form of the step that takes it, where the reader supplies it, and not to its domain's view.
+function emitBinding(binding: TBinding, taker: TStepNode, ctx: TEmitContext): string {
 	if (binding.kind === "argument") {
 		const id = bindingNodeId(binding.domain);
-		if (!ctx.nodes.has(id)) ctx.nodes.set(id, { id, label: binding.domain, kind: NODE_KIND.argument });
+		if (!ctx.nodes.has(id)) ctx.nodes.set(id, { id, label: binding.domain, kind: NODE_KIND.argument, link: taker.form });
 		return id;
 	}
 	if (binding.kind === "fact") {
 		const id = `fact:${binding.domain}#${binding.factId}`;
-		if (!ctx.nodes.has(id))
-			ctx.nodes.set(id, { id, label: `${binding.domain}#${binding.factId}`, kind: NODE_KIND.satisfied, wasGeneratedBy: { factId: binding.factId, domain: binding.domain } });
+		if (!ctx.nodes.has(id)) ctx.nodes.set(id, { id, label: `${binding.domain}#${binding.factId}`, kind: NODE_KIND.satisfied, link: ctx.links.fact(binding.factId) });
 		return id;
 	}
 	// Composite binding: emit a structural node for the composite, recurse into
 	// each field, draw `field → composite` edges so the assembled composite is
 	// what the consuming step receives.
 	const compositeId = `composite:${binding.domain}`;
-	if (!ctx.nodes.has(compositeId)) ctx.nodes.set(compositeId, { id: compositeId, label: binding.domain, kind: NODE_KIND.reachable });
+	if (!ctx.nodes.has(compositeId)) ctx.nodes.set(compositeId, { id: compositeId, label: binding.domain, kind: NODE_KIND.reachable, link: ctx.links.domain(binding.domain) });
 	for (const field of binding.fields) {
-		emitField(field, binding.domain, "", compositeId, ctx);
+		emitField(field, binding.domain, "", compositeId, taker, ctx);
 	}
 	return compositeId;
 }
 
-function emitField(field: TFieldBinding, parentDomain: string, parentPath: string, parentNodeId: string, ctx: TEmitContext): void {
+function emitField(field: TFieldBinding, parentDomain: string, parentPath: string, parentNodeId: string, taker: TStepNode, ctx: TEmitContext): void {
 	const fieldPath = parentPath ? `${parentPath}.${field.fieldName}` : field.fieldName;
 	const fieldId = fieldNodeId(parentDomain, fieldPath);
 	const fieldLabel = field.fieldDomain ? `${field.fieldName} : ${field.fieldDomain}` : field.fieldName;
@@ -136,24 +143,23 @@ function emitField(field: TFieldBinding, parentDomain: string, parentPath: strin
 	// composite fields stay purple: the incoming edge from the producer step
 	// or typed-argument node shows the source of the value.
 	const isPrimitiveArgument = field.kind === "argument" && (!field.fieldDomain || field.fieldDomain === field.fieldName);
-	ctx.nodes.set(fieldId, { id: fieldId, label: fieldLabel, kind: isPrimitiveArgument ? NODE_KIND.argument : NODE_KIND.field });
+	ctx.nodes.set(fieldId, {
+		id: fieldId,
+		label: fieldLabel,
+		kind: isPrimitiveArgument ? NODE_KIND.argument : NODE_KIND.field,
+		link: isPrimitiveArgument || field.fieldDomain === "" ? taker.form : ctx.links.domain(field.fieldDomain),
+	});
 
 	if (field.kind === "argument") {
 		const argDomain = field.fieldDomain;
 		if (argDomain && argDomain !== field.fieldName) {
 			const argId = bindingNodeId(argDomain);
-			if (!ctx.nodes.has(argId)) ctx.nodes.set(argId, { id: argId, label: argDomain, kind: NODE_KIND.argument });
+			if (!ctx.nodes.has(argId)) ctx.nodes.set(argId, { id: argId, label: argDomain, kind: NODE_KIND.argument, link: taker.form });
 			ctx.edges.add({ from: argId, to: fieldId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldName });
 		}
 	} else if (field.kind === "fact") {
 		const factId = `fact:${field.fieldDomain}#${field.factId}`;
-		if (!ctx.nodes.has(factId))
-			ctx.nodes.set(factId, {
-				id: factId,
-				label: `${field.fieldDomain}#${field.factId}`,
-				kind: NODE_KIND.satisfied,
-				wasGeneratedBy: { factId: field.factId, domain: field.fieldDomain },
-			});
+		if (!ctx.nodes.has(factId)) ctx.nodes.set(factId, { id: factId, label: `${field.fieldDomain}#${field.factId}`, kind: NODE_KIND.satisfied, link: ctx.links.fact(field.factId) });
 		ctx.edges.add({ from: factId, to: fieldId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldName });
 	} else {
 		// Composite field. If a step in this plan produces the field's
@@ -161,12 +167,12 @@ function emitField(field: TFieldBinding, parentDomain: string, parentPath: strin
 		// into the producer step and connect the step's output to the field
 		// slot. Otherwise the sub-fields attach directly to the slot
 		// (primitive composite or pure user-supplied aggregate).
-		const producerStepId = field.fieldDomain ? ctx.producerByDomain.get(field.fieldDomain) : undefined;
-		if (producerStepId) {
-			for (const sub of field.fields) emitField(sub, field.fieldDomain || parentDomain, fieldPath, producerStepId, ctx);
-			ctx.edges.add({ from: producerStepId, to: fieldId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldDomain });
+		const producer = field.fieldDomain ? ctx.producerByDomain.get(field.fieldDomain) : undefined;
+		if (producer) {
+			for (const sub of field.fields) emitField(sub, field.fieldDomain || parentDomain, fieldPath, producer.id, producer, ctx);
+			ctx.edges.add({ from: producer.id, to: fieldId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldDomain });
 		} else {
-			for (const sub of field.fields) emitField(sub, field.fieldDomain || parentDomain, fieldPath, fieldId, ctx);
+			for (const sub of field.fields) emitField(sub, field.fieldDomain || parentDomain, fieldPath, fieldId, taker, ctx);
 		}
 	}
 	ctx.edges.add({ from: fieldId, to: parentNodeId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldName });
@@ -176,16 +182,18 @@ function emitField(field: TFieldBinding, parentDomain: string, parentPath: strin
  *  goal without plans doesn't project to a lone goal node. */
 type TGoalPathsInput = Pick<TGoalResolution, "goal" | "verdict" | "plans" | "factIds">;
 
-export function projectGoalPaths(input: TGoalPathsInput): TGraph {
+/** The graph of the plans that prove a goal, each node with what `links` gives it. */
+// C-DECISION: the goal leads to its type's view, since its entry of the Unification view is where a reader opens this graph from.
+export function projectGoalPaths(input: TGoalPathsInput, links: TNodeLinks): TGraph {
 	const nodes = new Map<string, TGraphNode>();
 	const edges = new EdgeBag();
 	const goalId = `goal:${input.goal}`;
 	const goalKind = input.verdict === VERDICT.proved ? NODE_KIND.satisfied : NODE_KIND.reachable;
-	nodes.set(goalId, { id: goalId, label: input.goal, kind: goalKind });
+	nodes.set(goalId, { id: goalId, label: input.goal, kind: goalKind, link: links.type(input.goal) });
 
 	for (const factId of input.factIds) {
 		const id = `fact:${input.goal}#${factId}`;
-		if (!nodes.has(id)) nodes.set(id, { id, label: `${input.goal}#${factId}`, kind: NODE_KIND.satisfied, wasGeneratedBy: { factId, domain: input.goal } });
+		if (!nodes.has(id)) nodes.set(id, { id, label: `${input.goal}#${factId}`, kind: NODE_KIND.satisfied, link: links.fact(factId) });
 		edges.add({ from: id, to: goalId, kind: EDGE_KIND.ready, label: "satisfies" });
 	}
 
@@ -197,33 +205,31 @@ export function projectGoalPaths(input: TGoalPathsInput): TGraph {
 		// EdgeBag then merges the value-into-step edges so a step common to
 		// every path takes one incoming arrow tagged with every pid. The
 		// resolver produces steps in dependency order (sub-producers first,
-		// goal step at the tail); the projection keeps that order in `stepIds`.
-		const stepIds: string[] = [];
-		const producerByDomain = new Map<string, string>();
+		// goal step at the tail); the projection keeps that order in `stepNodes`.
+		const stepNodes: TStepNode[] = [];
+		const producerByDomain = new Map<string, TStepNode>();
 		m.steps.forEach((step) => {
 			const stepId = stepNodeId(step.stepperName, step.stepName);
-			stepIds.push(stepId);
-			producerByDomain.set(step.produces, stepId);
-			if (!nodes.has(stepId)) {
-				nodes.set(stepId, { id: stepId, label: stepLabelOf(step), kind: NODE_KIND.default, invokes: { stepperName: step.stepperName, stepName: step.stepName } });
-			}
+			const stepNode = { id: stepId, form: { method: stepMethodName(step.stepperName, step.stepName) } };
+			stepNodes.push(stepNode);
+			producerByDomain.set(step.produces, stepNode);
+			if (!nodes.has(stepId)) nodes.set(stepId, { id: stepId, label: stepLabelOf(step), kind: NODE_KIND.default, link: stepNode.form });
 		});
 
-		const lastStepId = itemAt(stepIds, stepIds.length - 1);
-		const ctx: TEmitContext = { nodes, edges, pid, producerByDomain };
+		const goalStep = itemAt(stepNodes, stepNodes.length - 1);
+		const ctx: TEmitContext = { nodes, edges, pid, producerByDomain, links };
 
 		// Bindings are the input the goal-producing step consumes. Route them
 		// directly into that step; the composite field machinery in `emitField`
 		// handles producer routing for sub-domains.
 		for (const binding of m.bindings) {
-			const sourceId = emitBinding(binding, ctx);
-			const sourceDomain = binding.kind === "composite" ? binding.domain : binding.kind === "fact" ? binding.domain : binding.domain;
-			edges.add({ from: sourceId, to: lastStepId, kind: EDGE_KIND.ready, paths: [pid], label: sourceDomain });
+			const sourceId = emitBinding(binding, goalStep, ctx);
+			edges.add({ from: sourceId, to: goalStep.id, kind: EDGE_KIND.ready, paths: [pid], label: binding.domain });
 		}
 
 		// A bindings-less plan (e.g. a step that doesn't take a graph-typed input)
 		// still needs a visible connection from its first step to the goal.
-		edges.add({ from: lastStepId, to: goalId, kind: EDGE_KIND.ready, paths: [pid], label: input.goal });
+		edges.add({ from: goalStep.id, to: goalId, kind: EDGE_KIND.ready, paths: [pid], label: input.goal });
 	});
 
 	return { nodes: [...nodes.values()], edges: edges.values(), direction: "LR" };

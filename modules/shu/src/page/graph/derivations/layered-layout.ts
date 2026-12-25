@@ -3,7 +3,7 @@
  * stack nodes within a layer along the cross axis, and place layers along the flow axis per `direction`. Deterministic
  * and dependency-free so it lays out the same in a browser paint and in a report generated in Node, and is asserted without a DOM.
  */
-import { directionOf, type TGraph } from "../../domains/graph.js";
+import { directionOf, type TGraphShape } from "../../domains/graph.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 
 type NodeBox = { x: number; y: number; w: number; h: number };
@@ -37,7 +37,7 @@ function assignLayers(ids: string[], out: Map<string, string[]>): Map<string, nu
 	return new Map(ids.map((id) => [id, top - valueAt(height, id, "the heights")]));
 }
 
-export function layeredLayout(graph: TGraph, metrics: LayeredMetrics): LaidOutGraph {
+export function layeredLayout(graph: TGraphShape, metrics: LayeredMetrics): LaidOutGraph {
 	const dir = directionOf(graph);
 	const horizontal = dir === "LR" || dir === "RL";
 	const reverse = dir === "RL" || dir === "BT";
@@ -129,7 +129,7 @@ export function layeredLayout(graph: TGraph, metrics: LayeredMetrics): LaidOutGr
 
 /** A group box is the bounding box of its transitive member nodes, padded one step per nesting level so a parent
  * visibly encloses its children. Drawn outermost-first (depth ascending). */
-function layoutGroups(graph: TGraph, nodes: Map<string, NodeBox>): GroupBox[] {
+function layoutGroups(graph: TGraphShape, nodes: Map<string, NodeBox>): GroupBox[] {
 	const defs = graph.groups;
 	if (!defs) return [];
 	const depthOf = (id: string): number => {

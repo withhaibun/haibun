@@ -55,7 +55,7 @@ import { UnificationViewSchema } from "../../domains/schemas.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { HISTORY, navigate, route } from "../controllers/route-controller.js";
 import { pathNodeIds, projectGoalPaths } from "../derivations/project-goal-paths.js";
-import { producingStepOf, unificationHref } from "../derivations/project-domain-chain.js";
+import { nodeLinks, unificationHref } from "../derivations/project-domain-chain.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
 import { mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
@@ -72,13 +72,14 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { requirementDerivation, stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { joined } from "./joined.js";
-import { linkTpl, openRef } from "./ref-navigation.js";
+import { linkTpl } from "./ref-navigation.js";
 import { nodeIn, type TGraph } from "../domains/graph.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { revealInDocument } from "./reveal.js";
-import { individualRemedy, REF_DENOTES, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
+import { individualRemedy, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
-import { typeShownIn } from "../controllers/catalog-controller.js";
+import { chainLinks } from "../graph/controllers/step-domains-controller.js";
+import { openGraphNode } from "./graph-node-link.js";
 import "./shu-spinner.js";
 import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
 import { emptyState } from "./empty-state.js";
@@ -393,18 +394,11 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		this.#unification.show(this.productsAs(ShownUnificationSchema, p));
 	}
 
-	/** A node a reader opened in a goal's graph: a step opens in the actions bar, a fact opens the step that produced it. */
+	/** Opens what the node a reader pressed in a goal's graph leads to. */
 	private onGraphNodeClick(e: Event): void {
 		const { nodeId } = (e as CustomEvent<TPresenterNodeClick>).detail;
 		const slot = (e.target as Element).slot;
-		const node = nodeIn(this.goalGraphs.get(slot)?.graph, nodeId, `the goal graph in slot "${slot}"`);
-		const invokes = node.invokes;
-		if (invokes?.stepperName && invokes.stepName) {
-			this.chooseStep(stepMethodName(invokes.stepperName, invokes.stepName));
-			return;
-		}
-		const step = producingStepOf(node);
-		if (step !== undefined) openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: step } }, false);
+		openGraphNode(this, nodeIn(this.goalGraphs.get(slot)?.graph, nodeId, `the goal graph in slot "${slot}"`));
 	}
 
 	static observedHtmlAttributes = ["as-of"];
@@ -972,6 +966,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		// slot, once for each resolution the goal holds: a read that leaves the goal as it was leaves its graph. A presenter
 		// whose goal is no longer open goes with it.
 		const open = new Map<string, TDrawnGoal>();
+		const links = nodeLinks(new Set(this.unification?.goals.map(({ domain }) => domain)), chainLinks());
 		for (const wrapper of Array.from(this.shadowRoot.querySelectorAll<HTMLElement>(".goal-graph"))) {
 			const goal = this.unification?.goals.find(({ domain }) => domain === wrapper.dataset.concernKey);
 			if (!goal) continue;
@@ -982,7 +977,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				open.set(slot, drawn);
 				continue;
 			}
-			const graph: TGraph = projectGoalPaths(goal.resolution);
+			const graph: TGraph = projectGoalPaths(goal.resolution, links);
 			open.set(slot, { resolution: goal.resolution, graph });
 			const presenter = presenterIn(this, slot);
 			if (presenter) feedGoalGraph(presenter, graph);

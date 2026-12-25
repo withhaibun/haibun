@@ -7,7 +7,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { LitElement } from "lit";
 import { CHAIN_GRAPH, StepDomainsController } from "../graph/controllers/step-domains-controller.js";
-import { chainNodeNoLinkRefusal, openChainNode, stepDomainsTpl } from "./step-domains.js";
+import { stepDomainsTpl } from "./step-domains.js";
+import { nodeLinkRefusal, openGraphNode } from "./graph-node-link.js";
 import { UNIFICATION_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { DOMAIN_UNIFICATION, LINT_FINDING, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { factIdOf } from "@haibun/core/lib/seq-path.js";
@@ -44,7 +45,7 @@ class StepDomainsHost extends LitElement {
 	readonly steps = new StepDomainsController(
 		this,
 		() => this.shown,
-		(node) => openChainNode(this, node),
+		(node) => openGraphNode(this, node),
 	);
 	override createRenderRoot(): HTMLElement {
 		return this;
@@ -77,7 +78,7 @@ const snapshot = (offered: Partial<TOffered> = {}): TOffered => offeredSteps(ACT
 const mkSnap = (n: number): TOffered => snapshot({ forward: Array.from({ length: n }, (_, i) => offeredStep("S", `s${i}`, [`d${i}`])) });
 
 /** A chain node as the projection gives one. */
-const chainNode = (node: Partial<TGraphNode> & { id: string }): TGraphNode => ({ label: node.id, ...node });
+const chainNode = (id: string, link: TGraphNode["link"]): TGraphNode => ({ id, label: id, link });
 
 const clearDeepLink = (): void =>
 	navigate({ [UNIFICATION_PARAM.GOAL]: null, [UNIFICATION_PARAM.WAYPOINT]: null, [UNIFICATION_PARAM.CRITERION]: null }, { history: HISTORY.replace });
@@ -169,17 +170,17 @@ describe("step domains", () => {
 		opened.stop();
 	});
 
-	it("routes a node to the deep link it names, a feature's node to its declaration in a tab of its own, and refuses a node without a link", async () => {
+	it("routes a node to the deep link it names, a feature's node to its declaration in a tab of its own, and refuses an address that names no pane", async () => {
 		const host = await aHost();
 		const opened = followPaneRequests();
-		openChainNode(host, chainNode({ id: "vc", link: { href: "#?col=shu-unification&u-goal=vc" } }));
+		openGraphNode(host, chainNode("vc", { href: "#?col=shu-unification&u-goal=vc" }));
 		expect(opened.beside()).toEqual({ [UNIFICATION_PARAM.GOAL]: "vc" });
 		const declaration = { package: "@haibun/example", path: "features/a.feature.ts", line: 1, href: "https://example.org/features/a.feature.ts#L1" };
 		const open = vi.spyOn(window, "open").mockReturnValue(null);
-		openChainNode(host, chainNode({ id: "feature:/features/a.feature.ts#A", declaration }));
+		openGraphNode(host, chainNode("feature:/features/a.feature.ts#A", { source: declaration }));
 		expect(open).toHaveBeenCalledWith(declaration.href, "_blank", "noopener");
 		open.mockRestore();
-		expect(() => openChainNode(host, chainNode({ id: "vc" }))).toThrow(chainNodeNoLinkRefusal("vc"));
+		expect(() => openGraphNode(host, chainNode("vc", { href: "https://example.org/" }))).toThrow(nodeLinkRefusal("vc", "https://example.org/"));
 		opened.stop();
 	});
 

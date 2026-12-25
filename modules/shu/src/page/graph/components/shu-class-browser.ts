@@ -52,7 +52,8 @@ import { LOAD_STATUS } from "../../domains/load.js";
 import { getConcernCatalog, getTypes } from "../../controllers/catalog-controller.js";
 import { typeDeclarationOf, type TTypeDeclaration } from "../derivations/type-declaration.js";
 import { StepDomainsController } from "../controllers/step-domains-controller.js";
-import { openChainNode, stepDomainsTpl } from "../../components/step-domains.js";
+import { openGraphNode } from "../../components/graph-node-link.js";
+import { stepDomainsTpl } from "../../components/step-domains.js";
 import { STATED_ENTRY_CSS } from "../../components/stated-entry.js";
 import { optionTpl } from "../../components/option.js";
 
@@ -176,7 +177,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	readonly #steps = new StepDomainsController(
 		this,
 		() => this.state.viewMode === "steps",
-		(node) => openChainNode(this, node),
+		(node) => openGraphNode(this, node),
 	);
 
 	/** The scene is only in the DOM on a graph tab; this tracks the mounted element so each fresh mount is configured once. */

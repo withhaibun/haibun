@@ -58,6 +58,8 @@ export type TA11yRendererDeps = {
 	groupOf(n: FGNode): string | undefined;
 	/** Whether the picture is drawn in monochrome, which the reading states, since a type is then distinguished by its badge and group. */
 	monochrome(): boolean;
+	/** Whether a press on node `n` opens nothing, which its entry states in place of offering the press. */
+	leadsNowhere(n: FGNode): boolean;
 	/** Open the node: the same entry a pointer click drives. */
 	onActivate(id: string): void;
 	/** Open an edge's source: the relation is a separate choice from following its target node. */
@@ -216,6 +218,8 @@ const readingOrder = (group: FGNode[], placed: readonly string[] | null): FGNode
 
 export class A11yRenderer implements TGraphRenderer {
 	private lastIds = new Set<string>();
+	/** The nodes of the last draw that a press opens nothing of. */
+	private nowhere: ReadonlySet<string> = new Set();
 	/** How much of the reading is stated now, and the draw it was stated from: a reader asks for more of the same
 	 *  reading, which is the last one drawn rather than a new one. */
 	private reading = READING_LINES;
@@ -278,6 +282,7 @@ export class A11yRenderer implements TGraphRenderer {
 		const doc = region.ownerDocument;
 
 		const byId = new Map(nodes.map((n) => [n.id, n]));
+		this.nowhere = new Set(nodes.filter((n) => this.deps.leadsNowhere(n)).map(({ id }) => id));
 		const groups = this.deps.groups();
 		const edgesOf = new Map<string, Map<string, TEdgeLine>>();
 		for (const l of links) {
@@ -386,6 +391,7 @@ export class A11yRenderer implements TGraphRenderer {
 					relation.addEventListener(CLICK_EVENT, () => this.deps.onEdgeActivate(n.id, edge.predicate, edge.targetId));
 					el.append(relation, doc.createTextNode(` ${SYMBOLS.leadsTo.glyph} `));
 					const to = wayTo(doc, edge.targetId);
+					this.#offerPress(to, edge.targetId);
 					to.textContent = edge.count > 1 ? `${edge.targetName} (${SYMBOLS.times.glyph}${edge.count})` : edge.targetName;
 					if (edge.targetId === focusedId && !refocus) refocus = to;
 					if (edgeKey === focusedEdge) refocus = relation;
@@ -448,8 +454,10 @@ export class A11yRenderer implements TGraphRenderer {
 				...(pinned(n.id) ? [{ state: READ_STATE.pinned }] : []),
 				...(tierOf(n) === DIMMED ? [{ state: READ_STATE.dimmed }] : []),
 				...(shows(n.id) ? [] : [{ state: READ_STATE.outOfPicture }]),
+				...(this.nowhere.has(n.id) ? [{ state: READ_STATE.nowhere }] : []),
 				...(ego?.center === n.id ? [{ state: READ_STATE.egoCenter }] : ego?.neighbours.has(n.id) ? [{ state: READ_STATE.egoNeighbour }] : []),
 			];
+			this.#offerPress(entry, n.id);
 			const label = doc.createElement("span");
 			label.className = "reading-label";
 			label.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["graph-node-label"]);
@@ -477,6 +485,11 @@ export class A11yRenderer implements TGraphRenderer {
 			if (n.id === active) entry.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
 			else entry.removeAttribute(SHU_ATTR.ARIA_CURRENT);
 		}
+	}
+
+	/** States on `way`, a way to the node `id`, whether a press opens it. A way that opens nothing keeps its focus, which highlights the node. */
+	#offerPress(way: HTMLElement, id: string): void {
+		setAccessible(way, this.nowhere.has(id) ? { [ARIA_PART.disabled]: "true" } : {}, [ARIA_PART.disabled]);
 	}
 
 	/** State whether what the graph shows still changes: a reader waits while the region is busy, and a live region's change

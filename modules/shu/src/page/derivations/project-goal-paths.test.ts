@@ -2,6 +2,15 @@ import { describe, it, expect } from "vitest";
 import type { TPlan } from "@haibun/core/lib/domains/goal-resolution.js";
 import { pathId, projectGoalPaths } from "./project-goal-paths.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
+import { paneHref } from "./pane-kinds.js";
+import { UNIFICATION_PARAM } from "../../domains/elements.js";
+import { nodeLinks, unificationHref } from "./project-domain-chain.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+
+/** The links of a graph's nodes where `customer` is a goal, each domain persists as a type named for it, and a step's record is a Step. */
+const LINKS = nodeLinks(new Set(["customer"]), { typeOf: (domain) => `T-${domain}`, stepShownAs: () => "Step" });
+/** A fact's id: the record of the step that produced it. */
+const FACT_ID = "1790000000000-1.0.1.3.2";
 
 /** A domain's key, as a reader states one. */
 const d = (key: string) => DomainKeySchema.parse(key);
@@ -17,7 +26,7 @@ const planB: TPlan = { steps: [{ stepperName: "OrderStepper", stepName: "importO
 
 describe("projectGoalPaths", () => {
 	it("renders the goal as a single reachable node and connects every path to it", () => {
-		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [planA, planB] });
+		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [planA, planB] }, LINKS);
 		const goalNode = g.nodes.find((n) => n.id === "goal:order");
 		expect(goalNode?.kind).toBe("reachable");
 		const incomingToGoal = g.edges.filter((e) => e.to === "goal:order");
@@ -25,7 +34,7 @@ describe("projectGoalPaths", () => {
 	});
 
 	it("tags each path's edges with its own pathId so consumers can highlight one path at a time", () => {
-		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [planA, planB] });
+		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [planA, planB] }, LINKS);
 		const pathAEdges = g.edges.filter((e) => e.paths?.includes(pathId(0)));
 		const pathBEdges = g.edges.filter((e) => e.paths?.includes(pathId(1)));
 		expect(pathAEdges.length).toBeGreaterThan(0);
@@ -34,13 +43,13 @@ describe("projectGoalPaths", () => {
 
 	it("renders argument bindings as separate `argument`-kind nodes that share between paths if the domain matches", () => {
 		const sharedArg: TPlan = { steps: [{ stepperName: "OrderStepper", stepName: "noteOrder", produces: "order" }], bindings: [{ kind: "argument", domain: d("buyer") }] };
-		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [planA, sharedArg] });
+		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [planA, sharedArg] }, LINKS);
 		const argNodes = g.nodes.filter((n) => n.kind === "argument" && n.label === "buyer");
 		expect(argNodes.length).toBe(1);
 	});
 
 	it("flags a proved goal with the satisfied kind so it renders distinctly", () => {
-		const g = projectGoalPaths({ goal: "order", verdict: "proved", factIds: [], plans: [] });
+		const g = projectGoalPaths({ goal: "order", verdict: "proved", factIds: [], plans: [] }, LINKS);
 		expect(g.nodes.find((n) => n.id === "goal:order")?.kind).toBe("satisfied");
 	});
 
@@ -52,24 +61,61 @@ describe("projectGoalPaths", () => {
 					kind: "composite",
 					domain: d("order-input"),
 					fields: [
-						{ fieldName: "customer", fieldDomain: d("customer"), fieldType: "object", optional: false, kind: "fact", factId: "fact-customer-1" },
+						{ fieldName: "customer", fieldDomain: d("customer"), fieldType: "object", optional: false, kind: "fact", factId: FACT_ID },
 						{ fieldName: "note", fieldDomain: "", fieldType: "string", optional: false, kind: "argument" },
 					],
 				},
 			],
 		};
-		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [compositePlan] });
+		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [compositePlan] }, LINKS);
 		expect(g.nodes.some((n) => n.id === "composite:order-input")).toBe(true);
 		expect(g.nodes.some((n) => n.id === "field:order-input#customer")).toBe(true);
 		expect(g.nodes.some((n) => n.id === "field:order-input#note")).toBe(true);
-		expect(g.nodes.some((n) => n.id === "fact:customer#fact-customer-1")).toBe(true);
-		const customerEdge = g.edges.find((e) => e.from === "fact:customer#fact-customer-1" && e.to === "field:order-input#customer");
+		expect(g.nodes.some((n) => n.id === `fact:customer#${FACT_ID}`)).toBe(true);
+		const customerEdge = g.edges.find((e) => e.from === `fact:customer#${FACT_ID}` && e.to === "field:order-input#customer");
 		expect(customerEdge).toBeTruthy();
 	});
 
-	it("step nodes carry hbn:invoke metadata so a click handler can start a chain", () => {
-		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [planA] });
-		const stepNode = g.nodes.find((n) => n.invokes?.stepperName === "CustomerStepper");
-		expect(stepNode?.invokes).toMatchObject({ stepperName: "CustomerStepper", stepName: "createCustomer" });
+	it("links a node of every kind to what it stands for: a step's and an argument's to the form that takes the reader's input", () => {
+		const nested: TPlan = {
+			steps: [
+				{ stepperName: "CustomerStepper", stepName: "createCustomer", produces: "customer" },
+				{ stepperName: "OrderStepper", stepName: "placeOrder", produces: "order" },
+			],
+			bindings: [
+				{ kind: "argument", domain: d("buyer") },
+				{
+					kind: "composite",
+					domain: d("order-input"),
+					fields: [
+						{ fieldName: "seller", fieldDomain: d("person"), fieldType: "object", optional: false, kind: "fact", factId: FACT_ID },
+						{ fieldName: "note", fieldDomain: "", fieldType: "string", optional: false, kind: "argument" },
+						{
+							fieldName: "customer",
+							fieldDomain: d("customer"),
+							fieldType: "object",
+							optional: false,
+							kind: "composite",
+							fields: [{ fieldName: "name", fieldDomain: "", fieldType: "string", optional: false, kind: "argument" }],
+						},
+					],
+				},
+			],
+		};
+		const g = projectGoalPaths({ goal: "order", verdict: "unknown", factIds: [], plans: [nested] }, LINKS);
+		const form = (stepper: string, step: string) => ({ method: stepMethodName(stepper, step) });
+		const type = (domain: string) => ({ href: paneHref({ paneType: "type", persistedAs: `T-${domain}` }) });
+		expect(Object.fromEntries(g.nodes.map(({ id, link }) => [id, link]))).toEqual({
+			"goal:order": type("order"),
+			"step:CustomerStepper.createCustomer": form("CustomerStepper", "createCustomer"),
+			"step:OrderStepper.placeOrder": form("OrderStepper", "placeOrder"),
+			"arg:buyer": form("OrderStepper", "placeOrder"),
+			"composite:order-input": type("order-input"),
+			"field:order-input#seller": type("person"),
+			[`fact:person#${FACT_ID}`]: { href: paneHref({ paneType: "entity", persistedAs: "Step", id: FACT_ID }) },
+			"field:order-input#note": form("OrderStepper", "placeOrder"),
+			"field:order-input#customer": { href: unificationHref(UNIFICATION_PARAM.GOAL, "customer") },
+			"field:customer#customer.name": form("CustomerStepper", "createCustomer"),
+		});
 	});
 });
