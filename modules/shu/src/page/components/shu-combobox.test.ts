@@ -280,4 +280,20 @@ describe("the combobox", () => {
 		combo.options = [{ value: "notes-domain", label: "Notes" }];
 		expect([combo.value, combo.entered]).toEqual(["Notes", "Notes"]);
 	});
+
+	it("holds the text a reader typed where more than one option is titled by it, so a call doesn't name a record the reader didn't pick", async () => {
+		const combo = await aCombobox();
+		combo.accepts = true;
+		combo.options = [
+			{ value: "n1", label: "Notes" },
+			{ value: "n2", label: "Notes" },
+		];
+		for (const key of ["Tab", "Enter"]) {
+			combo.enter("Notes");
+			expect(combo.entered, "while the reader types").toBe("Notes");
+			await combo.updateComplete;
+			input(combo).dispatchEvent(new KeyboardEvent("keydown", { key, cancelable: true }));
+			expect(combo.value, key).toBe("Notes");
+		}
+	});
 });

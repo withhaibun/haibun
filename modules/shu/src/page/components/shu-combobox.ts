@@ -155,10 +155,11 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		return typed === undefined ? this.state.value : (this.#named(typed)?.value ?? typed);
 	}
 
-	/** The option `text` names: the one whose value it is, or else the one whose label it is. */
+	/** The option `text` names: the one whose value it is, or else the only one whose label it is. */
 	#named(text: string): TComboboxOption | undefined {
 		const { options } = this.state;
-		return options.find((o) => o.value === text) ?? options.find((o) => o.label === text);
+		const labelled = options.filter((o) => o.label === text);
+		return options.find((o) => o.value === text) ?? (labelled.length === 1 ? labelled[0] : undefined);
 	}
 
 	/** Moves the focus to the input, as the reader pressing it does. */
@@ -258,7 +259,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		if (offered.length === 1) return offered[0];
 		const q = this.#list.filter.trim();
 		const words = `${q.toLowerCase()} `;
-		return this.#named(q) ?? this.state.options.find((o) => o.label.toLowerCase().startsWith(words)) ?? offered.find((o) => o.value === q);
+		return this.#named(q) ?? this.state.options.find((o) => o.label.toLowerCase().startsWith(words)) ?? offered.find((o) => o.value === q || o.label === q);
 	}
 
 	#onBlur = (): void => {
