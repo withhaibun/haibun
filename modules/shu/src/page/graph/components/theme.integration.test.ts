@@ -82,4 +82,19 @@ describe.each([VIEW.force, VIEW.gantt])("a %s scene whose theme changes", (viewT
 		await expect.poll(() => colours(changed), { timeout: 30_000 }).toEqual(light);
 		expect([...changed.errors(), ...dark.errors()], "page errors").toEqual([]);
 	});
+
+	test("draws in the new theme's colours where the theme changed while its host didn't show it", { timeout: 90_000 }, async () => {
+		const inDark = await colours(dark);
+		/** Shows what the page's body holds, or leaves it out, as a view does that drops the slot its graph is in while it reads. */
+		const bodyShows = (shown: boolean): Promise<void> =>
+			changed.page.evaluate((shown) => {
+				const root = document.body.shadowRoot ?? document.body.attachShadow({ mode: "open" });
+				root.replaceChildren(...(shown ? [document.createElement("slot")] : []));
+			}, shown);
+		await bodyShows(false);
+		await themed(changed, "dark");
+		await bodyShows(true);
+		await expect.poll(() => colours(changed), { timeout: 30_000 }).toEqual(inDark);
+		expect(changed.errors(), "page errors").toEqual([]);
+	});
 });

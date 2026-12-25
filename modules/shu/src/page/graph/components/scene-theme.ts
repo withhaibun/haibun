@@ -54,18 +54,19 @@ export const INITIAL_PALETTE: TScenePalette = {
 	highlighted: undefined,
 };
 
-/** A theme colour token as `element` reads it, or `fallback` where the theme doesn't state it. */
-const themeColor = (element: HTMLElement, token: string, fallback: string): string => {
-	const value = getComputedStyle(element).getPropertyValue(token).trim();
+/** A theme colour token as the theme states it, or `fallback` where it doesn't. The document's root declares each token and no component declares one again, so a
+ *  scene reads the theme there: an element its host doesn't show, such as one whose slot is gone while the host reads, has no computed style of its own. */
+const themeColor = (token: string, fallback: string): string => {
+	const value = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
 	return value === "" ? fallback : value;
 };
 
 /** A theme length token in px. A custom property holds the token's text (`calc(13px * var(--shu-scale))`), which only a property
  *  that takes a length resolves, so a probe's computed font-size reads it as the page draws it. */
-function themeLengthPx(element: HTMLElement, token: string): number {
-	const probe = element.ownerDocument.createElement("span");
+function themeLengthPx(token: string): number {
+	const probe = document.createElement("span");
 	probe.style.fontSize = `var(${token})`;
-	element.append(probe);
+	document.documentElement.append(probe);
 	const px = Number.parseFloat(getComputedStyle(probe).fontSize);
 	probe.remove();
 	if (Number.isNaN(px)) throw new Error(`the theme token ${token} doesn't resolve to a length. The shu theme styles must define it.`);
@@ -109,9 +110,8 @@ export const paletteOf = (token: TThemeToken, focusTextPx: number, monochrome: b
 	};
 };
 
-/** Returns the palette the live theme states where `element` renders, in colour or in monochrome. */
-export const scenePalette = (element: HTMLElement, monochrome: boolean): TScenePalette =>
-	paletteOf((token, fallback) => themeColor(element, token, fallback), themeLengthPx(element, "--shu-font-md"), monochrome);
+/** Returns the palette the live theme states, in colour or in monochrome. */
+export const scenePalette = (monochrome: boolean): TScenePalette => paletteOf(themeColor, themeLengthPx("--shu-font-md"), monochrome);
 
 /** The colours a mark is drawn in: its fill, its label's text, and its outline. */
 export type TMarkColors = { fill: string; text: string; outline: string };

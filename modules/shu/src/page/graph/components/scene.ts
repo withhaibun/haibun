@@ -1194,7 +1194,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Pull the scene background + edge colours from the live theme tokens. */
 	private applyTheme(): void {
-		this.palette = scenePalette(this, this.effective.monochrome);
+		this.palette = scenePalette(this.effective.monochrome);
 		this.graph?.backgroundColor(this.palette.background);
 		for (const l of this.currentLinks) l.__edge?.paint(this.focusCtl.lineColorFor(l)); // each line and arrowhead in the new theme's colours
 		// Labels keep their construction-time colour; recolour them in place: a graphData re-feed would
