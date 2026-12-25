@@ -37,6 +37,7 @@ import {
 	SortOrderSchema,
 	compareHeld,
 	satisfies,
+	selfOrderedBy,
 	statedQuery,
 	type TDistinctValues,
 	type TGraphQuery,
@@ -52,6 +53,7 @@ import {
 	valuesNamed,
 	subjectKey,
 	type TStatedQuery,
+	type TSelfOrdered,
 } from "../../steps/domains/quad-types.js";
 import {
 	isReadable,
@@ -524,6 +526,10 @@ function idPrefixRefusal(query: TStatedQuery, reach: TReadReach): string | undef
 export const unthreadedRefusal = (label: string): string =>
 	`${label} doesn't declare an edge that threads its records under each other, so its page isn't ordered by thread (${THREAD_ORDER})`;
 
+/** Returns the text that refuses a sort by `sortBy` of the records that the field `selection` of a read selects. */
+export const selfOrderedRefusal = (selection: TSelfOrdered, sortBy: string): string =>
+	`${READ_RECORDS} states the order of the records that ${selection} selects, and this read states sortBy ${sortBy}. Leave sortBy out`;
+
 /**
  * Returns the text of the refusal of a read the store doesn't reach, or undefined where the store reaches it. A store
  * rejects such a read with this text, so a reader is refused alike by every store, and the text names the routes that do
@@ -538,6 +544,8 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	if (cards !== undefined) return cards;
 	const reaching = reachingRefusal(stated) ?? idPrefixRefusal(stated, reach);
 	if (reaching !== undefined) return reaching;
+	const selfOrdered = selfOrderedBy(stated);
+	if (selfOrdered !== undefined && sortBy !== undefined) return selfOrderedRefusal(selfOrdered, sortBy);
 	if (label === undefined && textQuery === undefined && stated.idPrefix === undefined && !references && !referencedBy && !reachedFrom && !named) return NOTHING_NAMED;
 	if (named && label === undefined) return `${READ_RECORDS} reads the named records of one type: name their type in label`;
 	if (owned && !named) return OWNED_WITHOUT_NAMED_REFUSAL;

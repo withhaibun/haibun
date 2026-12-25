@@ -76,6 +76,7 @@ import {
 	NOTHING_NAMED,
 	reachingOverLimitRefusal,
 	reachingStatedRefusal,
+	selfOrderedRefusal,
 	relationOperatorRefusal,
 	READ_RECORDS,
 	undeclaredComparePrefix,
@@ -90,7 +91,7 @@ import {
 import { UNNAMED_TARGET } from "../records/derivations/filter-targets.js";
 import { LOCAL_FILE_ISSUE } from "../records/derivations/outside-identity.js";
 import { UNADDRESSED_ID_ISSUE } from "../records/derivations/unit-parts.js";
-import type { TQuadPattern } from "../steps/domains/quad-types.js";
+import type { TQuadPattern, TSelfOrdered } from "../steps/domains/quad-types.js";
 
 /** The types the suite declares. */
 export const CONFORMANCE_TYPES = { memo: "Memo", issue: "Issue", post: "Post", mark: "Mark", verdict: "Verdict", body: BODY_LABEL } as const;
@@ -862,6 +863,17 @@ export function describeQuadStore(
 					await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, sortBy: field }))).rejects.toThrow(
 						unsortedRefusal(MEMO, field, ["generatedAtTime"], []),
 					);
+			});
+
+			it.each<[TSelfOrdered, Omit<TGraphQueryFieldsInput, "accessLevel">]>([
+				["named", { label: MEMO, named: ["c1"] }],
+				["textQuery", { label: MEMO, textQuery: "harbour" }],
+				["references", { label: MEMO, references: { label: ISSUE, id: "i1" } }],
+				["referencedBy", { label: ISSUE, referencedBy: { label: MEMO, id: "c1" } }],
+			])("refuses a sort of the records that %s selects, whose order it states itself", async (selection, selecting) => {
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, ...selecting, sortBy: "generatedAtTime" }))).rejects.toThrow(
+					selfOrderedRefusal(selection, "generatedAtTime"),
+				);
 			});
 
 			it("refuses a relation compared by an operator other than eq or in, and a relation the store doesn't hold", async () => {

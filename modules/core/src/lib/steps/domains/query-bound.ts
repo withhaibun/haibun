@@ -10,7 +10,7 @@ import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { conditionExpression, KEYWORD, manchesterOf } from "../../records/domains/class-expression.js";
 import { LIMITED_TO_METHOD } from "./step-discovery.js";
-import { BOUND_PER, listOrder, PageBoundSchema, pageBound, QUERY_BOUND, type TQueryBound, type TRecordQuery } from "./quad-types.js";
+import { BOUND_PER, listOrder, PageBoundSchema, pageBound, QUERY_BOUND, selfOrderedBy, type TQueryBound, type TRecordQuery } from "./quad-types.js";
 
 /** The list query's field that states its limit, which `limited to` states as its count. */
 export const LIST_LIMIT_FIELD = "count";
@@ -46,14 +46,12 @@ export function listedLimit(ceiling: number, limit: number | undefined): number 
  * the store counts every row the query matches. A stated bound holds the list's offset and limit within its page, as the list
  * would read them from that page. A ceiling holds the list's limit to its own, so the lesser of the two applies. Undefined where
  * the query states the part the list query would replace, where it pages its rows before the filters would narrow them, where a
- * named, term, id prefix or reference read orders its rows by its own keys, or where the limit is below a page's least. Throws the refusal of
+ * read states the order of the rows it selects (`selfOrderedBy`), or where the limit is below a page's least. Throws the refusal of
  * a list's limit above `MAX_PAGE_ROWS`.
  */
 export function queriedList(query: TRecordQuery, { filters, order, skip, limit }: TListQuery, bound: TQueryBound): { query: TRecordQuery } | undefined {
 	const ceiling = listedLimit(query.bound.limit, limit);
-	const ordersOwn =
-		query.named !== undefined || query.textQuery !== undefined || query.idPrefix !== undefined || query.references !== undefined || query.referencedBy !== undefined;
-	if (order !== undefined && (ordersOwn || query.sortBy !== undefined || query.sortOrder !== undefined)) return undefined;
+	if (order !== undefined && (selfOrderedBy(query) !== undefined || query.sortBy !== undefined || query.sortOrder !== undefined)) return undefined;
 	// An id prefix read doesn't take a filter or an offset, so the list applies them to its page.
 	if (query.idPrefix !== undefined && (filters !== undefined || skip !== undefined)) return undefined;
 	if (query.bound.per === BOUND_PER.type) return filters === undefined && skip === undefined && limit === undefined ? { query: { ...query, ...listOrder(order) } } : undefined;
