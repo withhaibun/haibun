@@ -57,6 +57,7 @@
 		"lit": "^3.3.3",
 		"markdown-it": "^14.0.0",
 		"troika-three-text": "^0.54.0",
+		"yjs": "13.6.33",
 		"zod": "4.6.7"
 	},
 	"peerDependencies": {
