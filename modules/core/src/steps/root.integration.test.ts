@@ -192,7 +192,7 @@ describe("the source link of a line of a feature", () => {
 
 describe("the store of an instance a federate step states", () => {
 	it("is refused for an address a host caveat of its call doesn't admit, before a request is sent", async () => {
-		const opened = async () => remoteQuadStore({ url: ELSEWHERE_URL, sign: () => Promise.resolve({}), graphs: [] });
+		const opened = async () => remoteQuadStore({ url: ELSEWHERE_URL, sign: () => Promise.resolve({}), graphs: [], requiredReferences: () => [] });
 		const refusal = caveatRefusal(CAVEATED_ACTION.egress, LOOPBACK_CAVEAT, ELSEWHERE_AT);
 		await expect(underCaveat(LOOPBACK_CAVEAT, [], opened)).rejects.toMatchObject(refusal);
 	});
