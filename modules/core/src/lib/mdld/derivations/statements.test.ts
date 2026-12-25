@@ -22,6 +22,11 @@ describe("linkMentions", () => {
 			{ rel: LinkRelations.MENTIONS.rel, target: { kind: "individual", persistedAs: "Document", id: "a" } },
 		]);
 	});
+	it("reads no mention from a link whose href can't be read, and each other link of the text", () => {
+		expect(linkMentions("[one](#Document:%E0), [two](#Document:b:~:shelf=2) and [three](#Document:c)", vocab)).toEqual([
+			{ rel: LinkRelations.MENTIONS.rel, target: { kind: "individual", persistedAs: "Document", id: "c" } },
+		]);
+	});
 });
 
 describe("textStatements", () => {

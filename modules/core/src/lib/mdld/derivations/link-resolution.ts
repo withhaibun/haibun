@@ -10,7 +10,9 @@ import {
 	DECLARATION_ANCHOR,
 	LINK_TARGET,
 	PART_DIRECTIVE,
+	decodedHref,
 	partDirectiveFor,
+	readHref,
 	resolveLinkTarget,
 	splitPart,
 	typedHref,
@@ -61,8 +63,8 @@ function locatedPart(href: string, document: TDocumentLocation): { location: str
 	const { base, anchor } = splitPart(href);
 	const at = base.indexOf(FRAGMENT);
 	const path = at === -1 ? base : base.slice(0, at);
-	const element = at === -1 ? "" : decodeURIComponent(base.slice(at + 1));
-	const location = path === "" ? document.path : pathFrom(document.path, decodeURI(path));
+	const element = at === -1 ? "" : decodedHref(base.slice(at + 1));
+	const location = path === "" ? document.path : pathFrom(document.path, decodedHref(path, decodeURI));
 	const part = anchor ?? (element === "" ? undefined : elementFragment(element));
 	return { location, ...(part === undefined ? {} : { anchor: part }) };
 }
@@ -75,7 +77,7 @@ function declaredIn(href: string, vocab: TLinkLocator, document: TDocumentLocati
 	const at = href.indexOf(FRAGMENT);
 	const declared = at > 0 ? resolveLinkTarget(href.slice(at), vocab.isType) : null;
 	if (declared?.kind !== DENOTES.individual) return undefined;
-	const location = pathFrom(document.path, decodeURI(href.slice(0, at)));
+	const location = pathFrom(document.path, decodedHref(href.slice(0, at), decodeURI));
 	const definedBy = location === document.path ? undefined : vocab.locatedAt(location);
 	const address = { persistedAs: declared.persistedAs, id: declared.id };
 	return { kind: LINK_TARGET.record, address, ...(declared.anchor ? { anchor: declared.anchor } : {}), ...(definedBy === undefined ? {} : { definedBy }) };
@@ -86,9 +88,16 @@ function declaredIn(href: string, vocab: TLinkLocator, document: TDocumentLocati
  * whose fragment is the declaration anchor `#Type:id`, which names the record the document at that path declares. An address on the web and a compact
  * IRI of a bound prefix are external. In a text read from `document`, a path from the document, or an in-page `#anchor`, names the record
  * the vocabulary locates at that path (`locatedAt`), with the element its fragment names; in another text an in-page `#anchor` names an
- * element of the text itself. Any other href is unresolved, with the reason a reader reads.
+ * element of the text itself. Any other href is unresolved, with the reason a reader reads, and so is one that can't be read.
  */
-export function resolvedLink(href: string, vocab: TLinkLocator, document?: TDocumentLocation): TResolvedLink {
+export const resolvedLink = (href: string, vocab: TLinkLocator, document?: TDocumentLocation): TResolvedLink =>
+	readHref(
+		() => denotedBy(href, vocab, document),
+		(reason) => ({ kind: LINK_TARGET.unresolved, href, reason }),
+	);
+
+/** Returns what an href that can be read denotes. */
+function denotedBy(href: string, vocab: TLinkLocator, document: TDocumentLocation | undefined): TResolvedLink {
 	const typed = resolveLinkTarget(href, vocab.isType);
 	if (typed?.kind === DENOTES.type) return { kind: LINK_TARGET.type, persistedAs: typed.persistedAs };
 	if (typed !== null) return { kind: LINK_TARGET.record, address: { persistedAs: typed.persistedAs, id: typed.id }, ...(typed.anchor ? { anchor: typed.anchor } : {}) };
@@ -96,7 +105,7 @@ export function resolvedLink(href: string, vocab: TLinkLocator, document?: TDocu
 	const prefix = COMPACT_IRI.exec(href)?.[1];
 	if (prefix !== undefined && prefix in TERM_NAMESPACES) return { kind: LINK_TARGET.external, href: iriIn(TERM_NAMESPACES, href) };
 	if (href === "" || COMPACT_IRI.test(href)) return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" is neither a record of the store nor a web address` };
-	if (document === undefined && href.startsWith(FRAGMENT)) return { kind: LINK_TARGET.element, id: decodeURIComponent(href.slice(1)) };
+	if (document === undefined && href.startsWith(FRAGMENT)) return { kind: LINK_TARGET.element, id: decodedHref(href.slice(1)) };
 	if (document === undefined) return { kind: LINK_TARGET.unresolved, href, reason: pathWithoutDocumentReason(href) };
 	const declaredElsewhere = declaredIn(href, vocab, document);
 	if (declaredElsewhere !== undefined) return declaredElsewhere;

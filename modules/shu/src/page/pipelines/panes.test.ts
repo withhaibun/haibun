@@ -51,7 +51,7 @@ function panesAt(stated: TRoutePatch, hooks: { load?: (tag: string) => Promise<v
 		active,
 		minimizedBefore: () => false,
 		layout: { read: () => persisted, write: (panes) => void (persisted = panes) },
-		kinds: { recordComponent: () => SHU_TAG.ENTITY_COLUMN, componentTitle: (tag) => tag, idWithoutType: (id) => ({ error: id }) },
+		kinds: { recordComponent: () => SHU_TAG.ENTITY_COLUMN, componentTitle: (tag) => tag, refused: (error) => ({ error }) },
 	};
 	openStrip(scope, strip, { load: hooks.load ?? (() => Promise.resolve()), attach: hooks.entity === undefined ? {} : { entity: hooks.entity } }, [
 		{ paneType: "component", tag: ACTIONS, label: "Actions", docked: true },

@@ -2,7 +2,6 @@
 // jsdom: the renderers write the markup of shu-ref, which defines a custom element (extends HTMLElement).
 import { describe, expect, it } from "vitest";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { parseRefHref } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import type { TRefContext } from "./markdown.js";
 import { recordCopied, renderRefAnswer, renderRefBody, renderRefProse } from "./markdown-render.js";
 
@@ -11,48 +10,6 @@ const refsOf = (isType: (name: string) => boolean): TRefContext => ({ isType, pr
 
 const isType = (name: string) => name === "FieldReport" || name === "SiteSurvey";
 const refs = refsOf(isType);
-
-describe("parseRefHref", () => {
-	it("reads #Type as a domain reference where the catalog declares Type", () => {
-		expect(parseRefHref("#FieldReport", isType)).toEqual({ kind: "domain", target: { domain: "FieldReport" } });
-	});
-
-	it("reads #Type:id as an individual, splitting on the FIRST colon so a DID id survives", () => {
-		expect(parseRefHref("#FieldReport:did:example:report-1", isType)).toEqual({ kind: "entity", target: { persistedAs: "FieldReport", id: "did:example:report-1" } });
-	});
-
-	it("leaves an ordinary in-page anchor alone (unknown type) and ignores non-# hrefs", () => {
-		expect(parseRefHref("#introduction", isType)).toBeNull();
-		expect(parseRefHref("#Unknown:x", isType)).toBeNull();
-		expect(parseRefHref("https://example.com", isType)).toBeNull();
-		expect(parseRefHref("#", isType)).toBeNull();
-	});
-
-	it("reads a Text Fragment directive on an individual ref as a quote selector", () => {
-		expect(parseRefHref("#FieldReport:r1:~:text=11.1.29%20The%20Verifier", isType)).toEqual({
-			kind: "entity",
-			target: { persistedAs: "FieldReport", id: "r1", selector: { exact: "11.1.29 The Verifier" } },
-		});
-	});
-
-	it("reads prefix- and -suffix parts, classifying marker dashes before percent-decoding", () => {
-		expect(parseRefHref("#FieldReport:r1:~:text=before-,exact%2C%20quote,-after", isType)).toEqual({
-			kind: "entity",
-			target: { persistedAs: "FieldReport", id: "r1", selector: { exact: "exact, quote", prefix: "before", suffix: "after" } },
-		});
-	});
-
-	it("keeps the individual ref but drops the selector for a range directive (it doesn't have a TextQuoteSelector form)", () => {
-		expect(parseRefHref("#FieldReport:r1:~:text=start,end", isType)).toEqual({ kind: "entity", target: { persistedAs: "FieldReport", id: "r1" } });
-	});
-
-	it("splits the id before the directive so a DID id with a selector survives", () => {
-		expect(parseRefHref("#FieldReport:did:example:r1:~:text=quoted", isType)).toEqual({
-			kind: "entity",
-			target: { persistedAs: "FieldReport", id: "did:example:r1", selector: { exact: "quoted" } },
-		});
-	});
-});
 
 describe("each link of a rendered text", () => {
 	it("is a shu-ref carrying the link text: a type, an element of the text, and an address outside the store", () => {
@@ -137,6 +94,18 @@ describe("renderRefAnswer", () => {
 		expect(html).not.toContain("[SiteSurvey:");
 		expect(html).toContain("[as noted]");
 		expect(html).toContain("[Unknown:x]");
+	});
+
+	it("reads a lone % in a record's id as the reply writes it, in a link and in brackets", () => {
+		const html = renderRefAnswer("See [half](#SiteSurvey:50%) and [SiteSurvey:50%].", refs);
+		expect(html.match(/<shu-ref kind="entity" linktarget="[^"]*&quot;id&quot;:&quot;50%&quot;/g)).toHaveLength(2);
+	});
+
+	it("renders the rest of a reply whose links can't be read, each such link as one that opens nothing and states why", () => {
+		const html = renderRefAnswer("Read [one](#SiteSurvey:%E0), [SiteSurvey:%E0] and [part](#SiteSurvey:s1:~:shelf=2), then [another](#SiteSurvey:s2).", refs);
+		expect(html.match(/<shu-ref kind="unresolved"/g)).toHaveLength(3);
+		expect(html).toContain("percent-encoding is malformed");
+		expect(html).toContain('<shu-ref kind="entity"');
 	});
 
 	it("leaves a record named in brackets within an external link as its text, so the link doesn't show a record's reference", () => {

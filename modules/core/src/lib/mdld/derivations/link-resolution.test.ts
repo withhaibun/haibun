@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { NO_TYPE_LOCATES_PATH, pathWithoutDocumentReason, resolvedLink, storedHref } from "./link-resolution.js";
-import { LINK_TARGET } from "../domains/typed-links.js";
+import { LINK_TARGET, malformedHrefRefusal, partNotValidRefusal } from "../domains/typed-links.js";
 import { elementFragment } from "../../domains/media-fragments.js";
 
 const TYPES = new Set(["File", "Action"]);
@@ -47,6 +47,16 @@ describe("resolvedLink", () => {
 			kind: LINK_TARGET.unresolved,
 			reason: expect.stringContaining(NO_TYPE_LOCATES_PATH),
 		});
+	});
+	it.each([
+		{ names: "a record", href: "#Action:%E0", document: undefined, reason: malformedHrefRefusal("%E0") },
+		{ names: "a passage", href: "#Action:u1:~:text=%E0", document: undefined, reason: malformedHrefRefusal("%E0") },
+		{ names: "a part no kind of media has", href: "#Action:u1:~:shelf=2", document: undefined, reason: partNotValidRefusal("shelf=2") },
+		{ names: "an element of its text", href: "#%E0", document: undefined, reason: malformedHrefRefusal("%E0") },
+		{ names: "a path from its document", href: "%E0.md", document: DOCUMENT, reason: malformedHrefRefusal("%E0.md") },
+		{ names: "a record another document declares", href: "%E0.md#Action:u1", document: DOCUMENT, reason: malformedHrefRefusal("%E0.md") },
+	])("doesn't resolve an href that names $names and can't be read, and states why", ({ href, document, reason }) => {
+		expect(resolvedLink(href, vocab, document)).toEqual({ kind: LINK_TARGET.unresolved, href, reason });
 	});
 	it("stores a resolved record as the href that reads back to it", () => {
 		const resolved = resolvedLink("../a.md#part", vocab, DOCUMENT);

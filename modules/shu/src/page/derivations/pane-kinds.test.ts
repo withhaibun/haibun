@@ -3,14 +3,28 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { describe, expect, it } from "vitest";
 import type { TPart } from "@haibun/core/lib/domains/resources.js";
-import { columnEntryOf, paneTypeOf, parseColEntry, PANE_KINDS, paneIdOf, seedView, tagOf, updateView, type DesiredPane, type TPaneContext } from "./pane-kinds.js";
+import { malformedHrefRefusal, partNotValidRefusal } from "@haibun/core/lib/mdld/domains/typed-links.js";
+import {
+	addressWithoutTypeRefusal,
+	columnEntryOf,
+	paneIdOfEntry,
+	paneTypeOf,
+	parseColEntry,
+	PANE_KINDS,
+	paneIdOf,
+	seedView,
+	tagOf,
+	updateView,
+	type DesiredPane,
+	type TPaneContext,
+} from "./pane-kinds.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 
-/** The refusal a test context states of a record's entry that names an id without its type. */
-const refusedId = (id: string): TPageRefusal => ({ error: `no type for ${id}` });
+/** The refusal a test context states of a record's entry, by why its kind refuses it. */
+const refusedFor = (error: string): TPageRefusal => ({ error });
 /** A context whose catalog doesn't declare a record component, and titles a component by its tag. */
-const CONTEXT: TPaneContext = { recordComponent: () => undefined, componentTitle: (tag) => tag, idWithoutType: refusedId };
+const CONTEXT: TPaneContext = { recordComponent: () => undefined, componentTitle: (tag) => tag, refused: refusedFor };
 
 /** A pane of each kind an address names. The views picker opens from a step's products, so an address doesn't name it. */
 const ADDRESSED: DesiredPane[] = [
@@ -28,7 +42,7 @@ const ADDRESSED: DesiredPane[] = [
 	{ paneType: "action", action: ActionSchema.parse("Read:public") },
 	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts" },
 	{ paneType: "source", package: "@haibun/core", path: "modules/core/src/a file.ts", line: 12 },
-	{ paneType: "refused", entry: "m-1", refusal: refusedId("m-1") },
+	{ paneType: "refused", entry: "m-1", refusal: refusedFor(addressWithoutTypeRefusal("m-1")) },
 ];
 
 describe("the kinds of pane", () => {
@@ -59,13 +73,23 @@ describe("the kinds of pane", () => {
 
 	it("refuses a record's entry that names an id without its type as a pane that <shu-refusal> shows, and skips an entry without an id", () => {
 		const refused = parseColEntry("e:m-1", CONTEXT);
-		expect(refused).toEqual({ paneType: "refused", entry: "m-1", refusal: refusedId("m-1") });
+		expect(refused).toEqual({ paneType: "refused", entry: "m-1", refusal: refusedFor(addressWithoutTypeRefusal("m-1")) });
 		if (refused === null) throw new Error("the entry is refused as a pane");
 		expect(tagOf(refused, CONTEXT)).toBe(SHU_TAG.REFUSAL);
 		const view = document.createElement("div") as HTMLElement & { refusal?: TPageRefusal };
 		seedView(refused, view);
-		expect(view.refusal, "the view is given the refusal before it attaches").toEqual(refusedId("m-1"));
+		expect(view.refusal, "the view is given the refusal before it attaches").toEqual(refusedFor(addressWithoutTypeRefusal("m-1")));
 		expect(parseColEntry("e:", CONTEXT), "an entry without an id doesn't name a record").toBeNull();
+	});
+
+	it.each([
+		{ names: "a passage whose percent-encoding is malformed", part: "text=50%", reason: malformedHrefRefusal("50%") },
+		{ names: "a part a record doesn't have", part: "shelf=2", reason: partNotValidRefusal("shelf=2") },
+	])("refuses a record's entry that names $names as a pane, at the entry the address states", ({ part, reason }) => {
+		const entry = `e:Email:m-1:~:${part}`;
+		const refused = parseColEntry(entry, CONTEXT);
+		expect(refused).toEqual({ paneType: "refused", entry: entry.slice(2), refusal: refusedFor(reason) });
+		expect(paneIdOfEntry(entry), "the entry names the pane the page holds").toBe(refused === null ? undefined : paneIdOf(refused));
 	});
 
 	it("gives a new component pane's view its data before the view attaches, and doesn't give another kind's view data", () => {

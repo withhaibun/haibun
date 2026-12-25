@@ -11,6 +11,7 @@ import {
 	LINK_TARGET,
 	classifyLinkText,
 	resolveLinkTarget,
+	readHref,
 	splitPart,
 	type TDeclaredRecord,
 	type TLinkVocabulary,
@@ -156,12 +157,16 @@ export function textStatements(markdown: string, vocab: TLinkVocabulary, documen
 const enclosingItem = (items: readonly TOpenRow[]): TIndividualAddress | undefined => [...items].reverse().find((item) => item.declared !== undefined)?.declared;
 
 /** Returns a mention for each record that a text's links name. It reads only each link's href, so a colon in link text
- *  isn't read as a rel. A caller passes a text whose writer wasn't given the typed form. A model's response is such a text. */
+ *  isn't read as a rel, and a link whose href can't be read names no record. A caller passes a text whose writer wasn't given the
+ *  typed form. A model's response is such a text. */
 export function linkMentions(markdown: string, vocab: TLinkVocabulary): TTypedLinkFact[] {
 	return parsedText(markdown, "statements")
 		.flatMap((block) => (block.type === "inline" ? blockLinks(block, "statements") : []))
 		.flatMap(({ href }) => {
-			const target = resolveLinkTarget(href, vocab.isType);
+			const target = readHref(
+				() => resolveLinkTarget(href, vocab.isType),
+				() => null,
+			);
 			return target?.kind === DENOTES.individual ? [{ rel: LinkRelations.MENTIONS.rel, target }] : [];
 		});
 }

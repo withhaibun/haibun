@@ -32,10 +32,7 @@ import { LinkRelations } from "../../domains/link-relations.js";
 import { SCHEMA_COMPLETED_ACTION_STATUS, SCHEMA_DESCRIPTION, SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
 import { MEDIA_FRAGMENTS, isFragment, type TFragment } from "../../domains/media-fragments.js";
 import { PartSchema } from "../../domains/web-annotation.js";
-import { DENOTES, IndividualAddressSchema, REF_DENOTES, type TIndividualAddress } from "../../domains/references.js";
-
-/** An in-app reference to a type, an individual or a part of an individual. The SPA's renderer takes this shape. */
-type TRefHref = { kind: typeof REF_DENOTES.type; target: { domain: string } } | { kind: typeof REF_DENOTES.individual; target: TIndividualAddress & { selector?: TPart } };
+import { DENOTES, IndividualAddressSchema, type TIndividualAddress } from "../../domains/references.js";
 
 /** A statement's target: a typed individual, or a part of it where `anchor` is set, and the record of the other document that declares it
  *  where the link names one (`definedBy`). */
@@ -172,8 +169,8 @@ function parseFragment(directive: string): TFragment {
 	const at = directive.indexOf("=");
 	const key = directive.slice(0, at);
 	const spec = MEDIA_FRAGMENTS.find((fragment) => fragment.key === key);
-	if (at < 0 || !spec) throw new Error(partNotValidRefusal(directive));
-	if (!spec.form.test(directive.slice(at + 1))) throw new Error(fragmentNotOfKindRefusal(directive, key, spec.of));
+	if (at < 0 || !spec) throw new MalformedHref(partNotValidRefusal(directive));
+	if (!spec.form.test(directive.slice(at + 1))) throw new MalformedHref(fragmentNotOfKindRefusal(directive, key, spec.of));
 	return { conformsTo: spec.conformsTo, value: directive };
 }
 
@@ -191,16 +188,31 @@ export function typedText(text: string): { readonly rel: string; readonly linkTe
 	return { rel: groups.rel, ...(groups.linkText ? { linkText: groups.linkText } : {}) };
 }
 
-/** The refusal of a record's id in an href that can't be decoded. */
-export const malformedHrefRefusal = (id: string): string =>
-	`reference link: "${id}" isn't a valid link destination because its percent-encoding is malformed. Write a literal % as %25.`;
+/** The refusal of an id, a passage or a path in an href that can't be decoded. */
+export const malformedHrefRefusal = (encoded: string): string =>
+	`reference link: "${encoded}" isn't a valid link destination because its percent-encoding is malformed. Write a literal % as %25.`;
 
-/** Decodes a record's id in an href to the text the author wrote, because markdown-it percent-encodes link destinations. */
-function decodedId(id: string): string {
+/** The refusal of an href that can't be read: its percent-encoding is malformed, or its part isn't one a record has. A writer's text is
+ *  refused with it. A reader of an address someone else wrote reads it with `readHref`, which returns the reason. */
+class MalformedHref extends Error {}
+
+/** Returns what `read` reads of an href, or what `refused` returns for the reason the href can't be read. */
+export function readHref<R, F>(read: () => R, refused: (reason: string) => F): R | F {
 	try {
-		return decodeURIComponent(id);
+		return read();
+	} catch (caught) {
+		if (caught instanceof MalformedHref) return refused(caught.message);
+		throw caught;
+	}
+}
+
+/** Decodes a text in an href to the text the author wrote, because markdown-it percent-encodes link destinations. `decode` is `decodeURI`
+ *  for a path, which keeps an encoded separator encoded. */
+export function decodedHref(encoded: string, decode: (text: string) => string = decodeURIComponent): string {
+	try {
+		return decode(encoded);
 	} catch {
-		throw new Error(malformedHrefRefusal(id));
+		throw new MalformedHref(malformedHrefRefusal(encoded));
 	}
 }
 
@@ -211,13 +223,13 @@ function decodedId(id: string): string {
  */
 export function parseTextDirective(directive: string): TQuoteAnchor | undefined {
 	const parts = directive.split(",");
-	const prefix = parts.length > 1 && itemAt(parts, 0).endsWith("-") ? decodeURIComponent(itemAt(parts, 0).slice(0, -1)) : undefined;
+	const prefix = parts.length > 1 && itemAt(parts, 0).endsWith("-") ? decodedHref(itemAt(parts, 0).slice(0, -1)) : undefined;
 	if (prefix !== undefined) parts.shift();
-	const suffix = parts.length > 1 && itemAt(parts, parts.length - 1).startsWith("-") ? decodeURIComponent(itemAt(parts, parts.length - 1).slice(1)) : undefined;
+	const suffix = parts.length > 1 && itemAt(parts, parts.length - 1).startsWith("-") ? decodedHref(itemAt(parts, parts.length - 1).slice(1)) : undefined;
 	if (suffix !== undefined) parts.pop();
 	const [quoted] = parts;
 	if (parts.length !== 1 || !quoted) return undefined;
-	const exact = decodeURIComponent(quoted);
+	const exact = decodedHref(quoted);
 	return { exact, ...(prefix ? { prefix } : {}), ...(suffix ? { suffix } : {}) };
 }
 
@@ -270,7 +282,7 @@ const markdownLink = (text: string, href: string): string => `[${text.replace(/[
 /**
  * Resolves an href to the type or the record it names. Returns null for an empty href, a plain in-page `#anchor`, a
  * path, an address on the web or any other href that doesn't name a type or a record. An id may contain colons, so the
- * type and the id split at the first colon. A DID is such an id.
+ * type and the id split at the first colon. A DID is such an id. Throws for an href of a type's record that can't be read.
  */
 export function resolveLinkTarget(href: string | null | undefined, isType: (name: string) => boolean): TLinkTarget | null {
 	if (!href) return null;
@@ -281,19 +293,10 @@ export function resolveLinkTarget(href: string | null | undefined, isType: (name
 	if (colon === -1) return isType(key) ? { kind: DENOTES.type, persistedAs: key } : null;
 	const persistedAs = key.slice(0, colon);
 	if (!persistedAs || !isType(persistedAs)) return null;
-	const id = decodedId(key.slice(colon + 1));
+	const id = decodedHref(key.slice(colon + 1));
 	if (!id) return null;
 	const anchor = directive === undefined ? undefined : parsePart(directive);
 	return { kind: DENOTES.individual, persistedAs, id, ...(anchor ? { anchor } : {}) };
-}
-
-/** Parses a `#Type`, `#Type:id` or `#Type:id:~:<part>` href into the in-app reference it names, or null when it isn't one. */
-export function parseRefHref(href: string | null | undefined, isType: (name: string) => boolean): TRefHref | null {
-	const target = resolveLinkTarget(href, isType);
-	if (target?.kind === DENOTES.type) return { kind: REF_DENOTES.type, target: { domain: target.persistedAs } };
-	if (target?.kind === DENOTES.individual)
-		return { kind: REF_DENOTES.individual, target: { persistedAs: target.persistedAs, id: target.id, ...(target.anchor ? { selector: target.anchor } : {}) } };
-	return null;
 }
 
 /** A typed link as a writer types it, before its `]`: the offset of its `[` in the line, the words of its link text, which a search for

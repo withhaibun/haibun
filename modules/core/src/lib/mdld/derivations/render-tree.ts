@@ -6,8 +6,7 @@
  * type. Any other image is a link to its source, so showing a text requests no address the text names.
  */
 import { itemAt } from "../../domains/item-at.js";
-import { REF_DENOTES } from "../../domains/references.js";
-import { LINK_TARGET, parseRefHref, typedHref, type TResolvedLink } from "../domains/typed-links.js";
+import { LINK_TARGET, type TResolvedLink } from "../domains/typed-links.js";
 import { blockLinks, parsedText, type TMdldToken } from "./markdown.js";
 import { markdownOf, type TMarkdownProfile } from "../../domains/markdown-parser.js";
 import { resolvedLink, type TDocumentLocation, type TLinkLocator } from "./link-resolution.js";
@@ -28,28 +27,35 @@ const LINK_NODE = "mdld_link";
 /** How the source of an image starts where the text carries the image's bytes (RFC 2397). */
 const CARRIED_IMAGE = "data:";
 /** A record named in brackets, `[Type:id]`, without a link target. A type holds no colon, so a bracket is read once, whatever it holds. */
-const BRACKETED = /\[([^[\]\s:]+:[^[\]\s]+)\]/g;
+const BRACKETED = /\[(([^[\]\s:]+):[^[\]\s]+)\]/g;
 
 /** The environment a render passes to markdown-it's rules. */
 type TRenderEnv = { readonly mdld: TRenderContext };
 const isRenderEnv = (env: unknown): env is TRenderEnv => typeof env === "object" && env !== null && "mdld" in env;
 
+/** What a rule reads of a parse: the token it makes, and how the parser writes a link's destination. */
+type TParse = { Token: new (type: string, tag: string, nesting: -1 | 0 | 1) => TMdldToken; md: { normalizeLink(destination: string): string } };
+
 /** Returns a node token for `node`. */
-function nodeToken(state: { Token: new (type: string, tag: string, nesting: -1 | 0 | 1) => TMdldToken }, node: TLinkNode): TMdldToken {
+function nodeToken(state: TParse, node: TLinkNode): TMdldToken {
 	const token = new state.Token(LINK_NODE, "", 0);
 	token.meta = node;
 	return token;
 }
 
-/** Returns the parts of a text, each a run of its words or a node for a record it names in brackets, or undefined where it names none. */
-function bracketed(text: string, context: TRenderContext): Array<string | TLinkNode> | undefined {
+// C-DECISION: a name in brackets is read as the destination of a markdown link is, which writes a lone % as %25, so `[Note:50%]` and
+// `[a note](#Note:50%)` name the same record.
+/** Returns the parts of a text, each a run of its words or a node for a record it names in brackets, or undefined where it names none. A
+ *  name of a type's record that can't be read is a node of a link that opens nothing. */
+function bracketed(state: TParse, text: string, context: TRenderContext): Array<string | TLinkNode> | undefined {
 	const parts: Array<string | TLinkNode> = [];
 	let from = 0;
 	for (const match of text.matchAll(BRACKETED)) {
-		const ref = parseRefHref(`#${itemAt(match, 1)}`, context.vocab.isType);
-		if (ref?.kind !== REF_DENOTES.individual) continue;
+		if (!context.vocab.isType(itemAt(match, 2))) continue;
+		const resolved = resolvedLink(state.md.normalizeLink(`#${itemAt(match, 1)}`), context.vocab);
+		if (resolved.kind === LINK_TARGET.element) continue;
 		if (match.index > from) parts.push(text.slice(from, match.index));
-		parts.push({ resolved: resolvedLink(typedHref(ref.target.persistedAs, ref.target.id), context.vocab), text: itemAt(match, 1) });
+		parts.push({ resolved, text: itemAt(match, 1) });
 		from = match.index + match[0].length;
 	}
 	if (parts.length === 0) return undefined;
@@ -58,11 +64,11 @@ function bracketed(text: string, context: TRenderContext): Array<string | TLinkN
 }
 
 /** Replaces each link of an inline token's children with a node token. */
-function nodesOf(state: { Token: new (type: string, tag: string, nesting: -1 | 0 | 1) => TMdldToken }, children: TMdldToken[], context: TRenderContext): void {
+function nodesOf(state: TParse, children: TMdldToken[], context: TRenderContext): void {
 	for (let i = 0; i < children.length; i++) {
 		const token = itemAt(children, i);
 		if (token.type === "text") {
-			const parts = bracketed(token.content, context);
+			const parts = bracketed(state, token.content, context);
 			if (parts === undefined) continue;
 			const made = parts.map((part) => {
 				if (typeof part !== "string") return nodeToken(state, part);

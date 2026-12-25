@@ -4,7 +4,6 @@ import {
 	completedLink,
 	linkDraft,
 	markdownRef,
-	parseRefHref,
 	parseTextDirective,
 	malformedHrefRefusal,
 	resolveLinkTarget,
@@ -63,6 +62,9 @@ describe("resolveLinkTarget", () => {
 			id: "docs/a.md",
 			anchor: { exact: "holder binding" },
 		});
+	});
+	it("resolves a record whose id holds colons where its directive quotes a range, without a part", () => {
+		expect(resolveLinkTarget("#Document:did:example:r1:~:text=start,end", isType)).toEqual({ kind: "individual", persistedAs: "Document", id: "did:example:r1" });
 	});
 	it("resolves a fragment of an individual's media: a PDF's page, a span of audio or video, a region of an image", () => {
 		for (const [value, conformsTo] of [
@@ -127,17 +129,6 @@ describe("writing a reference", () => {
 
 	it("writes a markdown link whose text keeps its brackets and whose destination is that href", () => {
 		expect(markdownRef("the [draft]", DOCUMENT, "d-1")).toBe(`[the \\[draft\\]](${typedHref(DOCUMENT, "d-1")})`);
-	});
-});
-
-describe("parseRefHref", () => {
-	it("shapes a type and an individual as in-app references", () => {
-		expect(parseRefHref("#FieldReport", isType)).toEqual({ kind: "domain", target: { domain: "FieldReport" } });
-		expect(parseRefHref("#FieldReport:r1:~:text=start", isType)).toEqual({ kind: "entity", target: { persistedAs: "FieldReport", id: "r1", selector: { exact: "start" } } });
-	});
-	it("is not a reference for a path or an IRI, which the SPA does not open as a column", () => {
-		expect(parseRefHref("./architecture.md", isType)).toBeNull();
-		expect(parseRefHref("https://example.com", isType)).toBeNull();
 	});
 });
 
