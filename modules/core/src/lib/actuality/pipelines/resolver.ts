@@ -154,6 +154,12 @@ function closest(candidates: readonly TStepAction[]): TStepAction[] {
 	return greatest(stated, ({ stepValuesMap }) => -(Object.values({ ...stepValuesMap })[0]?.term.length ?? 0));
 }
 
+// C-DECISION: a quote that a line leaves without a backslash inside a quoted term is read as text only where one step matches the line. Beside another step, the term could end at that
+// quote, as in `watch blips "a" for get Email "b"`, so the line is refused, and its refusal states how to write the term.
+/** Whether the line writes a backslash before each quote inside a quoted term that `action` takes. A term it writes without quotes, such as JSON, holds quotes of its own. */
+const statesTermsWhole = (line: string, { stepValuesMap }: TStepAction): boolean =>
+	Object.values({ ...stepValuesMap }).every(({ term }) => !term.includes('"') || !line.includes(`"${term}"`));
+
 /** The refusal of a line that parses to more than one step, which names each step it parses to. */
 export const lineParsesToSeveralStepsRefusal = (line: string, steps: readonly string[]): string =>
 	`"${line}" parses to more than one step: ${steps.join(", ")}. Quote each term, escaping a quote within it as \\", or state the line as steps of their own`;
@@ -438,11 +444,12 @@ export class Resolver {
 		if (candidates.length === 1) return itemAt(candidates, 0);
 		const unique = candidates.filter(({ step }) => step.unique);
 		const selected = unique.length === 1 ? unique : closest(this.readingClosingWords(candidates));
-		if (selected.length === 1) return itemAt(selected, 0);
+		const [step] = selected;
+		if (step !== undefined && selected.length === 1 && statesTermsWhole(line, step)) return step;
 		throw Error(
 			lineParsesToSeveralStepsRefusal(
 				line,
-				selected.map(({ stepperName, actionName }) => `${stepperName}.${actionName}`),
+				(selected.length === 1 ? candidates : selected).map(({ stepperName, actionName }) => `${stepperName}.${actionName}`),
 			),
 		);
 	}

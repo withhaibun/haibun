@@ -124,6 +124,13 @@ describe("a line the patterns of several steps match", () => {
 		expect([resolved(line), resolved(line, new ReversedStepper())]).toEqual([is, is]);
 	});
 
+	it("is refused with each step where the step closest to it reads a quote without a backslash as text, since the term could end there", () => {
+		expect(resolved(String.raw`serve "a \"green\" soup to Ada"`)).toBe("serve");
+		expect(() => resolved('serve warm "a" to "Ada"')).toThrow(
+			lineParsesToSeveralStepsRefusal('serve warm "a" to "Ada"', ["DishStepper.serve", "DishStepper.serveWarm", "DishStepper.serveTo"]),
+		);
+	});
+
 	it("is refused with each step where they are alike", () => {
 		expect(() => resolved("pour tea")).toThrow(lineParsesToSeveralStepsRefusal("pour tea", ["DishStepper.pour", "DishStepper.pourAgain"]));
 	});
