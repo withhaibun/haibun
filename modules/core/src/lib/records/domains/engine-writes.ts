@@ -55,6 +55,10 @@ export function copiesRecords(): boolean {
 	return path !== undefined && "engine" in path && path.copies === true;
 }
 
+/** Whether the write in progress writes records as another store holds them: a copy of one of this instance's stores, or a document's records. A write that another
+ *  instance's caller makes here isn't one, since its nodes state what that caller chose. */
+export const keepsRecords = (): boolean => copiesRecords() || carriedNow()?.keepsGeneration === true;
+
 /** Whether this store held the activity `id` when the write in progress was allowed to carry it, or undefined where the write doesn't carry it. */
 export const heldWhenCarried = (id: string): boolean | undefined => carriedNow()?.activities.get(id);
 
@@ -97,7 +101,7 @@ const writerStatedRefusal = (label: string, rel: string): CausedRefusal =>
  *  what wrote the record and the write doesn't carry a document's records. */
 export function leavesWriterOut(label: string, key: string): boolean {
 	if (!WRITING_ACTIVITY_RELS.has(key) || copiesRecords()) return false;
-	if (carriedNow()?.keepsGeneration !== true) throw writerStatedRefusal(label, key);
+	if (!keepsRecords()) throw writerStatedRefusal(label, key);
 	return key === LinkRelations.WAS_REVISED_BY.rel || label === SEQ_PATH_LABEL;
 }
 

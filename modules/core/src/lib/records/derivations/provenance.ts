@@ -5,7 +5,7 @@
  * generated it, and links the activity that wrote it here through `hbn:wasRevisedBy`. A copy of a record of another store of this instance keeps both links as that store states them.
  */
 import { LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
-import { copiesRecords, heldWhenCarried, leavesWriterOut } from "../domains/engine-writes.js";
+import { copiesRecords, heldWhenCarried, keepsRecords, leavesWriterOut } from "../domains/engine-writes.js";
 import { ChangedSinceRead, type TRecordName } from "../domains/unit.js";
 import { EDGE_TARGET } from "./edge-declarations.js";
 import { editedParts, namesRecord, writesVersion, type TEditReads } from "./record-edits.js";
@@ -14,7 +14,7 @@ import type { TPart, TStatesProvenance, TUnitEdge } from "./unit-parts.js";
 const GENERATED_BY = LinkRelations.WAS_GENERATED_BY.rel;
 
 /** Returns how a store that links each record to the activity `activity` returns derives a unit's parts. */
-export const provenanceBy = (activity: () => string): NonNullable<TStatesProvenance> => ({ activity, leavesWriterOut });
+export const provenanceBy = (activity: () => string): NonNullable<TStatesProvenance> => ({ activity, leavesWriterOut, keepsRecords });
 
 /** Whether a part keeps what its own store states generated its record, as a document's record does. */
 const keepsItsGeneration = ({ edges }: TPart): boolean => edges.some(({ rel }) => rel === GENERATED_BY);

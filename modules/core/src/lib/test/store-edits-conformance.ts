@@ -400,6 +400,21 @@ export function describeStoreEdits(
 			await done?.();
 		});
 
+		it("keeps the id a document states of an edited record, and refuses a caller's create that takes the id another author's record derives", async () => {
+			const { store } = await opened();
+			const id = await inTestStep("1", () => store.create({ "@type": NOTE_LABEL, ...WRITER, body: "The first text" }));
+			await store.remove({ label: NOTE_LABEL, id });
+			const edited = { "@type": NOTE_LABEL, ...WRITER, id, author: "did:example:another", body: "Another text", updated: EDITED };
+			const create = () => inTestStep("2", () => store.create(edited));
+			const taken = { cause: REFUSAL_CAUSE.mismatch, field: "id", stated: id };
+			expect(await refusalOf(create), "a caller's create").toMatchObject(taken);
+			expect(await refusalOf(() => runCarrying({ activities: new Map(), keepsGeneration: false }, create)), "a write that another instance's caller makes here").toMatchObject(
+				taken,
+			);
+			expect(await runCarrying({ activities: new Map(), keepsGeneration: true }, create), "a document's record").toBe(id);
+			await done?.();
+		});
+
 		it("refuses a write and a removal of an activity's record outside the engine, whose performer a caller could state", async () => {
 			const { store } = await opened();
 			await recordStep(store, "1", "did:example:person");
