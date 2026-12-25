@@ -319,11 +319,13 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** Opens the records of the index's type in the scene the type declares, where the route names no scene: a route names a scene its
 	 *  reader chose alone. */
 	async #openDeclaredScene(subject: string): Promise<void> {
-		if (this.usesExternalData || route()[SCENE_PARAM] !== null || this.#routeHint !== undefined) return;
+		// A route can name its scene while the reads below run, so it is read again after them.
+		const routed = () => this.#routeHint !== undefined;
+		if (this.usesExternalData || route()[SCENE_PARAM] !== null || routed()) return;
 		// The scene applies to the filter and the drawing, which exist once the view has rendered and the catalog is held.
 		await Promise.all([getAvailableSteps(), this.updateComplete]);
 		const declared = declaredSceneOf(subject);
-		if (declared !== undefined && declared !== this.activeScene && this.subjectType === subject && this.#routeHint === undefined) await this.applySavedScene(declared, subject);
+		if (declared !== undefined && declared !== this.activeScene && this.subjectType === subject && !routed()) await this.applySavedScene(declared, subject);
 	}
 
 	/** What the reader is on: the main graph marks its node as the active one. An external host states its own selection
