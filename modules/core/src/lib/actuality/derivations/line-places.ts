@@ -4,8 +4,8 @@
  * starting a level, and a feature heading after a scenario starts one too, so each line's seqPath and its scenario's events state one
  * number, and a number doesn't repeat. A line's place among its scenario's lines, as the resolver numbers it, follows its scenario.
  */
-import { FEATURE_START, isPendingScenario, SCENARIO_START, type TSeqPath } from "../../domains/protocol.js";
-import type { TFeatureStep, TResolvedFeature } from "../../steps/domains/stepper.js";
+import { FEATURE_START, SCENARIO_START, type TSeqPath } from "../../domains/protocol.js";
+import { isPendingScenario, type TFeatureStep, type TResolvedFeature } from "../../steps/domains/stepper.js";
 
 /** How a line starts a scenario: a pending scenario, which doesn't start a level, or a scenario that runs. */
 export const SCENARIO_STARTS = { pending: "pending", running: "running" } as const;
@@ -16,12 +16,12 @@ export type TLinePlace = { scenario: number; starts?: (typeof SCENARIO_STARTS)[k
 export function linePlaces(featureSteps: readonly TFeatureStep[]): TLinePlace[] {
 	let scenario = 0;
 	let running = false;
-	return featureSteps.map(({ in: line, action: { actionName } }) => {
-		if (actionName === SCENARIO_START && isPendingScenario(line)) {
+	return featureSteps.map(({ action }) => {
+		if (isPendingScenario(action)) {
 			running = false;
 			return { scenario: ++scenario, starts: SCENARIO_STARTS.pending };
 		}
-		if (actionName === SCENARIO_START || (actionName === FEATURE_START && running)) {
+		if (action.actionName === SCENARIO_START || (action.actionName === FEATURE_START && running)) {
 			running = true;
 			return { scenario: ++scenario, starts: SCENARIO_STARTS.running };
 		}

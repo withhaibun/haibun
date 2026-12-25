@@ -12,7 +12,7 @@ import { DOMAIN_DOMAIN_KEY, DOMAIN_VARIABLE_VALUE } from "../../domains/domains.
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { constructorName } from "../../domains/constructor-name.js";
-import { PREDICATE, type AStepper, type TStepAction } from "../domains/stepper.js";
+import { PREDICATE, statedOptions, type AStepper, type TStepAction } from "../domains/stepper.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { phraseParts, stepParts, type TPart } from "../domains/phrase.js";
 import type { TPredicate } from "../domains/step-discovery.js";
@@ -66,6 +66,10 @@ export function patternOfStep({ step, stepperName, actionName }: TStepAction, ru
 	if (pattern === undefined) throw new Error(`${stepMethodName(stepperName, actionName)} doesn't state a line to parse or render. Give the step a pattern.`);
 	return pattern;
 }
+
+/** The line a resolved step states with `terms`, each the text its placeholder is written as: the step's pattern with the options its line states. */
+export const lineOfAction = (action: TStepAction, terms: Readonly<Record<string, string>>): string =>
+	renderStepLine(patternOfStep(action, action.step.rule), terms, statedOptions(action));
 
 /** The pattern of each predicate a line states, by its name: each rule's outcome with the rule's pattern, and each other step's own. */
 export function predicatePatterns(steps: readonly TStepAction[]): Map<string, string> {

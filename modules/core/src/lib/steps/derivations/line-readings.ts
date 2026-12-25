@@ -6,9 +6,9 @@
 import { HEADINGS, Origin } from "../../domains/protocol.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
 import { LOOSENESS, IMPLICATION_PATTERN, IMPLICATION_WORDS, JOINING_WORDS, LIST_CONNECTIVES, takenBy, type TListConnective, type TLooseness } from "../domains/connectives.js";
-import { READING, statedOptions, type TStepAction } from "../domains/stepper.js";
-import { literalTerm, renderStepLine } from "./named-vars.js";
-import { patternOfStep } from "./predicate-registry.js";
+import { READING, type TStepAction } from "../domains/stepper.js";
+import { writtenValue } from "./named-vars.js";
+import { lineOfAction } from "./predicate-registry.js";
 import { holdsOutside, placesOutside } from "../domains/quoted-term.js";
 
 /** Whether `text` holds the words of a connective outside a quoted or a backticked term and a JSON value. */
@@ -36,14 +36,11 @@ export const bracketed = (statements: readonly string[], words = ""): string => 
 
 /** A reading as its line, with brackets around each statement it holds, such as `[on host 9, passes] and [fails]`. */
 export function readingText({ action, joined }: TLineReading): string {
-	const pattern = patternOfStep(action, action.step.rule);
-	const terms = Object.entries({ ...action.stepValuesMap }).map(([name, { term, domain, origin }]) => {
-		const words = LIST_CONNECTIVES.get(domain)?.words;
-		const statements = joined?.[name] === undefined ? [term] : joined[name];
-		if (takenBy(domain) !== undefined) return [name, bracketed(statements, words)];
-		return [name, origin === Origin.quoted ? literalTerm(term, domain) : term];
+	const terms = Object.entries({ ...action.stepValuesMap }).map(([name, value]) => {
+		if (takenBy(value.domain) === undefined) return [name, writtenValue(value)];
+		return [name, bracketed(joined?.[name] === undefined ? [value.term] : joined[name], LIST_CONNECTIVES.get(value.domain)?.words)];
 	});
-	return renderStepLine(pattern, Object.fromEntries(terms), statedOptions(action));
+	return lineOfAction(action, Object.fromEntries(terms));
 }
 
 /** Whether a step's line is a statement, which a connective joins to another: a heading and a waypoint's own line aren't. */

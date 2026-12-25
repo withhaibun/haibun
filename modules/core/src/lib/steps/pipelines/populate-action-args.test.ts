@@ -133,15 +133,15 @@ describe("a parameter's domain", () => {
 			}
 			throw new Error(`${text} parses as JSON`);
 		})();
-		await expect(argsOf(makeStep("both", `"${text}"`, "pair", Origin.quoted), world)).rejects.toThrow(
-			termRefusal(paramStepLabel("test", "test", "both"), `"${text}"`, notJsonTextRefusal(reason, text)),
+		await expect(argsOf(makeStep("both", text, "pair", Origin.quoted), world)).rejects.toThrow(
+			termRefusal(paramStepLabel("test", "test", "both"), text, notJsonTextRefusal(reason, text)),
 		);
 	});
 
 	it("refuses JSON that isn't of the domain, naming the field", async () => {
 		const world = await worldWith([]);
-		await expect(argsOf(makeStep("both", '"{"a": 1}"', "pair", Origin.quoted), world)).rejects.toThrow(
-			expect.objectContaining({ message: expect.stringContaining(termRefusal(paramStepLabel("test", "test", "both"), '"{"a": 1}"', `b: ${ZOD_INVALID_INPUT}`)) }),
+		await expect(argsOf(makeStep("both", '{"a": 1}', "pair", Origin.quoted), world)).rejects.toThrow(
+			expect.objectContaining({ message: expect.stringContaining(termRefusal(paramStepLabel("test", "test", "both"), '{"a": 1}', `b: ${ZOD_INVALID_INPUT}`)) }),
 		);
 	});
 });

@@ -8,7 +8,7 @@ import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { basename } from "path";
 import { RUN_AUTHORITY, runAuthorizedWith } from "../../domains/capability-context.js";
 import { proverOf, type TWorld } from "../domains/world.js";
-import { concernsOf, type AStepper, type TResolvedFeature, type TEndFeature, type TEndActuality } from "../../steps/domains/stepper.js";
+import { concernsOf, titleOf, type AStepper, type TResolvedFeature, type TEndFeature, type TEndActuality } from "../../steps/domains/stepper.js";
 import { STAY, STEP_DELAY, CONTINUE_AFTER_ERROR, FEATURE_START, STATUS, ResolvedFeaturesArtifact, lineSeqPath } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
 import { linePlaces, SCENARIO_STARTS } from "../derivations/line-places.js";
@@ -279,7 +279,7 @@ export class FeatureExecutor {
 				if (running) await endScenario(STATUS.completed);
 				if (ordinal === 0) baseVars = await FeatureVariables.carrying(world, await world.shared.carried());
 				ordinal = scenario;
-				pending.push(step.in.replace(/^[\w ]+:\s*/, ""));
+				pending.push(titleOf(step.action));
 			}
 			if (starts === SCENARIO_STARTS.running) {
 				if (running) await endScenario(STATUS.completed);
@@ -289,7 +289,7 @@ export class FeatureExecutor {
 				if (ordinal === 0) baseVars = await FeatureVariables.carrying(world, await world.shared.carried());
 				else if (actionName === FEATURE_START) world.shared = await FeatureVariables.carrying(world, await baseVars.carried());
 				ordinal = scenario;
-				running = { ordinal, name: step.in.replace(/^\w+:\s*/, ""), at };
+				running = { ordinal, name: titleOf(step.action), at };
 				const started = scenarioEvent(featureNum, running.ordinal, running.name, { stage: "start" }, world.clock.now());
 				await moveActuality(world, started, digestFields(scenarioDigest(feature.featureSteps, at, recorded)));
 				await doStepperCycle(this.steppers, "startScenario", { scopedVars: await FeatureVariables.carrying(world, await world.shared.carried()) });

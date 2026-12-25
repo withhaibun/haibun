@@ -1,6 +1,8 @@
 // The file a `saves shu to` step names: it is written once more as its feature ends, where the step wrote it, and by that feature alone.
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
+import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
+import { asExpandedFeatures } from "@haibun/core/lib/test/resolver-features.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import MonitorStepper from "./monitor-stepper.js";
 
@@ -9,9 +11,13 @@ const WHERE = "/reports/shu.html";
 describe("the file a step saves the report to", () => {
 	let monitor: MonitorStepper;
 	/** The write of the report, which records the path of each instead of writing it. */
-	let writes: Mock<(report: { fixedPath?: string }) => Promise<string>>;
+	let writes: Mock<(report: { fixedPath?: string; compressed?: boolean }) => Promise<string>>;
 	const written = () => writes.mock.settledResults.filter(({ type }) => type === "fulfilled").map(({ value }) => value);
-	const saves = () => monitor.steps.savesShuTo.action({ where: WHERE }, { in: `saves shu to "${WHERE}"` } as TFeatureStep);
+	/** Runs `line`, which saves the report to `where`. */
+	const saves = (where = WHERE, line = `saves shu to "${where}"`) => {
+		const { featureSteps } = itemAt(new Resolver([monitor], []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "f", content: line }])), 0);
+		return monitor.steps.savesShuTo.action({ where }, itemAt(featureSteps, 0));
+	};
 	const ends = () => monitor.cycles.endFeature?.({ shouldClose: false } as Parameters<NonNullable<typeof monitor.cycles.endFeature>>[0]);
 
 	beforeEach(() => {
@@ -27,6 +33,12 @@ describe("the file a step saves the report to", () => {
 		expect(written(), "by the step, and at the feature's end").toEqual([WHERE, WHERE]);
 		await ends();
 		expect(written(), "after a later feature").toEqual([WHERE, WHERE]);
+	});
+
+	it("is plain JSON where the line states the option, and not where its path holds the option's words", async () => {
+		await saves(WHERE, `saves shu uncompressed to "${WHERE}"`);
+		await saves("/reports/shu uncompressed to read.html");
+		expect(writes.mock.calls.map(([{ compressed }]) => compressed)).toEqual([false, true]);
 	});
 
 	it("isn't written as the feature ends where the step's own write failed, as it does for a caller that may not read what the report holds", async () => {

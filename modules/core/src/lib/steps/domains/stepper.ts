@@ -6,19 +6,21 @@ import type { TComponentDelegation, TOwnRoot } from "../../domains/authority-typ
 import type { FeatureVariables } from "../../actuality/pipelines/feature-variables.js";
 import type { TWorld, TEnvVariables } from "../../actuality/domains/world.js";
 import type { TOptionValue, TSourceLocation, TStepInput } from "../../actuality/domains/actuality.js";
-import type {
-	TSeqPath,
-	TActionResult,
-	TStepArgs,
-	TStepValue,
-	TStepValueValue,
-	TStepResult,
-	TFeatureResult,
-	TExecutorResult,
-	THaibunEvent,
-	TProvenanceIdentifier,
+import {
+	SCENARIO_START,
+	type TSeqPath,
+	type TActionResult,
+	type TStepArgs,
+	type TStepValue,
+	type TStepValueValue,
+	type TStepResult,
+	type TFeatureResult,
+	type TExecutorResult,
+	type THaibunEvent,
+	type TProvenanceIdentifier,
 	VERDICT,
 } from "../../domains/protocol.js";
+import { itemAt } from "../../domains/item-at.js";
 import type { TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
 import type { TConcernTargetDeclaration } from "../../domains/domain-definition.js";
 import type { TQualifierName, TRequirableQualifier } from "../../domains/qualifiers.js";
@@ -376,9 +378,14 @@ export const UNTIL_DURATION = "duration";
 export const untilWithoutDuration = (line: string): string =>
 	`\`${line}\` doesn't state how long to keep trying. Add a duration, such as \`within "5s"\`, to the line, and {${UNTIL_DURATION}} to its step's pattern where the pattern doesn't take one.`;
 
-/** A scenario's heading. A heading that starts with the pending status, as `isPendingScenario` reads it, states a requirement
- *  the steppers don't provide yet. */
-export const SCENARIO_HEADING = `(Pending )?Scenario: {scenario: ${DOMAIN_TITLE}}`;
+/** The option of a scenario's heading that states a requirement the steppers don't provide yet. */
+const PENDING = "Pending";
+/** A scenario's heading. */
+export const SCENARIO_HEADING = `(${PENDING} )?Scenario: {scenario: ${DOMAIN_TITLE}}`;
+/** Whether a line's step is the heading of a pending scenario, whose lines don't resolve or run. */
+export const isPendingScenario = (action: TStepAction): boolean => action.actionName === SCENARIO_START && statedOptions(action).includes(PENDING);
+/** The title a feature's or a scenario's heading states: the value of its pattern's one placeholder. */
+export const titleOf = ({ stepValuesMap }: TStepAction): string => itemAt(Object.values({ ...stepValuesMap }), 0).term;
 
 /** The predicates of the registry that a step's method doesn't name: member_of(V, D), which a domain's membership step proves
  *  and a formula's guard states, and precedes(D, A, B), which holds where the order of an ordered domain D puts A before B. */

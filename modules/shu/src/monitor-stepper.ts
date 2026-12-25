@@ -41,7 +41,7 @@ import { runArtifactDomainDefinition } from "@haibun/core/lib/domains/run-artifa
 import type ShuStepper from "./shu-stepper.js";
 import { DOMAIN_GRAPH_QUERY } from "@haibun/core/lib/quad-types.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
-import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareSteps, statedOptions } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
@@ -109,8 +109,8 @@ const ClientBlipsSchema = z.object({
 });
 type TClientBlips = z.infer<typeof ClientBlipsSchema>;
 
-/** The wording of a report written with its payload as plain JSON. */
-const UNCOMPRESSED = /\bshu uncompressed to\b/i;
+/** The option of a report written with its payload as plain JSON. */
+const UNCOMPRESSED = "uncompressed";
 
 export default class MonitorStepper extends AStepper implements IHasCycles, IHasOptions {
 	description = "Records what a run logs and produces, and serves the shu views what it holds";
@@ -302,14 +302,14 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 
 	steps = declareSteps({
 		savesShuTo: {
-			gwta: `saves shu( uncompressed)? to {where: ${DOMAIN_FILE_PATH}}`,
+			gwta: `saves shu( ${UNCOMPRESSED})? to {where: ${DOMAIN_FILE_PATH}}`,
 			description:
 				"Write the standalone shu HTML report to the given path. Invokable any time during a feature; endFeature writes once more so the final file always reflects all of actuality. Uncompressed, the report's payload is plain JSON, so the redacted text can be read and audited directly, and the write is a one-off that doesn't become the feature's output.",
 			alsoRequires: [WRITE_FILES_ACTION],
 			// The report is a file, and the artifact branch's paths the storage derives; the step doesn't write a store record.
 			contract: { actionType: OUTSIDE_ACTION.create, products: DOMAIN_SHU_REPORT, changes: [] },
 			action: async ({ where }, featureStep) => {
-				const compressed = !UNCOMPRESSED.test(featureStep.in);
+				const compressed = !statedOptions(featureStep.action).includes(UNCOMPRESSED);
 				const written = await this.writeStandaloneReport({ fixedPath: where, compressed });
 				// The feature's end writes under actuality's own authority, so it writes only where this call's caller could.
 				if (compressed) this.outputPath = where;

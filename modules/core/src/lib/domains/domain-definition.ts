@@ -165,8 +165,8 @@ export type TDomainDefinition = {
 	/** Returns the terms that complete a term a line writes, such as the names that begin with its last word. Validating a
 	 *  line whose term this domain refuses returns them, which the step input offers in place of the term. */
 	completions?: (term: string) => string[];
-	/** Returns what a step's record states in place of a value of this domain. It applies to a value too large to repeat
-	 *  in a step's line, events and record, such as a file's bytes. */
+	/** Returns what a step's line, events and record state in place of a value of this domain, in the step's line and in each statement the line holds. It applies to a
+	 *  value too large to repeat, such as a file's bytes, and to one that isn't recorded, such as the token of an invite's link. */
 	recordedAs?: (value: unknown) => string;
 	description: string;
 	/** The media type of the domain's description, where the domain declares one. A surface that shows the description renders it

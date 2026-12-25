@@ -12,6 +12,7 @@ import {
 	type TSeqPath,
 	type TRecordedStatus,
 	type TStepEndEvent,
+	type TStepValue,
 	type TVerdict,
 	EVENT_TYPE,
 	LIFECYCLE_STAGE,
@@ -28,6 +29,10 @@ import { actionsOf, capabilityAllows } from "../../domains/actions.js";
 import { referenceTo, type TLeveledFields } from "../../records/domains/unit.js";
 import { tracedFields, type TTracedFeature } from "./trace-records.js";
 import { obscuredData, obscuredText } from "../../steps/derivations/obscured.js";
+import { lineOfAction } from "../../steps/derivations/predicate-registry.js";
+import { joinedLine } from "../../steps/derivations/statement-ast.js";
+import { writtenValue } from "../../steps/derivations/named-vars.js";
+import { DOMAIN_BACKGROUND_NAMES, paramDomainKey } from "../../domains/domains.js";
 
 /** The authorization a step's own record states: the call's capabilityAction where the caller named the step, the held action
  *  that allowed the step, and the record of the delegation the call was made under. */
@@ -315,20 +320,37 @@ export function viewShown(products: Record<string, unknown> | undefined): string
 	return typeof view === "string" ? view : undefined;
 }
 
+/** A step with the text that `recordedAs` returns in place of each value whose domain declares it, in its values and in each statement it holds. The line of a step that holds
+ *  such a value is rendered from its values, and any other step is `featureStep` itself. */
+export function withRecordedValues(featureStep: TFeatureStep, domains: TWorld["domains"]): TFeatureStep {
+	const { action } = featureStep;
+	const statements = new Map(Array.from(featureStep.statements, ([name, held]) => [name, held.map((statement) => withRecordedValues(statement, domains))]));
+	const recorded = Object.entries({ ...action.stepValuesMap }).flatMap(([name, value]): [string, TStepValue][] => {
+		const held = value.domain === DOMAIN_BACKGROUND_NAMES ? undefined : statements.get(name);
+		if (held?.every((statement, at) => statement === featureStep.statements.get(name)?.[at])) return [];
+		const recordedAs = domains[value.domain]?.recordedAs;
+		if (held === undefined && (recordedAs === undefined || !value.term)) return [];
+		const stated =
+			held === undefined
+				? recordedAs?.(value.value ?? value.term)
+				: joinedLine(
+						held.map((statement) => statement.in),
+						paramDomainKey(value.domain),
+					);
+		return stated === undefined || stated === value.term ? [] : [[name, { ...value, term: stated, value: stated }]];
+	});
+	if (recorded.length === 0) return featureStep;
+	const stepValuesMap = { ...action.stepValuesMap, ...Object.fromEntries(recorded) };
+	const terms = Object.entries(stepValuesMap).map(([name, value]) => [name, writtenValue(value)]);
+	return { ...featureStep, in: lineOfAction(action, Object.fromEntries(terms)), action: { ...action, stepValuesMap }, statements };
+}
+
 /** Returns a step as its events, its records and its result state it: its line and values with each of `secrets` obscured, and with the text that `recordedAs` returns in place of a value, where the value's domain declares `recordedAs`. */
 // C-DECISION: a call's secrets are obscured in what states the call alone, since a caller whose call is refused would otherwise have its text obscured in
 // every later event. The step that sets a secret states it for every event (`stateSecrets`).
 export function asRecorded(featureStep: TFeatureStep, domains: TWorld["domains"], secrets: readonly string[]): TFeatureStep {
-	const values = featureStep.action.stepValuesMap;
-	if (!values) return featureStep;
-	const statedValues = { ...values };
-	let line = featureStep.in;
-	for (const [name, value] of Object.entries(values)) {
-		const recordedAs = value.domain ? domains[value.domain]?.recordedAs : undefined;
-		if (!recordedAs || !value.term) continue;
-		const stated = recordedAs(value.value ?? value.term);
-		statedValues[name] = { ...value, term: stated, value: stated };
-		line = line.split(value.term).join(stated);
-	}
-	return { ...featureStep, in: obscuredText(line, secrets), action: { ...featureStep.action, stepValuesMap: obscuredData(statedValues, secrets) } };
+	const recorded = withRecordedValues(featureStep, domains);
+	const { action } = recorded;
+	if (action.stepValuesMap === undefined) return recorded;
+	return { ...recorded, in: obscuredText(recorded.in, secrets), action: { ...action, stepValuesMap: obscuredData(action.stepValuesMap, secrets) } };
 }

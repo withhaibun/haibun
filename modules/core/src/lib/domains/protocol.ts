@@ -111,9 +111,6 @@ export const STATUS = {
 	untested: "untested",
 } as const;
 export type TStatus = (typeof STATUS)[keyof typeof STATUS];
-/** Whether a scenario's heading starts with the pending status, as the heading of a scenario that states a requirement the
- *  steppers don't provide yet does. Its lines don't resolve or run. */
-export const isPendingScenario = (heading: string): boolean => heading.trimStart().toLowerCase().startsWith(`${STATUS.pending} `);
 /** The statuses of a lifecycle event: every word but `pending`, since an event marks a lifecycle that started. */
 const LIFECYCLE_STATUS_SCHEMA = z.enum([STATUS.running, STATUS.completed, STATUS.failed, STATUS.stopped, STATUS.skipped, STATUS.untested]);
 /** How a step ended. */

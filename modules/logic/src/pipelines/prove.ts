@@ -20,6 +20,7 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { anchorCurrentCheck } from "../domains/anchor-relations.js";
 import { boundValue, type TListItem } from "@haibun/core/lib/domains/lists.js";
 import type { TProver } from "@haibun/core/lib/actuality/ports.js";
+import { withRecordedValues } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { heldToDomains } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { argumentsOf, parsedStatement } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
 import { VERDICT, verdictOf, type TActionResult, type TContractRefusal, type TStepArgs, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
@@ -291,7 +292,12 @@ class Proof {
 
 	/** The error where the proof of the line reaches what the prover doesn't hold, as `what` states it. */
 	private differentBuilds(what: string): DifferentBuilds {
-		return new DifferentBuilds(differentBuildsRefusal(this.line.in, what));
+		return new DifferentBuilds(differentBuildsRefusal(this.recordedLine(this.line), what));
+	}
+
+	/** A step's line as the step's record states it, which every reason and result of the proof states. */
+	private recordedLine(step: TFeatureStep): string {
+		return withRecordedValues(step, this.ctx.world.domains).in;
 	}
 
 	private call(path: number[], request: TNodeRequest): Promise<string> {
@@ -340,7 +346,7 @@ class Proof {
 			ok: false,
 			errorMessage: errorDetail(caught),
 			name: step.action.actionName,
-			in: step.in,
+			in: this.recordedLine(step),
 			seqPath: step.seqPath,
 			verdict: VERDICT.unknown,
 			...carriedRefusal(caught),
@@ -468,7 +474,7 @@ class Proof {
 	/** Why a node's verdict isn't proved: the part that determined it, with that part's own reason, or the reason the engine states. */
 	private why(path: readonly number[], request: TCloseRequest, step: TFeatureStep): string {
 		const { node, verdict, why } = request;
-		const line = this.node(node).step.in;
+		const line = this.recordedLine(this.node(node).step);
 		const expired = why === "expired";
 		if (typeof why === "string" && !expired) return whyText(line, verdict, why);
 		const part = expired ? this.firstFailedPart(path) : this.results.get(keyOf(why));
@@ -692,7 +698,7 @@ class Proof {
 	/** Ends each record the proof left open when it stopped on an exception, innermost first, as unknown with the cause, which
 	 *  names the line, and returns the cause. */
 	async stopped(caught: unknown): Promise<string> {
-		const errorMessage = caught instanceof DifferentBuilds ? caught.message : `The proof of \`${this.line.in}\` stopped: ${errorDetail(caught)}`;
+		const errorMessage = caught instanceof DifferentBuilds ? caught.message : `The proof of \`${this.recordedLine(this.line)}\` stopped: ${errorDetail(caught)}`;
 		const depth = (key: string): number => (key === "" ? 0 : key.split(".").length);
 		const open = [...this.opened.entries()].filter(([key]) => !this.results.has(key)).sort(([a], [b]) => depth(b) - depth(a));
 		for (const [key, opened] of open) {

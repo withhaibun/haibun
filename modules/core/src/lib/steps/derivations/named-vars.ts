@@ -260,6 +260,13 @@ export function literalTerm(value: unknown, domain: string | undefined): string 
 	return quotedTerm(onOneLine(String(value)));
 }
 
+/** A resolved line's value as a line writes it: a literal as `literalTerm` states it, a variable in backticks, an environment variable between dollar signs, and a name as it is. */
+export function writtenValue({ term, domain, origin }: TStepValue): string {
+	if (origin === Origin.quoted) return literalTerm(term, domain);
+	if (origin === Origin.var) return `\`${term}\``;
+	return origin === Origin.env ? `$${term}$` : term;
+}
+
 /** A value a call states as data, as a line states it for a parameter of `domain`. A binding's text is a template, so each name in braces the data holds is written as text, and
  *  its bare `true` would be a name, so a boolean is written as its text. */
 export const dataTerm = (value: unknown, domain: string | undefined): string =>

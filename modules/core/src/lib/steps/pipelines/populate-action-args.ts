@@ -2,7 +2,7 @@
  * A step's arguments: each parameter resolved from its term and coerced to its domain. A term that doesn't resolve, or a
  * value its domain refuses, is a refusal that names the step, the parameter and the cause.
  */
-import { statedOptions, type TFeatureStep } from "../domains/stepper.js";
+import type { TFeatureStep } from "../domains/stepper.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import { Origin, productData, type TStepArgs, type TStepValue, type TStepValueValue } from "../../domains/protocol.js";
 import {
@@ -27,8 +27,8 @@ import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
 import { carriedRefusal, parseRefused, refusalError } from "../../transport/domains/rpc-wire.js";
 import { BindingValues } from "./binding-values.js";
-import { patternOfStep } from "../derivations/predicate-registry.js";
-import { dataTerm, literalTerm, renderStepLine, statesText } from "../derivations/named-vars.js";
+import { lineOfAction } from "../derivations/predicate-registry.js";
+import { dataTerm, literalTerm, statesText } from "../derivations/named-vars.js";
 import { joinedLine } from "../derivations/statement-ast.js";
 
 /** One parameter read: its name, the domain it takes, and its resolved value coerced to that domain. */
@@ -166,7 +166,7 @@ async function literalLine(featureStep: TFeatureStep, world: TWorld): Promise<st
 			return [name, nested === undefined ? await literalTermOf(`step ${stepperName}.${actionName}: {${name}}`, name, stated, featureStep, world) : nested];
 		}),
 	);
-	return renderStepLine(patternOfStep(action, action.step.rule), Object.fromEntries(terms), statedOptions(action));
+	return lineOfAction(action, Object.fromEntries(terms));
 }
 
 /** The term of a parameter of the domain `takes` that states the statement, or the statements a connective joins, that `steps` holds, each line stated by its values. Undefined where the

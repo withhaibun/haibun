@@ -2,8 +2,19 @@ import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 import { resolve } from "path";
 
 import type { TWorld } from "../lib/actuality/domains/world.js";
-import { OK, Origin, isPendingScenario } from "../lib/domains/protocol.js";
-import { PROCESS_GRANT, IHasCycles, IHasOptions, AStepper, TFeatureStep, IStepperCycles, TStartFeature, SCENARIO_HEADING, declareSteps } from "../lib/steps/domains/stepper.js";
+import { OK, Origin } from "../lib/domains/protocol.js";
+import {
+	PROCESS_GRANT,
+	IHasCycles,
+	IHasOptions,
+	AStepper,
+	TFeatureStep,
+	IStepperCycles,
+	TStartFeature,
+	SCENARIO_HEADING,
+	isPendingScenario,
+	declareSteps,
+} from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOK, commandOrError, getStepperOption, type TCommand } from "../lib/domains/util.js";
 import { narratedAudio } from "./pipelines/narration.js";
 import { hostSpeech } from "./root.js";
@@ -92,7 +103,7 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 				gwta: SCENARIO_HEADING,
 				description: "Sets the variable scenario to the scenario's title and narrates the line, and passes where the heading is pending.",
 				contract: { changes: [] },
-				action: async ({ scenario }, featureStep) => (isPendingScenario(featureStep.in) ? OK : this.rememberAndSay("scenario", scenario, featureStep)),
+				action: async ({ scenario }, featureStep) => (isPendingScenario(featureStep.action) ? OK : this.rememberAndSay("scenario", scenario, featureStep)),
 			},
 		},
 		OUTSIDE_ACTION.control,

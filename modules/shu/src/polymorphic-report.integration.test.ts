@@ -259,7 +259,7 @@ async function generateReport(
 	for (const q of queries) await monitor.cycles.onEvent?.(q as unknown as Parameters<NonNullable<typeof monitor.cycles.onEvent>>[0]);
 	const out = reportPath(fileKey);
 	// Actuality writes its report as itself, as its feature line and its end do.
-	const line = { in: `saves shu to "${out}"` } as TFeatureStep;
+	const line = { in: `saves shu to "${out}"`, action: {} } as TFeatureStep;
 	// The actuality's page states each address it holds in its blips.
 	if (pageHash !== undefined)
 		await runAuthorizedWith(RUN_AUTHORITY, async () =>

@@ -1,6 +1,6 @@
 import type { TExpandedFeature, TExpandedLine, TFeature, TFeatures } from "../domains/actuality.js";
 import type { TWorld } from "../domains/world.js";
-import { type TSeqPath, SCENARIO_START, HEADINGS, isPendingScenario, type TStepValue } from "../../domains/protocol.js";
+import { type TSeqPath, SCENARIO_START, HEADINGS, type TStepValue } from "../../domains/protocol.js";
 import {
 	AStepper,
 	READING,
@@ -11,6 +11,7 @@ import {
 	UNRESOLVED_STEP,
 	UNTIL_DURATION,
 	declaredDomains,
+	isPendingScenario,
 	isUnresolved,
 	untilWithoutDuration,
 } from "../../steps/domains/stepper.js";
@@ -280,8 +281,9 @@ export class Resolver {
 			}
 
 			if (pending) {
-				if (this.headingOf(actionable) === undefined) continue;
-				pending = isPendingScenario(actionable);
+				const heading = this.headingOf(actionable);
+				if (heading === undefined) continue;
+				pending = isPendingScenario(heading);
 			}
 			seq++;
 
@@ -291,7 +293,7 @@ export class Resolver {
 				if (action.actionName === SCENARIO_START) {
 					seq = 0;
 					names = new BlockNames();
-					pending = isPendingScenario(actionable);
+					pending = isPendingScenario(action);
 				}
 				const source = { path: featureLine.feature.base + featureLine.feature.path, lineNumber: featureLine.lineNumber };
 				steps.push(
@@ -304,8 +306,8 @@ export class Resolver {
 		return { steps, stated, errors };
 	}
 	/** The heading a line states, a feature's or a scenario's, pending or not, or undefined where it isn't a heading. */
-	private headingOf(line: string): string | undefined {
-		return this.findActionableSteps(line).find(({ actionName }) => HEADINGS.includes(actionName))?.actionName;
+	private headingOf(line: string): TStepAction | undefined {
+		return this.findActionableSteps(line).find(({ actionName }) => HEADINGS.includes(actionName));
 	}
 
 	/**

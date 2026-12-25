@@ -3,11 +3,11 @@ import { FEATURE_START, OK, SCENARIO_START } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { lastLinePlace, linePlaces, SCENARIO_STARTS } from "./line-places.js";
 
-/** A resolved line of `actionName`, written as `line`, at `seq` among its scenario's lines. */
-const lineOf = (actionName: string, line: string, seq: number): TFeatureStep => ({
+/** A resolved line of `actionName`, written as `line`, at `seq` among its scenario's lines, with the options it states. */
+const lineOf = (actionName: string, line: string, seq: number, options: string[] = []): TFeatureStep => ({
 	in: line,
 	seqPath: [seq],
-	action: { stepperName: "Haibun", actionName, step: { exact: line, description: line, action: () => Promise.resolve(OK) } },
+	action: { stepperName: "Haibun", actionName, step: { exact: line, description: line, action: () => Promise.resolve(OK) }, options },
 	statements: new Map(),
 });
 
@@ -16,7 +16,7 @@ const FEATURE = [
 	lineOf("set", "given a as 1", 2),
 	lineOf(SCENARIO_START, "Scenario: first", 0),
 	lineOf("set", "given b as 2", 1),
-	lineOf(SCENARIO_START, "Pending scenario: a later step", 0),
+	lineOf(SCENARIO_START, "Pending scenario: a later step", 0, ["Pending"]),
 	lineOf(SCENARIO_START, "Scenario: second", 0),
 	lineOf("set", "given c as 3", 1),
 	lineOf(FEATURE_START, "Feature: a background's feature", 2),

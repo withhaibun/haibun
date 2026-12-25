@@ -14,6 +14,8 @@ import {
 import type { TWorld } from "../domains/world.js";
 import { TFeatureStep } from "../../steps/domains/stepper.js";
 import { quotedTerm } from "../../steps/domains/quoted-term.js";
+import { phraseMatch } from "../../steps/derivations/named-vars.js";
+import { itemAt } from "../../domains/item-at.js";
 import { HYPERMEDIA, Origin, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
 import { callOfTest, getDefaultWorld, personCall } from "../../test/lib.js";
 import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../../domains/domains.js";
@@ -338,6 +340,13 @@ describe("FeatureVariables", () => {
 			await fv.set({ term: "/path", value: "defined value", domain: DOMAIN_STRING, origin: Origin.var }, { in: "test", seq: [0], when: "now" });
 			const result = await fv.resolveVariable({ term: "/path", origin: Origin.defined });
 			expect(result.value).toBe("defined value");
+		});
+	});
+
+	describe("a quoted term", () => {
+		it("is the text between its quotes, which holds quotes of its own where the line writes them", async () => {
+			const { term, origin } = itemAt(Object.values(phraseMatch(`says {what: ${DOMAIN_STRING}}`, String.raw`says "\"a\""`)?.values ?? {}), 0);
+			expect((await new FeatureVariables(world).resolveVariable({ term, origin, domain: DOMAIN_STRING })).value).toBe('"a"');
 		});
 	});
 

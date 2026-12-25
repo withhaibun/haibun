@@ -484,7 +484,7 @@ export class FeatureVariables {
 			if (braced !== undefined) {
 				Object.assign(resolved, argument(braced) ?? (await this.lookupVariable(braced, featureStep)));
 			} else {
-				resolved.value = input.term.replace(/^"(.*)"$/s, "$1");
+				resolved.value = input.term;
 				resolved.domain = writtenDomain;
 			}
 		}

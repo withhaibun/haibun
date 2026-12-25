@@ -216,9 +216,9 @@ describe("the actuality the Executor moves", () => {
 			['note "in second"', "3.3"],
 		]);
 		expect(actuality.features[0]?.scenarios.map((s) => [s.id, s.name, s.status])).toEqual([
-			[scenarioEventId(1, 1), '"a"', "completed"],
-			[scenarioEventId(1, 2), '"b"', "completed"],
-			[scenarioEventId(1, 3), '"second"', "completed"],
+			[scenarioEventId(1, 1), "a", "completed"],
+			[scenarioEventId(1, 2), "b", "completed"],
+			[scenarioEventId(1, 3), "second", "completed"],
 		]);
 		expect(actuality.features[1]?.firstFailure).toMatchObject({ step: "refuse here", message: "refused" });
 		const records = await readUpTo(
@@ -244,9 +244,9 @@ describe("the actuality the Executor moves", () => {
 		).toEqual([
 			[`${key}-0`, "actuality", TEST_BASE, RECORDED_STATUS.failed, undefined],
 			[`${key}-1.0.1.0`, "feature", "/features/a", RECORDED_STATUS.completed, `${key}-0`],
-			[`${key}-1.0.1.1`, "scenario", '"a"', RECORDED_STATUS.completed, `${key}-1.0.1.0`],
-			[`${key}-1.0.1.2`, "scenario", '"b"', RECORDED_STATUS.completed, `${key}-1.0.1.0`],
-			[`${key}-1.0.1.3`, "scenario", '"second"', RECORDED_STATUS.completed, `${key}-1.0.1.0`],
+			[`${key}-1.0.1.1`, "scenario", "a", RECORDED_STATUS.completed, `${key}-1.0.1.0`],
+			[`${key}-1.0.1.2`, "scenario", "b", RECORDED_STATUS.completed, `${key}-1.0.1.0`],
+			[`${key}-1.0.1.3`, "scenario", "second", RECORDED_STATUS.completed, `${key}-1.0.1.0`],
 			[`${key}-2.0.2.0`, "feature", "/features/b", RECORDED_STATUS.failed, `${key}-0`],
 		]);
 		expect(levels.at(-1)?.[SEQ_PATH_FIELD.error], "a feature's record states its first failure").toMatch(/refuse here \(refused\)$/);
