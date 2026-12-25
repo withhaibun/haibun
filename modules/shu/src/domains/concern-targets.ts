@@ -453,7 +453,8 @@ export const {
 	"graph-source-verdict": plain("The verdict of the axioms pane's statement"),
 	"graph-source-reason": plain("The reason for the axioms pane's verdict"),
 	"entity-plan": plain("The link that plans a path to the record in the Unification view: its criterion, or the goal of its type"),
-	"unification-run-tests": keyed("The control that runs a requirement's feature tests in one config, by the requirement's address and the config's URL"),
+	"unification-plan": keyed("The link that plans a path to a row of the Unification view, by its criterion's address or its goal's domain"),
+	"unification-run-tests": keyed("The control that runs the feature tests of a criterion in one config, by the criterion's address and the config's URL"),
 	"unification-unplanned": plain(
 		"What the Unification view states where it plans no path to the record a reader asked it to: the steps that produce one directly, or that the page may call none",
 	),

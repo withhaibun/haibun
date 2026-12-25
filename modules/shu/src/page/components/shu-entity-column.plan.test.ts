@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /** A record's column links the Unification view at the address that plans a path to the record. */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { PLAN_A_PATH_SAID, ShuEntityColumn } from "./shu-entity-column.js";
+import { PLAN_A_PATH_SAID } from "./plan-link.js";
+import { ShuEntityColumn } from "./shu-entity-column.js";
 import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";

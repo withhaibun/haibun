@@ -70,6 +70,7 @@ import {
 } from "../controllers/catalog-controller.js";
 import { formatInstant, isDateValue, readerZone } from "../derivations/time-format.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
+import { planLinkTpl } from "./plan-link.js";
 import { linkTpl, revealNamedElement, openRef, refHref } from "./ref-navigation.js";
 import { addressWithoutTypeRefusal, paneHref } from "../derivations/pane-kinds.js";
 import { passageTpl } from "./passage-link.js";
@@ -184,8 +185,6 @@ const copyTextOf = (value: unknown): string => {
 /** The key of the details' disclosure of the vocabulary of the record's fields, which its open state persists under. */
 const VOCABULARY_KEY = "record-vocabulary";
 
-/** The link that plans a path to a record in the Unification view. */
-export const PLAN_A_PATH_SAID = "Plan a path here";
 /** What a record's header names the time it was published. */
 const PUBLISHED_LABEL = "Date";
 
@@ -678,9 +677,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const refused = this.#statedError === undefined ? nothing : refusalTpl(this.#statedError);
 		const missed = this.#missed === undefined ? nothing : html`${readEarlierTpl(this.#missed)}${pairingForRefusalTpl(this.#missed)}`;
 		const plan =
-			address !== undefined
-				? html`<p>${linkTpl(unificationHref(UNIFICATION_PARAM.PLAN, recordCriterionAddress(address)), PLAN_A_PATH_SAID, { concern: pageConcern("entity-plan") })}</p>`
-				: nothing;
+			address !== undefined ? html`<p>${planLinkTpl(unificationHref(UNIFICATION_PARAM.PLAN, recordCriterionAddress(address)), pageConcern("entity-plan"))}</p>` : nothing;
 		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.#outsideTpl()}${missed}${this.renderFromStore()}${identity}${recordStepsBar}${plan}${refused}${reading}${this.#renderEditedBody(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
 	}
 

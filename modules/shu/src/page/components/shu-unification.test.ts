@@ -1,7 +1,19 @@
 // @vitest-environment jsdom
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { ShuUnification, NOT_EVALUATED_YET, RUN_AGAIN_SAID, FACET_OPEN_AT, TESTED_BY_SAID, ensureRunLabel, FEATURES_SAID, runTestsLabel, waysToReach } from "./shu-unification.js";
+import {
+	ShuUnification,
+	NOT_EVALUATED_YET,
+	RUN_AGAIN_SAID,
+	FACET_OPEN_AT,
+	TESTED_BY_SAID,
+	ensureRunLabel,
+	ENSURE_SAID,
+	FEATURES_SAID,
+	runTestsLabel,
+	waysToReach,
+} from "./shu-unification.js";
+import { PLAN_A_PATH_SAID } from "./plan-link.js";
 import { noPathSaid, producedDirectlySaid } from "../derivations/unification-plan.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
@@ -41,7 +53,7 @@ import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.
 import { INVALIDATION_LABEL, InvalidationSchema, STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { rootInvalidation } from "@haibun/core/lib/records/derivations/dependencies.js";
 import { FEATURE_WAYPOINTS_LABEL } from "@haibun/core/lib/actuality/domains/feature-waypoints.js";
-import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, type TEarlOutcome, watchedTestCase } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, type TEarlOutcome, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { CAUSE, causeSaid as featureCauseSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { TSuiteFeature } from "@haibun/core/lib/records/domains/suite.js";
 import { badgeSaid } from "./state-badge.js";
@@ -661,6 +673,46 @@ describe("shu-unification", () => {
 		expect(received).toEqual([{ method: RUN.method, args: runOfFeatures(config, [feature.path]) }]);
 	});
 
+	it("offers the same operations on every kind of row: the link that plans a path to it, and the controls that run what works toward it", async () => {
+		const config = "suite/tests/config.json";
+		const feature = { config, path: "/features/hang.feature", name: "Hang", outcome: EARL_OUTCOME.failed, at: "2026-01-01T00:00:00.000Z", generatedBy: "hang step", cause: null };
+		const RUN = { ...stepNames("TestRunnerStepper", "runTests"), pattern: "run tests {where} matching {filter}" };
+		declareRegistry(stepsShown([{ ...RUN, paramDomains: { where: DOMAIN_FILE_PATH, filter: RUN_DOMAIN.featureFilter }, contract: { read: false, products: RUN_DOMAIN.started } }]));
+		const watched = [
+			{ standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "q1" }, name: "the door", statement: "variable door is set", evaluatedBy: null, verdict: null, cause: null },
+		];
+		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, verdict: VERDICT.unknown, stale: false };
+		handle.answers(() => ({}));
+		const judged = [TEST_CASE_KIND.claim, TEST_CASE_KIND.quorum, TEST_CASE_KIND.check].map((kind) => ({
+			persistedAs: EARL_LABEL.testCase,
+			id: `urn:${kind}`,
+			name: kind,
+			kind,
+			verdict: VERDICT.unknown,
+			stale: false,
+		}));
+		const panel = await offeredPanel(
+			{ watched, waypoints: [wp("report", true)], suite: { configs: [config], features: [feature], waypoints: [] }, goals: [unknownGoal("report-goal")] },
+			{ requirements: [row], tests: judged },
+		);
+		await openGoals(panel);
+		const rows = [...(panel.shadowRoot?.querySelectorAll(".criteria .criterion") ?? [])];
+		const offered = rows.map((one) => {
+			const [plan, ...runs] = [...(one.querySelector(".stated-operations")?.children ?? [])];
+			return { plan: plan?.textContent, href: plan?.getAttribute("href")?.split("&")[0], runs: runs.map((run) => run.textContent) };
+		});
+		const planAt = (param: string, key: string) => `#?${new URLSearchParams([[param, key]])}`;
+		const at = (record: { persistedAs: string; id: string }) => planAt(UNIFICATION_PARAM.PLAN, recordCriterionAddress(record));
+		expect(offered).toEqual([
+			{ plan: PLAN_A_PATH_SAID, href: at(row), runs: [] },
+			{ plan: PLAN_A_PATH_SAID, href: at(waypointTestCase("report")), runs: [ENSURE_SAID] },
+			{ plan: PLAN_A_PATH_SAID, href: at(watchedTestCase("q1")), runs: [] },
+			{ plan: PLAN_A_PATH_SAID, href: at({ persistedAs: EARL_LABEL.testCase, id: featureTestId(config, feature.path) }), runs: [runTestsLabel("tests/config.json")] },
+			...judged.map((one) => ({ plan: PLAN_A_PATH_SAID, href: at(one), runs: [] })),
+			{ plan: PLAN_A_PATH_SAID, href: planAt(UNIFICATION_PARAM.GOAL, "report-goal"), runs: [] },
+		]);
+	});
+
 	it("plans a path to a picked record at its criterion, else at its type's goal, and states where it plans none", async () => {
 		const row = { persistedAs: "Action", id: "hang", name: "Hang the door", ...NO_RELATIONS, verdict: VERDICT.unknown, stale: false };
 		const goals = [{ domain: "report", description: "Audit report", resolution: { verdict: VERDICT.unknown, goal: "report", factIds: [], plans: [] } }];
@@ -845,7 +897,12 @@ describe("shu-unification", () => {
 		const addressed = recordCriterionAddress(watchedTestCase("q3"));
 		navigate({ [UNIFICATION_PARAM.CRITERION]: addressed }, { history: HISTORY.push });
 		await vi.waitFor(() => expect(section(longer)?.open, "the address of one of its criteria opens it").toBe(true));
-		expect(longer.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-criterion"](addressed)))?.hasAttribute("data-addressed")).toBe(true);
+		expect(
+			longer.shadowRoot
+				?.querySelector(targetSelector(SHU_TARGETS["unification-criterion"](addressed)))
+				?.querySelector(".stated-entry")
+				?.hasAttribute("data-selected"),
+		).toBe(true);
 	});
 
 	it("states the waypoints' tally in their section's label, each proof behind its own disclosure and each Ensure named by its waypoint", async () => {
@@ -1009,7 +1066,7 @@ describe("shu-unification", () => {
 		expect(requirement(), "a requirement a read leaves as it was keeps its node").toBe(heldRow);
 		panel.products = snapshot({ watched: [lamp, door] }, { requirements: [row(VERDICT.proved)], tests: [] });
 		await applied(panel);
-		expect(requirement()?.getAttribute("data-state"), "and states its new verdict").toBe(VERDICT.proved);
+		expect(requirement()?.querySelector(".stated-entry")?.getAttribute("data-state"), "and states its new verdict").toBe(VERDICT.proved);
 	});
 
 	it("opens the proof scene as the view's graph, and heads the view with each built-in scene that draws its criteria's types where more than one does", async () => {
