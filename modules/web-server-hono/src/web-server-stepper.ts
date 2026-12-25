@@ -5,7 +5,7 @@ import { actionNotOK, getStepperOptionName, intOrError, boolOrError, errorDetail
 import { AStepper, CycleWhen, type IHasCycles, type IHasOptions, type TEndActuality, type TEndFeature, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { actionList } from "@haibun/core/lib/domains/actions.js";
-import { Access, recordsAt } from "@haibun/core/lib/domains/resources.js";
+import { recordsAt } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_TEXT, DOMAIN_FILE_PATH, DOMAIN_ROUTE, DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/store-protocol.js";
@@ -161,8 +161,8 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			gwta: `every visitor to {address: ${DOMAIN_LINK}} is asked to sign in`,
 			description:
 				"Checks that an address refuses a request that doesn't sign in, as a site behind basic auth does. When it fails, the message gives what the address returned and what to change.",
-			readsAt: Access.public,
-			contract: {},
+			// The check sends a request to the address its call states, so a caller that may only read isn't allowed it.
+			contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
 			action: async ({ address }) => {
 				const why = await whyNotSignedIn(address);
 				return why ? actionNotOK(why) : OK;

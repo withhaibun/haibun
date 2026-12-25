@@ -63,7 +63,10 @@ import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidat
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
 import { DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_STEP_METHOD, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
-import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
+import { StepMethodSchema, stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
+import { listenHttpOn } from "@haibun/core/lib/adapters/listen.js";
+import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -77,6 +80,8 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 const provesKeyLacked = ({ refused, remedy }: { refused?: unknown; remedy?: unknown }): boolean =>
 	JSON.stringify({ refused, remedy }) === JSON.stringify({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
 
+/** The check that an address requires a sign-in, which sends a request to the address its call states. */
+const SIGN_IN_CHECK_METHOD = stepMethodName(constructorName(new WebServerStepper()), "asksToSignIn");
 const [PROBE_PREFIX, PROBE_NAME, PROBE_ACTION] = ["probe.", "held", "Probe:held"];
 const PROBE_METHOD = `${PROBE_PREFIX}${PROBE_NAME}`;
 
@@ -483,6 +488,16 @@ class RpcVerifyStepper extends AStepper {
 				return res.status === REFUSED_CALL_STATUS && provesKeyLacked(data)
 					? OK
 					: actionNotOK(`Expected the unproven cause and ${PROVE_KEY.do}, got ${res.status} ${JSON.stringify(data)}`);
+			},
+		},
+		signInCheckRefused: {
+			description: TEST_STEP,
+			gwta: `rpc call to {url: ${DOMAIN_LINK}} checking the sign-in at {address: ${DOMAIN_LINK}} without a capability invocation is refused`,
+			action: async ({ url, address }) => {
+				const body = await rpcBody(String(url), { method: SIGN_IN_CHECK_METHOD, params: { address: String(address) }, under: [0, 1, 1, 1] });
+				const res = await fetch(String(url), { method: "POST", headers: { "content-type": "application/json" }, body });
+				const data = (await res.json()) as { refused?: unknown; remedy?: unknown };
+				return res.status === REFUSED_CALL_STATUS && provesKeyLacked(data) ? OK : actionNotOK(`the check was served: ${res.status} ${JSON.stringify(data)}`);
 			},
 		},
 		rpcUnknownSigned: {
@@ -914,6 +929,29 @@ rpc read at "http://localhost:${port}/rpc/Nowhere-nothing" of "Nowhere-nothing" 
 		};
 		const result = await passWithDefaults([feature], steppers, makeOptions(port, "PingStepper:ping,Read:public"));
 		expect(result.ok).toBe(true);
+	});
+
+	it("refuses a sign-in check to a caller that may only read, since the check sends a request to the address its call states", async () => {
+		const port = await freePort();
+		let requests = 0;
+		const site = await listenHttpOn("a site a sign-in check states", 0, LOOPBACK_INTERFACE, (_request, response) => {
+			requests += 1;
+			response.writeHead(401).end();
+		});
+		const feature = {
+			path: "/features/test.feature",
+			content: `
+webserver is listening for "rpc-sign-in-check"
+rpc call to "http://localhost:${port}/rpc/${SIGN_IN_CHECK_METHOD}" checking the sign-in at "http://${LOOPBACK_INTERFACE}:${site.port}/" without a capability invocation is refused
+`,
+		};
+		try {
+			const result = await passWithDefaults([feature], steppers, makeOptions(port, READS_PUBLIC));
+			expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+			expect(requests, "the requests the stated address received").toBe(0);
+		} finally {
+			await site.close();
+		}
 	});
 
 	it("refuses a call presenting authority that actuality can't verify, as unauthenticated, and doesn't run a step", async () => {

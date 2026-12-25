@@ -227,7 +227,7 @@
 	"WebPlaywright.waitFor": "WebPlaywright:act",
 	"WebPlaywright.waitGone": "WebPlaywright:act",
 	"WebPlaywright.wheelOver": "WebPlaywright:act",
-	"WebServerStepper.asksToSignIn": "Read:public",
+	"WebServerStepper.asksToSignIn": "WebServerStepper:asksToSignIn",
 	"WebServerStepper.isListening": "WebServerStepper:isListening",
 	"WebServerStepper.serveFilesAt": "WebServerStepper:serveFilesAt,Storage:files.read",
 	"WebServerStepper.stopInstance": "WebServer:stop"
