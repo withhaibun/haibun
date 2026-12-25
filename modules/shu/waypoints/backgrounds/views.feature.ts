@@ -28,18 +28,25 @@ import { DRAWN_IN_MONOCHROME, READ_STATE } from "@haibun/shu/page/graph/domains/
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
-/** The term a waypoint's outcome passes for the page target `target`, such as one of `PANES`: its locator, quoted. A placeholder or
- *  a quoted text passes as it is. */
-const targetTerm = (target: string): string => {
+/** The locator of the page target `target`, such as one of `PANES`. A text that names no page target, such as a placeholder, has none. */
+const targetLocator = (target: string): string | undefined => {
 	const written = writtenTargetOf(target);
-	return written === undefined ? target : `"${concernLocator(written.concern, written.key === undefined ? undefined : { text: written.key, op: "=" })}"`;
+	return written === undefined ? undefined : concernLocator(written.concern, written.key === undefined ? undefined : { text: written.key, op: "=" });
+};
+/** The term a waypoint's outcome passes for the page target `target`: its locator, quoted. A placeholder or a quoted text passes as it is. */
+const targetTerm = (target: string): string => {
+	const locator = targetLocator(target);
+	return locator === undefined ? target : `"${locator}"`;
 };
 /** A waypoint's placeholder for the view it reads in, which a feature names by its page target, such as one of `PANES`. */
 const VIEW = "{view}";
 /** The variable that holds the view a wayfare reads in, as a locator. */
 const SHU_VIEW = "shu view";
-/** The steps that run `steps` in the view whose locator `view` is, which a waypoint's argument passes as its value. */
-const inView = (view: string, ...steps: string[]): string[] => [`given ${SHU_VIEW} as ${typedTerm(DOMAIN_PAGE_LOCATOR, view)}`, ...steps.map((step) => `in ${SHU_VIEW}, ${step}`)];
+/** The steps that run `steps` in `view`: a page target, or a placeholder, whose argument passes the view's locator as its value. */
+const inView = (view: string, ...steps: string[]): string[] => [
+	`given ${SHU_VIEW} as ${typedTerm(DOMAIN_PAGE_LOCATOR, targetLocator(view) ?? view)}`,
+	...steps.map((step) => `in ${SHU_VIEW}, ${step}`),
+];
 /** The variable that holds the locator each wayfare composes, which it then waits for or presses. */
 const TARGET = "shu view target";
 /** The control that asks why, and the figure of a legend, each of which a wayfare presses before it waits for its target. */
@@ -347,15 +354,15 @@ export const backgrounds: TKirejiExport = {
 		...proved("Press a row's moment", [`given ${TARGET} as ${TARGET_ORDINAL.first}${T.moment}`, ...inView(VIEW, `click ${TARGET}`)], views.moveCursorToFirstMoment(VIEW)),
 
 		"The document shows actuality's screenshots as tiles, each once the page has read its artifact. A reader expands one over the column, where it is captioned with the step that took it and the arrow keys move through actuality's screenshots.",
-		...proved("Read a screenshot", [screenshotNamed("{ordinal}"), ...inView(targetTerm(DOCUMENT), carries(TARGET, "src"))], views.documentShowsScreenshot("{ordinal}")),
-		...proved("Expand a screenshot", [screenshotNamed("1"), ...inView(targetTerm(DOCUMENT), `click ${TARGET}`)], views.expandFirstScreenshot()),
-		...proved("Read the expanded caption", inView(targetTerm(DOCUMENT), shown(T["doc-step-caption"])), views.expandedScreenshotShowsItsStep()),
+		...proved("Read a screenshot", [screenshotNamed("{ordinal}"), ...inView(DOCUMENT, carries(TARGET, "src"))], views.documentShowsScreenshot("{ordinal}")),
+		...proved("Expand a screenshot", [screenshotNamed("1"), ...inView(DOCUMENT, `click ${TARGET}`)], views.expandFirstScreenshot()),
+		...proved("Read the expanded caption", inView(DOCUMENT, shown(T["doc-step-caption"])), views.expandedScreenshotShowsItsStep()),
 		...proved(
 			"Move to the next screenshot",
-			['press "ArrowRight"', expandedNamed(screenshotLabel(2)), ...inView(targetTerm(DOCUMENT), `wait for ${EXPANDED}`)],
+			['press "ArrowRight"', expandedNamed(screenshotLabel(2)), ...inView(DOCUMENT, `wait for ${EXPANDED}`)],
 			views.arrowKeyMovesExpandedScreenshot(),
 		),
-		...proved("Press the expanded screenshot", [expandedNamed(), ...inView(targetTerm(DOCUMENT), `click ${EXPANDED}`)], views.expandedScreenshotTakesAPress()),
+		...proved("Press the expanded screenshot", [expandedNamed(), ...inView(DOCUMENT, `click ${EXPANDED}`)], views.expandedScreenshotTakesAPress()),
 
 		"A view's controls show what a reader chose: the option a select holds, and whether a box is ticked.",
 		...proved("Read a control's option", [CONTROL_NAMED, ...inView(VIEW, valueIs(TARGET, '"{value}"'))], views.controlShows(VIEW, "{control}", "{value}")),
