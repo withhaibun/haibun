@@ -5,10 +5,10 @@
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { html, css, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
-import { shuBaseStyles } from "./styles.js";
+import { shuBaseStyles, SHU_NARROW_CONTAINER } from "./styles.js";
 import { domainsRead } from "../controllers/registry-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { linkTpl } from "./ref-navigation.js";
@@ -36,7 +36,7 @@ export class ShuViewsPicker extends ShuElement<typeof EmptyStateSchema> {
 		.view-desc { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 		/* U-DECISION: in a narrow pane a view's description takes the full row below its title, so it wraps as a sentence rather than
 		   one word to a line beside the title. */
-		@container (max-width: 32em) { .view-row { grid-template-columns: 1fr; } }
+		@container ${unsafeCSS(SHU_NARROW_CONTAINER)} { .view-row { grid-template-columns: 1fr; } }
 	`,
 	];
 

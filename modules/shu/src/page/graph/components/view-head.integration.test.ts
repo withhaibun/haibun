@@ -7,11 +7,16 @@ import { beforeAll, expect, test } from "vitest";
 import { Access, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { TCluster } from "@haibun/core/lib/quad-types.js";
 import type { TGraphPresenter } from "../../ports.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
+import { SETTINGS_GROUP_NAMES } from "./view-head.js";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
 
 const VIEW = "shu-polymorphic-graph-view";
 /** A column's width, where the head's controls and what the graph states of itself share the head. */
 const COLUMN = { width: 425, height: 700 };
+/** A column narrower than a row of the settings' controls. */
+const NARROW = 260;
 const FEW = quadsNamed(["e-1", "e-2"]);
 const MANY_IDS = Array.from({ length: 40 }, (_, at) => `e-${at}`);
 const MANY = quadsNamed(MANY_IDS);
@@ -126,4 +131,37 @@ test("keeps each control of the head within a view narrower than one row of them
 		return past;
 	}, VIEW);
 	expect(outside).toEqual([]);
+});
+
+test("keeps every control of each settings group within a narrow column", { timeout: 90_000 }, async () => {
+	await show([...MANY, ...STEPS], [cluster("Email", MANY_IDS, 12_345, {}), cluster(SEQ_PATH_LABEL, [STEP], 0, { [STEP]: STEP_LINE })], "12345 records omitted");
+	const groups = SETTINGS_GROUP_NAMES.map((group) => ({ group, selector: concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: group }) }));
+	for (const { group, selector } of groups) {
+		const opener = mounted.page.locator(`${VIEW} ${selector}`);
+		await opener.click();
+		for (const width of [NARROW, 390]) {
+			const { shown, past } = await mounted.page.evaluate(
+				({ view, width }) => {
+					const host = document.querySelector<HTMLElement>(view);
+					if (host === null) throw new Error(`the page doesn't hold ${view}`);
+					host.style.width = `${width}px`;
+					const { right } = host.getBoundingClientRect();
+					const within = (root: ParentNode): HTMLElement[] =>
+						[...root.querySelectorAll<HTMLElement>("*")].flatMap((el) => [el, ...(el.shadowRoot === null ? [] : within(el.shadowRoot))]);
+					const controls = [...host.querySelectorAll(".settings-row, shu-graph-filter")]
+						.flatMap((row) => [...within(row), ...(row.shadowRoot === null ? [] : within(row.shadowRoot))])
+						.filter((el) => el.matches("input, select, button, a, .name") && el.getClientRects().length > 0);
+					const past = controls
+						.filter((el) => el.getBoundingClientRect().right > right)
+						.map((el) => `${el.tagName} ${el.dataset.concern ?? el.textContent.trim()} ${el.getBoundingClientRect().right - right}`);
+					host.style.width = "";
+					return { shown: controls.length, past };
+				},
+				{ view: VIEW, width },
+			);
+			expect(shown, `the controls of ${group}`).toBeGreaterThan(1);
+			expect(past, `${group} at ${width} pixels`).toEqual([]);
+		}
+		await opener.click();
+	}
 });

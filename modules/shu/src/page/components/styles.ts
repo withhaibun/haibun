@@ -242,6 +242,8 @@ export const SHU_SOFT_SELECTION_CSS = "background: var(--shu-accent-soft); borde
  *  A component that draws fields of its own, or of its host's, includes these styles and gives the row this class. */
 export const FIELD_ROW_CLASS = "field-row";
 export const shuFieldRowStyles: CSSResult = css`.field-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2) var(--shu-field-gap); }`;
+/** The condition of a container too narrow for a name column beside its content, under which a named row states its name above its content. */
+export const SHU_NARROW_CONTAINER = "(max-width: 32em)";
 /** The surface of a list that opens over the page, at the control that opens it (`placeAt`). */
 export const SHU_POPOVER_CSS =
 	"position: fixed; inset: auto; margin: 0; max-height: var(--shu-list-max-h); overflow: auto; background: var(--shu-bg); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); box-shadow: 0 2px 8px var(--shu-shadow);";

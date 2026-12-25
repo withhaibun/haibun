@@ -18,7 +18,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
-import { shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS } from "./styles.js";
+import { shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS, SHU_NARROW_CONTAINER } from "./styles.js";
 import { chipStateStyles, chipStyles, chipStatesOf, renderChip, type TChip } from "./chip.js";
 import { CHIP_COUNT, CHIP_COUNT_HEAD, CHIP_STATES, type TChipCount } from "../../domains/chip-states.js";
 import { FOLDER_TAB, shuFolderTabStyles } from "./folder-tab-styles.js";
@@ -85,6 +85,12 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 			.content { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: var(--shu-chip-gap, var(--folder-gap)); flex-wrap: wrap; min-width: 0; }
 			.${unsafeCSS(FOLDER_TAB.body)} { grid-column: 2 / -1; grid-row: 2; }
 			:host([data-unnamed]) .content, :host([data-unnamed]) .${unsafeCSS(FOLDER_TAB.body)} { grid-column: 1; }
+			/* A host that states its width as a container, as the graph's filter does, gives a narrow row its name above its content. */
+			@container ${unsafeCSS(SHU_NARROW_CONTAINER)} {
+				:host(:not([data-unnamed])) :is(.name, .content, .${unsafeCSS(FOLDER_TAB.body)}) { grid-column: 1 / -1; }
+				:host(:not([data-unnamed])) .content { grid-row: 2; }
+				:host(:not([data-unnamed])) .${unsafeCSS(FOLDER_TAB.body)} { grid-row: 3; }
+			}
 			.trailing { margin-left: auto; display: flex; align-items: center; gap: var(--shu-chip-gap, var(--folder-gap)); flex-wrap: wrap; }
 			::slotted(button), ::slotted(shu-field), ::slotted(select), ::slotted(input) { min-height: var(--shu-control-target); }
 			.empty { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); }

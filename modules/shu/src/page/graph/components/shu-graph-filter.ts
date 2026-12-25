@@ -151,7 +151,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { --shu-field-control-width: 120px; padding: var(--shu-space-2) var(--shu-space-4); background: var(--shu-bg); border-bottom: var(--shu-border-w) solid var(--shu-border); }
+			:host { container-type: inline-size; --shu-field-control-width: 120px; padding: var(--shu-space-2) var(--shu-space-4); background: var(--shu-bg); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			:host(:not([data-show-controls])) { display: none; }
 			:host([data-show-controls]) { display: grid; row-gap: var(--shu-space-2); }
 			shu-chip-group + shu-chip-group { padding-top: var(--shu-space-2); border-top: var(--shu-border-w) solid var(--shu-border); }
