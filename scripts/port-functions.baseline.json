@@ -25,9 +25,6 @@
 		"takes IQuadStore, as 2 or more other exported functions of the file do": 3,
 		"takes TWorld, as 2 or more other exported functions of the file do": 3
 	},
-	"modules/core/src/lib/pipelines/http-observations.ts": {
-		"takes TWorld, as 2 or more other exported functions of the file do": 3
-	},
 	"modules/core/src/lib/pipelines/principal.ts": {
 		"takes TWorld, as 2 or more other exported functions of the file do": 6
 	},

@@ -1,8 +1,8 @@
 /**
  * HTTP observation types and helpers.
  *
- * A stepper that tracks HTTP activity calls these helpers. web-playwright's page observer records a page's requests through
- * `trackHttpRequest`, and `trackOutboundRequest` records a request the instance makes.
+ * A stepper that tracks HTTP activity records it here. web-playwright's page observer records a page's requests through
+ * `HttpObservations`, and `trackOutboundRequest` records a request the instance makes.
  */
 
 import { RPC_ROUTE, SSE_ROUTE } from "../transport/domains/rpc-wire.js";
@@ -28,8 +28,8 @@ import { referenceTo } from "../records/domains/unit.js";
 
 const CLIENT_ID = "client";
 /** The blip for every observed request, a read included. The graph and the sequence read the persisted record of a request that
- *  isn't a read. A trace shows this blip in order, under the step that caused the request. trackHttpRequest records it with each
- *  record it writes, blipHttpRequest records it alone for a read, and recordBlip returns early when the blip doesn't have a
+ *  isn't a read. A trace shows this blip in order, under the step that caused the request. `record` records it with each
+ *  record it writes, `blip` records it alone for a read, and recordBlip returns early when the blip doesn't have a
  *  subscriber. */
 declareBlips({
 	name: HTTP_REQUEST_BLIP,
@@ -86,92 +86,101 @@ const trackCache = new WeakMap<object, { ensured: Set<string>; counts: Map<strin
 /** Records an outbound request the instance makes, with origin "site" and without a route table. Every outbound
  *  observer calls it, so one function sets that origin and the empty route table. */
 export function trackOutboundRequest(world: TWorld, observation: THttpRequestObservation): Promise<void> {
-	return trackHttpRequest(world, observation, NO_ROUTES, "site");
+	return new HttpObservations(world, NO_ROUTES).record(observation, "site");
 }
 
 const NO_ROUTES: Set<string> = new Set();
 
-/**
- * Records an observed HTTP request in the shared store. It upserts one HttpRequest record per method and path, upserts
- * the requester and destination records, and writes the edges between them. The http-trace observation sources and the
- * polymorphic view's network sequence read these records. The requester is the browser (HttpClient), or the site for a
- * request it makes outbound (origin="site"). The destination is the registered Endpoint the request reached, or the
- * external HttpHost. The web server persists each Endpoint vertex when it mounts the route. Every endpoint links
- * `isPartOf` to the site's host node. The graph then connects the whole exchange: client → request → endpoint → site,
- * or client/site → request → host. Each record is written at private, the one level its type declares.
- */
-/** Records the blip of an observed request, without its record. A read from outside isn't recorded as actuality's activity, and its
- *  blip, which actuality doesn't retain, still states how often a page reads, so a check counts a page that reads in a loop. */
-export function blipHttpRequest(world: TWorld, observation: THttpRequestObservation, registeredPaths: Set<string>): void {
-	const url = observation.url.startsWith("/") ? undefined : new URL(observation.url);
-	const { endpointClass } = classifyHttpPath(url?.pathname ?? observation.url, registeredPaths);
-	recordBlip(world, HTTP_REQUEST_BLIP, observation.durationMs, { method: observation.method, status: observation.status, endpointClass, url: observation.url });
-}
+/** The HTTP requests observed against one table of registered routes, recorded in the world's store. */
+export class HttpObservations {
+	constructor(
+		private readonly world: TWorld,
+		private readonly registeredPaths: Set<string>,
+	) {}
 
-export async function trackHttpRequest(world: TWorld, observation: THttpRequestObservation, registeredPaths: Set<string>, origin: THttpOrigin): Promise<void> {
-	const store = world.shared.getStore();
-	let cache = trackCache.get(store);
-	if (!cache) trackCache.set(store, (cache = { ensured: new Set(), counts: new Map() }));
-	const memo = cache;
-	const url = observation.url.startsWith("/") ? undefined : new URL(observation.url);
-	const path = url?.pathname ?? observation.url;
-	const { endpointClass, endpointPath } = classifyHttpPath(path, registeredPaths);
-	const external = endpointClass === ENDPOINT_CLASS.external;
-	const site = activeSitePrincipal(world);
-	const hostId = external ? url?.hostname || endpointPath : site;
-	const requestId = `${observation.method} ${path}`;
+	/** Records the blip of an observed request, without its record. A read from outside isn't recorded as actuality's activity, and its
+	 *  blip, which actuality doesn't retain, still states how often a page reads, so a check counts a page that reads in a loop. */
+	blip(observation: THttpRequestObservation): void {
+		const url = observation.url.startsWith("/") ? undefined : new URL(observation.url);
+		const { endpointClass } = classifyHttpPath(url?.pathname ?? observation.url, this.registeredPaths);
+		recordBlip(this.world, HTTP_REQUEST_BLIP, observation.durationMs, { method: observation.method, status: observation.status, endpointClass, url: observation.url });
+	}
 
-	const upsertHost = async (id: string, delta: number) => {
-		let count = memo.counts.get(id);
-		if (count === undefined) count = HostCountSchema.parse((await recordOf(store, HTTP_HOST_LABEL, id, AccessQuery.all)) ?? {}).requestCount;
-		memo.counts.set(id, count + delta);
+	/**
+	 * Records an observed HTTP request in the shared store. It upserts one HttpRequest record per method and path, upserts
+	 * the requester and destination records, and writes the edges between them. The http-trace observation sources and the
+	 * polymorphic view's network sequence read these records. The requester is the browser (HttpClient), or the site for a
+	 * request it makes outbound (origin="site"). The destination is the registered Endpoint the request reached, or the
+	 * external HttpHost. The web server persists each Endpoint vertex when it mounts the route. Every endpoint links
+	 * `isPartOf` to the site's host node. The graph then connects the whole exchange: client → request → endpoint → site,
+	 * or client/site → request → host. Each record is written at private, the one level its type declares.
+	 */
+	async record(observation: THttpRequestObservation, origin: THttpOrigin): Promise<void> {
+		const { world, registeredPaths } = this;
+		const store = world.shared.getStore();
+		let cache = trackCache.get(store);
+		if (!cache) trackCache.set(store, (cache = { ensured: new Set(), counts: new Map() }));
+		const memo = cache;
+		const url = observation.url.startsWith("/") ? undefined : new URL(observation.url);
+		const path = url?.pathname ?? observation.url;
+		const { endpointClass, endpointPath } = classifyHttpPath(path, registeredPaths);
+		const external = endpointClass === ENDPOINT_CLASS.external;
+		const site = activeSitePrincipal(world);
+		const hostId = external ? url?.hostname || endpointPath : site;
+		const requestId = `${observation.method} ${path}`;
+
+		const upsertHost = async (id: string, delta: number) => {
+			let count = memo.counts.get(id);
+			if (count === undefined) count = HostCountSchema.parse((await recordOf(store, HTTP_HOST_LABEL, id, AccessQuery.all)) ?? {}).requestCount;
+			memo.counts.set(id, count + delta);
+			await store.merge({
+				"@type": HTTP_HOST_LABEL,
+				id,
+				name: id === site ? SITE_NAME : id,
+				requestCount: count + delta,
+				generatedAtTime: recordTime(world),
+				accessLevel: Access.private,
+			});
+		};
+		const once = async (key: string, write: () => Promise<unknown>) => {
+			if (memo.ensured.has(key)) return;
+			memo.ensured.add(key);
+			await write();
+		};
+
+		// Writes the participants in parallel, then the request with its edges to them in one unit.
+		await Promise.all([
+			upsertHost(hostId, 1),
+			origin === "client"
+				? once(CLIENT_ID, () => store.merge({ "@type": HTTP_CLIENT_LABEL, id: CLIENT_ID, name: "Client", generatedAtTime: recordTime(world), accessLevel: Access.private }))
+				: hostId === site
+					? Promise.resolve()
+					: once(`host:${site}`, () => upsertHost(site, 0)),
+		]);
+		this.blip(observation);
+		const [sourceLabel, sourceId] = origin === "site" ? [HTTP_HOST_LABEL, site] : [HTTP_CLIENT_LABEL, CLIENT_ID];
+		// The web server writes the endpoint's record when it mounts the route. The first request can arrive before that write. A
+		// reference edge holds the observation until the record exists, so the request isn't lost.
+		const [targetLabel, targetId] = external ? [HTTP_HOST_LABEL, hostId] : [ENDPOINT_LABEL, endpointPath];
 		await store.merge({
-			"@type": HTTP_HOST_LABEL,
-			id,
-			name: id === site ? SITE_NAME : id,
-			requestCount: count + delta,
+			"@type": HTTP_REQUEST_LABEL,
+			id: requestId,
+			method: observation.method,
+			status: observation.status,
+			durationMs: observation.durationMs,
+			url: observation.url,
+			endpointClass,
 			generatedAtTime: recordTime(world),
 			accessLevel: Access.private,
+			[LinkRelations.PERFORMED_BY.rel]: referenceTo(sourceLabel, sourceId),
+			[LinkRelations.AS_TARGET.rel]: referenceTo(targetLabel, targetId),
 		});
-	};
-	const once = async (key: string, write: () => Promise<unknown>) => {
-		if (memo.ensured.has(key)) return;
-		memo.ensured.add(key);
-		await write();
-	};
-
-	// Writes the participants in parallel, then the request with its edges to them in one unit.
-	await Promise.all([
-		upsertHost(hostId, 1),
-		origin === "client"
-			? once(CLIENT_ID, () => store.merge({ "@type": HTTP_CLIENT_LABEL, id: CLIENT_ID, name: "Client", generatedAtTime: recordTime(world), accessLevel: Access.private }))
-			: hostId === site
-				? Promise.resolve()
-				: once(`host:${site}`, () => upsertHost(site, 0)),
-	]);
-	blipHttpRequest(world, observation, registeredPaths);
-	const [sourceLabel, sourceId] = origin === "site" ? [HTTP_HOST_LABEL, site] : [HTTP_CLIENT_LABEL, CLIENT_ID];
-	// The web server writes the endpoint's record when it mounts the route. The first request can arrive before that write. A
-	// reference edge holds the observation until the record exists, so the request isn't lost.
-	const [targetLabel, targetId] = external ? [HTTP_HOST_LABEL, hostId] : [ENDPOINT_LABEL, endpointPath];
-	await store.merge({
-		"@type": HTTP_REQUEST_LABEL,
-		id: requestId,
-		method: observation.method,
-		status: observation.status,
-		durationMs: observation.durationMs,
-		url: observation.url,
-		endpointClass,
-		generatedAtTime: recordTime(world),
-		accessLevel: Access.private,
-		[LinkRelations.PERFORMED_BY.rel]: referenceTo(sourceLabel, sourceId),
-		[LinkRelations.AS_TARGET.rel]: referenceTo(targetLabel, targetId),
-	});
-	if (!external)
-		await once(`endpoint:${endpointPath}`, async () => {
-			// An earlier scenario's carried quads may already hold the link, so the store is checked once per endpoint.
-			const linked = await store.query({ subject: endpointPath, predicate: LinkRelations.PART_OF.rel, namedGraph: ENDPOINT_LABEL });
-			if (linked.length === 0)
-				await store.merge({ "@type": ENDPOINT_LABEL, "@id": endpointPath, accessLevel: Access.private, [LinkRelations.PART_OF.rel]: referenceTo(HTTP_HOST_LABEL, site) });
-		});
+		if (!external)
+			await once(`endpoint:${endpointPath}`, async () => {
+				// An earlier scenario's carried quads may already hold the link, so the store is checked once per endpoint.
+				const linked = await store.query({ subject: endpointPath, predicate: LinkRelations.PART_OF.rel, namedGraph: ENDPOINT_LABEL });
+				if (linked.length === 0)
+					await store.merge({ "@type": ENDPOINT_LABEL, "@id": endpointPath, accessLevel: Access.private, [LinkRelations.PART_OF.rel]: referenceTo(HTTP_HOST_LABEL, site) });
+			});
+	}
 }

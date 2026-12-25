@@ -5,7 +5,7 @@
  * page loaded holds within itself, as the document's `INLINED_BUNDLES_ATTRIBUTE` states them.
  */
 import { registeredPaths, type IRouteRegistry } from "@haibun/core/lib/actuality.js";
-import { blipHttpRequest, trackHttpRequest } from "@haibun/core/lib/pipelines/http-observations.js";
+import { HttpObservations } from "@haibun/core/lib/pipelines/http-observations.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
@@ -72,6 +72,7 @@ export function documentReads(): TDocumentReads {
 export function pageObserver(world: TWorld, pageKey: string, documents: TDocumentReads): TPageObserver {
 	const registry = world.runtime[WEBSERVER] as IRouteRegistry | undefined;
 	const routes = registry === undefined ? new Set<string>() : registeredPaths(registry);
+	const observed = new HttpObservations(world, routes);
 	let navigateCount = 0;
 	const failed = (what: string) => (error: unknown) => world.eventLogger.error(`recording ${what} of page ${pageKey} failed: ${errorDetail(error)}`);
 	const trace = (httpEvent: "request" | "response", request: TPageRequest, fields: Record<string, unknown>) =>
@@ -94,11 +95,11 @@ export function pageObserver(world: TWorld, pageKey: string, documents: TDocumen
 		},
 		response(response) {
 			// A read isn't recorded as actuality's activity, and its blip states how often the page reads.
-			if (isHttpExchange(response.url) && asksToRead(response.method, response.postData)) blipHttpRequest(world, response, routes);
+			if (isHttpExchange(response.url) && asksToRead(response.method, response.postData)) observed.blip(response);
 			if (!isRecorded(response)) return;
 			trace("response", response, { status: response.status, statusText: response.statusText, headers: withoutCredentials(response.headers) });
 			const { url, status, durationMs, method } = response;
-			void trackHttpRequest(world, { url, status, durationMs, method }, routes, "client").catch(failed(`the response from ${url}`));
+			void observed.record({ url, status, durationMs, method }, "client").catch(failed(`the response from ${url}`));
 		},
 		document(text) {
 			// A document whose text can't be read, as one whose page closed first, may hold a bundle within itself, so the feature reads every bundle.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { trackHttpRequest, classifyHttpPath } from "./http-observations.js";
+import { HttpObservations, classifyHttpPath } from "./http-observations.js";
 import { ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_REQUEST_LABEL, HTTP_CLIENT_LABEL, HTTP_HOST_LABEL } from "../domains/resources.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
 import { registeredPaths, type IRouteRegistry } from "../actuality/domains/actuality.js";
@@ -47,12 +47,12 @@ describe("classifyHttpPath", () => {
 	});
 });
 
-describe("trackHttpRequest: one connected network-interaction record per request", () => {
+describe("HttpObservations.record: one connected network-interaction record per request", () => {
 	const propOf = (quads: TQuad[], subject: string, predicate: string) => quads.find((q) => q.subject === subject && q.predicate === predicate);
 
 	it("a received route request reads client → the registered Endpoint, which isPartOf the site's host", async () => {
 		const { world, store } = mockWorld();
-		await trackHttpRequest(world, { url: "http://localhost:8223/.well-known/did.json", status: 200, durationMs: 5, method: "GET" }, PATHS, "client");
+		await new HttpObservations(world, PATHS).record({ url: "http://localhost:8223/.well-known/did.json", status: 200, durationMs: 5, method: "GET" }, "client");
 		const req = await store.query({ namedGraph: HTTP_REQUEST_LABEL });
 		const id = "GET /.well-known/did.json";
 		expect(propOf(req, id, "method")?.object).toBe("GET");
@@ -69,7 +69,7 @@ describe("trackHttpRequest: one connected network-interaction record per request
 
 	it("a browser request to an external host reads client → host, the host its own node", async () => {
 		const { world, store } = mockWorld();
-		await trackHttpRequest(world, { url: "http://fonts.google.com/css2", status: 200, durationMs: 100, method: "GET" }, PATHS, "client");
+		await new HttpObservations(world, PATHS).record({ url: "http://fonts.google.com/css2", status: 200, durationMs: 100, method: "GET" }, "client");
 		const req = await store.query({ namedGraph: HTTP_REQUEST_LABEL });
 		const id = "GET /css2";
 		expect(propOf(req, id, "endpointClass")?.object).toBe(ENDPOINT_CLASS.external);
@@ -82,7 +82,7 @@ describe("trackHttpRequest: one connected network-interaction record per request
 
 	it("an RPC/service call reads client → its /rpc Endpoint, classed service", async () => {
 		const { world, store } = mockWorld();
-		await trackHttpRequest(world, { url: "http://localhost:8223/rpc/Haibun-showSteps", status: 200, durationMs: 30, method: "POST" }, PATHS, "client");
+		await new HttpObservations(world, PATHS).record({ url: "http://localhost:8223/rpc/Haibun-showSteps", status: 200, durationMs: 30, method: "POST" }, "client");
 		const req = await store.query({ namedGraph: HTTP_REQUEST_LABEL });
 		const id = "POST /rpc/Haibun-showSteps";
 		expect(propOf(req, id, "endpointClass")?.object).toBe(ENDPOINT_CLASS.service);
@@ -92,7 +92,7 @@ describe("trackHttpRequest: one connected network-interaction record per request
 
 	it("an outbound (site-originated) request reads site → host; undici observations omit duration", async () => {
 		const { world, store } = mockWorld();
-		await trackHttpRequest(world, { url: "http://api.example.com/v1", status: 200, method: "GET" }, new Set(), "site");
+		await new HttpObservations(world, new Set()).record({ url: "http://api.example.com/v1", status: 200, method: "GET" }, "site");
 		const req = await store.query({ namedGraph: HTTP_REQUEST_LABEL });
 		const id = "GET /v1";
 		expect(propOf(req, id, "performedBy")?.object).toBe(activeSitePrincipal(world)); // the site made this call…
@@ -103,9 +103,9 @@ describe("trackHttpRequest: one connected network-interaction record per request
 
 	it("a host's requestCount rolls up from the requests that reached it: it doesn't track hosts separately", async () => {
 		const { world, store } = mockWorld();
-		await trackHttpRequest(world, { url: "http://fonts.google.com/a", status: 200, durationMs: 1, method: "GET" }, PATHS, "client");
-		await trackHttpRequest(world, { url: "http://fonts.google.com/b", status: 200, durationMs: 1, method: "GET" }, PATHS, "client");
-		await trackHttpRequest(world, { url: "http://localhost:8223/app", status: 200, durationMs: 1, method: "GET" }, PATHS, "client");
+		await new HttpObservations(world, PATHS).record({ url: "http://fonts.google.com/a", status: 200, durationMs: 1, method: "GET" }, "client");
+		await new HttpObservations(world, PATHS).record({ url: "http://fonts.google.com/b", status: 200, durationMs: 1, method: "GET" }, "client");
+		await new HttpObservations(world, PATHS).record({ url: "http://localhost:8223/app", status: 200, durationMs: 1, method: "GET" }, "client");
 		const hosts = await store.query({ namedGraph: HTTP_HOST_LABEL });
 		expect(propOf(hosts, "fonts.google.com", "requestCount")?.object).toBe(2);
 		expect(propOf(hosts, activeSitePrincipal(world), "requestCount")?.object).toBe(1); // the site's own host counts requests it served
