@@ -14,7 +14,7 @@ import {
 	type AccessCeiling,
 	type AccessQueryLevel,
 } from "./access-levels.js";
-import { isReadable, readableBy, readsEveryRecord } from "./readable.js";
+import { isReadable, limitOfBoth, readableBy, readsEveryRecord } from "./readable.js";
 
 const LABEL = "Bulletin";
 const CEILINGS = [undefined, ...ACCESS_BROADEST_FIRST];
@@ -79,5 +79,27 @@ describe("the limit of a requested level", () => {
 		expectTypeOf<typeof Access.private>().toExtend<AccessQueryLevel>();
 		// @ts-expect-error a read limited to private reads every level, and one that states private reads the private records alone
 		readableBy({ ceiling: undefined }, ceilingFor(AccessQuery.all));
+	});
+});
+
+describe("the limit of what holds the records of two readers", () => {
+	const whole = { ceiling: Access.private };
+	const [ofA, ofB] = [
+		{ ...whole, audience: "urn:group:a" },
+		{ ...whole, audience: "urn:group:b" },
+	];
+
+	it("is the broader of the two, in either order, and names an audience only where both state it", () => {
+		const opened = { ceiling: Access.opened };
+		for (const [one, other, both] of [
+			[ofA, ofA, ofA],
+			[ofA, ofB, whole],
+			[ofA, whole, whole],
+			[ofA, opened, ofA],
+			[whole, opened, whole],
+		] as const) {
+			expect(limitOfBoth(one, other)).toEqual(both);
+			expect(limitOfBoth(other, one)).toEqual(both);
+		}
 	});
 });

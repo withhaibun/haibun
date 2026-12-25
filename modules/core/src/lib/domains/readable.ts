@@ -9,7 +9,17 @@
  * records of every level within the limit.
  */
 import * as z from "zod";
-import { ACCESS_BROADEST_FIRST, Access, AccessLevelSchema, AccessQuery, levelsWithin, statedLevel, type AccessLevel, type AccessQueryLevel } from "./access-levels.js";
+import {
+	ACCESS_BROADEST_FIRST,
+	Access,
+	AccessLevelSchema,
+	AccessQuery,
+	levelsWithin,
+	moreRestricted,
+	statedLevel,
+	type AccessLevel,
+	type AccessQueryLevel,
+} from "./access-levels.js";
 
 /** What bounds a caller's reads. `ceiling` is the broadest level it may read, and is undefined where a ceiling doesn't bound the caller.
  *  `audience`, where it is stated, is the one audience, such as a group, whose private records the caller reads. `reads`, where it is
@@ -21,6 +31,12 @@ export type TReadBound<A = string> = { ceiling: AccessLevel | undefined; audienc
  *  `audience`, the one audience whose private records it receives, where it receives one audience's alone. */
 export const ReaderLimitSchema = z.object({ ceiling: AccessLevelSchema, audience: z.string().min(1).optional() }).strict();
 export type TReaderLimit = z.infer<typeof ReaderLimitSchema>;
+/** Returns the limit of what holds records that readers of `one` and of `other` received: the broader of the two, and at one level the audience both state. Where their audiences
+ *  differ it states none, so neither audience alone receives them. */
+export function limitOfBoth(one: TReaderLimit, other: TReaderLimit): TReaderLimit {
+	if (one.ceiling !== other.ceiling) return moreRestricted(one.ceiling, other.ceiling) === one.ceiling ? one : other;
+	return one.audience === other.audience ? one : { ceiling: one.ceiling };
+}
 /** Returns the limit as a refusal states it: the level, and the audience where it has one. */
 export const limitSaid = ({ ceiling, audience }: TReaderLimit): string => `${ceiling}${audience === undefined ? "" : ` within ${audience}`}`;
 /** Returns the records a reader of the limit receives, as a refusal states them. */

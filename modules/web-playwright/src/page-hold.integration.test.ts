@@ -9,8 +9,9 @@ import type { Page } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { callerAt, inStep, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
+import type { TReaderLimit } from "@haibun/core/lib/domains/readable.js";
 import { OK, Origin, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
-import { getDefaultWorld, inPrivateTurn, turnRefusalFrom } from "@haibun/core/lib/test/lib.js";
+import { callOfTest, getDefaultWorld, inPrivateTurn, turnRefusalFrom } from "@haibun/core/lib/test/lib.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { TURN_HEADER, turnOfHeader } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { CLICK_MODE, DOMAIN_PAGE_LOCATOR, REQUEST_STATE, USER_VERIFICATION_OUTCOME } from "./domains/web-playwright.js";
@@ -244,6 +245,23 @@ describe("the requests of a page a model's turn that reads above public acts on"
 		await page.waitForURL(`${own}/got?q=${WORDS}`);
 		expect(await asPerson(() => goTo(world, session, `${own}/again`))).toEqual(OK);
 		expect(turnsOf).toMatchObject({ [`/got?q=${WORDS}`]: { ceiling: Access.private }, "/again": undefined });
+	});
+
+	it.each([
+		{
+			then: { ceiling: Access.private, audience: "urn:group:two" },
+			states: { ceiling: Access.private },
+			name: "no audience, where the turns read private records of different ones",
+		},
+		{ then: { ceiling: Access.opened }, states: { ceiling: Access.private, audience: "urn:group:one" }, name: "the first turn's limit, where the second reads less" },
+	])("state the limit of every turn that acted on the page: $name", { timeout: 30_000 }, async ({ then, states }) => {
+		const page = await openedAt(`${own}/`);
+		const inTurnAt = <T>(turn: TReaderLimit, act: () => T): T => inTurn(() => runInCall({ ...callOfTest(), turn }, act));
+		expect(await inTurnAt({ ceiling: Access.private, audience: "urn:group:one" }, () => input.click(session, element("#field")))).toEqual(OK);
+		expect(await inTurnAt(then, () => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
+		expect(await inTurnAt(then, () => input.press(session, "Enter"))).toEqual(OK);
+		await page.waitForURL(`${own}/got?q=${WORDS}`);
+		expect(turnsOf[`/got?q=${WORDS}`]).toEqual(states);
 	});
 
 	it("are held in the page alone, and another tab opens another host", { timeout: 30_000 }, async () => {
