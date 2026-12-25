@@ -7,7 +7,7 @@
  * is a read is dispatched again as a reader at the cell's level, as a step whose record replies to the cell.
  */
 import { AStepper, declareSteps, type IHasCycles, type IHasOptions } from "../steps/domains/stepper.js";
-import { actionNotOK, actionOKWithProducts, getStepperOption, intAtLeastOrError } from "../domains/util.js";
+import { actionOKWithProducts, getStepperOption, intAtLeastOrError, actionRefuted } from "../domains/util.js";
 import { constructorName } from "../domains/constructor-name.js";
 import { Access } from "../domains/resources.js";
 import { actionsToReadAndWrite, requiredAction, widening, type TAction } from "../domains/actions.js";
@@ -102,7 +102,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 			// line, as `{value} is in {domain}` leaves a quantifier's line to the quantifier.
 			fallback: true,
 			description:
-				"Holds when the record is stale: a record it depends on was written, and it hasn't been written again since. Returns the latest invalidation of the record that the caller's read level allows. Is refuted when the record is current, or when the caller can't read an invalidation of it.",
+				"Holds when the record is stale: a record it depends on was written, and it hasn't been written again since. Returns the latest invalidation of the record that the caller's read level allows. Is refuted when the record is current, or when the caller can't read an invalidation of it. Is unknown when the store doesn't hold the record for the caller.",
 			contract: { products: DOMAIN_INVALIDATION },
 			action: ({ record }) => this.stale(record),
 		},
@@ -170,7 +170,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 	private async stale(record: TIndividualAddress): Promise<TActionResult> {
 		const stale = await staleInvalidation(this.ports(), { label: record.persistedAs, id: record.id });
 		if (stale !== undefined) return actionOKWithProducts(stale);
-		return actionNotOK(
+		return actionRefuted(
 			`the ${record.persistedAs} "${record.id}" isn't stale for this caller: no record it depends on was written after it, or the caller can't read the invalidation`,
 			{ remedy: individualRemedy(record) },
 		);

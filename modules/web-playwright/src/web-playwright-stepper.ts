@@ -779,7 +779,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				readsAt: Access.private,
 				gwta: `canvas {what: ${DOMAIN_PAGE_LOCATOR}} is empty`,
 				description:
-					"Passes when the canvas the locator finds is blank. A canvas that doesn't attach in time, or that has no 2D context, counts as blank. Fails when something is drawn on the canvas.",
+					"Checks that the canvas the locator finds is blank. It is refuted when something is drawn on the canvas, and unknown when the canvas doesn't attach in time or has no 2D context.",
 				contract: { actionType: OUTSIDE_ACTION.read, changes: [] },
 				action: ({ what }) => canvasIsEmpty(this.session, what),
 			},

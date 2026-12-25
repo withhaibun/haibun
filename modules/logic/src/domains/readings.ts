@@ -19,17 +19,18 @@ export const UNTIL_RETRY_MS = 200;
 /** The term of a failure that isn't a refusal: a step that failed without a cause actuality states. */
 export const FAILED_CAUSE = "failed";
 /** Why a statement didn't hold: the refusal's cause and its fields, its remedy and the refused step's seqPath, or, for a failure that
- *  isn't a refusal, the failed step's seqPath alone. A feature reads the fields; the refusal's text isn't among them. */
+ *  isn't a refusal, the failed step's seqPath, with what a check found (`found`) where the step states it. A feature reads the fields; the refusal's text isn't among them. */
+const FailedStepSchema = z.object({ seqPath: z.string().min(1), found: z.record(z.string(), z.unknown()).optional() });
 export const RefusalSchema = z.union([
-	RefusalCauseSchema.and(z.object({ remedy: RemedySchema, seqPath: z.string().min(1) })),
-	z.object({ cause: z.literal(FAILED_CAUSE), seqPath: z.string().min(1) }).strict(),
+	RefusalCauseSchema.and(FailedStepSchema.extend({ remedy: RemedySchema })),
+	FailedStepSchema.extend({ cause: z.literal(FAILED_CAUSE) }).strict(),
 ]);
 export type TRefusal = z.infer<typeof RefusalSchema>;
 
 /** Why a statement didn't hold, as a reader reads it: the refusal's cause and remedy in words, or the step that failed without a cause. */
 export function refusalReason(refusal: TRefusal): string {
 	if (refusal.cause === FAILED_CAUSE) return `the step at ${refusal.seqPath} failed and gave no cause`;
-	const { remedy, seqPath: _seqPath, ...refused } = refusal;
+	const { remedy, seqPath: _seqPath, found: _found, ...refused } = refusal;
 	return refusalSaid(refused, remedy);
 }
 
@@ -38,7 +39,7 @@ export const readingDomainDefinitions: TDomainDefinition[] = [
 		selectors: [DOMAIN_REFUSAL],
 		schema: RefusalSchema,
 		description:
-			"Why a statement didn't hold: the refusal's cause with its fields, its remedy and the refused step's seqPath, or a failure's seqPath where the step failed without a refusal's cause",
+			"Why a statement didn't hold: the refusal's cause with its fields, its remedy and the refused step's seqPath, or a failure's seqPath where the step failed without a refusal's cause, and what a check found",
 	}),
 ];
 

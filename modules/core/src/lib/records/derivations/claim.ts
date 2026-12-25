@@ -92,7 +92,7 @@ export function claimResult(
 	const witness = products?.witness;
 	const failed =
 		witness === undefined ? actionNotOK(claimText(claim)) : actionRefused({ cause: REFUSAL_CAUSE.witness, verdict, witness }, witnessRemedy(witness), { products: held });
-	return { ...failed, products: held, ...(verdict === VERDICT.unknown ? { verdict } : {}) };
+	return { ...failed, products: held, verdict };
 }
 
 /** The remedy of a claim's witness: open the individual entailed a member of two disjoint classes, the first record that exceeds a

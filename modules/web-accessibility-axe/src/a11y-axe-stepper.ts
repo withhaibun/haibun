@@ -1,7 +1,7 @@
 import type { Page } from "playwright";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { AStepper, IHasCycles, IHasOptions, StepperKinds, TFeatureStep } from "@haibun/core/lib/astepper.js";
-import { stringOrError, actionNotOK, actionOK, findStepperFromOptionOrKind } from "@haibun/core/lib/domains/util.js";
+import { stringOrError, actionNotOK, actionOK, findStepperFromOptionOrKind, actionRefuted } from "@haibun/core/lib/domains/util.js";
 import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { checkPage } from "./pipelines/check-page.js";
 import { axePorts } from "./root.js";
@@ -38,7 +38,7 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 				description:
 					"Checks the page the runtime holds with axe, records the result of each rule that applies to it as an EARL assertion, saves the report as an HTML artifact where a storage stepper keeps artifacts, and passes when the page's serious and moderate violations are within the given counts. A critical violation counts as a serious one. Fails where the runtime doesn't hold a page, and where the page's serious or moderate violations exceed the counts accepted, stating the counts found and the counts accepted.",
 				// The check's EARL assertions record a check actuality made, which actuality writes in any step, so the contract's changes are empty.
-				contract: { changes: [] },
+				contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
 				action: async ({ serious, moderate }, featureStep) => {
 					const page = await this.pageGetter?.getPage();
 					if (!page) {
@@ -59,7 +59,7 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 		const artifact = await this.saveReport(report, featureStep);
 		if (evaluation.ok) return actionOK({ artifact });
 		const { found } = evaluation;
-		return actionNotOK(
+		return actionRefuted(
 			`the page has ${found.serious} serious or critical and ${found.moderate} moderate accessibility violations, and the step accepts at most ${serious} serious or critical and ${moderate} moderate`,
 			{ artifact },
 		);

@@ -34,7 +34,7 @@
 import type { TRunSubject } from "./domains/run-subject.js";
 import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
-import { ACTION_BEGIN, actionRefused, REMEDY, refusalError, refusalSaid, refusedResult, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { ACTION_BEGIN, actionRefused, REMEDY, refusalError, refusalSaid, refusedResult, type THandshake, refutedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { boundRefusal, fieldRefusal, REFUSAL_CAUSE, RefusalError, type TCausedRefusal, type TFieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
 import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
@@ -1028,7 +1028,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				if (held.standing) held.waiters.push(done);
 			});
 		}
-		if (!ended()) return refusedResult(runStateRefusal(run, RUN_STATE.running, RUN_STATE.ended, READ_RUN));
+		if (!ended()) return refutedResult(runStateRefusal(run, RUN_STATE.running, RUN_STATE.ended, READ_RUN));
 		return this.readRun(run, cursor);
 	}
 

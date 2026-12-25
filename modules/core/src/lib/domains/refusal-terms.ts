@@ -27,20 +27,6 @@ export const REFUSAL_CAUSE = {
 } as const;
 /** The name of a refusal's cause. */
 export type TRefusalCauseName = (typeof REFUSAL_CAUSE)[keyof typeof REFUSAL_CAUSE];
-/** The causes that refuse a call before what it states is checked: a value that doesn't read, a permission its caller doesn't hold, a bound the call exceeds, and a period
- *  that hasn't ended. */
-// C-DECISION: only a check that ran and didn't hold refutes a statement. A call refused for one of these causes isn't judged, so its verdict is unknown and its negation
-// isn't proved. Every other cause states what a check found, such as a record the instance doesn't hold, which refutes the statement.
-export const UNJUDGED_CAUSES: ReadonlySet<TRefusalCauseName> = new Set([
-	REFUSAL_CAUSE.invalid,
-	REFUSAL_CAUSE.lacksAction,
-	REFUSAL_CAUSE.unproven,
-	REFUSAL_CAUSE.uninvoked,
-	REFUSAL_CAUSE.exceeds,
-	REFUSAL_CAUSE.egress,
-	REFUSAL_CAUSE.sendsAbove,
-	REFUSAL_CAUSE.unelapsed,
-]);
 
 /** The remedies that name a step to call, an input field to correct, a call the person approves on the instance's approval page, a
  *  delegation the caller signs with its own key, and a time to wait until. */

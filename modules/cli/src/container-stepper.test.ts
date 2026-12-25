@@ -1,4 +1,4 @@
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT, verdictOf } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import ContainerStepper from "./container-stepper.js";
@@ -50,6 +50,8 @@ describe("the containers a feature starts", () => {
 		await stepper.setWorld(getDefaultWorld(), [stepper]);
 		expect((await stepper.steps.engineResponds.action()).ok).toBe(true);
 		stepper.engineDown = true;
-		expect(await stepper.steps.engineResponds.action()).toMatchObject({ ok: false, verdict: VERDICT.unknown, untested: true, errorMessage: "the engine is down" });
+		const down = await stepper.steps.engineResponds.action();
+		expect(down).toMatchObject({ ok: false, untested: true, errorMessage: "the engine is down" });
+		expect(verdictOf(down)).toBe(VERDICT.unknown);
 	});
 });

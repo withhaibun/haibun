@@ -4,7 +4,8 @@
  * from the store each record a call's value refers to, and each record an edge the contract states complete reaches from one it
  * read, and selects the relation triples the clauses derive over the call's facts and those records. A statement holds where its
  * triple is derived. A negated statement holds where its triple isn't derived and the contract states complete each field its
- * relation's rules read: the records read hold those fields in full, so the scope of the negation is complete. A statement that
+ * relation's rules read and each record it names is held: the records read hold those fields in full, so the scope of the negation is
+ * complete, and an id that names no record leaves it unknown. A statement that
  * doesn't hold is refuted where its negation's triple is derived, and unknown otherwise. A check returns the facts it read, which the
  * step's record holds, and EYE proves what the query selects over them when a why view requests the check's proof.
  */
@@ -13,8 +14,20 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { DataFactory } from "n3";
 import { RECORD_PREFIX, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { CHECK_READ, CHECK_RECORDS, CLAIM_CHECK_IRIS, type TRelation, type TStatement, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
+import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { judgedByRecord } from "@haibun/core/lib/steps/pipelines/judged-records.js";
 import { statementSentence } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
-import { callFacts, callTriple, fieldPredicate, referencedRecords, relationPredicate, relationReads, relationsQuery, tripleKey } from "../derivations/contract-terms.js";
+import {
+	callFacts,
+	callTriple,
+	fieldPredicate,
+	referencedRecords,
+	relationPredicate,
+	relationReads,
+	relationsQuery,
+	statedRecords,
+	tripleKey,
+} from "../derivations/contract-terms.js";
 import { patternText, quadsOf, quadsText } from "../derivations/n3.js";
 import { recordTermsOf } from "./record-terms.js";
 import { proofOf } from "../derivations/proof.js";
@@ -28,6 +41,9 @@ import { LogicStore } from "./reads.js";
 /** What a check states the call's facts derive, or don't. */
 export const DERIVE = "the call's facts derive";
 const DONT_DERIVE = "the call's facts don't derive";
+
+/** Why a check leaves a statement about `name` unknown where the instance doesn't hold the record for the caller. */
+export const unheldSaid = ({ label, id }: TRecordName): string => `the instance doesn't hold the ${label} "${id}" for the caller`;
 
 /** The rules of every relation of `relations`, as one N3 rule set. */
 const rulesOf = (relations: readonly TRelation[]): string => relations.map((relation) => relation.rules).join("\n");
@@ -48,11 +64,14 @@ export function contractChecks(relations: readonly TRelation[], reasoner: TReaso
 		const derived = await check(rules, query, facts);
 		// The quads of a list state its items through rdf:first and rdf:rest; a relation's triple is a quad of its predicate.
 		const selected = new Set(derived.filter(({ predicate }) => predicates.has(predicate.value)).map(({ subject, predicate }) => tripleKey(subject, predicate, derived)));
-		const judged = (statement: TStatement, holds: boolean, text: string): Pick<TStatementVerdict, "verdict" | "decidedBy"> => {
+		const heldRecords = new Set(read.map(({ name }) => curieOf(name)));
+		const judged = (statement: TStatement, holds: boolean, text: string): Pick<TStatementVerdict, "verdict" | "decidedBy" | "unheld"> => {
 			if (!statement.negated) return holds ? { verdict: VERDICT.proved, decidedBy: `${DERIVE} ${text}` } : { verdict: VERDICT.unknown, decidedBy: `${DONT_DERIVE} ${text}` };
 			if (holds) return { verdict: VERDICT.refuted, decidedBy: `${DERIVE} ${text}` };
 			const readBy = reads.get(statement.relation.name);
 			if (readBy === undefined) throw new Error(`a contract's statement uses the relation ${statement.relation.name}, which no stepper declares`);
+			const unheld = statedRecords(call, statement).find((name) => judgedByRecord(world.domains, name) && !heldRecords.has(curieOf(name)));
+			if (unheld !== undefined) return { verdict: VERDICT.unknown, decidedBy: `${DONT_DERIVE} ${text}, and ${unheldSaid(unheld)}`, unheld };
 			const open = [...readBy].filter((predicate) => !held.has(predicate));
 			return open.length === 0
 				? { verdict: VERDICT.proved, decidedBy: `${DONT_DERIVE} ${text}, over ${[...readBy].join(", ")}, which the contract states complete` }

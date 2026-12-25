@@ -5,7 +5,7 @@ import { fromJsonText } from "./json-text.js";
 import { itemAt } from "./item-at.js";
 import type { TSpecl } from "../actuality/domains/actuality.js";
 import type { TWorld, TRuntime, TModuleOptions } from "../actuality/domains/world.js";
-import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, VERDICT } from "./protocol.js";
+import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, VERDICT, type THypermediaProducts, type TVerdict } from "./protocol.js";
 import { IHasOptions, AStepper, CStepper, TFeatureStep, type TStepperOptions } from "../steps/domains/stepper.js";
 import { TArtifactEvent, type TContractRefusal, type TJsonArtifact, type TStatedRefusal } from "./protocol.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
@@ -26,9 +26,10 @@ export function getStepTerm(featureStep: TFeatureStep, key: string): string | un
 
 export const basesFrom = (s: string | undefined): string[] => (s === undefined ? [] : s.split(",").map((b) => b.trim()));
 
+/** The result of a step that didn't do or didn't find what it states: unknown, which isn't false in the open world, so its negation isn't proved. */
 export function actionNotOK(
 	errorMessage: string,
-	w?: { artifact?: TArtifactEvent; controlSignal?: TDebugSignal; remedy?: TRemedy; contract?: TContractRefusal; stated?: TStatedRefusal },
+	w?: { products?: THypermediaProducts; artifact?: TArtifactEvent; controlSignal?: TDebugSignal; remedy?: TRemedy; contract?: TContractRefusal; stated?: TStatedRefusal },
 ): TActionResult {
 	const remedy = w?.remedy;
 	const contract = w?.contract;
@@ -46,6 +47,7 @@ export function actionNotOK(
 		...(remedy === undefined ? {} : { remedy }),
 		...(contract === undefined ? {} : { contract }),
 		...(stated === undefined ? {} : { stated }),
+		...(w?.products === undefined ? {} : { products: w.products }),
 	};
 }
 
@@ -59,15 +61,19 @@ export class StatedRefusalError extends Error {
 		super(message);
 	}
 }
-/** The result of a step whose claim the records don't prove, or that ends without checking it: unknown, which isn't false in the open world, so its negation isn't proved. */
-export const actionUnknown = (errorMessage: string, carries?: Parameters<typeof actionNotOK>[1]): TActionResult => ({
+/** The result of a check that ran and found that its statement is false, which its negation holds over. A read, a check or a step over a statement
+ *  returns it, with what it found as its products. */
+export const actionRefuted = (errorMessage: string, carries?: Parameters<typeof actionNotOK>[1]): TActionResult => ({
 	...actionNotOK(errorMessage, carries),
-	verdict: VERDICT.unknown,
+	verdict: VERDICT.refuted,
 });
+/** The result of a check that ended with `verdict`: what it found as its products, whatever the verdict, and why where its statement isn't proved. */
+export const actionJudged = (verdict: TVerdict, why: string, products?: THypermediaProducts): TActionResult =>
+	verdict === VERDICT.proved ? { ok: true, products } : { ...actionNotOK(why, { products }), verdict };
 /** The result of a read whose service outside the actuality doesn't respond, such as an endpoint, a mail server or a container engine:
  *  unknown, since a service that doesn't respond doesn't refute a statement, and untested, so a feature that stops on it is untested
  *  rather than failed. */
-export const actionUnresponsive = (errorMessage: string): TActionResult => ({ ...actionUnknown(errorMessage), untested: true });
+export const actionUnresponsive = (errorMessage: string): TActionResult => ({ ...actionNotOK(errorMessage), untested: true });
 
 export function actionOK(w?: { artifact?: TArtifactEvent; controlSignal?: TDebugSignal }): TActionResult {
 	return { ...OK, artifact: w?.artifact, controlSignal: w?.controlSignal };

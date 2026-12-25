@@ -1,6 +1,6 @@
 /** Locating an element where a step finds it, and running an action that states what it attempted where it fails. */
 import type { Locator } from "playwright";
-import { actionUnknown, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { OK, type TActionResult, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
 import type { CONCERN_METHOD, TPageLocator } from "../domains/web-playwright.js";
 import { MATCH_BY, pageTargetOf, type TPageTargets, type TQualifiedMode, type TTargetMatch } from "../derivations/page-target.js";
@@ -73,6 +73,6 @@ export async function attempted(what: string, act: () => Promise<TActionResult |
 	} catch (e) {
 		// A refusal states its own cause and remedy, which the step's dispatch returns.
 		if (e instanceof RefusalError) throw e;
-		return actionUnknown(`${notAttempted(what)}: ${errorDetail(e)}`);
+		return actionNotOK(`${notAttempted(what)}: ${errorDetail(e)}`);
 	}
 }

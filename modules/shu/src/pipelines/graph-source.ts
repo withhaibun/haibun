@@ -3,6 +3,10 @@
  * carries it, the layout a feature reads as tokens, the axioms of what a graph view shows, and a federated peer's graph
  * merged into this instance's.
  */
+import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
+import { actionNotOK, actionOKWithProducts, actionRefuted } from "@haibun/core/lib/domains/util.js";
+import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
+import { refutedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { AUTHORITY_STEPPER } from "@haibun/core/lib/steps/domains/stepper-names.js";
 import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
 import { hypermediaDomainMap, linkVocabularyFor, persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
@@ -214,13 +218,19 @@ export class GraphSource {
 		return { ...graphAxioms({ nodes: [...nodes.values()], edges }, this.ontologyStatements(), this.edgeRelOf()), presented };
 	}
 
-	/** Whether this instance's merged sample holds `subject` at a level its caller reads, and the site it names as serving it. A subject
-	 *  without a site is served by this instance. */
-	async servingSite(type: string, subject: string): Promise<{ held: false } | { held: true; site: string | undefined }> {
+	/** Checks that this instance's merged sample holds `subject` at a level its caller reads, served by `site`. This instance serves a subject without a site.
+	 *  Where the sample left out records of the type, a subject it doesn't hold is unknown. */
+	async servedBy(type: string, subject: string, site: string): Promise<TActionResult> {
 		const { clusters } = await this.world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: AccessQuery.all, records: "drawn" });
 		const cluster = clusters.find((c) => c.type === type);
-		if (!cluster?.sampledSubjects.includes(subject)) return { held: false };
-		return { held: true, site: cluster.sites?.[subject] };
+		if (cluster?.sampledSubjects.includes(subject)) {
+			const serving = cluster.sites?.[subject];
+			if (serving === site) return actionOKWithProducts({ subject, site });
+			return actionRefuted(`${subject} is served by ${serving === undefined ? "this site, which doesn't stamp its own subjects" : serving}, not ${site}`);
+		}
+		if (cluster !== undefined && (cluster.omittedCount > 0 || cluster.saturated === true))
+			return actionNotOK(`the clustered graph samples ${cluster.sampledCount} of the ${type} records, and ${subject} isn't among them`);
+		return refutedResult(unheldRefusal({ label: type, id: subject }));
 	}
 
 	/** The options each sub-search field of `label` offers, every one a value and the label it is chosen by: an enum's or a facet's text

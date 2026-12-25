@@ -36,7 +36,9 @@ import {
 import type { Context } from "../ports.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
-import { whyNotSignedInOnly } from "./auth.js";
+import { actionRefuted, actionUnresponsive } from "@haibun/core/lib/domains/util.js";
+import { OK } from "@haibun/core/lib/domains/protocol.js";
+import { signInRequired } from "./auth.js";
 import { basicAuthUsers, malformedBasicAuthEntry } from "@haibun/core/lib/domains/basic-auth.js";
 import { freePort, callOfTest, turnRefusalFrom } from "@haibun/core/lib/test/lib.js";
 import { TURN_HEADER, turnHeader, unboundRoute } from "@haibun/core/lib/transport/domains/turn-header.js";
@@ -508,14 +510,16 @@ describe("a server that admits people by basic auth", () => {
 
 	it("passes the check that an address requires every visitor to sign in, which an open server fails with what to change", async () => {
 		const asking = serving();
-		expect(await whyNotSignedInOnly("https://site.test/held", (at) => Promise.resolve(asking.request(at)))).toBeUndefined();
+		expect(await signInRequired("https://site.test/held", (at) => Promise.resolve(asking.request(at)))).toEqual(OK);
 		const open = serverOfTest(new QuadStore(newStoreChain()), { serving: { origins: [SITE] } });
 		open.addRoute("get", "/held", { description: "a route anyone reaches" }, (c) => c.text("held"));
-		expect(await whyNotSignedInOnly("https://site.test/held", (at) => Promise.resolve(open.app.request(at)))).toBe(
-			"https://site.test/held returned 200 without a sign-in; it must return 401. Put basic auth on its proxy, or set the web server's BASIC_AUTH option.",
+		expect(await signInRequired("https://site.test/held", (at) => Promise.resolve(open.app.request(at)))).toEqual(
+			actionRefuted("https://site.test/held returned 200 without a sign-in; it must return 401. Put basic auth on its proxy, or set the web server's BASIC_AUTH option."),
 		);
-		expect(await whyNotSignedInOnly("https://site.test/held", () => Promise.reject(new Error("getaddrinfo ENOTFOUND site.test")))).toBe(
-			"Couldn't check that https://site.test/held requires visitors to sign in: getaddrinfo ENOTFOUND site.test. Check the address and that its proxy is running.",
+		expect(await signInRequired("https://site.test/held", () => Promise.reject(new Error("getaddrinfo ENOTFOUND site.test")))).toEqual(
+			actionUnresponsive(
+				"Couldn't check that https://site.test/held requires visitors to sign in: getaddrinfo ENOTFOUND site.test. Check the address and that its proxy is running.",
+			),
 		);
 	});
 

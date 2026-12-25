@@ -16,7 +16,7 @@ import {
 	DOMAIN_JSON_OBJECT,
 	namesMember,
 } from "@haibun/core/lib/domains/domains.js";
-import { actionNotOK, actionUnknown, actionOK, actionOKWithProducts, errorDetail, getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOK, actionOKWithProducts, errorDetail, getStepperOption, actionRefuted } from "@haibun/core/lib/domains/util.js";
 import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
@@ -338,7 +338,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				"Proves a statement of one step under this step, and returns its verdict, the records its proof wrote, the calls among them with the actions that allowed each, and the line of the first goal it couldn't prove.",
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_DERIVATION },
 			action: async ({ statement }, featureStep) => {
-				if (statement.length !== 1) return actionUnknown(`\`${featureStep.in}\` contains ${statement.length} steps. Give exactly one step to show its derivation.`);
+				if (statement.length !== 1) return actionNotOK(`\`${featureStep.in}\` contains ${statement.length} steps. Give exactly one step to show its derivation.`);
 				return actionOKWithProducts(await derivationUnder(stepperContext(this.getWorld(), this.steppers), reasoner(), featureStep, itemAt(statement, 0)));
 			},
 		},
@@ -423,7 +423,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				const statement = lines.astOf(line);
 				const rendered = lines.lineOf(statement);
 				if (rendered === line) return actionOKWithProducts({ line, statement, rendered });
-				return actionNotOK(
+				return actionRefuted(
 					`\`${line}\` renders from its statement as \`${rendered}\`. Write the line as its canonical line, or give its step a pattern that renders it as written.`,
 				);
 			},
@@ -438,7 +438,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				const lines = new StatementLines(this.getWorld(), this.steppers);
 				const { call, written, same } = lines.callAndLine(method, input, line);
 				if (same) return actionOK();
-				return actionNotOK(
+				return actionRefuted(
 					`The call ${method} parses to \`${lines.lineOf(call)}\`, and the line \`${line}\` parses to \`${lines.lineOf(written)}\`, which differ. Give the call the same values as the line.`,
 				);
 			},

@@ -5,11 +5,12 @@
 import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import path from "path";
 import type { TWorld, TRuntime } from "@haibun/core/lib/world.js";
+import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import { WEBSERVER } from "./domains/web-server.js";
 import type { IWebServer, TRouteCalls } from "./ports.js";
 import { ServerHono } from "./adapters/server-hono.js";
 import { currentVersion } from "@haibun/core/lib/adapters/current-version.js";
-import { unsignedRequest, whyNotSignedInOnly } from "./adapters/auth.js";
+import { unsignedRequest, signInRequired } from "./adapters/auth.js";
 import { stopProcessAfter } from "./adapters/process.js";
 import type { TServing } from "./pipelines/server-settings.js";
 import { startRecordingRelay, type TRecordingRelay } from "./adapters/recording-relay.js";
@@ -45,8 +46,8 @@ export function heldServer(runtime: TRuntime, stepper: string): IWebServer {
 /** The ports this process listens on, each with why. */
 export const listeningPorts = (): ReadonlyMap<number, string> => ServerHono.listeningPorts;
 
-/** Why `address` doesn't require a visitor to sign in, or undefined where it does, read from the address's own response. */
-export const whyNotSignedIn = (address: string): Promise<string | undefined> => whyNotSignedInOnly(address, unsignedRequest);
+/** Checks that `address` requires a visitor to sign in, from the address's own response. */
+export const asksToSignIn = (address: string): Promise<TActionResult> => signInRequired(address, unsignedRequest);
 
 /** Ends this process once the response to the step that ends it is sent. */
 export const stopProcess = (): void => stopProcessAfter();

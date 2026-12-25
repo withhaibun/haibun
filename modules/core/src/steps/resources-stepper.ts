@@ -17,7 +17,7 @@ import { listOf } from "../lib/domains/lists.js";
 import { CountedFields, counted, MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import * as z from "zod";
 import { AStepper, IHasCycles, IStepperCycles, type TAfterStepResult, type TBeforeStep, declareSteps } from "../lib/steps/domains/stepper.js";
-import { actionNotOK, actionOKWithProducts } from "../lib/domains/util.js";
+import { actionOKWithProducts, actionRefuted } from "../lib/domains/util.js";
 import { requirePrincipal, writingPrincipal } from "../lib/pipelines/principal.js";
 import {
 	NOTE_LABEL,
@@ -72,12 +72,11 @@ import { stepRecordWriting } from "../lib/actuality/domains/step-in-flight.js";
 import { logMessageDomainDefinition } from "../lib/domains/log-message.js";
 import { runArtifactDomainDefinition } from "../lib/domains/run-artifact.js";
 import { statementsWith, unresolvedReferences, type TStatementRow } from "../lib/steps/pipelines/statements.js";
-import { actionRefused, OpenRefSchema } from "../lib/transport/domains/rpc-wire.js";
-import { REFUSAL_CAUSE } from "../lib/domains/refusal-terms.js";
+import { OpenRefSchema, refutedResult } from "../lib/transport/domains/rpc-wire.js";
 import { referenceTo } from "../lib/records/domains/unit.js";
 import { recordChange, UNITS_GIVEN } from "../lib/steps/domains/contract.js";
 import type { TActionResult } from "../lib/domains/protocol.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS, typeCollectionRemedy, type TIndividualAddress } from "../lib/domains/references.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress, unheldRefusal } from "../lib/domains/references.js";
 import { recallClaim } from "../lib/records/pipelines/earl-assertions.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 import { FEATURE_WAYPOINTS_LABEL } from "../lib/actuality/domains/feature-waypoints.js";
@@ -324,13 +323,13 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 					else if (!body.forms.some((text) => locateQuoteOffsets(text, selector.exact, selector.prefix, selector.suffix) !== null))
 						unresolved.push(`Body "${bodyId}" doesn't state ${said}`);
 				}
-				if (unresolved.length > 0) return actionNotOK(citationsNoLongerResolveRefusal(unresolved, checked));
+				if (unresolved.length > 0) return actionRefuted(citationsNoLongerResolveRefusal(unresolved, checked));
 				// A reference a reading wrote for a record the store doesn't hold yet is a citation that doesn't resolve until a write of the record.
 				const references = await unresolvedReferences(store);
 				const [first] = references;
 				if (first === undefined) return actionOKWithProducts({ checked, unresolved: references });
 				const ref = { persistedAs: first.reference["@type"], id: first.reference["@id"] };
-				return actionRefused({ cause: REFUSAL_CAUSE.unheld, ref }, typeCollectionRemedy(ref.persistedAs), { products: { checked, unresolved: references } });
+				return refutedResult(unheldRefusal({ label: ref.persistedAs, id: ref.id }), { products: { checked, unresolved: references } });
 			},
 		},
 		statements: {

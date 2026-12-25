@@ -137,9 +137,9 @@ describe("a call a host parses", () => {
 		expect(callFailed("Pool-get", "not held", { do: "request", action: "Pool:get" })).toEqual({
 			error: "Pool-get: not held",
 			remedy: { do: "request", action: "Pool:get" },
-			verdict: VERDICT.refuted,
+			verdict: VERDICT.unknown,
 		});
-		expect(callFailed("Pool-get", "not held"), "a failure without a remedy doesn't state one").toEqual({ error: "Pool-get: not held", verdict: VERDICT.refuted });
+		expect(callFailed("Pool-get", "not held"), "a failure without a remedy doesn't state one").toEqual({ error: "Pool-get: not held", verdict: VERDICT.unknown });
 	});
 
 	it("carries its refusal when thrown, and its message includes the remedy as text", () => {

@@ -19,7 +19,7 @@ import { fetchFailedStart } from "./adapters/page-fetch.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT, verdictOf } from "@haibun/core/lib/domains/protocol.js";
 
 const PNG_ONE_PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==", "base64");
 const PDF_SAMPLE = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n", "utf-8");
@@ -140,7 +140,11 @@ describe("HTTP requests without a browser", () => {
 			moduleOptions,
 		});
 		const failed = result.featureResults[0]?.stepResults.find((step) => !step.ok);
-		expect(failed).toMatchObject({ verdict: VERDICT.unknown, untested: true });
-		expect(failed?.errorMessage).toContain(fetchFailedStart("GET", endpoint));
+		if (failed === undefined) throw new Error("no step of the feature failed");
+		expect({ verdict: verdictOf(failed), ...failed }).toMatchObject({
+			verdict: VERDICT.unknown,
+			untested: true,
+			errorMessage: expect.stringContaining(fetchFailedStart("GET", endpoint)),
+		});
 	});
 });

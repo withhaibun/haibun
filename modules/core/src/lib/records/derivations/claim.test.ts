@@ -80,7 +80,7 @@ describe("a claim's result", () => {
 
 	it("is refuted where the axiom contradicts the knowledge", () => {
 		const result = claimResult(entailment, VERDICT.refuted, "K entails its complement");
-		expect([result.ok, result.verdict]).toEqual([false, undefined]);
+		expect([result.ok, result.verdict]).toEqual([false, VERDICT.refuted]);
 		expect(result.errorMessage).toContain(`${BETWEEN_AXIOMS}${CLAIM_VERDICT[VERDICT.refuted]}${BETWEEN_AXIOMS}K entails its complement`);
 	});
 

@@ -37,10 +37,10 @@ describe("a step's result from another host", () => {
 		expect(verdictOf(unserved({ reason: lapsed.error, refusal: lapsed }))).toBe(VERDICT.unknown);
 	});
 
-	it.each([true, false])("reads a host's unserved response that states proved as refuted (refused: %s)", (refused) => {
+	it.each([true, false])("reads a host's unserved response that states proved as unknown (refused: %s)", (refused) => {
 		const result = readAt(VERDICT.proved, refused);
 		expect(result.ok).toBe(false);
-		expect(verdictOf(result)).toBe(VERDICT.refuted);
+		expect(verdictOf(result)).toBe(VERDICT.unknown);
 	});
 
 	it("reads a proved step as the result that passed", () => {

@@ -5,8 +5,7 @@
 % across an await, the proofs of several callers interleave at each effect, and a query evaluates only the part of the
 % proof after the effect it resumes, however many effects its line performed.
 %
-% A verdict is proved, refuted, unknown or contradiction. A built-in that passed is proved, one that failed is refuted,
-% one that couldn't run is unknown, and one that read its statement both holds and doesn't is a contradiction. Negation is
+% A verdict is proved, refuted, unknown or contradiction, and a call's outcome is the verdict its result states. Negation is
 % negation as failure scoped to the outcomes of its line: a query reads only the outcome of the effect its own line
 % performed. The engine doesn't hold facts: a quantifier reads its closed set of members through an effect, and TypeScript
 % proves a waypoint over the reasoner. The records of the steps hold a proof.
@@ -41,11 +40,6 @@ effect(K, P, R, O) :- engine_yield(need(K, P, R)), engine_fetch(O).
 % new positions. The counter is a term in the node's frame.
 child(P-Counter, C) :- arg(1, Counter, N0), N is N0 + 1, nb_setarg(1, Counter, N), append(P, [N], C).
 
-outcome_verdict(passed, proved).
-outcome_verdict(failed, refuted).
-outcome_verdict(refused, unknown).
-outcome_verdict(contradicted, contradiction).
-
 naf(proved, refuted).
 naf(refuted, proved).
 naf(unknown, unknown).
@@ -69,7 +63,7 @@ reads(Term) :- Term =.. [F, _, X | Xs], F \== until, reads([X|Xs]).
 % all(Xs): the statements a step states, proved in order under the step's own record, which is open while its action runs.
 ev(all(Xs), P, B, A, D, V) :- !, conj(Xs, P-c(0), B, A, D, V, _).
 ev(read(N), P, B, A, D, V) :- !, ev(call(N), P, B, A, D, V).
-ev(call(N), P, B, _, _, V) :- !, effect(call, P, call(N, B), O), outcome_verdict(O, V).
+ev(call(N), P, B, _, _, V) :- !, effect(call, P, call(N, B), V).
 ev(apply(M), P, B, A, _, V) :- !, apply_mode(A, Mode), waypoint(Mode, M, P, B, V).
 ev(Term, P, B, A, D, V) :-
     Term =.. [F, N | Args],

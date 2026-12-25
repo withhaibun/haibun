@@ -15,7 +15,7 @@ export const features: TKirejiExport = {
 		"A test run that follows a passed one is refused, since the group's dependencies are unchanged; its refusal names that state and the step that notes a change.",
 		`note that the tests in ${GROUP} have changed`,
 		testRuns.pass(GROUP, '"120s"'),
-		`given refusedRun as not that run all the tests in ${GROUP}`,
+		`given refusedRun as unknown whether run all the tests in ${GROUP}`,
 		`variable refusedRun.cause is "lifecycle"`,
 		`variable refusedRun.state is "${RUN_DEPENDENCIES.unchanged}"`,
 		`variable refusedRun.requires.0 is "${RUN_DEPENDENCIES.changed}"`,

@@ -7,7 +7,7 @@ import { listOf } from "../lib/domains/lists.js";
 import { CountedFields, counted } from "../lib/domains/hypermedia.js";
 import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles, type TEndFeature, declareSteps } from "../lib/steps/domains/stepper.js";
-import { actionNotOK, actionOK, actionOKWithProducts } from "../lib/domains/util.js";
+import { actionOK, actionOKWithProducts, actionRefuted } from "../lib/domains/util.js";
 import { EVENT_ATTRIBUTE, STEP_FAILURE_EVENT } from "../lib/domains/protocol.js";
 import { registerDeclaredTickers, UrakataRegistry } from "../lib/pipelines/urakata.js";
 import {
@@ -135,7 +135,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 			contract: {},
 			action: ({ id }) => {
 				const u = this.urakata().get(id);
-				return u.stoppedAt === undefined ? actionOK() : actionNotOK(`urakata "${id}" was stopped at ${u.stoppedAt}, not running`);
+				return u.stoppedAt === undefined ? actionOK() : actionRefuted(`urakata "${id}" was stopped at ${u.stoppedAt}, not running`);
 			},
 		},
 	});

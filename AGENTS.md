@@ -102,7 +102,7 @@ If an unquoted variable exists in the environment, it takes precedence.
 
 Environment variables cannot be overwritten.
 
-    not that given fromenv as "compromised"
+    unknown whether given fromenv as "compromised"
 
 **6. Strictness**
 

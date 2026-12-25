@@ -73,6 +73,8 @@ import {
 	addressReads,
 	declaredSteps,
 	unindexedFilters,
+	checkAnswers,
+	recordTexts,
 	listOperations,
 	modifierRestatements,
 	qualifierRestatements,
@@ -457,13 +459,15 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					...listOperations(steps, rules.inputSelections),
 					...undeclaredLists(steppers, steps),
 					...unindexedFilters(repository, steppers),
+					...checkAnswers(steppers),
+					...recordTexts(repository),
 					...qualifierRestatements(steps),
 					...accessLevelRestatements(steppers, steps),
 					...modifierRestatements(steps),
 					...ungrammaticalPatterns(steps),
 				];
 				const fix =
-					"exercise it in a feature or a unit test, remove the step another replaces, read a list through its combinators, declare the domain's list, index the field a quantifier filters by, state a level by the line's qualifier, end the pattern with the modifier's own group (withModifiers), state a time limit with `until … within`, or declare the pattern in the flat grammar's words, which hold no operator of their own, no comma between words and no comparison name";
+					"exercise it in a feature or a unit test, remove the step another replaces, read a list through its combinators, declare the domain's list, index the field a quantifier filters by, return a check's finding as its verdict (actionJudged or actionRefuted) with its products beside it, take a reference to the record a waypoint is about ({name: <type>-ref}), state a level by the line's qualifier, end the pattern with the modifier's own group (withModifiers), state a time limit with `until … within`, or declare the pattern in the flat grammar's words, which hold no operator of their own, no comma between words and no comparison name";
 				await expectWithinBaseline({ baselineFile: baseline("steps"), found, testFile, fix });
 			});
 

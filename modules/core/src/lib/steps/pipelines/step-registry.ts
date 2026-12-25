@@ -5,12 +5,12 @@
  */
 import { READING, type AStepper, type TStepperStep, type TFeatureStep } from "../domains/stepper.js";
 import type { TWorld } from "../../actuality/domains/world.js";
-import { ControlEvent, STEPS_CHANGED, VERDICT, type TActionResult, type TStepArgs } from "../../domains/protocol.js";
-import { actionNotOK, actionUnknown, errorDetail, StatedRefusalError } from "../../domains/util.js";
+import { ControlEvent, STEPS_CHANGED, VERDICT, verdictOf, type TActionResult, type TStepArgs } from "../../domains/protocol.js";
+import { actionNotOK, actionRefuted, errorDetail, StatedRefusalError } from "../../domains/util.js";
 import { listQueries, listedProducts, type TListDeclaration, type TListStage } from "../../domains/lists.js";
 import { stepList } from "../derivations/step-hypermedia.js";
 import { withoutListLimit } from "../domains/query-bound.js";
-import { mayCall } from "../../domains/actions.js";
+import { isSafe, mayCall } from "../../domains/actions.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { actionRefused, carriedRefusal, refusedResult } from "../../transport/domains/rpc-wire.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
@@ -21,6 +21,7 @@ import { parsedStatement, StepArguments } from "./populate-action-args.js";
 import { CONTRACT_CHECK, contractProducts, namedWrites } from "../domains/contract.js";
 import { assumedChecked, callPrincipal, contractChecked, contractRefusal } from "./contract-check.js";
 import { runWritingIn, writesInFlight } from "../../domains/capability-context.js";
+import { findsUnheld, StatedRecords } from "./judged-records.js";
 import { writeProducts } from "./product-writes.js";
 
 /** A registered step tool. Every transport (RPC, MCP, a model's turn) dispatches a step through one. */
@@ -241,11 +242,14 @@ function listedCall(world: TWorld, stepDef: TStepperStep, featureStep: TFeatureS
 
 /** A result whose products hold the list the stages made of the list the step returned, or the refusal of a stage, which names why. */
 function listedResult(result: TActionResult & { ok: true }, declared: TListDeclaration, stages: readonly TListStage[]): TActionResult {
-	if (result.products === undefined) return actionUnknown(NOT_A_LIST);
+	if (result.products === undefined) return actionNotOK(NOT_A_LIST);
 	const listed = listedProducts(result.products, declared, stages);
-	if ("refused" in listed) return listed.verdict === VERDICT.refuted ? actionNotOK(listed.refused) : actionUnknown(listed.refused);
+	if ("refused" in listed) return listed.verdict === undefined ? actionNotOK(listed.refused) : actionRefuted(listed.refused);
 	return { ...result, products: listed.products };
 }
+
+/** Whether a call may find that its statement is false: a call of a step that changes nothing, such as a read or a check, and one that holds statements, whose result it states. */
+const mayRefute = ({ action, statements }: TFeatureStep): boolean => isSafe(action.step) || statements.size > 0;
 
 /** The statement of a step that threw an error other than a refusal, which carries the error's message. */
 export const stepThrewSaid = (detail: string): string => `the step threw: ${detail}`;
@@ -257,18 +261,18 @@ export const stepThrewSaid = (detail: string): string => `the step threw: ${deta
  * reading doesn't have an action, and its handler refuses, since the prover performs its proof.
  */
 export function createStepHandler(stepperName: string, stepName: string, stepDef: TStepperStep): (featureStep: TFeatureStep, world: TWorld) => Promise<TActionResult> {
-	return async (featureStep: TFeatureStep, world: TWorld): Promise<TActionResult> => {
+	const performed = async (featureStep: TFeatureStep, world: TWorld, records: StatedRecords): Promise<TActionResult> => {
 		if (stepDef.action === undefined)
-			return actionUnknown(`${stepperName}.${stepName} is proved by the logic engine from its reading ${stepDef.reading}; prove it through proveStep`);
+			return actionNotOK(`${stepperName}.${stepName} is proved by the logic engine from its reading ${stepDef.reading}; prove it through proveStep`);
 		try {
 			const read = await new StepArguments(world, featureStep).read();
 			// A parameter that doesn't read is refused with the step, the parameter and the cause, which its refusal states. The step doesn't run, so what it states is unknown.
-			if ("refused" in read) return read.invalid === undefined ? actionUnknown(read.refused) : refusedResult(read.invalid);
+			if ("refused" in read) return read.invalid === undefined ? actionNotOK(read.refused) : refusedResult(read.invalid);
 			const values = stepDef.resolvesValues === undefined ? read.args : await stepDef.resolvesValues(read.args);
 			const own = stepDef.transformsList === undefined ? [] : [{ listing: stepDef.transformsList(values), query: stepDef.listQuery?.(values) }];
 			const stages = featureStep.listings === undefined ? own : [...own, ...featureStep.listings];
 			const call: TListedCall | { refused: string } = stages.length === 0 ? { args: read.args, stages } : listedCall(world, stepDef, featureStep, read.args, stages);
-			if ("refused" in call) return actionUnknown(call.refused);
+			if ("refused" in call) return actionNotOK(call.refused);
 			if (stepDef.requiresListLimit === true && call.limited !== true) throw withoutListLimit(`${stepperName}.${stepName}`);
 			const principal = callPrincipal();
 			const checked = { parameters: read.args, ...(principal === undefined ? {} : { principal }) };
@@ -282,11 +286,15 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			// A failed result states its reason in errorMessage. Code that the types don't check can omit it, and that failure
 			// is replaced by one that names the step.
 			if (!result.ok && typeof result.errorMessage !== "string") throw new Error(`${stepperName}.${stepName} failed without stating why; return actionNotOK with the cause`);
+			// An act that didn't happen isn't false, so its result is unknown whatever a check within it found.
+			if (verdictOf(result) === VERDICT.refuted && !mayRefute(featureStep)) return { ...result, verdict: VERDICT.unknown };
 			// Products are validated here, where the arguments are resolved, since a statement the step ran names the domain
 			// of the products the step returns as its own.
 			const productsError = result.ok ? validateProducts(stepperName, stepName, stepDef, world.domains, result.products, featureStep) : undefined;
-			if (productsError) return actionUnknown(productsError);
-			if (!result.ok) return result;
+			if (productsError) return actionNotOK(productsError);
+			if (findsUnheld(result)) return result;
+			records.nameIn(stepDef, read.args);
+			if (!result.ok) return await records.judged(result);
 			const stated = result.products === undefined ? undefined : await contractChecked(world, stepDef, CONTRACT_CHECK.states, { ...checked, products: result.products });
 			const assumed = stepDef.contract?.assumed === true ? await assumedChecked(world) : undefined;
 			const checks = [...[required, stated].flatMap((outcome) => (outcome === undefined ? [] : [outcome.checked])), ...(assumed?.checks === undefined ? [] : [assumed.checks])];
@@ -305,7 +313,8 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			const { refused, remedy } = carriedRefusal(caught);
 			const stated = caught instanceof StatedRefusalError ? { status: caught.status, message: caught.message } : undefined;
 			if (refused !== undefined && remedy !== undefined) return actionRefused(refused, remedy, stated === undefined ? undefined : { stated });
-			return actionUnknown(stepThrewSaid(errorDetail(caught)), { ...(remedy === undefined ? {} : { remedy }), ...(stated === undefined ? {} : { stated }) });
+			return actionNotOK(stepThrewSaid(errorDetail(caught)), { ...(remedy === undefined ? {} : { remedy }), ...(stated === undefined ? {} : { stated }) });
 		}
 	};
+	return (featureStep, world) => StatedRecords.within(world, (records) => performed(featureStep, world, records));
 }

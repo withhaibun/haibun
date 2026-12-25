@@ -10,7 +10,8 @@ Scenario: Generate and clear a QR code
   go to the qrcode URI webpage
   see "QR Code Generator"
 
-  canvas "canvas" is empty
+  The page holds no canvas until it draws a code.
+  variable QR code.count is "0"
 
   click "Draw QR Code"
 
@@ -18,7 +19,7 @@ Scenario: Generate and clear a QR code
 
   click "Clear QR Code"
 
-  canvas "canvas" is empty
+  variable QR code.count is "0"
 
   enter "hmm hmm" into label
 

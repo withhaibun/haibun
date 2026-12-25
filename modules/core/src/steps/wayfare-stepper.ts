@@ -9,10 +9,9 @@ import {
 	type TSavedDeclaration,
 } from "../lib/domains/saved-declaration.js";
 import { DeclarationOriginSchema, ORIGIN_IN, originSaid, originSource, type TDeclarationOrigin } from "../lib/domains/declared-at.js";
-import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
-import { refusalError, CausedRefusal, actionRefused } from "../lib/transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, refusedResult } from "../lib/transport/domains/rpc-wire.js";
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
-import { typeCollectionRemedy } from "../lib/domains/references.js";
+import { unheldRefusal } from "../lib/domains/references.js";
 import { declareType, originOf, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
 import {
@@ -32,7 +31,7 @@ import {
 import { runSteppers, type TWorld } from "../lib/actuality/domains/world.js";
 import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { OK } from "../lib/domains/protocol.js";
-import { actionUnknown, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
 import type { TActionResult } from "../lib/domains/protocol.js";
 import { holdParsedRule, parsedRule, unresolvedParsedAgain, type TParseRuleLine } from "../lib/actuality/pipelines/stated-rules.js";
 import { parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
@@ -226,11 +225,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		const gate = this.gate;
 		if (gate === undefined || gate.read || featureStep.programmatic === true) return Promise.resolve(undefined);
 		gate.read = true;
-		const world = this.getWorld();
-		const beneath = (seqPath: readonly number[]) => featureStep.seqPath.every((part, at) => seqPath[at] === part);
-		return gateOf(stepperContext(world, this.steppers), featureStep, gatedRules(gate.resolved.featureSteps), gate.resolved.path, () =>
-			world.runtime.stepResults.some(({ untested, seqPath }) => untested === true && beneath(seqPath)),
-		);
+		return gateOf(stepperContext(this.getWorld(), this.steppers), featureStep, gatedRules(gate.resolved.featureSteps), gate.resolved.path);
 	}
 
 	/** The resolver calls this before each feature resolves, so the feature's lines unify with its own rules and the rules of
@@ -264,8 +259,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				contract: { changes: [] },
 				action: async ({ waypoint }, featureStep): Promise<TActionResult> => {
 					const rule = this.rules.find(({ outcome, saved }) => saved === true && outcome === waypoint.id);
-					if (rule === undefined)
-						return actionRefused({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: SAVED_DECLARATION_LABEL, id: waypoint.id } }, typeCollectionRemedy(SAVED_DECLARATION_LABEL));
+					if (rule === undefined) return refusedResult(unheldRefusal({ label: SAVED_DECLARATION_LABEL, id: waypoint.id }));
 					const lines = heldToDomains(this.steppers, parsedRule(this.steps.apply, rule).wayfare);
 					const ran = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, lines);
 					return ran.ok ? OK : ran;
@@ -304,7 +298,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				contract: { changes: [] },
 				action: ({ stepperName }, featureStep) => {
 					const statement = getStepTerm(featureStep, "statement");
-					if (statement === undefined) return actionUnknown(`${featureStep.in} doesn't state the statement its rule proves`);
+					if (statement === undefined) return actionNotOK(`${featureStep.in} doesn't state the statement its rule proves`);
 					const source = featureStep.source === undefined ? { path: this.feature } : featureStep.source;
 					const rule: TStatedRule = {
 						outcome: `after every ${stepperName}`,

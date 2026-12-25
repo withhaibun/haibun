@@ -13,8 +13,9 @@ import { proverOf, type TWorld } from "../../actuality/domains/world.js";
 import { VERDICT, type TActionResult } from "../../domains/protocol.js";
 import { actionNotOK } from "../../domains/util.js";
 import { isPersisted } from "../../domains/resources.js";
+import { unheldRefusal } from "../../domains/references.js";
 import { DOMAIN_LINK, normalizeDomainKey, refTargetOf } from "../../domains/domains.js";
-import { curieOf, NODE_KEY, referenceTo } from "../../records/domains/unit.js";
+import { curieOf, NODE_KEY, referenceTo, type TRecordName } from "../../records/domains/unit.js";
 import { actingFor, inCall } from "../../domains/capability-context.js";
 import {
 	ACTUALITY_PRINCIPAL,
@@ -46,7 +47,7 @@ const REMEDY_OF = {
 } as const;
 
 /** A check of a call: the check's facts as N3, and the refusal of the call where a statement doesn't hold. */
-type TContractOutcome = { readonly checked: string; readonly refused?: { readonly reason: string; readonly statement: TStatementRefusal } };
+type TContractOutcome = { readonly checked: string; readonly refused?: { readonly reason: string; readonly statement: TStatementRefusal; readonly unheld?: TRecordName } };
 
 /** Returns the check of a call against its contract's `check` statements, or undefined where the contract doesn't state one. */
 export async function contractChecked(world: TWorld, step: TStepperStep, check: TContractCheck, call: TContractCall): Promise<TContractOutcome | undefined> {
@@ -60,11 +61,14 @@ export async function contractChecked(world: TWorld, step: TStepperStep, check: 
 	const checked = checkN3(check, facts, world.runtime.records);
 	const refusing = verdicts.find(({ verdict }) => verdict !== VERDICT.proved);
 	if (refusing === undefined) return { checked };
-	const { verdict, decidedBy, sentence } = refusing;
+	const { verdict, decidedBy, sentence, unheld } = refusing;
 	if (verdict !== VERDICT.refuted && verdict !== VERDICT.unknown)
 		throw new Error(`a contract's check states ${verdict} for a statement, and a check states proved, refuted or unknown`);
 	const statement = { statement: sentence, verdict, decidedBy, remedy: REMEDY_OF[verdict] };
-	return { checked, refused: { reason: `${REFUSED_AT[check]} that ${sentence}, which is ${verdict}: ${decidedBy}. ${statement.remedy}`, statement } };
+	return {
+		checked,
+		refused: { reason: `${REFUSED_AT[check]} that ${sentence}, which is ${verdict}: ${decidedBy}. ${statement.remedy}`, statement, ...(unheld === undefined ? {} : { unheld }) },
+	};
 }
 
 /** The claims about the records an assumed step's call wrote, and the facts its check of their required fields read. */
@@ -99,10 +103,11 @@ export async function assumedChecked(world: TWorld): Promise<TAssumedChecked | u
 	return { checks: checks.length === 0 ? undefined : checks.join("\n"), claims: [...fields, ...claimed.claims] };
 }
 
-/** Returns the result of a call its contract's check refused, with the checks the call ran and the verdict of the statement that refused it. */
-export const contractRefusal = ({ reason, statement }: NonNullable<TContractOutcome["refused"]>, checks: readonly string[]): TActionResult => ({
+/** Returns the result of a call its contract's check refused, with the checks the call ran, the statement that refused it with that statement's own verdict, and
+ *  the refusal of a record the statement names that isn't held. The call didn't run, or its products aren't kept, so what its step states is unknown. */
+export const contractRefusal = ({ reason, statement, unheld }: NonNullable<TContractOutcome["refused"]>, checks: readonly string[]): TActionResult => ({
 	...actionNotOK(reason, { contract: { statement, checks: checks.join("\n") } }),
-	verdict: statement.verdict,
+	...(unheld === undefined ? {} : unheldRefusal(unheld)),
 });
 
 /** Returns a call's value as its check reads it: a record of a stored type as the node that states its type, the reference to

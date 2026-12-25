@@ -9,6 +9,10 @@
  */
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
 import { refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { StatedRecords } from "@haibun/core/lib/steps/pipelines/judged-records.js";
+import { IndividualAddressSchema } from "@haibun/core/lib/domains/references.js";
+import { domainOfTerm, normalizeDomainKey, refTargetOf } from "@haibun/core/lib/domains/domains.js";
+import { textOfValue } from "@haibun/core/lib/steps/domains/value-text.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { dispatchStep, nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
@@ -26,7 +30,7 @@ import { withRecordedValues } from "@haibun/core/lib/actuality/derivations/step-
 import { heldToDomains } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { parsedStatement, StepArguments } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
 import { VERDICT, verdictOf, type TActionResult, type TContractRefusal, type TStepArgs, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
-import { actionUnknown, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, errorDetail, actionRefuted } from "@haibun/core/lib/domains/util.js";
 import { carriedRefusal, type TRemedy } from "@haibun/core/lib/rpc-wire.js";
 import type { TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { checkedRelations } from "../derivations/contract-declarations.js";
@@ -46,7 +50,8 @@ import {
 import { formatSeqPath } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import {
 	APPLY_MODE,
-	CALL_OUTCOME,
+	OPENED,
+	type TOpenedOutcome,
 	DIFFERENT_BUILDS,
 	CALL_TERM,
 	EFFECT,
@@ -86,18 +91,18 @@ export const lastTimeSinceSaid = (failedIn: string, verdict: TVerdict): string =
 const waypointScope = new AsyncLocalStorage<TWaypointScope>();
 /** The scope outside any application. */
 const OUTSIDE: TWaypointScope = { ancestors: [], sessions: 0 };
-/** The verdict of each outcome of a call. */
-const CALL_VERDICT: Record<string, TVerdict | undefined> = {
-	[CALL_OUTCOME.passed]: VERDICT.proved,
-	[CALL_OUTCOME.failed]: VERDICT.refuted,
-	[CALL_OUTCOME.refused]: VERDICT.unknown,
-	[CALL_OUTCOME.contradicted]: VERDICT.contradiction,
-};
 
 /** A node of a line's proof: the step it states, and the variable a quantifier binds. */
 type TNode = { step: TFeatureStep; what?: string };
 /** An open node: its step, how its proof closes it, its dispatch, the time its step started, and the level it reads its arguments and its members at. */
 type TOpened = { node: string; step: TFeatureStep; close: (result: TActionResult) => void; dispatched: Promise<TStepResult>; at: number; readAt: AccessLevel };
+
+/** A failed result that states a refusal, which closes a node in place of its own reason. */
+type TJudgedRefusal = Extract<TActionResult, { ok: false }>;
+/** The id of the record that a reference names. */
+const ReferenceIdSchema = IndividualAddressSchema.pick({ id: true });
+/** What a waypoint's proof states of it, which the records it names allow or don't. */
+const REFUTED_BY_PROOF = "the proof of the waypoint is refuted";
 
 const keyOf = (path: readonly number[]): string => path.join(".");
 
@@ -344,29 +349,19 @@ class Proof {
 	}
 
 	/** Performs a call in a waypoint scope inside the contexts its bindings name, and holds its result at its position. */
-	private async callIn(path: readonly number[], request: TNodeRequest, scope: TWaypointScope, proving: () => Promise<TStepResult>): Promise<string> {
+	private async callIn(path: readonly number[], request: TNodeRequest, scope: TWaypointScope, proving: () => Promise<TStepResult>): Promise<TVerdict> {
 		this.judge(path);
 		try {
 			return this.held(path, await waypointScope.run(scope, () => this.withinContexts(request.bindings, () => runBefore(this.deadlineAbove(path), proving))));
 		} catch (caught) {
-			return this.refused(path, this.instance(this.node(request.node), path, request.bindings), caught);
+			return this.threw(path, this.instance(this.node(request.node), path, request.bindings), caught);
 		}
 	}
 
 	/** The verdict of a line of a waypoint's proof that doesn't apply a waypoint: a built-in's call, or a reading's proof of its own. */
 	private async lineVerdict(path: readonly number[], request: TNodeRequest, scope: TWaypointScope): Promise<TVerdict> {
 		const step = this.instance(this.node(request.node), path, request.bindings);
-		if (step.action.step.reading === undefined) {
-			const verdict = CALL_VERDICT[await this.callIn(path, request, scope, () => dispatchStep(this.ctx, step))];
-			if (verdict === undefined) throw this.differentBuilds("calls a step whose outcome the prover doesn't read");
-			return verdict;
-		}
-		let result: TStepResult | undefined;
-		await this.callIn(path, request, scope, async () => {
-			result = await proveStep(this.ctx, step);
-			return result;
-		});
-		return result === undefined ? VERDICT.unknown : verdictOf(result);
+		return await this.callIn(path, request, scope, () => (step.action.step.reading === undefined ? dispatchStep(this.ctx, step) : proveStep(this.ctx, step)));
 	}
 
 	/** The waypoint scope at a position: the enclosing scope's ancestors with the keys of the applications above the position. */
@@ -378,28 +373,24 @@ class Proof {
 		return { ancestors: [...this.enclosing.ancestors, ...above], sessions: this.enclosing.sessions };
 	}
 
-	/** Holds a call's refusal as an unknown outcome. A refusal of the line's own call reaches the line's caller, as a transport
-	 *  reports a refused call. */
-	private refused(path: readonly number[], step: TFeatureStep, caught: unknown): string {
+	/** Holds a call that threw at its position, as a failed result with the refusal it carries. An error of the line's own call reaches the line's
+	 *  caller, as a transport reports a refused call. */
+	private threw(path: readonly number[], step: TFeatureStep, caught: unknown): TVerdict {
 		if (path.length === 0) throw caught;
-		this.hold(path, {
+		return this.held(path, {
 			ok: false,
 			errorMessage: errorDetail(caught),
 			name: step.action.actionName,
 			in: this.recordedLine(step),
 			seqPath: step.seqPath,
-			verdict: VERDICT.unknown,
 			...carriedRefusal(caught),
 		});
-		return CALL_OUTCOME.refused;
 	}
 
-	private held(path: readonly number[], result: TStepResult): string {
+	/** Holds a result at its position, and returns its verdict. */
+	private held(path: readonly number[], result: TStepResult): TVerdict {
 		this.hold(path, result);
-		// A failed step that states unknown couldn't read what it reads, so its line is unknown, as a refused call's is, and one that
-		// states a contradiction read that its statement both holds and doesn't.
-		if (result.ok) return CALL_OUTCOME.passed;
-		return result.verdict === VERDICT.unknown ? CALL_OUTCOME.refused : result.verdict === VERDICT.contradiction ? CALL_OUTCOME.contradicted : CALL_OUTCOME.failed;
+		return verdictOf(result);
 	}
 
 	/** Holds a result at its position, and its products as the last products under each position above it. */
@@ -412,7 +403,7 @@ class Proof {
 		}
 	}
 
-	private async open(path: number[], request: TNodeRequest): Promise<string> {
+	private async open(path: number[], request: TNodeRequest): Promise<TOpenedOutcome> {
 		this.judge(path);
 		const node = this.node(request.node);
 		const step = this.instance(node, path, request.bindings);
@@ -435,16 +426,17 @@ class Proof {
 		try {
 			first = await Promise.race([begun.promise, dispatched.then(() => "ended" as const)]);
 		} catch (caught) {
-			return this.refused(path, step, caught);
+			this.threw(path, step, caught);
+			return OPENED.refused;
 		}
 		if (first === "ended" || "refused" in opening) {
 			this.hold(path, await dispatched);
-			return CALL_OUTCOME.refused;
+			return OPENED.refused;
 		}
 		this.contexts.set(keyOf(path), opening.context);
 		this.argsAt.set(keyOf(path), opening.args);
 		this.opened.set(keyOf(path), { node: request.node, step, close: closed.resolve, dispatched, at, readAt: opening.readAt });
-		return "opened";
+		return OPENED.opened;
 	}
 
 	/** A node's arguments and the context it opens: a step that reads as within opens its own, and every other node runs its
@@ -465,7 +457,7 @@ class Proof {
 		return args;
 	}
 
-	private async close(path: number[], request: TCloseRequest): Promise<string> {
+	private async close(path: number[], request: TCloseRequest, unheld?: TJudgedRefusal): Promise<string> {
 		const opened = this.opened.get(keyOf(path));
 		if (opened === undefined) throw this.differentBuilds("ends a step it didn't open");
 		const products = request.verdict === VERDICT.proved ? this.provedProducts(path, request.node) : undefined;
@@ -473,7 +465,9 @@ class Proof {
 		opened.close(
 			request.verdict === VERDICT.proved
 				? { ok: true, verdict: request.verdict, premises, ...(products === undefined ? {} : { products }) }
-				: { ok: false, verdict: request.verdict, premises, errorMessage: this.why(path, request, opened.step), ...this.refusedBy(path, request) },
+				: unheld === undefined
+					? { ok: false, verdict: request.verdict, premises, errorMessage: this.why(path, request, opened.step), ...this.refusedBy(path, request) }
+					: { ...unheld, premises, errorMessage: `${lineVerdictSaid(this.recordedLine(this.node(request.node).step), request.verdict)}: ${unheld.errorMessage}` },
 		);
 		this.hold(path, await opened.dispatched);
 		return "closed";
@@ -507,9 +501,11 @@ class Proof {
 
 	/** The refusal's cause, the remedy and the contract's refusing statement of the part that determined a node's verdict, where that
 	 *  part carries them, so a refusal's cause and its statement reach the line. An until that ended without its statements holding
-	 *  has the first part that didn't hold the last time. */
-	private refusedBy(path: readonly number[], { why }: TCloseRequest): { refused?: TRefusalCause; remedy?: TRemedy; contract?: TContractRefusal } {
-		const part = why === "expired" ? this.firstFailedPart(path) : Array.isArray(why) ? this.results.get(keyOf(why)) : undefined;
+	 *  has the first part that didn't hold the last time. A part refuted since a record isn't held is stated ahead of another, whichever of a
+	 *  disjunction's parts the engine keeps, so a waypoint proved by it reads that the record isn't held. */
+	private refusedBy(path: readonly number[], { why }: Pick<TCloseRequest, "why">): { refused?: TRefusalCause; remedy?: TRemedy; contract?: TContractRefusal } {
+		const unread = this.partsOf(path).find((one) => !one.ok && one.refused?.cause === REFUSAL_CAUSE.unheld && verdictOf(one) === VERDICT.refuted);
+		const part = unread ?? (why === "expired" ? this.firstFailedPart(path) : Array.isArray(why) ? this.results.get(keyOf(why)) : undefined);
 		if (part === undefined || part.ok) return {};
 		const { refused, remedy, contract } = part;
 		return { ...(refused === undefined ? {} : { refused }), ...(remedy === undefined ? {} : { remedy }), ...(contract === undefined ? {} : { contract }) };
@@ -594,9 +590,15 @@ class Proof {
 		return key;
 	}
 
-	/** The arguments the application at a position read, as a binding of its node. */
+	/** The arguments the application at a position read, as a binding of its node: a reference to a record by the record's id, as a line states it, and another value by its text. */
 	private openedArgsOf(path: readonly number[]): { name: string; value: string }[] {
-		return Object.entries(this.openedArgs(path)).map(([name, value]) => ({ name, value: String(value) }));
+		const { domains } = this.ctx.world;
+		const stated = this.opened.get(keyOf(path))?.step.action.stepValuesMap;
+		return Object.entries(this.openedArgs(path)).map(([name, value]) => {
+			const domain = domains[normalizeDomainKey(domainOfTerm(stated?.[name]?.domain))];
+			const refers = domain !== undefined && refTargetOf(domain, domains) !== undefined;
+			return { name, value: refers ? ReferenceIdSchema.parse(value).id : textOfValue(value) };
+		});
 	}
 
 	/** Proves the waypoint a node applies, as the waypoint effect requests: in a proof, the reasoner's proof of the waypoint as a
@@ -619,30 +621,47 @@ class Proof {
 		};
 		const proved = (verdict: TVerdict): string => `proved(${verdict})`;
 		if (mode === APPLY_MODE.prove) return proved((await session(SESSION_MODE.prove, 0)).verdict);
-		if ((await this.open([...path], { node, bindings })) !== "opened") return proved(VERDICT.unknown);
-		const opened = this.applied(path, node, rule.outcome);
-		const { ancestors } = this.scopeAt(path);
-		const established = async (): Promise<{ verdict: TVerdict; why: TWhy }> => {
-			if (ancestors.length >= MAX_APPLICATIONS) return { verdict: VERDICT.unknown, why: `depth(${MAX_APPLICATIONS})` };
-			const hasProof = rule.proof.length > 0;
-			// A waypoint without a proof is unknown under a negation and in ensure, since only its wayfare reaches its state.
-			if (!hasProof && (mode !== APPLY_MODE.run || rule.wayfare.length === 0)) return { verdict: mode === APPLY_MODE.run ? VERDICT.refuted : VERDICT.unknown, why: "no_proof" };
-			const first = hasProof ? await session(mode === APPLY_MODE.ensure ? SESSION_MODE.judge : SESSION_MODE.check, 0, opened) : { verdict: VERDICT.refuted, why: "none", used: 0 };
-			// U-DECISION: a negation reads a waypoint's proof as the check session states it, so `not that` holds where the proof is
-			// refuted, while ensure's judge session leaves a refuted proof unknown.
-			if (first.verdict === VERDICT.proved || mode === APPLY_MODE.check || rule.wayfare.length === 0) return first;
-			const wayfare = await this.wayfare(path, rule, [opened.binding, ...bindings], first.used);
-			this.judgedBy.delete(keyOf(path));
-			if (mode === APPLY_MODE.run) return wayfare;
-			// A line of the wayfare that doesn't hold, such as a create another caller's write refused, leaves the proof to
-			// judge: where it holds now, the waypoint holds, and where it doesn't, the line's refusal is why.
-			const again = await session(SESSION_MODE.judge, wayfare.used, opened);
-			if (wayfare.verdict === VERDICT.proved || again.verdict === VERDICT.proved) return again;
-			return { verdict: wayfare.verdict === VERDICT.refuted ? VERDICT.unknown : wayfare.verdict, why: wayfare.why };
-		};
-		const { verdict, why } = await established();
-		await this.close([...path], { node, verdict, why: verdict === VERDICT.proved ? "none" : why });
-		return proved(verdict);
+		return await StatedRecords.within(this.ctx.world, async (records) => {
+			if ((await this.open([...path], { node, bindings })) !== OPENED.opened) return proved(VERDICT.unknown);
+			const opened = this.applied(path, node, rule.outcome);
+			records.nameIn(this.node(node).step.action.step, this.openedArgs(path));
+			const { ancestors } = this.scopeAt(path);
+			const established = async (): Promise<{ verdict: TVerdict; why: TWhy }> => {
+				if (ancestors.length >= MAX_APPLICATIONS) return { verdict: VERDICT.unknown, why: `depth(${MAX_APPLICATIONS})` };
+				const hasProof = rule.proof.length > 0;
+				// A waypoint without a proof is unknown, since only its wayfare reaches its state.
+				if (!hasProof && (mode !== APPLY_MODE.run || rule.wayfare.length === 0)) return { verdict: VERDICT.unknown, why: "no_proof" };
+				const first = hasProof
+					? await session(mode === APPLY_MODE.ensure ? SESSION_MODE.judge : SESSION_MODE.check, 0, opened)
+					: { verdict: VERDICT.refuted, why: "none", used: 0 };
+				// U-DECISION: a negation reads a waypoint's proof as the check session states it, so `not that` holds where the proof is
+				// refuted, while ensure's judge session leaves a refuted proof unknown.
+				if (first.verdict === VERDICT.proved || mode === APPLY_MODE.check || rule.wayfare.length === 0) return first;
+				const wayfare = await this.wayfare(path, rule, [opened.binding, ...bindings], first.used);
+				this.judgedBy.delete(keyOf(path));
+				if (mode === APPLY_MODE.run) return wayfare;
+				// A line of the wayfare that doesn't hold, such as a create another caller's write refused, leaves the proof to
+				// judge: where it holds now, the waypoint holds, and where it doesn't, the line's refusal is why.
+				const again = await session(SESSION_MODE.judge, wayfare.used, opened);
+				return wayfare.verdict === VERDICT.proved || again.verdict === VERDICT.proved ? again : { ...again, why: wayfare.why };
+			};
+			const { verdict, why } = await established();
+			// The proof alone refutes a waypoint. Where a line of its wayfare didn't hold, that line's reason is why.
+			const byProof = rule.proof.length > 0 && (mode === APPLY_MODE.check || rule.wayfare.length === 0);
+			const unheld = byProof && verdict === VERDICT.refuted ? await this.withinContexts(bindings, () => runNested(() => this.unheldBy(path, why, records))) : undefined;
+			await this.close([...path], { node, verdict: unheld === undefined ? verdict : VERDICT.unknown, why: verdict === VERDICT.proved ? "none" : why }, unheld);
+			return proved(unheld === undefined ? verdict : VERDICT.unknown);
+		});
+	}
+
+	/** Returns why the waypoint at a position is unknown where its proof was refuted and names a record that isn't held for the caller: a record its
+	 *  arguments or a statement of its proof name, or one a part of it read and didn't find. A waypoint states something about the record, and
+	 *  not that it's held. */
+	private async unheldBy(path: readonly number[], why: TWhy, records: StatedRecords): Promise<TJudgedRefusal | undefined> {
+		const { refused } = this.refusedBy(path, { why });
+		const unread = refused?.cause === REFUSAL_CAUSE.unheld ? [{ label: refused.ref.persistedAs, id: refused.ref.id }] : [];
+		const judged = await records.judged(actionRefuted(REFUTED_BY_PROOF), unread);
+		return judged.ok || verdictOf(judged) === VERDICT.refuted ? undefined : judged;
 	}
 
 	/** Runs a waypoint's wayfare under its application, each line at the position after the last, in the scope of the position,
@@ -671,7 +690,7 @@ class Proof {
 			lines: (outcome) => this.proofLinesOf(outcome),
 			scope: (path) => this.scopeAt(path),
 			open: async (path, node, bindings) => {
-				if ((await this.open([...path], { node, bindings: [...bindings] })) !== "opened") return "refused";
+				if ((await this.open([...path], { node, bindings: [...bindings] })) !== OPENED.opened) return OPENED.refused;
 				const { rule } = this.node(node).step.action.step;
 				if (rule === undefined) throw this.differentBuilds("opens an application of a node that doesn't apply a waypoint");
 				return this.applied(path, node, rule.outcome);
@@ -743,7 +762,7 @@ class Proof {
 		const depth = (key: string): number => (key === "" ? 0 : key.split(".").length);
 		const open = [...this.opened.entries()].filter(([key]) => !this.results.has(key)).sort(([a], [b]) => depth(b) - depth(a));
 		for (const [key, opened] of open) {
-			opened.close({ ok: false, verdict: VERDICT.unknown, errorMessage });
+			opened.close({ ok: false, errorMessage });
 			this.results.set(key, await opened.dispatched);
 		}
 		return errorMessage;
@@ -798,14 +817,12 @@ export async function proved(engine: TLogicEngine, term: string, perform: (need:
 }
 
 /** The failed result of a step whose context didn't open: its refusal, with its cause and remedy where it states them. Its statements don't run, so its verdict is unknown. */
-const contextRefused = (opening: TContextRefusal): TActionResult =>
-	"remedy" in opening ? { ...refusedResult(opening), verdict: VERDICT.unknown } : actionUnknown(opening.refused);
+const contextRefused = (opening: TContextRefusal): TActionResult => ("remedy" in opening ? refusedResult(opening) : actionNotOK(opening.refused));
 
-/** Why a statement didn't hold: the failed step's cause and remedy with its seqPath, or, where it failed without a refusal's cause,
- *  its seqPath alone. */
+/** Why a statement didn't hold: the failed step's cause and remedy, where it states them, its seqPath and what it found, which are its products. */
 function refusalOf(failed: TStepResult & { ok: false }): TRefusal {
-	const seqPath = formatSeqPath(failed.seqPath);
-	return failed.refused === undefined || failed.remedy === undefined ? { cause: FAILED_CAUSE, seqPath } : { ...failed.refused, remedy: failed.remedy, seqPath };
+	const at = { seqPath: formatSeqPath(failed.seqPath), ...(failed.products === undefined ? {} : { found: failed.products }) };
+	return failed.refused === undefined || failed.remedy === undefined ? { cause: FAILED_CAUSE, ...at } : { ...failed.refused, remedy: failed.remedy, ...at };
 }
 
 /** The prover of an engine, which proves a permission's containment through the reasoner and checks a call against its step's
@@ -837,7 +854,7 @@ export function proverOf(engine: TLogicEngine, reasoner: TReasoner, steppers: re
 			} catch (caught) {
 				// A line whose term doesn't build ends unknown with the reason. Dispatch checks its caller's capability first,
 				// so a call its caller may not make returns only its refusal.
-				return await dispatchStep(ctx, line, () => Promise.resolve({ ok: false, errorMessage: errorDetail(caught), verdict: VERDICT.unknown }));
+				return await dispatchStep(ctx, line, () => Promise.resolve({ ok: false, errorMessage: errorDetail(caught) }));
 			}
 			try {
 				await proved(engine, term, (need) => proof.perform(need));
@@ -857,12 +874,12 @@ export function proverOf(engine: TLogicEngine, reasoner: TReasoner, steppers: re
 			try {
 				terms = await Promise.all(statements.map((statement) => proof.termOf(statement)));
 			} catch (caught) {
-				return { ok: false, errorMessage: errorDetail(caught), verdict: VERDICT.unknown };
+				return { ok: false, errorMessage: errorDetail(caught) };
 			}
 			try {
 				await proved(engine, `all(${list(terms)})`, (need) => proof.perform(need));
 			} catch (caught) {
-				return { ok: false, errorMessage: await proof.stopped(caught), verdict: VERDICT.unknown };
+				return { ok: false, errorMessage: await proof.stopped(caught) };
 			}
 			return proof.statementsResult(statements.length);
 		},

@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
-import { CALL_OUTCOME, EFFECT, REFUSAL_MATCH } from "../domains/logic.js";
+import { EFFECT, REFUSAL_MATCH } from "../domains/logic.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { proveWaypoint } from "@haibun/core/lib/actuality/pipelines/prove-waypoint.js";
 import { StepRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
@@ -16,7 +16,7 @@ import type { TLogicEngine } from "../ports.js";
 import { whyText } from "../derivations/terms.js";
 import { STEP_PROGRAM_FAILED, startSwipl } from "./swipl.js";
 
-const { passed, failed, refused, contradicted } = CALL_OUTCOME;
+const { proved: passed, refuted: failed, unknown: refused, contradiction: contradicted } = VERDICT;
 /** The outcome of each effect a case doesn't state by position. */
 const EFFECTS: Record<string, string> = { [EFFECT.open]: "opened", [EFFECT.close]: "closed", [EFFECT.members]: "rows([a, b])" };
 /** A waypoint effect's outcome whose proof is a contradiction. */
@@ -101,12 +101,12 @@ describe("the engine's program", () => {
 		expect(engine.prove("first", "call(n1)")).toMatchObject({ need: "call", path: [] });
 		expect(engine.prove("second", "not(n1, [call(n2)])")).toMatchObject({ need: "open", path: [] });
 		expect(engine.resume("second", "opened")).toMatchObject({ need: "call", path: [1] });
-		expect(engine.resume("first", "passed")).toEqual({ verdict: "proved" });
-		expect(engine.resume("second", "failed")).toMatchObject({ need: "close", request: { verdict: "proved", why: "none" } });
+		expect(engine.resume("first", passed)).toEqual({ verdict: "proved" });
+		expect(engine.resume("second", failed)).toMatchObject({ need: "close", request: { verdict: "proved", why: "none" } });
 		expect(engine.resume("second", "closed")).toEqual({ verdict: "proved" });
 		engine.forget("first");
 		engine.forget("second");
-		expect(() => engine.resume("first", "passed"), "a line's proof goes once it completes").toThrow(STEP_PROGRAM_FAILED);
+		expect(() => engine.resume("first", passed), "a line's proof goes once it completes").toThrow(STEP_PROGRAM_FAILED);
 	});
 });
 

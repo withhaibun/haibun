@@ -32,6 +32,8 @@ import { readReferenceNaming } from "@haibun/core/lib/records/pipelines/referenc
 import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { MODIFIER } from "@haibun/core/lib/domains/modifiers.js";
 import { fieldRefusal, REMEDY, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
+import { refusedResult, refutedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { recordFrame } from "../derivations/record-frame.js";
 
 /** The calls of the instance that serves a record: the step that reads a record with its edges, the step that reads the records of a
@@ -88,6 +90,9 @@ async function unread(ports: TTaskStatesPorts, { label, id }: TRecordName, creat
 	const call = stated === undefined ? undefined : create?.(label, stated);
 	return { refused: naming, remedy: call === undefined ? remedy : { do: REMEDY.call, step: call.method, params: call.params } };
 }
+
+/** The result of a step that reads a record `dereference` refused: refuted where the store doesn't hold the record, and unknown where the read didn't take its id. */
+export const unreadResult = (refusal: TCausedRefusal): TActionResult => (refusal.refused.cause === REFUSAL_CAUSE.unheld ? refutedResult : refusedResult)(refusal);
 
 /** Reads the named record with its edges at each level its call reads, and returns it with what it offers its reader, the terms of its
  *  context under `haibunNs`, or the refusal of a record the read didn't find. */

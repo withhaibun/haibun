@@ -167,7 +167,7 @@ describe("dispatch's check of a call against its step's contract", () => {
 		expect(required?.[SEQ_PATH_FIELD.error], "the check reads the held grant the line names").toContain(
 			"The call is refused before its action runs: its contract requires that not that grant is revoked, which is refuted",
 		);
-		expect(required?.[SEQ_PATH_FIELD.verdict]).toBe(VERDICT.refuted);
+		expect(required?.[SEQ_PATH_FIELD.verdict], "the call didn't run, so its own statement is unknown, whatever its contract's check found").toBe(VERDICT.unknown);
 		const refutedBy = await why(required);
 		expect(refutedBy, "EYE's proof of the refused check concludes the revocation").toContain("revoked_grant(urn:grant:revoked)");
 		expect(refutedBy.join("\n"), "and lists the held grant's revocation among its assumptions").toContain("2026-11-01T00:00:00Z");

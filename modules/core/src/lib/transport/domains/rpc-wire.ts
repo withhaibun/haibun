@@ -18,7 +18,7 @@ import type { TProveRequest } from "../ports.js";
 import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
 import { OPEN_REF, OpenedRefSchema, openedRefSaid } from "../../domains/references.js";
 import { CAUSED_REFUSAL, causeSaid, parseIssueOf, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
-import { fieldRefusal, UNJUDGED_CAUSES, type TCausedRefusal } from "../../domains/refusal-terms.js";
+import { fieldRefusal, type TCausedRefusal } from "../../domains/refusal-terms.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
  *  across processes replaces it with the id stored beside those records. */
@@ -405,7 +405,7 @@ export const callRefused = (
 	remedy: TRemedy,
 	step?: string,
 	statement?: TStatementRefusal,
-	verdict: TVerdict = UNJUDGED_CAUSES.has(refused.cause) ? VERDICT.unknown : VERDICT.refuted,
+	verdict: TVerdict = VERDICT.unknown,
 ): TRpcRefusal => ({
 	refused,
 	remedy,
@@ -420,7 +420,7 @@ export const callRefused = (
 export const unprovenRefusal = (requested: string): TRpcRefusal => callRefused(requested, { cause: REFUSAL_CAUSE.unproven }, PROVE_KEY);
 
 /** The result of a step actuality refused: the cause and the remedy as data, which a feature asserts and a page renders, and their text
- *  as the result's message. Its verdict is unknown where the cause refuses the call before what it states is checked. A failure that isn't a refusal states its message
+ *  as the result's message. Its verdict is unknown, since a refused call isn't judged. A failure that isn't a refusal states its message
  *  through actionNotOK. */
 export function actionRefused(
 	refused: TRefusalCause,
@@ -432,7 +432,6 @@ export function actionRefused(
 		errorMessage: refusalSaid(refused, remedy),
 		refused,
 		remedy,
-		...(UNJUDGED_CAUSES.has(refused.cause) ? { verdict: VERDICT.unknown } : {}),
 		...(w?.artifact === undefined ? {} : { artifact: w.artifact }),
 		...(w?.contract === undefined ? {} : { contract: w.contract }),
 		...(w?.stated === undefined ? {} : { stated: w.stated }),
@@ -441,6 +440,11 @@ export function actionRefused(
 }
 /** The result of a step that returns `refusal`. */
 export const refusedResult = ({ refused, remedy }: TCausedRefusal): TActionResult => actionRefused(refused, remedy);
+/** The result of a check that ran and found its statement false for the cause `refusal` states, such as a read of a record that isn't held. */
+export const refutedResult = (refusal: TCausedRefusal, w?: Parameters<typeof actionRefused>[2]): TActionResult => ({
+	...actionRefused(refusal.refused, refusal.remedy, w),
+	verdict: VERDICT.refuted,
+});
 /** The error a step or the code below it throws for `refusal`, with the detail it states for the code that called it. */
 export const refusalError = ({ refused, remedy }: TCausedRefusal, detail?: string): CausedRefusal => new CausedRefusal(refused, remedy, detail);
 
@@ -452,7 +456,7 @@ export const lacksActionRefused = (action: string): TActionResult => actionRefus
 
 /** Returns the refusal of a call that failed. The error names the method, so a page shows which call failed, `step` names the
  *  failed step's record where actuality recorded the step, and `statement` the contract's statement that refused the call. */
-export const callFailed = (method: string, failure: string, remedy?: TRemedy, step?: string, statement?: TStatementRefusal, verdict: TVerdict = VERDICT.refuted): TRpcRefusal => ({
+export const callFailed = (method: string, failure: string, remedy?: TRemedy, step?: string, statement?: TStatementRefusal, verdict: TVerdict = VERDICT.unknown): TRpcRefusal => ({
 	error: `${method}: ${failure}`,
 	verdict,
 	...(remedy === undefined ? {} : { remedy }),
@@ -463,14 +467,7 @@ export const callFailed = (method: string, failure: string, remedy?: TRemedy, st
 /** The refusal of a call to a host that didn't serve it within the call's time, since it was starting: the host said to send it again
  *  after `seconds`. The call didn't run. */
 export const hostStarting = (method: string, seconds: number): TRpcRefusal =>
-	callFailed(
-		method,
-		`the instance is starting, and it didn't serve the call within the call's time. It said to send the call again after ${seconds} seconds.`,
-		undefined,
-		undefined,
-		undefined,
-		VERDICT.unknown,
-	);
+	callFailed(method, `the instance is starting, and it didn't serve the call within the call's time. It said to send the call again after ${seconds} seconds.`);
 
 /** The refusal of a call whose host restarted after an earlier send of it ended without a response. The step may have run before the
  *  restart, so the call isn't sent to the restarted host, which would run it as a new call. */
@@ -478,10 +475,6 @@ export const mayHaveRunRefusal = (method: string): TRpcRefusal =>
 	callFailed(
 		method,
 		"the host restarted after an earlier send of this call ended without a response, so the call may have run before the restart. Read what the host holds, then make the call again where it didn't run.",
-		undefined,
-		undefined,
-		undefined,
-		VERDICT.unknown,
 	);
 
 /** Returns the refusal of a call whose response didn't come from actuality. Actuality responds to every call with JSON, so

@@ -16,7 +16,7 @@ import { validatedFeatureStep } from "@haibun/core/lib/steps/pipelines/call-step
 import { literalTerm, renderStepLine } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VERDICT, type TActionResult, type TStepResult } from "@haibun/core/lib/domains/protocol.js";
-import { actionNotOK, actionOKWithProducts, actionUnknown } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { watchedQueries } from "@haibun/core/lib/actuality/pipelines/waypoint-queries.js";
@@ -103,7 +103,7 @@ export async function resolved(scope: TGoalScope, parent: TFeatureStep, goal: st
 	if (resolution.unmet !== undefined) {
 		const unmet = resolution.unmetChain?.at(-1);
 		if (unmet !== undefined && unmet !== goal) await proveUnder(scope.ctx, parent, stepMethodName(scope.stepper, "resolve"), { goal: unmet });
-		return actionUnknown(`\`${parent.in}\` isn't proved: ${unmetOf(resolution)}`);
+		return actionNotOK(`\`${parent.in}\` isn't proved: ${unmetOf(resolution)}`);
 	}
 	const [fact] = resolution.factIds;
 	if (fact === undefined) return actionOKWithProducts(resolution);
@@ -117,9 +117,10 @@ export async function resolved(scope: TGoalScope, parent: TFeatureStep, goal: st
 	return actionOKWithProducts({ ...resolution, statements: [line, renderStepLine(pattern, { goal: literalTerm(goal, DOMAIN_DOMAIN_KEY) }, [])] });
 }
 
-/** The result of a plan whose step `result` states didn't hold: that step's own result, stated of the plan's line. */
+/** The result of a plan whose step `result` states didn't hold: that step's own result, stated of the plan's line, which is unknown, since another plan may reach the goal. */
 const stoppedAt = (parent: TFeatureStep, result: TStepResult & { ok: false }): TActionResult => ({
 	...result,
+	verdict: VERDICT.unknown,
 	errorMessage: `\`${parent.in}\` stopped at \`${result.in}\`, which failed: ${result.errorMessage}`,
 });
 
@@ -132,17 +133,16 @@ export async function ensured(scope: TGoalScope, parent: TFeatureStep, goal: str
 	const resolution = await resolutionOf(scope, goal);
 	if (resolution.verdict === VERDICT.proved) return actionOKWithProducts(resolution);
 	const [plan] = resolution.plans;
-	if (plan === undefined) return { ...actionNotOK(`\`${parent.in}\` doesn't hold: ${unmetOf(resolution)}`), verdict: resolution.verdict };
+	if (plan === undefined) return actionNotOK(`\`${parent.in}\` doesn't hold: ${unmetOf(resolution)}`);
 	const needs = plan.steps.flatMap(({ stepperName, stepName }) => scope.ctx.registry.named(stepMethodName(stepperName, stepName)).descriptor.inputSchema.required);
-	if (needs.length > 0)
-		return { ...actionNotOK(planTakesRefusal(parent.in, goal, needs), { remedy: { do: REMEDY.call, step: stepMethodName(scope.stepper, "plan") } }), verdict: resolution.verdict };
+	if (needs.length > 0) return actionNotOK(planTakesRefusal(parent.in, goal, needs), { remedy: { do: REMEDY.call, step: stepMethodName(scope.stepper, "plan") } });
 	for (const step of plan.steps) {
 		const { result } = await proveUnder(scope.ctx, parent, stepMethodName(step.stepperName, step.stepName), {});
 		if (!result.ok) return stoppedAt(parent, result);
 	}
 	const again = await resolutionOf(scope, goal);
 	if (again.verdict === VERDICT.proved) return actionOKWithProducts(again);
-	return actionUnknown(`The steps of the plan for \`${parent.in}\` passed, but there is still no fact of ${goal}. Declare ${goal} as the products of the plan's last step.`);
+	return actionNotOK(`The steps of the plan for \`${parent.in}\` passed, but there is still no fact of ${goal}. Declare ${goal} as the products of the plan's last step.`);
 }
 
 /** Writes a plan's record in place of the record it held, at the read level of its caller, so its owner reads it back. The
@@ -170,7 +170,7 @@ async function readPlan(store: IQuadStore, plan: string): Promise<TPlanRecord> {
 async function planProducts(scope: TGoalScope, line: string, plan: string, goal: string, factIds: string[]): Promise<TActionResult> {
 	const resolution = await resolutionOf(scope, goal);
 	const next = resolution.verdict === VERDICT.proved ? undefined : resolution.plans[0]?.steps[0];
-	if (resolution.verdict === VERDICT.unknown && next === undefined) return actionUnknown(`no plan was found for \`${line}\` that reaches ${goal}: ${unmetOf(resolution)}`);
+	if (resolution.verdict === VERDICT.unknown && next === undefined) return actionNotOK(`no plan was found for \`${line}\` that reaches ${goal}: ${unmetOf(resolution)}`);
 	if (next === undefined) return actionOKWithProducts(PlanProgressSchema.parse({ plan, goal, status: PLAN_STATUS.ended, needs: [], factIds }));
 	const method = stepMethodName(next.stepperName, next.stepName);
 	const needs = [...scope.ctx.registry.named(method).paramDomainKeys.keys()];
@@ -194,7 +194,7 @@ export async function planAdvanced(scope: TGoalScope, parent: TFeatureStep, plan
 	const held = await readPlan(store, plan);
 	if (held.owner !== inCall()?.principal) {
 		const began = held.owner === undefined ? "a caller without a principal" : held.owner;
-		return actionUnknown(
+		return actionNotOK(
 			`\`${parent.in}\` tries to advance a plan that ${began} began, and only the caller that began a plan may advance it. Begin a plan of your own with \`plan "${held.goal}"\`.`,
 		);
 	}

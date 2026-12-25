@@ -119,7 +119,8 @@ export type TProductsVerb = typeof WRITE_VERB.create | typeof WRITE_VERB.merge;
 /** The parts of a step's contract that a read and a write both state. A descriptor's contract names its domains by their keys.
  *  `states` holds over the parameters and the products, and `requires` over recorded facts before the call. `complete` lists
  *  the fields whose records this instance holds in full: a check reads the records an argument names, and the records each
- *  listed edge reaches, and a negated statement over fields the list holds is proved where those records don't derive it.
+ *  listed edge reaches, and a negated statement over fields the list holds is proved where those records don't derive it
+ *  and each record the statement names is held.
  *  `assumed` states that the products rest on a model's output or a parser's reading of outside input, so every fact they hold
  *  carries the assumption. */
 type TContractParts<D extends string> = {
@@ -290,8 +291,14 @@ export type TContractCall = {
 };
 
 /** A statement's verdict in a call's check: the statement and its sentence, proved, refuted or unknown, and the triple that
- *  determined it. */
-export type TStatementVerdict = { readonly statement: TStatement; readonly sentence: string; readonly verdict: TVerdict; readonly decidedBy: string };
+ *  determined it, with the record the statement names that isn't held for the caller where that left it unknown. */
+export type TStatementVerdict = {
+	readonly statement: TStatement;
+	readonly sentence: string;
+	readonly verdict: TVerdict;
+	readonly decidedBy: string;
+	readonly unheld?: TRecordName;
+};
 
 /** The statements a check reads and the fields its contract states complete. */
 export type TContractChecking = { readonly statements: readonly TStatement[]; readonly complete: readonly TField[] };

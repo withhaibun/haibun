@@ -17,7 +17,7 @@ import {
 	declareSteps,
 	type TArgsOf,
 } from "../lib/steps/domains/stepper.js";
-import { actionNotOK, actionOK, actionOKWithProducts, getStepperOption } from "../lib/domains/util.js";
+import { actionNotOK, actionOK, actionOKWithProducts, getStepperOption, actionJudged } from "../lib/domains/util.js";
 import { DOMAIN_EARL_OUTCOME, EARL_OUTCOME, EarlOutcomeSchema, type TEarlOutcome } from "../lib/domains/earl.js";
 import { outcomeStated } from "../lib/records/pipelines/corrections.js";
 import { SourceBasesTextSchema, SourceFileSchema } from "../lib/domains/source-link.js";
@@ -156,10 +156,9 @@ class Haibun extends AStepper implements IHasCycles {
 	/** The verdict of the statement that the assertions of `subject` against `test` the caller reads state `outcome` (`outcomeVerdict`). */
 	private async statesOutcome(subject: string, outcome: TEarlOutcome, test: string): Promise<TActionResult> {
 		const { verdict, stated } = await outcomeStated(this.getWorld().shared.getStore(), subject, test, outcome);
-		if (verdict === VERDICT.proved) return actionOK();
 		const said =
 			verdict === VERDICT.unknown ? `no assertion of ${subject} the caller reads states ${test}` : `the assertions of ${subject} against ${test} state ${stated.join(" and ")}`;
-		return verdict === VERDICT.refuted ? actionNotOK(said) : { ...actionNotOK(said), verdict };
+		return actionJudged(verdict, said);
 	}
 
 	private async assumingContext(address: TIndividualAddress, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal> {

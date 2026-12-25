@@ -5,6 +5,7 @@
 import * as z from "zod";
 import type { TPart } from "./resources.js";
 import type { TOpenRef } from "../transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE, type TCausedRefusal } from "./refusal-terms.js";
 import { PartSchema } from "./web-annotation.js";
 
 /**
@@ -27,6 +28,12 @@ const openRemedy = (ref: TOpenedRef): TOpenRef => ({ do: OPEN_REF, ref });
  *  record's type, which lists the records actuality holds (CA1G6). A value that a domain rejects opens the domain, which
  *  states the values it takes. */
 export const typeCollectionRemedy = (persistedAs: string): TOpenRef => openRemedy({ kind: REF_DENOTES.type, target: { domain: persistedAs } });
+
+/** The refusal of a record that the instance doesn't hold for its caller, with the remedy that opens the collection of its type. */
+export const unheldRefusal = ({ label, id }: { readonly label: string; readonly id: string }): TCausedRefusal => ({
+	refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: label, id } },
+	remedy: typeCollectionRemedy(label),
+});
 
 /** The remedy that opens an individual, such as a refusal's witness or a record whose state refused a step. */
 export const individualRemedy = (address: { persistedAs: string; id: string }): TOpenRef =>

@@ -32,8 +32,8 @@ import { canonicalJson } from "../../domains/content-address.js";
 import { assertionAttribution, recallRelsOf, writerOf, type TAssertionAttribution } from "../derivations/recall.js";
 import { claimValuesOf } from "../derivations/corrections.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
-import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
+import { individualRemedy, typeCollectionRemedy, unheldRefusal } from "../../domains/references.js";
+import { CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
 import { heldLevels, recordOf, type TRecordReader } from "./record-reads.js";
 import { assertionsOfTests, claimDeclarationOf } from "./corrections.js";
 import type { TClaimAssertion } from "../domains/correction.js";
@@ -240,7 +240,7 @@ export async function writeCorrection(ports: TCorrectionPorts, { claim, reason, 
 			`${claim.label} doesn't declare a claim, so a ${claim.label} record isn't corrected. Correct a record of a type that declares one`,
 		);
 	const held = await recordOf(ports.store, claim.label, claim.id, AccessQuery.all);
-	if (held === undefined) throw new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: claim.label, id: claim.id } }, typeCollectionRemedy(claim.label));
+	if (held === undefined) throw refusalError(unheldRefusal(claim));
 	const level = AccessLevelSchema.parse(held.accessLevel);
 	const values = claimValuesOf(
 		declaration,
@@ -298,7 +298,7 @@ export async function recallClaim(
 ): Promise<TRecordName> {
 	const { claim } = correction;
 	const held = await recordOf(ports.store, claim.label, claim.id, AccessQuery.all);
-	if (held === undefined) throw new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: claim.label, id: claim.id } }, typeCollectionRemedy(claim.label));
+	if (held === undefined) throw refusalError(unheldRefusal(claim));
 	const declaration = claimDeclarationOf(ports.domains, claim.label);
 	const makers = declaration === undefined ? [] : recallRelsOf(declaration.edges).flatMap((rel) => referencedIds(held[rel]));
 	if (caller === undefined || !makers.includes(caller)) return await writeCorrection(ports, correction);

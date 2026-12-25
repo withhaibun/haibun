@@ -2,7 +2,7 @@
  *  screenshot. What a page shows, holds and waits for is read through the locator domains' and the `browser-page`
  *  domain's properties, over the port in `browser-pages.ts`. */
 import { HYPERMEDIA, OK, type TActionResult, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
-import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionRefuted, errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { BrowserSession } from "./browser-session.js";
 import { locateByDomain, locateWith } from "./locate.js";
 import { PAGE_USE } from "./page-hold.js";
@@ -10,7 +10,7 @@ import { pickLocator } from "../derivations/locators.js";
 import { DOMAIN_PAGE_LOCATOR } from "../domains/web-playwright.js";
 import { timedOut } from "./browser-pages.js";
 
-/** How long a canvas has to attach before a step reads it as empty. */
+/** How long a canvas has to attach before a step stops waiting to read it. */
 const CANVAS_ATTACH_MS = 1000;
 /** The row of `PAGE_LOCATORS` a canvas's locator is found by. */
 const CANVAS_LOCATOR = pickLocator([DOMAIN_PAGE_LOCATOR]);
@@ -26,24 +26,23 @@ export async function readThePage(session: BrowserSession, links: Record<string,
 	return { ...read, [HYPERMEDIA.LINKS]: links };
 }
 
-/** Whether a canvas is blank: one that doesn't attach in time, or lacks a 2D context, is blank. */
+/** Checks that a canvas is blank. One that doesn't attach in time, or that has no 2D context to read, leaves it unknown. */
 export async function canvasIsEmpty(session: BrowserSession, what: string): Promise<TActionResult> {
-	const drawn = await session.withPage(async (page) => {
+	return await session.withPage(async (page) => {
 		const locator = locateWith(page, CANVAS_LOCATOR, what, CANVAS_LOCATOR.exact, session);
-		const attached = await locator.waitFor({ state: "attached", timeout: CANVAS_ATTACH_MS }).then(
-			() => true,
-			(error: unknown) => {
-				if (timedOut(error)) return false;
-				throw error;
-			},
-		);
-		if (!attached) return false;
-		return await locator.evaluate((canvas: HTMLCanvasElement) => {
+		try {
+			await locator.waitFor({ state: "attached", timeout: CANVAS_ATTACH_MS });
+		} catch (error) {
+			if (timedOut(error)) return actionNotOK(`canvas ${what} didn't attach to the page within ${CANVAS_ATTACH_MS} ms`);
+			throw error;
+		}
+		const drawn = await locator.evaluate((canvas: HTMLCanvasElement) => {
 			const context = canvas.getContext("2d");
-			return context !== null && new Uint32Array(context.getImageData(0, 0, canvas.width, canvas.height).data.buffer).some((color) => color !== 0);
+			return context === null ? undefined : new Uint32Array(context.getImageData(0, 0, canvas.width, canvas.height).data.buffer).some((color) => color !== 0);
 		});
+		if (drawn === undefined) return actionNotOK(`canvas ${what} has no 2D context to read`);
+		return drawn ? actionRefuted(`canvas ${what} is not empty`) : OK;
 	}, PAGE_USE.read);
-	return drawn ? actionNotOK(`canvas ${what} is not empty`) : OK;
 }
 
 /** Saves a screenshot of the one element `what` locates to `where`. */

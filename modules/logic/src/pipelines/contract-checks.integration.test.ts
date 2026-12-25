@@ -21,7 +21,9 @@ import {
 import { CONTROLS_GRANT, GRANT, REVOKED_GRANT, SHARES_ACTION } from "@haibun/core/lib/test/contract-grants.js";
 import { declaredFieldIri } from "@haibun/core/lib/domains/hypermedia.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
-import { NODE_KEY } from "@haibun/core/lib/records/domains/unit.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
+import { runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { NODE_KEY, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { recordTermsOf } from "./record-terms.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { logicEngine, reasoner } from "../root.js";
@@ -114,6 +116,18 @@ describe("a call's check against its contract's statements", () => {
 				`the call's facts don't derive ( ${iri("urn:cap:parent")} ) <urn:haibun:relation:revoked_grant> true ., and the contract doesn't state ${declaredFieldIri(GRANT.topology, "revoked")} complete`,
 			],
 		]);
+	});
+
+	it("reads a negation about a grant that isn't held as unknown, and one above the caller's level in the same words", { timeout: 60_000 }, async () => {
+		const check = await checks;
+		const generatedAtTime = "2026-11-01T00:00:00.000Z";
+		const [kept, absent] = ["kept", "absent"];
+		await world.shared.getStore().merge({ [NODE_KEY.type]: GRANT.topology.persistedAs, id: kept, generatedAtTime, allowedAction: "read", accessLevel: Access.private });
+		const unrevoked = async (id: string) => (await check([doesntHold(REVOKED_GRANT, parameter("parent"))], call(referenceTo(GRANT.topology.persistedAs, id)))).verdicts[0];
+		expect((await unrevoked(kept))?.verdict, "the caller reads the grant, which states no revocation").toBe(VERDICT.proved);
+		expect(await unrevoked(absent)).toMatchObject({ verdict: VERDICT.unknown, unheld: { id: absent } });
+		const [ofPrivate, ofAbsent] = await runReadingAt(Access.public, async () => [await unrevoked(kept), await unrevoked(absent)]);
+		expect(JSON.parse(JSON.stringify(ofPrivate).replaceAll(kept, absent)), "a public caller can't tell the two apart").toEqual(ofAbsent);
 	});
 
 	it("refuses a statement that names a value the call doesn't state", { timeout: 60_000 }, async () => {

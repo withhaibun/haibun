@@ -97,8 +97,9 @@ export const ProofStateSchema = z.union([
 ]);
 export type TProofState = z.infer<typeof ProofStateSchema>;
 
-/** The outcome of a built-in call, as the engine reads it: `contradicted` where the call read that its statement both holds and doesn't. */
-export const CALL_OUTCOME = { passed: "passed", failed: "failed", refused: "refused", contradicted: "contradicted" } as const;
+/** Whether a node opened, as the engine reads it: one whose arguments or context don't open is refused, and its statements aren't proved. */
+export const OPENED = { opened: "opened", refused: "refused" } as const;
+export type TOpenedOutcome = (typeof OPENED)[keyof typeof OPENED];
 
 /** The record of a call in a derivation: its position, its line, what it called, its verdict and the actions that allowed it. */
 export const DerivationCallSchema = z.object({

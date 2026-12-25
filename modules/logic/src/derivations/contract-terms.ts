@@ -145,6 +145,12 @@ export function referencedRecords(call: TContractCall, statements: readonly TSta
 	});
 }
 
+/** Returns the records that a statement names by a reference in the call. A record whose id a derivation returns isn't among them. */
+// C-DECISION: a derived record's id is computed from the call's values and can't be mistyped, so its absence is a fact a contract reads, such as a
+// grant that wasn't made.
+export const statedRecords = (call: TContractCall, { args }: TStatement): TRecordName[] =>
+	args.flatMap((argument) => ("derived" in argument ? [] : [referenceOf(argumentValueOf(call, argument, derivedRecord)) ?? []].flat()));
+
 /** Returns the facts of a record's fields, a list field as one fact of each item. An `@` key, the id, and a field that isn't
  *  stated, or that holds a value other than a reference or a time, don't state a fact. */
 const factsOf = ({ label, id }: TRecordName, fields: Readonly<Record<string, unknown>>): TFact[] =>

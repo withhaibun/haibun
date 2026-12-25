@@ -12,7 +12,7 @@ import { getCoreDomains } from "@haibun/core/lib/pipelines/core-domains.js";
 import type { TRegisteredDomain, TSourceProperty } from "@haibun/core/lib/domains/resources.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT, verdictOf } from "@haibun/core/lib/domains/protocol.js";
 
 /** The files port over one in-memory file. */
 function filesWith(content: string, at = "a.md"): TStorageFiles {
@@ -118,11 +118,7 @@ describe("a check that the file system holds a path", () => {
 		const stepper = new (class extends AStorage {})(filesWith("x"));
 		const { action } = stepper.steps.fileIsHeld;
 		expect(await action({ where: "a.md" }, undefined as never)).toMatchObject({ ok: true });
-		expect(await action({ where: "t/specs/missing.pdf" }, undefined as never)).toMatchObject({
-			ok: false,
-			verdict: VERDICT.unknown,
-			untested: true,
-			errorMessage: noFileRefusal("t/specs/missing.pdf"),
-		});
+		const missing = await action({ where: "t/specs/missing.pdf" }, undefined as never);
+		expect({ verdict: verdictOf(missing), ...missing }).toMatchObject({ ok: false, verdict: VERDICT.unknown, untested: true, errorMessage: noFileRefusal("t/specs/missing.pdf") });
 	});
 });

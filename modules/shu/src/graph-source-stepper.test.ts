@@ -16,7 +16,7 @@ import {
 import { LogicStepper } from "@haibun/core/lib/test/logic-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
-import type { TStepResult } from "@haibun/core/lib/domains/protocol.js";
+import { VERDICT, verdictOf, type TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { MODIFIER, MODIFIER_USE, modifierGroup } from "@haibun/core/lib/domains/modifiers.js";
@@ -256,6 +256,22 @@ describe("the clustered sample a graph view reads", () => {
 		expect(refused).toMatchObject({ ok: false });
 		expect(refused.ok ? "" : refused.errorMessage).toContain(pageLimitRefusal("getClusteredQuads", over));
 		expect(getClusteredQuads).not.toHaveBeenCalled();
+	});
+
+	it("holds a subject served by the site a line names, refutes one another site serves, and leaves one outside a sample that omits records unknown", async () => {
+		const stepper = new GraphSourceStepper();
+		const world = getDefaultWorld();
+		await stepper.setWorld(world, []);
+		const [here, there] = ["did:web:here.example", "did:web:there.example"];
+		const sampled = (omittedCount: number) => {
+			const cluster = { type: "Email", totalCount: 1 + omittedCount, sampledCount: 1, omittedCount, sampledSubjects: ["e1"], displayLabels: {}, sites: { e1: here } };
+			world.shared.getStore = vi.fn(() => mockQuadStore({ getClusteredQuads: vi.fn(async () => ({ quads: [], clusters: [cluster] })) }));
+		};
+		const verdictFrom = async (subject: string, id: string) => verdictOf(await stepper.steps.clusteredGraphHoldsFromSite.action({ type: "Email", subject, site: { id } }));
+		sampled(3);
+		expect([await verdictFrom("e1", here), await verdictFrom("e1", there), await verdictFrom("e2", here)]).toEqual([VERDICT.proved, VERDICT.refuted, VERDICT.unknown]);
+		sampled(0);
+		expect(await verdictFrom("e2", here), "a whole sample that doesn't hold the subject refutes that it is held").toBe(VERDICT.refuted);
 	});
 
 	it("reads every level within the limit of its call, and states the level a selection states", async () => {

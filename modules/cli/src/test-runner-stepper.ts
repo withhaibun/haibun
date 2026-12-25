@@ -29,7 +29,7 @@ import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts, basesFrom, boolOrError, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
-import { actionRefused, REMEDY, refusedResult, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { actionRefused, REMEDY, refusedResult, type TRemedy, refutedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { boundRefusal, fieldRefusal, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
 import { StepCalls } from "@haibun/core/lib/call-step.js";
@@ -410,7 +410,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					// that didn't collect a feature.
 					if (status !== RECORDED_STATUS.completed) {
 						this.getWorld().eventLogger.info(`the test run "${tracked.filter}" ${status} (exit ${seen.exitCode}). Its last output:\n${said}`);
-						return refusedResult(runStateRefusal(tracked.id, status, RECORDED_STATUS.completed, EXAMINE_TEST_RUN));
+						return refutedResult(runStateRefusal(tracked.id, status, RECORDED_STATUS.completed, EXAMINE_TEST_RUN));
 					}
 					return actionOKWithProducts({ run: tracked.id, status, exitCode: seen.exitCode ?? null, output: said });
 				},

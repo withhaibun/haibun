@@ -437,8 +437,9 @@ export type TActionResult =
 
 export const OK: TActionResult = { ok: true };
 
-/** A result's verdict: the verdict it states, or proved where it passed and refuted where it failed. */
-export const verdictOf = (result: TActionResult): TVerdict => (result.verdict === undefined ? (result.ok ? VERDICT.proved : VERDICT.refuted) : result.verdict);
+/** A result's verdict: the verdict it states, or proved where it passed and unknown where it failed. A failed step didn't find that its statement is
+ *  false unless it states so (`actionRefuted`), so a negation holds only over a check that ran. */
+export const verdictOf = (result: TActionResult): TVerdict => result.verdict ?? (result.ok ? VERDICT.proved : VERDICT.unknown);
 
 export type TStepValueValue = unknown;
 export type TStepArgs = Record<string, TStepValueValue>;

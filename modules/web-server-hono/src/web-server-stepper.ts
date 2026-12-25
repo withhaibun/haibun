@@ -22,7 +22,7 @@ import { provedRead } from "./pipelines/proved-read.js";
 import { serveRpc } from "./pipelines/serve-rpc.js";
 import { servedFolderGates } from "./pipelines/served-folder.js";
 import { serverSettings, type TServing } from "./pipelines/server-settings.js";
-import { heldServer, holdServer, listeningPorts, newServer, stopProcess, whyNotSignedIn } from "./root.js";
+import { heldServer, holdServer, listeningPorts, newServer, stopProcess, asksToSignIn } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
@@ -168,10 +168,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 				"Checks that an address refuses a request that doesn't sign in, as a site behind basic auth does. When it fails, the message gives what the address returned and what to change.",
 			// The check sends a request to the address its call states, so a caller that may only read isn't allowed it.
 			contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
-			action: async ({ address }) => {
-				const why = await whyNotSignedIn(address);
-				return why ? actionNotOK(why) : OK;
-			},
+			action: ({ address }) => asksToSignIn(address),
 		},
 		isListening: {
 			gwta: `webserver is listening for {why: ${DOMAIN_TEXT}}`,

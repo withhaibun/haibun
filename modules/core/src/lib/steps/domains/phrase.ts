@@ -69,5 +69,8 @@ export const optionName = ({ inner }: TOptionalGroup): string => inner.trim();
 /** The names of the parts every line of a phrase states: those outside its optional groups. */
 export const requiredNames = (parts: readonly TPart[]): string[] => parts.flatMap(({ name, optional }) => (optional ? [] : [name]));
 
-/** A step's parts: its pattern's placeholders. A step without a pattern doesn't take a part. */
-export const stepParts = (step: TStepperStep): readonly TPart[] => (step.gwta === undefined ? [] : phraseParts(step.gwta));
+/** A step's parts: the placeholders of its pattern, or of the waypoint it applies. A step without a pattern doesn't take a part. */
+export const stepParts = ({ gwta, rule }: TStepperStep): readonly TPart[] => {
+	const pattern = rule === undefined ? gwta : rule.pattern;
+	return pattern === undefined ? [] : phraseParts(pattern);
+};

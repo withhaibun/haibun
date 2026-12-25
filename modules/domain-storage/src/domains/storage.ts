@@ -10,7 +10,7 @@ import type { TModuleOptions, TBaseOptions } from "@haibun/core/lib/world.js";
 import type { TTag } from "@haibun/core/lib/domains/ttag.js";
 import type { IFile, TByteRange, TStorageFiles } from "../ports.js";
 import { AStepper, StepperKinds, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { actionNotOK, actionOKWithProducts, actionUnresponsive } from "@haibun/core/lib/domains/util.js";
+import { actionOKWithProducts, actionUnresponsive, actionRefuted } from "@haibun/core/lib/domains/util.js";
 import { READ_FILES_ACTION, STORAGE_FILES, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
@@ -225,7 +225,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			action: ({ what, where }) => {
 				const c1 = this.readFile(what, "binary");
 				const c2 = this.readFile(where, "binary");
-				return Buffer.from(c1 as string).equals(Buffer.from(c2 as string)) ? OK : actionNotOK(`the files ${what} and ${where} have different contents`);
+				return Buffer.from(c1 as string).equals(Buffer.from(c2 as string)) ? OK : actionRefuted(`the files ${what} and ${where} have different contents`);
 			},
 		},
 		readFile: {

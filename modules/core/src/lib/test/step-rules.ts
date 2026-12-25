@@ -9,7 +9,9 @@
  * lexicon of a repository's concerns states the common noun, singular and plural, of each persisted domain and the action
  * phrase of each step, so a line's noun and a surface's label come from a declaration (unnamed domain, unphrased step). A step
  * that takes a path of the host requires the read or the write of the host's files, unless its own act bounds the path (unstated files). A
- * step that takes an address and may send a request to it isn't a read (address read).
+ * step that takes an address and may send a request to it isn't a read (address read). A check answers with its verdict, so its products state
+ * what it found without a boolean that restates it (check answer). A waypoint about a record takes a reference to it, so a record that isn't held
+ * leaves it unknown (record text).
  */
 import { STATEMENT_BINDING_PATTERN, VALUE_BINDING_PATTERN } from "../steps/domains/binding.js";
 import { execFileSync } from "node:child_process";
@@ -34,7 +36,9 @@ import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../domains/storage-port.j
 import { QUALIFIER, type TQualifier } from "../domains/qualifiers.js";
 import { AccessQueryLevelSchema } from "../domains/access-levels.js";
 import { MODIFIER, MODIFIER_ORDER, MODIFIER_USE, modifierGroup, type TModifier } from "../domains/modifiers.js";
-import { DOMAIN_ACCESS_LEVEL, DOMAIN_DURATION, DOMAIN_FILE_PATH, DOMAIN_INSTANCE_ADDRESS, DOMAIN_LINK, domainParts } from "../domains/domains.js";
+import { DOMAIN_ACCESS_LEVEL, DOMAIN_DURATION, DOMAIN_FILE_PATH, DOMAIN_INSTANCE_ADDRESS, DOMAIN_LINK, DOMAIN_STRING, DOMAIN_TEXT, domainParts } from "../domains/domains.js";
+import { CountedFields } from "../domains/counted-pages.js";
+import { OUTSIDE_ACTION } from "../domains/vocabularies.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
@@ -44,6 +48,8 @@ export const OWN_PRODUCTS = "returns records of a stored type without contract.w
 export const LIST_OPERATION = "filters, bounds, pages, orders or counts its own list";
 export const UNDECLARED_LIST = "returns a list of records or a count its domain doesn't declare as a list";
 export const UNINDEXED_FILTER = "filters or orders a quantifier's members by a field its domain doesn't index";
+export const CHECK_ANSWER = "is a check whose products hold a boolean, where its result's verdict states what it found";
+export const RECORD_TEXT = "is a waypoint that compares a record's id with its own text parameter, where a reference to the record names it";
 export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn't operate on a list";
 export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction or a ViewAction";
 export const ADDRESS_READ = "is a read that takes an address, in a stepper that opens connections";
@@ -544,6 +550,55 @@ export function undeclaredLists(steppers: readonly { stepper: AStepper }[], step
 				return definition !== undefined && definition.list === undefined && !isPersisted(definition.topology) && holdsList(definition.schema);
 			})
 			.map((name) => ({ file: s.file, finding: `${UNDECLARED_LIST}: ${s.stepper}.${s.key} (${name})` })),
+	);
+}
+
+/** The paths of a schema's boolean fields, at any depth. A count's `saturated` states something about its list rather than what a check found, so the field `CountedFields` declares isn't one. */
+function booleanFields(schema: z.ZodType, path = ""): string[] {
+	const held = heldSchema(schema);
+	if (held instanceof z.ZodBoolean) return held === CountedFields.saturated ? [] : [path];
+	if (held instanceof z.ZodObject) return Object.entries<z.ZodType>(held.shape).flatMap(([name, field]) => booleanFields(field, path === "" ? name : `${path}.${name}`));
+	if (held instanceof z.ZodArray) return booleanFields(held.element as z.ZodType, path);
+	if (held instanceof z.ZodUnion) return held.options.flatMap((option) => booleanFields(option as z.ZodType, path));
+	return [];
+}
+
+/** Each boolean field of the products of a step that declares itself a check. */
+export function checkAnswers(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
+	const definitions = definitionsOf(steppers);
+	return steppers.flatMap(({ file, stepper }) =>
+		Object.entries(stepper.steps)
+			.filter(([, step]) => step.contract?.actionType === OUTSIDE_ACTION.check)
+			.flatMap(([key, step]) =>
+				productDomains(step)
+					.flatMap((domain) => {
+						const schema = definitions.get(domain)?.schema;
+						return schema === undefined ? [] : booleanFields(schema);
+					})
+					.map((field) => ({ file, finding: `${CHECK_ANSWER}: ${constructorName(stepper)}.${key} (${field})` })),
+			),
+	);
+}
+
+/** A waypoint as a line states it: its outcome's pattern and its proof. */
+const WAYPOINT_LINE = /^waypoint (.+?) with (.+)$/;
+/** A comparison of an id with a parameter: the parameter's name. */
+const ID_OF_PARAMETER = /\bwhose "?id"? is "?\{(\w+)\}"?/g;
+const TEXT_DOMAINS: ReadonlySet<string> = new Set([DOMAIN_TEXT, DOMAIN_STRING]);
+
+/** Each waypoint a feature declares whose proof finds a record by comparing its id with a parameter of the waypoint that takes text. */
+export function recordTexts(repository: string): TFound[] {
+	return sourcesOf(repository).features.flatMap((feature) =>
+		statedIn([feature]).lines.flatMap((line) => {
+			const [, outcome, proof] = WAYPOINT_LINE.exec(line) ?? [];
+			if (outcome === undefined || proof === undefined) return [];
+			const texts = new Set(
+				[...outcome.matchAll(new RegExp(SLOT.source, "g"))]
+					.filter(([, , domains]) => takenBy(domains).every((name) => name === "" || TEXT_DOMAINS.has(name)))
+					.map(([, name]) => name),
+			);
+			return [...proof.matchAll(ID_OF_PARAMETER)].flatMap(([, name]) => (texts.has(name) ? [{ file: feature.file, finding: `${RECORD_TEXT}: ${outcome}` }] : []));
+		}),
 	);
 }
 

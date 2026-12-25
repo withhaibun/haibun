@@ -91,13 +91,38 @@ describe("wait for", () => {
 			`click ${target} using ${CLICK_MODE.accessibility}`,
 			`variable ${target}.attribute.data-opened is "true"`,
 			'variable focus.focused is "true"',
-			`not that ${pointer}`,
-			`not that ${disabled}`,
+			`unknown whether ${pointer}`,
+			`unknown whether ${disabled}`,
 			'variable disabled.attribute.data-opened is "false"',
 		];
 		try {
 			const result = await passWithDefaults([{ path: "/features/activation.feature", content: lines.join("\n") }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
 			expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+		} finally {
+			server.close();
+		}
+	});
+
+	it("checks that a canvas is blank, and leaves one that isn't on the page or that has no 2D context unknown", { timeout: 20_000 }, async () => {
+		const canvases = ["blank", "drawn", "webgl"].map((id) => `<canvas id="${id}" data-testid="${id}"></canvas>`).join("");
+		const draw = "drawn.getContext('2d').fillRect(0, 0, 5, 5); webgl.transferControlToOffscreen();";
+		const server = createServer((_request, response) =>
+			response
+				.writeHead(200, { "content-type": "text/html" })
+				.end(`${canvases}<script>const [drawn, webgl] = ["drawn", "webgl"].map((id) => document.getElementById(id)); ${draw}</script>`),
+		);
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const isEmpty = (id: string) => `canvas "#${id}" is empty`;
+		const lines = [
+			`go to the "http://127.0.0.1:${port}/" webpage`,
+			isEmpty("blank"),
+			`not that ${isEmpty("drawn")}`,
+			...["webgl", "missing"].map((id) => `unknown whether not that ${isEmpty(id)}`),
+		];
+		try {
+			const result = await passWithDefaults([{ path: "/features/canvas.feature", content: lines.join("\n") }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
+			expect(result.ok, result.failure?.error.message).toBe(true);
 		} finally {
 			server.close();
 		}

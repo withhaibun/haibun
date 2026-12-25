@@ -27,7 +27,7 @@ import {
 } from "../lib/steps/domains/binding.js";
 import { namesInBraces } from "../lib/steps/domains/names.js";
 import { textOfValue } from "../lib/steps/domains/value-text.js";
-import { actionOK, actionNotOK, actionUnknown, actionOKWithProducts, errorDetail, isRefusal } from "../lib/domains/util.js";
+import { actionOK, actionNotOK, actionOKWithProducts, errorDetail, isRefusal, actionRefuted } from "../lib/domains/util.js";
 import { DOMAIN_REFUSAL } from "../lib/domains/refusal.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal-terms.js";
 import { parseDotPath } from "../lib/domains/dot-path.js";
@@ -263,7 +263,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			action: async ({ what, statement }, featureStep) => {
 				const result = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement);
 				if (!result.ok) return { ...result, errorMessage: statementFailedRefusal(what, result.errorMessage) };
-				if (result.products === undefined) return actionUnknown(withoutProductsRefusal(what));
+				if (result.products === undefined) return actionNotOK(withoutProductsRefusal(what));
 				await this.getWorld().shared.setJSON(what, result.products, Origin.var, featureStep);
 				return actionOK();
 			},
@@ -294,7 +294,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			contract: { actionType: OUTSIDE_ACTION.control, products: DOMAIN_URL_PARTS, changes: [] },
 			action: ({ url }) => {
 				const parsed = ParsedUrlSchema.safeParse(url);
-				return parsed.success ? actionOKWithProducts(parsed.data) : actionNotOK(notUrlRefusal(url));
+				return parsed.success ? actionOKWithProducts(parsed.data) : actionRefuted(notUrlRefusal(url));
 			},
 		},
 		showVars: {
@@ -318,7 +318,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				"Holds where the variable's value equals the value, comparing them by the variable's domain, and is refuted where they differ. It is unknown where the variable isn't set.",
 			action: async ({ what: term, value }, featureStep) => {
 				const inPlace = await this.inPlace(featureStep, term, COMPARES.is.operator, String(value.value));
-				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the value of ${term} isn't ${JSON.stringify(String(value.value))}, ${readInPlace(inPlace)}`);
+				if (inPlace !== undefined) return inPlace.matches ? OK : actionRefuted(`the value of ${term} isn't ${JSON.stringify(String(value.value))}, ${readInPlace(inPlace)}`);
 				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.defined }, featureStep, { secure: true });
 				if (resolved.value === undefined || (resolved.origin !== Origin.var && resolved.origin !== Origin.env)) {
 					return this.unset(term, featureStep);
@@ -328,7 +328,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				const compared = registeredDomain(this.getWorld().domains, domainKey, `the value of ${term}`);
 				const compareVal = compared.coerce({ term: "_cmp", value: String(value.value), domain: domainKey, origin: Origin.quoted });
 
-				return JSON.stringify(resolved.value) === JSON.stringify(compareVal) ? OK : actionNotOK(mismatch(term, resolved, compareVal, value));
+				return JSON.stringify(resolved.value) === JSON.stringify(compareVal) ? OK : actionRefuted(mismatch(term, resolved, compareVal, value));
 			},
 		},
 		isLessThan: {
@@ -360,14 +360,14 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			description: "Holds where the variable is set, or the environment holds a variable of the same name, and refuses otherwise.",
 			action: async ({ what: term }, featureStep) => {
 				const inPlace = await this.inPlace(featureStep, term, "exists", undefined);
-				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`${term} isn't there, ${readInPlace(inPlace)}`);
+				if (inPlace !== undefined) return inPlace.matches ? OK : actionRefuted(`${term} isn't there, ${readInPlace(inPlace)}`);
 				// Dot-path aware: matches the resolution used by `matches`, `show var`, and
 				// every other variable-consuming step. Without this, `variable
 				// foo.bar exists` fails even when `foo` is a JSON-stored object whose
 				// `bar` key is defined, contradicting the rest of the variables-stepper.
 				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep);
 				if (resolved.value !== undefined) return OK;
-				return this.getWorld().shared.environmentVariable(term) !== undefined ? OK : actionNotOK(variableUnsetEnvRefusal(term));
+				return this.getWorld().shared.environmentVariable(term) !== undefined ? OK : actionRefuted(variableUnsetEnvRefusal(term));
 			},
 		},
 		contains: {
@@ -379,11 +379,11 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				"Holds where the variable's text holds the text. Where the variable names a value too large to carry, such as a file path, its domain's reader supplies the text from the source. It is refuted where the variable's text doesn't hold the text, and unknown where the variable isn't set.",
 			action: async ({ what: term, text }, featureStep) => {
 				const inPlace = await this.inPlace(featureStep, term, COMPARES.contains.operator, text);
-				if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the value of ${term} doesn't hold "${text}", ${readInPlace(inPlace)}`);
+				if (inPlace !== undefined) return inPlace.matches ? OK : actionRefuted(`the value of ${term} doesn't hold "${text}", ${readInPlace(inPlace)}`);
 				const resolved = await this.getWorld().shared.resolveVariable({ term, origin: Origin.defined }, featureStep, { secure: true });
 				if (resolved.value === undefined || (resolved.origin !== Origin.var && resolved.origin !== Origin.env)) return this.unset(term, featureStep);
 				const haystack = typeof resolved.value === "string" ? resolved.value : JSON.stringify(resolved.value);
-				return haystack.includes(text) ? OK : actionNotOK(`the value of ${term} doesn't hold "${text}"`);
+				return haystack.includes(text) ? OK : actionRefuted(`the value of ${term} doesn't hold "${text}"`);
 			},
 		},
 		showVar: {
@@ -414,9 +414,9 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				"Holds where the value is a member of the set the name names: an item of the list a line binds it to, or a member of the declared set: member_of(V, D). It is unknown where the name names no set.",
 			action: async ({ value, domain }) => {
 				const set = await this.getWorld().shared.setMembers(domain);
-				if (isRefusal(set)) return actionUnknown(set.refused);
+				if (isRefusal(set)) return actionNotOK(set.refused);
 				const text = textOfValue(value.value);
-				return set.members.map(textOfValue).includes(text) ? OK : actionNotOK(`"${String(statedValue(text, value.secret))}" is not in ${domain}`);
+				return set.members.map(textOfValue).includes(text) ? OK : actionRefuted(`"${String(statedValue(text, value.secret))}" is not in ${domain}`);
 			},
 		},
 		// Pattern matching: glob-style patterns for human-readable matching
@@ -433,10 +433,10 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			description:
 				"Holds where the value matches the glob pattern, with a `*` wildcard and the pattern's placeholders filled by their values. A list matches where one of its items does. It refuses where the value doesn't match the pattern, and a refusal, whose cause a feature reads as fields.",
 			action: async ({ value, pattern }, featureStep) => {
-				if (ofRefusal(value)) return actionUnknown(`${value.term} is a refusal, which states its cause as fields: read variable ${value.term}.cause and the cause's fields`);
+				if (ofRefusal(value)) return actionNotOK(`${value.term} is a refusal, which states its cause as fields: read variable ${value.term}.cause and the cause's fields`);
 				// Interpolate variables in pattern (e.g., "{counter URI}*" -> "http://localhost:8123/*")
 				const interpolated = await this.getWorld().shared.interpolate(pattern, featureStep, { lenient: true });
-				if ("error" in interpolated) return actionUnknown(interpolated.error);
+				if ("error" in interpolated) return actionNotOK(interpolated.error);
 				const actualPattern = interpolated.value;
 				const glob = new RegExp(globSource(actualPattern), "s");
 				// Where the value names a source property that evaluates the match in place, the value isn't read into Node.
@@ -445,7 +445,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 					if (inPlace !== undefined)
 						return inPlace.matches
 							? OK
-							: actionNotOK(`the value of ${value.term} doesn't match "${String(statedValue(actualPattern, interpolated.secret))}", ${readInPlace(inPlace)}`);
+							: actionRefuted(`the value of ${value.term} doesn't match "${String(statedValue(actualPattern, interpolated.secret))}", ${readInPlace(inPlace)}`);
 				}
 				// A value in quotes is a template that keeps a name it doesn't fill, and a variable's value is data, in which a name in braces is text.
 				const textOf = async (item: unknown) => {
@@ -457,23 +457,23 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				if (Array.isArray(value.value)) {
 					for (const item of value.value) {
 						const text = await textOf(item);
-						if ("error" in text) return actionUnknown(text.error);
+						if ("error" in text) return actionNotOK(text.error);
 						if (glob.test(text.value)) return OK;
 					}
-					return actionNotOK(`the ${value.value.length} items of the list don't match pattern "${String(statedPattern)}"`);
+					return actionRefuted(`the ${value.value.length} items of the list don't match pattern "${String(statedPattern)}"`);
 				}
 				const actual = await textOf(value.value);
-				if ("error" in actual) return actionUnknown(actual.error);
+				if ("error" in actual) return actionNotOK(actual.error);
 				return glob.test(actual.value)
 					? OK
-					: actionNotOK(`"${String(statedValue(actual.value, value.secret || actual.secret))}" does not match pattern "${String(statedPattern)}"`);
+					: actionRefuted(`"${String(statedValue(actual.value, value.secret || actual.secret))}" does not match pattern "${String(statedPattern)}"`);
 			},
 		},
 	});
 
 	/** The result of a comparison of `term`, which isn't set or names a field its value doesn't hold: unknown, since there is no value to compare. */
 	private async unset(term: string, featureStep: TFeatureStep): Promise<TActionResult> {
-		return actionUnknown(unsetComparedRefusal(term, await this.getWorld().shared.unsetReason(term, featureStep)));
+		return actionNotOK(unsetComparedRefusal(term, await this.getWorld().shared.unsetReason(term, featureStep)));
 	}
 
 	/** Holds where `holds` reads the order of the variable's domain between its value and the value: below zero where the order
@@ -481,15 +481,15 @@ class VariablesStepper extends AStepper implements IHasCycles {
 	private async ordered(featureStep: TFeatureStep, term: string, value: TStepValue, operator: keyof typeof ORDER_HOLDS): Promise<TActionResult> {
 		if (value.domain === DOMAIN_VERIFICATION_TIME) return this.elapsed(featureStep, term, VerificationTimeSchema.parse(value.value), operator);
 		const inPlace = await this.inPlace(featureStep, term, operator, String(value.value));
-		if (inPlace !== undefined) return inPlace.matches ? OK : actionNotOK(`the order of ${term} and ${JSON.stringify(String(value.value))} differs, ${readInPlace(inPlace)}`);
+		if (inPlace !== undefined) return inPlace.matches ? OK : actionRefuted(`the order of ${term} and ${JSON.stringify(String(value.value))} differs, ${readInPlace(inPlace)}`);
 		const stored = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep, { secure: true });
 		if (stored.value === undefined) return this.unset(term, featureStep);
 		const domainKey = normalizeDomainKey(stored.domain);
 		const domain = registeredDomain(this.getWorld().domains, domainKey, `the value of ${term}`);
-		if (domain.comparator === undefined) return actionUnknown(unorderedDomainRefusal(domainKey, term));
+		if (domain.comparator === undefined) return actionNotOK(unorderedDomainRefusal(domainKey, term));
 		const left = domain.coerce({ ...stored, domain: domainKey });
 		const right = domain.coerce({ term: `${term}__comparison`, value: String(value.value), domain: domainKey, origin: Origin.quoted });
-		return ORDER_HOLDS[operator](domain.comparator(left, right)) ? OK : actionNotOK(mismatch(term, { ...stored, value: left }, right, value));
+		return ORDER_HOLDS[operator](domain.comparator(left, right)) ? OK : actionRefuted(mismatch(term, { ...stored, value: left }, right, value));
 	}
 
 	/** Compares the time a variable holds, and the period after it where the comparison states one, with the time of verification. That it has passed is proved once it has and
@@ -499,12 +499,12 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		if (stored.value === undefined) return this.unset(term, featureStep);
 		const stated = stored.value instanceof Date ? stored.value.toISOString() : stored.value;
 		const time = TimeSchema.safeParse(stated);
-		if (!time.success) return actionUnknown(notTimeRefusal(term));
+		if (!time.success) return actionNotOK(notTimeRefusal(term));
 		const ends = endOf(new Date(time.data), verified);
 		stateEnd(ends, verified);
 		if (ORDER_HOLDS[operator](ends.getTime() - Date.parse(verified.at))) return OK;
 		const refusal = unelapsedRefusal(ends, verified);
-		return operator === COMPARES.lessThan.operator ? refusedResult(refusal) : actionNotOK(elapsedSaid(term, ends, verified));
+		return operator === COMPARES.lessThan.operator ? refusedResult(refusal) : actionRefuted(elapsedSaid(term, ends, verified));
 	}
 
 	/** Checks a comparison of a variable's source property in place, where the property's domain declares an evaluator for
@@ -533,7 +533,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			await this.getWorld().shared.set({ term, value: textOfValue(value), domain, origin: Origin.var, secret }, provenanceFromFeatureStep(featureStep));
 			return OK;
 		} catch (error) {
-			if (!(error instanceof z.ZodError)) return actionUnknown(unsetVariableRefusal(term, errorDetail(error)));
+			if (!(error instanceof z.ZodError)) return actionNotOK(unsetVariableRefusal(term, errorDetail(error)));
 			const domainKey = normalizeDomainKey(domain);
 			const issue = `${domainRejectsValueLead(domainKey, term)}${errorDetail(error)}. ${VALUE_TAKEN_REMEDY}`;
 			return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: "value", issue }, typeCollectionRemedy(domainKey));

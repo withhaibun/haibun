@@ -36,6 +36,10 @@ import {
 	undeclaredLists,
 	UNINDEXED_FILTER,
 	unindexedFilters,
+	checkAnswers,
+	CHECK_ANSWER,
+	recordTexts,
+	RECORD_TEXT,
 	UNUSED_SELECTION,
 	OWN_PRODUCTS,
 	ownProducts,
@@ -50,6 +54,7 @@ import {
 	UNSTATED_FILES,
 	UNUSED_BOUND,
 } from "./step-rules.js";
+import { CountedFields } from "../domains/counted-pages.js";
 import { OUTSIDE_ACTION } from "../domains/vocabularies.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import { STATEMENT_BINDING_PATTERN, VALUE_BINDING_PATTERN } from "../steps/domains/binding.js";
@@ -214,6 +219,35 @@ describe("the lists steps read", () => {
 	});
 });
 
+/** Declares checks whose products hold a boolean at some depth, one whose products hold a counted list, and a read whose products hold one. */
+class CheckingStepper extends AStepper {
+	description = "Steps that check";
+	cycles = {
+		getConcerns: () => ({
+			domains: [
+				declareDomain({
+					selectors: ["answered"],
+					schema: z.object({ verified: z.boolean(), links: z.array(z.object({ signed: z.boolean().optional() })) }),
+					description: "An answer as a field",
+				}),
+				declareDomain({ selectors: ["found"], schema: z.object({ rows: z.array(z.string()), ...CountedFields }), description: "What a check counted" }),
+			],
+		}),
+	};
+	steps = declareSteps({
+		answers: { gwta: "it is verified", ...ACTS, contract: { actionType: OUTSIDE_ACTION.check, products: "answered" } },
+		finds: { gwta: "it is counted", ...ACTS, contract: { actionType: OUTSIDE_ACTION.check, products: "found" } },
+		reads: { gwta: "read whether it is", ...ACTS, contract: { products: "answered" } },
+	});
+}
+
+describe("the steps that check", () => {
+	it("are flagged for each boolean their products hold, at any depth, and not for a count that stopped at its ceiling", () => {
+		const found = checkAnswers([{ file: "checking-stepper.ts", stepper: new CheckingStepper() }]);
+		expect(found.map(({ finding }) => finding)).toEqual([`${CHECK_ANSWER}: CheckingStepper.answers (verified)`, `${CHECK_ANSWER}: CheckingStepper.answers (links.signed)`]);
+	});
+});
+
 /** Returns records of a stored type: through dispatch, itself, or as a read. */
 class StoringStepper extends AStepper {
 	description = "Steps that return records of a stored type";
@@ -323,6 +357,26 @@ describe("a quantifier's filter", () => {
 		writeFileSync(join(repository, "tests/features/a.feature"), `Feature: A\n${lines.join("\n")}\n`);
 		const found = unindexedFilters(repository, [{ stepper: new MembersStepper() }]);
 		expect(found.map(({ finding }) => finding)).toEqual([`${UNINDEXED_FILTER}: records.stepText`, `${UNINDEXED_FILTER}: records.verdict`]);
+	});
+});
+
+describe("a waypoint about a record", () => {
+	it("is flagged where it finds the record by its own text parameter, and not where the parameter is a reference or names another field", () => {
+		const repository = mkdtempSync(join(tmpdir(), "haibun-step-record-text-"));
+		try {
+			execFileSync("git", ["init", "-q"], { cwd: repository, env: gitEnv() });
+			mkdirSync(join(repository, "tests/features"), { recursive: true });
+			const lines = [
+				'waypoint {call: text} is open with whose "id" is "{call}", some c in calls is passes',
+				"waypoint {call} is closed with whose id is {call}, some c in calls is passes",
+				'waypoint {call: call-ref} is held with whose "id" is "{call}", some c in calls is passes',
+				'waypoint {name: text} is called with whose "called" is "{name}", some c in calls is passes',
+			];
+			writeFileSync(join(repository, "tests/features/a.feature"), `Feature: A\n${lines.join("\n")}\n`);
+			expect(recordTexts(repository).map(({ finding }) => finding)).toEqual([`${RECORD_TEXT}: {call: text} is open`, `${RECORD_TEXT}: {call} is closed`]);
+		} finally {
+			rmSync(repository, { recursive: true, force: true });
+		}
 	});
 });
 
