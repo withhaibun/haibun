@@ -18,6 +18,10 @@ export const MEDIA_TYPE = {
 	nTriples: "application/n-triples",
 	/** iCalendar, the events and schedules of a calendar (RFC 5545). */
 	calendar: "text/calendar",
+	/** vCard, the contacts of an address book (RFC 6350). */
+	vcard: "text/vcard",
+	/** An Internet message with its headers, as a message inside a message or a saved message is (RFC 2046 §5.2.1, RFC 5322). */
+	rfc822: "message/rfc822",
 	/** JavaScript, as RFC 9239 names it. */
 	javascript: "text/javascript",
 	eventStream: "text/event-stream",

@@ -13,6 +13,12 @@ const EXTENSION_MEDIA_TYPES: Readonly<Record<string, string>> = {
 	".gif": MEDIA_TYPE.gif,
 	".md": MEDIA_TYPE.markdown,
 	".markdown": MEDIA_TYPE.markdown,
+	".ics": MEDIA_TYPE.calendar,
+	".vcf": MEDIA_TYPE.vcard,
+	".eml": MEDIA_TYPE.rfc822,
+	".jsonld": MEDIA_TYPE.jsonld,
+	".ttl": MEDIA_TYPE.turtle,
+	".nq": MEDIA_TYPE.nQuads,
 	".bin": MEDIA_TYPE.bytes,
 };
 

@@ -13,6 +13,20 @@ describe("mediaTypeForPath", () => {
 		expect(mediaTypeForPath("notes.markdown")).toBe(MEDIA_TYPE.markdown);
 	});
 
+	it("maps the files of events, contacts, messages and linked data, and writes each media type by its one extension", () => {
+		for (const [extension, media] of [
+			["ics", MEDIA_TYPE.calendar],
+			["vcf", MEDIA_TYPE.vcard],
+			["eml", MEDIA_TYPE.rfc822],
+			["jsonld", MEDIA_TYPE.jsonld],
+			["ttl", MEDIA_TYPE.turtle],
+			["nq", MEDIA_TYPE.nQuads],
+		] as const) {
+			expect(mediaTypeForPath(`a.${extension.toUpperCase()}`), extension).toBe(media);
+			expect(extensionForMediaType(media), media).toBe(extension);
+		}
+	});
+
 	it("identifies image media types via isImageFormat", () => {
 		const png = mediaTypeForPath("diagram.png");
 		expect(png !== undefined && isImageFormat(png)).toBe(true);
