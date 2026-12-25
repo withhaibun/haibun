@@ -7,11 +7,10 @@ import { actionOK, actionNotOK, getStepperOptionName } from "@haibun/core/lib/do
 import { failWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { type TStepResult } from "@haibun/core/lib/domains/protocol.js";
-import { validatedFeatureStep } from "@haibun/core/lib/call-step.js";
+import { StepCalls, validatedFeatureStep } from "@haibun/core/lib/call-step.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { dispatchStep } from "@haibun/core/lib/step-dispatch.js";
-import { answeredFor } from "@haibun/core/lib/call-step.js";
 import { allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
@@ -51,7 +50,7 @@ class CallerProbe extends AStepper {
 				if (!ref) return actionNotOK(`the snapshot doesn't name the button's reference: ${String(read.result.products?.snapshot)}`);
 				const click = await call("clickBy", { target: ref, method: "reference" });
 				answered.asked = click.result;
-				answered.clicked = await answeredFor(ctx, click.tool, click.result);
+				answered.clicked = await new StepCalls(ctx).answered(click.tool, click.result);
 				return actionOK();
 			},
 		},

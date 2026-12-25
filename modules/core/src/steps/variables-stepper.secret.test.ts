@@ -7,7 +7,7 @@ import { attributedCall, callerAt, runInCall } from "../lib/domains/capability-c
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
 import { AStepper, declareSteps, type CStepper } from "../lib/steps/domains/stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
-import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
+import { StepCalls } from "../lib/steps/pipelines/call-step.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import WayfareStepper from "./wayfare-stepper.js";
@@ -270,8 +270,8 @@ describe("a secret a line states literally", () => {
 		/** Calls `method` as a caller that holds `held`, after a run that doesn't state the secret, and returns how the call ended. */
 		const callOf = async (held: string[], [method, input]: [string, Record<string, string>]) => {
 			const { ran, places } = await statedBy([`given ${TAKEN} as "other"`], LITERAL);
-			const from = { getWorld: () => ran.world, steppers: ran.steppers as AStepper[] };
-			const called = runInCall(callerAt({ held, principal: "did:key:zCaller" }), () => callStatedStepFrom(from, method, input));
+			const calls = StepCalls.of(ran.world, ran.steppers as AStepper[]);
+			const called = runInCall(callerAt({ held, principal: "did:key:zCaller" }), () => calls.stated(method, input));
 			const refused = (err: unknown) => ({ ok: false, errorMessage: errorDetail(err) });
 			return { ran, places, ended: await called.then(({ result }) => result, refused) };
 		};
@@ -323,8 +323,8 @@ describe("a secret a caller names", () => {
 		it.each(NAMINGS)("is refused a call that %s, with the parameter to correct", async (_does, [method, input], field) => {
 			const { ran } = await runWithSecrets(SET_SECRETS);
 			expect(ran.ok, "the instance's own feature takes the secret").toBe(true);
-			const from = { getWorld: () => ran.world, steppers: ran.steppers as AStepper[] };
-			const { result } = await runInCall(call, () => callStatedStepFrom(from, method, input));
+			const calls = StepCalls.of(ran.world, ran.steppers as AStepper[]);
+			const { result } = await runInCall(call, () => calls.stated(method, input));
 			expect(result).toMatchObject({ ok: false, ...fieldRefusal(field, SECRET_ISSUE) });
 			expect(holdsSecret(result), "the refusal doesn't hold the secret").toBe(false);
 		});

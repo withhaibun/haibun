@@ -17,7 +17,7 @@ import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 import { STANDING_QUERY_LABEL } from "../lib/records/domains/invalidation.js";
 import Haibun from "./haibun-stepper.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
-import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
+import { StepCalls } from "../lib/steps/pipelines/call-step.js";
 import { RUN_AUTHORITY, runAsInstance, runAuthorizedWith } from "../lib/domains/capability-context.js";
 import { VERDICT } from "../lib/domains/protocol.js";
 import { waypointAssertions } from "../lib/domains/earl.js";
@@ -136,7 +136,7 @@ describe("the waypoints of a run, as the store holds them", () => {
 		const { world } = result;
 		const steppers = world.runtime.steppers ?? [];
 		const { result: called } = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => world, steppers }, WAYPOINT_ENSURE_METHOD, { [WAYPOINT_OUTCOME_PARAM]: { waypoint: "The door is open", params: {} } }),
+			StepCalls.of(world, steppers).stated(WAYPOINT_ENSURE_METHOD, { [WAYPOINT_OUTCOME_PARAM]: { waypoint: "The door is open", params: {} } }),
 		);
 		expect(called.ok, called.ok ? undefined : called.errorMessage).toBe(true);
 		const held = await recordOf(world.shared.getStore(), STANDING_QUERY_LABEL, waypointQueryIdOf("The door is open", Access.private), AccessQuery.all);
@@ -153,7 +153,7 @@ describe("the waypoints of a run, as the store holds them", () => {
 		holdStalenessStore(world, { store: world.shared.getStore(), readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
 		const steppers = world.runtime.steppers ?? [];
 		const { result: called } = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => world, steppers }, WAYPOINT_ENSURE_METHOD, { [WAYPOINT_OUTCOME_PARAM]: { waypoint: "The door is open", params: {} } }),
+			StepCalls.of(world, steppers).stated(WAYPOINT_ENSURE_METHOD, { [WAYPOINT_OUTCOME_PARAM]: { waypoint: "The door is open", params: {} } }),
 		);
 		expect(called.ok, called.ok ? undefined : called.errorMessage).toBe(true);
 		const held = await recordOf(world.shared.getStore(), STANDING_QUERY_LABEL, waypointQueryIdOf("The door is open", Access.private), AccessQuery.all);

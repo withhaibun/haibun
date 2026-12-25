@@ -12,6 +12,7 @@ import { passWithDefaults, personCall } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
+import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { StepRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import { hostScopedMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { actionOK } from "@haibun/core/lib/domains/util.js";
@@ -23,7 +24,7 @@ import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { writeAttestation } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
-import { callStatedStepFrom, callStepFrom } from "@haibun/core/lib/steps/pipelines/call-step.js";
+import { StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
@@ -67,7 +68,7 @@ class AttestStepper extends AStepper {
 		attestThroughCall: {
 			description: TEST_STEP,
 			gwta: `call to attest {id: ${DOMAIN_TEXT}}`,
-			action: async ({ id }) => (await callStepFrom({ getWorld: () => this.getWorld(), steppers: this.steppers }, `${ATTEST}-attest`, { id })).result,
+			action: async ({ id }) => (await StepCalls.of(this.getWorld(), this.steppers).typed(`${ATTEST}-attest`, { id })).result,
 		},
 	});
 }
@@ -80,13 +81,12 @@ async function actuality() {
 	const authority = new SessionAuthority(actualityClock());
 	authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: false as const, error: "the test verifies no proof" }) }));
 	world.runtime.keys[AUTHORITY_KEY] = authority;
-	return { getWorld: () => world, steppers: world.runtime.steppers ?? [] };
+	return { store: world.shared.getStore(), calls: StepCalls.of(world, world.runtime.steppers ?? []) };
 }
 
 /** The mode of the attestation of `id` the key `by` wrote. */
-async function modeOf(from: Awaited<ReturnType<typeof actuality>>, id: string, by = KEY): Promise<unknown> {
+async function modeOf(store: IQuadStore, id: string, by = KEY): Promise<unknown> {
 	const record = changeRequest(id);
-	const store = from.getWorld().shared.getStore();
 	const modes = [EARL_MODE.manual, EARL_MODE.automatic];
 	const written = await Promise.all(
 		modes.map((mode) => recordOf(store, EARL_LABEL.assertion, attestationId(curieOf(record), quorumTestCase(record).id, by, mode), AccessQuery.all)),
@@ -120,26 +120,26 @@ const THROUGH: [string, string, Record<string, unknown>, string][] = [
 
 describe("an attestation an agent's call writes", () => {
 	it.each(THROUGH)("is automatic through %s", { timeout: 60_000 }, async (_, method, input, id) => {
-		const from = await actuality();
+		const { store, calls } = await actuality();
 		const byAgent: TCallContext = attributedCall(personCall(KEY, [EVERY_ACTION]), MODEL);
-		const { result } = await runInCall(byAgent, () => callStatedStepFrom(from, method, input));
+		const { result } = await runInCall(byAgent, () => calls.stated(method, input));
 		expect(result.ok, result.ok ? undefined : result.errorMessage).toBe(true);
-		expect(await modeOf(from, id)).toBe(EARL_MODE.automatic);
+		expect(await modeOf(store, id)).toBe(EARL_MODE.automatic);
 	});
 
 	it("is automatic on another host from a call the instance's own key signed without an outside caller", { timeout: 60_000 }, async () => {
-		const from = await actuality();
+		const { store, calls } = await actuality();
 		const call = instanceSigned();
 		expect(call.callerKind).toBe(CALLER_KIND.agent);
-		const { result } = await runInCall(call, () => callStatedStepFrom(from, "Haibun-onHost", { hostId: ON_HOST, statement: 'attest "i1"' }));
+		const { result } = await runInCall(call, () => calls.stated("Haibun-onHost", { hostId: ON_HOST, statement: 'attest "i1"' }));
 		expect(result.ok, result.ok ? undefined : result.errorMessage).toBe(true);
-		expect(await modeOf(from, "i1", INSTANCE_KEY)).toBe(EARL_MODE.automatic);
+		expect(await modeOf(store, "i1", INSTANCE_KEY)).toBe(EARL_MODE.automatic);
 	});
 
 	it("is manual where the person's own key made the call, which no agent is attributed to", { timeout: 60_000 }, async () => {
-		const from = await actuality();
-		const { result } = await runInCall(personCall(KEY, [EVERY_ACTION]), () => callStatedStepFrom(from, "LogicStepper-allOf", { statements: 'passes and attest "p1"' }));
+		const { store, calls } = await actuality();
+		const { result } = await runInCall(personCall(KEY, [EVERY_ACTION]), () => calls.stated("LogicStepper-allOf", { statements: 'passes and attest "p1"' }));
 		expect(result.ok, result.ok ? undefined : result.errorMessage).toBe(true);
-		expect(await modeOf(from, "p1")).toBe(EARL_MODE.manual);
+		expect(await modeOf(store, "p1")).toBe(EARL_MODE.manual);
 	});
 });

@@ -12,7 +12,7 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { requestBaseIri, runWithRequestContext } from "@haibun/core/lib/request-context.js";
-import { callStatedStepFrom } from "@haibun/core/lib/steps/pipelines/call-step.js";
+import { StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { carriedRefusal, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { runSteppers, type TWorld } from "@haibun/core/lib/world.js";
 import type { Context, IWebServer } from "@haibun/web-server-hono/defs.js";
@@ -64,7 +64,7 @@ export async function callAsReader({ getWorld }: TAddressRoutes, method: string,
 	const unreached = (refused: TRefusalCause | undefined): boolean =>
 		refused !== undefined && (UNREACHED.includes(refused.cause) || (refused.cause === REFUSAL_CAUSE.invalid && refused.field === named));
 	try {
-		const { result } = await callStatedStepFrom({ getWorld, steppers: runSteppers(getWorld()) }, method, input);
+		const { result } = await StepCalls.of(getWorld(), runSteppers(getWorld())).stated(method, input);
 		if (result.ok) return result.products;
 		if (unreached(result.refused)) return undefined;
 		throw new Error(`${method}: ${result.errorMessage}`);

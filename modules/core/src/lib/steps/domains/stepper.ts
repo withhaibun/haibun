@@ -269,7 +269,7 @@ type TStepperStepBase = TStepReads & {
 	 *  without running one. */
 	answersTheTurn?: boolean;
 	/** The read step that returns what this step changed. It is a step of the same stepper. A model's tool call returns that
-	 *  read's result after this step runs, so the model doesn't request the read next. `answeredFor` in call-step.ts states
+	 *  read's result after this step runs, so the model doesn't request the read next. `StepCalls.answered` in call-step.ts states
 	 *  how a failed step combines with the read. */
 	answeredBy?: string;
 	/** For a claim, what it checks, from its parameters' terms as its line states them: its reasoning task, its axiom and the

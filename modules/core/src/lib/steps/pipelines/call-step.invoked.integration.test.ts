@@ -19,7 +19,7 @@ import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
 import { HOLDER_KIND } from "../../domains/caveats.js";
 import { DOMAIN_FILE_PATH } from "../../domains/domains.js";
 import { WRITE_FILES_ACTION } from "../../domains/storage-port.js";
-import { callInvokedStepFrom, callStatedStepFrom, callStepFrom, NO_INPUT } from "./call-step.js";
+import { NO_INPUT, StepCalls } from "./call-step.js";
 import { requireHeld } from "./gate.js";
 
 const ISSUER = "IssuerStepper";
@@ -52,7 +52,7 @@ class IssuerStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: "issue then notify",
 			capability: `${ISSUER}:chain`,
-			action: async () => (await callStepFrom({ getWorld: () => this.getWorld(), steppers: this.steppers }, NOTIFY, NO_INPUT)).result,
+			action: async () => (await StepCalls.of(this.getWorld(), this.steppers).typed(NOTIFY, NO_INPUT)).result,
 		},
 		copy: {
 			description: TEST_STEP,
@@ -69,32 +69,31 @@ class IssuerStepper extends AStepper {
 async function actuality() {
 	const result = await passWithDefaults([{ path: "/features/start.feature", content: 'given started as "yes"' }], [Haibun, VariablesStepper, LogicStepper, IssuerStepper]);
 	expect(result.ok, result.failure?.error.message).toBe(true);
-	const { world } = result;
-	return { getWorld: () => world, steppers: world.runtime.steppers ?? [] };
+	return StepCalls.of(result.world, result.world.runtime.steppers ?? []);
 }
 
 const UNINVOKED = { refused: { cause: REFUSAL_CAUSE.uninvoked, requires: QUORUM.invokeStep }, remedy: { do: REMEDY.call, step: QUORUM.proposeStep } };
 
 describe("an action the quorum lists", () => {
 	it("is refused to a caller that holds every action, outside an invoked change request's call", async () => {
-		const from = await actuality();
-		const refused = await runAuthorizedWith(RUN_AUTHORITY, () => callStatedStepFrom(from, ISSUE, NO_INPUT)).then(() => ({}), carriedRefusal);
+		const calls = await actuality();
+		const refused = await runAuthorizedWith(RUN_AUTHORITY, () => calls.stated(ISSUE, NO_INPUT)).then(() => ({}), carriedRefusal);
 		expect(refused).toEqual(UNINVOKED);
 	});
 	it("is refused to that caller where the call's argument requires it, and the step's other calls run", async () => {
-		const from = await actuality();
-		const copied = (input: Record<string, unknown>) => runAuthorizedWith(RUN_AUTHORITY, async () => (await callStatedStepFrom(from, COPY, input)).result);
+		const calls = await actuality();
+		const copied = (input: Record<string, unknown>) => runAuthorizedWith(RUN_AUTHORITY, async () => (await calls.stated(COPY, input)).result);
 		expect(await copied({ where: "a.txt" }).catch(carriedRefusal)).toMatchObject(UNINVOKED);
 		expect(await copied(NO_INPUT)).toMatchObject({ ok: true });
 	});
 	it("runs as the call of a change request granted for its action", async () => {
-		const from = await actuality();
-		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => callInvokedStepFrom(from, GRANT, ISSUE, NO_INPUT));
+		const calls = await actuality();
+		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => calls.invoked(GRANT, ISSUE, NO_INPUT));
 		expect(result.ok, result.ok ? undefined : result.errorMessage).toBe(true);
 	});
 	it("is refused to the invoked call of another action, and beneath it", async () => {
-		const from = await actuality();
-		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => callInvokedStepFrom(from, GRANT, ISSUE_THEN_NOTIFY, NO_INPUT));
+		const calls = await actuality();
+		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => calls.invoked(GRANT, ISSUE_THEN_NOTIFY, NO_INPUT));
 		expect(result).toMatchObject({ ok: false, ...UNINVOKED });
 	});
 });

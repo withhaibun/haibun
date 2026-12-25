@@ -8,7 +8,7 @@ import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js
 import type { TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
 import { LONGEST_DURATION_REFUSAL } from "@haibun/core/lib/domains/value-schemas.js";
-import { callStatedStepFrom } from "@haibun/core/lib/call-step.js";
+import { StepCalls } from "@haibun/core/lib/call-step.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { failWithDefaults, getDefaultWorld, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -74,7 +74,7 @@ describe("a step that waits for an event", () => {
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		probing(50);
 		const called = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, "Haibun-until", { statements: "the probe has fired", duration: "2s" }),
+			StepCalls.of(ran.world, ran.world.runtime.steppers ?? []).stated("Haibun-until", { statements: "the probe has fired", duration: "2s" }),
 		);
 		expect(called.result.ok, JSON.stringify(called.result)).toBe(true);
 		expect(remaining).toHaveLength(1);

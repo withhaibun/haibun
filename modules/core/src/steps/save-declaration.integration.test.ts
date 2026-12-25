@@ -13,7 +13,7 @@ import { actionNotOK, actionOK } from "../lib/domains/util.js";
 import { stepOfStatement } from "../lib/actuality/pipelines/resolver.js";
 import { StepValidationSchema, VALIDATE_STEP_METHOD } from "../lib/steps/domains/step-discovery.js";
 import Haibun from "./haibun-stepper.js";
-import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
+import { StepCalls } from "../lib/steps/pipelines/call-step.js";
 import { STANDING_QUERY_LABEL } from "../lib/records/domains/invalidation.js";
 import { runEngineCopy } from "../lib/records/domains/engine-writes.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
@@ -77,15 +77,15 @@ class SavedWaypointProbe extends AStepper {
 			gwta: `enter {line: ${DOMAIN_TEXT}} in the step form`,
 			action: async ({ line }) => {
 				const world = this.getWorld();
-				const from = { getWorld: () => world, steppers: world.runtime.steppers as AStepper[] };
+				const calls = StepCalls.of(world, world.runtime.steppers as AStepper[]);
 				// The form reads which step the line states, and calls that method with the values it is given.
-				const { result: asked } = await callStatedStepFrom(from, VALIDATE_STEP_METHOD, { text: String(line) });
+				const { result: asked } = await calls.stated(VALIDATE_STEP_METHOD, { text: String(line) });
 				const validation = StepValidationSchema.parse(asked.ok ? asked.products : undefined);
 				if (!validation.valid) {
 					Object.assign(entered, { valid: false, error: validation.error });
 					return actionOK();
 				}
-				const { result } = await callStatedStepFrom(from, validation.method, validation.values);
+				const { result } = await calls.stated(validation.method, validation.values);
 				const queries = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: STANDING_QUERY_LABEL }, MAX_PAGE_ROWS);
 				Object.assign(entered, { valid: true, ok: result.ok, queries: queries.map((query) => String(query.name)) });
 				return actionOK();

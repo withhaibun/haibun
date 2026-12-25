@@ -3,7 +3,7 @@
  * background is one step that holds its lines.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { callStatedStepFrom } from "@haibun/core/lib/call-step.js";
+import { StepCalls } from "@haibun/core/lib/call-step.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import { DEF_PROTO_OPTIONS, passWithDefaults } from "@haibun/core/lib/test/lib.js";
@@ -47,8 +47,7 @@ describe("a call's statements", () => {
 		({ world } = ran);
 	});
 	const calls = async (method: string, input: Record<string, unknown>) => {
-		const from = { getWorld: () => world, steppers: world.runtime.steppers ?? [] };
-		return (await runAuthorizedWith(RUN_AUTHORITY, () => callStatedStepFrom(from, method, input))).result;
+		return (await runAuthorizedWith(RUN_AUTHORITY, () => StepCalls.of(world, world.runtime.steppers ?? []).stated(method, input))).result;
 	};
 
 	/** The refusal of a call's statements, with why as its issue. */

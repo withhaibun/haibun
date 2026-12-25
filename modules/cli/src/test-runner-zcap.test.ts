@@ -13,7 +13,7 @@ import { SUPERVISOR_CAPABILITIES } from "./domains/run.js";
 import { openRunRegistry } from "@haibun/core/lib/step-registry.js";
 import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
-import { callStepByName } from "@haibun/core/lib/call-step.js";
+import { StepCalls } from "@haibun/core/lib/call-step.js";
 import { runAuthorizedWith, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { getDefaultWorld, callOfTest, warmPipeline } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
@@ -44,11 +44,11 @@ function harness() {
 	for (const s of steppers) void s.setWorld(world, steppers);
 	// Opens the registry the way the Executor opens it. A step calls another step through this registry.
 	const registry = openRunRegistry(world, steppers);
-	/** Calls a step by name through callStepByName, as a caller without a feature file does. Held actions authorize the
+	/** Calls a step by name through `StepCalls`, as a caller without a feature file does. Held actions authorize the
 	 *  call the way they authorize a statement narrowed to them. A presented capability authorizes the call the way an RPC
 	 *  or MCP caller is authorized. */
 	const call = async (method: string, input: Record<string, unknown> = {}, held?: string[], presented?: string) => {
-		const dispatch = () => callStepByName({ registry, world, steppers }, method, input);
+		const dispatch = () => new StepCalls({ registry, world, steppers }).typed(method, input);
 		if (presented !== undefined) return await runInCall({ ...callOfTest(), capabilityAction: presented, held: held ?? presented }, dispatch);
 		return held ? await runAuthorizedWith(held, dispatch) : await dispatch();
 	};

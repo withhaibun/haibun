@@ -44,7 +44,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { distinctOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import * as z from "zod";
-import { callStatedStepFrom } from "@haibun/core/lib/call-step.js";
+import { StepCalls } from "@haibun/core/lib/call-step.js";
 import GraphSourceStepper, { filterTopologyMissingRefusal, unstatedFormatIssue } from "./graph-source-stepper.js";
 import { RecordsAxiomsProductsSchema, ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "./domains/graph-view.js";
 import { augmentViewHypermedia } from "@haibun/core/lib/steps/derivations/step-hypermedia.js";
@@ -518,15 +518,13 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 			method: stepMethodName("GraphSourceStepper", "graphQuery"),
 			params: { query: { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) } },
 		};
-		const called = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, LIMITED_TO_METHOD, { count: 1, statement }),
-		);
+		const called = await runAuthorizedWith(RUN_AUTHORITY, () => StepCalls.of(ran.world, ran.world.runtime.steppers ?? []).stated(LIMITED_TO_METHOD, { count: 1, statement }));
 		expect(called.result.ok, JSON.stringify(called.result)).toBe(true);
 		expect(rows(called.result.products).total).toBe(2);
 		const ordered = { method: stepMethodName("Haibun", "orderedBy"), params: { field: "generatedAtTime", statement } };
 		const skipped = { method: SKIPPING_METHOD, params: { count: 1, statement: ordered } };
 		const nested = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, LIMITED_TO_METHOD, { count: 1, statement: skipped }),
+			StepCalls.of(ran.world, ran.world.runtime.steppers ?? []).stated(LIMITED_TO_METHOD, { count: 1, statement: skipped }),
 		);
 		expect(nested.result.ok, JSON.stringify(nested.result)).toBe(true);
 		const page = rows(nested.result.products);

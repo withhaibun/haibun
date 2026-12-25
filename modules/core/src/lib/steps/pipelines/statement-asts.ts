@@ -62,7 +62,7 @@ export class StatementLines {
 	private astOfCall(method: string, input: Record<string, unknown>): TStatementAst {
 		const tool = runRegistry(this.world).named(method);
 		if (tool.stepDef === undefined) throw new Error(`${method} runs at another host, which holds its statement. State a call of a step this process runs.`);
-		const stated = statedLines(tool, input, this.world);
+		const stated = statedLines(tool, input, this.world.domains);
 		return statementOf(this.resolver().withStatements(featureStepOfCall(tool, stated, stated, [0])), this.world.domains);
 	}
 

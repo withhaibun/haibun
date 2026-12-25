@@ -13,7 +13,7 @@ import { SEQ_PATH_FIELD, actualityFeatureOf } from "@haibun/core/lib/seq-path.js
 import { stepDefinitions } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { stepperContext } from "@haibun/core/lib/step-dispatch.js";
-import { callStepByName, NO_INPUT } from "@haibun/core/lib/steps/pipelines/call-step.js";
+import { NO_INPUT, StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { viewShown } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { runUnrecorded, shownTo } from "@haibun/core/lib/domains/capability-context.js";
@@ -142,7 +142,7 @@ async function viewProductsOf(scope: TReportScope): Promise<Record<string, unkno
 	for (const stepper of steppers) {
 		for (const name of REFRESHED_AT_THE_END.filter((one) => stepper.steps[one] !== undefined)) {
 			const key = stepMethodName(stepper, name);
-			const products = await productsIn(world, key, async () => (await runUnrecorded(() => callStepByName(ctx, key, NO_INPUT))).result);
+			const products = await productsIn(world, key, async () => (await runUnrecorded(() => new StepCalls(ctx).typed(key, NO_INPUT))).result);
 			if (products !== undefined) viewProducts[key] = products;
 		}
 	}

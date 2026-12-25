@@ -144,7 +144,7 @@ describeRepositoryRules({
 			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
 			"modules/core/src/lib/pipelines/urakata.ts",
 			"modules/core/src/lib/records/root.ts",
-			"modules/core/src/lib/steps/pipelines/call-step.ts",
+			"modules/core/src/lib/steps/pipelines/component-calls.ts",
 			"modules/core/src/steps/authority-stepper.ts",
 			"modules/web-server-hono/src/adapters/server-hono.ts",
 			"modules/web-server-hono/src/pipelines/dispatch-call.ts",

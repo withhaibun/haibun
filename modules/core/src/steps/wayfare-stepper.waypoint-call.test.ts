@@ -14,7 +14,7 @@ import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/dom
 import { runRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { notOnePredicateRefusal } from "../lib/actuality/pipelines/resolver.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal-terms.js";
-import { callStatedStepFrom, validatedFeatureStep } from "../lib/steps/pipelines/call-step.js";
+import { StepCalls, validatedFeatureStep } from "../lib/steps/pipelines/call-step.js";
 import { validateToolInput } from "../lib/steps/derivations/tool-validation.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "../lib/domains/capability-context.js";
 import { StatedStatementSchema } from "../lib/steps/domains/statement-value.js";
@@ -59,16 +59,14 @@ describe("a waypoint call", () => {
 
 	it("proves the waypoint, running its wayfare with the call's value", async () => {
 		const { world, steppers } = await actuality();
-		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => world, steppers }, WAYPOINT_ENSURE_METHOD, callOf(OUTCOME, { who: "Ada" })),
-		);
+		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => StepCalls.of(world, steppers).stated(WAYPOINT_ENSURE_METHOD, callOf(OUTCOME, { who: "Ada" })));
 		expect(result.ok, result.ok ? undefined : result.errorMessage).toBe(true);
 		expect(await world.shared.get("greeted")).toBe("Ada");
 	});
 
 	it("refuses a call of an outcome that isn't a waypoint's in scope as it arrives, at the parameter that states it", async () => {
 		const { world, steppers } = await actuality();
-		const called = runAuthorizedWith(RUN_AUTHORITY, () => callStatedStepFrom({ getWorld: () => world, steppers }, WAYPOINT_ENSURE_METHOD, callOf("Waved {who}", { who: "Ada" })));
+		const called = runAuthorizedWith(RUN_AUTHORITY, () => StepCalls.of(world, steppers).stated(WAYPOINT_ENSURE_METHOD, callOf("Waved {who}", { who: "Ada" })));
 		await expect(called).rejects.toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.invalid, field: WAYPOINT_OUTCOME_PARAM },
 			message: expect.stringContaining(notOnePredicateRefusal("Waved {who}", 0)),

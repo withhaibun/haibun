@@ -8,7 +8,7 @@ import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { LIST_LIMIT_FIELD } from "@haibun/core/lib/steps/domains/query-bound.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { callStatedStepFrom } from "@haibun/core/lib/call-step.js";
+import { StepCalls } from "@haibun/core/lib/call-step.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { failWithDefaults, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -84,9 +84,7 @@ describe("a step that lists under a limit", () => {
 		const ran = await testWithWorld(getTestWorldWithOptions(), "limited to 1, list the rows", STEPPERS);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		bounds.length = 0;
-		const called = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, LIMITED_TO_METHOD, { count: 2, statement }),
-		);
+		const called = await runAuthorizedWith(RUN_AUTHORITY, () => StepCalls.of(ran.world, ran.world.runtime.steppers ?? []).stated(LIMITED_TO_METHOD, { count: 2, statement }));
 		expect(called.result.ok, JSON.stringify(called.result)).toBe(true);
 		expect(bounds).toEqual([2]);
 	});
@@ -94,9 +92,7 @@ describe("a step that lists under a limit", () => {
 	it("is refused as a call that states no limit, and isn't called", async () => {
 		const ran = await testWithWorld(getTestWorldWithOptions(), "limited to 1, list the rows", STEPPERS);
 		bounds.length = 0;
-		const called = await runAuthorizedWith(RUN_AUTHORITY, () =>
-			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, "ProbeStepper-listed", {}),
-		);
+		const called = await runAuthorizedWith(RUN_AUTHORITY, () => StepCalls.of(ran.world, ran.world.runtime.steppers ?? []).stated("ProbeStepper-listed", {}));
 		expect(called.result).toMatchObject(UNBOUNDED);
 		expect(bounds).toEqual([]);
 	});

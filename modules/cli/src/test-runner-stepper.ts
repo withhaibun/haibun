@@ -32,7 +32,7 @@ import { actionNotOK, actionOK, actionOKWithProducts, basesFrom, boolOrError, ge
 import { actionRefused, REMEDY, refusedResult, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { boundRefusal, fieldRefusal, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
-import { callStepFrom } from "@haibun/core/lib/call-step.js";
+import { StepCalls } from "@haibun/core/lib/call-step.js";
 import { inCall, runAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -573,9 +573,9 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	}
 
 	/** Calls a supervisor step or a standing test run's step, and parses its products with the given schema, so a wrong
-	 *  shape fails here. callStepFrom throws with the name of the missing step in a process that doesn't load InstanceStepper. */
+	 *  shape fails here. The call throws with the name of the missing step in a process that doesn't load InstanceStepper. */
 	private async callSupervisor<S extends z.ZodTypeAny>(schema: S, method: string, input: Record<string, unknown>): Promise<{ ok: true; products: z.infer<S> } | TNotCalled> {
-		const called = await callStepFrom(this, method, input);
+		const called = await StepCalls.of(this.getWorld(), this.steppers).typed(method, input);
 		if (!called.result.ok) {
 			const { errorMessage, refused, remedy } = called.result;
 			return { ok: false, why: `${method}: ${errorMessage}`, ...(refused === undefined || remedy === undefined ? {} : { refusal: { refused, remedy } }) };

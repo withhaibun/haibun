@@ -112,7 +112,7 @@ export const StepDescriptorSchema = z
 		/** Whether the step's result is the response to the turn that called it. That turn ends with the result and doesn't
 		 *  send its model another request. */
 		answersTheTurn: z.boolean(),
-		/** The read step that returns what the step changed, where the step names one. answeredFor calls it after the step,
+		/** The read step that returns what the step changed, where the step names one. `StepCalls.answered` calls it after the step,
 		 *  whether the step passed or failed. */
 		answeredBy: OptionalText,
 		/** The origin of the instance that runs the step, where another instance runs it. A transport calls the step at
