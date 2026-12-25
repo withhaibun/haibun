@@ -625,13 +625,13 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 						],
 						settings: { openGroup: open, concernFor: (group) => pageConcern("polymorphic-settings", group), onGroup: (group) => this.openGroup(group) },
 					})}
+					${
+						// U-DECISION: the axioms control is the shared icon button, named by its operation, so its accessible name isn't its glyph.
+						this.usesExternalData
+							? ""
+							: iconToggle({ concern: pageConcern("polymorphic-axioms"), symbol: SHU_SYMBOLS.axioms, press: (e) => void this.openAxioms(undefined, addsToSelection(e)) })
+					}
 				</div>
-				${
-					// U-DECISION: the axioms control is the shared icon button, named by its operation, so its accessible name isn't its glyph.
-					this.usesExternalData
-						? ""
-						: iconToggle({ concern: pageConcern("polymorphic-axioms"), symbol: SHU_SYMBOLS.axioms, press: (e) => void this.openAxioms(undefined, addsToSelection(e)) })
-				}
 				<div class="view-refusals">
 					${loadRefusalTpl(this.#axioms)}
 					${this.readRefusalsTpl()}

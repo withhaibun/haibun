@@ -56,9 +56,12 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 			::slotted([column-type="query"]:not([collapsed])) { flex: 0 0 100%; order: 0; height: 40vh; height: 40dvh; max-height: 75vh; max-height: 75dvh; }
 			::slotted([column-type="query"].query-alone) { height: 100%; max-height: none; }
 			::slotted(:not([column-type="query"])) { order: 1; flex: 1 1 200px; min-width: 200px; }
-			/* A wrapped column takes at least the window's height under the index, so a view that fills its pane, as the graph's scene does, has a
-			   height to fill. A docked pane keeps its own height along the bottom. */
-			::slotted(:not([column-type="query"]):not([docked])) { min-height: 60vh; min-height: 60dvh; }
+			/* C-DECISION: a wrapped column takes the window's height under the index, neither less nor more. A view that fills its pane, as the graph's
+			   scene does, has a height to fill, and a view longer than that scrolls in its pane as it does in a wide window. A column as tall as its
+			   content would scroll the strip in its place, so a reader's place in it is lost as the window narrows, and a record that takes in its
+			   fields moves the columns after it out of the window. A maximized column takes the strip. A docked pane keeps its own height. */
+			::slotted(:not([column-type="query"]):not([docked])) { height: 60vh; height: 60dvh; }
+			::slotted([data-maximized]:not([docked])) { height: 100%; max-height: none; }
 		}
 	`,
 	];
