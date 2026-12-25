@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * PolymorphicCamera.frame(fit) frames a time-DEEP but XY-clustered graph usably. The time axis (z) normalizes to fill its
  * full depth for ANY date range, so a multi-time graph is always a deep ribbon; framing by the 3D bounding-sphere radius
@@ -6,11 +7,12 @@
  * keeping the nearest-z node in front of the lens. This pins the distance the fit reaches.
  */
 import { describe, it, expect } from "vitest";
+import { PerspectiveCamera, Vector3 } from "three";
 import { PolymorphicCamera, clearStripOffset, coveredTogether, type CameraDeps, type GanttExtent } from "./camera.js";
 import { FRAME, REFRAME, type ReframeMode } from "../domains/views.js";
 import type { TFramingCause } from "../../../domains/graph-blips.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { NDC_SPAN } from "../derivations/project.js";
+import { NDC_SPAN, ndcToClient, type TClientPoint } from "../derivations/project.js";
 import { FRAMED_SPAN, screenShare, type TProjected } from "../../../test/screen-share.js";
 import { settableVector } from "../../../test/scene-layout.js";
 
@@ -43,6 +45,7 @@ function harness(nodes: Array<{ x: number; y: number; z: number }>) {
 		reframeMode: () => REFRAME.front,
 		laneExtent: () => null,
 		refreshPickBounds: () => undefined,
+		draw: () => undefined,
 		devicePixelRatio: () => 1,
 		framed: () => undefined,
 	};
@@ -540,7 +543,7 @@ describe("PolymorphicCamera.syncViewport", () => {
 		const sized: number[][] = [];
 		const renderer = { getPixelRatio: () => ratio, setPixelRatio: (r: number) => (ratio = r), setSize: (w: number, h: number) => sized.push([w, h]) };
 		const canvas = { width: 400, height: 300 } as HTMLCanvasElement;
-		const camera = { aspect: 1, updateProjectionMatrix: () => undefined };
+		const camera = { aspect: 1, view: null, updateProjectionMatrix: () => undefined, clearViewOffset: () => undefined };
 		let device = 1;
 		const cam = new PolymorphicCamera({
 			camera: () => camera as unknown as ReturnType<CameraDeps["camera"]>,
@@ -553,6 +556,7 @@ describe("PolymorphicCamera.syncViewport", () => {
 			reframeMode: () => REFRAME.front,
 			laneExtent: () => null,
 			refreshPickBounds: () => undefined,
+			draw: () => undefined,
 			devicePixelRatio: () => device,
 			framed: () => undefined,
 		});
@@ -562,5 +566,135 @@ describe("PolymorphicCamera.syncViewport", () => {
 		cam.syncViewport();
 		expect(ratio).toBe(device);
 		expect(sized).toEqual([[400, 300]]);
+	});
+});
+
+describe("a view expanded in place", () => {
+	/** The canvas of a graph embedded in a pane, and the canvas the same graph has in the whole window, under its head. */
+	const INLINE = new DOMRect(618.5, 402.25, 617.5, 258.5);
+	const WHOLE = new DOMRect(0, 41.5, 1400, 858.5);
+	const SMALLER = new DOMRect(0, 41.5, 1100, 700);
+	/** A host narrower than the nodes draw in `INLINE`, so a view fitted to it draws them closer together. */
+	const NARROW = new DOMRect(20, 402.25, 60, 258.5);
+
+	/** The scene's camera, a three.js one, over a container that a test gives another box of the page, with the pixel each node draws at. */
+	function expanding() {
+		let box = INLINE;
+		const canvas = { width: 0, height: 0 };
+		const camera = new PerspectiveCamera(80, Math.floor(INLINE.width) / Math.floor(INLINE.height), 0.1, 10_000);
+		const controls = { target: new Vector3(), object: camera, panSpeed: 1, update: () => camera.lookAt(controls.target.x, controls.target.y, controls.target.z) };
+		let drawn = 0;
+		const cam = new PolymorphicCamera({
+			camera: () => camera as unknown as ReturnType<CameraDeps["camera"]>,
+			controls: () => controls as unknown as ReturnType<CameraDeps["controls"]>,
+			container: () => ({ clientWidth: Math.floor(box.width), clientHeight: Math.floor(box.height), getBoundingClientRect: () => box }) as HTMLElement,
+			renderer: () => ({ getPixelRatio: () => 1, setPixelRatio: () => undefined, setSize: (width, height) => Object.assign(canvas, { width, height }) }),
+			canvas: () => canvas as HTMLCanvasElement,
+			drawnPoints: () => SPREAD_OUT,
+			hasNodes: () => true,
+			reframeMode: () => REFRAME.front,
+			laneExtent: () => null,
+			refreshPickBounds: () => undefined,
+			draw: () => void drawn++,
+			devicePixelRatio: () => 1,
+			framed: () => undefined,
+		});
+		const give = (next: DOMRect) => (): void => void (box = next);
+		const pixels = (): TClientPoint[] => {
+			camera.updateMatrixWorld(true);
+			return SPREAD_OUT.map(({ x, y, z }) => ndcToClient(new Vector3(x, y, z).project(camera), box));
+		};
+		const scales = (): (number | null)[] => SPREAD_OUT.map((at) => cam.worldPerPxAt(at));
+		cam.onContainerResize();
+		cam.frame(FRAME.front);
+		return { cam, camera, canvas, controls, give, pixels, scales, draws: () => drawn };
+	}
+
+	const expectSame = (now: readonly TClientPoint[], before: readonly TClientPoint[]): void => {
+		for (const [at, { x, y }] of now.entries()) {
+			const was = itemAt(before, at);
+			expect(Math.hypot(x - was.x, y - was.y), `node ${at} at (${x}, ${y}), which drew at (${was.x}, ${was.y})`).toBeLessThan(0.01);
+		}
+	};
+
+	it("keeps each node at its pixel on the page and at its scale, whatever its depth, as it expands and as it returns", () => {
+		const { cam, canvas, give, pixels, scales } = expanding();
+		const [at, scale] = [pixels(), scales()];
+		cam.expandInPlace(give(WHOLE));
+		expect(canvas, "the drawing buffer covers the whole canvas").toEqual({ width: 1400, height: 858 });
+		expectSame(pixels(), at);
+		expect(scales()).toEqual(scale);
+		cam.collapseInPlace(give(INLINE), FRAME.fit);
+		expect(canvas).toEqual({ width: 617, height: 258 });
+		expectSame(pixels(), at);
+		expect(scales()).toEqual(scale);
+	});
+
+	it("draws the scene as its drawing buffer takes a size, so the page doesn't show an empty canvas between two frames", () => {
+		const { cam, give, draws } = expanding();
+		const before = draws();
+		cam.expandInPlace(give(WHOLE));
+		expect(draws()).toBe(before + 1);
+	});
+
+	it("keeps the picture through a resize of the window, a column's settled resize and a rest of the layout", () => {
+		const { cam, camera, give, pixels, scales } = expanding();
+		const [at, scale] = [pixels(), scales()];
+		cam.expandInPlace(give(WHOLE));
+		give(SMALLER)();
+		camera.aspect = SMALLER.width / SMALLER.height; // as A-Frame's own resize sets it
+		cam.onContainerResize();
+		cam.keepFitted(false);
+		expectSame(pixels(), at);
+		expect(scales()).toEqual(scale);
+	});
+
+	it("leaves the view to the scene's own fit after it returns, unless the reader moved the camera", () => {
+		const fitsAgain = (moves: boolean): boolean => {
+			const { cam, give, pixels } = expanding();
+			cam.expandInPlace(give(WHOLE));
+			if (moves) cam.takeControl();
+			cam.collapseInPlace(give(INLINE), FRAME.fit);
+			give(NARROW)();
+			cam.syncViewport();
+			const spread = (): number => Math.max(...pixels().map(({ x }) => x)) - Math.min(...pixels().map(({ x }) => x));
+			const kept = spread();
+			cam.keepFitted(false);
+			return spread() < kept - 1;
+		};
+		expect([fitsAgain(false), fitsAgain(true)]).toEqual([true, false]);
+	});
+
+	it("pans by the pixels the pointer moves over", () => {
+		const { cam, controls, give } = expanding();
+		cam.expandInPlace(give(WHOLE));
+		expect(controls.panSpeed, "the controls divide a drag by the canvas's height").toBeCloseTo(858 / 258, 6);
+		cam.collapseInPlace(give(INLINE), FRAME.fit);
+		expect(controls.panSpeed).toBe(1);
+	});
+
+	it("centres a followed node on the expanded canvas, at the zoom the reader set", () => {
+		const { cam, controls, give, pixels, scales } = expanding();
+		cam.expandInPlace(give(WHOLE));
+		const zoom = cam.worldPerPxAt(controls.target) as number;
+		cam.centerOn(itemAt(SPREAD_OUT, 0));
+		const { x, y } = itemAt(pixels(), 0);
+		expect(x).toBeCloseTo(WHOLE.x + WHOLE.width / 2, 0);
+		expect(y).toBeCloseTo(WHOLE.y + WHOLE.height / 2, 0);
+		expect(scales()[0]).toBeCloseTo(zoom, 9);
+	});
+
+	it("fits the whole canvas where the reader fits it, and is fitted to its host again as it returns", () => {
+		const { cam, camera, give, pixels } = expanding();
+		const at = pixels();
+		cam.expandInPlace(give(WHOLE));
+		cam.reframe(FRAME.fit, "fit");
+		expect(camera.view?.enabled).toBe(false);
+		expect(camera.aspect).toBeCloseTo(1400 / 858, 9);
+		const across = pixels().map(({ x }) => x);
+		expect((Math.max(...across) + Math.min(...across)) / 2, "the graph is centred on the whole canvas").toBeGreaterThan(WHOLE.width / 3);
+		cam.collapseInPlace(give(INLINE), FRAME.fit);
+		expect(camera.fov, "the lens is the one the view was made with").toBe(80);
+		expectSame(pixels(), at);
 	});
 });

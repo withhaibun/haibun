@@ -12,6 +12,7 @@ import { shownOrReported } from "../controllers/artifact-controller.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
 import { shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS } from "./styles.js";
 import { shadowHostOf } from "../domains/element-shapes.js";
+import { enterTopLayer, leaveTopLayer } from "./top-layer.js";
 
 /**
  * The frame's styles. An expanded frame's content is pinned to the document column's box on screen, which pinToColumn reads,
@@ -107,7 +108,7 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 		}
 		// A virtualizer moves a row's elements as a reader scrolls, and an element taken out of the document leaves the top
 		// layer, so an expanded frame enters it again where it is connected again.
-		if (this.expanded) this.showInTopLayer();
+		if (this.expanded) enterTopLayer(this.frame());
 	}
 
 	/** The document column the frame shows in: the shadow host, which is the scroll container. */
@@ -156,8 +157,8 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 		if (!on) this.style.removeProperty("height");
 		this.expanded = on;
 		this.classList.toggle(FULLSCREEN, on);
-		if (on) this.showInTopLayer();
-		else this.leaveTopLayer();
+		if (on) enterTopLayer(this.frame());
+		else leaveTopLayer(this.frame());
 		if (!on) this.stepText = "";
 		this.observeColumn(on);
 		if (!on) return;
@@ -171,23 +172,6 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 		const frame = this.shadowRoot?.querySelector<HTMLElement>(".frame");
 		if (!frame) throw new Error("<shu-artifact-frame> can't expand before it has rendered. Expand it once it is connected to the page.");
 		return frame;
-	}
-
-	/** Shows the frame's content in the top layer as a popover: the frame is inside a transformed virtualizer row, a stacking
-	 *  context a z-index doesn't leave, so later rows' tiles would paint over it. "manual" keeps light dismiss off, so Escape
-	 *  and the control close it. */
-	private showInTopLayer(): void {
-		const frame = this.frame();
-		frame.setAttribute("popover", "manual");
-		if (!frame.matches(":popover-open")) frame.showPopover();
-	}
-
-	/** Takes the frame's content out of the top layer. */
-	private leaveTopLayer(): void {
-		const frame = this.frame();
-		if (!frame.hasAttribute("popover")) return;
-		frame.hidePopover();
-		frame.removeAttribute("popover");
 	}
 
 	/** A press on the image itself expands or collapses the frame; an iframe, a pre or a link keeps its own behaviour. */

@@ -12,7 +12,7 @@ const NODE: FGNode = { id: "a", name: "a", type: "Note", x: 1, y: 2, z: 3 };
 describe("the renderers of a graph", () => {
 	it("gives the graph library a new node factory for each rebuild, since the library runs a factory it holds once for each node", () => {
 		const given: Array<(n: FGNode) => unknown> = [];
-		const graph = { graphData: () => undefined, width: () => ({ height: () => undefined }), nodeThreeObject: (fn: (n: FGNode) => unknown) => given.push(fn) };
+		const graph = { graphData: () => undefined, nodeThreeObject: (fn: (n: FGNode) => unknown) => given.push(fn) };
 		const renderer = threeRenderer(graph, ({ id }) => id);
 		renderer.rebuildNodes();
 		renderer.rebuildNodes();
@@ -22,13 +22,12 @@ describe("the renderers of a graph", () => {
 	});
 
 	it("passes each call of a composite to every medium", () => {
-		const media = [0, 1].map(() => ({ size: vi.fn(), draw: vi.fn(), rebuildNodes: vi.fn() }));
+		const media = [0, 1].map(() => ({ draw: vi.fn(), rebuildNodes: vi.fn() }));
 		const drawn = { nodes: [NODE], links: [] };
 		const composite = compositeRenderer(...media);
-		composite.size(800, 600);
 		composite.draw(drawn);
 		composite.rebuildNodes();
-		for (const medium of media) expect([medium.size.mock.calls, medium.draw.mock.calls, medium.rebuildNodes.mock.calls]).toEqual([[[800, 600]], [[drawn]], [[]]]);
+		for (const medium of media) expect([medium.draw.mock.calls, medium.rebuildNodes.mock.calls]).toEqual([[[drawn]], [[]]]);
 	});
 
 	it("describes a drawn graph in one sentence with the count of each type", () => {

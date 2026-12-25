@@ -15,7 +15,6 @@ export type TDrawn = { nodes: FGNode[]; links: FGLink[] };
  *  the same path as one that displays it. A renderer doesn't hold a second model: it is handed what the pipeline already
  *  produced, and what it displayed is read back through the scene's own snapshot. */
 export type TGraphRenderer = {
-	size(width: number, height: number): void;
 	draw(drawn: TDrawn): void;
 	/** The node shapes changed kind (a chip became a bar), not just their places. */
 	rebuildNodes(): void;
@@ -23,6 +22,9 @@ export type TGraphRenderer = {
 
 /** A 4x4 matrix's 16 entries, column-major, as three.js holds them in `Matrix4.elements`. */
 export type TMatrix4Elements = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+
+/** The part of a larger picture a camera draws, in CSS pixels from the larger picture's top-left corner. */
+export type TPictureView = { enabled: boolean; fullWidth: number; fullHeight: number; offsetX: number; offsetY: number; width: number; height: number };
 
 /** The slice of the three.js camera the view drives: its framing, its position, and its orientation. */
 export type TSceneCamera = {
@@ -32,6 +34,10 @@ export type TSceneCamera = {
 	/** The view's up vector, which a framing sets. */
 	up: Vec3;
 	updateProjectionMatrix(): void;
+	/** The part of a larger picture the camera draws, null or disabled where it draws the whole of its own. */
+	view: TPictureView | null;
+	setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, width: number, height: number): void;
+	clearViewOffset(): void;
 	getWorldDirection?(target: Vec3): Vec3;
 	/** Columns 0/1 are the camera's right and up axes, for screen-oriented placement. */
 	matrixWorld?: { elements: TMatrix4Elements };

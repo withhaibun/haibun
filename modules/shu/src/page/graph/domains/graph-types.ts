@@ -130,6 +130,8 @@ export const GRAPH_SCENE_EVENT = {
 	SCENE_CHANGED: "graph-scene-changed",
 	/** An edge a reader chose: its linkKey, stored predicate, and the type that declares the relation. */
 	EDGE_CHOSEN: "graph-edge-chosen",
+	/** The reader pressed the empty space of the graph. */
+	GROUND_PRESSED: "graph-ground-pressed",
 	/** An embed scope that shows the schema chips: {types}. */
 	SCOPE_REVEALED: "graph-scope-revealed",
 } as const;

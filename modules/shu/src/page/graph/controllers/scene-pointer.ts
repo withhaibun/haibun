@@ -28,6 +28,8 @@ export type TScenePointerDeps = {
 	applyFocus: () => void;
 	/** The click opens the node's column. */
 	open: (node: FGNode, e: MouseEvent) => void;
+	/** The click was on empty space. */
+	groundPressed: () => void;
 	/** A node the reader dropped no longer follows the data pin. */
 	releaseDataPin: (id: string) => void;
 	/** Records where the reader left the node, for the host to persist. */
@@ -62,6 +64,7 @@ export class ScenePointer {
 		}
 		if (node) return open(node, e);
 		ego.hide();
+		this.deps.groundPressed();
 		if (selectedId()) dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([], appAccessLevel()) });
 	};
 

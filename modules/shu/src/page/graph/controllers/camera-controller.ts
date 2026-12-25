@@ -48,8 +48,9 @@ type TCameraControllerDeps = {
 	project: (id: string) => TClientPoint | null;
 	/** The scene's reading guide, which covers the canvas while it shows. */
 	guide: () => HTMLElement | null;
-	sizeRenderer: (width: number, height: number) => void;
 	refreshPickBounds: () => void;
+	/** Draws the scene now, as its drawing buffer takes a size. */
+	draw: () => void;
 	markDirty: (cause: TWakeCause, grace?: number) => void;
 	/** The camera rested after it moved, so what the picture shows changed. */
 	rested: () => void;
@@ -118,6 +119,7 @@ export class CameraController {
 			reframeMode: deps.reframeMode,
 			laneExtent: deps.laneExtent,
 			refreshPickBounds: deps.refreshPickBounds,
+			draw: deps.draw,
 			devicePixelRatio: () => window.devicePixelRatio,
 			framed: deps.framed,
 		});
@@ -200,18 +202,29 @@ export class CameraController {
 		return controls;
 	}
 
-	/** The column's size changed: once its animation settles, size the renderer to it, keep the load-time fit where the reader
-	 *  hasn't taken the camera, and keep the followed node in view, since a resize moves where the reader can see. */
-	fitFrame(container: HTMLElement): void {
+	/** The column's size changed: once its animation settles, keep the load-time fit where the reader
+	 *  hasn't taken the camera, and keep the followed node in view, since a resize moves where the reader can see. A view that holds
+	 *  the picture it was expanded from isn't framed. */
+	fitFrame(): void {
 		this.#fitFrameTimer?.();
 		this.#fitFrameTimer = pageClock().after(FIT_FRAME_MS, () => {
 			this.#fitFrameTimer = undefined;
-			const w = container.clientWidth;
-			const h = container.clientHeight;
-			if (w && h) this.deps.sizeRenderer(w, h);
+			if (this.camera.holdsPicture) return;
 			if (this.deps.layoutRests()) this.keepFitted(false);
 			this.keepFollowedInView();
 		});
+	}
+
+	/** Expands the scene in place, as `grow` gives its container more of the page: what it draws keeps its place on the page. */
+	expandInPlace(grow: () => void): void {
+		this.camera.expandInPlace(grow);
+		this.deps.markDirty("resize");
+	}
+
+	/** Returns the scene to the container `shrink` gives it back, as it was drawn there. */
+	collapseInPlace(shrink: () => void): void {
+		this.camera.collapseInPlace(shrink, this.deps.fitMove());
+		this.deps.markDirty("resize");
 	}
 
 	/** Keep the load-time fit, apart from while the graph follows a node, which frames that node instead. */

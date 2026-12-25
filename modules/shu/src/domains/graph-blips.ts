@@ -51,7 +51,22 @@ export type TFramingCause = (typeof FRAMING_CAUSES)[number];
  *  taken the camera by a pan, a zoom, an orbit or a node open before the move, so a move that undid a reader's zoom reads as one. */
 export const GRAPH_FRAMING_BLIP = "haibun.shu.graph.framing";
 
+/** An embedded scene expanded to the whole window, or returned to its host. `value` is the farthest, in pixels, that a node draws from where it drew
+ *  before, `expanded` states which of the two it was, and `nodes` counts the nodes measured. A scene the reader fitted while it was expanded is
+ *  fitted again as it returns, which `refitted` states, so its nodes move. */
+export const GRAPH_EXPANSION_BLIP = "haibun.shu.graph.expansion";
+
 const GRAPH_BLIPS: TBlipDeclaration[] = [
+	{
+		name: GRAPH_EXPANSION_BLIP,
+		instrument: "span-event",
+		description:
+			"An embedded graph scene expanded to the whole window, or returned to the view that holds it. `value` is the farthest that a node draws from where it drew before, over `nodes` nodes. `expanded` states whether the scene expanded or returned. `refitted` states that the scene was fitted again as it returned, since its reader had fitted it while it was expanded.",
+		unit: "px",
+		attributes: viewAttributes.extend({ expanded: z.boolean(), refitted: z.boolean(), nodes: z.number() }),
+		dimensions: ["view", "expanded"],
+		origin: true,
+	},
 	{
 		name: GRAPH_FRAMING_BLIP,
 		instrument: "span-event",

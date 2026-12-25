@@ -426,6 +426,7 @@ export const {
 	"polymorphic-monochrome": plain("The control that draws the graph in the theme's foreground and background alone"),
 	"polymorphic-follow": plain("The control that follows the latest step in the graph"),
 	"polymorphic-prune": plain("The control that prunes the graph"),
+	"polymorphic-expand": plain("The control that shows a graph embedded in a view in the whole window, and returns it to its place"),
 	"polymorphic-hold": plain("The control that keeps the graph's places and its camera through a filter change"),
 	"polymorphic-read": plain("The control that reads the graph aloud"),
 	"polymorphic-axioms": plain("The head control that opens the axioms of what the graph shows in a pane of their own"),

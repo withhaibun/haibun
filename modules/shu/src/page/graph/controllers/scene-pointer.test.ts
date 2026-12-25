@@ -15,7 +15,17 @@ const rect = {} as DOMRect;
 
 /** A pointer over a clock whose timers a test fires by hand, with the calls it made on the scene. */
 function pointerOf(patch: Partial<TScenePointerDeps> = {}) {
-	const calls = { opened: [] as string[], focus: 0, info: [] as Array<string | null>, hidden: 0, shown: 0, emitted: 0, userPins: [] as string[], dataPins: [] as string[] };
+	const calls = {
+		opened: [] as string[],
+		focus: 0,
+		info: [] as Array<string | null>,
+		hidden: 0,
+		shown: 0,
+		ground: 0,
+		emitted: 0,
+		userPins: [] as string[],
+		dataPins: [] as string[],
+	};
 	const timers: Array<() => void> = [];
 	let hover: string | null = null;
 	const nodes = new Map([["b", placed("b")]]);
@@ -40,6 +50,7 @@ function pointerOf(patch: Partial<TScenePointerDeps> = {}) {
 		updateHoverInfo: (n) => void calls.info.push(n?.id ?? null),
 		applyFocus: () => void calls.focus++,
 		open: (n) => void calls.opened.push(n.id),
+		groundPressed: () => void calls.ground++,
 		releaseDataPin: (id) => void calls.dataPins.push(id),
 		pinByUser: (id) => void calls.userPins.push(id),
 		markShown: () => undefined,
@@ -97,10 +108,10 @@ describe("ScenePointer", () => {
 		expect(neighbour.calls.opened).toEqual(["b"]);
 	});
 
-	it("hides the overlay on a click that names no node", () => {
+	it("hides the overlay on a click that names no node, and reports a press on the ground", () => {
 		const { pointer, calls } = pointerOf();
 		pointer.clicked(undefined, {} as MouseEvent);
-		expect([calls.hidden, calls.opened]).toEqual([1, []]);
+		expect([calls.hidden, calls.opened, calls.ground]).toEqual([1, [], 1]);
 	});
 
 	it("ends the hover when the pointer leaves the canvas", () => {

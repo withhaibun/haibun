@@ -13,6 +13,7 @@ export const SCENE_STYLES = html`
 	shu-graph-scene #polymorphic-canvas { grid-area: 2 / 1 / -1 / -1; position: relative; min-height: 0; overflow: hidden; }
 	shu-graph-scene :is(.a-enter-vr, .a-enter-ar) { width: auto; right: var(--shu-space-3); bottom: var(--shu-space-3); }
 	shu-graph-scene :is(.a-enter-vr-button, .a-enter-ar-button) { width: var(--shu-icon-btn); height: var(--shu-icon-btn); min-width: 0; min-height: 0; background-size: 80% 80%; border-radius: var(--shu-radius); }
+	shu-graph-scene #polymorphic-canvas > :has(> a-scene) { width: 100% !important; height: 100% !important; }
 	shu-graph-scene #polymorphic-canvas a-scene, shu-graph-scene #polymorphic-canvas canvas { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; z-index: 0 !important; display: block; }
 	shu-graph-scene { --shu-reading-width: min(36%, 34em); }
 	shu-graph-scene #polymorphic-a11y { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

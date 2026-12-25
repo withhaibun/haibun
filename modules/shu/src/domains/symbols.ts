@@ -26,6 +26,7 @@ export const SHU_SYMBOLS = {
 	raise: { glyph: "▴", label: "raise", title: "Open the docked pane" },
 	// The graph's controls.
 	fit: { glyph: "⛶", label: "fit", title: "fit the whole graph in view" },
+	expand: { glyph: "⤡", label: "expand", title: "show the graph in the whole window, each node where it is drawn, and return it with a second press or Escape" },
 	follow: { glyph: "◎", label: "follow", title: "keep the active node centred and readable" },
 	prune: { glyph: "✂", label: "prune", title: "prune nodes without an edge" },
 	hold: { glyph: "⚓", label: "hold", title: "keep each record's place and the camera when the filter changes" },

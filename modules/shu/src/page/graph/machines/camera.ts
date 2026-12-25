@@ -1,7 +1,7 @@
 /// <reference path="../components/three-controls.d.ts" />
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FRAME, type FrameMove, type ReframeMode } from "../domains/views.js";
-import type { TMatrix4Elements } from "../ports.js";
+import type { TMatrix4Elements, TPictureView } from "../ports.js";
 import { extentCorners, type TCameraPose, type XYZ } from "../domains/graph-types.js";
 import type { TFramingCause } from "../../../domains/graph-blips.js";
 
@@ -23,7 +23,14 @@ type FgCamera = {
 	updateProjectionMatrix(): void;
 	updateMatrixWorld?(force?: boolean): void;
 	matrixWorld?: { elements: TMatrix4Elements };
+	/** The part of a larger picture the camera draws, null or disabled where it draws the whole of its own. */
+	view: TPictureView | null;
+	setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, width: number, height: number): void;
+	clearViewOffset(): void;
 };
+
+/** The picture a camera draws on its canvas: where the canvas stands on the page, in CSS pixels, the camera's aspect ratio, and the height the zoom is measured by. */
+export type TPicture = { x: number; y: number; width: number; height: number; aspect: number; zoomHeight: number };
 type FgRenderer = { setSize(w: number, h: number, updateStyle: boolean): void; getPixelRatio(): number; setPixelRatio(ratio: number): void; xr?: { isPresenting?: boolean } };
 /** The placed-gantt extent the camera frames, computed by the active gantt view from its bars, kept out of here so
  *  the controller never reaches into render-type state. */
@@ -53,6 +60,8 @@ export type CameraDeps = {
 	/** The extent of the active lane view's plane, which its interval model states; null off a lane view or with nothing placed. */
 	laneExtent: () => GanttExtent | null;
 	refreshPickBounds: () => void;
+	/** Draws the scene now: a drawing buffer that takes a size is cleared, so the page would show an empty canvas until the next frame. */
+	draw: () => void;
 	/** The device's pixels per CSS pixel, which a browser zoom and a move to another screen change. */
 	devicePixelRatio: () => number;
 	/** The camera moved without a reader's gesture, for `cause`; `readerControlled` states whether a reader had taken the camera. */
@@ -63,6 +72,9 @@ export type CameraDeps = {
 const FIT_MARGIN = 1.1;
 /** The world distance a fit keeps between the lens and the nearest drawn corner. */
 const LENS_CLEARANCE = 20;
+
+/** The sides of the part of a picture a camera draws. */
+const PICTURE_SIDES = ["fullWidth", "fullHeight", "offsetX", "offsetY", "width", "height"] as const;
 
 /** Every camera write passes this check: a single non-finite coordinate bricks EVERY later move (each computes from the
  *  previous position), showing up as a camera that cannot zoom or pan and never recovers. Throwing names the culprit
@@ -151,6 +163,8 @@ export class PolymorphicCamera {
 	private lastViewH = 0; // genuine viewport height baseline (onContainerResize only), adjusts fov on a height change to hold the zoom level. Per-instance (resets on reload) so a transient boot height never seeds a wrong fov.
 	private userControlled = false; // a reader's pan, zoom, orbit or node open latches this, from then on only the reader (or the fit button) re-frames; a hover never latches.
 	private pendingFrame: FrameMove | null = null;
+	/** The picture an expanded view keeps where it was drawn, until the view collapses or a framing fits the whole canvas. */
+	private held: TPicture | null = null;
 	private unframed = true; // no move has framed the scene, so the camera stands where it was made, from which a view's plane may not show
 
 	constructor(private deps: CameraDeps) {}
@@ -159,9 +173,14 @@ export class PolymorphicCamera {
 	 *  framed, a queued framing or the first fit of a load, is framed now, where the nodes are: the reader's move then starts from
 	 *  the view the scene frames, and the settle that follows doesn't undo it. */
 	takeControl(): void {
+		this.frameDue();
+		this.userControlled = true;
+	}
+
+	/** Frames now what is still to be framed: a queued framing, or the first fit of a load. */
+	private frameDue(): void {
 		if (this.unframed) this.pendingFrame ??= this.deps.reframeMode();
 		this.applyPendingFrame();
-		this.userControlled = true;
 	}
 
 	/** Queue a framing move to apply once the layout settles: a view re-aim on a view switch, or a fit pressed while
@@ -188,13 +207,76 @@ export class PolymorphicCamera {
 		// The drawing buffer follows the device's pixel ratio as it changes, so text is drawn at the resolution the screen shows it.
 		const pr = this.deps.devicePixelRatio();
 		if (r.getPixelRatio() !== pr) r.setPixelRatio(pr);
-		const want = Math.round(w * pr);
 		const canvas = this.deps.canvas();
-		if (canvas && canvas.width === want && canvas.height === Math.round(h * pr)) return;
-		r.setSize(w, h, false);
-		cam.aspect = w / h;
-		cam.updateProjectionMatrix();
+		const sized = canvas?.width === Math.round(w * pr) && canvas.height === Math.round(h * pr);
+		if (!sized) r.setSize(w, h, false);
+		if (!this.setFrustum(cam, c) && sized) return;
 		this.deps.refreshPickBounds();
+		this.deps.draw();
+	}
+
+	/** Sets the camera to draw on the container `c`: a frustum centred on it, or, while the view holds a picture, that picture's own frustum
+	 *  continued over the container, off its axis, so each point keeps its pixel on the page. Returns whether the camera changed. */
+	private setFrustum(cam: FgCamera, c: HTMLElement): boolean {
+		const { held } = this;
+		const aspect = held?.aspect ?? c.clientWidth / c.clientHeight;
+		const box = held === null ? null : c.getBoundingClientRect();
+		const view =
+			held === null || box === null
+				? null
+				: { fullWidth: held.width, fullHeight: held.height, offsetX: box.x - held.x, offsetY: box.y - held.y, width: box.width, height: box.height };
+		const drawn = cam.view?.enabled ? cam.view : null;
+		if (cam.aspect === aspect && (view === null ? drawn === null : drawn !== null && PICTURE_SIDES.every((side) => drawn[side] === view[side]))) return false;
+		if (view === null) cam.clearViewOffset();
+		else cam.setViewOffset(view.fullWidth, view.fullHeight, view.offsetX, view.offsetY, view.width, view.height);
+		cam.aspect = aspect; // the camera takes the aspect ratio of the box its picture is given in, which the page rounds to whole pixels for the buffer
+		cam.updateProjectionMatrix();
+		const controls = this.deps.controls();
+		// The reader's controls measure a pan by the canvas's height, and a held picture is drawn at the height it had.
+		if (controls !== undefined) controls.panSpeed = held === null ? 1 : c.clientHeight / held.zoomHeight;
+		return true;
+	}
+
+	/** The picture the camera draws now, or null before the scene has a camera and a sized container. */
+	private picture(): TPicture | null {
+		const [cam, c] = [this.deps.camera(), this.deps.container()];
+		if (cam === undefined || c === undefined || !c.clientHeight) return null;
+		const { x, y, width, height } = c.getBoundingClientRect();
+		return { x, y, width, height, aspect: cam.aspect, zoomHeight: c.clientHeight };
+	}
+
+	/** Whether the view holds the picture it was expanded from. */
+	get holdsPicture(): boolean {
+		return this.held !== null;
+	}
+
+	// C-DECISION: expanding doesn't hand the camera to the reader, as the row's design states. A held picture isn't framed, and a view that returns is fitted to
+	// its host again as the host changes its size, unless the reader moved the camera.
+	/** Expands the view in place: `grow` gives the scene's container more of the page, and the camera draws the rest of the same picture on it.
+	 *  The camera keeps its place, its direction and its lens, so every point stays at its pixel on the page, whatever its depth. A rest
+	 *  of the layout doesn't frame a held picture. */
+	expandInPlace(grow: () => void): void {
+		this.frameDue();
+		const picture = this.picture();
+		grow();
+		this.held = picture;
+		this.syncViewport();
+	}
+
+	/** Returns the view to the container `shrink` gives the scene back. A view that still holds its picture draws the part of it the container
+	 *  shows, each point at its pixel. A view that was framed anew while expanded is framed again by `move`, for the container it returned to. */
+	collapseInPlace(shrink: () => void, move: FrameMove): void {
+		const kept = this.holdsPicture;
+		shrink();
+		this.centreFrustum();
+		if (!kept) this.reframe(move, "fit");
+	}
+
+	/** Ends the hold of a picture: the camera draws its own picture, centred on the container, with the lens it has. */
+	private centreFrustum(): void {
+		this.held = null;
+		this.lastViewH = this.deps.container()?.clientHeight ?? this.lastViewH;
+		this.syncViewport();
 	}
 
 	/**
@@ -208,6 +290,7 @@ export class PolymorphicCamera {
 		const cam = this.deps.camera();
 		const container = this.deps.container();
 		if (container === undefined) return;
+		if (this.holdsPicture) return this.syncViewport(); // a held picture keeps its zoom whatever the container's size
 		const h = container.clientHeight;
 		if (h && this.lastViewH && h !== this.lastViewH && this.deps.hasNodes() && cam?.fov) {
 			cam.fov = (2 * Math.atan(Math.tan((cam.fov * RAD_PER_DEG) / 2) * (h / this.lastViewH))) / RAD_PER_DEG;
@@ -263,22 +346,22 @@ export class PolymorphicCamera {
 		if (!refs) return;
 		finite("center", { x, y, z });
 		const { t, p } = refs;
-		// The target projects at the canvas centre, so aiming the point off-centre is aiming the target the same
-		// distance the other way, along the camera's own screen axes (matrixWorld columns 0/1, as a pan reads them).
+		// Aiming the point away from where the target projects is aiming the target the same distance the other way, along the camera's own screen axes (matrixWorld columns 0/1, as a pan reads them).
 		// The matrix is forced current first: between a redraw's reframe and the next rendered frame it is stale, and
 		// stale axes aim the offset along an orientation the camera no longer has (the pickNodeAt lesson).
 		let ox = 0;
 		let oy = 0;
 		let oz = 0;
-		if (offsetPx) {
+		const { dxPx, dyPx } = this.fromTarget(offsetPx ?? { dxPx: 0, dyPx: 0 });
+		if (dxPx !== 0 || dyPx !== 0) {
 			const cam = this.deps.camera();
 			cam?.updateMatrixWorld?.(true);
 			const m = cam?.matrixWorld?.elements;
-			const wpp = this.worldPerPxAt(pos);
+			const wpp = this.worldPerPxAt(t); // the point comes to the target's distance, whatever its depth was
 			if (m && wpp !== null) {
-				ox = (m[0] * offsetPx.dxPx + m[4] * offsetPx.dyPx) * wpp;
-				oy = (m[1] * offsetPx.dxPx + m[5] * offsetPx.dyPx) * wpp;
-				oz = (m[2] * offsetPx.dxPx + m[6] * offsetPx.dyPx) * wpp;
+				ox = (m[0] * dxPx + m[4] * dyPx) * wpp;
+				oy = (m[1] * dxPx + m[5] * dyPx) * wpp;
+				oz = (m[2] * dxPx + m[6] * dyPx) * wpp;
 			}
 		}
 		finite("center offset", { ox, oy, oz });
@@ -286,6 +369,14 @@ export class PolymorphicCamera {
 		t.set(x - ox, y - oy, z - oz);
 		this.deps.controls()?.update();
 		this.framed("follow");
+	}
+
+	/** Returns a place on the canvas, given right and up of its centre, as its distance from where the orbit's target projects: the centre of the
+	 *  camera's own picture, which is the canvas's centre unless the view holds a picture drawn on another. */
+	private fromTarget({ dxPx, dyPx }: { dxPx: number; dyPx: number }): { dxPx: number; dyPx: number } {
+		const view = this.deps.camera()?.view;
+		if (!view?.enabled) return { dxPx, dyPx };
+		return { dxPx: dxPx + view.offsetX + (view.width - view.fullWidth) / 2, dyPx: dyPx - view.offsetY - (view.height - view.fullHeight) / 2 };
 	}
 
 	/** The target→camera unit vector, or the front default (+z) when the controls aren't live or the offset degenerates. */
@@ -342,6 +433,7 @@ export class PolymorphicCamera {
 		const points = framed({ right, up: upv });
 		const bbox = boundsOf(points);
 		if (!bbox) return false;
+		if (this.holdsPicture) this.centreFrustum(); // a framing fits the whole canvas, so it ends the hold of a picture
 		const center = { x: (bbox.x[0] + bbox.x[1]) / 2, y: (bbox.y[0] + bbox.y[1]) / 2, z: (bbox.z[0] + bbox.z[1]) / 2 };
 		if (aim !== KEEP_AIM) cam.up.set(aim.up.x, aim.up.y, aim.up.z);
 		const tanV = Math.tan((cam.fov * RAD_PER_DEG) / 2);
@@ -388,7 +480,7 @@ export class PolymorphicCamera {
 	// U-DECISION: the load-time fit holds until the reader takes the camera, rather than firing once at the first rest. The first
 	// rest frames the first part of a load alone, and a record that arrives later drew outside the canvas.
 	keepFitted(tweenActive: boolean): void {
-		if (!this.deps.hasNodes() || this.userControlled || tweenActive) return;
+		if (!this.deps.hasNodes() || this.userControlled || this.holdsPicture || tweenActive) return;
 		this.reframe(this.deps.reframeMode(), "load");
 	}
 
@@ -411,6 +503,6 @@ export class PolymorphicCamera {
 		const view = this.viewDir();
 		const depth = (cam.position.x - pos.x) * view.x + (cam.position.y - pos.y) * view.y + (cam.position.z - pos.z) * view.z;
 		if (depth <= 0) return null;
-		return (2 * depth * Math.tan((cam.fov * RAD_PER_DEG) / 2)) / container.clientHeight;
+		return (2 * depth * Math.tan((cam.fov * RAD_PER_DEG) / 2)) / (this.held?.zoomHeight ?? container.clientHeight);
 	}
 }

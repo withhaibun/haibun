@@ -46,6 +46,8 @@ export type TSceneRenderer = {
 	getPixelRatio(): number;
 	setPixelRatio(ratio: number): void;
 	domElement: HTMLCanvasElement;
+	/** Draws the objects of `scene` as `camera` sees them. */
+	render(scene: unknown, camera: TSceneCamera): void;
 	xr?: { isPresenting?: boolean };
 	/** The WebGL context a drawn frame is measured on, and what the last frame drew. */
 	getContext?(): unknown;
@@ -58,4 +60,5 @@ export type TSceneRenderer = {
 /** The library's A-Frame entity: its component, which holds the inner three-forcegraph instance, and its objects. */
 export type TForcegraphElement = Element & { components?: { forcegraph?: { forceGraph?: TGraphEnginePacing } }; getObject3D(type: string): unknown };
 /** The a-scene element as A-Frame extends it: the renderer and camera it holds once loaded, and the events it emits. */
-export type TSceneElement = HTMLElement & TAframeScene & { renderer?: TSceneRenderer; camera?: TSceneCamera; emit(name: string, detail?: unknown, bubbles?: boolean): void };
+export type TSceneElement = HTMLElement &
+	TAframeScene & { object3D: unknown; renderer?: TSceneRenderer; camera?: TSceneCamera; emit(name: string, detail?: unknown, bubbles?: boolean): void };

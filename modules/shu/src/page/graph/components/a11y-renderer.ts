@@ -231,10 +231,6 @@ export class A11yRenderer implements TGraphRenderer {
 
 	constructor(private readonly deps: TA11yRendererDeps) {}
 
-	size(): void {
-		// a document doesn't have a pixel size; the host's CSS sets how the region shows
-	}
-
 	rebuildNodes(): void {
 		// node shapes are a visual concern; the document rebuilds whole at every draw
 	}

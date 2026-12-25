@@ -13,7 +13,7 @@ import { SubjectController } from "../../controllers/subject-controller.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import type { TPresenterNodeClick } from "../../ports.js";
 import { HISTORY, navigate, route, routeCell } from "../../controllers/route-controller.js";
-import { GRAPH_PARAM, SCENE_PARAM, type TRoutePatch, type TRouteState } from "../../domains/route.js";
+import { ACTIVE_PARAM, GRAPH_PARAM, ROUTE_PARAMS, SCENE_PARAM, type TRoutePatch, type TRouteState } from "../../domains/route.js";
 import { patched, routeHash } from "../../derivations/address.js";
 import { graphRoute, graphShownBy, NO_GRAPH_HINT, type TGraphShown } from "../../derivations/graph-shown.js";
 import type { TRecord } from "../../domains/current-subject.js";
@@ -71,6 +71,8 @@ import type { TViewForces } from "./render-type.js";
 import "./shu-polymorphic-settings.js";
 import { viewHeadCss, viewActions, rotateControls, SETTINGS_GROUP_NAMES } from "./view-head.js";
 import { iconToggle } from "../../components/styles.js";
+import { enterTopLayer, leaveTopLayer } from "../../components/top-layer.js";
+import { frameRole } from "../../components/accessible-attributes.js";
 import type { TSettingsGroup } from "../../../domains/elements.js";
 
 import type { ShuGraphScene } from "./scene.js";
@@ -105,6 +107,7 @@ const FISHEYE_CSS = `
 	shu-polymorphic-graph-view { display: block; position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--shu-bg); }
 	shu-polymorphic-graph-view shu-graph-filter { flex: 0 0 auto; }
 	${viewHeadCss("shu-polymorphic-graph-view")}
+	shu-polymorphic-graph-view .view-root:popover-open { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: none; background: var(--shu-bg); color: inherit; }
 	shu-polymorphic-graph-view .view-refusals { display: contents; }
 	shu-polymorphic-graph-view .view-refusals > * { flex: 0 0 100%; }
 	shu-polymorphic-graph-view .view-status { width: 100%; min-width: 0; display: flex; align-items: center; gap: var(--shu-space-2); min-height: calc(1lh + 2 * var(--shu-space-1)); white-space: nowrap; }
@@ -152,6 +155,8 @@ const PolymorphicStateSchema = z.object({
 	/** Which settings group's row is open under the head, exclusive; null keeps the head to one row. Transient
 	 *  disclosure: not persisted, a reload starts with the head alone. */
 	openSettings: z.enum(SETTINGS_GROUP_NAMES).nullable(),
+	/** Whether an embedded graph is shown in the whole window. Transient: a reload shows it in its host. */
+	expanded: z.boolean(),
 	showControls: z.boolean(),
 });
 
@@ -174,6 +179,7 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 	readAsDocument: false,
 	dl: false,
 	openSettings: null,
+	expanded: false,
 	showControls: false,
 };
 
@@ -592,7 +598,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		const drawing = statedDrawing(this.#drawing, this.counts, this.state.prune, this.#access);
 		return html`
 			${safeHTML(styleHtml(FISHEYE_CSS))}
-			<div class="view-root">
+			<div class="view-root" ${this.usesExternalData ? frameRole(this.state.expanded, "graph") : nothing}>
 			<div class="view-head">
 				<div class="view-controls">
 					${viewActions({
@@ -635,6 +641,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 							: iconToggle({ concern: pageConcern("polymorphic-axioms"), symbol: SHU_SYMBOLS.axioms, press: (e) => void this.openAxioms(undefined, addsToSelection(e)) })
 					}
 				</div>
+				${
+					this.usesExternalData
+						? html`<div class="view-controls">${iconToggle({ concern: pageConcern("polymorphic-expand"), symbol: SHU_SYMBOLS.expand, on: this.state.expanded, press: () => this.showExpanded(!this.state.expanded) })}</div>`
+						: nothing
+				}
 				<div class="view-refusals">
 					${loadRefusalTpl(this.#axioms)}
 					${this.readRefusalsTpl()}
@@ -655,6 +666,28 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			</div>
 		`;
 	}
+
+	// C-DECISION: a press on the empty space of an embedded graph expands it, and its control or Escape returns it. A press on a node opens the node, as it does
+	// in every graph, and returns the graph first, since the pane it opens is on the page that the expanded graph covers.
+	/** Shows an embedded graph in the whole window, or returns it to its host. The graph's own root enters the top layer while the graph's element stays in the
+	 *  host with the size it has, so nothing around it moves, and the scene keeps every node at its pixel. */
+	private showExpanded(expanded: boolean): void {
+		if (expanded === this.state.expanded) return;
+		const root = this.querySelector<HTMLElement>(":scope > .view-root");
+		if (root === null) throw new Error(`<${this.localName}> can't expand before it has rendered`);
+		this.setState({ expanded });
+		const { scene } = this;
+		if (expanded) scene === null ? enterTopLayer(root) : scene.expandInPlace(() => enterTopLayer(root));
+		else scene === null ? leaveTopLayer(root) : scene.collapseInPlace(() => leaveTopLayer(root));
+	}
+
+	/** Escape returns an expanded graph to its host, before the column that holds the graph takes the key to close itself. */
+	private onKeydown = (e: KeyboardEvent): void => {
+		if (e.key !== "Escape" || !this.state.expanded) return;
+		e.preventDefault();
+		e.stopPropagation();
+		this.showExpanded(false);
+	};
 
 	/** The open group's controls, on their own row under the head. Rendered only while open: what a reader can reach
 	 *  and what a step can drive are the same thing. The filters group shows the filter element instead (see updated:
@@ -732,9 +765,19 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (this.usesExternalData) {
 			this.scene?.setSelectedSubject(this.hostSelection);
 			this.previewNodes(this.hostPreview);
+			this.autoListen(this, GRAPH_SCENE_EVENT.GROUND_PRESSED, () => this.showExpanded(true));
+			this.autoListen(document, "keydown", this.onKeydown as EventListener, { capture: true });
+			// Back, and any other arrival, changes the page that an expanded graph covers, so the graph returns and the reader sees where they arrived.
+			const arrived = (now: TRouteState, before: TRouteState): void => {
+				if (ROUTE_PARAMS.some((name) => name !== ACTIVE_PARAM && String(now[name]) !== String(before[name]))) this.showExpanded(false);
+			};
+			this.autoTeardown(routeCell().subscribe(arrived));
+			// A graph taken off the page ends its scene, so it is drawn in its host where it is put on the page again.
+			this.autoTeardown(() => this.showExpanded(false));
 			// A node a reader opens is its host's to open: the host holds what its nodes name, where the main graph's are
 			// records. Reported as the node's id, in place of the record the scene would open.
 			this.autoListen(this, SHU_EVENT.PANE_OPEN, ((e: CustomEvent<TPaneOpen>) => {
+				this.showExpanded(false);
 				const { pane } = e.detail;
 				if (pane.paneType !== "entity") return;
 				e.stopPropagation();

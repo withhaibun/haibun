@@ -100,7 +100,7 @@ import { carriedLabelFont, isOffline } from "../../controllers/hydration-control
 import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../domains/serving.js";
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
-import { GRAPH_FRAMING_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
+import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
 import {
 	type FGNode,
 	type FGLink,
@@ -335,8 +335,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		reducedMotion: this.#parts.reducedMotion,
 		project: (id) => this.pick.project(id),
 		guide: () => this.querySelector<HTMLElement>("#polymorphic-a11y"),
-		sizeRenderer: (w, h) => this.renderer?.size(w, h),
 		refreshPickBounds: () => this.pick.refreshBounds(),
+		draw: () => this.draw(),
 		markDirty: (cause, grace) => this.markDirty(cause, grace),
 		rested: () => {
 			this.#reading?.mark();
@@ -498,7 +498,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	fgCamera?: TSceneCamera;
 	private fgCanvas?: HTMLCanvasElement;
 	private fgContainer?: HTMLElement;
-	private fgSceneEl?: HTMLElement & { emit(name: string, detail?: unknown, bubbles?: boolean): void };
+	private fgSceneEl?: TSceneElement;
 	// three-forcegraph caches each node's 3D object and only rebuilds when the nodeThreeObject accessor reference changes. A node's shape
 	// can change without its identity, a chip becoming a box on a view switch, and a change of a lane view's span resizes every box, whose
 	// length is built into its geometry: the pipeline flags the next feed to bind the accessor again, a full node rebuild.
@@ -549,6 +549,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		clock: this.#parts.clock,
 		ego: this.egoOverlay,
 		canvasRect: () => this.fgCanvas?.getBoundingClientRect(),
+		groundPressed: () => this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.GROUND_PRESSED, { bubbles: true, composed: true })),
 		nodeMap: () => this.nodeMap,
 		links: () => this.currentLinks,
 		hoverId: () => this.hoverSubject,
@@ -879,7 +880,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.#reading,
 		);
 		this.renderer.rebuildNodes(); // the node factory reaches the library through the renderer, initially and on every shape change
-		this.cameraCtl.fitFrame(container);
+		this.cameraCtl.fitFrame();
 
 		this.autoTeardown(() => {
 			drawing.end();
@@ -1209,7 +1210,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.startFrameLoop(scene, drawing, frameTime);
 		this.removeLibraryForces();
 		this.applyTheme();
-		// Own the size end-to-end: the lib's wrapper frame (fitGraphFrame) plus the drawing buffer + camera. A genuine
+		// Own the size of the drawing buffer and the camera, while the stylesheet gives the library's wrapper and the canvas their host's size. A genuine
 		// resize takes the fov-preserving path (onContainerResize); the rAF watchdog re-asserts aspect-only
 		// (syncViewport) so an A-Frame body-sized resize can't persist OR slip in a zoom.
 		this.fgRenderer = scene.renderer;
@@ -1219,11 +1220,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.fgSceneEl = scene;
 		if (this.fgCanvas === undefined) throw new Error("shu-graph-scene: the scene has no canvas, so a node can't be picked with the pointer");
 		this.pick.attach(this.fgCanvas);
-		this.cameraCtl.fitFrame(container);
+		this.cameraCtl.fitFrame();
 		this.cameraCtl.camera.onContainerResize();
 		this.#observers.resizes(container, () => {
 			this.markDirty("resize"); // a paused scene must wake to re-fit and redraw on a container resize
-			this.cameraCtl.fitFrame(container);
+			this.cameraCtl.fitFrame();
 			this.cameraCtl.camera.onContainerResize();
 		});
 		// Re-theme when the OS colour scheme flips (auto mode) or the user picks a theme (data-theme on <html>).
@@ -1248,6 +1249,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// What the canvas shows is the same wherever it is on the page, so a move only refreshes the pick bounds, and a scene
 		// at rest stays at rest; a changed size is drawn again at its new aspect.
 		if (this.pick.canvasResized()) this.markDirty("resize");
+	}
+
+	/** Draws the scene as it stands, without a frame's jobs. */
+	private draw(): void {
+		if (this.fgSceneEl !== undefined && this.fgCamera !== undefined) this.fgRenderer?.render(this.fgSceneEl.object3D, this.fgCamera);
 	}
 
 	/** Draws the orbit compass from the live camera's orientation, in the theme's colours. */
@@ -1733,6 +1739,28 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const ruler = placesByDate(this.renderType.intervals) ? this.pipeline.intervals?.ruler : undefined;
 		if (ruler) this.ganttOverlay.drawAxis(ruler);
 		else this.ganttOverlay.clearAxis();
+	}
+
+	/** Expands the scene in place: `grow` gives the scene's element more of the page, and every node stays at its pixel on the page. */
+	expandInPlace(grow: () => void): void {
+		this.recordExpansion(true, () => this.cameraCtl.expandInPlace(grow));
+	}
+
+	/** Returns the scene to the place `shrink` gives it back, each node at its pixel on the page. */
+	collapseInPlace(shrink: () => void): void {
+		this.recordExpansion(false, () => this.cameraCtl.collapseInPlace(shrink));
+	}
+
+	/** Runs `change`, which gives the scene another box of the page, and records how far a node moved from its pixel. */
+	private recordExpansion(expanded: boolean, change: () => void): void {
+		const refitted = !expanded && !this.cameraCtl.camera.holdsPicture;
+		const before = [...this.nodeMap.keys()].map((id) => ({ id, was: this.pick.project(id) }));
+		change();
+		const moves = before.flatMap(({ id, was }) => {
+			const now = this.pick.project(id);
+			return was === null || now === null ? [] : [Math.hypot(now.x - was.x, now.y - was.y)];
+		});
+		if (moves.length > 0) recordViewBlip(this, GRAPH_EXPANSION_BLIP, Math.max(...moves), { expanded, refitted, nodes: moves.length });
 	}
 
 	/** Rotate to a head-on aim: `xy` faces the layout plane (the front default), `z` faces the depth axis (time reads left→right). */

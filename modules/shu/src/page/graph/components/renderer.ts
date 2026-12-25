@@ -23,9 +23,6 @@ export function graphSummary({ nodes, links }: TDrawn): string {
  *  document). Each call forwards to every medium in order. */
 export function compositeRenderer(...media: TGraphRenderer[]): TGraphRenderer {
 	return {
-		size(width: number, height: number): void {
-			for (const m of media) m.size(width, height);
-		},
 		draw(drawn: TDrawn): void {
 			for (const m of media) m.draw(drawn);
 		},
@@ -35,9 +32,9 @@ export function compositeRenderer(...media: TGraphRenderer[]): TGraphRenderer {
 	};
 }
 
-/** The part of the graph library a renderer uses: the feed, the size, and the node-object factory it caches by
+/** The part of the graph library a renderer uses: the feed, and the node-object factory it caches by
  *  reference. A subset of FGInstance rather than that whole interface, so the renderer depends only on what it calls. */
-type TGraphLib = { graphData(data: TDrawn): unknown; width(w: number): { height(h: number): unknown }; nodeThreeObject(fn: (n: FGNode) => unknown): unknown };
+type TGraphLib = { graphData(data: TDrawn): unknown; nodeThreeObject(fn: (n: FGNode) => unknown): unknown };
 
 /**
  * The library-backed renderer: the graph is shown in WebGL. The library caches each node's object and re-runs the factory
@@ -45,9 +42,5 @@ type TGraphLib = { graphData(data: TDrawn): unknown; width(w: number): { height(
  * leaves every node with the shape it already had, which is a pinned node that never gets its frame.
  */
 export function threeRenderer(graph: TGraphLib, nodeObject: (n: FGNode) => unknown): TGraphRenderer {
-	return {
-		size: (width, height) => void graph.width(width).height(height),
-		draw: (drawn) => void graph.graphData(drawn),
-		rebuildNodes: () => void graph.nodeThreeObject((n) => nodeObject(n)),
-	};
+	return { draw: (drawn) => void graph.graphData(drawn), rebuildNodes: () => void graph.nodeThreeObject((n) => nodeObject(n)) };
 }

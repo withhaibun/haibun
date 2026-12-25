@@ -7,6 +7,7 @@ import { SHU_EVENT } from "../domains/elements.js";
 import { SHARED_CELLS_KEY } from "../page/adapters/shared-cell.js";
 import type { TSubjectState } from "../page/machines/current-subject.js";
 import type { TPaneOpen } from "../page/derivations/pane-kinds.js";
+import type { TPresenterNodeClick } from "../page/ports.js";
 import type { ShuGraphScene } from "../page/graph/components/scene.js";
 import type { GraphSceneConfig, GraphSceneModel } from "../page/graph/domains/scene-model.js";
 import type { TCameraPose } from "../page/graph/domains/graph-types.js";
@@ -387,20 +388,19 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 		if (drawn === undefined) throw new Error(`node ${id} isn't among the nodes the library draws`);
 		return drawn;
 	};
-	/** The entity pane the page is next to open, read after `open` drives the press that requests it; null where the press requested none. */
+	/** The record of the pane the page is next to open, or the node an embedded graph reports to its host, read after `open` drives the press that requests it; null where
+	 *  the press requested neither. */
 	const openedPane = async (open: () => Promise<void>): Promise<string | null> => {
-		await page.evaluate((evt) => {
-			const w = window as unknown as { opened: string | null };
-			w.opened = null;
-			document.addEventListener(
-				evt,
-				(e) => {
-					const { pane } = (e as CustomEvent<TPaneOpen>).detail;
-					w.opened = pane.paneType === "entity" ? pane.id : null;
-				},
-				{ once: true },
-			);
-		}, SHU_EVENT.PANE_OPEN);
+		await page.evaluate(
+			({ pane, node }) => {
+				const w = window as unknown as { opened: string | null };
+				w.opened = null;
+				const opened = ({ pane }: TPaneOpen): string | null => (pane.paneType === "entity" ? pane.id : null);
+				document.addEventListener(pane, (e) => (w.opened = opened((e as CustomEvent<TPaneOpen>).detail)), { once: true });
+				document.addEventListener(node, (e) => (w.opened = (e as CustomEvent<TPresenterNodeClick>).detail.nodeId), { once: true });
+			},
+			{ pane: SHU_EVENT.PANE_OPEN, node: SHU_EVENT.GRAPH_NODE_CLICK },
+		);
 		await open();
 		return page.evaluate(() => (window as unknown as { opened: string | null }).opened);
 	};
