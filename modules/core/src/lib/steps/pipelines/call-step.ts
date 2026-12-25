@@ -20,6 +20,10 @@ import { actionNotOK } from "../../domains/util.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { errorDetail } from "../../domains/util.js";
 import { DOMAIN_STATEMENT, persistedDomainOf, registeredDomain } from "../../domains/domains.js";
+import { Access, declaredLevels } from "../../domains/resources.js";
+import { readDeclarationsOf } from "../../records/derivations/read-records.js";
+import { partDeclarationIn } from "../../records/derivations/unit-parts.js";
+import { requiredReferencesOf, typesNamedBy } from "../../records/derivations/named-records.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { proveClaimed, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
 import { Resolver } from "../../actuality/pipelines/resolver.js";
@@ -157,6 +161,22 @@ function stepActions(world: TWorld, method: string, { descriptor, stepDef }: Ste
 /** The refusal of a component's delegation that reads a type no persisted domain declares, naming the stepper that declares it. */
 export const undeclaredReadsRefusal = (stepper: string, component: string, reads: string): string =>
 	`${stepper} declares that ${component} reads ${reads}, which isn't a persisted type. Name the declared type whose records ${component} reads`;
+/** The refusal of a component's delegation that reads the records of `reads` and not those of `names`, a type kept at private whose records the field `field` of each names. */
+export const unreadReferencesRefusal = (stepper: string, component: string, reads: string, field: string, names: string): string =>
+	`${stepper} declares that ${component} reads ${reads}, whose required field ${field} names a ${names}, and ${component} doesn't read ${names}, so a typed read of a ${reads} is refused where that ${names} is private. Name ${names} among the types ${component} reads`;
+
+/** Throws where a component reads a type whose schema requires the ids of records it may not read: records of a type that is kept at private and that `reads` doesn't name. */
+function assertReadsReferences(domains: TWorld["domains"], stepper: string, component: string, reads: readonly string[]): void {
+	const declarations = readDeclarationsOf(domains);
+	for (const read of reads) {
+		const declaration = partDeclarationIn(declarations, read);
+		for (const field of requiredReferencesOf(declaration)) {
+			const unread = typesNamedBy(declaration, field).find((type) => !reads.includes(type) && declaredLevels(persistedDomainOf(domains, type))?.levels.includes(Access.private));
+			if (unread !== undefined) throw new Error(unreadReferencesRefusal(stepper, component, read, field, unread));
+		}
+	}
+}
+
 /** Returns the grant of each component `steppers` declare: its declaration, with each step it calls and the actions a call of that step
  *  holds, and the actions its delegation allows, which are the actions of those steps or the actions it states. Throws where two
  *  components share a name, since a component's delegation is found by its target. */
@@ -167,6 +187,7 @@ export function componentGrants(world: TWorld, steppers: readonly AStepper[]): T
 			const name = constructorName(stepper);
 			const { reads } = allows;
 			for (const read of reads) if (persistedDomainOf(world.domains, read) === undefined) throw new Error(undeclaredReadsRefusal(name, component, read));
+			assertReadsReferences(world.domains, name, component, reads);
 			if ("actions" in allows) return { component, stepper: name, steps: [], allowedAction: allows.actions, reads, because };
 			// A step with cases is a step of the component for each case, so a call of one case holds that case's actions alone.
 			const steps = allows.steps.flatMap((step): TComponentStep[] => {

@@ -5,7 +5,7 @@ import { actionNotOK, actionOK, actionOKWithProducts } from "../../domains/util.
 import { failWithDefaults, passWithDefaults, warmPipeline } from "../../test/lib.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { TEST_DOMAIN, declaresTestDomains } from "../../test/test-domains.js";
-import { Access } from "../../domains/resources.js";
+import { Access, LinkRelations } from "../../domains/resources.js";
 import { accessBound, inCall, runAuthorizedWith } from "../../domains/capability-context.js";
 import { readAction, writeAction } from "../../domains/actions.js";
 import { recordChange } from "../domains/contract.js";
@@ -17,7 +17,7 @@ import AuthorityStepper from "../../../steps/authority-stepper.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import { QUALIFIER } from "../../domains/qualifiers.js";
 import { runRegistry } from "./step-registry.js";
-import { answeredFor, callStatedStepFrom, callStepAsComponent, componentGrants, runAsComponent, undeclaredReadsRefusal } from "./call-step.js";
+import { answeredFor, callStatedStepFrom, callStepAsComponent, componentGrants, runAsComponent, undeclaredReadsRefusal, unreadReferencesRefusal } from "./call-step.js";
 import { componentPath, componentTargetPath } from "../../domains/authority-types.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import type { TActionResult, TStepResult } from "../../domains/protocol.js";
@@ -240,7 +240,9 @@ describe("the target of a component's delegation", () => {
 /** A record type a reading component reads, stored private, and the component. */
 const BULLETIN = "Bulletin";
 const READER = "bulletin-reader";
-/** The type the reader declares it reads, which a case names as a type that isn't declared. */
+/** A record type stored public, whose schema requires the bulletin it corrects. */
+const CORRECTION = "Correction";
+/** The type the reader declares it reads, which a case names as a type that isn't declared, and another as one whose bulletins it doesn't read. */
 let readerReads = [BULLETIN];
 /** What the reader's call reads within. */
 let readBound: ReturnType<typeof accessBound> | undefined;
@@ -255,6 +257,12 @@ class ReaderStepper extends AStepper implements IHasCycles {
 					schema: z.object({ id: z.string() }),
 					topology: { persistedAs: BULLETIN, id: "id", properties: {}, accessLevel: Access.private },
 					description: "A bulletin a component reads",
+				}),
+				declareDomain({
+					selectors: ["correction"],
+					schema: z.object({ id: z.string(), corrects: z.string() }),
+					topology: { persistedAs: CORRECTION, id: "id", properties: {}, edges: { corrects: { rel: LinkRelations.TARGET.rel, range: BULLETIN } }, accessLevel: Access.public },
+					description: "A correction of a bulletin",
 				}),
 			],
 			components: [{ component: READER, allows: { actions: [readAction(Access.private)], reads: readerReads }, because: "the test's component reads bulletins" }],
@@ -301,13 +309,19 @@ describe("a component that reads one type", () => {
 		expect(readBound).toMatchObject({ ceiling: Access.private, reads: [BULLETIN] });
 	});
 
-	it("is refused a delegation over its own path, which doesn't name its type, and a type that isn't declared", async () => {
+	it("is refused a delegation over its own path, which doesn't name its type, a type that isn't declared, and a type without the private type its records are required to name", async () => {
 		expect((await run(["hold the reader's delegation over its own path"]))?.errorMessage).toContain(
 			componentReadsAtClause([BULLETIN], componentTargetPath({ component: READER, reads: [BULLETIN] })),
 		);
-		readerReads = ["Undeclared"];
+		const refusals = {
+			Undeclared: undeclaredReadsRefusal("ReaderStepper", READER, "Undeclared"),
+			[CORRECTION]: unreadReferencesRefusal("ReaderStepper", READER, CORRECTION, "corrects", BULLETIN),
+		};
 		try {
-			expect((await run(["hold the reader's delegation over its type"]))?.errorMessage).toContain(undeclaredReadsRefusal("ReaderStepper", READER, "Undeclared"));
+			for (const [type, refusal] of Object.entries(refusals)) {
+				readerReads = [type];
+				expect((await run(["hold the reader's delegation over its type"]))?.errorMessage).toContain(refusal);
+			}
 		} finally {
 			readerReads = [BULLETIN];
 		}
