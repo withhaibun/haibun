@@ -1,8 +1,5 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
-	"modules/cli/src/pipelines/containers.ts": {
-		"takes TContainerPorts, as 2 or more other exported functions of the file do": 3
-	},
 	"modules/cli/src/pipelines/run-command.ts": {
 		"takes TConfigFiles, as 2 or more other exported functions of the file do": 3
 	},

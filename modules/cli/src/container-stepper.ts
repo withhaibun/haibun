@@ -9,7 +9,7 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { CONTAINER_CAPABILITIES, CONTAINER_DOMAIN, containerDomainDefinitions } from "./domains/containers.js";
-import { commandIn, removeContainers, startContainer } from "./pipelines/containers.js";
+import { FeatureContainers } from "./pipelines/containers.js";
 import { containerPorts } from "./root.js";
 import type { TContainerPorts } from "./ports.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -22,8 +22,11 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 
 	/** Protected so a test subclass holds containers without `docker`. */
 	protected ports: TContainerPorts = containerPorts((message) => this.getWorld().eventLogger.info(message));
-	/** The containers this feature started, which it removes as it closes. */
-	private readonly started = new Set<string>();
+	private held?: FeatureContainers;
+	/** The containers this feature started, which it removes as it closes. It is made at its first use, after a subclass states its ports. */
+	private get containers(): FeatureContainers {
+		return (this.held ??= new FeatureContainers(this.ports));
+	}
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
@@ -32,8 +35,7 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 		}),
 		endFeature: async (endFeature?: TEndFeature) => {
 			if (!endFeature?.shouldClose) return;
-			await removeContainers(this.ports, this.started);
-			this.started.clear();
+			await this.containers.removeAll();
 		},
 	};
 
@@ -47,8 +49,7 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 				capability: CONTAINER_CAPABILITIES.start,
 				contract: { products: CONTAINER_DOMAIN.started, changes: [] },
 				action: async ({ name, image, environment, ready }) => {
-					await startContainer(this.ports, { name, image, environment, ready });
-					this.started.add(name);
+					await this.containers.start({ name, image, environment, ready });
 					return actionOKWithProducts({ name, image, ready });
 				},
 			},
@@ -72,9 +73,9 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 				capability: CONTAINER_CAPABILITIES.run,
 				contract: { products: CONTAINER_DOMAIN.output, changes: [] },
 				action: async ({ command, name }) => {
-					if (!this.started.has(name))
+					if (!this.containers.holds(name))
 						return actionNotOK(`the container ${name} wasn't started by this feature, so a command can't be run in it. Start the container in this feature first.`);
-					return actionOKWithProducts(await commandIn(this.ports, name, command));
+					return actionOKWithProducts(await this.containers.exec(name, command));
 				},
 			},
 		},

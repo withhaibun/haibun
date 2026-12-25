@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 import type { TContainerPorts } from "../ports.js";
-import { addressInUseRefusal, commandIn, containerNameTakenRefusal, containerNotReadyRefusal, containerStoppedRefusal, removeContainers, startContainer } from "./containers.js";
+import { addressInUseRefusal, containerNameTakenRefusal, containerNotReadyRefusal, containerStoppedRefusal, FeatureContainers } from "./containers.js";
 
 const SPEC = { name: "peer", image: "example/peer:1.0.0", environment: { PEER_PORT: "8090" }, ready: "http://127.0.0.1:8090/ready" };
 
@@ -40,7 +40,7 @@ function recorded(succeedsAfter: number, labels?: Record<string, string> | null,
 describe("a container a feature starts", () => {
 	it("starts from its image with its environment, and returns once a GET of its address succeeds", async () => {
 		const { ports, calls, reads } = recorded(3);
-		await startContainer(ports, SPEC);
+		await new FeatureContainers(ports).start(SPEC);
 		expect(calls).toEqual([["start", { name: SPEC.name, image: SPEC.image, environment: SPEC.environment, ready: SPEC.ready }]]);
 		expect(reads(), "a GET until one succeeds").toBe(4);
 	});
@@ -48,7 +48,7 @@ describe("a container a feature starts", () => {
 	it("logs its start and how long the container took to serve", async () => {
 		const waits = 10;
 		const { ports, logged } = recorded(waits);
-		await startContainer(ports, SPEC);
+		await new FeatureContainers(ports).start(SPEC);
 		expect(logged).toEqual([
 			`starting the container ${SPEC.name} from ${SPEC.image}, which is pulled first when this host doesn't have it, and waiting for a GET of ${SPEC.ready} to succeed`,
 			`the container ${SPEC.name} is ready at ${SPEC.ready}, ${Math.round((waits * CONTAINER_READY.everyMs) / 1000)} s after it started`,
@@ -57,35 +57,43 @@ describe("a container a feature starts", () => {
 
 	it("is removed, and the start fails naming its address, where each GET of the address fails until the time runs out", async () => {
 		const { ports, calls } = recorded(Number.POSITIVE_INFINITY);
-		await expect(startContainer(ports, SPEC)).rejects.toThrow(containerNotReadyRefusal(SPEC.name, SPEC.image, SPEC.ready, CONTAINER_READY.withinMs));
+		await expect(new FeatureContainers(ports).start(SPEC)).rejects.toThrow(containerNotReadyRefusal(SPEC.name, SPEC.image, SPEC.ready, CONTAINER_READY.withinMs));
 		expect(calls.at(-1)).toEqual(["remove", SPEC.name]);
 	});
 
 	it("removes the container of its name that an earlier process left, and refuses to start over one another process started", async () => {
 		const left = recorded(0, { [CONTAINER_LABEL]: SPEC.name });
-		await startContainer(left.ports, SPEC);
+		await new FeatureContainers(left.ports).start(SPEC);
 		expect(left.calls.map(([call]) => call)).toEqual(["remove", "start"]);
 		const another = recorded(0, null);
-		await expect(startContainer(another.ports, SPEC)).rejects.toThrow(containerNameTakenRefusal(SPEC.name));
+		await expect(new FeatureContainers(another.ports).start(SPEC)).rejects.toThrow(containerNameTakenRefusal(SPEC.name));
 		expect(another.calls).toEqual([]);
 	});
 
 	it("doesn't start where another process already responds at its address, so that process isn't taken for the container", async () => {
 		const { ports, calls } = recorded(0, undefined, false, true);
-		await expect(startContainer(ports, SPEC)).rejects.toThrow(addressInUseRefusal(SPEC.name, SPEC.ready));
+		await expect(new FeatureContainers(ports).start(SPEC)).rejects.toThrow(addressInUseRefusal(SPEC.name, SPEC.ready));
 		expect(calls).toEqual([]);
 	});
 
 	it("fails as soon as the container stops, before its address succeeds", async () => {
 		const { ports, reads } = recorded(Number.POSITIVE_INFINITY, undefined, true);
-		await expect(startContainer(ports, SPEC)).rejects.toThrow(containerStoppedRefusal(SPEC.name, SPEC.image, SPEC.ready));
+		await expect(new FeatureContainers(ports).start(SPEC)).rejects.toThrow(containerStoppedRefusal(SPEC.name, SPEC.image, SPEC.ready));
 		expect(reads(), "one GET, then the container's absence").toBe(1);
 	});
 
 	it("runs a command as its arguments, and is removed with each other container the feature started", async () => {
 		const { ports, calls } = recorded(0);
-		expect(await commandIn(ports, SPEC.name, ["admin", "account", "list"])).toEqual({ stdout: "done" });
-		await removeContainers(ports, new Set([SPEC.name, "another"]));
+		const feature = new FeatureContainers(ports);
+		// Each start follows the last container's removal through the ports, since these ports hold one container, and its calls aren't part of this claim.
+		for (const name of [SPEC.name, "another"]) {
+			calls.length = 0;
+			await feature.start({ ...SPEC, name });
+			await ports.containers.remove(name);
+		}
+		calls.length = 0;
+		expect(await feature.exec(SPEC.name, ["admin", "account", "list"])).toEqual({ stdout: "done" });
+		await feature.removeAll();
 		expect(calls).toEqual([
 			["exec", SPEC.name, ["admin", "account", "list"]],
 			["remove", SPEC.name],

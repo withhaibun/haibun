@@ -20,42 +20,60 @@ export const containerStoppedRefusal = (name: string, image: string, ready: stri
 export const containerNotReadyRefusal = (name: string, image: string, ready: string, withinMs: number): string =>
 	`the container ${name} from ${image} didn't return a success status at ${ready} within ${withinMs} ms, so it was removed`;
 
-/** Starts the container `spec` names, and returns once a GET of its address returns a success status. A container of the name that an
- *  earlier run started and didn't remove, as a run that was killed leaves it, is removed first; one another process started is refused. */
-export async function startContainer({ containers, clock, logged }: TContainerPorts, spec: TContainerSpec): Promise<void> {
-	const held = await containers.labelsOf(spec.name);
-	if (held !== undefined && held?.[CONTAINER_LABEL] !== spec.name) throw new Error(containerNameTakenRefusal(spec.name));
-	if (held !== undefined) {
-		logged(`removing the container ${spec.name} that an earlier process left behind`);
-		await containers.remove(spec.name);
-	}
-	if (await containers.succeeds(spec.ready)) throw new Error(addressInUseRefusal(spec.name, spec.ready));
-	logged(`starting the container ${spec.name} from ${spec.image}, which is pulled first when this host doesn't have it, and waiting for a GET of ${spec.ready} to succeed`);
-	admitOpening({ action: CAVEATED_ACTION.spawn, what: `the container ${spec.name} from ${spec.image}`, executable: CONTAINER_ENGINE });
-	await containers.start(spec);
-	const started = clock.now();
-	const ready = await waitUntil(clock, CONTAINER_READY.withinMs, CONTAINER_READY.everyMs, async () => {
-		if (await containers.succeeds(spec.ready)) return true;
-		// A container that stopped as it started is removed with `--rm`, so a wait for its address ends as it leaves.
-		if ((await containers.labelsOf(spec.name)) === undefined) throw new Error(containerStoppedRefusal(spec.name, spec.image, spec.ready));
-		return undefined;
-	});
-	if (!ready) {
-		await containers.remove(spec.name);
-		throw new Error(containerNotReadyRefusal(spec.name, spec.image, spec.ready, CONTAINER_READY.withinMs));
-	}
-	logged(`the container ${spec.name} is ready at ${spec.ready}, ${Math.round((clock.now() - started) / 1000)} s after it started`);
-}
+/** The containers one feature starts, over the container engine. */
+export class FeatureContainers {
+	private readonly started = new Set<string>();
 
-/** Runs `command` in the container `name`, which a step of this feature started, and returns what it wrote to its output. */
-export const commandIn = ({ containers }: TContainerPorts, name: string, command: string[]): Promise<{ stdout: string }> => containers.exec(name, command);
+	constructor(private readonly ports: TContainerPorts) {}
 
-/** Removes each container `names` holds, with its storage. */
-export async function removeContainers({ containers, logged }: TContainerPorts, names: Iterable<string>): Promise<void> {
-	await Promise.all(
-		[...names].map(async (name) => {
-			logged(`removing the container ${name}, with its storage, as the feature closes`);
-			await containers.remove(name);
-		}),
-	);
+	/** Starts the container `spec` names, and returns once a GET of its address returns a success status. A container of the name that an
+	 *  earlier run started and didn't remove, as a run that was killed leaves it, is removed first; one another process started is refused. */
+	async start(spec: TContainerSpec): Promise<void> {
+		const { containers, clock, logged } = this.ports;
+		const held = await containers.labelsOf(spec.name);
+		if (held !== undefined && held?.[CONTAINER_LABEL] !== spec.name) throw new Error(containerNameTakenRefusal(spec.name));
+		if (held !== undefined) {
+			logged(`removing the container ${spec.name} that an earlier process left behind`);
+			await containers.remove(spec.name);
+		}
+		if (await containers.succeeds(spec.ready)) throw new Error(addressInUseRefusal(spec.name, spec.ready));
+		logged(`starting the container ${spec.name} from ${spec.image}, which is pulled first when this host doesn't have it, and waiting for a GET of ${spec.ready} to succeed`);
+		admitOpening({ action: CAVEATED_ACTION.spawn, what: `the container ${spec.name} from ${spec.image}`, executable: CONTAINER_ENGINE });
+		await containers.start(spec);
+		const started = clock.now();
+		const ready = await waitUntil(clock, CONTAINER_READY.withinMs, CONTAINER_READY.everyMs, async () => {
+			if (await containers.succeeds(spec.ready)) return true;
+			// A container that stopped as it started is removed with `--rm`, so a wait for its address ends as it leaves.
+			if ((await containers.labelsOf(spec.name)) === undefined) throw new Error(containerStoppedRefusal(spec.name, spec.image, spec.ready));
+			return undefined;
+		});
+		if (!ready) {
+			await containers.remove(spec.name);
+			throw new Error(containerNotReadyRefusal(spec.name, spec.image, spec.ready, CONTAINER_READY.withinMs));
+		}
+		logged(`the container ${spec.name} is ready at ${spec.ready}, ${Math.round((clock.now() - started) / 1000)} s after it started`);
+		this.started.add(spec.name);
+	}
+
+	/** Whether this feature started the container `name`. */
+	holds(name: string): boolean {
+		return this.started.has(name);
+	}
+
+	/** Runs `command` in the container `name`, which a step of this feature started, and returns what it wrote to its output. */
+	exec(name: string, command: string[]): Promise<{ stdout: string }> {
+		return this.ports.containers.exec(name, command);
+	}
+
+	/** Removes each container this feature started, with its storage. */
+	async removeAll(): Promise<void> {
+		const { containers, logged } = this.ports;
+		await Promise.all(
+			[...this.started].map(async (name) => {
+				logged(`removing the container ${name}, with its storage, as the feature closes`);
+				await containers.remove(name);
+			}),
+		);
+		this.started.clear();
+	}
 }
