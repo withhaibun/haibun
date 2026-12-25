@@ -23,6 +23,7 @@ import {
 	markFindings,
 	messageLiteralFindings,
 	oneRelationFindings,
+	outsideAddressFindings,
 	statedPortFindings,
 	SYMBOL_TABLE,
 	symbolFindings,
@@ -407,6 +408,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 
 			it("names each IRI under a namespace vocabularies.ts declares through the constant it declares for it", () => {
 				expect(described(coinedIriFindings(sources)), "import the IRI's constant from vocabularies.ts, and declare it there where it isn't declared").toEqual([]);
+			});
+
+			it("states an address on another host as something to load only where an operator's setting selects the host", () => {
+				const fix = "serve what the address names from the instance, or take the host from an option. The module that declares the hosts an option selects is domains/hosts.ts";
+				expect(described(outsideAddressFindings(sources)), fix).toEqual([]);
 			});
 
 			it("reads a relation of a hierarchy through isSubPropertyOf, not by an equality test", () => {

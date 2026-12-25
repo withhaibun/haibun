@@ -1,12 +1,17 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { join } from "node:path";
-import { warnWithinBaseline } from "@haibun/core/lib/test/baseline.js";
+import { described, warnWithinBaseline } from "@haibun/core/lib/test/baseline.js";
+import { builtAddressFindings } from "@haibun/core/lib/test/literal-rules.js";
 import { BUDGET_FIX, buildInMemory, measureBundles } from "@haibun/tooling/bundles.js";
 import { SHU_BUNDLES, SHU_ROOT } from "../scripts/bundles.ts";
 
 /** The time the hook takes to build every bundle of the page in memory, as its script builds it. A build isn't a unit check: it
  *  takes 2 s alone, and more than a unit test's 5 s limit beside other tests. */
 const BUNDLES_BUILD_TIMEOUT_MS = 60_000;
+
+/** What to do about an address the bundles hold. */
+const LEFT_OUT_FIX =
+	"serve what it names from the instance, and leave the address out of the bundle through LOADED_FROM_ELSEWHERE of tooling's bundles.ts. An address that names something and isn't loaded has its host in literal-rules.ts";
 
 /**
  * The page's bundles build for a browser, warning when sizes exceed their budgets.
@@ -19,8 +24,10 @@ const BUNDLES_BUILD_TIMEOUT_MS = 60_000;
  */
 describe("the page's bundles", () => {
 	let measured: Awaited<ReturnType<typeof measureBundles>>;
+	let built: Awaited<ReturnType<typeof buildInMemory>>[];
 	beforeAll(async () => {
 		measured = await measureBundles(SHU_ROOT, SHU_BUNDLES);
+		built = await Promise.all(SHU_BUNDLES.map((bundle) => buildInMemory(SHU_ROOT, bundle)));
 	}, BUNDLES_BUILD_TIMEOUT_MS);
 
 	it("build for a browser, each package once and zod's English locale alone, warning when exceeding budgets", () => {
@@ -30,9 +37,17 @@ describe("the page's bundles", () => {
 	});
 
 	it(
+		"state no address on another host as something to load, whichever package states it",
+		() => {
+			expect(described(built.flatMap(({ outputs }) => builtAddressFindings(outputs))), LEFT_OUT_FIX).toEqual([]);
+		},
+		BUNDLES_BUILD_TIMEOUT_MS,
+	);
+
+	it(
 		"inline in a single-file bundle each module the page loads lazily, so a report loads it without fetching a chunk",
-		async () => {
-			const [page, ...whole] = await Promise.all(SHU_BUNDLES.map((bundle) => buildInMemory(SHU_ROOT, bundle)));
+		() => {
+			const [page, ...whole] = built;
 			if (page === undefined) throw new Error("shu declares its page bundle first");
 			const lazilyLoaded = Object.values(page.metafile.inputs).flatMap(({ imports }) => imports.filter((i) => i.kind === "dynamic-import").map((i) => i.path));
 			expect(lazilyLoaded.length, "the page loads a module lazily").toBeGreaterThan(0);

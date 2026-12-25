@@ -127,20 +127,24 @@ type ThreeNs = GanttThree & ChipThree & ShapeThree & TPickThree & EdgeThree;
 const aframeThree = (): ThreeNs | undefined => (globalThis as { AFRAME?: { THREE?: ThreeNs } }).AFRAME?.THREE;
 
 /** The slice of A-Frame's component registry where the scene replaces a component. */
-type TAframeComponents = { components: Record<string, { schema: unknown } | undefined>; registerComponent(name: string, definition: { schema: unknown }): void };
+type TAframeComponent = { schema: unknown; sceneOnly?: boolean };
+type TAframeComponents = { components: Record<string, TAframeComponent | undefined>; registerComponent(name: string, definition: TAframeComponent): void };
 
-/** A-Frame's text component reads its font from a CDN when it draws. Its one user here is the graph library's hover
- *  tooltip, which repeats the name every chip draws, and troika draws every label (SH28), so the component keeps its schema,
- *  which the tooltip's attributes parse against, and doesn't draw. */
-function silenceAframeText(): void {
+/** The components of A-Frame that would load what they draw from another host. Each keeps its schema, which the attributes that state it parse
+ *  against, and does nothing. `text` reads its font so. Its one user here is the graph library's hover tooltip, which repeats the name every chip
+ *  draws, and troika draws every label (SH28). `inspector` is the library's editor of a scene, which the page doesn't offer. */
+const SILENCED = ["text", "inspector"];
+function silenceAframe(): void {
 	const aframe = (globalThis as { AFRAME?: TAframeComponents }).AFRAME;
-	if (aframe === undefined) throw new Error("shu-graph-scene: A-Frame isn't loaded, so its text component can't be replaced");
-	const text = aframe.components.text;
-	if (text === undefined) throw new Error("shu-graph-scene: A-Frame doesn't register a text component to replace");
-	delete aframe.components.text;
-	aframe.registerComponent("text", { schema: text.schema });
+	if (aframe === undefined) throw new Error("shu-graph-scene: A-Frame isn't loaded, so its components can't be replaced");
+	for (const name of SILENCED) {
+		const held = aframe.components[name];
+		if (held === undefined) throw new Error(`shu-graph-scene: A-Frame doesn't register a ${name} component to replace`);
+		delete aframe.components[name];
+		aframe.registerComponent(name, { schema: held.schema, ...(held.sceneOnly === undefined ? {} : { sceneOnly: held.sceneOnly }) });
+	}
 }
-silenceAframeText();
+silenceAframe();
 
 /** The object the library's A-Frame component sets on its entity each time the library laid out its data. */
 const FORCEGRAPH_OBJECT = "forcegraphGroup";

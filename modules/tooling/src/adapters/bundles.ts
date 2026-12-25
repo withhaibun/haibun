@@ -150,6 +150,28 @@ const decodeAlone: Plugin = {
 	},
 };
 
+/** Where on another host an installed package loads from, by package: A-Frame's inspector, its Draco decoder, its fonts and
+ *  its icon, and troika's font lookup, which a page of shu's reads from its own instance. A bundle test refuses an address no entry names. */
+const LOADED_FROM_ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
+	aframe: ["unpkg.com", "www.gstatic.com", "cdn.aframe.io", "aframe.io/images"],
+	"troika-three-text": ["cdn.jsdelivr.net"],
+};
+/** What stands in place of each: an address that names what it replaced and that a browser requests from no host. */
+const LEFT_OUT = "about:invalid#";
+
+/** Leaves the address of another host out of each package that loads from one, so a bundle's code holds no such
+ *  address. */
+const nothingFromElsewhere: Plugin = {
+	name: "nothing-from-elsewhere",
+	setup(builder) {
+		const packages = Object.keys(LOADED_FROM_ELSEWHERE).join("|");
+		builder.onLoad({ filter: new RegExp(`[\\\\/]node_modules[\\\\/](?:${packages})[\\\\/].*\\.m?js$`) }, ({ path }) => {
+			const elsewhere = LOADED_FROM_ELSEWHERE[packageOf(path)?.name ?? ""] ?? [];
+			return { contents: elsewhere.reduce((text, at) => text.replaceAll(`https://${at}/`, LEFT_OUT), readFileSync(path, "utf8")), loader: "js" };
+		});
+	},
+};
+
 /** A dynamic import of a module a source names by a literal path. A type that names a module's export
  *  (`import("x").T`, `typeof import("x")`) isn't a load, and is left as it is. */
 const LAZY_IMPORT = /(?<!typeof\s+)\bimport\(\s*(["'])([^"']+)\1\s*\)(?!\s*\.(?!then\b))/g;
@@ -223,6 +245,7 @@ const bundleOptions = (root: string, bundle: TBundle): BuildOptions & { metafile
 		extrasControlsAlone,
 		gzipAlone,
 		decodeAlone,
+		nothingFromElsewhere,
 		...(bundle.splitting === false ? [lazyLoadsStatic] : []),
 	],
 	metafile: true,

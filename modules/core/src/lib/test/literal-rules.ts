@@ -13,6 +13,7 @@ import { COINED_IRI_ROOTS } from "../domains/vocabularies.js";
 import * as VOCABULARY from "../domains/vocabularies.js";
 import { LinkRelations } from "../domains/link-relations.js";
 import { SYMBOLS, type TSymbol } from "../domains/symbols.js";
+import { VOCABULARY_ENTRIES } from "../domains/vocabulary-registry.js";
 import type { TFound } from "./baseline.js";
 import { lineOf, nodesOf, type TSources } from "./repository-files.js";
 import { isView } from "./view-rules.js";
@@ -84,6 +85,50 @@ export function coinedIriFindings(sources: TSources): TFound[] {
 			: literalsOf(source).flatMap(({ text, line }) => (COINED_IRI_ROOTS.some((root) => text.startsWith(root)) ? [{ file, finding: `${WRITES_COINED_IRI}: ${text}`, line }] : [])),
 	);
 }
+
+export const WRITES_AN_OUTSIDE_ADDRESS =
+	"writes an address on another host as something to load, and an instance reaches another host only where its operator or a person states it";
+/** Each module that declares the hosts an operator's setting selects, such as a model provider's. */
+const SELECTED_HOSTS = /(?:^|\/)domains\/hosts\.ts$/;
+/** An address a literal states as what is loaded: the literal itself, or the source of an element, a style or an import the literal writes. An address
+ *  within prose, as a message links its documentation, isn't one. */
+const LOADED_ADDRESS = /(?:^|\burl\(\s*["']?|\bsrc=\\?["']?|@import\s+["'])(?<address>(?:https?|wss?):\/\/(?<host>[^\s/?#"'`)\\:]+))/g;
+/** The hosts of the published specifications and projects whose addresses name something and aren't loaded, beside the vocabularies' own. */
+const NAMING_HOSTS: ReadonlySet<string> = new Set([
+	...[...Object.values(VOCABULARY.NAMESPACE), ...VOCABULARY_ENTRIES.map(({ source }) => source)].map((iri) => new URL(iri).host),
+	"json-schema.org",
+	"tools.ietf.org",
+	"spec.commonmark.org",
+	"www.iana.org",
+]);
+/** An IRI that ends at its fragment's sign names a vocabulary: a request doesn't carry a fragment, so an address isn't written so. */
+const NAMESPACE_IRI = /#$/;
+/** A name that resolves to no host of another site: a loopback name, and each name RFC 2606 and RFC 6761 reserve. */
+const RESERVED_HOST = /^(?:localhost|127\.\d+\.\d+\.\d+|\[.*|0\.0\.0\.0|(?:.*\.)?(?:example|invalid|test|localhost|example\.(?:com|org|net)))$/;
+
+/** Each address on another host that a source, or a built bundle read as one, states as something to load. */
+export function outsideAddressFindings(sources: TSources): TFound[] {
+	return [...sources].flatMap(([file, source]) =>
+		SELECTED_HOSTS.test(file)
+			? []
+			: literalsOf(source).flatMap(({ text, line }) =>
+					[...text.matchAll(LOADED_ADDRESS)].flatMap(({ groups }) => {
+						const { address = "", host = "" } = groups ?? {};
+						return NAMING_HOSTS.has(host) || RESERVED_HOST.test(host) || NAMESPACE_IRI.test(text) ? [] : [{ file, finding: `${WRITES_AN_OUTSIDE_ADDRESS}: ${address}`, line }];
+					}),
+				),
+	);
+}
+
+/** Each address on another host that a build's scripts state as something to load, from the text of each output by its path. */
+export const builtAddressFindings = (outputs: Readonly<Record<string, string>>): TFound[] =>
+	outsideAddressFindings(
+		new Map(
+			Object.entries(outputs)
+				.filter(([path]) => path.endsWith(".js"))
+				.map(([path, text]) => [path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)]),
+		),
+	);
 
 export const WRITES_A_MARK = "writes a symbol in place of the entry of a symbol table that states it";
 /** The tables of symbols: core's, and the table each module or repository states its own in, beside it. */

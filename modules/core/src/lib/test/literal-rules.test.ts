@@ -2,6 +2,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { HAIBUN_URN, hbnTerm, N3_BUILT_INS, NAMESPACE, WEB_ANNOTATION_CONTEXT } from "../domains/vocabularies.js";
 import {
+	builtAddressFindings,
 	coinedIriFindings,
 	compactIriFindings,
 	LINE_RETYPES_A_MESSAGE,
@@ -12,11 +13,13 @@ import {
 	symbolFindings,
 	messageLiteralFindings,
 	oneRelationFindings,
+	outsideAddressFindings,
 	RETYPES_A_MESSAGE,
 	statedPortFindings,
 	STATES_A_PORT,
 	TESTS_ONE_RELATION,
 	WRITES_A_MARK,
+	WRITES_AN_OUTSIDE_ADDRESS,
 } from "./literal-rules.js";
 import type { TSources } from "./repository-files.js";
 import { SYMBOLS } from "../domains/symbols.js";
@@ -47,6 +50,32 @@ describe("the IRIs written under a namespace vocabularies.ts declares", () => {
 	it("refuses a term of haibun's prefix written as a literal, which a module coins through hbnTerm", () => {
 		expect(compactIriFindings(sourcesOf({ "src/a.ts": `export const x = "${hbnTerm("anything")}";` }))).toHaveLength(1);
 		expect(compactIriFindings(sourcesOf({ "src/a.ts": `export const x = hbnTerm("anything");` }))).toEqual([]);
+	});
+});
+
+describe("an address on another host that a source states as something to load", () => {
+	const hosts = (text: string, file = "src/a.ts") => outsideAddressFindings(sourcesOf({ [file]: text })).map(({ finding }) => finding);
+	const LOADED = "https://files.elsewhere.org";
+
+	it.each([
+		["a literal that is the address", `const x = "${LOADED}/a.js";`],
+		["the head of a template", `const x = (v: string) => \`${LOADED}/\${v}/a.js\`;`],
+		["a style's image", `const x = "a { background: url(${LOADED}/a.png) }";`],
+		["an element's source", `const x = '<img src="${LOADED}/a.png">';`],
+		["a style's import", `const x = '@import "${LOADED}/a.css"';`],
+	])("refuses %s", (_name, text) => {
+		expect(hosts(text)).toEqual([`${WRITES_AN_OUTSIDE_ADDRESS}: ${LOADED}`]);
+		expect(builtAddressFindings({ "build/a.js": text.replace(": string", "") }), "in a built script too").toHaveLength(1);
+	});
+
+	it("allows an address that names something: a vocabulary's term, a specification, a reserved name, and a link within prose", () => {
+		expect(hosts(`const x = ["${NAMESPACE.schema}image", "https://vocabulary.elsewhere.org/ns#", "https://json-schema.org/draft/2020-12/schema"];`)).toEqual([]);
+		expect(hosts('const x = ["https://example.org/a.js", "http://localhost:8123/a.js", "http://127.0.0.1/a.js", "https://peer.example/a.js"];')).toEqual([]);
+		expect(hosts(`const x = "Read how to set it at ${LOADED}/docs.";`)).toEqual([]);
+	});
+
+	it("allows the module that declares the hosts an operator's setting selects", () => {
+		expect(hosts(`const x = "${LOADED}/v1";`, "src/domains/hosts.ts")).toEqual([]);
 	});
 });
 
