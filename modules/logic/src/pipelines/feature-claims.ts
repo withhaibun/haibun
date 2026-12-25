@@ -11,7 +11,7 @@ import { DataFactory } from "n3";
 import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { VERDICT, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
-import { DOMAIN_CONJUNCTS, DOMAIN_VARIABLE_NAME, STATEMENT_STEPS_DOMAINS, takesOneStatement } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_BINDING_NAME, DOMAIN_CONJUNCTS, STATEMENT_STEPS_DOMAINS, takesOneStatement } from "@haibun/core/lib/domains/domains.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { statementNotation, type TRelation, type TStatement } from "@haibun/core/lib/steps/domains/contract.js";
@@ -74,15 +74,15 @@ function apply(chain: TChain, steps: readonly TFeatureStep[]): string | undefine
 		};
 		const parts = stepParts(step);
 		const stated = parts.flatMap(({ name, domain }) => (appliesStatements(domain) ? [apply(chain, valueAt(featureStep.statements, name, "a statement the step holds"))] : []));
-		const variable = parts.find(({ domain }) => domain === DOMAIN_VARIABLE_NAME);
+		const binding = parts.find(({ domain }) => domain === DOMAIN_BINDING_NAME);
 		const [statedProducts] = stated;
 		chain.steps += 1;
 		const position = chain.steps;
 		const products = statedProducts === undefined ? individual(`the products of step ${position}`) : statedProducts;
-		if (variable !== undefined) chain.named.set(termOf(variable.name), products);
+		if (binding !== undefined) chain.named.set(termOf(binding.name), products);
 		const parameters = Object.fromEntries(
 			parts
-				.filter(({ domain }) => !STATEMENT_STEPS_DOMAINS.includes(domain) && domain !== DOMAIN_VARIABLE_NAME)
+				.filter(({ domain }) => !STATEMENT_STEPS_DOMAINS.includes(domain) && domain !== DOMAIN_BINDING_NAME)
 				.map(({ name, domain }) => {
 					const term = termOf(name);
 					const [base] = term.split(".");
@@ -131,7 +131,7 @@ export async function featureClaim(world: TWorld, steppers: AStepper[], reasoner
 	const names = (form[3] === undefined ? "" : form[3]).split(",").map((name) => name.trim());
 	const args = names.map((name) => {
 		const bound = chain.named.get(name);
-		if (bound === undefined) throw new Error(`the claim refers to ${name}, which no step of the feature ${feature} sets. Use a variable that a step of the feature sets`);
+		if (bound === undefined) throw new Error(`the claim refers to ${name}, which no line of the feature ${feature} names. Use a name that one of its lines gives a value`);
 		return bound;
 	});
 	const negated = form[1] === "¬";

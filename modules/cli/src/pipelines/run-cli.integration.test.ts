@@ -127,19 +127,19 @@ const POLICY_BASE = "e2e-tests/policy-test";
 
 describe("collect", () => {
 	it("runs the statements as one feature, in the order given", async () => {
-		const { features } = await lib.collect(cliPorts(), ["tests"], undefined, ["set one to 1", "set two to 2"]);
+		const { features } = await lib.collect(cliPorts(), ["tests"], undefined, ["given one as 1", "given two as 2"]);
 		expect(features).toHaveLength(1);
-		expect(itemAt(features, 0)).toMatchObject({ content: "set one to 1\nset two to 2" });
+		expect(itemAt(features, 0)).toMatchObject({ content: `given one as 1\ngiven two as 2` });
 	});
 	it("runs the statements against a base that doesn't exist", async () => {
-		const { features, backgrounds } = await lib.collect(cliPorts(), ["/nonexistent-base"], undefined, ["set one to 1"]);
-		expect(itemAt(features, 0).content).toBe("set one to 1");
+		const { features, backgrounds } = await lib.collect(cliPorts(), ["/nonexistent-base"], undefined, ["given one as 1"]);
+		expect(itemAt(features, 0).content).toBe("given one as 1");
 		expect(backgrounds).toEqual([]);
 	});
 	it("runs the filtered features before the statements, so the statements act on the state the features leave", async () => {
-		const { features } = await lib.collect(cliPorts(), [POLICY_BASE], ["health"], ["set one to 1"]);
+		const { features } = await lib.collect(cliPorts(), [POLICY_BASE], ["health"], ["given one as 1"]);
 		expect(features.length).toBeGreaterThan(1);
-		expect(features.at(-1)?.content, "the statements run after the features").toBe("set one to 1");
+		expect(features.at(-1)?.content, "the statements run after the features").toBe("given one as 1");
 		expect(
 			features.slice(0, -1).every((f) => f.path.includes("health")),
 			"and only the features the filter selects run before them",
@@ -170,21 +170,21 @@ describe("processArgs", () => {
 		expect(showHelp).toBe(true);
 	});
 	it("takes several statements in the order given", () => {
-		const { statements } = command.processArgs(["--statement", "set one to 1", "--statement", "set two to 2"]);
-		expect(statements).toEqual(["set one to 1", "set two to 2"]);
+		const { statements } = command.processArgs(["--statement", "given one as 1", "--statement", "given two as 2"]);
+		expect(statements).toEqual(["given one as 1", "given two as 2"]);
 	});
 	it("takes a statement joined to the option by an equals sign as one argument", () => {
-		const { statements } = command.processArgs(["--statement=set one to 1"]);
-		expect(statements).toEqual(["set one to 1"]);
+		const { statements } = command.processArgs(["--statement=given one as 1"]);
+		expect(statements).toEqual(["given one as 1"]);
 	});
 	it("refuses a statement option without a value, rather than running an empty feature", () => {
 		expect(() => command.processArgs(["--statement"])).toThrow(command.optionNeedsStatementRefusal(command.OPTION_STATEMENT));
 	});
 	it("gets parameters", () => {
 		expect(
-			command.processArgs([command.OPTION_ONCE, command.OPTIONS_END, "foo", "--statement=set one to 1"]),
+			command.processArgs([command.OPTION_ONCE, command.OPTIONS_END, "foo", "--statement=given one as 1"]),
 			"a word after the end of the options isn't read as one",
-		).toMatchObject({ once: true, statements: [], params: ["foo", "--statement=set one to 1"] });
+		).toMatchObject({ once: true, statements: [], params: ["foo", "--statement=given one as 1"] });
 		const { params } = command.processArgs(s("foo bar"));
 		expect(params).toEqual(["foo", "bar"]);
 	});
@@ -800,13 +800,13 @@ describe("a run's permissions", () => {
 	});
 
 	it("holds no process grant where the features its filter selects state no step that declares one", async () => {
-		const [report, run] = await launchedGrants({ plain: 'set x to "1"', engine: "container engine responds" }, ["plain"]);
+		const [report, run] = await launchedGrants({ plain: 'given x as "1"', engine: "container engine responds" }, ["plain"]);
 		expect(report, "the process that reports the grants holds none").toMatchObject(UNGRANTED);
 		expect(run, "a run of the plain feature holds none").toMatchObject(UNGRANTED);
 	});
 
 	it("holds exactly the grant of the step its features state", async () => {
-		const [report, run] = await launchedGrants({ plain: 'set x to "1"', engine: "container engine responds" });
+		const [report, run] = await launchedGrants({ plain: 'given x as "1"', engine: "container engine responds" });
 		expect(report).toMatchObject(UNGRANTED);
 		expect(run, "the engine's step starts docker, and nothing else is granted").toMatchObject({ ...UNGRANTED, childProcess: true });
 	});

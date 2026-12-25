@@ -10,10 +10,12 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A proposed action runs only under a capability that grants it" }),
 		"A turn calls each line a model proposes under the speaker's capability, as holding only proves a statement under the actions it names.",
-		'holding only "VariablesStepper:set,Read:public", set x to "1"',
+		'holding only "VariablesStepper:given,Read:public", given x as "1"',
 		'variable x is "1"',
-		'set proposal from unknown whether holding only "Read:public", set x to "2"',
-		'variable proposal.action is "VariablesStepper:set"',
+
+		scenario({ scenario: "A proposed action the capability doesn't grant doesn't run" }),
+		'given proposal as unknown whether holding only "Read:public", given x as "2"',
+		'variable proposal.action is "VariablesStepper:given"',
 		'variable x is "1"',
 	],
 };

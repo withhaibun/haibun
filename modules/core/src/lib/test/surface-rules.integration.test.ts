@@ -43,11 +43,11 @@ execFileSync("git", ["init", "-q"], { cwd: repository, env: gitEnv() });
 mkdirSync(join(repository, "features"));
 /** The lines of a feature the rules read, each joined from its words, so this file doesn't state the checks it holds. */
 const FEATURE = [
-	["set none from exactly", "0 individuals of SeqPath"],
+	["given none as exactly", "0 individuals of SeqPath"],
 	["not that individual", "Step:s1 is a Note"],
 	["every Note is a prov:Entity"],
 	["Acme ships it"],
-	["set refuted from not that individual", "Step:s1 is a Note"],
+	["given refuted as not that individual", "Step:s1 is a Note"],
 ];
 writeFileSync(join(repository, "features", "a.feature"), FEATURE.map((words) => words.join(" ")).join("\n"));
 writeFileSync(join(repository, "features", "rules.test.ts"), "names Acme");

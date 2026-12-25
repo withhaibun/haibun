@@ -1,7 +1,8 @@
+import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import { withAction, type TKirejiStep } from "@haibun/core/kireji/derivations/withAction.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import type WebPlaywright from "@haibun/web-playwright";
-import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, TARGET_ORDINAL, targetInPlace, type TElementState } from "@haibun/web-playwright/domains.js";
+import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
 import { CONCERN_ATTRIBUTE, targetSelector, writtenTargetOf } from "@haibun/core/lib/domains/domain-definition.js";
 import { BASIC_AUTH_OPTION, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
@@ -10,7 +11,7 @@ import { literalTerm } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { PANES, SHU_TARGETS, stepCallKey } from "../domains/concern-targets.js";
 import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG, type TClientCacheSection, type TTapAction } from "../domains/elements.js";
 
-const { setAs } = withAction(new VariablesStepper());
+const { given } = withAction(new VariablesStepper());
 
 /** The feature's own web server's origin, which the shu test library offers beside its other helpers. */
 export { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
@@ -38,19 +39,19 @@ export const concernLocator = (concern: string, key?: { text: string; op: TKeyCo
 	return `[${CONCERN_ATTRIBUTE.concern}='${concern}']${key === undefined ? "" : `[${CONCERN_ATTRIBUTE.key}${key.op}'${key.text}']`}`;
 };
 /** The term a statement reads `target` by: a page target named in place, or a variable's name as it is. A keyed target's key is a
- *  JSON string, whose quotes end a CURIE's quoted id, so a keyed target is named in place by its locator, in single quotes. A key
+ *  JSON string, so a keyed target is named in place by its locator, whose single quotes a waypoint's argument holds as they are. A key
  *  that holds a quote is read through the variable `namedTarget` sets. */
 export function readTerm(target: string): string {
 	const written = writtenTargetOf(target);
 	if (written === undefined) return target;
-	if (written.key === undefined) return targetInPlace(DOMAIN_PAGE_CONCERN, target);
-	return targetInPlace(DOMAIN_PAGE_LOCATOR, concernLocator(written.concern, { text: written.key, op: "=" }));
+	if (written.key === undefined) return typedTerm(DOMAIN_PAGE_CONCERN, target);
+	return typedTerm(DOMAIN_PAGE_LOCATOR, concernLocator(written.concern, { text: written.key, op: "=" }));
 }
 /** The outcome of shu's "Shu views" waypoint that the page follows actuality: its stream of actuality's events is open, so a view a step
  *  shows reaches it. A feature waits for it after it opens or reloads a page and before a step drives the view. */
 export const pageFollowsActuality = (): string => "the page follows actuality";
 /** Sets the variable `what` to the page target `target`, so a statement reads a keyed target by the variable's name. */
-export const namedTarget = (what: string, target: string): TKirejiStep => setAs({ what: `"${what}"`, domain: DOMAIN_PAGE_CONCERN, value: JSON.stringify(target) });
+export const namedTarget = (what: string, target: string): TKirejiStep => given({ what, value: target });
 
 /** Waits until `statement` holds, within `container` where one is named, for as long as a page takes to settle. */
 const settles = (statement: string, container?: string): string => `until ${container === undefined ? "" : `in ${container}, `}${statement} within ${SETTLES_WITHIN}`;
@@ -135,7 +136,7 @@ export const activatePane = (pane: string): TKirejiStep[] => [`in ${pane}, click
 const cacheSectionSummary = (section: TClientCacheSection, open: boolean): { what: string; step: TKirejiStep } => {
 	const what = `cache-section-${section}-${open ? "open" : "closed"}`;
 	const selector = `${targetSelector(T["client-cache-section"](section))}${open ? "[open]" : ":not([open])"} > summary`;
-	return { what, step: setAs({ what, domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(selector) }) };
+	return { what, step: given({ what, value: typedTerm(DOMAIN_PAGE_LOCATOR, selector) }) };
 };
 
 /** Waits until the client cache view's `section` is open, which it stays for the address it was opened at, across reloads and actualities. */
@@ -159,9 +160,9 @@ const lastChatMessage = (match: string): string => `${SHU_TAG.CHAT_MESSAGE}:nth-
  *  its details hold, such as its provenance: each a variable `recordLinksNamed` sets. */
 export const RECORD_LINKS = { SECTION: "the open record's links", FIRST: "its first link", PROVENANCE: "the open record's provenance" } as const;
 export const recordLinksNamed: TKirejiStep[] = [
-	setAs({ what: `"${RECORD_LINKS.SECTION}"`, domain: DOMAIN_PAGE_CONCERN, value: `"${TARGET_ORDINAL.last}${T["ref-section"]}"` }),
-	setAs({ what: `"${RECORD_LINKS.FIRST}"`, domain: DOMAIN_PAGE_ROLE, value: `"${TARGET_ORDINAL.first}link"` }),
-	setAs({ what: `"${RECORD_LINKS.PROVENANCE}"`, domain: DOMAIN_PAGE_CONCERN, value: `"${TARGET_ORDINAL.last}${T["entity-provenance"]}"` }),
+	given({ what: RECORD_LINKS.SECTION, value: `${TARGET_ORDINAL.last}${T["ref-section"]}` }),
+	given({ what: RECORD_LINKS.FIRST, value: `${DOMAIN_PAGE_ROLE}:"${TARGET_ORDINAL.first}link"` }),
+	given({ what: RECORD_LINKS.PROVENANCE, value: `${TARGET_ORDINAL.last}${T["entity-provenance"]}` }),
 ];
 
 /** Follows the first link of the record a reader opened last. */
@@ -172,10 +173,10 @@ export const followFirstLink: TKirejiStep[] = [...recordLinksNamed, `in ${RECORD
 export const CHAT_MESSAGES = { FIRST_REPLY: "first reply", LAST_REPLY: "last reply", FIRST_QUESTION: "first question", LAST_QUESTION: "last question" } as const;
 /** Sets the variables `CHAT_MESSAGES` names. */
 export const chatMessagesNamed: TKirejiStep[] = [
-	setAs({ what: `"${CHAT_MESSAGES.FIRST_REPLY}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${nthChatMessage(CHAT_MESSAGE_MATCH.SHOWN_REPLY, 1)}"` }),
-	setAs({ what: `"${CHAT_MESSAGES.LAST_REPLY}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${lastChatMessage(CHAT_MESSAGE_MATCH.SHOWN_REPLY)}"` }),
-	setAs({ what: `"${CHAT_MESSAGES.FIRST_QUESTION}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${nthChatMessage(CHAT_MESSAGE_MATCH.SHOWN_QUESTION, 1)}"` }),
-	setAs({ what: `"${CHAT_MESSAGES.LAST_QUESTION}"`, domain: DOMAIN_PAGE_LOCATOR, value: `"${lastChatMessage(CHAT_MESSAGE_MATCH.SHOWN_QUESTION)}"` }),
+	given({ what: CHAT_MESSAGES.FIRST_REPLY, value: `${DOMAIN_PAGE_LOCATOR}:"${nthChatMessage(CHAT_MESSAGE_MATCH.SHOWN_REPLY, 1)}"` }),
+	given({ what: CHAT_MESSAGES.LAST_REPLY, value: `${DOMAIN_PAGE_LOCATOR}:"${lastChatMessage(CHAT_MESSAGE_MATCH.SHOWN_REPLY)}"` }),
+	given({ what: CHAT_MESSAGES.FIRST_QUESTION, value: `${DOMAIN_PAGE_LOCATOR}:"${nthChatMessage(CHAT_MESSAGE_MATCH.SHOWN_QUESTION, 1)}"` }),
+	given({ what: CHAT_MESSAGES.LAST_QUESTION, value: `${DOMAIN_PAGE_LOCATOR}:"${lastChatMessage(CHAT_MESSAGE_MATCH.SHOWN_QUESTION)}"` }),
 ];
 /** A value of each parameter of a step's form, by the parameter's test name. */
 type TByParam = Record<string, string>;
@@ -184,8 +185,6 @@ type TRelated = { readonly title: string; readonly type?: string };
 /** What a reader picks in a step's form before the texts they enter: the option of each choice and the title of each record, by its parameter, and, by
  *  the parameter that takes a record's data, each relation they add to the record. */
 type TPicked = { readonly chosen?: TByParam; readonly picked?: TByParam; readonly related?: Readonly<Record<string, Readonly<Record<string, TRelated>>>> };
-/** The page-locator variables the ask helpers set. */
-const ASK_LOCATOR = { ANSWERED: "ask-answered", TURNS_SHOWN: "ask-turns-shown", STATED: "ask-stated" } as const;
 
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { normalizeStepKey } from "../page/derivations/steps.js";
@@ -305,26 +304,21 @@ export function createStepUI(wp: WebPlaywright) {
 
 	/** Wait until the transcript holds at least `count` completed responses. */
 	function askAnswered(count: number): TKirejiStep[] {
-		return [
-			setAs({ what: ASK_LOCATOR.ANSWERED, domain: "page-locator", value: `"${nthChatMessage(CHAT_MESSAGE_MATCH.COMPLETED_REPLY, count)}"` }),
-			waitFor({ target: ASK_LOCATOR.ANSWERED }),
-		];
+		return [waitFor({ target: typedTerm(DOMAIN_PAGE_LOCATOR, nthChatMessage(CHAT_MESSAGE_MATCH.COMPLETED_REPLY, count)) })];
 	}
 
 	/** Wait until the transcript shows exactly `count` turns, the branch the conversation is on: the question that is
 	 *  the nth shown is also the last one shown. */
 	function askShowsTurns(count: number): TKirejiStep[] {
 		const shown = CHAT_MESSAGE_MATCH.SHOWN_QUESTION;
-		const value = `"${nthChatMessage(shown, count)}:nth-last-child(1 of ${shown})"`;
-		return [setAs({ what: ASK_LOCATOR.TURNS_SHOWN, domain: "page-locator", value }), waitFor({ target: ASK_LOCATOR.TURNS_SHOWN })];
+		return [waitFor({ target: typedTerm(DOMAIN_PAGE_LOCATOR, `${nthChatMessage(shown, count)}:nth-last-child(1 of ${shown})`) })];
 	}
 
 	/** Wait until a turn states `statement` among the context it sent and the conversation it continued. The
 	 *  statement is embedded in a single-quoted selector, so it may not hold a single quote. */
 	function askStates(statement: string): TKirejiStep[] {
 		if (statement.includes("'")) throw new Error(`askStates: "${statement}" holds a single quote, which ends the selector it is embedded in`);
-		const value = JSON.stringify(`${targetSelector(T["chat-context"])}:has-text('${statement}')`);
-		return [setAs({ what: ASK_LOCATOR.STATED, domain: "page-locator", value }), waitFor({ target: ASK_LOCATOR.STATED })];
+		return [waitFor({ target: typedTerm(DOMAIN_PAGE_LOCATOR, `${targetSelector(T["chat-context"])}:has-text('${statement}')`) })];
 	}
 
 	/** Click the first row of the current shu-query result table; waits for the column-browser pane to appear. */

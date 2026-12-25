@@ -1,5 +1,5 @@
 /**
- * The types and sets a feature declares with `set of …`: a persisted type from its hypermedia declaration, a JSON-LD @context or its
+ * The types and sets a feature declares with `declare type` and `declare set`: a persisted type from its hypermedia declaration, a JSON-LD @context or its
  * prose shorthand, and the refusals each declaration shares. VariablesStepper declares them from a feature's line or a call, and
  * WayfareStepper declares a saved type again from its saved declaration, with the origin it was first declared at.
  */
@@ -29,8 +29,8 @@ const DISJOINT_WITH = "@disjointWith";
 export const UNDECLARED_DISJOINT = { cause: REFUSAL_CAUSE.invalid, field: DISJOINT_WITH, issue: "undeclared-type" } as const;
 /** The issue of a declaration whose domain is already registered. */
 export const REGISTERED_DOMAIN = "registered-domain";
-/** The fields of a `set of …` line a refusal names. */
-export const SET_OF_FIELD = { domain: "domain", spec: "spec", values: "values", superdomains: "superdomains" } as const;
+/** The fields of a declaring line a refusal names. */
+export const DECLARE_FIELD = { domain: "domain", spec: "spec", members: "members" } as const;
 
 /** The issue of each clause of a type's prose declaration that doesn't parse. */
 export const DECLARATION_ISSUE = {
@@ -44,7 +44,7 @@ export const DECLARATION_ISSUE = {
 /** The refusal of a type's declaration whose clause doesn't parse: the declaration's field and the clause's issue, with the remedy that
  *  edits the declaration, and `detail` as its message. */
 const declarationRefused = (issue: (typeof DECLARATION_ISSUE)[keyof typeof DECLARATION_ISSUE], detail: string): CausedRefusal =>
-	refusalError(fieldRefusal(SET_OF_FIELD.spec, issue), detail);
+	refusalError(fieldRefusal(DECLARE_FIELD.spec, issue), detail);
 
 /** Where a step declares: its feature's step, with the source of the feature's file where a package holds it, or the step of a call outside a
  *  feature, such as an RPC's. */
@@ -60,10 +60,10 @@ export function registeredRefusal(world: TWorld, domainKey: string): TActionResu
 	const registered = world.domains[domainKey];
 	if (registered === undefined) return undefined;
 	const opened = isPersisted(registered.topology) ? registered.topology.persistedAs : domainKey;
-	return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.domain, issue: REGISTERED_DOMAIN }, typeCollectionRemedy(opened));
+	return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: DECLARE_FIELD.domain, issue: REGISTERED_DOMAIN }, typeCollectionRemedy(opened));
 }
 
-/** Returns the refusal of a `set of …` line whose `field` doesn't parse, with the remedy that edits the field. */
+/** Returns the refusal of a declaring line whose `field` doesn't parse, with the remedy that edits the field. */
 export const unparsedRefusal = (field: string, error: unknown): TActionResult => refusedResult(fieldRefusal(field, errorDetail(error)));
 
 /** The domain key a persisted type's name registers as. */
@@ -85,7 +85,7 @@ export function checkedType(world: TWorld, domain: string, spec: string, origin:
 	const registered = registeredRefusal(world, domainKey);
 	if (registered !== undefined) return registered;
 	const named = typeNameRefusal(world.domains, domainKey, domain);
-	if (named !== undefined) return unparsedRefusal(SET_OF_FIELD.domain, named);
+	if (named !== undefined) return unparsedRefusal(DECLARE_FIELD.domain, named);
 	try {
 		const doc: THypermediaContext = spec.startsWith("{") ? fromJsonText(HypermediaContextSchema).parse(spec) : parseHypermediaDeclProse(domain, spec);
 		const persisted = Object.values(world.domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology.persistedAs] : []));
@@ -99,8 +99,8 @@ export function checkedType(world: TWorld, domain: string, spec: string, origin:
 		registerDomains({ ...world, domains: { ...world.domains } }, [[definition]]);
 		return { definition };
 	} catch (error) {
-		const { refused, remedy } = error instanceof z.ZodError ? carriedRefusal(parseRefused(error, [SET_OF_FIELD.spec])) : carriedRefusal(error);
-		return refused === undefined || remedy === undefined ? unparsedRefusal(SET_OF_FIELD.spec, error) : actionRefused(refused, remedy);
+		const { refused, remedy } = error instanceof z.ZodError ? carriedRefusal(parseRefused(error, [DECLARE_FIELD.spec])) : carriedRefusal(error);
+		return refused === undefined || remedy === undefined ? unparsedRefusal(DECLARE_FIELD.spec, error) : actionRefused(refused, remedy);
 	}
 }
 
@@ -147,7 +147,7 @@ function parseHypermediaDeclProse(domain: string, spec: string): THypermediaCont
 		.map((c) => c.trim())
 		.filter(Boolean);
 	const [idField, ...fields] = clauses;
-	if (!idField) throw declarationRefused(DECLARATION_ISSUE.idField, `set of ${domain}: the declaration states its id field first, as "by id, with name"`);
+	if (!idField) throw declarationRefused(DECLARATION_ISSUE.idField, `declare type ${domain}: the declaration states its id field first, as "by id, with name"`);
 	const context: THypermediaContext["@context"] = { [idField]: "@id" };
 	const queryable: string[] = [];
 	const disjointWith: string[] = [];
@@ -166,11 +166,11 @@ function parseHypermediaDeclProse(domain: string, spec: string): THypermediaCont
 			if (!iri)
 				throw declarationRefused(
 					DECLARATION_ISSUE.unknownRelation,
-					`set of ${domain}: the field "${field}" isn't a known relation; state it in the JSON-LD form with an explicit @id`,
+					`declare type ${domain}: the field "${field}" isn't a known relation; state it in the JSON-LD form with an explicit @id`,
 				);
 			const xsd = type ? XSD_FOR[type.toLowerCase()] : "";
 			if (type && xsd === undefined)
-				throw declarationRefused(DECLARATION_ISSUE.unknownFieldType, `set of ${domain}: the field type "${type}" is one of ${Object.keys(XSD_FOR).join(", ")}`);
+				throw declarationRefused(DECLARATION_ISSUE.unknownFieldType, `declare type ${domain}: the field type "${type}" is one of ${Object.keys(XSD_FOR).join(", ")}`);
 			context[field] = xsd ? { "@id": iri, "@type": xsd } : iri;
 			queryable.push(field);
 			continue;
@@ -187,13 +187,13 @@ function parseHypermediaDeclProse(domain: string, spec: string): THypermediaCont
 		}
 		throw declarationRefused(
 			DECLARATION_ISSUE.unrecognizedClause,
-			`set of ${domain}: the clause "${clause}" is one of "with <field> [as <type>]", "used in <Range>", "disjoint with <Type>" or "stored at <level>"`,
+			`declare type ${domain}: the clause "${clause}" is one of "with <field> [as <type>]", "used in <Range>", "disjoint with <Type>" or "stored at <level>"`,
 		);
 	}
 	if (accessLevel === undefined)
 		throw declarationRefused(
 			DECLARATION_ISSUE.storageLevel,
-			`set of ${domain}: the declaration doesn't state the storage level of its records. Add the clause "stored at <level>", where the level is one of ${AccessLevelSchema.options.join(", ")}.`,
+			`declare type ${domain}: the declaration doesn't state the storage level of its records. Add the clause "stored at <level>", where the level is one of ${AccessLevelSchema.options.join(", ")}.`,
 		);
 	return HypermediaContextSchema.parse({
 		"@context": context,

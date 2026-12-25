@@ -23,7 +23,7 @@ const RECORDS = [
 		[SEQ_PATH_FIELD.allowedAction]: "*",
 		[SEQ_PATH_FIELD.error]: "open is no",
 	}),
-	record("0.2", "set open to yes", VERDICT.proved),
+	record("0.2", "given open as yes", VERDICT.proved),
 	record("0.3", "some SeqPath", VERDICT.proved, { [SEQ_PATH_FIELD.called]: "LogicStepper.someOf", [SEQ_PATH_FIELD.entailment]: CLAIMED }),
 ];
 const isNode = (called: string | undefined): boolean => called === undefined;

@@ -1,2 +1,2 @@
-set api_read to "ok"
+given api_read as "ok"
 variable api_read is "ok"

@@ -18,7 +18,6 @@ export const VARIABLE_FIELD = {
 	domain: "domain",
 	value: "value",
 	origin: "origin",
-	readonly: "readonly",
 	secret: "secret",
 	generatedAtTime: "generatedAtTime",
 	accessLevel: "accessLevel",
@@ -29,7 +28,6 @@ export const VariableSchema = PersistedVertexSchema.extend({
 	[VARIABLE_FIELD.domain]: z.string(),
 	[VARIABLE_FIELD.value]: z.unknown(),
 	[VARIABLE_FIELD.origin]: z.string(),
-	[VARIABLE_FIELD.readonly]: z.boolean().optional(),
 	[VARIABLE_FIELD.secret]: z.boolean().optional(),
 	[VARIABLE_FIELD.generatedAtTime]: z.string(),
 });
@@ -56,7 +54,6 @@ export const variableDomainDefinition: TDomainDefinition = declareDomain({
 			[VARIABLE_FIELD.name]: LinkRelations.IDENTIFIER.rel,
 			[VARIABLE_FIELD.value]: LinkRelations.VALUE.rel,
 			[VARIABLE_FIELD.origin]: LinkRelations.TAG.rel,
-			[VARIABLE_FIELD.readonly]: LinkRelations.TAG.rel,
 			[VARIABLE_FIELD.secret]: LinkRelations.TAG.rel,
 			[VARIABLE_FIELD.generatedAtTime]: LinkRelations.GENERATED_AT_TIME.rel,
 			[VARIABLE_FIELD.accessLevel]: LinkRelations.ACCESS_LEVEL.rel,

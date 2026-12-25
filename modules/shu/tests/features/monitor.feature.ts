@@ -7,7 +7,6 @@ import BlipsStepper from "@haibun/core/steps/blips-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { carries, createStepUI, hidden, holdsText, lacks, namedTarget, SETTLES_WITHIN, stateIs, stepCall, tapAction, tapPane, untilNotThat } from "@haibun/shu/test/step-ui.js";
 import { PANES, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
-import { DOMAIN_STRING } from "@haibun/core/lib/domains/domains.js";
 import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { CLASS_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { SHU_ATTR, SHU_TAG, SHU_VIEW_TITLE } from "@haibun/shu/domains/elements.js";
@@ -22,7 +21,7 @@ import { VIEW_BLIPS, VIEW_THUMB_BLIP } from "@haibun/shu/domains/blips.js";
 const wp = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
 const { click, gotoPage, takeScreenshot } = withAction(wp);
-const { setAs } = withAction(new VariablesStepper());
+const { given } = withAction(new VariablesStepper());
 const { watchBlips } = withAction(new BlipsStepper());
 const { feature, scenario } = withAction(new Haibun());
 const { enterStepMode, passesStepForm, chooseGraphLabel } = createStepUI(wp);
@@ -33,7 +32,7 @@ const DOCUMENT = "document pane";
 const panesNamed = [namedTarget(MONITOR, PANES.MONITOR), namedTarget(DOCUMENT, PANES.DOCUMENT)];
 /** The instance check's step, and the line whose record its form picks by title. */
 const INSTANCE_CHECK = stepMethodName(LogicStepper, "individualIsA");
-const CLAIMED_LINE = "set claimed line to 5";
+const CLAIMED_LINE = "given claimed line as 5";
 
 /** States that the toolbar's notice reads `text`. */
 const notice = (text: string): string => holdsText(T["tap-action-notice"], text);
@@ -42,11 +41,11 @@ const keyboardTap = (action: string, pane: string): string[] =>
 const undone = (attribute: string, action: string): string[] => [carries(MONITOR, attribute), ...tapPane(action, MONITOR), lacks(MONITOR, attribute)];
 /** Event count larger than any viewport capacity to verify virtualized monitor window rendering. */
 const BULK_EVENTS = 200;
-const bulkEvents = Array.from({ length: BULK_EVENTS }, (_, i) => setAs({ what: `windowEvent${i}`, domain: DOMAIN_STRING, value: `"v${i}"` }));
+const bulkEvents = Array.from({ length: BULK_EVENTS }, (_, i) => given({ what: `windowEvent${i}`, value: `"v${i}"` }));
 /** Event burst count to reproduce continuous streaming and verify live-follow behavior across appends. */
 const BURST_EVENTS = 30;
-const burstEvents = Array.from({ length: BURST_EVENTS }, (_, i) => setAs({ what: `burstEvent${i}`, domain: DOMAIN_STRING, value: `"b${i}"` }));
-const docStreamEvents = Array.from({ length: 12 }, (_, i) => setAs({ what: `docStream${i}`, domain: DOMAIN_STRING, value: `"ds${i}"` }));
+const burstEvents = Array.from({ length: BURST_EVENTS }, (_, i) => given({ what: `burstEvent${i}`, value: `"b${i}"` }));
+const docStreamEvents = Array.from({ length: 12 }, (_, i) => given({ what: `docStream${i}`, value: `"ds${i}"` }));
 
 export const features: TKirejiExport = {
 	"Monitor view collects and displays actuality's events": [
@@ -70,24 +69,24 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A statement entered in the step input opens its step's form with its values" }),
 		"A whole statement entered in the actions bar's step input opens the form of the set step, holding typed greeting and hello. Running the form sets the variable.",
-		views.enterInStepInput('"set typed greeting to hello"'),
+		views.enterInStepInput('"given typed greeting as \\"hello\\""'),
 		views.runLastStepForm(),
 		'variable typed greeting is "hello"',
 
 		scenario({ scenario: "The ontology is records a read returns" }),
 		"The ontology is records like any other, the Class and Property records the declarations derive, which the class browser draws. A read narrows the classes to those that hold a text and keeps the first of them.",
-		`set ontology from limited to 1, matching "${SEQ_PATH_LABEL}", graph query ${JSON.stringify({ label: CLASS_LABEL, accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })}`,
+		`given ontology as limited to 1, matching "${SEQ_PATH_LABEL}", graph query ${JSON.stringify({ label: CLASS_LABEL, accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })}`,
 		`variable ontology.vertices.0.name is "${SEQ_PATH_LABEL}"`,
 		ontology.of(`"${SEQ_PATH_LABEL}"`),
 		"A class expression returns the records it entails as its members, through the reasoner over the ontology and the records its names reach. Others may exist that the records don't entail.",
-		`set entailed from individuals of "${SEQ_PATH_LABEL}"`,
+		`given entailed as individuals of "${SEQ_PATH_LABEL}"`,
 		`variable entailed.members.0.persistedAs is "${SEQ_PATH_LABEL}"`,
 		"A claim states what holds, which the reasoner proves: a membership, an existence, and a subsumption the ontology entails through a class's declared IRI.",
 		`individual entailed.members.0 is a ${SEQ_PATH_LABEL}`,
 		`some ${SEQ_PATH_LABEL}`,
 		`every ${PRINCIPAL_LABEL} is a prov:Agent`,
 		"A graph view's axioms state a frame in Manchester syntax for each type, link relation and record it shows.",
-		`set axioms from show axioms of ${JSON.stringify({ perTypeLimit: 5, accessLevel: "private", overrides: { [SEQ_PATH_LABEL]: true }, hiddenPredicates: [], prune: false })}`,
+		`given axioms as show axioms of ${JSON.stringify({ perTypeLimit: 5, accessLevel: "private", overrides: { [SEQ_PATH_LABEL]: true }, hiddenPredicates: [], prune: false })}`,
 		`variable axioms.frames.0.name is "Class ${SEQ_PATH_LABEL}"`,
 		"A class's axioms state, in DL notation, the declared IRI and the superclasses that subsume it.",
 		`matches axioms.frames.0.dl with "${SEQ_PATH_LABEL} ⊑ *"`,
@@ -112,7 +111,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A live event at the edge scrolls the monitor to the newest row" }),
 		"With the reader at the live edge (still at the bottom from load, the time cursor null), a new event streaming in scrolls the monitor to it, so the newest row comes into view rather than being left out of view. The tail follows only while the reader is at the bottom and the cursor is at the live edge; scrolling up or scrubbing the cursor into the past pauses it.",
-		setAs({ what: "liveTailEvent", domain: DOMAIN_STRING, value: '"live-tail-marker"' }),
+		given({ what: "liveTailEvent", value: '"live-tail-marker"' }),
 		views.showsRowContaining(PANES.MONITOR, '"liveTailEvent"'),
 
 		scenario({ scenario: "A running test streams a burst and the monitor stays at the live edge" }),
@@ -136,10 +135,10 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A manual scroll up pauses the tail; returning to the bottom resumes it" }),
 		"A reader scrolling back through the log must not be yanked to the newest row every time an event arrives. Scrolled to the top, a streamed event leaves the view where it is: the tail is paused because the reader is no longer at the bottom, not because any cursor was scrubbed. Scroll back to the bottom and the tail re-engages, so the next event is followed again.",
 		views.scrollToStart(PANES.MONITOR),
-		setAs({ what: "scrollPausedEvent", domain: DOMAIN_STRING, value: '"scroll-paused-marker"' }),
+		given({ what: "scrollPausedEvent", value: '"scroll-paused-marker"' }),
 		views.showsRowFirst(PANES.MONITOR, "1"),
 		views.scrollToEnd(PANES.MONITOR),
-		setAs({ what: "scrollResumedEvent", domain: DOMAIN_STRING, value: '"scroll-resumed-marker"' }),
+		given({ what: "scrollResumedEvent", value: '"scroll-resumed-marker"' }),
 		views.showsRowContaining(PANES.MONITOR, '"scrollResumedEvent"'),
 
 		"Everything the views did through all that scrolling reached actuality as fine-grained occurrences, recorded in the browser at the rate they happened and handed over in batches, since one request each would not be sustainable. Actuality doesn't cache them; the watch caches them in order, which is what reports whether a size changed while a reader was scrolling rather than only that it changed.",

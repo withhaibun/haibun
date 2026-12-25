@@ -13,8 +13,8 @@ describe("the statements of a run", () => {
 	const read = (statements: string[]) => RunStatementsSchema.safeParse(JSON.stringify(statements));
 
 	it("are one or more, each one line, so a caller states as many statements as its child executes", () => {
-		expect(read(['set "a" to "1"', 'variable a is "1"']).data).toEqual(['set "a" to "1"', 'variable a is "1"']);
-		expect(read(['set "a" to "1"\nvariable a is "2"']).success, "one entry of two lines").toBe(false);
+		expect(read(['given a as "1"', 'variable a is "1"']).data).toEqual(['given a as "1"', 'variable a is "1"']);
+		expect(read([`given a as "1"\nvariable a is "2"`]).success, "one entry of two lines").toBe(false);
 		expect(read([]).success).toBe(false);
 		expect(read([" "]).success).toBe(false);
 	});

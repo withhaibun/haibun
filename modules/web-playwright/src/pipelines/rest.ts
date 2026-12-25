@@ -2,7 +2,7 @@
  * HTTP requests made with the headers and user agent a step sets. Each request step returns the response it received as
  * its product: the response's status, status text, headers, url and text, the body read as JSON where it is JSON, and,
  * for a binary body, the link to the artifact holding its saved bytes. A feature reads a field as the dot-path of a
- * variable the request step set, as `set status from {what} from {statement}`.
+ * variable the request step set, as `given status as {statement}`.
  */
 import { isImageFormat, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { extensionForMediaType } from "@haibun/core/lib/domains/media-type-extensions.js";

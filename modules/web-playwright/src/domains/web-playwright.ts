@@ -1,7 +1,6 @@
 /** The browser's domains: the ways a step locates an element, what reading a page and a response returns, the HTTP and network records the page's observer keeps, and the options a step takes. */
 import { AS_APPLICATION, AS_SERVICE, FOAF_DOCUMENT, HTTP_REQUEST, NAMESPACE, PROV_ENTITY, SCHEMA_WEB_PAGE } from "@haibun/core/lib/domains/vocabularies.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
-import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { RecordSchema, RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
@@ -425,13 +424,6 @@ export const TARGET_MATCHING = "matching ";
  *  `position` among those found where one is stated (a `TARGET_ORDINAL`, or `<n>${ORDINAL_OF}`). */
 export const roleTarget = (role: string, name: string, how?: { exactly?: true; position?: string }): string =>
 	`${how?.position === undefined ? "" : how.position}${role}${ROLE_NAMED}${how?.exactly ? TARGET_EXACTLY : ""}${name}`;
-/** Returns a page target named in place as a typed CURIE, `page-concern:"shu:graph-a11y"`: the locator domain `domain` and its value
- *  `value`, which a statement reads as `variable <target>.count` without a variable that holds it. Each `{name}` in the value takes
- *  the value of its placeholder, as a variable's name does. Throws where the value holds a double quote, which ends a CURIE's id. */
-export function targetInPlace(domain: TDomainLocator["domain"], value: string): string {
-	if (value.includes('"')) throw new Error(`the page target ${value} contains a double quote, which would end the id of its CURIE. Write its quotes as single quotes`);
-	return curieOf({ label: domain, id: `"${value}"` });
-}
 /** The viewport of a context that doesn't emulate a device. */
 export const DEFAULT_VIEWPORT = { width: 1280, height: 1024 } as const;
 /** The viewports a capture takes a page at: a wide window, a narrow window and a phone held upright, as the design review's

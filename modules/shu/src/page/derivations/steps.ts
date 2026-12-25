@@ -94,7 +94,7 @@ export function concernedTypes(list: Pick<TStepList, "domains" | "concerns">, { 
 /** A domain a selector offers: its key, the type it queries, its description and stepper, and the group it shows under. */
 export type TDomainOption = { key: string; queryLabel: string; description: string | undefined; stepperName: string | undefined; selectable: true; group: string };
 
-/** The groups of the type selector: the types a feature declares (`set of … by …`), each stepper's name, and a fallback for a type
+/** The groups of the type selector: the types a feature declares (`declare type … by …`), each stepper's name, and a fallback for a type
  *  whose domain discovery doesn't name a stepper. */
 const DOMAIN_GROUP = { declared: "Declared", builtIn: "Built-in" } as const;
 

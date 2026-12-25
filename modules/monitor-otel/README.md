@@ -22,7 +22,7 @@ A trace looks like a timeline showing each step of your test:
 ```
 ┌─ feature: haibun-actuality ────────────────────────────────────────┐
 │                                                                     │
-│  ├─ step: set username to "alice"           [5ms]                  │
+│  ├─ step: given username as "alice"         [5ms]                  │
 │  ├─ step: go to the login page              [150ms]                │
 │  ├─ step: fill in username field            [12ms]                 │
 │  ├─ step: click submit button               [8ms]                  │

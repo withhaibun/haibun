@@ -11,7 +11,7 @@ beforeAll(warmPipeline);
 
 describe("variables integration", () => {
 	it("resolves variables from world", async () => {
-		const feature = { path: "/features/test.feature", content: 'set x to "1"' };
+		const feature = { path: "/features/test.feature", content: 'given x as "1"' };
 		const res = await passWithDefaults([feature], steppers);
 		if (!res.ok) console.error(JSON.stringify(res.failure, null, 2));
 		expect(res.ok).toBe(true);
@@ -32,7 +32,7 @@ describe("variables integration", () => {
 	});
 
 	it("resolves defined origin", async () => {
-		const feature = { path: "/features/test.feature", content: 'set x to "stored"' };
+		const feature = { path: "/features/test.feature", content: 'given x as "stored"' };
 		const res = await passWithDefaults([feature], steppers, { options: { ...TEST_BASE_OPTIONS, envVariables: { ENV_VAR: "env" } }, moduleOptions: {} });
 		const world = res.world;
 

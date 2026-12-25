@@ -1,3 +1,3 @@
-set open to "//*[@id="popup"]"
-compose test with {Web Server}
-compose popped up with {Web Server}/poppedup.html
+given open as "//*[@id=\"popup\"]"
+given test as {Web Server}
+given popped up as "{Web Server}/poppedup.html"

@@ -51,7 +51,7 @@ afterAll(async () => {
 
 describe("connect to the browser endpoint {endpoint}", () => {
 	it("acts on the one page the connected browser holds open, doesn't record its browsing, and leaves it open", { timeout: 30_000 }, async () => {
-		const feature = `connect to the browser endpoint "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\nset web page target as page-locator to "body"\nvariable web page target.text contains "pressed"\ntake an accessibility snapshot\nset the button as page-locator to "button"\nin the button, take an accessibility snapshot\nset the pressed button as page-role to "button${ROLE_NAMED}pressed"\nvariable the pressed button.text is "pressed"\nvariable the pressed button.focused is "true"\nset the last element as page-locator to "last of body > *"\nvariable the last element.text is "pressed"\n`;
+		const feature = `connect to the browser endpoint "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\ngiven web page target as page-locator:"body"\nvariable web page target.text contains "pressed"\ntake an accessibility snapshot\ngiven the button as page-locator:"button"\nin the button, take an accessibility snapshot\ngiven the pressed button as page-role:"button${ROLE_NAMED}pressed"\nvariable the pressed button.text is "pressed"\nvariable the pressed button.focused is "true"\ngiven the last element as page-locator:"last of body > *"\nvariable the last element.text is "pressed"\n`;
 		const res = await passWithDefaults([{ path: "/features/connect.feature", content: feature }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
 		expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 

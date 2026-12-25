@@ -2,6 +2,7 @@ import { beforeAll, describe, it, expect } from "vitest";
 import { failWithDefaults, passWithDefaults, warmPipeline } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
+import { unsetOperandRefusal } from "../lib/steps/pipelines/binding-values.js";
 import Haibun from "./haibun-stepper.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];
@@ -11,58 +12,61 @@ const refusalOf = async (content: string): Promise<string | undefined> => (await
 
 beforeAll(warmPipeline);
 
-describe("set's value terms", () => {
-	it("sets a variable to the next member of its ordered set, staying at the last member", async () => {
+describe("a value computed from others", () => {
+	it("is the next member of a value's ordered set, and the last member where none follows", async () => {
 		const res = await passWithDefaults(
 			[
-				featureOf(`ordered set of test_stage is ["alpha" "beta" "gamma"]
-set stage as test_stage to "alpha"
-set stage to the value after stage
-variable stage is "beta"
-set stage to the value after stage
-variable stage is "gamma"
-set stage to the value after stage
-variable stage is "gamma"`),
+				featureOf(`declare ordered set test_stage as "alpha" and "beta" and "gamma"
+given stage as test_stage:"alpha"
+given second as the value after stage
+variable second is "beta"
+given third as the value after second
+variable third is "gamma"
+given last as the value after third
+variable last is "gamma"`),
 			],
 			steppers,
 		);
 		expect(res.ok).toBe(true);
 	});
 
-	it("sets a variable to a sum or a difference of numbers and variables, reading a dot path and keeping the variable's domain", async () => {
+	it("is a sum or a difference of numbers and names, a path among them, computed from left to right", async () => {
 		const res = await passWithDefaults(
 			[
-				featureOf(`set counter as number to 0
-set counter to counter + 1
-set counter to counter + 1
-variable counter is 2
-set step to 3
-set counter to counter - step
-variable counter is -1
-set bound to counter + step + 2
-variable bound is "4"`),
+				featureOf(`given counter as 0
+given next as counter + 1
+variable next is 1
+given read as {"total": 3}
+given below as next - read.total
+variable below is -2
+given bound as below + read.total + 2
+variable bound is 3`),
 			],
 			steppers,
 		);
 		expect(res.ok).toBe(true);
-		expect(await res.world.shared.get("counter")).toBe(-1);
+		expect(await res.world.shared.get("below")).toBe(-2);
+	});
+
+	it("reads the value its own name has where a scenario binds the name again", async () => {
+		expect((await passWithDefaults([featureOf(`given counter as 1\nScenario: Next\ngiven counter as counter + 1\nvariable counter is 2`)], steppers)).ok).toBe(true);
 	});
 
 	it("keeps a quoted value as the text it states", async () => {
-		const res = await passWithDefaults([featureOf(`set sum to "counter + 1"\nvariable sum is "counter + 1"`)], steppers);
+		const res = await passWithDefaults([featureOf(`given sum as "counter + 1"\nvariable sum is "counter + 1"`)], steppers);
 		expect(res.ok).toBe(true);
 	});
 
-	it("refuses a term that reads a variable that isn't set", async () => {
-		expect(await refusalOf("set counter to counter + 1")).toContain("counter isn't set; set it before this step reads it");
-		expect(await refusalOf(`ordered set of test_stage is ["alpha" "beta"]\nset stage to the value after stage`)).toContain("stage isn't set");
+	it("is refused where a name it reads isn't set", async () => {
+		expect(await refusalOf("given counter as counter + 1")).toContain(unsetOperandRefusal("counter isn't set"));
+		expect(await refusalOf("given stage as the value after stage")).toContain(unsetOperandRefusal("stage isn't set"));
 	});
 
-	it("refuses a sum of a value that isn't a number", async () => {
-		expect(await refusalOf(`set word to "many"\nset word to word + 1`)).toContain(`word holds "many", which isn't a number`);
+	it("is refused where a value it adds isn't a number", async () => {
+		expect(await refusalOf(`given word as "many"\ngiven sum as word + 1`)).toContain(`word holds "many", which isn't a number`);
 	});
 
-	it("refuses the value after a value that isn't a member of an ordered set", async () => {
-		expect(await refusalOf(`set word to "many"\nset word to the value after word`)).toContain("which isn't an ordered set");
+	it("is refused after a value that isn't a member of an ordered set", async () => {
+		expect(await refusalOf(`given word as "many"\ngiven after word as the value after word`)).toContain("which isn't an ordered set");
 	});
 });

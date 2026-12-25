@@ -118,6 +118,6 @@ describe("a literal that carries JSON", () => {
 	});
 
 	it("treats braces that are part of what was provided as what was provided", () => {
-		expect(disclosures(into(literalWithJson("set {what} to {value}")))).toEqual([]);
+		expect(disclosures(into(literalWithJson("given {what} as {value}")))).toEqual([]);
 	});
 });

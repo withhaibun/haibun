@@ -1203,7 +1203,7 @@ describe("step-dispatch", () => {
 			);
 			expect((await recordOf([0, 9, 4])).length, "a read a transport carries within a step is recorded").toBeGreaterThan(0);
 
-			// A read beneath a step the feature states is the feature reading through a combinator. `set x from <a read>` takes
+			// A read beneath a step the feature states is the feature reading through a combinator. `given x as <a read>` takes
 			// its result from the read's result, so the read is a step of actuality like the line that states it.
 			const beneathAStep = buildFeatureStepForTransport(tool, {}, [0, 9, 2]);
 			beneathAStep.programmatic = undefined;

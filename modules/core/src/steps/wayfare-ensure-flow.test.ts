@@ -13,8 +13,8 @@ describe("Wayfares ensure flow", () => {
 			path: "/backgrounds/test.feature",
 			content: `
 ${FEATURE_HEADING.wayfare}: Set up Wikipedia
-set enWikipedia to "https://en.wikipedia.org/wiki/"
-set haibunUrl to "https://en.wikipedia.org/wiki/Haibun"
+given enWikipedia as "https://en.wikipedia.org/wiki/"
+given haibunUrl as "https://en.wikipedia.org/wiki/Haibun"
 waypoint Knows about Wikipedia with variable "enWikipedia" exists
 `,
 		};
@@ -34,8 +34,8 @@ The expected order follows.
 - ensure Knows about Wikipedia.
 - The proof "variable enWikipedia exists" fails, since enWikipedia isn't set.
 - Ensure runs the wayfare.
-  - set enWikipedia to https://en.wikipedia.org/wiki/.
-  - set haibunUrl to https://en.wikipedia.org/wiki/Haibun.
+  - given enWikipedia as "https://en.wikipedia.org/wiki/".
+  - given haibunUrl as "https://en.wikipedia.org/wiki/Haibun".
   - The wayfare excludes the waypoint line, so ensure doesn't recurse.
 - The proof "variable enWikipedia exists" passes, since the wayfare set enWikipedia.
 - The step passes.
@@ -57,8 +57,8 @@ variable haibunUrl is "https://en.wikipedia.org/wiki/Haibun"
 			path: "/backgrounds/test.feature",
 			content: `
 ${FEATURE_HEADING.wayfare}: Set up Wikipedia
-set enWikipedia to "https://en.wikipedia.org/wiki/"
-set counter to "0"
+given enWikipedia as "https://en.wikipedia.org/wiki/"
+given counter as "0"
 waypoint Knows about Wikipedia with variable enWikipedia exists
 `,
 		};
@@ -68,7 +68,7 @@ waypoint Knows about Wikipedia with variable enWikipedia exists
 			content: `
 Feature: Test ensure flow
 Scenario: Ensure skips wayfare when proof passes
-set enWikipedia to "https://already-set.com/"
+given enWikipedia as "https://already-set.com/"
 ensure Knows about Wikipedia
 `,
 		};
@@ -83,7 +83,7 @@ ensure Knows about Wikipedia
 			path: "/backgrounds/test.feature",
 			content: `
 ${FEATURE_HEADING.wayfare}: Broken setup
-set wrongVariable to "something"
+given wrongVariable as "something"
 waypoint Needs correct variable with variable correctVariable exists
 `,
 		};
@@ -108,8 +108,8 @@ ensure Needs correct variable
 			path: "/backgrounds/test.feature",
 			content: `
 ${FEATURE_HEADING.wayfare}: Knows about Wikipedia
-set enWikipedia to "https://en.wikipedia.org/wiki/"
-set haibunUrl to "https://en.wikipedia.org/wiki/Haibun"
+given enWikipedia as "https://en.wikipedia.org/wiki/"
+given haibunUrl as "https://en.wikipedia.org/wiki/Haibun"
 waypoint Knows about Wikipedia with variable enWikipedia exists
 `,
 		};

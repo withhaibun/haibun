@@ -8,9 +8,9 @@ import { casedAction, undeclaredCase } from "../domains/step-cases.js";
 import { Origin, productData, type TStepArgs, type TStepValue, type TStepValueValue } from "../../domains/protocol.js";
 import {
 	DOMAIN_BACKGROUND_NAMES,
+	DOMAIN_BINDING_VALUE,
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_STRING,
-	DOMAIN_VALUE_TERM,
 	STATEMENT_STEPS_DOMAINS,
 	STEP_VALUE_DOMAINS,
 	domainParts,
@@ -22,14 +22,14 @@ import {
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { errorDetail, isRefusal } from "../../domains/util.js";
-import { EXPR, valueTerm, whoseComparison } from "../domains/statement-ast.js";
+import { EXPR, whoseComparison } from "../domains/statement-ast.js";
 import * as z from "zod";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
 import { carriedRefusal, parseRefused, refusalError } from "../../transport/domains/rpc-wire.js";
-import { valueOfTerm } from "./value-terms.js";
+import { BindingValues } from "./binding-values.js";
 import { patternOfStep } from "../derivations/predicate-registry.js";
-import { literalTerm, renderStepLine, statesText } from "../derivations/named-vars.js";
+import { dataTerm, literalTerm, renderStepLine, statesText } from "../derivations/named-vars.js";
 import { joinedLine } from "../derivations/statement-ast.js";
 
 /** One parameter read: its name, the domain it takes, and its resolved value coerced to that domain. */
@@ -58,17 +58,15 @@ function invalidOf(name: string, e: unknown): { invalid?: TFieldRefusal } {
 	return refused?.cause === REFUSAL_CAUSE.invalid && remedy !== undefined ? { invalid: { refused, remedy } } : {};
 }
 
-/** Resolves a term's value, or states why it doesn't resolve, with the field and the issue where a domain's schema refused it. An unquoted value of a value term's domain that states a value term is
- *  the value the term computes. */
+/** Resolves a term's value, or states why it doesn't resolve, with the field and the issue where a domain's schema refused it. A binding's value is read by the form its line
+ *  states it in. */
 async function resolvedOf(inStep: string, name: string, actionVal: TStepValue, featureStep: TFeatureStep, world: TWorld): Promise<TStepValue | TParamRefused> {
-	if (actionVal.value !== undefined) return actionVal;
-	const computes = paramDomainKey(actionVal.domain) === DOMAIN_VALUE_TERM && actionVal.origin === Origin.defined ? valueTerm(actionVal.term) : undefined;
+	const binds = paramDomainKey(actionVal.domain) === DOMAIN_BINDING_VALUE;
+	if (actionVal.value !== undefined && !binds) return actionVal;
 	try {
-		if (computes !== undefined) {
-			const computed = await valueOfTerm(computes, actionVal.term, { world, featureStep });
-			return isRefusal(computed) ? { refused: termRefusal(inStep, actionVal.term, computed.refused) } : computed;
-		}
-		return await world.shared.resolveVariable(actionVal, featureStep, { secure: true });
+		if (!binds) return await world.shared.resolveVariable(actionVal, featureStep, { secure: true });
+		const bound = await new BindingValues(world, featureStep).of(actionVal);
+		return isRefusal(bound) ? { refused: termRefusal(inStep, actionVal.term, bound.refused) } : bound;
 	} catch (e) {
 		return { refused: termRefusal(inStep, actionVal.term, errorDetail(e)), ...invalidOf(name, e) };
 	}
@@ -152,7 +150,7 @@ export const MISSTATED = "misstated";
  *  where its value is a text that no line states for the domain `reads`, such as a name in braces, which the host would read as a variable of its own. */
 function literalOf(name: string, value: unknown, takes: string, reads: TRegisteredDomain | undefined): string {
 	if (typeof value === "string" && !statesText(value, reads)) throw refusalError(fieldRefusal(name, MISSTATED));
-	return literalTerm(typeof value === "object" && value !== null && !Array.isArray(value) ? productData(value as Record<string, unknown>) : value, takes);
+	return dataTerm(typeof value === "object" && value !== null && !Array.isArray(value) ? productData(value as Record<string, unknown>) : value, takes);
 }
 
 /** A term of a statement a host runs, with the variable it references replaced by its value as a literal. A term that isn't a reference,

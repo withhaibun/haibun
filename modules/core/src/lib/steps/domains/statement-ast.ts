@@ -3,7 +3,7 @@
  * the step it resolves to, and a statement renders as one canonical line through the same step's pattern, so a line, a call a
  * transport carries and a contract's sentence state one step where their statements are equal. A statement is its functor,
  * the predicate the registry names it by, each argument by its pattern's placeholder in the pattern's order, and each option of its
- * pattern the line states, such as `empty` in `set empty x to "1"`, so a line that states an option and one that leaves it out
+ * pattern the line states, such as `ordered` in `declare ordered set sizes as "S" and "M"`, so a line that states an option and one that leaves it out
  * state different statements.
  *
  * An argument is an expression (`TExpr`): a literal the line states, a term the line resolves such as a variable's name, a nested
@@ -13,7 +13,8 @@
  */
 import * as z from "zod";
 import { FILTER_OPERATORS } from "./filter-operators.js";
-import { textOfQuotedTerm } from "./quoted-term.js";
+import { namesValue } from "./names.js";
+import { placesOutside, textOfQuotedTerm } from "./quoted-term.js";
 
 /** The kinds of an expression. */
 export const EXPR = {
@@ -35,9 +36,6 @@ export type TArithmeticOperator = keyof typeof ARITHMETIC_SYMBOL;
 const OPERATOR_OF_SYMBOL = new Map<string, TArithmeticOperator>(Object.entries(ARITHMETIC_SYMBOL).map(([operator, symbol]) => [symbol, operator as TArithmeticOperator]));
 /** The words that open a term of the next member of an ordered set, such as `the value after phase`. */
 export const NEXT_VALUE_WORDS = "the value after";
-/** An arithmetic term: its left operand, its symbol and its right operand. The left operand reads to the last symbol, so a sum of
- *  three operands reads from left to right. */
-const ARITHMETIC = /^(.+) ([+-]) (.+)$/;
 /** A term of the next member of an ordered set: the words, then the operand. */
 const NEXT_VALUE = new RegExp(`^${NEXT_VALUE_WORDS} (.+)$`);
 /** A number as a line writes it. */
@@ -111,27 +109,23 @@ export type TExpr =
 /** A value term's expression: an arithmetic term or a term of the next member of an ordered set. */
 export type TValueTermExpr = Extract<TExpr, { kind: typeof EXPR.arithmetic | typeof EXPR.next }>;
 
-/** An operand of a value term: a quoted or numeric literal, a value term, or a term that names a variable. */
-const operandOf = (written: string): TExpr => {
-	const quoted = textOfQuotedTerm(written);
-	if (quoted !== undefined) return { kind: EXPR.literal, text: quoted };
+/** An operand of a value term: a number, a value term, or a term that names a value. Undefined where it is none of them. */
+function operandOf(written: string): TExpr | undefined {
 	if (NUMBER.test(written)) return { kind: EXPR.literal, text: written };
 	const term = valueTerm(written);
-	return term === undefined ? { kind: EXPR.term, text: written } : term;
-};
+	return term === undefined && namesValue(written) ? { kind: EXPR.term, text: written } : term;
+}
 
-/** The value term a line's unquoted value states: `x + n` and `x - n` over numbers and variables, or `the value after x`. Undefined
- *  where the text doesn't state one. */
+/** The value term a line's unquoted value states: `x + n` and `x - n` over numbers and names, or `the value after x`. A sum reads to its last symbol, so one of three
+ *  operands is computed from left to right. Undefined where the text doesn't state one. */
 export function valueTerm(written: string): TValueTermExpr | undefined {
-	const text = written.trim();
-	const summed = ARITHMETIC.exec(text);
-	if (summed !== null) {
-		const [, left, symbol, right] = summed;
-		const operator = symbol === undefined ? undefined : OPERATOR_OF_SYMBOL.get(symbol);
-		if (left !== undefined && operator !== undefined && right !== undefined) return { kind: EXPR.arithmetic, operator, left: operandOf(left), right: operandOf(right) };
+	const [last] = [...OPERATOR_OF_SYMBOL].flatMap(([symbol, operator]) => Array.from(placesOutside(written, ` ${symbol} `), (at) => ({ at, operator }))).sort((a, b) => b.at - a.at);
+	if (last !== undefined) {
+		const [left, right] = [operandOf(written.slice(0, last.at)), operandOf(written.slice(last.at + ARITHMETIC_SYMBOL[last.operator].length + 2))];
+		return left === undefined || right === undefined ? undefined : { kind: EXPR.arithmetic, operator: last.operator, left, right };
 	}
-	const after = NEXT_VALUE.exec(text)?.[1];
-	return after === undefined ? undefined : { kind: EXPR.next, value: operandOf(after) };
+	const after = NEXT_VALUE.exec(written)?.[1];
+	return after !== undefined && namesValue(after) ? { kind: EXPR.next, value: { kind: EXPR.term, text: after } } : undefined;
 }
 
 /** The names a value term reads: each operand that is a variable's name. */

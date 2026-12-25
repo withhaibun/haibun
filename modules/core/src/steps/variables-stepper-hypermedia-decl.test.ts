@@ -6,7 +6,7 @@ import { Access, AccessQuery, LinkRelations, RECORD_PREFIX } from "../lib/domain
 import * as z from "zod";
 import { DOMAIN_LABEL, DomainRecordSchema } from "../lib/records/domains/domain-record.js";
 import { AS_NAME, SCHEMA_IS_PART_OF } from "../lib/domains/vocabularies.js";
-import { DECLARATION_ISSUE, SET_OF_FIELD } from "../lib/actuality/pipelines/declared-types.js";
+import { DECLARATION_ISSUE, DECLARE_FIELD } from "../lib/actuality/pipelines/declared-types.js";
 import { tagUnclaimedRefusal } from "../lib/domains/context-terms.js";
 import { prefixNamedRefusal } from "../lib/domains/declared-names.js";
 import { buildConcernCatalog } from "../lib/domains/hypermedia.js";
@@ -25,11 +25,11 @@ async function topologyOf(res: Awaited<ReturnType<typeof passWithDefaults>>, key
 
 beforeAll(warmPipeline);
 
-describe("set of {domain} by, declare a hypermedia domain, which its Domain record states", () => {
+describe("declare type {domain} by, declare a hypermedia domain, which its Domain record states", () => {
 	it("prose form registers a domain with vertex topology", async () => {
 		const res = await passWithDefaults(
-			`set of Recipe by id, with name, stored at private
-set of Ingredient by id, with name, used in Recipe, stored at private`,
+			`declare type Recipe by id, with name, stored at private
+declare type Ingredient by id, with name, used in Recipe, stored at private`,
 			[VariablesStepper, LogicStepper],
 		);
 		expect(res.ok).toBe(true);
@@ -47,8 +47,8 @@ set of Ingredient by id, with name, used in Recipe, stored at private`,
 			"@accessLevel": Access.private,
 		});
 		const res = await passWithDefaults(
-			`set of Recipe by id, with name, stored at private
-set of Ingredient by ${jsonld}`,
+			`declare type Recipe by id, with name, stored at private
+declare type Ingredient by ${jsonld}`,
 			[VariablesStepper, LogicStepper],
 		);
 		expect(res.ok).toBe(true);
@@ -56,36 +56,36 @@ set of Ingredient by ${jsonld}`,
 	});
 
 	it("refuses a type that doesn't state the storage level of its records, in either form", async () => {
-		const prose = await passWithDefaults("set of Recipe by id, with name", [VariablesStepper, LogicStepper]);
+		const prose = await passWithDefaults("declare type Recipe by id, with name", [VariablesStepper, LogicStepper]);
 		expect(prose.ok).toBe(false);
 		expect(JSON.stringify(prose.failure)).toContain(`spec is invalid: ${DECLARATION_ISSUE.storageLevel}`);
-		const jsonld = await passWithDefaults(`set of Recipe by ${JSON.stringify({ "@context": { id: "@id", name: AS_NAME } })}`, [VariablesStepper, LogicStepper]);
+		const jsonld = await passWithDefaults(`declare type Recipe by ${JSON.stringify({ "@context": { id: "@id", name: AS_NAME } })}`, [VariablesStepper, LogicStepper]);
 		expect(jsonld.ok).toBe(false);
 		expect(JSON.stringify(jsonld.failure)).toContain("@accessLevel");
 	});
 
 	it("states the declared types it doesn't share a record with, and refuses one that isn't declared", async () => {
 		const res = await passWithDefaults(
-			`set of Recipe by id, with name, stored at private
-set of Ingredient by id, with name, disjoint with Recipe, stored at private`,
+			`declare type Recipe by id, with name, stored at private
+declare type Ingredient by id, with name, disjoint with Recipe, stored at private`,
 			[VariablesStepper, LogicStepper],
 		);
 		expect(res.ok).toBe(true);
 		const declared = z.object({ disjointWith: z.array(z.string()) });
 		const record = await res.world.shared.getStore().readRecord({ label: DOMAIN_LABEL, schema: DomainRecordSchema }, "ingredient", AccessQuery.all);
 		expect(declared.parse(record?.topology).disjointWith).toEqual(["Recipe"]);
-		const refused = await passWithDefaults("set of Ingredient by id, with name, disjoint with Nonesuch, stored at private", [VariablesStepper, LogicStepper]);
+		const refused = await passWithDefaults("declare type Ingredient by id, with name, disjoint with Nonesuch, stored at private", [VariablesStepper, LogicStepper]);
 		expect(refused.ok).toBe(false);
 		expect(JSON.stringify(refused.failure)).toContain("@disjointWith is invalid: undeclared-type");
 	});
 
 	it("refuses a name the served context binds, a name another type has and a field the catalog can't state, and the declared types stay as they were", async () => {
-		const recipe = "set of Recipe by id, with name, stored at private";
+		const recipe = "declare type Recipe by id, with name, stored at private";
 		const spec = (context: object) => JSON.stringify({ "@context": { id: "@id", ...context }, "@accessLevel": Access.private });
 		for (const [declaration, field, refusal] of [
-			[`set of ${RECORD_PREFIX} by id, with name, stored at private`, SET_OF_FIELD.domain, prefixNamedRefusal(RECORD_PREFIX, RECORD_PREFIX, [RECORD_PREFIX])],
-			[`set of Dish by ${spec({ [RECORD_PREFIX]: AS_NAME })}`, SET_OF_FIELD.spec, prefixNamedRefusal("Dish", "dish", [RECORD_PREFIX])],
-			[`set of Dish by ${spec({ name: LinkRelations.TAG.uri })}`, SET_OF_FIELD.spec, tagUnclaimedRefusal("Dish", "dish", "name", LinkRelations.NAME)],
+			[`declare type ${RECORD_PREFIX} by id, with name, stored at private`, DECLARE_FIELD.domain, prefixNamedRefusal(RECORD_PREFIX, RECORD_PREFIX, [RECORD_PREFIX])],
+			[`declare type Dish by ${spec({ [RECORD_PREFIX]: AS_NAME })}`, DECLARE_FIELD.spec, prefixNamedRefusal("Dish", "dish", [RECORD_PREFIX])],
+			[`declare type Dish by ${spec({ name: LinkRelations.TAG.uri })}`, DECLARE_FIELD.spec, tagUnclaimedRefusal("Dish", "dish", "name", LinkRelations.NAME)],
 		] as const) {
 			const res = await passWithDefaults(`${recipe}\n${declaration}`, [VariablesStepper, LogicStepper]);
 			expect(res.ok, declaration).toBe(false);
@@ -96,8 +96,8 @@ set of Ingredient by id, with name, disjoint with Recipe, stored at private`,
 
 	it("rejects a duplicate declaration", async () => {
 		const res = await passWithDefaults(
-			`set of Recipe by id, with name, stored at private
-set of Recipe by id, with name, stored at private`,
+			`declare type Recipe by id, with name, stored at private
+declare type Recipe by id, with name, stored at private`,
 			[VariablesStepper, LogicStepper],
 		);
 		expect(res.ok).toBe(false);

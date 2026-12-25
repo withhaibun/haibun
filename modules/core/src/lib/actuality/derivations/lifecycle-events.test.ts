@@ -5,7 +5,7 @@ import { STATUS, VERDICT } from "../../domains/protocol.js";
 import { actualityEvent, featureEvent, scenarioEvent, stepEndEvent, stepStartEvent } from "./lifecycle-events.js";
 
 // The step is partial, so it is cast through unknown to TFeatureStep.
-const featureStep = { source: { path: "/test/feature.ts", lineNumber: 1 }, in: 'set username to "testuser"', seqPath: [1, 1, 1] } as unknown as TFeatureStep;
+const featureStep = { source: { path: "/test/feature.ts", lineNumber: 1 }, in: 'given username as "testuser"', seqPath: [1, 1, 1] } as unknown as TFeatureStep;
 const called = (stepValuesMap: Record<string, unknown> | undefined) => ({ stepperName: "VariablesStepper", actionName: "set", stepValuesMap });
 const valuesOf = (event: unknown) => (event as { stepValuesMap?: Record<string, unknown> }).stepValuesMap;
 

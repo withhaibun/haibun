@@ -2,7 +2,7 @@
  * A declaration that `save` saves. Actuality states its waypoint's rule at once, and its wayfare runs the saved statements. Saving is
  * refused where a line doesn't resolve to a step, the last line isn't the one waypoint line, or the outcome is already registered with
  * other lines, and a refused save doesn't write its record. A later actuality over the same store states each saved declaration again
- * from its statements, a waypoint's rule and a type that `set of … by …` declared.
+ * from its statements, a waypoint's rule and a type that `declare type … by …` declared.
  */
 import { AccessQuery } from "../lib/domains/resources.js";
 import { describe, it, expect, vi } from "vitest";
@@ -34,18 +34,20 @@ import { TEST_STEP } from "../lib/test/test-step.js";
 import { wayfareHeading } from "../lib/domains/feature-headings.js";
 import { typeCollectionRemedy } from "../lib/domains/references.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
+import { boundAgainRefusal } from "../lib/steps/derivations/block-names.js";
+import { TEST_BASE } from "../lib/test/resolver-features.js";
 import { DOMAIN_TEXT } from "../lib/domains/domains.js";
-import { REGISTERED_DOMAIN, SET_OF_FIELD } from "../lib/actuality/pipelines/declared-types.js";
+import { REGISTERED_DOMAIN, DECLARE_FIELD } from "../lib/actuality/pipelines/declared-types.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import type { TStepResult } from "../lib/domains/protocol.js";
 
 const OUTCOME = "Knock twice";
-const KNOCK_LINE = 'set knocks to "2"';
+const KNOCK_LINE = 'given knocks as "2"';
 const saving = (lines: string[]) => `save declaration ${JSON.stringify(lines)}`;
 const SAVE = saving([KNOCK_LINE, `waypoint ${OUTCOME}`]);
-const RECIPE = "set of Recipe by id, with name, stored at private";
+const RECIPE = "declare type Recipe by id, with name, stored at private";
 const RUN = WAYFARE_ACTIONS.runSavedWaypoint;
-const SET = requiredAction(VariablesStepper.name, "set", {});
+const BINDS = requiredAction(VariablesStepper.name, "given", {});
 const READS_PUBLIC = readAction(Access.public);
 
 /** Holds whether a line resolved after the save applied the saved waypoint, and whether its proof passed. */
@@ -143,7 +145,7 @@ describe("a declaration a step saves", () => {
 
 	it("states a waypoint's proof where its line states one, which an ensure proves before it runs the wayfare", async () => {
 		const result = await passWithDefaults(
-			`set knocks to "0"\n${saving([KNOCK_LINE, `waypoint ${OUTCOME} with variable knocks is "2"`])}\nprove later "ensure ${OUTCOME}"\nvariable knocks is "2"\n`,
+			`given knocks as "0"\n${saving([KNOCK_LINE, `waypoint ${OUTCOME} with variable knocks is "2"`])}\nprove later "ensure ${OUTCOME}"\nvariable knocks is "2"\n`,
 			STEPPERS,
 		);
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
@@ -169,22 +171,22 @@ describe("a declaration a step saves", () => {
 
 	it("requires the action every saved waypoint requires, and each of its lines requires its own", async () => {
 		const holding = (actions: string[]) => `holding only "${actions.join(",")}", run the saved waypoint "${OUTCOME}"`;
-		expect((await passWithDefaults(`${SAVE}\n${holding([RUN, SET, READS_PUBLIC])}\nvariable knocks is "2"\n`, STEPPERS)).ok, "a caller holding both").toBe(true);
-		const withoutRun = await failWithDefaults(`${SAVE}\n${holding([SET])}\n`, STEPPERS);
+		expect((await passWithDefaults(`${SAVE}\n${holding([RUN, BINDS, READS_PUBLIC])}\nvariable knocks is "2"\n`, STEPPERS)).ok, "a caller holding both").toBe(true);
+		const withoutRun = await failWithDefaults(`${SAVE}\n${holding([BINDS])}\n`, STEPPERS);
 		expect(JSON.stringify(withoutRun.featureResults[0]?.stepResults), "a caller that doesn't hold the action that runs a saved waypoint").toContain(RUN);
 		const withoutLine = await failWithDefaults(`${SAVE}\n${holding([RUN])}\n`, STEPPERS);
-		expect(JSON.stringify(withoutLine.featureResults[0]?.stepResults), "a caller that doesn't hold a line's action").toContain(SET);
+		expect(JSON.stringify(withoutLine.featureResults[0]?.stepResults), "a caller that doesn't hold a line's action").toContain(BINDS);
 	});
 
 	it("requires the action that saves a declaration, and a type's declaration requires its own, each refused as lacking it with a request remedy (D1)", async () => {
 		/** The refusal of a line whose caller lacks `action`: that action as its cause, and the remedy that requests it. */
 		const lacking = (action: string) => ({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: { do: "request", action } });
-		const withoutSave = await failWithDefaults(`holding only "${SET}", ${SAVE}\n`, STEPPERS);
+		const withoutSave = await failWithDefaults(`holding only "${BINDS}", ${SAVE}\n`, STEPPERS);
 		expect(stepOf(withoutSave, "holding only")).toMatchObject(lacking(WAYFARE_ACTIONS.saveDeclaration));
 		const withoutType = await failWithDefaults(`holding only "${READS_PUBLIC}", ${RECIPE}\n`, STEPPERS);
-		expect(stepOf(withoutType, "holding only")).toMatchObject(lacking(VARIABLES_ACTIONS.defineHypermediaDomain));
-		const withoutSet = await failWithDefaults(`holding only "${READS_PUBLIC}", set of meal as [breakfast]\n`, STEPPERS);
-		expect(stepOf(withoutSet, "holding only")).toMatchObject(lacking(VARIABLES_ACTIONS.defineOpenSet));
+		expect(stepOf(withoutType, "holding only")).toMatchObject(lacking(VARIABLES_ACTIONS.declareType));
+		const withoutSet = await failWithDefaults(`holding only "${READS_PUBLIC}", declare set meal as "breakfast"\n`, STEPPERS);
+		expect(stepOf(withoutSet, "holding only")).toMatchObject(lacking(VARIABLES_ACTIONS.declareSet));
 	});
 
 	it("isn't run where the outcome isn't a waypoint saved here, which is refused as unheld", async () => {
@@ -209,7 +211,10 @@ describe("a declaration a step saves", () => {
 		expect(await refusedAt(`${saving(["knock on nothing at all", "waypoint Knock never"])}\n`, "save")).toMatchObject(invalid);
 		expect(await refusedAt(`${saving([KNOCK_LINE])}\n`, "save")).toMatchObject(invalid);
 		expect(await refusedAt(`${saving([`waypoint ${OUTCOME}`, KNOCK_LINE])}\n`, "save")).toMatchObject(invalid);
-		const twice = await failWithDefaults(`${SAVE}\n${saving(['set knocks to "3"', `waypoint ${OUTCOME}`])}\n`, STEPPERS);
+		expect(await refusedAt(`${saving([KNOCK_LINE, KNOCK_LINE, `waypoint ${OUTCOME}`])}\n`, "save"), "a line that binds a name another line of the declaration binds").toMatchObject(
+			{ ...invalid, issue: expect.stringContaining(boundAgainRefusal("knocks", { in: KNOCK_LINE, source: { path: `${TEST_BASE}/features/test` } })) as string },
+		);
+		const twice = await failWithDefaults(`${SAVE}\n${saving(['given knocks as "3"', `waypoint ${OUTCOME}`])}\n`, STEPPERS);
 		expect(twice.featureResults[0]?.stepResults.at(-1)).toMatchObject({ ok: false, refused: { ...invalid, issue: `the outcome "${OUTCOME}" is already registered` } });
 		expect(await savedIn(twice.world), "the refused save doesn't write its lines").toMatchObject([{ id: OUTCOME, statements: [{ line: KNOCK_LINE }, {}] }]);
 	});
@@ -272,21 +277,21 @@ describe("a saved declaration after a restart", () => {
 		expect(seen.applied, "the second feature applies the waypoint the first feature's start stated again").toBe(true);
 		expect(restarted.world.domains.recipe?.topology, "the declared type is registered again").toMatchObject({ persistedAs: "Recipe" });
 		const again = await passWithDefaults([{ path: "/features/declares", content: `${RECIPE}\n${SAVE}\n` }], steppers);
-		expect(stepOf(again, "set of Recipe"), "a feature that declares the same type at another origin after a restart is refused").toMatchObject({
+		expect(stepOf(again, "declare type Recipe"), "a feature that declares the same type at another origin after a restart is refused").toMatchObject({
 			ok: false,
-			refused: { cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.domain, issue: REGISTERED_DOMAIN },
+			refused: { cause: REFUSAL_CAUSE.invalid, field: DECLARE_FIELD.domain, issue: REGISTERED_DOMAIN },
 			remedy: typeCollectionRemedy("Recipe"),
 		});
 	});
 
 	it("that a later release conflicts with is reported and not applied, and the instance starts with the others and keeps its record", async () => {
 		const other = "Ring once";
-		const first = await passWithDefaults(`${SAVE}\n${saving(['set rings to "1"', `waypoint ${other}`])}\n${RECIPE}\n`, STEPPERS);
+		const first = await passWithDefaults(`${SAVE}\n${saving(['given rings as "1"', `waypoint ${other}`])}\n${RECIPE}\n`, STEPPERS);
 		expect(first.ok, JSON.stringify(first.failure)).toBe(true);
 		// The type is as an earlier release let a person save it, with a field whose relation now needs its form stated.
 		const held = (await savedIn(first.world)).map((record) => (record.id === "recipe" ? JSON.parse(JSON.stringify(record).replaceAll("with name", "with author")) : record));
 		const warned = vi.spyOn(EventLogger.prototype, "warn");
-		const states = [wayfareHeading("Knock"), 'set knocks to "3"', `waypoint ${OUTCOME}`, `prove later "${other}"`].join("\n");
+		const states = [wayfareHeading("Knock"), 'given knocks as "3"', `waypoint ${OUTCOME}`, `prove later "${other}"`].join("\n");
 		const restarted = await passWithDefaults(states, [...STEPPERS, holdingSaved(held)]);
 		expect(restarted.ok, JSON.stringify(restarted.failure)).toBe(true);
 		expect(await restarted.world.shared.get("rings"), "the saved waypoint without a conflict applies").toBe("1");

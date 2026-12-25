@@ -72,14 +72,14 @@ describe("holding only", () => {
 	});
 
 	it("refuses a step whose action the statement doesn't list, though its caller holds it", async () => {
-		expect(await holds(`set refused from unknown whether holding only "Ping:other", protected ping\nvariable refused.action is "Ping:protected"`)).toBe(true);
+		expect(await holds(`given refused as unknown whether holding only "Ping:other", protected ping\nvariable refused.action is "Ping:protected"`)).toBe(true);
 		expect(await holds(`holding only "Ping:other", protected ping`), "the refusal fails the statement").toBe(false);
 	});
 
 	it("never widens: a statement inside a narrower one holds only what both list", async () => {
 		expect(
 			await holds(
-				`set refused from unknown whether holding only "Ping:other,${readAction(Access.public)}", holding only "Ping:protected", protected ping\nvariable refused.action is "Ping:protected"`,
+				`given refused as unknown whether holding only "Ping:other,${readAction(Access.public)}", holding only "Ping:protected", protected ping\nvariable refused.action is "Ping:protected"`,
 			),
 		).toBe(true);
 	});
@@ -101,7 +101,7 @@ describe("reading at", () => {
 
 	it("refuses a level its caller doesn't hold, with the action the caller lacks", async () => {
 		const narrowed = `holding only "PingStepper:readsPublicOnly,${READS_PUBLIC}", reading at private, reads public only`;
-		expect(await holds(`set refused from unknown whether ${narrowed}\nvariable refused.action is "${readAction(Access.private)}"`)).toBe(true);
+		expect(await holds(`given refused as unknown whether ${narrowed}\nvariable refused.action is "${readAction(Access.private)}"`)).toBe(true);
 		expect(await holds(narrowed), "the refusal fails the statement").toBe(false);
 	});
 
@@ -117,14 +117,14 @@ describe("reading at", () => {
 
 describe("what a narrowed statement reads", () => {
 	it("resolves its arguments with what actuality holds, and its step reads only within what the statement holds", async () => {
-		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nholding only "PingStepper:repeats,${READS_PUBLIC}", repeats ${KEPT_NAME}`)).toBe(true);
-		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nholding only "PingStepper:readsKept,${READS_PUBLIC}", reads kept`)).toBe(true);
+		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nholding only "PingStepper:repeats,${READS_PUBLIC}", repeats ${KEPT_NAME}`)).toBe(true);
+		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nholding only "PingStepper:readsKept,${READS_PUBLIC}", reads kept`)).toBe(true);
 	});
 
 	it("resolves the arguments of a statement that reads at a stated level in its author's scope, at each depth, and its step reads at the level", async () => {
-		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nreading at public, repeats ${KEPT_NAME}`)).toBe(true);
-		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nreading at public, not that not that repeats ${KEPT_NAME}`), "a statement nested in the qualified one").toBe(true);
-		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nreading at public, reads kept`), "the step's own read is at public, and doesn't return the variable").toBe(true);
+		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nreading at public, repeats ${KEPT_NAME}`)).toBe(true);
+		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nreading at public, not that not that repeats ${KEPT_NAME}`), "a statement nested in the qualified one").toBe(true);
+		expect(await holds(`given ${KEPT_NAME} as "${KEPT}"\nreading at public, reads kept`), "the step's own read is at public, and doesn't return the variable").toBe(true);
 	});
 });
 

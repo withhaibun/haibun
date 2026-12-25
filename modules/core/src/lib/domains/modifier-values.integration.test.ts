@@ -48,7 +48,7 @@ const lastStep = (ran: Awaited<ReturnType<typeof failWithDefaults>>) => ran.feat
 describe("a modifier's value that a variable states", () => {
 	it("is the variable's value, where the modifier's domain admits it", async () => {
 		received.length = 0;
-		const ran = await passWithDefaults('set why to "its key was revoked"\nprobe notes because `why`', STEPPERS);
+		const ran = await passWithDefaults(`given why as "its key was revoked"\nprobe notes because \`why\``, STEPPERS);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		expect(received).toEqual([{ reason: "its key was revoked", instance: undefined }]);
 	});
@@ -59,7 +59,7 @@ describe("a modifier's value that a variable states", () => {
 		["a variable written into a quoted value", 'probe notes because "{why}"'],
 	])("is refused by the modifier's domain before the step acts, as %s whose value the domain refuses", async (_form, line) => {
 		received.length = 0;
-		const ran = await failWithDefaults(`set why to "${"a".repeat(REASON_MAX_LENGTH + 1)}"\n${line}`, STEPPERS);
+		const ran = await failWithDefaults(`given why as "${"a".repeat(REASON_MAX_LENGTH + 1)}"\n${line}`, STEPPERS);
 		expect(lastStep(ran)).toMatchObject(INVALID_REASON);
 		expect(received).toEqual([]);
 	});
@@ -69,14 +69,14 @@ describe("a modifier's value that a variable states", () => {
 		["a variable written into a quoted value", 'probe notes because "{why}"'],
 	])("states no other modifier, as %s whose value ends a quoted value and names one", async (_form, line) => {
 		received.length = 0;
-		const ran = await failWithDefaults(`set why to ${JSON.stringify(CLOSING)}\n${line}`, STEPPERS);
+		const ran = await failWithDefaults(`given why as ${JSON.stringify(CLOSING)}\n${line}`, STEPPERS);
 		expect(lastStep(ran)).toMatchObject(INVALID_REASON);
 		expect(received).toEqual([]);
 	});
 
 	it("isn't written into a quoted value that holds words beside the variable's name, so the value's text is never read as a line's", async () => {
 		received.length = 0;
-		const ran = await passWithDefaults(`set why to ${JSON.stringify(CLOSING)}\nprobe notes because "it is {why}"`, STEPPERS);
+		const ran = await passWithDefaults(`given why as ${JSON.stringify(CLOSING)}\nprobe notes because "it is {why}"`, STEPPERS);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		expect(received).toEqual([{ reason: "it is {why}", instance: undefined }]);
 	});
@@ -86,14 +86,14 @@ describe("a modifier's value that a variable states", () => {
 		["a grant's expiry", MODIFIER.until.slot, "Read:public", "2027-01-01"],
 	])("is refused by the modifier's domain before the step acts, for %s", async (_modifier, field, actions, expires) => {
 		granted.length = 0;
-		const ran = await failWithDefaults(`set actions to ${JSON.stringify(actions)}\nset expires to "${expires}"\ngrant notes allowing \`actions\` until \`expires\``, STEPPERS);
+		const ran = await failWithDefaults(`given actions as ${JSON.stringify(actions)}\ngiven expires as "${expires}"\ngrant notes allowing \`actions\` until \`expires\``, STEPPERS);
 		expect(lastStep(ran)).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.invalid, field } });
 		expect(granted).toEqual([]);
 	});
 
 	it("is each variable's value, for the actions a grant allows and its expiry", async () => {
 		granted.length = 0;
-		const ran = await passWithDefaults(`set actions to "Read:public, Note:create"\nset expires to "${EXPIRES}"\ngrant notes allowing \`actions\` until \`expires\``, STEPPERS);
+		const ran = await passWithDefaults(`given actions as "Read:public, Note:create"\ngiven expires as "${EXPIRES}"\ngrant notes allowing \`actions\` until \`expires\``, STEPPERS);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		expect(granted).toEqual([{ actions: ["Read:public", "Note:create"], expires: EXPIRES }]);
 	});

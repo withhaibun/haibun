@@ -11,6 +11,7 @@
  * that takes a path of the host requires the read or the write of the host's files, unless its own act bounds the path (unstated files). A
  * step that takes an address and may send a request to it isn't a read (address read).
  */
+import { STATEMENT_BINDING_PATTERN, VALUE_BINDING_PATTERN } from "../steps/domains/binding.js";
 import { execFileSync } from "node:child_process";
 import { stepForms } from "../steps/domains/step-cases.js";
 import { existsSync, readFileSync } from "node:fs";
@@ -668,16 +669,27 @@ export function modifierRestatements(steps: readonly TDeclaredStep[]): TFound[] 
 const holdsWord = (words: string, operator: string): boolean => new RegExp(`(?:^|[^\\w'-])${operator}(?:[^\\w'-]|$)`, "i").test(words);
 
 /** The operators the flat grammar reads for itself, each of which the surface declares no step for yet, so a pattern that holds one
- *  would be read as the grammar's own construct: the binding (`Binding`), the negation of an unproved clause (`NegPrefix`), the
+ *  would be read as the grammar's own construct: the negation of an unproved clause (`NegPrefix`), the
  *  count of a term (`AggExpr`), the negated verb (`VerbNeg`), the negated copula (`Copula`), the two matches and the
  *  attribute (`VerbTail`). */
-const RESERVED_OPERATORS = ["given", "not proved that", "count of", "does not", "do not", "is not", "matches glob", "matches regex", "has attribute"];
+const RESERVED_OPERATORS = ["not proved that", "count of", "does not", "do not", "is not", "matches glob", "matches regex", "has attribute"];
 /** The refused clause (`AtomicClause`), which the step that reads its statement as refused states, and no other step does. */
 const REFUSED_CLAUSE = "is refused";
+/** The binding (`Binding`), which its two steps state, and no other step does. */
+const BINDING = "given";
+const BINDING_PATTERNS: readonly string[] = [VALUE_BINDING_PATTERN, STATEMENT_BINDING_PATTERN];
 /** The words of each connective between two statements, which a line's reading divides it at (`AndFormula`, `OrFormula`, `Implication`). */
 const CONNECTIVES = JOINING_WORDS.map((words) => words.trim());
-/** The openings that a connective states in place of a prefix, each with the connective: a pattern that opens with one would state it a second way. */
-const PREFIXED_CONNECTIVES: Readonly<Record<string, string>> = { if: "if … then", where: "if … then", whenever: "if … then", "all of": "and", "any of": "or" };
+/** The openings that a connective or a binding states, each with its words: a pattern that opens with one would state it a second way. */
+const STATED_OPENINGS: Readonly<Record<string, string>> = {
+	if: "if … then",
+	where: "if … then",
+	whenever: "if … then",
+	"all of": "and",
+	"any of": "or",
+	set: "given … as",
+	compose: "given … as",
+};
 /** Whether a pattern's words open with `opening`. */
 const opensWith = (words: string, opening: string): boolean => new RegExp(`^${opening}\\b`, "i").test(words);
 /** A modal duration (`ModalPrefix`), which the grammar attaches at the head of an assertion: `within 30s`, `after 1.5s`. A duration
@@ -688,14 +700,14 @@ const MODAL_DURATION = /\b(?:within|after)\s+\d+(?:\.\d+)?\s*(?:ms|us|s|secs?|se
  *  comparison the grammar renames `is greater than` is the surface's `is more than`, so it stays the step's own words. */
 const COMPARATOR_NAMES = ["is less than", "is at most", "is greater than", "is at least"];
 
-/** Each connective the words of a pattern hold, and each prefix they open with that a connective replaces, with the connective. */
+/** Each connective the words of a pattern hold, and each opening they have that a connective or a binding states, with its words. */
 const connectivesIn = (words: string): string[] => [
 	...CONNECTIVES.filter((connective) => holdsWord(words, connective)),
-	...Object.entries(PREFIXED_CONNECTIVES).flatMap(([opening, connective]) => (opensWith(words, opening) ? [`${opening}, which \`${connective}\` states`] : [])),
+	...Object.entries(STATED_OPENINGS).flatMap(([opening, connective]) => (opensWith(words, opening) ? [`${opening}, which \`${connective}\` states`] : [])),
 ];
 
-/** Each step whose declared pattern doesn't read as a line of the flat grammar: it holds an operator the grammar reserves, a connective or a prefix that a connective
- *  replaces, a comma that separates none of the pattern's arguments, or a comparator name the grammar evaluates itself. The step of a connective states the connective,
+/** Each step whose declared pattern doesn't read as a line of the flat grammar: it holds an operator the grammar reserves, a connective, a prefix that a connective
+ *  or a binding states, a comma that separates none of the pattern's arguments, or a comparator name the grammar evaluates itself. The step of a connective states the connective,
  *  and no other step does, since a line that states the step would have a second reading, as the connective's.
  *
  *  A comma separates two of a pattern's arguments, as in a qualifier's phrase (`at store {store: store-name}, {statement: statement}`) and a list combinator
@@ -709,6 +721,7 @@ export function ungrammaticalPatterns(steps: readonly TDeclaredStep[]): TFound[]
 		const proseCommas = [...words.matchAll(/,/g)].filter((comma) => !/^\s*\{/.test(words.slice(comma.index + 1)));
 		return [
 			...RESERVED_OPERATORS.filter((operator) => holdsWord(words, operator)).map((operator) => ({ file, finding: `${RESERVED_OPERATOR}: ${name} (${operator})` })),
+			...(!BINDING_PATTERNS.includes(pattern) && holdsWord(words, BINDING) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (${BINDING})` }] : []),
 			...(reading !== READING.refused && holdsWord(words, REFUSED_CLAUSE) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (${REFUSED_CLAUSE})` }] : []),
 			...(loosenessOf(pattern) === LOOSENESS.clause ? connectivesIn(words) : []).map((stated) => ({ file, finding: `${RESERVED_OPERATOR}: ${name} (${stated})` })),
 			...(MODAL_DURATION.test(words) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (within or after a duration)` }] : []),

@@ -32,7 +32,7 @@ import type { TLinkDraft } from "@haibun/core/lib/mdld/domains/typed-links.js";
 class SampleStepper extends AStepper {
 	description = "Steps that set a variable and take one argument, for the language server to resolve.";
 	steps = declareSteps({
-		set: { description: TEST_STEP, gwta: "set {name} to {value}", action: async () => OK },
+		set: { description: TEST_STEP, gwta: "given {name} as {value}", action: async () => OK },
 		testStep: { description: TEST_STEP, gwta: "test step with {param}", action: async () => OK },
 	});
 }
@@ -116,22 +116,22 @@ describe("the language server's diagnostics", () => {
 
 	it("sends an error for a kireji string that doesn't resolve to one step, and holds the steps that resolve", async () => {
 		const path = "/tmp/sample.feature.ts";
-		const text = 'const steps: TKirejiStep = ["set x to 1", "not a step"];';
+		const text = 'const steps: TKirejiStep = ["given x as 1", "not a step"];';
 		const { server, sent } = serverOver([new SampleStepper()]);
 		await server.processDocument(TextDocument.create(`file://${path}`, "typescript", 1, text));
 		expect(sent[0]?.diagnostics.map((diagnostic) => diagnostic.message)).toEqual([lineMatchesNoStepRefusal("not a step")]);
-		expect(server.placedSteps(path)).toMatchObject([{ startOffset: text.indexOf("set x to 1"), length: "set x to 1".length }]);
+		expect(server.placedSteps(path)).toMatchObject([{ startOffset: text.indexOf("given x as 1"), length: "given x as 1".length }]);
 	});
 
 	it("reads a kireji string as its run does, with each escape as the text it states, and marks each line where the document writes it", async () => {
 		const path = "/tmp/escapes.feature.ts";
-		const text = String.raw`const steps: TKirejiStep = ["set x to \"1\"", "not a \"step\"", "# a comment\n  set \x79 to \u0031 "];`;
+		const text = String.raw`const steps: TKirejiStep = ["given x as \"1\"", "not a \"step\"", "# a comment\n  given \x79 as \u0031 "];`;
 		const { server, sent } = serverOver([new SampleStepper()]);
 		await server.processDocument(TextDocument.create(`file://${path}`, "typescript", 1, text));
 		const writtenAs = (written: string) => ({ startOffset: text.indexOf(written), length: written.length });
 		expect(server.placedSteps(path)?.map(({ step, startOffset, length }) => ({ in: step.in, startOffset, length }))).toEqual([
-			{ in: 'set x to "1"', ...writtenAs(String.raw`set x to \"1\"`) },
-			{ in: "set y to 1", ...writtenAs(String.raw`set \x79 to \u0031`) },
+			{ in: 'given x as "1"', ...writtenAs(String.raw`given x as \"1\"`) },
+			{ in: "given y as 1", ...writtenAs(String.raw`given \x79 as \u0031`) },
 		]);
 		const { startOffset, length } = writtenAs(String.raw`not a \"step\"`);
 		const range = { start: { line: 0, character: startOffset }, end: { line: 0, character: startOffset + length } };
@@ -151,7 +151,7 @@ describe("the language server's diagnostics of a wayfare", () => {
 	it("send an error across a line of a wayfare that doesn't resolve, and hold the lines that do", async () => {
 		const path = "/tmp/wayfare.feature";
 		const { server, sent } = serverOver([new SampleStepper(), await wayfareStepper()]);
-		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: Prepare\nset x to 1\nnot a step\nwaypoint Prepared`));
+		await server.processDocument(featureDocument(path, `${FEATURE_HEADING.wayfare}: Prepare\ngiven x as 1\nnot a step\nwaypoint Prepared`));
 		expect(sent[0]?.diagnostics).toMatchObject([{ message: lineMatchesNoStepRefusal("not a step"), range: { start: { line: 2 } } }]);
 		expect(server.placedSteps(path)?.map(({ step }) => step.source?.lineNumber)).toEqual([1, 2, 4]);
 	});
@@ -159,7 +159,7 @@ describe("the language server's diagnostics of a wayfare", () => {
 
 describe("the language server's documents", () => {
 	it("paints and marks a document's own lines alone, and marks its Backgrounds: line where a line of a background it includes doesn't resolve", async () => {
-		const backgrounds: TFeature[] = [{ base: "", path: "/setup.feature", name: "setup", content: "set a to 1\nset b to 2\nnot a step" }];
+		const backgrounds: TFeature[] = [{ base: "", path: "/setup.feature", name: "setup", content: `given a as 1\ngiven b as 2\nnot a step` }];
 		const document = featureDocument("/tmp/includes.feature", `${BACKGROUNDS_HEADING}: setup\nA line of prose.\nAnother line of prose.`);
 		const { server, sent } = serverOver([new SampleStepper(), new Haibun()], { open: [document], backgrounds });
 		await server.processDocument(document);
@@ -168,7 +168,7 @@ describe("the language server's documents", () => {
 	});
 
 	it("paints a line that states a rule as the step it states", async () => {
-		const document = featureDocument("/tmp/states.feature", `${FEATURE_HEADING.wayfare}: Prepare\nset x to 1\nwaypoint Prepared`);
+		const document = featureDocument("/tmp/states.feature", `${FEATURE_HEADING.wayfare}: Prepare\ngiven x as 1\nwaypoint Prepared`);
 		const { server } = serverOver([new SampleStepper(), await wayfareStepper()], { open: [document] });
 		await server.processDocument(document);
 		expect(
@@ -181,7 +181,7 @@ describe("the language server's documents", () => {
 
 	it("holds the steps a document resolves, which its semantic tokens paint", async () => {
 		const path = "/tmp/tokens.feature";
-		const document = featureDocument(path, 'set foo to "bar"\nA line of prose.');
+		const document = featureDocument(path, `given foo as "bar"\nA line of prose.`);
 		const { server } = serverOver([new SampleStepper()], { open: [document] });
 		await server.processDocument(document);
 		expect(server.placedSteps(path)).toHaveLength(1);
@@ -242,7 +242,7 @@ describe("the language server's documents, processed at once", () => {
 		const document = featureDocument("/tmp/ws/features/edited.feature", "not a step");
 		const earlier = server.processDocument(document);
 		await vi.waitFor(() => expect(counted).toHaveLength(1));
-		const newest = server.processDocument(TextDocument.update(document, [{ text: "set x to 1" }], 2));
+		const newest = server.processDocument(TextDocument.update(document, [{ text: "given x as 1" }], 2));
 		await vi.waitFor(() => expect(counted).toHaveLength(2));
 		counted[1]?.();
 		await newest;
@@ -263,13 +263,13 @@ describe("the language server's completion", () => {
 		world.runtime.steppers = steppers;
 		openRunRegistry(world, steppers);
 		// The waypoint applies once its declaration is written, which dispatch states to the step.
-		stepper.steps.saveDeclaration.onWritten(await stepper.saveDeclaration(['set knocks to "2"', "waypoint Knocked twice"], { in: ORIGIN_IN.call, seqPath: "0" }));
-		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint {m:meal} is ready with set meal to m`);
+		stepper.steps.saveDeclaration.onWritten(await stepper.saveDeclaration(['given knocks as "2"', "waypoint Knocked twice"], { in: ORIGIN_IN.call, seqPath: "0" }));
+		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint {m:meal} is ready with given meal as m`);
 		const { server, registered } = serverOver(steppers, { open: [document], world });
 		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint Table is laid`));
 		await server.processDocument(document);
 		const labels = (await registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: 0 } }))?.items.map(({ label }) => label);
-		expect(labels).toEqual(expect.arrayContaining(["Knocked twice", "Table is laid", "{m:meal} is ready", "set {name} to {value}"]));
+		expect(labels).toEqual(expect.arrayContaining(["Knocked twice", "Table is laid", "{m:meal} is ready", "given {name} as {value}"]));
 		expect(labels).not.toContain("apply");
 		const elsewhere = (await registered[0]?.completion({ textDocument: { uri: "file:///tmp/features/other.feature" }, position: { line: 0, character: 0 } }))?.items.map(
 			({ label }) => label,
@@ -315,8 +315,8 @@ describe("the language server's workspace status", () => {
 	it("counts a workspace's features once per document and reads its backgrounds once", async () => {
 		const workspaces = { ...outsideAWorkspace, find: vi.fn(() => workspace), backgrounds: vi.fn(() => Promise.resolve([])), countFeatures: vi.fn(() => Promise.resolve(3)) };
 		const { server, statuses } = serverOver([new SampleStepper()], { workspaces });
-		await server.processDocument(featureDocument("/w/features/a.feature", "set a to 1"));
-		await server.processDocument(featureDocument("/w/features/b.feature", "set b to 2"));
+		await server.processDocument(featureDocument("/w/features/a.feature", "given a as 1"));
+		await server.processDocument(featureDocument("/w/features/b.feature", "given b as 2"));
 		expect(workspaces.countFeatures).toHaveBeenCalledTimes(2);
 		expect(workspaces.backgrounds).toHaveBeenCalledTimes(1);
 		expect(statuses).toEqual([
@@ -328,14 +328,14 @@ describe("the language server's workspace status", () => {
 	it("leaves out a feature count it can't read, and logs why through the world's logger", async () => {
 		const workspaces: TWorkspaces = { ...outsideAWorkspace, find: () => workspace, countFeatures: () => Promise.reject(new Error("unreadable")) };
 		const { server, statuses, log } = serverOver([new SampleStepper()], { workspaces });
-		await server.processDocument(featureDocument("/w/features/a.feature", "set a to 1"));
+		await server.processDocument(featureDocument("/w/features/a.feature", "given a as 1"));
 		expect(statuses[0]).not.toHaveProperty("featureCount");
 		expect(log.error).toHaveBeenCalledWith(expect.stringContaining("unreadable"));
 	});
 
 	it("reports a document outside a workspace with the server's backgrounds", async () => {
 		const { server, statuses } = serverOver([new SampleStepper()]);
-		await server.processDocument(featureDocument("/tmp/loose.feature", "set a to 1"));
+		await server.processDocument(featureDocument("/tmp/loose.feature", "given a as 1"));
 		expect(statuses).toEqual([{ base: OUTSIDE_A_WORKSPACE, config: null, backgroundCount: 0, stepperCount: 1 }]);
 	});
 });
@@ -343,8 +343,8 @@ describe("the language server's workspace status", () => {
 describe("the language server's handlers", () => {
 	it("are registered once, however many workspace statuses the server sends", async () => {
 		const { server, registered, statuses } = serverOver([new SampleStepper()]);
-		await server.processDocument(featureDocument("/tmp/a.feature", "set a to 1"));
-		await server.processDocument(featureDocument("/tmp/b.feature", "set b to 2"));
+		await server.processDocument(featureDocument("/tmp/a.feature", "given a as 1"));
+		await server.processDocument(featureDocument("/tmp/b.feature", "given b as 2"));
 		expect(statuses).toHaveLength(2);
 		expect(registered).toHaveLength(1);
 	});
@@ -359,7 +359,7 @@ describe("the language server's output", () => {
 
 	it("writes to the world's logger and never to standard output, which carries the protocol's messages", async () => {
 		const stepper = await wayfareStepper();
-		const document = featureDocument("/test/feature.feature", 'set foo to "bar"\ninvalid step that errors');
+		const document = featureDocument("/test/feature.feature", `given foo as "bar"\ninvalid step that errors`);
 		const { server, log } = serverOver([stepper, new SampleStepper()], { open: [document] });
 		await server.processDocument(document);
 		await server.processDocument(featureDocument("/test/backgrounds/broken.feature", "Backgrounds: missing"));
@@ -441,7 +441,7 @@ describe("the language server's completion of a typed link", () => {
 
 	it("completes steps outside a link's text, without a search", async () => {
 		const { items, warnings } = await completeAt("Bake once [oven](#Action:heat-oven) and ", readsNoStore);
-		expect(items?.map(({ label }) => label)).toContain("set {name} to {value}");
+		expect(items?.map(({ label }) => label)).toContain("given {name} as {value}");
 		expect(warnings).toEqual([]);
 	});
 });

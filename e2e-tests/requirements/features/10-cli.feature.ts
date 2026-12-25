@@ -15,7 +15,7 @@ export const features: TKirejiExport = {
 		"A test run that follows a passed one is refused, since the group's dependencies are unchanged; its refusal names that state and the step that notes a change.",
 		`note that the tests in ${GROUP} have changed`,
 		testRuns.pass(GROUP, '"120s"'),
-		`set refusedRun from not that run all the tests in ${GROUP}`,
+		`given refusedRun as not that run all the tests in ${GROUP}`,
 		`variable refusedRun.cause is "lifecycle"`,
 		`variable refusedRun.state is "${RUN_DEPENDENCIES.unchanged}"`,
 		`variable refusedRun.requires.0 is "${RUN_DEPENDENCIES.changed}"`,
@@ -26,7 +26,7 @@ export const features: TKirejiExport = {
 		`note that "second" in ${GROUP} has changed`,
 		`run all the tests in ${GROUP}`,
 		'until the test run has passed within "120s"',
-		"set examined from examine the test run",
+		"given examined as examine the test run",
 		"variable examined.features is 1",
 
 		scenario({ scenario: "A supervised run's results are EARL assertions in the supervisor's store" }),

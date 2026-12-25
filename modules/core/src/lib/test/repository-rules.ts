@@ -236,7 +236,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 
 			it("leaves a secret's value empty in each tracked config, as the environment sets it", () => {
 				const stated = configCredentials(repository, rules.configFiles).map(({ file, path }) => `${file}: ${path}`);
-				expect(stated, "set each from the environment, and leave its value in the config empty").toEqual([]);
+				expect(stated, "given each as the environment, and leave its value in the config empty").toEqual([]);
 			});
 
 			it("places each file in a kind position that imports only its row's kinds (CR1)", () => {

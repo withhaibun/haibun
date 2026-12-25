@@ -100,7 +100,7 @@ describe("AuthorityStepper signed-capability path", () => {
 		const feature = {
 			path: "/features/authority-signed-capability.feature",
 			content: `
-set cap as json to ${CAP_JSON}
+given cap as ${CAP_JSON}
 holding capability cap over "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" with "hi from the capability holder"
 `,
 		};
@@ -132,7 +132,7 @@ holding capability cap over "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" w
 		const feature = {
 			path: "/features/authority-signed-capability-elsewhere.feature",
 			content: `
-set cap as json to ${CAP_JSON}
+given cap as ${CAP_JSON}
 holding capability cap over "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" with "should never be written"
 `,
 		};
@@ -148,7 +148,7 @@ holding capability cap over "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" w
 		const holding = (port: number) => {
 			const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "none" });
 			world.runtime.keys = { ...world.runtime.keys, principal: resolveSitePrincipal({}) };
-			const content = `set cap as json to ${CAP_JSON}\nholding capability cap over "urn:res:1", listen on port ${port}`;
+			const content = `given cap as ${CAP_JSON}\nholding capability cap over "urn:res:1", listen on port ${port}`;
 			return testWithWorld(world, [{ path: `/features/caveat-${port}.feature`, content }], STEPPERS);
 		};
 		expect((await holding(8080)).ok, "a port within the caveat's range").toBe(true);
@@ -167,7 +167,7 @@ holding capability cap over "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" w
 		const feature = {
 			path: "/features/authority-signed-capability-fail.feature",
 			content: `
-set cap as json to ${CAP_JSON}
+given cap as ${CAP_JSON}
 holding capability cap over "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" with "should never be written"
 `,
 		};

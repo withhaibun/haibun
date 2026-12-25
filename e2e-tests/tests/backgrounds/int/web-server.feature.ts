@@ -2,11 +2,11 @@ import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { configuredServiceHost } from "@haibun/shu/test/step-ui.js";
 
-const { set } = withAction(new VariablesStepper());
+const { given } = withAction(new VariablesStepper());
 
 /** The address a feature reaches its own web server at, on the port the group's config states. */
 export const WEB_SERVER = configuredServiceHost();
 
 export const backgrounds: TKirejiExport = {
-	"Web server": [set({ what: "Web Server", value: `"${WEB_SERVER}"` })],
+	"Web server": [given({ what: "Web Server", value: `"${WEB_SERVER}"` })],
 };

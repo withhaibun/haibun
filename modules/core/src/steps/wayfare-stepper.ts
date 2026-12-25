@@ -34,8 +34,7 @@ import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { OK } from "../lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, getActionable, errorDetail, getStepTerm } from "../lib/domains/util.js";
 import type { TActionResult } from "../lib/domains/protocol.js";
-import { holdParsedRule, parsedRule, unresolvedParsedAgain } from "../lib/actuality/pipelines/stated-rules.js";
-import type { TStepInput } from "../lib/actuality/domains/actuality.js";
+import { holdParsedRule, parsedRule, unresolvedParsedAgain, type TParseRuleLine } from "../lib/actuality/pipelines/stated-rules.js";
 import { parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
 import { DOMAIN_CLAUSE, DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE } from "../lib/domains/domains.js";
 import { Resolver, featureStepOfStatement, heldToDomains } from "../lib/actuality/pipelines/resolver.js";
@@ -530,13 +529,12 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		const world = this.getWorld();
 		const resolver = Resolver.within(runSteppers(world), world);
 		const source = { path: originPath(origin) };
-		const steps = lines.map((line, at) => {
-			try {
-				return resolver.parsedStep(line, source, [at]);
-			} catch (err) {
-				throw statementsRefused(`each line of a saved declaration resolves to one step: ${errorDetail(err)}`);
-			}
-		});
+		let steps: TFeatureStep[];
+		try {
+			steps = resolver.parsedBlock(lines, source);
+		} catch (err) {
+			throw statementsRefused(`each line of a saved declaration resolves to one step: ${errorDetail(err)}`);
+		}
 		const parts = this.savedWaypointParts(steps);
 		const statements = steps.map((step) => ({ statement: statementOf(step, world.domains), line: step.in }));
 		// Saving the same lines again returns the existing record; every other outcome that is already a rule's is refused before the record is written.
@@ -550,7 +548,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			generatedAtTime: recordTime(world),
 			accessLevel: SAVED_DECLARATION_LEVEL,
 		};
-		const state = () => this.stateSavedWaypoints([{ declaration, parts }], ({ in: line, source: at }) => resolver.statementOfLine(line, at, [0]));
+		const state = () => this.stateSavedWaypoints([{ declaration, parts }], ({ in: line, source: at }, names) => resolver.statementOfLine(line, at, [0], names));
 		// A taken outcome and a cycle are refused before the record is written, and the rule applies once it is.
 		state()();
 		return this.#unwritten.hold(declaration, state);
@@ -587,9 +585,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				if (!declared.ok) throw new Error(declared.errorMessage);
 			});
 		const byLine = new Map(saved.flatMap(({ statements, origin }) => statements.map((one) => [one.line, { one, origin }] as const)));
-		const again = ({ in: line, source }: TStepInput): TFeatureStep => {
+		const again: TParseRuleLine = ({ in: line, source }, names) => {
 			const held = byLine.get(line);
-			if (held === undefined) return Resolver.within(steppers, world).statementOfLine(line, source, [0]);
+			if (held === undefined) return Resolver.within(steppers, world).statementOfLine(line, source, [0], names);
 			return featureStepOfStatement(held.one, steppers, world.domains, held.origin.in === ORIGIN_IN.feature ? held.origin.path : undefined, [0]);
 		};
 		const parted = waypoints.flatMap(({ declaration, steps }) => stated(declaration, () => ({ declaration, parts: this.savedWaypointParts(steps) })));
@@ -601,9 +599,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		}
 	}
 
-	/** Whether a saved declaration's steps declare a persisted type: one step, which `set of … by …` states. */
+	/** Whether a saved declaration's steps declare a persisted type: one step, which `declare type` states. */
 	private declaresType(steps: readonly TFeatureStep[]): boolean {
-		return steps.length === 1 && itemAt(steps, 0).action.step.capability === VARIABLES_ACTIONS.defineHypermediaDomain;
+		return steps.length === 1 && itemAt(steps, 0).action.step.capability === VARIABLES_ACTIONS.declareType;
 	}
 
 	/** The waypoint a saved declaration's steps state: its last step is its one waypoint line, and the steps before it are its wayfare.
@@ -625,7 +623,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	 *  WAYFARE_ACTIONS.applyWaypoint, as applying any waypoint does, and running its wayfare WAYFARE_ACTIONS.runSavedWaypoint. `again`
 	 *  parses each line of the rules in scope that didn't resolve, for the cycle check. Throws before it states any rule where a rule
 	 *  already has an outcome, and removes the rules it stated where the cycle check refuses them. Returns the function that removes them. */
-	private stateSavedWaypoints(saved: readonly { declaration: TSavedDeclaration; parts: TSavedWaypointParts }[], again: (line: TStepInput) => TFeatureStep): () => void {
+	private stateSavedWaypoints(saved: readonly { declaration: TSavedDeclaration; parts: TSavedWaypointParts }[], again: TParseRuleLine): () => void {
 		const stating = saved.map(({ declaration, parts }) => {
 			if (this.rules.some(({ outcome }) => outcome === parts.outcome)) throw statementsRefused(`the outcome "${parts.outcome}" is already registered`);
 			const source = { path: originPath(declaration.origin) };
@@ -660,7 +658,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	 *  of a feature with the backgrounds' and the saved ones. A line resolves to the rules of the feature whose lines resolve, so each
 	 *  feature's rules are read with that feature's. Where a waypoint is saved, `again` parses each line of those rules that didn't
 	 *  resolve, and the rules hold those lines once no cycle is refused. */
-	private refuseCycles(again?: (line: TStepInput) => TFeatureStep): void {
+	private refuseCycles(again?: TParseRuleLine): void {
 		const world = this.getWorld();
 		const scoped = [...new Set(this.rules.flatMap(({ scope }) => (scope === undefined ? [] : [scope])))];
 		const holds = (scoped.length === 0 ? [this.feature] : scoped).map((feature) =>

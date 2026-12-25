@@ -12,7 +12,7 @@ describe("wayfare-stepper proves the proof first", () => {
 		const feature = `Feature: Wayfare runs when proof fails
 
     ${FEATURE_HEADING.wayfare}: Knows about data
-        set myVariable to "fromWayfare"
+        given myVariable as "fromWayfare"
         waypoint Knows about data with variable myVariable is "fromWayfare"
 
 Scenario: Proof fails first time
@@ -35,14 +35,14 @@ The wayfare set the variable.
 		const feature = `Feature: Proof already passes
 
     ${FEATURE_HEADING.wayfare}: Knows about data
-        set myVariable to "fromWayfare"
+        given myVariable as "fromWayfare"
         waypoint Knows about data with variable myVariable is "initialValue"
 
 Scenario: The wayfare doesn't run when the proof passes
 
 The feature sets the variable to the value the proof checks.
 
-    set myVariable to "initialValue"
+    given myVariable as "initialValue"
 
 The proof passes on the first check, so ensure doesn't run the wayfare.
 Running the wayfare would set myVariable to "fromWayfare" and fail the last line.
@@ -59,7 +59,7 @@ Running the wayfare would set myVariable to "fromWayfare" and fail the last line
 		const feature = `Feature: Ensure doesn't recurse when the wayfare contains its waypoint
 
     ${FEATURE_HEADING.wayfare}: Recursive wayfare
-        set counter to "1"
+        given counter as "1"
         waypoint Recursive wayfare with variable counter is "1"
 
 Scenario: A waypoint in its wayfare doesn't recurse

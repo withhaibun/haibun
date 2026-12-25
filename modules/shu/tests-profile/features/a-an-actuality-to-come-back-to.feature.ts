@@ -1,7 +1,6 @@
 import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
-import { DOMAIN_STRING } from "@haibun/core/lib/domains/domains.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
@@ -12,11 +11,11 @@ import { openCacheSection } from "@haibun/shu/test/step-ui.js";
 const wp = new WebPlaywright();
 const { gotoPage } = withAction(wp);
 const { serveShuApp } = withAction(new ShuStepper());
-const { setAs } = withAction(new VariablesStepper());
+const { given } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 
 const host = configuredServiceHost();
-const earlierEvents = Array.from({ length: 6 }, (_, i) => setAs({ what: `earlierEvent${i}`, domain: DOMAIN_STRING, value: `"e${i}"` }));
+const earlierEvents = Array.from({ length: 6 }, (_, i) => given({ what: `earlierEvent${i}`, value: `"e${i}"` }));
 
 export const features: TKirejiExport = {
 	"An actuality to come back to": [

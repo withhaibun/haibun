@@ -38,16 +38,16 @@ const UNTICKED_ENGINE = { ...DEF_PROTO_OPTIONS, moduleOptions: { ...DEF_PROTO_OP
 describe("a waypoint's verdict", () => {
 	it("is proved, refuted or unknown as its proof gives it, with its cause, and leaves its wayfare unrun", async () => {
 		const feature = [
-			'set opened to "yes"',
+			'given opened as "yes"',
 			`${FEATURE_HEADING.wayfare}: Verdicts`,
 			'waypoint Opened with variable opened is "yes"',
 			'waypoint Closed with variable opened is "no"',
 			"waypoint Room {n} is lit with variable opened is set",
 			"waypoint Elsewhere with frobnicate the widget",
-			'set made to "yes"',
+			'given made as "yes"',
 			"waypoint Made",
 			'watch "the door" for variable opened is "yes"',
-			"set unification from show unification",
+			"given unification as show unification",
 		].join("\n");
 		const result = await passWithDefaults(feature, [Haibun, VariablesStepper, WayfareStepper, LogicStepper, StalenessStepper, EngineStoreStepper], UNTICKED_ENGINE);
 		expect(result.ok, result.failure?.error.message).toBe(true);

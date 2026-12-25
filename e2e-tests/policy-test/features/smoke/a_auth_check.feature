@@ -1,2 +1,2 @@
-set smoke_auth to "ok"
+given smoke_auth as "ok"
 variable smoke_auth is "ok"

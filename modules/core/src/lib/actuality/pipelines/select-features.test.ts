@@ -8,7 +8,7 @@ import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 
 const [FIRST, SECOND, THIRD] = ["/features/first.feature", "/features/second.feature", "/features/third.feature"];
-const FEATURES = [FIRST, SECOND, THIRD].map((path) => ({ path, content: 'set done to "yes"' }));
+const FEATURES = [FIRST, SECOND, THIRD].map((path) => ({ path, content: 'given done as "yes"' }));
 
 /** The paths of the features an actuality executes, in order, given the planned features where they are stated. */
 async function executed(planned?: string[]) {

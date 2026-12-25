@@ -16,8 +16,8 @@ Scenario: A recording writes the lines that reproduce what the page did
     see "someone"
     stop recording
 
-    The file opens with the recording's title. The page's field has no label or placeholder, so the entry names it by its id, and so does the click on the submit button.
-    set recorded from read file "capture/recorded.feature"
+    The file opens with the recording's title. The page's field has no label or placeholder, so the entry locates it by its id, and so does the click on the submit button.
+    given recorded as read file "capture/recorded.feature"
     matches recorded.contents with "Recorded Session.*"
-    matches recorded.contents with "*go to the \"{counter}\" webpage*set username as page-locator to \"#username\"*enter \"someone\" into username*"
-    matches recorded.contents with "*set submit as page-locator to \"#submit\"*click submit*go to the \"{counter URI}?username=someone\" webpage*"
+    matches recorded.contents with "*go to the \"{counter}\" webpage*enter \"someone\" into page-locator:\"#username\"*"
+    matches recorded.contents with "*click page-locator:\"#submit\"*go to the \"{counter URI}?username=someone\" webpage*"

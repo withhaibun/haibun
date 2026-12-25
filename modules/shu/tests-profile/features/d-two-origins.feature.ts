@@ -31,7 +31,7 @@ export const features: TKirejiExport = {
 		"The device is read after the view opens, so the row of the actuality being read is what shows the list is there to be read.",
 		...cacheSectionOpen(CLIENT_CACHE_SECTION.held),
 		`wait for ${T["client-cache-held"]}`,
-		`set atFirstAddress to ${readTerm(T["client-cache-view"])}.text`,
+		`given atFirstAddress as ${readTerm(T["client-cache-view"])}.text`,
 		'matches atFirstAddress with "*An actuality to come back to*"',
 
 		scenario({ scenario: "The same server at another of its addresses doesn't hold them" }),
@@ -44,7 +44,7 @@ export const features: TKirejiExport = {
 		`wait for ${T["client-cache-view"]}`,
 		"What a reader opened at the first address is not open here either, so the reader opens the section of the actualities this device holds.",
 		...openCacheSection(CLIENT_CACHE_SECTION.held),
-		`set atOtherAddress to ${readTerm(T["client-cache-view"])}.text`,
+		`given atOtherAddress as ${readTerm(T["client-cache-view"])}.text`,
 		"The reader is reading here, and holds this actuality: what is absent is the earlier one, not the view.",
 		'matches atOtherAddress with "*What a reader holds is held per address*"',
 		'not that matches atOtherAddress with "*An actuality to come back to*"',

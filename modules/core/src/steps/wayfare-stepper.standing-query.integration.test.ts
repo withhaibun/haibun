@@ -64,13 +64,13 @@ class EntriesStepper extends AStepper {
 
 const BACKGROUND = {
 	path: "/backgrounds/door.feature",
-	content: [`${FEATURE_HEADING.wayfare}: Open the door`, 'set door to "open"', 'waypoint The door is open with variable door is "open"'].join("\n"),
+	content: [`${FEATURE_HEADING.wayfare}: Open the door`, 'given door as "open"', 'waypoint The door is open with variable door is "open"'].join("\n"),
 };
 
 describe("the waypoints of a run, as the store holds them", () => {
 	it("read each feature's relations from the store, and register an applied waypoint whose proof reads as its standing query", async () => {
 		const features = [
-			{ path: "/features/opens.feature", content: ['set door to "open"', "The door is open", "read the waypoint entries"].join("\n") },
+			{ path: "/features/opens.feature", content: ['given door as "open"', "The door is open", "read the waypoint entries"].join("\n") },
 			{ path: "/features/unused.feature", content: "read the waypoint entries" },
 		];
 		const result = await passWithDefaults(features, [VariablesStepper, WayfareStepper, LogicStepper, EntriesStepper], undefined, [BACKGROUND]);
@@ -91,7 +91,7 @@ describe("the waypoints of a run, as the store holds them", () => {
 	});
 
 	it("link the standing query an applied waypoint is registered as in the feature that applied it", async () => {
-		const features = [{ path: "/features/opens.feature", content: ['set door to "open"', "The door is open", "read the waypoint entries"].join("\n") }];
+		const features = [{ path: "/features/opens.feature", content: ['given door as "open"', "The door is open", "read the waypoint entries"].join("\n") }];
 		const result = await passWithDefaults(features, [VariablesStepper, WayfareStepper, LogicStepper, EntriesStepper], undefined, [BACKGROUND]);
 		expect(result.ok, result.failure?.error.message).toBe(true);
 		const [door] = read.waypoints.filter(({ outcome }) => outcome === "The door is open");
@@ -100,7 +100,7 @@ describe("the waypoints of a run, as the store holds them", () => {
 	});
 
 	it("read a waypoint's verdict as the latest EARL assertion of its test case, not the assertion before it", async () => {
-		const features = [{ path: "/features/opens.feature", content: ['set door to "open"', "The door is open", "read the waypoint entries"].join("\n") }];
+		const features = [{ path: "/features/opens.feature", content: ['given door as "open"', "The door is open", "read the waypoint entries"].join("\n") }];
 		const result = await passWithDefaults(features, [VariablesStepper, WayfareStepper, LogicStepper, EntriesStepper], undefined, [BACKGROUND]);
 		expect(result.ok, result.failure?.error.message).toBe(true);
 		const { world } = result;
@@ -130,7 +130,7 @@ describe("the waypoints of a run, as the store holds them", () => {
 	});
 
 	it("register the standing query of a waypoint that a call of ensure by name proves, within a caller's call, as a page's call does", async () => {
-		const features = [{ path: "/features/opens.feature", content: 'set door to "open"' }];
+		const features = [{ path: "/features/opens.feature", content: 'given door as "open"' }];
 		const result = await passWithDefaults(features, [Haibun, VariablesStepper, WayfareStepper, LogicStepper], undefined, [BACKGROUND]);
 		expect(result.ok, result.failure?.error.message).toBe(true);
 		const { world } = result;
@@ -144,7 +144,7 @@ describe("the waypoints of a run, as the store holds them", () => {
 	});
 
 	it("state the verdict of the standing query a call of ensure registers, as that call registers it, with the engine unticked", async () => {
-		const features = [{ path: "/features/opens.feature", content: 'set door to "open"' }];
+		const features = [{ path: "/features/opens.feature", content: 'given door as "open"' }];
 		const result = await passWithDefaults(features, [Haibun, VariablesStepper, WayfareStepper, LogicStepper, StalenessStepper], UNTICKED_ENGINE, [BACKGROUND]);
 		expect(result.ok, result.failure?.error.message).toBe(true);
 		const { world } = result;

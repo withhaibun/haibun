@@ -1,3 +1,4 @@
+import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import { CALL_OUTCOME, RUN_LABEL, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
 import { SHU_SYMBOLS } from "@haibun/shu/domains/symbols.js";
@@ -21,7 +22,7 @@ import {
 	tapAction,
 	valueIs,
 } from "@haibun/shu/test/step-ui.js";
-import { CLICK_MODE, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, roleTarget, TARGET_ORDINAL, targetInPlace, type TElementState } from "@haibun/web-playwright/domains.js";
+import { CLICK_MODE, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, roleTarget, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
 import { DRAWN_IN_MONOCHROME, READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
@@ -38,9 +39,12 @@ const VIEW = "{view}";
 /** The variable that holds the view a wayfare reads in, as a locator. */
 const SHU_VIEW = "shu view";
 /** The steps that run `steps` in the view whose locator `view` is, which a waypoint's argument passes as its value. */
-const inView = (view: string, ...steps: string[]): string[] => [`compose ${SHU_VIEW} as page-locator with ${view}`, ...steps.map((step) => `in ${SHU_VIEW}, ${step}`)];
+const inView = (view: string, ...steps: string[]): string[] => [`given ${SHU_VIEW} as ${typedTerm(DOMAIN_PAGE_LOCATOR, view)}`, ...steps.map((step) => `in ${SHU_VIEW}, ${step}`)];
 /** The variable that holds the locator each wayfare composes, which it then waits for or presses. */
 const TARGET = "shu view target";
+/** The control that asks why, and the figure of a legend, each of which a wayfare presses before it waits for its target. */
+const WHY = "shu view why";
+const FIGURE = "shu view figure";
 /** A wayfare that reads the whole page rather than one view. */
 const PAGE = "the page";
 const DOCUMENT = PANES.DOCUMENT;
@@ -51,7 +55,7 @@ const CHECKED: TElementState = "checked";
 /** The entry of a graph's reading that states it is the active node, which a role target doesn't filter by its state. */
 const ACTIVE_ENTRY = `${concernLocator(T["polymorphic-a11y"])} ol > li > [aria-current='true']`;
 /** The steps that name the keyed page target `target` by the variable `what`, which a wayfare's statements then name. */
-const named = (what: string, target: string): string => `set ${what} as page-concern to ${JSON.stringify(target)}`;
+const named = (what: string, target: string): string => `given ${what} as ${target}`;
 /** The variable that holds the toggle a wayfare presses. */
 const TOGGLE = "shu view toggle";
 const toggled = (wayfare: string, target: string, attribute: typeof SHU_ATTR.ARIA_PRESSED | typeof SHU_ATTR.ARIA_EXPANDED, from: boolean, outcome: string): string[] =>
@@ -171,25 +175,25 @@ const proved = (wayfare: string, statements: readonly string[], outcome: string,
 	proof === undefined ? `waypoint ${outcome}` : `waypoint ${outcome} with ${proof}`,
 ];
 /** A proof that reads `statement` within the view `{view}`. */
-const inViewAtOnce = (statement: string): string => `in ${targetInPlace(DOMAIN_PAGE_LOCATOR, VIEW)}, ${statement}`;
+const inViewAtOnce = (statement: string): string => `in ${typedTerm(DOMAIN_PAGE_LOCATOR, VIEW)}, ${statement}`;
 /** The locator of the entry of the node `{id}` in a graph's reading. */
 const NODE_LOCATOR = concernLocator(SHU_CONCERNS["graph-node"], { text: "{id}", op: "=" });
 /** The label of the chip of the node `{id}`, which the node's entry in a graph's reading holds beside its type and its states. */
 const LABEL_LOCATOR = `${NODE_LOCATOR} ${concernLocator(SHU_CONCERNS["graph-node-label"])}`;
 /** The entry of the node `{id}` in a graph's reading, named in place. */
-const NODE_IN_PLACE = targetInPlace(DOMAIN_PAGE_LOCATOR, NODE_LOCATOR);
+const NODE_IN_PLACE = typedTerm(DOMAIN_PAGE_LOCATOR, NODE_LOCATOR);
 /** The element whose locator is `locator` and whose text holds `text`, named in place, where `text` holds a placeholder among other
  *  words, which a quoted text doesn't fill. */
-const holdingInPlace = (locator: string, text: string): string => targetInPlace(DOMAIN_PAGE_LOCATOR, `${locator}:has-text('${text}')`);
+const holdingInPlace = (locator: string, text: string): string => typedTerm(DOMAIN_PAGE_LOCATOR, `${locator}:has-text('${text}')`);
 /** The first entry of a graph's reading whose name holds `{name}`, in the variable `TARGET`. */
-const NODE_BY_NAME = `compose ${TARGET} as page-role with ${roleTarget(ROLE.button, "{name}", { position: TARGET_ORDINAL.first })}`;
+const NODE_BY_NAME = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarget(ROLE.button, "{name}", { position: TARGET_ORDINAL.first }))}`;
 /** The chip of a graph's filter whose box is named `{name}`, the name of what it shows, whatever its count, in the variable
  *  `TARGET`. The name is whole, since one type's name can hold another's. */
 const CHIP = roleTarget(ROLE.checkbox, "{name}", { exactly: true });
 /** The body of a chip of a graph's filter, which opens the chip's panel, by the name of what the chip shows, in the variable `TARGET`. The
  *  body's own accessible name holds its count and its states' words, which change, so the body isn't located by that name. */
-const CHIP_BODY_NAMED = `compose ${TARGET} as page-locator with ${concernLocator(SHU_CONCERNS["chip-group-body"], { text: "{name}", op: "=" })}`;
-const CHIP_NAMED = `compose ${TARGET} as page-role with ${CHIP}`;
+const CHIP_BODY_NAMED = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, concernLocator(SHU_CONCERNS["chip-group-body"], { text: "{name}", op: "=" }))}`;
+const CHIP_NAMED = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_ROLE, CHIP)}`;
 /** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
 const NODE = "shu graph node";
 /** The variable that holds the count of the chip `{type}` of a graph's filter, set by `COUNT_NAMED`. */
@@ -198,17 +202,17 @@ const COUNT = "shu graph chip count";
 const FIGURE_LOCATOR = concernLocator(SHU_CONCERNS["polymorphic-axis-figure"], { text: "{figure}", op: "=" });
 const TOTAL_LOCATOR = `${concernLocator(SHU_CONCERNS["query-total"])}:text-is('{total}')`;
 const COUNT_LOCATOR = concernLocator(SHU_CONCERNS["chip-group-count"], { text: "{type}", op: "=" });
-const COUNT_NAMED = `compose ${COUNT} as page-locator with ${COUNT_LOCATOR}`;
+const COUNT_NAMED = `given ${COUNT} as ${typedTerm(DOMAIN_PAGE_LOCATOR, COUNT_LOCATOR)}`;
 /** The variables that hold the controls a filter column and a graph's filter press, to draw a column's records and to draw every record. */
 const DRAW = "shu graph draw control";
 const CLEAR = "shu graph clear control";
-const NODE_NAMED = `compose ${NODE} as page-locator with ${NODE_LOCATOR}`;
-const EDGE_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.button, "read edge {predicate} from {source} to {target}", { exactly: true })}`;
+const NODE_NAMED = `given ${NODE} as ${typedTerm(DOMAIN_PAGE_LOCATOR, NODE_LOCATOR)}`;
+const EDGE_NAMED = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarget(ROLE.button, "read edge {predicate} from {source} to {target}", { exactly: true }))}`;
 /** The attribute a graph's reading carries while it is shown. */
 const READING_SHOWN = "data-shown";
 /** The text a wayfare expects, composed where it holds a placeholder among other words, which a quoted text doesn't fill. */
 const EXPECTED = "shu expected text";
-const expecting = (template: string): string => `compose ${EXPECTED} as string with ${template}`;
+const expecting = (template: string): string => `given ${EXPECTED} as "${template}"`;
 /** The label of a node's entry in a graph's reading, which reads its chip's label. */
 const NODE_LABEL = "{label}";
 /** The start of an edge's line in a graph's reading, which reads its predicate before its target. */
@@ -218,7 +222,7 @@ const DIMMED_STATE = READ_STATE.dimmed;
 /** The state a node's entry of the reading states while the picture doesn't show the node. */
 const OUT_OF_PICTURE = READ_STATE.outOfPicture;
 /** The canvas a graph draws its picture on, in the variable `TARGET`, which a wheel and a drag reach as a reader's pointer does. */
-const GRAPH_CANVAS = `compose ${TARGET} as page-locator with ${SHU_TAG.GRAPH_SCENE} canvas`;
+const GRAPH_CANVAS = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${SHU_TAG.GRAPH_SCENE} canvas`)}`;
 /** The chip of the state `{state}` in the entry of the node `{id}` of a graph's reading. */
 const STATE_LOCATOR = `${NODE_LOCATOR} [data-state='{state}']`;
 /** Proves `statements` about the reading of the graph in `{view}`, stated as the waypoint whose outcome is `outcome`, with `proof`
@@ -227,7 +231,7 @@ const inReading = (wayfare: string, statements: readonly string[], outcome: stri
 /** A wayfare that composes a locator from `selector` and runs `step` on it within `view`, or within the page, stated as the
  *  waypoint whose outcome is `outcome`, with `proof` where one is stated. */
 const within = (wayfare: string, view: string, selector: string, step: TOnTarget, outcome: string, proof?: string): string[] =>
-	proved(wayfare, [`compose ${TARGET} as page-locator with ${selector}`, ...(view === PAGE ? [onTarget(step)] : inView(view, onTarget(step)))], outcome, proof);
+	proved(wayfare, [`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, selector)}`, ...(view === PAGE ? [onTarget(step)] : inView(view, onTarget(step)))], outcome, proof);
 
 /** The column strip, which states its active pane's key, and the first pane whose key holds `{match}`, in `TARGET`, with the label
  *  in its head, which activates the pane where a reader presses it. */
@@ -235,35 +239,36 @@ const STRIP = T["column-strip"];
 const PANE_CONCERN = SHU_CONCERNS.pane;
 const PANE_LABEL = "shu pane label";
 const paneMatching = [
-	`compose ${TARGET} as page-locator with ${TARGET_ORDINAL.first}${concernLocator(PANE_CONCERN, { text: "{match}", op: "*=" })}`,
-	`set ${PANE_LABEL} as page-concern to "${TARGET_ORDINAL.first}${T["pane-label"]}"`,
+	`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${TARGET_ORDINAL.first}${concernLocator(PANE_CONCERN, { text: "{match}", op: "*=" })}`)}`,
+	`given ${PANE_LABEL} as ${TARGET_ORDINAL.first}${T["pane-label"]}`,
 ];
 /** The link named `{text}` within a column, which a wayfare presses in the column `paneMatching` names. */
 const LINK_NAMED = "shu link";
-const linkNamed = `compose ${LINK_NAMED} as page-role with ${roleTarget(ROLE.link, "{text}", { position: TARGET_ORDINAL.first })}`;
+const linkNamed = `given ${LINK_NAMED} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarget(ROLE.link, "{text}", { position: TARGET_ORDINAL.first }))}`;
 /** The option of the scene picker named `{name}`, a scene a graph offers, in the variable `TARGET`. An option of a closed select
  *  isn't shown, so a wayfare counts it in place of waiting for it to show. */
-const SCENE_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.option, "{name}", { exactly: true })}`;
+const SCENE_NAMED = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarget(ROLE.option, "{name}", { exactly: true }))}`;
 /** The steps that find the scene `{name}` among those the scene picker offers. */
 const sceneOffered = [SCENE_NAMED, `in ${T["polymorphic-scene-picker"]}, ${countsAtLeast(TARGET, "1")}`];
 /** The rail's head, which states the first row on screen, and the rail, which states its position as a scrollbar. */
 const FIRST_ROW = T["scrollbar-pos-top"];
 const RAIL = T["scrollbar-rail"];
 /** The control whose locator a waypoint passes as `{control}`, in the variable `TARGET`. */
-const CONTROL_NAMED = `compose ${TARGET} as page-locator with {control}`;
+const CONTROL_NAMED = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, "{control}")}`;
 /** The document's screenshot at `position`, counted from 1, by the name its image takes, in the variable `TARGET`. */
-const screenshotNamed = (position: string): string => `compose ${TARGET} as page-role with ${roleTarget(ROLE.img, screenshotLabel(position), { exactly: true })}`;
+const screenshotNamed = (position: string): string => `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarget(ROLE.img, screenshotLabel(position), { exactly: true }))}`;
 /** The screenshot a reader expanded, a dialog over the document. Its image is slotted into the dialog, outside the dialog's own
  *  tree, so a step presses the dialog, which its image fills, in place of the image within it. */
 const EXPANDED = "shu expanded screenshot";
 /** The expanded screenshot, the one named `name` where one is stated. */
-const expandedNamed = (name?: string): string => `set ${EXPANDED} as page-role to "${name === undefined ? ROLE.dialog : roleTarget(ROLE.dialog, name, { exactly: true })}"`;
+const expandedNamed = (name?: string): string =>
+	`given ${EXPANDED} as ${typedTerm(DOMAIN_PAGE_ROLE, name === undefined ? ROLE.dialog : roleTarget(ROLE.dialog, name, { exactly: true }))}`;
 /** The actions bar's last step form, the newest a reader entered, and the control that runs it, which a wayfare names in it. */
 const LAST_FORM = "shu last step form";
 const RUN_CONTROL = "shu step form's run";
 const lastStepForm = [
-	`set ${LAST_FORM} as page-locator to "${TARGET_ORDINAL.last}${SHU_TAG.STEP_CALLER}"`,
-	`set ${RUN_CONTROL} as page-role to "${roleTarget(ROLE.button, RUN_LABEL, { exactly: true })}"`,
+	`given ${LAST_FORM} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${TARGET_ORDINAL.last}${SHU_TAG.STEP_CALLER}`)}`,
+	`given ${RUN_CONTROL} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarget(ROLE.button, RUN_LABEL, { exactly: true }))}`,
 ];
 /** The step that runs the last step form. */
 const runsLastStepForm = `in ${PANES.ACTIONS}, in ${LAST_FORM}, click ${RUN_CONTROL}`;
@@ -274,7 +279,7 @@ export const backgrounds: TKirejiExport = {
 		...proved("Read that the page follows actuality", [stateIs(T.main, SHU_ATTR.ARIA_BUSY, "false"), `wait until ${T["stream-refused"]} is gone`], views.pageFollowsActuality()),
 		wayfareHeading("Move keyboard focus with Tab"),
 		'press "Tab"',
-		`waypoint ${views.focusWithTab(VIEW)} with variable ${targetInPlace(DOMAIN_PAGE_LOCATOR, VIEW)}.focused is "true"`,
+		`waypoint ${views.focusWithTab(VIEW)} with variable ${typedTerm(DOMAIN_PAGE_LOCATOR, VIEW)}.focused is "true"`,
 		"The actions bar opens from its strip, and its Step mode shows the step input, which lists the steps the page's key may call.",
 		...proved(
 			"Open the step input",
@@ -287,7 +292,7 @@ export const backgrounds: TKirejiExport = {
 			],
 			views.openStepInput(),
 		),
-		"The actions bar's step input takes a whole statement, such as set greeting to hello. It opens the form of the step the statement names, with the statement's values in its inputs, and the form runs that step.",
+		"The actions bar's step input takes a whole statement, such as `given greeting as \"hello\"`. It opens the form of the step the statement names, with the statement's values in its inputs, and the form runs that step.",
 		...proved(
 			"Enter a statement in the step input",
 			[`enter {statement} into ${T["step-select"]}`, 'press "Enter"', ...lastStepForm, `in ${PANES.ACTIONS}, in ${LAST_FORM}, wait for ${RUN_CONTROL}`],
@@ -308,9 +313,9 @@ export const backgrounds: TKirejiExport = {
 		...proved(
 			"Ask why",
 			[
-				`set ${TARGET} as page-concern to "${TARGET_ORDINAL.last}${T.why}"`,
-				...inView(VIEW, `click ${TARGET}`),
-				`compose ${TARGET} as page-locator with ${TARGET_ORDINAL.first}${concernLocator(SHU_CONCERNS["graph-source-line"], { text: `${FRAME_KIND.individual} `, op: "*=" })}`,
+				`given ${WHY} as ${TARGET_ORDINAL.last}${T.why}`,
+				...inView(VIEW, `click ${WHY}`),
+				`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${TARGET_ORDINAL.first}${concernLocator(SHU_CONCERNS["graph-source-line"], { text: `${FRAME_KIND.individual} `, op: "*=" })}`)}`,
 				`wait for ${TARGET}`,
 			],
 			views.askWhy(VIEW),
@@ -339,11 +344,7 @@ export const backgrounds: TKirejiExport = {
 
 		"A view that follows the time cursor dims each row recorded after the cursor's moment, and a row's moment moves the cursor.",
 		...within("Read the dimmed rows", "{view}", `.${TIME_SYNC_CLASS.FUTURE}`, "wait for", views.dimsRowsPastCursor(VIEW)),
-		...proved(
-			"Press a row's moment",
-			[`set ${TARGET} as page-concern to "${TARGET_ORDINAL.first}${T.moment}"`, ...inView(VIEW, `click ${TARGET}`)],
-			views.moveCursorToFirstMoment(VIEW),
-		),
+		...proved("Press a row's moment", [`given ${TARGET} as ${TARGET_ORDINAL.first}${T.moment}`, ...inView(VIEW, `click ${TARGET}`)], views.moveCursorToFirstMoment(VIEW)),
 
 		"The document shows actuality's screenshots as tiles, each once the page has read its artifact. A reader expands one over the column, where it is captioned with the step that took it and the arrow keys move through actuality's screenshots.",
 		...proved("Read a screenshot", [screenshotNamed("{ordinal}"), ...inView(targetTerm(DOCUMENT), carries(TARGET, "src"))], views.documentShowsScreenshot("{ordinal}")),
@@ -372,7 +373,7 @@ export const backgrounds: TKirejiExport = {
 		"A filter column offers its records as a graph: the control draws the graph's sample of the column's type narrowed to the records its field value selects.",
 		...proved(
 			"Draw a column's records as a graph",
-			[...paneMatching, `set ${DRAW} as page-concern to "${T["filter-draw-graph"]}"`, `in ${TARGET}, click ${DRAW}`],
+			[...paneMatching, `given ${DRAW} as ${T["filter-draw-graph"]}`, `in ${TARGET}, click ${DRAW}`],
 			views.drawColumnAsGraph("{match}"),
 		),
 		...proved(
@@ -394,7 +395,7 @@ export const backgrounds: TKirejiExport = {
 			"Open a graph's axioms in a pane",
 			[
 				...inView(VIEW, `click ${T["polymorphic-axioms"]}`),
-				`compose ${TARGET} as page-locator with ${TARGET_ORDINAL.first}${concernLocator(SHU_CONCERNS["graph-source-line"])}`,
+				`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${TARGET_ORDINAL.first}${concernLocator(SHU_CONCERNS["graph-source-line"])}`)}`,
 				`wait for ${TARGET}`,
 				...inView(VIEW, `wait until ${T["graph-source-lines"]} is gone`),
 			],
@@ -402,7 +403,10 @@ export const backgrounds: TKirejiExport = {
 		),
 		...proved(
 			"Read the axioms pane's line",
-			[`compose ${TARGET} as page-locator with ${concernLocator(SHU_CONCERNS["graph-source-line"], { text: "{line}", op: "=" })}`, stateIs(TARGET, SHU_ATTR.ARIA_CURRENT, "true")],
+			[
+				`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, concernLocator(SHU_CONCERNS["graph-source-line"], { text: "{line}", op: "=" }))}`,
+				stateIs(TARGET, SHU_ATTR.ARIA_CURRENT, "true"),
+			],
 			views.axiomsPaneIsOn("{line}"),
 		),
 		"A graph view's DL view draws the same nodes and edges with the axioms the ontology states of them: a class its superclasses, an edge its property's domain and range, and a record the type it asserts (∈) and the types the ontology entails (⊨ ∈). A node or an edge a reader chooses in it opens the frame that states it in the axioms pane.",
@@ -410,9 +414,9 @@ export const backgrounds: TKirejiExport = {
 		...toggled("Put a graph's DL view away", T["polymorphic-dl"], SHU_ATTR.ARIA_PRESSED, true, views.putAwayGraphDL(VIEW)),
 		...inReading(
 			"Read a node's state",
-			[`compose ${TARGET} as page-locator with ${STATE_LOCATOR}`, `wait for ${TARGET}`],
+			[`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, STATE_LOCATOR)}`, `wait for ${TARGET}`],
 			views.graphNodeHoldsState(VIEW, "{id}", "{state}"),
-			readAtOnce.present(targetInPlace(DOMAIN_PAGE_LOCATOR, STATE_LOCATOR)),
+			readAtOnce.present(typedTerm(DOMAIN_PAGE_LOCATOR, STATE_LOCATOR)),
 		),
 		...inReading("Read a node's axiom", [NODE_NAMED, holdsText(NODE, "{axiom}")], views.graphNodeCarries(VIEW, "{id}", "{axiom}")),
 
@@ -434,7 +438,7 @@ export const backgrounds: TKirejiExport = {
 			ACTIVE_ENTRY,
 			"wait for",
 			views.graphShowsActiveNode(VIEW),
-			inViewAtOnce(readAtOnce.shown(targetInPlace(DOMAIN_PAGE_LOCATOR, ACTIVE_ENTRY), true)),
+			inViewAtOnce(readAtOnce.shown(typedTerm(DOMAIN_PAGE_LOCATOR, ACTIVE_ENTRY), true)),
 		),
 		...inReading(
 			"Read a dimmed node",
@@ -472,9 +476,9 @@ export const backgrounds: TKirejiExport = {
 		"An entry holds the chip's label beside the node's type, group and states, so a text among its words can be part of a longer one, as 5 is of 2025. A chip's label is read whole from its own element.",
 		...inReading(
 			"Read the label of a node's chip",
-			[`compose ${TARGET} as page-locator with ${LABEL_LOCATOR}`, readsTextOf(TARGET, '"{label}"')],
+			[`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, LABEL_LOCATOR)}`, readsTextOf(TARGET, '"{label}"')],
 			views.graphNodeIsLabelled(VIEW, "{id}", "{label}"),
-			readAtOnce.readsText(targetInPlace(DOMAIN_PAGE_LOCATOR, LABEL_LOCATOR), '"{label}"'),
+			readAtOnce.readsText(typedTerm(DOMAIN_PAGE_LOCATOR, LABEL_LOCATOR), '"{label}"'),
 		),
 		...inReading("Read a group's box", [holdsText(T["polymorphic-a11y-groups"], "{title}")], views.graphShowsGroup(VIEW, "{title}")),
 		...inReading("Read that a graph groups its nodes", [shown(T["polymorphic-a11y-groups"])], views.graphGroupsNodes(VIEW), readAtOnce.shown(T["polymorphic-a11y-groups"], true)),
@@ -502,9 +506,9 @@ export const backgrounds: TKirejiExport = {
 		...proved(
 			"Read the records a figure is read from",
 			[
-				`compose ${TARGET} as page-locator with ${FIGURE_LOCATOR}`,
-				...inView(VIEW, `click ${TARGET}`),
-				`compose ${TARGET} as page-locator with ${TOTAL_LOCATOR}`,
+				`given ${FIGURE} as ${typedTerm(DOMAIN_PAGE_LOCATOR, FIGURE_LOCATOR)}`,
+				...inView(VIEW, `click ${FIGURE}`),
+				`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, TOTAL_LOCATOR)}`,
 				`wait for ${TARGET}`,
 			],
 			views.graphFigureLists(VIEW, "{figure}", "{total}"),
@@ -541,14 +545,14 @@ export const backgrounds: TKirejiExport = {
 		...proved(
 			"Return a graph to a scene",
 			[
-				`compose ${TARGET} as page-locator with ${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}[${SHU_ATTR.SCENE}="{name}"]`,
+				`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}[${SHU_ATTR.SCENE}="{name}"]`)}`,
 				...inView(VIEW, `enter "{name}" into ${T["polymorphic-scene-picker"]}`, `wait for ${TARGET}`),
 			],
 			views.returnGraphToScene(VIEW, "{name}"),
 		),
 		...proved(
 			"Read the scene a graph shows",
-			[`compose ${TARGET} as page-locator with ${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}[${SHU_ATTR.SCENE}="{name}"]`, ...inView(VIEW, `wait for ${TARGET}`)],
+			[`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}[${SHU_ATTR.SCENE}="{name}"]`)}`, ...inView(VIEW, `wait for ${TARGET}`)],
 			views.graphShowsScene(VIEW, "{name}"),
 		),
 
@@ -558,7 +562,7 @@ export const backgrounds: TKirejiExport = {
 			"Read a ticked chip",
 			[CHIP_NAMED, ...inView(VIEW, inState(TARGET, CHECKED, true))],
 			views.graphChipIsTicked(VIEW, "{name}"),
-			inViewAtOnce(readAtOnce.inState(targetInPlace(DOMAIN_PAGE_ROLE, CHIP), CHECKED, true)),
+			inViewAtOnce(readAtOnce.inState(typedTerm(DOMAIN_PAGE_ROLE, CHIP), CHECKED, true)),
 		),
 		"A chip's body opens its panel in the one sub-row beneath its group's chips, one chip's at a time, and a second press closes it; its box is a control of its own, and only a chip whose panel holds controls shows a caret.",
 		...[false, true].flatMap((open) =>

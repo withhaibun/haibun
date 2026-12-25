@@ -84,7 +84,7 @@ describe("the monitor serves the shu views of actuality on its own port", () => 
 			moduleOptions: { [getStepperOptionName(MonitorStepper, "PORT")]: String(PORT), [getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION")]: "*" },
 		});
 		const features = [
-			{ path: "/features/a.feature", content: 'Feature: The first feature\nset first to "one"' },
+			{ path: "/features/a.feature", content: 'Feature: The first feature\ngiven first as "one"' },
 			{ path: "/features/b.feature", content: "Feature: The second feature\nread the monitor" },
 		];
 		const result = await testWithWorld(world, features, [

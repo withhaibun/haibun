@@ -1,1 +1,1 @@
-compose test with {Web Server}/a11y.html
+given test as "{Web Server}/a11y.html"

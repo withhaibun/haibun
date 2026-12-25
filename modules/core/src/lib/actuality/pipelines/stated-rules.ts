@@ -10,6 +10,7 @@
 import type { TStepInput } from "../domains/actuality.js";
 import { actionNotOK } from "../../domains/util.js";
 import { UNRESOLVED_STEP, isUnresolved, type AStepper, type TFeatureStep, type TStatedRule, type TStepperStep, type TWaypointRule } from "../../steps/domains/stepper.js";
+import { BlockNames } from "../../steps/derivations/block-names.js";
 
 /** The parsed rule of each rule a step states, by the step and the rule as it states it. Each stepper of each world declares its own step objects, so
  *  a rule two worlds' steppers state, such as a module's constant, is parsed through each world's steps apart. */
@@ -24,9 +25,11 @@ function heldBy(step: TStepperStep): WeakMap<TStatedRule, TWaypointRule> {
 	return made;
 }
 
-/** The parts of a rule that hold lines. */
+/** The parts of a rule that hold lines, which are the lines of one block. */
 const RULE_LINES = ["proof", "wayfare"] as const;
 type TRuleLines = Record<(typeof RULE_LINES)[number], TFeatureStep[]>;
+/** Parses a line of a rule, whose block binds `names`. */
+export type TParseRuleLine = (line: TStepInput, names: BlockNames) => TFeatureStep;
 
 /** The rule as stated and its parsed lines, by each parsed rule, so a line that didn't resolve can be parsed again in its place. */
 const linesHeld = new WeakMap<TWaypointRule, { stated: TStatedRule; parsed: TRuleLines }>();
@@ -60,7 +63,7 @@ function unparsedLine({ in: line, source }: TStepInput): TFeatureStep {
 /** Parses the lines of each rule a step of `steppers` states that isn't parsed, each line through `parse`. Each such rule's object is
  *  held before the first line is parsed, so a line applies any rule the steps state, and each rule's lines are parsed where they are
  *  first read, or else in the order the rules are stated. */
-export function parseStatedRules(steppers: readonly AStepper[], parse: (line: TStepInput) => TFeatureStep): void {
+export function parseStatedRules(steppers: readonly AStepper[], parse: TParseRuleLine): void {
 	const unparsed = steppers.flatMap((stepper) =>
 		Object.values(stepper.steps).flatMap((step) => (step.rules === undefined ? [] : step.rules().flatMap((stated) => (heldBy(step).has(stated) ? [] : [{ step, stated }])))),
 	);
@@ -70,7 +73,8 @@ export function parseStatedRules(steppers: readonly AStepper[], parse: (line: TS
 		const fill = (): void => {
 			if (parsing !== undefined) return;
 			parsing = true;
-			for (const part of RULE_LINES) for (const line of stated[part]) parsed[part].push(parse(line));
+			const names = new BlockNames();
+			for (const part of RULE_LINES) for (const line of stated[part]) parsed[part].push(parse(line, names));
 			parsing = false;
 		};
 		heldRule(step, stated, parsed, (part) => {
@@ -96,13 +100,14 @@ const holdsUnresolved = (step: TFeatureStep): boolean => isUnresolved(step) || [
 // the rules with those lines, and the rules hold them once the saved waypoint is kept.
 /** `rules`, each with every line that is or holds a Resolver error step parsed again through `parse`, and `hold`, which holds those lines
  *  as the rules' own. */
-export function unresolvedParsedAgain(rules: readonly TWaypointRule[], parse: (line: TStepInput) => TFeatureStep): { rules: TWaypointRule[]; hold: () => void } {
+export function unresolvedParsedAgain(rules: readonly TWaypointRule[], parse: TParseRuleLine): { rules: TWaypointRule[]; hold: () => void } {
 	const again = rules.map((rule) => {
 		const held = linesHeld.get(rule);
+		const names = new BlockNames();
 		const linesOf = (part: (typeof RULE_LINES)[number]): TFeatureStep[] =>
 			rule[part].map((line, at) => {
 				const stated = held?.stated[part][at];
-				return stated !== undefined && holdsUnresolved(line) ? parse(stated) : line;
+				return stated !== undefined && holdsUnresolved(line) ? parse(stated, names) : names.holding(line);
 			});
 		return { rule: { ...rule, proof: linesOf("proof"), wayfare: linesOf("wayfare") }, held };
 	});

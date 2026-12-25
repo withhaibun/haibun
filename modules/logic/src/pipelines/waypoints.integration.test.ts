@@ -28,12 +28,12 @@ describe("waypoints' proofs on the reasoner", () => {
 	it("proves an outcome nested in a proof as a goal of the same session", { timeout: 60_000 }, async () => {
 		await passes(
 			wayfareHeading("Lay the table"),
-			'set table to "laid"',
+			'given table as "laid"',
 			'waypoint The table is laid with variable table is "laid"',
 			wayfareHeading("Serve dinner"),
-			'set served to "yes"',
+			'given served as "yes"',
 			"waypoint Dinner is served with The table is laid",
-			'set table to "laid"',
+			'given table as "laid"',
 			"Dinner is served",
 		);
 	});
@@ -44,7 +44,7 @@ describe("waypoints' proofs on the reasoner", () => {
 			'waypoint The door is open with variable door is "open"',
 			wayfareHeading("Enter"),
 			"waypoint Entered with The door is open",
-			'set door to "shut"',
+			'given door as "shut"',
 			"unknown whether Entered",
 		);
 	});
@@ -52,18 +52,19 @@ describe("waypoints' proofs on the reasoner", () => {
 	it("reads a waypoint under a negation through its proof alone, so its wayfare doesn't run", { timeout: 60_000 }, async () => {
 		await passes(
 			wayfareHeading("Open the door"),
-			'set door to "open"',
+			'given door as "open"',
 			'waypoint The door is open with variable door is "open"',
-			'set door to "shut"',
+			'given door as "shut"',
 			"not that The door is open",
 			'variable door is "shut"',
-			'set door to "open"',
+			"Scenario: An open door",
+			'given door as "open"',
 			"not that not that The door is open",
 		);
 	});
 
 	it("refuses, before actuality starts, a negation of a waypoint without a proof", { timeout: 60_000 }, async () => {
-		const result = await passWithDefaults([wayfareHeading("Knock"), 'set knocked to "yes"', "waypoint Knocked", "unknown whether not that Knocked"].join("\n"), STEPPERS);
+		const result = await passWithDefaults([wayfareHeading("Knock"), 'given knocked as "yes"', "waypoint Knocked", "unknown whether not that Knocked"].join("\n"), STEPPERS);
 		expect(result.ok).toBe(false);
 		expect(result.failure?.error.message).toContain(proofOnlyRefusal("not that Knocked", ["Knocked"]));
 		expect(result.featureResults, "no feature starts").toEqual([]);

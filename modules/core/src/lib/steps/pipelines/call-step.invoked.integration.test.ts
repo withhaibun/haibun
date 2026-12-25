@@ -67,7 +67,7 @@ class IssuerStepper extends AStepper {
 }
 
 async function actuality() {
-	const result = await passWithDefaults([{ path: "/features/start.feature", content: 'set started to "yes"' }], [Haibun, VariablesStepper, LogicStepper, IssuerStepper]);
+	const result = await passWithDefaults([{ path: "/features/start.feature", content: 'given started as "yes"' }], [Haibun, VariablesStepper, LogicStepper, IssuerStepper]);
 	expect(result.ok, result.failure?.error.message).toBe(true);
 	const { world } = result;
 	return { getWorld: () => world, steppers: world.runtime.steppers ?? [] };

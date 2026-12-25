@@ -43,7 +43,7 @@ describe("HTTP requests without a browser", () => {
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
 		const lines = [
-			`set response from make an HTTP POST to "http://127.0.0.1:${port}/echo" with {"name": "Ada"}`,
+			`given response as make an HTTP POST to "http://127.0.0.1:${port}/echo" with {"name": "Ada"}`,
 			"variable response.status is 200",
 			'variable response.json.method is "POST"',
 			'variable response.json.type is "application/json"',
@@ -89,18 +89,18 @@ describe("HTTP requests without a browser", () => {
 		const { port } = server.address() as AddressInfo;
 		const lines = [
 			wayfareHeading("Generate workflow image"),
-			`set prompt response from make an HTTP POST to "http://127.0.0.1:${port}/prompt" with {"prompt": {"3": {"class_type": "KSampler", "inputs": {"seed": 7}}, "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "out"}}}}`,
+			`given prompt response as make an HTTP POST to "http://127.0.0.1:${port}/prompt" with {"prompt": {"3": {"class_type": "KSampler", "inputs": {"seed": 7}}, "9": {"class_type": "SaveImage", "inputs": {"filename_prefix": "out"}}}}`,
 			"variable prompt response.status is 200",
 			'variable prompt response.json.prompt_id is "job-42"',
-			`set image response from accept "image/png" using HTTP GET to "http://127.0.0.1:${port}/view?filename=out.png" as "saved-image.png"`,
+			`given image response as accept "image/png" using HTTP GET to "http://127.0.0.1:${port}/view?filename=out.png" as "saved-image.png"`,
 			"variable image response.status is 200",
-			"set generated image url to image response.contentUrl",
+			"given generated image url as image response.contentUrl",
 			"waypoint Workflow image is generated with variable image response.contentUrl exists",
 			"",
 			"ensure Workflow image is generated",
 			'variable image response.encodingFormat is "image/png"',
 			'variable image response.text is ""',
-			`set pdf response from make an HTTP GET to "http://127.0.0.1:${port}/manual.pdf"`,
+			`given pdf response as make an HTTP GET to "http://127.0.0.1:${port}/manual.pdf"`,
 			"variable pdf response.status is 200",
 			'variable pdf response.encodingFormat is "application/pdf"',
 			"variable pdf response.contentUrl exists",

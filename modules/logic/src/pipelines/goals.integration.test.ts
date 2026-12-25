@@ -193,7 +193,7 @@ describe("a plan of several steps", () => {
 	}
 
 	it("advances over a step that takes no parameter, with an empty object", async () => {
-		const lines = ['set planned from plan "heat"', "set done from advance plan `planned.plan` with {}", 'variable done.status is "ended"', "variable done.factIds.length is 1"];
+		const lines = ['given planned as plan "heat"', "given done as advance plan `planned.plan` with {}", 'variable done.status is "ended"', "variable done.factIds.length is 1"];
 		const ran = await testWithWorld(getTestWorldWithOptions(), lines.join("\n"), [Haibun, VariablesStepper, ResourcesStepper, LogicStepper, Bakery]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 	});
@@ -212,10 +212,10 @@ describe("a plan of several steps", () => {
 
 	it("holds the fact of each step it called, and its record links each fact", async () => {
 		const lines = [
-			'set planned from plan "loaf"',
-			'set first from advance plan `planned.plan` with {"flour": "rye"}',
-			'set second from advance plan `planned.plan` with {"dough": {"id": "d1"}}',
-			'set third from advance plan `planned.plan` with {"proofed": {"id": "p1"}}',
+			'given planned as plan "loaf"',
+			'given first as advance plan `planned.plan` with {"flour": "rye"}',
+			'given second as advance plan `planned.plan` with {"dough": {"id": "d1"}}',
+			'given third as advance plan `planned.plan` with {"proofed": {"id": "p1"}}',
 			'variable third.status is "ended"',
 			"variable third.factIds.length is 3",
 		];

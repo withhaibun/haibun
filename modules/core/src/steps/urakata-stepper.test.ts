@@ -99,7 +99,7 @@ describe("a ticker a stepper declares", () => {
 
 describe("urakata-stepper", () => {
 	it("`stop urakata` stops a ticker by the id that another stepper's step returns as a product, which runs until then", async () => {
-		const lines = ["set t from start tick", "urakata is running t.id", 'pause for "30 ms"', "stop urakata t.id", "not that urakata is running t.id", 'pause for "30 ms"'];
+		const lines = ["given t as start tick", "urakata is running t.id", 'pause for "30 ms"', "stop urakata t.id", "not that urakata is running t.id", 'pause for "30 ms"'];
 		const result = await passWithDefaults(
 			[{ path: "/features/main.feature", content: lines.join("\n") }],
 			[VariablesStepper, Haibun, UrakataStepper, TickHarnessStepper, LogicStepper],
@@ -116,7 +116,7 @@ describe("urakata-stepper", () => {
 
 	it("`forget urakata` stops the ticker and removes it from the registry", async () => {
 		const result = await passWithDefaults(
-			[{ path: "/features/main.feature", content: ["set t from start tick", "forget urakata t.id"].join("\n") }],
+			[{ path: "/features/main.feature", content: ["given t as start tick", "forget urakata t.id"].join("\n") }],
 			[VariablesStepper, Haibun, UrakataStepper, TickHarnessStepper, LogicStepper],
 			{ options: TEST_BASE_OPTIONS, moduleOptions: {} },
 		);
@@ -125,7 +125,7 @@ describe("urakata-stepper", () => {
 
 	it("`show urakata` returns `urakata-list` products whose `urakata` array holds the registry list", async () => {
 		const result = await passWithDefaults(
-			[{ path: "/features/main.feature", content: ["set t from start tick", "show urakata"].join("\n") }],
+			[{ path: "/features/main.feature", content: ["given t as start tick", "show urakata"].join("\n") }],
 			[VariablesStepper, Haibun, UrakataStepper, TickHarnessStepper, LogicStepper],
 			{ options: TEST_BASE_OPTIONS, moduleOptions: {} },
 		);
@@ -145,7 +145,7 @@ describe("urakata-stepper", () => {
 
 	it("endFeature(shouldClose) stops every registered urakata", async () => {
 		const result = await passWithDefaults(
-			[{ path: "/features/main.feature", content: "set t from start tick" }],
+			[{ path: "/features/main.feature", content: "given t as start tick" }],
 			[VariablesStepper, Haibun, UrakataStepper, TickHarnessStepper, LogicStepper],
 			{ options: TEST_BASE_OPTIONS, moduleOptions: {} },
 		);

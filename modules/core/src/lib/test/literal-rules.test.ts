@@ -105,7 +105,7 @@ describe("a message a line states as a literal", () => {
 
 	it("allows a message read from an export, and one the source writes itself", () => {
 		expect(findings(`export const line = (type: string) => \`${tests("error", "contains", "\${lacksActionSaid(type)}")}\`;`)).toEqual([]);
-		expect(findings(`export const lines = ['set probe to "the probe is unset"', '${glob("error", "*probe is unset*")}'];`)).toEqual([]);
+		expect(findings(`export const lines = ['given probe as "the probe is unset"', '${glob("error", "*probe is unset*")}'];`)).toEqual([]);
 	});
 
 	it("allows a line that tests a field apart from a message, and a glob without words", () => {

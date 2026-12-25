@@ -35,7 +35,7 @@ const BUILT = "built";
 const SECRET_VARIABLES = [NAMED, HELD, BUILT];
 const PER_TYPE_LIMIT = 100;
 
-const SET_SECRETS = [`set ${NAMED} to ${SECRET_ENV}`, `set ${HELD} to "{${NAMED}}"`, `compose ${BUILT} with {${HELD}}`];
+const SET_SECRETS = [`given ${NAMED} as ${SECRET_ENV}`, `given ${HELD} as "{${NAMED}}"`, `given ${BUILT} as {${HELD}}`];
 const SHOW_SECRETS = SECRET_VARIABLES.map((name) => `show var ${name}`);
 
 const holdsSecret = (read: unknown) => JSON.stringify(read).includes(SECRET);
@@ -101,7 +101,7 @@ describe("a secret variable's value", () => {
 		world.eventLogger.subscribe((event) => void (event.kind === "log" ? said.push(event.message) : event.kind === "lifecycle" && event.type === "step" && said.push(event.in)));
 		const lines = [
 			"Scenario: set it",
-			`set ${NAMED} to "${SET_IN_THE_FEATURE}"`,
+			`given ${NAMED} as "${SET_IN_THE_FEATURE}"`,
 			"log what it connects with",
 			`variable ${NAMED} is "${SET_IN_THE_FEATURE}"`,
 			"Scenario: name it again",
@@ -197,10 +197,10 @@ describe("a secret a line states literally", () => {
 	}
 
 	it.each([
-		["a line that sets it", `set ${NAMED} to "${LITERAL}"`],
-		["a line that sets it in a domain", `set ${NAMED} as string to "${LITERAL}"`],
-		["a line that composes it", `compose ${NAMED} with "${LITERAL}"`],
-		["a line whose proof sets it", `not that not that set ${NAMED} to "${LITERAL}"`],
+		["a line that sets it", `given ${NAMED} as "${LITERAL}"`],
+		["a line that sets it in a domain", `given ${NAMED} as string:"${LITERAL}"`],
+		["a line that sets a list that holds it", `given ${NAMED} as "${LITERAL}" and "other"`],
+		["a line whose proof sets it", `not that not that given ${NAMED} as "${LITERAL}"`],
 		["a line that gives it as a password", `sign in with "${LITERAL}"`],
 	])("isn't stated by an event or a record of its feature, for %s", async (_line, line) => {
 		const { ran, places } = await statedBy([line], LITERAL);
@@ -209,14 +209,14 @@ describe("a secret a line states literally", () => {
 	});
 
 	it("isn't stated by the failure of the line that sets it, nor by an event or a record of a line before it", async () => {
-		const { ran, places } = await statedBy([`"at ${LITERAL}" is not "other"`, `set ${NAMED} as number to "${LITERAL}"`], LITERAL);
+		const { ran, places } = await statedBy([`"at ${LITERAL}" is not "other"`, `given ${NAMED} as number:"${LITERAL}"`], LITERAL);
 		expect(ran.ok).toBe(false);
 		expect(await places()).toEqual([]);
 	});
 
 	it.each([
-		["a line before it sets", [`set ${NAMED} to "7319"`], []],
-		["the wayfare of the waypoint it is stated in sets", [], [`set ${NAMED} to code`]],
+		["a line before it sets", [`given ${NAMED} as "7319"`], []],
+		["the wayfare of the waypoint it is stated in sets", [], [`given ${NAMED} as code`]],
 	])("isn't found by trying each short password against the digests its records state, where %s it", async (_, before, wayfare) => {
 		const given = [wayfareHeading("Take a password"), ...wayfare, `waypoint {code: text} is taken with variable ${NAMED} is code`, ""];
 		const lines = ["Scenario: Sign in", ...before, 'ensure "7319" is taken'];
@@ -252,24 +252,24 @@ describe("a secret a line states literally", () => {
 	});
 
 	it("leaves the record of a step whole where the secret is the word of a status", async () => {
-		const { ran } = await statedBy([`set ${NAMED} to "completed"`, `set ${TAKEN} to "other"`], LITERAL);
+		const { ran } = await statedBy([`given ${NAMED} as "completed"`, `given ${TAKEN} as "other"`], LITERAL);
 		expect(ran.ok, ran.failure?.error.message).toBe(true);
 		const statuses = await ran.world.shared.getStore().query({ namedGraph: SEQ_PATH_LABEL, predicate: SEQ_PATH_FIELD.actionStatus });
 		expect(new Set(statuses.map(({ object }) => object))).toEqual(new Set([RECORDED_STATUS.completed]));
 	});
 
 	it("isn't a value a line compares a secret with, since a comparison doesn't set one", async () => {
-		const { ran, places } = await statedBy([`set ${NAMED} to "other"`, `not that variable ${NAMED} is "${LITERAL}"`], LITERAL);
+		const { ran, places } = await statedBy([`given ${NAMED} as "other"`, `not that variable ${NAMED} is "${LITERAL}"`], LITERAL);
 		expect(ran.ok, ran.failure?.error.message).toBe(true);
 		expect(await places()).not.toEqual([]);
 	});
 
 	describe("in a caller's own call", () => {
-		const SET: [string, Record<string, string>] = [`${VariablesStepper.name}-set`, { what: NAMED, value: LITERAL }];
-		const PROVES: [string, Record<string, string>] = [`${Haibun.name}-atAccess`, { accessLevel: Access.private, statement: `set ${NAMED} to "${LITERAL}"` }];
+		const SET: [string, Record<string, string>] = [`${VariablesStepper.name}-given`, { what: NAMED, value: LITERAL }];
+		const PROVES: [string, Record<string, string>] = [`${Haibun.name}-atAccess`, { accessLevel: Access.private, statement: `given ${NAMED} as "${LITERAL}"` }];
 		/** Calls `method` as a caller that holds `held`, after a run that doesn't state the secret, and returns how the call ended. */
 		const callOf = async (held: string[], [method, input]: [string, Record<string, string>]) => {
-			const { ran, places } = await statedBy([`set ${TAKEN} to "other"`], LITERAL);
+			const { ran, places } = await statedBy([`given ${TAKEN} as "other"`], LITERAL);
 			const from = { getWorld: () => ran.world, steppers: ran.steppers as AStepper[] };
 			const called = runInCall(callerAt({ held, principal: "did:key:zCaller" }), () => callStatedStepFrom(from, method, input));
 			const refused = (err: unknown) => ({ ok: false, errorMessage: errorDetail(err) });
@@ -308,11 +308,11 @@ describe("a secret a caller names", () => {
 	const calling = (step: string, input: Record<string, string>): [string, Record<string, string>] => [`${VariablesStepper.name}-${step}`, input];
 	/** Each way a call names a secret: what it does, the call, and the parameter that names the secret. */
 	const NAMINGS: [string, [string, Record<string, string>], string][] = [
-		["takes an environment variable's value", stating(`set taken to ${SECRET_ENV}`), "value"],
-		["takes the value of a variable built from a secret", stating(`set taken to ${HELD}`), "value"],
-		["computes from a secret", stating(`set taken to ${NAMED} + 1`), "value"],
-		["fills a template from a secret", calling("compose", { what: "taken", template: `login {${SECRET_ENV}}` }), "template"],
-		["sets a variable whose name holds the secret's name", calling("compose", { what: `${SECRET_ENV}_note`, template: `login {${SECRET_ENV}}` }), "template"],
+		["takes an environment variable's value", stating(`given taken as ${SECRET_ENV}`), "value"],
+		["takes the value of a variable built from a secret", stating(`given taken as ${HELD}`), "value"],
+		["computes from a secret", stating(`given taken as ${NAMED} + 1`), "value"],
+		["fills a template from a secret", stating(`given taken as "login {${SECRET_ENV}}"`), "value"],
+		["sets a variable whose name holds the secret's name", stating(`given ${SECRET_ENV}_note as "login {${SECRET_ENV}}"`), "value"],
 		["compares a secret with a guess", calling("is", { what: SECRET_ENV, value: "a guess" }), "what"],
 		["looks for text in a secret", calling("contains", { what: HELD, text: "a guess" }), "what"],
 		["matches a pattern filled from a secret", calling("matches", { value: "a guess", pattern: `{${SECRET_ENV}}` }), "pattern"],

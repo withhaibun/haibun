@@ -48,7 +48,7 @@ class Tasks extends AStepper implements IHasCycles {
 }
 
 const REQUIRES_OVEN = `It bakes once [the oven:${LinkRelations.REQUIRES.rel}](#${TASK}:oven) is hot.`;
-const lines = (...prose: string[]) => [{ path: PATH, content: [`${FEATURE_HEADING.feature}: Bake`, ...prose, 'set baked to "yes"'].join("\n") }];
+const lines = (...prose: string[]) => [{ path: PATH, content: [`${FEATURE_HEADING.feature}: Bake`, ...prose, 'given baked as "yes"'].join("\n") }];
 
 /** Runs the feature's lines, planned where `planned` holds, as a run given --once plans a feature whose source changed. */
 async function run(planned: boolean, ...prose: string[]) {

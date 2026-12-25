@@ -39,7 +39,7 @@ const LIBRARY = [
 			`${FEATURE_HEADING.wayfare}: Env`,
 			"waypoint Env with service responds",
 			"ensure Env",
-			'set svc to "up"',
+			'given svc as "up"',
 			"waypoint Svc with variable svc is set",
 			`${FEATURE_HEADING.wayfare}: Broken`,
 			"variable missing is set",
@@ -51,7 +51,7 @@ const feature = (name: string, line: string) => ({ path: `/features/${name}.feat
 
 describe("a feature stopped at an unknown verdict", () => {
 	it("is untested with its line and why, directly and through a wayfare, and the other features run", async () => {
-		const result = await passWithDefaults([feature("direct", "ensure Env"), feature("nested", "ensure Svc"), feature("own", 'set own to "yes"')], STEPPERS, undefined, LIBRARY);
+		const result = await passWithDefaults([feature("direct", "ensure Env"), feature("nested", "ensure Svc"), feature("own", 'given own as "yes"')], STEPPERS, undefined, LIBRARY);
 		expect(result.featureResults.map(({ ok, untested }) => ({ ok, line: untested?.line }))).toEqual([
 			{ ok: true, line: "ensure Env" },
 			{ ok: true, line: "ensure Svc" },

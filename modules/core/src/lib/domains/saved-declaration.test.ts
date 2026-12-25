@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { SAVED_DECLARATION_LEVEL, SavedDeclarationSchema, originPath, sameDeclaration, sameLines } from "./saved-declaration.js";
 import { ORIGIN_IN } from "./declared-at.js";
 
-const STATED = { statement: { functor: "VariablesStepper-set", args: [], options: [] }, line: 'set knocks to "2"' };
+const STATED = { statement: { functor: "VariablesStepper-given", args: [], options: [] }, line: 'given knocks as "2"' };
 const ORIGIN = { in: ORIGIN_IN.feature, path: "/features/knock.feature", seqPath: "0.1" } as const;
 const SAVED = { id: "Knock twice", statements: [STATED], origin: ORIGIN, generatedAtTime: "2026-12-06T00:00:00.000Z", accessLevel: SAVED_DECLARATION_LEVEL };
 
@@ -27,7 +27,7 @@ describe("a saved declaration's comparison", () => {
 		expect(sameLines(SAVED, elsewhere)).toBe(true);
 		expect(sameDeclaration(SAVED, elsewhere)).toBe(false);
 		expect(sameDeclaration(SAVED, { ...SAVED })).toBe(true);
-		expect(sameLines(SAVED, { statements: [{ ...STATED, line: 'set knocks to "3"' }] })).toBe(false);
+		expect(sameLines(SAVED, { statements: [{ ...STATED, line: 'given knocks as "3"' }] })).toBe(false);
 	});
 
 	it("states its statements' source path as its feature's path, or the call's step", () => {

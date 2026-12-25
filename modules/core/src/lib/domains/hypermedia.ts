@@ -388,7 +388,7 @@ const HypermediaConcernSchema = z.object({
 	/** The property or edge that titles this type (`topology.displayLabel`): a property by its value, an edge by the
 	 *  title of the record at which it points. Absent for a type titled by the cross-domain rdfs:label / as:name / content. */
 	displayLabel: z.string().optional(),
-	/** True when declared at runtime (`set of {domain} by …`) vs by a compiled stepper. */
+	/** True when declared at runtime (`declare type`) vs by a compiled stepper. */
 	declared: z.boolean().default(false),
 	/** True when the type records actuality itself (`topology.instrumentation`), which a view hides by default. */
 	instrumentation: z.boolean().default(false),
@@ -572,7 +572,7 @@ function targetsByConcern(declared: readonly TConcernTargetDeclaration[]): TConc
 
 // ============================================================================
 // Inverse of the @context emission: a JSON-LD @context → a persisted domain's
-// topology + Zod schema, so a type can be declared in a feature (`set of {domain} by …`)
+// topology + Zod schema, so a type can be declared in a feature (`declare type`)
 // instead of a bespoke stepper. A type IS a domain with a hypermedia topology.
 // ============================================================================
 
@@ -592,10 +592,10 @@ const TYPE_KINDS: Record<string, { zod: () => z.ZodType; sql: string }> = /* @__
 export const unsupportedXsdTypeRefusal = (typeHint: string): string =>
 	`@type ${typeHint} isn't one of the supported XSD types (${Object.keys(TYPE_KINDS).join(", ")}). Use one of them, or leave @type out`;
 /** The refusal for a declaration whose @context states no @id field for its type. */
-export const declarationNeedsIdRefusal = (domainName: string): string => `set of ${domainName}: declaration needs an @id field: a type is invalid without an identifier`;
+export const declarationNeedsIdRefusal = (domainName: string): string => `declare type ${domainName}: declaration needs an @id field: a type is invalid without an identifier`;
 /** The refusal for an @queryable field that the declaration's @context doesn't declare. */
 export const queryableUndeclaredRefusal = (domainName: string, field: string): string =>
-	`set of ${domainName}: @queryable lists ${field}, which the @context doesn't declare. Declare it, or remove it from @queryable`;
+	`declare type ${domainName}: @queryable lists ${field}, which the @context doesn't declare. Declare it, or remove it from @queryable`;
 /** The kind of a field a declaration states by its XSD `@type`: a string where it leaves `@type` out. Throws for a type TYPE_KINDS doesn't
  *  store, which a misspelled `@type` would otherwise store as text. */
 const kindOf = (typeHint?: string) => {
@@ -632,7 +632,7 @@ export function hypermediaDomainFromContext(domainName: string, doc: THypermedia
 			continue;
 		}
 		const rel = IRI_TO_REL[obj["@id"]];
-		if (!rel) throw new Error(`set of ${domainName}: unknown rel IRI "${obj["@id"]}" for "${field}" (not in the link-relation vocabulary)`);
+		if (!rel) throw new Error(`declare type ${domainName}: unknown rel IRI "${obj["@id"]}" for "${field}" (not in the link-relation vocabulary)`);
 		if (obj.range) {
 			edges[field] = { range: obj.range, rel };
 			continue;

@@ -10,7 +10,7 @@ import { REFUSAL_CAUSE } from "../../page-faults/backgrounds/refused-page.featur
 
 const { startRun, runEnded } = withAction(new InstanceStepper());
 const { noteSourceChanged } = withAction(new TestRunnerStepper());
-const { setFromStatement, is, matches } = withAction(new VariablesStepper());
+const { givenProducts, is, matches } = withAction(new VariablesStepper());
 const { feature, scenario, until } = withAction(new Haibun());
 
 /** The config whose features open a page that states a refusal's cause. */
@@ -22,7 +22,7 @@ const UNREAD = unreadFaultSaid({ cause: REFUSAL_CAUSE, component: NO_COMPONENT, 
 const ran = (run: string, filter: string) => [
 	noteSourceChanged({ filter: `"${filter}"`, where: PAGES }),
 	startRun({ where: PAGES, filter: `"${filter}"`, from: PAGES, port: "0", run: `"${run}"`, hostId: "0" }),
-	setFromStatement({ what: run, statement: until({ statements: runEnded({ run: `"${run}"`, cursor: "0" }), duration: "120s" }) }),
+	givenProducts({ what: run, statement: until({ statements: runEnded({ run: `"${run}"`, cursor: "0" }), duration: "120s" }) }),
 ];
 
 export const features: TKirejiExport = {

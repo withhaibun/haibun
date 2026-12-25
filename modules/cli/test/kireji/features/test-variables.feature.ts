@@ -8,7 +8,7 @@ const wayfareStepper = new WayfareStepper();
 const variablesStepper = new VariablesStepper();
 
 const { wayfare, ensure } = withAction(wayfareStepper);
-const { set, is: variableIs, compose } = withAction(variablesStepper);
+const { given, is: variableIs } = withAction(variablesStepper);
 
 export const features = {
 	"Test Kireji Variables and Outcomes": [
@@ -18,8 +18,8 @@ export const features = {
 		wayfare({ wayfare: "Test variable operations" }),
 		ensure({ outcome: varsAreSetup }),
 		variableIs({ what: "greeting", value: "Hello" }),
-		set({ what: "name", value: "World" }),
-		compose({ what: "fullGreeting", template: "{greeting}{name}" }),
+		given({ what: "name", value: "World" }),
+		given({ what: "fullGreeting", value: '"{greeting}{name}"' }),
 		variableIs({ what: "fullGreeting", value: "HelloWorld" }),
 		wayfare({ wayfare: "Test outcomes" }),
 		ensure({ outcome: dataIsReady }),

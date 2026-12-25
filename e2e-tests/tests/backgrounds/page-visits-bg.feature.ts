@@ -6,7 +6,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { WEB_SERVER } from "./int/web-server.feature.ts";
 
 const { wayfare, ensure } = withAction(new WayfareStepper());
-const { set, compose } = withAction(new VariablesStepper());
+const { given } = withAction(new VariablesStepper());
 
 /** The web server route that serves the pages. */
 export const PAGES_ROUTE = "/static";
@@ -23,15 +23,15 @@ export const backgrounds: TKirejiExport = {
 		Outcomes can capture page state and navigate efficiently.`,
 
 		wayfare({ wayfare: knowsTheSitePages }),
-		set({ what: siteBase, value: `"${WEB_SERVER}${PAGES_ROUTE}/"` }),
-		compose({ what: haibunUrl, template: `{${siteBase}}haibun.html` }),
-		compose({ what: "mainUrl", template: `{${siteBase}}main.html` }),
-		set({ what: pagesVisited, value: "0" }),
+		given({ what: siteBase, value: `"${WEB_SERVER}${PAGES_ROUTE}/"` }),
+		given({ what: haibunUrl, value: `"{${siteBase}}haibun.html"` }),
+		given({ what: "mainUrl", value: `"{${siteBase}}main.html"` }),
+		given({ what: pagesVisited, value: "0" }),
 		`waypoint ${knowsTheSitePages} with variable ${siteBase} exists`,
 
 		wayfare({ wayfare: "Navigate to any site page" }),
 		ensure({ outcome: knowsTheSitePages }),
-		set({ what: pagesVisited, value: `${pagesVisited} + 1` }),
+		given({ what: pagesVisited, value: `${pagesVisited} + 1` }),
 		"go to the {page} webpage",
 		"waypoint Navigate to {page} with variable BrowserPage:0.uri is {page}",
 		`↑ Parameterized outcome - use with: ensure Navigate to mainUrl, ensure Navigate to haibunUrl.`,

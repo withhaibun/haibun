@@ -27,7 +27,7 @@ import { differentBuildsRefusal, proverOf, TRIES_AGAIN_UNTIL } from "./prove.js"
 const OUTCOME = "Variable changed by waypoint";
 /** The line that opens its node and then requests the waypoint's outcome. */
 const LINE = `not that ${OUTCOME}`;
-const SCOPING = `set v to 1\n${FEATURE_HEADING.wayfare}: Demonstrate scoping\nset v to 2\nwaypoint ${OUTCOME} with variable v is 2\n${LINE}\nvariable v is 2`;
+const SCOPING = `given v as 1\n${FEATURE_HEADING.wayfare}: Demonstrate scoping\ngiven v as 2\nwaypoint ${OUTCOME} with variable v is 2\n${LINE}\nvariable v is 2`;
 
 /** The engine of the process, which yields until's wait at the line's position once the line that reads as a negation opens its node. */
 function waitingAt(engine: TLogicEngine): TLogicEngine {

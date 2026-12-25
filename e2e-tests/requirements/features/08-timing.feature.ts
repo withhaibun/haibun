@@ -9,7 +9,7 @@ export const features: TKirejiExport = {
 		`Until and ensure are one predicate with two bounds: a deadline, and once. A service feature holds its process until a signal ends it, and two callers' proofs interleave at each call.`,
 
 		scenario({ scenario: "Until passes once its statements pass within the duration" }),
-		'set ready to "yes"',
+		'given ready as "yes"',
 		'until variable ready is "yes" within 1s',
 
 		scenario({ scenario: "Until fails when its statements don't pass within the duration" }),

@@ -21,7 +21,7 @@ import { StatedStatementSchema } from "../lib/steps/domains/statement-value.js";
 import { callInput, parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
 
 const OUTCOME = "Greeted {who}";
-const content = [wayfareHeading("Greet someone"), "set greeted to {who}", `waypoint ${OUTCOME} with variable greeted is {who}`].join("\n");
+const content = [wayfareHeading("Greet someone"), "given greeted as {who}", `waypoint ${OUTCOME} with variable greeted is {who}`].join("\n");
 const callOf = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
 
 async function actuality() {

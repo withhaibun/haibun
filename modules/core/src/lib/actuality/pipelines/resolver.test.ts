@@ -124,10 +124,8 @@ describe("a line several patterns that open with the same words match", () => {
 		return [actionName, ...(stepValuesMap === undefined ? [] : Object.values(stepValuesMap).map(({ term }) => term))];
 	};
 	it.each([
-		{ line: 'set saved from show vars as feature "a title" to "/a/file"', reads: ["setFromStatement", "saved", 'show vars as feature "a title" to "/a/file"'] },
-		{ line: "set x as string to bread from a bakery", reads: ["setAs", "x", "string", "bread from a bakery"] },
-		{ line: "set x to bread from a bakery", reads: ["set", "x", "bread from a bakery"] },
-		{ line: 'set "x from y" as string to 2', reads: ["setAs", "x from y", "string", "2"] },
+		{ line: "given x as show vars", reads: ["givenProducts", "x", "show vars"] },
+		{ line: "given x from y as 2", reads: ["given", "x from y", "2"] },
 	])("ends its first term at the first words with which one of them goes on: $line", ({ line, reads }) => {
 		expect(resolvedTo(line)).toEqual(reads);
 	});

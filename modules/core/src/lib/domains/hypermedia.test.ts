@@ -245,7 +245,7 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 		expect(queryableFields({ schema, topology: withBody })).not.toContain("body");
 	});
 
-	it("derives the fields of a `set of {domain}` prose declaration from its sortColumns when it doesn't have a schema shape", () => {
+	it("derives the fields of a `declare type` prose declaration from its sortColumns when it doesn't have a schema shape", () => {
 		const proseTopology: THypermediaTopology = { persistedAs: "Recipe", accessLevel: Access.private, id: "name", properties: {}, sortColumns: { servings: "DOUBLE PRECISION" } };
 		expect(queryableFields({ schema: undefined, topology: proseTopology })).toEqual(["servings"]);
 	});

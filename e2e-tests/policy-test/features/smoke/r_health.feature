@@ -1,4 +1,4 @@
-set smoke_read to "ok"
+given smoke_read as "ok"
 variable smoke_read is "ok"
 
 variable THIS_PLACE exists

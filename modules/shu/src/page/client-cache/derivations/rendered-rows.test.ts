@@ -27,15 +27,15 @@ const stepRow = (i: number, stepText: string, called: string): TActualityRow => 
 
 describe("a step's row in actuality's document", () => {
 	it("names its stepper and its action apart, as actuality's event of the step does", () => {
-		expect(asRendered(stepRow(1, "set x to 1", calledOf("VariablesStepper", "set")))).toMatchObject({ stepperName: "VariablesStepper", actionName: "set" });
+		expect(asRendered(stepRow(1, "given x as 1", calledOf("VariablesStepper", "given")))).toMatchObject({ stepperName: "VariablesStepper", actionName: "given" });
 	});
 
 	it("renders a prose line as markdown paragraphs, and a step line as a step's row", () => {
-		const drawn = documentOf([stepRow(1, "A person reads this *prose*.", calledOf("Haibun", "prose")), stepRow(2, "set x to 1", calledOf("VariablesStepper", "set"))]);
+		const drawn = documentOf([stepRow(1, "A person reads this *prose*.", calledOf("Haibun", "prose")), stepRow(2, "given x as 1", calledOf("VariablesStepper", "given"))]);
 		const prose = drawn.querySelector(".prose-block");
 		expect(prose?.querySelector("p")?.innerHTML, "prose renders as a paragraph of markdown").toBe("A person reads this <em>prose</em>.");
 		expect(drawn.querySelector("pre"), "prose doesn't render as preformatted text").toBeNull();
-		expect([...drawn.querySelectorAll(".log-row")].map((row) => row.textContent)).toEqual(["set x to 1"]);
+		expect([...drawn.querySelectorAll(".log-row")].map((row) => row.textContent)).toEqual(["given x as 1"]);
 	});
 
 	it("renders a feature and a scenario once, as the heading of the line that declares each, and draws no row for the record of a level that holds its lines", () => {

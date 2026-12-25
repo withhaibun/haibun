@@ -23,12 +23,21 @@ export const PARSES_TWO_WAYS = "declares a pattern whose own example line doesn'
 const PARSES_ALONE = "Change the pattern so only this step parses its line, or name the other step in precludes.";
 export const STRING_PARAMETER = "takes a parameter whose domain is string, which doesn't describe what the value is";
 
-/** The place of a term in a pattern's shape. */
-const SHAPE = "{}";
-/** A pattern with each placeholder's name and domain left out, and the words of a connective between two of the statements it joins, so two patterns that parse the same
- *  lines compare equal. */
+/** The place of a term, and the place of a statement, in a pattern's shape. */
+const TERM_PLACE = "{}";
+const STATEMENT_PLACE = "{statement}";
+/** A pattern with each placeholder's name and domain left out apart from whether it takes a statement, and the words of a connective between two of the statements it joins,
+ *  so two patterns that parse the same lines compare equal. A term's place and a statement's place read different texts: `given x as pass` holds a statement, and
+ *  `given x as "pass"` a value. */
 const shapeOf = (step: TStepperStep): string | undefined =>
-	step.gwta === undefined ? step.exact : step.gwta.replace(/\{([^}]*)\}/g, (_, placeholder: string) => joinedLine([SHAPE, SHAPE], placeholderOf(placeholder).domain)).toLowerCase();
+	step.gwta === undefined
+		? step.exact
+		: step.gwta
+				.replace(/\{([^}]*)\}/g, (_, placeholder: string) => {
+					const { domain } = placeholderOf(placeholder);
+					return STATEMENT_STEPS_DOMAINS.includes(domain) ? joinedLine([STATEMENT_PLACE, STATEMENT_PLACE], domain) : TERM_PLACE;
+				})
+				.toLowerCase();
 
 /** The term a sample line gives a placeholder where its domain doesn't complete one. */
 const SAMPLE_TERM = "x";

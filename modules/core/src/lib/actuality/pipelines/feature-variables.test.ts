@@ -8,7 +8,6 @@ import {
 	SECRET_ISSUE,
 	noPropertyRefusal,
 	placeholderUnsetSaid,
-	readonlyVariableRefusal,
 	unindexedMembersRefusal,
 	unregisteredDomainRefusal,
 } from "./feature-variables.js";
@@ -21,7 +20,7 @@ import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../.
 import { Access, AccessQuery, type AccessLevel, DOMAIN_PERSISTED_TYPE, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { EVERY_ACTION, readAction } from "../../domains/actions.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
-import { attributedCall, callerAt, runInCall, runReadingAt, runWritingAt } from "../../domains/capability-context.js";
+import { attributedCall, callerAt, runInCall, runReadingAt } from "../../domains/capability-context.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import type { IQuadStore } from "../../steps/ports.js";
@@ -154,7 +153,7 @@ describe("FeatureVariables", () => {
 		});
 
 		it("should track provenance when setting variable", async () => {
-			const provenance = { in: "set foo to bar", seq: [1, 2], when: "Variables.set" };
+			const provenance = { in: "given foo as bar", seq: [1, 2], when: "Variables.set" };
 			await variables.set({ term: "foo", value: "bar", domain: DOMAIN_STRING, origin: Origin.var }, provenance);
 
 			const all = await variables.all();
@@ -162,8 +161,8 @@ describe("FeatureVariables", () => {
 		});
 
 		it("holds the last value and the record name of each step that set the variable, and carries both to the next scope", async () => {
-			const provenance1 = { in: "set foo to bar", seq: [1], when: "Variables.set" };
-			const provenance2 = { in: "set foo to baz", seq: [2], when: "Variables.set" };
+			const provenance1 = { in: "given foo as bar", seq: [1], when: "Variables.set" };
+			const provenance2 = { in: "given foo as baz", seq: [2], when: "Variables.set" };
 
 			await variables.set({ term: "foo", value: "bar", domain: DOMAIN_STRING, origin: Origin.var }, provenance1);
 			await variables.set({ term: "foo", value: "baz", domain: DOMAIN_STRING, origin: Origin.var }, provenance2);
@@ -178,7 +177,7 @@ describe("FeatureVariables", () => {
 		});
 
 		it("keeps the edge to the step that set a variable when the same step sets it again", async () => {
-			const provenance = { in: "set foo to bar", seq: [1], when: "Variables.set" };
+			const provenance = { in: "given foo as bar", seq: [1], when: "Variables.set" };
 			await variables.set({ term: "foo", value: "bar", domain: DOMAIN_STRING, origin: Origin.var }, provenance);
 			await variables.set({ term: "foo", value: "baz", domain: DOMAIN_STRING, origin: Origin.var }, provenance);
 			expect((await variables.carried()).foo?.generatedBy).toEqual([formatRecordName({ actuality: actualityFeatureOf(world.tag), path: provenance.seq })]);
@@ -490,16 +489,6 @@ describe("FeatureVariables", () => {
 					term,
 				).rejects.toThrow();
 				expect(await variables.get(term, true), term).toBe(value);
-			}
-		});
-
-		it("is refused the set and the unset of a read-only variable, whether or not it reads the variable", async () => {
-			const held = { privateAddress: Access.private, publicAddress: Access.public };
-			for (const [term, level] of Object.entries(held)) await runInCall(callOfTest(), () => runWritingAt(level, () => set(term, "the instance's", { readonly: true })));
-			for (const term of Object.keys(held)) {
-				const attempts = { set: () => runWritingAt(Access.private, () => set(term, "the caller's")), unset: () => variables.unset(term) };
-				for (const [named, attempt] of Object.entries(attempts)) await expect(runInCall(outside, attempt), `${named} ${term}`).rejects.toThrow(readonlyVariableRefusal(term));
-				expect(await variables.get(term), term).toBe("the instance's");
 			}
 		});
 	});

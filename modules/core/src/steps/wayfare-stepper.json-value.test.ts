@@ -54,7 +54,7 @@ describe("parameterized wayfare composes a typed composite from its argument", (
 		const feature = {
 			path: "/features/parameterized-composite.feature",
 			content: `${FEATURE_HEADING.wayfare}: Person registered {name}
-compose {name} as person-input with {"did":"did:example:{name}","name":"{name}"}
+given {name} as {"did":"did:example:{name}","name":"{name}"}
 register person \`{name}\`
 waypoint Person registered {name} with variable {name} exists
 

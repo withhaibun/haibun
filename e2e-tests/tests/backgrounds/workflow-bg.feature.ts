@@ -23,11 +23,15 @@ export const backgrounds: TKirejiExport = {
 		`until Do work and not that variable ${phase} is less than requested within "5s"`,
 		`waypoint ${Release_at} {requested} with not that variable ${phase} is less than requested`,
 
+		wayfareHeading("Start the count of the effort"),
+		`given ${effort} as 0`,
+		`waypoint The effort is counted with variable ${effort} exists`,
+
 		wayfareHeading("Do work"),
 		showVar({ what: "effort" }),
-		`if not that variable ${effort} exists then set ${effort} as number to 0`,
-		`set ${effort} to ${effort} + 1`,
-		`set ${phase} to the value after ${phase}`,
+		"ensure The effort is counted",
+		`given ${effort} as ${effort} + 1`,
+		`given ${phase} as the value after ${phase}`,
 		`waypoint Do work`,
 	],
 };

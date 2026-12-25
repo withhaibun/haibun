@@ -395,7 +395,7 @@ describe("following a test run", () => {
 
 describe("what a test run reports", () => {
 	const EVENTS = [
-		'{"id":"0.1.1.1","timestamp":1,"kind":"lifecycle","stage":"end","status":"completed","verdict":"proved","type":"step","stepperName":"TestStepper","actionName":"act","in":"set answer to ready"}',
+		'{"id":"0.1.1.1","timestamp":1,"kind":"lifecycle","stage":"end","status":"completed","verdict":"proved","type":"step","stepperName":"TestStepper","actionName":"act","in":"given answer as ready"}',
 		'{"id":"0.1.1.2","timestamp":2,"kind":"lifecycle","stage":"start","status":"running","type":"step","stepperName":"TestStepper","actionName":"act","in":"variable answer is other"}',
 		'{"id":"0.1.1.2","timestamp":2,"kind":"lifecycle","stage":"end","status":"failed","verdict":"refuted","type":"step","stepperName":"TestStepper","actionName":"act","in":"variable answer is other","error":"answer is ready, not other"}',
 		'{"id":"log.1","kind":"log","level":"info","message":"shu standalone report: file:///tmp/capture/featn-1/shu.html"}',

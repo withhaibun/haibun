@@ -5,6 +5,7 @@
 import type { TComparisonOperator } from "../steps/domains/statement-ast.js";
 import * as z from "zod";
 import type { TDeclarationOrigin, TDeclaredOrigin } from "./declared-at.js";
+import type { TOrigin } from "./protocol.js";
 import type { TListDeclaration, TListItem, TListQuery } from "./lists.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import type { TDomainTopology } from "./domain-topology.js";
@@ -143,9 +144,9 @@ export type TDomainDefinition = {
 	names?: (term: string) => boolean;
 	/** Whether its value is the term its line writes and not a variable or an environment value the term names. */
 	written?: boolean;
-	/** Whether its term holds the words of a connective as its own, as a class expression's `and` is. A bare term of another domain doesn't hold one outside quotes, since
-	 *  a connective there joins two statements. */
-	holdsConnectives?: true;
+	/** Whether the words of a connective that `term`, as its line writes it, holds outside quotes are its own, as the `and` of a class expression or between two items of a list is.
+	 *  The bare term of a domain that doesn't state this doesn't hold a connective, since the connective there joins two statements. */
+	holdsConnectives?: (term: string) => boolean;
 	/** Whether a written domain reads the value of a variable its line names in backticks, as a composed record's data is read, while a
 	 *  bare or a quoted term stays the term its line writes. */
 	readsVariable?: true;
@@ -155,8 +156,9 @@ export type TDomainDefinition = {
 	/** Whether each `{name}` in its written term is given the value `name` resolves to, as a variable's name is. */
 	filled?: boolean;
 	/** Returns why a term a line writes isn't a value of this domain, with what to write in its place, or undefined where it is
-	 *  one. The resolver calls it as a line resolves, so a line that writes a refused term doesn't resolve. */
-	refuses?: (term: string, steppers: readonly import("../steps/domains/stepper.js").AStepper[]) => string | undefined;
+	 *  one. `origin` states whether the line quotes the term or names a variable by it. The resolver calls it as a line resolves, so a line that writes a refused term
+	 *  doesn't resolve. */
+	refuses?: (term: string, steppers: readonly import("../steps/domains/stepper.js").AStepper[], origin: TOrigin) => string | undefined;
 	/** Returns a term a line writes in the notations a reader checks it by, such as a formal notation and a plain-English
 	 *  reading. Validating a line returns each reading, which the step input shows beside the line. */
 	reading?: (term: string) => string;

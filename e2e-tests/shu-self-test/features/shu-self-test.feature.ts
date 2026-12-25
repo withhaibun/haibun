@@ -1,3 +1,5 @@
+import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
+import { templateOf } from "@haibun/core/lib/steps/domains/names.js";
 import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
@@ -46,7 +48,7 @@ import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 const wp = new WebPlaywright();
 const { click, gotoPage, reloadPage, inElement, setValue, selectionOption } = withAction(wp);
 const { serveShuApp } = withAction(new ShuStepper());
-const { set, setAs, exists, setFromStatement } = withAction(new VariablesStepper());
+const { given, exists, givenProducts } = withAction(new VariablesStepper());
 const { note } = withAction(new ResourcesStepper());
 const { feature, scenario } = withAction(new Haibun());
 const { enterStepMode, passesStepForm, chooseGraphLabel, collapseActionsBar } = createStepUI(wp);
@@ -89,7 +91,7 @@ const ENSURE_FORM = normalizeStepKey(stepMethodName(WAYFARE_STEPPER, "ensure"));
 const ensureFormPart = (concern: string, end?: string): string =>
 	`${concernLocator(concern, { text: `${ENSURE_FORM}-`, op: "^=" })}${end === undefined ? "" : `[${CONCERN_ATTRIBUTE.key}$='-${end}']`}`;
 /** The locator of `part` within the Unification view's card of the greeting's waypoint, among the cards of every waypoint that takes arguments. */
-const inGreeted = (part: string): string => `${concernLocator(SHU_CONCERNS.waypoint, { text: GREETED, op: "=" })} ${part}`;
+const inGreeted = (part: string): string => templateOf(`${concernLocator(SHU_CONCERNS.waypoint, { text: GREETED, op: "=" })} ${part}`);
 /** The name of the graph view's layout group, whose head opens it. */
 const LAYOUT_SETTINGS = "layout-settings";
 const CHAIN_GRAPH_CANVAS = "chain-graph-canvas";
@@ -116,9 +118,9 @@ export const features: TKirejiExport = {
 		serveShuApp({ path: '"/haibun"' }),
 		`webserver is listening for "shu-self-test"`,
 		"The set steps write variables. Each note step writes a Note record and asserts a fact of its products domain. The graph view and the column browser show the Note records. The Unification view shows a goal as satisfied where the store holds a fact of the goal's domain.",
-		set({ what: "secret-password", value: `"${SECRETS.TEST_PASSWORD}"` }),
-		set({ what: "test-subject-1", value: '"Haibun test subject"' }),
-		set({ what: "test-subject-2", value: '"Second test subject"' }),
+		given({ what: "secret-password", value: `"${SECRETS.TEST_PASSWORD}"` }),
+		given({ what: "test-subject-1", value: '"Haibun test subject"' }),
+		given({ what: "test-subject-2", value: '"Second test subject"' }),
 		note({ label: `"${NOTE_LABEL}"`, id: '"test-subject-1"', text: '"First note"' }),
 		note({ label: `"${NOTE_LABEL}"`, id: '"test-subject-1"', text: '"Second note"' }),
 		note({ label: `"${NOTE_LABEL}"`, id: '"test-subject-2"', text: '"Note on second subject"' }),
@@ -192,7 +194,7 @@ export const features: TKirejiExport = {
 		page.waitFor(T["query-row-first"]),
 
 		"The browser's query states that each row is read with its held correction, and the store returns each row with one or with none. A note that nobody corrected reads without a correction, so its row doesn't show the refuted badge.",
-		setAs({ what: "correction-badge", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(attributeSelector(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["record-correction"])) }),
+		given({ what: "correction-badge", value: typedTerm(DOMAIN_PAGE_LOCATOR, attributeSelector(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["record-correction"])) }),
 		`not that variable correction-badge.count is more than "0"`,
 
 		scenario({ scenario: "Invoke `show unification` from Step mode and inspect the goals section" }),
@@ -206,23 +208,23 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Ensure on a waypoint whose outcome holds a placeholder takes the placeholder's value" }),
 		"A waypoint's outcome can hold a placeholder, which makes the waypoint a rule. The rule's card holds the ensure form with the outcome as a sentence and an input for the placeholder, in place. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value. The card states no verdict and no refusal, since a rule is proved where a line binds its placeholders.",
 		wayfareHeading("Greet someone"),
-		"set greeted to {who}",
+		"given greeted as {who}",
 		`waypoint ${GREETED} with variable greeted is {who}`,
 		"The reader puts the actions bar away, so the waypoints it would cover stand clear, and opens the panel's section of waypoints, which its summary leads.",
 		...collapseActionsBar,
-		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${targetSelector(T["unification-facet"](TEST_CASE_KIND.waypoint))} > summary`) }),
+		given({ what: "waypoints list", value: typedTerm(DOMAIN_PAGE_LOCATOR, `${targetSelector(T["unification-facet"](TEST_CASE_KIND.waypoint))} > summary`) }),
 		click({ target: "waypoints list" }),
-		namedTarget("greeted-unwatched", T["waypoint-unwatched"](GREETED)),
-		namedTarget("greeted-verdict", T["waypoint-state"](GREETED)),
-		namedTarget("greeted-ensure", T["waypoint-run"](GREETED)),
+		namedTarget("greeted-unwatched", templateOf(T["waypoint-unwatched"](GREETED))),
+		namedTarget("greeted-verdict", templateOf(T["waypoint-state"](GREETED))),
+		namedTarget("greeted-ensure", templateOf(T["waypoint-run"](GREETED))),
 		page.waitForGone("greeted-unwatched"),
 		page.waitForGone("greeted-verdict"),
 		page.waitForGone("greeted-ensure"),
-		setAs({ what: "greeted-who", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(inGreeted(ensureFormPart(SHU_CONCERNS["step-input"], "outcome-who"))) }),
+		given({ what: "greeted-who", value: typedTerm(DOMAIN_PAGE_LOCATOR, inGreeted(ensureFormPart(SHU_CONCERNS["step-input"], "outcome-who"))) }),
 		setValue({ what: '"Ada"', field: "greeted-who" }),
-		setAs({ what: "greeted-run", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(inGreeted(ensureFormPart(SHU_CONCERNS["step-run"]))) }),
+		given({ what: "greeted-run", value: typedTerm(DOMAIN_PAGE_LOCATOR, inGreeted(ensureFormPart(SHU_CONCERNS["step-run"]))) }),
 		click({ target: "greeted-run" }),
-		setAs({ what: "greeted-call", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(inGreeted(ensureFormPart(SHU_CONCERNS["step-call"]))) }),
+		given({ what: "greeted-call", value: typedTerm(DOMAIN_PAGE_LOCATOR, inGreeted(ensureFormPart(SHU_CONCERNS["step-call"]))) }),
 		stateIs("greeted-call", SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
 		'variable greeted is "Ada"',
 		captures.inEachTheme(),
@@ -242,7 +244,7 @@ export const features: TKirejiExport = {
 		selectionOption({ option: quotedTerm(STEP_DOMAINS_SAID), field: T["class-browser-mode"] }),
 		page.waitFor(CHAIN_CONCERN),
 		page.waitFor(T["domain-chain-graph"]),
-		setAs({ what: CHAIN_GRAPH_CANVAS, domain: "page-locator", value: `"${CHAIN_GRAPH_CANVAS_SELECTOR}"` }),
+		given({ what: CHAIN_GRAPH_CANVAS, value: typedTerm(DOMAIN_PAGE_LOCATOR, CHAIN_GRAPH_CANVAS_SELECTOR) }),
 		`wait for ${CHAIN_GRAPH_CANVAS}`,
 		"The graph view draws the domain chain, so the chain holds the graph view's controls. The layout group opens in the chain as it does on the main graph. It offers each view type, including the layered top-down and left-right views.",
 		inElement({ container: CHAIN_CONCERN, what: `click ${LAYOUT_SETTINGS}` }),
@@ -269,7 +271,7 @@ export const features: TKirejiExport = {
 		views.graphNodeIsDimmed(CHAIN_CONCERN, quotedTerm(waypointNodeId(GREETED))),
 		"A line that applies a waypoint whose proof reads registers the proof as the waypoint's standing query within the line's own call. The Unification view reads the unification again after the line's step ends, and the waypoint's entry links the standing query's record.",
 		wayfareHeading("Note the greeting"),
-		'set greeting to "hello"',
+		'given greeting as "hello"',
 		`waypoint ${NOTED} with variable greeting is "hello"`,
 		NOTED,
 		page.waitFor(T["waypoint-standing-query"](NOTED)),
@@ -286,7 +288,7 @@ export const features: TKirejiExport = {
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(CHAIN_CONCERN),
 		page.waitFor(T["domain-chain-graph"]),
-		setAs({ what: "unification-panes", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(attributeSelector(CONCERN_ATTRIBUTE.concern, UNIFICATION_CONCERN)) }),
+		given({ what: "unification-panes", value: typedTerm(DOMAIN_PAGE_LOCATOR, attributeSelector(CONCERN_ATTRIBUTE.concern, UNIFICATION_CONCERN)) }),
 		`variable unification-panes.count is "1"`,
 
 		scenario({ scenario: "Reload while the Unification view is open: it must restore, with its domain chain" }),
@@ -341,7 +343,7 @@ export const features: TKirejiExport = {
 		...tapPane(T["tap-action-close"], PANES.UNIFICATION),
 		"page has settled",
 		page.waitForGone(T["unification-goals"]),
-		set({ what: "closed-pane-check", value: '"still closed"' }),
+		given({ what: "closed-pane-check", value: '"still closed"' }),
 		"page has settled",
 		page.waitForGone(T["unification-goals"]),
 		reloadPage({}),
@@ -351,7 +353,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Variable inspection: `show vars` should produce an entry per variable set above" }),
 
 		"`show vars` returns the current variables with secret values obscured. The feature stores the step's product in a variable and checks that the variable exists. That check shows that the step returns a product that a variable can hold.",
-		setFromStatement({ what: "varsSnapshot", statement: "show vars" }),
+		givenProducts({ what: "varsSnapshot", statement: "show vars" }),
 		exists({ what: "varsSnapshot" }),
 
 		scenario({ scenario: "Domain inspection: the Domain records hold every registered domain" }),
@@ -446,13 +448,13 @@ export const features: TKirejiExport = {
 		`in ${PANES.MONITOR}, click ${T["scrollbar-pos-bottom"]}`,
 
 		"Actuality keeps recording while the page doesn't receive its events. The steps below write the records that the reading reads after the stream returns. The feature doesn't check the values these steps set. It depends only on the record each step writes.",
-		set({ what: "unheard-1", value: '"recorded while the page was not listening"' }),
-		set({ what: "unheard-2", value: '"recorded while the page was not listening"' }),
-		set({ what: "unheard-3", value: '"recorded while the page was not listening"' }),
-		set({ what: "unheard-4", value: '"recorded while the page was not listening"' }),
+		given({ what: "unheard-1", value: '"recorded while the page was not listening"' }),
+		given({ what: "unheard-2", value: '"recorded while the page was not listening"' }),
+		given({ what: "unheard-3", value: '"recorded while the page was not listening"' }),
+		given({ what: "unheard-4", value: '"recorded while the page was not listening"' }),
 		"The monitor doesn't show the rows of these steps while the page doesn't receive events.",
-		setAs({ what: "firstUnheard", domain: "page-locator", value: `"${SHU_TAG.MONITOR_COLUMN} .log-row:has-text('set unheard-1 ')"` }),
-		setAs({ what: "lastUnheard", domain: "page-locator", value: `"${SHU_TAG.MONITOR_COLUMN} .log-row:has-text('set unheard-4 ')"` }),
+		given({ what: "firstUnheard", value: `page-locator:"${SHU_TAG.MONITOR_COLUMN} .log-row:has-text('given unheard-1 ')"` }),
+		given({ what: "lastUnheard", value: `page-locator:"${SHU_TAG.MONITOR_COLUMN} .log-row:has-text('given unheard-4 ')"` }),
 		`wait until firstUnheard is gone`,
 		`wait until lastUnheard is gone`,
 

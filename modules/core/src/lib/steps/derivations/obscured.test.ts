@@ -21,7 +21,7 @@ describe("an obscured event", () => {
 	const FEATURE = { ...NAMED, kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.feature, stage: LIFECYCLE_STAGE.end };
 	/** What each field of an event states of a step's value, by what states it: the event without the field, and the field. */
 	const STATES_A_VALUE: Record<string, [Record<string, unknown>, Record<string, unknown>]> = {
-		"a step's line": [STEP, { in: `set token to "${SECRET}"` }],
+		"a step's line": [STEP, { in: `given token as "${SECRET}"` }],
 		"the values a step's line states": [STEP, { stepValuesMap: { value: { term: SECRET, domain: "string", origin: "quoted" } } }],
 		"a step's products": [STEP, { products: { rows: [{ token: SECRET, at: new URL(`https://example.invalid/?p=${SECRET}`) }] } }],
 		"a step's error": [STEP, { error: `refused "${SECRET}"` }],
@@ -73,7 +73,7 @@ describe("an obscured event", () => {
 
 	it("replaces a secret as a line quotes it, which holds quotes and backslashes", () => {
 		const secret = 'a\\d "word"\nand \\';
-		expect(obscuredText(`set token to ${quotedTerm(onOneLine(secret))}`, [secret])).toBe(`set token to "${OBSCURED_VALUE}"`);
+		expect(obscuredText(`given token as ${quotedTerm(onOneLine(secret))}`, [secret])).toBe(`given token as "${OBSCURED_VALUE}"`);
 	});
 });
 

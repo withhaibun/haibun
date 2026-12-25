@@ -28,7 +28,7 @@ describe("WayfareStepper", () => {
 	describe("a waypoint's rule", () => {
 		it("holds its outcome, its description, its pattern, in which each placeholder that doesn't name a domain takes a waypoint argument, its proof, its wayfare and its line", async () => {
 			const stepper = await wayfareStepper();
-			new Resolver([stepper], [background([wayfareHeading("Log in"), 'set loggedIn to "true"', 'waypoint Is logged in as {user} with variable loggedIn is "true"'])]);
+			new Resolver([stepper], [background([wayfareHeading("Log in"), 'given loggedIn as "true"', 'waypoint Is logged in as {user} with variable loggedIn is "true"'])]);
 			const source = { path: "/backgrounds/login.feature" };
 			expect(stepper.steps.apply.rules()).toEqual([
 				{
@@ -37,7 +37,7 @@ describe("WayfareStepper", () => {
 					library: "/backgrounds/login.feature",
 					pattern: `Is logged in as {user: ${DOMAIN_WAYPOINT_ARGUMENT}}`,
 					proof: [{ in: 'variable loggedIn is "true"', source }],
-					wayfare: [{ in: 'set loggedIn to "true"', source: { ...source, lineNumber: 2 } }],
+					wayfare: [{ in: 'given loggedIn as "true"', source: { ...source, lineNumber: 2 } }],
 					source: { ...source, lineNumber: 3 },
 				},
 			]);
@@ -53,7 +53,7 @@ describe("WayfareStepper", () => {
 		it("applies in the feature that states it, so two features state the same outcome", async () => {
 			const feature = (path: string) => ({
 				path,
-				content: [wayfareHeading("Set it"), 'set it to "yes"', 'waypoint It is set with variable it is "yes"', "ensure It is set"].join("\n"),
+				content: [wayfareHeading("Set it"), 'given it as "yes"', 'waypoint It is set with variable it is "yes"', "ensure It is set"].join("\n"),
 			});
 			const result = await passWithDefaults([feature("/features/a.feature"), feature("/features/b.feature")], [VariablesStepper, WayfareStepper, LogicStepper]);
 			expect(result.ok, result.failure?.error.message).toBe(true);
@@ -80,13 +80,13 @@ describe("WayfareStepper", () => {
 			const background = {
 				path: "/backgrounds/test.feature",
 				content: `${FEATURE_HEADING.wayfare}: Test
-set result to "done"
+given result as "done"
 waypoint Task completed with variable result is "done"`,
 			};
 
 			const feature = {
 				path: "/features/test.feature",
-				content: `set result to "initial"
+				content: `given result as "initial"
 ensure Task completed
 variable result is "done"`,
 			};
@@ -95,25 +95,25 @@ variable result is "done"`,
 			expect(result.ok).toBe(true);
 		});
 
-		it("should support ensure flows with slash-named variables", async () => {
+		it("should support ensure flows with variables an argument names", async () => {
 			const steppersWithHaibun = [VariablesStepper, WayfareStepper, Haibun, LogicStepper];
 			const feature = {
 				path: "/features/test.feature",
-				content: `ordered set of client status is ["negotiating" "agreed"]
+				content: `declare ordered set client-status as "negotiating" and "agreed"
 
 ${FEATURE_HEADING.wayfare}: Engage a client
-set {name}/signed as client status to "negotiating"
-set {name}/popular as client status to "negotiating"
-waypoint Engaged {name} with variable {name}/signed exists
+given {name} signed as client-status:"negotiating"
+given {name} popular as client-status:"negotiating"
+waypoint Engaged {name} with variable {name} signed exists
 
 ${FEATURE_HEADING.wayfare}: Foster a client
-set {name}/{concern} to the value after {name}/{concern}
-waypoint {name} is past negotiating on {concern} with variable {name}/{concern} is more than "negotiating"
+given {name} {concern} as the value after {name} {concern}
+waypoint {name} is past negotiating on {concern} with variable {name} {concern} is more than "negotiating"
 
 Scenario: Dynamic domains
 ensure Engaged "Le Artiste"
 ensure "Le Artiste" is past negotiating on "signed"
-variable Le Artiste/signed is "agreed"`,
+variable Le Artiste signed is "agreed"`,
 			};
 
 			const result = await passWithDefaults([feature], steppersWithHaibun);
@@ -127,13 +127,13 @@ variable Le Artiste/signed is "agreed"`,
 			const feature = {
 				path: "/features/test.feature",
 				content: `${FEATURE_HEADING.wayfare}: Greet a guest
-set {who} greeted to "yes"
+given {who} greeted as "yes"
 waypoint Greeted {who} with variable {who} greeted is "yes"
 
 Scenario: Guests
 ensure Greeted "Room 101"
 variable Room 101 greeted is "yes"
-set guest to "Ada"
+given guest as "Ada"
 ensure Greeted {guest}
 variable Ada greeted is "yes"`,
 			};
@@ -145,12 +145,12 @@ variable Ada greeted is "yes"`,
 			const feature = {
 				path: "/features/test.feature",
 				content: `${FEATURE_HEADING.wayfare}: Note a guest
-set noted to {who}
-set held to \`{who}\`
+given noted as {who}
+given held as \`{who}\`
 waypoint Noted {who} with variable noted is {who}
 
 Scenario: Guests
-set Ada to "another value"
+given Ada as "another value"
 ensure Noted "Ada"
 variable noted is "Ada"
 variable held is "another value"`,

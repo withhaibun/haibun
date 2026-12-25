@@ -64,7 +64,7 @@ describe("a repository's test results", () => {
 			{ [PASSED]: passed, [FAILED]: passed, [NOT_RUN]: { ...passed, present: false } },
 			{ [PASSED]: { ...failed, present: false }, [FAILED]: failed },
 		]);
-		const { world } = await passWithDefaults(`at access public, import the test results of repository "${dir}"\nset unification from show unification`, [
+		const { world } = await passWithDefaults(`at access public, import the test results of repository "${dir}"\ngiven unification as show unification`, [
 			Haibun,
 			VariablesStepper,
 			WayfareStepper,

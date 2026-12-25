@@ -1,5 +1,6 @@
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
@@ -15,17 +16,17 @@ import { UNDECLARED_DISJOINT } from "@haibun/core/lib/actuality/pipelines/declar
  *  feature proves the person's side of the declaring steps' gate through the configuration's allowance.
  *  The waypoint the page saves, and its lines: its wayfare's line, then its waypoint line. */
 const CHOSEN = "Colour is chosen";
-const SAVED_LINES = ["set colour to chosen shade", `waypoint ${CHOSEN}`];
+const SAVED_LINES = ["given colour as chosen shade", `waypoint ${CHOSEN}`];
 /** The newest step form of the actions bar, and the preview of a class expression in it, by the page targets that name them. */
 const LAST_FORM = "last step form";
 const PREVIEW = "class expression preview";
 const { feature, scenario } = withAction(new Haibun());
-const named = (what: string, locator: string): string => `set ${what} as ${DOMAIN_PAGE_LOCATOR} to ${JSON.stringify(locator)}`;
+const named = (what: string, locator: string): string => `given ${what} as ${typedTerm(DOMAIN_PAGE_LOCATOR, locator)}`;
 
 export const features: TKirejiExport = {
 	"Authoring in Shu": [
 		feature({ feature: "Authoring types and rules in Shu" }),
-		"A person declares a type and a waypoint's rule from Shu's step input, without editing TypeScript. The page calls the steps a feature states: `set of … by …` declares a type and saves it, and `save declaration` saves a waypoint's wayfare lines and its waypoint line as one declaration. Each call passes the capability gate a feature's line and a model's turn pass: this deployment allows the page's calls of the two declaring steps without a delegation.",
+		"A person declares a type and a waypoint's rule from Shu's step input, without editing TypeScript. The page calls the steps a feature states: `declare type … by …` declares a type and saves it, and `save declaration` saves a waypoint's wayfare lines and its waypoint line as one declaration. Each call passes the capability gate a feature's line and a model's turn pass: this deployment allows the page's calls of the two declaring steps without a delegation.",
 
 		scenario({ scenario: "Serve Shu and open the step input" }),
 		'serve shu app at "/haibun"',
@@ -36,20 +37,20 @@ export const features: TKirejiExport = {
 		named(PREVIEW, concernLocator(SHU_CONCERNS["step-preview"], { text: "some-of-", op: "^=" })),
 
 		scenario({ scenario: "A type declared through its form" }),
-		"The statement entered in the step input opens the form of `set of … by …` with the type's name and its declaration in its inputs. Running the form declares the type, which the domains then hold.",
-		views.enterInStepInput('"set of Colour by id, with name, stored at private"'),
+		"The statement entered in the step input opens the form of `declare type … by …` with the type's name and its declaration in its inputs. Running the form declares the type, which the domains then hold.",
+		views.enterInStepInput('"declare type Colour by id, with name, stored at private"'),
 		views.runLastStepForm(),
 		domains.hold('"colour"'),
 
 		scenario({ scenario: "A declaration that names a type that isn't declared is refused, with the field to correct" }),
 		"The refusal states its cause and its remedy, an edit of the declaration's field that names the undeclared type.",
-		views.enterInStepInput('"set of Hue by id, with name, disjoint with Nonesuch, stored at private"'),
+		views.enterInStepInput('"declare type Hue by id, with name, disjoint with Nonesuch, stored at private"'),
 		views.lastStepFormRefuses(JSON.stringify(causeSaid(UNDECLARED_DISJOINT))),
 		holdsText(T["refusal-remedy"], "Correct @disjointWith", LAST_FORM),
 
 		scenario({ scenario: "A waypoint's rule saved through its form applies in the feature" }),
 		"The form of `save declaration` takes the declaration's lines one a line. Running it saves the declaration and states its rule at once, so this feature's line that runs the saved waypoint runs its wayfare, which sets the colour to the shade this feature chose.",
-		'set chosen shade to "red"',
+		'given chosen shade as "red"',
 		views.enterInStepInput(JSON.stringify(`save declaration ${JSON.stringify(SAVED_LINES)}`)),
 		views.runLastStepForm(),
 		`run the saved waypoint "${CHOSEN}"`,

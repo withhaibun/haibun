@@ -24,7 +24,7 @@ describe("ConsoleMonitorStepper", () => {
 		};
 
 		try {
-			const features = asFeatures([{ path: "/features/test", content: 'set x to "hello"', base: "test-base" }]);
+			const features = asFeatures([{ path: "/features/test", content: 'given x as "hello"', base: "test-base" }]);
 
 			// Include the ConsoleMonitorStepper
 			const res = await runner.runFeaturesAndBackgrounds([VariablesStepper, Haibun, ConsoleMonitorStepper], { features, backgrounds: [] });
@@ -94,7 +94,7 @@ describe("ConsoleMonitorStepper", () => {
 		};
 
 		try {
-			const features = asFeatures([{ path: "/features/test", content: 'set y to "world"', base: "test-base" }]);
+			const features = asFeatures([{ path: "/features/test", content: 'given y as "world"', base: "test-base" }]);
 
 			const res = await runner.runFeaturesAndBackgrounds([VariablesStepper, Haibun, ConsoleMonitorStepper], { features, backgrounds: [] });
 

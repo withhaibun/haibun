@@ -55,7 +55,7 @@ describe("how a place on a page is found", () => {
 	it("passes a page target as a TStepValue with its locator domain, and refuses a value of another domain", async () => {
 		aimed.length = 0;
 		const found = await passWithDefaults(
-			[{ path: "/features/f.feature", content: 'set save as page-concern to "t:save-button"\nset s as string to "Saved"\naim at save\naim at "Save"\naim at s' }],
+			[{ path: "/features/f.feature", content: `given save as t:save-button\ngiven s as "Saved"\naim at save\naim at "Save"\naim at s` }],
 			[Targets, VariablesStepper, LogicStepper],
 		);
 		expect(found.ok).toBe(true);
@@ -64,7 +64,7 @@ describe("how a place on a page is found", () => {
 			{ value: "Save", locatorDomain: DOMAIN_PAGE_TEXT },
 			{ value: "Saved", locatorDomain: DOMAIN_PAGE_TEXT },
 		]);
-		const refused = await failWithDefaults([{ path: "/features/f.feature", content: "set count as number to 3\naim at count" }], [Targets, VariablesStepper, LogicStepper]);
+		const refused = await failWithDefaults([{ path: "/features/f.feature", content: `given count as 3\naim at count` }], [Targets, VariablesStepper, LogicStepper]);
 		expect(refused.failure?.error.message).toMatch(`${invalidFieldLead("target")}${ZOD_INVALID_TYPE}`);
 	});
 });

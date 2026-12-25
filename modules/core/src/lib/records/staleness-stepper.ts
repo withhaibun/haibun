@@ -98,7 +98,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 			readsAt: Access.public,
 			gwta: `{record: ${DOMAIN_INDIVIDUAL_ADDRESS}} is stale`,
 			// X-DECISION: the approved pattern starts with its placeholder, so each line that ends with `is stale` matches it, such as
-			// `not that {record} is stale`, `set {what} from {record} is stale` or `variable {what} is stale`. Another step takes such a
+			// `not that {record} is stale`, `given {what} as {record} is stale` or `variable {what} is stale`. Another step takes such a
 			// line, as `{value} is in {domain}` leaves a quantifier's line to the quantifier.
 			fallback: true,
 			description:

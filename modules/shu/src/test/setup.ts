@@ -271,7 +271,7 @@ export function persistedTypeDefinition(
 			...(links === undefined ? {} : { links }),
 			...(displayLabel === undefined ? {} : { displayLabel }),
 		},
-		// A feature's `set of {domain} by …` declaration marks what it registers this way.
+		// A feature's `declare type` declaration marks what it registers this way.
 		...(declared ? { ui: { declared: true } } : {}),
 	});
 }

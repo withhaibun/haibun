@@ -51,10 +51,10 @@ describe("the waypoints a run's lines reached", () => {
 			stepEvent("0.1.1.2", "Runs are counted", APPLY),
 			stepEvent("0.1.1.2.1", 'variable runs is "1"', IS),
 			stepEvent("0.1.1.2.1", 'variable runs is "1"', IS, { verdict: VERDICT.refuted }),
-			stepEvent("0.1.1.2.2", "set runs to runs + 1", SET, { verdict: VERDICT.proved }),
+			stepEvent("0.1.1.2.2", "given runs as runs + 1", SET, { verdict: VERDICT.proved }),
 			stepEvent("0.1.1.2.3", 'variable runs is "1"', IS, { verdict: VERDICT.proved }),
 			stepEvent("0.1.1.2", "Runs are counted", APPLY, { verdict: VERDICT.proved }),
-			stepEvent("0.1.1.3", "set other to 1", SET, { verdict: VERDICT.proved }),
+			stepEvent("0.1.1.3", "given other as 1", SET, { verdict: VERDICT.proved }),
 		]);
 		expect(reached).toEqual([
 			{
@@ -63,7 +63,7 @@ describe("the waypoints a run's lines reached", () => {
 				verdict: VERDICT.proved,
 				lines: [
 					{ in: 'variable runs is "1"', verdict: VERDICT.refuted },
-					{ in: "set runs to runs + 1", verdict: VERDICT.proved },
+					{ in: "given runs as runs + 1", verdict: VERDICT.proved },
 					{ in: 'variable runs is "1"', verdict: VERDICT.proved },
 				],
 			},

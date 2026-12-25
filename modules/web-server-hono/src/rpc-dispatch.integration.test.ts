@@ -1365,7 +1365,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succ
 				'webserver is listening for "rpc-waypoint-call"',
 				`rpc calls of the waypoint at "http://localhost:${port}/rpc/${WAYPOINT_ENSURE_METHOD}" prove it`,
 				wayfareHeading("Greet someone"),
-				"set greeted to {who}",
+				"given greeted as {who}",
 				`waypoint ${outcome} with variable greeted is {who}`,
 			].join("\n"),
 		};
@@ -1408,7 +1408,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succ
 				'webserver is listening for "rpc-waypoint-query"',
 				`rpc call of the waypoint at "http://localhost:${port}/rpc/${WAYPOINT_ENSURE_METHOD}" registers its standing query`,
 				wayfareHeading("Greet someone"),
-				'set greeted to "Ada"',
+				'given greeted as "Ada"',
 				`waypoint ${outcome} with variable greeted is "Ada"`,
 			].join("\n"),
 		};

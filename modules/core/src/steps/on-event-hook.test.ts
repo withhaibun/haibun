@@ -9,7 +9,7 @@ beforeAll(warmPipeline);
 describe("onEvent hook infrastructure", () => {
 	it("EventLogger emits events while a step runs", async () => {
 		const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "none" });
-		const feature = { path: "/features/test", content: 'set x to "1"' };
+		const feature = { path: "/features/test", content: 'given x as "1"' };
 
 		// Executor.executeFeatures overwrites this callback to route to steppers, but events
 		// are still emitted to console.log; JSON in stdout confirms EventLogger.emit() runs.

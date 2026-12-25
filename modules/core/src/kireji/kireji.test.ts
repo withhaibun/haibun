@@ -54,7 +54,7 @@ const fromBdd = (bdd: string, steppers: AStepper[]): Promise<Record<string, TAct
 class TestStepper extends AStepper {
 	description = "Steps a kireji feature converts to and from BDD.";
 	steps = declareSteps({
-		set: { description: TEST_STEP, gwta: "set {what} to {value}", action: () => Promise.resolve(OK) },
+		given: { description: TEST_STEP, gwta: "given {what} as {value}", action: () => Promise.resolve(OK) },
 		doSomething: { description: TEST_STEP, gwta: "do something", action: () => Promise.resolve(OK) },
 		stayUp: { description: TEST_STEP, exact: "this feature stays up", action: () => Promise.resolve(OK) },
 		registerOutcome: { description: TEST_STEP, gwta: "outcome {outcome}", action: () => Promise.resolve(OK) },
@@ -66,7 +66,7 @@ class TestStepper extends AStepper {
 class OptionalPatternStepper extends AStepper {
 	description = "Steps whose patterns have optional parts.";
 	steps = declareSteps({
-		setOptional: { description: TEST_STEP, gwta: "set( empty)? {what} to {value}", action: () => Promise.resolve(OK) },
+		givenOptional: { description: TEST_STEP, gwta: "given( empty)? {what} as {value}", action: () => Promise.resolve(OK) },
 		clickOptional: { description: TEST_STEP, gwta: "click( on)? {target}", action: () => Promise.resolve(OK) },
 		saveOptional: { description: TEST_STEP, gwta: "save {what}( as {name})?", action: () => Promise.resolve(OK) },
 	});
@@ -97,33 +97,33 @@ const executedSteps = (feature: Awaited<ReturnType<typeof fromBdd>>, name: strin
 };
 
 describe("withAction", () => {
-	const { set, doSomething, stayUp, registerOutcome, not } = withAction(testStepper);
+	const { given, doSomething, stayUp, registerOutcome, not } = withAction(testStepper);
 	const { prose } = withAction(proseStepper);
 	const { wayfare, ensure } = withAction(wayfareStepper);
 
 	it("should generate curried functions for each step", () => {
-		expect([set, doSomething, registerOutcome, not, prose, wayfare, ensure].every((a) => typeof a === "function")).toBe(true);
+		expect([given, doSomething, registerOutcome, not, prose, wayfare, ensure].every((a) => typeof a === "function")).toBe(true);
 	});
 
 	it("should throw an error if a required argument is missing", () => {
-		const unsafeSet = set as unknown as (args: Record<string, string>) => ReturnType<typeof set>;
-		expect(() => unsafeSet({ what: "sound" })).toThrow(missingArgumentRefusal("value", "set"));
+		const unsafeGiven = given as unknown as (args: Record<string, string>) => ReturnType<typeof given>;
+		expect(() => unsafeGiven({ what: "sound" })).toThrow(missingArgumentRefusal("value", "given"));
 	});
 
 	it("should enforce compile-time argument names", () => {
 		if (false as boolean) {
-			// @ts-expect-error set only accepts { what, value }
-			set({ nosuchthing: "wobbly" });
+			// @ts-expect-error given only accepts { what, value }
+			given({ nosuchthing: "wobbly" });
 		}
 	});
 
 	it("should return an action executor", () => {
-		const executor = set({ what: "sound", value: "moo" });
+		const executor = given({ what: "sound", value: "moo" });
 		expect(typeof executor).toBe("function");
 		const action = executor();
-		expect(action.actionName).toBe("set");
+		expect(action.actionName).toBe("given");
 		expect(action.args).toEqual({ what: "sound", value: "moo" });
-		expect(action.gwta).toBe("set sound to moo");
+		expect(action.gwta).toBe("given sound as moo");
 	});
 
 	it("should handle steps without arguments", () => {
@@ -145,26 +145,26 @@ describe("withAction", () => {
 	});
 
 	it("refuses to convert an action to text, so an action interpolated into a line fails as the feature is built", () => {
-		const { set, stayUp } = withAction(new TestStepper());
+		const { given, stayUp } = withAction(new TestStepper());
 		// The cast states what a feature file that doesn't type its line holds, which the lint rule otherwise refuses.
 		const interpolated = (action: unknown) => `limited to 10, ${action as string}`;
-		expect(() => interpolated(set({ what: "a", value: "b" }))).toThrow(ACTION_WITHOUT_LINE_FORM);
+		expect(() => interpolated(given({ what: "a", value: "b" }))).toThrow(ACTION_WITHOUT_LINE_FORM);
 		expect(() => String(stayUp({}))).toThrow(ACTION_WITHOUT_LINE_FORM);
-		expect(set({ what: "a", value: "b" })().gwta, "the action still renders its line where it is called").toBe("set a to b");
+		expect(given({ what: "a", value: "b" })().gwta, "the action still renders its line where it is called").toBe("given a as b");
 	});
 
 	it("should allow nested executors in statement arguments", () => {
-		const boobar = set({ what: "boo", value: "bar" });
+		const boobar = given({ what: "boo", value: "bar" });
 		const nnestedExecutor = not({ statement: not({ statement: boobar }) });
 		const action = nnestedExecutor();
-		expect(action.args).toEqual({ statement: "not set boo to bar" });
-		expect(action.gwta).toBe("not not set boo to bar");
+		expect(action.args).toEqual({ statement: "not given boo as bar" });
+		expect(action.gwta).toBe("not not given boo as bar");
 	});
 
 	it("states the statement of a call, which nests the statement of each action it is given and renders as its line", () => {
-		const { statement } = not({ statement: set({ what: "boo", value: '"bar"' }) })();
+		const { statement } = not({ statement: given({ what: "boo", value: '"bar"' }) })();
 		const nested = {
-			functor: "TestStepper-set",
+			functor: "TestStepper-given",
 			args: [
 				{ name: "what", expr: { kind: EXPR.term, text: "boo" } },
 				{ name: "value", expr: { kind: EXPR.term, text: '"bar"' } },
@@ -244,7 +244,7 @@ describe("withAction object argument encoding", () => {
 });
 
 describe("withAction with optional patterns", () => {
-	const { setOptional, clickOptional, saveOptional } = withAction(optionalPatternStepper);
+	const { givenOptional, clickOptional, saveOptional } = withAction(optionalPatternStepper);
 
 	it("takes each placeholder outside the optional groups, and states an optional group whose placeholders it is given", () => {
 		const action = saveOptional({ what: "report" })();
@@ -254,13 +254,13 @@ describe("withAction with optional patterns", () => {
 	});
 
 	it("should handle steps with optional patterns - extracting correct arguments", () => {
-		const executor = setOptional({ what: "value", value: "test" });
+		const executor = givenOptional({ what: "value", value: "test" });
 		expect(typeof executor).toBe("function");
 		const action = executor();
-		expect(action.actionName).toBe("setOptional");
+		expect(action.actionName).toBe("givenOptional");
 		expect(action.args).toEqual({ what: "value", value: "test" });
 		// Optional pattern '( empty)?' should be stripped from output
-		expect(action.gwta).toBe("set value to test");
+		expect(action.gwta).toBe("given value as test");
 	});
 
 	it("should handle steps with optional patterns - single argument", () => {
@@ -274,23 +274,23 @@ describe("withAction with optional patterns", () => {
 
 	it("should enforce correct types even with optional patterns", () => {
 		if (false as boolean) {
-			// @ts-expect-error setOptional should only accept { what, value }
-			setOptional({ what: "test" }); // missing value
-			// @ts-expect-error setOptional should only accept { what, value }
-			setOptional({ value: "test" }); // missing what
-			// @ts-expect-error setOptional should only accept { what, value }
-			setOptional({ what: "test", value: "test", extra: "field" });
+			// @ts-expect-error givenOptional should only accept { what, value }
+			givenOptional({ what: "test" }); // missing value
+			// @ts-expect-error givenOptional should only accept { what, value }
+			givenOptional({ value: "test" }); // missing what
+			// @ts-expect-error givenOptional should only accept { what, value }
+			givenOptional({ what: "test", value: "test", extra: "field" });
 		}
 	});
 });
 
 describe("toBdd", () => {
-	const { set, doSomething } = withAction(testStepper);
+	const { given, doSomething } = withAction(testStepper);
 
 	it("should convert a kireji feature to a BDD string", () => {
-		const feature = { "my feature": [set({ what: "sound", value: "moo" }), doSomething({})] };
+		const feature = { "my feature": [given({ what: "sound", value: "moo" }), doSomething({})] };
 		const expectedBdd = `Feature: my feature
-  set sound to moo
+  given sound as moo
   do something
 `;
 		expect(toBdd(feature).content).toBe(expectedBdd);
@@ -300,7 +300,7 @@ describe("toBdd", () => {
 		const feature = {
 			"feature with prose": [
 				"This is a prose step explaining the feature.",
-				set({ what: "sound", value: "moo" }),
+				given({ what: "sound", value: "moo" }),
 				"Another prose step for documentation.",
 				doSomething({}),
 				"Final prose step.",
@@ -308,7 +308,7 @@ describe("toBdd", () => {
 		};
 		const expectedBdd = `Feature: feature with prose
   This is a prose step explaining the feature.
-  set sound to moo
+  given sound as moo
   Another prose step for documentation.
   do something
   Final prose step.
@@ -320,17 +320,17 @@ describe("toBdd", () => {
 describe("fromBdd", () => {
 	it("should convert a BDD string to a kireji feature", async () => {
 		const bdd = `Feature: my feature
-  set sound to moo
+  given sound as moo
   do something
-	not set sound to cow
+	not given sound as cow
   prose: this is a test
 `;
 		const feature = await fromBdd(bdd, [...steppers]);
 		const results = executedSteps(feature, "my feature");
 		expect(results).toEqual([
-			{ actionName: "set", args: { what: "sound", value: "moo" }, gwta: "set sound to moo" },
+			{ actionName: "given", args: { what: "sound", value: "moo" }, gwta: "given sound as moo" },
 			{ actionName: "doSomething", args: {}, gwta: "do something" },
-			{ actionName: "not", args: { statement: "set sound to cow" }, gwta: "not set sound to cow" },
+			{ actionName: "not", args: { statement: "given sound as cow" }, gwta: "not given sound as cow" },
 
 			{ actionName: "prose", args: { prose: "this is a test" }, gwta: "prose: this is a test" },
 		]);
@@ -338,7 +338,7 @@ describe("fromBdd", () => {
 	});
 
 	it("should convert a complex wayfares and outcomes feature", async () => {
-		const { set, not, doSomething } = withAction(testStepper);
+		const { given, not, doSomething } = withAction(testStepper);
 		const { prose } = withAction(proseStepper);
 		const { wayfare, ensure } = withAction(wayfareStepper);
 
@@ -349,7 +349,7 @@ describe("fromBdd", () => {
 		const feature = {
 			"Complex wayfares and outcomes": [
 				wayfare({ wayfare: "prepare environment for staging" }),
-				set({ what: "plan", value: "database migration" }),
+				given({ what: "plan", value: "database migration" }),
 				wayfare({ wayfare: "deploy release v1.2.0" }),
 				ensure({ outcome: wayfareHeading("deploy release v1.2.0") }),
 				not({ statement: wayfareHeading("deploy release v1.2.0") }),
@@ -362,7 +362,7 @@ describe("fromBdd", () => {
 		expect(lineTrimmed(bdd.content)).toBe(
 			lineTrimmed(`Feature: Complex wayfares and outcomes
 		  ${FEATURE_HEADING.wayfare}: prepare environment for staging
-		  set plan to database migration
+		  given plan as database migration
 		  ${FEATURE_HEADING.wayfare}: deploy release v1.2.0
 		  ensure ${FEATURE_HEADING.wayfare}: deploy release v1.2.0
 		  not ${FEATURE_HEADING.wayfare}: deploy release v1.2.0
@@ -375,7 +375,7 @@ describe("fromBdd", () => {
 		const results = executedSteps(featureFromBdd, "Complex wayfares and outcomes");
 		expect(results).toEqual([
 			{ actionName: "wayfare", args: { wayfare: "prepare environment for staging" }, gwta: wayfareHeading("prepare environment for staging") },
-			{ actionName: "set", args: { what: "plan", value: "database migration" }, gwta: "set plan to database migration" },
+			{ actionName: "given", args: { what: "plan", value: "database migration" }, gwta: "given plan as database migration" },
 			{ actionName: "wayfare", args: { wayfare: "deploy release v1.2.0" }, gwta: wayfareHeading("deploy release v1.2.0") },
 			{ actionName: "ensure", args: { outcome: wayfareHeading("deploy release v1.2.0") }, gwta: `ensure ${FEATURE_HEADING.wayfare}: deploy release v1.2.0` },
 			{ actionName: "not", args: { statement: wayfareHeading("deploy release v1.2.0") }, gwta: `not ${FEATURE_HEADING.wayfare}: deploy release v1.2.0` },

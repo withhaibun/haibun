@@ -24,7 +24,7 @@ export const IMPLICATION_PATTERN = `${IMPLICATION_WORDS.if}{condition: ${DOMAIN_
 
 /** A connective that joins any count of statements: the words between two of them, its step's pattern with the place that holds them, how loosely each of them may
  *  hold together, and how loosely they hold together once it joins them. */
-type TListConnective = { readonly words: string; readonly pattern: string; readonly place: string; readonly takes: TLooseness; readonly looseness: TLooseness };
+export type TListConnective = { readonly words: string; readonly pattern: string; readonly place: string; readonly takes: TLooseness; readonly looseness: TLooseness };
 /** The connectives that join any count of statements, by the domain of the place that holds the statements. */
 export const LIST_CONNECTIVES: ReadonlyMap<string, TListConnective> = new Map<string, TListConnective>([
 	[DOMAIN_ALTERNATIVES, { words: " or ", pattern: DISJUNCTION_PATTERN, place: "alternatives", takes: LOOSENESS.conjunction, looseness: LOOSENESS.disjunction }],

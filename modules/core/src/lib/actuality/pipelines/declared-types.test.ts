@@ -5,15 +5,15 @@
 import { undecidedFormRefusal } from "../../domains/property-forms.js";
 import { describe, it, expect } from "vitest";
 import { getDefaultWorld } from "../../test/lib.js";
-import { DECLARATION_ISSUE, REGISTERED_DOMAIN, SET_OF_FIELD, declareType, originOf } from "./declared-types.js";
+import { DECLARATION_ISSUE, REGISTERED_DOMAIN, DECLARE_FIELD, declareType, originOf } from "./declared-types.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { REMEDY } from "../../transport/domains/rpc-wire.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { ORIGIN_IN } from "../../domains/declared-at.js";
 
 const ORIGIN = { in: ORIGIN_IN.feature, path: "/features/types.feature", seqPath: "0.1" } as const;
-const EDIT_SPEC = { do: REMEDY.edit, field: SET_OF_FIELD.spec };
-const invalidSpec = (issue: string) => ({ cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.spec, issue });
+const EDIT_SPEC = { do: REMEDY.edit, field: DECLARE_FIELD.spec };
+const invalidSpec = (issue: string) => ({ cause: REFUSAL_CAUSE.invalid, field: DECLARE_FIELD.spec, issue });
 
 describe("a type's declaration", () => {
 	it("registers the type, and refuses it again with the remedy that opens the registered type", () => {
@@ -21,7 +21,7 @@ describe("a type's declaration", () => {
 		expect(declareType(world, "Recipe", "id, with name, stored at private", ORIGIN).ok).toBe(true);
 		expect(declareType(world, "Recipe", "id, with name, stored at private", ORIGIN)).toMatchObject({
 			ok: false,
-			refused: { cause: REFUSAL_CAUSE.invalid, field: SET_OF_FIELD.domain, issue: REGISTERED_DOMAIN },
+			refused: { cause: REFUSAL_CAUSE.invalid, field: DECLARE_FIELD.domain, issue: REGISTERED_DOMAIN },
 			remedy: typeCollectionRemedy("Recipe"),
 		});
 	});
@@ -48,8 +48,8 @@ describe("a type's declaration", () => {
 	it("refuses a JSON-LD declaration its schema rejects at the field its issue names", () => {
 		expect(declareType(getDefaultWorld({}), "Recipe", JSON.stringify({ "@context": 3 }), ORIGIN)).toMatchObject({
 			ok: false,
-			refused: { cause: REFUSAL_CAUSE.invalid, field: `${SET_OF_FIELD.spec}.@context` },
-			remedy: { do: REMEDY.edit, field: `${SET_OF_FIELD.spec}.@context` },
+			refused: { cause: REFUSAL_CAUSE.invalid, field: `${DECLARE_FIELD.spec}.@context` },
+			remedy: { do: REMEDY.edit, field: `${DECLARE_FIELD.spec}.@context` },
 		});
 	});
 });

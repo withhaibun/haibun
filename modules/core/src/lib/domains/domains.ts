@@ -22,7 +22,7 @@ import { hostOnlyFieldsOf, locatingField, relOfProperty } from "./domain-topolog
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
-import { isQuotedTerm, QUOTED_SPAN, textOfQuotedTerm } from "../steps/domains/quoted-term.js";
+import type { TSetMembers } from "../steps/domains/binding.js";
 import type {
 	DateSchema,
 	DurationSchema,
@@ -115,7 +115,7 @@ export const TYPE_NAMING_DOMAINS: readonly string[] = [DOMAIN_PERSISTED_TYPE, DO
 export const DOMAIN_VARIABLE_NAME = "variable-name";
 /** A length of time as a line writes it: a number and its unit, seconds or milliseconds, such as `2s` or `30 ms`. */
 export const DURATION_TERM = /^(\d+(?:\.\d+)?)\s*(ms|s)$/;
-/** The name a declaration gives a new domain, as the line writes it. */
+/** The name of a domain or of a set, as the line writes it: one a declaration declares, or one a statement ranges over. */
 export const DOMAIN_DOMAIN_NAME = "domain-name";
 /** A loaded stepper's name. */
 export const DOMAIN_STEPPER_NAME = "stepper-name";
@@ -162,17 +162,19 @@ export const DOMAIN_STEP_METHOD = "step-method";
 export const DOMAIN_LINK_REL = "link-rel";
 /** A value a variable holds or is given, of whatever domain the variable's is, which that domain reads. */
 export const DOMAIN_VARIABLE_VALUE = "variable-value";
-/** A value a variable is set to, as a variable-value is, or a value term that computes it from variables: `x + n`, `x - n` or
- *  `the value after x`. */
-export const DOMAIN_VALUE_TERM = "value-term";
+/** The name a line binds a value to. */
+export const DOMAIN_BINDING_NAME = "binding-name";
+/** The value a line binds a name to: a quoted text, whose names in braces are filled, a number, a list of them, JSON, a value computed from others, or the value another
+ *  name holds. */
+export const DOMAIN_BINDING_VALUE = "binding-value";
 /** The domains whose parameter a step receives as the resolved TStepValue, since the step reads the value's domain. */
-export const STEP_VALUE_DOMAINS: readonly string[] = [DOMAIN_VARIABLE_VALUE, DOMAIN_VALUE_TERM];
-/** Text whose `#{name}` places a composition fills from variables, as the line writes it. */
-export const DOMAIN_TEMPLATE = "template";
+export const STEP_VALUE_DOMAINS: readonly string[] = [DOMAIN_VARIABLE_VALUE, DOMAIN_BINDING_VALUE];
 /** A declared type's hypermedia declaration, as the line writes it: its JSON-LD @context, or prose naming its fields. */
 export const DOMAIN_HYPERMEDIA_DECLARATION = "hypermedia-declaration";
-/** The members a bracketed list names, as the line writes them. */
-export const DOMAIN_SET_VALUES = "set-values";
+/** The members a declaration gives a set, as the line writes them: texts and numbers, or the declared sets whose members it takes. */
+export const DOMAIN_SET_MEMBERS = "set-members";
+/** The domains whose term is the whole text its line writes, quotes and all: a statement and a set's members hold terms of their own, and a bound name doesn't take quotes. */
+export const WHOLE_TEXT_DOMAINS: readonly string[] = [...STATEMENT_STEPS_DOMAINS, DOMAIN_BINDING_NAME, DOMAIN_SET_MEMBERS];
 /** Step lines, in order, as a JSON array: the statements a saved wayfare runs. */
 export const DOMAIN_STATEMENT_LINES = "statement-lines";
 /** Types records persist as, given as a list. */
@@ -220,7 +222,6 @@ export interface DomainTypes {
 	[DOMAIN_BEARER_TOKEN]: z.output<typeof NameSchema>;
 	[DOMAIN_LINK_REL]: z.output<typeof NameSchema>;
 	[DOMAIN_LINE_COMMENT]: string;
-	[DOMAIN_TEMPLATE]: string;
 	[DOMAIN_HYPERMEDIA_DECLARATION]: string;
 	[DOMAIN_STEP_METHOD]: string;
 	[DOMAIN_STATEMENT_LINES]: string[];
@@ -235,7 +236,8 @@ export interface DomainTypes {
 	[DOMAIN_TEXT_DIGEST]: z.output<typeof TextDigestSchema>;
 	[DOMAIN_INSTANCE_ADDRESS]: z.output<typeof InstanceAddressSchema>;
 	[DOMAIN_BACKGROUND_NAMES]: z.output<typeof backgroundNamesSchema>;
-	[DOMAIN_SET_VALUES]: z.output<typeof setValuesSchema>;
+	[DOMAIN_BINDING_NAME]: z.output<typeof NameSchema>;
+	[DOMAIN_SET_MEMBERS]: TSetMembers;
 	[DOMAIN_FIELD_COMPARISON]: TFieldComparison;
 	[DOMAIN_RECORD_ID]: z.output<typeof recordIdInputSchema>;
 	[DOMAIN_JSON]: z.output<ReturnType<typeof z.json>>;
@@ -246,7 +248,7 @@ export interface DomainTypes {
 	[DOMAIN_CONJUNCTS]: TFeatureStep[];
 	[DOMAIN_ALTERNATIVES]: TFeatureStep[];
 	[DOMAIN_VARIABLE_VALUE]: TStepValue;
-	[DOMAIN_VALUE_TERM]: TStepValue;
+	[DOMAIN_BINDING_VALUE]: TStepValue;
 }
 
 /**
@@ -265,8 +267,12 @@ export interface DomainInputTypes {
 	[DOMAIN_JSON]: z.input<ReturnType<typeof z.json>>;
 	[DOMAIN_JSON_OBJECT]: z.input<typeof JsonObjectTextSchema>;
 	[DOMAIN_VARIABLE_VALUE]: unknown;
-	[DOMAIN_VALUE_TERM]: unknown;
+	[DOMAIN_BINDING_VALUE]: string | number | object;
 }
+
+/** The domain of a value JSON states, as a dot path reads one and a call sends one: a number compares as a number, text as text, and a list, an object, a boolean or null as the
+ *  JSON it is. */
+export const jsonValueDomain = (value: unknown): string => (typeof value === "number" ? DOMAIN_NUMBER : typeof value === "string" ? DOMAIN_STRING : DOMAIN_JSON);
 
 /** The domains a domain key names: itself, or each part of a union. */
 export const domainParts = (domainKey: string): string[] => domainKey.split(DOMAIN_UNION);
@@ -277,6 +283,7 @@ const PRIMITIVE_DOMAINS: ReadonlySet<string> = new Set<string>([
 	...BASE_TYPES,
 	DOMAIN_DOMAIN_KEY,
 	DOMAIN_VARIABLE_NAME,
+	DOMAIN_BINDING_NAME,
 	DOMAIN_DOMAIN_NAME,
 	DOMAIN_STEPPER_NAME,
 	DOMAIN_GLOB,
@@ -438,6 +445,15 @@ export const deriveNamingDomains = (domains: Record<string, TRegisteredDomain>, 
 
 /** A bare term naming a member of a domain: one of its values, or one for which its membership test holds. */
 export const namesMember = (domain: TRegisteredDomain | undefined, term: string): boolean => domain?.values?.includes(term) === true || domain?.names?.(term) === true;
+
+/** The key of the domain a CURIE's label names. A label is written capitalized, as `BrowserPage:0` and `FilePath:"a.txt"` are, while a domain of kebab-case name is registered by that
+ *  name; a domain registered under its label's own name wins. */
+export function domainKeyOfLabel(domains: Record<string, TRegisteredDomain>, label: string): string {
+	const written = normalizeDomainKey(label);
+	if (domains[written] !== undefined) return written;
+	const kebab = normalizeDomainKey(label.replace(/([a-z\d])([A-Z])/g, "$1-$2").toLowerCase());
+	return domains[kebab] !== undefined ? kebab : written;
+}
 
 /** The names of the loaded steppers, as the domain a step naming a stepper takes. */
 export const registerStepperNames = (world: TWorld, names: string[]) => {
@@ -662,25 +678,6 @@ export const listedSchema = (member: z.ZodType<string>, what: string) =>
 		},
 		z.array(member).min(1, `the list of ${what}s is empty`),
 	);
-
-/** The pattern of one member of a list as a line writes it: a quoted term, or a word. */
-const WRITTEN_MEMBER = new RegExp(`${QUOTED_SPAN}|[^\\s,]+`, "g");
-/** The refusal of a set whose values a line doesn't state in brackets. */
-export const NOT_BRACKETED = "the set's values aren't in brackets; state them in brackets, such as [a b]";
-/** The refusal of a set that holds no value. */
-export const EMPTY_SET_SAID = "the set is empty";
-
-/** A set's values: a list, or the list a line writes in brackets, whose members are separated by spaces or commas, each a quoted term, which states its text, or a word. */
-export const setValuesSchema = z.preprocess(
-	(value, ctx) => {
-		if (typeof value !== "string") return value;
-		const list = /^\s*\[(.*)\]\s*$/s.exec(value)?.[1];
-		if (list !== undefined) return [...list.matchAll(WRITTEN_MEMBER)].map(([member]) => (isQuotedTerm(member) ? textOfQuotedTerm(member) : member));
-		ctx.addIssue(NOT_BRACKETED);
-		return z.NEVER;
-	},
-	z.array(z.string()).refine((values) => values.length > 0, EMPTY_SET_SAID),
-);
 
 /** The actions a caller holds, a statement is narrowed to or a delegation allows, as a caller lists them. */
 export const actionsSchema = listedSchema(z.string().min(1), "action");

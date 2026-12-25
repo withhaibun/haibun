@@ -7,7 +7,7 @@ import EveryAddressStepper, { statedAsJson } from "@haibun/shu/test/every-addres
 
 const { feature, scenario } = withAction(new Haibun());
 const { serveShuApp } = withAction(new ShuStepper());
-const { setFromStatement } = withAction(new VariablesStepper());
+const { givenProducts } = withAction(new VariablesStepper());
 const { writeEveryType, walkAddresses } = withAction(new EveryAddressStepper());
 
 /** The most addresses the walk follows beside those of the types and of their records. */
@@ -20,11 +20,11 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Setup" }),
 		serveShuApp({ path: '"/spa"' }),
 		'webserver is listening for "every-address"',
-		setFromStatement({ what: "written", statement: writeEveryType({ stated: statedAsJson(HAIBUN_STATED) }) }),
+		givenProducts({ what: "written", statement: writeEveryType({ stated: statedAsJson(HAIBUN_STATED) }) }),
 
 		scenario({ scenario: "The addresses are read over HTTP" }),
 		"Each type has an address for its class and one for its shape, and each record has one address, which every format of the record states. Each address of this instance that they link is served, or states that no such record is held, and each address outside it is well formed.",
-		setFromStatement({ what: "walked", statement: walkAddresses({ limit: FOLLOWED }) }),
+		givenProducts({ what: "walked", statement: walkAddresses({ limit: FOLLOWED }) }),
 		'variable walked.left is "0"',
 	],
 };

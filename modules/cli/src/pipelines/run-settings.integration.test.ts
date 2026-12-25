@@ -24,7 +24,7 @@ type TSettings = { shell?: Record<string, string>; dotenv?: Record<string, strin
 async function digestsUnder({ shell, dotenv, config }: TSettings): Promise<{ conditions: string; backgrounds: string | undefined }> {
 	const { dir, config: file } = aCheckout(["features/a.feature"]);
 	mkdirSync(path.join(dir, "backgrounds"));
-	writeFileSync(path.join(dir, "backgrounds/common.feature.ts"), 'export const backgrounds = { Common: ["set state to \\"ready\\""] };\n');
+	writeFileSync(path.join(dir, "backgrounds/common.feature.ts"), 'export const backgrounds = { Common: ["given state as \\"ready\\""] };\n');
 	writeFileSync(file, JSON.stringify({ steppers: [], bases: ["."], dotenv: true, ...config }));
 	const stated = Object.entries(dotenv === undefined ? {} : dotenv).map(([name, value]) => `${name}=${value}\n`);
 	writeFileSync(path.join(dir, DOTENV), stated.join(""));

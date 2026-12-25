@@ -35,12 +35,12 @@ describe("classifyDocument", () => {
 	});
 
 	it("picks each argument out of the call around it", () => {
-		const line = 'set x to "y"';
+		const line = 'given x as "y"';
 		expect(classify(line, placed(line, { name: arg("x", "string"), value: arg('"y"', "string") }))).toEqual([
-			{ line: 0, char: 0, length: 4, type: "function" },
-			{ line: 0, char: 4, length: 1, type: "parameter" },
-			{ line: 0, char: 5, length: 4, type: "function" },
-			{ line: 0, char: 9, length: 3, type: "parameter" },
+			{ line: 0, char: 0, length: 6, type: "function" },
+			{ line: 0, char: 6, length: 1, type: "parameter" },
+			{ line: 0, char: 7, length: 4, type: "function" },
+			{ line: 0, char: 11, length: 3, type: "parameter" },
 		]);
 	});
 

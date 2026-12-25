@@ -39,11 +39,11 @@ export const ORIGIN_IN = { module: "module", feature: "feature", call: "call", s
 const SourcePathSchema = z.string().min(1).optional();
 
 /** Where a domain was declared: a module's call of declareDomain, as its source in its package names it, the step of a feature that
- *  states `set of … by …`, or the step a call made outside a feature, such as an RPC or MCP call. */
+ *  states `declare type`, or the step a call made outside a feature, such as an RPC or MCP call. */
 export const DeclarationOriginSchema = z.discriminatedUnion("in", [
 	z.object({ in: z.literal(ORIGIN_IN.module), module: z.string().min(1), line: z.number().int(), column: z.number().int(), sourcePath: SourcePathSchema }).strict(),
 	z.object({ in: z.literal(ORIGIN_IN.feature), path: z.string().min(1), seqPath: z.string().min(1), sourcePath: SourcePathSchema }).strict(),
-	// U-DECISION: a domain a call declares outside a feature, such as an RPC's `set of … by …`, states the call's seqPath, since it doesn't have a feature's path.
+	// U-DECISION: a domain a call declares outside a feature, such as an RPC's `declare type`, states the call's seqPath, since it doesn't have a feature's path.
 	z.object({ in: z.literal(ORIGIN_IN.call), seqPath: z.string().min(1) }).strict(),
 ]);
 export type TDeclarationOrigin = z.infer<typeof DeclarationOriginSchema>;

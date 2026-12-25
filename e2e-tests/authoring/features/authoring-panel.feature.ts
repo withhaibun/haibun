@@ -74,7 +74,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A waypoint's rule is saved, and the feature runs it" }),
 		"The rule applies as soon as it is saved. The view lists it beside the type, and its row opens the saved declaration.",
-		'set season to "autumn"',
+		'given season as "autumn"',
 		enter(`waypoint ${CHOSEN} with variable season exists`, RULE.input("statements")),
 		...runs("rule form", RULE, CALL_OUTCOME.result),
 		`run the saved waypoint "${CHOSEN}"`,

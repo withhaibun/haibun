@@ -40,7 +40,7 @@ describe("a virtual authenticator", () => {
 		const server = createServer((_request, response) => response.setHeader("content-type", "text/html").end(PAGE));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
-		const at = (name: string, selector: string) => `set ${name} as ${DOMAIN_PAGE_LOCATOR} to "${selector}"`;
+		const at = (name: string, selector: string) => `given ${name} as ${DOMAIN_PAGE_LOCATOR}:"${selector}"`;
 		const content = [
 			`go to the "http://localhost:${port}/" webpage`,
 			`add a virtual authenticator where user verification "${USER_VERIFICATION_OUTCOME.passes}"`,

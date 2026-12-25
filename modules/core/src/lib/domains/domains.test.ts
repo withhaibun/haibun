@@ -3,16 +3,14 @@ import { failWithDefaults, getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS,
 import { LogicStepper } from "../test/logic-stepper.js";
 import VariablesStepper from "../../steps/variables-stepper.js";
 import Haibun from "../../steps/haibun-stepper.js";
+import WayfareStepper from "../../steps/wayfare-stepper.js";
 import * as z from "zod";
 import { readDeclarationsOf } from "../records/derivations/read-records.js";
 import {
 	DOMAIN_ACTIONS,
 	DOMAIN_DURATION,
 	DOMAIN_HYPERMEDIA_DECLARATION,
-	DOMAIN_SET_VALUES,
 	DOMAIN_STEP_PATH,
-	EMPTY_SET_SAID,
-	NOT_BRACKETED,
 	MAX_GLOB_WILDCARDS,
 	globSource,
 	globWildcardsRefusal,
@@ -34,40 +32,41 @@ import {
 import { Access, LinkRelations, OutsideIdentityPart, PersistedVertexSchema, type THypermediaTopology, type TPropertyDef, type TDomainDefinition } from "./resources.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
+import { FEATURE_HEADING } from "./feature-headings.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "./references.js";
 import { notLengthOfTimeRefusal, notStepPathRefusal } from "./value-schemas.js";
 import { EMPTY_DECLARATION_SAID } from "../pipelines/core-domains.js";
 
-const steppers = [VariablesStepper, Haibun, LogicStepper];
+const steppers = [VariablesStepper, Haibun, WayfareStepper, LogicStepper];
 
 beforeAll(() => warmSteppers(steppers));
 
 describe("domains", () => {
 	it("sets variable with explicit domain", async () => {
-		const feature = { path: "/features/d.feature", content: 'set sel as string to "#login"\nvariable "sel" is "#login"' };
+		const feature = { path: "/features/d.feature", content: `given sel as "#login"\nvariable "sel" is "#login"` };
 		const res = await passWithDefaults([feature], steppers);
 		expect(res.ok).toBe(true);
 	});
 	it("sets multi word variable with domain", async () => {
-		const feature = { path: "/features/d.feature", content: 'set sel et poivre as string to "#login"\nvariable sel et poivre is "#login"' };
+		const feature = { path: "/features/d.feature", content: `given sel et poivre as "#login"\nvariable sel et poivre is "#login"` };
 		const res = await passWithDefaults([feature], steppers);
 		expect(res.ok).toBe(true);
 	});
 
 	it("fails on unknown domain in set", async () => {
-		const feature = { path: "/features/d.feature", content: 'set x as unknown-domain to "y"' };
+		const feature = { path: "/features/d.feature", content: 'given x as unknown-domain:"y"' };
 		const res = await failWithDefaults([feature], steppers);
 		expect(res.ok).toBe(false);
 	});
 
 	it("fails on invalid number coercion", async () => {
-		const feature = { path: "/features/d.feature", content: 'set n as number to "abc"' };
+		const feature = { path: "/features/d.feature", content: "given n as abc" };
 		const res = await failWithDefaults([feature], steppers);
 		expect(res.ok).toBe(false);
 	});
 
 	it("sets variable with json domain", async () => {
-		const feature = { path: "/features/d.feature", content: `set data as json to ${JSON.stringify({ a: 1 })}\nvariable data is ${JSON.stringify({ a: 1 })}` };
+		const feature = { path: "/features/d.feature", content: `given data as ${JSON.stringify({ a: 1 })}\nvariable data is ${JSON.stringify({ a: 1 })}` };
 		const res = await passWithDefaults([feature], steppers);
 		expect(res.ok).toBe(true);
 		// ensure the variable was stored with domain json in world.shared
@@ -78,7 +77,7 @@ describe("domains", () => {
 	});
 
 	it("Set number", async () => {
-		const feature = { path: "/features/d.feature", content: "set Value as number to 4" };
+		const feature = { path: "/features/d.feature", content: "given Value as 4" };
 		const res = await passWithDefaults([feature], steppers);
 		expect(res.ok).toBe(true);
 
@@ -92,7 +91,7 @@ describe("domains", () => {
 	});
 
 	it("sets a number to its sum and compares it with is", async () => {
-		const feature = { path: "/features/d.feature", content: "set counter as number to 0\nset counter to counter + 1\nvariable counter is 1" };
+		const feature = { path: "/features/d.feature", content: `given counter as 0\ngiven next as counter + 1\nvariable next is 1` };
 		const res = await passWithDefaults([feature], steppers);
 		expect(res.ok).toBe(true);
 	});
@@ -100,24 +99,24 @@ describe("domains", () => {
 	it("sets a number to its sum until the condition joined to it holds, and compares it with is", async () => {
 		const feature = {
 			path: "/features/d.feature",
-			content: "set counter as number to 0\nuntil set counter to counter + 1 and variable counter is 3 within 5s\nvariable counter is 3",
+			content: `given counter as 0\n${FEATURE_HEADING.wayfare}: Count one more\ngiven counter as counter + 1\nwaypoint the count goes on\nuntil the count goes on and variable counter is 3 within 5s\nvariable counter is 3`,
 		};
 		const res = await passWithDefaults([feature], steppers);
 		expect(res.ok).toBe(true);
 	});
 
 	it("fails on invalid json domain", async () => {
-		const feature = { path: "/features/d.feature", content: 'set bad as json to "{"a":1"' }; // missing closing quote / brace
+		const feature = { path: "/features/d.feature", content: 'given bad as json:"{\\"a\\":1"' }; // missing closing quote / brace
 		const res = await failWithDefaults([feature], steppers);
 		expect(res.ok).toBe(false);
 	});
 
 	describe("$ENV$ vars", () => {
 		it("substitutes $TEST_VALUE$", async () => {
-			const feature = { path: "/features/b.feature", content: "set fromEnv to $TEST_VALUE$" };
+			const feature = { path: "/features/b.feature", content: "given fromEnv as $TEST_VALUE$" };
 			const res = await passWithDefaults([feature], steppers, { options: { ...TEST_BASE_OPTIONS, envVariables: { TEST_VALUE: "ok" } }, moduleOptions: {} });
 			expect(res.ok).toBe(true);
-			const check = await passWithDefaults([{ path: "/features/c.feature", content: 'set fromEnv to $TEST_VALUE$\nvariable "fromEnv" is "ok"' }], steppers, {
+			const check = await passWithDefaults([{ path: "/features/c.feature", content: `given fromEnv as $TEST_VALUE$\nvariable "fromEnv" is "ok"` }], steppers, {
 				options: { ...TEST_BASE_OPTIONS, envVariables: { TEST_VALUE: "ok" } },
 				moduleOptions: {},
 			});
@@ -326,15 +325,6 @@ describe("a step's place and a length of time", () => {
 });
 
 describe("what a variable step writes", () => {
-	it("reads the quoted members and the words a line writes in brackets as a set, and refuses an empty set and a set without brackets", () => {
-		const { schema } = registeredDomain(getDefaultWorld().domains, DOMAIN_SET_VALUES, "the test");
-		expect(schema.parse('["red wine", "gin"]')).toEqual(["red wine", "gin"]);
-		expect(schema.parse("[red, green blue]")).toEqual(["red", "green", "blue"]);
-		expect(schema.parse('["red wine" gin, "the \\"dry\\" one"]'), "a list may state both").toEqual(["red wine", "gin", 'the "dry" one']);
-		expect(schema.safeParse("[ , ]").error?.issues[0]?.message).toBe(EMPTY_SET_SAID);
-		expect(schema.safeParse('"red wine"').error?.issues[0]?.message).toBe(NOT_BRACKETED);
-	});
-
 	it("reads a hypermedia declaration trimmed, and refuses an empty one", () => {
 		const { schema } = registeredDomain(getDefaultWorld().domains, DOMAIN_HYPERMEDIA_DECLARATION, "the test");
 		expect(schema.parse("  id, with name ")).toBe("id, with name");
@@ -342,7 +332,7 @@ describe("what a variable step writes", () => {
 	});
 
 	it("compares a variable with a value of any domain, which the variable's domain reads", async () => {
-		const set = 'set of colour is [red, green]\nset a as colour to "red"\nset b as colour to "red"\nset c as colour to "green"';
+		const set = `declare set colour as "red" and "green"\ngiven a as colour:"red"\ngiven b as colour:"red"\ngiven c as colour:"green"`;
 		expect((await passWithDefaults([{ path: "/features/v.feature", content: `${set}\nvariable a is {b}` }], steppers)).ok).toBe(true);
 		await failWithDefaults([{ path: "/features/v.feature", content: `${set}\nvariable a is {c}` }], steppers);
 	});

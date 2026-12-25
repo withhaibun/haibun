@@ -32,18 +32,18 @@ const impureOf = (world: TWorld) => {
 beforeAll(() => warmSteppers(STEPPERS));
 
 describe("a waypoint's proof", () => {
-	const proofs = (...waypoints: string[]) => [`${FEATURE_HEADING.wayfare}: Proofs`, 'set left to "yes"', ...waypoints].join("\n");
+	const proofs = (...waypoints: string[]) => [`${FEATURE_HEADING.wayfare}: Proofs`, 'given left as "yes"', ...waypoints].join("\n");
 	const READ = 'waypoint Read with variable left is "yes"';
 
 	it("is a finding where a line, alone or inside a combinator, runs a step that isn't a read, so a run doesn't start", async () => {
-		const result = await passWithDefaults(proofs(READ, 'waypoint Written with set left to "yes"', 'waypoint Mixed with variable left is "yes" and set left to "no"'), STEPPERS);
+		const result = await passWithDefaults(proofs(READ, 'waypoint Written with given left as "yes"', 'waypoint Mixed with variable left is "yes" and given left as "no"'), STEPPERS);
 		const steppers = result.world.runtime.steppers ?? [];
 		const lines = impureProofLines(steppers.filter(providesWaypoints));
 		const written = itemAt(lines, 0).rule.source;
 		const declared = (lineNumber: number) => ({ do: OPEN_DECLARATION, source: linkOf({ path: written.path, lineNumber }) });
 		expect(impureProofs(lines, linkOf)).toEqual([
-			{ kind: LINT_FINDING.IMPURE_PROOF, waypoint: "Written", line: 'set left to "yes"', remedy: declared(4) },
-			{ kind: LINT_FINDING.IMPURE_PROOF, waypoint: "Mixed", line: 'set left to "no"', remedy: declared(5) },
+			{ kind: LINT_FINDING.IMPURE_PROOF, waypoint: "Written", line: 'given left as "yes"', remedy: declared(4) },
+			{ kind: LINT_FINDING.IMPURE_PROOF, waypoint: "Mixed", line: 'given left as "no"', remedy: declared(5) },
 		]);
 		expect(
 			impureProofs(lines, () => undefined).map(({ remedy }) => remedy),
@@ -55,10 +55,10 @@ describe("a waypoint's proof", () => {
 	});
 
 	it("follows an outcome a proof names into its own proof", async () => {
-		const result = await passWithDefaults(proofs(READ, "waypoint Names with Read", 'waypoint Writes with set left to "no"', "waypoint Inherits with Writes"), STEPPERS);
+		const result = await passWithDefaults(proofs(READ, "waypoint Names with Read", 'waypoint Writes with given left as "no"', "waypoint Inherits with Writes"), STEPPERS);
 		expect(impureOf(result.world).map(({ kind, waypoint, line }) => [kind, waypoint, line])).toEqual([
-			[LINT_FINDING.IMPURE_PROOF, "Writes", 'set left to "no"'],
-			[LINT_FINDING.IMPURE_PROOF, "Inherits", 'set left to "no"'],
+			[LINT_FINDING.IMPURE_PROOF, "Writes", 'given left as "no"'],
+			[LINT_FINDING.IMPURE_PROOF, "Inherits", 'given left as "no"'],
 		]);
 	});
 
@@ -77,20 +77,20 @@ describe("a waypoint's proof", () => {
 				READ,
 				'waypoint Remote with on host 51, variable left is "yes"',
 				'waypoint Nested with variable left is "yes" and on host 51, variable left is "yes"',
-				'waypoint Remote write with on host 51, set left to "no"',
-				'waypoint Remote context write with on host 51, at access "public", set left to "no"',
+				'waypoint Remote write with on host 51, given left as "no"',
+				'waypoint Remote context write with on host 51, at access "public", given left as "no"',
 			),
 			STEPPERS,
 		);
 		expect(impureOf(result.world).map(({ waypoint, line }) => [waypoint, line])).toEqual([
-			["Remote write", 'set left to "no"'],
-			["Remote context write", 'set left to "no"'],
+			["Remote write", 'given left as "no"'],
+			["Remote context write", 'given left as "no"'],
 		]);
 	});
 
 	it("refuses a list combinator that wraps a write, naming the write", async () => {
-		const result = await passWithDefaults(proofs(READ, 'waypoint Counted with counting set left to "no"'), STEPPERS);
-		expect(impureOf(result.world).map(({ waypoint, line }) => [waypoint, line])).toEqual([["Counted", 'set left to "no"']]);
+		const result = await passWithDefaults(proofs(READ, 'waypoint Counted with counting given left as "no"'), STEPPERS);
+		expect(impureOf(result.world).map(({ waypoint, line }) => [waypoint, line])).toEqual([["Counted", 'given left as "no"']]);
 	});
 
 	it("passes where each line reads, so a run starts", async () => {

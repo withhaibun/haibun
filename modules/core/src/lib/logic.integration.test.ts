@@ -14,15 +14,15 @@ describe("Logic system - steps that run on their dependencies (waypoint/ensure)"
 			path: "/backgrounds/outcomes.feature",
 			content: `
 ${FEATURE_HEADING.wayfare}: Login as admin
-set loginType to "admin"
+given loginType as "admin"
 waypoint Is logged in as admin with variable loginType is "admin"
 
 ${FEATURE_HEADING.wayfare}: Login as user
-set loginType to "user"
+given loginType as "user"
 waypoint Is logged in as user with variable loginType is "user"
 
 ${FEATURE_HEADING.wayfare}: Login as guest
-set loginType to "guest"
+given loginType as "guest"
 waypoint Is logged in as guest with variable loginType is "guest"
 `,
 		};
@@ -49,7 +49,7 @@ variable loginType is "user"
 			path: "/backgrounds/login-recipe.feature",
 			content: `
 ${FEATURE_HEADING.wayfare}: Login
-set loggedIn to "true"
+given loggedIn as "true"
 waypoint Is logged in as {user} with variable loggedIn is "true"
 `,
 		};
@@ -58,7 +58,7 @@ waypoint Is logged in as {user} with variable loggedIn is "true"
 			path: "/backgrounds/create-widget-recipe.feature",
 			content: `
 ${FEATURE_HEADING.wayfare}: Create widget
-set widgetCreated to "true"
+given widgetCreated as "true"
 waypoint Created widget {widgetName} that is {width} by {height} with variable widgetCreated is "true"
 `,
 		};
@@ -67,7 +67,7 @@ waypoint Created widget {widgetName} that is {width} by {height} with variable w
 			path: "/backgrounds/delete-widget-recipe.feature",
 			content: `
 ${FEATURE_HEADING.wayfare}: Delete widget
-set "widgetDeleted" to "true"
+given widgetDeleted as "true"
 waypoint Deleted widget {widgetName} with variable widgetDeleted is "true"
 `,
 		};
@@ -100,7 +100,7 @@ variable widgetDeleted is "true"
 		const loginRecipe = {
 			path: "/backgrounds/login-recipe.feature",
 			content: `${FEATURE_HEADING.wayfare}: Login tracking
-set lastUser to "{user}"
+given lastUser as "{user}"
 waypoint Is logged in as {user} with variable lastUser is "{user}"`,
 		};
 
@@ -127,7 +127,7 @@ describe("a quoted placeholder of a waypoint's argument", () => {
 		const recipe = {
 			path: "/backgrounds/nested-recipe.feature",
 			content: `${FEATURE_HEADING.wayfare}: Nested placeholder
-set lastUser to "{user}"
+given lastUser as "{user}"
 waypoint Is nested as {user} with not that not that variable lastUser is "{user}"`,
 		};
 		const main = {
@@ -144,7 +144,7 @@ describe("outcomes between features", () => {
 		const background = {
 			path: "/backgrounds/shared.feature",
 			content: `${FEATURE_HEADING.wayfare}: Shared setup
-set shared to "value"
+given shared as "value"
 waypoint Shared outcome with variable shared is "value"`,
 		};
 
@@ -161,13 +161,13 @@ describe("multiple waypoint", () => {
 	const background = {
 		path: "/backgrounds/multi.feature",
 		content: `${FEATURE_HEADING.wayfare}: Multi waypoint test
-set step1 to "1"
-set first to "1"
+given step1 as "1"
+given first as "1"
 waypoint First outcome with variable first is "1"
-set step2 to "2"
-set second to "2"
+given step2 as "2"
+given second as "2"
 waypoint Second outcome with variable second is "2"
-set afterstep to "done"`,
+given afterstep as "done"`,
 	};
 
 	it("first waypoint", async () => {

@@ -17,9 +17,9 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A call's record states what it called and how long it took" }),
 		"A step's duration is a function of its record.",
-		"set recorded to 1",
-		steps.called('"set recorded to 1"', '"VariablesStepper.set"'),
-		steps.tookLessThan('"set recorded to 1"', "1000"),
+		"given recorded as 1",
+		steps.called('"given recorded as 1"', '"VariablesStepper.given"'),
+		steps.tookLessThan('"given recorded as 1"', "1000"),
 
 		scenario({ scenario: "A read made from outside isn't recorded as actuality's step" }),
 		`A read a transport carries outside a step is the caller's, and a read a transport carries within a step, such as a model's tool call during a turn, is that step's act, which actuality records.`,
@@ -28,17 +28,17 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A proof writes its nodes as records under the line that requested it" }),
 		wayfareHeading("Count a visit"),
-		'set visits to "1"',
+		'given visits as "1"',
 		'waypoint Visits are counted with variable visits is "1"',
-		"set nodes from show derivation of ensure Visits are counted",
+		"given nodes as show derivation of ensure Visits are counted",
 		'variable nodes.frames.0.edges.0.label is "isPartOf"',
 		"A derivation lists the records under the line first and the line's own record last, as a proof lists its conclusion. A step's derivation reads again from the records its proof wrote, without proving it again.",
-		"set recorded from derivation of step nodes.frames.0.assertedBy",
+		"given recorded as derivation of step nodes.frames.0.assertedBy",
 		'variable recorded.verdict is "proved"',
 
 		scenario({ scenario: "A class expression returns the records it entails, which a combinator counts" }),
 		"A record is a member of its type's class and of each class that subsumes it, so a class expression over the ontology returns the step records actuality wrote; another member may exist that the records don't entail.",
-		'set entailed steps from counting individuals of "SeqPath"',
+		'given entailed steps as counting individuals of "SeqPath"',
 		'variable entailed steps.total is more than "1"',
 	],
 };

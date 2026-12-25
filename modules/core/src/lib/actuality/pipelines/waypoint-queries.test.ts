@@ -34,9 +34,9 @@ import { Access, AccessQuery } from "../../domains/access-levels.js";
 const AT = new Date("2026-12-06T00:00:00.000Z");
 const LIBRARY = [
 	`${FEATURE_HEADING.wayfare}: Library`,
-	'set door to "open"',
+	'given door as "open"',
 	'waypoint The door is open with variable door is "open"',
-	'waypoint The door is painted with set colour to "red"',
+	'waypoint The door is painted with given colour as "red"',
 	"waypoint The {room} is lit with variable lit is set",
 	"waypoint Nothing proves it",
 ].join("\n");
@@ -125,11 +125,11 @@ describe("a waypoint as a standing query", () => {
 		world.runtime.backgrounds = [];
 		const steppers = createSteppers([Haibun, VariablesStepper, WayfareStepper]);
 		await setStepperWorldsAndDomains(steppers, world);
-		const window = [`${FEATURE_HEADING.wayfare}: Window`, 'set window to "open"', 'waypoint The window is open with variable window is "open"'].join("\n");
+		const window = [`${FEATURE_HEADING.wayfare}: Window`, 'given window as "open"', 'waypoint The window is open with variable window is "open"'].join("\n");
 		new Resolver(steppers, []).resolveStepsFromFeatures(
 			asExpandedFeatures([
 				{ path: "/features/window.feature", content: window },
-				{ path: "/features/door.feature", content: 'set door to "shut"' },
+				{ path: "/features/door.feature", content: 'given door as "shut"' },
 			]),
 		);
 		const wayfare = steppers.find((stepper) => stepper instanceof WayfareStepper) as WayfareStepper;

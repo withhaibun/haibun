@@ -27,7 +27,7 @@ Much of actuality is outside a feature's control, such as the requests a page ma
 Feature: Secure Login Verification
 
 Backgrounds: site-setup ;; this defines variables, such as portal and token.
-set of Allowed domains is ["example.com", "cdn.example.com", "api.example.com"]
+declare set Allowed domains as "example.com" and "cdn.example.com" and "api.example.com"
 
 Scenario: Login and verify domain compliance
 
@@ -37,8 +37,8 @@ Scenario: Login and verify domain compliance
     input secret for password
     click "Sign In"
     wait for "Welcome"
-    set Is logged in to true
-    waypoint Is logged in with variable is logged in is true
+    given session as "open"
+    waypoint Is logged in with variable session is "open"
 
     First log in using the waypoint.
     ensure Is logged in
@@ -63,14 +63,14 @@ This example demonstrates observability-driven verification; validating constrai
 Domains define the constraint vocabulary. Quantifiers apply those constraints to observations:
 
 ```gherkin
-set of Allowed domains is [...]           # Define what's valid  
+declare set Allowed domains as ...           # Define what's valid  
 every host in ... is some ...    # Assert all observations satisfy constraint
 ```
 
 For example, to verify that console errors didn't occur:
 
 ```gherkin
-set of Allowed levels is ["log", "info", "warn"]
+declare set Allowed levels as "log" and "info" and "warn"
 every entry in console-log is variable entry.level is some level in Allowed levels
 ```
 
@@ -160,13 +160,13 @@ A line states a condition in one of three forms, and core declares each form onc
 
 ### The statements a line joins
 
-Three connectives join the statements of one line: `A and B`, `A or B` and `if A then B` (`modules/core/src/lib/steps/domains/connectives.ts`). `and` joins more tightly than `or`, and `or` more tightly than `if … then`, so `A and B or C` holds where A and B do, or where C does, and a line doesn't state a parenthesis. A connective joins statements where it is outside a quoted term and a JSON value and where the text on each side of it reads as a statement, so the words of a pattern may hold ` and `. `LineReadings` (`modules/core/src/lib/steps/derivations/line-readings.ts`) returns each reading of a line, and the resolver refuses a line that reads in several ways, stating each. A statement isn't written in quotes, and a term that isn't quoted doesn't hold a connective, apart from a title and a domain that declares `holdsConnectives`, as a class expression's does.
+Three connectives join the statements of one line: `A and B`, `A or B` and `if A then B` (`modules/core/src/lib/steps/domains/connectives.ts`). `and` joins more tightly than `or`, and `or` more tightly than `if … then`, so `A and B or C` holds where A and B do, or where C does, and a line doesn't state a parenthesis. A connective joins statements where it is outside a quoted term and a JSON value and where the text on each side of it reads as a statement, so the words of a pattern may hold ` and `. `LineReadings` (`modules/core/src/lib/steps/derivations/line-readings.ts`) returns each reading of a line, and the resolver refuses a line that reads in several ways, stating two of them or more. It holds two ways to divide a text and reads a text once however many divisions share it, and it refuses a line whose texts hold more characters than its bound, so the time to read a line that a call states is bounded. A statement isn't written in quotes, and a term that isn't quoted doesn't hold a connective, apart from a title and a domain that declares `holdsConnectives`, as a class expression's does.
 
 Each place of a pattern states by its domain how loosely its statement may hold together. A place of the domain `clause` takes one clause, so its words bind more tightly than each connective: `not that`, `unknown whether`, a quantifier's check, a list combinator and `ensure` take one, and `not that A and B` joins `not that A` to B. A place of the domain `statement` takes statements a connective joins, as a qualifier, `until`, a waypoint's proof and both places of `if … then` do. So `on host 9, A and B` reads in two ways and is refused: a line states the qualified clause last, or names the joined statements as a waypoint and applies its outcome. A step's pattern doesn't hold a connective as a word, nor open with a connective's word in another form, which the step rule `ungrammaticalPatterns` holds.
 
 ### A line's statement
 
-A resolved line parses to its statement (`StatementAst`, `modules/core/src/lib/steps/domains/statement-ast.ts`): the predicate its step proves, the outcome of the waypoint it applies or the step's method, and each argument by its pattern's placeholder in the pattern's order. An argument is an expression (`TExpr`): a literal the line states, a term the line resolves such as a variable's name, a nested statement, a list of statements, or a comparison whose operator is a store filter's. `whose`'s phrases, a variable's comparison steps (each declares the operator its pattern states through `compares`), an in-place property's checks and a class expression's facets read that one operator set. A statement also holds each option its line states: an optional group of the pattern without a placeholder, such as `empty` in `set( empty)? {what} to {value}`, so `set empty x to "1"` and `set x to "1"` state different statements. A waypoint line reads as the rule it states through the pattern of the step that states it: its outcome ends at the line's first unquoted `with`. A call states the statements a connective joins as a line writes them, `{"statements": "A and B"}`, and a call whose line would read as another statement than the call states is refused (`misreadOf`). A statement a line or a call holds resolves to a step, and not to prose, since prose passes without an action and `not that`, `until` and `every` would hold on it. `astToLine` renders a statement as its one canonical line through the same pattern, so a line renders as written where it states its values canonically, and a line, a call a transport carries and a contract's sentence state one step where their statements are equal (`modules/core/src/lib/steps/pipelines/statement-asts.ts`). A call of a waypoint by its outcome and its values dispatches from its statement: the statement domain's value carries the call's statement and the line it renders as, the statement reaches the step that holds the waypoint's rule with each value as its placeholder's literal, and the line is the line the call's record holds (`dispatchedStatement`, `modules/core/src/lib/actuality/pipelines/resolver.ts`). A call's statements parse as a line's do (`Resolver.withStatements`): a call with a statement that doesn't resolve to one step is refused as it arrives, with the cause `invalid` at the parameter that states it, as a line is refused as it loads, so `not that` and `until` don't read a statement that states nothing.
+A resolved line parses to its statement (`StatementAst`, `modules/core/src/lib/steps/domains/statement-ast.ts`): the predicate its step proves, the outcome of the waypoint it applies or the step's method, and each argument by its pattern's placeholder in the pattern's order. An argument is an expression (`TExpr`): a literal the line states, a term the line resolves such as a variable's name, a nested statement, a list of statements, or a comparison whose operator is a store filter's. `whose`'s phrases, a variable's comparison steps (each declares the operator its pattern states through `compares`), an in-place property's checks and a class expression's facets read that one operator set. A statement also holds each option its line states: an optional group of the pattern without a placeholder, such as `ordered` in `declare( ordered)? set {domain} as {members}`, so `declare ordered set Sizes as "S" and "M"` and `declare set Sizes as "S" and "M"` state different statements. A waypoint line reads as the rule it states through the pattern of the step that states it: its outcome ends at the line's first unquoted `with`. A call states the statements a connective joins as a line writes them, `{"statements": "A and B"}`, and a call whose line would read as another statement than the call states is refused (`misreadOf`). A statement a line or a call holds resolves to a step, and not to prose, since prose passes without an action and `not that`, `until` and `every` would hold on it. `astToLine` renders a statement as its one canonical line through the same pattern, so a line renders as written where it states its values canonically, and a line, a call a transport carries and a contract's sentence state one step where their statements are equal (`modules/core/src/lib/steps/pipelines/statement-asts.ts`). A call of a waypoint by its outcome and its values dispatches from its statement: the statement domain's value carries the call's statement and the line it renders as, the statement reaches the step that holds the waypoint's rule with each value as its placeholder's literal, and the line is the line the call's record holds (`dispatchedStatement`, `modules/core/src/lib/actuality/pipelines/resolver.ts`). A call's statements parse as a line's do (`Resolver.withStatements`): a call with a statement that doesn't resolve to one step is refused as it arrives, with the cause `invalid` at the parameter that states it, as a line is refused as it loads, so `not that` and `until` don't read a statement that states nothing.
 
 ### Waypoint Resolution
 
@@ -210,27 +210,31 @@ Haibun includes logical constructs for expressing verification rules declarative
 not that variable status is "Error"
 ```
 
-Its products hold the failure: the failing step's error text as `refusal`, and that step's `seqPath`. A feature that expects a failure confirms it was the expected error by setting a variable from the negation and matching its refusal:
+Its products hold the failure: the failing step's error text as `refusal`, and that step's `seqPath`. A feature that expects a failure confirms it was the expected error by binding a name to the negation and matching its refusal:
 ```
-set secondRun from not that run all the tests in "once"
+given secondRun as not that run all the tests in "once"
 matches secondRun.refusal with "*passed against its present dependencies*"
 ```
 
 A statement that is unknown leaves its negation unknown: a refused call, a goal without a fact, and a claim the records don't prove are each unknown, which isn't false in the open world. `unknown whether statement` holds where its statement is unknown, and is refuted where its statement has another verdict. Its products hold why the statement is unknown, with the action a refused call lacked, so a feature states an expected refusal through it:
 ```
-set refused from unknown whether holding only "Read:public", set x to "2"
-variable refused.lacksAction is "VariablesStepper:set"
+given refused as unknown whether holding only "Read:public", given x as "2"
+variable refused.action is "VariablesStepper:given"
 ```
 
 ### Conditionals
 
 `if condition then action` proves the action where the condition is proved, and has the action's verdict. A condition that is refuted leaves the implication proved, and its action doesn't run. A condition that is unknown or a contradiction gives the implication that verdict, with the condition's reason:
 ```
-if variable env is "staging" then set debug to "true"
+if variable env is "staging" then given debug as "true"
 ```
-An action that runs again up to a condition is a statement of `until`:
+An action that runs again up to a condition is a statement of `until`. A block binds a name once, so the action that binds a name again is a waypoint whose wayfare holds the binding:
 ```
-until set phase to the value after phase and variable phase is "prod" within "5s"
+Wayfare: Move the phase on
+given phase as the value after phase
+waypoint the phase moves on
+
+until the phase moves on and variable phase is "prod" within "5s"
 ```
 
 ### Quantifiers
@@ -369,26 +373,44 @@ A press on a pane's title and the column actions reach the same target for each 
 Domains are **safeguards**. They define exactly what values are allowed, preventing typos and invalid data from breaking tests. Often useful for observations.
 
 ```gherkin
-set of Allowed hosts is ["example.com", "cdn.example.com", "api.example.com"]
-set of Log levels is ["log", "info", "warn"]
+declare set allowed-hosts as "example.com" and "cdn.example.com" and "api.example.com"
+declare set log-levels as "log" and "info" and "warn"
 
-not set endpoint as Allowed hosts to "tracking.adnetwork.com"  ;; would fail
-not set severity as Log levels to "error"  ;; would fail
-not set response as json to {woops  ;; would fail: malformed json
+not that given endpoint as allowed-hosts:"tracking.adnetwork.com"  ;; the binding fails, since the set doesn't hold the host
+not that given severity as log-levels:"error"
 ```
 
 A domain's membership, `{value} is in {domain}`, is the predicate `member_of(V, D)`. Ordered domains enable comparisons and
 state transitions, often useful for waypoints, and a comparison reads the order the declaration states, `precedes(D, A, B)`.
-`set {what} to {value}` reads two value terms in its value: `x + n` and `x - n` over numbers and variables, and `the value after x`,
+`given {what} as {value}` reads two value terms in its value: `x + n` and `x - n` over numbers and variables, and `the value after x`,
 the member of x's ordered set after its value, which stays at the last member. A term refuses where a variable it reads isn't set,
 a value it adds isn't a number, or a value isn't a member of its ordered set.
 ```
-ordered set of Request status is ["queued", "loading", "complete", "error"]
-set api_state as Request status to "queued"
-set api_state to the value after api_state
-variable api_state is "loading"
-variable api_state is less than "complete"
+declare ordered set request-status as "queued" and "loading" and "complete" and "error"
+given api_state as request-status:"queued"
+given next_state as the value after api_state
+variable next_state is "loading"
+variable next_state is less than "complete"
 ```
+
+### Bindings
+
+`given {name} as {value}` binds a name to a value, and `given {name} as {statement}` binds it to what the statement returns (`modules/core/src/lib/steps/domains/binding.ts`). A text that reads as a statement is one, and any other is a value, which is one of these forms:
+
+| Value | Form |
+|-------|------|
+| A text, in which a name in braces is filled with its value | `"Hello {who}"` |
+| A number | `30` |
+| A list | `"dinner" and "lunch"` |
+| JSON | `{"port": 8080}` |
+| A value of a domain | `page-locator:"#alerts .item"` |
+| Another name, or a path into its value | `reply.author` |
+| A value term | `counter + 1`, `the value after phase` |
+| Random characters | `10 random characters` |
+
+A bare word that names no value is refused, so a text without its quotes doesn't pass as one. A name is one word or several, and doesn't hold `as`, `is`, `and`, `or` or `then`.
+
+A name is bound once in a block, which is a feature's lines before its first scenario, a scenario or a wayfare. `BlockNames` (`modules/core/src/lib/steps/derivations/block-names.ts`) refuses a second binding as the feature loads, and names both lines. A later block reads the name, and can bind it again.
 
 ## Wayfares and Waypoints
 
@@ -403,8 +425,8 @@ Wayfare: User is logged in
 go to the login webpage
 input token for username
 click "Sign In"
-set Logged in to true
-waypoint User authenticated with variable Logged in is true
+given session as "open"
+waypoint User authenticated with variable session is "open"
 
 ensure User authenticated  ;; skips wayfare if already logged in
 ```
@@ -548,7 +570,7 @@ states in one line what the view inspects, which the picker shows beside its tit
 | Stepper | Example Steps |
 |---------|---------------|
 | Haibun | `Backgrounds: name`, `Feature:`, `Scenario:`, `Pending scenario:`, `until statement within duration` |
-| VariablesStepper | `set var to "value"`, `variable var is "value"`, `set of domain is [values]`, `{value} is in {domain}`, `variable var is less than "value"`, `matches {var} with "pattern"`, `set var to var + 1`, `set var to the value after var` |
+| VariablesStepper | `given var as "value"`, `given var as show vars`, `variable var is "value"`, `declare set domain as "a" and "b"`, `{value} is in {domain}`, `variable var is less than "value"`, `matches {var} with "pattern"`, `given next as var + 1`, `given next as the value after var` |
 | WayfareStepper | `Wayfare: name`, `waypoint Label with proof`, `ensure outcome`, `after every StepperName, statement` |
 | LogicStepper | `not that statement`, `unknown whether statement`, `if condition then action`, `statement and statement`, `statement or statement`, `every x in domain is statement`, `some x in domain is statement`, `resolve goal`, `ensure "goal"`, `plan goal`, `advance plan plan with args`, `show unification` (with the chain's lint findings, which a type's step domains view lists) |
 | DebuggerStepper | `debug step by step`; debugger commands: `step`, `continue`, `retry`, `next`, `fail`; `DEBUG_STEPPERS` names the steppers it pauses before as actuality starts |
@@ -667,7 +689,7 @@ after years as after a day, and each thing it holds has a bound.
 
 ## Variable Resolution
 
-`FeatureVariables.resolveVariable()` resolves values based on origin. A parameter of a written domain (`statement`, `variable-name`, `domain-name`) takes the term the line writes, whatever its origin: `set x to 1` names the variable x, and never reads a variable called x. A variable's name has each `{name}` in it filled, so `set {who} greeted to "yes"` names a variable after the value of `who`.
+`FeatureVariables.resolveVariable()` resolves values based on origin. A parameter of a written domain (`statement`, `variable-name`, `domain-name`) takes the term the line writes, whatever its origin: `given x as 1` names the variable x, and never reads a variable called x. A variable's name has each `{name}` in it filled, so `given {who} greeted as "yes"` names a variable after the value of `who`.
 
 For `Origin.defined` (the common case for unquoted variable references):
 
@@ -693,19 +715,19 @@ For `Origin.env`: Direct lookup in environment variables
 For `.feature.ts` files, type-safe helpers generate BDD statements that support libraries:
 
 ```typescript
-import { withAction } from '@haibun/core/kireji/withAction.js';
-import type { TKirejiExport } from '@haibun/core/kireji/withAction.js';
+import { withAction, type TKirejiExport } from '@haibun/core/kireji/derivations/withAction.js';
+import { wayfareHeading } from '@haibun/core/lib/domains/feature-headings.js';
 import VariablesStepper from '@haibun/core/steps/variables-stepper.js';
 import WayfareStepper from '@haibun/core/steps/wayfare-stepper.js';
 
-const { set, compose } = withAction(new VariablesStepper());
-const { wayfare, ensure } = withAction(new WayfareStepper());
+const { given } = withAction(new VariablesStepper());
+const { ensure } = withAction(new WayfareStepper());
 
 export const backgrounds: TKirejiExport = {
     'Login setup': [
-        wayfare({ wayfare: 'Setup authentication' }),
-        set({ what: 'baseUrl', value: 'https://example.com' }),
-        compose({ what: 'loginUrl', template: '{baseUrl}/login' }),
+        wayfareHeading('Setup authentication'),
+        given({ what: 'baseUrl', value: '"https://example.com"' }),
+        given({ what: 'loginUrl', value: '"{baseUrl}/login"' }),
         'waypoint Authentication ready with variable baseUrl exists',
     ]
 };

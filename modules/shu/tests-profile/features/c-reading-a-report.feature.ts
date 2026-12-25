@@ -1,7 +1,6 @@
 import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
-import { DOMAIN_STRING } from "@haibun/core/lib/domains/domains.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
@@ -12,12 +11,12 @@ import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 const wp = new WebPlaywright();
 const { gotoPage } = withAction(wp);
 const { serveShuApp } = withAction(new ShuStepper());
-const { setAs } = withAction(new VariablesStepper());
+const { given } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 
 const host = configuredServiceHost();
 const REPORT = "/tmp/haibun-shu-report.html";
-const reportedEvents = Array.from({ length: 8 }, (_, i) => setAs({ what: `reportedEvent${i}`, domain: DOMAIN_STRING, value: `"r${i}"` }));
+const reportedEvents = Array.from({ length: 8 }, (_, i) => given({ what: `reportedEvent${i}`, value: `"r${i}"` }));
 
 export const features: TKirejiExport = {
 	"Reading a report of this actuality": [
@@ -42,7 +41,7 @@ export const features: TKirejiExport = {
 		`wait for ${T["monitor-log-stream"]}`,
 		views.showsRowContaining(PANES.MONITOR, '"reportedEvent7"'),
 		`wait for ${T["client-cache-view"]}`,
-		`set reportCache to ${readTerm(T["client-cache-view"])}.text`,
+		`given reportCache as ${readTerm(T["client-cache-view"])}.text`,
 		'matches reportCache with "*Actualities held*"',
 	],
 };

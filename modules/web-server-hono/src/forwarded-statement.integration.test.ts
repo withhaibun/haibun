@@ -174,7 +174,7 @@ describe("a statement on another host", () => {
 
 	it("opens a hypothesis against the host's store, which alone holds the set", async () => {
 		const last = await lastOf(HOLDER.every, [
-			`set hypothesis from on host ${HOST}, the page is assumed to fail`,
+			`given hypothesis as on host ${HOST}, the page is assumed to fail`,
 			`on host ${HOST}, assuming hypothesis, "${PAGE}" states ${EARL_OUTCOME.failed} against "${CRITERION}"`,
 		]);
 		expect(last.ok, JSON.stringify(last)).toBe(true);
@@ -223,7 +223,7 @@ describe("a statement on another host", () => {
 	it("reads a launcher's variable where the launcher holds it and sends its value, which the host doesn't hold", async () => {
 		READ.length = 0;
 		const last = await lastOf(HOLDER.every, [
-			"set supplied from probe supplies",
+			"given supplied as probe supplies",
 			`on host ${HOST}, at access "${Access.public}", at access "${Access.public}", probe reads supplied.id`,
 			`on host ${HOST}, at access "${Access.public}", probe reads "{supplied.id}"`,
 		]);

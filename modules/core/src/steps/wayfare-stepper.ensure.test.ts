@@ -14,19 +14,19 @@ describe("WayfareStepper runs the steps after an ensure", () => {
 		// Defines "Precondition" wayfare that satisfies "Precondition met"
 		const bg = [
 			wayfareHeading("Satisfy Precondition"),
-			'set pre to "done"',
+			'given pre as "done"',
 			'waypoint Precondition met with variable pre is "done"',
 			"",
 			wayfareHeading("Main Flow"),
 			"ensure Precondition met",
-			'set ran_steps to "yes"',
+			'given ran_steps as "yes"',
 			'waypoint Main Flow Done with variable ran_steps is "yes"',
 		].join("\n");
 
 		// Scenario that triggers Main Flow
-		const scenario = ['set pre to "done"', "ensure Main Flow Done"].join("\n");
+		const scenario = ['given pre as "done"', "ensure Main Flow Done"].join("\n");
 		// Note: pre exists to "done" initially, so "ensure Precondition met" should pass immediately and NOT run "Satisfy Precondition".
-		// Then it should proceed to 'set ran_steps to "yes"'.
+		// Then it should proceed to 'given ran_steps as "yes"'.
 
 		const feature = { path: "/features/test.feature", content: scenario };
 
@@ -38,7 +38,7 @@ describe("WayfareStepper runs the steps after an ensure", () => {
 	});
 
 	it.each(["The table is laid", "A table is laid"])("ensures a waypoint whose name starts with an article: %s", async (name) => {
-		const content = [wayfareHeading("Lay the table"), 'set laid to "yes"', `waypoint ${name} with variable laid is "yes"`, `ensure ${name}`].join("\n");
+		const content = [wayfareHeading("Lay the table"), 'given laid as "yes"', `waypoint ${name} with variable laid is "yes"`, `ensure ${name}`].join("\n");
 		const result = await passWithDefaults([{ path: "/features/test.feature", content }], steppers);
 		expect(result.ok, result.failure?.error.message).toBe(true);
 	});
@@ -46,18 +46,18 @@ describe("WayfareStepper runs the steps after an ensure", () => {
 	it("should run steps following a satisfied ensure (when remediation ran)", async () => {
 		const bg = [
 			wayfareHeading("Satisfy Precondition"),
-			'set pre to "done"',
+			'given pre as "done"',
 			'waypoint Precondition met with variable pre is "done"',
 			"",
 			wayfareHeading("Main Flow"),
 			"ensure Precondition met",
-			'set ran_steps to "yes"',
+			'given ran_steps as "yes"',
 			'waypoint Main Flow Done with variable ran_steps is "yes"',
 		].join("\n");
 
 		// Here 'pre' is NOT set initially.
 		// 'ensure Precondition met' should trigger 'Satisfy Precondition'.
-		// Then return to 'Main Flow' and run 'set ran_steps to "yes"'.
+		// Then return to 'Main Flow' and run 'given ran_steps as "yes"'.
 		const scenario = "ensure Main Flow Done";
 
 		const feature = { path: "/features/test.feature", content: scenario };
@@ -68,7 +68,7 @@ describe("WayfareStepper runs the steps after an ensure", () => {
 
 	it("holds where a line of the wayfare fails and the proof then holds, and is refuted with the line's failure where it doesn't", async () => {
 		const wayfare = (proof: string) =>
-			[wayfareHeading("Lay the table"), 'set laid to "yes"', "fails", `waypoint The table is laid with ${proof}`, "ensure The table is laid"].join("\n");
+			[wayfareHeading("Lay the table"), 'given laid as "yes"', "fails", `waypoint The table is laid with ${proof}`, "ensure The table is laid"].join("\n");
 		const held = await passWithDefaults([{ path: "/features/test.feature", content: wayfare('variable laid is "yes"') }], [...steppers, TestSteps]);
 		expect(held.ok, held.failure?.error.message).toBe(true);
 		const refuted = await failWithDefaults([{ path: "/features/test.feature", content: wayfare('variable laid is "no"') }], [...steppers, TestSteps]);

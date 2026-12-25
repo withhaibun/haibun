@@ -291,7 +291,7 @@ describe("a pending scenario", () => {
 });
 
 describe("the features after a failed feature", () => {
-	const FEATURES = ["failing", "apart", "untraced"].map((name) => ({ path: `/features/${name}`, content: name === "failing" ? "set x to 1\nvariable x is 2" : "set y to 1" }));
+	const FEATURES = ["failing", "apart", "untraced"].map((name) => ({ path: `/features/${name}`, content: name === "failing" ? `given x as 1\nvariable x is 2` : "given y as 1" }));
 
 	it("run where their last trace shows they don't read the failed feature's output, and don't run where they may", async () => {
 		const world = getTestWorldWithOptions();

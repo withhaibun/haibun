@@ -39,7 +39,7 @@ export const AUTHORING_FORMS: readonly TAuthoringForm[] = [
 		use: "Shows the first records the expression entails as it is typed, before a type or a rule uses it.",
 	},
 	{
-		method: stepMethodName(VARIABLES_STEPPER, "defineHypermediaDomain"),
+		method: stepMethodName(VARIABLES_STEPPER, "declareType"),
 		title: "Declare a type",
 		use: "Declares a type by its name and its declaration, such as “id, with name, stored at private”, and saves it.",
 	},

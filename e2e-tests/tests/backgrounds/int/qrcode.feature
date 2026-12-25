@@ -1,2 +1,2 @@
-compose qrcode URI with {Web Server}/static/
-set label as page-locator to #text-input
+given qrcode URI as "{Web Server}/static/"
+given label as page-locator:"#text-input"

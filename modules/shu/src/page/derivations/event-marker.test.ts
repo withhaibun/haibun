@@ -40,7 +40,7 @@ describe("what a mark shows about a step", () => {
 	it("marks a step that passed as passed, nested or not", () => {
 		expect(eventMarkerStyle(step({ status: "passed" })).symbol, "the outcome a step's record states").toBe(SYMBOLS.passed);
 		expect(eventMarkerStyle(step({ status: "passed", level: SUBSTEP_LEVEL })).symbol).toBe(SYMBOLS.passed);
-		expect(eventMarkerStyle(step({ status: "passed", in: "set x to 1", actionName: "set" })).symbol).toBe(SYMBOLS.passed);
+		expect(eventMarkerStyle(step({ status: "passed", in: "given x as 1", actionName: "set" })).symbol).toBe(SYMBOLS.passed);
 	});
 
 	it("marks a prose step that ended as prose, in a colour that isn't a pass", () => {

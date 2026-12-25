@@ -3,7 +3,7 @@
  * predicate its method names, or the one it declares, such as member_of for a domain's membership; its parts are its pattern's
  * placeholders in order, each with its domain, and its pattern is the line that states it. A step that holds rules proves the
  * predicate of each rule's outcome, named by the outcome as written, with the library that states the rule. precedes(D, A, B) holds where the order of the domain D puts A
- * before B, as `ordered set of` declares it, and a line doesn't state it.
+ * before B, as `declare ordered set` declares it, and a line doesn't state it.
  *
  * A contract statement's statement (`StatementAst`) is its relation's name, with `¬` before a negation, and each argument by its
  * term, and its sentence is the relation's phrase for a statement that holds or one that doesn't.

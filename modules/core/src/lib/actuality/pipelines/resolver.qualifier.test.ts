@@ -102,10 +102,9 @@ describe("core steps declare the qualifiers they read", () => {
 	});
 
 	it("states atAccess and atStore on writing variable and discourse steps", () => {
-		for (const key of ["set", "setAs", "setFromStatement", "compose", "setRandom"] as const) {
+		for (const key of ["given", "givenProducts"] as const) {
 			expect(qualifiersReadBy(variables[key]), key).toEqual(expect.arrayContaining(["atAccess", "atStore"]));
 		}
-		expect(qualifiersReadBy(variables.unset)).toContain("atStore");
 		expect(qualifiersReadBy(resources.note)).toEqual(expect.arrayContaining(["atAccess", "atStore"]));
 		expect(qualifiersReadBy(resources.annotate)).toEqual(expect.arrayContaining(["atAccess", "atStore"]));
 	});

@@ -162,7 +162,7 @@ describe("allowed forms", () => {
 	it("doesn't read JSON, a record's content or a fixture person's question", () => {
 		const violations = violationsIn(
 			SOURCE,
-			'const line = \'{"in":"set our answer to ready"}\';\nconst letter = { subject: "We meet", body: "I will be there." };\nconst send = (id: string, body: string) => id + body;\nsend("1", "Let us meet.");\naskExchange("What did I say?");',
+			'const line = \'{"in":"given our answer as ready"}\';\nconst letter = { subject: "We meet", body: "I will be there." };\nconst send = (id: string, body: string) => id + body;\nsend("1", "Let us meet.");\naskExchange("What did I say?");',
 		);
 		expect(violations).toEqual([]);
 	});
@@ -219,7 +219,7 @@ describe("feature text", () => {
 			FEATURE,
 			`export const features = {
 	Walk: [
-		'set ours to "x"',
+		'given ours as "x"',
 		"${FEATURE_HEADING.wayfare}: Ours queues",
 		"waypoint Ours waits with variable n is 0",
 		"Ours waits",
@@ -267,8 +267,8 @@ describe("feature text", () => {
 	Walk: [
 		scenario({ scenario: "The store is honest" }),
 		annotate({ role: "folds whether it holds", note: "It is our finding." }),
-		set({ what: "x", value: '"The store is honest"', confidence: "honest since then" }),
-		notThat({ statement: "set ours to 1" }),
+		given({ what: "x", value: '"The store is honest"', confidence: "honest since then" }),
+		notThat({ statement: "given ours as 1" }),
 	],
 };
 const clauseSuffix = (clause: string) => { throw new Error(\`clause \${clause} lacks our opening\`); };`,
@@ -286,14 +286,14 @@ const clauseSuffix = (clause: string) => { throw new Error(\`clause \${clause} l
 	});
 
 	it("reads a unit test's feature text a line at a time, through every declaration a runner names", () => {
-		expect(linesOf(violationsIn(SOURCE, 'const content = "set ours to 1\\nOurs is set.";\nawait passWithDefaults(content, []);'))).toEqual([[1, FIRST_PERSON]]);
+		expect(linesOf(violationsIn(SOURCE, 'const content = "given ours as 1\\nOurs is set.";\nawait passWithDefaults(content, []);'))).toEqual([[1, FIRST_PERSON]]);
 		const twice =
-			'it("a", async () => {\n\tconst feature = { path: "/a", content: "set ours to 1" };\n\tawait passWithDefaults([feature], []);\n});\nit("b", async () => {\n\tconst feature = { path: "/b", content: "set us to 2" };\n\tawait passWithDefaults([feature], []);\n});';
+			'it("a", async () => {\n\tconst feature = { path: "/a", content: "given ours as 1" };\n\tawait passWithDefaults([feature], []);\n});\nit("b", async () => {\n\tconst feature = { path: "/b", content: "given us as 2" };\n\tawait passWithDefaults([feature], []);\n});';
 		expect(violationsIn(SOURCE, twice)).toEqual([]);
 	});
 
 	it("reads a plain feature file as feature text", () => {
-		expect(linesOf(violationsIn(PLAIN_FEATURE, "We set up the variables.\nset x to 1\nFeature: First feature\nWhen I have a test"))).toEqual([[1, FIRST_PERSON]]);
+		expect(linesOf(violationsIn(PLAIN_FEATURE, `We set up the variables.\ngiven x as 1\nFeature: First feature\nWhen I have a test`))).toEqual([[1, FIRST_PERSON]]);
 	});
 });
 

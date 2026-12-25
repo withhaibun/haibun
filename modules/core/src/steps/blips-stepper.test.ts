@@ -164,7 +164,7 @@ view scrolls 3
 view scrolls 7
 every occurrence in watched blips is variable occurrence.step exists
 some occurrence in watched blips is variable occurrence.value is 7
-set held from show watched blips
+given held as show watched blips
 variable held.seen is "2"`,
 		};
 		// The watch doesn't hold the first scroll, which happens before the watch starts. The watch holds the next two scrolls in order.
@@ -182,7 +182,7 @@ variable held.seen is "2"`,
 		const feature = {
 			path: "/features/test.feature",
 			content: `view scrolls 1
-set declared from show declared blips
+given declared as show declared blips
 matches {declared.text} with "*${SCROLL.name}*"`,
 		};
 		const result = await passWithDefaults([feature], STEPPERS);

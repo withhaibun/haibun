@@ -14,7 +14,7 @@ export const features: TKirejiExport = {
 		'serve files at "/client" from "mcp-client"',
 		'webserver is listening for "an MCP client"',
 		`go to the "${host}/client/index.html" webpage`,
-		`set initialized from make an HTTP POST to "${host}/mcp" with ${JSON.stringify(initialize)}`,
+		`given initialized as make an HTTP POST to "${host}/mcp" with ${JSON.stringify(initialize)}`,
 		"variable initialized.status is 200",
 		'variable initialized.json.result.serverInfo.name is "haibun-mcp"',
 	],

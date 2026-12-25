@@ -80,7 +80,7 @@ describe("a feature's trace", () => {
 		}
 		const world = getTestWorldWithOptions();
 		world.runtime.digest = {};
-		const { featureResults } = await testWithWorld(world, [{ path: "/features/started", content: "set noted to 1" }], [VariablesStepper, StartWrites]);
+		const { featureResults } = await testWithWorld(world, [{ path: "/features/started", content: "given noted as 1" }], [VariablesStepper, StartWrites]);
 		expect(featureResults[0]?.trace?.generated).toContain(LABEL);
 	});
 
@@ -126,8 +126,8 @@ describe("a feature's trace", () => {
 			world.runtime.digest = {};
 			return (await testWithWorld(world, [{ path: "/features/traced", content }], steppers)).featureResults[0]?.trace?.recorded;
 		};
-		expect(await traced("The value is noted.\nset noted to 1\nvariable noted is 1", [Haibun, VariablesStepper])).toBe(true);
-		expect(await traced("set noted to 1\npasses", [VariablesStepper, TestSteps]), "a step that states no effect outside the store").toBe(true);
+		expect(await traced(`The value is noted.\ngiven noted as 1\nvariable noted is 1`, [Haibun, VariablesStepper])).toBe(true);
+		expect(await traced(`given noted as 1\npasses`, [VariablesStepper, TestSteps]), "a step that states no effect outside the store").toBe(true);
 		expect(await traced("pause the feature", [Outside]), "a ControlAction ends with the feature").toBe(true);
 		expect(await traced("send a note", [Outside]), "a SendAction outlives the feature").toBe(false);
 	});

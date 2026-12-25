@@ -18,7 +18,7 @@ export const LogicStepper: CStepper = loaded;
 
 const FIRST_PROOF = {
 	backgrounds: [
-		{ path: "/backgrounds/first-proof.feature", content: `${FEATURE_HEADING.wayfare}: First proof\nset proved to "yes"\nwaypoint Proved with variable "proved" exists\n` },
+		{ path: "/backgrounds/first-proof.feature", content: `${FEATURE_HEADING.wayfare}: First proof\ngiven proved as "yes"\nwaypoint Proved with variable proved exists\n` },
 	],
 	features: [{ path: "/features/first-proof.feature", content: "Feature: First proof\nensure Proved\n" }],
 };

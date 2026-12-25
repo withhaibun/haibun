@@ -63,20 +63,20 @@ describe("getNamedWithVars", () => {
 
 describe("a compiled phrase", () => {
 	it("gives each match its own placeholders, so a match doesn't change the next match of the same phrase (PF13)", () => {
-		const first = namedInterpolation("set {what} to {value}");
-		const second = namedInterpolation("set {what} to {value}");
+		const first = namedInterpolation("given {what} as {value}");
+		const second = namedInterpolation("given {what} as {value}");
 		expect(second.regexPattern).toBe(first.regexPattern);
 		expect(second.stepValuesMap).not.toBe(first.stepValuesMap);
 		if (first.stepValuesMap?.what === undefined) throw new Error("the phrase names {what}");
 		first.stepValuesMap.what.term = "changed";
-		expect(namedInterpolation("set {what} to {value}").stepValuesMap?.what?.term).toBe("what");
+		expect(namedInterpolation("given {what} as {value}").stepValuesMap?.what?.term).toBe("what");
 	});
 });
 
 describe("a phrase's leading literal", () => {
 	it("is the lowercase text every line it matches starts with, up to its first syntax character, less one a quantifier follows", () => {
 		expect(leadingLiteral("Show Steps")).toBe("show steps");
-		expect(leadingLiteral("set {what} to {value}")).toBe("set ");
+		expect(leadingLiteral("given {what} as {value}")).toBe("given ");
 		expect(leadingLiteral("pages? load")).toBe("page");
 		expect(leadingLiteral("see (the )?{what}")).toBe("see ");
 		expect(leadingLiteral("open $SITE$")).toBe("open ");

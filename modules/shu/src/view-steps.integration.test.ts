@@ -69,7 +69,7 @@ describe(
 				.flatMap((lines) => (typeof lines === "string" ? lines.split("\n") : lines))
 				.filter((line): line is string => typeof line === "string" && !NOT_A_CALL.test(line) && !PROSE.test(line));
 			const resolver = new Resolver(createSteppers(GENERIC_STEPPERS), []);
-			const resolved = resolver.resolveStepsFromFeatures(asExpandedFeatures([{ path: "/features/shu-views.feature", content: calls.join("\n") }]));
+			const resolved = resolver.resolveStepsFromFeatures(asExpandedFeatures(calls.map((content) => ({ path: "/features/shu-views.feature", content }))));
 			expect(
 				resolved.flatMap(({ featureSteps }) => featureSteps.map(({ action }) => action.stepperName)).filter((name) => !GENERIC_STEPPERS.some((stepper) => stepper.name === name)),
 			).toEqual([]);

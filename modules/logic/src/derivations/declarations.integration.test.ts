@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps, READING } from "@haibun/core/lib/steps/domains/stepper.js";
+import { DOMAIN_CLAUSE } from "@haibun/core/lib/domains/domains.js";
 import { actionOK } from "@haibun/core/lib/domains/util.js";
 import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
@@ -49,6 +50,15 @@ describe("one declaration", () => {
 		expect(() => refuseDeclarations(declared.map(declaring))).toThrow(finding);
 	});
 
+	it("start-up tells a pattern whose place holds a statement from one whose place holds a term, as the two steps of a binding are", () => {
+		const binding = declareSteps({
+			keep: { description: TEST_STEP, gwta: "keep {name: text} as {value: page-locator}", fallback: true, action },
+			keepProducts: { description: TEST_STEP, gwta: `keep {name: text} as {statement: ${DOMAIN_CLAUSE}}`, action },
+			rest: { description: TEST_STEP, gwta: "rest", action },
+		});
+		expect(() => refuseDeclarations([declaring(binding)])).not.toThrow();
+	});
+
 	it("start-up holds a reading as a step's functor", () => {
 		expect(() =>
 			refuseDeclarations([declaring(declareSteps({ never: { description: TEST_STEP, gwta: "never {statement: statement}", reading: READING.notThat } }))]),
@@ -56,7 +66,7 @@ describe("one declaration", () => {
 	});
 
 	it("the core steppers with the logic stepper declare each step once with every face, as the logic stepper checks them at start", { timeout: 30_000 }, async () => {
-		const result = await passWithDefaults(`set started to "yes"`, [Haibun, VariablesStepper, NarratorStepper, WayfareStepper, AuthorityStepper, DebuggerStepper, LogicStepper]);
+		const result = await passWithDefaults('given started as "yes"', [Haibun, VariablesStepper, NarratorStepper, WayfareStepper, AuthorityStepper, DebuggerStepper, LogicStepper]);
 		expect(result.ok, result.failure?.error.message).toBe(true);
 	});
 });

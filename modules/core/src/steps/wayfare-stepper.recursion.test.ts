@@ -14,7 +14,7 @@ describe("Wayfares recursion test", () => {
 			path: "/backgrounds/test.feature",
 			content: `
 ${FEATURE_HEADING.wayfare}: Setup
-set counter as number to 0
+given counter as 0
 waypoint Setup complete with variable counter is 0
 `,
 		};

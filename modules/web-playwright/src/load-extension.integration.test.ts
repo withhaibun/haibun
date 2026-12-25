@@ -41,10 +41,10 @@ afterAll(async () => {
 describe("load the browser extension at {where}", () => {
 	it("opens the extension's page at the origin its pinned key derives, and shows the extension", { timeout: 60_000 }, async () => {
 		const feature = [
-			`set extension from load the browser extension at "${EXTENSION}"`,
-			'compose page with "{extension.origin}/page.html"',
+			`given extension as load the browser extension at "${EXTENSION}"`,
+			'given page as "{extension.origin}/page.html"',
 			"go to the page webpage",
-			'set web page target as page-locator to "body"',
+			'given web page target as page-locator:"body"',
 			'variable web page target.text contains "a page of the test extension"',
 			"show the browser extension",
 		].join("\n");

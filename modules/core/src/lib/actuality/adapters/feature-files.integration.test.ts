@@ -84,7 +84,7 @@ describe("the feature files of a file system", () => {
 	it("collects a base that names a file as one feature, whatever its extension, where the filter takes it", async () => {
 		const dir = testTempDir("file-base-");
 		const guide = join(dir, "GUIDE.md");
-		writeFileSync(guide, '# A guide\n\n    set example to "test"\n');
+		writeFileSync(guide, `# A guide\n\n    given example as "test"\n`);
 		const collected = await featureFiles(nodeFS).collect([guide], ["GUIDE"], undefined);
 		expect(collected.features.map(({ base, path, content }) => ({ base, path, content }))).toEqual([{ base: dir, path: "/GUIDE.md", content: readFileSync(guide, "utf-8") }]);
 		await expect(featureFiles(nodeFS).collect([guide], ["other"], undefined), "a filter that doesn't take the file doesn't collect a feature").rejects.toThrow(

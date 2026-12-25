@@ -14,7 +14,7 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 
 const { feature, scenario } = withAction(new Haibun());
-const { set, is } = withAction(new VariablesStepper());
+const { given, is } = withAction(new VariablesStepper());
 const { wayfare, ensure } = withAction(new WayfareStepper());
 
 export const features: TKirejiExport = {
@@ -24,18 +24,18 @@ export const features: TKirejiExport = {
 		The executor calls dispatchStep for each step. The dispatchStep function reads the step's handler from StepRegistry.`,
 
 		scenario({ scenario: "Steps set variables that later steps read" }),
-		set({ what: "greeting", value: '"hello"' }),
+		given({ what: "greeting", value: '"hello"' }),
 		is({ what: "greeting", value: '"hello"' }),
 
 		scenario({ scenario: "Two variables keep separate values" }),
-		set({ what: "first", value: '"foo"' }),
-		set({ what: "second", value: '"bar"' }),
+		given({ what: "first", value: '"foo"' }),
+		given({ what: "second", value: '"bar"' }),
 		is({ what: "first", value: '"foo"' }),
 		is({ what: "second", value: '"bar"' }),
 
 		scenario({ scenario: "Wayfares use the same executor path" }),
 		wayfare({ wayfare: "Prepare state" }),
-		set({ what: "status", value: '"ready"' }),
+		given({ what: "status", value: '"ready"' }),
 		ensure({ outcome: `variable status is "ready"` }),
 	],
 };

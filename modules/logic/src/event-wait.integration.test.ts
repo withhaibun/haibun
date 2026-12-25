@@ -82,7 +82,7 @@ describe("a step that waits for an event", () => {
 
 	it("gives until its products, which a line sets a variable from", async () => {
 		probing(10);
-		const ran = await passWithDefaults('set seen from until the probe has fired within 2s\nvariable seen.firedAfter is "10"', [...STEPPERS, VariablesStepper]);
+		const ran = await passWithDefaults(`given seen as until the probe has fired within 2s\nvariable seen.firedAfter is "10"`, [...STEPPERS, VariablesStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 	});
 

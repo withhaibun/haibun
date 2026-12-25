@@ -3,8 +3,9 @@
  *  proves the property; a feature's line states the outcome, which resolves to the wayfare. A waypoint that reads the page at
  *  once states the same read as its proof, over its target named in place, so a negation of it reads the page alone. `wait for` and
  *  `wait until … is gone` are steps themselves: they hold the target's domain, which a waypoint's set couldn't keep. */
+import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
-import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR, targetInPlace } from "@haibun/web-playwright/domains.js";
+import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { FEATURE_HEADING, wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
 /** The variable that holds the target each wayfare sets, which the wayfare's read of it proves. */
@@ -12,7 +13,7 @@ const TARGET = "web page target";
 /** The page's body and the elements of the page target `{target}`, each named in place, which a proof reads. A keyed target's key
  *  is a JSON string, whose quotes end a CURIE's quoted id, so a target named in place is a plain one. */
 const BODY = "body";
-const TARGET_IN_PLACE = targetInPlace(DOMAIN_PAGE_CONCERN, "{target}");
+const TARGET_IN_PLACE = typedTerm(DOMAIN_PAGE_CONCERN, "{target}");
 /** The read of the text of the page's body and the count of the elements a page target locates, over `target`. */
 const bodyHolds = (target: string): string => `variable ${target}.text contains {text}`;
 const counted = (target: string): string => `variable ${target}.count is more than "0"`;
@@ -33,12 +34,12 @@ export const backgrounds: TKirejiExport = {
 		"A page states what it shows, what it holds, and what it waits for, each read of an element made through the properties of the domain that locates it.",
 		`${FEATURE_HEADING.wayfare}: See the text on the page's body`,
 		"The body's text holds the text, read in place: only the verdict and the text's length cross to the step.",
-		`set ${TARGET} as ${DOMAIN_PAGE_LOCATOR} to "${BODY}"`,
+		`given ${TARGET} as ${DOMAIN_PAGE_LOCATOR}:"${BODY}"`,
 		bodyHolds(TARGET),
-		`waypoint ${page.see("{text}")} with ${bodyHolds(targetInPlace(DOMAIN_PAGE_LOCATOR, BODY))}`,
+		`waypoint ${page.see("{text}")} with ${bodyHolds(typedTerm(DOMAIN_PAGE_LOCATOR, BODY))}`,
 		wayfareHeading("Hold where the page holds an element of the page target"),
 		`An element the page target locates counts more than zero, whether or not the page shows it.`,
-		`set ${TARGET} as ${DOMAIN_PAGE_CONCERN} to {target}`,
+		`given ${TARGET} as ${DOMAIN_PAGE_CONCERN}:"{target}"`,
 		counted(TARGET),
 		`waypoint ${page.holds("{target}")} with ${counted(TARGET_IN_PLACE)}`,
 		wayfareHeading("Wait until the address of the browser page matches"),

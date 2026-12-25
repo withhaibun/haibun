@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 import type { TWorld } from "../lib/actuality/domains/world.js";
-import { HYPERMEDIA, OK, Origin, TProvenanceIdentifier, TOrigin, TActionResult, TStepValue, type TStepValueValue } from "../lib/domains/protocol.js";
+import { HYPERMEDIA, OK, Origin, TActionResult, TStepValue } from "../lib/domains/protocol.js";
 import {
 	AStepper,
 	IHasCycles,
@@ -11,30 +11,41 @@ import {
 	provenanceFromFeatureStep,
 	PREDICATE,
 	declareSteps,
+	declaredDomains,
 	statedOptions,
 	type TStepComparison,
 } from "../lib/steps/domains/stepper.js";
-import { actionOK, actionNotOK, actionOKWithProducts, errorDetail } from "../lib/domains/util.js";
+import {
+	nameRefusal,
+	SetMembersSchema,
+	STATEMENT_BINDING_PATTERN,
+	VALUE_BINDING_PATTERN,
+	VALUE_FORM,
+	valueForm,
+	valueRefusal,
+	type TSetMembers,
+} from "../lib/steps/domains/binding.js";
+import { namesInBraces } from "../lib/steps/domains/names.js";
+import { textOfValue } from "../lib/steps/domains/value-text.js";
+import { actionOK, actionNotOK, actionOKWithProducts, errorDetail, isRefusal } from "../lib/domains/util.js";
 import { DOMAIN_REFUSAL } from "../lib/domains/refusal.js";
 import { parseDotPath } from "../lib/domains/dot-path.js";
 import { evaluateSourceProperty, readInPlace, sourcePropertyOf, type TPropertyOperator, type TPropertyVerdict } from "../lib/domains/source-properties.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
-import { FeatureVariables, statedValue } from "../lib/actuality/pipelines/feature-variables.js";
+import { FeatureVariables, notSetRefusal, statedValue } from "../lib/actuality/pipelines/feature-variables.js";
 import { OBSCURED_VALUE } from "../lib/steps/domains/secrets.js";
 import {
-	DOMAIN_DOMAIN_KEY,
 	DOMAIN_DOMAIN_NAME,
 	DOMAIN_GLOB,
-	DOMAIN_CLAUSE,
-	DOMAIN_STRING,
+	DOMAIN_BINDING_NAME,
+	DOMAIN_BINDING_VALUE,
 	DOMAIN_TEXT,
 	DOMAIN_VARIABLE_NAME,
 	DOMAIN_VARIABLE_VALUE,
-	DOMAIN_VALUE_TERM,
-	DOMAIN_TEMPLATE,
 	DOMAIN_HYPERMEDIA_DECLARATION,
 	DOMAIN_LINK,
-	DOMAIN_SET_VALUES,
+	DOMAIN_SET_MEMBERS,
+	NameSchema,
 	normalizeDomainKey,
 	createEnumDomainDefinition,
 	globSource,
@@ -45,7 +56,7 @@ import { DOMAIN_URL_PARTS, ParsedUrlSchema, UrlPartsSchema } from "../lib/domain
 import { WHOSE_OPERATOR, type TOrderingOperator } from "../lib/steps/domains/statement-ast.js";
 import { isRecord } from "../lib/domains/json-text.js";
 import { typeCollectionRemedy } from "../lib/domains/references.js";
-import { Access, type TRegisteredDomain } from "../lib/domains/resources.js";
+import { Access } from "../lib/domains/resources.js";
 import { declareDomain, originSource } from "../lib/domains/declared-at.js";
 import {
 	SAVED_DECLARATION_DOMAIN,
@@ -55,7 +66,7 @@ import {
 	sameDeclaration,
 	savedDeclarationDomainDefinition,
 } from "../lib/domains/saved-declaration.js";
-import { SET_OF_FIELD, checkedType, originOf, declaredTypeKey, registeredRefusal, unparsedRefusal, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
+import { DECLARE_FIELD, checkedType, originOf, declaredTypeKey, registeredRefusal, unparsedRefusal, UnwrittenDeclarations } from "../lib/actuality/pipelines/declared-types.js";
 import { statementOf } from "../lib/steps/pipelines/statement-asts.js";
 import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
@@ -68,9 +79,8 @@ const clearVars = (vars: VariablesStepper) => async () => {
 	await vars.getWorld().shared.clear();
 };
 
-/** The options a line of a `set` step states: `empty` keeps a variable already set, `read-only` refuses a later set, and `ordered`
- *  orders a set's values by their position. */
-const SET_OPTION = { empty: "empty", readOnly: "read-only", ordered: "ordered" } as const;
+/** The option of a set's declaration that orders its members by their position. */
+const ORDERED = "ordered";
 
 /** Whether a value is a refusal: a variable of the refusal domain, or a product a step returned as one. */
 const ofRefusal = ({ domain, value }: TStepValue): boolean => domain === DOMAIN_REFUSAL || (isRecord(value) && value[HYPERMEDIA.TYPE] === DOMAIN_REFUSAL);
@@ -123,7 +133,52 @@ export const unorderedDomainRefusal = (domainKey: string, term: string): string 
 export const domainRejectsValueLead = (domainKey: string, term: string): string => `the domain ${domainKey} rejects the value of ${term}: `;
 
 /** The remedy that completes a refusal of a value a domain rejects. */
-export const VALUE_TAKEN_REMEDY = "Set a value the domain takes";
+export const VALUE_TAKEN_REMEDY = "State a value the domain takes";
+
+/** The refusal of a name whose statement fails, with why it does. */
+export const statementFailedRefusal = (name: string, detail: string): string => `${name} isn't bound, since its statement failed: ${detail}`;
+
+/** The refusal of a name whose statement doesn't return products. */
+export const withoutProductsRefusal = (name: string): string => `${name} isn't bound, since its statement doesn't return products; state one that does`;
+
+/** The domain of the name a line binds. A call states the name as data, which doesn't hold a name in braces. */
+const bindingNameDomain = declareDomain({
+	selectors: [DOMAIN_BINDING_NAME],
+	schema: z.string().superRefine((name, ctx) => {
+		const refused = nameRefusal(name);
+		if (refused !== undefined || namesInBraces(name).length > 0) ctx.addIssue(refused ?? "holds a name in braces, which a call states as its value");
+	}),
+	coerce: ({ value }) => NameSchema.parse(value),
+	written: true,
+	filled: true,
+	refuses: (term) => nameRefusal(term),
+	description: "The name a line binds: one word or several, in which each {name} is filled by its value",
+});
+
+/** The domain of the value a line binds a name to. A value in quotes is a text, and one without quotes is held to the forms a line writes a value in. */
+const bindingValueDomain = declareDomain({
+	selectors: [DOMAIN_BINDING_VALUE],
+	schema: z.unknown(),
+	takesAny: true,
+	holdsConnectives: (term) => valueForm(term)?.form === VALUE_FORM.list,
+	refuses: (term, steppers, origin) =>
+		origin === Origin.defined ? valueRefusal(term, (written) => steppers.some((stepper) => declaredDomains(stepper).some(({ names }) => names?.(written) === true))) : undefined,
+	description: "The value a line binds a name to: a text in quotes, a number, a list of them, a domain's text, JSON, a sum, or another name. The step receives it with its domain.",
+});
+
+/** The domain of the members a declaration gives a set. */
+const setMembersDomain = declareDomain({
+	selectors: [DOMAIN_SET_MEMBERS],
+	descriptionMedia: MEDIA_TYPE.markdown,
+	schema: SetMembersSchema,
+	written: true,
+	holdsConnectives: (term) => SetMembersSchema.safeParse(term).success,
+	refuses: (term) => {
+		const { error } = SetMembersSchema.safeParse(term);
+		return error === undefined ? undefined : errorDetail(error);
+	},
+	description: "A set's members, as written in the line: texts in quotes or numbers, or the names of declared sets whose members it takes, with `and` between them",
+});
 
 const mismatch = (term: string, held: TStepValue, compared: unknown, comparedWith: TStepValue) =>
 	`${term} is ${JSON.stringify(statedValue(held.value, held.secret))}, not ${JSON.stringify(statedValue(compared, comparedWith.secret))}`;
@@ -135,17 +190,12 @@ const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 	},
 	getConcerns: () => ({
 		phrases: {
-			defineOpenSet: "set of as",
-			defineValuesSet: "set of is",
-			defineHypermediaDomain: "set of by",
-			compose: "compose with",
+			given: "given as",
+			givenProducts: "given as the products of",
+			declareSet: "declare set as",
+			declareType: "declare type by",
 			parseUrl: "parse URL",
-			setFromStatement: "set from",
 			showVars: "show vars",
-			set: "set to",
-			setAs: "set as",
-			unset: "unset",
-			setRandom: "set to random characters",
 			is: "variable is",
 			isLessThan: "variable is less than",
 			isMoreThan: "variable is more than",
@@ -160,12 +210,15 @@ const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 			declareDomain({ selectors: [DOMAIN_VAR_SNAPSHOT], schema: VarSnapshotSchema, description: "Snapshot of a single variable", ui: { summary: varSummary } }),
 			declareDomain({ selectors: [DOMAIN_URL_PARTS], schema: UrlPartsSchema, description: "A URL's parts, as the URL Standard names them, with each query parameter by its name" }),
 			savedDeclarationDomainDefinition,
+			bindingNameDomain,
+			bindingValueDomain,
+			setMembersDomain,
 		],
 	}),
 });
 
 class VariablesStepper extends AStepper implements IHasCycles {
-	description = "Set, get, and compare variables; define domains and check membership";
+	description = "Bind names to values, read and compare them, and declare sets and types";
 
 	cycles = cycles(this);
 	steppers: AStepper[] = [];
@@ -175,76 +228,58 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		await Promise.resolve();
 	}
 	steps = declareSteps({
-		defineOpenSet: {
-			capability: VARIABLES_ACTIONS.defineOpenSet,
-			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			gwta: `set of {domain: ${DOMAIN_DOMAIN_NAME}} as {superdomains: ${DOMAIN_SET_VALUES}}`,
-			description:
-				"Registers the domain as a set whose values it inherits from the listed superdomains, by the union of their values where they are sets or the union of their schemas otherwise. It refuses where a superdomain isn't registered or the domain already is.",
-			action: ({ domain, superdomains }, featureStep) => this.registerSubdomain(domain, superdomains, featureStep),
-		},
-		defineValuesSet: {
+		given: {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			gwta: `(${SET_OPTION.ordered} )?set of {domain: ${DOMAIN_DOMAIN_NAME}} is {values: ${DOMAIN_SET_VALUES}}`,
+			readsQualifiers: ["atAccess", "atStore"],
+			gwta: VALUE_BINDING_PATTERN,
+			// C-DECISION: a text that reads as a statement is the statement `givenProducts` proves. A variable of the same words is written in backticks.
+			fallback: true,
 			description:
-				"Registers the domain as a set holding the stated values, so a variable of it takes one of them, and for an `ordered set` line orders its members by their position. It refuses where the domain is already registered or the values can't be read from the line.",
-			action: ({ domain, values }, featureStep) => this.registerValuesDomain(domain, values, featureStep),
+				"Binds the name to a value for the lines after it. The value is a text in quotes, whose `{name}` places are filled, a number, texts or numbers with `and` between them, a text of a domain, as `Levels:\"info\"`, a page's target, JSON, a count of `random characters`, another name, `x + n` or `x - n`, or `the value after x`, the next member of the ordered set of x, which stays at the last member. It refuses where a name isn't set, a value it adds isn't a number, or the domain rejects the value.",
+			action: ({ what, value }, featureStep) => this.bind(what, value, featureStep),
 		},
-		// Declare a persisted hypermedia domain (a domain carrying a hypermedia topology) from a JSON-LD
-		// @context or its prose shorthand. `by` is the direction word (not `from`, which means "from a
-		// statement's result").
-		defineHypermediaDomain: {
-			capability: VARIABLES_ACTIONS.defineHypermediaDomain,
+		givenProducts: {
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+			readsQualifiers: ["atAccess", "atStore"],
+			gwta: STATEMENT_BINDING_PATTERN,
+			description:
+				"Proves the statement and binds the name to the products it returns, whose fields a line reads by a path. It refuses where the statement fails or doesn't return products.",
+			action: async ({ what, statement }, featureStep) => {
+				const result = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement);
+				if (!result.ok) return actionNotOK(statementFailedRefusal(what, result.errorMessage));
+				if (result.products === undefined) return actionNotOK(withoutProductsRefusal(what));
+				await this.getWorld().shared.setJSON(what, result.products, Origin.var, featureStep);
+				return actionOK();
+			},
+		},
+		declareSet: {
+			descriptionMedia: MEDIA_TYPE.markdown,
+			capability: VARIABLES_ACTIONS.declareSet,
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+			gwta: `declare( ${ORDERED})? set {domain: ${DOMAIN_DOMAIN_NAME}} as {members: ${DOMAIN_SET_MEMBERS}}`,
+			description:
+				"Registers a set of the stated texts and numbers, or of the members of the sets it names, so a value of it is one of them. An `ordered set` orders its members by their position. It refuses where the name is already registered or a set it names isn't declared.",
+			action: ({ domain, members }, featureStep) => this.declareSet(domain, members, featureStep),
+		},
+		declareType: {
+			capability: VARIABLES_ACTIONS.declareType,
 			contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
 			onWritten: (products) => this.#unwritten.apply(products),
-			gwta: `set of {domain: ${DOMAIN_DOMAIN_NAME}} by {spec: ${DOMAIN_HYPERMEDIA_DECLARATION}}`,
+			gwta: `declare type {domain: ${DOMAIN_DOMAIN_NAME}} by {spec: ${DOMAIN_HYPERMEDIA_DECLARATION}}`,
 			description:
 				"Registers the domain as a persisted hypermedia domain from the declaration, a JSON-LD context or its prose shorthand, deriving its topology and schema, and the declared types that don't share a record with it, and saves the line as a saved declaration, which each feature's start declares again after a restart. It refuses where the domain is already registered from another line or origin, the declaration doesn't parse or it names a type that isn't declared.",
 			action: ({ domain, spec }, featureStep) => this.declareSavedType(domain, spec, featureStep),
-		},
-		compose: {
-			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			readsQualifiers: ["atAccess", "atStore"],
-			gwta: `compose {what: ${DOMAIN_VARIABLE_NAME}}( as {domain: ${DOMAIN_DOMAIN_KEY}})? with {template: ${DOMAIN_TEMPLATE}}`,
-			description:
-				"Sets the variable to the template with each placeholder filled by the value it names, in the stated domain, or as a string where the line doesn't state a domain. It refuses where a placeholder doesn't resolve or the domain rejects the value.",
-			action: async ({ what, domain, template }, featureStep) => {
-				const result = await this.getWorld().shared.interpolate(template, featureStep);
-				if ("error" in result) return actionNotOK(result.error);
-				// A composed value without a stated domain is text.
-				const stated = domain === undefined ? DOMAIN_STRING : domain;
-				return trySetVariable(
-					this.getWorld().shared,
-					{ term: what, value: result.value, domain: stated, origin: Origin.var, secret: result.secret },
-					provenanceFromFeatureStep(featureStep),
-				);
-			},
 		},
 		parseUrl: {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `parse URL {url: ${DOMAIN_LINK}}`,
 			description:
-				"Reads a URL into its parts, as the URL Standard names them: its href, origin, protocol, host, hostname, port, pathname, search and hash, and each query parameter by its name. `set {what} from` holds them, so a line reads a parameter a redirect carries. Refuses text that isn't a URL.",
+				"Reads a URL into its parts, as the URL Standard names them: its href, origin, protocol, host, hostname, port, pathname, search and hash, and each query parameter by its name. `given {what} as parse URL {url}` holds them, so a line reads a parameter a redirect carries. Refuses text that isn't a URL.",
 			contract: { actionType: OUTSIDE_ACTION.control, products: DOMAIN_URL_PARTS, changes: [] },
 			action: ({ url }) => {
 				const parsed = ParsedUrlSchema.safeParse(url);
 				return parsed.success ? actionOKWithProducts(parsed.data) : actionNotOK(notUrlRefusal(url));
-			},
-		},
-		setFromStatement: {
-			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			readsQualifiers: ["atAccess", "atStore"],
-			gwta: `set {what: ${DOMAIN_VARIABLE_NAME}} from {statement: ${DOMAIN_CLAUSE}}`,
-			description:
-				"Proves the statement and sets the variable to the products it returns, as a structured value with dot-path access. It refuses where the statement fails or doesn't return products.",
-			action: async ({ what, statement }, featureStep) => {
-				const result = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement);
-				if (!result.ok) return actionNotOK(`set from statement failed: ${result.errorMessage}`);
-				if (result.products === undefined)
-					return actionNotOK(`set ${what} from a statement: the statement returned without products to set. Use a statement that produces products`);
-				await this.getWorld().shared.setJSON(what, result.products, Origin.var, featureStep);
-				return actionOK();
 			},
 		},
 		showVars: {
@@ -257,82 +292,6 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				return actionOKWithProducts({ vars });
 			},
 		},
-		set: {
-			descriptionMedia: MEDIA_TYPE.markdown,
-			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			readsQualifiers: ["atAccess", "atStore"],
-			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {value: ${DOMAIN_VALUE_TERM}}`,
-			description:
-				"Sets the variable to the value, or to the value a value term computes: x + n or x - n over numbers and variables, or the value after x, the next member of x's ordered set, which stays at the last member. The variable keeps the domain it already holds, and for a `set empty` line passes where the variable is already set. It refuses where a variable the term reads isn't set, a value it adds isn't a number, a value isn't a member of its ordered set, or the domain rejects the value.",
-			action: async ({ what: term, value }, featureStep) => {
-				const skip = await shouldSkipEmpty(featureStep, term, this.getWorld().shared);
-				if (skip) return skip;
-
-				// A variable set again keeps its domain.
-				const existing = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep);
-				const result = trySetVariable(
-					this.getWorld().shared,
-					{ term, value: String(value.value), domain: existing.domain, origin: Origin.var, secret: value.secret },
-					provenanceFromFeatureStep(featureStep),
-				);
-				return result;
-			},
-		},
-		setAs: {
-			descriptionMedia: MEDIA_TYPE.markdown,
-			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			readsQualifiers: ["atAccess", "atStore"],
-			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} as( ${SET_OPTION.readOnly})? {domain: ${DOMAIN_DOMAIN_KEY}} to {value: ${DOMAIN_VARIABLE_VALUE}}`,
-			description:
-				"Sets the variable to the value in the stated domain, read-only where the line states it, and for a `set empty` line passes where the variable is already set. It refuses where the domain rejects the value.",
-			action: async ({ what: term, domain, value }, featureStep) => {
-				const readonly = statedOptions(featureStep.action).includes(SET_OPTION.readOnly);
-
-				const skip = await shouldSkipEmpty(featureStep, term, this.getWorld().shared);
-				if (skip) return skip;
-
-				return trySetVariable(
-					this.getWorld().shared,
-					{ term, value: String(value.value), domain, origin: Origin.var, readonly, secret: value.secret },
-					provenanceFromFeatureStep(featureStep),
-				);
-			},
-		},
-		unset: {
-			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			readsQualifiers: ["atStore"],
-			gwta: `unset {what: ${DOMAIN_VARIABLE_NAME}}`,
-			description: "Removes the variable from the feature, so a later read of it is refused as unset.",
-			action: async ({ what }) => {
-				await this.getWorld().shared.unset(what);
-				return OK;
-			},
-		},
-		setRandom: {
-			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			readsQualifiers: ["atAccess", "atStore"],
-			precludes: [`${VariablesStepper.name}.set`],
-			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {length: number} random characters`,
-			description: "Sets the variable to a random string of the stated length. It refuses where the length is under 1 or over 100.",
-			action: async ({ what: term, length }, featureStep) => {
-				if (length < 1 || length > 100) {
-					return actionNotOK(`length ${length} must be between 1 and 100`);
-				}
-
-				const skip = await shouldSkipEmpty(featureStep, term, this.getWorld().shared);
-				if (skip) return skip;
-
-				let rand = "";
-				while (rand.length < length) {
-					rand += Math.random()
-						.toString(36)
-						.substring(2, 2 + length);
-				}
-				rand = rand.substring(0, length);
-				return trySetVariable(this.getWorld().shared, { term, value: rand, domain: DOMAIN_STRING, origin: Origin.var }, provenanceFromFeatureStep(featureStep));
-			},
-		},
-
 		is: {
 			readsAt: Access.private,
 			contract: {},
@@ -425,15 +384,16 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		isIn: {
 			readsAt: Access.private,
 			contract: {},
-			gwta: `{value: ${DOMAIN_VARIABLE_VALUE}} is in {domain: ${DOMAIN_DOMAIN_KEY}}`,
+			gwta: `{value: ${DOMAIN_VARIABLE_VALUE}} is in {domain: ${DOMAIN_DOMAIN_NAME}}`,
 			predicate: PREDICATE.memberOf,
 			// A quantifier's line, such as every x in D is S, matches this pattern too, and a quantifier takes the line.
 			fallback: true,
-			description: "Holds where the value is one of the values the domain's set of declaration lists, or a variable set in it holds: member_of(V, D).",
+			description: "Holds where the value is a member of the set the name names: an item of the list a line binds it to, or a member of the declared set: member_of(V, D).",
 			action: async ({ value, domain }) => {
-				const members = await this.getWorld().shared.getDomainValues(domain);
-				if (members.error !== undefined) return actionNotOK(members.error);
-				return members.values.map(String).includes(String(value.value)) ? OK : actionNotOK(`"${String(statedValue(String(value.value), value.secret))}" is not in ${domain}`);
+				const set = await this.getWorld().shared.setMembers(domain);
+				if (isRefusal(set)) return actionNotOK(set.refused);
+				const text = textOfValue(value.value);
+				return set.members.map(textOfValue).includes(text) ? OK : actionNotOK(`"${String(statedValue(text, value.secret))}" is not in ${domain}`);
 			},
 		},
 		// Pattern matching: glob-style patterns for human-readable matching
@@ -464,9 +424,11 @@ class VariablesStepper extends AStepper implements IHasCycles {
 							? OK
 							: actionNotOK(`the value of ${value.term} doesn't match "${String(statedValue(actualPattern, interpolated.secret))}", ${readInPlace(inPlace)}`);
 				}
-				// value/pattern are text being compared: an unresolved {X} is literal data (e.g. a captured reply echoing
-				// "{StepperName}"), not a variable reference, so interpolate leniently and leave unknown braces in place.
-				const textOf = (item: unknown) => this.getWorld().shared.interpolate(typeof item === "string" ? item : JSON.stringify(item), featureStep, { lenient: true });
+				// A value in quotes is a template that keeps a name it doesn't fill, and a variable's value is data, in which a name in braces is text.
+				const textOf = async (item: unknown) => {
+					const text = typeof item === "string" ? item : JSON.stringify(item);
+					return value.origin === Origin.quoted ? await this.getWorld().shared.interpolate(text, featureStep, { lenient: true }) : { value: text, secret: false };
+				};
 				const statedPattern = statedValue(actualPattern, interpolated.secret);
 				// A list matches where one of its items does, each read as its own text.
 				if (Array.isArray(value.value)) {
@@ -520,44 +482,40 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		return verdict;
 	}
 
-	private registerSubdomain(domain: string, superdomains: readonly string[], featureStep: TFeatureStep) {
+	/** Binds the name `term` to a value of its domain. Refuses a value the domain's schema rejects with the domain to open, which states the values the domain takes,
+	 *  and any other failure with why. */
+	private async bind(term: string, { value, domain, secret }: TStepValue, featureStep: TFeatureStep): Promise<TActionResult> {
 		try {
-			const uniqueNames = Array.from(new Set(superdomains));
-			const domainKey = normalizeDomainKey(domain);
-			const registered = registeredRefusal(this.getWorld(), domainKey);
-			if (registered !== undefined) return registered;
-			const superdomainDefs: TRegisteredDomain[] = uniqueNames.map((name) => {
-				const normalized = normalizeDomainKey(name);
-				return registeredDomain(this.getWorld().domains, normalized, `the set of ${domainKey}`);
-			});
-			const enumSources = superdomainDefs.filter((entry): entry is TRegisteredDomain & { values: string[] } => Array.isArray(entry.values) && entry.values.length > 0);
-			const uniqueValues = Array.from(new Set(enumSources.flatMap((entry) => entry.values)));
-			const description = `Values inherited from ${uniqueNames.join(", ")}`;
-			if (enumSources.length === superdomainDefs.length && uniqueValues.length) {
-				registerDomains(this.getWorld(), [
-					[{ ...createEnumDomainDefinition({ name: domainKey, values: uniqueValues, description }), origin: originOf(this.getWorld(), featureStep) }],
-				]);
-				return OK;
-			}
-			const mergedSchema = superdomainDefs.map((entry): z.ZodType => entry.schema).reduce((merged, schema) => z.union([merged, schema]));
-			registerDomains(this.getWorld(), [[{ selectors: [domainKey], schema: mergedSchema, description, origin: originOf(this.getWorld(), featureStep) }]]);
+			await this.getWorld().shared.set({ term, value: textOfValue(value), domain, origin: Origin.var, secret }, provenanceFromFeatureStep(featureStep));
 			return OK;
 		} catch (error) {
-			return unparsedRefusal(SET_OF_FIELD.superdomains, error);
+			if (!(error instanceof z.ZodError)) return actionNotOK(unsetVariableRefusal(term, errorDetail(error)));
+			const domainKey = normalizeDomainKey(domain);
+			return actionNotOK(`${domainRejectsValueLead(domainKey, term)}${errorDetail(error)}. ${VALUE_TAKEN_REMEDY}`, { remedy: typeCollectionRemedy(domainKey) });
 		}
 	}
 
-	private registerValuesDomain(domain: string, values: string[], featureStep: TFeatureStep) {
+	/** Registers the set `domain` with the members its line states, or with those of the declared sets its line names, each once. */
+	private declareSet(domain: string, members: TSetMembers, featureStep: TFeatureStep): TActionResult {
+		const world = this.getWorld();
 		try {
 			const domainKey = normalizeDomainKey(domain);
-			const registered = registeredRefusal(this.getWorld(), domainKey);
+			const registered = registeredRefusal(world, domainKey);
 			if (registered !== undefined) return registered;
-			const definition = createEnumDomainDefinition({ name: domainKey, values, ordered: statedOptions(featureStep.action).includes(SET_OPTION.ordered) });
-			registerDomains(this.getWorld(), [[{ ...definition, origin: originOf(this.getWorld(), featureStep) }]]);
+			const values = "values" in members ? [...members.values] : [...new Set(members.sets.flatMap((name) => this.declaredMembers(name, domainKey)))];
+			const definition = createEnumDomainDefinition({ name: domainKey, values, ordered: statedOptions(featureStep.action).includes(ORDERED) });
+			registerDomains(world, [[{ ...definition, origin: originOf(world, featureStep) }]]);
 			return OK;
 		} catch (error) {
-			return unparsedRefusal(SET_OF_FIELD.values, error);
+			return unparsedRefusal(DECLARE_FIELD.members, error);
 		}
+	}
+
+	/** The members of the declared set `name`, which the set `into` takes. Throws where no domain of that name lists its values. */
+	private declaredMembers(name: string, into: string): readonly string[] {
+		const { values } = registeredDomain(this.getWorld().domains, normalizeDomainKey(name), `the set ${into}`);
+		if (values === undefined) throw new Error(notSetRefusal(name));
+		return values;
 	}
 
 	/** The types whose declarations dispatch hasn't written yet. */
@@ -581,31 +539,3 @@ class VariablesStepper extends AStepper implements IHasCycles {
 }
 
 export default VariablesStepper;
-
-// ======== Helpers ========
-
-/** Returns OK where the line states `set empty` and the variable is already set. */
-async function shouldSkipEmpty(featureStep: TFeatureStep, term: string, shared: FeatureVariables): Promise<typeof OK | undefined> {
-	if (!statedOptions(featureStep.action).includes(SET_OPTION.empty)) return undefined;
-	const resolved = await shared.resolveVariable({ term, origin: Origin.var }, featureStep, { secure: true });
-	return resolved.value !== undefined ? OK : undefined;
-}
-
-/** Sets a variable. Refuses a value its domain's schema rejects with the domain to open, which states the values the domain
- *  takes, and refuses any other failure with what failed and why. */
-async function trySetVariable(
-	shared: FeatureVariables,
-	opts: { term: string; value: TStepValueValue; domain: string; origin: TOrigin; readonly?: boolean; secret?: boolean },
-	provenance: TProvenanceIdentifier,
-): Promise<TActionResult> {
-	try {
-		await shared.set({ term: opts.term, value: opts.value, domain: opts.domain, origin: opts.origin, readonly: opts.readonly, secret: opts.secret }, provenance);
-		return OK;
-	} catch (error) {
-		if (error instanceof z.ZodError) {
-			const domainKey = normalizeDomainKey(opts.domain);
-			return actionNotOK(`${domainRejectsValueLead(domainKey, opts.term)}${errorDetail(error)}. ${VALUE_TAKEN_REMEDY}`, { remedy: typeCollectionRemedy(domainKey) });
-		}
-		return actionNotOK(unsetVariableRefusal(opts.term, errorDetail(error)));
-	}
-}

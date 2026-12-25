@@ -23,12 +23,10 @@ The main focus is Web applications, however Haibun provides steppers for other e
 **Prose** (description) lines start with **uppercase or symbols**, analogous to the objective prose of Haibun.
 **Steps** statements start with **lowercase** letters, analogous to the haikus of Haibun. Exceptions are Feature, Scenario and defined Wayfares.
 
-    set example to "test"
+    given example as "test"
     variable example is "test"
 
-Stop (ignored) words can be used at the start of statements and include given, when, then, and, should, then, I'm, I, am, an, a.
-
-A line written as a sentence, which starts with a capital and ends with `.`, `!`, `?`, `:` or `;`, is prose, even where removing a stop word such as "A" leaves a step's words. A heading such as `Scenario:` whose title ends with punctuation is still its heading. A line that starts with a symbol runs the step whose pattern matches it, and is prose where the step patterns don't match it.
+A line written as a sentence, which starts with a capital and ends with `.`, `!`, `?`, `:` or `;`, is prose. A heading such as `Scenario:` whose title ends with punctuation is still its heading. A line that starts with a symbol runs the step whose pattern matches it, and is prose where the step patterns don't match it.
 
 Steps can also be written as Typescript modules, analogous to kireji, identified with .feature.ts. They can be mixed with text form and are displayed in text form as they run. Kireji provides syntax checking and code-based navigation. See [examples in e2e-tests](e2e-tests/tests/features/).
 
@@ -36,7 +34,7 @@ Steps can also be written as Typescript modules, analogous to kireji, identified
 
 Code comments are supported like this:
 
-    set max_retries to "5" ;; allows retry logic
+    given max_retries as 5 ;; allows retry logic
 
 ## Variables & Domains
 
@@ -44,12 +42,14 @@ Variables enable parameterization and reusable test configurations between envir
 
 ### Scoping
 
-Variables and domains have Feature scope. They are maintained between wayfares and scenarios, and cleared between features. NB haibun doesn't mitigate variable collisions and side effects currently. Use meaningful and specific variable names.
+Variables and domains have Feature scope. A later scenario reads what an earlier one bound, and each feature starts without them.
 
-    set v to 1
+A line binds a name once in its block, and a block is the lines before a feature's first scenario, a scenario, or a wayfare. A second binding of the name in the same block is refused where the feature loads, with both lines named. Another block can bind the name again, and the lines after it read the new value.
+
+    given v as 1
 
     Wayfare: Demonstrate scoping
-    set v to 2
+    given v as 2
     waypoint Variable changed by waypoint
 
     Variable changed by waypoint
@@ -60,10 +60,10 @@ Variables and domains have Feature scope. They are maintained between wayfares a
 
 Use variables for configuration, test data, and efficiency.
 
-    set base_url to "https://example.com"
-    set timeout as number to 30
+    given base_url as "https://example.com"
+    given timeout as 30
 
-1. **Quoted values** (`"value"`) are treated as **exact text**.
+1. **Quoted values** (`"value"`) are **text**, in which a name in braces, such as `{base_url}`, is filled with its value. A backslash before the brace keeps it as text.
 2. **Environment variables** (`$NAME$`) resolve from the `HAIBUN_ENV` context.
 3. **Unquoted values** are resolved dynamically:
    - First, from any existing **Environment Variable**.
@@ -76,49 +76,49 @@ Use variables for configuration, test data, and efficiency.
 
 **1. Setting exact text**
 
-    set preferred language to "English"
+    given preferred language as "English"
     variable preferred language is "English"
 
 **2. Variable referencing (Unquoted)**
 
-    set interface language to preferred language
+    given interface language as preferred language
     variable interface language is "English"
 
 **3. Environment Variable**
 
 Resolves from `HAIBUN_ENV` (set in `package.json` for these tests).
 
-    set system override to $fromenv$
+    given system override as $fromenv$
     variable system override is "envvalue"
 
 **4. Environmental Fallthrough**
 
 If an unquoted variable exists in the environment, it takes precedence.
 
-    set external setting to fromenv
+    given external setting as fromenv
     variable external setting is "envvalue"
 
 **5. Read-only Variables**
 
 Environment variables cannot be overwritten.
 
-    not that set fromenv to "compromised"
+    not that given fromenv as "compromised"
 
 **6. Strictness**
 
 Referring to an undefined variable causes an error.
 
-    not that set missing setting to UndefinedVar
+    not that given missing setting as UndefinedVar
 
 **7. Literals**
 
-A variable's name starts with a letter, a digit or an underscore. An unquoted term that starts that way names a variable, and is refused where it doesn't name one, so a literal that starts with a letter is quoted. A number, and a term that starts with a symbol, as JSON, a path or a CSS selector does, are literals as written, and a dot in one isn't a field path.
+A variable's name is one word or several, of letters, digits, underscores, hyphens and apostrophes, each word starting with a letter, a digit or an underscore. It doesn't hold the words `as`, `is`, `and`, `or` and `then`, which end a name. An unquoted term that starts that way names a variable, and is refused where it doesn't name one, so a literal that starts with a letter is quoted. A number, and JSON, are literals as written. A value of a domain is the domain's name, a colon and the quoted text.
 
-    set greeting to "hello world"
-    not that set greeting to hello.world
-    set endpoint to /api/items
+    given greeting as "hello world"
+    not that given unread as hello.world
+    given endpoint as "/api/items"
     variable endpoint is "/api/items"
-    set alert as page-locator to #alerts .item.active
+    given alert as page-locator:"#alerts .item.active"
 
 #### Stepper variables
 
@@ -126,30 +126,32 @@ Some steppers provide variables that are updated when steps execute. For example
 
 ### Domains
 
-    set of roles is ["admin", "editor", "viewer"]
-    set user_role as roles to "admin"
+    declare set roles as "admin" and "editor" and "viewer"
+    given user_role as roles:"admin"
 
 #### Soundness and Validation
 
 Haibun enforces **soundness** by preventing invalid states. A variable cannot hold a value outside its domain.
 
-    not that set user_role as roles to "guest" ;; without `not that`, this would fail because "guest" is not in roles
+    not that given guest_role as roles:"guest" ;; without `not that`, this would fail because "guest" is not in roles
 
 #### Built-in domains
 
 `string`, `number`, `json`, `date`, and `page-locator`.
 
-    set count as number to 0
-    set config as json to {"enabled": true}
+    given attempts as 0
+    given options as {"enabled": true}
 
 #### Next values and sums
 
 Ordered sets enable state machines and efficient waypoint checks.
 
-    ordered set of statuses is ["draft", "review", "published"]
-    set doc_status as statuses to "draft"
-    set doc_status to the value after doc_status
-    variable doc_status is "review"
+    declare ordered set statuses as "draft" and "review" and "published"
+    given doc_status as statuses:"draft"
+    given next_status as the value after doc_status
+    variable next_status is "review"
+    given retries_left as max_retries - 1
+    variable retries_left is 4
 
 ##### Comparisons
 
@@ -162,17 +164,21 @@ Each registered domain is a Domain record the declarations derive. Where shu's G
 
 #### Composing values
 
-Use `compose` to build values from variables and literal text. Variable references use `{curly_braces}`.
+A quoted value holds text and the names of variables in `{curly_braces}`, each filled with its value.
 
-    set api_base to "https://api.example.com"
-    set version to "v2"
-    compose api_endpoint with {api_base}/{version}/users
+    given api_base as "https://api.example.com"
+    given version as "v2"
+    given api_endpoint as "{api_base}/{version}/users"
     variable api_endpoint is "https://api.example.com/v2/users"
 
-For explicit domain assignment:
+A value of a domain is filled the same way:
 
-    set username to "admin@example.com"
-    compose login_selector as page-locator with button:has-text(username)
+    given username as "admin@example.com"
+    given login_selector as page-locator:"button:has-text('{username}')"
+
+A value of random characters names its count, so each run has its own:
+
+    given passcode as 10 random characters
 
 ## Step Arguments & Interpolation
 
@@ -182,24 +188,23 @@ In Definitions: `waypoint Initialize entities for {name}` creates a variable `na
 
 Inside the wayfare `{name}` is the value the waypoint was called with, resolved as any variable is. In a variable's name it fills that part of the name. In backticks it names the variable to read.
 
-In Steps: `set published to article` uses the value of the variable `article`.
+In Steps: `given published as article` uses the value of the variable `article`.
 
-    set article to "Haibun Guide"
-    set published to article ;; sets 'published' to "Haibun Guide"
+    given article as "Haibun Guide"
+    given published as article ;; `published` is "Haibun Guide"
 
 ### Structured values and dot-path access
 
 Variables can hold structured (JSON) values. Fields are accessed via dot-path notation.
 
-    set config as json to {"host": "localhost", "port": 8080, "nested": {"enabled": true}}
+    given config as {"host": "localhost", "port": 8080, "nested": {"enabled": true}}
     variable config.host is "localhost"
     variable config.port is 8080
     variable config.nested.enabled is "true"
 
-Use `set from` to capture a step's output products into a variable. The step's results become a structured value with dot-path access.
+A name can also be bound to a statement, whose products become a structured value with dot-path access. The binding holds where the statement does.
 
-    set base_url to "https://example.com"
-    set info from show var base_url
+    given info as show var base_url
     variable info.value is "https://example.com"
     variable info.domain is "string"
 
@@ -211,8 +216,8 @@ A compound statement holds other statements in one line.
 
 `and`, `or` and `if … then` join statements, each the line of any step.
 
-    set x to "1"
-    if variable x is "1" then set y to "2"
+    given x as "1"
+    if variable x is "1" then given y as "2"
     variable x is "1" and variable y is "2"
     variable x is "3" or variable y is "2"
 
@@ -227,7 +232,7 @@ A line that would read in two ways is refused with both readings, and a statemen
 ### Statements that hold a statement
 
 - `not that {statement}` - Negation: the statement was refuted. A statement that is unknown, such as a refused call, leaves it unknown
-- `unknown whether {statement}` - The statement is unknown; state an expected refusal with `set r from unknown whether {statement}` and its `lacksAction`
+- `unknown whether {statement}` - The statement is unknown; state an expected refusal with `given r as unknown whether {statement}` and read its `action`
 - `some {variable} in {domain} is {check}` - Existential quantifier
 - `every {variable} in {domain} is {check}` - Universal quantifier
 - `until {statements} within {duration}` - Proves the statement again until it holds
@@ -245,14 +250,14 @@ Logic steps enable dependant workflows and limited conditional behavior.
 
 ### Conditionals
 
-    set env to "staging"
-    if variable env is "staging" then set debug to "true"
+    given env as "staging"
+    if variable env is "staging" then given debug as "true"
     variable debug is "true"
 
 An implication whose condition is refuted holds, and its action doesn't run.
 
-    if variable env is "production" then set debug to "false"
-    variable debug is "true"
+    if variable env is "production" then given minified as "true"
+    not that variable minified exists
 
 ### Negation
 
@@ -260,15 +265,20 @@ An implication whose condition is refuted holds, and its action doesn't run.
 
 ### Loops
 
-`until` runs an action again until the condition joined to it holds, for at most the duration it states.
+`until` runs an action again until the condition joined to it holds, for at most the duration it states. A name is bound once in a block, so a wayfare binds the counter's next value, and the loop applies its waypoint.
 
-    set counter as number to 0
-    until set counter to counter + 1 and variable counter is 3 within "5s"
+    given counter as 0
+
+    Wayfare: Count one more
+    given counter as counter + 1
+    waypoint the count goes on
+
+    until the count goes on and variable counter is 3 within "5s"
     variable counter is 3
 
 ### Quantifiers
 
-    set of numbers is [1, 2, 3]
+    given numbers as 1 and 2 and 3
 
 #### Existential (some)
 
@@ -280,18 +290,12 @@ An implication whose condition is refuted holds, and its action doesn't run.
 
 #### Composition
 
-Quantifiers compose naturally. Because `is` accepts any statement, nested quantifiers form compound logical expressions.
+A quantifier's `is` is followed by any one clause, another quantifier among them, so quantifiers nest.
 
 For example, to verify that every visited page matches some allowed pattern:
 
-    set of urls as [string]
-    set url1 as urls to "https://test.com/login"
-    set url2 as urls to "https://staging.com/dashboard"
-    
-    set of patterns as [string]
-    set p1 as patterns to "https://test.com/*"
-    set p2 as patterns to "https://staging.com/*"
-    
+    given urls as "https://test.com/login" and "https://staging.com/dashboard"
+    given patterns as "https://test.com/*" and "https://staging.com/*"
     every page in urls is some pattern in patterns is matches {page} with {pattern}
 
 This expresses: for every page in urls, there exists some pattern in patterns such that the page matches that pattern.
@@ -300,7 +304,7 @@ Variables bound in outer quantifiers (`{page}`) flow through to inner predicates
 
 #### Member domains
 
-A member domain holds runtime data that isn't explicitly set via `set` statements. It enables verification of emergent behaviors like network traffic, visited pages, and the patterns of the steps that ran.
+A member domain holds what a run records, which a line doesn't bind. It enables verification of emergent behaviors like network traffic, visited pages, and the patterns of the steps that ran.
 
 A quantifier ranges over a member domain's members as it ranges over any domain:
 
@@ -325,38 +329,36 @@ Steppers collect the members, and a feature's members are its own.
 
 `or` holds where at least one of the statements it joins holds, proved in order up to the first that does. It suits a few distinct conditions. `some` holds where a check holds of at least one member of a domain.
 
-    set Snack to "Lemon"
+    given Snack as "Lemon"
     variable Snack is "Lemon" or variable Snack is "Lime" or variable Snack is "Orange"
 
 `some` quantifies over a domain:
 
-    set of Citrus is [Lemon Lime Orange]
+    declare set Citrus as "Lemon" and "Lime" and "Orange"
     some fruit in Citrus is variable Snack is fruit
 
 This combines membership checks across multiple groups:
 
-    set of Berries is [Strawberry Raspberry]
-    set Snack to "Strawberry"
-    some fruit in Citrus is variable Snack is fruit or some fruit in Berries is variable Snack is fruit
+    declare set Berries as "Strawberry" and "Raspberry"
+    given Dessert as "Strawberry"
+    some fruit in Citrus is variable Dessert is fruit or some fruit in Berries is variable Dessert is fruit
 
 #### Conjunction (and)
 
 `and` holds where each statement it joins holds, proved in order. A later statement reads what an earlier one set:
 
-    set Basket to "Lemon"
-    variable Basket is "Lemon" and set count as number to 2 and variable count is less than 3
+    given Basket as "Lemon"
+    variable Basket is "Lemon" and given count as 2 and variable count is less than 3
 
-#### Super and subdomains
+#### Sets of sets
 
-    set of berries is [strawberry cucumber cherry]
-    set of seasonal as [berries]
-    set in-hand as seasonal to "cucumber"
+A set can hold the members of the sets it names:
 
-Currently, sets can contain defined values and open-ended values like strings, but this might change.
-
-    set of smoothie as [berries string]
-    set Tuesday as smoothie to [cucumber potato]
-    show var Tuesday
+    declare set berries as "strawberry" and "cherry"
+    declare set gourds as "cucumber" and "melon"
+    declare set seasonal as berries and gourds
+    given in-hand as seasonal:"cucumber"
+    variable in-hand is in seasonal
 
 ## File organization
 
@@ -405,8 +407,7 @@ NB Wayfares in a feature are definitions and do not run inline. They are only ex
 Wayfares represent high-level goals or workflows.
 
     Wayfare: Initialize System
-    set system_ready to "false"
-    set system_ready to "true"
+    given system_ready as "true"
     waypoint System is ready with variable system_ready is "true"
 
 ### Waypoints as goals
@@ -414,8 +415,7 @@ Wayfares represent high-level goals or workflows.
 Waypoints define verifiable goals with proof steps.
 
     Wayfare: Setup Database
-    set db_ready to "false"
-    set db_ready to "true"
+    given db_ready as "true"
     waypoint Database is initialized with variable db_ready is "true"
 
 ### Using ensure
@@ -436,23 +436,26 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
 
 ### Domain-driven workflows
 
-    ordered set of Ticket states is ["open", "assigned", "resolved", "closed"]
-    set ticket as Ticket states to "open"
+    declare ordered set ticket-states as "open" and "assigned" and "resolved" and "closed"
+    given ticket as ticket-states:"open"
+
+    Wayfare: Move a ticket on
+    given ticket as the value after ticket
+    waypoint the ticket moves on
 
     Wayfare: Process ticket
-    until set ticket to the value after ticket and variable ticket is "closed" within "5s"
+    until the ticket moves on and variable ticket is "closed" within "5s"
     waypoint Ticket is closed with variable ticket is "closed"
 
     ensure Ticket is closed
 
 ### Parameterized tests
 
-    set API Endpoint to "api.staging.example.com"
-    set API Timeout as number to 5000
+    given API Endpoint as "api.staging.example.com"
+    given API Timeout as 5000
 
     Wayfare: API health check
-    set API Status to "false"
-    set API Status to "true"
+    given API Status as "true"
     waypoint API responds with variable API Status is "true"
 
     ensure API responds
@@ -462,19 +465,22 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
 ### Pattern 1: Idempotent setup
 
     Wayfare: Environment setup
-    set Environment configured to "false"
-    set Environment configured to "true"
+    given Environment configured as "true"
     waypoint Environment is configured with variable Environment configured is "true"
 
     ensure Environment is configured
 
 ### Pattern 2: Efficient state checks
 
-    ordered set of Approval stages is ["draft", "reviewed", "approved"]
-    set Document stage as Approval stages to "draft"
+    declare ordered set approval-stages as "draft" and "reviewed" and "approved"
+    given Document stage as approval-stages:"draft"
+
+    Wayfare: Move a document on
+    given Document stage as the value after Document stage
+    waypoint the document moves on
 
     Wayfare: Approve document
-    until set Document stage to the value after Document stage and variable Document stage is "approved" within "5s"
+    until the document moves on and variable Document stage is "approved" within "5s"
     waypoint Document is at least reviewed with variable Document stage is more than "draft"
 
     Checks for minimum required state (at least "reviewed"), not exact state.
@@ -485,7 +491,7 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
 ### Pattern 3: Parameterized workflows
 
     Wayfare: Publish article
-    set published to article
+    given published as article
     waypoint Article {article} is published with variable published is article
 
     ensure Article "Writing haibuns" is published
@@ -494,24 +500,24 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
 
 A talent agency can have different types of clients, including artists and venues. Each client has different considerations, such as if they are signed or advertised. The artist has to agree to each of these states.
 
-    ordered set of client status is ["negotiating", "agreed"]
-    
+    declare ordered set client-status as "negotiating" and "agreed"
+
     Wayfare: Engage a client
-    set {name}/signed as client status to "negotiating"
-    set {name}/popular as client status to "negotiating"
-    waypoint Engaged {name} with variable {name}/signed exists
-    
+    given {name} signed as client-status:"negotiating"
+    given {name} popular as client-status:"negotiating"
+    waypoint Engaged {name} with variable {name} signed exists
+
     Wayfare: Foster a client
-    set {name}/{concern} to the value after {name}/{concern}
-    waypoint {name} is past negotiating on {concern} with variable {name}/{concern} is more than "negotiating"
-    
+    given {name} {concern} as the value after {name} {concern}
+    waypoint {name} is past negotiating on {concern} with variable {name} {concern} is more than "negotiating"
+
     ensure Engaged "Theatre Z"
     ensure Engaged "Le Artiste"
     ensure "Le Artiste" is past negotiating on "signed"
-    
-    variable Theatre Z/signed is "negotiating"
-    variable Le Artiste/signed is "agreed"
-    variable Le Artiste/popular is "negotiating"
+
+    variable Theatre Z signed is "negotiating"
+    variable Le Artiste signed is "agreed"
+    variable Le Artiste popular is "negotiating"
 
 ## Next steps
 

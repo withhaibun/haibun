@@ -9,10 +9,9 @@ Scenario: All visited pages start with allowed prefix
     serve files at "/static" from "visited-pages"
     webserver is listening for "visited-pages"
     
-    set of Allowed patterns as [string]
-    compose localhost as Allowed patterns with {Web Server}/static/*
+    given Allowed patterns as "{Web Server}/static/*"
     
-    compose page 1 with {Web Server}/static/page1.html
+    given page 1 as "{Web Server}/static/page1.html"
     go to the page 1 webpage
     see "Page 1"
     click "Go to Page 2"
@@ -26,8 +25,7 @@ Scenario: All visited pages start with allowed prefix
     
     A second check verifies that the browser didn't visit a page on external.com.
     
-    set of External patterns as [string]
-    set external as External patterns to "https://external.com/*"
+    given External patterns as "https://external.com/*"
     
     not that some page in visited pages is some pattern in External patterns is matches {page} with {pattern}
 

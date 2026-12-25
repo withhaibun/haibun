@@ -392,7 +392,7 @@ describe("restarting an instance", () => {
 });
 
 describe("a run of statements", () => {
-	const LINES = ['set "greeting" to "hello --once"', 'variable greeting is "hello --once"'];
+	const LINES = ['given greeting as "hello --once"', 'variable greeting is "hello --once"'];
 	const stating = (supervisor: InstanceStepper, where: string) =>
 		(supervisor.steps.startRunStating.action as (a: { statements: string[]; where: string; run: string }) => Promise<TResult>)({ statements: LINES, where, run: "asked" });
 

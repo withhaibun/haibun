@@ -89,18 +89,18 @@ describe("expand features", () => {
 
 describe("env vars", () => {
 	it("env or var or literal finds env", async () => {
-		const feature = { path: "/features/test.feature", content: `set x to $what$` };
+		const feature = { path: "/features/test.feature", content: "given x as $what$" };
 		const envVariables = { what: "env" };
 		const { world } = await passWithDefaults([feature], varsStepper, { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(await world.shared.get("x")).toBe("env");
 	});
 	it("env or var or literal finds var", async () => {
-		const feature = { path: "/features/test.feature", content: `set what to "var"\nset x to what` };
+		const feature = { path: "/features/test.feature", content: `given what as "var"\ngiven x as what` };
 		const { world } = await passWithDefaults([feature], varsStepper);
 		expect(await world.shared.get("x")).toBe("var");
 	});
 	it("env or var or literal does not fallthrough to literal", async () => {
-		const feature = { path: "/features/test.feature", content: `set x to what` };
+		const feature = { path: "/features/test.feature", content: "given x as what" };
 		const { world } = await failWithDefaults([feature], varsStepper);
 		expect(await world.shared.get("x")).toBeUndefined();
 	});

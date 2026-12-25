@@ -194,7 +194,7 @@ export const isUnresolved = ({ action }: Pick<TFeatureStep, "action">): boolean 
 
 // U-DECISION: an action that a transport's call builds omits its options field, and statedOptions reads that absence as an empty list.
 /** A step a line resolves to: its step, the value of each placeholder, and the name of each option the line states, such as
- *  `empty` in `set empty x to "1"`. */
+ *  `ordered` in `declare ordered set sizes as "S" and "M"`. */
 /** A resolved step. `case` is the case of a step with cases that the call states, once its dispatch reads it, and `step` is then that case's step. */
 export type TStepAction = { actionName: string; stepperName: string; step: TStepperStep; stepValuesMap?: TStepValuesMap; options?: string[]; case?: string };
 

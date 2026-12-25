@@ -58,6 +58,6 @@ describe("a waypoint line", () => {
 		expect(waypointDeclared('waypoint Said with "Le Artiste" is past negotiating on "signed"')).toEqual({ outcome: "Said", proof: '"Le Artiste" is past negotiating on "signed"' });
 		expect(waypointDeclared('waypoint Named with variable name is "Ada" and passes')).toEqual({ outcome: "Named", proof: 'variable name is "Ada" and passes' });
 		expect(waypointDeclared("waypoint Logged in")).toEqual({ outcome: "Logged in" });
-		expect(waypointDeclared("set x to 1")).toBeUndefined();
+		expect(waypointDeclared("given x as 1")).toBeUndefined();
 	});
 });

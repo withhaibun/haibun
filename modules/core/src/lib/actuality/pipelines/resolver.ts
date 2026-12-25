@@ -25,7 +25,8 @@ import type { TRegisteredDomain } from "../../domains/resources.js";
 import { heldPerEntries, heldPerSteps } from "../../steps/derivations/held-per-entries.js";
 import { declaredSteps, patternOfStep, predicateOf, provedPattern } from "../../steps/derivations/predicate-registry.js";
 import { astToLine, joinedWithinRefusal, valuesOf } from "../../steps/derivations/statement-ast.js";
-import { holdsConnective, LineReadings, readingText, textsJoined } from "../../steps/derivations/line-readings.js";
+import { bracketed, holdsConnective, LineReadings, readingText, textsJoined } from "../../steps/derivations/line-readings.js";
+import { BlockNames } from "../../steps/derivations/block-names.js";
 import { LOOSENESS, loosenessOf, LIST_CONNECTIVES, takenBy, type TLooseness } from "../../steps/domains/connectives.js";
 import { refuseUnqualified } from "../../steps/derivations/qualifier-refusal.js";
 import { refuseUnlimitedWaits } from "../../steps/derivations/event-wait.js";
@@ -123,10 +124,10 @@ export const lineMatchesNoStepRefusal = (line: string): string =>
 	`"${line}" doesn't match a step${/^(["`]).*\1$/.test(line) ? ". State the statement without its outer quotes" : ""}`;
 /** The message for a line that holds a connective, where a text the connective joins isn't a statement, with the detail of why it isn't. */
 export const joinsNoStatementRefusal = (line: string, detail: string): string => `${lineMatchesNoStepRefusal(line)}, and its connectives don't join statements: ${detail}`;
-// C-DECISION: a line that reads in several ways is refused with each reading. No rule prefers one of them, since a reader couldn't see which rule applied.
-/** The message for a line that reads in several ways, which states each: a line of `readingText`, with brackets around each statement the reading holds. */
+// C-DECISION: a line that reads in several ways is refused with two of its readings or more, and without their count, since a long line can have more than a parse can list. No rule prefers one of them, since a reader couldn't see which rule applied.
+/** The message for a line that reads in several ways, which states those `LineReadings` holds: a line of `readingText`, with brackets around each statement the reading holds. */
 export const severalReadingsRefusal = (line: string, readings: readonly string[]): string =>
-	`"${line}" reads in ${readings.length} ways: ${readings.map((reading) => `\`${reading}\``).join(", or ")}. State the statements on lines of their own, or state those it joins as a waypoint and name the waypoint's outcome`;
+	`"${line}" reads in more than one way: ${readings.map((reading) => `\`${reading}\``).join(", or ")}. State the statements on lines of their own, or state those it joins as a waypoint and name the waypoint's outcome`;
 /** The message for the text of a call's parameter that doesn't state the statements a connective joins, which names the connective's words. */
 export const notJoinedRefusal = (text: string, words: string): string => `"${text}" doesn't join statements by \`${words.trim()}\``;
 /** The message for a statement a line holds that doesn't resolve to one step, with the detail of why it doesn't. */
@@ -197,7 +198,7 @@ export class Resolver {
 	/** Parses each rule a step states that isn't parsed, each line as a statement is: to one step, its terms held to their domains where it
 	 *  runs, or a Resolver error step where it doesn't resolve. */
 	private parseRules(): void {
-		parseStatedRules(this.steppers, ({ in: line, source }) => this.statementOfLine(line, source, [0]));
+		parseStatedRules(this.steppers, ({ in: line, source }, names) => this.statementOfLine(line, source, [0], names));
 	}
 
 	/** What each of `lines`, those of the feature at `path`, is. A line states a rule where a step's resolveFeatureLine consumes it, each called in the steppers'
@@ -248,6 +249,7 @@ export class Resolver {
 		const kinds = this.kindsOf(feature.path, allLines, (at) => sourcePathOf(itemAt(feature.expanded, at).feature));
 		this.parseRules();
 		let seq = 0;
+		let names = new BlockNames();
 		// A pending scenario's lines state steps the steppers don't provide yet, so they aren't resolved, up to the next heading.
 		let pending = false;
 		for (const [i, featureLine] of feature.expanded.entries()) {
@@ -269,13 +271,17 @@ export class Resolver {
 			seq++;
 
 			try {
-				const action = this.findSingleStepAction(actionable);
+				const read = this.lineReadings(actionable);
+				const action = this.findSingleStepAction(actionable, read);
 				if (action.actionName === SCENARIO_START) {
 					seq = 0;
+					names = new BlockNames();
 					pending = isPendingScenario(actionable);
 				}
 				const source = { path: featureLine.feature.base + featureLine.feature.path, lineNumber: featureLine.lineNumber };
-				steps.push(refuseUnboundedLists(refuseUnlimitedWaits(refuseUnqualified(this.withStatements({ source, in: featureLine.line, seqPath: [seq], action })))));
+				steps.push(
+					names.holding(refuseUnboundedLists(refuseUnlimitedWaits(refuseUnqualified(this.withStatements({ source, in: featureLine.line, seqPath: [seq], action }, read))))),
+				);
 			} catch (e) {
 				errors.push({ featureLine, error: asError(e) });
 			}
@@ -294,26 +300,37 @@ export class Resolver {
 	 * than a letter resolves to a prose step when it doesn't match a step. A pattern matches a line as
 	 * written.
 	 */
-	findSingleStepAction(line: string): TStepAction {
-		return this.refusingWritten(line, statedCase(statingDuration(line, this.parsedStepAction(line))));
+	findSingleStepAction(line: string, read = this.lineReadings(line)): TStepAction {
+		return this.refusingWritten(line, statedCase(statingDuration(line, this.parsedStepAction(line, LOOSENESS.implication, read))));
 	}
 
-	/** Returns the one step a line parses to, as findSingleStepAction does, without holding the terms it writes to their domains.
-	 *  Where a line matches several steps, a step whose domain refuses a term the line writes doesn't take the line. `looseness` states how loosely the statement
-	 *  the line states may hold together, where another statement holds it. */
-	parsedStepAction(line: string, looseness: TLooseness = LOOSENESS.implication): TStepAction {
+	/** Returns the one step a line parses to, as findSingleStepAction does, without holding the terms it writes to their domains. `looseness` states how loosely the statement
+	 *  the line states may hold together, where another statement holds it, and `read` reads the line that holds it. */
+	parsedStepAction(line: string, looseness: TLooseness = LOOSENESS.implication, read = this.lineReadings(line)): TStepAction {
 		const sentence = SENTENCE.test(line);
-		if (!sentence && holdsConnective(line)) return this.joinedStepAction(line, looseness);
+		if (!sentence && holdsConnective(line)) return this.joinedStepAction(line, looseness, read);
 		const found = this.findActionableSteps(line).filter((a) => !sentence || writtenCapitalized(a.step));
 		if (found.length === 0 && (sentence || STARTS_WITH_NON_LETTER.test(line))) return this.selectStep(line, this.proseSteps());
-		const admitted = found.length > 1 ? found.filter((action) => this.refusalOf(action) === undefined) : found;
-		return this.selectStep(line, admitted.length === 0 ? found : admitted);
+		return this.selectStep(line, this.taking(found, read));
+	}
+
+	/** Those of the steps a line matches that take it: a step whose place holds a text that isn't a statement doesn't, and neither does one whose domain refuses a term. Where none is
+	 *  left, those that remained before, so the line's refusal states why. */
+	private taking(found: TStepAction[], read: LineReadings): TStepAction[] {
+		if (found.length < 2) return found;
+		const kept = (steps: TStepAction[], takes: (action: TStepAction) => boolean) => {
+			const taking = steps.filter(takes);
+			return taking.length === 0 ? steps : taking;
+		};
+		return kept(
+			kept(found, (action) => read.holds(action)),
+			(action) => this.refusalOf(action) === undefined,
+		);
 	}
 
 	/** Returns the one step a line that holds a connective parses to: the connective's step, or a step whose pattern takes the whole line. Throws where the line reads in
 	 *  more than one way, stating each, and where it doesn't read. */
-	private joinedStepAction(line: string, looseness: TLooseness): TStepAction {
-		const read = this.lineReadings();
+	private joinedStepAction(line: string, looseness: TLooseness, read: LineReadings): TStepAction {
 		const readings = read.of(line, looseness);
 		if (readings.length === 0) {
 			if (STARTS_WITH_NON_LETTER.test(line)) return this.selectStep(line, this.proseSteps());
@@ -339,13 +356,13 @@ export class Resolver {
 	/** The refusal of the first text the connectives of `line` join that isn't a statement, or undefined where each is one. */
 	private unreadText(line: string, read: LineReadings): string | undefined {
 		const unread = textsJoined(line).find((text) => !read.reads(text, LOOSENESS.implication));
-		return unread === undefined ? undefined : joinsNoStatementRefusal(line, this.whyUnresolved(unread));
+		return unread === undefined ? undefined : joinsNoStatementRefusal(line, this.whyUnresolved(unread, read));
 	}
 
 	/** Why a statement doesn't resolve to one step, as the refusal of a line that holds it states. */
-	private whyUnresolved(statement: string): string {
+	private whyUnresolved(statement: string, read: LineReadings): string {
 		try {
-			refuseProse(this.nestedStep(statement, undefined, [], LOOSENESS.implication));
+			refuseProse(this.nestedStep(statement, undefined, [], LOOSENESS.implication, read));
 		} catch (e) {
 			return statementDoesNotResolve(statement, errorDetail(e));
 		}
@@ -353,19 +370,24 @@ export class Resolver {
 	}
 
 	/** A reader of one line by the steps a line may resolve to. */
-	private readonly lineReadings = (): LineReadings => new LineReadings((text) => this.findActionableSteps(text), this.resolvable(this.steppers).connectives);
+	private readonly lineReadings = (line: string): LineReadings => new LineReadings(line, (text) => this.findActionableSteps(text), this.resolvable(this.steppers).connectives);
 
 	/** The text of each statement the value of the placeholder `name` holds, where its domain holds statements: each its connective joins, or the one it states. Refuses a
 	 *  call's value that doesn't join statements by the connective of its parameter, or that joins them in several ways, as `invalid` at the placeholder. */
-	private statementsIn(name: string, { domain, term }: TStepValue): readonly string[] | undefined {
+	private statementsIn(name: string, { domain, term }: TStepValue, read: LineReadings): readonly string[] | undefined {
 		if (takesOneStatement(domain)) return [term];
 		const connective = LIST_CONNECTIVES.get(domain);
 		if (connective === undefined) return undefined;
-		const read = this.lineReadings();
-		const readings = read.of(term, connective.looseness).filter(({ action }) => action.step.gwta === connective.pattern);
-		const statements = readings.map(({ joined }) => joined?.[connective.place])[0];
-		if (statements !== undefined && readings.length === 1) return statements;
-		const detail = readings.length > 1 ? severalReadingsRefusal(term, readings.map(readingText)) : (this.unreadText(term, read) ?? notJoinedRefusal(term, connective.words));
+		const ways = read.joinedBy(term, connective);
+		const [statements, ...more] = ways;
+		if (statements !== undefined && more.length === 0) return statements;
+		const detail =
+			statements !== undefined
+				? severalReadingsRefusal(
+						term,
+						ways.map((joined) => bracketed(joined, connective.words)),
+					)
+				: (this.unreadText(term, read) ?? notJoinedRefusal(term, connective.words));
 		throw refusalError(fieldRefusal(name, detail), detail);
 	}
 
@@ -374,7 +396,7 @@ export class Resolver {
 	refusalOf(action: TStepAction): TRefusedTerm | undefined {
 		const refusing = this.refusingDomains(this.steppers);
 		for (const [name, value] of Object.entries(action.stepValuesMap === undefined ? {} : action.stepValuesMap)) {
-			const refusal = refusing.get(value.domain)?.(value.term, this.steppers);
+			const refusal = refusing.get(value.domain)?.(value.term, this.steppers, value.origin);
 			if (refusal !== undefined) return { name, domain: value.domain, term: value.term, refusal };
 		}
 		return undefined;
@@ -440,8 +462,8 @@ export class Resolver {
 	 *  statement that resolves to a step, so a heading that closes with the words, as `Scenario: A second run is refused` does, and a
 	 *  line whose opening words match no step aren't the reading's. A candidate that wraps a statement holds the closing words in its
 	 *  statement, which is parsed in turn, so it is the line's step: `not that passes is refused` negates the reading. A candidate that
-	 *  takes no statement would read the closing words as part of its last value, as `set x to "2" is refused` would set x to all that
-	 *  follows, so the reading is the line's step in its place. */
+	 *  takes no statement would read the closing words as part of its last value, as `show var x is refused` would show the variable `x is
+	 *  refused`, so the reading is the line's step in its place. */
 	private readingClosingWords(candidates: TStepAction[]): TStepAction[] {
 		const [reading, ...more] = candidates.filter((a) => a.step.reading === READING.refused);
 		if (reading === undefined || more.length > 0) return candidates;
@@ -456,13 +478,20 @@ export class Resolver {
 	 *  it holds at any depth, doesn't resolve to one step, or where a domain refuses a term the line writes. The limit a list or a wait states
 	 *  is checked on a feature's line and by the step as it runs. */
 	parsedStep(line: string, source: TFeatureStep["source"], seqPath: TSeqPath): TFeatureStep {
-		return refuseUnqualified(this.withStatements({ source, in: line, seqPath, action: this.findSingleStepAction(line) }));
+		const read = this.lineReadings(line);
+		return refuseUnqualified(this.withStatements({ source, in: line, seqPath, action: this.findSingleStepAction(line, read) }, read));
+	}
+
+	/** The step each line of one block parses to, as `parsedStep` reads a line. Throws where a line doesn't resolve, or binds a name that another line of the block binds. */
+	parsedBlock(lines: readonly string[], source: TFeatureStep["source"]): TFeatureStep[] {
+		const names = new BlockNames();
+		return lines.map((line, at) => names.holding(this.parsedStep(line, source, [at])));
 	}
 
 	/** A step with each statement its values hold parsed to its steps, by its placeholder: a statement's one line, each statement a connective
 	 *  joins, or each line of the backgrounds a placeholder names, one level below the step. A call's value may state a statement or a list of names as
-	 *  data. Throws where a statement doesn't resolve to one step, naming the statement. */
-	withStatements(step: Omit<TFeatureStep, "statements">): TFeatureStep {
+	 *  data. Throws where a statement doesn't resolve to one step, naming the statement. `read` reads the line that states the step. */
+	withStatements(step: Omit<TFeatureStep, "statements">, read = this.lineReadings(step.in)): TFeatureStep {
 		const { stepValuesMap } = step.action;
 		const statements = new Map(
 			Object.entries(stepValuesMap === undefined ? {} : stepValuesMap).flatMap(([name, value]) => {
@@ -470,8 +499,8 @@ export class Resolver {
 				const takes = takenBy(value.domain);
 				if (takes === undefined) return [];
 				const stated = takesOneStatement(value.domain) ? StatedStatementSchema.safeParse(value.value).data : undefined;
-				const held: readonly TStatementValue[] | undefined = stated === undefined ? this.statementsIn(name, value) : [stated];
-				return held === undefined ? [] : [[name, held.map((one, at) => this.statementStep(one, name, takes, step, at))] as const];
+				const held: readonly TStatementValue[] | undefined = stated === undefined ? this.statementsIn(name, value, read) : [stated];
+				return held === undefined ? [] : [[name, held.map((one, at) => this.statementStep(one, name, takes, step, at, read))] as const];
 			}),
 		);
 		if (step.action.step.reading === READING.notThat) refuseNegatedWithoutProof(step.in, [...statements.values()].flat());
@@ -491,15 +520,22 @@ export class Resolver {
 
 	// U-DECISION: a statement a line holds resolves to one step as it loads, and its terms are held to their domains where it runs, as
 	// a line resolves then. A domain's refusal reads the world as it stands, and a statement runs after the lines before it, which can
-	// declare the class or the domain its term names, as `set of Ticket …` declares the class a later statement names.
+	// declare the class or the domain its term names, as `declare type Ticket …` declares the class a later statement names.
 	/** The step a statement the placeholder `name` of `step` holds parses to, at the statement's place below the step, where the placeholder takes a statement that holds
 	 *  together at least as tightly as `takes` states. Throws where it doesn't resolve to one step, naming the statement: the refusal its resolution carries, or else `invalid`
 	 *  at the placeholder. */
-	private statementStep(statement: TStatementValue, name: string, takes: TLooseness, { source, seqPath }: Pick<TFeatureStep, "source" | "seqPath">, at: number): TFeatureStep {
+	private statementStep(
+		statement: TStatementValue,
+		name: string,
+		takes: TLooseness,
+		{ source, seqPath }: Pick<TFeatureStep, "source" | "seqPath">,
+		at: number,
+		read: LineReadings,
+	): TFeatureStep {
 		const path = [...seqPath, at];
 		try {
 			return typeof statement === "string"
-				? refuseProse(this.nestedStep(statement, source, path, takes))
+				? refuseProse(this.nestedStep(statement, source, path, takes, read))
 				: dispatchedStatement(statement, this.steppers, this.domains, source, path);
 		} catch (e) {
 			const detail = statementDoesNotResolve(lineOfStatementValue(statement), errorDetail(e));
@@ -507,35 +543,39 @@ export class Resolver {
 		}
 	}
 
-	/** The step a rule's line, or a background's line a statement names, parses to at `seqPath`, or, where it doesn't resolve to one step, a Resolver error
-	 *  step whose action returns why. Its terms are held to their domains where it runs (`heldToDomains`). */
-	statementOfLine(line: string, source: TFeatureStep["source"], seqPath: TSeqPath): TFeatureStep {
-		return orUnresolved(line, source, seqPath, () => this.nestedStep(line, source, seqPath, LOOSENESS.implication));
+	/** The step a rule's line, or a background's line a statement names, parses to at `seqPath`, or, where it doesn't resolve to one step or binds a name of `names` again, those of
+	 *  its block, a Resolver error step whose action returns why. Its terms are held to their domains where it runs (`heldToDomains`). */
+	statementOfLine(line: string, source: TFeatureStep["source"], seqPath: TSeqPath, names = new BlockNames()): TFeatureStep {
+		return orUnresolved(line, source, seqPath, () => names.holding(this.nestedStep(line, source, seqPath, LOOSENESS.implication)));
 	}
 
 	/** The step a nested line parses to at `seqPath`, as a statement that holds together at least as tightly as `takes` states, without holding its terms to their domains. */
-	private nestedStep(line: string, source: TFeatureStep["source"], seqPath: TSeqPath, takes: TLooseness): TFeatureStep {
-		return this.withStatements({ source, in: line, seqPath, action: statingDuration(line, this.parsedStepAction(line, takes)) });
+	private nestedStep(line: string, source: TFeatureStep["source"], seqPath: TSeqPath, takes: TLooseness, read = this.lineReadings(line)): TFeatureStep {
+		return this.withStatements({ source, in: line, seqPath, action: statingDuration(line, this.parsedStepAction(line, takes, read)) }, read);
 	}
 
-	/** The domains whose bare term holds a connective's words as its own: a title, and each the steppers declare, derived again only where the steppers change. */
+	/** Whether a term holds a connective's words as its own, by each domain whose terms can: a title, and each the steppers declare, derived again only where the steppers change. */
 	private readonly connectiveHolders = heldPerEntries(
 		(steppers: readonly AStepper[]) => steppers,
-		(steppers: readonly AStepper[]): ReadonlySet<string> =>
-			new Set([
-				DOMAIN_TITLE,
-				...steppers.flatMap((stepper) => declaredDomains(stepper).flatMap(({ selectors, holdsConnectives }) => (holdsConnectives === true ? selectors : []))),
+		(steppers: readonly AStepper[]): ReadonlyMap<string, NonNullable<TDomainDefinition["holdsConnectives"]>> =>
+			new Map([
+				[DOMAIN_TITLE, () => true],
+				...steppers.flatMap((stepper) =>
+					declaredDomains(stepper).flatMap(({ selectors, holdsConnectives }) =>
+						holdsConnectives === undefined ? [] : selectors.map((selector) => [selector, holdsConnectives] as const),
+					),
+				),
 			]),
 	);
 
-	// C-DECISION: a term that isn't quoted doesn't hold a connective, so the words between two statements always join them. A title and a class expression hold a
+	// C-DECISION: a term that isn't quoted doesn't hold a connective, so the words between two statements always join them. A title, a class expression and a list hold a
 	// connective's words as their own, by their domain.
-	/** Whether a line writes a term that holds a connective outside quotes, where the term's domain doesn't hold connectives of its own. */
+	/** Whether a line writes a term that holds a connective outside quotes, where the connective's words aren't the term's own. */
 	private termHoldsConnective({ values, written }: TPhraseMatch): boolean {
 		const holders = this.connectiveHolders(this.steppers);
 		return Object.entries(written).some(([name, text]) => {
 			const domain = values[name]?.domain;
-			return domain !== undefined && takenBy(domain) === undefined && !holders.has(domain) && holdsConnective(text);
+			return domain !== undefined && takenBy(domain) === undefined && holdsConnective(text) && holders.get(domain)?.(text) !== true;
 		});
 	}
 

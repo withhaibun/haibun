@@ -7,7 +7,7 @@ describe("causeLineOf", () => {
 	it("states a structured refusal's cause from its data, without the remedy its error text states", () => {
 		const remedy = { do: "edit", field: "disjointWith" } as const;
 		const refused = { cause: REFUSAL_CAUSE.invalid, field: "disjointWith", issue: "undeclared-type" } as const;
-		const refusal = { refused, remedy, error: `VariablesStepper-defineHypermediaDomain: ${causeSaid(refused)} (${remedySaid(remedy)})` };
+		const refusal = { refused, remedy, error: `VariablesStepper-declareType: ${causeSaid(refused)} (${remedySaid(remedy)})` };
 		expect(causeLineOf(refusal)).toBe(causeSaid(refused));
 		expect(causeLineOf(refusal)).not.toContain(remedySaid(remedy));
 	});

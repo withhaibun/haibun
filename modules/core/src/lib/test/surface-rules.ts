@@ -217,7 +217,7 @@ export function downstreamNameFindings(
  *  states an expected refutation, whose refusal and witness the line after it reads, so it isn't a safety check. */
 const ABSENCE_CHECKS: readonly TWordFinding[] = [
 	{ pattern: /\b(?:exactly|at most) 0,?\s+individuals of\b/gi, finding: "states a safety check as an absence of a class expression's members" },
-	{ pattern: /(?<!\bfrom )\bnot that individual \S+ is a\b/gi, finding: "states a safety check as a negated membership" },
+	{ pattern: /(?<!\bas )\bnot that individual \S+ is a\b/gi, finding: "states a safety check as a negated membership" },
 ];
 
 /** A style that stops a reader selecting text, which a reader then can't copy. A drag that would select text is stopped where it

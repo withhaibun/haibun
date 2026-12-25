@@ -439,7 +439,7 @@ export const verdictOf = (result: TActionResult): TVerdict => (result.verdict ==
 export type TStepValueValue = unknown;
 export type TStepArgs = Record<string, TStepValueValue>;
 
-export type TStepValue = { term: string; domain: string; value?: TStepValueValue; origin: TOrigin; readonly?: boolean; secret?: boolean };
+export type TStepValue = { term: string; domain: string; value?: TStepValueValue; origin: TOrigin; secret?: boolean };
 
 export type TProvenanceIdentifier = { in?: string; seq: number[]; when: string };
 

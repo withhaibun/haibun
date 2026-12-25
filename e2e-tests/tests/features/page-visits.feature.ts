@@ -41,8 +41,8 @@ export const features: TKirejiExport = {
 		`↑ Verifies two page visits. The second ensure of haibunUrl passes its proof without a visit.`,
 
 		`The next steps verify that every HTTP request reached the host of the feature's web server.`,
-		`set of "${ALLOWED_HOSTS}" is ["${SITE_HOST}"]`,
-		`every host in http-trace hosts is some allowed in "${ALLOWED_HOSTS}" is matches {host} with "{allowed}"`,
+		`given ${ALLOWED_HOSTS} as "${SITE_HOST}"`,
+		`every host in http-trace hosts is some allowed in ${ALLOWED_HOSTS} is matches {host} with "{allowed}"`,
 		`↑ Every host in the HTTP trace matches an allowed host.`,
 
 		`every request in http-trace is variable request.status is less than 400`,

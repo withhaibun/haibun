@@ -33,14 +33,14 @@ export const features: TKirejiExport = {
 		...cacheSectionOpen(CLIENT_CACHE_SECTION.held),
 		"The device is read after the view opens, so the list is waited for by the control that exists only once an earlier actuality is held, rather than read the moment the view attaches.",
 		`wait for ${T["client-cache-read-earlier"]}`,
-		`set cachedActualities to ${readTerm(T["client-cache-view"])}.text`,
+		`given cachedActualities as ${readTerm(T["client-cache-view"])}.text`,
 		'matches cachedActualities with "*An actuality to come back to*"',
-		`set readingNow to ${readTerm(T["client-cache-reading"])}.text`,
+		`given readingNow as ${readTerm(T["client-cache-reading"])}.text`,
 		'matches readingNow with "*Reading an actuality this device holds*"',
 
 		"Reading the actuality before it makes every view of actuality read that one instead, from its newest feature. It is not the actuality this site is recording, so its rows come from the records this device holds, and the monitor shows them.",
 		click({ target: T["client-cache-read-earlier"] }),
-		`set readingEarlier to ${readTerm(T["client-cache-reading"])}.text`,
+		`given readingEarlier as ${readTerm(T["client-cache-reading"])}.text`,
 		'matches readingEarlier with "*An actuality to come back to*"',
 		`wait for ${T["monitor-log-stream"]}`,
 
@@ -53,7 +53,7 @@ export const features: TKirejiExport = {
 		"A reader who chose an earlier actuality returns to the actuality being recorded through the page's time control. Its control for now releases the moment they picked and the actuality they chose, so every view reads the actuality this site is recording again.",
 		click({ target: T["time-offset"] }),
 		click({ target: T["playback-live"] }),
-		`set readingAgain to ${readTerm(T["client-cache-reading"])}.text`,
+		`given readingAgain as ${readTerm(T["client-cache-reading"])}.text`,
 		'matches readingAgain with "*Reading an actuality this device holds*"',
 	],
 };

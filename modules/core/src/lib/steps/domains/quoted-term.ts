@@ -35,3 +35,34 @@ export function textOfQuotedTerm(term: string): string | undefined {
 	const written = QUOTED_TERM.exec(term)?.[1];
 	return written === undefined ? undefined : quotedText(written);
 }
+
+/** The delimiters of a text's quoted and backticked terms and of its JSON values, each opening one with its closing one. */
+const DELIMITED: Readonly<Record<string, string>> = { '"': '"', "`": "`", "{": "}", "[": "]" };
+
+/** Yields each place of `words` in `text` outside a quoted or a backticked term and a JSON value, reading the text no further than its caller asks. */
+export function* placesOutside(text: string, words: string): Generator<number> {
+	const open: string[] = [];
+	for (let at = 0; at < text.length; at++) {
+		const char = text.charAt(at);
+		const closing = open.at(-1);
+		if (closing === '"' && char === "\\") at++;
+		else if (closing === '"' || closing === "`") {
+			if (char === closing) open.pop();
+		} else if (char === closing) open.pop();
+		else if (DELIMITED[char] !== undefined) open.push(DELIMITED[char]);
+		else if (open.length === 0 && text.startsWith(words, at)) yield at;
+	}
+}
+
+/** Whether `text` holds `words` outside a quoted or a backticked term and a JSON value. */
+export const holdsOutside = (text: string, words: string): boolean => text.includes(words) && placesOutside(text, words).next().done !== true;
+
+/** Returns the parts of `text` that each place of `words` outside a quoted or a backticked term and a JSON value separates. */
+export function partsBetween(text: string, words: string): string[] {
+	const places = [...placesOutside(text, words)];
+	return [0, ...places.map((at) => at + words.length)].map((start, part) => text.slice(start, places[part]));
+}
+
+/** Whether the place `at` of `text` is within a quoted term. */
+export const isWithinQuotes = (text: string, at: number): boolean =>
+	[...text.matchAll(new RegExp(QUOTED_SPAN, "g"))].some(({ 0: span, index }) => index < at && at < index + span.length);

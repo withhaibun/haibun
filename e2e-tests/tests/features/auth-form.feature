@@ -1,13 +1,13 @@
 Feature: Form-based Authentication
 
     Backgrounds: int/web-server
-    set Resource Server to Web Server
-    compose REST Home with {Resource Server}/static/rest.html
+    given Resource Server as Web Server
+    given REST Home as "{Resource Server}/static/rest.html"
 
     start the "auth login" route at "/login"
 
-    set OK to 200
-    set Unauthorized to 401
+    given OK as 200
+    given Unauthorized as 401
 
     serve files at "/static" from "rest"
     webserver is listening for "auth-form"

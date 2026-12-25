@@ -19,9 +19,9 @@ describe("kireji wayfares", () => {
 				waypointWithProof({
 					outcome: "Variables are set",
 					// Multi-line proof only works from kireji; in BDD it must come via Backgrounds.
-					proof: `set x to 1
-set y to 2
-set z to 3`,
+					proof: `given x as 1
+given y as 2
+given z as 3`,
 				}),
 			],
 		};
@@ -40,7 +40,7 @@ set z to 3`,
 		const background = {
 			path: "/backgrounds/setup.feature",
 			content: `${FEATURE_HEADING.wayfare}: Setup
-set xy to "12"
+given xy as "12"
 waypoint Has setup with variable xy is "12"`,
 		};
 
@@ -69,7 +69,7 @@ variable xy is "12"`,
 		const background = {
 			path: "/backgrounds/multi.feature",
 			content: `${FEATURE_HEADING.wayfare}: Navigate to page
-set fullUrl to "https://example.com/home"
+given fullUrl as "https://example.com/home"
 waypoint On homepage with variable fullUrl is "https://example.com/home"`,
 		};
 

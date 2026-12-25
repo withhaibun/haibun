@@ -26,7 +26,7 @@ function aCheckoutWithBackground() {
 	const { dir, config } = aCheckout([`.${FEATURE}`]);
 	nodeFS.mkdirSync(path.join(dir, path.dirname(BACKGROUND)));
 	nodeFS.writeFileSync(path.join(dir, WORDS), wordsOf("ready"));
-	nodeFS.writeFileSync(path.join(dir, BACKGROUND), 'import { word } from "./words.ts";\nexport const backgrounds = { Common: ["set state to " + JSON.stringify(word)] };\n');
+	nodeFS.writeFileSync(path.join(dir, BACKGROUND), 'import { word } from "./words.ts";\nexport const backgrounds = { Common: ["given state as " + JSON.stringify(word)] };\n');
 	const ports = cliPorts();
 	let loads = 0;
 	const counted = {

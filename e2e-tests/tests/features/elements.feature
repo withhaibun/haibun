@@ -3,10 +3,10 @@ Scenario: Elements
   Backgrounds: int/web-server
   serve files at "/static" from "elements"
   webserver is listening for "elements"
-  compose elements page with {Web Server}/static/elements.html
+  given elements page as "{Web Server}/static/elements.html"
   go to the elements page webpage
 
-  set dialog as page-locator to [role="alertdialog"]
+  given dialog as page-locator:"[role=\"alertdialog\"]"
   in dialog, click "Hello"
 
 Scenario: The window, its size, a picture of an element, and a second tab

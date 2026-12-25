@@ -6,14 +6,16 @@ import { type TNavigateResult, parseDotPath, navigateValue } from "../../domains
 import { readSourceProperty, sourcePropertyOf } from "../../domains/source-properties.js";
 import { itemAt } from "../../domains/item-at.js";
 import { runEnvEntries, type TWorld } from "../domains/world.js";
-import { Origin, productData, TOrigin, TProvenanceIdentifier, TStepValue } from "../../domains/protocol.js";
+import { Origin, TOrigin, TProvenanceIdentifier, TStepValue } from "../../domains/protocol.js";
 import {
 	DOMAIN_JSON,
 	DOMAIN_NUMBER,
 	DOMAIN_STRING,
 	DOMAIN_UNION,
+	domainKeyOfLabel,
 	domainOfTerm,
 	domainParts,
+	jsonValueDomain,
 	namesMember,
 	normalizeDomainKey,
 	persistedDomainOf,
@@ -26,9 +28,10 @@ import { declaredRecordsReader } from "../../records/pipelines/declared-records.
 import { VARIABLE_FIELD, VARIABLE_LEVELS, VariableSchema, type TVariable } from "../../records/domains/variables.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName } from "../../steps/domains/secrets.js";
-import { textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
+import { isWithinQuotes, textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
 import type { TSecrets } from "../../steps/ports.js";
-import { bracedName, namesInBraces } from "../../steps/derivations/named-vars.js";
+import { bracedName, namesInBraces, templateParts } from "../../steps/domains/names.js";
+import { WRITES_VALUE, type TValueWriter } from "../../steps/domains/value-text.js";
 import { namesComputed, valueTerm } from "../../steps/domains/statement-ast.js";
 import { obscuredNode, obscuredText } from "../../steps/derivations/obscured.js";
 import {
@@ -40,11 +43,13 @@ import {
 	callStoreName,
 	inCall,
 	readingAsStated,
-	runReadingAsTheInstance,
 	writeBound,
 	writesInFlight,
+	runReadingAsTheInstance,
 } from "../../domains/capability-context.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
+import { isRefusal } from "../../domains/util.js";
+import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { activityInFlight } from "../domains/step-in-flight.js";
 import { Access, EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery, isReadable, readableBy } from "../../domains/resources.js";
@@ -65,10 +70,6 @@ export { SHARED_GRAPH };
 /** A value as a message, an event or a record states it: a secret's value is obscured. */
 export const statedValue = (value: unknown, secret: boolean | undefined): unknown => (secret === true ? OBSCURED_VALUE : value);
 
-/** The domain of a value a dot path reads from JSON: a number compares as a number, text as text, and a list, an object, a
- *  boolean or null as the JSON it is. */
-const jsonValueDomain = (value: unknown): string => (typeof value === "number" ? DOMAIN_NUMBER : typeof value === "string" ? DOMAIN_STRING : DOMAIN_JSON);
-
 /** The id of a record or a value a line's CURIE names, which the line writes as a quoted term where the id holds a character a term doesn't, such as a dot. */
 function statedId({ id }: TRecordName): string {
 	const quoted = textOfQuotedTerm(id);
@@ -86,14 +87,7 @@ function variableOf(record: TVariable): TStepValue {
 	const term = record[VARIABLE_FIELD.name];
 	const origin = record[VARIABLE_FIELD.origin];
 	if (!isOrigin(origin)) throw new Error(`the record of the variable ${term} has the origin ${origin}, which isn't one of ${Object.keys(Origin).join(", ")}`);
-	return {
-		term,
-		domain: record[VARIABLE_FIELD.domain],
-		value: record[VARIABLE_FIELD.value],
-		origin,
-		...(record[VARIABLE_FIELD.readonly] === true ? { readonly: true } : {}),
-		...(record[VARIABLE_FIELD.secret] === true ? { secret: true } : {}),
-	};
+	return { term, domain: record[VARIABLE_FIELD.domain], value: record[VARIABLE_FIELD.value], origin, ...(record[VARIABLE_FIELD.secret] === true ? { secret: true } : {}) };
 }
 
 /** What actuality does with its own records: writes, reads and clears them. */
@@ -117,11 +111,8 @@ const boundDomain = (bound: string | number, written: string): string => (typeof
 export const unregisteredStoreRefusal = (target: string, available: readonly string[]): string =>
 	`no store named "${target}" is registered${available.length === 0 ? "" : ` (registered stores: ${available.join(", ")})`}`;
 
-/** The refusal of a set of a variable that is read-only, which a feature sets under another name. */
-export const readonlyVariableRefusal = (term: string): string => `the variable "${term}" is read-only, so it isn't set again or unset; set a variable of another name`;
-
-/** The refusal of a set of a variable whose name the environment holds, which a feature sets under another name. */
-export const environmentVariableRefusal = (term: string): string => `the environment holds "${term}", which a feature reads and doesn't set; set a variable of another name`;
+/** The refusal of a binding of a name the environment holds, which a feature binds under another name. */
+export const environmentVariableRefusal = (term: string): string => `the environment holds "${term}", which a feature reads and doesn't bind; bind another name`;
 
 /** The issue of a parameter that names a secret where its caller isn't the instance's own feature. */
 export const SECRET_ISSUE = "a secret's value is given only to a step of a feature this instance runs";
@@ -129,7 +120,7 @@ export const SECRET_ISSUE = "a secret's value is given only to a step of a featu
 /** The names a parameter's term can read: the term itself, each name in its braces, and each operand of the value term that an unquoted term states. */
 function namesRead({ term, origin }: TStepValue): string[] {
 	const computes = origin === Origin.quoted ? undefined : valueTerm(term);
-	return [term, ...namesInBraces(term).map(({ name }) => name), ...(computes === undefined ? [] : namesComputed(computes))];
+	return [term, ...namesInBraces(term), ...(computes === undefined ? [] : namesComputed(computes))];
 }
 
 /** The refusal of the secret `name` to a caller that isn't the instance's own feature, which corrects the parameter of `featureStep` that reads it. */
@@ -144,7 +135,17 @@ export const dottedVariableNameRefusal = (term: string): string => `the name "${
 
 /** The refusal of a variable whose domain is not registered, which says how to declare the domain. */
 export const unregisteredDomainRefusal = (term: string, domain: string): string =>
-	`the variable "${term}" names the domain "${domain}", which isn't registered; declare it with set of or load its stepper`;
+	`the variable "${term}" names the domain "${domain}", which isn't registered; declare it with \`declare set\` or \`declare type\`, or load its stepper`;
+
+/** The refusal of a set that no line binds or declares. */
+export const unnamedSetRefusal = (name: string): string =>
+	`"${name}" doesn't name a set; bind it with \`given ${name} as\`, declare it with \`declare set\`, or load the stepper that declares it`;
+
+/** The refusal of a set's name that names both a value a line binds and a registered domain. */
+export const twoSetsRefusal = (name: string): string => `"${name}" names both a value a line binds and a registered domain; bind the value to another name`;
+
+/** The refusal of a name whose value or whose domain isn't a set. */
+export const notSetRefusal = (name: string): string => `"${name}" isn't a set: a set is a list of texts or numbers, one of them alone, or a declared set`;
 
 /** The refusal of a filter or order on fields a domain's members do not index, which names the fields it does index. */
 export const unindexedMembersRefusal = (domainName: string, unindexed: readonly string[], indexed: readonly string[]): string =>
@@ -336,26 +337,12 @@ export class FeatureVariables {
 		return await this._set({ ...sv, term: `${stepper}.${sv.term}` }, provenance);
 	}
 
-	async unset(name: string) {
-		await this.refuseReadonly(name);
-		await this.store.remove({ label: SHARED_GRAPH, id: name });
-		this.secretValues.delete(name);
-	}
-
 	async set(sv: TStepValue, provenance: TProvenanceIdentifier) {
 		if (sv.term.match(/.*\..*/)) throw Error(dottedVariableNameRefusal(sv.term));
 		// C-DECISION: every caller is refused, whether or not it reads the environment, so a name never has a value of the environment for one reader
 		// and a stored value for another. The refusal shows that actuality declares the name, and never its value.
 		if (runEnvEntries(this.world).some(([name]) => name === sv.term)) throw Error(environmentVariableRefusal(sv.term));
-		await this.refuseReadonly(sv.term);
 		return await this._set(sv, provenance);
-	}
-
-	/** Refuses a change of a variable whose record states that it is read-only. The record is read as the instance reads it, so a caller that
-	 *  doesn't read the variable is refused too, and the refusal states only that the name is read-only. */
-	private async refuseReadonly(name: string): Promise<void> {
-		const record = await runReadingAsTheInstance(() => this.variableRecord(name));
-		if (record !== undefined && variableOf(record).readonly) throw Error(readonlyVariableRefusal(name));
 	}
 
 	/** Writes a variable's record with an edge to the step that set it, and emits the record's quads as the graph holds them. */
@@ -387,7 +374,7 @@ export class FeatureVariables {
 		// A CURIE of a source domain whose records actuality doesn't hold, like `BrowserPage:0`, names its value by its id:
 		// the property readers read the subject itself, the way a storage reads a `FilePath` by its path.
 		const named = recordOfCurie(term);
-		const domainKey = named === undefined ? undefined : this.domainKeyOfLabel(named.label);
+		const domainKey = named === undefined ? undefined : domainKeyOfLabel(this.world.domains, named.label);
 		if (
 			named !== undefined &&
 			domainKey !== undefined &&
@@ -396,15 +383,6 @@ export class FeatureVariables {
 		)
 			return { value: statedId(named), domain: domainKey, origin: Origin.var };
 		return undefined;
-	}
-
-	/** The key of the domain a CURIE's label names. A label is written capitalized, as `BrowserPage:0` and `FilePath:"a.txt"`
-	 *  are, while a domain of kebab-case name is registered by that name; a domain registered under its label's own name wins. */
-	private domainKeyOfLabel(label: string): string {
-		const written = normalizeDomainKey(label);
-		if (this.world.domains[written] !== undefined) return written;
-		const kebab = normalizeDomainKey(label.replace(/([a-z\d])([A-Z])/g, "$1-$2").toLowerCase());
-		return this.world.domains[kebab] !== undefined ? kebab : written;
 	}
 
 	/** Returns the value of an environment variable actuality declares, read as a private record is: undefined where actuality doesn't declare the
@@ -419,35 +397,38 @@ export class FeatureVariables {
 		return readingAsStated(() => this.resolveTerm(input, featureStep, options));
 	}
 
-	/** `template` with each `{name}` given the value `name` resolves to, as a bare term resolves: a runtime argument, an
-	 *  environment variable or a variable, with a structured value given as the JSON text of its own data (`productData`). A name in braces that a value itself
-	 *  holds is text. A lenient caller matches text, so a placeholder that doesn't resolve stays. */
-	async interpolate(template: string, featureStep?: TFeatureStep, options?: { lenient?: boolean }): Promise<{ value: string; secret: boolean } | { error: string }> {
+	/** `template` with each `{name}` given the value `name` resolves to, as a bare term resolves: a runtime argument, an environment variable or a variable, which `writes` writes
+	 *  into its place, as text unless it is stated. A name in braces that a value itself holds is text, and so is one after a backslash. A lenient caller matches text, so a
+	 *  placeholder that doesn't resolve stays. */
+	async interpolate(
+		template: string,
+		featureStep?: TFeatureStep,
+		{ lenient, writes = WRITES_VALUE.text }: { lenient?: true; writes?: TValueWriter } = {},
+	): Promise<{ value: string; secret: boolean } | { error: string }> {
 		let value = "";
-		let read = 0;
 		let secret = false;
-		for (const { name, at, end } of namesInBraces(template)) {
-			const resolved = await this.resolveTerm({ term: name, origin: Origin.defined }, featureStep, { secure: true });
+		for (const part of templateParts(template)) {
+			if ("text" in part) {
+				value += part.text;
+				continue;
+			}
+			const resolved = await this.resolveTerm({ term: part.name, origin: Origin.defined }, featureStep, { secure: true });
 			if (resolved.value === undefined) {
-				if (options?.lenient) continue;
-				return { error: placeholderUnsetSaid(name) };
+				if (!lenient) return { error: placeholderUnsetSaid(part.name) };
+				value += `{${part.name}}`;
+				continue;
 			}
 			// A value built from a secret is a secret.
-			if (resolved.secret === true || this.isSecret(name)) secret = true;
-			// A structured value, such as a statement's products, is written as the JSON text of its own data, without the markers dispatch
-			// adds to products, so a domain that reads JSON parses the data the step returned.
-			const { value: filled } = resolved;
-			const text = typeof filled !== "object" || filled === null ? String(filled) : JSON.stringify(Array.isArray(filled) ? filled : productData(filled as Record<string, unknown>));
-			value += template.slice(read, at) + text;
-			read = end;
+			if (resolved.secret === true || this.isSecret(part.name)) secret = true;
+			value += writes(resolved.value, isWithinQuotes(template, part.at));
 		}
-		return { value: value + template.slice(read), secret };
+		return { value, secret };
 	}
 
 	/** A variable's name as a line writes it, with each `{name}` in it filled. */
 	private async filledName(name: string, featureStep?: TFeatureStep): Promise<string> {
 		if (!name.includes("{")) return name;
-		const filled = await this.interpolate(name, featureStep);
+		const filled = await this.interpolate(name, featureStep, { writes: WRITES_VALUE.name });
 		if ("error" in filled) throw new Error(`${filled.error}, in the variable name ${name}`);
 		return filled.value;
 	}
@@ -617,7 +598,7 @@ export class FeatureVariables {
 		const persisted = persistedDomainOf(this.world.domains, named.label);
 		const field = itemAt(segments, 0);
 		if (persisted === undefined) {
-			const property = sourcePropertyOf(this.world.domains, this.domainKeyOfLabel(named.label), field);
+			const property = sourcePropertyOf(this.world.domains, domainKeyOfLabel(this.world.domains, named.label), field);
 			return property === undefined ? { value: undefined, found: false } : { value: await readSourceProperty(this.world, id, property, segments.slice(1)), found: true };
 		}
 		const { properties, edges } = persisted.topology;
@@ -636,9 +617,11 @@ export class FeatureVariables {
 	 * domain doesn't index, or where a stage refuses the list.
 	 */
 	async getDomainMembers(domainName: string, endedBy: number, stages: readonly TListStage[]): Promise<TListItem[]> {
-		const domain = registeredDomain(this.world.domains, normalizeDomainKey(domainName), "a quantifier's domain");
-		const { members } = domain;
-		const persisted = isPersisted(domain.topology) ? domain.topology : undefined;
+		const named = await this.setNamed(domainName);
+		if (isRefusal(named)) throw new Error(named.refused);
+		const domain = "domain" in named ? named.domain : undefined;
+		const members = domain?.members;
+		const persisted = isPersisted(domain?.topology) ? domain.topology : undefined;
 		const indexed = members?.indexed;
 		const [taken] = indexed === undefined && persisted === undefined ? [] : listQueries(stages);
 		const unindexed = taken === undefined || indexed === undefined ? [] : queriedFields(taken.query).filter((field) => !indexed.includes(field));
@@ -672,23 +655,32 @@ export class FeatureVariables {
 		return (await this.world.shared.getStore().readRecords(read)).vertices;
 	}
 
-	/** A domain's values, each as an item of its id. */
-	private async valueItems(domainName: string): Promise<TListItem[]> {
-		const found = await this.getDomainValues(domainName);
-		if (found.error !== undefined) throw new Error(found.error);
-		return found.values.map((value) => ({ id: String(value) }));
+	/** A set's members, each as an item of its id. */
+	private async valueItems(name: string): Promise<TListItem[]> {
+		const set = await this.setMembers(name);
+		if (isRefusal(set)) throw new Error(set.refused);
+		return set.members.map((member) => ({ id: String(member) }));
 	}
 
-	async getDomainValues(domainName: string): Promise<{ values: unknown[]; error?: string }> {
-		const domainKey = normalizeDomainKey(domainName);
-		const domainDef = this.world.domains[domainKey];
-		if (!domainDef) return { values: [], error: `the domain "${domainName}" isn't registered; declare it with set of, or load the stepper that declares it` };
-		if (Array.isArray(domainDef.values) && domainDef.values.length > 0) return { values: domainDef.values };
-		const allVars = await this.all();
-		const memberValues = Object.values(allVars)
-			.filter((v) => v.domain && normalizeDomainKey(v.domain) === domainKey)
-			.map((v) => v.value);
-		return { values: memberValues };
+	// C-DECISION: a set is a list a line binds, or a domain declared with its values, and a variable's own domain doesn't add the variable to a set. A reader finds a set's members at the
+	// one line that states them.
+	/** What `name` names as a set: the value a line binds it to, or the domain registered by it. Refuses a name that is neither, and one that is both. */
+	private async setNamed(name: string): Promise<{ bound: TStepValue } | { domain: TRegisteredDomain } | { refused: string }> {
+		const bound = await this.resolveVariable({ term: name, origin: Origin.var }, undefined, { secure: true });
+		const domain = this.world.domains[normalizeDomainKey(name)];
+		if (bound.value === undefined) return domain === undefined ? { refused: unnamedSetRefusal(name) } : { domain };
+		return domain === undefined ? { bound } : { refused: twoSetsRefusal(name) };
+	}
+
+	/** The members of the set `name` names: the items of a bound list, the one text or number bound to it, or the values of the declared set. A secret isn't a set, so its text isn't given
+	 *  to a statement as a member. */
+	async setMembers(name: string): Promise<{ members: readonly unknown[] } | { refused: string }> {
+		const named = await this.setNamed(name);
+		if (isRefusal(named)) return named;
+		if ("domain" in named) return named.domain.values === undefined ? { refused: notSetRefusal(name) } : { members: named.domain.values };
+		const { value, secret } = named.bound;
+		const members = Array.isArray(value) ? value : [value];
+		return secret === true || members.some((member) => typeof member === "object") ? { refused: notSetRefusal(name) } : { members };
 	}
 
 	/** A variable as the step in progress reads it, within its own ceiling. */
@@ -733,7 +725,6 @@ export class FeatureVariables {
 			[VARIABLE_FIELD.domain]: normalizeDomainKey(sv.domain),
 			[VARIABLE_FIELD.value]: statedValue(sv.value, secret),
 			[VARIABLE_FIELD.origin]: sv.origin,
-			[VARIABLE_FIELD.readonly]: sv.readonly ? true : null,
 			[VARIABLE_FIELD.secret]: secret ? true : null,
 			[VARIABLE_FIELD.generatedAtTime]: recordTime(this.world),
 			[EDGE.wasGeneratedBy]: generatedBy.map((step) => referenceTo(SEQ_PATH_LABEL, step)),

@@ -21,7 +21,6 @@ import {
 	DOMAIN_PAGE_LABEL,
 	DOMAIN_PAGE_LOCATOR,
 	DOMAIN_PAGE_ROLE,
-	DOMAIN_PAGE_TARGET,
 	DOMAIN_PAGE_CONCERN,
 	CLICK_MODE,
 	ROLE_NAMED,
@@ -29,6 +28,7 @@ import {
 	TARGET_MATCHING,
 } from "./domains/web-playwright.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
+import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import { slottedContentNote } from "./pipelines/page-input.js";
 
 /** The bound of a page's waits in these features. A page action waits within it for its target to be visible, enabled and still, and a bound of 500 ms
@@ -37,8 +37,7 @@ import { slottedContentNote } from "./pipelines/page-input.js";
 const TIMEOUT_MS = 3000;
 /** The variable each inlined wayfare names, matching the waypoints' own. */
 const TARGET = "web page target";
-const asTarget = (way: string): string => `set ${TARGET} as ${way} to `;
-const bodySet = asTarget(DOMAIN_PAGE_LOCATOR) + `"body"`;
+const bodySet = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, "body")}`;
 const waitCount = (bound: string): string => `until variable ${TARGET}.count is more than "0" within "${bound}"`;
 const waitGone = (bound: string): string => `until variable ${TARGET}.visible is "false" within "${bound}"`;
 const steppers = [WebPlaywright, VariablesStepper, StorageMem, LogicStepper, Haibun];
@@ -85,9 +84,9 @@ describe("wait for", () => {
 		const disabled = `click disabled using ${CLICK_MODE.accessibility}`;
 		const lines = [
 			`go to the "http://127.0.0.1:${port}/" webpage`,
-			`set ${target} as ${DOMAIN_PAGE_ROLE} to "button named exactly Open record"`,
-			`set focus as ${DOMAIN_PAGE_CONCERN} to "t:focus"`,
-			`set disabled as ${DOMAIN_PAGE_CONCERN} to "t:disabled"`,
+			`given ${target} as ${DOMAIN_PAGE_ROLE}:"button named exactly Open record"`,
+			`given focus as ${DOMAIN_PAGE_CONCERN}:"t:focus"`,
+			`given disabled as ${DOMAIN_PAGE_CONCERN}:"t:disabled"`,
 			`until variable focus.focused is "true" within "${TIMEOUT_MS}ms"`,
 			`click ${target} using ${CLICK_MODE.accessibility}`,
 			`variable ${target}.attribute.data-opened is "true"`,
@@ -104,9 +103,27 @@ describe("wait for", () => {
 		}
 	});
 
+	it("takes an element a line names in place, whose text holds quotes and the words between two statements", { timeout: 20_000 }, async () => {
+		const page = `<label>Bread and "butter"<input></label><button onclick="this.textContent = document.querySelector('input').value">Save and close</button>`;
+		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const lines = [
+			`go to the "http://127.0.0.1:${port}/" webpage`,
+			`enter "soup" into ${typedTerm(DOMAIN_PAGE_LABEL, 'Bread and "butter"')} and click ${typedTerm(DOMAIN_PAGE_ROLE, `button${ROLE_NAMED}Save and close`)}`,
+			`wait for ${typedTerm(DOMAIN_PAGE_LOCATOR, 'button:has-text("soup")')}`,
+		];
+		try {
+			const result = await passWithDefaults([{ path: "/features/in-place.feature", content: lines.join("\n") }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
+			expect(result.ok, result.failure?.error.message).toBe(true);
+		} finally {
+			server.close();
+		}
+	});
+
 	it("waits for a concern's element until the bound its until states, and fails where the element doesn't appear within it", { timeout: 20_000 }, async () => {
 		const until = `until variable absent.count is more than "0" within "${TIMEOUT_MS}ms"`;
-		const features = [{ path: "/features/wait.feature", content: `set absent as page-concern to "t:absent"\n${until}\n` }];
+		const features = [{ path: "/features/wait.feature", content: `given absent as t:absent\n${until}\n` }];
 		const res = await failWithDefaults(features, steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
 		const failed = res.featureResults[0]?.stepResults.find((step) => !step.ok);
 		expect(failed?.in, "the waited-for comparison is the step that failed").toBe(`variable absent.count is more than "0"`);
@@ -122,8 +139,8 @@ describe("wait for", () => {
 		const absent = 'matches absent.attribute.href with "*"';
 		const content = [
 			`go to the "http://127.0.0.1:${port}/" webpage`,
-			`set available as ${DOMAIN_PAGE_CONCERN} to "t:available"`,
-			`set absent as ${DOMAIN_PAGE_CONCERN} to "t:absent"`,
+			`given available as ${DOMAIN_PAGE_CONCERN}:"t:available"`,
+			`given absent as ${DOMAIN_PAGE_CONCERN}:"t:absent"`,
 			`until ${present} within "${TIMEOUT_MS}ms"`,
 			`until ${absent} within "${TIMEOUT_MS}ms"`,
 		].join("\n");
@@ -146,7 +163,7 @@ describe("wait for", () => {
 		const refuted = ['variable drawn.attribute.data-drawn-height is more than "100"', 'variable drawn.attribute.data-name is more than "1"'];
 		const content = [
 			`go to the "http://127.0.0.1:${port}/" webpage`,
-			`set drawn as ${DOMAIN_PAGE_CONCERN} to "t:drawn"`,
+			`given drawn as ${DOMAIN_PAGE_CONCERN}:"t:drawn"`,
 			`wait for drawn`,
 			...holds,
 			...refuted.map((line) => `not that ${line}`),
@@ -165,13 +182,7 @@ describe("wait for", () => {
 		const { port } = server.address() as AddressInfo;
 		const inFrame = `in the frame, variable framed.count is more than "0"`;
 		const inPage = `variable framed.count is more than "0"`;
-		const content = [
-			`go to the "http://127.0.0.1:${port}/" webpage`,
-			`set framed as page-concern to "t:framed"`,
-			`set the frame as page-locator to "iframe"`,
-			inFrame,
-			inPage,
-		].join("\n");
+		const content = [`go to the "http://127.0.0.1:${port}/" webpage`, "given framed as t:framed", 'given the frame as page-locator:"iframe"', inFrame, inPage].join("\n");
 		try {
 			const res = await failWithDefaults([{ path: "/features/frame.feature", content }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
 			const outcome = (line: string) => res.featureResults[0]?.stepResults.findLast((step) => step.in === line)?.ok;
@@ -193,7 +204,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		const gone = `until variable preview.visible is "false" within "5s"`;
 		const content = [
 			`go to the "http://127.0.0.1:${port}/" webpage`,
-			...["chip", "elsewhere", "preview"].map((id) => `set ${id} as page-concern to "t:${id}"`),
+			...["chip", "elsewhere", "preview"].map((id) => `given ${id} as t:${id}`),
 			"hover over chip",
 			shown,
 			"hover over elsewhere",
@@ -219,30 +230,28 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
 		const lines = [
-			`set the bar as ${DOMAIN_PAGE_TARGET} to "shu:actions-bar"`,
+			"given the bar as shu:actions-bar",
 			'variable the bar.count is "1"',
 			'variable the bar.text is "the bar"',
-			`set the note as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}${TARGET_EXACTLY}Note"`,
-			`set the notes as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}Note"`,
-			`set the notebook as ${DOMAIN_PAGE_LABEL} to "${TARGET_EXACTLY}Notebook"`,
-			`set the star as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}${TARGET_EXACTLY}Starred"`,
+			`given the note as ${DOMAIN_PAGE_ROLE}:"checkbox${ROLE_NAMED}${TARGET_EXACTLY}Note"`,
+			`given the notes as ${DOMAIN_PAGE_ROLE}:"checkbox${ROLE_NAMED}Note"`,
+			`given the notebook as ${DOMAIN_PAGE_LABEL}:"${TARGET_EXACTLY}Notebook"`,
+			`given the star as ${DOMAIN_PAGE_ROLE}:"checkbox${ROLE_NAMED}${TARGET_EXACTLY}Starred"`,
 			'variable the note.count is "1"',
 			'variable the notes.count is "2"',
 			'variable the note.checked is "true"',
 			'variable the notebook.checked is "false"',
 			'variable the star.checked is "true"',
-			`set the page as ${DOMAIN_PAGE_LOCATOR} to "html"`,
-			`set the clipped group as ${DOMAIN_PAGE_ROLE} to "group${ROLE_NAMED}Clipped"`,
+			`given the page as ${DOMAIN_PAGE_LOCATOR}:"html"`,
+			`given the clipped group as ${DOMAIN_PAGE_ROLE}:"group${ROLE_NAMED}Clipped"`,
 			'variable the page.overflowing is "false"',
 			'variable the clipped group.overflowing is "true"',
-			`set the note boxes as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}${TARGET_MATCHING}Note*"`,
-			`set the whole note as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}${TARGET_MATCHING}Note"`,
+			`given the note boxes as ${DOMAIN_PAGE_ROLE}:"checkbox${ROLE_NAMED}${TARGET_MATCHING}Note*"`,
+			`given the whole note as ${DOMAIN_PAGE_ROLE}:"checkbox${ROLE_NAMED}${TARGET_MATCHING}Note"`,
 			'variable the note boxes.count is "2"',
 			'variable the whole note.count is "1"',
-			`set the word as ${DOMAIN_PAGE_TARGET} to "lone"`,
-			`set the text as ${DOMAIN_PAGE_TARGET} to "alone"`,
-			'variable the word.count is "0"',
-			'variable the text.count is "1"',
+			'wait until "lone" is gone',
+			'wait for "alone"',
 			"click the note",
 			'variable the note.checked is "false"',
 		];
@@ -251,7 +260,9 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 				options: TEST_BASE_OPTIONS,
 				moduleOptions,
 			});
-			expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
+			expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage])) ?? res.failure?.error.message).toBe(
+				true,
+			);
 		} finally {
 			server.close();
 		}
@@ -269,8 +280,8 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		const slotted = 'in the dialog, click "inside"';
 		const opened = `go to the "http://127.0.0.1:${port}/" webpage`;
 		const features = [
-			{ path: "/features/missing.feature", content: [opened, `set the missing as ${DOMAIN_PAGE_CONCERN} to "t:nowhere"`, missing].join("\n") },
-			{ path: "/features/slotted.feature", content: [opened, `set the dialog as ${DOMAIN_PAGE_ROLE} to "dialog"`, "wait for the dialog", slotted].join("\n") },
+			{ path: "/features/missing.feature", content: [opened, `given the missing as ${DOMAIN_PAGE_CONCERN}:"t:nowhere"`, missing].join("\n") },
+			{ path: "/features/slotted.feature", content: [opened, `given the dialog as ${DOMAIN_PAGE_ROLE}:"dialog"`, "wait for the dialog", slotted].join("\n") },
 		];
 		try {
 			// A run ends at its first refused feature, so each feature runs on its own.
@@ -295,7 +306,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		const { port } = server.address() as AddressInfo;
 		const content = [
 			`${FEATURE_HEADING.wayfare}: Read the line`,
-			...["outer", "inner", "line"].map((id) => `set ${id} as ${DOMAIN_PAGE_CONCERN} to "t:${id}"`),
+			...["outer", "inner", "line"].map((id) => `given ${id} as ${DOMAIN_PAGE_CONCERN}:"t:${id}"`),
 			`waypoint The line is ready with in outer, until variable line.text is "ready" within "5s"`,
 			`${FEATURE_HEADING.wayfare}: Read the line twice within`,
 			`waypoint The line reads within both with in outer, in inner, variable line.text contains "read"`,
@@ -317,12 +328,12 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		const server = createServer((_request, response) => response.end(page));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
-		const bind = asTarget(DOMAIN_PAGE_CONCERN) + '"t:latest"';
+		const bind = `given ${TARGET} as ${typedTerm(DOMAIN_PAGE_CONCERN, "t:latest")}`;
 		const gone = waitGone(`${TIMEOUT_MS * 2}ms`);
 		const content = [
 			`go to the "http://127.0.0.1:${port}/" webpage`,
-			`set log as page-concern to "t:log"`,
-			`set latest as page-concern to "t:latest"`,
+			"given log as t:log",
+			"given latest as t:latest",
 			bind,
 			waitCount(`${TIMEOUT_MS * 2}ms`),
 			"scroll log up a screen",

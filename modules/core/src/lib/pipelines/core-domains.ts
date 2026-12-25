@@ -57,13 +57,10 @@ import {
 	DOMAIN_STEP_METHOD,
 	DOMAIN_LINK_REL,
 	DOMAIN_VARIABLE_VALUE,
-	DOMAIN_VALUE_TERM,
-	DOMAIN_TEMPLATE,
 	DOMAIN_WAYPOINT_ARGUMENT,
 	DOMAIN_BOOLEAN,
 	DOMAIN_LINE_COMMENT,
 	DOMAIN_HYPERMEDIA_DECLARATION,
-	DOMAIN_SET_VALUES,
 	DOMAIN_STATEMENT_LINES,
 	listedSchema,
 	actionsSchema,
@@ -77,7 +74,6 @@ import {
 	DOMAIN_INSTANCE_ADDRESS,
 	individualRefDomain,
 	backgroundNamesSchema,
-	setValuesSchema,
 	DOMAIN_TITLE,
 	deriveNamingDomains,
 	globSource,
@@ -231,7 +227,12 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		recordedAs: recordedFileData,
 		description: "A file's bytes as a data: URL, as a page reads a file. A step's record states the file's type and size in place of its bytes.",
 	}),
-	declareDomain({ selectors: [DOMAIN_DOMAIN_NAME], schema: NameSchema, written: true, description: "The name a declaration gives a new domain, as written in the line." }),
+	declareDomain({
+		selectors: [DOMAIN_DOMAIN_NAME],
+		schema: NameSchema,
+		written: true,
+		description: "The name of a domain or of a set, as written in the line: one a declaration declares, or one a statement ranges over.",
+	}),
 	declareDomain({ selectors: [DOMAIN_GLOB], schema: NameSchema, description: "A pattern in which * matches any sequence of characters." }),
 	// The FilePath domain's readers take their files from the storage actuality loaded, which a storage publishes on the
 	// world's runtime; a property read taken before any storage loaded refuses the step, naming what to run.
@@ -349,28 +350,12 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		description:
 			"A value to assign to a variable or to compare with a variable's value. The step receives it as a TStepValue with its domain, and the variable's domain coerces it.",
 	}),
-	// U-DECISION: `set {what} to {value}` alone reads value terms, as the approved proposal states, so a comparison's value and a value a
-	// transport carries stay as they are written.
-	declareDomain({
-		selectors: [DOMAIN_VALUE_TERM],
-		schema: z.unknown(),
-		takesAny: true,
-		description:
-			"A value to set a variable to, or a value term that computes it: x + n or x - n over numbers and variables, or the value after x, the next member of x's ordered set, which stays at the last member. The step receives it as a TStepValue with its domain.",
-	}),
-	declareDomain({
-		selectors: [DOMAIN_TEMPLATE],
-		schema: z.string(),
-		written: true,
-		description: "Text as written in the line. A composition fills each #{name} placeholder from a variable.",
-	}),
 	declareDomain({
 		selectors: [DOMAIN_HYPERMEDIA_DECLARATION],
 		schema: z.string().trim().min(1, EMPTY_DECLARATION_SAID),
 		written: true,
 		description: "A declared type's hypermedia declaration, as written in the line: its JSON-LD @context, or prose naming its fields.",
 	}),
-	declareDomain({ selectors: [DOMAIN_SET_VALUES], schema: setValuesSchema, written: true, description: "The members of a bracketed list, as written in the line." }),
 	declareDomain({
 		selectors: [DOMAIN_STATEMENT_LINES],
 		schema: fromJsonText(z.array(z.string().min(1)).min(1)),
@@ -407,7 +392,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		description: "The actions a caller holds or a delegation allows, such as `Read:public` or `WebPlaywright:attach`, given as a list or as text separated by commas.",
 		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
-	declareDomain({ selectors: [DOMAIN_STEP_ACTION], schema: ActionSchema, description: "One action, such as `Read:public` or `VariablesStepper:set`, as a step requires it." }),
+	declareDomain({ selectors: [DOMAIN_STEP_ACTION], schema: ActionSchema, description: "One action, such as `Read:public` or `VariablesStepper:given`, as a step requires it." }),
 	createEnumDomainDefinition({ name: DOMAIN_REFUSAL_CAUSE, values: Object.values(REFUSAL_CAUSE), description: "Why a step or a call was refused, by the name of its cause." }),
 	declareDomain({
 		selectors: [DOMAIN_REASON],

@@ -4,11 +4,12 @@
  * reads the compiled pattern, so resolving a statement at runtime doesn't compile a step's pattern again.
  */
 import { type TStepValue, type TOrigin, Origin } from "../../domains/protocol.js";
-import { DOMAIN_DURATION, DURATION_TERM, STATEMENT_STEPS_DOMAINS } from "../../domains/domains.js";
+import { DOMAIN_BINDING_VALUE, DOMAIN_DURATION, DURATION_TERM, WHOLE_TEXT_DOMAINS } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { holdsPlaceholder, optionalGroups, optionName, phraseParts, placeholderOf, replacePlaceholders, type TOptionalGroup } from "../domains/phrase.js";
-import { onOneLine, QUOTED_CHARACTER, QUOTED_SPAN, quotedTerm, quotedText } from "../domains/quoted-term.js";
+import { bracedName, namesInBraces, templateOf } from "../domains/names.js";
+import { isQuotedTerm, onOneLine, QUOTED_CHARACTER, QUOTED_SPAN, quotedTerm, quotedText } from "../domains/quoted-term.js";
 
 const TYPE_QUOTED = "q_";
 const TYPE_ENV = "e_";
@@ -174,67 +175,59 @@ export function phraseMatch(phrase: string, line: string): TPhraseMatch | undefi
 	const matched = anchored.exec(line);
 	if (matched === null) return undefined;
 	const stated = options.filter((_, at) => matched.groups?.[`${TYPE_OPTION}${at}`] !== undefined);
-	const names = stepValuesMap === undefined ? [] : Object.keys(stepValuesMap);
-	const written = Object.fromEntries(
-		names.flatMap((name, at) => {
-			const text = writtenTerm(matched.groups, at);
-			return text === undefined ? [] : [[name, text]];
-		}),
-	);
-	return { values: stepValuesMap === undefined ? {} : matchedValues(matched, copiedValues(stepValuesMap)), written, options: stated };
-}
-
-/** A bare term's origin and term: an environment variable written `$NAME$`; a literal, which is a number, a duration or a term
- *  that starts with a symbol, as JSON and a CSS selector do; or a defined name. */
-function bareTerm(ph: TStepValue, t: string): void {
-	const envMatch = /^\$([A-Za-z_][A-Za-z0-9_]*)\$$/.exec(t);
-	if (envMatch) {
-		ph.term = itemAt(envMatch, 1);
-		ph.origin = Origin.env;
-		return;
+	const values: Record<string, TStepValue> = {};
+	const written: Record<string, string> = {};
+	for (const [at, [name, placeholder]] of Object.entries(stepValuesMap === undefined ? {} : stepValuesMap).entries()) {
+		const captured = capturedAt(matched.groups, at);
+		const [text, term] = [writtenTerm(captured), statedTerm(captured, placeholder.domain)];
+		if (text === undefined || term === undefined) continue;
+		written[name] = text;
+		values[name] = { ...placeholder, ...term };
 	}
-	const tTrim = t.trim();
-	if (!VARIABLE_START.test(tTrim) || /^\d+(\.\d+)?$/.test(tTrim) || (ph.domain === DOMAIN_DURATION && DURATION_TERM.test(tTrim))) {
-		ph.term = tTrim;
-		ph.origin = Origin.quoted;
-	} else ph.origin = Origin.defined;
+	return { values, written, options: stated };
 }
 
-/** The text of the placeholder at `at` as its line writes it, with the quotes, backticks or dollar signs that delimit it, where the line states it. */
-function writtenTerm(groups: Record<string, string | undefined> | undefined, at: number): string | undefined {
-	const [q, b, e, t] = [TYPE_QUOTED, TYPE_VAR, TYPE_ENV, TYPE_ENV_OR_VAR_OR_LITERAL].map((type) => groups?.[`${type}${at}`]);
-	if (q !== undefined) return `"${q}"`;
-	if (b !== undefined) return `\`${b}\``;
-	return e === undefined ? t : `$${e}$`;
+/** What a line states for a placeholder: its term, and the origin its delimiters give it. */
+type TStatedTerm = Pick<TStepValue, "term" | "origin">;
+
+/** What a bare term of `domain` states: an environment variable written `$NAME$`; a literal, which is a number, a duration or a term that starts with a symbol, as JSON and a
+ *  CSS selector do; or a defined name. A binding's value has forms of its own (`valueForm`), so it stays as written. */
+function bareTerm(written: string, domain: string): TStatedTerm {
+	const environment = /^\$([A-Za-z_][A-Za-z0-9_]*)\$$/.exec(written);
+	if (environment !== null) return { term: itemAt(environment, 1), origin: Origin.env };
+	const term = written.trim();
+	const literal = !VARIABLE_START.test(term) || /^\d+(\.\d+)?$/.test(term) || (domain === DOMAIN_DURATION && DURATION_TERM.test(term));
+	return literal && domain !== DOMAIN_BINDING_VALUE ? { term, origin: Origin.quoted } : { term: written, origin: Origin.defined };
 }
 
-/** The placeholders of a line an expression matched, each given the term and the origin its capture states. A statement's term is its text as the line writes it,
- *  since each quote and backtick within it is of a term of its own. */
-function matchedValues({ groups }: RegExpExecArray, stepValuesMap: Record<string, TStepValue>): Record<string, TStepValue> {
-	if (groups !== undefined) {
-		for (const [i, [key, ph]] of Object.entries(stepValuesMap).entries()) {
-			const statement = STATEMENT_STEPS_DOMAINS.includes(ph.domain) ? writtenTerm(groups, i) : undefined;
-			if (statement !== undefined) {
-				Object.assign(ph, { term: statement.trim(), origin: Origin.defined });
-				continue;
-			}
-			// A quoted capture is read first, then a backticked one, then an environment variable, then a bare literal.
-			const q = groups[`${TYPE_QUOTED}${i}`];
-			const b = groups[`${TYPE_VAR}${i}`];
-			const e = groups[`${TYPE_ENV}${i}`];
-			const t = groups[`${TYPE_ENV_OR_VAR_OR_LITERAL}${i}`];
-			if (q !== undefined) Object.assign(ph, { term: quotedText(q), origin: Origin.quoted });
-			else if (b !== undefined) Object.assign(ph, { term: b, origin: Origin.var });
-			else if (e !== undefined) Object.assign(ph, { term: e, origin: Origin.env });
-			else if (t !== undefined) {
-				ph.term = t;
-				bareTerm(ph, t);
-			} else {
-				delete stepValuesMap[key];
-			}
-		}
-	}
-	return stepValuesMap;
+/** The text a line writes for the placeholder at `at`, by the delimiters its capture group states, or undefined where the line doesn't state it. */
+type TCaptured = { quoted: string | undefined; variable: string | undefined; environment: string | undefined; bare: string | undefined };
+const capturedAt = (groups: Record<string, string | undefined> | undefined, at: number): TCaptured => ({
+	quoted: groups?.[`${TYPE_QUOTED}${at}`],
+	variable: groups?.[`${TYPE_VAR}${at}`],
+	environment: groups?.[`${TYPE_ENV}${at}`],
+	bare: groups?.[`${TYPE_ENV_OR_VAR_OR_LITERAL}${at}`],
+});
+
+/** The text of a placeholder as its line writes it, with the quotes, backticks or dollar signs that delimit it, where the line states it. */
+function writtenTerm({ quoted, variable, environment, bare }: TCaptured): string | undefined {
+	if (quoted !== undefined) return `"${quoted}"`;
+	if (variable !== undefined) return `\`${variable}\``;
+	return environment === undefined ? bare : `$${environment}$`;
+}
+
+// C-DECISION: a binding's value in quotes is one quoted term, so a quote within its text is written after a backslash. A value such as `"a" and "b"` starts and ends with
+// a quote too, and a reader that took all between them as one text would hide the list, or the statement, that follows the first text.
+/** What a line states for a placeholder of `domain`, or undefined where it doesn't state it. A term of a domain whose term is its whole text keeps its quotes and backticks. */
+function statedTerm(captured: TCaptured, domain: string): TStatedTerm | undefined {
+	const written = writtenTerm(captured);
+	if (written === undefined) return undefined;
+	if (WHOLE_TEXT_DOMAINS.includes(domain)) return { term: written.trim(), origin: Origin.defined };
+	const { quoted, variable, environment } = captured;
+	const delimited = domain !== DOMAIN_BINDING_VALUE || isQuotedTerm(written) || /^`[^`]*`$/.test(written);
+	if (quoted !== undefined && delimited) return { term: quotedText(quoted), origin: Origin.quoted };
+	if (variable !== undefined && delimited) return { term: variable, origin: Origin.var };
+	return environment === undefined ? bareTerm(written, domain) : { term: environment, origin: Origin.env };
 }
 
 /** A step's line with each placeholder given its term, as a feature line states it: an optional group is stated where `options`
@@ -249,19 +242,6 @@ export function renderStepLine(gwta: string, terms: Readonly<Record<string, stri
 	return replacePlaceholders(phrase, ({ name }) => terms[name]);
 }
 
-/** A quoted term that references a variable by its name in braces. A JSON object, the empty one among them, isn't one. The parse can't state
- *  which a term is, since a written domain takes the same text as it stands and only actuality holds the domains. */
-const BRACED_NAME = /^\{([^{}":]+)\}$/;
-/** A name in braces within a template. */
-const NAME_IN_BRACES = /\{([^{}"]+)\}/g;
-
-/** The name of the variable a quoted term references, or undefined where the term is its own text. */
-export const bracedName = (term: string): string | undefined => BRACED_NAME.exec(term)?.[1];
-
-/** Each name in braces within a template, in order, with where its braces start and end. */
-export const namesInBraces = (template: string): { name: string; at: number; end: number }[] =>
-	[...template.matchAll(NAME_IN_BRACES)].map((match) => ({ name: itemAt(match, 1), at: match.index, end: match.index + match[0].length }));
-
 /** Whether a run reads the quoted term that states `text`, for a parameter of the domain `takes`, as `text`. A term has no form for a line break, or for a text that a
  *  run reads as a variable's value: a filled domain reads each name in braces within its term, another written domain reads none, and any other domain reads a term that
  *  is one name in braces. */
@@ -271,20 +251,21 @@ export const statesText = (text: string, takes: Pick<TRegisteredDomain, "written
 /** A value as a line states it literally for a parameter of `domain`: a statement as its line, a number or a boolean as
  *  written, a composite as JSON, and text quoted, with each line break as its escape, so the term stays on its line. */
 export function literalTerm(value: unknown, domain: string | undefined): string {
-	if ((domain !== undefined && STATEMENT_STEPS_DOMAINS.includes(domain)) || typeof value === "number" || typeof value === "boolean") return String(value);
+	if ((domain !== undefined && WHOLE_TEXT_DOMAINS.includes(domain)) || typeof value === "number" || typeof value === "boolean") return String(value);
 	if (typeof value === "object" && value !== null) return onOneLine(JSON.stringify(value));
 	return quotedTerm(onOneLine(String(value)));
 }
+
+/** A value a call states as data, as a line states it for a parameter of `domain`. A binding's text is a template, so each name in braces the data holds is written as text, and
+ *  its bare `true` would be a name, so a boolean is written as its text. */
+export const dataTerm = (value: unknown, domain: string | undefined): string =>
+	domain === DOMAIN_BINDING_VALUE ? templateOf(literalTerm(typeof value === "boolean" ? String(value) : value, domain)) : literalTerm(value, domain);
 
 /** The line a call renders as: its step's pattern with each value the call states written as a line states it literally for its
  *  part's domain. A part the call doesn't state stays as the pattern names it, so the line doesn't resolve, and dispatch refuses
  *  the call after its gate. */
 export const lineOfCall = (pattern: string, input: Readonly<Record<string, unknown>>): string =>
-	renderStepLine(
-		pattern,
-		Object.fromEntries(phraseParts(pattern).flatMap(({ name, domain }) => (input[name] === undefined ? [] : [[name, literalTerm(input[name], domain)]]))),
-		[],
-	);
+	renderStepLine(pattern, Object.fromEntries(phraseParts(pattern).flatMap(({ name, domain }) => (input[name] === undefined ? [] : [[name, dataTerm(input[name], domain)]]))), []);
 
 /** The refusal of a call that states a key the pattern `gwta` doesn't name as a parameter, which names the key and the pattern. */
 export const undeclaredParameterRefusal = (key: string, gwta: string): string =>

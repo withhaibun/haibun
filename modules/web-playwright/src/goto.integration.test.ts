@@ -29,7 +29,7 @@ async function twoPages() {
 	const { port } = server.address() as AddressInfo;
 	return { server, first: `go to the "http://127.0.0.1:${port}/" webpage` };
 }
-const TARGET_BODY = `set web page target as page-locator to "body"`;
+const TARGET_BODY = 'given web page target as page-locator:"body"';
 const shows = (text: string): string => `variable web page target.text contains "${text}"`;
 
 describe("the step that opens a webpage", () => {

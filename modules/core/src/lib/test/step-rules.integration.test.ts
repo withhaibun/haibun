@@ -52,6 +52,7 @@ import {
 } from "./step-rules.js";
 import { OUTSIDE_ACTION } from "../domains/vocabularies.js";
 import { gitEnv } from "../adapters/listed-files.js";
+import { STATEMENT_BINDING_PATTERN, VALUE_BINDING_PATTERN } from "../steps/domains/binding.js";
 import { CONJUNCTION_PATTERN, DISJUNCTION_PATTERN, IMPLICATION_PATTERN } from "../steps/domains/connectives.js";
 import { TEST_STEP } from "./test-step.js";
 import { recordChange, relationChange } from "../steps/domains/contract.js";
@@ -492,6 +493,10 @@ class GrammarStepper extends AStepper {
 		wheneverAction: { gwta: "whenever {condition: text}, {action: text}", ...ACTS },
 		allOf: { gwta: "all of {statements: text}", ...ACTS },
 		anyOf: { gwta: "any of {statements: text}", ...ACTS },
+		setName: { gwta: "set {name: text} to {value: text}", ...ACTS },
+		composeName: { gwta: "compose {name: text} with {value: text}", ...ACTS },
+		valueBinding: { gwta: VALUE_BINDING_PATTERN, ...ACTS },
+		statementBinding: { gwta: STATEMENT_BINDING_PATTERN, ...ACTS },
 		ifPresent: { gwta: "if present, {action: text}", ...ACTS },
 		sendBoth: { gwta: "send {subject: text} and {body: text}", ...ACTS },
 		sendEither: { gwta: "send {subject: text} or else {body: text}", ...ACTS },
@@ -520,6 +525,8 @@ describe("a pattern read against the flat grammar", () => {
 			"GrammarStepper.wheneverAction (whenever, which `if … then` states)",
 			"GrammarStepper.allOf (all of, which `and` states)",
 			"GrammarStepper.anyOf (any of, which `or` states)",
+			"GrammarStepper.setName (set, which `given … as` states)",
+			"GrammarStepper.composeName (compose, which `given … as` states)",
 			"GrammarStepper.ifPresent (if, which `if … then` states)",
 			"GrammarStepper.sendBoth (and)",
 			"GrammarStepper.sendEither (or)",
@@ -530,7 +537,7 @@ describe("a pattern read against the flat grammar", () => {
 			'GrammarStepper.proseClause (before "since")',
 		]);
 		expect(keysOf(found, COMPARATOR_NAME), "`is at most` is a comparison the grammar reads, and the step declares no comparison").toEqual(["GrammarStepper.atMost (is at most)"]);
-		expect(found, "a qualifier's phrase, a control's argument comma, and a step that declares the comparison its pattern states are each read").toHaveLength(12);
+		expect(found, "a qualifier's phrase, a control's argument comma, and a step that declares the comparison its pattern states are each read").toHaveLength(14);
 	});
 });
 

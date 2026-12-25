@@ -12,6 +12,8 @@ import { TEST_STEP } from "../lib/test/test-step.js";
 import { actionOK } from "../lib/domains/util.js";
 
 const RINGS = "the bell rings";
+/** A wayfare that binds a counter's next value, which a rule applies after each step it follows. */
+const COUNTS = `${FEATURE_HEADING.wayfare}: Count a line\ngiven counter as counter + 1\nwaypoint a line is counted\n`;
 /** A stepper whose one step a rule over the records of another stepper's steps states. */
 class Bell extends AStepper {
 	description = "A bell.";
@@ -23,12 +25,13 @@ describe("WayfareStepper with after every hook", () => {
 		const feature = {
 			path: "/features/test.feature",
 			content: `
-set counter as number to 0
+given counter as 0
+${COUNTS}
 ${FEATURE_HEADING.wayfare}: Setup test
-set verifyCount as number to 1
+given verifyCount as 1
 waypoint Test is ready with variable verifyCount is 1
 
-after every VariablesStepper, set counter to counter + 1
+after every VariablesStepper, a line is counted
 
 ensure Test is ready
 variable verifyCount is 1
@@ -37,46 +40,45 @@ variable verifyCount is 1
 
 		const result = await passWithDefaults([feature], [Haibun, WayfareStepper, VariablesStepper, LogicStepper]);
 		expect(result.ok).toBe(true);
-		// counter increments for: set counter, set verifyCount (wayfare), the proof's read of verifyCount
-		// But NOT for the hook's own set (same actionName filter)
+		// The counter goes on after the wayfare's binding and the proof's read of verifyCount, and not after the binding the hook runs.
 	});
 
 	it("after every hook triggers while an ensure outcome's substeps run", async () => {
 		const feature = {
 			path: "/features/test.feature",
-			content: `${FEATURE_HEADING.wayfare}: Setup
-set counter as number to 0
-waypoint Is ready with variable counter exists
+			content: `given counter as 0
+${COUNTS}
+${FEATURE_HEADING.wayfare}: Setup
+given started as 1
+waypoint Is ready with variable started exists
 
-set hookCount as number to 0
-after every VariablesStepper, set hookCount to hookCount + 1
+after every VariablesStepper, a line is counted
 
 ensure Is ready`,
 		};
 
 		const result = await passWithDefaults([feature], [Haibun, WayfareStepper, VariablesStepper, LogicStepper]);
 		expect(result.ok).toBe(true);
-		// hookCount now increments for substeps too (new behavior)
 	});
 
 	it("after every hook should trigger for top-level steps AND substeps, but not its own actions", async () => {
 		const feature = {
 			path: "/features/test.feature",
-			content: `${FEATURE_HEADING.wayfare}: Setup
-set counter as number to "1"
-waypoint Ready with variable counter is 1
+			content: `given counter as 0
+${COUNTS}
+${FEATURE_HEADING.wayfare}: Setup
+given started as 1
+waypoint Ready with variable started is 1
 
-set hookCount as number to "0"
-after every VariablesStepper, set hookCount as number to "1"
+after every VariablesStepper, a line is counted
 
-set someValue to "test"
+given someValue as "test"
 ensure Ready`,
 		};
 
 		const result = await passWithDefaults([feature], [Haibun, WayfareStepper, VariablesStepper, LogicStepper]);
 
-		// hookCount should be "1": triggered from various VariablesStepper steps
-		// The set hookCount as number to "1" won't infinitely recurse because of same-actionName filter
+		// The step the hook runs is a VariablesStepper step as well, and the hook doesn't follow its own steps, so it doesn't recurse
 		expect(result.ok).toBe(true);
 	});
 });

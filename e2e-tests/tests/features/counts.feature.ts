@@ -8,9 +8,9 @@ export const features: TKirejiExport = {
 
 		`
 Background:
-set counter as number to 0
+given counter as 0
 ${FEATURE_HEADING.wayfare}: Increment count
-set counter to counter + 1
+given counter as counter + 1
 waypoint Count to {num} with variable counter is {num}
 
 Scenario: Use Until to ensure counter reaches 3

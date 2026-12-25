@@ -6,7 +6,8 @@ import VoiceUITestStepper from "@haibun/shu/test/voice-ui-test-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SHU_TARGETS } from "@haibun/shu/domains/concern-targets.js";
 import { createStepUI, focusedOn } from "@haibun/shu/test/step-ui.js";
-import { DOMAIN_PAGE_LOCATOR, targetInPlace } from "@haibun/web-playwright/domains.js";
+import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
+import { DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { VOICE_UI_TEST_COMPONENT } from "@haibun/shu/test/voice-ui-test-stepper.js";
 
 const wp = new WebPlaywright();
@@ -18,7 +19,7 @@ const { enterStepMode } = createStepUI(wp);
 
 const host = configuredServiceHost();
 /** The test component's mic button, which the component draws in its shadow root. */
-const MIC = targetInPlace(DOMAIN_PAGE_LOCATOR, `${VOICE_UI_TEST_COMPONENT} button`);
+const MIC = typedTerm(DOMAIN_PAGE_LOCATOR, `${VOICE_UI_TEST_COMPONENT} button`);
 
 export const features: TKirejiExport = {
 	"UI extension propagation: domain ui → concern catalog → SPA actions bar": [

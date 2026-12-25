@@ -13,7 +13,7 @@ class DescribedSteps extends AStepper {
 	description = "Steps of each kind a stepper declares.";
 	steps = declareSteps({
 		exactStep: { description: TEST_STEP, exact: "do something", action: async () => OK },
-		gwtaStep: { gwta: "set {name} to {value}", description: "Sets a value.", contract: {}, readsAt: Access.private, action: async () => OK },
+		gwtaStep: { gwta: "given {name} as {value}", description: "Sets a value.", contract: {}, readsAt: Access.private, action: async () => OK },
 		numberStep: { description: TEST_STEP, gwta: "wait {seconds: number} seconds", capability: "DescribedSteps:wait", action: async () => OK },
 		fallbackStep: { description: TEST_STEP, gwta: "do {what} with {how}", fallback: true, action: async () => OK },
 	});
@@ -38,7 +38,7 @@ describe("a step's description", () => {
 
 	it("states the step's line, whichever way the step declares it", () => {
 		expect(describedAs("exactStep").pattern).toBe("do something");
-		expect(describedAs("gwtaStep").pattern).toBe("set {name} to {value}");
+		expect(describedAs("gwtaStep").pattern).toBe("given {name} as {value}");
 		expect(describedAs("fallbackStep").pattern).toBe("do {what} with {how}");
 	});
 
@@ -66,18 +66,18 @@ describe("a step as a tool", () => {
 			annotations: { title: "wait {seconds: number} seconds", readOnlyHint: false, destructiveHint: true },
 		});
 		expect(toolDefinition(describedAs("gwtaStep")).annotations, "a read states that it reads, and that it doesn't destroy").toEqual({
-			title: "set {name} to {value}",
+			title: "given {name} as {value}",
 			readOnlyHint: true,
 			destructiveHint: false,
 		});
 		expect(toolDefinition(describedAs("gwtaStep")).description, "a read that doesn't state its level requires a private read").toBe(
-			"set {name} to {value}\n\nSets a value.\n\nRequires Read:private.",
+			`given {name} as {value}\n\nSets a value.\n\nRequires Read:private.`,
 		);
 		expect(describedAs("fallbackStep").capability, "and a step that doesn't declare an action requires its own name").toBe("DescribedSteps:fallbackStep");
 		expect(
 			toolDefinition({ ...describedAs("gwtaStep"), remoteOrigin: "http://localhost:8331" }).description,
 			"and the instance it runs at, for a step another instance declares",
-		).toBe("set {name} to {value}\n\nSets a value.\n\nRequires Read:private.\n\nRuns at http://localhost:8331.");
+		).toBe(`given {name} as {value}\n\nSets a value.\n\nRequires Read:private.\n\nRuns at http://localhost:8331.`);
 	});
 
 	it("states its contract's sentences after its description, and its products' schema where they state an object", () => {
@@ -85,7 +85,7 @@ describe("a step as a tool", () => {
 		const outputSchema = { type: "object", properties: { id: { type: "string" } } };
 		const tool = toolDefinition({ ...describedAs("gwtaStep"), contract, outputSchema });
 		expect(tool.description).toBe(
-			"set {name} to {value}\n\nSets a value.\n\nBefore the call: not that value is revoked.\n\nAfter the call: products is placed under value; products is held.\n\nRequires Read:private.",
+			`given {name} as {value}\n\nSets a value.\n\nBefore the call: not that value is revoked.\n\nAfter the call: products is placed under value; products is held.\n\nRequires Read:private.`,
 		);
 		expect(tool.outputSchema).toEqual(outputSchema);
 		expect(toolDefinition({ ...describedAs("gwtaStep"), outputSchema: { type: "array" } }).outputSchema, "a list of products isn't a tool's structured content").toBeUndefined();

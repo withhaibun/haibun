@@ -9,7 +9,7 @@ Scenario: Check against URI xss exploit
     go to the xss webpage
     not that variable clicked.message exists
 
-    compose exploit with {xss}?;alert('hi')
+    given exploit as "{xss}?;alert('hi')"
     go to the exploit webpage
     The exploit webpage runs the script its address carries, which opens a dialog with the message "hi". The `accept next dialog` step accepts each dialog the page opens and keeps its message in the variable clicked as the dialog opens, so the feature waits until the variable states the message. This check replaces a note that the message wasn't checked, which hid whether the exploit ran (workaround W2-11).
     until variable clicked.message is "hi" within "5s"

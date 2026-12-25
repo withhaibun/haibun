@@ -1,2 +1,2 @@
-set smoke_write to "ok"
+given smoke_write as "ok"
 variable smoke_write is "ok"

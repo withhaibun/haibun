@@ -19,6 +19,9 @@ import { featureLineRefusal, joinsNoStatementRefusal, lineMatchesNoStepRefusal, 
 
 /** A domain whose bare term holds a connective's words, as a class expression does. */
 const DOMAIN_EXPRESSION = "expression";
+/** A domain whose bare term holds a connective's words, and which refuses each term but one of them. */
+const DOMAIN_PAIRING = "pairing";
+const PAIRING = "bread and butter";
 const action = () => Promise.resolve(OK);
 
 class Kitchen extends AStepper {
@@ -37,13 +40,22 @@ class Kitchen extends AStepper {
 		rest: { description: TEST_STEP, gwta: "rest", action },
 		laid: { description: TEST_STEP, gwta: "the knife and fork are laid", action },
 		find: { description: TEST_STEP, gwta: `find each {expression: ${DOMAIN_EXPRESSION}}`, action },
+		taste: { description: TEST_STEP, gwta: `taste {pairing: ${DOMAIN_PAIRING}}`, action },
+		tasteDish: { description: TEST_STEP, gwta: "taste {dish}", fallback: true, action },
 		course: { description: TEST_STEP, gwta: `Course: {title: ${DOMAIN_TITLE}}`, action },
 		prose: { description: TEST_STEP, prose: true, action },
 	});
 	cycles = {
 		getConcerns: () => ({
 			domains: [
-				declareDomain({ selectors: [DOMAIN_EXPRESSION], schema: z.string(), holdsConnectives: true, description: "An expression that joins its terms by words of its own" }),
+				declareDomain({ selectors: [DOMAIN_EXPRESSION], schema: z.string(), holdsConnectives: () => true, description: "An expression that joins its terms by words of its own" }),
+				declareDomain({
+					selectors: [DOMAIN_PAIRING],
+					schema: z.string(),
+					holdsConnectives: () => true,
+					refuses: (term) => (term === PAIRING ? undefined : "isn't a pairing"),
+					description: "Two dishes served together",
+				}),
 			],
 		}),
 	};
@@ -99,6 +111,13 @@ describe("a line that holds a connective", () => {
 	);
 });
 
+describe("a line that a step's term and a connective both take", () => {
+	it("reads as the term where its domain takes it, and as joined statements where the domain refuses it", () => {
+		expect(readingOf(resolving(`taste ${PAIRING}`))).toBe(`taste ${PAIRING}`);
+		expect(readingOf(resolving("taste soup and eat"))).toBe("[taste soup] and [eat]");
+	});
+});
+
 describe("a line that holds a connective is refused", () => {
 	const refusing = (line: string) => () => resolving(line);
 	const refusal = (message: string) => featureLineRefusal("f1", 1, message);
@@ -106,6 +125,13 @@ describe("a line that holds a connective is refused", () => {
 	it("with each reading, where it reads in two ways", () => {
 		const line = 'at table "9", eat and rest';
 		expect(refusing(line)).toThrow(refusal(severalReadingsRefusal(line, ['at table "9", [eat and rest]', '[at table "9", eat] and [rest]'])));
+	});
+
+	it("with three of its readings, where it reads in more ways than a parse can list", () => {
+		const lineOf = (count: number) => Array<string>(count).fill('at table "9", eat').join(" and ");
+		const [line, first] = [lineOf(40), `[${lineOf(1)}]`];
+		const readings = [`at table "9", [${line.slice('at table "9", '.length)}]`, `${first} and [${lineOf(39)}]`, `${first} and ${first} and [${lineOf(38)}]`];
+		expect(refusing(line)).toThrow(refusal(severalReadingsRefusal(line, readings)));
 	});
 
 	it("with the first text its connectives join that isn't a statement", () => {

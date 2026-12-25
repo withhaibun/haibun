@@ -116,12 +116,12 @@ describe("workspace-discovery", () => {
 
 			const fullPath = path.join(tmpDir, bgFile);
 			fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-			fs.writeFileSync(fullPath, 'set x to "y"', "utf8");
+			fs.writeFileSync(fullPath, 'given x as "y"', "utf8");
 
 			const backgrounds = await loadBackgroundsFromPath(path.join(tmpDir, bgDir), fs);
 
 			expect(backgrounds).toHaveLength(1);
-			expect(itemAt(backgrounds, 0)).toMatchObject({ content: 'set x to "y"', name: "test" });
+			expect(itemAt(backgrounds, 0)).toMatchObject({ content: 'given x as "y"', name: "test" });
 		});
 
 		it("returns empty array for non-existent path", async () => {

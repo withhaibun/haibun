@@ -81,7 +81,7 @@ const RUN_OF_A_WAYPOINT = [
 	event({ id: "feat-1.scen-1", type: "scenario", stage: "start", status: STATUS.running, scenarioName: "ensure" }),
 	event({ ...stepAt("0.1.1.2", "Runs are counted", WAYFARE_STEPPER, READING.apply), stage: "start", status: STATUS.running }),
 	event({ ...beneath("0.1.1.2.1", 'variable runs is "1"', "VariablesStepper", "is"), stage: "end", status: STATUS.failed, verdict: VERDICT.refuted, error: "runs is 0" }),
-	event({ ...beneath("0.1.1.2.2", "set runs to runs + 1", "VariablesStepper", "set"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
+	event({ ...beneath("0.1.1.2.2", "given runs as runs + 1", "VariablesStepper", "given"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
 	event({ ...beneath("0.1.1.2.3", 'variable runs is "1"', "VariablesStepper", "is"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
 	event({ ...stepAt("0.1.1.2", "Runs are counted", WAYFARE_STEPPER, READING.apply), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
 	event({ id: "feat-1.scen-1", type: "scenario", stage: "end", status: STATUS.completed, scenarioName: "ensure" }),
@@ -182,7 +182,7 @@ describe("a suite's records", () => {
 		const results = records[EARL_LABEL.testResult]?.map(({ outcome, info }) => ({ outcome, info }));
 		expect(results).toContainEqual({
 			outcome: EARL_OUTCOME.passed,
-			info: `${SYMBOLS.refuted.glyph} variable runs is "1"\n${SYMBOLS.proved.glyph} set runs to runs + 1\n${SYMBOLS.proved.glyph} variable runs is "1"`,
+			info: `${SYMBOLS.refuted.glyph} variable runs is "1"\n${SYMBOLS.proved.glyph} given runs as runs + 1\n${SYMBOLS.proved.glyph} variable runs is "1"`,
 		});
 		expect(results?.filter(({ outcome }) => outcome === EARL_OUTCOME.passed)).toHaveLength(4);
 	});
@@ -237,7 +237,7 @@ describe("a direct run's records", () => {
 		// The repository's store is outside the sources a run reads, as a checkout's ignore file states it.
 		nodeFS.writeFileSync(path.join(dir, ".gitignore"), `${path.dirname(RECORDS_STORE_FILE)}/\n`);
 		nodeFS.writeFileSync(config, JSON.stringify({ steppers: ["variables-stepper", "@haibun/logic/logic-stepper"], bases: ["."] }));
-		nodeFS.writeFileSync(path.join(dir, FEATURE.slice(1)), 'set runs to "1"\n');
+		nodeFS.writeFileSync(path.join(dir, FEATURE.slice(1)), `given runs as "1"\n`);
 		return { config, store: path.join(dir, RECORDS_STORE_FILE) };
 	}
 	/** The verification each direct run's permitted process was handed, in order. */
@@ -317,9 +317,9 @@ describe("a direct run's records", () => {
 	it("state the trace of a feature a --once run left from the actuality that last ran it", async () => {
 		const { config } = aConfig();
 		const other = path.join(path.dirname(config), "features", "b.feature");
-		nodeFS.writeFileSync(other, 'set others to "1"\n');
+		nodeFS.writeFileSync(other, `given others as "1"\n`);
 		expect(await runDirect(config)).toBe(0);
-		nodeFS.writeFileSync(other, 'set others to "2"\n');
+		nodeFS.writeFileSync(other, `given others as "2"\n`);
 		expect(await runDirect(config, ["--once"])).toBe(0);
 		expect(await runDirect(config)).toBe(0);
 		const v = itemAt(handed, handed.length - 1);
@@ -340,7 +340,7 @@ describe("a direct run's records", () => {
 		nodeFS.writeFileSync(config, JSON.stringify({ steppers: ["haibun-stepper", "variables-stepper", "@haibun/logic/logic-stepper"], bases: ["."] }));
 		const before = handed.length;
 		const ranOnce = async (password: string, note: string): Promise<number> => {
-			nodeFS.writeFileSync(path.join(path.dirname(config), FEATURE.slice(1)), `Scenario: Sign in\nset dbPassword to "${password}"\nset note to "${note}"\n`);
+			nodeFS.writeFileSync(path.join(path.dirname(config), FEATURE.slice(1)), `Scenario: Sign in\ngiven dbPassword as "${password}"\ngiven note as "${note}"\n`);
 			expect(await runDirect(config, ["--once"])).toBe(0);
 			return handed.length - before;
 		};
@@ -407,7 +407,7 @@ describe("a suite's records read by the unification", () => {
 	});
 
 	it("are empty for an actuality that opens no repository's store", async () => {
-		const result = await passWithDefaults("set unification from show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
+		const result = await passWithDefaults("given unification as show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
 		expect(((await result.world.shared.get("unification")) as TUnification).suite).toEqual({ configs: [], features: [], waypoints: [] });
 	});
 

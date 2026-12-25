@@ -164,7 +164,7 @@ export async function dispatchStep(ctx: DispatchContext, asCalled: TFeatureStep,
 	// write a record, announce it to every page and keep a result in this process for as long as the process runs.
 	//
 	// Every transport marks the steps it carries programmatic. A read that a feature states in its own body is a step of
-	// actuality, whether the line reads directly or a combinator runs the read beneath it. In `set x from <a read>` the
+	// actuality, whether the line reads directly or a combinator runs the read beneath it. In `given x as <a read>` the
 	// feature reads, and the read's result is the step's result. The rule tests `programmatic` and not `isSubStep`, because
 	// a read beneath a combinator is also a substep, and actuality records it. A read a transport carries within a step, such
 	// as a model's tool call during a turn, is that step's act, so actuality records it too.

@@ -19,7 +19,7 @@ const TABLE = "The table is laid";
 
 /** Actuality after a feature that states a waypoint, whose steppers parse and render the lines of a test. */
 async function parsing() {
-	const content = [wayfareHeading("Lay the table"), 'set laid to "yes"', `waypoint ${TABLE} with variable laid is "yes"`, `ensure ${TABLE}`].join("\n");
+	const content = [wayfareHeading("Lay the table"), 'given laid as "yes"', `waypoint ${TABLE} with variable laid is "yes"`, `ensure ${TABLE}`].join("\n");
 	const result = await passWithDefaults([{ path: "/features/table.feature", content }], [Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
 	expect(result.ok).toBe(true);
 	const { world } = result;
@@ -31,11 +31,11 @@ describe("a line's statement", () => {
 	it("renders back as the line it parses from, through the step each line it states resolves to", async () => {
 		const { world, steppers, parse } = await parsing();
 		const lines = [
-			'set greeting to "hello"',
+			'given greeting as "hello"',
 			'whose "method" matches "Haibun-show", show steps',
 			'whose "total" is more than 3, show steps',
-			'set laid to "yes" and variable laid is "yes"',
-			'variable laid is "no" or set laid to "yes" and variable laid is "yes"',
+			'given laid as "yes" and variable laid is "yes"',
+			'variable laid is "no" or given laid as "yes" and variable laid is "yes"',
 			'if variable laid is "yes" then show steps',
 			`ensure ${TABLE}`,
 			TABLE,
@@ -45,10 +45,10 @@ describe("a line's statement", () => {
 
 	it("nests a statement, each statement `and` joins, and whose comparison as its operator and value", async () => {
 		const { parse } = await parsing();
-		const [whose, each] = [parse('whose "total" is more than 3, show steps'), parse('set laid to "yes" and variable laid is "yes"')];
+		const [whose, each] = [parse('whose "total" is more than 3, show steps'), parse('given laid as "yes" and variable laid is "yes"')];
 		expect(whose.args.map(({ expr }) => expr.kind)).toEqual([EXPR.literal, EXPR.comparison, EXPR.statement]);
 		expect(whose.args[1]?.expr).toEqual({ kind: EXPR.comparison, operator: "gt", value: { kind: EXPR.term, text: "3" } });
-		expect(each.args[0]?.expr.kind === EXPR.statements && each.args[0].expr.statements.map(({ functor }) => functor)).toEqual(["VariablesStepper-set", "VariablesStepper-is"]);
+		expect(each.args[0]?.expr.kind === EXPR.statements && each.args[0].expr.statements.map(({ functor }) => functor)).toEqual(["VariablesStepper-given", "VariablesStepper-is"]);
 	});
 
 	it("holds a variable's comparison as a comparison by the operator its step's pattern states, which renders as the pattern", async () => {
@@ -67,33 +67,33 @@ describe("a line's statement", () => {
 		expect(parse(`ensure ${TABLE}`).args[0]?.expr).toEqual({ kind: EXPR.statement, statement: { functor: TABLE, args: [], options: [] } });
 	});
 
-	it("holds set's sum, difference and next value as value terms, which render back as the line", async () => {
+	it("holds a binding's sum, difference and next value as value terms, which render back as the line", async () => {
 		const { world, steppers, parse } = await parsing();
 		const setTo = (line: string) => parse(line).args[1]?.expr;
 		const total = { kind: EXPR.term, text: "earlier.total" };
-		expect(setTo("set bound to earlier.total + 2")).toEqual({ kind: EXPR.arithmetic, operator: "sum", left: total, right: { kind: EXPR.literal, text: "2" } });
-		expect(setTo("set bound to bound - step + 1")).toMatchObject({ operator: "sum", left: { kind: EXPR.arithmetic, operator: "difference" } });
-		expect(setTo("set phase to the value after phase")).toEqual({ kind: EXPR.next, value: { kind: EXPR.term, text: "phase" } });
-		expect(setTo('set bound to "earlier.total + 2"')).toEqual({ kind: EXPR.literal, text: "earlier.total + 2" });
-		for (const line of ["set bound to earlier.total + 2", "set bound to bound - step + 1", "set phase to the value after phase"])
+		expect(setTo("given bound as earlier.total + 2")).toEqual({ kind: EXPR.arithmetic, operator: "sum", left: total, right: { kind: EXPR.literal, text: "2" } });
+		expect(setTo("given bound as bound - step + 1")).toMatchObject({ operator: "sum", left: { kind: EXPR.arithmetic, operator: "difference" } });
+		expect(setTo("given phase as the value after phase")).toEqual({ kind: EXPR.next, value: { kind: EXPR.term, text: "phase" } });
+		expect(setTo('given bound as "earlier.total + 2"')).toEqual({ kind: EXPR.literal, text: "earlier.total + 2" });
+		for (const line of ["given bound as earlier.total + 2", "given bound as bound - step + 1", "given phase as the value after phase"])
 			expect(lineOfAst(world, steppers, StatementAstSchema.parse(parse(line))), line).toBe(line);
 	});
 
-	it("keeps the options a line states, so a line that states an option and one that leaves it out differ", async () => {
+	it("keeps the option a line states, so a line that states it and one that leaves it out differ", async () => {
 		const { world, steppers, parse } = await parsing();
-		const [empty, plain] = [parse('set empty laid to "yes"'), parse('set laid to "yes"')];
-		expect(empty.options).toEqual(["empty"]);
-		expect(sameStatement(empty, plain)).toBe(false);
-		expect(lineOfAst(world, steppers, empty)).toBe('set empty laid to "yes"');
-		expect(parse('set empty laid as read-only string to "yes"').options).toEqual(["empty", "read-only"]);
+		const lines = ['declare ordered set size as "small" and "large"', 'declare set size as "small" and "large"'] as const;
+		const [ordered, plain] = [parse(lines[0]), parse(lines[1])];
+		expect(ordered.options).toEqual(["ordered"]);
+		expect(sameStatement(ordered, plain)).toBe(false);
+		expect([ordered, plain].map((one) => lineOfAst(world, steppers, one))).toEqual(lines);
 	});
 
 	it("is the statement of a call that states the same values, and differs from one that states others", async () => {
 		const { world, steppers, parse } = await parsing();
-		const call = callAst(world, steppers, "VariablesStepper-set", { what: "laid", value: "yes" });
-		expect(sameStatement(call, parse('set laid to "yes"'))).toBe(true);
-		expect(sameStatement(call, parse('set laid to "no"'))).toBe(false);
-		expect(lineOfAst(world, steppers, call)).toBe('set laid to "yes"');
+		const call = callAst(world, steppers, "VariablesStepper-given", { what: "laid", value: "yes" });
+		expect(sameStatement(call, parse('given laid as "yes"'))).toBe(true);
+		expect(sameStatement(call, parse('given laid as "no"'))).toBe(false);
+		expect(lineOfAst(world, steppers, call)).toBe('given laid as "yes"');
 	});
 
 	it("refuses a line that doesn't resolve to one step", async () => {

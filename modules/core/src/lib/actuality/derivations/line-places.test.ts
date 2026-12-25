@@ -13,14 +13,14 @@ const lineOf = (actionName: string, line: string, seq: number): TFeatureStep => 
 
 const FEATURE = [
 	lineOf(FEATURE_START, "Feature: lines", 1),
-	lineOf("set", "set a to 1", 2),
+	lineOf("set", "given a as 1", 2),
 	lineOf(SCENARIO_START, "Scenario: first", 0),
-	lineOf("set", "set b to 2", 1),
+	lineOf("set", "given b as 2", 1),
 	lineOf(SCENARIO_START, "Pending scenario: a later step", 0),
 	lineOf(SCENARIO_START, "Scenario: second", 0),
-	lineOf("set", "set c to 3", 1),
+	lineOf("set", "given c as 3", 1),
 	lineOf(FEATURE_START, "Feature: a background's feature", 2),
-	lineOf("set", "set d to 4", 3),
+	lineOf("set", "given d as 4", 3),
 ];
 
 describe("the place of each of a feature's lines", () => {

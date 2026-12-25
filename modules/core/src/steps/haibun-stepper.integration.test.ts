@@ -349,7 +349,7 @@ describe("show steps", () => {
 	});
 
 	it("states whether a line resolves to one step, and which", async () => {
-		const feature = { path: "/features/test.feature", content: 'validate step "passes"\nvalidate step "no step reads this"\nvalidate step "set greeting to hello"' };
+		const feature = { path: "/features/test.feature", content: 'validate step "passes"\nvalidate step "no step reads this"\nvalidate step "given greeting as hello"' };
 		const result = await passWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper]);
 		expect(result.ok).toBe(true);
 		const validations = (result.world.runtime.stepResults as TStepResult[]).map((stepResult) => stepResult.products).filter((products) => products?.valid !== undefined);
@@ -357,7 +357,7 @@ describe("show steps", () => {
 		expect(validations[1]).toMatchObject({ valid: false });
 		expect(validations[2], "each parameter's term as the line states it").toMatchObject({
 			valid: true,
-			method: "VariablesStepper-set",
+			method: "VariablesStepper-given",
 			values: { what: "greeting", value: "hello" },
 		});
 	});
@@ -407,7 +407,7 @@ describe("ends with", () => {
 describe("backgrounds", () => {
 	it("an implication whose action is Backgrounds shows condition, directive, background steps, then parent", async () => {
 		const feature = { path: "/features/test.feature", content: "if passes then Backgrounds: bg" };
-		const background = { path: "/backgrounds/bg.feature", content: 'set ran to "true"\nends with "OK"' };
+		const background = { path: "/backgrounds/bg.feature", content: `given arrived as "true"\nends with "OK"` };
 		const result = await passWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 		const seqs = itemAt(result.featureResults, 0).stepResults.map((r) => r.seqPath);
@@ -452,14 +452,14 @@ describe("backgrounds", () => {
 	});
 
 	it("background steps have correct file path", async () => {
-		const feature = { path: "/features/test.feature", content: 'set ran to "false"\nif variable "ran" is "false" then Backgrounds: bg' };
-		const background = { path: "/backgrounds/bg.feature", content: 'set ran to "true"\nends with "OK"' };
+		const feature = { path: "/features/test.feature", content: `given ran as "false"\nif variable "ran" is "false" then Backgrounds: bg` };
+		const background = { path: "/backgrounds/bg.feature", content: `given arrived as "true"\nends with "OK"` };
 		const result = await passWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 
 		const paths = itemAt(result.featureResults, 0).stepResults.map((r) => r.path);
 		expect(paths).toEqual([
-			"test_base/features/test.feature", // set ran
+			"test_base/features/test.feature", // binds ran
 			"test_base/features/test.feature", // condition
 			"test_base/backgrounds/bg.feature", // background step
 			"test_base/backgrounds/bg.feature", // background step
@@ -469,7 +469,7 @@ describe("backgrounds", () => {
 	});
 
 	it("feature steps have correct lineNumber", async () => {
-		const feature = { path: "/features/test.feature", content: 'set x to "1"\nset y to "2"\nset z to "3"' };
+		const feature = { path: "/features/test.feature", content: `given x as "1"\ngiven y as "2"\ngiven z as "3"` };
 		const result = await passWithDefaults([feature], [VariablesSteppers, LogicStepper]);
 		expect(result.ok).toBe(true);
 
@@ -479,7 +479,7 @@ describe("backgrounds", () => {
 
 	it("background steps have correct lineNumber from background file", async () => {
 		const feature = { path: "/features/test.feature", content: "Backgrounds: bg" };
-		const background = { path: "/backgrounds/bg.feature", content: 'set ran to "true"\nset more to "value"' };
+		const background = { path: "/backgrounds/bg.feature", content: `given ran as "true"\ngiven more as "value"` };
 		const result = await passWithDefaults([feature], [Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 
@@ -491,13 +491,16 @@ describe("backgrounds", () => {
 	});
 
 	it("wayfare steps have correct lineNumber and folder path", async () => {
-		const background = { path: "/backgrounds/bg.feature", content: `${FEATURE_HEADING.wayfare}: Test Wayfare\n    set x to "1"\n    waypoint Test Wayfare with variable x is "1"` };
+		const background = {
+			path: "/backgrounds/bg.feature",
+			content: `${FEATURE_HEADING.wayfare}: Test Wayfare\n    given x as "1"\n    waypoint Test Wayfare with variable x is "1"`,
+		};
 		const feature = { path: "/features/test.feature", content: "Backgrounds: bg\nScenario: Run Wayfare\n    ensure Test Wayfare" };
 
 		const result = await passWithDefaults([feature], [Haibun, WayfareStepper, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 
-		const wayfareStep = itemAt(result.featureResults, 0).stepResults.find((r) => r.in === 'set x to "1"');
+		const wayfareStep = itemAt(result.featureResults, 0).stepResults.find((r) => r.in === 'given x as "1"');
 		expect(wayfareStep).toBeDefined();
 		expect(wayfareStep?.lineNumber, "a wayfare's line states its own line").toBe(2);
 		expect(wayfareStep?.path).toBe("test_base/backgrounds/bg.feature");
@@ -563,7 +566,7 @@ describe("assuming", () => {
 		if (last === undefined) throw new Error("the feature ran no line");
 		return { verdict: verdictOf(last), last };
 	};
-	const holding = (maker: string, mode: string) => `set ${SET} from the page passed the criterion, and "${maker}" assumes "${mode}" it failed`;
+	const holding = (maker: string, mode: string) => `given ${SET} as the page passed the criterion, and "${maker}" assumes "${mode}" it failed`;
 	/** The verdict of `waypoint` under the hypothesis `maker` states by `mode`. */
 	const verdictUnder = async (maker: string, mode: string, waypoint: string) => (await lastOf([holding(maker, mode), `assuming ${SET}, ${waypoint}`])).verdict;
 
@@ -594,7 +597,7 @@ describe("assuming", () => {
 
 	it("refuses a set the store doesn't hold as unheld, with the remedy that opens it", async () => {
 		const unheld = { persistedAs: EARL_LABEL.assertionSet, id: "unheld" };
-		const { last } = await lastOf([`set ${SET} as json to ${JSON.stringify(unheld)}`, `assuming ${SET}, ${states(EARL_OUTCOME.passed)}`]);
+		const { last } = await lastOf([`given ${SET} as ${JSON.stringify(unheld)}`, `assuming ${SET}, ${states(EARL_OUTCOME.passed)}`]);
 		expect(last).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.unheld, ref: unheld }, remedy: individualRemedy(unheld) });
 	});
 });

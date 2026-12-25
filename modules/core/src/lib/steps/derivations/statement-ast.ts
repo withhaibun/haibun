@@ -3,10 +3,10 @@
  * statement through the pattern of the step it resolves to, and the statement renders through the same pattern, so a line
  * renders as written where it states its values as the canonical line states them. A value of a statement's domain is a nested
  * statement, a value of a connective's domain is each statement it joins, a value of `whose`'s comparison is its
- * operator and the compared value, and an unquoted value of a value term's domain that states a sum, a difference or the value
- * after a variable is that value term.
+ * operator and the compared value, and an unquoted value a line binds that states a sum, a difference or the value after a
+ * variable is that value term.
  */
-import { DOMAIN_FIELD_COMPARISON, DOMAIN_VALUE_TERM, takesOneStatement } from "../../domains/domains.js";
+import { DOMAIN_BINDING_VALUE, DOMAIN_FIELD_COMPARISON, takesOneStatement } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
 import { Origin, type TStepValue } from "../../domains/protocol.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
@@ -58,7 +58,7 @@ function exprOf(name: string, value: TStepValue, part: string, domains: TDomains
 	if (takesOneStatement(part)) return { kind: EXPR.statement, statement: itemAt(held(name, value.term), 0) };
 	if (LIST_CONNECTIVES.has(part)) return { kind: EXPR.statements, statements: [...held(name, value.term)] };
 	if (part === DOMAIN_FIELD_COMPARISON) return comparisonOf(value.term);
-	const computed = part === DOMAIN_VALUE_TERM && value.origin === Origin.defined ? valueTerm(value.term) : undefined;
+	const computed = part === DOMAIN_BINDING_VALUE && value.origin === Origin.defined ? valueTerm(value.term) : undefined;
 	if (computed !== undefined) return computed;
 	return { kind: isLiteral(value, domains) ? EXPR.literal : EXPR.term, text: value.term };
 }

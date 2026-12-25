@@ -11,7 +11,7 @@ const SOURCES = { view: '"@haibun/e2e-tests/once-pages/page/view.ts"', page: '"@
 const EDIT = '"// a line a feature appended"';
 
 /** A test run of every feature of `PAGES` to its end, and the count of the features it ran as `examined.features`. */
-const ranAgain = [`run all the tests in ${PAGES}`, 'until the test run has passed within "120s"', "set examined from examine the test run"];
+const ranAgain = [`run all the tests in ${PAGES}`, 'until the test run has passed within "120s"', "given examined as examine the test run"];
 
 export const features: TKirejiExport = {
 	"A feature reads the bundle outputs its pages load": [

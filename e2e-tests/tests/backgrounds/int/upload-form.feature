@@ -1,3 +1,3 @@
-set upload chooser as page-locator to "//*[@id="upload-chooser"]"
-set Upload as page-locator to "//*[@id="upload-submit"]"
-compose form with {Web Server}/static/form.html
+given upload chooser as page-locator:"//*[@id=\"upload-chooser\"]"
+given Upload as page-locator:"//*[@id=\"upload-submit\"]"
+given form as "{Web Server}/static/form.html"

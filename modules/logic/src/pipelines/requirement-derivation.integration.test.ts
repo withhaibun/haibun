@@ -96,7 +96,7 @@ const PROVED = [`the test case of "${OUTCOME}" is asserted ${EARL_OUTCOME.passed
 describe("the step that derives a requirement's verdict", () => {
 	it("derives the verdict of a row from the latest assertion of the waypoint it conforms to", async () => {
 		const result = await passWithDefaults(
-			feature([...PROVED, `set derived from derivation of requirement ${address("counted")}`, 'variable derived.verdict is "proved"']),
+			feature([...PROVED, `given derived as derivation of requirement ${address("counted")}`, 'variable derived.verdict is "proved"']),
 			STEPPERS,
 		);
 		expect(result.ok, result.failure?.error.message).toBe(true);

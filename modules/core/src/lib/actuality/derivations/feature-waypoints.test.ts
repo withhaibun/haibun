@@ -27,7 +27,7 @@ const LIBRARY = "/backgrounds/library.feature";
 const FEATURE = "/features/reaches.feature";
 
 const LIBRARY_LINES = [
-	'set opened to "yes"',
+	'given opened as "yes"',
 	'waypoint The door is open with variable opened is "yes"',
 	"waypoint The room is lit with variable lit is set",
 	"waypoint The house is ready with The door is open",
@@ -71,7 +71,7 @@ describe("the steps a feature states", () => {
 		const variables = new VariablesStepper();
 		const stated = statedSteps(feature.featureSteps);
 		expect(stated, "the proof of a waypoint the house's proof applies").toContain(stepMethodName(variables, "is"));
-		expect(stated, "the wayfare of that waypoint").toContain(stepMethodName(variables, "set"));
+		expect(stated, "the wayfare of that waypoint").toContain(stepMethodName(variables, "given"));
 		expect(unusedSteps([variables], stated)).toMatchObject([{ kind: LINT_FINDING.UNUSED_STEP, stepperName: VariablesStepper.name }]);
 		expect(unusedSteps([variables], stated).flatMap((found) => (found.kind === LINT_FINDING.UNUSED_STEP ? found.steps.map(({ stepName }) => stepName) : []))).toEqual(
 			Object.keys(variables.steps).filter((stepName) => !stated.has(stepMethodName(variables, stepName))),
@@ -92,7 +92,7 @@ describe("a feature's waypoints", () => {
 
 	it("defines each waypoint it states, and establishes one it states without a wayfare", async () => {
 		const found = await reached(
-			[`${FEATURE_HEADING.wayfare}: Own`, "waypoint Proved here with variable here is set", 'set there to "yes"', 'waypoint Made here with variable there is "yes"'].join("\n"),
+			[`${FEATURE_HEADING.wayfare}: Own`, "waypoint Proved here with variable here is set", 'given there as "yes"', 'waypoint Made here with variable there is "yes"'].join("\n"),
 		);
 		expect(found.defines.sort()).toEqual(["Made here", "Proved here"]);
 		expect(found.establishes).toEqual(["Proved here"]);

@@ -694,11 +694,11 @@ describe("shu-step-caller", () => {
 			if (method === SAVE.method) sent.push(params);
 			return rpcAnswer({}, 200);
 		});
-		const caller = await aCaller(SAVE, {}, undefined, { statements: JSON.stringify(['set knocks to "2"', "waypoint Knock twice"]) });
+		const caller = await aCaller(SAVE, {}, undefined, { statements: JSON.stringify(['given knocks as "2"', "waypoint Knock twice"]) });
 		const lines = caller.shadowRoot?.querySelector<HTMLTextAreaElement>('textarea[name="statements"]');
-		expect(lines?.value).toBe('set knocks to "2"\nwaypoint Knock twice');
-		await called(caller, { statements: 'set knocks to "3"\n\nwaypoint Knock thrice\n' });
-		expect(sent, "each line that holds text is an item").toEqual([{ statements: ['set knocks to "3"', "waypoint Knock thrice"] }]);
+		expect(lines?.value).toBe(`given knocks as "2"\nwaypoint Knock twice`);
+		await called(caller, { statements: `given knocks as "3"\n\nwaypoint Knock thrice\n` });
+		expect(sent, "each line that holds text is an item").toEqual([{ statements: ['given knocks as "3"', "waypoint Knock thrice"] }]);
 	});
 
 	it("presents the products of a step that declares no output schema by their domain: the summary as its heading, the verdict as a badge, and the structures behind a disclosure", async () => {
@@ -802,8 +802,8 @@ describe("shu-step-caller", () => {
 
 	it("marks and focuses the input a refusal's edit remedy names, beside the refusal's cause", async () => {
 		const DECLARE: TStepSpec = {
-			...stepNames("VariablesStepper", "defineHypermediaDomain"),
-			pattern: "set of {domain} by {spec}",
+			...stepNames("VariablesStepper", "declareType"),
+			pattern: "declare type {domain} by {spec}",
 			paramDomains: { domain: "string", spec: "string" },
 			inputSchema: { type: "object", properties: { domain: { type: "string" }, spec: { type: "string" } }, required: ["domain", "spec"] },
 		};

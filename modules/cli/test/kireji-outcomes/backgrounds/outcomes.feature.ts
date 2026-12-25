@@ -6,7 +6,7 @@ const wayfareStepper = new WayfareStepper();
 const variablesStepper = new VariablesStepper();
 
 const { waypointWithProof } = withAction(wayfareStepper);
-const { set } = withAction(variablesStepper);
+const { given } = withAction(variablesStepper);
 
 export const loggedIn = "User is logged in";
 export const dataLoaded = "Data is loaded";
@@ -14,9 +14,9 @@ export const dataLoaded = "Data is loaded";
 export const backgrounds = {
 	"Outcome Setup": [
 		"Define reusable outcomes for testing.",
-		set({ what: "username", value: "testuser" }),
-		set({ what: "loggedIn", value: "true" }),
-		waypointWithProof({ outcome: loggedIn, proof: 'set loggedIn to "true"' }),
-		waypointWithProof({ outcome: dataLoaded, proof: 'set dataReady to "yes"' }),
+		given({ what: "username", value: "testuser" }),
+		given({ what: "loggedIn", value: "true" }),
+		waypointWithProof({ outcome: loggedIn, proof: 'given loggedIn as "true"' }),
+		waypointWithProof({ outcome: dataLoaded, proof: 'given dataReady as "yes"' }),
 	],
 };
