@@ -59,7 +59,7 @@ export type TKeptWords = { readonly base: Uint8Array; readonly sent: readonly TT
 export type TKeptWordsPort = {
 	/** Keeps `words` as this session's, in place of what it kept before and of the words it took, in one transaction, or keeps none where they are undefined. */
 	keep(words: TKeptWords | undefined): Promise<void>;
-	/** Returns the words kept by sessions that have ended, as by a page that was closed before it reached the instance. The device keeps them until this
+	/** Returns the words that ended sessions kept at the draft's level or a wider one, as a page that was closed before it reached the instance. The device keeps them until this
 	 *  session next keeps its own. */
 	takeLeft(): Promise<readonly TKeptWords[]>;
 	/** Ends the session, whose kept words the next session of the text takes. */

@@ -1,13 +1,14 @@
 // The words a page keeps until the instance holds them, over IndexedDB and the Web Locks of the process: two sessions are two pages of one origin.
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
+import { Access, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { deviceDatabase } from "../../client-cache/adapters/device-store.js";
 import type { TKeptWords } from "../ports.js";
 import { KEPT_DATABASE, KEPT_LAYOUT, KeptWords } from "./kept-words.js";
 
 const report = { warn: (message: string) => expect.unreachable(message), failure: (message: string, err: unknown) => expect.unreachable(`${message}: ${String(err)}`) };
 const database = deviceDatabase(KEPT_DATABASE, { opened: new Map(), report }, KEPT_LAYOUT);
-const sessionOf = (text: string) => new KeptWords({ database, locks: navigator.locks, report }, text);
+const sessionOf = (body: string, accessLevel: AccessLevel = Access.private) => new KeptWords({ database, locks: navigator.locks, report }, { body, accessLevel });
 const wordsOf = (octet: number): TKeptWords => ({
 	base: Uint8Array.of(octet, 0),
 	sent: [{ id: `sent-${octet}`, change: Uint8Array.of(octet, 1) }],
@@ -35,6 +36,17 @@ describe("the words a page keeps on the device", () => {
 		await other.keep(wordsOf(2));
 		other.end();
 		expect(await sessionOf("shared").takeLeft()).toEqual([]);
+	});
+
+	it("gives words kept at a wider level to a session at a narrower one, and none the other way", async () => {
+		const [open, shut] = [sessionOf("moved", Access.public), sessionOf("moved", Access.private)];
+		await Promise.all([open.takeLeft(), shut.takeLeft()]);
+		await open.keep(wordsOf(1));
+		await shut.keep(wordsOf(2));
+		open.end();
+		shut.end();
+		expect(await sessionOf("moved", Access.public).takeLeft()).toEqual([wordsOf(1)]);
+		expect(await sessionOf("moved", Access.private).takeLeft(), "the session at the wider level is open").toEqual([wordsOf(2)]);
 	});
 
 	it("keeps nothing once the instance holds the words", async () => {

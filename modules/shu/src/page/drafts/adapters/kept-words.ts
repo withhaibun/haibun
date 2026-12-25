@@ -3,8 +3,10 @@
  * session keeps its own under a name it holds as a Web Lock, which the browser releases where the page is closed or fails, so a later
  * session of the same text finds the words of the sessions that have ended and none of one that is open.
  */
+import { type AccessLevel, moreRestricted } from "@haibun/core/lib/domains/access-levels.js";
 import type { TDeviceDatabase, TDeviceReport } from "../../client-cache/ports.js";
 import { done, type TDatabaseLayout } from "../../client-cache/adapters/device-store.js";
+import type { TDraftedText } from "../domains/draft-session.js";
 import type { TKeptWords, TKeptWordsPort } from "../ports.js";
 import { newName } from "./random-name.js";
 
@@ -15,8 +17,8 @@ export const KEPT_DATABASE = "shu-unsent-words";
 const SESSIONS = "sessions";
 export const KEPT_LAYOUT: TDatabaseLayout = { version: 1, create: (store) => void store(SESSIONS), opened: () => Promise.resolve() };
 
-/** The words one session keeps: the text they change, and its own words with those it took from ended sessions. */
-type TKeptRow = { readonly text: string; readonly words: readonly TKeptWords[] };
+/** The words one session keeps: the Body whose text they change, the level of its draft, and its own words with those it took from ended sessions. */
+type TKeptRow = { readonly body: string; readonly accessLevel: AccessLevel; readonly words: readonly TKeptWords[] };
 
 /** What the store of kept words uses of the browser: the database of kept words, the page's locks, and the report of a write that failed. */
 export type TKeptWordsUses = { readonly database: TDeviceDatabase; readonly locks: Pick<LockManager, "request" | "query">; readonly report: TDeviceReport };
@@ -29,10 +31,9 @@ export class KeptWords implements TKeptWordsPort {
 	#release: () => void = () => undefined;
 	readonly #open: Promise<void>;
 
-	/** `text` names the text and the level of its draft. */
 	constructor(
 		private readonly uses: TKeptWordsUses,
-		private readonly text: string,
+		private readonly text: Pick<TDraftedText, "body" | "accessLevel">,
 	) {
 		this.#open = new Promise((opened) => {
 			void uses.locks.request(this.#session, () => {
@@ -52,13 +53,16 @@ export class KeptWords implements TKeptWordsPort {
 		}
 	}
 
+	// C-DECISION: a session takes the words kept at its draft's level or at a wider one. A text that is restricted takes its drafts with it, so the words typed on one join it at the
+	// narrower level, and words typed at a narrower level aren't sent where more readers read them.
 	async takeLeft(): Promise<readonly TKeptWords[]> {
 		await this.#open;
+		const { body, accessLevel } = this.text;
 		// Two sessions that open at the same time don't take the same words.
-		return await this.uses.locks.request(`take ${this.text}`, async () => {
+		return await this.uses.locks.request(`take ${body}`, async () => {
 			const { held = [] } = await this.uses.locks.query();
 			const open = new Set(held.map(({ name }) => name));
-			const left = (await this.#rows()).filter(([session, { text }]) => text === this.text && !open.has(session));
+			const left = (await this.#rows()).filter(([session, kept]) => kept.body === body && moreRestricted(kept.accessLevel, accessLevel) === accessLevel && !open.has(session));
 			const words = left.flatMap(([, row]) => row.words);
 			if (left.length > 0)
 				await this.#write((rows) => {
@@ -74,7 +78,8 @@ export class KeptWords implements TKeptWordsPort {
 	}
 
 	#row(words: readonly TKeptWords[]): TKeptRow {
-		return { text: this.text, words };
+		const { body, accessLevel } = this.text;
+		return { body, accessLevel, words };
 	}
 
 	async #rows(): Promise<[string, TKeptRow][]> {

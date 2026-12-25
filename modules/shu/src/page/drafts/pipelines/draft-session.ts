@@ -139,11 +139,13 @@ export class DraftSession {
 		});
 	}
 
-	/** Ends the session, and sends what the person typed last. The device keeps the words the instance doesn't hold, which the next session of the text sends. */
+	/** Ends the session, and sends what the person typed last. The device gives the words the instance doesn't hold to the next session of the text from now, as one that opens
+	 *  at once: words that both send are one update. */
 	end(): void {
 		this.#ended = true;
 		this.#cancelNext?.();
-		void this.#next(() => this.#send(SENT_CHANGES)).then(() => this.ports.kept.end());
+		this.ports.kept.end();
+		void this.#next(() => this.#send(SENT_CHANGES));
 	}
 
 	/** Makes `call` once each earlier one has ended. */
