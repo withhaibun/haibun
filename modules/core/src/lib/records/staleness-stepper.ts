@@ -20,7 +20,7 @@ import { fieldRefusal } from "../domains/refusal-terms.js";
 import { writingPrincipal } from "../pipelines/principal.js";
 import { recordChange } from "../steps/domains/contract.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
-import { lineOfAst, statementOf } from "../steps/pipelines/statement-asts.js";
+import { StatementLines, statementOf } from "../steps/pipelines/statement-asts.js";
 import { featureStepOfStatement, refuseUnread } from "../actuality/pipelines/resolver.js";
 import { proveClaimed, stepperContext } from "../actuality/pipelines/step-dispatch.js";
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
@@ -157,7 +157,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		const subscriber = writingPrincipal(world);
 		if (subscriber === undefined) return actionRefused({ cause: REFUSAL_CAUSE.unproven }, PROVE_KEY);
 		const statement = statementOf(watched, world.domains);
-		const stated = { statement, line: lineOfAst(world, this.steppers, statement) };
+		const stated = new StatementLines(world, this.steppers).stated(statement);
 		const ports = this.ports();
 		const [id] = await runEngineWrite(() =>
 			writeAll(ports.store, [{ verb: WRITE_VERB.merge, node: watchedQuery(name, stated, subscriber, ports.now(), declaredPathOf(world, watched.source)) }]),

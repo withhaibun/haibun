@@ -22,7 +22,7 @@ import { joinedWithinRefusal } from "@haibun/core/lib/steps/derivations/statemen
 import { REMEDY } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
 import { proveStep, stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
-import { lineAst } from "@haibun/core/lib/steps/pipelines/statement-asts.js";
+import { StatementLines } from "@haibun/core/lib/steps/pipelines/statement-asts.js";
 import { EXPR, type TExpr } from "@haibun/core/lib/steps/domains/statement-ast.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -82,7 +82,7 @@ describe("a call's statements", () => {
 
 	it("doesn't prove a stored negation of a statement whose step isn't in scope", async () => {
 		const steppers = world.runtime.steppers ?? [];
-		const held = lineAst(world, steppers, "not that fails");
+		const held = new StatementLines(world, steppers).astOf("not that fails");
 		const absent = { kind: EXPR.statement, statement: { functor: "Unloaded-reads", args: [], options: [] } } satisfies TExpr;
 		const stated = { statement: { ...held, args: held.args.map((arg) => ({ ...arg, expr: absent })) }, line: "not that it reads" };
 		const step = featureStepOfStatement(stated, steppers, world.domains, undefined, allocateSyntheticSeqPath(world));

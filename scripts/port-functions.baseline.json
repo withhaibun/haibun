@@ -40,9 +40,6 @@
 	"modules/core/src/lib/steps/pipelines/call-step.ts": {
 		"takes TWorld, as 2 or more other exported functions of the file do": 5
 	},
-	"modules/core/src/lib/steps/pipelines/statement-asts.ts": {
-		"takes TWorld, as 2 or more other exported functions of the file do": 4
-	},
 	"modules/core/src/lib/steps/pipelines/step-registry.ts": {
 		"takes TWorld, as 2 or more other exported functions of the file do": 5
 	},

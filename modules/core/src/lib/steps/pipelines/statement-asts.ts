@@ -10,6 +10,7 @@ import type { TWorld } from "../../actuality/domains/world.js";
 import { statedOptions, type AStepper, type TFeatureStep } from "../domains/stepper.js";
 import { valueAt } from "../../domains/item-at.js";
 import type { TStatementAst } from "../domains/statement-ast.js";
+import type { TStatedStatement } from "../domains/statement-value.js";
 import { declaredSteps, patternOfStep, predicateOf, provedPattern } from "../derivations/predicate-registry.js";
 import { astOfValues, astToLine, sameStatement } from "../derivations/statement-ast.js";
 import { phraseMatch } from "../derivations/named-vars.js";
@@ -27,34 +28,47 @@ export function statementOf({ action, statements }: TFeatureStep, domains: TWorl
 	return astOfValues(stated, patternOfStep(action, rule), domains, held);
 }
 
-/** The statement a line states, through the step that resolves it. Throws where the line, or a line it nests, doesn't resolve to one step. */
-export const lineAst = (world: TWorld, steppers: AStepper[], line: string): TStatementAst =>
-	statementOf(Resolver.within(steppers, world).parsedStep(line, undefined, [0]), world.domains);
+/** The lines and the statements of a world's steps, each read from the other: the statement a line states, the line a statement renders as, and the
+ *  statement a call of a step states beside a line's. */
+export class StatementLines {
+	constructor(
+		private readonly world: TWorld,
+		private readonly steppers: AStepper[],
+	) {}
 
-/** The statement a call a transport carries states: its method with its named parameters. A step another host runs proves that
- *  host's predicate, so its call doesn't have a statement here. */
-export function callAst(world: TWorld, steppers: AStepper[], method: string, input: Record<string, unknown>): TStatementAst {
-	const tool = runRegistry(world).named(method);
-	if (tool.stepDef === undefined) throw new Error(`${method} runs at another host, which holds its statement. State a call of a step this process runs.`);
-	const stated = statedLines(tool, input, world);
-	return statementOf(Resolver.within(steppers, world).withStatements(featureStepOfCall(tool, stated, stated, [0])), world.domains);
-}
+	/** The statement `line` states, through the step that resolves it. Throws where the line, or a line it nests, doesn't resolve to one step. */
+	astOf(line: string): TStatementAst {
+		return statementOf(this.resolver().parsedStep(line, undefined, [0]), this.world.domains);
+	}
 
-/** The statements a call and a line state, and whether they are the same, as a model's tool call and the line it stands for are. */
-export function callAndLine(
-	world: TWorld,
-	steppers: AStepper[],
-	method: string,
-	input: Record<string, unknown>,
-	line: string,
-): { call: TStatementAst; written: TStatementAst; same: boolean } {
-	const [call, written] = [callAst(world, steppers, method, input), lineAst(world, steppers, line)];
-	return { call, written, same: sameStatement(call, written) };
-}
+	/** The canonical line `ast` renders as, through the pattern of the step or the waypoint that proves each functor it states. */
+	lineOf(ast: TStatementAst): string {
+		return astToLine(ast, provedPattern(declaredSteps(this.steppers)), this.world.domains);
+	}
 
-/** The canonical line a statement renders as, through the pattern of the step or the waypoint that proves each functor it states. */
-export function lineOfAst(world: TWorld, steppers: AStepper[], ast: TStatementAst): string {
-	return astToLine(ast, provedPattern(declaredSteps(steppers)), world.domains);
+	/** `statement` as a record holds it: beside the line it renders as. */
+	stated(statement: TStatementAst): TStatedStatement {
+		return { statement, line: this.lineOf(statement) };
+	}
+
+	/** The statements a call and a line state, and whether they are the same, as a model's tool call and the line it stands for are. */
+	callAndLine(method: string, input: Record<string, unknown>, line: string): { call: TStatementAst; written: TStatementAst; same: boolean } {
+		const [call, written] = [this.astOfCall(method, input), this.astOf(line)];
+		return { call, written, same: sameStatement(call, written) };
+	}
+
+	/** The statement a call a transport carries states: its method with its named parameters. A step another host runs proves that
+	 *  host's predicate, so its call doesn't have a statement here. */
+	private astOfCall(method: string, input: Record<string, unknown>): TStatementAst {
+		const tool = runRegistry(this.world).named(method);
+		if (tool.stepDef === undefined) throw new Error(`${method} runs at another host, which holds its statement. State a call of a step this process runs.`);
+		const stated = statedLines(tool, input, this.world);
+		return statementOf(this.resolver().withStatements(featureStepOfCall(tool, stated, stated, [0])), this.world.domains);
+	}
+
+	private resolver(): Resolver {
+		return Resolver.within(this.steppers, this.world);
+	}
 }
 
 /** A waypoint line's outcome as the line writes it and the statement of its proof, through the pattern of the step that states a waypoint with a

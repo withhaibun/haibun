@@ -25,7 +25,7 @@ import { referencedNames } from "../../records/domains/unit.js";
 import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { mergeAll } from "../../records/pipelines/write-many.js";
 import { runEngineWrite } from "../../records/domains/engine-writes.js";
-import { lineOfAst, statementOf } from "../../steps/pipelines/statement-asts.js";
+import { StatementLines, statementOf } from "../../steps/pipelines/statement-asts.js";
 import { heldToDomains } from "./resolver.js";
 import type { TWaypointVerdict } from "./prove-waypoint.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
@@ -49,8 +49,7 @@ export function waypointQuery(world: TWorld, steppers: AStepper[], rule: TWaypoi
 	const unresolved = proof.find(isUnresolved);
 	const checked = unresolved === undefined ? readCheck(PROOF, proof) : { unread: { line: unresolved.in, issue: UNREAD_ISSUE.unresolved, path: [PROOF] } };
 	if ("unread" in checked) return { refused: unreadCause(checked.unread) };
-	const statement = statementOf(itemAt(proof, 0), world.domains);
-	return { statement: { statement, line: lineOfAst(world, steppers, statement) } };
+	return { statement: new StatementLines(world, steppers).stated(statementOf(itemAt(proof, 0), world.domains)) };
 }
 
 /** The statement of each rule of `rules` whose proof the read rule accepts, as `waypointQuery` states it. */

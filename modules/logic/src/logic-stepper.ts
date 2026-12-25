@@ -41,7 +41,7 @@ import { heldDerivations } from "./pipelines/held-derivations.js";
 import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { proverOf } from "./pipelines/prove.js";
 import { derivationOfRecord, derivationUnder, proofOfRecord, refuseDeclarations } from "./pipelines/registry-reads.js";
-import { callAndLine, lineAst, lineOfAst } from "@haibun/core/lib/steps/pipelines/statement-asts.js";
+import { StatementLines } from "@haibun/core/lib/steps/pipelines/statement-asts.js";
 import { declareVocabularies, logicEngine, reasoner, taskStatesPorts } from "./root.js";
 import { checkedExpression, ClassExpressionClaims, countedMembers, expressionCompletions, expressionReading, queryBasis } from "./pipelines/members.js";
 import type { TClaimScope } from "./pipelines/reason.js";
@@ -406,9 +406,9 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				"Parses a line to its statement through the step it resolves to, renders the statement as its canonical line through the same step's pattern, and holds where the line is its canonical line.",
 			contract: { products: DOMAIN_LINE_STATEMENT },
 			action: ({ line }) => {
-				const world = this.getWorld();
-				const statement = lineAst(world, this.steppers, line);
-				const rendered = lineOfAst(world, this.steppers, statement);
+				const lines = new StatementLines(this.getWorld(), this.steppers);
+				const statement = lines.astOf(line);
+				const rendered = lines.lineOf(statement);
 				if (rendered === line) return actionOKWithProducts({ line, statement, rendered });
 				return actionNotOK(
 					`\`${line}\` renders from its statement as \`${rendered}\`. Write the line as its canonical line, or give its step a pattern that renders it as written.`,
@@ -422,11 +422,11 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			description:
 				"Holds where a call made over a transport (a method with its named parameters) and a line parse to the same statement, as a model's tool call and the equivalent line do.",
 			action: ({ method, input, line }) => {
-				const world = this.getWorld();
-				const { call, written, same } = callAndLine(world, this.steppers, method, input, line);
+				const lines = new StatementLines(this.getWorld(), this.steppers);
+				const { call, written, same } = lines.callAndLine(method, input, line);
 				if (same) return actionOK();
 				return actionNotOK(
-					`The call ${method} parses to \`${lineOfAst(world, this.steppers, call)}\`, and the line \`${line}\` parses to \`${lineOfAst(world, this.steppers, written)}\`, which differ. Give the call the same values as the line.`,
+					`The call ${method} parses to \`${lines.lineOf(call)}\`, and the line \`${line}\` parses to \`${lines.lineOf(written)}\`, which differ. Give the call the same values as the line.`,
 				);
 			},
 		},
