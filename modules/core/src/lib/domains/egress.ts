@@ -1,7 +1,7 @@
 /**
  * Where a connection this process opens leaves for (review C5, M4). Every connection leaves through one exit, which states its
  * destination, and the gate admits a connection inside the exit to that destination alone. A destination is one of three kinds:
- * - `party`: an address another party names, such as a credential's status list or a federation peer;
+ * - `party`: an address outside this deployment, which a step's argument states or a stored record holds, such as a credential's status list or a federation peer;
  * - `endpoint`: an address a deployment's option names, stated by that option, such as a model host or the port of an instance this
  *   process launched;
  * - `store`: the database connection a store's options name.
@@ -58,7 +58,7 @@ const CONTENT_SCHEMES: ReadonlySet<string> = new Set(["data:", "blob:"]);
 /** Whether an address holds its own content, as a `data:` address does, so that a read of it doesn't open a connection. */
 export const holdsItsContent = (address: string | URL): boolean => CONTENT_SCHEMES.has(new URL(address).protocol);
 
-/** The destination of an address another party names. */
+/** The destination of an address outside this deployment, which a step's argument states or a stored record holds. */
 export const partyAt = (address: string | URL): TDestination => ({ kind: DESTINATION_KIND.party, ...connectionOf(address) });
 /** The destination of an address the deployment's option `option` names. */
 export const endpointAt = (address: string | URL, option: string): TDestination => ({ kind: DESTINATION_KIND.endpoint, option, ...connectionOf(address) });

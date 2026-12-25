@@ -831,7 +831,7 @@ export function admitOpening(opening: TOpening): void {
 	);
 }
 
-/** Admits a connection to `address`, which a record or another party names as `what`: a caveat of the call in force bounds its host and port.
+/** Admits a connection to `address`, which a stored record holds and `what` names: a caveat of the call in force bounds its host and port.
  *  `what` doesn't hold the address, which may state a user and a password. */
 export const admitNamedConnection = (what: string, address: string | URL): void => admitOpening({ action: CAVEATED_ACTION.egress, what, ...connectionOf(address) });
 
@@ -859,8 +859,7 @@ export function refuseTurnAt(address: string | URL): void {
  *  turn that opened above what a receiver outside the instance's records receives. The refusal names the address by its host. */
 // C-DECISION: the model writes a step's arguments from what its turn reads, so an address it states carries those reads to whoever receives the request,
 // and each caller that connects to a stated address is refused here, in the one function that admits it. This instance's own origins are excepted, since
-// it holds the records. An address a stored record names isn't what the model wrote (`admitNamedConnection`), so a turn that reads at private still
-// verifies a credential.
+// it holds the records. `admitNamedConnection` admits an address read from a stored record, so a turn that reads at private still verifies a stored credential.
 export function admitConnection(what: string, address: string | URL): void {
 	admitNamedConnection(what, address);
 	refuseTurnAt(address);
