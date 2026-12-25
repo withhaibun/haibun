@@ -3,6 +3,7 @@
  * its acts, then its reads, each with its verb phrase, description and the action it requires.
  */
 import { describe, expect, it } from "vitest";
+import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
 import { stepsShown, stepNames } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import {
@@ -126,6 +127,12 @@ describe("the step that reads a record", () => {
 });
 
 describe("a record's links to waypoints", () => {
+	it("doesn't offer the calls the page follows to show or copy the record", () => {
+		const read = { method: SHOW_PERMIT, params: { permit: { id: "permit-1" } } };
+		const links = Object.fromEntries([RECORD_REL.self, RECORD_REL.collection, RECORD_REL.describes, RECORD_REL.alternate].map((rel) => [rel, read]));
+		expect(recordSteps(list, PERMIT, "permit-1", links)).toEqual(recordSteps(list, PERMIT, "permit-1"));
+	});
+
 	it("each follow ensure, named by the waypoint's verb, with the waypoint's open placeholder as its one input, apart from a passage's, which a reader selects in the text", () => {
 		const steps = recordSteps(list, PERMIT, "permit-1", WAYPOINT_LINKS).filter(({ rel }) => rel !== undefined);
 		expect(steps.map((s) => [s.rel, s.method, s.verb, s.unboundCount, s.invoke])).toEqual([

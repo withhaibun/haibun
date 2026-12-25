@@ -334,6 +334,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return this.#readAt ?? super.summaryLevel;
 	}
 
+	override subjectRecord(): Readonly<Record<string, unknown>> | undefined {
+		return this.vertex ?? undefined;
+	}
+
 	#augmentedProducts(): Record<string, unknown> | null {
 		if (this.products === null) return null;
 		const address = this.#address;

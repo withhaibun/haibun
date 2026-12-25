@@ -7,12 +7,17 @@ import { endPage } from "../adapters/page-held.js";
 import { BODY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { SHU_TAG } from "../../domains/elements.js";
 
 const BODY = "the body a reader copies";
 const ACTION = "Action";
+const PROOF = "<#result> a <#passed> .";
 /** An Action's description as the import stores it. */
 const DESCRIPTION = "Source: [reactions-and-tags.md](#File:docs%2Freactions-and-tags.md) step 5, as a `Create` does.";
 
@@ -22,7 +27,13 @@ describe("shu-entity-column copying its body", () => {
 		endPage();
 		if (!customElements.get(SHU_TAG.SPINNER)) customElements.define(SHU_TAG.SPINNER, class extends HTMLElement {});
 		Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => undefined) }, configurable: true });
-		const task = { "@id": "t1", title: "a task", hasBody: [{ id: "t1-body", mediaType: "text/plain", content: BODY }] };
+		const alternate = { method: stepMethodName("GraphStepper", RECORD_READ), params: { label: "Task", id: "t1", format: MEDIA_TYPE.n3 } };
+		const task = {
+			"@id": recordIri("Task", "t1"),
+			title: "a task",
+			_links: { [RECORD_REL.alternate]: alternate },
+			hasBody: [{ id: "t1-body", mediaType: "text/plain", content: BODY }],
+		};
 		const body = { "@id": "t1-body", mediaType: "text/plain", content: BODY };
 		const read = (vertex: Record<string, unknown>) => ({
 			vertex,
@@ -32,7 +43,8 @@ describe("shu-entity-column copying its body", () => {
 			corrected: { correction: null },
 			taskStates: { tasks: [] },
 		});
-		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: (params) => read(params.label === BODY_LABEL ? body : task) }) });
+		const entity = (params: Record<string, unknown>) => (params.format === MEDIA_TYPE.n3 ? { ...read(task), statements: PROOF } : read(params.label === BODY_LABEL ? body : task));
+		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity }) });
 	});
 	afterEach(() => handle.teardown());
 
@@ -55,6 +67,13 @@ describe("shu-entity-column copying its body", () => {
 		expect(copied.text, "a copy links what the text names, not the href it stores").not.toContain("#File:");
 		expect(copied.html).toContain(`<a href="${page}#`);
 		expect(copied.html).toContain("<code>Create</code>");
+	});
+
+	it("copies the text of the record in the format that its alternate link reads", async () => {
+		const el = document.body.appendChild(new ShuEntityColumn());
+		await el.open("t1", "Task");
+		await bodyRendered(el);
+		expect((await el.copied())?.text).toContain(`## ${MEDIA_TYPE.n3}\n\n\`\`\`\n${PROOF}\n\`\`\``);
 	});
 
 	it("copies the shown body, and keeps the same body element when the column draws again", async () => {

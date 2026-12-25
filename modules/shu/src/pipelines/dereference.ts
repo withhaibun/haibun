@@ -24,11 +24,13 @@ import { offeredLinksOf, readDeclarationsOf } from "@haibun/core/lib/records/der
 import { partsOfDomains, recordDocument } from "@haibun/core/lib/records/derivations/record-document.js";
 import { readIdOf, recordIri, recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import type { Representations } from "@haibun/core/lib/records/domains/representations.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { withReadStates } from "@haibun/core/lib/records/pipelines/read-states.js";
 import { recordWithEdges, type TRecordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { readReferenceNaming } from "@haibun/core/lib/records/pipelines/reference-naming.js";
 import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
+import { MODIFIER } from "@haibun/core/lib/domains/modifiers.js";
 import { fieldRefusal, REMEDY, type TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { recordFrame } from "../derivations/record-frame.js";
 
@@ -41,6 +43,8 @@ export type TRecordCalls = {
 	changes?: (record: TRecordName, replies: readonly string[]) => TCallLinks;
 	/** Returns the call that creates a record of the type `label` from `data`, or undefined where the reader may not create one. */
 	create?: (label: string, data: Readonly<Record<string, string>>) => Pick<TCallLink, "method" | "params"> | undefined;
+	/** The representation of each type that has one, which the read returns as text where its call names the format. */
+	representations?: Representations;
 };
 
 /** A dereferenced record: the record with the graph's `@context` and its links, its edges, the counts of its edges, its states to the
@@ -99,12 +103,14 @@ export async function dereference(ports: TTaskStatesPorts, record: TRecordName, 
 	// A part offers the calls of its own fields and its whole's, so a recipient's SendAction offers its whole's activity to its inbox.
 	const offered = isPersisted(topology) && topology.links !== undefined ? CallLinksSchema.parse(offeredLinksOf(topology.links, label, id, { ...whole, ...projected })) : {};
 	const described = typeDescribedBy(domains, label, projected);
+	const representation = calls.representations?.of(label);
 	const replies = isPersisted(topology)
 		? Object.entries(topologyEdges(topology)).flatMap(([field, edge]) => (isSubPropertyOf(declaredEdgeRel(label, field, edge), LinkRelations.IN_REPLY_TO.rel) ? [field] : []))
 		: [];
 	const links: TCallLinks = {
 		[RECORD_REL.self]: recordLinkBy(calls.record, record),
 		[RECORD_REL.collection]: collectionLinkBy(calls.query, label),
+		...(representation === undefined ? {} : { [RECORD_REL.alternate]: { method: calls.record, params: { label, id, [MODIFIER.as.slot]: representation.mediaType } } }),
 		...(described === undefined ? {} : { [RECORD_REL.describes]: collectionLinkBy(calls.query, described) }),
 		...CallLinksSchema.optional().parse(projected._links),
 		...offered,

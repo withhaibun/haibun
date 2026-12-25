@@ -161,7 +161,8 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 export const filterTopologyMissingRefusal = (label: string): string => `a filter topology isn't registered for ${label}`;
 
 /** The issue of a format this read doesn't state a record in. */
-const unstatedFormatIssue = (format: string): string => `${format} isn't a format this instance states a record in. Name ${MEDIA_TYPE.jsonld}`;
+export const unstatedFormatIssue = (format: string, formats: readonly string[]): string =>
+	`${format} isn't a format this instance states the record in. Name ${formats.join(" or ")}`;
 
 /** The steps this stepper reads a record and the records of a type with. An instance that changes records declares its own read, which offers those calls. */
 const RECORD_CALLS: TRecordCalls = { record: stepMethodName(GRAPH_SOURCE_STEPPER, RECORD_READ), query: stepMethodName(GRAPH_SOURCE_STEPPER, "graphQuery") };
@@ -198,11 +199,14 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			// this instance holds, which is what a site without a graph engine of its own has; a deployment that gates a
 			// read by what a reader may see declares its own step, and the page reads through that one instead.
 			action: async ({ label, id, format }) => {
-				if (format !== undefined && format !== MEDIA_TYPE.jsonld) return refusedResult(fieldRefusal(MODIFIER.as.slot, unstatedFormatIssue(format)));
 				const world = this.getWorld();
-				const read = await dereference(taskStatesPorts(world), { label, id }, RECORD_CALLS, requestHaibunNs());
+				const { representations } = world.runtime;
+				const own = representations?.of(label);
+				const formats = [MEDIA_TYPE.jsonld, ...(own === undefined ? [] : [own.mediaType])];
+				if (format !== undefined && !formats.includes(format)) return refusedResult(fieldRefusal(MODIFIER.as.slot, unstatedFormatIssue(format, formats)));
+				const read = await dereference(taskStatesPorts(world), { label, id }, { ...RECORD_CALLS, representations }, requestHaibunNs());
 				if ("refused" in read) return refusedResult(read);
-				return actionOKWithProducts(format === undefined ? read : { ...read, statements: jsonLdText(world.domains, read) });
+				return actionOKWithProducts(format === undefined ? read : { ...read, statements: format === own?.mediaType ? await own.text(id) : jsonLdText(world.domains, read) });
 			},
 		},
 		getSelectValues: {

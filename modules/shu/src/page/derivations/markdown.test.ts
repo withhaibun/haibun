@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // jsdom: the renderers write the markup of shu-ref, which defines a custom element (extends HTMLElement).
 import { describe, expect, it } from "vitest";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { parseRefHref } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import type { TRefContext } from "./markdown.js";
-import { renderRefAnswer, renderRefBody, renderRefProse } from "./markdown-render.js";
+import { recordCopied, renderRefAnswer, renderRefBody, renderRefProse } from "./markdown-render.js";
 
 /** A reference context over the types `isType` names, which doesn't declare a relation. */
 const refsOf = (isType: (name: string) => boolean): TRefContext => ({ isType, propertyDefinition: () => undefined, locatedAt: () => undefined });
@@ -151,5 +152,18 @@ describe("a renderer for each reference context", () => {
 		const knowsNothing = refsOf(() => false);
 		expect(renderRefProse("a [party](#Principal)", knowsPrincipal)).toContain('kind="domain"');
 		expect(renderRefProse("a [party](#Principal)", knowsNothing)).toContain('kind="element"');
+	});
+});
+
+describe("the copy of a record", () => {
+	it("holds the record's text in the format its alternate link reads, under a fence no run of backticks in the text closes", () => {
+		const alternate = { mediaType: MEDIA_TYPE.n3, text: '<#s> rdfs:label "a ```` line" .\n' };
+		const { text } = recordCopied(
+			{ name: "a step", address: "https://a.example/#s", fields: [], alternate },
+			refs,
+			() => undefined,
+			(_href, words) => words,
+		);
+		expect(text).toBe(`# [a step](https://a.example/#s)\n\n## ${MEDIA_TYPE.n3}\n\n\`\`\`\`\`\n${alternate.text}\`\`\`\`\`\n`);
 	});
 });

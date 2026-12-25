@@ -31,6 +31,8 @@ import { OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/
 import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
 import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { Representations } from "@haibun/core/lib/records/domains/representations.js";
 import { dereference, fullIdIssue, jsonLdText, recordLinkBy, type TDereferenced, type TRecordCalls } from "./dereference.js";
 import type { TCausedRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -149,6 +151,12 @@ describe("dereference", () => {
 			0,
 		);
 		expect(reached.target._links).toEqual({ self: recordLinkBy(CALLS.record, { label: LETTER, id: "l-1" }) });
+	});
+
+	it("links the read of the record in its type's own format, for a type that has one", async () => {
+		await replied();
+		const calls: TRecordCalls = { ...CALLS, representations: new Representations([{ persistedAs: LETTER, mediaType: MEDIA_TYPE.n3, text: () => Promise.resolve("") }]) };
+		expect((await found(LETTER, "l-1", calls)).vertex._links.alternate).toEqual({ method: CALLS.record, params: { label: LETTER, id: "l-1", format: MEDIA_TYPE.n3 } });
 	});
 
 	it("offers the changes the instance's own calls state, given the edges the type declares as replies", async () => {

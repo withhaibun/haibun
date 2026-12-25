@@ -16,6 +16,7 @@
 		"@haibun/shu/graph-source-stepper",
 		"@haibun/shu/client-cache-stepper",
 		"@haibun/shu/test/every-address-stepper",
+		"@haibun/logic/test/proof-reader-stepper",
 		"@haibun/monitor-tui"
 	],
 	"moduleOptions": {

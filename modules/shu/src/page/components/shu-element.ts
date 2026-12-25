@@ -737,7 +737,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		if (summary === null) return Promise.resolve(null);
 		const [record] = this.presents();
 		if (record === undefined || this.presents().length > 1) return Promise.resolve(copiedData(summary));
-		return import("./record-copy.js").then(({ recordCopy }) => recordCopy(record, summary));
+		return import("./record-copy.js").then(({ recordCopy }) => recordCopy(record, this.subjectRecord() ?? summary));
 	}
 
 	/** Returns the text a copy of the value this element marks `key` with `data-copy` takes. A key is its own text. */

@@ -45,7 +45,7 @@ import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { distinctOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import * as z from "zod";
 import { callStatedStepFrom } from "@haibun/core/lib/call-step.js";
-import GraphSourceStepper, { filterTopologyMissingRefusal } from "./graph-source-stepper.js";
+import GraphSourceStepper, { filterTopologyMissingRefusal, unstatedFormatIssue } from "./graph-source-stepper.js";
 import { RecordsAxiomsProductsSchema, ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "./domains/graph-view.js";
 import { augmentViewHypermedia } from "@haibun/core/lib/steps/derivations/step-hypermedia.js";
 import { referencedIds, referencedNames, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -54,6 +54,7 @@ import { SUB_SEARCH_BOUND, type TSelectOption } from "./page/derivations/catalog
 import type { TPropertyDef } from "@haibun/core/lib/domains/domain-topology.js";
 import { declareDomain, withResolvedOrigin } from "@haibun/core/lib/domains/declared-at.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { Representations } from "@haibun/core/lib/records/domains/representations.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { LIMITED_TO_METHOD, SKIPPING_METHOD } from "@haibun/core/lib/step-discovery.js";
@@ -226,6 +227,14 @@ describe("one individual with its edges, from the store this instance holds", ()
 		const { statements } = (await read(MEDIA_TYPE.jsonld)).products as { statements: string };
 		expect(JSON.parse(statements)).toMatchObject({ "@id": recordIri(EMAIL, "a@test.com"), "@type": EMAIL, address: "a@test.com" });
 		expect(await read(MEDIA_TYPE.turtle)).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.invalid, field: MODIFIER.as.slot } });
+	});
+
+	it("adds the record in the format of its type's representation, and names each format where it refuses one", async () => {
+		const stepper = await held();
+		stepper.getWorld().runtime.representations = new Representations([{ persistedAs: EMAIL, mediaType: MEDIA_TYPE.n3, text: (id) => Promise.resolve(`the text of ${id}`) }]);
+		const read = (format: string) => stepper.steps.getIndividualWithEdges.action({ label: EMAIL, id: "a@test.com", format });
+		expect((await read(MEDIA_TYPE.n3)).products).toMatchObject({ statements: "the text of a@test.com" });
+		expect(await read(MEDIA_TYPE.turtle)).toMatchObject({ refused: { issue: unstatedFormatIssue(MEDIA_TYPE.turtle, [MEDIA_TYPE.jsonld, MEDIA_TYPE.n3]) } });
 	});
 
 	it("fails where the store doesn't hold the record", async () => {

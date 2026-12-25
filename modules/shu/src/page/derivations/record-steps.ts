@@ -4,6 +4,7 @@
  */
 import { stepOfMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { invokeOf, STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
+import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
 import { CALL_INVOKE, DOMAIN_PERSISTED_TYPE } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_RECORD_ID, DOMAIN_STRING } from "@haibun/core/lib/domains/domains.js";
 import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -211,6 +212,9 @@ function undeclaredStep(link: TCallLink & { method: string }, rel: string): TRec
 	};
 }
 
+/** The relations of a record's links that the page follows to show or copy the record, so it doesn't offer them as steps. */
+const READ_BY_THE_PAGE: ReadonlySet<string> = new Set([RECORD_REL.self, RECORD_REL.collection, RECORD_REL.describes, RECORD_REL.alternate]);
+
 /**
  * Returns the links to the steps a record takes, as a viewport shows them: the record type's kaname steps first, then the
  * steps the record's own `_links` offer, then its other acts and reads. Each states its verb phrase, full description, required capability, and
@@ -222,7 +226,7 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 
 	if (recordLinks) {
 		for (const [rel, link] of Object.entries(recordLinks)) {
-			if (rel === "self" || rel === "collection" || rel === "describes") continue;
+			if (READ_BY_THE_PAGE.has(rel)) continue;
 			if (!link.method) continue;
 			// A call that takes a passage a reader selects is offered where the reader selects it, in the record's text.
 			if (link.waypointFills?.selection !== undefined) continue;

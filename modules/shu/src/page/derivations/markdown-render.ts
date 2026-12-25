@@ -78,18 +78,27 @@ export function renderContentHtml(raw: string, mediaType: string, refs: TRefCont
 	return preBlock(raw);
 }
 
-/** A record as a copy states it: its name, the address that opens its view, and its fields, each with whether its declared media is markdown. */
+/** Returns text as a fenced code block, whose fence is longer than each run of backticks the text holds (CommonMark 0.31.2 §4.5). */
+function fencedText(text: string): string {
+	const longest = (text.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 2);
+	const fence = "`".repeat(longest + 1);
+	return `${fence}\n${text.trimEnd()}\n${fence}`;
+}
+
+/** A record as a copy states it: its name, the address that opens its view, its fields, each with whether its declared media is markdown, and its
+ *  text in the format its `alternate` link reads, where it states one. */
 export type TRecordCopy = {
 	readonly name: string;
 	readonly address: string;
 	readonly fields: ReadonlyArray<{ readonly field: string; readonly value: string; readonly markdown: boolean }>;
+	readonly alternate?: { readonly mediaType: string; readonly text: string };
 };
 
 /** Returns a copy of a record as markdown and as its HTML, both from the mdld render tree: its name linked to its address, each field, and
  *  each markdown field's text with each link to the address that opens what it denotes (`hrefOf`), so the copy reads as the view shows it
  *  and its links open where it is pasted, each written by the caller's link markup. A link that opens no view keeps the href the text stores. */
 export function recordCopied(
-	{ name, address, fields }: TRecordCopy,
+	{ name, address, fields, alternate }: TRecordCopy,
 	refs: TRefContext,
 	hrefOf: (ref: TRef) => string | undefined,
 	linkMarkup: (href: string | undefined, text: string) => string,
@@ -100,7 +109,10 @@ export function recordCopied(
 		return externalOf(ref) ?? hrefOf(ref) ?? storedHref(resolved);
 	};
 	const linked = (value: string): string => relinkedText(value, "document", { vocab: refs, ...(document === undefined ? {} : { document }) }, addressOf);
-	const text = [`# [${name}](${address})`, ...fields.map(({ field, value, markdown }) => (markdown ? `## ${field}\n\n${linked(value)}` : `- ${field}: ${value}`))].join("\n\n");
+	const written = alternate === undefined ? [] : [`## ${alternate.mediaType}\n\n${fencedText(alternate.text)}`];
+	const text = [`# [${name}](${address})`, ...fields.map(({ field, value, markdown }) => (markdown ? `## ${field}\n\n${linked(value)}` : `- ${field}: ${value}`)), ...written].join(
+		"\n\n",
+	);
 	const html = renderedText(text, "document", { vocab: refs, link: ({ resolved, text: words }) => linkMarkup(externalOf(refOfNode({ resolved, text: words })), words) });
 	return { text: `${text}\n`, html };
 }

@@ -22,6 +22,7 @@ import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversatio
 import { calledParts, CONTRACT_STATE, formatSeqPath, parseRecordName, SEQ_PATH_FIELD, stepLine, type TStepLine } from "@haibun/core/lib/seq-path.js";
 import { statusSymbol, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { actionRef, calledRef, originLink, recordRef } from "./shu-ref.js";
@@ -107,6 +108,11 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	override paneSubject(): TContextPattern[] | null {
 		const { record } = this.state;
 		return record === undefined ? null : [anIndividual(record.persistedAs, record.id)];
+	}
+
+	override presents(): readonly TRecordName[] {
+		const { record } = this.state;
+		return record === undefined ? [] : [{ label: record.persistedAs, id: record.id }];
 	}
 
 	override subjectRecord(): Readonly<Record<string, unknown>> | undefined {
