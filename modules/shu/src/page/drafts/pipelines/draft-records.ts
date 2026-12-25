@@ -174,9 +174,7 @@ export class DraftRecords implements TDraftRecordsPort {
 		const { body, accessLevel } = this.text;
 		const ofText = { accessLevel, references: { label: BODY_LABEL, id: body, via: [DRAFT_SOURCE] } };
 		const drafts = (await this.#every({ ...ofText, label: TEXT_DRAFT_LABEL })).map((fields) => TextDraftSchema.parse(fields));
-		const listed = (await this.#every({ ...ofText, label: TEXT_DRAFT_UPDATE_LABEL, fields: [LinkRelations.IDENTIFIER.rel, "id", SOURCE_DIGEST] })).map((fields) =>
-			ListedSchema.parse(fields),
-		);
+		const listed = (await this.#every({ ...ofText, label: TEXT_DRAFT_UPDATE_LABEL, fields: ["id", SOURCE_DIGEST] })).map((fields) => ListedSchema.parse(fields));
 		const texts = listed.every(({ sourceDigest }) => sourceDigest === current.digest) ? [current] : [...(await this.#earlierTexts()), current];
 		const ids = listed.map(({ id }) => id);
 		return { texts, drafts: drafts.sort((a, b) => (a.id < b.id ? -1 : 1)), ids: new Set(ids), updates: await this.#updatesNamed(ids.filter((id) => !held.has(id))) };

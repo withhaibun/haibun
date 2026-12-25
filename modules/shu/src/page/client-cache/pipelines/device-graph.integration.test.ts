@@ -363,6 +363,7 @@ describe("the catalog declarations used offline", () => {
 					validTimeField: "generatedAtTime",
 					displayLabel: "name",
 					configuration: false,
+					keepsRevisions: false,
 					links: {},
 					description: "A task",
 					incomingTallies: [],

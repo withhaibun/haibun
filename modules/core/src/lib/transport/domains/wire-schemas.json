@@ -4068,6 +4068,9 @@
 									},
 									"mediaType": {
 										"type": "string"
+									},
+									"kind": {
+										"type": "string"
 									}
 								},
 								"required": [
@@ -4367,6 +4370,9 @@
 							"type": "boolean"
 						},
 						"configuration": {
+							"type": "boolean"
+						},
+						"keepsRevisions": {
 							"type": "boolean"
 						},
 						"ui": {
@@ -4694,6 +4700,7 @@
 						"defaultOrder",
 						"accessLevels",
 						"configuration",
+						"keepsRevisions",
 						"links",
 						"description",
 						"incomingTallies"

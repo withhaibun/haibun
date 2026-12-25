@@ -4,7 +4,7 @@ import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { buildStepRegistry } from "@haibun/core/lib/step-registry.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { completionItems, patternToSnippet } from "./completion.js";
+import { completionItems } from "./completion.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
@@ -55,14 +55,5 @@ describe("LSP completion", () => {
 				documentation: "Waypoint stated at /b/meals.feature:3",
 			},
 		]);
-	});
-
-	it("numbers each placeholder as a tab-stop, drops a domain annotation, and leaves an exact pattern as it is", () => {
-		expect(patternToSnippet("given {name} as {value}")).toBe("given ${1:name} as ${2:value}");
-		expect(patternToSnippet("wait {seconds: number} seconds")).toBe("wait ${1:seconds} seconds");
-		expect(patternToSnippet("click the submit button")).toBe("click the submit button");
-		expect(patternToSnippet("declare( ordered)? set {domain: domain-name} as {members: set-members}"), "a hyphenated domain and an optional word").toBe(
-			"declare set ${1:domain} as ${2:members}",
-		);
 	});
 });

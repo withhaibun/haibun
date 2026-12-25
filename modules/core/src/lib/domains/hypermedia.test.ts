@@ -462,6 +462,15 @@ describe("buildConcernCatalog field declarations", () => {
 		});
 	});
 
+	it("states the kind of the Body that holds a text, so a page finds the field that a text it edits is written to", () => {
+		const PROOF = "proof";
+		const properties = { [PROOF]: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.n3, kind: PROOF } };
+		expect(buildConcernCatalog(domain(PROOF, { properties }), []).persisted.Thing).toMatchObject({
+			properties: { [PROOF]: { mediaType: MEDIA_TYPE.n3, kind: PROOF } },
+			keepsRevisions: false,
+		});
+	});
+
 	it("rejects a schema field that the topology doesn't name, and names the field and the change", () => {
 		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: {} }), [])).toThrow(fieldsUnnamedRefusal("Thing", "thing", [ADDRESS]));
 	});

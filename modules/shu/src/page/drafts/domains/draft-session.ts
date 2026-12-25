@@ -16,6 +16,16 @@ export const isSameText = (one: TDraftedText, other: TDraftedText): boolean =>
 export const DRAFT_STATUS = { opening: "opening", following: "following", unreachable: "unreachable", refused: "refused" } as const;
 export type TDraftStatus = (typeof DRAFT_STATUS)[keyof typeof DRAFT_STATUS];
 
+/** What the editor states of the page's words, by how they stand with the instance. */
+export const DRAFT_SAID: Readonly<Record<TDraftStatus, string>> = {
+	[DRAFT_STATUS.opening]: "Reading the draft…",
+	[DRAFT_STATUS.following]: "Everyone who edits this text sees each change.",
+	[DRAFT_STATUS.unreachable]: "The site doesn't respond. This device keeps what you type, and sends it once the site responds.",
+	[DRAFT_STATUS.refused]: "The site refused your last change. This device keeps what you typed, and you can copy it from the editor.",
+};
+/** What the editor states where the record holds the draft's text. */
+export const NOTHING_UNSAVED = "The record holds this text.";
+
 /** What an editor states beside the text. */
 export type TDraftView = {
 	readonly status: TDraftStatus;

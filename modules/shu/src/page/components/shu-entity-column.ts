@@ -9,13 +9,14 @@ import type { TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individ
 import { labelledAs } from "./accessible-attributes.js";
 import { edgePathKey, pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { state } from "lit/decorators.js";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
 import { provideRecord } from "../controllers/record-context.js";
 import { jsonTpl, literalWithJson, RECORD_JSON } from "./json-disclosure.js";
 import { jsonCarried, RecordsSchema, isRecord } from "@haibun/core/lib/domains/json-text.js";
 import { segmentedGroup } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
-import { disclosure, listWith, shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS, SHU_PANE_HEIGHT_CSS } from "./styles.js";
+import { disclosure, iconToggle, listWith, shuBaseStyles, shuIconButtonStyles, SHU_METADATA_CSS, SHU_PANE_HEIGHT_CSS } from "./styles.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
 import { BODY_FRAME_TITLE, OPEN_THREAD_LABEL, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS, UNIFICATION_PARAM } from "../../domains/elements.js";
 import { unificationHref } from "../derivations/project-domain-chain.js";
@@ -32,6 +33,7 @@ import {
 	isReplyEdge,
 	isSubPropertyOf,
 	WRITING_ACTIVITY_RELS,
+	statedLevel,
 	type TAnchorSource,
 	type TAnnotationView,
 	type TPart,
@@ -61,6 +63,7 @@ import {
 	fromActorEdgeLabels,
 	toActorEdgeLabels,
 	declaresEdge,
+	editedFieldOf,
 	threadEdgesOfType,
 	primaryFieldsOfType,
 } from "../controllers/catalog-controller.js";
@@ -72,7 +75,7 @@ import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { pageAddress } from "../controllers/route-controller.js";
-import { counted, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { counted, RECORD_REL, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { HYPERMEDIA, productData } from "@haibun/core/lib/domains/protocol.js";
@@ -81,6 +84,8 @@ import { TimelineViewController } from "../controllers/timeline-view-controller.
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { contextOfType } from "../graph/controllers/context-controller.js";
 import { readOutcome, recordClaimsRead, recordEvidenceRead } from "../controllers/read-controller.js";
+import { findStep } from "../controllers/registry-controller.js";
+import type { TDraftedText } from "../drafts/domains/draft-session.js";
 import { FollowedReadController } from "../controllers/followed-read-controller.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
 import { countAt, statusExpression } from "../derivations/target-counts.js";
@@ -140,6 +145,11 @@ const READING_LABEL = "Readings";
  *  element upgrades once its module loads, with the properties the column set on it. A single-file bundle holds the
  *  module, and reads it without a fetch. */
 const annotatedBody = loadedOnFirstUse(() => import("./shu-annotated-body.js").then(() => undefined));
+/** The editor of a record's text, loaded where a person first edits one. */
+const textEditor = loadedOnFirstUse(() => import("../drafts/components/shu-text-editor.js").then(() => undefined));
+/** The control that opens the editor of a text, and what it does. */
+export const EDIT_TEXT_LABEL = "Edit";
+const EDIT_TEXT_TITLE = "Edit this text with everyone else who is editing it";
 
 /** The frame of a Class or Property record: its axioms in DL notation, one to a line, and then its Manchester syntax. A record of
  *  another type doesn't state a frame. */
@@ -294,6 +304,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private revealElement: string | undefined = undefined;
 	/** The reading a reader switched to, by its key. A record that does not list it shows its preferred reading. */
 	private chosenReading: string | null = null;
+	/** The Body whose text the person edits. */
+	@state() private accessor editedBody: string | undefined;
 	/** Full augmented products from getIndividualWithEdges (individual + edges + incomingCount + `_type/_summary/_description/_links/_seqPath`). Retained for the `<script type="application/ld+json">` block in render so an agent reading the page sees the same hypermedia, and returned on demand by `summarizeForContext`. */
 	private products: Record<string, unknown> | null = null;
 
@@ -637,7 +649,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			address !== undefined
 				? html`<p>${linkTpl(unificationHref(UNIFICATION_PARAM.PLAN, recordCriterionAddress(address)), PLAN_A_PATH_SAID, { concern: pageConcern("entity-plan") })}</p>`
 				: nothing;
-		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${missed}${this.renderFromStore()}${identity}${recordStepsBar}${plan}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
+		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${missed}${this.renderFromStore()}${identity}${recordStepsBar}${plan}${refused}${reading}${this.#renderEditedBody(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
 	}
 
 	/** The field that shows the record's id as a link to the record, and the id field where another field shows it. A record whose id field and
@@ -1067,6 +1079,32 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const present = this.#presenters[domain];
 		if (present === undefined) throw new Error(noPresenterRefusal(domain));
 		present(products);
+	}
+
+	/** The text the reading shown holds as the page may edit it with others: where its type keeps the texts an edit replaces, and the record offers this page its
+	 *  edit call. */
+	#editableText(): TDraftedText | undefined {
+		const shown = this.annotatableBody();
+		const { persistedAs: label, individualId: id } = this.state;
+		if (this.vertex === null || shown === null) return undefined;
+		const edit = callsAmongLinksOf(this.vertex)[RECORD_REL.edit];
+		if (edit === undefined || findStep(edit.method)?.callable !== true) return undefined;
+		const { media, quoted } = shown;
+		const field = editedFieldOf(label, id, { body: quoted.id, media });
+		return field === undefined ? undefined : { record: { label, id }, field, body: quoted.id, accessLevel: statedLevel(this.vertex[LinkRelations.ACCESS_LEVEL.rel]) };
+	}
+
+	/** The body area with the control that edits its text, and the editor in the body's place while the person edits. */
+	#renderEditedBody(contentIframe: TemplateResult | undefined): TemplateResult | typeof nothing {
+		const text = this.#editableText();
+		if (text === undefined) return this.renderBodyArea(contentIframe);
+		const editing = this.editedBody === text.body;
+		if (editing) void textEditor();
+		const press = () => {
+			this.editedBody = editing ? undefined : text.body;
+		};
+		return html`<div class="content-toolbar">${iconToggle({ label: EDIT_TEXT_LABEL, title: EDIT_TEXT_TITLE, on: editing, concern: pageConcern("edit-text"), press })}</div>
+			${editing ? html`<shu-text-editor .drafted=${text} .quotes=${this.annotationsList}></shu-text-editor>` : this.renderBodyArea(contentIframe)}`;
 	}
 
 	/** The body area. A text body (markdown / plain) that carries annotations, with the gutter on (the default when any

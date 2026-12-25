@@ -213,7 +213,8 @@ describe("two updates that state one client", () => {
 	});
 });
 
-describe("the changes of a draft", () => {
+// Each case computes the slowest state its bound admits, which takes about half a second on an idle machine.
+describe("the changes of a draft", { timeout: 30_000 }, () => {
 	const text = "a".repeat(DRAFT_CHANGES * 2);
 	const first = shared(heldTexts(text), []);
 	const [client] = [...Y.decodeStateVector(Y.encodeStateVector(first.shown)).keys()];

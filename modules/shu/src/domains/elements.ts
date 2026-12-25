@@ -344,6 +344,8 @@ export const SHU_TAG = {
 	FIELD: "shu-field",
 	CHOICES: "shu-choices",
 	ANNOTATED_BODY: "shu-annotated-body",
+	/** A text of a record that several people edit at the same time. */
+	TEXT_EDITOR: "shu-text-editor",
 	/** The offers a column shows at a passage a reader selects in it: the ask control, and a note on the record the passage is of. */
 	SELECTION_OFFERS: "shu-selection-offers",
 	RECORD_STEPS: "shu-record-steps",

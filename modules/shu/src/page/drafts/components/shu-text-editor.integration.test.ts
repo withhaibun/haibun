@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+/**
+ * The editor of a text over a page's own calls: it shows the draft, marks the passages a record quotes, states how the page's words stand with
+ * the instance, and saves the text where the person presses Save. What a person types goes through CodeMirror, as a key press does.
+ */
+import { IDBFactory } from "fake-indexeddb";
+import { EditorView } from "@codemirror/view";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { BODY_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { LinkRelations, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
+import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { movedPageClock, newPage, type TManualClock, type TShuTestHandle } from "../../../test/setup.js";
+import type { TEvent } from "../../ports.js";
+import { DRAFT_SAID, NOTHING_UNSAVED, type TDraftedText } from "../domains/draft-session.js";
+import { DraftInstance, typedElsewhere } from "../draft-instance.test-fake.js";
+import { QUOTED_PASSAGE } from "./draft-text-view.js";
+import { ShuTextEditor } from "./shu-text-editor.js";
+
+/** jsdom names Safari's vendor, by which CodeMirror reads a selection through a command that jsdom doesn't have. */
+vi.hoisted(() => Object.defineProperty(navigator, "vendor", { value: "", configurable: true }));
+
+const [ADA, BEN] = ["did:example:ada", "did:example:ben"];
+
+describe("the editor of a text", () => {
+	let handle: TShuTestHandle;
+	let time: TManualClock;
+	let instance: DraftInstance;
+	let text: TDraftedText;
+
+	beforeEach(async () => {
+		newPage();
+		// Each case is a device of its own.
+		vi.stubGlobal("indexedDB", new IDBFactory());
+		time = movedPageClock();
+		instance = new DraftInstance();
+		text = await instance.note("The cat sat.", Access.private);
+		handle = instance.pageOf(ADA);
+	});
+	afterEach(() => {
+		handle.teardown();
+		vi.unstubAllGlobals();
+	});
+
+	/** Shows the editor of the text, with `quotes` on it, once it holds the text. */
+	const shown = async (quotes: readonly TAnnotationView[] = []) => {
+		const editor = Object.assign(new ShuTextEditor(), { drafted: text, quotes });
+		document.body.append(editor);
+		await vi.waitFor(() => expect(part(editor, SHU_TARGETS["draft-text"]), part(editor, SHU_TARGETS["draft-status"])?.textContent).not.toBeNull());
+		return editor;
+	};
+	/** Waits until the editor states `said`, once what the person typed has had its pause. */
+	const states = async (editor: ShuTextEditor, said: string) => {
+		await time.idle();
+		await vi.waitFor(() => expect(part(editor, SHU_TARGETS["draft-status"])?.textContent).toBe(said));
+	};
+	const part = (editor: ShuTextEditor, target: string): HTMLElement | null => editor.renderRoot.querySelector<HTMLElement>(targetSelector(target));
+	/** The surface a person types in. */
+	const surface = (editor: ShuTextEditor): EditorView => {
+		const view = EditorView.findFromDOM(part(editor, SHU_TARGETS["draft-text"]) as HTMLElement);
+		if (view === null) throw new Error("the editor shows no surface to type in");
+		return view;
+	};
+
+	it("shows the draft with what another person typed, names them, and sends what this person types", async () => {
+		await typedElsewhere(instance, text, BEN, "Look: ");
+		const editor = await shown();
+		expect(surface(editor).state.doc.toString()).toBe("Look: The cat sat.");
+		expect(part(editor, SHU_TARGETS["draft-writers"])?.textContent).toContain(BEN);
+		expect(surface(editor).contentDOM.getAttribute("aria-label")).toBe(`The body of ${text.record.label} ${text.record.id}`);
+		surface(editor).dispatch({ changes: { from: 0, insert: "Now. " } });
+		await states(editor, DRAFT_SAID.following);
+		expect(await instance.records(TEXT_DRAFT_UPDATE_LABEL)).toHaveLength(2);
+		expect(editor.summarizeForContext()).toMatchObject({ "@type": TEXT_DRAFT_LABEL, text: "Now. Look: The cat sat." });
+	});
+
+	it("saves the text where the person presses Save, which it offers only for a text that changed", async () => {
+		const editor = await shown();
+		const save = () => part(editor, SHU_TARGETS["draft-save"]) as HTMLButtonElement;
+		await states(editor, NOTHING_UNSAVED);
+		expect(save().disabled).toBe(true);
+		surface(editor).dispatch({ changes: { from: 0, insert: "Look: " } });
+		await states(editor, DRAFT_SAID.following);
+		save().click();
+		await states(editor, NOTHING_UNSAVED);
+		expect(await instance.textOf(text)).toBe("Look: The cat sat.");
+		expect(save().disabled).toBe(true);
+	});
+
+	it("keeps the cursor beside its word where another person saves, and the draft starts again from the saved text", async () => {
+		const editor = await shown();
+		const view = surface(editor);
+		view.dispatch({ selection: { anchor: "The cat".length } });
+		await typedElsewhere(instance, text, BEN, "Look: ", (session) => session.save());
+		const saved = { accessLevel: Access.private, namedGraph: BODY_LABEL, subject: text.body, predicate: LinkRelations.CONTENT.rel, object: "", timestamp: 1 };
+		handle.emit(quadObservation("0.1", 1, [saved]) as unknown as TEvent);
+		await time.idle();
+		await vi.waitFor(() => expect(view.state.doc.toString()).toBe("Look: The cat sat."));
+		expect(view.state.sliceDoc(0, view.state.selection.main.head)).toBe("Look: The cat");
+		view.dispatch({ changes: { from: 0, insert: "Now. " } });
+		expect(editor.summarizeForContext()).toMatchObject({ text: "Now. Look: The cat sat." });
+	});
+
+	it("shows the text of another draft it is given, and keeps the keyboard only where the person had it", async () => {
+		const editor = await shown();
+		const typing = () => editor.shadowRoot?.activeElement === surface(editor).contentDOM;
+		expect(typing(), "a person who asked to edit").toBe(true);
+		const given = async (words: string) => {
+			editor.drafted = await instance.note(words, Access.private);
+			await vi.waitFor(() => expect(surface(editor).state.doc.toString()).toBe(words));
+		};
+		await given("The dog ran.");
+		expect(typing(), "a person who was typing").toBe(true);
+		surface(editor).contentDOM.blur();
+		await given("The hen flew.");
+		expect(typing(), "a person who was elsewhere").toBe(false);
+	});
+
+	it("marks each passage a record quotes, and moves the mark with the text", async () => {
+		const passage = { exact: "cat", prefix: "The ", suffix: " sat", specificResourceId: "s1", source: text.body, sourceDigest: "sha-256" };
+		const quote = noteAnnotation("q1", passage);
+		const editor = await shown([quote]);
+		const marked = () => [...editor.renderRoot.querySelectorAll(`.${QUOTED_PASSAGE}`)].map(({ textContent }) => textContent);
+		expect(marked()).toEqual(["cat"]);
+		surface(editor).dispatch({ changes: { from: 0, insert: "Look: " } });
+		expect(marked()).toEqual(["cat"]);
+	});
+
+	it("keeps the text shown where the instance refuses it, and states why with the remedy", async () => {
+		const editor = await shown();
+		instance.revoked.add(ADA);
+		surface(editor).dispatch({ changes: { from: 0, insert: "Kept. " } });
+		await states(editor, DRAFT_SAID.refused);
+		expect(part(editor, SHU_TARGETS["draft-refusal"]), "the refusal, whose remedy is its control").toMatchObject({ refusal: { remedy: { do: "request" } } });
+		expect(surface(editor).state.doc.toString()).toBe("Kept. The cat sat.");
+	});
+});

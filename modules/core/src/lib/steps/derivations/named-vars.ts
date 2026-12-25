@@ -242,6 +242,10 @@ export function renderStepLine(gwta: string, terms: Readonly<Record<string, stri
 	return replacePlaceholders(phrase, ({ name }) => terms[name]);
 }
 
+/** Returns the snippet that an editor writes a phrase by: its line with a numbered stop at each part, so `{name}` and `{name: number}` become `${1:name}`. */
+export const phraseSnippet = (pattern: string): string =>
+	renderStepLine(pattern, Object.fromEntries(phraseParts(pattern).flatMap(({ name, optional }, at) => (optional ? [] : [[name, `\${${at + 1}:${name}}`]]))), []);
+
 /** Whether a run reads the quoted term that states `text`, for a parameter of the domain `takes`, as `text`. A term has no form for a line break, or for a text that a
  *  run reads as a variable's value: a filled domain reads each name in braces within its term, another written domain reads none, and any other domain reads a term that
  *  is one name in braces. */

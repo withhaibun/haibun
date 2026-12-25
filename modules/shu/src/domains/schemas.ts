@@ -121,6 +121,8 @@ export const EntityColumnSchema = z.object({
 	openDisclosures: z.array(z.string()),
 });
 
+/** The state of the editor of a text: whether a save of it is under way. */
+export const TextEditorSchema = z.object({ saving: z.boolean() });
 export const AnnotatedBodySchema = z.object({ hiddenKinds: z.array(z.string()) });
 
 // --- Filter column ---

@@ -115,7 +115,7 @@ export {
 } from "./context-terms.js";
 export { jsonDocumentTitle, MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
 export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
-import { edgeReach, hostOnlyFieldsOf, PROPERTY_HOLDS, type TEdgeDef, type TPropertyDef } from "./domain-topology.js";
+import { contentFieldsOf, edgeReach, hostOnlyFieldsOf, PROPERTY_HOLDS, type TEdgeDef, type TPropertyDef } from "./domain-topology.js";
 export { edgeReach, isOpenRange } from "./domain-topology.js";
 
 /** The kind of a field its schema types as a date. */
@@ -336,8 +336,8 @@ function subPropertyOfRel(rel: string): string | string[] | undefined {
 const relValues = Object.values(LinkRelations).map((lr) => lr.rel) as [string, ...string[]];
 export const RelSchema = z.enum(relValues);
 
-/** A property with its vocabulary term, its rel, and the media type of the text it holds where its type declares one. */
-const PropertyConcernSchema = z.object({ term: z.string(), rel: RelSchema, mediaType: z.string().optional() });
+/** A field of a type: its term, its relation, and, where it holds a text, the text's media type and the kind of the Body that holds it, unless that is the default one. */
+const PropertyConcernSchema = z.object({ term: z.string(), rel: RelSchema, mediaType: z.string().optional(), kind: z.string().optional() });
 type TPropertyConcern = z.infer<typeof PropertyConcernSchema>;
 
 /** An outgoing edge with its vocabulary term, classifying rel, and target persisted label. A consumer-declared edge
@@ -413,6 +413,9 @@ const HypermediaConcernSchema = z.object({
 	instrumentation: z.boolean().default(false),
 	/** True when the type's records state how the deployment is set up (`topology.configuration`), which a view hides by default. */
 	configuration: z.boolean(),
+	/** True when the type keeps each text an edit replaces (`topology.keepsRevisions`), so a page offers to edit its text with others: a page that was offline
+	 *  reads from the kept texts what another write changed. */
+	keepsRevisions: z.boolean(),
 	/** UI metadata: slot, component, JS source, etc. */
 	ui: z.record(z.string(), z.unknown()).optional(),
 	/** The calls each record of the type offers (`topology.links`), by the rel that names each, which a client follows by its step. */
@@ -502,7 +505,13 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			const rel = relOf(propDef);
 			if (!REL_CONTEXT[rel]) throw new Error(`persisted domain "${label}" property "${field}" has unknown rel "${rel}"`);
 			const mediaType = mediaTypeOfDef(propDef);
-			properties[field] = { term: fieldTermOf(topology, field), rel, ...(mediaType === undefined ? {} : { mediaType }) };
+			const [content] = contentFieldsOf({ [field]: propDef });
+			properties[field] = {
+				term: fieldTermOf(topology, field),
+				rel,
+				...(mediaType === undefined ? {} : { mediaType }),
+				...(content?.kind === undefined ? {} : { kind: content.kind }),
+			};
 		}
 
 		const edges: Record<string, TEdgeConcern> = {};
@@ -559,6 +568,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			declared: !!domain.ui?.declared,
 			instrumentation: topology.instrumentation === true,
 			configuration: topology.configuration === true,
+			keepsRevisions: topology.keepsRevisions === true,
 			...(domain.ui ? { ui: domain.ui } : {}),
 			links: topology.links === undefined ? {} : topology.links,
 			description: domain.description,

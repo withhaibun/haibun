@@ -120,9 +120,9 @@ describe("a page's session of a draft", () => {
 		expect((await instance.revisions()).map(({ fields }) => JSON.parse(String(fields)).content).filter((content) => content !== undefined)).toEqual(["The cat sat."]);
 		expect(ben.view).toMatchObject({ unsaved: false, unsent: false });
 		// Another page still types on the text before the save, and its words are added to the saved text.
-		await ada.send("!", "sat");
+		await ada.send("fat ", "black ");
 		await ben.session.again();
-		expect([ada.text, ben.text]).toEqual(["The black cat sat! down.", "The black cat sat! down."]);
+		expect([ada.text, ben.text]).toEqual(["The black fat cat sat down.", "The black fat cat sat down."]);
 	});
 
 	it("adds the words another page sends between a save's read of the draft and its write of the text, and removes no draft that holds them", async () => {

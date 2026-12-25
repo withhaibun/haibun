@@ -2,7 +2,7 @@ import { describe, it, test, expect } from "vitest";
 
 import { OK, Origin } from "../../domains/protocol.js";
 import { AStepper } from "../domains/stepper.js";
-import { leadingLiteral, lineOfCall, mapInputToStepValues, namedInterpolation, phraseMatch, statesText, undeclaredParameterRefusal } from "./named-vars.js";
+import { leadingLiteral, lineOfCall, mapInputToStepValues, namedInterpolation, phraseMatch, phraseSnippet, statesText, undeclaredParameterRefusal } from "./named-vars.js";
 import { onOneLine } from "../domains/quoted-term.js";
 import { textsJoined } from "./line-readings.js";
 import { Resolver } from "../../actuality/pipelines/resolver.js";
@@ -173,5 +173,16 @@ describe("mapInputToStepValues", () => {
 	it("keeps each declared placeholder's domain and refuses a key the pattern doesn't name", () => {
 		expect(mapInputToStepValues({ x: "a" }, { x: "a" }, "take {x: string}").x).toEqual({ term: "a", value: "a", domain: DOMAIN_STRING, origin: Origin.quoted });
 		expect(() => mapInputToStepValues({ depth: 2 }, { depth: 2 }, "take {x: string}")).toThrow(undeclaredParameterRefusal("depth", "take {x: string}"));
+	});
+});
+
+describe("the snippet an editor writes a phrase by", () => {
+	it("numbers each placeholder as a tab-stop, drops a domain annotation, and leaves an exact pattern as it is", () => {
+		expect(phraseSnippet("given {name} as {value}")).toBe("given ${1:name} as ${2:value}");
+		expect(phraseSnippet("wait {seconds: number} seconds")).toBe("wait ${1:seconds} seconds");
+		expect(phraseSnippet("click the submit button")).toBe("click the submit button");
+		expect(phraseSnippet("declare( ordered)? set {domain: domain-name} as {members: set-members}"), "a hyphenated domain and an optional word").toBe(
+			"declare set ${1:domain} as ${2:members}",
+		);
 	});
 });
