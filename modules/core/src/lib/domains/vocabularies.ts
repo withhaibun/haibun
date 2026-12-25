@@ -160,9 +160,9 @@ export const ODRL = /* @__PURE__ */ termsIn("odrl", ["action", "target", "assign
 /** EARL 1.0's classes and properties a proof's N3 export states. An outcome's IRI is its name in EARL's namespace. */
 export const EARL = /* @__PURE__ */ termsIn("earl", ["Assertion", "TestResult", "TestCase", "TestRequirement", "test", "result", "outcome", "passed", "failed"]);
 /** The Dublin Core and schema.org terms a requirement's parts are stated by, the test it conforms to and the requirement it is part of, with the term
- *  that states the types a property is of and the term that states where a file is served. */
+ *  that states the types a property is of, the term that states where a file is served and the term that states what an edit replaces. */
 export const DCTERMS = /* @__PURE__ */ termsIn("dcterms", ["conformsTo"]);
-export const SCHEMA = /* @__PURE__ */ termsIn("schema", ["contentUrl", "isPartOf", "domainIncludes"]);
+export const SCHEMA = /* @__PURE__ */ termsIn("schema", ["contentUrl", "isPartOf", "domainIncludes", "replacee"]);
 /** The terms of iCalendar that schema.org doesn't name: an event's revision number (RFC 5545 §3.8.7.4). */
 export const ICAL = /* @__PURE__ */ termsIn("ical", ["sequence"]);
 

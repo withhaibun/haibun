@@ -14,16 +14,21 @@ import {
 	DOMAIN_LINK,
 	DOMAIN_REASON,
 	DOMAIN_RESULT_FORMAT,
+	DOMAIN_STRING,
 	DOMAIN_TEXT,
+	DOMAIN_TEXT_DIGEST,
 } from "./domains.js";
 import { LinkRelations } from "./link-relations.js";
-import { SEC } from "./vocabularies.js";
+import { SCHEMA, SEC } from "./vocabularies.js";
 
 /** A modifier: its `phrase` as a line writes it, the `slot` that holds its value, the `domain` of that value, the vocabulary `term` of the value, and the
  *  domain its own domain `narrows`, where core declares one: a slot of that domain after the phrase states the modifier's condition without its schema. */
 export type TModifier = { phrase: string; slot: string; domain: string; term: string; narrows?: string };
 
 export const MODIFIER = {
+	// C-DECISION: an edit states the text it replaces by the text's digest, and not by the version of the record that holds it. A writer that merges a text
+	// with the edits of others computes from that text alone, so a write that changes another field of the record between doesn't refuse the edit.
+	replacing: { phrase: "replacing", slot: "digest", domain: DOMAIN_TEXT_DIGEST, term: SCHEMA.replacee, narrows: DOMAIN_STRING },
 	because: { phrase: "because", slot: "reason", domain: DOMAIN_REASON, term: LinkRelations.OUTCOME_REASON.uri, narrows: DOMAIN_TEXT },
 	allowing: { phrase: "allowing", slot: "actions", domain: DOMAIN_ALLOWED_ACTIONS, term: SEC.allowedAction, narrows: DOMAIN_ACTIONS },
 	until: { phrase: "until", slot: "expires", domain: DOMAIN_EXPIRY, term: SEC.expires, narrows: DOMAIN_DATE },
@@ -35,7 +40,7 @@ export const MODIFIER = {
 export type TModifierName = keyof typeof MODIFIER;
 
 /** The order a pattern states its modifiers in, which is the registry's. An object's keys have no order as a type, so the pattern's type reads this. */
-export const MODIFIER_ORDER = ["because", "allowing", "until", "as", "at"] as const satisfies readonly TModifierName[];
+export const MODIFIER_ORDER = ["replacing", "because", "allowing", "until", "as", "at"] as const satisfies readonly TModifierName[];
 
 /** How a pattern takes a modifier: every line states it, or a line may leave it out. No modifier has a default. */
 export const MODIFIER_USE = { required: "required", optional: "optional" } as const;

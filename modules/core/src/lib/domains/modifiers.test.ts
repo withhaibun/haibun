@@ -2,7 +2,8 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { getCoreDomains } from "../pipelines/core-domains.js";
 import { getDefaultWorld } from "../test/lib.js";
 import type { TArgsOf } from "../steps/domains/stepper.js";
-import { DOMAIN_ACTIONS, DOMAIN_ALLOWED_ACTIONS, DOMAIN_EXPIRY, DOMAIN_INSTANCE_ADDRESS, DOMAIN_REASON, DOMAIN_RESULT_FORMAT } from "./domains.js";
+import { textDigestOf } from "./body-digest.js";
+import { DOMAIN_ACTIONS, DOMAIN_ALLOWED_ACTIONS, DOMAIN_EXPIRY, DOMAIN_INSTANCE_ADDRESS, DOMAIN_REASON, DOMAIN_RESULT_FORMAT, DOMAIN_TEXT_DIGEST } from "./domains.js";
 import { REASON_MAX_LENGTH } from "./value-schemas.js";
 import { MODIFIER, MODIFIER_ORDER, MODIFIER_USE, modifierGroup, withModifiers } from "./modifiers.js";
 import { LinkRelations } from "./link-relations.js";
@@ -10,6 +11,11 @@ import * as vocabularies from "./vocabularies.js";
 
 /** The values each modifier's domain admits and refuses, as section 4.1 of the modifiers' design states its schema. */
 const VALUES: Record<keyof typeof MODIFIER, { domain: string; admits: readonly string[]; refuses: readonly string[] }> = {
+	replacing: {
+		domain: DOMAIN_TEXT_DIGEST,
+		admits: [textDigestOf(""), textDigestOf("naïve café")],
+		refuses: ["", "Rye is a grass.", `${textDigestOf("")}=`, `sha-256;${textDigestOf("")}`, textDigestOf("").slice(1)],
+	},
 	because: {
 		domain: DOMAIN_REASON,
 		admits: ["its key was revoked", "la clé a été révoquée, n° 4", "a".repeat(REASON_MAX_LENGTH)],
@@ -80,11 +86,12 @@ describe("a pattern with modifiers", () => {
 	});
 
 	it("states every modifier's group", () => {
-		const every = { because: MODIFIER_USE.required, allowing: MODIFIER_USE.required, until: MODIFIER_USE.required, as: MODIFIER_USE.required, at: MODIFIER_USE.required } as const;
+		const { required } = MODIFIER_USE;
+		const every = { replacing: required, because: required, allowing: required, until: required, as: required, at: required } as const;
 		expect(withModifiers("act", every)).toBe(`act${MODIFIER_ORDER.map((name) => modifierGroup(MODIFIER[name], MODIFIER_USE.required)).join("")}`);
 		expectTypeOf(
 			withModifiers("act", every),
-		).toEqualTypeOf<"act because {reason: reason} allowing {actions: allowed-actions} until {expires: expiry} as {format: result-format} at {instance: instance-address}">();
+		).toEqualTypeOf<"act replacing {digest: text-digest} because {reason: reason} allowing {actions: allowed-actions} until {expires: expiry} as {format: result-format} at {instance: instance-address}">();
 	});
 
 	it("is its base where it takes no modifier", () => {

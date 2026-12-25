@@ -70,6 +70,7 @@ import {
 	DOMAIN_ALLOWED_ACTIONS,
 	DOMAIN_EXPIRY,
 	DOMAIN_RESULT_FORMAT,
+	DOMAIN_TEXT_DIGEST,
 	DOMAIN_INSTANCE_ADDRESS,
 	individualRefDomain,
 	backgroundNamesSchema,
@@ -92,6 +93,7 @@ import {
 	ResultFormatSchema,
 	StepPathSchema,
 	StringSchema,
+	TextDigestSchema,
 } from "../domains/value-schemas.js";
 import { lineOfCall } from "../steps/derivations/named-vars.js";
 import { waypointCallStatement } from "../steps/derivations/waypoint-call-statement.js";
@@ -411,6 +413,11 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		selectors: [DOMAIN_RESULT_FORMAT],
 		schema: ResultFormatSchema,
 		description: "The media type an action's result is written in, which the `as` modifier states, such as text/turtle.",
+	}),
+	declareDomain({
+		selectors: [DOMAIN_TEXT_DIGEST],
+		schema: TextDigestSchema,
+		description: "The digest of the text an edit replaces, which the `replacing` modifier states, as a read of the text states it.",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_INSTANCE_ADDRESS],
