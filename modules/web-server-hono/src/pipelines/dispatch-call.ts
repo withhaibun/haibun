@@ -14,7 +14,8 @@ import { InvalidInput } from "@haibun/core/lib/tool-validation.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import type { StepTool } from "@haibun/core/lib/step-registry.js";
 import { allocateCallPath, allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
-import { verifiedCallerAt, mayRun, runInCall, runReadingAt, runWritingAt, type TBoundaryCaller } from "@haibun/core/lib/domains/capability-context.js";
+import { verifiedCallerAt, mayRun, runInCall, runReadingAt, runWritingAt, turnBound, type TBoundaryCaller } from "@haibun/core/lib/domains/capability-context.js";
+import { narrowedTurn } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { notARead } from "../domains/web-server.js";
 import { isRead, leavesRecord, narrowedAudience, recordsCall } from "@haibun/core/lib/domains/actions.js";
@@ -28,7 +29,8 @@ export type TCaller = TBoundaryCaller & { capabilityAction: string[]; delegate: 
 
 /** Returns the caller a boundary serves from the authority its request proved, or the refusal of the request. The caller reads within the
  *  one audience that the capability, `pathAudience` and the call's envelope name, and the private records of the types the envelope
- *  names. Two audiences refuse the call. The question the envelope replies to is the caller's statement, which dispatch checks. */
+ *  names. Two audiences refuse the call. It runs in the turn that the envelope states and the one the request's header states, by the one of them that
+ *  admits less. The question the envelope replies to is the caller's statement, which dispatch checks. */
 export function boundaryCaller(
 	verifier: Pick<TCapabilityVerifier, "delegateOf">,
 	authority: TRequestAuthority,
@@ -39,6 +41,8 @@ export function boundaryCaller(
 	if (refused !== undefined) return { refused };
 	const confined = narrowedAudience(authority.audience, pathAudience, audience);
 	if (isRefusal(confined)) return confined;
+	const inTurn = narrowedTurn(turn, turnBound());
+	if (isRefusal(inTurn)) return inTurn;
 	return {
 		capabilityAction: allowedAction,
 		held,
@@ -49,7 +53,7 @@ export function boundaryCaller(
 		...(authority.signedRequest === undefined ? {} : { signedRequest: authority.signedRequest }),
 		...confined,
 		...(reads === undefined ? {} : { reads }),
-		...(turn === undefined ? {} : { turn }),
+		...inTurn,
 		...(askedIn === undefined ? {} : { repliesTo: askedIn }),
 	} as TCaller;
 }

@@ -41,6 +41,8 @@ import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, SHOW_STEPS_METHOD, rea
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { streamContext, type TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import { callerAt, inCall, readingAt, runInCall, turnBound } from "@haibun/core/lib/domains/capability-context.js";
+import { twoTurnsRefusal } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
+import type { TReaderLimit } from "@haibun/core/lib/domains/readable.js";
 import { TURN_HEADER, turnHeader } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { HOST_CALL_TIMING, RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -288,14 +290,34 @@ class RpcVerifyStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: `rpc call at {url: ${DOMAIN_LINK}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} runs in the turn its page's header states`,
 			action: async ({ url, holder }) => {
-				const opened = async (id: string, stated: Record<string, string>) => {
-					const body = await rpcBody(String(url), { id, method: OPENED_AT_METHOD, under: [0, 1, 1, 1] });
+				const [reading, publicly]: [TReaderLimit, TReaderLimit] = [{ ceiling: Access.private }, { ceiling: Access.public }];
+				const [inGroup, inAnother]: [TReaderLimit, TReaderLimit] = [
+					{ ...reading, audience: "a group" },
+					{ ...reading, audience: "another group" },
+				];
+				/** The turn a call runs in, by what its header and its envelope state one, or what refuses it. */
+				const opened = async (header?: TReaderLimit, turn?: TReaderLimit) => {
+					const body = await rpcBody(String(url), { id: JSON.stringify([header, turn]), method: OPENED_AT_METHOD, under: [0, 1, 1, 1], ...(turn === undefined ? {} : { turn }) });
 					const headers = { "content-type": "application/json" };
 					const signed = await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, readAction(Access.public), SIGNING_AS_ITSELF);
-					return await readAtLevel(await fetch(String(url), { method: "POST", headers: { ...signed, ...stated }, body }));
+					const stated = header === undefined ? {} : { [TURN_HEADER]: turnHeader(header) };
+					const answered = await fetch(String(url), { method: "POST", headers: { ...signed, ...stated }, body });
+					return answered.ok ? await readAtLevel(answered) : RpcRefusalSchema.parse(await answered.json()).error;
 				};
-				const [held, unstated] = [await opened("in the turn", { [TURN_HEADER]: turnHeader({ ceiling: Access.private }) }), await opened("outside it", {})];
-				return held === Access.private && unstated === "unbounded" ? OK : actionNotOK(`the call ran in a turn that opened at ${held}, and at ${unstated} without the header`);
+				expect({
+					headerAlone: await opened(reading),
+					neither: await opened(),
+					headerBroader: await opened(reading, publicly),
+					envelopeBroader: await opened(publicly, reading),
+					notCompared: await opened(inGroup, inAnother),
+				}).toEqual({
+					headerAlone: Access.private,
+					neither: "unbounded",
+					headerBroader: Access.private,
+					envelopeBroader: Access.private,
+					notCompared: `${OPENED_AT_METHOD}: ${twoTurnsRefusal([inAnother, inGroup])}`,
+				});
+				return OK;
 			},
 		},
 		featureCallRefused: {

@@ -30,7 +30,7 @@ import { recordsCall, mayCall } from "@haibun/core/lib/domains/actions.js";
 import { activeSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { SERVING } from "@haibun/core/lib/domains/serving.js";
 import { streamContext } from "@haibun/core/lib/step-stream-context.js";
-import { callTurn, REQUEST_CALL, verifiedCallerAt, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { REQUEST_CALL, verifiedCallerAt, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
@@ -66,8 +66,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		if (authority.cause !== undefined) return callRefused(method, authority.cause.refused, authority.cause.remedy);
 		// The path and the envelope can each state an audience beside the capability's. The envelope states one for a confined caller on
 		// another instance, the types a component there reads, and `ask` for a model's turn there, which the call's posts are checked against.
-		// The turn a request's header states replaces the envelope's, since the page that signed the envelope doesn't state the turn that acted on it.
-		const caller = boundaryCaller(verifier, authority, audience, { ...msg, ...callTurn() });
+		const caller = boundaryCaller(verifier, authority, audience, msg);
 		if (isRefusal(caller)) return authorityRefusal(`${method}: ${caller.refused}`);
 		/** The call of a caller whose proof passed the gate: its reply, its served method or its step, and the outcome or refusal it returns. */
 		const servedCall = async (): Promise<unknown> => {

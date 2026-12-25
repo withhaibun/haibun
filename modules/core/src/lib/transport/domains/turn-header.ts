@@ -4,7 +4,8 @@ import { fromJsonText } from "../../domains/json-text.js";
 import { ReaderLimitSchema, type TReaderLimit } from "../../domains/readable.js";
 
 /** The header that states what the turn of a request opened at. */
-// C-DECISION: the header isn't signed or checked, since it only narrows what its request does. A sender that states it to this instance bounds itself.
+// C-DECISION: the header isn't signed or checked, since it only narrows what its request does: a call whose envelope states a turn too
+// runs in the one of the two that admits less (`narrowedTurn`). A sender that states it to this instance bounds itself.
 export const TURN_HEADER = "haibun-turn";
 
 /** Returns the value of TURN_HEADER for a turn that opened at `turn`, in the characters a header's value may hold. */

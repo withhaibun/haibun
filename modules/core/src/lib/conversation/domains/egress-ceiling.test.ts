@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { Access } from "../../domains/resources.js";
-import { StatedRefusalError } from "../../domains/util.js";
+import { limitSaid, type TReaderLimit } from "../../domains/readable.js";
+import { isRefusal, StatedRefusalError } from "../../domains/util.js";
 import { causeSaid, REFUSAL_CAUSE, RefusalCauseSchema, REMEDY } from "../../domains/refusal.js";
 import {
 	CONTEXT_REFUSED_STATUS,
 	contextAbove,
 	contextRefusal,
+	narrowedTurn,
 	refuseContextAbove,
 	refuseTurnAbove,
 	type TContextRecord,
@@ -125,5 +127,21 @@ describe("exhaustive egress matrix", () => {
 			}
 		}
 		expect(checked).toBe(81);
+	});
+
+	it("holds a call stated to run in two turns to what each may send, and refuses it where neither reads what the other does", () => {
+		const limits = LEVELS.flatMap((ceiling) => AUDIENCES.map((audience) => ({ ceiling, ...(audience === undefined ? {} : { audience }) })));
+		const targets = limits.map(({ ceiling, audience }) => target(ceiling, audience));
+		const refusedBy = (turn: TReaderLimit) => targets.filter((one) => turnRefusal(one, turn) !== undefined);
+		for (const one of limits) {
+			for (const other of limits) {
+				const narrowed = narrowedTurn(one, other);
+				if (isRefusal(narrowed)) expect([one.ceiling, other.ceiling], "two turns that read private records of two audiences").toEqual([Access.private, Access.private]);
+				else expect(narrowed.turn && new Set(refusedBy(narrowed.turn)), `${limitSaid(one)} and ${limitSaid(other)}`).toEqual(new Set([...refusedBy(one), ...refusedBy(other)]));
+			}
+			expect([narrowedTurn(one, undefined), narrowedTurn(undefined, one)]).toEqual([{ turn: one }, { turn: one }]);
+		}
+		expect(narrowedTurn(undefined, undefined)).toEqual({});
+		expect(narrowedTurn({ ceiling: Access.private, audience: "one" }, { ceiling: Access.private, audience: "other" })).toHaveProperty("refused");
 	});
 });
