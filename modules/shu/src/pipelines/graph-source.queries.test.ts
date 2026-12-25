@@ -19,7 +19,7 @@ import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-win
 import { newStoreChain, QuadStore } from "@haibun/core/lib/quad-store.js";
 import { readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import type { TSampleSelection } from "../domains/graph-view.js";
-import { clusteredQuads, graphAxiomsOf } from "./graph-source.js";
+import { GraphSource } from "./graph-source.js";
 
 async function held() {
 	const store = storeOfDomains(TASK_DOMAINS, OPEN_TEST_LEVELS);
@@ -39,21 +39,21 @@ const asked = (perTypeLimit: number) => ({ perTypeLimit, selection: { queries: {
 
 describe("a clustered read with a query for a type", () => {
 	it("samples the records the query selects, and its cluster counts every record of the type", async () => {
-		const { clusters } = await clusteredQuads(await held(), asked(10));
+		const { clusters } = await new GraphSource(await held()).clustered(asked(10));
 		const cluster = clusters.find(({ type }) => type === TASK);
 		expect([...(cluster?.sampledSubjects ?? [])].sort()).toEqual(["a", "b"]);
 		expect(cluster).toMatchObject({ totalCount: 3, omittedCount: 1 });
 	});
 
 	it("samples every record of a type it states no query for", async () => {
-		const { clusters } = await clusteredQuads(await held(), { perTypeLimit: 10 });
+		const { clusters } = await new GraphSource(await held()).clustered({ perTypeLimit: 10 });
 		expect([...(clusters.find(({ type }) => type === TASK)?.sampledSubjects ?? [])].sort()).toEqual(["a", "b", "c"]);
 	});
 
 	it("draws the instance's other types where a query names a type only a peer declares, for its own reader and for a peer", async () => {
 		const queries = { [ELSEWHERE]: ELSEWHERE };
 		for (const scope of ["federated", "own"] as const) {
-			const { clusters } = await clusteredQuads(await held(), { perTypeLimit: 10, scope, selection: { queries } });
+			const { clusters } = await new GraphSource(await held()).clustered({ perTypeLimit: 10, scope, selection: { queries } });
 			expect(clusters, scope).toContainEqual(expect.objectContaining({ type: TASK, sampledCount: 3 }));
 		}
 	});
@@ -61,7 +61,7 @@ describe("a clustered read with a query for a type", () => {
 	it("samples the setting's count of a selection wider than the setting, and states what the sample leaves out", async () => {
 		// The selection isn't refused for being wider than the setting: the view draws the setting's count of it, and its cluster
 		// counts the rest, which is how the "+N more" node reaches them.
-		const { clusters } = await clusteredQuads(await held(), asked(1));
+		const { clusters } = await new GraphSource(await held()).clustered(asked(1));
 		const cluster = clusters.find(({ type }) => type === TASK);
 		expect(cluster?.sampledSubjects, "the sample holds one of the two records the query selects").toHaveLength(1);
 		expect(cluster, "the type's records the sample leaves out are the ones it states").toMatchObject({ totalCount: 3, omittedCount: 2 });
@@ -78,7 +78,7 @@ describe("a clustered read with a query for a type", () => {
 		await issue("part", "2026-12-11T00:00:00.000Z", { [CONFORMANCE_RELATIONS.partOf]: referenceTo(ISSUE, "whole") });
 		const world = { ...getDefaultWorld(), domains: mapDefinitionsToDomains(domains, resolveOrigin) };
 		world.shared.getStore = () => store;
-		const { clusters } = await clusteredQuads(world, { perTypeLimit: 1, selection: { queries: { [ISSUE]: manchesterOf(hasValue("status", "open")) } } });
+		const { clusters } = await new GraphSource(world).clustered({ perTypeLimit: 1, selection: { queries: { [ISSUE]: manchesterOf(hasValue("status", "open")) } } });
 		expect(clusters.find(({ type }) => type === ISSUE)).toMatchObject({ sampledSubjects: ["whole"], omittedUnder: { whole: 1 } });
 	});
 
@@ -86,7 +86,7 @@ describe("a clustered read with a query for a type", () => {
 		const world = await held();
 		await world.shared.getStore().merge({ ...taskNode("p", "open"), accessLevel: Access.private });
 		const sampled = async (selection: TSampleSelection) => {
-			const { clusters } = await runInCall(readerAt(Access.private), () => clusteredQuads(world, { perTypeLimit: 10, selection }));
+			const { clusters } = await runInCall(readerAt(Access.private), () => new GraphSource(world).clustered({ perTypeLimit: 10, selection }));
 			return [...(clusters.find(({ type }) => type === TASK)?.sampledSubjects ?? [])].sort();
 		};
 		expect(await sampled({})).toEqual(["a", "b", "c", "p"]);
@@ -99,7 +99,7 @@ describe("a clustered read with a query for a type", () => {
 		const world = await held();
 		await world.shared.getStore().merge({ ...taskNode("p", "open"), accessLevel: Access.private });
 		const sampled = async (level: AccessLevel) => {
-			const { clusters } = await runInCall(readerAt(level), () => clusteredQuads(world, asked(10)));
+			const { clusters } = await runInCall(readerAt(level), () => new GraphSource(world).clustered(asked(10)));
 			return [...(clusters.find(({ type }) => type === TASK)?.sampledSubjects ?? [])].sort();
 		};
 		expect(await sampled(Access.private)).toEqual(["a", "b", "p"]);
@@ -117,13 +117,13 @@ describe("a clustered read and a view's axioms with a window", () => {
 	};
 
 	it("samples the records of the window, and its cluster counts those alone", async () => {
-		const { clusters } = await clusteredQuads(await visited(), { perTypeLimit: 10, selection: { window } });
+		const { clusters } = await new GraphSource(await visited()).clustered({ perTypeLimit: 10, selection: { window } });
 		expect(clusters.find(({ type }) => type === VISIT)).toMatchObject({ sampledSubjects: ["spring"], totalCount: 1, omittedCount: 0 });
 	});
 
 	it("states the axioms of the records in the window", async () => {
 		const view = { perTypeLimit: 10, accessLevel: AccessQuery.all, overrides: {}, hiddenPredicates: [], prune: false };
-		const individuals = async (more: { window?: typeof window }) => (await graphAxiomsOf(await visited(), { ...view, ...more })).summary.individuals;
+		const individuals = async (more: { window?: typeof window }) => (await new GraphSource(await visited()).axiomsOf({ ...view, ...more })).summary.individuals;
 		expect(await individuals({})).toBe(3);
 		expect(await individuals({ window })).toBe(1);
 	});

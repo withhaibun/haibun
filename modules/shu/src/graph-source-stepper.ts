@@ -31,7 +31,7 @@ import { TaskStatesReadSchema } from "@haibun/core/lib/records/domains/task-stat
 import { refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
-import { clusteredQuads, federate, graphAxiomsOf, logicOf, sampleTaskStates, selectValues, servingSite } from "./pipelines/graph-source.js";
+import { GraphSource } from "./pipelines/graph-source.js";
 import { DOMAIN_LOGIC_VIEW } from "@haibun/core/lib/records/domains/axioms.js";
 import { DOMAIN_INDIVIDUAL_WITH_EDGES, individualDomainDefinition } from "./domains/individual.js";
 import { SampleSelectionSchema, ShownAxiomsSchema, ViewShownSchema, type TSampleSelection } from "./domains/graph-view.js";
@@ -185,6 +185,11 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		}),
 	};
 
+	/** The graph of the world these steps read. */
+	private graph(): GraphSource {
+		return new GraphSource(this.getWorld());
+	}
+
 	steps = declareSteps({
 		getIndividualWithEdges: {
 			readsAt: Access.public,
@@ -216,7 +221,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 				"Returns, for each field of the type, the options a sub-search selects from: an enum's values, the values a field holds, and the records of the one type an edge reaches, each valued by its address and labelled by its display name; a field whose values are more than the sub-search's bound is left out. Fails where a filter topology isn't registered for the type.",
 			contract: { products: DOMAIN_SELECT_VALUES },
 			action: async ({ label }) => {
-				const values = await selectValues(this.getWorld(), label);
+				const values = await this.graph().selectValues(label);
 				return values === undefined ? actionNotOK(filterTopologyMissingRefusal(label)) : actionOKWithProducts({ values });
 			},
 		},
@@ -231,9 +236,9 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			retainProducts: false,
 			action: async (asked) => {
 				try {
-					const world = this.getWorld();
-					const sample = await clusteredQuads(world, asked);
-					return actionOKWithProducts({ ...sample, taskStates: await sampleTaskStates(taskStatesPorts(world), world, sample.clusters) });
+					const source = this.graph();
+					const sample = await source.clustered(asked);
+					return actionOKWithProducts({ ...sample, taskStates: await source.taskStates(taskStatesPorts(this.getWorld()), sample.clusters) });
 				} catch (err) {
 					if (err instanceof RefusalError) return refusedResult(err);
 					return actionNotOK(`the clustered sample wasn't read: ${errorDetail(err)}`);
@@ -248,7 +253,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			contract: { products: DOMAIN_LOGIC_VIEW },
 			// The description is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,
-			action: async ({ view }) => actionOKWithProducts("records" in view ? await logicOf(this.getWorld(), view) : await graphAxiomsOf(this.getWorld(), view)),
+			action: async ({ view }) => actionOKWithProducts("records" in view ? await this.graph().axiomsOfRecords(view) : await this.graph().axiomsOf(view)),
 		},
 		clusteredGraphHoldsFromSite: {
 			gwta: `clustered graph holds {type: ${DOMAIN_PERSISTED_TYPE}} {subject: ${DOMAIN_RECORD_ID}} from site {site: ${DOMAIN_PRINCIPAL_REF}}`,
@@ -261,7 +266,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			// SERVED BY {site}? Reads the same clustered surface the views render from, so it asserts exactly what a
 			// user would see, including that the subject's stamp names the site that serves it.
 			action: async ({ type, subject, site: { id: site } }) => {
-				const served = await servingSite(this.getWorld(), type, subject);
+				const served = await this.graph().servingSite(type, subject);
 				if (!served.held) return actionNotOK(`the clustered graph doesn't hold ${type} ${subject}`);
 				if (served.site === site) return actionOKWithProducts({ subject, site });
 				return actionNotOK(`${subject} is served by ${served.site === undefined ? "this site, which doesn't stamp its own subjects" : served.site}, not ${site}`);
@@ -279,7 +284,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			contract: { products: DOMAIN_SITE_FEDERATED, changes: [recordChange(PRINCIPAL_LABEL)] },
 			action: async ({ where }) => {
 				try {
-					return actionOKWithProducts({ site: await federate(this.getWorld(), openPeerGraphSource, where) });
+					return actionOKWithProducts({ site: await this.graph().federate(openPeerGraphSource, where) });
 				} catch (err) {
 					if (err instanceof RefusalError) throw err;
 					return actionNotOK(`the graph reads of ${where} weren't federated: ${errorDetail(err)}`);

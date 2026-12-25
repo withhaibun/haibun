@@ -24,7 +24,7 @@ import { COLUMN_PARAM, SCENE_PARAM } from "../page/domains/route.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { carriedActuality } from "../page/client-cache/pipelines/carried-actuality.js";
 import { buildReportHtml } from "../derivations/page-html.js";
-import { graphSource, sampleTaskStates } from "./graph-source.js";
+import { GraphSource } from "./graph-source.js";
 import { CLUSTERED_READ, type TCarriedSnapshot } from "../page/graph/domains/snapshot.js";
 import { carriedLabelFont } from "../derivations/carried-label-font.js";
 import { MATH_CODE_POINTS } from "../derivations/label-font-fallback.js";
@@ -196,12 +196,13 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	// Actuality's declarations ride in the cache as the registry, read as every caller reads them: every step, with whether
 	// the report's writer may call it, which for actuality's own report is every step.
 	const registry = stepDefinitions(world, runRegistry(world), shownTo());
-	const graph = await graphSource(world);
+	const source = new GraphSource(world);
+	const graph = await source.report();
 	// The report carries the task states of every record of its graph under the clustered read's method, so a view that places tasks
 	// reads them offline as it reads them from the site.
 	const clusteredRead = (world.runtime.steppers as AStepper[]).find((stepper) => stepper.steps[CLUSTERED_READ] !== undefined);
 	if (clusteredRead !== undefined)
-		viewProducts[stepMethodName(clusteredRead, CLUSTERED_READ)] = { taskStates: await sampleTaskStates(scope.taskStates, world, graph.clusters) } satisfies TCarriedSnapshot;
+		viewProducts[stepMethodName(clusteredRead, CLUSTERED_READ)] = { taskStates: await source.taskStates(scope.taskStates, graph.clusters) } satisfies TCarriedSnapshot;
 	// Which views were open, the page reads from the records it carries. The report inlines the code those views need.
 	const shown = await world.shared.getStore().distinctPropertyValues(SEQ_PATH_LABEL, SEQ_PATH_FIELD.showed);
 	const savedScene = latestSceneId(graph.quads);

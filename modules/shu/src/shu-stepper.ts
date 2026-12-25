@@ -27,7 +27,7 @@ import { serveNamespaceRoutes } from "./pipelines/namespace-routes.js";
 import { pairingAddress } from "./domains/pairing-address.js";
 import { serveSourceRoute } from "./pipelines/source-routes.js";
 import { LABEL_FONT, LABEL_FONT_FALLBACK_ROUTES, LABEL_FONT_FALLBACKS, PAGE_ASSETS, PAGE_CHUNKS, POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
-import { graphLayout } from "./pipelines/graph-source.js";
+import { GraphSource } from "./pipelines/graph-source.js";
 import { deploymentBundles, servedBundles, servedVersion } from "./root.js";
 import type { TBundleFile } from "./ports.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -242,7 +242,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			contract: { products: DOMAIN_GRAPH_LAYOUT },
 			action: async () => {
 				try {
-					return actionOKWithProducts(await graphLayout(this.getWorld()));
+					return actionOKWithProducts(await new GraphSource(this.getWorld()).layout());
 				} catch (err) {
 					return actionNotOK(`get graph layout: ${errorDetail(err)}`);
 				}

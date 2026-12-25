@@ -49,7 +49,7 @@ import GraphSourceStepper, { filterTopologyMissingRefusal, unstatedFormatIssue }
 import { RecordsAxiomsProductsSchema, ViewAxiomsProductsSchema, type TGraphView, type TViewAxioms } from "./domains/graph-view.js";
 import { augmentViewHypermedia } from "@haibun/core/lib/steps/derivations/step-hypermedia.js";
 import { referencedIds, referencedNames, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
-import { graphAxiomsOf, sampleOmitsNote } from "./pipelines/graph-source.js";
+import { GraphSource, sampleOmitsNote } from "./pipelines/graph-source.js";
 import { SUB_SEARCH_BOUND, type TSelectOption } from "./page/derivations/catalog.js";
 import type { TPropertyDef } from "@haibun/core/lib/domains/domain-topology.js";
 import { declareDomain, withResolvedOrigin } from "@haibun/core/lib/domains/declared-at.js";
@@ -352,7 +352,7 @@ describe("the axioms of what a graph view shows", () => {
 			for (const id of [A, B, C]) await store.create({ accessLevel: Access.private, "@type": EMAIL, id, subject: id, generatedAtTime: "2026-01-01T00:00:00Z" });
 		});
 		world.shared.getStore = () => store;
-		const axioms = await graphAxiomsOf(world, { perTypeLimit, accessLevel: Access.private, overrides: {}, hiddenPredicates: [], prune: false });
+		const axioms = await new GraphSource(world).axiomsOf({ perTypeLimit, accessLevel: Access.private, overrides: {}, hiddenPredicates: [], prune: false });
 		expect(axioms.summary.individuals).toBe(3 - omitted);
 		const [firstLine] = axioms.text.split("\n");
 		if (omitted > 0) expect(firstLine).toBe(sampleOmitsNote([`${EMAIL}: ${omitted}`]));

@@ -44,7 +44,7 @@ import { edgeOptions, SUB_SEARCH_BOUND, type TSubSearchRange, type TSelectOption
 type TClusters = Awaited<ReturnType<IQuadStore["getClusteredQuads"]>>["clusters"];
 
 /** The graph a report carries: the quads with their schema, the clusters, each node and each typed reference. */
-type TGraphSource = {
+type TReportGraph = {
 	quads: TQuad[];
 	clusters: TClusters;
 	nodeMap: Map<string, { graph: string; subject: string }>;
@@ -54,52 +54,6 @@ type TGraphSource = {
 /** The tokens a feature matches a graph's layout by: a node is `graph|subject|label`, an edge `source|predicate|target`. */
 type TGraphLayout = { nodes: string[]; edges: string[]; clusters: { type: string; total: number; sampled: number }[] };
 
-/** Returns the task states of each sampled record of a type that states actionStatus, read in one bounded read, as a clustered read
- *  serves them beside its sample and a report carries them for the graph it holds. */
-export const sampleTaskStates = (ports: TTaskStatesPorts, world: TWorld, sampled: TClusters): Promise<TTaskStatesRead> => {
-	const tasks = taskTypes(world.domains);
-	return readTaskStates(
-		ports,
-		sampled.flatMap(({ type, sampledSubjects }) => (tasks.has(type) ? sampledSubjects.map((id) => ({ persistedAs: type, id })) : [])),
-	);
-};
-
-/** The schema a response carries beside its quads: the Class, Property and rdf:type statements its terms use. */
-async function withSchema(world: TWorld, sample: { quads: TQuad[]; clusters: TClusters }): Promise<{ quads: TQuad[]; clusters: TClusters }> {
-	const standardVocab = await enumerateStandardVocab(world.domains, (message) => world.eventLogger.warn(message));
-	return withOntologySchema(sample, sample.quads, world.domains, withVocabularyAxioms, standardVocab);
-}
-
-/**
- * The graph a report carries: the whole of this site's own graph, instrumentation included, as the live clustered read
- * returns it, with the nodes and references the page builds from it. The read's scope is this site's own graph, so a
- * report written at shutdown doesn't depend on a federated peer being reachable.
- */
-export async function graphSource(world: TWorld): Promise<TGraphSource> {
-	// The report holds records to open without a site, so it reads each one whole; a graph view's read states the fields it draws.
-	const raw = await world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: AccessQuery.all, records: "whole", scope: "own" });
-	const { quads, clusters } = await withSchema(world, { quads: raw.quads as TQuad[], clusters: raw.clusters });
-	const model = buildGraphModelFromQuads(quads);
-	const nodeMap = new Map(model.nodes.map((n) => [n.id, { graph: n.type, subject: n.id }]));
-	const edges = model.edges.map((e) => ({ source: e.from, predicate: e.predicate, object: e.to }));
-	return { quads, clusters, nodeMap, edges };
-}
-
-/** The layout of the report's graph as tokens. A node without a display label is labelled by its subject. */
-export async function graphLayout(world: TWorld): Promise<TGraphLayout> {
-	const { nodeMap, edges, clusters } = await graphSource(world);
-	const labels = new Map(clusters.map((c) => [c.type, c.displayLabels]));
-	const labelOf = (graph: string, subject: string): string => {
-		const label = labels.get(graph)?.[subject];
-		return label === undefined ? subject : label;
-	};
-	return {
-		nodes: [...nodeMap.values()].map((n) => `${n.graph}|${n.subject}|${labelOf(n.graph, n.subject)}`),
-		edges: edges.map((e) => `${e.source}|${e.predicate}|${e.object}`),
-		clusters: clusters.map((c) => ({ type: c.type, total: c.totalCount, sampled: c.sampledCount })),
-	};
-}
-
 /** What a page requests of the clustered sample: records per type, the types, the records it selects, and the read's scope. The sample is
  *  the drawn form: each record states the fields its view draws and its link, which is what the store is read for here. */
 type TClusteredRequest = { perTypeLimit: number; types?: string[]; selection?: TSampleSelection; scope?: "own" | "federated" };
@@ -107,164 +61,26 @@ type TClusteredRequest = { perTypeLimit: number; types?: string[]; selection?: T
 /** The resource relations of a world's domains, built once for each count of them, so a domain declared at runtime builds
  *  them again. Building them walks every domain. */
 const relsHeld = new WeakMap<TWorld["domains"], { rels: ReturnType<typeof buildResourceRels>; size: number }>();
-function resourceRels(world: TWorld): ReturnType<typeof buildResourceRels> {
-	const size = Object.keys(world.domains).length;
-	const held = relsHeld.get(world.domains);
+function resourceRels(domains: TWorld["domains"]): ReturnType<typeof buildResourceRels> {
+	const size = Object.keys(domains).length;
+	const held = relsHeld.get(domains);
 	if (held?.size === size) return held.rels;
-	const rels = buildResourceRels(world.domains);
-	relsHeld.set(world.domains, { rels, size });
+	const rels = buildResourceRels(domains);
+	relsHeld.set(domains, { rels, size });
 	return rels;
-}
-
-/** The records each type's query selects in what this instance holds, within the sample's window of time where it has one. A view that federates peers draws types only a peer declares, and a peer
- *  is sent queries of types only its reader declares, so a query of a type this instance doesn't declare selects none of its records. */
-async function sampledOnly(world: TWorld, queries: Readonly<Record<string, string>>, window: TTimeWindow | undefined): Promise<TOnlyRecords> {
-	const declared = ([type]: readonly [string, string]): boolean => persistedDomainOf(world.domains, type) !== undefined;
-	const none = Object.fromEntries(Object.entries(queries).map(([type, expression]) => [type, { expression, ids: [] }]));
-	return { ...none, ...(await queriedRecords(world, world.shared.getStore(), Object.fromEntries(Object.entries(queries).filter(declared)), window)) };
-}
-
-/**
- * The clustered sample a graph view draws, bounded by the records requested of each type. The store's sample merges into
- * one model that admits at most that many of each type, and the response carries the schema its terms use and the site
- * that served it.
- */
-export async function clusteredQuads(world: TWorld, request: TClusteredRequest): Promise<TClusteredQuads> {
-	const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
-	const { accessLevel = AccessQuery.all, queries, window } = request.selection === undefined ? {} : request.selection;
-	// A query reads every level: the records it names are sampled at the level the selection states, as every other record is.
-	const only = queries === undefined ? undefined : await sampledOnly(world, queries, window);
-	const result = await world.shared.getStore().getClusteredQuads({ perTypeLimit, types: request.types, accessLevel, records: "drawn", scope: request.scope, only, window });
-	const rels = resourceRels(world);
-	const model = new QuadGraphModel(
-		perTypeLimit,
-		(type) => rels.fields(type),
-		(type) => rels.titledBy(type),
-		(type) => rels.ownedEdges(type),
-	);
-	model.seed({ quads: result.quads as TQuad[], clusters: [...result.clusters] });
-	const quads = model.snapshot.quads.map(({ subject, predicate, object, objectType, namedGraph, timestamp, properties, accessLevel }) => ({
-		accessLevel,
-		subject,
-		predicate,
-		object,
-		objectType,
-		namedGraph,
-		timestamp,
-		properties,
-	}));
-	return { ...(await withSchema(world, { quads, clusters: model.snapshot.clusters })), site: activeSitePrincipal(world) };
 }
 
 /** The first line of an axiom text whose sample leaves out records, naming the count omitted per type. */
 export const sampleOmitsNote = (omitted: readonly string[]): string => `# Sample omits records (${omitted.join("; ")}). Universal claims aren't proved by these frames.`;
 
-/**
- * The axioms of what a graph view shows, in DL notation: a frame for each record it shows, each type and each link relation
- * of its edges. The view hides the types and predicates the reader hid and the types a view hides by default, as the page does.
- */
-export async function graphAxiomsOf(world: TWorld, view: TGraphView): Promise<TViewAxioms> {
-	const { quads, clusters } = await clusteredQuads(world, { perTypeLimit: view.perTypeLimit, selection: { accessLevel: view.accessLevel, window: view.window } });
-	const { timeCursor } = view;
-	const rels = resourceRels(world);
-	const types = new Set([...clusters.map((cluster) => cluster.type), ...quads.map((quad) => quad.namedGraph)]);
-	const hiddenGraphs = effectiveHiddenTypes(types, view.overrides, new Set([...types].filter((type) => rels.instrumentation(type))));
-	const shown = timeCursor === undefined ? quads : quads.filter((quad) => quad.timestamp <= timeCursor);
-	const model = visibleGraphModel({
-		quads: shown,
-		clusters,
-		hiddenGraphs,
-		hiddenPredicates: view.hiddenPredicates,
-		prune: view.prune,
-		roleRels: [],
-		groupRels: [],
-		references: [],
-	});
-	const axioms = graphAxioms(model, ontologyStatements(world), edgeRelOf(world));
-	const omitted = clusters.filter(({ omittedCount }) => omittedCount > 0).map(({ type, omittedCount }) => `${type}: ${omittedCount}`);
-	return { ...axioms, text: omitted.length === 0 ? axioms.text : `${sampleOmitsNote(omitted)}\n${axioms.text}`, graphView: view };
-}
-
-/** The statements of the ontology that axioms read: the declared types' and the shared vocabularies'. */
-const ontologyStatements = (world: TWorld) => withVocabularyAxioms(ontologyToQuads(world.domains)).quads;
-
-/** Returns the link relation of an edge of a type: the relation the type declares for the edge, an edge that states a relation the
- *  type declares, or an edge of the shared vocabulary. Throws where the type doesn't declare the edge. */
-function edgeRelOf(world: TWorld): (type: string, edge: string) => string {
-	const concerns = new Map(Object.values(concernCatalogOf(world).persisted).map((concern) => [concern.label, concern]));
-	return (type, edge) => {
-		const declared = concerns.get(type)?.edges;
-		const rel = declared?.[edge]?.rel ?? (declared && Object.values(declared).find((one) => one.rel === edge)?.rel) ?? (isVocabularyEdge(edge) ? edge : undefined);
-		if (rel === undefined) throw new Error(`${type} doesn't declare the edge ${edge} that the graph shows. Declare the edge in the type's topology.`);
-		return rel;
-	};
-}
-
-/**
- * The axioms of the records a view presents (L1): each record read with its edges through one windowed read (`recordsWithEdges`),
- * and the records its edges reach, as individuals with the facts their types declare, beside their classes and the link relations
- * of their edges. A record the caller doesn't read isn't stated.
- */
-export async function logicOf(world: TWorld, presented: TPresentedRecords): Promise<TRecordsAxioms> {
-	const read = await recordsWithEdges(world.shared.getStore(), presented.records, AccessQuery.all);
-	const concerns = new Map(Object.values(concernCatalogOf(world).persisted).map((concern) => [concern.label, concern]));
-	const nodes = new Map<string, GraphNode>();
-	const nodeOf = (vertex: Readonly<Record<string, unknown>>): GraphNode => {
-		const type = String(vertex["@type"]);
-		const id = readIdOf(vertex);
-		const concern = concerns.get(type);
-		const declared = (field: string): boolean => concern === undefined || (field in concern.properties && field !== concern.idField);
-		const properties = Object.fromEntries(Object.entries(vertex).filter(([field, value]) => declared(field) && isLiteral(value) && !/^[@_]/.test(field)));
-		const held = nodes.get(id);
-		if (held !== undefined) return held;
-		const node = { id, type, properties };
-		nodes.set(id, node);
-		return node;
-	};
-	const edges = [...read.values()].flatMap(({ vertex, edges: outgoing }) => {
-		const from = nodeOf(vertex);
-		return outgoing.map(({ type, target }): GraphEdge => ({ from: from.id, to: nodeOf(target).id, predicate: type, graph: from.type }));
-	});
-	return { ...graphAxioms({ nodes: [...nodes.values()], edges }, ontologyStatements(world), edgeRelOf(world)), presented };
-}
-
 /** Whether a field's value is a literal an individual's fact states: text, a number or a boolean. */
 const isLiteral = (value: unknown): value is string | number | boolean => typeof value === "string" || typeof value === "number" || typeof value === "boolean";
-
-/** Whether this instance's merged sample holds `subject` at a level its caller reads, and the site it names as serving it. A subject
- *  without a site is served by this instance. */
-export async function servingSite(world: TWorld, type: string, subject: string): Promise<{ held: false } | { held: true; site: string | undefined }> {
-	const { clusters } = await world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: AccessQuery.all, records: "drawn" });
-	const cluster = clusters.find((c) => c.type === type);
-	if (!cluster?.sampledSubjects.includes(subject)) return { held: false };
-	return { held: true, site: cluster.sites?.[subject] };
-}
 
 /** The steps a peer instance serves federation through: its clustered read, and its naming of a connecting site. */
 export const PEER_CALLS: TPeerCalls = {
 	clustered: RPC_METHOD.CLUSTERED_QUADS,
 	nameSite: { method: stepMethodName(AUTHORITY_STEPPER, "nameConnectingSite"), action: AUTHORITY_CAPABILITIES.name },
 };
-
-/**
- * Merges a peer's clustered reads into this instance's, each of the peer's subjects stamped with its site principal. Site
- * principals are unique in a federation: where this instance still carries the default principal and it collides with
- * the peer's, the peer assigns this instance one. An operator-set principal that collides is refused.
- */
-export async function federate(world: TWorld, open: TOpenPeerGraphSource, url: string): Promise<string> {
-	const source = open(url, requestSigner(world.runtime), PEER_CALLS);
-	const peer = await source.connect();
-	if (peer === activeSitePrincipal(world)) {
-		if (!hasDefaultSitePrincipal(world)) throw new Error(`federate: site principals collide (${peer}) and this site is operator-named. Set HAIBUN_SITE_KEY uniquely`);
-		const assigned = await source.requestName();
-		adoptSitePrincipal(world, assigned);
-		await persistPrincipalIndividual(world, { id: assigned, controller: assigned, generatedAtTime: recordTime(world) });
-	}
-	const store = world.shared.getStore();
-	if (!(store instanceof QuadStore)) throw new Error("federate: the world's store doesn't federate");
-	store.federate(source);
-	return peer;
-}
 
 /** Returns each edge of `topology` that reaches exactly one declared record type, by the type it reaches and the fields that
  *  identify and name such a record. The site reads its own declarations the way the page reads its catalog
@@ -282,30 +98,221 @@ function edgeRangesOf(vocabulary: TLinkVocabulary, topology: THypermediaTopology
 	);
 }
 
-/** The options each sub-search field of `label` offers, every one a value and the label it is chosen by: an enum's or a facet's text
- *  labelled by itself, and for an edge the records of the one type it reaches, valued by their address and labelled by their display
- *  name. A field whose values are more than `SUB_SEARCH_BOUND` offers no sub-search at all, so no reader is handed the store's whole
- *  collection. Undefined where actuality doesn't declare the type's topology. */
-export async function selectValues(world: TWorld, label: string): Promise<Record<string, TSelectOption[]> | undefined> {
-	const domain = hypermediaDomainMap(world.domains).get(label);
-	if (domain?.topology === undefined) return undefined;
-	const enums = enumValuesOf(domain.schema);
-	const store = world.shared.getStore();
-	const reached = edgeRangesOf(linkVocabularyFor(world.domains), domain.topology);
-	const offered = await Promise.all(
-		[...new Set([...selectFieldsOf(domain.topology, enums), ...Object.keys(reached)])].map(async (field) => {
-			const range = reached[field];
-			if (range === undefined) {
-				const values = enums[field] ?? (await store.distinctPropertyValues(label, field)).values;
-				return values.length > SUB_SEARCH_BOUND ? undefined : ([field, values.map((value) => ({ value, label: value }))] as const);
-			}
-			const page = await store.readRecords({ label: range.range, accessLevel: AccessQuery.all, bound: pageBound(SUB_SEARCH_BOUND + 1) });
-			const options = edgeOptions(
-				range,
-				page.vertices.map((vertex) => recordFieldsOf(vertex)),
-			);
-			return options === undefined || options.length === 0 ? undefined : ([field, options] as const);
-		}),
-	);
-	return Object.fromEntries(offered.flatMap((entry) => (entry === undefined ? [] : [entry])));
+/** The graph of one world's store, as a page, a report and a federated peer read it. */
+export class GraphSource {
+	constructor(private readonly world: TWorld) {}
+
+	/**
+	 * The clustered sample a graph view draws, bounded by the records requested of each type. The store's sample merges into
+	 * one model that admits at most that many of each type, and the response carries the schema its terms use and the site
+	 * that served it.
+	 */
+	async clustered(request: TClusteredRequest): Promise<TClusteredQuads> {
+		const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
+		const { accessLevel = AccessQuery.all, queries, window } = request.selection === undefined ? {} : request.selection;
+		// A query reads every level: the records it names are sampled at the level the selection states, as every other record is.
+		const only = queries === undefined ? undefined : await this.sampledOnly(queries, window);
+		const result = await this.world.shared.getStore().getClusteredQuads({ perTypeLimit, types: request.types, accessLevel, records: "drawn", scope: request.scope, only, window });
+		const rels = resourceRels(this.world.domains);
+		const model = new QuadGraphModel(
+			perTypeLimit,
+			(type) => rels.fields(type),
+			(type) => rels.titledBy(type),
+			(type) => rels.ownedEdges(type),
+		);
+		model.seed({ quads: result.quads as TQuad[], clusters: [...result.clusters] });
+		const quads = model.snapshot.quads.map(({ subject, predicate, object, objectType, namedGraph, timestamp, properties, accessLevel }) => ({
+			accessLevel,
+			subject,
+			predicate,
+			object,
+			objectType,
+			namedGraph,
+			timestamp,
+			properties,
+		}));
+		return { ...(await this.withSchema({ quads, clusters: model.snapshot.clusters })), site: activeSitePrincipal(this.world) };
+	}
+
+	/** Returns the task states of each sampled record of a type that states actionStatus, read in one bounded read, as a clustered read
+	 *  serves them beside its sample and a report carries them for the graph it holds. */
+	taskStates(ports: TTaskStatesPorts, sampled: TClusters): Promise<TTaskStatesRead> {
+		const tasks = taskTypes(this.world.domains);
+		return readTaskStates(
+			ports,
+			sampled.flatMap(({ type, sampledSubjects }) => (tasks.has(type) ? sampledSubjects.map((id) => ({ persistedAs: type, id })) : [])),
+		);
+	}
+
+	/** The layout of the report's graph as tokens. A node without a display label is labelled by its subject. */
+	async layout(): Promise<TGraphLayout> {
+		const { nodeMap, edges, clusters } = await this.report();
+		const labels = new Map(clusters.map((c) => [c.type, c.displayLabels]));
+		const labelOf = (graph: string, subject: string): string => {
+			const label = labels.get(graph)?.[subject];
+			return label === undefined ? subject : label;
+		};
+		return {
+			nodes: [...nodeMap.values()].map((n) => `${n.graph}|${n.subject}|${labelOf(n.graph, n.subject)}`),
+			edges: edges.map((e) => `${e.source}|${e.predicate}|${e.object}`),
+			clusters: clusters.map((c) => ({ type: c.type, total: c.totalCount, sampled: c.sampledCount })),
+		};
+	}
+
+	/**
+	 * The axioms of what a graph view shows, in DL notation: a frame for each record it shows, each type and each link relation
+	 * of its edges. The view hides the types and predicates the reader hid and the types a view hides by default, as the page does.
+	 */
+	async axiomsOf(view: TGraphView): Promise<TViewAxioms> {
+		const { quads, clusters } = await this.clustered({ perTypeLimit: view.perTypeLimit, selection: { accessLevel: view.accessLevel, window: view.window } });
+		const { timeCursor } = view;
+		const rels = resourceRels(this.world.domains);
+		const types = new Set([...clusters.map((cluster) => cluster.type), ...quads.map((quad) => quad.namedGraph)]);
+		const hiddenGraphs = effectiveHiddenTypes(types, view.overrides, new Set([...types].filter((type) => rels.instrumentation(type))));
+		const shown = timeCursor === undefined ? quads : quads.filter((quad) => quad.timestamp <= timeCursor);
+		const model = visibleGraphModel({
+			quads: shown,
+			clusters,
+			hiddenGraphs,
+			hiddenPredicates: view.hiddenPredicates,
+			prune: view.prune,
+			roleRels: [],
+			groupRels: [],
+			references: [],
+		});
+		const axioms = graphAxioms(model, this.ontologyStatements(), this.edgeRelOf());
+		const omitted = clusters.filter(({ omittedCount }) => omittedCount > 0).map(({ type, omittedCount }) => `${type}: ${omittedCount}`);
+		return { ...axioms, text: omitted.length === 0 ? axioms.text : `${sampleOmitsNote(omitted)}\n${axioms.text}`, graphView: view };
+	}
+
+	/**
+	 * The axioms of the records a view presents (L1): each record read with its edges through one windowed read (`recordsWithEdges`),
+	 * and the records its edges reach, as individuals with the facts their types declare, beside their classes and the link relations
+	 * of their edges. A record the caller doesn't read isn't stated.
+	 */
+	async axiomsOfRecords(presented: TPresentedRecords): Promise<TRecordsAxioms> {
+		const read = await recordsWithEdges(this.world.shared.getStore(), presented.records, AccessQuery.all);
+		const concerns = new Map(Object.values(concernCatalogOf(this.world).persisted).map((concern) => [concern.label, concern]));
+		const nodes = new Map<string, GraphNode>();
+		const nodeOf = (vertex: Readonly<Record<string, unknown>>): GraphNode => {
+			const type = String(vertex["@type"]);
+			const id = readIdOf(vertex);
+			const concern = concerns.get(type);
+			const declared = (field: string): boolean => concern === undefined || (field in concern.properties && field !== concern.idField);
+			const properties = Object.fromEntries(Object.entries(vertex).filter(([field, value]) => declared(field) && isLiteral(value) && !/^[@_]/.test(field)));
+			const held = nodes.get(id);
+			if (held !== undefined) return held;
+			const node = { id, type, properties };
+			nodes.set(id, node);
+			return node;
+		};
+		const edges = [...read.values()].flatMap(({ vertex, edges: outgoing }) => {
+			const from = nodeOf(vertex);
+			return outgoing.map(({ type, target }): GraphEdge => ({ from: from.id, to: nodeOf(target).id, predicate: type, graph: from.type }));
+		});
+		return { ...graphAxioms({ nodes: [...nodes.values()], edges }, this.ontologyStatements(), this.edgeRelOf()), presented };
+	}
+
+	/** Whether this instance's merged sample holds `subject` at a level its caller reads, and the site it names as serving it. A subject
+	 *  without a site is served by this instance. */
+	async servingSite(type: string, subject: string): Promise<{ held: false } | { held: true; site: string | undefined }> {
+		const { clusters } = await this.world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: AccessQuery.all, records: "drawn" });
+		const cluster = clusters.find((c) => c.type === type);
+		if (!cluster?.sampledSubjects.includes(subject)) return { held: false };
+		return { held: true, site: cluster.sites?.[subject] };
+	}
+
+	/** The options each sub-search field of `label` offers, every one a value and the label it is chosen by: an enum's or a facet's text
+	 *  labelled by itself, and for an edge the records of the one type it reaches, valued by their address and labelled by their display
+	 *  name. A field whose values are more than `SUB_SEARCH_BOUND` offers no sub-search at all, so no reader is handed the store's whole
+	 *  collection. Undefined where actuality doesn't declare the type's topology. */
+	async selectValues(label: string): Promise<Record<string, TSelectOption[]> | undefined> {
+		const domain = hypermediaDomainMap(this.world.domains).get(label);
+		if (domain?.topology === undefined) return undefined;
+		const enums = enumValuesOf(domain.schema);
+		const store = this.world.shared.getStore();
+		const reached = edgeRangesOf(linkVocabularyFor(this.world.domains), domain.topology);
+		const offered = await Promise.all(
+			[...new Set([...selectFieldsOf(domain.topology, enums), ...Object.keys(reached)])].map(async (field) => {
+				const range = reached[field];
+				if (range === undefined) {
+					const values = enums[field] ?? (await store.distinctPropertyValues(label, field)).values;
+					return values.length > SUB_SEARCH_BOUND ? undefined : ([field, values.map((value) => ({ value, label: value }))] as const);
+				}
+				const page = await store.readRecords({ label: range.range, accessLevel: AccessQuery.all, bound: pageBound(SUB_SEARCH_BOUND + 1) });
+				const options = edgeOptions(
+					range,
+					page.vertices.map((vertex) => recordFieldsOf(vertex)),
+				);
+				return options === undefined || options.length === 0 ? undefined : ([field, options] as const);
+			}),
+		);
+		return Object.fromEntries(offered.flatMap((entry) => (entry === undefined ? [] : [entry])));
+	}
+
+	/**
+	 * Merges a peer's clustered reads into this instance's, each of the peer's subjects stamped with its site principal. Site
+	 * principals are unique in a federation: where this instance still carries the default principal and it collides with
+	 * the peer's, the peer assigns this instance one. An operator-set principal that collides is refused.
+	 */
+	async federate(open: TOpenPeerGraphSource, url: string): Promise<string> {
+		const source = open(url, requestSigner(this.world.runtime), PEER_CALLS);
+		const peer = await source.connect();
+		if (peer === activeSitePrincipal(this.world)) {
+			if (!hasDefaultSitePrincipal(this.world)) throw new Error(`federate: site principals collide (${peer}) and this site is operator-named. Set HAIBUN_SITE_KEY uniquely`);
+			const assigned = await source.requestName();
+			adoptSitePrincipal(this.world, assigned);
+			await persistPrincipalIndividual(this.world, { id: assigned, controller: assigned, generatedAtTime: recordTime(this.world) });
+		}
+		const store = this.world.shared.getStore();
+		if (!(store instanceof QuadStore)) throw new Error("federate: the world's store doesn't federate");
+		store.federate(source);
+		return peer;
+	}
+
+	/**
+	 * The graph a report carries: the whole of this site's own graph, instrumentation included, as the live clustered read
+	 * returns it, with the nodes and references the page builds from it. The read's scope is this site's own graph, so a
+	 * report written at shutdown doesn't depend on a federated peer being reachable.
+	 */
+	async report(): Promise<TReportGraph> {
+		// The report holds records to open without a site, so it reads each one whole; a graph view's read states the fields it draws.
+		const raw = await this.world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: AccessQuery.all, records: "whole", scope: "own" });
+		const { quads, clusters } = await this.withSchema({ quads: raw.quads as TQuad[], clusters: raw.clusters });
+		const model = buildGraphModelFromQuads(quads);
+		const nodeMap = new Map(model.nodes.map((n) => [n.id, { graph: n.type, subject: n.id }]));
+		const edges = model.edges.map((e) => ({ source: e.from, predicate: e.predicate, object: e.to }));
+		return { quads, clusters, nodeMap, edges };
+	}
+
+	/** The records each type's query selects in what this instance holds, within the sample's window of time where it has one. A view that federates peers draws types only a peer declares, and a peer
+	 *  is sent queries of types only its reader declares, so a query of a type this instance doesn't declare selects none of its records. */
+	private async sampledOnly(queries: Readonly<Record<string, string>>, window: TTimeWindow | undefined): Promise<TOnlyRecords> {
+		const declared = ([type]: readonly [string, string]): boolean => persistedDomainOf(this.world.domains, type) !== undefined;
+		const none = Object.fromEntries(Object.entries(queries).map(([type, expression]) => [type, { expression, ids: [] }]));
+		return { ...none, ...(await queriedRecords(this.world, this.world.shared.getStore(), Object.fromEntries(Object.entries(queries).filter(declared)), window)) };
+	}
+
+	/** The schema a response carries beside its quads: the Class, Property and rdf:type statements its terms use. */
+	private async withSchema(sample: { quads: TQuad[]; clusters: TClusters }): Promise<{ quads: TQuad[]; clusters: TClusters }> {
+		const standardVocab = await enumerateStandardVocab(this.world.domains, (message) => this.world.eventLogger.warn(message));
+		return withOntologySchema(sample, sample.quads, this.world.domains, withVocabularyAxioms, standardVocab);
+	}
+
+	/** The statements of the ontology that axioms read: the declared types' and the shared vocabularies'. */
+	private ontologyStatements() {
+		return withVocabularyAxioms(ontologyToQuads(this.world.domains)).quads;
+	}
+
+	/** Returns the link relation of an edge of a type: the relation the type declares for the edge, an edge that states a relation the
+	 *  type declares, or an edge of the shared vocabulary. Throws where the type doesn't declare the edge. */
+	private edgeRelOf(): (type: string, edge: string) => string {
+		const concerns = new Map(Object.values(concernCatalogOf(this.world).persisted).map((concern) => [concern.label, concern]));
+		return (type, edge) => {
+			const declared = concerns.get(type)?.edges;
+			const rel = declared?.[edge]?.rel ?? (declared && Object.values(declared).find((one) => one.rel === edge)?.rel) ?? (isVocabularyEdge(edge) ? edge : undefined);
+			if (rel === undefined) throw new Error(`${type} doesn't declare the edge ${edge} that the graph shows. Declare the edge in the type's topology.`);
+			return rel;
+		};
+	}
 }
