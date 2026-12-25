@@ -451,6 +451,18 @@ export const hostStarting = (method: string, seconds: number): TRpcRefusal =>
 		VERDICT.unknown,
 	);
 
+/** The refusal of a call whose host restarted after an earlier send of it ended without a response. The step may have run before the
+ *  restart, so the call isn't sent to the restarted host, which would run it as a new call. */
+export const mayHaveRunRefusal = (method: string): TRpcRefusal =>
+	callFailed(
+		method,
+		"the host restarted after an earlier send of this call ended without a response, so the call may have run before the restart. Read what the host holds, then make the call again where it didn't run.",
+		undefined,
+		undefined,
+		undefined,
+		VERDICT.unknown,
+	);
+
 /** Returns the refusal of a call whose response didn't come from actuality. Actuality responds to every call with JSON, so
  *  a response of another media type came from a proxy or server in front of it. The remedy of a 401 or 407 status signs
  *  in at `site` where the caller passes it. */
@@ -607,16 +619,25 @@ export class ServerUnreachable extends Error {
 	}
 }
 
-/** How deep in a failure's causes `isServerUnreachable` reads. */
+/** How deep in a failure's causes `inCauses` reads. */
 const CAUSE_DEPTH = 8;
+
+/** Whether a failure, or one of its causes, states `value` at `field`. */
+function inCauses(err: unknown, field: "name" | "code", value: string): boolean {
+	for (let e: unknown = err, depth = 0; e && depth < CAUSE_DEPTH; e = (e as { cause?: unknown }).cause, depth++) if ((e as Record<string, unknown>)[field] === value) return true;
+	return false;
+}
 
 /** Whether a failure, or one of its causes, is a failure to reach a host. It reads the failure's name, since each bundle of
  *  a page holds its own copy of the class. */
-export function isServerUnreachable(err: unknown): boolean {
-	for (let e: unknown = err, depth = 0; e && depth < CAUSE_DEPTH; e = (e as { cause?: unknown }).cause, depth++)
-		if ((e as { name?: unknown }).name === SERVER_UNREACHABLE) return true;
-	return false;
-}
+export const isServerUnreachable = (err: unknown): boolean => inCauses(err, "name", SERVER_UNREACHABLE);
+
+/** The code Node gives a connection that no process accepted. */
+const CONNECTION_REFUSED = "ECONNREFUSED";
+
+/** Whether a request failed because no process accepted its connection, so no host took it. A browser doesn't state why a fetch failed,
+ *  so there this is false. */
+export const isConnectionRefused = (err: unknown): boolean => inCauses(err, "code", CONNECTION_REFUSED);
 
 /** A call to a remote host's step: its result where the host served it, or the reason it failed, which names the step and
  *  the host. */

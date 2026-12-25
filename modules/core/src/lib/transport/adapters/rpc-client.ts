@@ -8,6 +8,8 @@ import {
 	parsedAnswer,
 	RPC_CALL_FAILED,
 	ACTION_BEGIN,
+	isConnectionRefused,
+	mayHaveRunRefusal,
 	RefusedCall,
 	provesNothing,
 	readNdjson,
@@ -91,6 +93,9 @@ export class RpcCallFailed extends Error {
 	}
 }
 
+/** Whether a host refused a call because it restarted after the handshake whose actualityId the call states. */
+const refusedByRestart = (refusal: TRpcRefusal | undefined): boolean => refusal?.remedy?.do === RELOAD.actuality.do && refusal.remedy.what === RELOAD.actuality.what;
+
 /** The event an AbortSignal dispatches as it aborts. */
 const ABORT = "abort";
 
@@ -133,18 +138,17 @@ export class RpcClient {
 
 	/** Sends a non-streaming JSON-RPC call and returns the instance's result. A call that the instance refuses or that
 	 *  doesn't reach it after every attempt throws `RpcCallFailed`, whose reason states a refusal's cause and its remedy. A host
-	 *  that restarted since the handshake refuses the call before its step runs, so the client handshakes again and sends it once more. */
+	 *  that restarted since the handshake refuses the call before its step runs, so the client handshakes again and sends it once more,
+	 *  except where an earlier send may have run the step before the restart. */
 	async call<S extends z.ZodType>(method: string, params: Record<string, unknown>, schema: S, under: number[] | undefined, opts?: RpcCallOptions): Promise<z.output<S>> {
 		let outcome = await this.sent(method, params, under, opts);
-		if ("error" in outcome && outcome.refusal?.remedy?.do === RELOAD.actuality.do && outcome.refusal.remedy.what === RELOAD.actuality.what) {
-			this.actuality = undefined;
-			outcome = await this.sent(method, params, under, opts);
-		}
+		if ("error" in outcome && refusedByRestart(outcome.refusal)) outcome = await this.sent(method, params, under, opts);
 		if ("error" in outcome) throw new RpcCallFailed(method, this.baseUrl, outcome.error, outcome.answered, outcome.refusal);
 		return parsedAnswer(method, this.baseUrl, schema, outcome.answered);
 	}
 
-	/** Sends one call, and returns the instance's result or why there is none. */
+	/** Sends one call, and returns the instance's result or why there is none. Where the host restarted since the handshake, the next call
+	 *  handshakes again. */
 	private async sent(method: string, params: Record<string, unknown>, under: number[] | undefined, opts: RpcCallOptions | undefined): Promise<{ answered: unknown } | RpcError> {
 		try {
 			// The envelope carries the caller's read ceiling (`readingAt`) and audience. The host reads at the narrower of this ceiling and its
@@ -160,11 +164,25 @@ export class RpcClient {
 				unsent = undefined;
 				return call;
 			};
+			// Whether a send ended without a whole response from a host that may have taken it. A restarted host doesn't hold what that send did.
+			let mayHaveRun = false;
+			const noting = async <T>(part: Promise<T>): Promise<T> => {
+				try {
+					return await part;
+				} catch (err) {
+					mayHaveRun ||= !isConnectionRefused(err);
+					throw err;
+				}
+			};
+			const send: typeof fetch = (input, init) => noting(this.send(input, init));
 			return await this.withRetry(async (signal): Promise<{ answered: unknown } | RpcError> => {
-				const answer = await readRpcAnswer(method, await sendToHost(method, proved, this.send, signal));
+				const answer = await noting(readRpcAnswer(method, await sendToHost(method, proved, send, signal)));
 				// A refusal's remedy is stated in words beside its cause, since the error of a call doesn't offer it as a control.
 				if (answer.kind === "answered") return { answered: answer.body };
-				const { kind: _refused, ...refusal } = answer;
+				const { kind: _refused, ...stated } = answer;
+				const restarted = refusedByRestart(stated);
+				if (restarted) this.actuality = undefined;
+				const refusal = restarted && mayHaveRun ? mayHaveRunRefusal(method) : stated;
 				return { error: rpcRefusalSaid(refusal), answered: true, refusal };
 			}, opts?.signal);
 		} catch (err) {

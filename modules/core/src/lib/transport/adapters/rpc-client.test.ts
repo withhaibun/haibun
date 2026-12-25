@@ -11,6 +11,7 @@ import {
 	unprovenRefusal,
 	actualityRefusal,
 	hostStarting,
+	mayHaveRunRefusal,
 } from "../domains/rpc-wire.js";
 import { RETRY_AFTER } from "../../domains/retry-after.js";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
@@ -384,6 +385,12 @@ function scripted(script: ((url: string) => Response)[]) {
 const dropped = (): Response => {
 	throw new TypeError("fetch failed");
 };
+const refusedConnection = (): Response => {
+	throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) });
+};
+/** A response whose body ends before its text does. */
+const brokenOff = (): Response =>
+	new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError("terminated")) }), { status: 200, headers: { "Content-Type": "application/json" } });
 const handshakeAnswer = (): Response => rpcAnswer(hostHandshake(0, "did:site:0"), 200);
 const result = (): Response => rpcAnswer({ result: 1 }, 200);
 const RESULT = z.object({ result: z.number() });
@@ -418,6 +425,27 @@ describe("a call to a host that doesn't serve yet", () => {
 		await client.call("Stepper-one", {}, RESULT, undefined);
 		expect(await client.call("Stepper-one", {}, RESULT, undefined)).toEqual({ result: 1 });
 		expect(urls).toHaveLength(5);
+	});
+
+	const restarted = () => rpcAnswer(actualityRefusal(HOST_ACTUALITY, newActualityId()), 422);
+
+	it("sends the call to the restarted host where each earlier send was refused its connection, so none reached a step", async () => {
+		const { fetchImpl, urls } = scripted([handshakeAnswer, () => starting(0), refusedConnection, restarted, handshakeAnswer, result]);
+		expect(await clientOver(fetchImpl).call("Stepper-one", {}, RESULT, undefined)).toEqual({ result: 1 });
+		expect(urls).toHaveLength(6);
+	});
+
+	it.each([
+		["the connection broke", [dropped]],
+		["the connection broke after a 503", [() => starting(0), dropped]],
+		["the response broke off", [brokenOff]],
+	])("doesn't send the call to the restarted host where %s, since the step may have run before the restart", async (_what, sends) => {
+		const { fetchImpl, urls } = scripted([handshakeAnswer, ...sends, restarted, handshakeAnswer, result]);
+		const client = clientOver(fetchImpl);
+		const sent = 1 + sends.length + 1;
+		await expect(client.call("Stepper-one", {}, RESULT, undefined)).rejects.toMatchObject({ answered: true, refusal: mayHaveRunRefusal("Stepper-one") });
+		expect(urls).toHaveLength(sent);
+		expect(await client.call("Stepper-one", {}, RESULT, undefined), "the next call reads the restarted host's actuality").toEqual({ result: 1 });
 	});
 });
 
