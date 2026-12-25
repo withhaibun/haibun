@@ -841,10 +841,13 @@ export function servedOrigins(): readonly string[] {
 	return served === undefined ? [] : served;
 }
 
-/** Whether the call in force is of a model's turn that opened above what a receiver outside the instance's records receives. */
+/** Whether a model's turn that opened at `turn` reads above what a receiver outside the instance's records receives. */
+export const isAboveOutside = (turn: TReaderLimit): boolean => turnRefusal(outsideReceiver("another host"), turn) !== undefined;
+
+/** Whether the call in force is of a model's turn that `isAboveOutside` holds for. */
 export function isTurnHeld(): boolean {
 	const turn = turnBound();
-	return turn !== undefined && turnRefusal(outsideReceiver("another host"), turn) !== undefined;
+	return turn !== undefined && isAboveOutside(turn);
 }
 
 /** Throws in a model's turn that `isTurnHeld` holds, for what a call of it sends to `receiver`, outside the instance's records. */
@@ -859,7 +862,8 @@ export function refuseTurnAt(address: string | URL): void {
  *  turn that opened above what a receiver outside the instance's records receives. The refusal names the address by its host. */
 // C-DECISION: the model writes a step's arguments from what its turn reads, so an address it states carries those reads to whoever receives the request,
 // and each caller that connects to a stated address is refused here, in the one function that admits it. This instance's own origins are excepted, since
-// it holds the records. `admitNamedConnection` admits an address read from a stored record, so a turn that reads at private still verifies a stored credential.
+// it holds the records. `admitNamedConnection` admits an address read from a stored record that no such turn wrote, so a turn that reads at private still verifies
+// a stored credential.
 export function admitConnection(what: string, address: string | URL): void {
 	admitNamedConnection(what, address);
 	refuseTurnAt(address);

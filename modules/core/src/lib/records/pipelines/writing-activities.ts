@@ -23,22 +23,24 @@ async function activitiesNamed(store: TRecordReader, ids: readonly string[]): Pr
 	return (id) => read.get(curieOf(activityName(id)));
 }
 
-/** Returns the record of the activity that wrote the version the store holds of each record of `names`, by the record's typed CURIE, as this instance recorded it. A record whose
- *  writer isn't known is absent: its link names an activity that another instance recorded, that the store doesn't hold, or that hasn't ended. */
-export function writingActivities(store: TRecordReader, names: readonly TRecordName[]): Promise<ReadonlyMap<string, TActivityRecord>> {
+/** Returns the records of the activities that wrote each record of `names`, by the record's typed CURIE, as this instance recorded them: the one that wrote the version the store holds, then
+ *  the one that generated the record where that is another. A record whose writer isn't known is absent: a link names an activity that hasn't ended, or its latest names one that another
+ *  instance recorded or that the store doesn't hold. The activity that generated an imported record is another instance's, so it is left out, and the import that wrote it here is stated. */
+export function writingActivities(store: TRecordReader, names: readonly TRecordName[]): Promise<ReadonlyMap<string, readonly TActivityRecord[]>> {
 	return runReadingAsTheInstance(async () => {
 		const linked = [...(await recordsNamed(store, names, AccessQuery.all))].flatMap(([curie, record]) => {
-			const [writer] = [LinkRelations.WAS_REVISED_BY.rel, LinkRelations.WAS_GENERATED_BY.rel].flatMap((rel) => referencedNames(record[rel]));
-			return writer?.label === SEQ_PATH_LABEL ? [{ curie, writer: writer.id }] : [];
+			const writers = [LinkRelations.WAS_REVISED_BY.rel, LinkRelations.WAS_GENERATED_BY.rel].flatMap((rel) => referencedNames(record[rel]));
+			return writers.length > 0 && writers.every(({ label }) => label === SEQ_PATH_LABEL) ? [{ curie, writers: [...new Set(writers.map(({ id }) => id))] }] : [];
 		});
 		const activity = await activitiesNamed(
 			store,
-			linked.map(({ writer }) => writer),
+			linked.flatMap(({ writers }) => writers),
 		);
 		return new Map(
-			linked.flatMap(({ curie, writer }) => {
-				const record = activity(writer);
-				return record !== undefined && isOwnActivity(record) && record[SEQ_PATH_FIELD.endedAtTime] !== undefined ? [[curie, record] as const] : [];
+			linked.flatMap(({ curie, writers }) => {
+				const [latest, ...first] = writers.map((writer) => activity(writer)).map((record) => (record !== undefined && isOwnActivity(record) ? record : undefined));
+				const known = latest === undefined ? [] : [latest, ...first.filter((record) => record !== undefined)];
+				return known.length > 0 && known.every((record) => record[SEQ_PATH_FIELD.endedAtTime] !== undefined) ? [[curie, known] as const] : [];
 			}),
 		);
 	});

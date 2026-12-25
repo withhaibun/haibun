@@ -458,10 +458,10 @@ export function describeStoreEdits(
 			await done?.();
 		});
 
-		it("returns the activity that wrote a record as this instance recorded it, and none where it isn't known", async () => {
+		it("returns the activities that wrote a record as this instance recorded them, the latest and the first, and none where one isn't known", async () => {
 			const { store } = await opened();
 			const titled = (id: string, title: string) => ({ "@type": DRAFT, id, title, accessLevel: Access.public, generatedAtTime: WRITTEN });
-			const names = ["ended", "revised", "running", "unrecorded", "imported"].map((id) => ({ label: DRAFT, id }));
+			const names = ["ended", "revised", "running", "begun", "unrecorded", "imported", "importedHere"].map((id) => ({ label: DRAFT, id }));
 			await recordStep(store, "1", "did:example:person");
 			await recordStep(store, "2", "did:example:model", { turnCeiling: Access.private });
 			await runEngineWrite(() => store.merge(aStepRecord(testStepRecord("3"), Date.parse(WRITTEN), { endedAtTime: undefined })));
@@ -469,16 +469,18 @@ export function describeStoreEdits(
 			await inTestStep("1", () => store.create(titled("revised", "One")));
 			await inTestStep("2", () => store.merge(titled("revised", "Two")));
 			await inTestStep("3", () => store.create(titled("running", "One")));
+			await inTestStep("3", () => store.create(titled("begun", "One")));
+			await inTestStep("1", () => store.merge(titled("begun", "Two")));
 			await inTestStep("4", () => store.create(titled("unrecorded", "One")));
-			await inTestStep("4", () =>
-				runCarrying({ activities: new Map(), keepsGeneration: true }, () =>
-					store.create({ ...titled("imported", "One"), wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, testStepRecord("1")) }),
-				),
-			);
+			const importing = (id: string, generatedBy: string) => () =>
+				runCarrying({ activities: new Map(), keepsGeneration: true }, () => store.create({ ...titled(id, "One"), wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, generatedBy) }));
+			await inTestStep("4", importing("imported", testStepRecord("1")));
+			await inTestStep("1", importing("importedHere", ELSEWHERE));
 			const written = await writingActivities(store, names);
-			expect(Object.fromEntries([...written].map(([curie, { performedBy }]) => [curie, referencedIds(performedBy)]))).toEqual({
-				[curieOf({ label: DRAFT, id: "ended" })]: ["did:example:person"],
-				[curieOf({ label: DRAFT, id: "revised" })]: ["did:example:model"],
+			expect(Object.fromEntries([...written].map(([curie, writers]) => [curie, writers.map(({ performedBy }) => referencedIds(performedBy))]))).toEqual({
+				[curieOf({ label: DRAFT, id: "ended" })]: [["did:example:person"]],
+				[curieOf({ label: DRAFT, id: "revised" })]: [["did:example:model"], ["did:example:person"]],
+				[curieOf({ label: DRAFT, id: "importedHere" })]: [["did:example:person"]],
 			});
 			await done?.();
 		});
