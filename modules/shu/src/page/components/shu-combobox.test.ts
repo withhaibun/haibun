@@ -67,6 +67,22 @@ describe("the combobox", () => {
 		expect(await detailed(), "the keys moved to an option after the pointer").toBe("about Email");
 	});
 
+	it("shows the details of the option pointed at while the list offers it, and of the first option offered otherwise", async () => {
+		const combo = await aCombobox();
+		combo.options = [...OPTIONS, { value: "folder-domain", label: "Folder" }].map((o) => ({ ...o, details: `about ${o.label}` }));
+		const detailed = async (filter: string): Promise<string | undefined> => {
+			combo.enter(filter);
+			await combo.updateComplete;
+			return combo.shadowRoot?.querySelector("aside")?.textContent;
+		};
+		expect(await detailed("")).toBe("about Email");
+		combo.shadowRoot?.querySelector('li[data-value="file-domain"]')?.dispatchEvent(new PointerEvent("pointermove"));
+		expect(await detailed("f"), "File is now the first option, and Folder stands where File did").toBe("about File");
+		expect(await detailed("fo"), "the list doesn't offer File").toBe("about Folder");
+		combo.shadowRoot?.querySelector('li[data-value="folder-domain"]')?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+		expect(await detailed("")).toBe("about Email");
+	});
+
 	it("puts its list away 150 ms after the input loses focus, on the page's clock", async () => {
 		const time = movedPageClock();
 		const combo = await aCombobox();

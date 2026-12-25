@@ -169,7 +169,8 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			this.#clearActiveTapElement();
 			this.removeAttribute(SHU_ATTR.TAP_ACTION);
 		});
-		// The pointer or the keyboard focus highlights the target the primed action would take.
+		// The pointer or the keyboard focus highlights the target the primed action would take. A press takes what is under the pointer, so the
+		// highlight follows the browser's enter events too, which name an element that the layout moved there.
 		const onPointer = (e: Event): void => {
 			const { primed } = getPageTapAction().state.get();
 			if (primed !== null) this.#setActiveTapElement(findTapTarget(e.composedPath(), primed));

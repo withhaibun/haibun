@@ -495,7 +495,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			subject: html`Path ${pathIdx + 1}: ${goal} ${PROGRAM_SYMBOL.neck} ${start}`,
 			detail: html`<ol class="plan-steps">${path.steps.map((s) => html`<li>${stepRef(stepMethodName(s.stepperName, s.stepName))}${s.gwta ? html`, ${s.gwta}` : ""}</li>`)}</ol>
 				${path.bindings.length > 0 ? this.renderBindingsTpl(path.bindings, [goal, JSON.stringify(steps)]) : ""}`,
-			onPoint: (pointed) => this.previewPath(goalIdx, pointed ? pathIdx : undefined),
+			preview: { of: JSON.stringify([goal, path]), show: (pointed) => this.previewPath(goalIdx, pointed ? pathIdx : undefined) },
 		});
 	}
 

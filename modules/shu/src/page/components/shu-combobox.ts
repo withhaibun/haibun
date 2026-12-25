@@ -65,8 +65,8 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 
 	readonly #clock = new ClockController(this);
 	readonly #list = new ComboboxController(this);
-	/** The option the pointer is over, whose details the list shows. */
-	@state() private accessor hovered: number | undefined = undefined;
+	/** The value of the option a reader pointed at last, whose details the list shows while it offers the option. */
+	@state() private accessor pointed: string | undefined = undefined;
 
 	constructor() {
 		super(ComboboxSchema, { value: "", options: [], placeholder: "", label: "", shown: "", accepts: false });
@@ -108,7 +108,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	/** Holds `value` and closes the list. */
 	setValue(value: string): void {
 		this.setState({ value });
-		this.#list.close();
+		this.#close();
 	}
 
 	/** Holds `value`. A parent binds `.value` at each render, including while a reader picks, so the bound value leaves an
@@ -161,7 +161,6 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		this.#clock.cancel(BLUR);
 		if (this.#list.open) return;
 		(e.target as HTMLInputElement).select();
-		this.hovered = undefined;
 		this.#list.offer();
 	};
 
@@ -170,11 +169,17 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		this.#list.filterBy(text, true);
 	}
 
+	/** Closes the list, whose options a reader no longer points at. */
+	#close(): void {
+		this.pointed = undefined;
+		this.#list.close();
+	}
+
 	/** Closes the list without a pick. A control that accepts any text holds what the reader typed, and any other keeps its value. */
 	#putAway(): void {
 		const { typed } = this.#list;
 		if (this.state.accepts && typed !== undefined) this.setState({ value: typed });
-		this.#list.close();
+		this.#close();
 	}
 
 	#onKeydown = (e: KeyboardEvent): void => {
@@ -189,7 +194,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		const offered = this.#offered;
 		if (e.key === "ArrowDown" || e.key === "ArrowUp") {
 			e.preventDefault();
-			this.hovered = undefined;
+			this.pointed = undefined;
 			this.#list.move(e.key === "ArrowDown" ? 1 : -1, offered.length);
 		} else if (isEntered(e)) {
 			e.preventDefault();
@@ -232,12 +237,12 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 
 	#pick(option: TComboboxOption): void {
 		this.setState({ value: option.value });
-		this.#list.close();
+		this.#close();
 		this.dispatchEvent(new CustomEvent("combo-change", { detail: { value: option.value, label: option.label }, bubbles: true, composed: true }));
 	}
 
 	protected override onDisconnected(): void {
-		this.#list.close();
+		this.#close();
 	}
 
 	/** Shows the open list as a popover, placed under the input, or over it where the viewport doesn't have room below, and
@@ -256,14 +261,14 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		const offered = this.#offered;
 		const focus = this.#list.focus;
 		const detailed = offered.some((o) => o.details !== undefined);
-		const shownDetails = offered[this.hovered ?? focus ?? 0]?.details;
+		const shownDetails = (offered.find(({ value }) => value === this.pointed) ?? offered[focus ?? 0])?.details;
 		let group: string | undefined;
 		const items = offered.flatMap((o, i) => {
 			const header = o.group !== undefined && o.group !== group ? html`<li class="group" ${roleOf("presentation")}>${o.group}</li>` : nothing;
 			group = o.group;
 			const chosen = o.value === this.state.value;
 			const option = html`<li ${optionPart(chosen, optionId(i))} data-value=${o.value} class=${i === focus ? "focused" : ""}
-				${pointedAt(o.value, (pointed) => pointed && (this.hovered = i))}><span class="mark" ${decorative()}>${chosen ? SYMBOLS.chosen.glyph : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
+				${pointedAt(o.value, (pointed) => pointed && (this.pointed = o.value))}><span class="mark" ${decorative()}>${chosen ? SYMBOLS.chosen.glyph : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
 			return [header, option];
 		});
 		return html`<div class="list" popover="manual">

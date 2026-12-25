@@ -3,7 +3,7 @@
  * renders, and the modules each imports as a value. An element a view module defines extends ShuElement, so each renders
  * through lit; and a view imports, as a value, the module that defines each tag it renders, so a view renders only
  * elements its own imports define, whichever bundle loads it. A view doesn't call `scrollIntoView`, which scrolls a page that
- * embeds shu too; it reveals an element through `revealInDocument`. A button whose content is a mark, and a choice, state an accessible name,
+ * embeds shu too; it reveals an element through `revealInDocument`. A view previews what a reader points at through `pointed.ts`. A button whose content is a mark, and a choice, state an accessible name,
  * since a mark or a chosen value doesn't name what the control does, and such a button's title states what a press does.
  */
 import { readFileSync } from "node:fs";
@@ -23,6 +23,7 @@ type TViewModule = {
 	renders: Set<string>;
 	imports: Set<string>;
 	scrollsIntoView: boolean;
+	followsEnters: boolean;
 	unnamed: string[];
 };
 
@@ -111,7 +112,16 @@ function readView(path: string): TViewModule {
 	const extendsOf = new Map<string, string>();
 	for (const match of source.matchAll(/class\s+(\w+)(?:<[^{]*?>)?\s+extends\s+(\w+)/g)) extendsOf.set(itemAt(match, 1), itemAt(match, 2));
 	const renders = new Set([...source.matchAll(/<(shu-[a-z0-9-]+)[\s>/]/g)].map((match) => itemAt(match, 1)));
-	return { path, defines, extendsOf, renders, imports: valueImports(path, source), scrollsIntoView: /\.scrollIntoView\(/.test(source), unnamed: unnamedControls(source) };
+	return {
+		path,
+		defines,
+		extendsOf,
+		renders,
+		imports: valueImports(path, source),
+		scrollsIntoView: /\.scrollIntoView\(/.test(source),
+		followsEnters: /\b(mouse|pointer)(enter|over)\b/.test(source),
+		unnamed: unnamedControls(source),
+	};
 }
 
 /** Returns the modules under `root`, a directory of `repository`. */
@@ -148,6 +158,9 @@ export function tagsUnimported(views: readonly TViewModule[], modules: readonly 
 
 /** Returns the views that call `scrollIntoView`. */
 export const scrollingViews = (views: readonly TViewModule[]): string[] => views.filter((v) => v.scrollsIntoView).map((v) => v.path);
+
+/** Returns the views that follow the browser's enter events, which it also sends to an element that the layout moves under a pointer that rests. */
+export const enteringViews = (views: readonly TViewModule[]): string[] => views.filter((v) => v.followsEnters).map((v) => v.path);
 
 /** Returns each control of a view that states no accessible name, as `view: its opening tag`. */
 export const controlsUnnamed = (views: readonly TViewModule[]): string[] => views.flatMap((v) => v.unnamed.map((control) => `${v.path}: ${control}`));

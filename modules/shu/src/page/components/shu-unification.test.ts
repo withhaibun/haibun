@@ -316,6 +316,24 @@ describe("shu-unification", () => {
 		expect(presenterIn(panel, "goal-graph-report"), "a closed goal's graph goes with it").toBeUndefined();
 	});
 
+	it("ends the preview of a path whose card comes to state another path, and previews that path once the pointer moves", async () => {
+		const reachedBy = (stepName: string) => {
+			const plans = [{ steps: [{ stepperName: "Issue", stepName, gwta: stepName, produces: "report" }], bindings: [] }];
+			return { goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown" as const, goal: "report", factIds: [], plans } }] };
+		};
+		const panel = await offeredPanel(reachedBy("issueReport"));
+		await openGoal(panel, "report");
+		const presenter = await mountedPresenter(panel, "goal-graph-report");
+		const point = (): void => void panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["path-card"]("0-0")))?.dispatchEvent(new PointerEvent("pointermove"));
+		point();
+		expect(presenter.previewed).toContain("step:Issue.issueReport");
+		panel.products = snapshot(reachedBy("signReport"));
+		await applied(panel);
+		expect(presenter.previewed, "the pointer rests on a card of another path").toBeNull();
+		point();
+		expect(presenter.previewed).toContain("step:Issue.signReport");
+	});
+
 	it("keeps a section the reader closed closed through a new unification snapshot", async () => {
 		const panel = await offeredPanel({ goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: ["fact-x"], plans: [] } }] });
 		await openGoals(panel);

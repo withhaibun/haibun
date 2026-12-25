@@ -10,16 +10,27 @@ import { directive, type ElementPart } from "lit/directive.js";
 
 /** Reports to `report`, as it changes, what a reader points at within `element`: what `of` reads from the event of a move or a focus there, and
  *  undefined once the pointer or the focus leaves the element. An event `of` reads nothing from, such as a move between two entries, keeps
- *  what was pointed at. Returns the function that ends what is pointed at, for an element the page takes away. */
+ *  what was pointed at. A pointer that comes to the element reports it anew as it moves, since the pointer may come from another element
+ *  that ended a preview they share while the focus stayed here. Returns the function that ends what is pointed at, for an element the page takes away. */
 export function onPointed<T>(element: Element, of: (e: Event) => T | undefined, report: (at: T | undefined) => void): () => void {
 	let at: T | undefined;
+	let arrived = false;
 	const point = (next: T | undefined): void => {
 		if (next === at) return;
 		at = next;
 		report(at);
 	};
 	const end = (): void => point(undefined);
-	for (const type of ["pointermove", "focusin"]) element.addEventListener(type, (e) => point(of(e) ?? at));
+	element.addEventListener("focusin", (e) => point(of(e) ?? at));
+	element.addEventListener("pointerenter", () => {
+		arrived = true;
+	});
+	element.addEventListener("pointermove", (e) => {
+		const next = of(e) ?? at;
+		if (arrived) at = undefined;
+		arrived = false;
+		point(next);
+	});
 	element.addEventListener("pointerleave", end);
 	element.addEventListener("focusout", (e) => {
 		const { relatedTarget } = e as FocusEvent;
