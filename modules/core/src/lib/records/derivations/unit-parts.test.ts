@@ -254,6 +254,15 @@ describe("a record of a type that declares a key", () => {
 		expect(id([referenceTo(MESSAGE, "m1")])).toBe(id(referenceTo(MESSAGE, "m1")));
 	});
 
+	it("keeps the id it was written under where it is created with the time of an edit, which changed a field its key reads, and a merge can't state one", () => {
+		const edited = { accessLevel: Access.private, "@type": PERSON, id: "held", email: "a@example.com", name: "B", updated: "2026-12-25T08:00:00.000Z" };
+		const by = (verb: typeof WRITE_VERB.create | typeof WRITE_VERB.merge, type: TPartDeclaration) => unitParts(verb, edited, undefined, () => type, undefined).record.id;
+		expect(by(WRITE_VERB.create, { ...byContent, keepsRevisions: true })).toBe("held");
+		const refusal = derivedIdMismatchRefusal(PERSON, keysNamed([{ address: ["name", "email"] }]), contentAddress(PERSON, ["B", "a@example.com"]), "held");
+		expect(() => by(WRITE_VERB.merge, { ...byContent, keepsRevisions: true })).toThrow(refusal);
+		expect(() => by(WRITE_VERB.create, byContent), "a type whose records aren't edited").toThrow(refusal);
+	});
+
 	it("is identified by the first key whose fields it states", () => {
 		expect(
 			unitParts(WRITE_VERB.create, { accessLevel: Access.private, "@type": PERSON, email: "a@example.com", name: "A" }, undefined, () => byMailboxOrName, undefined).record.id,

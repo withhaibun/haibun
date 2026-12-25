@@ -242,13 +242,16 @@ const unaddressedIdRefusal = (label: string, idField: string, id: string): Cause
  * Returns the id of a node's record. A type that declares keys identifies a record by the id its keys derive: a node that states
  * a key's fields is written under that id, and a node that states another id is refused. A node that doesn't state a key's fields
  * names a record by its id, as an update, a write of edges alone and a reference at its level do; a write of an edge the type doesn't declare
- * is refused for that edge. A type without keys identifies a record
+ * is refused for that edge. A create of a record that was edited keeps the id it states. A type without keys identifies a record
  * by the id the node states. Throws where the node doesn't state the id its type reads.
  */
 function idOf(node: Readonly<Record<string, unknown>>, label: string, declaration: TPartDeclaration | undefined, verb: TWriteVerb, activity: TActivityInFlight): string {
 	const idField = declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id;
 	const stated = statedIdOf(node, label, idField);
 	const keys = declaration?.keys;
+	// C-DECISION: an edit changes the fields a key reads and leaves the record's id, so a record that is created with the time of its last edit, as an
+	// import creates one, keeps the id it states. A merge can't state one, since it writes over a record the store holds.
+	if (verb === WRITE_VERB.create && declaration?.keepsRevisions === true && node[LinkRelations.UPDATED.rel] !== undefined && stated !== undefined) return stated;
 	const derived = keys === undefined ? stated : keyedId(label, keys, verb === WRITE_VERB.update ? node : asGenerated(node, label, activity));
 	if (keys !== undefined && derived !== undefined && stated !== undefined && stated !== derived)
 		throw new CausedRefusal(
