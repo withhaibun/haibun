@@ -105,7 +105,10 @@ In your test project's `config.json`:
   "steppers": [
     "@haibun/monitor-otel/build/index",
     // ... other steppers
-  ]
+  ],
+  "moduleOptions": {
+    "HAIBUN_O_MONITOROTELSTEPPER_EXPORTED_LEVEL": "private"
+  }
 }
 ```
 
@@ -123,6 +126,15 @@ Then open [http://localhost:16686](http://localhost:16686), select service "haib
 |--------|---------------------|---------|
 | `OTEL_ENDPOINT` | `HAIBUN_O_MONITOROTELSTEPPER_OTEL_ENDPOINT` | `http://localhost:4318` |
 | `SERVICE_NAME` | `HAIBUN_O_MONITOROTELSTEPPER_SERVICE_NAME` | `haibun` |
+| `EXPORTED_LEVEL` | `HAIBUN_O_MONITOROTELSTEPPER_EXPORTED_LEVEL` | required |
+
+`EXPORTED_LEVEL` states the broadest access level of the events sent to the endpoint. The endpoint is a party outside the instance, so the monitor sends it only the events that a reader of that level reads:
+
+- `private`: every event. A feature's own events are private, so a trace of a whole feature needs this level. Use it for a collector you run.
+- `opened`: opened and public events.
+- `public`: public events alone.
+
+A step whose start isn't exported doesn't have a span. A step whose start is exported and whose end is private has a span that states its length and not its result.
 
 ## Testing
 

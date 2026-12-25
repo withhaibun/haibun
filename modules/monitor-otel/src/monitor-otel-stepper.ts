@@ -3,15 +3,20 @@
  *
  * Exports Haibun events as OpenTelemetry traces and logs to OTLP-compatible backends.
  * Reads events as core's THaibunEvent and separates a nested call's failure from a line's by core's rule.
+ *
+ * The backend is a party outside the instance, so the monitor exports only the events that a reader of the level its `EXPORTED_LEVEL`
+ * option states may read, by core's rule of what a reader reads.
  */
 
 import { AStepper, IHasCycles, IHasOptions, StepperKinds, IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { isNestedEvent, STATUS, type TBlipEvent, THaibunEvent, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { errorDetail, stringOrError, getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { Access, accessLevelOrError, AccessLevelSchema, AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { isReadable, readableBy, type TReadableUnposted } from "@haibun/core/lib/domains/readable.js";
 import { actualityMachine, runningFeature, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 
-import { trace, Tracer, Span, SpanStatusCode, context } from "@opentelemetry/api";
+import { trace, type Tracer, type Span, SpanStatusCode, context } from "@opentelemetry/api";
 import { logs, SeverityNumber } from "@opentelemetry/api-logs";
 import type { TOtelProviders } from "./ports.js";
 import { otelProviders } from "./root.js";
@@ -20,6 +25,10 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 /** The OTLP endpoint and the service name the stepper reports to where its options don't state them, as the options document. */
 const OTLP_ENDPOINT = "http://localhost:4318";
 const SERVICE_NAME = "haibun";
+/** The option that states the endpoint, which the exit for it names. */
+const OTEL_ENDPOINT = "OTEL_ENDPOINT";
+/** The option that states the broadest access level of the events the monitor exports. */
+export const EXPORTED_LEVEL = "EXPORTED_LEVEL";
 
 /** The statement that a provider's flush of `what` failed, with the detail of the failure. */
 export const flushFailedSaid = (what: string, detail: string): string => `flushing ${what} failed: ${detail}`;
@@ -41,6 +50,8 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 	private tracerProvider: TOtelProviders["tracerProvider"] | undefined;
 	private loggerProvider: TOtelProviders["loggerProvider"] | undefined;
 	private tracer: Tracer | undefined;
+	/** The events the monitor exports, by their access level: those a reader of the exported level reads. It exports none before it starts. */
+	private exported: TReadableUnposted | undefined;
 	private featureSpan: Span | undefined;
 	private stepSpans: Map<string, Span> = new Map();
 	private detachBlips: (() => void) | undefined;
@@ -51,24 +62,30 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 	protected providers: typeof otelProviders = otelProviders;
 
 	options = {
-		OTEL_ENDPOINT: { desc: "OpenTelemetry OTLP endpoint", default: OTLP_ENDPOINT, parse: stringOrError },
+		[OTEL_ENDPOINT]: { desc: "OpenTelemetry OTLP endpoint", default: OTLP_ENDPOINT, parse: stringOrError },
 		SERVICE_NAME: { desc: "Service name for traces and logs", default: SERVICE_NAME, parse: stringOrError },
-	};
+		[EXPORTED_LEVEL]: {
+			desc: `The broadest access level of the events sent to the endpoint: ${Access.private} for every event, which a feature's own events are, ${Access.opened} for opened and public events, or ${Access.public} for public events alone`,
+			required: true,
+			parse: accessLevelOrError,
+		},
+	} as const;
 
 	private initializeIfNeeded() {
 		if (this.tracerProvider) return;
 
 		const world = this.getWorld();
-		const endpoint = getStepperOption(this, "OTEL_ENDPOINT", world.moduleOptions);
+		const endpoint = getStepperOption(this, OTEL_ENDPOINT, world.moduleOptions);
 		const serviceName = getStepperOption(this, "SERVICE_NAME", world.moduleOptions);
 
-		this.initializeOtel(endpoint, serviceName);
+		this.initializeOtel(endpoint, serviceName, AccessLevelSchema.parse(getStepperOption(this, EXPORTED_LEVEL, world.moduleOptions)));
 	}
 
-	private initializeOtel(endpoint: string, serviceName: string) {
-		({ tracerProvider: this.tracerProvider, loggerProvider: this.loggerProvider } = this.providers(endpoint, serviceName));
+	private initializeOtel(endpoint: string, serviceName: string, ceiling: AccessLevel) {
+		this.exported = readableBy({ ceiling }, AccessQuery.all);
+		({ tracerProvider: this.tracerProvider, loggerProvider: this.loggerProvider } = this.providers(endpoint, serviceName, `the ${OTEL_ENDPOINT} option`));
 		this.tracer = trace.getTracer("haibun-monitor-otel", "1.0.0");
-		this.getWorld().eventLogger.info(`[monitor-otel] Initialized with endpoint: ${endpoint}, service: ${serviceName}`);
+		this.getWorld().eventLogger.info(`[monitor-otel] Exports events up to ${ceiling} to ${endpoint}, as the service ${serviceName}`);
 	}
 
 	cycles: IStepperCycles = {
@@ -99,19 +116,25 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 		},
 	};
 
-	/** Moves the machine with a level's event, and starts or ends the feature's span where the move starts or ends a feature. */
-	private moveFeature(tracer: Tracer | undefined, move: TActualityMove): void {
+	/** Whether the monitor exports what an event states. Each event states the access level of what it reveals. */
+	private isExported(event: THaibunEvent): boolean {
+		return this.exported !== undefined && isReadable(this.exported, { level: event.accessLevel });
+	}
+
+	/** Moves the machine with a level's event, and starts or ends the feature's span where the move starts or ends a feature. An event that
+	 *  isn't `exported` moves the machine and ends the span, which then states nothing of the event. */
+	private moveFeature(tracer: Tracer | undefined, move: TActualityMove, exported: boolean): void {
 		const before = runningFeature(this.actuality.state.get());
 		const after = runningFeature(this.actuality.dispatch(move));
 		if (before !== undefined && after?.id !== before.id && this.featureSpan) {
 			const ended = this.actuality.state.get().features.find((feature) => feature.id === before.id);
-			if (ended?.status === LEVEL_STATUS.failed) this.featureSpan.setStatus({ code: SpanStatusCode.ERROR, message: `${before.id} failed` });
+			if (exported && ended?.status === LEVEL_STATUS.failed) this.featureSpan.setStatus({ code: SpanStatusCode.ERROR, message: `${before.id} failed` });
 			this.featureSpan.end();
 			this.featureSpan = undefined;
 			this.stepSpans.clear();
 		}
 		// The feature span is the root span of the feature's spans.
-		if (tracer !== undefined && after !== undefined && after.id !== before?.id)
+		if (exported && tracer !== undefined && after !== undefined && after.id !== before?.id)
 			this.featureSpan = tracer.startSpan(`feature: ${after.path ?? after.id}`, { attributes: { "haibun.event.type": "feature", "haibun.event.id": after.id } });
 	}
 
@@ -123,8 +146,9 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 
 	private processEvent(event: THaibunEvent) {
 		const tracer = this.tracer;
-		// The machine takes every move, so it holds the levels whether or not the tracer has started.
-		if (event.kind === EVENT_KIND.lifecycle) this.moveFeature(tracer, event);
+		const exported = this.isExported(event);
+		// The machine takes every move, so it holds the levels whether or not the tracer has started and whether or not the event is exported.
+		if (event.kind === EVENT_KIND.lifecycle) this.moveFeature(tracer, event, exported);
 		if (!tracer) return;
 
 		const logger = logs.getLogger("haibun-monitor-otel");
@@ -132,6 +156,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 		if (event.kind === EVENT_KIND.lifecycle) {
 			if (event.type === EVENT_TYPE.step) {
 				if (event.stage === LIFECYCLE_STAGE.start) {
+					if (!exported) return;
 					// Starts a feature span when this stepper didn't receive a feature start event.
 					if (!this.featureSpan) {
 						this.featureSpan = tracer.startSpan("feature: haibun-actuality", { attributes: { "haibun.event.type": "feature", "haibun.auto.created": true } });
@@ -157,7 +182,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 				} else {
 					const stepSpan = this.stepSpans.get(event.id);
 					if (stepSpan) {
-						if (event.status === STATUS.failed) {
+						if (exported && event.status === STATUS.failed) {
 							// A nested call's failure is part of its line's proof, so it doesn't mark the span as an error.
 							if (!isNestedEvent(event)) stepSpan.setStatus({ code: SpanStatusCode.ERROR, message: event.error });
 							stepSpan.setAttribute("haibun.error", event.error ? event.error : "unknown error");
@@ -168,6 +193,8 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 					}
 				}
 			}
+		} else if (!exported) {
+			return;
 		} else if (event.kind === EVENT_KIND.log) {
 			const severityMap: Record<string, SeverityNumber> = {
 				debug: SeverityNumber.DEBUG,
@@ -216,6 +243,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 	 *  feature span when the blip doesn't carry a seqPath or a matching step span isn't open. It drops the blip when the
 	 *  feature span isn't open either. */
 	private recordBlip(blip: TBlipEvent): void {
+		if (!this.isExported(blip)) return;
 		const span = (blip.seqPath ? this.getParentSpanForId(`${blip.seqPath}.`) : undefined) ?? this.featureSpan;
 		if (!span) return;
 		span.addEvent(
@@ -250,7 +278,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 		this.loggerProvider = undefined;
 		const failed = await Promise.all(closing.map(({ provider, what }) => (provider === undefined ? undefined : flushFailure(provider, what))));
 		const stated = failed.filter((failure) => failure !== undefined);
-		if (stated.length > 0) throw new Error(`[monitor-otel] ${stated.join("; ")}; check the OTEL_ENDPOINT option`);
+		if (stated.length > 0) throw new Error(`[monitor-otel] ${stated.join("; ")}; check the ${OTEL_ENDPOINT} option`);
 		this.getWorld().eventLogger.info("[monitor-otel] Shutdown complete");
 	}
 

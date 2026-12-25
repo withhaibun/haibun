@@ -21,6 +21,12 @@ export const AccessLevelSchema = z.enum(ACCESS_LEVELS, { message: `accessLevel m
 export type AccessLevel = z.infer<typeof AccessLevelSchema>;
 export const Access = AccessLevelSchema.enum;
 
+/** Parses an option that states an access level. */
+export const accessLevelOrError = (val: string): { result: AccessLevel } | { parseError: string } => {
+	const parsed = AccessLevelSchema.safeParse(val);
+	return parsed.success ? { result: parsed.data } : { parseError: `"${val}" isn't an access level, which is one of ${ACCESS_LEVELS.join(", ")}` };
+};
+
 declare const CEILING: unique symbol;
 /** The limit of a caller's reads: the caller reads the records at the level and at each level that more readers read. A function that returns a
  *  limit states this type, and `AccessQueryLevel` refuses it, so a limit given as the level a read states doesn't compile: a read that states
