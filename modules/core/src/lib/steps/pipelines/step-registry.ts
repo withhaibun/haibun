@@ -20,8 +20,8 @@ import { validateProducts } from "../derivations/tool-validation.js";
 import { parsedStatement, StepArguments } from "./populate-action-args.js";
 import { CONTRACT_CHECK, contractProducts, namedWrites } from "../domains/contract.js";
 import { assumedChecked, callPrincipal, contractChecked, contractRefusal } from "./contract-check.js";
-import { runWritingIn, writesInFlight } from "../../domains/capability-context.js";
-import { findsUnheld, StatedRecords } from "./judged-records.js";
+import { callReadsEveryRecord, runWritingIn, writesInFlight } from "../../domains/capability-context.js";
+import { findsUnheld, judgedByRead, StatedRecords } from "./judged-records.js";
 import { writeProducts } from "./product-writes.js";
 
 /** A registered step tool. Every transport (RPC, MCP, a model's turn) dispatches a step through one. */
@@ -243,7 +243,7 @@ function listedCall(world: TWorld, stepDef: TStepperStep, featureStep: TFeatureS
 /** A result whose products hold the list the stages made of the list the step returned, or the refusal of a stage, which names why. */
 function listedResult(result: TActionResult & { ok: true }, declared: TListDeclaration, stages: readonly TListStage[]): TActionResult {
 	if (result.products === undefined) return actionNotOK(NOT_A_LIST);
-	const listed = listedProducts(result.products, declared, stages);
+	const listed = listedProducts(result.products, declared, stages, !callReadsEveryRecord());
 	if ("refused" in listed) return listed.verdict === undefined ? actionNotOK(listed.refused) : actionRefuted(listed.refused);
 	return { ...result, products: listed.products };
 }
@@ -292,9 +292,13 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			// of the products the step returns as its own.
 			const productsError = result.ok ? validateProducts(stepperName, stepName, stepDef, world.domains, result.products, featureStep) : undefined;
 			if (productsError) return actionNotOK(productsError);
-			if (findsUnheld(result)) return result;
+			if (findsUnheld(result)) return judgedByRead(result);
 			records.nameIn(stepDef, read.args);
-			if (!result.ok) return await records.judged(result);
+			if (!result.ok) {
+				const judged = await records.judged(result);
+				// The result of a statement the step holds is judged as that statement was, and a count of the list the step returned is refuted by the items it holds.
+				return stepDef.refutedByRead === true || acted.ok || featureStep.statements.size > 0 ? judged : judgedByRead(judged);
+			}
 			const stated = result.products === undefined ? undefined : await contractChecked(world, stepDef, CONTRACT_CHECK.states, { ...checked, products: result.products });
 			const assumed = stepDef.contract?.assumed === true ? await assumedChecked(world) : undefined;
 			const checks = [...[required, stated].flatMap((outcome) => (outcome === undefined ? [] : [outcome.checked])), ...(assumed?.checks === undefined ? [] : [assumed.checks])];

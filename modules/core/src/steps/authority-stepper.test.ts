@@ -168,7 +168,7 @@ describe("delegations to the caller", () => {
 		if (declared === undefined) throw new Error("the delegations domain doesn't declare its list");
 		const other = { id: "urn:uuid:gym", controller: delegation.controller, allowedAction: ["Gym:enter"] };
 		const both = { ...records, [other.id]: { persistedAs: "Capability", accessLevel: "private" as const } };
-		const listed = listedProducts({ delegations: [delegation, other], records: both, ...counted(2) }, declared, [{ listing: matchingItems("Pool") }]);
+		const listed = listedProducts({ delegations: [delegation, other], records: both, ...counted(2) }, declared, [{ listing: matchingItems("Pool") }], false);
 		expect(listed).toEqual({ products: { delegations: [delegation], records, ...counted(1) } });
 	});
 

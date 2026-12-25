@@ -13,6 +13,9 @@ const atomText = (quoted: string): string => quoted.replace(/\\(['\\])/g, "$1");
 /** A Prolog list of terms. */
 export const list = (terms: readonly string[]): string => `[${terms.join(", ")}]`;
 
+/** The reason the engine states for a quantifier that a member its caller can't read could decide. */
+export const UNREAD = "unread";
+
 /** What each reason the engine states means, as a line reads. */
 const REASONS: Record<string, string> = {
 	empty: "its domain has no value to check",
@@ -20,6 +23,7 @@ const REASONS: Record<string, string> = {
 	no_proof: "its waypoint doesn't have a proof",
 	not_waypoint: "its statement isn't a waypoint's outcome. Use a waypoint's outcome as the statement to ensure",
 	none: "its parts don't prove it",
+	[UNREAD]: "its domain can hold a record its caller can't read",
 };
 
 /** The statement of a line's verdict, which names the line in backticks and states the verdict it has. */

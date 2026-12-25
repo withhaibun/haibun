@@ -44,7 +44,8 @@ import { PRINCIPAL_LABEL } from "./record-labels.js";
 import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
-import type { TReaderLimit } from "./readable.js";
+import { readableBy, readsEveryRecord, type TReaderLimit } from "./readable.js";
+import { AccessQuery } from "./access-levels.js";
 import { TurnSchema, turnOfAll, type TTurn } from "./turn.js";
 import { outsideReceiver, refuseTurnAbove, turnRefusal } from "../conversation/domains/egress-ceiling.js";
 import { connectionOf } from "./egress.js";
@@ -651,6 +652,12 @@ export const callConfinement = (): TConfinement => confinementOf(inCall()?.readS
 export function accessBound(): TAccessBound {
 	const call = inCall();
 	return { ceiling: readingAt(), held: call?.held, ...confinementOf(call?.readScope) };
+}
+
+/** Whether the call in progress reads every record of the store, so that a record it doesn't read isn't held. A caller that doesn't hold a read action reads none. */
+export function callReadsEveryRecord(): boolean {
+	const scope = inCall()?.readScope;
+	return !(scope !== undefined && "refusal" in scope) && readsEveryRecord(readableBy(accessBound(), AccessQuery.all));
 }
 
 /** Returns the model's turn the call in progress runs in, opened here or on the instance that sent the call, and undefined outside a

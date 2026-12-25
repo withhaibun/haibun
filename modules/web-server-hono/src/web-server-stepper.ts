@@ -167,6 +167,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			description:
 				"Checks that an address refuses a request that doesn't sign in, as a site behind basic auth does. When it fails, the message gives what the address returned and what to change.",
 			// The check sends a request to the address its call states, so a caller that may only read isn't allowed it.
+			refutedByRead: true,
 			contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
 			action: ({ address }) => asksToSignIn(address),
 		},

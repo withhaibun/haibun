@@ -413,6 +413,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: ({ feature, claim }) => featureClaim(this.getWorld(), this.steppers, reasoner(), feature, claim),
 		},
 		lineRendersAsWritten: {
+			refutedByRead: true,
 			readsAt: Access.public,
 			gwta: `line {line: ${DOMAIN_TEXT}} renders from its term as written`,
 			description:
@@ -429,6 +430,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			},
 		},
 		callIsLine: {
+			refutedByRead: true,
 			contract: {},
 			readsAt: Access.public,
 			gwta: `call {method: ${DOMAIN_STEP_METHOD}} with {input: ${DOMAIN_JSON_OBJECT}} is the line {line: ${DOMAIN_TEXT}}`,

@@ -136,11 +136,15 @@ reading(some, N, [Xs], P, B, A, D, V, Why) :-
     members(N, P, B, Found),
     (   Found = rows([]) -> V = refuted, Why = empty
     ;   Found = rows(Ms) -> exists(N, Ms, Xs, P, B, A, D, refuted, none, V, Why)
+    ;   Found = partial(Ms) -> exists(N, Ms, Xs, P, B, A, D, unknown, unread, V, Why)
     ;   V = unknown, Why = Found
     ).
 reading(every, N, [Xs], P, B, A, D, V, Why) :-
     members(N, P, B, Found),
-    ( Found = rows(Ms) -> for_all(N, Ms, Xs, P, B, A, D, V, Why) ; V = unknown, Why = Found ).
+    (   Found = rows(Ms) -> for_all(N, Ms, Xs, P, B, A, D, V, Why)
+    ;   Found = partial(Ms) -> for_all(N, Ms, Xs, P, B, A, D, V0, W0), ( V0 == proved -> V = unknown, Why = unread ; V = V0, Why = W0 )
+    ;   V = unknown, Why = Found
+    ).
 reading(until, N, [Xs], P, B, A, D, V, Why) :- attempts(N, Xs, P, B, A, D, 1, V, Why).
 reading(ensure, _, [[apply(M)]], P, B, _, _, V, C) :- !, child(P, C), waypoint(ensure, M, C, B, V).
 reading(ensure, _, [_], _, _, _, _, unknown, not_waypoint).
@@ -156,7 +160,8 @@ each([Xs|Rest], P, B, A, D, V, Why) :-
     conj(Xs, P, B, A, D, V0, W0),
     ( V0 == proved -> each(Rest, P, B, A, D, V, Why) ; V = V0, Why = W0 ).
 
-% members(+Node, +Parent, +Bindings, -Found): Found is rows(Ms), the members of a quantifier's closed set, or refused(Reason).
+% members(+Node, +Parent, +Bindings, -Found): Found is rows(Ms), the members of a quantifier's closed set, partial(Ms), those its caller reads
+% where the set can hold one it can't read, or refused(Reason). A member the caller can't read could prove `some` and refute `every`, so neither is decided by there being none.
 members(N, P-_, B, Found) :- effect(members, P, members(N, B), Found).
 
 exists(_, [], _, _, _, _, _, W, Why, W, Why).

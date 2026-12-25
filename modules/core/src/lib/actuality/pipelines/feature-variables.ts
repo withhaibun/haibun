@@ -41,6 +41,7 @@ import {
 	CALLER_KIND,
 	callerActor,
 	callLevelOf,
+	callReadsEveryRecord,
 	callStoreName,
 	inCall,
 	readingAsStated,
@@ -64,7 +65,7 @@ import { recordOfCurie, referenceTo, type TRecordName } from "../../records/doma
 import { READ_STATES, isReadState } from "../../records/domains/individual-with-edges.js";
 import { withReadStates } from "../../records/pipelines/read-states.js";
 import { actingPrincipal } from "../../pipelines/principal.js";
-import { listed, listQueries, queriedFields, type TListItem, type TListQuery, type TListStage } from "../../domains/lists.js";
+import { listed, listQueries, queriedFields, type TList, type TListItem, type TListQuery, type TListStage } from "../../domains/lists.js";
 import type { TFeatureEffects } from "../domains/feature-trace.js";
 
 export { SHARED_GRAPH };
@@ -621,9 +622,10 @@ export class FeatureVariables {
 	 * The members of a domain a quantifier ranges over, each a list's item, as the stages of its statement's list make them: the
 	 * members its read returns, which ended by `endedBy`, or else its values as items of their id. The query of the stages' filters,
 	 * order, offset and limit reaches a read that takes one, and the store applies it. Throws where the query names a field the
-	 * domain doesn't index, or where a stage refuses the list.
+	 * domain doesn't index, or where a stage refuses the list. The members are `partial` where they are records and the caller doesn't
+	 * read every record, so a member can exist that they lack. A domain's values are the same for each caller.
 	 */
-	async getDomainMembers(domainName: string, endedBy: number, stages: readonly TListStage[]): Promise<TListItem[]> {
+	async getDomainMembers(domainName: string, endedBy: number, stages: readonly TListStage[]): Promise<TList> {
 		const named = await this.setNamed(domainName);
 		if (isRefusal(named)) throw new Error(named.refused);
 		const domain = "domain" in named ? named.domain : undefined;
@@ -639,9 +641,10 @@ export class FeatureVariables {
 				: persisted !== undefined
 					? await this.recordItems(persisted.persistedAs, taken === undefined ? {} : taken.query)
 					: await this.valueItems(domainName);
-		const list = listed({ items, total: items.length, saturated: false }, stages.slice(taken === undefined ? 0 : taken.stated));
+		const partial = (members !== undefined || persisted !== undefined) && !callReadsEveryRecord();
+		const list = listed({ items, total: items.length, saturated: false, partial }, stages.slice(taken === undefined ? 0 : taken.stated));
 		if ("refused" in list) throw new Error(`the members of ${domainName} couldn't be listed: ${list.refused}`);
-		return list.items;
+		return list;
 	}
 
 	/** The store's records of the type a domain persists, each as an item of its fields. The query's filters, order, offset and limit

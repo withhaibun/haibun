@@ -776,6 +776,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			canvasIsEmpty: {
 				processGrants: LAUNCHES_BROWSER,
 				// The page is the person's own, so reading its canvas is a private read.
+				refutedByRead: true,
 				readsAt: Access.private,
 				gwta: `canvas {what: ${DOMAIN_PAGE_LOCATOR}} is empty`,
 				description:

@@ -9,9 +9,9 @@ import { runEngineWrite } from "../domains/engine-writes.js";
 import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
 import type { TStoreLevels } from "../../steps/ports.js";
-import { mapDefinitionsToDomains } from "../../domains/domains.js";
+import { mapDefinitionsToDomains, registerDomains } from "../../domains/domains.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
-import { VERDICT, type TVerdict } from "../../domains/protocol.js";
+import { VERDICT, verdictOf, type TVerdict } from "../../domains/protocol.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { NODE_KEY, WRITE_VERB, curieOf, referencedNames, referenceTo, type TUnitWrite, type TWriteVerb } from "../domains/unit.js";
 import { registeredWaypointQuery, rootInvalidation, standingQueryIdOf, waypointQueryIdOf } from "../derivations/dependencies.js";
@@ -67,6 +67,8 @@ import { recordOf } from "./record-reads.js";
 import { itemAt } from "../../domains/item-at.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { Resolver } from "../../actuality/pipelines/resolver.js";
+import { createStepHandler } from "../../steps/pipelines/step-registry.js";
+import { constructorName } from "../../domains/constructor-name.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import { setStepperWorldsAndDomains } from "../../domains/util.js";
 import { holdStalenessStore } from "../domains/write-queues.js";
@@ -280,6 +282,32 @@ describe("the staleness engine", () => {
 		const isStale = (id: string) => inTestStep("0.1", () => stepper.steps.isStale.action({ record: { persistedAs: SUMMARY, id } }));
 		expect(await isStale("s1")).toMatchObject({ ok: true, products: { invalidatedType: SUMMARY, invalidatedId: "s1", depth: 1 } });
 		expect(await isStale("s2")).toMatchObject({ ok: false });
+	});
+
+	it("leaves a record that no invalidation a reader below private reads states stale unknown to that reader, alike where a private source made it stale and where it has no source", async () => {
+		const { store, ports } = engine();
+		const world = getDefaultWorld();
+		const stepper = new StalenessStepper();
+		await setStepperWorldsAndDomains([stepper], world);
+		registerDomains(world, [DOMAINS]);
+		world.shared.getStore = () => store;
+		holdStalenessStore(world, { store, readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
+		await store.merge(record(PAGE, "hidden", Access.private));
+		await store.merge(record(SUMMARY, "derived", Access.public, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "hidden") }));
+		await store.merge(record(SUMMARY, "alone", Access.public));
+		expect(await written(ports, WRITE_VERB.merge, PAGE, "hidden")).toBe(1);
+		await settled(ports);
+		const isStale = createStepHandler(constructorName(stepper), "isStale", stepper.steps.isStale);
+		const staleTo = (level: AccessLevel, id: string) => {
+			const line = new Resolver([stepper], []).parsedStep(`${JSON.stringify({ persistedAs: SUMMARY, id })} is stale`, undefined, [0]);
+			return runInCall(readerAt(level), () => inTestStep("0.1", () => isStale(line, world)));
+		};
+		expect([verdictOf(await staleTo(Access.private, "derived")), verdictOf(await staleTo(Access.private, "alone"))]).toEqual([VERDICT.proved, VERDICT.refuted]);
+		const toPublic = await staleTo(Access.public, "derived");
+		expect(toPublic).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.exceeds, stated: Access.private, held: Access.public } });
+		expect(verdictOf(toPublic)).toBe(VERDICT.unknown);
+		expect(toPublic, "a record without a source reads the same").toEqual(await staleTo(Access.public, "alone"));
+		expect(await staleTo(Access.public, "absent"), "a record that isn't held").toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
 	});
 
 	it("refuses a watch whose call writes at a level it doesn't read at, which its evaluation would read at, with the read action the caller lacks", async () => {

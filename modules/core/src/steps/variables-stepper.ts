@@ -291,6 +291,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			gwta: `parse URL {url: ${DOMAIN_LINK}}`,
 			description:
 				"Reads a URL into its parts, as the URL Standard names them: its href, origin, protocol, host, hostname, port, pathname, search and hash, and each query parameter by its name. `given {what} as parse URL {url}` holds them, so a line reads a parameter a redirect carries. Refuses text that isn't a URL.",
+			refutedByRead: true,
 			contract: { actionType: OUTSIDE_ACTION.control, products: DOMAIN_URL_PARTS, changes: [] },
 			action: ({ url }) => {
 				const parsed = ParsedUrlSchema.safeParse(url);
@@ -308,6 +309,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			},
 		},
 		is: {
+			refutedByRead: true,
 			readsAt: Access.private,
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is {value: ${DOMAIN_VARIABLE_VALUE}}`,
@@ -332,6 +334,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			},
 		},
 		isLessThan: {
+			refutedByRead: true,
 			readsAt: Access.private,
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is less than {value: ${DOMAIN_VARIABLE_VALUE}}`,
@@ -343,6 +346,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			action: ({ what, value }, featureStep) => this.ordered(featureStep, what, value, COMPARES.lessThan.operator),
 		},
 		isMoreThan: {
+			refutedByRead: true,
 			readsAt: Access.private,
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is more than {value: ${DOMAIN_VARIABLE_VALUE}}`,
@@ -371,6 +375,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			},
 		},
 		contains: {
+			refutedByRead: true,
 			readsAt: Access.private,
 			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} contains {text: ${DOMAIN_TEXT}}`,
@@ -404,6 +409,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			},
 		},
 		isIn: {
+			refutedByRead: true,
 			readsAt: Access.private,
 			contract: {},
 			gwta: `{value: ${DOMAIN_VARIABLE_VALUE}} is in {domain: ${DOMAIN_DOMAIN_NAME}}`,
@@ -427,6 +433,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		// Variables in pattern are interpolated: "{counter URI}*" resolves to actual value
 		matches: {
 			descriptionMedia: MEDIA_TYPE.markdown,
+			refutedByRead: true,
 			readsAt: Access.private,
 			contract: {},
 			gwta: `matches {value: ${DOMAIN_VARIABLE_VALUE}} with {pattern: ${DOMAIN_GLOB}}`,

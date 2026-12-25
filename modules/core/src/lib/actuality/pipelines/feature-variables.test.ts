@@ -571,7 +571,7 @@ describe("FeatureVariables", () => {
 
 		it("reaches the read with a combinator's filter of an indexed field, which the store applies", async () => {
 			const read = registerCounted(COUNTED, ["kind"]);
-			expect(await variables.getDomainMembers(COUNTED, 0, [kindX])).toEqual([ITEMS[0]]);
+			expect((await variables.getDomainMembers(COUNTED, 0, [kindX])).items).toEqual([ITEMS[0]]);
 			expect(read, "the read takes the filter").toEqual([{ filters: [{ predicate: "kind", operator: "eq", value: "x" }] }]);
 		});
 
@@ -579,13 +579,13 @@ describe("FeatureVariables", () => {
 			registerCounted(COUNTED, ["n"]);
 			await expect(variables.getDomainMembers(COUNTED, 0, [kindX])).rejects.toThrow(unindexedMembersRefusal(COUNTED, ["kind"], ["n"]));
 			const read = registerCounted(UNINDEXED);
-			expect(await variables.getDomainMembers(UNINDEXED, 0, [kindX])).toEqual([ITEMS[0]]);
+			expect((await variables.getDomainMembers(UNINDEXED, 0, [kindX])).items).toEqual([ITEMS[0]]);
 			expect(read, "a read without an index takes an empty query").toEqual([{}]);
 		});
 
 		it("are a domain's values, each an item of its id, where the domain doesn't read members", async () => {
 			registerDomains(world, [[declareDomain({ selectors: ["citrus"], schema: z.string(), values: ["lemon", "lime"], description: "citrus" })]]);
-			expect(await variables.getDomainMembers("citrus", 0, [])).toEqual([{ id: "lemon" }, { id: "lime" }]);
+			expect((await variables.getDomainMembers("citrus", 0, [])).items).toEqual([{ id: "lemon" }, { id: "lime" }]);
 		});
 
 		it("are the store's records of a domain whose topology persists a type, read through the store that holds them", async () => {
@@ -614,7 +614,7 @@ describe("FeatureVariables", () => {
 			const store = variables.getStore();
 			if (!(store instanceof QuadStore)) throw new Error("the variables' store isn't a QuadStore");
 			await store.registerStore(backing as unknown as IQuadStore, ["PersistedNote"]);
-			const items = await variables.getDomainMembers("persisted-note", 0, []);
+			const { items } = await variables.getDomainMembers("persisted-note", 0, []);
 			expect(items).toEqual(held);
 			expect(queries, "the read names the persisted type").toMatchObject([{ label: "PersistedNote", accessLevel: AccessQuery.all }]);
 		});
@@ -633,8 +633,8 @@ describe("FeatureVariables", () => {
 			]);
 			const count = PAGE_ROWS + 1;
 			for (let note = 1; note <= count; note++) await world.shared.getStore().merge({ "@type": PAGED, id: `n${note}`, accessLevel: Access.public });
-			expect(await variables.getDomainMembers("paged-note", 0, [])).toHaveLength(count);
-			expect(await variables.getDomainMembers("paged-note", 0, [{ listing: limitedItems(2), query: { limit: 2 } }])).toHaveLength(2);
+			expect((await variables.getDomainMembers("paged-note", 0, [])).items).toHaveLength(count);
+			expect((await variables.getDomainMembers("paged-note", 0, [{ listing: limitedItems(2), query: { limit: 2 } }])).items).toHaveLength(2);
 		});
 	});
 

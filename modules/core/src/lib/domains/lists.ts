@@ -49,9 +49,9 @@ export const listOf = <S extends z.ZodType<Record<string, unknown>>>(
 export const keptEntries = <T>(record: Record<string, T>, kept: ReadonlySet<string>): Record<string, T> =>
 	Object.fromEntries(Object.entries(record).filter(([key]) => kept.has(key)));
 
-/** A list as a listing reads it: its items, how many there are, whether that count is a floor, and the field of each item
- *  that states its time, where its domain declares one. */
-export type TList = { items: TListItem[]; total: number; saturated: boolean; time?: string; fields?: readonly string[]; matched?: readonly string[] };
+/** A list as a listing reads it: its items, how many there are, whether that count is a floor, whether its reader doesn't read every record, so the
+ *  list can lack one, and the field of each item that states its time, where its domain declares one. */
+export type TList = { items: TListItem[]; total: number; saturated: boolean; partial: boolean; time?: string; fields?: readonly string[]; matched?: readonly string[] };
 /** Why a combinator makes no list. It states refuted where it checked the list's count and the count didn't hold. Any other refusal leaves the statement unknown: a combinator
  *  that doesn't apply to the list, or a count that the items the list left out could change. */
 export type TListRefusal = { refused: string; verdict?: typeof VERDICT.refuted };
@@ -275,14 +275,17 @@ export const perFieldItems =
 /** The refusal of a list that holds `total` items where a statement states exactly `count`. */
 export const listCountRefusal = (total: number, count: number): string => `the list has ${total} items, not exactly ${count}`;
 
+/** Whether a list holds its total or more: its count is a floor, or its reader doesn't read every record. */
+const holdsOrMore = ({ saturated, partial }: TList): boolean => saturated || partial;
+
 /** The list unchanged where it holds exactly `count` items, and otherwise why it doesn't. A count that is a floor states a
  *  count of at least that many, so it isn't exact. */
 export const exactlyItems =
 	(count: number): TListing =>
 	(list) => {
-		if (list.saturated)
+		if (holdsOrMore(list))
 			return {
-				refused: `the list has ${list.total} or more items and its exact count wasn't computed, so it can't be checked for exactly ${count}. Check for at least ${count} instead`,
+				refused: `the list has ${list.total} or more items, so it can't be checked for exactly ${count}. Check for at least ${count} instead`,
 				...(list.total > count ? { verdict: VERDICT.refuted } : {}),
 			};
 		return list.total === count ? list : { refused: listCountRefusal(list.total, count), verdict: VERDICT.refuted };
@@ -295,8 +298,8 @@ export const atLeastItems =
 	(list) =>
 		list.total >= count
 			? list
-			: list.saturated
-				? { refused: `the list has ${list.total} or more items and its exact count wasn't computed, so it can't be checked for at least ${count}` }
+			: holdsOrMore(list)
+				? { refused: `the list has ${list.total} or more items, so it can't be checked for at least ${count}` }
 				: { refused: `the list has ${list.total} items, fewer than ${count}`, verdict: VERDICT.refuted };
 
 /** The query that states `query` and then the stage's query. Returns undefined where the stage doesn't have a query, or
@@ -337,13 +340,18 @@ export const listed = (list: TList, stages: readonly TListStage[]): TList | TLis
 
 /** Returns products with the list the stages made of the list they hold, in order, and each companion field narrowed to the
  *  items kept, or why they can't: products that don't hold the counted list their domain declares, or a stage that refuses. */
-export function listedProducts(products: Record<string, unknown>, declared: TListDeclaration, stages: readonly TListStage[]): { products: Record<string, unknown> } | TListRefusal {
+export function listedProducts(
+	products: Record<string, unknown>,
+	declared: TListDeclaration,
+	stages: readonly TListStage[],
+	partial: boolean,
+): { products: Record<string, unknown> } | TListRefusal {
 	const { items: field, fields, time, narrows } = declared;
 	const items = ItemsSchema.safeParse(products[field]);
 	const counted = CountedSchema.safeParse(products);
 	if (!items.success || !counted.success)
 		return { refused: `the step's products are missing the counted list ${field} that their domain declares, so the step returned products that don't fit its domain` };
-	const list = listed({ items: items.data, ...counted.data, ...(time === undefined ? {} : { time }), ...(fields === undefined ? {} : { fields }) }, stages);
+	const list = listed({ items: items.data, ...counted.data, partial, ...(time === undefined ? {} : { time }), ...(fields === undefined ? {} : { fields }) }, stages);
 	if ("refused" in list) return list;
 	const kept = list.items;
 	const companions = (narrows === undefined ? [] : Object.entries(narrows)).flatMap(([companion, narrow]) =>

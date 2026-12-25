@@ -708,6 +708,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
 					"Passes once a run has exited, or, for a run that stays up, once it reports that its features finished, and returns readRun's products since the cursor. A run that doesn't stay up ends with its process, so its exit code is read once it passes. It waits for that event up to the time limit of the `until` around it, and returns as soon as one arrives, so `until` calls it once. When the limit passes first, it fails with a message that the haibun run hasn't finished. The caller can then read that run, wait again, or stop it with `stop the haibun run`.",
+				refutedByRead: true,
 				contract: { actionType: OUTSIDE_ACTION.check, products: RUN_DOMAIN.read, changes: [] },
 				action: ({ run, cursor }) => this.runEnded(run, remainingWait(this.getWorld()), cursor),
 			},

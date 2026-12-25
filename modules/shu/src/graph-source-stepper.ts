@@ -258,8 +258,9 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		clusteredGraphHoldsFromSite: {
 			gwta: `clustered graph holds {type: ${DOMAIN_PERSISTED_TYPE}} {subject: ${DOMAIN_RECORD_ID}} from site {site: ${DOMAIN_PRINCIPAL_REF}}`,
 			description:
-				"Checks that this instance's merged view holds the individual of the given type and subject, served by the given site, over the same clustered surface a graph view draws, and returns the subject with the site that serves it. It is refuted where the view doesn't hold the subject or a different site serves it, and unknown where the view samples the type's records and the subject isn't in the sample.",
+				"Checks that this instance's merged view holds the individual of the given type and subject, served by the given site, over the same clustered surface a graph view draws, and returns the subject with the site that serves it. It is refuted where the view doesn't hold the subject or a different site serves it, and unknown where the instance has no record of the subject and where the view samples the type's records and the subject isn't in the sample.",
 			recordIds: { subject: "type" },
+			refutedByRead: true,
 			readsAt: Access.public,
 			contract: { products: DOMAIN_SUBJECT_SERVED },
 			// Federation-health inspection: does this instance's merged view hold {subject} (a {type} individual)

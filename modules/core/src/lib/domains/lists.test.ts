@@ -33,7 +33,7 @@ import { notComparison } from "../steps/domains/statement-ast.js";
 import * as z from "zod";
 
 /** A list that holds each item it counts. */
-const whole = (items: TList["items"]): TList => ({ items, total: items.length, saturated: false, time: "generatedAtTime" });
+const whole = (items: TList["items"]): TList => ({ items, total: items.length, saturated: false, partial: false, time: "generatedAtTime" });
 const records: TList = {
 	items: [
 		{ name: "Ada", generatedAtTime: "2026-02-01T00:00:00.000Z", count: 3, _links: { read: "zed" } },
@@ -42,6 +42,7 @@ const records: TList = {
 	],
 	total: 3,
 	saturated: true,
+	partial: false,
 	time: "generatedAtTime",
 };
 const names = (listed: TList | { refused: string }) => ("refused" in listed ? listed.refused : listed.items.map(({ name }) => name));
@@ -185,9 +186,7 @@ describe("the combinators that state how many items a list holds", () => {
 	it("return the list where it holds exactly the count, and refuse another count or a floor", () => {
 		expect(exactlyItems(3)(exact)).toEqual(exact);
 		expect(exactlyItems(2)(exact)).toEqual({ refused: "the list has 3 items, not exactly 2", verdict: VERDICT.refuted });
-		expect(exactlyItems(3)(records)).toEqual({
-			refused: "the list has 3 or more items and its exact count wasn't computed, so it can't be checked for exactly 3. Check for at least 3 instead",
-		});
+		expect(exactlyItems(3)(records)).toEqual({ refused: "the list has 3 or more items, so it can't be checked for exactly 3. Check for at least 3 instead" });
 	});
 
 	it("return the list where it holds at least the count, a floor among them, and refuse fewer", () => {
@@ -266,19 +265,19 @@ describe("a list a step's products hold", () => {
 	const products = { people: records.items, roles: ["dancer", "singer"], ...counted(records.items.length) };
 
 	it("is replaced by the list each stage made in turn, with its counts, its companions narrowed and the products' other fields kept", () => {
-		expect(listedProducts({ ...products, site: "here" }, declared, [{ listing: matchingItems("a") }, { listing: limitedItems(1) }])).toEqual({
+		expect(listedProducts({ ...products, site: "here" }, declared, [{ listing: matchingItems("a") }, { listing: limitedItems(1) }], false)).toEqual({
 			products: { site: "here", people: records.items.slice(0, 1), roles: [], total: 2, saturated: false },
 		});
-		expect(listedProducts(products, declared, [{ listing: countingItems }]), "a count doesn't hold a companion's values").toEqual({
+		expect(listedProducts(products, declared, [{ listing: countingItems }], false), "a count doesn't hold a companion's values").toEqual({
 			products: { people: [], roles: [], total: 3, saturated: false },
 		});
 	});
 
 	it("is refused where the products don't hold the counted list they declare, and with the refusal of a stage", () => {
-		expect(listedProducts({ ...products, total: undefined }, declared, [{ listing: countingItems }])).toEqual({
+		expect(listedProducts({ ...products, total: undefined }, declared, [{ listing: countingItems }], false)).toEqual({
 			refused: "the step's products are missing the counted list people that their domain declares, so the step returned products that don't fit its domain",
 		});
-		expect(listedProducts(products, declared, [{ listing: limitedItems(-2) }])).toEqual({ refused: "can't limit a list to -2 items. Give a count of 0 or more" });
+		expect(listedProducts(products, declared, [{ listing: limitedItems(-2) }], false)).toEqual({ refused: "can't limit a list to -2 items. Give a count of 0 or more" });
 	});
 });
 
@@ -292,14 +291,14 @@ describe("a list whose products declare an item schema", () => {
 
 	it("compares by a field its items declare, which the list applies and no store read takes", () => {
 		expect(declared.fields).toEqual(["noteId", "step"]);
-		expect(listedProducts(products, declared, whose("noteId", 'is "b"'))).toEqual({ products: { changes: [changes[1]], total: 1, saturated: false } });
+		expect(listedProducts(products, declared, whose("noteId", 'is "b"'), false)).toEqual({ products: { changes: [changes[1]], total: 1, saturated: false } });
 		expect(listQueries(whose("noteId", 'is "b"'), false)).toEqual([]);
 		expect(listQueries(whose("noteId", 'is "b"'))).toHaveLength(1);
 	});
 
 	it("refuses a field its items don't declare, naming the fields they declare, where the list is empty too", () => {
 		const refused = { refused: "the list's items have no field id. Use compare with one of the fields they declare: noteId, step" };
-		expect(listedProducts(products, declared, whose("id", 'is "b"'))).toEqual(refused);
-		expect(listedProducts({ changes: [], ...counted(0) }, declared, whose("id", 'is "b"'))).toEqual(refused);
+		expect(listedProducts(products, declared, whose("id", 'is "b"'), false)).toEqual(refused);
+		expect(listedProducts({ changes: [], ...counted(0) }, declared, whose("id", 'is "b"'), false)).toEqual(refused);
 	});
 });

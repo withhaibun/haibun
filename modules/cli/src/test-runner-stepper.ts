@@ -394,6 +394,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
 					"Passes once the test run in flight has ended and passed, and returns its status and the end of its output. It waits for the test run to end, up to the time limit of the `until` around it, as in `until the test run has passed within 300s`. The supervisor responds when the test run exits or its features finish, so `until` calls this step once whatever the limit. When a test run ends without passing, this step fails with its last output and `until` ends at once. When the limit passes first, the step fails, so a test run that hangs doesn't block the process.",
+				refutedByRead: true,
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_READ, changes: [] },
 				action: async () => {
 					const tracked = this.inFlight;

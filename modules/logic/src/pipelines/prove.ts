@@ -9,7 +9,7 @@
  */
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
 import { refusedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import { StatedRecords } from "@haibun/core/lib/steps/pipelines/judged-records.js";
+import { StatedRecords, unreadRefusal } from "@haibun/core/lib/steps/pipelines/judged-records.js";
 import { IndividualAddressSchema } from "@haibun/core/lib/domains/references.js";
 import { domainOfTerm, normalizeDomainKey, refTargetOf } from "@haibun/core/lib/domains/domains.js";
 import { textOfValue } from "@haibun/core/lib/steps/domains/value-text.js";
@@ -65,7 +65,7 @@ import {
 	type TWaypointEffect,
 } from "../domains/logic.js";
 import { FAILED_CAUSE, joinedParam, quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
-import { atom, lineVerdictSaid, list, whyText } from "../derivations/terms.js";
+import { atom, lineVerdictSaid, list, UNREAD, whyText } from "../derivations/terms.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { containment } from "./containment.js";
 import { ClassExpressionClaims } from "./members.js";
@@ -505,6 +505,8 @@ class Proof {
 	 *  disjunction's parts the engine keeps, so a waypoint proved by it reads that the record isn't held. */
 	private refusedBy(path: readonly number[], { why }: Pick<TCloseRequest, "why">): { refused?: TRefusalCause; remedy?: TRemedy; contract?: TContractRefusal } {
 		const unread = this.partsOf(path).find((one) => !one.ok && one.refused?.cause === REFUSAL_CAUSE.unheld && verdictOf(one) === VERDICT.refuted);
+		// A quantifier whose caller can't read each member of its domain has no part that determined its verdict.
+		if (why === UNREAD && unread === undefined) return unreadRefusal();
 		const part = unread ?? (why === "expired" ? this.firstFailedPart(path) : Array.isArray(why) ? this.results.get(keyOf(why)) : undefined);
 		if (part === undefined || part.ok) return {};
 		const { refused, remedy, contract } = part;
@@ -554,11 +556,11 @@ class Proof {
 	}
 
 	/** Reads a quantifier's members inside each context its bindings name, under the authority and read scope of a dispatched step,
-	 *  and returns them as rows, or the read's refusal. */
+	 *  and returns them as rows, or as partial where the caller can't read each one, or the read's refusal. */
 	private async members(path: readonly number[], { node, bindings }: TNodeRequest): Promise<string> {
 		try {
-			const members = await this.withinContexts(bindings, () => runNested(() => this.membersOf(path, node)));
-			return `rows(${list(members.map(atom))})`;
+			const { members, partial } = await this.withinContexts(bindings, () => runNested(() => this.membersOf(path, node)));
+			return `${partial ? "partial" : "rows"}(${list(members.map(atom))})`;
 		} catch (caught) {
 			return `refused(${atom(errorDetail(caught))})`;
 		}
@@ -566,14 +568,14 @@ class Proof {
 
 	/** A quantifier's members, as the stages of the statement it ends select them from its domain, which ended by the quantifier's
 	 *  start, by the value its variable binds. */
-	private async membersOf(path: readonly number[], id: string): Promise<string[]> {
+	private async membersOf(path: readonly number[], id: string): Promise<{ members: string[]; partial: boolean }> {
 		const opened = this.opened.get(keyOf(path));
 		if (opened === undefined) throw this.differentBuilds("reads the members of a quantifier it didn't open");
 		const { domain } = quantifierOf(this.openedArgs(path));
-		const items = await this.ctx.world.shared.getDomainMembers(domain, opened.at, opened.step.listings === undefined ? [] : opened.step.listings);
+		const { items, partial } = await this.ctx.world.shared.getDomainMembers(domain, opened.at, opened.step.listings === undefined ? [] : opened.step.listings);
 		const byMember = new Map(items.map((item) => [String(boundValue(item)), item]));
 		this.quantified.set(id, { domain, items: byMember });
-		return [...byMember.keys()];
+		return { members: [...byMember.keys()], partial };
 	}
 
 	private ruleOf(outcome: string): TWaypointRule {

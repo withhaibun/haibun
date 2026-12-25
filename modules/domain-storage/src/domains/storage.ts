@@ -221,6 +221,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			gwta: `{what: ${DOMAIN_FILE_PATH}} has the contents of {where: ${DOMAIN_FILE_PATH}}`,
 			description: "Compares the two files byte by byte and passes when their contents are the same. Fails with both paths when the contents differ.",
 			capability: READ_FILES_ACTION,
+			refutedByRead: true,
 			contract: {},
 			action: ({ what, where }) => {
 				const c1 = this.readFile(what, "binary");

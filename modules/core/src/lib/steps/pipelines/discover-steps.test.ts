@@ -40,7 +40,7 @@ describe("the concern catalog discovery reads", () => {
 		expect(Object.keys(rebuilt.persisted)).toContain("Gadget");
 		expect(rebuilt.persisted.Gadget?.keys, "a type without keys states none").toEqual([]);
 		const products = { steps: [], steppers: [], domains: {}, concerns: rebuilt, predicates: [], total: 0, saturated: false };
-		const read = (text: string) => listedProducts(products, STEP_DEFINITIONS_LIST, [{ listing: matchingItems(text) }]);
+		const read = (text: string) => listedProducts(products, STEP_DEFINITIONS_LIST, [{ listing: matchingItems(text) }], false);
 		expect(read("gadget"), "a caller that names a type reads its concern").toMatchObject({ products: { concerns: { persisted: { Gadget: expect.anything() } } } });
 		expect(Object.keys((read("gadget") as { products: { concerns: typeof rebuilt } }).products.concerns.persisted)).toEqual(["Gadget"]);
 		expect((read("no such type") as { products: { concerns: typeof rebuilt } }).products.concerns.persisted).toEqual({});

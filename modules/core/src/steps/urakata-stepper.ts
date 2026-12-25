@@ -131,6 +131,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 		urakataIsRunning: {
 			gwta: `urakata is running {id: ${URAKATA_ID_DOMAIN}}`,
 			description: "Holds where the urakata of the id is running, and refuses where it was stopped. It fails where the id isn't registered.",
+			refutedByRead: true,
 			readsAt: Access.private,
 			contract: {},
 			action: ({ id }) => {

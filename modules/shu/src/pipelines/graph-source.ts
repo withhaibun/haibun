@@ -5,8 +5,6 @@
  */
 import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, actionRefuted } from "@haibun/core/lib/domains/util.js";
-import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
-import { refutedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { AUTHORITY_STEPPER } from "@haibun/core/lib/steps/domains/stepper-names.js";
 import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
 import { hypermediaDomainMap, linkVocabularyFor, persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
@@ -230,7 +228,7 @@ export class GraphSource {
 		}
 		if (cluster !== undefined && (cluster.omittedCount > 0 || cluster.saturated === true))
 			return actionNotOK(`the clustered graph samples ${cluster.sampledCount} of the ${type} records, and ${subject} isn't among them`);
-		return refutedResult(unheldRefusal({ label: type, id: subject }));
+		return actionRefuted(`the clustered graph holds no ${type} ${subject}`);
 	}
 
 	/** The options each sub-search field of `label` offers, every one a value and the label it is chosen by: an enum's or a facet's text

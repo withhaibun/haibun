@@ -341,6 +341,9 @@ type TStepperStepBase = TStepReads & {
 	 * names both.
 	 */
 	recordIds?: Record<string, string>;
+	/** Set where what the step reads makes its statement false, or where its statement isn't about records. Without it the step finds its statement false because it reads no record that
+	 *  makes it true. A caller that doesn't read every record can't be told that there is none, so for it such a statement is unknown (`judgedByRead`). */
+	refutedByRead?: true;
 	/**
 	 * Maps each parameter that takes a record's fields to the parameter that names the record's type.
 	 * `create {label} {data}` declares `{ data: "label" }`. The fields are those the named type's schema states, so a

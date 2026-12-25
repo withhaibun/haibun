@@ -10,7 +10,7 @@ export const FAILS_STEP_MESSAGE = "test fail";
 const TestSteps = class TestSteps extends AStepper {
 	description = "Steps that pass, fail or throw, for tests of how a run treats each outcome.";
 	steps = declareSteps({
-		fails: { description: TEST_STEP, gwta: "fails", contract: {}, readsAt: Access.public, action: async () => Promise.resolve(actionRefuted(FAILS_STEP_MESSAGE)) },
+		fails: { description: TEST_STEP, gwta: "fails", refutedByRead: true, contract: {}, readsAt: Access.public, action: async () => Promise.resolve(actionRefuted(FAILS_STEP_MESSAGE)) },
 		test: { description: TEST_STEP, exact: "have a test", action: async () => Promise.resolve(actionOK()) },
 		passes: { description: TEST_STEP, exact: "passes", action: async () => Promise.resolve(actionOK()) },
 		throws: {
