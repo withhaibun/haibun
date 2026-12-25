@@ -11,7 +11,7 @@ import {
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_JSON,
 	DOMAIN_NUMBER,
-	DOMAIN_READ_STATEMENT,
+	DOMAIN_CONJUNCTS,
 	DOMAIN_STATEMENT,
 	DOMAIN_STRING,
 	DOMAIN_TITLE,
@@ -20,7 +20,7 @@ import {
 	registerDomains,
 } from "../../domains/domains.js";
 import { fromJsonText, notJsonTextRefusal } from "../../domains/json-text.js";
-import { statementList } from "../derivations/statement-ast.js";
+import { CONJUNCTION_PATTERN } from "../domains/connectives.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareDomain } from "../../domains/declared-at.js";
 
@@ -185,7 +185,7 @@ describe("the input a call sends to another host", () => {
 		expect(await sentFor(reads("held.id", Origin.defined), { id: "at {theirs}" })).toBe('within reads "at {theirs}"');
 	});
 
-	it("states each statement of a list by its values, the one that holds a comma in quotes, and a background a statement names by its name", async () => {
+	it("states each statement a connective joins by its values, with the connective's words between them, and a background a statement names by its name", async () => {
 		const world = getTestWorldWithOptions();
 		await world.shared.set({ term: "held", value: { id: "urn:a" }, domain: DOMAIN_JSON, origin: Origin.var }, { in: "test", seq: [0], when: "test" });
 		const pair = step("reads {one: string}, {two: string}", {
@@ -195,13 +195,8 @@ describe("the input a call sends to another host", () => {
 		const names = { names: { term: "lib", domain: DOMAIN_BACKGROUND_NAMES, origin: Origin.defined } };
 		const named = step(`Backgrounds: {names: ${DOMAIN_BACKGROUND_NAMES}}`, names, new Map([["names", [reads("a line of lib", Origin.quoted)]]]));
 		const held = [reads("held.id", Origin.defined), pair, named];
-		const listing = step(
-			`checks {list: ${DOMAIN_READ_STATEMENT}}`,
-			{ list: { term: "as written", domain: DOMAIN_READ_STATEMENT, origin: Origin.defined } },
-			new Map([["list", held]]),
-		);
-		const { list } = await callInput(listing, world);
-		expect(statementList(String(list))).toEqual(['reads "urn:a"', 'reads "urn:a", "b"', "Backgrounds: lib"]);
+		const joining = step(CONJUNCTION_PATTERN, { statements: { term: "as written", domain: DOMAIN_CONJUNCTS, origin: Origin.defined } }, new Map([["statements", held]]));
+		expect(await callInput(joining, world)).toEqual({ statements: 'reads "urn:a" and reads "urn:a", "b" and Backgrounds: lib' });
 	});
 
 	it("refuses a parameter whose domain refuses its value, by its field", async () => {

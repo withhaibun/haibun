@@ -4,7 +4,7 @@ import { OK, Origin } from "../../domains/protocol.js";
 import { AStepper } from "../domains/stepper.js";
 import { leadingLiteral, lineOfCall, mapInputToStepValues, namedInterpolation, phraseMatch, statesText, undeclaredParameterRefusal } from "./named-vars.js";
 import { onOneLine } from "../domains/quoted-term.js";
-import { statementList } from "./statement-ast.js";
+import { textsJoined } from "./line-readings.js";
 import { Resolver } from "../../actuality/pipelines/resolver.js";
 import { createSteppers } from "../../domains/util.js";
 import { getDefaultWorld } from "../../test/lib.js";
@@ -134,13 +134,13 @@ describe("a quoted term", () => {
 		}
 	});
 
-	it("stays within its statement, in a statement that holds that one and in a list of statements", () => {
+	it("stays within its statement, in a statement that holds that one and in statements a connective joins", () => {
 		for (const { line } of lines) {
 			expect(valuesIn("until {statements: statement} within {limit: duration}", `until ${line} within 10s`), line).toMatchObject({
 				statements: { term: line },
 				limit: { term: "10s" },
 			});
-			expect(statementList(`${line}, passes`), line).toEqual([line, "passes"]);
+			expect(textsJoined(`${line} and passes`), line).toEqual([line, "passes"]);
 		}
 	});
 

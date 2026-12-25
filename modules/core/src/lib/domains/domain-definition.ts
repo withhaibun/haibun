@@ -143,11 +143,9 @@ export type TDomainDefinition = {
 	names?: (term: string) => boolean;
 	/** Whether its value is the term its line writes and not a variable or an environment value the term names. */
 	written?: boolean;
-	// U-DECISION: a domain states that it holds a list of statements, so core's statement reads a conjunction's and a disjunction's
-	// statements without naming the logic module's domains.
-	/** Whether its written term is a list of statements its commas separate, as a conjunction's or a disjunction's is, so a
-	 *  line's statement parses each of them. */
-	statements?: true;
+	/** Whether its term holds the words of a connective as its own, as a class expression's `and` is. A bare term of another domain doesn't hold one outside quotes, since
+	 *  a connective there joins two statements. */
+	holdsConnectives?: true;
 	/** Whether a written domain reads the value of a variable its line names in backticks, as a composed record's data is read, while a
 	 *  bare or a quoted term stays the term its line writes. */
 	readsVariable?: true;

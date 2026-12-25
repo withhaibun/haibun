@@ -39,7 +39,7 @@ describe("a11y test from uri", () => {
 				path: "/features/test.feature",
 				content: `
 go to the "${PASSES_URI}" webpage
-page is accessible accepting serious "99" and moderate "90"
+page is accessible accepting serious "99" moderate "90"
 `,
 			},
 		];
@@ -54,7 +54,7 @@ page is accessible accepting serious "99" and moderate "90"
 				path: "/features/test.feature",
 				content: `
 go to the "${FAILS_URI}" webpage
-page is accessible accepting serious "0" and moderate "0"
+page is accessible accepting serious "0" moderate "0"
 `,
 			},
 		];

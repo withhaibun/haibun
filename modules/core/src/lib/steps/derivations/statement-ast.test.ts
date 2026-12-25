@@ -1,11 +1,13 @@
 /**
- * A statement as data: a list of statements separates at its commas outside a quoted term or a JSON value, two statements are
- * the same where their functors and arguments are, a comparison renders through `whose`'s phrase for its operator, and the
- * schema holds each kind of expression. Parsing a line through the steps it resolves to is in `statement-asts.integration.test.ts`.
+ * A statement as data: two statements are the same where their functors and arguments are, statements a connective joins render with
+ * its words between them, a comparison renders through `whose`'s phrase for its operator, and the schema holds each kind of
+ * expression. Parsing a line through the steps it resolves to is in `statement-asts.integration.test.ts`.
  */
 import { describe, expect, it } from "vitest";
 import { EXPR, StatementAstSchema, whoseOperatorRefusal, type TStatementAst } from "../domains/statement-ast.js";
-import { astOfValues, astToLine, sameStatement, statedUnder, statementList, statementListTerm, unstatedPlaceholderRefusal, universalOf } from "./statement-ast.js";
+import { astOfValues, astToLine, joinedWithinRefusal, sameStatement, unstatedPlaceholderRefusal } from "./statement-ast.js";
+import { CONJUNCTION_PATTERN, DISJUNCTION_PATTERN, IMPLICATION_PATTERN } from "../domains/connectives.js";
+import { NOT_THAT_GWTA } from "../domains/contract.js";
 import { Origin } from "../../domains/protocol.js";
 import { DOMAIN_FIELD_COMPARISON, DOMAIN_STRING } from "../../domains/domains.js";
 
@@ -16,53 +18,30 @@ const ast = (functor: string, ...args: [string, TStatementAst["args"][number]["e
 	options: [],
 });
 
-describe("a list of statements", () => {
-	it("is separated at its commas, apart from a comma inside a quoted or backticked term or a JSON value", () => {
-		expect(statementList('fails, variable pair is "a,b", show `x,y`, set j to {"a": 1, "b": [2, 3]}')).toEqual([
-			"fails",
-			'variable pair is "a,b"',
-			"show `x,y`",
-			'set j to {"a": 1, "b": [2, 3]}',
-		]);
+/** The pattern of each functor the tests render: the connectives', a prefix that takes one clause, and a step's own words. */
+const PATTERNS: Readonly<Record<string, string>> = { and: CONJUNCTION_PATTERN, or: DISJUNCTION_PATTERN, if: IMPLICATION_PATTERN, not: NOT_THAT_GWTA };
+const lineOf = (statement: TStatementAst): string => astToLine(statement, (functor) => PATTERNS[functor] ?? functor, {});
+const holding = (functor: string, name: string, statement: TStatementAst): TStatementAst => ast(functor, [name, { kind: EXPR.statement, statement }]);
+const joining = (functor: "and" | "or", ...statements: TStatementAst[]): TStatementAst =>
+	ast(functor, [functor === "and" ? "statements" : "alternatives", { kind: EXPR.statements, statements }]);
+
+describe("a statement that joins others", () => {
+	const [a, b, c] = [ast("a"), ast("b"), ast("c")];
+	const implied = (condition: TStatementAst, action: TStatementAst): TStatementAst =>
+		ast("if", ["condition", { kind: EXPR.statement, statement: condition }], ["action", { kind: EXPR.statement, statement: action }]);
+
+	it("renders its connective's words between the lines of the statements, where each holds together at least as tightly as the connective takes", () => {
+		expect(lineOf(joining("and", a, b, c))).toBe("a and b and c");
+		expect(lineOf(joining("or", joining("and", a, b), c))).toBe("a and b or c");
+		expect(lineOf(implied(joining("or", a, b), joining("and", b, c)))).toBe("if a or b then b and c");
+		expect(lineOf(joining("and", holding("not", "statements", a), b))).toBe("not that a and b");
 	});
 
-	it("reads a statement that is one quoted or backticked term as its text, and one that starts and ends with terms of its own as it is written", () => {
-		expect(statementList('"at least 1, show steps", `counting show steps`, "say \\"a\\", then \\"b\\""')).toEqual([
-			"at least 1, show steps",
-			"counting show steps",
-			'say "a", then "b"',
-		]);
-		expect(statementList('"soup" is in "courses", `pot` is on `stove`')).toEqual(['"soup" is in "courses"', "`pot` is on `stove`"]);
-	});
-
-	it("is stated by one term that reads back as its statements, whatever commas and quotes they hold", () => {
-		const lists = [
-			["passes"],
-			["passes", "fails"],
-			["any of passes, fails"],
-			["any of passes, fails", "passes"],
-			['any of "soup" is in "courses", passes', '"bread" is in "courses"'],
-		];
-		for (const list of lists) {
-			const read = statedUnder("all of {statements: listed}", `all of ${statementListTerm(list)}`, (domain) => domain === "listed")?.values.statements;
-			expect(statementList(read === undefined ? "" : read.term), statementListTerm(list)).toEqual(list);
-		}
-	});
-});
-
-describe("a universal rule", () => {
-	it("reads its outcome as the last statement of its list, so a body's commas and an outcome's quoted comma stay in place", () => {
-		expect(universalOf('{dish: Dishes} where all of variable {dish} is "a, b", variable x exists, {dish} is "hot, sweet"')).toEqual({
-			variable: "dish",
-			domain: "Dishes",
-			body: 'all of variable {dish} is "a, b", variable x exists',
-			outcome: '{dish} is "hot, sweet"',
-		});
-		expect(universalOf('{dish: Dishes} where "any of {dish} is hot, {dish} is cold", {dish} is served')).toMatchObject({
-			body: "any of {dish} is hot, {dish} is cold",
-			outcome: "{dish} is served",
-		});
-		expect(universalOf("{dish: Dishes} where {dish} is edible")).toBeUndefined();
+	it("is refused where a place takes a statement that holds together more tightly, since its line would read otherwise", () => {
+		const either = joining("or", a, b);
+		expect(() => lineOf(joining("and", either, c))).toThrow(joinedWithinRefusal("a or b"));
+		expect(() => lineOf(holding("not", "statements", joining("and", a, b)))).toThrow(joinedWithinRefusal("a and b"));
+		expect(() => lineOf(joining("or", implied(a, b), c))).toThrow(joinedWithinRefusal("if a then b"));
 	});
 });
 
@@ -100,7 +79,7 @@ describe("a statement", () => {
 			field: { term: "text", domain: DOMAIN_STRING, origin: Origin.defined },
 			comparison: { term: written, domain: DOMAIN_FIELD_COMPARISON, origin: Origin.quoted },
 		};
-		const stated = astOfValues({ functor: "whose", options: [], compares: undefined, values }, pattern, {}, () => nested);
+		const stated = astOfValues({ functor: "whose", options: [], compares: undefined, values }, pattern, {}, () => [nested]);
 		expect(stated.args.at(-1)?.expr).toEqual({ kind: EXPR.comparison, operator: "eq", value: { kind: EXPR.literal, text: 'say "hi"' } });
 		expect(astToLine(stated, () => pattern, {})).toBe(`whose text ${written}`);
 	});
@@ -109,7 +88,7 @@ describe("a statement", () => {
 		const pattern = `click {target: ${DOMAIN_STRING}}( using {mode: ${DOMAIN_STRING}})?`;
 		const stated = { functor: "click", options: [], compares: undefined };
 		const target = { term: "Knock", domain: DOMAIN_STRING, origin: Origin.quoted };
-		expect(astOfValues({ ...stated, values: { target } }, pattern, {}, () => nested).args.map(({ name }) => name)).toEqual(["target"]);
-		expect(() => astOfValues({ ...stated, values: {} }, pattern, {}, () => nested)).toThrow(unstatedPlaceholderRefusal(pattern, "target"));
+		expect(astOfValues({ ...stated, values: { target } }, pattern, {}, () => [nested]).args.map(({ name }) => name)).toEqual(["target"]);
+		expect(() => astOfValues({ ...stated, values: {} }, pattern, {}, () => [nested])).toThrow(unstatedPlaceholderRefusal(pattern, "target"));
 	});
 });

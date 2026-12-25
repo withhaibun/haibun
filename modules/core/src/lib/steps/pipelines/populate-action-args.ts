@@ -9,7 +9,6 @@ import { Origin, productData, type TStepArgs, type TStepValue, type TStepValueVa
 import {
 	DOMAIN_BACKGROUND_NAMES,
 	DOMAIN_FIELD_COMPARISON,
-	DOMAIN_STATEMENT,
 	DOMAIN_STRING,
 	DOMAIN_VALUE_TERM,
 	STATEMENT_STEPS_DOMAINS,
@@ -18,6 +17,7 @@ import {
 	isPrimitiveDomain,
 	paramDomainKey,
 	registeredDomain,
+	takesOneStatement,
 } from "../../domains/domains.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
@@ -30,7 +30,7 @@ import { carriedRefusal, parseRefused, refusalError } from "../../transport/doma
 import { valueOfTerm } from "./value-terms.js";
 import { patternOfStep } from "../derivations/predicate-registry.js";
 import { literalTerm, renderStepLine, statesText } from "../derivations/named-vars.js";
-import { STATEMENT_SEPARATOR, statementListTerm } from "../derivations/statement-ast.js";
+import { joinedLine } from "../derivations/statement-ast.js";
 
 /** One parameter read: its name, the domain it takes, and its resolved value coerced to that domain. */
 type TParam = { name: string; takes: string; read: TStepValue };
@@ -191,12 +191,12 @@ async function literalLine(featureStep: TFeatureStep, world: TWorld): Promise<st
 	return renderStepLine(patternOfStep(action, action.step.rule), Object.fromEntries(terms), statedOptions(action));
 }
 
-/** The term of a parameter of the domain `takes` that states the statement, or the list of them, that `steps` holds, each line stated by its values. Undefined where the
+/** The term of a parameter of the domain `takes` that states the statement, or the statements a connective joins, that `steps` holds, each line stated by its values. Undefined where the
  *  parameter doesn't hold a statement, or names backgrounds. */
 async function literalStatements(steps: readonly TFeatureStep[] | undefined, takes: string, world: TWorld): Promise<string | undefined> {
 	if (steps === undefined || takes === DOMAIN_BACKGROUND_NAMES) return undefined;
 	const lines = await Promise.all(steps.map((step) => literalLine(step, world)));
-	return world.domains[takes]?.statements === true ? statementListTerm(lines) : lines.join(STATEMENT_SEPARATOR);
+	return joinedLine(lines, takes);
 }
 
 /** The input a transport sends for a call: each parameter's coerced value, a statement as its line with each variable it references
@@ -210,7 +210,7 @@ export async function callInput(featureStep: TFeatureStep, world: TWorld): Promi
 		read.params.map(async ({ name, takes, read: value }): Promise<[string, TStepValueValue]> => {
 			const nested = await literalStatements(featureStep.statements.get(name), takes, world);
 			if (nested !== undefined) return [name, nested];
-			return [name, takes === DOMAIN_STATEMENT ? lineOfStatementValue(StatementValueSchema.parse(value.value)) : value.value];
+			return [name, takesOneStatement(takes) ? lineOfStatementValue(StatementValueSchema.parse(value.value)) : value.value];
 		}),
 	);
 	return Object.fromEntries(sent);

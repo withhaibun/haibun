@@ -9,7 +9,7 @@ import { WayfareStepper } from "../steps/wayfare-stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 import { FEATURE_HEADING, wayfareHeading } from "../lib/domains/feature-headings.js";
 import { EXPR } from "../lib/steps/domains/statement-ast.js";
-import { DOMAIN_JSON_OBJECT, DOMAIN_NUMBER } from "../lib/domains/domains.js";
+import { DOMAIN_JSON_OBJECT, DOMAIN_NUMBER, DOMAIN_STATEMENT } from "../lib/domains/domains.js";
 import { DOMAIN_DENSITY_QUERY, DOMAIN_GRAPH_QUERY, pageBound } from "../lib/steps/domains/quad-types.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "../lib/domains/references.js";
 import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
@@ -58,7 +58,7 @@ class TestStepper extends AStepper {
 		doSomething: { description: TEST_STEP, gwta: "do something", action: () => Promise.resolve(OK) },
 		stayUp: { description: TEST_STEP, exact: "this feature stays up", action: () => Promise.resolve(OK) },
 		registerOutcome: { description: TEST_STEP, gwta: "outcome {outcome}", action: () => Promise.resolve(OK) },
-		not: { description: TEST_STEP, gwta: "not {statement}", action: () => Promise.resolve(OK) },
+		not: { description: TEST_STEP, gwta: `not {statement: ${DOMAIN_STATEMENT}}`, action: () => Promise.resolve(OK) },
 	});
 }
 

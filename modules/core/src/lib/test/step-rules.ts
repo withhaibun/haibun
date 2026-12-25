@@ -27,6 +27,7 @@ import { constructorName } from "../domains/constructor-name.js";
 import type { TFound } from "./baseline.js";
 import { EXIT_FUNCTIONS } from "./package-surfaces.js";
 import { nodesOf, sourceFiles, TEST_MODULE } from "./repository-files.js";
+import { LOOSENESS, loosenessOf, JOINING_WORDS } from "../steps/domains/connectives.js";
 import { productDomains } from "../steps/domains/contract.js";
 import { actionsRequired, capabilityAllows, isRead, stepRequirements } from "../domains/actions.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../domains/storage-port.js";
@@ -673,8 +674,12 @@ const holdsWord = (words: string, operator: string): boolean => new RegExp(`(?:^
 const RESERVED_OPERATORS = ["given", "not proved that", "count of", "does not", "do not", "is not", "matches glob", "matches regex", "has attribute"];
 /** The refused clause (`AtomicClause`), which the step that reads its statement as refused states, and no other step does. */
 const REFUSED_CLAUSE = "is refused";
-/** The implication (`Implication`), which the grammar reads from the two words on one line. */
-const IMPLICATION = ["if", "then"];
+/** The words of each connective between two statements, which a line's reading divides it at (`AndFormula`, `OrFormula`, `Implication`). */
+const CONNECTIVES = JOINING_WORDS.map((words) => words.trim());
+/** The openings that a connective states in place of a prefix, each with the connective: a pattern that opens with one would state it a second way. */
+const PREFIXED_CONNECTIVES: Readonly<Record<string, string>> = { if: "if … then", where: "if … then", whenever: "if … then", "all of": "and", "any of": "or" };
+/** Whether a pattern's words open with `opening`. */
+const opensWith = (words: string, opening: string): boolean => new RegExp(`^${opening}\\b`, "i").test(words);
 /** A modal duration (`ModalPrefix`), which the grammar attaches at the head of an assertion: `within 30s`, `after 1.5s`. A duration
  *  a placeholder holds is the step's own argument, not the grammar's. */
 const MODAL_DURATION = /\b(?:within|after)\s+\d+(?:\.\d+)?\s*(?:ms|us|s|secs?|seconds?|mins?|minutes?|hours?|days?)\b/i;
@@ -683,15 +688,18 @@ const MODAL_DURATION = /\b(?:within|after)\s+\d+(?:\.\d+)?\s*(?:ms|us|s|secs?|se
  *  comparison the grammar renames `is greater than` is the surface's `is more than`, so it stays the step's own words. */
 const COMPARATOR_NAMES = ["is less than", "is at most", "is greater than", "is at least"];
 
-/** Each step whose declared pattern doesn't read as a line of the flat grammar: it holds an operator the grammar reserves, a comma
- *  that separates none of the pattern's arguments, or a comparator name the grammar evaluates itself.
+/** Each connective the words of a pattern hold, and each prefix they open with that a connective replaces, with the connective. */
+const connectivesIn = (words: string): string[] => [
+	...CONNECTIVES.filter((connective) => holdsWord(words, connective)),
+	...Object.entries(PREFIXED_CONNECTIVES).flatMap(([opening, connective]) => (opensWith(words, opening) ? [`${opening}, which \`${connective}\` states`] : [])),
+];
+
+/** Each step whose declared pattern doesn't read as a line of the flat grammar: it holds an operator the grammar reserves, a connective or a prefix that a connective
+ *  replaces, a comma that separates none of the pattern's arguments, or a comparator name the grammar evaluates itself. The step of a connective states the connective,
+ *  and no other step does, since a line that states the step would have a second reading, as the connective's.
  *
- *  The grammar's line prefixes hold no comma, while the prefix forms the surface declares today do: a qualifier's phrase
- *  (`at store {store: store-name}, {statement: statement}`), a conditional (`where {condition: text}, {action: text}`), a combinator
- *  (`ordered by {field: text}, {statement: statement}`). Every comma of a declared pattern today separates two of its arguments, which
- *  is the place a qualifier's phrase writes one, and it is the only place a comma is legal: a comma before a word punctuates prose,
- *  which an evaluable fragment holds none of. So a pattern whose comma separates no argument is refused here, while the prefix forms
- *  the plan's step-surface row replaces with the grammar's connectives stay as they are until that row. */
+ *  A comma separates two of a pattern's arguments, as in a qualifier's phrase (`at store {store: store-name}, {statement: statement}`) and a list combinator
+ *  (`ordered by {field: text}, {statement: clause}`). A comma before a word punctuates prose, which an evaluable line doesn't hold, so it is refused. */
 export function ungrammaticalPatterns(steps: readonly TDeclaredStep[]): TFound[] {
 	return steps.flatMap(({ file, stepper, key, pattern, declaresComparison, reading }) => {
 		const name = `${stepper}.${key}`;
@@ -702,7 +710,7 @@ export function ungrammaticalPatterns(steps: readonly TDeclaredStep[]): TFound[]
 		return [
 			...RESERVED_OPERATORS.filter((operator) => holdsWord(words, operator)).map((operator) => ({ file, finding: `${RESERVED_OPERATOR}: ${name} (${operator})` })),
 			...(reading !== READING.refused && holdsWord(words, REFUSED_CLAUSE) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (${REFUSED_CLAUSE})` }] : []),
-			...(IMPLICATION.every((word) => holdsWord(words, word)) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (${IMPLICATION.join(" … ")})` }] : []),
+			...(loosenessOf(pattern) === LOOSENESS.clause ? connectivesIn(words) : []).map((stated) => ({ file, finding: `${RESERVED_OPERATOR}: ${name} (${stated})` })),
 			...(MODAL_DURATION.test(words) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (within or after a duration)` }] : []),
 			...proseCommas.map(({ index }) => {
 				const after = words.slice(index + 1);

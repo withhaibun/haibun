@@ -6,8 +6,9 @@
  * contract whose terms the registry doesn't list (`contract-declarations.ts`).
  */
 import { declaredDomains, type AStepper, type TStepAction, type TStepperStep } from "@haibun/core/lib/steps/domains/stepper.js";
-import { DOMAIN_STRING, domainParts } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_STRING, domainParts, STATEMENT_STEPS_DOMAINS } from "@haibun/core/lib/domains/domains.js";
 import { declaredSteps } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
+import { joinedLine } from "@haibun/core/lib/steps/derivations/statement-ast.js";
 import { placeholderOf, stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -22,19 +23,35 @@ export const PARSES_TWO_WAYS = "declares a pattern whose own example line doesn'
 const PARSES_ALONE = "Change the pattern so only this step parses its line, or name the other step in precludes.";
 export const STRING_PARAMETER = "takes a parameter whose domain is string, which doesn't describe what the value is";
 
-/** A pattern with each placeholder's name and domain left out, so two patterns that parse the same lines compare equal. */
-const shapeOf = (step: TStepperStep): string | undefined => (step.gwta === undefined ? step.exact : step.gwta.replace(/\{[^}]*\}/g, "{}").toLowerCase());
+/** The place of a term in a pattern's shape. */
+const SHAPE = "{}";
+/** A pattern with each placeholder's name and domain left out, and the words of a connective between two of the statements it joins, so two patterns that parse the same
+ *  lines compare equal. */
+const shapeOf = (step: TStepperStep): string | undefined =>
+	step.gwta === undefined ? step.exact : step.gwta.replace(/\{([^}]*)\}/g, (_, placeholder: string) => joinedLine([SHAPE, SHAPE], placeholderOf(placeholder).domain)).toLowerCase();
 
-/** A line that a pattern states: each placeholder given a quoted term, or a bare one where the pattern quotes it, the term
- *  `termOf` gives its domain. */
-const sampleLine = (gwta: string, termOf: (domain: string) => string): string =>
+/** The term a sample line gives a placeholder where its domain doesn't complete one. */
+const SAMPLE_TERM = "x";
+
+/** A line that a pattern states: each placeholder given the statement `statement` where its domain holds statements, two of it where a connective joins them, and
+ *  otherwise a quoted term, or a bare one where the pattern quotes it, the term `termOf` gives its domain. */
+const sampleLine = (gwta: string, statement: string, termOf: (domain: string) => string): string =>
 	gwta
 		.replace(/\([^)]*\)\?/g, "")
 		.replace(/\\(.)/g, "$1")
 		.replace(/(")?\{([^}]*)\}/g, (_, quoted: string | undefined, placeholder: string) => {
-			const term = termOf(placeholderOf(placeholder).domain);
+			const { domain } = placeholderOf(placeholder);
+			if (STATEMENT_STEPS_DOMAINS.includes(domain)) return joinedLine([statement, statement], domain);
+			const term = termOf(domain);
 			return quoted === undefined ? `"${term}"` : `"${term}`;
 		});
+
+/** The line of the first step that doesn't take a term, which a sample line states where a place takes a statement, since a line that holds a connective reads only where
+ *  each text the connective joins is a statement. */
+function sampleStatement(declared: readonly TStepAction[]): string {
+	const [line] = declared.flatMap(({ step }) => (step.gwta !== undefined && stepParts(step).length === 0 ? [sampleLine(step.gwta, SAMPLE_TERM, () => SAMPLE_TERM)] : []));
+	return line === undefined ? SAMPLE_TERM : line;
+}
 
 /** The findings of the steppers' declarations. `resolve` returns the step a line parses to, and throws where it doesn't parse to one. */
 export function declarationFindings(steppers: readonly AStepper[], resolve: (line: string) => TStepAction): TDeclarationFinding[] {
@@ -56,8 +73,9 @@ function stepFindings(steppers: readonly AStepper[], resolve: (line: string) => 
 	const completed = (domain: string): string => {
 		const complete = completions.get(domain);
 		const [term] = complete === undefined ? [] : complete("");
-		return term === undefined ? "x" : term;
+		return term === undefined ? SAMPLE_TERM : term;
 	};
+	const statement = sampleStatement(declared);
 	return declared.flatMap((one): TDeclarationFinding[] => {
 		const method = stepMethodName(one.stepperName, one.actionName);
 		const { step } = one;
@@ -69,10 +87,10 @@ function stepFindings(steppers: readonly AStepper[], resolve: (line: string) => 
 		if (step.gwta === undefined) return [];
 		const untyped = stepParts(step).flatMap(({ name, domain }) => (domainParts(domain).includes(DOMAIN_STRING) ? [name] : []));
 		if (untyped.length > 0) return [{ method, finding: `${STRING_PARAMETER}: ${untyped.join(", ")}. Give each a domain that describes its value.` }];
-		const sampled = sampleLine(step.gwta, () => "x");
+		const sampled = sampleLine(step.gwta, statement, () => SAMPLE_TERM);
 		try {
 			const first = resolve(sampled);
-			const line = step.precludes?.includes(`${first.stepperName}.${first.actionName}`) === true ? sampleLine(step.gwta, completed) : sampled;
+			const line = step.precludes?.includes(`${first.stepperName}.${first.actionName}`) === true ? sampleLine(step.gwta, statement, completed) : sampled;
 			const parsed = line === sampled ? first : resolve(line);
 			return parsed.stepperName === one.stepperName && parsed.actionName === one.actionName
 				? []

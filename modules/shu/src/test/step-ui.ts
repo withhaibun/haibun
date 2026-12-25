@@ -111,8 +111,8 @@ export const shown = (target: string): string => settles(readAtOnce.shown(target
 export const hidden = (target: string): string => settles(readAtOnce.shown(target, false));
 
 /** Primes the tap action `action`, a tap action's page target: the strip's drawer of tap actions, then the action's control in it,
- *  which closes the drawer. `where` qualifies both presses, such as `where not that …, `, or is empty. */
-export const tapAction = (action: string, where = ""): string[] => [`${where}click ${T["tap-actions-drawer"]}`, `${where}click ${action}`];
+ *  which closes the drawer. `condition` opens both lines, such as `if not that … then `, or is empty. */
+export const tapAction = (action: string, condition = ""): string[] => [`${condition}click ${T["tap-actions-drawer"]}`, `${condition}click ${action}`];
 
 /** Applies the tap action `action`, a tap action's page target, to the active `pane`, one of `PANES`: its title bar's Column
  *  actions, then the action. */
@@ -244,11 +244,11 @@ export function createStepUI(wp: WebPlaywright) {
 	 *  any other expanded child. Idempotent like expandActionsBar's mirror: each press is taken only where the bar stands
 	 *  open. The open docked bar floats over lower content (e.g. a graph), so close it before interacting with the content
 	 *  beneath it. */
-	const whereExpanded = `where ${readAtOnce.present(T["mode-select"])}, `;
+	const ifExpanded = `if ${readAtOnce.present(T["mode-select"])} then `;
 	const collapseActionsBar: TKirejiStep[] = [
 		...actionsPaneAttached,
-		...tapAction(T["tap-action-minimize"], whereExpanded),
-		`${whereExpanded}click ${T["chat-output"]}`,
+		...tapAction(T["tap-action-minimize"], ifExpanded),
+		`${ifExpanded}click ${T["chat-output"]}`,
 		`wait until ${T["mode-select"]} is gone`,
 	];
 
@@ -262,17 +262,17 @@ export function createStepUI(wp: WebPlaywright) {
 	/** Show the Index settings, which hold the type, its sub-searches, the class expression, the layout and the order. Column actions
 	 *  stand on the active pane alone, so a press on the index's title activates and opens it first. Each later press is skipped where the
 	 *  settings already show. */
-	const unlessIndexSettings = `where not that ${readAtOnce.present(T["index-settings"])}, `;
+	const ifSettingsHidden = `if not that ${readAtOnce.present(T["index-settings"])} then `;
 	const showIndexSettings: TKirejiStep[] = [
 		...activatePane(PANES.QUERY),
-		`${unlessIndexSettings}in ${PANES.QUERY}, click ${T["pane-actions"]}`,
-		`${unlessIndexSettings}click ${T["tap-action-settings"]}`,
+		`${ifSettingsHidden}in ${PANES.QUERY}, click ${T["pane-actions"]}`,
+		`${ifSettingsHidden}click ${T["tap-action-settings"]}`,
 		waitFor({ target: T["index-settings"] }),
 	];
 
 	/** Hide the Index settings through the index's Undo Settings, where they show, and wait until they are gone. */
 	const hideIndexSettings: TKirejiStep[] = [
-		`where ${readAtOnce.present(T["index-settings"])}, in ${PANES.QUERY}, click ${T["tap-undo"]("settings")}`,
+		`if ${readAtOnce.present(T["index-settings"])} then in ${PANES.QUERY}, click ${T["tap-undo"]("settings")}`,
 		`wait until ${T["index-settings"]} is gone`,
 	];
 
@@ -286,7 +286,7 @@ export function createStepUI(wp: WebPlaywright) {
 	/** Open the question's settings directly, retaining an already open drawer. */
 	const showChatSettings: TKirejiStep[] = [
 		...enterAskMode,
-		`where not that ${readAtOnce.present(T["session-select"])}, click ${T["question-settings"]}`,
+		`if not that ${readAtOnce.present(T["session-select"])} then click ${T["question-settings"]}`,
 		waitFor({ target: T["session-select"] }),
 	];
 

@@ -52,6 +52,7 @@ import {
 } from "./step-rules.js";
 import { OUTSIDE_ACTION } from "../domains/vocabularies.js";
 import { gitEnv } from "../adapters/listed-files.js";
+import { CONJUNCTION_PATTERN, DISJUNCTION_PATTERN, IMPLICATION_PATTERN } from "../steps/domains/connectives.js";
 import { TEST_STEP } from "./test-step.js";
 import { recordChange, relationChange } from "../steps/domains/contract.js";
 import { declareSteps, READING } from "../steps/domains/stepper.js";
@@ -478,7 +479,7 @@ describe("the modifiers", () => {
 	});
 });
 
-/** Steps whose patterns the flat grammar reads: three that hold a construct the grammar keeps for itself, and the patterns whose
+/** Steps whose patterns the flat grammar reads: those that hold a construct the grammar keeps for itself, those that state a connective, and the patterns whose
  *  comma separates two of the pattern's arguments, which is where a qualifier's phrase writes one. */
 class GrammarStepper extends AStepper {
 	description = "Patterns read against the flat grammar";
@@ -488,6 +489,17 @@ class GrammarStepper extends AStepper {
 		atMost: { gwta: "show the thing {thing: text} is at most {count: number}", ...ACTS },
 		qualifierAtStore: { gwta: qualifierPattern(QUALIFIER.atStore), ...ACTS },
 		whereAction: { gwta: "where {condition: text}, {action: text}", ...ACTS },
+		wheneverAction: { gwta: "whenever {condition: text}, {action: text}", ...ACTS },
+		allOf: { gwta: "all of {statements: text}", ...ACTS },
+		anyOf: { gwta: "any of {statements: text}", ...ACTS },
+		ifPresent: { gwta: "if present, {action: text}", ...ACTS },
+		sendBoth: { gwta: "send {subject: text} and {body: text}", ...ACTS },
+		sendEither: { gwta: "send {subject: text} or else {body: text}", ...ACTS },
+		sendThen: { gwta: "send {subject: text} then {body: text}", ...ACTS },
+		orderly: { gwta: "show the land of {thing: text}", ...ACTS },
+		conjunction: { gwta: CONJUNCTION_PATTERN, reading: READING.allOf, description: TEST_STEP, contract: { changes: [] } },
+		disjunction: { gwta: DISJUNCTION_PATTERN, reading: READING.anyOf, description: TEST_STEP, contract: { changes: [] } },
+		implication: { gwta: IMPLICATION_PATTERN, reading: READING.ifThen, description: TEST_STEP, contract: { changes: [] } },
 		rolledWheel: { gwta: "wheel {deltaY: number} over {target: text} at {across: text},{down: text}", ...ACTS },
 		lessThan: { gwta: "variable {thing: text} is less than {value: text}", compares: { part: "value", operator: "lt" }, ...ACTS },
 		refused: { gwta: "{statements: statement} is refused( lacking {action: step-action})?", reading: READING.refused, description: TEST_STEP, contract: { changes: [] } },
@@ -497,19 +509,28 @@ class GrammarStepper extends AStepper {
 const grammar = () => declaredSteps([{ file: STEPPER_FILE, stepper: new GrammarStepper() }]);
 
 describe("a pattern read against the flat grammar", () => {
-	it("flags a pattern that holds an operator the grammar reserves, a comma between words, and a comparator name it evaluates itself", () => {
+	it("flags a pattern that holds an operator the grammar reserves, a connective, a comma between words, and a comparator name it evaluates itself", () => {
 		const found = ungrammaticalPatterns(grammar());
-		expect(keysOf(found, RESERVED_OPERATOR), "the binding and the refused clause are the grammar's own constructs, and the step that reads refused states the clause").toEqual([
+		expect(
+			keysOf(found, RESERVED_OPERATOR),
+			"the binding, the refused clause and the connectives are the grammar's own constructs, and the step that reads each states it",
+		).toEqual([
 			"GrammarStepper.givenName (given)",
+			"GrammarStepper.whereAction (where, which `if … then` states)",
+			"GrammarStepper.wheneverAction (whenever, which `if … then` states)",
+			"GrammarStepper.allOf (all of, which `and` states)",
+			"GrammarStepper.anyOf (any of, which `or` states)",
+			"GrammarStepper.ifPresent (if, which `if … then` states)",
+			"GrammarStepper.sendBoth (and)",
+			"GrammarStepper.sendEither (or)",
+			"GrammarStepper.sendThen (then)",
 			"GrammarStepper.refusedProbe (is refused)",
 		]);
 		expect(keysOf(found, PROSE_COMMA), "a comma before a word punctuates prose, which an evaluable fragment holds none of").toEqual([
 			'GrammarStepper.proseClause (before "since")',
 		]);
 		expect(keysOf(found, COMPARATOR_NAME), "`is at most` is a comparison the grammar reads, and the step declares no comparison").toEqual(["GrammarStepper.atMost (is at most)"]);
-		expect(found, "a qualifier's phrase, a conditional's and a control's argument commas, and a step that declares the comparison its pattern states are each read").toHaveLength(
-			4,
-		);
+		expect(found, "a qualifier's phrase, a control's argument comma, and a step that declares the comparison its pattern states are each read").toHaveLength(12);
 	});
 });
 

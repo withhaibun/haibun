@@ -25,7 +25,7 @@ import {
 	DOMAIN_DOMAIN_KEY,
 	DOMAIN_DOMAIN_NAME,
 	DOMAIN_GLOB,
-	DOMAIN_STATEMENT,
+	DOMAIN_CLAUSE,
 	DOMAIN_STRING,
 	DOMAIN_TEXT,
 	DOMAIN_VARIABLE_NAME,
@@ -235,7 +235,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		setFromStatement: {
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			readsQualifiers: ["atAccess", "atStore"],
-			gwta: `set {what: ${DOMAIN_VARIABLE_NAME}} from {statement: ${DOMAIN_STATEMENT}}`,
+			gwta: `set {what: ${DOMAIN_VARIABLE_NAME}} from {statement: ${DOMAIN_CLAUSE}}`,
 			description:
 				"Proves the statement and sets the variable to the products it returns, as a structured value with dot-path access. It refuses where the statement fails or doesn't return products.",
 			action: async ({ what, statement }, featureStep) => {

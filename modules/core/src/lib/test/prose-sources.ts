@@ -80,7 +80,7 @@ const FEATURE_TEXT_RUNNERS = new Set(["passWithDefaults", "failWithDefaults", "t
 const FEATURE_PATH_PROPERTY = "path";
 const FEATURE_CONTENT_PROPERTY = "content";
 /** A feature file's builder arguments that hold a step line, as the statement domain does. */
-const STATEMENT_PROPERTIES = new Set(["statement", "statements", "condition", "action"]);
+const STATEMENT_PROPERTIES = new Set(["statement", "statements", "alternatives", "condition", "action"]);
 /** A feature file's builder arguments whose value is prose: titles, notes, a comment's text, a reason and a role. Its other arguments are a step's values. */
 const FEATURE_PROSE_PROPERTIES = new Set(["feature", "scenario", "title", "text", "note", "role", "purpose", "rationale", "description"]);
 /** The exports of a feature file whose values are its features or backgrounds, each a list of lines. */

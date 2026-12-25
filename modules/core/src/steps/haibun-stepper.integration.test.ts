@@ -405,8 +405,8 @@ describe("ends with", () => {
 });
 
 describe("backgrounds", () => {
-	it("where with Backgrounds shows condition, directive, background steps, then parent", async () => {
-		const feature = { path: "/features/test.feature", content: "where passes, Backgrounds: bg" };
+	it("an implication whose action is Backgrounds shows condition, directive, background steps, then parent", async () => {
+		const feature = { path: "/features/test.feature", content: "if passes then Backgrounds: bg" };
 		const background = { path: "/backgrounds/bg.feature", content: 'set ran to "true"\nends with "OK"' };
 		const result = await passWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
@@ -452,7 +452,7 @@ describe("backgrounds", () => {
 	});
 
 	it("background steps have correct file path", async () => {
-		const feature = { path: "/features/test.feature", content: 'set ran to "false"\nwhere variable "ran" is "false", Backgrounds: bg' };
+		const feature = { path: "/features/test.feature", content: 'set ran to "false"\nif variable "ran" is "false" then Backgrounds: bg' };
 		const background = { path: "/backgrounds/bg.feature", content: 'set ran to "true"\nends with "OK"' };
 		const result = await passWithDefaults([feature], [Haibun, TestSteps, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
@@ -464,7 +464,7 @@ describe("backgrounds", () => {
 			"test_base/backgrounds/bg.feature", // background step
 			"test_base/backgrounds/bg.feature", // background step
 			"test_base/features/test.feature", // Backgrounds step
-			"test_base/features/test.feature", // parent where
+			"test_base/features/test.feature", // the implication
 		]);
 	});
 

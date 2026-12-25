@@ -53,10 +53,10 @@ describe("a waypoint call's line", () => {
 });
 
 describe("a waypoint line", () => {
-	it("states its outcome and its proof through the waypoint step's pattern, a proof that states `with` or quotes its terms as written, and a proof in quotes as its text", () => {
+	it("states its outcome and its proof through the waypoint step's pattern, a proof that states `with`, quotes its terms or joins statements as written", () => {
 		expect(waypointDeclared('waypoint Hosts match with matches host with "*.org"')).toEqual({ outcome: "Hosts match", proof: 'matches host with "*.org"' });
 		expect(waypointDeclared('waypoint Said with "Le Artiste" is past negotiating on "signed"')).toEqual({ outcome: "Said", proof: '"Le Artiste" is past negotiating on "signed"' });
-		expect(waypointDeclared('waypoint Named with "variable name is \\"Ada\\""')).toEqual({ outcome: "Named", proof: 'variable name is "Ada"' });
+		expect(waypointDeclared('waypoint Named with variable name is "Ada" and passes')).toEqual({ outcome: "Named", proof: 'variable name is "Ada" and passes' });
 		expect(waypointDeclared("waypoint Logged in")).toEqual({ outcome: "Logged in" });
 		expect(waypointDeclared("set x to 1")).toBeUndefined();
 	});

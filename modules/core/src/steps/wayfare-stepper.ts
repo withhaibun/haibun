@@ -37,22 +37,15 @@ import type { TActionResult } from "../lib/domains/protocol.js";
 import { holdParsedRule, parsedRule, unresolvedParsedAgain } from "../lib/actuality/pipelines/stated-rules.js";
 import type { TStepInput } from "../lib/actuality/domains/actuality.js";
 import { parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
-import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE } from "../lib/domains/domains.js";
+import { DOMAIN_CLAUSE, DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE } from "../lib/domains/domains.js";
 import { Resolver, featureStepOfStatement, heldToDomains } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { assertedWaypointVerdict, proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
 import { gateOf, gatedRules } from "../lib/actuality/pipelines/waypoint-gate.js";
 import type { TFeatureEntry, TLintFinding, TWaypointEntry } from "../lib/domains/goal-resolution.js";
 import { phraseParts } from "../lib/steps/domains/phrase.js";
-import {
-	UNIVERSAL_PATTERN,
-	WAYPOINT_LABEL_PATTERN,
-	WAYPOINT_PROOF_PART,
-	WAYPOINT_WITH_PROOF_PATTERN,
-	waypointPattern,
-	type TWaypointDeclared,
-} from "../lib/steps/domains/waypoint-pattern.js";
-import { statementOf, universalDeclared, waypointDeclared } from "../lib/steps/pipelines/statement-asts.js";
+import { WAYPOINT_LABEL_PATTERN, WAYPOINT_PROOF_PART, WAYPOINT_WITH_PROOF_PATTERN, waypointPattern, type TWaypointDeclared } from "../lib/steps/domains/waypoint-pattern.js";
+import { statementOf, waypointDeclared } from "../lib/steps/pipelines/statement-asts.js";
 import { refDomainKey } from "../lib/domains/domains.js";
 import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
 import { WAYFARE_STEPPER, WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
@@ -159,9 +152,9 @@ function outcomePattern(outcome: string): Pick<TStatedRule, "outcome" | "pattern
 }
 
 /**
- * Holds a waypoint's rule from each `waypoint` line of a wayfare, each universal and each saved waypoint, and the rules over
- * step records that `after every` states. A line that unifies with a rule's outcome resolves to the `apply` step, which holds the
- * rule. The logic engine proves `ensure H` as P ∨ (¬P ∧ [A]P): either the proof P holds, or the wayfare A runs and then P holds.
+ * Holds a waypoint's rule from each `waypoint` line of a wayfare and each saved waypoint, and the rules over step records that
+ * `after every` states. A line that unifies with a rule's outcome resolves to the `apply` step, which holds the rule. The logic
+ * engine proves `ensure H` as P ∨ (¬P ∧ [A]P): either the proof P holds, or the wayfare A runs and then P holds.
  */
 export class WayfareStepper extends AStepper implements IHasCycles {
 	description = "Define and reuse wayfares with waypoints and proofs";
@@ -192,7 +185,6 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				wayfare: "Wayfare",
 				waypointWithProof: "waypoint with",
 				waypointLabel: "waypoint",
-				forEvery: "for every",
 				afterEvery: "after every",
 				ensure: ENSURE,
 			},
@@ -301,6 +293,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 					return true;
 				},
 			},
+			// C-DECISION: a rule over each value of a domain is a waypoint whose placeholder names the domain, `waypoint {meal: Meals} is edible with …`, so one step states every rule.
 			waypointWithProof: {
 				gwta: WAYPOINT_WITH_PROOF_PATTERN,
 				precludes: [`${WAYFARE_STEPPER}.waypointLabel`],
@@ -313,21 +306,6 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				description: "States a waypoint whose wayfare runs where its line is proved.",
 				contract: { changes: [] },
 				reading: READING.waypoint,
-			},
-			forEvery: {
-				gwta: UNIVERSAL_PATTERN,
-				description: "States the rule H ← B, for every {x: D} where B, H: a line that unifies with the outcome H proves the body B, with x a member of D.",
-				contract: { changes: [] },
-				reading: READING.waypoint,
-				// A universal states the rule of the waypoint line it reads as, its outcome's variable ranging over the domain. Like a waypoint
-				// line of a wayfare, the line states its rule as the feature loads and doesn't run where the feature reaches it, since its
-				// body is proved where a line binds its variable.
-				resolveFeatureLine: (line, path, _allLines, at, actualSourcePath) => {
-					const universal = universalDeclared(line);
-					if (universal === undefined) return false;
-					this.state(this.ruleOf(universal, path, [], at, at, actualSourcePath, line));
-					return true;
-				},
 			},
 			afterEvery: {
 				gwta: `after every {stepperName: ${DOMAIN_STEPPER_NAME}}, {statement: ${DOMAIN_STATEMENT}}`,
@@ -357,7 +335,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			ensure: {
 				description:
 					"Proves a waypoint's outcome: where its proof doesn't hold, its wayfare runs and its proof is proved again, P ∨ (¬P ∧ [A]P). The record of the waypoint states each part of the proof.",
-				gwta: `${ENSURE} {${WAYPOINT_OUTCOME_PARAM}:${DOMAIN_STATEMENT}}`,
+				gwta: `${ENSURE} {${WAYPOINT_OUTCOME_PARAM}: ${DOMAIN_CLAUSE}}`,
 				unique: true,
 				// An ensure of a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
 				contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },
@@ -508,8 +486,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	}
 
 	/** The rule a waypoint states from its outcome and its proof: the wayfare's lines before it that don't state a waypoint, and
-	 *  its description, the wayfare's title, or `stating`, the line of a universal rule. A background's rule applies in every
-	 *  feature, and a feature's in that feature. Throws where the wayfare's title is empty. */
+	 *  its description, the wayfare's title. A background's rule applies in every feature, and a feature's in that feature. Throws where the
+	 *  wayfare's title is empty. */
 	private ruleOf(
 		{ outcome: written, proof }: TWaypointDeclared,
 		path: string,
@@ -517,10 +495,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		start: number,
 		at: number,
 		actualSourcePath: string | undefined,
-		stating?: string,
 	): TStatedRule {
 		const source = actualSourcePath === undefined ? path : actualSourcePath;
-		const titled = stating === undefined ? WAYFARE_HEADING_LINE.exec(getActionable(itemAt(lines, start)))?.[1]?.trim() : stating;
+		const titled = WAYFARE_HEADING_LINE.exec(getActionable(itemAt(lines, start)))?.[1]?.trim();
 		if (titled === undefined || titled === "") throw new Error(untitledWayfareRefusal(written, `${source}:${at + 1}`));
 		const wayfare = lines.slice(start + 1, at).flatMap((raw, offset) => {
 			const statement = getActionable(raw);

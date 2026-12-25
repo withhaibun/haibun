@@ -3,6 +3,7 @@ import { ANCHOR_RELATIONS } from "./domains/anchor-relations.js";
 import { AStepper, PROCESS_GRANT, READING, type IHasCycles, type IHasOptions, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import {
+	DOMAIN_CLAUSE,
 	DOMAIN_STATEMENT,
 	DOMAIN_STEP_ACTION,
 	DOMAIN_REFUSAL_CAUSE,
@@ -58,9 +59,10 @@ import {
 	reasoningDomainDefinitions,
 } from "./domains/reasoning.js";
 import { DOMAIN_DERIVATION, DOMAIN_DOMAIN_GOAL, DOMAIN_LINE_STATEMENT, RESOLVE_STATEMENT, logicDomainDefinitions } from "./domains/logic.js";
-import { DOMAIN_ALTERNATIVES, DOMAIN_CONJUNCTS, readingDomainDefinitions } from "./domains/readings.js";
+import { readingDomainDefinitions } from "./domains/readings.js";
 import { DOMAIN_REFUSAL } from "@haibun/core/lib/domains/refusal.js";
 import { NOT_THAT_GWTA } from "@haibun/core/lib/steps/domains/contract.js";
+import { CONJUNCTION_PATTERN, DISJUNCTION_PATTERN, IMPLICATION_PATTERN } from "@haibun/core/lib/steps/domains/connectives.js";
 import { PLAN_CHANGES } from "./domains/plan.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -78,13 +80,15 @@ const steps: TDomainDefinition = declareDomain({
 /** What a claim's terms are named in a fault where its line lacks one its pattern names. */
 const CLAIM_TERMS = "the terms of a claim's line";
 
+// C-DECISION: a quantifier's check is one clause, so a condition on its members is a filter before it, `whose "relay" is "a", every exchange in …`, or the proof of
+// a waypoint its check names.
 /** The statements of a quantifier, as `some x in D is S` states them. */
-const QUANTIFIED = `{what: ${DOMAIN_VARIABLE_NAME}} in {domain: ${DOMAIN_DOMAIN_NAME}} is {statement: ${DOMAIN_STATEMENT}}`;
+const QUANTIFIED = `{what: ${DOMAIN_VARIABLE_NAME}} in {domain: ${DOMAIN_DOMAIN_NAME}} is {statement: ${DOMAIN_CLAUSE}}`;
 
 export default class LogicStepper extends AStepper implements IHasCycles, IHasOptions {
 	/** It starts worker threads: the reasoner's sessions, which prove a waypoint's goal and a permission's containment as any step runs. */
 	processGrants = [PROCESS_GRANT.worker];
-	description = "The logic engine that proves every step, and the readings it evaluates: negation, the unknown, implication, disjunction, the quantifiers and repetition";
+	description = "The logic engine that proves every step, and the readings it evaluates: negation, the unknown, the connectives and the quantifiers";
 	steppers: AStepper[] = [];
 
 	options = {
@@ -122,10 +126,9 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		},
 		getConcerns: () => ({
 			phrases: {
-				whenever: "whenever",
-				where: "where",
-				anyOf: "any of",
-				allOf: "all",
+				ifThen: "if … then",
+				anyOf: "or",
+				allOf: "and",
 				notThat: "not that",
 				unknownWhether: "unknown whether",
 				refused: "is refused",
@@ -168,6 +171,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 	 *  whose preview is the members `individuals of` returns for an expression. */
 	private readonly classExpressionDomain: TDomainDefinition = declareDomain({
 		...classExpressionDomainDefinition,
+		holdsConnectives: true,
 		ui: { preview: { method: stepMethodName(constructorName(this), "individualsOf"), param: "expression" } },
 		reading: (text) => expressionReading(text, this.getWorld().domains),
 		completions: (text) => expressionCompletions(text, this.getWorld().domains),
@@ -215,28 +219,27 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 	}
 
 	steps = declareSteps({
-		whenever: {
-			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-			gwta: `whenever {condition:${DOMAIN_STATEMENT}}, {action:${DOMAIN_STATEMENT}}`,
-			description: "Proves the action again while the condition holds, within the engine's bound.",
-			reading: READING.whenever,
-		},
-		where: {
+		// C-DECISION: an implication proves its action once. A line that repeats an action states what ends it and for how long, as `until <action> and <condition> within
+		// <duration>`, so no line repeats without a limit of time.
+		ifThen: {
 			contract: { changes: [] },
-			gwta: `where {condition:${DOMAIN_STATEMENT}}, {action:${DOMAIN_STATEMENT}}`,
-			description: "Proves the action where the condition holds, and holds where it doesn't: C → A.",
-			reading: READING.where,
+			gwta: IMPLICATION_PATTERN,
+			description:
+				"Proves the action where the condition is proved, and holds where the condition is refuted: C → A. Where the condition is unknown or a contradiction, the line is too, and the action isn't proved.",
+			reading: READING.ifThen,
 		},
 		anyOf: {
-			gwta: `any of {alternatives: ${DOMAIN_ALTERNATIVES}}`,
-			description: "Holds where one of the comma-separated statements holds: A ∨ B ∨ C.",
+			gwta: DISJUNCTION_PATTERN,
+			descriptionMedia: MEDIA_TYPE.markdown,
+			description: "Holds where one of the statements `or` joins holds: A ∨ B ∨ C. Each is proved in order, up to the first that holds.",
 			contract: { changes: [] },
 			reading: READING.anyOf,
 		},
 		allOf: {
-			gwta: `all of {statements: ${DOMAIN_CONJUNCTS}}`,
+			gwta: CONJUNCTION_PATTERN,
+			descriptionMedia: MEDIA_TYPE.markdown,
 			description:
-				"Holds where each comma-separated statement holds, proved in order, so a later statement reads what an earlier one set: A ∧ B ∧ C. A proof states several statements through it, as a waypoint's proof that counts a list and then compares the count.",
+				"Holds where each statement `and` joins holds, proved in order, so a later statement reads what an earlier one gave a name to: A ∧ B ∧ C. A waypoint's proof that counts a list and then compares the count joins the two.",
 			contract: { changes: [] },
 			reading: READING.allOf,
 		},
@@ -249,14 +252,14 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			reading: READING.notThat,
 		},
 		unknownWhether: {
-			gwta: `unknown whether {statements:${DOMAIN_STATEMENT}}`,
+			gwta: `unknown whether {statements: ${DOMAIN_CLAUSE}}`,
 			description:
 				"Holds where its statement is unknown, such as a call the gate refused, a goal without a fact or a claim the records don't entail, and is refuted where its statement has any other verdict. Its products hold why its statement is unknown: the refusal's cause with its fields, such as the action a refused call lacked or a claim's witness, and its remedy, or the cause failed, and the failing step's seqPath.",
 			contract: { products: DOMAIN_REFUSAL, changes: [] },
 			reading: READING.unknownWhether,
 		},
 		refused: {
-			gwta: `{statements: ${DOMAIN_STATEMENT}} is refused( lacking {action: ${DOMAIN_STEP_ACTION}})?( as {cause: ${DOMAIN_REFUSAL_CAUSE}})?`,
+			gwta: `{statements: ${DOMAIN_CLAUSE}} is refused( lacking {action: ${DOMAIN_STEP_ACTION}})?( as {cause: ${DOMAIN_REFUSAL_CAUSE}})?`,
 			description:
 				'Holds where its statement is unknown because a call was refused, and the refusal lacks the named action and has the named cause where the line names them, such as `holding only "Read:public", set x to "2" is refused lacking "VariablesStepper:set"`. It is refuted where its statement is proved, is refuted, is unknown without a refusal, or is refused otherwise, and a contradiction stays one. Its products hold the refusal\'s cause, its typed fields and its remedy.',
 			descriptionMedia: MEDIA_TYPE.markdown,

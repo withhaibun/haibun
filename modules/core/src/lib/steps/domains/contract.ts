@@ -7,7 +7,7 @@
  * fields of record types. The browser imports this module.
  */
 import * as z from "zod";
-import { DOMAIN_STATEMENT, DomainKeySchema, normalizeDomainKey } from "../../domains/domains.js";
+import { DOMAIN_CLAUSE, DomainKeySchema, normalizeDomainKey } from "../../domains/domains.js";
 import type { TVerdict } from "../../domains/protocol.js";
 import type { TRecordName, WRITE_VERB } from "../../records/domains/unit.js";
 import { isRead, leavesRecord } from "../../domains/actions.js";
@@ -70,7 +70,7 @@ export function edge(definition: { readonly topology: Pick<THypermediaTopology, 
 export type TRelation = { readonly name: string; readonly phrase: string; readonly rules: string };
 
 /** The phrase of the `not that` combinator, which states the negation of a step's line and of a statement of facts. */
-export const NOT_THAT_GWTA = `not that {statements:${DOMAIN_STATEMENT}}`;
+export const NOT_THAT_GWTA = `not that {statements: ${DOMAIN_CLAUSE}}`;
 /** The place of `NOT_THAT_GWTA` that holds the negated statement. */
 export const NEGATED_PLACE = "statements";
 

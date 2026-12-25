@@ -4,7 +4,7 @@ This module checks the current page's accessibility with [axe-core](https://gith
 engine for the rules of the Web Content Accessibility Guidelines (WCAG). It uses the page that `@haibun/web-playwright`
 holds.
 
-`page is accessible accepting serious "0" and moderate "2"` checks the page and passes when it has at most that many
+`page is accessible accepting serious "0" moderate "2"` checks the page and passes when it has at most that many
 serious and moderate violations. A critical violation counts as a serious one. A failure states the counts found and the counts accepted.
 
 Where a storage stepper is defined, the step saves a report of the check as an HTML artifact. The report is a static

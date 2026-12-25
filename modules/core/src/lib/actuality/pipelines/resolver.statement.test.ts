@@ -11,12 +11,11 @@ import { createSteppers } from "../../domains/util.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
 import { quotedTerm } from "../../steps/domains/quoted-term.js";
+import { CONJUNCTION_PATTERN } from "../../steps/domains/connectives.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
 import { declareDomain } from "../../domains/declared-at.js";
 
-/** A domain whose value is a list of statements, as a conjunction's is. */
-const DOMAIN_LISTED = "listed-statements";
 /** A domain that refuses each term but one, as a class expression refuses a class the ontology doesn't hold yet. */
 const DOMAIN_NAMED = "named";
 
@@ -26,7 +25,7 @@ class StatementStepper extends AStepper {
 	steps = declareSteps({
 		meta: { description: TEST_STEP, gwta: `meta {action: ${DOMAIN_STATEMENT}}`, action: async () => Promise.resolve(OK) },
 		base: { description: TEST_STEP, gwta: "base action", action: async () => Promise.resolve(OK) },
-		each: { description: TEST_STEP, gwta: `each of {statements: ${DOMAIN_LISTED}}`, action: async () => Promise.resolve(OK) },
+		each: { description: TEST_STEP, gwta: CONJUNCTION_PATTERN, action: async () => Promise.resolve(OK) },
 		named: { description: TEST_STEP, gwta: `named {name: ${DOMAIN_NAMED}}`, action: async () => Promise.resolve(OK) },
 		holds: { description: TEST_STEP, gwta: '"{item}" is in {list}', action: async () => Promise.resolve(OK) },
 		prose: { description: TEST_STEP, prose: true, action: async () => Promise.resolve(OK) },
@@ -34,7 +33,6 @@ class StatementStepper extends AStepper {
 	cycles = {
 		getConcerns: () => ({
 			domains: [
-				declareDomain({ selectors: [DOMAIN_LISTED], schema: z.string().min(1), written: true, statements: true, description: "Statements separated by commas" }),
 				declareDomain({ selectors: [DOMAIN_NAMED], schema: z.string(), refuses: (term) => (term === "declared" ? undefined : "isn't declared yet"), description: "A name" }),
 			],
 		}),
@@ -67,22 +65,27 @@ describe("statement variable validation", () => {
 });
 
 describe("a statement a line holds", () => {
-	it("is parsed at load to the steps it resolves to, at each depth and in each list, so a reader doesn't parse the line again", () => {
-		const step = itemAt(itemAt(resolving("meta each of base action, meta base action"), 0).featureSteps, 0);
-		const [listed] = step.statements.get("action") ?? [];
-		expect(listed?.action.actionName).toBe("each");
-		expect(listed?.statements.get("statements")?.map(({ in: line, seqPath }) => [line, seqPath])).toEqual([
-			["base action", [1, 0, 0]],
-			["meta base action", [1, 0, 1]],
+	it("is parsed at load to the step it resolves to, at each depth, and each a connective joins to its own, so a reader doesn't parse the line again", () => {
+		const step = stepOf("base action and meta meta base action");
+		expect(step.action.actionName).toBe("each");
+		const joined = step.statements.get("statements");
+		expect(joined?.map(({ in: line, seqPath }) => [line, seqPath])).toEqual([
+			["base action", [1, 0]],
+			["meta meta base action", [1, 1]],
 		]);
+		expect(
+			joined
+				?.at(-1)
+				?.statements.get("action")
+				?.map(({ in: line, seqPath }) => [line, seqPath]),
+		).toEqual([["meta base action", [1, 1, 0]]]);
 	});
 
-	it("refuses the feature at load, with the line's source, where a nested statement or one of a list doesn't resolve", () => {
+	it("refuses the feature at load, with the line's source, where a nested statement doesn't resolve", () => {
 		const notResolving = lineMatchesNoStepRefusal("not-an-action");
 		expect(() => resolving("base action\nmeta meta not-an-action")).toThrow(
 			featureLineRefusal("f1", 2, statementDoesNotResolve("meta not-an-action", statementDoesNotResolve("not-an-action", notResolving))),
 		);
-		expect(() => resolving("each of base action, not-an-action")).toThrow(featureLineRefusal("f1", 1, statementDoesNotResolve("not-an-action", notResolving)));
 	});
 
 	it("names the background that states the line, and the line's number in it, where a background's line doesn't resolve", () => {
@@ -94,26 +97,20 @@ describe("a statement a line holds", () => {
 		);
 	});
 
-	it("is the text of the one quoted or backticked term that states it, and is as it is written where it starts and ends with terms of its own", () => {
-		const [soup, bread, said] = ['"soup" is in "courses"', '"bread" is in "baskets"', `${quotedTerm('"a" is in "b"')} is in "courses"`];
-		for (const statement of [soup, said]) for (const written of [statement, quotedTerm(statement)]) expect(heldBy(`meta ${written}`), written).toEqual([statement]);
-		expect(heldBy("meta `base action`")).toEqual(["base action"]);
-		for (const list of [`${soup}, ${bread}`, quotedTerm(`${soup}, ${bread}`)]) expect(heldBy(`each of ${list}`), list).toEqual([soup, bread]);
-		expect(heldBy(`each of ${quotedTerm(`each of ${soup}, ${bread}`)}, base action`), "an item in quotes is one statement").toEqual([`each of ${soup}, ${bread}`, "base action"]);
+	it("is as it is written, and is refused within quotes or backticks, which a line states a term by and not a statement", () => {
+		const [soup, said] = ['"soup" is in "courses"', `${quotedTerm('"a" is in "b"')} is in "courses"`];
+		for (const statement of [soup, said]) expect(heldBy(`meta ${statement}`), statement).toEqual([statement]);
+		for (const written of ['"base action"', "`base action`"])
+			expect(() => resolving(`meta ${written}`), written).toThrow(statementDoesNotResolve(written, lineMatchesNoStepRefusal(written)));
+		expect(lineMatchesNoStepRefusal('"base action"')).toContain("without its outer quotes");
 	});
 
 	it("refuses a statement that matches no step where it is written as prose, which passes without an action", () => {
 		expect(stepOf("- a list item").action.actionName, "a feature's own line is prose").toBe("prose");
 		for (const prose of ["The soup is hot.", "- a list item", "[]"]) {
 			const refusal = featureLineRefusal("f1", 1, statementDoesNotResolve(prose, lineMatchesNoStepRefusal(prose)));
-			for (const line of [`meta ${prose}`, `each of ${prose}`, `each of base action, ${prose}`]) expect(() => resolving(line), line).toThrow(refusal);
+			expect(() => resolving(`meta ${prose}`)).toThrow(refusal);
 		}
-	});
-
-	it("refuses a statement in quotes that holds a quote without a backslash, and states how to write it", () => {
-		const written = '"named "declared""';
-		expect(() => resolving(`meta ${written}`)).toThrow(statementDoesNotResolve(written, lineMatchesNoStepRefusal(written)));
-		expect(lineMatchesNoStepRefusal(written)).toContain("Escape each quote");
 	});
 
 	it("holds a line's terms to their domains at load, and a nested statement's where it runs, after the lines that declare them", () => {

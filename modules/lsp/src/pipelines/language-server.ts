@@ -174,22 +174,7 @@ export class LanguageServer {
 			if (onLine === undefined) stepsByLine.set(lineNumber, [placed]);
 			else onLine.push(placed);
 		}
-		this.#startResolution(path);
-		const resolver = this.#resolver([]);
-		return classifyDocument({
-			lines: document.getText().split("\n"),
-			stepsByLine,
-			prosePaintsAsComment: path.endsWith(FEATURE_EXTENSION),
-			resolveStatement: (statement) => {
-				// A nested statement that doesn't resolve paints as a plain argument.
-				if (resolver === undefined) return undefined;
-				try {
-					return resolver.findSingleStepAction(statement);
-				} catch {
-					return undefined;
-				}
-			},
-		});
+		return classifyDocument({ lines: document.getText().split("\n"), stepsByLine, prosePaintsAsComment: path.endsWith(FEATURE_EXTENSION) });
 	}
 
 	/** Resolves a document, holds the steps it resolved, and sends its diagnostics. */
@@ -218,8 +203,8 @@ export class LanguageServer {
 		const resolver = new Resolver(this.#steppers, backgrounds);
 		if (resolver.backgroundWarnings.length > 0) this.#log.warn(`[LspStepper] a background line of ${path} doesn't resolve: ${JSON.stringify(resolver.backgroundWarnings)}`);
 		const { steps, stated, errors } = resolver.findFeatureStepsTolerant(expansion.feature);
-		// A line of a wayfare and a universal rule paint as the step they state, though they don't run where the feature reaches them. One that doesn't
-		// resolve is a problem, as a line that runs is.
+		// A line of a wayfare paints as the step it states, though it doesn't run where the feature reaches it. One that doesn't resolve is a
+		// problem, as a line that runs is.
 		const statedSteps = stated.map((featureLine) => ({
 			featureLine,
 			step: resolver.statementOfLine(getActionable(featureLine.line), { path: featureLine.feature.path, lineNumber: featureLine.lineNumber }, []),

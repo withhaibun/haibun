@@ -7,14 +7,26 @@ const { feature, scenario } = withAction(new Haibun());
 export const features: TKirejiExport = {
 	"Combinators and quantifiers": [
 		feature({ feature: "Combinators and quantifiers" }),
-		`A statement reads as proved, refuted, unknown or a contradiction, Belnap's [four-valued logic](https://plato.stanford.edu/entries/logic-manyvalued/), under the [Open-World Assumption](https://www.w3.org/TR/owl2-primer/): a statement the records don't prove is unknown, not false. Each combinator has one formal reading in any position: not that holds where its statement is refuted and passes an unknown or a contradiction through, unknown whether holds where its statement is unknown, where is implication, any of is disjunction, some and every quantify over a closed domain, and whenever repeats an activity while its condition holds.`,
+		`A statement reads as proved, refuted, unknown or a contradiction, Belnap's [four-valued logic](https://plato.stanford.edu/entries/logic-manyvalued/), under the [Open-World Assumption](https://www.w3.org/TR/owl2-primer/): a statement the records don't prove is unknown, not false. Each combinator has one formal reading in any position: \`not that\` holds where its statement is refuted and passes an unknown or a contradiction through, \`unknown whether\` holds where its statement is unknown, \`if … then\` is implication, \`and\` is conjunction, \`or\` is disjunction, and \`some\` and \`every\` quantify over a closed domain.`,
 
 		scenario({ scenario: "Negation, implication and disjunction" }),
 		"not that variable neverSet exists",
-		'where variable neverSet exists, ends with "not OK"',
+		'if variable neverSet exists then ends with "not OK"',
 		'set present to "yes"',
-		'any of "variable neverSet exists, variable present exists"',
+		"variable neverSet exists or variable present exists",
 		"not that not that variable present exists",
+
+		scenario({ scenario: "A line that joins statements has one reading" }),
+		"`and` joins statements more tightly than `or` does, and `or` more tightly than `if … then`. `not that` negates the one clause that follows it, up to the next connective. So a line doesn't need a parenthesis, and a line that would read in two ways is refused with both readings.",
+		'set starter to "soup"',
+		'set main to "pasta"',
+		"not that variable dessert exists and variable main exists",
+		"variable starter exists and variable dessert exists or variable main exists",
+		'if variable main exists and variable dessert exists then ends with "not OK"',
+		"A waypoint names a statement that joins others, so another line negates the whole of it by that name.",
+		wayfareHeading("Plan a meal"),
+		"waypoint A meal has each course with variable starter exists and variable main exists and variable dessert exists",
+		"not that A meal has each course",
 
 		scenario({ scenario: "Every holds over an empty domain and some doesn't" }),
 		'set of Meals is ["dinner", "lunch"]',
@@ -27,10 +39,10 @@ export const features: TKirejiExport = {
 		'set of Allowed is ["example.com"]',
 		'every host in Hosts is some domain in Allowed is matches {host} with "*{domain}"',
 
-		scenario({ scenario: "Whenever repeats its action while the condition holds" }),
+		scenario({ scenario: "Until runs an action again until the condition joined to it holds" }),
 		'ordered set of Count is ["zero", "one", "two"]',
 		'set tally as Count to "zero"',
-		'whenever variable tally is less than "two", set tally to the value after tally',
+		'until set tally to the value after tally and variable tally is "two" within "5s"',
 		'variable tally is "two"',
 
 		scenario({ scenario: "A negation holds over a refuted statement, and the unknown holds over a statement that is unknown" }),

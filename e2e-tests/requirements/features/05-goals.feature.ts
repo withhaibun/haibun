@@ -41,7 +41,7 @@ export const features: TKirejiExport = {
 		"variable offered.findings exists",
 
 		scenario({ scenario: "A goal's proof is a set of records" }),
-		'set proof from show derivation of "resolve \\"var-snapshot\\""',
+		'set proof from show derivation of resolve "var-snapshot"',
 		"variable proof.frames exists",
 	],
 };

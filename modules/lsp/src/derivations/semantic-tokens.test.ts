@@ -4,21 +4,30 @@ import type { TPlacedStep, TToken } from "../domains/lsp.js";
 import type { TStepAction, TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { Origin, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
+import { DOMAIN_CLAUSE, DOMAIN_CONJUNCTS, DOMAIN_STRING } from "@haibun/core/lib/domains/domains.js";
 
 /** What an editor paints, asserted against the classification itself. */
 const arg = (term: string, domain: string): TStepValue => ({ term, value: term, domain, origin: Origin.quoted });
 
 /** A resolved action, of which classification reads the arguments and whether its step is prose. */
 const stepAction = (args: Record<string, TStepValue>, prose?: true) => ({ stepValuesMap: args, step: { description: TEST_STEP, prose } }) as TStepAction;
+/** The step a line parsed to, with the steps its arguments' statements parsed to. */
+const parsed = (line: string, args: Record<string, TStepValue> = {}, statements: Record<string, TFeatureStep[]> = {}): TFeatureStep => ({
+	source: { lineNumber: 1, path: "test" },
+	in: line,
+	seqPath: [0, 1],
+	action: stepAction(args),
+	statements: new Map(Object.entries(statements)),
+});
 
-const placed = (lineText: string, args: Record<string, TStepValue> = {}): TPlacedStep => ({
-	step: { source: { lineNumber: 1 }, in: lineText, seqPath: [0, 1], action: stepAction(args) } as unknown as TFeatureStep,
+const placed = (lineText: string, args: Record<string, TStepValue> = {}, statements: Record<string, TFeatureStep[]> = {}): TPlacedStep => ({
+	step: parsed(lineText, args, statements),
 	startOffset: lineText.indexOf(lineText.trim()),
 	length: lineText.trim().length,
 });
 
-const classify = (lineText: string, step?: TPlacedStep, opts: { prose?: boolean; resolve?: (s: string) => TStepAction | undefined } = {}): TToken[] =>
-	classifyDocument({ lines: [lineText], stepsByLine: step ? new Map([[1, [step]]]) : new Map(), prosePaintsAsComment: opts.prose ?? true, resolveStatement: opts.resolve });
+const classify = (lineText: string, step?: TPlacedStep, prosePaintsAsComment = true): TToken[] =>
+	classifyDocument({ lines: [lineText], stepsByLine: step ? new Map([[1, [step]]]) : new Map(), prosePaintsAsComment });
 
 describe("classifyDocument", () => {
 	it("paints a resolved step without arguments as one call", () => {
@@ -41,21 +50,27 @@ describe("classifyDocument", () => {
 		expect(tokens.at(-1)).toEqual({ line: 0, char: 14, length: 2, type: "number" });
 	});
 
-	it("paints a statement argument as the step it names, so a nested call reads as a call", () => {
-		const line = "set total from count things";
-		const nested = stepAction({ what: arg("things", "string") });
-		const tokens = classify(line, placed(line, { statement: arg("count things", "statement") }), { resolve: () => nested });
-		expect(tokens).toEqual([
-			{ line: 0, char: 0, length: 15, type: "function" },
-			{ line: 0, char: 15, length: 6, type: "function" },
-			{ line: 0, char: 21, length: 6, type: "parameter" },
+	it("paints a statement argument as the step it parsed to, so a nested call reads as a call", () => {
+		const line = "counting count things";
+		const nested = parsed("count things", { what: arg("things", DOMAIN_STRING) });
+		expect(classify(line, placed(line, { statement: arg("count things", DOMAIN_CLAUSE) }, { statement: [nested] }))).toEqual([
+			{ line: 0, char: 0, length: 9, type: "function" },
+			{ line: 0, char: 9, length: 6, type: "function" },
+			{ line: 0, char: 15, length: 6, type: "parameter" },
 		]);
 	});
 
-	it("paints an unresolvable statement argument as a plain argument", () => {
-		const line = "set total from mystery";
-		const tokens = classify(line, placed(line, { statement: arg("mystery", "statement") }), { resolve: () => undefined });
-		expect(tokens.at(-1)).toEqual({ line: 0, char: 15, length: 7, type: "parameter" });
+	it("paints each statement a connective joins as its step, and the connective's words as the call that joins them", () => {
+		const line = "count things and count things";
+		const nested = parsed("count things", { what: arg("things", DOMAIN_STRING) });
+		const paints = classify(line, placed(line, { statements: arg(line, DOMAIN_CONJUNCTS) }, { statements: [nested, nested] }));
+		expect(paints.map(({ char, length, type }) => [line.slice(char, char + length), type])).toEqual([
+			["count ", "function"],
+			["things", "parameter"],
+			[" and ", "function"],
+			["count ", "function"],
+			["things", "parameter"],
+		]);
 	});
 
 	it("paints an unresolved capitalized line in a feature as prose", () => {
@@ -67,7 +82,7 @@ describe("classifyDocument", () => {
 	});
 
 	it("doesn't paint an unresolved line outside a feature, where prose is code", () => {
-		expect(classify('import { withAction } from "@haibun/core/kireji/withAction.js";', undefined, { prose: false })).toEqual([]);
+		expect(classify('import { withAction } from "@haibun/core/kireji/withAction.js";', undefined, false)).toEqual([]);
 	});
 
 	it("doesn't paint a blank line", () => {
@@ -88,8 +103,8 @@ describe("classifyDocument", () => {
 				[
 					1,
 					[
-						{ step: { source: { lineNumber: 1 }, action: stepAction({}) } as unknown as TFeatureStep, startOffset: 6, length: 6 },
-						{ step: { source: { lineNumber: 1 }, action: stepAction({}) } as unknown as TFeatureStep, startOffset: 0, length: 5 },
+						{ step: parsed("second"), startOffset: 6, length: 6 },
+						{ step: parsed("first"), startOffset: 0, length: 5 },
 					],
 				],
 			]),

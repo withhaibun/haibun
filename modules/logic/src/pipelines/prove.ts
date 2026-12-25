@@ -56,7 +56,7 @@ import {
 	type TRefusalRequest,
 	type TWaypointEffect,
 } from "../domains/logic.js";
-import { FAILED_CAUSE, quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
+import { FAILED_CAUSE, joinedParam, quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
 import { atom, lineVerdictSaid, list, partTerm, whyText } from "../derivations/terms.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
 import { containment } from "./containment.js";
@@ -198,8 +198,9 @@ class Proof {
 			this.rules.set(rule.outcome, rule);
 			return `${reading}(${this.add({ step })})`;
 		}
-		if (reading === READING.anyOf || reading === READING.allOf) {
-			const held = this.heldSteps(parsedStatement(step, reading === READING.anyOf ? "alternatives" : "statements"));
+		const joined = joinedParam(declared);
+		if (joined !== undefined) {
+			const held = this.heldSteps(parsedStatement(step, joined));
 			const parts = await Promise.all(held.map((one) => this.listOf(statedAt([one], step.source))));
 			return `${reading}(${this.add({ step })}, ${list(parts)})`;
 		}

@@ -6,8 +6,8 @@
  * looks like; any other line isn't painted, since an unresolved lowercase line is an error the diagnostics report
  * rather than something to colour.
  */
-import type { TStepAction } from "@haibun/core/lib/astepper.js";
-import type { TStepValue } from "@haibun/core/lib/domains/protocol.js";
+import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
+import { DOMAIN_NUMBER, STATEMENT_STEPS_DOMAINS } from "@haibun/core/lib/domains/domains.js";
 import type { TPlacedStep, TToken } from "../domains/lsp.js";
 
 type TClassifyInput = {
@@ -17,12 +17,14 @@ type TClassifyInput = {
 	stepsByLine: Map<number, TPlacedStep[]>;
 	/** True for a `.feature` document, where an unresolved capitalized line is prose. A kireji document's unresolved lines are code. */
 	prosePaintsAsComment: boolean;
-	/** Resolve a statement-valued argument to the step it names, so a nested statement paints as a call. Returns undefined when it does not resolve. */
-	resolveStatement?: (statement: string) => TStepAction | undefined;
 };
+/** A step, with where its text starts in its line and the text's length. */
+type TSpan = { step: TFeatureStep; char: number; length: number };
+/** A part of a step's text: an argument as its line writes it, or a statement an argument holds, with the step it parsed to. */
+type TPart = { written: string; domain: string; statement?: TFeatureStep };
 
 /** Every token a document paints, in line order. */
-export function classifyDocument({ lines, stepsByLine, prosePaintsAsComment, resolveStatement }: TClassifyInput): TToken[] {
+export function classifyDocument({ lines, stepsByLine, prosePaintsAsComment }: TClassifyInput): TToken[] {
 	const tokens: TToken[] = [];
 	for (const [line, text] of lines.entries()) {
 		const trimmed = text.trim();
@@ -30,8 +32,8 @@ export function classifyDocument({ lines, stepsByLine, prosePaintsAsComment, res
 		const placed = stepsByLine.get(line + 1); // the cache counts lines from one
 		if (placed && placed.length > 0) {
 			// A step without a column range spans the line's text.
-			const spans = placed.map((p) => ({ action: p.step.action, char: p.startOffset ?? text.indexOf(trimmed), length: p.length ?? trimmed.length }));
-			for (const { action, char, length } of spans.sort((a, b) => a.char - b.char)) classifyStep({ tokens, line, text, char, length, action, resolveStatement });
+			const spans = placed.map(({ step, startOffset, length }) => ({ step, char: startOffset ?? text.indexOf(trimmed), length: length ?? trimmed.length }));
+			for (const span of spans.sort((a, b) => a.char - b.char)) classifyStep(tokens, line, text, span);
 		} else if (prosePaintsAsComment && /^[A-Z]/.test(trimmed)) {
 			tokens.push({ line, char: text.indexOf(trimmed), length: trimmed.length, type: "comment" });
 		}
@@ -39,51 +41,26 @@ export function classifyDocument({ lines, stepsByLine, prosePaintsAsComment, res
 	return tokens;
 }
 
-/**
- * One step: the text between its arguments paints as the call, each argument as itself. A statement-valued argument
- * paints as the step it names, so a `set x from <step>` line reads as two calls rather than one call and a string.
- */
-function classifyStep({
-	tokens,
-	line,
-	text,
-	char,
-	length,
-	action,
-	resolveStatement,
-}: {
-	tokens: TToken[];
-	line: number;
-	text: string;
-	char: number;
-	length: number;
-	action: TStepAction | undefined;
-	resolveStatement?: (statement: string) => TStepAction | undefined;
-}): void {
-	if (!action) return;
+/** One step at `char` of a line's text: the text between its arguments paints as the call, each argument as itself, and each statement an argument holds as the step
+ *  the statement parsed to, so `given x as <step>` reads as two calls, and the words of a connective between two statements as the call that joins them. */
+function classifyStep(tokens: TToken[], line: number, text: string, { step, char, length }: TSpan): void {
+	const { action, statements } = step;
 	const end = char + length;
-	const values: TStepValue[] = action.stepValuesMap === undefined ? [] : Object.values(action.stepValuesMap);
-	const args = values
-		.filter((v) => v.term)
-		.map((v) => ({ v, pos: text.indexOf(v.term, char) }))
-		.filter(({ pos }) => pos >= 0 && pos < end)
-		.sort((a, b) => a.pos - b.pos);
-
-	if (args.length === 0) {
-		tokens.push({ line, char, length, type: action.step.prose === true ? "comment" : "function" });
-		return;
+	const paint = (at: number, to: number, type: TToken["type"]) => {
+		if (to > at) tokens.push({ line, char: at, length: to - at, type });
+	};
+	const parts: TPart[] = Object.entries({ ...action.stepValuesMap }).flatMap(([name, { term, domain }]) => {
+		const held = STATEMENT_STEPS_DOMAINS.includes(domain) ? statements.get(name) : undefined;
+		return held === undefined ? [{ written: term, domain }] : held.map((statement) => ({ written: statement.in, domain, statement }));
+	});
+	let painted = char;
+	for (const { written, domain, statement } of parts) {
+		const at = text.indexOf(written, painted);
+		if (at < 0 || at >= end) continue;
+		paint(painted, at, "function");
+		painted = at + written.length;
+		if (statement !== undefined) classifyStep(tokens, line, text, { step: statement, char: at, length: written.length });
+		else paint(at, painted, domain === DOMAIN_NUMBER ? "number" : "parameter");
 	}
-	let lastEnd = char;
-	for (const { v, pos } of args) {
-		if (pos > lastEnd) tokens.push({ line, char: lastEnd, length: pos - lastEnd, type: "function" });
-		if (v.domain === "statement") {
-			const nested = resolveStatement?.(v.term);
-			if (nested) classifyStep({ tokens, line, text, char: pos, length: v.term.length, action: nested, resolveStatement });
-			else tokens.push({ line, char: pos, length: v.term.length, type: "parameter" });
-		} else {
-			tokens.push({ line, char: pos, length: v.term.length, type: v.domain === "number" ? "number" : "parameter" });
-		}
-		lastEnd = pos + v.term.length;
-	}
-	if (lastEnd < end) tokens.push({ line, char: lastEnd, length: end - lastEnd, type: "function" });
+	paint(painted, end, action.step.prose === true ? "comment" : "function");
 }

@@ -36,7 +36,7 @@ describe("a waypoint's proof", () => {
 	const READ = 'waypoint Read with variable left is "yes"';
 
 	it("is a finding where a line, alone or inside a combinator, runs a step that isn't a read, so a run doesn't start", async () => {
-		const result = await passWithDefaults(proofs(READ, 'waypoint Written with set left to "yes"', 'waypoint Mixed with all of variable left is "yes", set left to "no"'), STEPPERS);
+		const result = await passWithDefaults(proofs(READ, 'waypoint Written with set left to "yes"', 'waypoint Mixed with variable left is "yes" and set left to "no"'), STEPPERS);
 		const steppers = result.world.runtime.steppers ?? [];
 		const lines = impureProofLines(steppers.filter(providesWaypoints));
 		const written = itemAt(lines, 0).rule.source;
@@ -67,8 +67,8 @@ describe("a waypoint's proof", () => {
 		expect(impureOf(result.world)).toEqual([]);
 	});
 
-	it("reads a statement whose term holds a comma as one line", async () => {
-		expect((await passWithDefaults(proofs(READ, 'waypoint Within with where variable left is "yes", variable left is "yes, still"'), STEPPERS)).ok).toBe(true);
+	it("reads a statement whose term holds a connective as one line", async () => {
+		expect((await passWithDefaults(proofs(READ, 'waypoint Within with if variable left is "yes" then variable left is "yes and more"'), STEPPERS)).ok).toBe(true);
 	});
 
 	it("reads an `on host` line where the statement it carries reads, and refuses one that carries a write, alone or inside a context it sends the host, naming the write", async () => {
@@ -76,7 +76,7 @@ describe("a waypoint's proof", () => {
 			proofs(
 				READ,
 				'waypoint Remote with on host 51, variable left is "yes"',
-				'waypoint Nested with on host 51, all of variable left is "yes", variable left is "yes"',
+				'waypoint Nested with variable left is "yes" and on host 51, variable left is "yes"',
 				'waypoint Remote write with on host 51, set left to "no"',
 				'waypoint Remote context write with on host 51, at access "public", set left to "no"',
 			),

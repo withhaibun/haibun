@@ -18,7 +18,7 @@ import { READ_FILES_ACTION, STORAGE_FILES, storageMissingRefusal, type TStorageF
 import { requireHeld } from "../steps/pipelines/gate.js";
 import { RDFS_DATATYPE } from "../domains/vocabularies.js";
 import { Access, AccessLevelSchema, CLASS_LABEL, PRINCIPAL_DOMAIN, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
-import type { TWorld } from "../actuality/domains/world.js";
+import { runSteppers, type TWorld } from "../actuality/domains/world.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema } from "../domains/references.js";
 import {
 	DOMAIN_ACTIONS,
@@ -29,7 +29,11 @@ import {
 	DOMAIN_NUMBER,
 	DOMAIN_RECORD_ID,
 	DOMAIN_STATEMENT,
+	DOMAIN_CLAUSE,
 	DOMAIN_READ_STATEMENT,
+	DOMAIN_CONJUNCTS,
+	DOMAIN_ALTERNATIVES,
+	takesOneStatement,
 	DOMAIN_STRING,
 	DOMAIN_TEXT,
 	DOMAIN_VARIABLE_NAME,
@@ -57,7 +61,6 @@ import {
 	DOMAIN_TEMPLATE,
 	DOMAIN_WAYPOINT_ARGUMENT,
 	DOMAIN_BOOLEAN,
-	DOMAIN_UNIVERSAL,
 	DOMAIN_LINE_COMMENT,
 	DOMAIN_HYPERMEDIA_DECLARATION,
 	DOMAIN_SET_VALUES,
@@ -97,24 +100,24 @@ import {
 } from "../domains/value-schemas.js";
 import { lineOfCall } from "../steps/derivations/named-vars.js";
 import { waypointCallStatement } from "../steps/derivations/waypoint-call-statement.js";
-import { universalOf } from "../steps/derivations/statement-ast.js";
 import { WaypointCallSchema } from "../steps/domains/waypoint-call.js";
 import { StatementValueSchema } from "../steps/domains/statement-value.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { isRefusal } from "../domains/util.js";
+import { misreadOf } from "../actuality/pipelines/resolver.js";
 
 const [statementSchema] = StatementValueSchema.options;
 /** A statement as a call states it: its step's method and the step's parameters. */
 const StatementCallSchema = z.object({ method: z.string().min(1), params: z.record(z.string(), z.unknown()) }).strict();
 
 /** The line of a call: its step's pattern with its parameters, each statement a parameter states as a call read as that call's
- *  line, so a call nests the calls of a statement's steps. Refuses a method actuality doesn't register. */
+ *  line, so a call nests the calls of a statement's steps. Refuses a method actuality doesn't register, and a call whose line reads as another statement. */
 function callLine(world: TWorld, { method, params }: z.infer<typeof StatementCallSchema>): string | { refused: string } {
 	const tool = world.runtime.stepRegistry?.get(method);
 	if (tool === undefined) return { refused: notRegisteredStepRefusal(method) };
 	const stated: Record<string, unknown> = {};
 	for (const [name, value] of Object.entries(params)) {
-		const call = tool.paramDomainKeys.get(name) === DOMAIN_STATEMENT ? StatementCallSchema.safeParse(value) : undefined;
+		const call = takesOneStatement(tool.paramDomainKeys.get(name)) ? StatementCallSchema.safeParse(value) : undefined;
 		if (call === undefined || !call.success) stated[name] = value;
 		else {
 			const nested = callLine(world, call.data);
@@ -122,8 +125,28 @@ function callLine(world: TWorld, { method, params }: z.infer<typeof StatementCal
 			stated[name] = nested;
 		}
 	}
-	return lineOfCall(tool.descriptor.pattern, stated);
+	const line = lineOfCall(tool.descriptor.pattern, stated);
+	const misread = misreadOf(line, tool.descriptor, runSteppers(world), world);
+	return misread === undefined ? line : { refused: misread };
 }
+
+/** The definition of a domain `selector` whose value is a statement. A caller over a transport states a statement as a call: the method of its step and the step's
+ *  parameters, which read as the step's line, or a waypoint's outcome and its values, which the instance builds as the waypoint's statement with the line it renders as. A
+ *  list combinator's caller states the read it lists that way. */
+const statementDomain = (world: TWorld, selector: string, description: string): TDomainDefinition =>
+	declareDomain({
+		selectors: [selector],
+		schema: z.union([
+			statementSchema,
+			StatementCallSchema.transform((call, ctx) => statedOrIssue(callLine(world, call), ctx)),
+			WaypointCallSchema.transform(({ waypoint, params }, ctx) => statedOrIssue(waypointCallStatement(waypoint, params, world.domains), ctx)),
+		]),
+		written: true,
+		description,
+		// A validated value is a line or the stated statement a waypoint call builds, which the schema doesn't take from a caller, so it is
+		// read as a statement value rather than parsed by the schema again.
+		coerce: (proto) => StatementValueSchema.parse(proto.value),
+	});
 
 /** Returns what a call states, or adds the call's refusal as the parse's issue. */
 function statedOrIssue<T>(read: T | { refused: string }, ctx: z.RefinementCtx): T {
@@ -252,12 +275,6 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		takesAny: true,
 		description:
 			"An argument in a call to a waypoint, for a placeholder in the waypoint's outcome pattern. It is quoted text, or the value of the variable that an unquoted name references. The wayfare and the proof read it as a runtime argument.",
-	}),
-	declareDomain({
-		selectors: [DOMAIN_UNIVERSAL],
-		schema: z.string().refine((text) => universalOf(text) !== undefined, { message: "state a universal rule as {x: D} where B, H, with a body B and an outcome H" }),
-		written: true,
-		description: "A universal rule, {x: D} where B, H, as written in the line.",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_LINE_COMMENT],
@@ -432,29 +449,32 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({ selectors: [DOMAIN_RECORD_ID], schema: recordIdInputSchema, description: "The id of a record, of the type another parameter of the same step names." }),
 	declareDomain({ selectors: [DOMAIN_JSON], schema: fromJsonText(z.json()), description: "A JSON value, given as its text or as the value." }),
 	declareDomain({ selectors: [DOMAIN_JSON_OBJECT], schema: JsonObjectTextSchema, description: "A JSON object, given as its text or as the object." }),
-	declareDomain({
-		selectors: [DOMAIN_STATEMENT],
-		// A caller over a transport states a statement as a call: the method of its step and the step's parameters, which read as
-		// the step's line, or a waypoint's outcome and its values, which the instance builds as the waypoint's statement with the line it
-		// renders as. A list combinator's caller states the read it lists that way.
-		schema: z.union([
-			statementSchema,
-			StatementCallSchema.transform((call, ctx) => statedOrIssue(callLine(world, call), ctx)),
-			WaypointCallSchema.transform(({ waypoint, params }, ctx) => statedOrIssue(waypointCallStatement(waypoint, params, world.domains), ctx)),
-		]),
-		written: true,
-		description: "A reference to another Haibun statement: its line, a call of its step by method and parameters, or a call of a waypoint by its outcome and values.",
-		// A validated value is a line or the stated statement a waypoint call builds, which the schema doesn't take from a caller, so it is
-		// read as a statement value rather than parsed by the schema again.
-		coerce: (proto) => StatementValueSchema.parse(proto.value),
-	}),
+	statementDomain(
+		world,
+		DOMAIN_STATEMENT,
+		"A reference to another Haibun statement: its line, a call of its step by method and parameters, or a call of a waypoint by its outcome and values.",
+	),
+	statementDomain(world, DOMAIN_CLAUSE, "A reference to one Haibun statement that a connective doesn't join to another, stated as a statement is."),
 	declareDomain({
 		selectors: [DOMAIN_READ_STATEMENT],
 		schema: z.string().min(1, "the statement is empty"),
 		written: true,
-		statements: true,
 		description:
-			"Statements that read and don't act, separated by commas: each a step that writes nothing and acts on nothing outside the store, a combinator over such steps, or a waypoint read through its proof alone. A record holds one for a later evaluation, as a standing query does.",
+			"A statement that reads and doesn't act: a step that writes nothing and acts on nothing outside the store, a combinator over such steps, or a waypoint read through its proof alone. A record holds one for a later evaluation, as a standing query does.",
+	}),
+	declareDomain({
+		selectors: [DOMAIN_CONJUNCTS],
+		schema: z.string().min(1),
+		written: true,
+		description: "The statements `and` joins, as a line writes them.",
+		descriptionMedia: MEDIA_TYPE.markdown,
+	}),
+	declareDomain({
+		selectors: [DOMAIN_ALTERNATIVES],
+		schema: z.string().min(1),
+		written: true,
+		description: "The statements `or` joins, as a line writes them.",
+		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 ];
 

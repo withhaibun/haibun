@@ -19,13 +19,13 @@ export const backgrounds: TKirejiExport = {
 		showVar({ what: "phase" }),
 
 		wayfareHeading("Work through the phases"),
-		"Calling a waypoint without ensure will always run the wayfare once.",
-		`until whenever variable ${phase} is less than requested, Do work within "5s"`,
+		"Do work states no proof, so each line that applies it runs its wayfare once.",
+		`until Do work and not that variable ${phase} is less than requested within "5s"`,
 		`waypoint ${Release_at} {requested} with not that variable ${phase} is less than requested`,
 
 		wayfareHeading("Do work"),
 		showVar({ what: "effort" }),
-		`whenever not that variable ${effort} exists, set ${effort} as number to 0`,
+		`if not that variable ${effort} exists then set ${effort} as number to 0`,
 		`set ${effort} to ${effort} + 1`,
 		`set ${phase} to the value after ${phase}`,
 		`waypoint Do work`,

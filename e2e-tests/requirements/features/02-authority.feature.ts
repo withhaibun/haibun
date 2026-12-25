@@ -62,12 +62,12 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A source read above the held capability is refused with the read to request" }),
 		"A quantifier reads its observation source under what its statement holds, and a statement that doesn't hold a read action doesn't read records.",
-		'set observed from show derivation of "holding only \\"LogicStepper:every,VariablesStepper:matches\\", every step in steps is matches {step} with \\"*\\""',
+		'set observed from show derivation of holding only "LogicStepper:every,VariablesStepper:matches", every step in steps is matches {step} with "*"',
 		'variable observed.verdict is "unknown"',
 		`matches observed.reason with "*(${remedySaid(requestRemedy("Read:public"))})"`,
 
 		scenario({ scenario: "A proof names the capability that allowed each call" }),
-		'set allowed from show derivation of "holding only \\"VariablesStepper:set\\", set narrowed to \\"yes\\""',
+		'set allowed from show derivation of holding only "VariablesStepper:set", set narrowed to "yes"',
 		'variable allowed.calls.0.allowedAction is "VariablesStepper:set"',
 	],
 };

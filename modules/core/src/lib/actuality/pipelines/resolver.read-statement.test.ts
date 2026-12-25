@@ -12,6 +12,7 @@ import { createSteppers } from "../../domains/util.js";
 import { DOMAIN_READ_STATEMENT, DOMAIN_STATEMENT, mapDefinitionsToDomains } from "../../domains/domains.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { NOT_THAT_GWTA } from "../../steps/domains/contract.js";
+import { CONJUNCTION_PATTERN } from "../../steps/domains/connectives.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { REMEDY } from "../../transport/domains/rpc-wire.js";
 import { refusalOf } from "../../test/refusals.js";
@@ -49,7 +50,8 @@ const RULES = [
 class Reads extends AStepper {
 	description = "A step that takes a read statement, a read, a step that changes no record and sends a request, the combinators and the waypoints.";
 	steps = declareSteps({
-		watching: { description: TEST_STEP, gwta: `watching {statement: ${DOMAIN_READ_STATEMENT}}`, action },
+		watching: { description: TEST_STEP, gwta: `watching {statement: ${DOMAIN_READ_STATEMENT}} from here`, action },
+		allOf: { description: TEST_STEP, gwta: CONJUNCTION_PATTERN, contract: { changes: [] }, reading: READING.allOf },
 		read: { description: TEST_STEP, gwta: "read pages", contract: {}, action },
 		readOf: { description: TEST_STEP, gwta: "read page {id} of {type}( newest)?", contract: {}, action },
 		readThrough: { description: TEST_STEP, gwta: `read through {statement: ${DOMAIN_STATEMENT}}`, contract: {}, action },
@@ -65,55 +67,55 @@ class Reads extends AStepper {
 }
 
 const steppers = () => createSteppers([Reads]);
-/** The steps the line resolves to as a feature states it, or the refusal of its resolution. */
-const resolving = (line: string) => new Resolver(steppers(), []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "f1", content: line }]));
+/** The steps the line that watches `statement` resolves to as a feature states it, or the refusal of its resolution. */
+const watching = (statement: string) => new Resolver(steppers(), []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "f1", content: `watching ${statement} from here` }]));
 const unread = (field: string, issue: string) => ({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue }, remedy: { do: REMEDY.edit, field: "statement" } });
 
 describe("a line that takes a read statement", () => {
 	it.each([
-		"watching read pages",
-		'watching read page "p1" of "Page" newest',
-		"watching not that read pages",
-		"watching unknown whether not that read pages",
-		"watching read through read pages",
-		"watching the pages are held",
-		"watching not that the pages are fetched",
-		"watching not that the held pages are read",
-		"watching read pages, not that read pages",
-	])("resolves `%s`, whose statements each read", (line) => {
-		const resolved = resolving(line);
+		"read pages",
+		'read page "p1" of "Page" newest',
+		"not that read pages",
+		"unknown whether not that read pages",
+		"read through read pages",
+		"the pages are held",
+		"not that the pages are fetched",
+		"not that the held pages are read",
+		"read pages and not that read pages",
+	])("resolves where it reads through `%s`", (statement) => {
+		const resolved = watching(statement);
 		expect(resolved.flatMap(({ featureSteps }) => featureSteps.map(({ action: { actionName } }) => actionName))).toEqual(["watching"]);
 	});
 
 	it.each([
-		["a step whose contract states empty changes and a SendAction", "watching send a request", "statement", UNREAD_ISSUE.notRead],
-		["a negation of a step that isn't a read", "watching not that send a request", "statement.statements", UNREAD_ISSUE.notRead],
-		["a combinator over a negation of a step that isn't a read", "watching unknown whether not that send a request", "statement.statements.statements", UNREAD_ISSUE.notRead],
-		["a read that holds a statement that isn't a read", "watching read through send a request", "statement.statement", UNREAD_ISSUE.notRead],
-		["a second statement that isn't a read", "watching read pages, send a request", "statement", UNREAD_ISSUE.notRead],
-		["a step that waits", 'watching until read pages within "5s"', "statement", UNREAD_ISSUE.waits],
-		["an ensure of a waypoint", "watching ensure the pages are held", "statement", UNREAD_ISSUE.runsWayfare],
-		["a step that opens a context", "watching inside the page read pages", "statement", UNREAD_ISSUE.notRead],
-		["a waypoint that states a wayfare, outside a negation", "watching the pages are fetched", "statement", UNREAD_ISSUE.runsWayfare],
+		["a step whose contract states empty changes and a SendAction", "send a request", "statement", UNREAD_ISSUE.notRead],
+		["a negation of a step that isn't a read", "not that send a request", "statement.statements", UNREAD_ISSUE.notRead],
+		["a combinator over a negation of a step that isn't a read", "unknown whether not that send a request", "statement.statements.statements", UNREAD_ISSUE.notRead],
+		["a read that holds a statement that isn't a read", "read through send a request", "statement.statement", UNREAD_ISSUE.notRead],
+		["a second statement that isn't a read", "read pages and send a request", "statement.statements", UNREAD_ISSUE.notRead],
+		["a step that waits", 'until read pages within "5s"', "statement", UNREAD_ISSUE.waits],
+		["an ensure of a waypoint", "ensure the pages are held", "statement", UNREAD_ISSUE.runsWayfare],
+		["a step that opens a context", "inside the page read pages", "statement", UNREAD_ISSUE.notRead],
+		["a waypoint that states a wayfare, outside a negation", "the pages are fetched", "statement", UNREAD_ISSUE.runsWayfare],
 		[
 			"a waypoint a read holds that states a wayfare, since the read proves its statement apart from a negation",
-			"watching not that read through the pages are fetched",
+			"not that read through the pages are fetched",
 			"statement.statements.statement",
 			UNREAD_ISSUE.runsWayfare,
 		],
-		["a waypoint whose proof states a step that isn't a read", "watching the pages are sent", "statement", UNREAD_ISSUE.notRead],
-		["a waypoint that doesn't state a proof", "watching the pages are named", "statement", UNREAD_ISSUE.unproved],
-		["a waypoint whose proof states a line that doesn't resolve", "watching the pages are counted", "statement", UNREAD_ISSUE.unresolved],
-		["a waypoint whose proof states a hypothesis, under which a standing query doesn't evaluate", "watching the pages are assumed held", "statement", UNREAD_ISSUE.assumes],
-	])("refuses %s as its line loads, with the placeholder and the issue", (_what, line, field, issue) => {
-		expect(refusalOf(() => resolving(line))).toEqual(unread(field, issue));
+		["a waypoint whose proof states a step that isn't a read", "the pages are sent", "statement", UNREAD_ISSUE.notRead],
+		["a waypoint that doesn't state a proof", "the pages are named", "statement", UNREAD_ISSUE.unproved],
+		["a waypoint whose proof states a line that doesn't resolve", "the pages are counted", "statement", UNREAD_ISSUE.unresolved],
+		["a waypoint whose proof states a hypothesis, under which a standing query doesn't evaluate", "the pages are assumed held", "statement", UNREAD_ISSUE.assumes],
+	])("refuses %s as its line loads, with the placeholder and the issue", (_what, statement, field, issue) => {
+		expect(refusalOf(() => watching(statement))).toEqual(unread(field, issue));
 	});
 });
 
 const DOMAINS = mapDefinitionsToDomains(
 	[
 		declareDomain({ selectors: [DOMAIN_STATEMENT], schema: z.string(), written: true, description: "A statement" }),
-		declareDomain({ selectors: [DOMAIN_READ_STATEMENT], schema: z.string(), written: true, statements: true, description: "Statements that read" }),
+		declareDomain({ selectors: [DOMAIN_READ_STATEMENT], schema: z.string(), written: true, description: "A statement that reads" }),
 	],
 	resolveOrigin,
 );

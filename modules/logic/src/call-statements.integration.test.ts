@@ -9,7 +9,16 @@ import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import { DEF_PROTO_OPTIONS, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
-import { featureStepOfStatement, lineMatchesNoStepRefusal, proofOnlyRefusal, statementDoesNotResolve } from "@haibun/core/lib/actuality/pipelines/resolver.js";
+import {
+	featureStepOfStatement,
+	joinsNoStatementRefusal,
+	lineMatchesNoStepRefusal,
+	notJoinedRefusal,
+	proofOnlyRefusal,
+	severalReadingsRefusal,
+	statementDoesNotResolve,
+} from "@haibun/core/lib/actuality/pipelines/resolver.js";
+import { joinedWithinRefusal } from "@haibun/core/lib/steps/derivations/statement-ast.js";
 import { REMEDY } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
 import { proveStep, stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
@@ -42,18 +51,33 @@ describe("a call's statements", () => {
 		return (await runAuthorizedWith(RUN_AUTHORITY, () => callStatedStepFrom(from, method, input))).result;
 	};
 
+	/** The refusal of a call's statements, with why as its issue. */
+	const invalid = (issue: string) => ({ refused: { cause: REFUSAL_CAUSE.invalid, field: FIELD, issue }, remedy: { do: REMEDY.edit, field: FIELD } });
+	const UNREAD = ["no such step", "The page shows the total."];
 	it.each([
 		["a negation", "LogicStepper-notThat", {}],
-		["a list", "LogicStepper-allOf", {}],
 		["a wait", "Haibun-until", { duration: "30s" }],
 	])("refuses %s of a statement that matches no step as the call arrives, prose among them", async (_, method, more) => {
-		for (const line of ["no such step", "The page shows the total."]) {
-			const issue = statementDoesNotResolve(line, lineMatchesNoStepRefusal(line));
-			await expect(calls(method, { [FIELD]: line, ...more }), line).rejects.toMatchObject({
-				refused: { cause: REFUSAL_CAUSE.invalid, field: FIELD, issue },
-				remedy: { do: REMEDY.edit, field: FIELD },
-			});
+		for (const line of UNREAD)
+			await expect(calls(method, { [FIELD]: line, ...more }), line).rejects.toMatchObject(invalid(statementDoesNotResolve(line, lineMatchesNoStepRefusal(line))));
+	});
+
+	it("refuses a conjunction where a text `and` joins matches no step, and one whose text doesn't join statements by `and`", async () => {
+		for (const line of UNREAD) {
+			const joined = `passes and ${line}`;
+			const issue = joinsNoStatementRefusal(joined, statementDoesNotResolve(line, lineMatchesNoStepRefusal(line)));
+			await expect(calls("LogicStepper-allOf", { [FIELD]: joined }), joined).rejects.toMatchObject(invalid(issue));
 		}
+		for (const line of ["passes", "passes or fails"])
+			await expect(calls("LogicStepper-allOf", { [FIELD]: line }), line).rejects.toMatchObject(invalid(notJoinedRefusal(line, "and")));
+	});
+
+	it("refuses a call whose line would read as another statement than the call states", async () => {
+		const [line, statement] = ["on host 51, passes and passes", "passes and passes"];
+		await expect(calls("Haibun-onHost", { hostId: 51, statement })).rejects.toThrow(
+			severalReadingsRefusal(line, ['on host "51", [passes and passes]', "[on host 51, passes] and [passes]"]),
+		);
+		await expect(calls("LogicStepper-notThat", { [FIELD]: statement })).rejects.toThrow(joinedWithinRefusal(statement));
 	});
 
 	it("doesn't prove a stored negation of a statement whose step isn't in scope", async () => {
@@ -72,6 +96,6 @@ describe("a call's statements", () => {
 
 	it("reads a background a statement names as one step that holds its lines, at any depth", async () => {
 		for (const line of ["Backgrounds: passing", "not that not that Backgrounds: passing", "not that Backgrounds: failing"])
-			expect(await calls("LogicStepper-allOf", { [FIELD]: line }), line).toMatchObject({ ok: true });
+			expect(await calls("LogicStepper-allOf", { [FIELD]: `passes and ${line}` }), line).toMatchObject({ ok: true });
 	});
 });

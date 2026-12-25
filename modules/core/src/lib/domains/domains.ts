@@ -54,11 +54,21 @@ const REF_SUFFIX = "-ref";
 const UPDATED_FIELD = LinkRelations.UPDATED.rel;
 const NAME_FIELD = LinkRelations.NAME.rel;
 
+/** A statement of any form: one clause, statements that `and` or `or` joins, or an implication. */
 export const DOMAIN_STATEMENT = "statement";
+/** One statement that a connective doesn't join to another, which the words of a prefix such as `not that` take, as those words bind more tightly than a connective. */
+export const DOMAIN_CLAUSE = "clause";
 /** A statement that reads and doesn't act, which a record holds for a later evaluation, as a standing query does. */
 export const DOMAIN_READ_STATEMENT = "read-statement";
-/** The domains whose argument a step receives as the steps its statement parsed to, which its feature step holds (`statements`). */
-export const STATEMENT_STEPS_DOMAINS: readonly string[] = [DOMAIN_STATEMENT, DOMAIN_READ_STATEMENT];
+/** The statements `and` joins, each proved in order. */
+export const DOMAIN_CONJUNCTS = "statement-conjuncts";
+/** The statements `or` joins. */
+export const DOMAIN_ALTERNATIVES = "statement-alternatives";
+const ONE_STATEMENT_DOMAINS: readonly string[] = [DOMAIN_STATEMENT, DOMAIN_CLAUSE, DOMAIN_READ_STATEMENT];
+/** The domains whose argument a step receives as the steps its statements parsed to, which its feature step holds (`statements`). */
+export const STATEMENT_STEPS_DOMAINS: readonly string[] = [...ONE_STATEMENT_DOMAINS, DOMAIN_CONJUNCTS, DOMAIN_ALTERNATIVES];
+/** Whether a parameter of the domain takes one statement, of whatever form the domain takes. */
+export const takesOneStatement = (domain: string | undefined): boolean => domain !== undefined && ONE_STATEMENT_DOMAINS.includes(domain);
 export const DOMAIN_STRING = "string";
 /** The domain of a term: the domain its parameter declares, or text where its parameter doesn't declare a domain. */
 export const domainOfTerm = (declared: string | undefined): string => (declared === undefined ? DOMAIN_STRING : declared);
@@ -95,7 +105,7 @@ export const DomainKeySchema = z.string().min(1).brand<"DomainKey">();
 export type TDomainKey = z.infer<typeof DomainKeySchema>;
 /** The id of a record of the type another of its step's parameters names (the step's `recordIds`). */
 export const DOMAIN_RECORD_ID = "record-id";
-const BASE_TYPES = [DOMAIN_STRING, DOMAIN_TEXT, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_DATE, DOMAIN_STATEMENT, DOMAIN_JSON];
+const BASE_TYPES = [DOMAIN_STRING, DOMAIN_TEXT, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_DATE, ...STATEMENT_STEPS_DOMAINS, DOMAIN_JSON];
 
 /** A registered domain's key. */
 export const DOMAIN_DOMAIN_KEY = "domain-key";
@@ -117,8 +127,6 @@ export const DOMAIN_TITLE = "title";
 export const DOMAIN_WAYPOINT_ARGUMENT = "waypoint-argument";
 /** The domain of a property that is true or false, such as whether an element shows. */
 export const DOMAIN_BOOLEAN = "boolean";
-/** A universal rule, `{x: D} where B, H`: its variable, its domain, its body and its outcome. */
-export const DOMAIN_UNIVERSAL = "universal";
 /** The mark that opens a line comment. */
 export const LINE_COMMENT_MARK = ";;";
 /** The text of a line comment, after `;;`. */
@@ -211,7 +219,6 @@ export interface DomainTypes {
 	[DOMAIN_ROUTE]: z.output<typeof NameSchema>;
 	[DOMAIN_BEARER_TOKEN]: z.output<typeof NameSchema>;
 	[DOMAIN_LINK_REL]: z.output<typeof NameSchema>;
-	[DOMAIN_UNIVERSAL]: string;
 	[DOMAIN_LINE_COMMENT]: string;
 	[DOMAIN_TEMPLATE]: string;
 	[DOMAIN_HYPERMEDIA_DECLARATION]: string;
@@ -234,7 +241,10 @@ export interface DomainTypes {
 	[DOMAIN_JSON]: z.output<ReturnType<typeof z.json>>;
 	[DOMAIN_JSON_OBJECT]: z.output<typeof JsonObjectTextSchema>;
 	[DOMAIN_STATEMENT]: TFeatureStep[];
+	[DOMAIN_CLAUSE]: TFeatureStep[];
 	[DOMAIN_READ_STATEMENT]: TFeatureStep[];
+	[DOMAIN_CONJUNCTS]: TFeatureStep[];
+	[DOMAIN_ALTERNATIVES]: TFeatureStep[];
 	[DOMAIN_VARIABLE_VALUE]: TStepValue;
 	[DOMAIN_VALUE_TERM]: TStepValue;
 }
@@ -273,7 +283,6 @@ const PRIMITIVE_DOMAINS: ReadonlySet<string> = new Set<string>([
 	DOMAIN_FILE_PATH,
 	DOMAIN_ROUTE,
 	DOMAIN_TITLE,
-	DOMAIN_UNIVERSAL,
 ]);
 
 /** The most wildcards a glob holds. Each wildcard multiplies the backtracking of a match that fails, so a glob of many wildcards

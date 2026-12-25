@@ -4,10 +4,9 @@
  * act:
  *  - a step with an action is a read where it changes nothing, as `isSafe` derives from its contract, and each statement it holds is a read. A contract that
  *    states empty `changes` isn't a read, since a step that sends a request, drives a page or starts a process changes no record;
- *  - a combinator the logic engine proves by its reading (`not that`, `where`, `any of`, `all of`, `unknown whether`, `some`, `every`,
- *    `whenever`) acts through its statements alone, so it is a read where each statement it holds is one. `until` waits between its
- *    proofs, `ensure` runs a waypoint's wayfare, and a step that declares a waypoint or opens a context acts by its own code, so none of
- *    them is a read;
+ *  - a combinator the logic engine proves by its reading (`and`, `or`, `if … then`, `not that`, `unknown whether`, `some`, `every`) acts
+ *    through its statements alone, so it is a read where each statement it holds is one. `until` waits between its proofs, `ensure` runs
+ *    a waypoint's wayfare, and a step that declares a waypoint or opens a context acts by its own code, so none of them is a read;
  *  - a waypoint is a read where it states a proof, each line of the proof is a read, and its evaluation reads the proof alone: beneath
  *    a negation, which applies a waypoint in the `check` mode, in another waypoint's proof, or where it doesn't state a wayfare.
  * The refusal of a statement that isn't a read is its cause, `invalid` at the placeholder that holds the statement with the issue, and
@@ -31,7 +30,7 @@ export const UNREAD_ISSUE = { notRead: "not-read", waits: "waits", runsWayfare: 
 export type TUnreadIssue = (typeof UNREAD_ISSUE)[keyof typeof UNREAD_ISSUE];
 
 /** The readings whose step acts through the statements it holds alone, so it is a read where each of them is one. */
-const READS_THROUGH: readonly TReading[] = [READING.notThat, READING.where, READING.anyOf, READING.allOf, READING.unknownWhether, READING.some, READING.every, READING.whenever];
+const READS_THROUGH: readonly TReading[] = [READING.notThat, READING.ifThen, READING.anyOf, READING.allOf, READING.unknownWhether, READING.some, READING.every];
 /** Why a step of each other reading isn't a read, whatever its statements are, where it isn't that its contract doesn't state a read:
  *  `until` waits between its proofs, and `ensure` runs a waypoint's wayfare. A step that declares a waypoint or opens a context around
  *  its statements acts by its own code. */

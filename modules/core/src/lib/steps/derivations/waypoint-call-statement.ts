@@ -12,10 +12,10 @@ import type { TStatedStatement } from "../domains/statement-value.js";
 import { phraseMatch } from "./named-vars.js";
 import { itemAt } from "../../domains/item-at.js";
 import { CONTROL_CHARACTER } from "../../domains/domains.js";
-import { astOfValues, astToLine, sameExpr, sameStatement } from "./statement-ast.js";
+import { astOfValues, astToLine, sameExpr, sameStatement, type THeldStatements } from "./statement-ast.js";
 
 /** A waypoint's arguments are values, which don't nest a statement. */
-const unnested = (line: string): TStatementAst => {
+const unnested: THeldStatements = (_name, line) => {
 	throw new Error(`a waypoint's argument doesn't state a statement, and \`${line}\` is one; state the value as text`);
 };
 

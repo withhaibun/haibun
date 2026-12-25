@@ -18,8 +18,7 @@
 
 :- dynamic part/5.
 
-% One bound holds every proof but until's: the depth of nested readings and the repetitions of whenever. until is bounded by
-% its deadline alone.
+% The depth of nested readings is bounded. until is bounded by its deadline.
 max_depth(1000).
 
 % prove(+Top, +TermText, -Outcome): Outcome is _{verdict} where the line's proof ended, or the effect it needs.
@@ -117,15 +116,15 @@ past_unknown(T, G, [X|Xs], P, B, A, D, U, V, Why) :-
     ( memberchk(V0, [refuted, contradiction]) -> V = V0, Why = C ; past_unknown(T, G, Xs, P, B, A, D, U, V, Why) ).
 past_unknown(_, _, _, _, _, _, _, U, unknown, U).
 
-% unheld(+ConditionVerdict, +ConditionWhy, -Verdict, -Why): the verdict of an implication or a repetition whose condition isn't
-% proved. It holds where the condition is refuted, and takes the condition's verdict where that is unknown or a contradiction.
+% unheld(+ConditionVerdict, +ConditionWhy, -Verdict, -Why): the verdict of an implication whose condition isn't proved. It holds
+% where the condition is refuted, and takes the condition's verdict where that is unknown or a contradiction.
 unheld(refuted, _, proved, none) :- !.
 unheld(VC, WC, VC, WC).
 
 reading(not, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, [negated|A], D, V0, Why), naf(V0, V).
-reading(where, _, [Cs, Xs], T, P, B, A, D, V, Why) :-
-    conj(T, condition(1), Cs, P, B, A, D, VC, WC),
-    ( VC == proved -> conj(T, action(1), Xs, P, B, A, D, V, Why) ; unheld(VC, WC, V, Why) ).
+reading(if_then, _, [Cs, Xs], T, P, B, A, D, V, Why) :-
+    conj(T, condition, Cs, P, B, A, D, VC, WC),
+    ( VC == proved -> conj(T, action, Xs, P, B, A, D, V, Why) ; unheld(VC, WC, V, Why) ).
 reading(any_of, _, [Alternatives], T, P, B, A, D, V, Why) :- any(T, Alternatives, P, B, A, D, refuted, none, V, Why).
 reading(all_of, _, [Statements], T, P, B, A, D, V, Why) :- each(T, Statements, P, B, A, D, V, Why).
 % unknown_whether: proved where its statements are unknown, and refuted where they have any other verdict, with the part that
@@ -154,7 +153,6 @@ reading(some, N, [Xs], T, P, B, A, D, V, Why) :-
 reading(every, N, [Xs], T, P, B, A, D, V, Why) :-
     members(N, P, B, Found),
     ( Found = rows(Ms) -> for_all(T, N, Ms, Xs, P, B, A, D, V, Why) ; V = unknown, Why = Found ).
-reading(whenever, _, [Cs, Xs], T, P, B, A, D, V, Why) :- repeat_while(T, Cs, Xs, P, B, A, D, 1, V, Why).
 reading(until, N, [Xs], T, P, B, A, D, V, Why) :- attempts(T, N, Xs, P, B, A, D, 1, V, Why).
 reading(ensure, _, [[apply(M)]], T, P, B, _, _, V, C) :- !, child(P, C), waypoint(T, ensure, M, C, B, V), assertz(part(T, C, all, node(apply, M, V), B)).
 reading(ensure, _, [_], _, _, _, _, _, refuted, not_waypoint).
@@ -164,7 +162,7 @@ any(T, [Xs|Rest], P, B, A, D, W, WW, V, Why) :-
     conj(T, all, Xs, P, B, A, D, V0, W0),
     ( V0 == proved -> V = proved, Why = none ; worse(W, WW, V0, W0, W1, WW1), any(T, Rest, P, B, A, D, W1, WW1, V, Why) ).
 
-% each: the conjunction of `all of`, each statement proved in order; the first that isn't proved determines the verdict.
+% each: the statements `and` joins, each proved in order; the first that isn't proved determines the verdict.
 each(_, [], _, _, _, _, proved, none).
 each(T, [Xs|Rest], P, B, A, D, V, Why) :-
     conj(T, all, Xs, P, B, A, D, V0, W0),
@@ -182,16 +180,6 @@ for_all(_, _, [], _, _, _, _, _, proved, none).
 for_all(T, N, [M|Ms], Xs, P, B, A, D, V, Why) :-
     conj(T, all, Xs, P, [N-M|B], A, D, V0, W0),
     ( V0 == proved -> for_all(T, N, Ms, Xs, P, B, A, D, V, Why) ; V = V0, Why = W0 ).
-
-% whenever: repeat the action while the condition is proved, within the bound.
-repeat_while(_, _, _, _, _, _, _, K, unknown, depth(Max)) :- max_depth(Max), K > Max, !.
-repeat_while(T, Cs, Xs, P, B, A, D, K, V, Why) :-
-    conj(T, condition(K), Cs, P, B, A, D, VC, WC),
-    (   VC == proved ->
-        conj(T, action(K), Xs, P, B, A, D, VX, WX),
-        ( VX == proved -> K1 is K + 1, repeat_while(T, Cs, Xs, P, B, A, D, K1, V, Why) ; V = VX, Why = WX )
-    ;   unheld(VC, WC, V, Why)
-    ).
 
 % until: prove the statements again after each wait, until they hold or the wait reports the deadline passed.
 attempts(T, N, Xs, P, B, A, D, K, V, Why) :-
@@ -227,7 +215,7 @@ argument_json(Name-Value, _{name: Name, value: Value}).
 % n3_export(+Top, -Export): a line's proof as the N3 export writes it, a JSON-ready dict of its parts and its rules. Each part is
 % a call or a node at its path, with its node, its verdict and its bindings. Each rule derives a node proved from the conditions
 % of its reading over its parts. A wayfare stays out of the rules, so a node that proves its statements again (ensure, a waypoint
-% and until) derives from the parts of its last proof, and whenever derives from its actions and the negation of its last condition.
+% and until) derives from the parts of its last proof.
 n3_export(T, _{parts: Ps, rules: Rs}) :-
     findall(Part, ( part(T, P, _, K, B), part_json(P, K, B, Part) ), Ps),
     findall(_{head: P, body: Js}, ( part(T, P, _, node(F, _, V), _), children(T, P, Cs), n3_rule(F, V, Cs, Body), maplist(condition_json, Body, Js) ), Rs).
@@ -253,10 +241,9 @@ n3_rule(F, _, Cs, Body) :- n3_reading(F, Cs, Body).
 
 % n3_reading(+Reading, +Children, -Body): the conditions of each rule a node's reading exports, one solution per rule.
 n3_reading(not, Cs, [notIncludes(Ps)]) :- !, in_group(_, Cs, Ps).
-n3_reading(where, Cs, Body) :- !, in_group(condition(_), Cs, Conds), in_group(action(_), Cs, Acts), ( Body = [notIncludes(Conds)] ; append(Conds, Acts, Body) ).
+n3_reading(if_then, Cs, Body) :- !, in_group(condition, Cs, Conds), in_group(action, Cs, Acts), ( Body = [notIncludes(Conds)] ; append(Conds, Acts, Body) ).
 n3_reading(F, Cs, [C]) :- memberchk(F, [any_of, some]), !, member(_-C, Cs).
 n3_reading(F, Cs, Ps) :- memberchk(F, [apply, until]), !, last_group(proof, Cs, G), in_group(G, Cs, Ps).
-n3_reading(whenever, Cs, [notIncludes(Conds)|Acts]) :- !, last_group(condition, Cs, G), in_group(G, Cs, Conds), in_group(action(_), Cs, Acts).
 n3_reading(_, Cs, Ps) :- in_group(_, Cs, Ps).
 
 in_group(G, Cs, Ps) :- findall(C, member(G-C, Cs), Ps).

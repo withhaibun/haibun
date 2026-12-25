@@ -7,7 +7,8 @@ import { beforeAll, describe, it, expect } from "vitest";
 import { Resolver } from "@haibun/core/phases/Resolver.js";
 import { createSteppers } from "@haibun/core/lib/domains/util.js";
 import { literalTerm, namedInterpolation, renderStepLine } from "@haibun/core/lib/namedVars.js";
-import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STATEMENT, domainParts } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STATEMENT, domainParts, takesOneStatement } from "@haibun/core/lib/domains/domains.js";
+import { LIST_CONNECTIVES } from "@haibun/core/lib/steps/domains/connectives.js";
 import { declaredDomains, type AStepper } from "@haibun/core/lib/astepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
@@ -45,7 +46,9 @@ const firstValues = new Map(
 const termFor = (name: string, domain: string | undefined): string => {
 	if (domain && domainParts(domain).includes(DOMAIN_NUMBER)) return literalTerm(7, domain);
 	if (domain === DOMAIN_JSON) return literalTerm({ [name]: 7 }, domain);
-	if (domain === DOMAIN_STATEMENT) return literalTerm(STATEMENT, domain);
+	if (domain !== undefined && takesOneStatement(domain)) return literalTerm(STATEMENT, domain);
+	const connective = domain === undefined ? undefined : LIST_CONNECTIVES.get(domain);
+	if (connective !== undefined) return literalTerm([STATEMENT, STATEMENT].join(connective.words), domain);
 	if (domain === DOMAIN_DOMAIN_GOAL) return literalTerm(DOMAIN_STATEMENT, domain);
 	const value = domain === undefined ? undefined : firstValues.get(domain);
 	if (value !== undefined) return literalTerm(value, domain);

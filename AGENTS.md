@@ -205,27 +205,39 @@ Use `set from` to capture a step's output products into a variable. The step's r
 
 ## Compound statements
 
-Compound statements combine multiple steps in one line.
+A compound statement holds other statements in one line.
 
-### The statement domain
+### Connectives
 
-Many steps accept a `{statement}` parameter; a domain representing executable statments.
-
-Compound statements use the statement domain to compose logic:
+`and`, `or` and `if … then` join statements, each the line of any step.
 
     set x to "1"
-    where variable x is "1", set y to "2" ;; where accepts condition and action statements
+    if variable x is "1" then set y to "2"
+    variable x is "1" and variable y is "2"
+    variable x is "3" or variable y is "2"
 
-### Examples of compound steps
+`and` joins more tightly than `or`, and `or` more tightly than `if … then`, so a line has one reading without a parenthesis:
 
-- `where {condition}, {action}` - Conditional
-- `whenever {condition}, {action}` - Loop
-- `any of {stmt}, {stmt}, ...` - Disjunction
-- `until {statements}` - Repeat until success
+    variable x is "3" and variable y is "3" or variable x is "1"
+
+A line that would read in two ways is refused with both readings, and a statement isn't written in quotes. A quoted term holds ` and `, ` or ` and ` then ` as its own text:
+
+    variable x is "1 and 2" or variable x is "1"
+
+### Statements that hold a statement
+
 - `not that {statement}` - Negation: the statement was refuted. A statement that is unknown, such as a refused call, leaves it unknown
 - `unknown whether {statement}` - The statement is unknown; state an expected refusal with `set r from unknown whether {statement}` and its `lacksAction`
 - `some {variable} in {domain} is {check}` - Existential quantifier
 - `every {variable} in {domain} is {check}` - Universal quantifier
+- `until {statements} within {duration}` - Proves the statement again until it holds
+
+A negation, a quantifier and a list combinator hold the one clause that follows them, up to the next connective, so `not that variable x is "2" and variable y is "2"` negates its first clause alone. To negate statements that a connective joins, name them as a waypoint:
+
+    Wayfare: Name a pair
+    waypoint Both are three with variable x is "3" and variable y is "3"
+
+    not that Both are three
 
 ## Logic & control flow
 
@@ -234,7 +246,12 @@ Logic steps enable dependant workflows and limited conditional behavior.
 ### Conditionals
 
     set env to "staging"
-    where variable env is "staging", set debug to "true"
+    if variable env is "staging" then set debug to "true"
+    variable debug is "true"
+
+An implication whose condition is refuted holds, and its action doesn't run.
+
+    if variable env is "production" then set debug to "false"
     variable debug is "true"
 
 ### Negation
@@ -243,8 +260,10 @@ Logic steps enable dependant workflows and limited conditional behavior.
 
 ### Loops
 
+`until` runs an action again until the condition joined to it holds, for at most the duration it states.
+
     set counter as number to 0
-    whenever variable counter is less than 3, set counter to counter + 1
+    until set counter to counter + 1 and variable counter is 3 within "5s"
     variable counter is 3
 
 ### Quantifiers
@@ -253,11 +272,11 @@ Logic steps enable dependant workflows and limited conditional behavior.
 
 #### Existential (some)
 
-    some n in numbers is where set temp to {n}, variable temp is 2
+    some n in numbers is variable n is 2
 
 #### Universal (every)
 
-    every n in numbers is where set temp as number to {n}, variable temp is less than 4
+    every n in numbers is variable n is less than 4
 
 #### Composition
 
@@ -302,14 +321,12 @@ A statement reads a member's fields as the variable and the field joined by `.`,
 Steppers collect the members, and a feature's members are its own.
 
 
-#### Disjunction (any of, some)
+#### Disjunction (or, some)
 
-`any of` and `some` both function as logical disjunctions (OR). `any of` evaluates a provided list of statements, returning true if *at least one statement* succeeds. It is suitable for checking a few specific, distinct conditions (e.g. "Admin" OR "Superuser"). Use `some` to check against *every value* in a defined set (e.g. any value in "Citrus").
-
-Individual verification is performed with `any of`:
+`or` holds where at least one of the statements it joins holds, proved in order up to the first that does. It suits a few distinct conditions. `some` holds where a check holds of at least one member of a domain.
 
     set Snack to "Lemon"
-    any of variable Snack is "Lemon", variable Snack is "Lime", variable Snack is "Orange"
+    variable Snack is "Lemon" or variable Snack is "Lime" or variable Snack is "Orange"
 
 `some` quantifies over a domain:
 
@@ -320,14 +337,14 @@ This combines membership checks across multiple groups:
 
     set of Berries is [Strawberry Raspberry]
     set Snack to "Strawberry"
-    any of some fruit in Citrus is variable Snack is fruit, some fruit in Berries is variable Snack is fruit
+    some fruit in Citrus is variable Snack is fruit or some fruit in Berries is variable Snack is fruit
 
-#### Conjunction (all of)
+#### Conjunction (and)
 
-`all of` holds where each of its comma-separated statements holds, proved in order. A later statement reads what an earlier one set, so a waypoint's proof, which is one statement, counts a list and then compares the count:
+`and` holds where each statement it joins holds, proved in order. A later statement reads what an earlier one set:
 
     set Basket to "Lemon"
-    all of variable Basket is "Lemon", set count as number to 2, variable count is less than 3
+    variable Basket is "Lemon" and set count as number to 2 and variable count is less than 3
 
 #### Super and subdomains
 
@@ -423,7 +440,7 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
     set ticket as Ticket states to "open"
 
     Wayfare: Process ticket
-    whenever variable ticket is less than "closed", set ticket to the value after ticket
+    until set ticket to the value after ticket and variable ticket is "closed" within "5s"
     waypoint Ticket is closed with variable ticket is "closed"
 
     ensure Ticket is closed
@@ -457,7 +474,7 @@ NB these tests use variables for proofs, in a "live" system they might rely on A
     set Document stage as Approval stages to "draft"
 
     Wayfare: Approve document
-    whenever variable Document stage is less than "approved", set Document stage to the value after Document stage
+    until set Document stage to the value after Document stage and variable Document stage is "approved" within "5s"
     waypoint Document is at least reviewed with variable Document stage is more than "draft"
 
     Checks for minimum required state (at least "reviewed"), not exact state.

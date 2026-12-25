@@ -13,7 +13,7 @@ import { constructorName } from "../../domains/constructor-name.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { requiredNames, stepParts } from "../domains/phrase.js";
 import type { TWorld } from "../../actuality/domains/world.js";
-import { DOMAIN_RECORD_ID, DOMAIN_STATEMENT, registeredDomain, TYPE_NAMING_DOMAINS } from "../../domains/domains.js";
+import { DOMAIN_RECORD_ID, registeredDomain, takesOneStatement, TYPE_NAMING_DOMAINS } from "../../domains/domains.js";
 import type { TInputSchema, TStepCaseDescriptor, TStepDescriptor } from "../domains/step-discovery.js";
 import { resolveOutputSchema } from "./tool-validation.js";
 import { CONTRACT_CHECK, contractProducts, StepContractSchema, type TContractSentences } from "../domains/contract.js";
@@ -56,7 +56,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 	const step = `step ${stepperName}.${stepName}`;
 	const { inputSchema, paramDomainKeys } = inputSchemaOf(step, stepDef, world);
 	const { of } = contractProducts(stepDef);
-	if (of !== undefined && paramDomainKeys.get(of) !== DOMAIN_STATEMENT) throw new Error(`${step}: ${productsOfNotStatementRefusal(of)}`);
+	if (of !== undefined && !takesOneStatement(paramDomainKeys.get(of))) throw new Error(`${step}: ${productsOfNotStatementRefusal(of)}`);
 	if (stepDef.transformsList !== undefined && of === undefined)
 		throw new Error(`${step}: transformsList makes something of its statement's list, so state the statement in contract.products.of`);
 	if (stepDef.formats !== undefined && !paramDomainKeys.has(MODIFIER.as.slot)) throw new Error(`${step}: ${FORMATS_NOT_NAMED}`);

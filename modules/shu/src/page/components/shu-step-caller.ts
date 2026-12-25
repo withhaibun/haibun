@@ -29,7 +29,7 @@ import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { JsonObjectTextSchema, RecordSchema, RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
-import { DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
+import { takesOneStatement } from "@haibun/core/lib/domains/domains.js";
 import { phraseParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -266,7 +266,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	#phrases(desc: TStepDefinition): Map<string, string> {
 		const phrases = new Map<string, string>();
 		for (const [param, value] of Object.entries(this.#fixed))
-			if (desc.paramDomains[param] === DOMAIN_STATEMENT && typeof value === "string" && phraseParts(value).length > 0) phrases.set(param, value);
+			if (takesOneStatement(desc.paramDomains[param]) && typeof value === "string" && phraseParts(value).length > 0) phrases.set(param, value);
 		return phrases;
 	}
 

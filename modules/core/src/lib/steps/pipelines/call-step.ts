@@ -19,14 +19,14 @@ import { validateToolInput } from "../derivations/tool-validation.js";
 import { actionNotOK } from "../../domains/util.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { errorDetail } from "../../domains/util.js";
-import { DOMAIN_STATEMENT, persistedDomainOf, registeredDomain } from "../../domains/domains.js";
+import { DOMAIN_STATEMENT, persistedDomainOf, registeredDomain, takesOneStatement } from "../../domains/domains.js";
 import { Access, declaredLevels } from "../../domains/resources.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { partDeclarationIn } from "../../records/derivations/unit-parts.js";
 import { requiredReferencesOf, typesNamedBy } from "../../records/derivations/named-records.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { proveClaimed, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
-import { Resolver } from "../../actuality/pipelines/resolver.js";
+import { misreadOf, Resolver } from "../../actuality/pipelines/resolver.js";
 import { refuseUnqualified } from "../derivations/qualifier-refusal.js";
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
@@ -50,30 +50,33 @@ export const buildFeatureStepForTransport = (tool: StepTool, input: Readonly<Rec
  * Returns the feature step that a call from a transport runs as, with its input validated and coerced by each parameter's
  * domain, and each statement it states parsed to its steps as the call arrives. The step's line and terms state the input as the
  * call gave it, so the line states a statement as its text rather than as its resolved steps. Throws where the input doesn't
- * validate, a statement it states doesn't resolve to one step, or a read statement it states isn't a read.
+ * validate, a statement it states doesn't resolve to one step, a read statement it states isn't a read, or the call's line reads as another statement.
  */
 export function validatedFeatureStep(tool: StepTool, input: Record<string, unknown>, seqPath: TSeqPath, world: TWorld, steppers: AStepper[]): TFeatureStep {
 	const values = validateToolInput(seqPath, tool, input, world);
 	const step = featureStepOfCall(tool, statedLines(tool, input, world), values, seqPath);
 	// The host that runs a remote step parses the statements its call states.
 	if (tool.stepDef === undefined) return step;
+	const called = Resolver.within(steppers, world).withStatements(step);
+	const misread = misreadOf(step.in, tool.descriptor, steppers, world);
+	if (misread !== undefined) throw Error(misread);
 	// Dispatch reads whether the call holds the value of each qualifier its step requires, since the envelope that states a level is in force there. The
 	// statements the call holds are enclosed by the same.
-	return refuseUnqualified(Resolver.within(steppers, world).withStatements(step), new Set(tool.stepDef.requiresQualifiers));
+	return refuseUnqualified(called, new Set(tool.stepDef.requiresQualifiers));
 }
 
 /** A call's input with each statement it states as a call stated as that call's line, so the line of the call states it. */
 export const statedLines = (tool: StepTool, input: Record<string, unknown>, world: TWorld): Record<string, unknown> =>
 	Object.fromEntries(
 		Object.entries(input).map(([key, value]) =>
-			tool.paramDomainKeys.get(key) === DOMAIN_STATEMENT && typeof value !== "string"
+			takesOneStatement(tool.paramDomainKeys.get(key)) && typeof value !== "string"
 				? [key, lineOfStatementValue(StatementValueSchema.parse(registeredDomain(world.domains, DOMAIN_STATEMENT, key).schema.parse(value)))]
 				: [key, value],
 		),
 	);
 
 /** The feature step of a call whose line states `stated` and whose values are `values`, without its statements' steps. */
-function featureStepOfCall(tool: StepTool, stated: Readonly<Record<string, unknown>>, values: Readonly<Record<string, unknown>>, seqPath: TSeqPath): TFeatureStep {
+export function featureStepOfCall(tool: StepTool, stated: Readonly<Record<string, unknown>>, values: Readonly<Record<string, unknown>>, seqPath: TSeqPath): TFeatureStep {
 	// A proxy tool (RemoteStepperProxy) dispatches out of process and doesn't hold a step definition in this process. The
 	// carrier holds the step's pattern and an action that refuses, so the handler runs.
 	const { descriptor } = tool;

@@ -112,8 +112,8 @@ const instanceSigned = (): TCallContext =>
 /** Each statement an agent's call runs an attestation through: the step it calls, that step's input, and the change request it attests. */
 const THROUGH: [string, string, Record<string, unknown>, string][] = [
 	["the step itself", `${ATTEST}-attest`, { id: "a0" }, "a0"],
-	["all of", "LogicStepper-allOf", { statements: 'attest "a1"' }, "a1"],
-	["where", "LogicStepper-where", { condition: "passes", action: 'attest "a2"' }, "a2"],
+	["`and`", "LogicStepper-allOf", { statements: 'passes and attest "a1"' }, "a1"],
+	["`if … then`", "LogicStepper-ifThen", { condition: "passes", action: 'attest "a2"' }, "a2"],
 	["on host", "Haibun-onHost", { hostId: ON_HOST, statement: 'attest "a3"' }, "a3"],
 	["a call it makes in turn", `${ATTEST}-attestThroughCall`, { id: "a5" }, "a5"],
 ];
@@ -138,7 +138,7 @@ describe("an attestation an agent's call writes", () => {
 
 	it("is manual where the person's own key made the call, which no agent is attributed to", { timeout: 60_000 }, async () => {
 		const from = await actuality();
-		const { result } = await runInCall(personCall(KEY, [EVERY_ACTION]), () => callStatedStepFrom(from, "LogicStepper-allOf", { statements: 'attest "p1"' }));
+		const { result } = await runInCall(personCall(KEY, [EVERY_ACTION]), () => callStatedStepFrom(from, "LogicStepper-allOf", { statements: 'passes and attest "p1"' }));
 		expect(result.ok, result.ok ? undefined : result.errorMessage).toBe(true);
 		expect(await modeOf(from, "p1")).toBe(EARL_MODE.manual);
 	});

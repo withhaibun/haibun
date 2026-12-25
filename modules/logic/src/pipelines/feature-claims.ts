@@ -11,7 +11,7 @@ import { DataFactory } from "n3";
 import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { VERDICT, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
-import { DOMAIN_STATEMENT, DOMAIN_VARIABLE_NAME } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_CONJUNCTS, DOMAIN_VARIABLE_NAME, STATEMENT_STEPS_DOMAINS, takesOneStatement } from "@haibun/core/lib/domains/domains.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { statementNotation, type TRelation, type TStatement } from "@haibun/core/lib/steps/domains/contract.js";
@@ -48,6 +48,9 @@ type TChain = {
 	steps: number;
 };
 
+// C-DECISION: a line applies each statement `and` joins and none of those `or` joins, since the line holds where one of them did and doesn't state which.
+/** Whether each statement a parameter of the domain holds is applied: one statement, or those `and` joins. A step that holds the statements `or` joins doesn't apply each. */
+const appliesStatements = (domain: string): boolean => domain === DOMAIN_CONJUNCTS || takesOneStatement(domain);
 const individual = (name: string): string => `${INDIVIDUAL_NAMESPACE}${encodeURIComponent(name)}`;
 /** The individual a derived argument is: its derivation applied to its arguments' individuals, so one derivation of the same
  *  individuals is one individual. */
@@ -70,7 +73,7 @@ function apply(chain: TChain, steps: readonly TFeatureStep[]): string | undefine
 			return value.term;
 		};
 		const parts = stepParts(step);
-		const stated = parts.flatMap(({ name, domain }) => (domain === DOMAIN_STATEMENT ? [apply(chain, valueAt(featureStep.statements, name, "a statement the step holds"))] : []));
+		const stated = parts.flatMap(({ name, domain }) => (appliesStatements(domain) ? [apply(chain, valueAt(featureStep.statements, name, "a statement the step holds"))] : []));
 		const variable = parts.find(({ domain }) => domain === DOMAIN_VARIABLE_NAME);
 		const [statedProducts] = stated;
 		chain.steps += 1;
@@ -79,7 +82,7 @@ function apply(chain: TChain, steps: readonly TFeatureStep[]): string | undefine
 		if (variable !== undefined) chain.named.set(termOf(variable.name), products);
 		const parameters = Object.fromEntries(
 			parts
-				.filter(({ domain }) => domain !== DOMAIN_STATEMENT && domain !== DOMAIN_VARIABLE_NAME)
+				.filter(({ domain }) => !STATEMENT_STEPS_DOMAINS.includes(domain) && domain !== DOMAIN_VARIABLE_NAME)
 				.map(({ name, domain }) => {
 					const term = termOf(name);
 					const [base] = term.split(".");

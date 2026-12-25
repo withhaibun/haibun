@@ -13,7 +13,7 @@ click "description" by placeholder
 
 The test navigates to the webpage, where the automated accessibility evaluation will take place.
 
-page is accessible accepting serious 9 and moderate 9
+page is accessible accepting serious 9 moderate 9
 
 The settings allow for this number of issues without failing the test. The test should pass because the axe tool identified nine or fewer serious accessibility issues.
 

@@ -25,6 +25,7 @@ import { heldToDomains, refuseUnread } from "../lib/actuality/pipelines/resolver
 import { parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
 import {
 	DOMAIN_BACKGROUND_NAMES,
+	DOMAIN_CLAUSE,
 	DOMAIN_DATE,
 	DOMAIN_DURATION,
 	DOMAIN_LINE_COMMENT,
@@ -342,42 +343,42 @@ class Haibun extends AStepper implements IHasCycles {
 			},
 		},
 		matching: this.listCombinator(
-			`matching {text: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_STATEMENT}}`,
+			`matching {text: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Keeps the items of the statement's list that hold the text in one of their values, compared without regard to case, and counts them.",
 			{ transformsList: ({ text }) => matchingItems(text) },
 		),
 		counting: this.listCombinator(
-			`counting {statement: ${DOMAIN_STATEMENT}}`,
+			`counting {statement: ${DOMAIN_CLAUSE}}`,
 			"Returns how many items the statement's list holds, and whether that count is a floor, without the items.",
 			{ transformsList: () => countingItems },
 		),
 		limitedTo: this.listCombinator(
-			`limited to {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_STATEMENT}}`,
+			`limited to {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Keeps the first items of the statement's list, up to the count. The count of the whole list stays.",
 			{ transformsList: ({ count }) => limitedItems(count), listQuery: ({ count }) => ({ limit: count }) },
 		),
 		orderedBy: this.listCombinator(
-			`ordered by {field: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_STATEMENT}}`,
+			`ordered by {field: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Orders the items of the statement's list by the values of a field they hold, as a graph read orders them: numbers by size and any other value by its text, with an item that doesn't hold the field first.",
 			{ transformsList: ({ field }) => orderedItems(field, false), listQuery: ({ field }) => ({ order: { field, descending: false } }) },
 		),
 		orderedByDescending: this.listCombinator(
-			`ordered by {field: ${DOMAIN_TEXT}} descending, {statement: ${DOMAIN_STATEMENT}}`,
+			`ordered by {field: ${DOMAIN_TEXT}} descending, {statement: ${DOMAIN_CLAUSE}}`,
 			"Orders the items of the statement's list by the values of a field they hold, the greatest first, with an item that doesn't hold the field last.",
 			{ transformsList: ({ field }) => orderedItems(field, true), listQuery: ({ field }) => ({ order: { field, descending: true } }), precludes: ["Haibun.orderedBy"] },
 		),
 		skipping: this.listCombinator(
-			`skipping {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_STATEMENT}}`,
+			`skipping {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Keeps the items of the statement's list after the first, up to the count. The count of the whole list stays.",
 			{ transformsList: ({ count }) => skippedItems(count), listQuery: ({ count }) => ({ skip: count }) },
 		),
 		limitedPer: this.listCombinator(
-			`limited to {count: ${DOMAIN_NUMBER}} per {field: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_STATEMENT}}`,
+			`limited to {count: ${DOMAIN_NUMBER}} per {field: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Keeps the first items of the statement's list for each value of a field they hold, up to the count. The count of the whole list stays.",
 			{ transformsList: ({ count, field }) => perFieldItems(count, field), precludes: ["Haibun.limitedTo"] },
 		),
 		whose: this.listCombinator(
-			`whose {field: ${DOMAIN_TEXT}} {comparison: ${DOMAIN_FIELD_COMPARISON}}, {statement: ${DOMAIN_STATEMENT}}`,
+			`whose {field: ${DOMAIN_TEXT}} {comparison: ${DOMAIN_FIELD_COMPARISON}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Keeps the items of the statement's list whose value of a field, or of a field path such as record.hasBody, compares with a value, and counts them: matches holds the text without regard to case, is equals it, falls under equals a concept, a narrower concept or an exact match of either, and is more than and is less than order by it, numbers by size and any other value by its text.",
 			{
 				// U-DECISION (reactions-and-tags step 6): the step resolves the caller and expands a concept as it runs, so a store's read compares the field with their ids.
@@ -390,22 +391,22 @@ class Haibun extends AStepper implements IHasCycles {
 			},
 		),
 		exactly: this.listCombinator(
-			`exactly {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_STATEMENT}}`,
+			`exactly {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Returns the statement's list where it holds exactly the count of items, and is refused with the count it holds otherwise. Under until, it waits for the count.",
 			{ transformsList: ({ count }) => exactlyItems(count) },
 		),
 		atLeast: this.listCombinator(
-			`at least {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_STATEMENT}}`,
+			`at least {count: ${DOMAIN_NUMBER}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Returns the statement's list where it holds at least the count of items, and is refused with the count it holds otherwise. Under until, it waits for the count.",
 			{ transformsList: ({ count }) => atLeastItems(count) },
 		),
 		since: this.listCombinator(
-			`since {time: ${DOMAIN_DATE}}, {statement: ${DOMAIN_STATEMENT}}`,
+			`since {time: ${DOMAIN_DATE}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Keeps the records of the statement's list whose time is at or after the time, and counts them. A list that doesn't state its items' time is refused.",
 			{ transformsList: ({ time }) => sinceItems(time) },
 		),
 		before: this.listCombinator(
-			`before {time: ${DOMAIN_DATE}}, {statement: ${DOMAIN_STATEMENT}}`,
+			`before {time: ${DOMAIN_DATE}}, {statement: ${DOMAIN_CLAUSE}}`,
 			"Keeps the records of the statement's list whose time is before the time, and counts them. A list that doesn't state its items' time is refused.",
 			{ transformsList: ({ time }) => beforeItems(time) },
 		),

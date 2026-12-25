@@ -31,7 +31,7 @@ Feature: Patient Rights and Hospital Journey
   waypoint Care Team is assembled with some member in Care Team is Staff {member} is attending
 
   A waypoint can state a precondition. This waypoint checks that a care team member is attending only when the emergency department is open.
-  waypoint Emergency response is covered with where variable Emergency status is "Active", some member in Care Team is Staff {member} is attending
+  waypoint Emergency response is covered with if variable Emergency status is "Active" then some member in Care Team is Staff {member} is attending
 
   Wayfare: Environmental Hygiene
   
@@ -48,35 +48,35 @@ Feature: Patient Rights and Hospital Journey
   set Emergency status to "Active"
   ensure Patient is admitted to "Emergency"
 
-  Rights Protection (whenever).
-  The patient's privacy must be protected whenever it is pending review.
+  Rights Protection.
+  If the patient's privacy is pending review, it must be protected.
   set Privacy status to "Unreviewed"
-  whenever variable Privacy status is "Unreviewed", ensure Right to "Privacy" is upheld
+  if variable Privacy status is "Unreviewed" then ensure Right to "Privacy" is upheld
   
   Verify Privacy is respected.
   variable Privacy status is "Respected"
 
-  Right to a Clean Environment (whenever).
+  Right to a Clean Environment.
   The patient has a right to a clean room. Staff must clean the room when it isn't clean.
   set Room 101 status to "Dirty"
-  whenever not that variable Room 101 status is "Clean", ensure Cleanup Crew is dispatched to "Room 101"
+  if not that variable Room 101 status is "Clean" then ensure Cleanup Crew is dispatched to "Room 101"
   
   Verify Cleanliness.
   variable Room 101 status is "Clean"
 
-  Surgical Intervention (where).
+  Surgical Intervention.
   Surgery requires the patient's informed consent before it proceeds.
   set Surgery status to "Active"
-  where variable Surgery status is "Active", ensure Right to "Informed Consent" is upheld
+  if variable Surgery status is "Active" then ensure Right to "Informed Consent" is upheld
   
   Verify Consent.
   variable Informed Consent status is "Respected"
 
-  Recovery and Staffing (anyOf).
+  Recovery and Staffing.
   The patient must not be left alone during recovery. A nurse or an advocate must be present.
   set Recovery status to "Active"
   set Nurse Rached status to "Present"
-  any of variable Nurse Rached status is "Present", variable Patient Advocate status is "Present"
+  variable Nurse Rached status is "Present" or variable Patient Advocate status is "Present"
 
   Dignity Assurance.
   The patient's dignity must never be violated.

@@ -97,10 +97,10 @@ describe("domains", () => {
 		expect(res.ok).toBe(true);
 	});
 
-	it("sets a number to its sum while whenever's condition holds, and compares it with is", async () => {
+	it("sets a number to its sum until the condition joined to it holds, and compares it with is", async () => {
 		const feature = {
 			path: "/features/d.feature",
-			content: "set counter as number to 0\nwhenever variable counter is less than 3, set counter to counter + 1\nvariable counter is 3",
+			content: "set counter as number to 0\nuntil set counter to counter + 1 and variable counter is 3 within 5s\nvariable counter is 3",
 		};
 		const res = await passWithDefaults([feature], steppers);
 		expect(res.ok).toBe(true);

@@ -68,7 +68,7 @@ export const features: TKirejiExport = {
 		wayfareHeading("Leave it open"),
 		'set open to "no"',
 		'waypoint It is closed with variable open is "yes"',
-		'set unmet from show derivation of "ensure It is closed"',
+		"set unmet from show derivation of ensure It is closed",
 		'variable unmet.firstUnmet is "variable open is \\"yes\\""',
 	],
 };

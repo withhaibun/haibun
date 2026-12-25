@@ -13,7 +13,7 @@ click "description" by placeholder
 
 The page is open, and axe evaluates it.
 
-set refusedCheck from not that page is accessible accepting serious 0 and moderate 0
+set refusedCheck from not that page is accessible accepting serious 0 moderate 0
 variable refusedCheck.cause is "failed"
 
 The check accepts no serious and no moderate issues. Axe finds issues on the page, so the check fails, and its refusal states the cause "failed".

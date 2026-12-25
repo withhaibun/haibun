@@ -4,7 +4,7 @@
  * reads the compiled pattern, so resolving a statement at runtime doesn't compile a step's pattern again.
  */
 import { type TStepValue, type TOrigin, Origin } from "../../domains/protocol.js";
-import { DOMAIN_DURATION, DOMAIN_STATEMENT, DURATION_TERM } from "../../domains/domains.js";
+import { DOMAIN_DURATION, DURATION_TERM, STATEMENT_STEPS_DOMAINS } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { holdsPlaceholder, optionalGroups, optionName, phraseParts, placeholderOf, replacePlaceholders, type TOptionalGroup } from "../domains/phrase.js";
@@ -175,7 +175,12 @@ export function phraseMatch(phrase: string, line: string): TPhraseMatch | undefi
 	if (matched === null) return undefined;
 	const stated = options.filter((_, at) => matched.groups?.[`${TYPE_OPTION}${at}`] !== undefined);
 	const names = stepValuesMap === undefined ? [] : Object.keys(stepValuesMap);
-	const written = Object.fromEntries(names.flatMap((name, at) => (matched.groups === undefined ? [] : writtenTerm(matched.groups, at, name))));
+	const written = Object.fromEntries(
+		names.flatMap((name, at) => {
+			const text = writtenTerm(matched.groups, at);
+			return text === undefined ? [] : [[name, text]];
+		}),
+	);
 	return { values: stepValuesMap === undefined ? {} : matchedValues(matched, copiedValues(stepValuesMap)), written, options: stated };
 }
 
@@ -195,19 +200,24 @@ function bareTerm(ph: TStepValue, t: string): void {
 	} else ph.origin = Origin.defined;
 }
 
-/** A placeholder's text as its line writes it, with the quotes, backticks or dollar signs that delimit it, where the line states it. */
-function writtenTerm(groups: Record<string, string | undefined>, at: number, name: string): [string, string][] {
-	const [q, b, e, t] = [TYPE_QUOTED, TYPE_VAR, TYPE_ENV, TYPE_ENV_OR_VAR_OR_LITERAL].map((type) => groups[`${type}${at}`]);
-	if (q !== undefined) return [[name, `"${q}"`]];
-	if (b !== undefined) return [[name, `\`${b}\``]];
-	if (e !== undefined) return [[name, `$${e}$`]];
-	return t === undefined ? [] : [[name, t]];
+/** The text of the placeholder at `at` as its line writes it, with the quotes, backticks or dollar signs that delimit it, where the line states it. */
+function writtenTerm(groups: Record<string, string | undefined> | undefined, at: number): string | undefined {
+	const [q, b, e, t] = [TYPE_QUOTED, TYPE_VAR, TYPE_ENV, TYPE_ENV_OR_VAR_OR_LITERAL].map((type) => groups?.[`${type}${at}`]);
+	if (q !== undefined) return `"${q}"`;
+	if (b !== undefined) return `\`${b}\``;
+	return e === undefined ? t : `$${e}$`;
 }
 
-/** The placeholders of a line an expression matched, each given the term and the origin its capture states. */
+/** The placeholders of a line an expression matched, each given the term and the origin its capture states. A statement's term is its text as the line writes it,
+ *  since each quote and backtick within it is of a term of its own. */
 function matchedValues({ groups }: RegExpExecArray, stepValuesMap: Record<string, TStepValue>): Record<string, TStepValue> {
 	if (groups !== undefined) {
 		for (const [i, [key, ph]] of Object.entries(stepValuesMap).entries()) {
+			const statement = STATEMENT_STEPS_DOMAINS.includes(ph.domain) ? writtenTerm(groups, i) : undefined;
+			if (statement !== undefined) {
+				Object.assign(ph, { term: statement.trim(), origin: Origin.defined });
+				continue;
+			}
 			// A quoted capture is read first, then a backticked one, then an environment variable, then a bare literal.
 			const q = groups[`${TYPE_QUOTED}${i}`];
 			const b = groups[`${TYPE_VAR}${i}`];
@@ -261,7 +271,7 @@ export const statesText = (text: string, takes: Pick<TRegisteredDomain, "written
 /** A value as a line states it literally for a parameter of `domain`: a statement as its line, a number or a boolean as
  *  written, a composite as JSON, and text quoted, with each line break as its escape, so the term stays on its line. */
 export function literalTerm(value: unknown, domain: string | undefined): string {
-	if (domain === DOMAIN_STATEMENT || typeof value === "number" || typeof value === "boolean") return String(value);
+	if ((domain !== undefined && STATEMENT_STEPS_DOMAINS.includes(domain)) || typeof value === "number" || typeof value === "boolean") return String(value);
 	if (typeof value === "object" && value !== null) return onOneLine(JSON.stringify(value));
 	return quotedTerm(onOneLine(String(value)));
 }

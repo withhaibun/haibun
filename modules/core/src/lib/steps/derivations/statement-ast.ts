@@ -2,14 +2,15 @@
  * A statement from a resolved line's values, and the canonical line a statement renders as (`astToLine`). A line parses to its
  * statement through the pattern of the step it resolves to, and the statement renders through the same pattern, so a line
  * renders as written where it states its values as the canonical line states them. A value of a statement's domain is a nested
- * statement, a value of a domain that holds a list of statements is each of them, a value of `whose`'s comparison is its
+ * statement, a value of a connective's domain is each statement it joins, a value of `whose`'s comparison is its
  * operator and the compared value, and an unquoted value of a value term's domain that states a sum, a difference or the value
  * after a variable is that value term.
  */
-import { DOMAIN_FIELD_COMPARISON, DOMAIN_STATEMENT, DOMAIN_VALUE_TERM } from "../../domains/domains.js";
+import { DOMAIN_FIELD_COMPARISON, DOMAIN_VALUE_TERM, takesOneStatement } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
 import { Origin, type TStepValue } from "../../domains/protocol.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
+import { loosenessOf, LIST_CONNECTIVES, takenBy } from "../domains/connectives.js";
 import { phraseParts } from "../domains/phrase.js";
 import type { TStepComparison } from "../domains/stepper.js";
 import {
@@ -27,97 +28,13 @@ import {
 	type TFieldComparisonPhrase,
 	type TStatementAst,
 } from "../domains/statement-ast.js";
-import { isQuotedTerm, quotedTerm, quotedText } from "../domains/quoted-term.js";
-import { literalTerm, namedInterpolation, phraseMatch, renderStepLine, type TPhraseMatch } from "./named-vars.js";
+import { literalTerm, namedInterpolation, renderStepLine } from "./named-vars.js";
 
 type TDomains = Readonly<Record<string, TRegisteredDomain>>;
-/** Parses a nested line to its statement. */
-export type TParseLine = (line: string) => TStatementAst;
+/** Each statement the place `name` holds, whose text is `line`. */
+export type THeldStatements = (name: string, line: string) => readonly TStatementAst[];
 /** The pattern of the step that proves a functor. */
 export type TPatternOf = (functor: string) => string;
-
-/** The separator of a list of statements, as a line writes it. */
-export const STATEMENT_SEPARATOR = ", ";
-/** The delimiters a list of statements reads past a comma within: a quoted or backticked term, and a JSON value. */
-const PAIRED: Readonly<Record<string, string>> = { '"': '"', "`": "`", "{": "}", "[": "]" };
-/** One term in backticks. */
-const BACKTICKED_TERM = /^`[^`]*`$/;
-
-/** Returns the text a line writes for each statement of a list: its commas separate them, apart from a comma inside a quoted or
- *  backticked term or a JSON value. */
-function writtenStatements(text: string): string[] {
-	const statements: string[] = [];
-	const open: string[] = [];
-	let start = 0;
-	for (let at = 0; at < text.length; at++) {
-		const char = text.charAt(at);
-		const closing = open.at(-1);
-		if (closing === '"' && char === "\\") at++;
-		else if (closing === '"' || closing === "`") {
-			if (char === closing) open.pop();
-		} else if (char === closing) open.pop();
-		else if (PAIRED[char] !== undefined) open.push(PAIRED[char]);
-		else if (char === "," && open.length === 0) {
-			statements.push(text.slice(start, at).trim());
-			start = at + 1;
-		}
-	}
-	return [...statements, text.slice(start).trim()];
-}
-
-/** Returns the statement a line writes as `written`: the text of the one quoted or backticked term it is, or itself where it isn't one, as `"a" is in "b"`, which
- *  starts and ends with a term of its own, isn't. */
-export function statementText(written: string): string {
-	const text = written.trim();
-	if (isQuotedTerm(text)) return quotedText(text.slice(1, -1));
-	return BACKTICKED_TERM.test(text) ? text.slice(1, -1) : text;
-}
-
-/** Reads a list of statements, each as its text. */
-export const statementList = (text: string): string[] => writtenStatements(text).map(statementText);
-
-/** Returns the term that states a list of `statements`, which a line reads as those statements: a statement that holds a comma of its own is quoted, and so is a
- *  list that would read as one quoted term. */
-export function statementListTerm(statements: readonly string[]): string {
-	const list = statements.map((statement) => (writtenStatements(statement).length > 1 ? quotedTerm(statement) : statement)).join(STATEMENT_SEPARATOR);
-	return statementText(list) === list ? list : quotedTerm(list);
-}
-
-/** What `line` states under `pattern`, as `phraseMatch` reads it, with each statement it holds, and each list of them, as its text. `listed` returns whether a
- *  domain's value is a list of statements. */
-export function statedUnder(pattern: string, line: string, listed: (domain: string) => boolean): TPhraseMatch | undefined {
-	const matched = phraseMatch(pattern, line);
-	for (const [name, written] of Object.entries(matched === undefined ? {} : matched.written)) {
-		const value = matched?.values[name];
-		if (value !== undefined && (value.domain === DOMAIN_STATEMENT || listed(value.domain))) value.term = statementText(written);
-	}
-	return matched;
-}
-
-/** A universal rule's opening: its variable and its domain, then the statements `where` states. */
-const UNIVERSAL_OPENING = /^\{(\w+):\s*([^}]+)\} where (.+)$/;
-/** A universal rule, `{x: D} where B, H`: its variable, its domain, its body and its outcome. */
-export type TUniversal = { variable: string; domain: string; body: string; outcome: string };
-
-/** Reads a universal rule, or returns undefined where the text doesn't state one. Its outcome is the last statement of the list `where`
- *  states, and its body the one statement before the outcome, which may state a list of its own. */
-export function universalOf(text: string): TUniversal | undefined {
-	const opened = UNIVERSAL_OPENING.exec(text);
-	if (opened === null) return undefined;
-	const [, variable, domain, statements] = opened;
-	if (variable === undefined || domain === undefined || statements === undefined) return undefined;
-	const listed = writtenStatements(statements);
-	const outcome = listed.at(-1);
-	if (listed.length < 2 || outcome === undefined || outcome === "") return undefined;
-	return { variable, domain: domain.trim(), body: statementText(listed.slice(0, -1).join(STATEMENT_SEPARATOR)), outcome: statementText(outcome) };
-}
-
-/** The lines a value states, where its domain holds statements: a statement's one line, or each line of a list of statements where
- *  `listed` states that its domain holds a list of them. */
-export function statementsOf({ domain, term }: Pick<TStepValue, "domain" | "term">, listed: boolean): string[] | undefined {
-	if (domain === DOMAIN_STATEMENT) return [term];
-	return listed ? statementList(term) : undefined;
-}
 
 /** Whether a value is a literal: quoted, or of a domain whose term is written as it stands, such as a variable's name. */
 const isLiteral = (value: TStepValue, domains: TDomains): boolean => value.origin === Origin.quoted || domains[value.domain]?.written === true;
@@ -136,11 +53,10 @@ function comparisonOf(written: string): TExpr {
  *  states, and the comparison its step's pattern states, where it states one. */
 export type TStated = { functor: string; values: Readonly<Record<string, TStepValue>> | undefined; options: readonly string[]; compares: TStepComparison | undefined };
 
-/** The expression of a value a part of domain `part` takes. */
-function exprOf(value: TStepValue, part: string, domains: TDomains, parse: TParseLine): TExpr {
-	const lines = statementsOf({ domain: part, term: value.term }, domains[part]?.statements === true);
-	if (part === DOMAIN_STATEMENT && lines !== undefined) return { kind: EXPR.statement, statement: parse(value.term) };
-	if (lines !== undefined) return { kind: EXPR.statements, statements: lines.map(parse) };
+/** The expression of a value the place `name` of domain `part` takes. */
+function exprOf(name: string, value: TStepValue, part: string, domains: TDomains, held: THeldStatements): TExpr {
+	if (takesOneStatement(part)) return { kind: EXPR.statement, statement: itemAt(held(name, value.term), 0) };
+	if (LIST_CONNECTIVES.has(part)) return { kind: EXPR.statements, statements: [...held(name, value.term)] };
 	if (part === DOMAIN_FIELD_COMPARISON) return comparisonOf(value.term);
 	const computed = part === DOMAIN_VALUE_TERM && value.origin === Origin.defined ? valueTerm(value.term) : undefined;
 	if (computed !== undefined) return computed;
@@ -153,8 +69,8 @@ export const unstatedPlaceholderRefusal = (pattern: string, name: string): strin
 
 /** The statement of a resolved line or of a call a transport built, named by the predicate its step proves, with each argument in
  *  its pattern's order and the options the line states. A placeholder of an optional group the line leaves out isn't an argument. The
- *  placeholder the step's pattern compares holds a comparison by the pattern's operator. `parse` parses each nested line. */
-export function astOfValues({ functor, values, options, compares }: TStated, pattern: string, domains: TDomains, parse: TParseLine): TStatementAst {
+ *  placeholder the step's pattern compares holds a comparison by the pattern's operator. `held` returns each statement a placeholder holds. */
+export function astOfValues({ functor, values, options, compares }: TStated, pattern: string, domains: TDomains, held: THeldStatements): TStatementAst {
 	return {
 		functor,
 		options: [...options],
@@ -162,7 +78,7 @@ export function astOfValues({ functor, values, options, compares }: TStated, pat
 			const value = values?.[name];
 			if (value === undefined && optional) return [];
 			if (value === undefined) throw new Error(unstatedPlaceholderRefusal(pattern, name));
-			const expr = exprOf(value, domain, domains, parse);
+			const expr = exprOf(name, value, domain, domains, held);
 			return [{ name, expr: compares?.part === name ? { kind: EXPR.comparison, operator: compares.operator, value: expr } : expr }];
 		}),
 	};
@@ -181,14 +97,36 @@ function operandLine(expr: TExpr, patternOf: TPatternOf, domains: TDomains): str
 	return exprLine(expr, undefined, patternOf, domains);
 }
 
-/** The text an expression renders as for a part of `domain`: a literal of a domain that isn't written as it stands is quoted, a
- *  nested statement renders as its line, a comparison renders through `whose`'s phrase for a field's comparison and as its value
+/** The line that states `lines` in a part of `domain`: the statements a connective joins with its words between them, or the one statement another part takes. */
+export function joinedLine(lines: readonly string[], domain: string | undefined): string {
+	const connective = domain === undefined ? undefined : LIST_CONNECTIVES.get(domain);
+	return connective === undefined ? itemAt(lines, 0) : lines.join(connective.words);
+}
+
+/** The refusal of a statement that joins others, whose line is `line`, where a place takes a statement that holds together more tightly. */
+export const joinedWithinRefusal = (line: string): string =>
+	`\`${line}\` joins statements, and the statement that holds it takes one that doesn't, since a line has no parentheses. State it as a waypoint, and name the waypoint's outcome in its place.`;
+
+/** The line of a statement a part of `domain` holds. Throws where the statement holds together more loosely than the part takes, since its line would read otherwise. */
+function heldLine(statement: TStatementAst, domain: string | undefined, patternOf: TPatternOf, domains: TDomains): string {
+	const line = astToLine(statement, patternOf, domains);
+	const takes = domain === undefined ? undefined : takenBy(domain);
+	if (takes !== undefined && loosenessOf(patternOf(statement.functor)) > takes) throw new Error(joinedWithinRefusal(line));
+	return line;
+}
+
+/** The text an expression renders as for a part of `domain`: a literal of a domain that isn't written as it stands is quoted, a nested statement renders as its line,
+ *  statements a connective joins as their lines with its words between them, a comparison renders through `whose`'s phrase for a field's comparison and as its value
  *  where the step's pattern states the operator, and every other term is stated as it is. */
-function exprLine(expr: TExpr, domain: string | undefined, patternOf: TPatternOf, domains: TDomains): string {
+export function exprLine(expr: TExpr, domain: string | undefined, patternOf: TPatternOf, domains: TDomains): string {
 	if (expr.kind === EXPR.literal) return domain !== undefined && domains[domain]?.written === true ? expr.text : literalTerm(expr.text, domain);
 	if (expr.kind === EXPR.term) return expr.text;
-	if (expr.kind === EXPR.statement) return astToLine(expr.statement, patternOf, domains);
-	if (expr.kind === EXPR.statements) return statementListTerm(expr.statements.map((one) => astToLine(one, patternOf, domains)));
+	if (expr.kind === EXPR.statement) return heldLine(expr.statement, domain, patternOf, domains);
+	if (expr.kind === EXPR.statements)
+		return joinedLine(
+			expr.statements.map((one) => heldLine(one, domain, patternOf, domains)),
+			domain,
+		);
 	if (expr.kind === EXPR.arithmetic) return `${operandLine(expr.left, patternOf, domains)} ${ARITHMETIC_SYMBOL[expr.operator]} ${operandLine(expr.right, patternOf, domains)}`;
 	if (expr.kind === EXPR.next) return `${NEXT_VALUE_WORDS} ${operandLine(expr.value, patternOf, domains)}`;
 	if (domain !== DOMAIN_FIELD_COMPARISON) return exprLine(expr.value, domain, patternOf, domains);

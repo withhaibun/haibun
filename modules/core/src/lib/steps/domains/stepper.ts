@@ -354,14 +354,13 @@ export const STATEMENT_PRODUCTS = { of: "statement" } as const;
  */
 export const READING = {
 	notThat: "not",
-	where: "where",
+	ifThen: "if_then",
 	anyOf: "any_of",
 	allOf: "all_of",
 	unknownWhether: "unknown_whether",
 	refused: "refused",
 	some: "some",
 	every: "every",
-	whenever: "whenever",
 	until: "until",
 	ensure: "ensure",
 	waypoint: "waypoint",
@@ -390,7 +389,7 @@ export const PREDICATE = { memberOf: "member_of", precedes: "precedes" } as cons
  *  package whose background states it, the feature that states it, or `saved`. A rule over step records names the stepper
  *  whose steps it reads `after`: its proof is proved after each step of that stepper that a feature's line states. Its
  *  `description` states what it establishes: the title of the wayfare that states it, a saved waypoint's title, or the line
- *  of a universal rule or a rule over step records, which states the rule itself. */
+ *  of a rule over step records, which states the rule itself. */
 export type TStatedRule = {
 	outcome: string;
 	description: string;

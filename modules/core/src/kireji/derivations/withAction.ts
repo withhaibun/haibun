@@ -1,8 +1,18 @@
 import { AStepper, TStepperSteps, type TPlaceholderDomain, type TPlaceholderName, type TRequiredTexts, type TOptionalTexts } from "../../lib/steps/domains/stepper.js";
-import type { DOMAIN_READ_STATEMENT, DOMAIN_STATEMENT, DOMAIN_UNION, DomainInputTypes, DomainTypes } from "../../lib/domains/domains.js";
+import type {
+	DOMAIN_ALTERNATIVES,
+	DOMAIN_CLAUSE,
+	DOMAIN_CONJUNCTS,
+	DOMAIN_READ_STATEMENT,
+	DOMAIN_STATEMENT,
+	DOMAIN_UNION,
+	DomainInputTypes,
+	DomainTypes,
+} from "../../lib/domains/domains.js";
 import { phraseParts } from "../../lib/steps/domains/phrase.js";
 import { EXPR, type TExpr, type TStatementAst } from "../../lib/steps/domains/statement-ast.js";
-import { astToLine } from "../../lib/steps/derivations/statement-ast.js";
+import { astToLine, exprLine } from "../../lib/steps/derivations/statement-ast.js";
+import { LIST_CONNECTIVES } from "../../lib/steps/domains/connectives.js";
 import { predicateOf } from "../../lib/steps/derivations/predicate-registry.js";
 import { constructorName } from "../../lib/domains/constructor-name.js";
 import { onOneLine } from "../../lib/steps/domains/quoted-term.js";
@@ -37,13 +47,13 @@ type TArgOfDomain<D extends string> = D extends keyof DomainInputTypes
 	: D extends keyof DomainTypes
 		? string | TScalarOf<DomainTypes[D]>
 		: TNestedArgValue;
-/** What a builder takes for a placeholder. A statement takes its line or a call of a step. A domain stated by a literal key takes
- *  what `TArgOfDomain` states. A union domain and a key that isn't a literal type take nested JSON, which `resolveArgValue` writes
- *  as text. */
-type TPlaceholderValueType<Name extends string, Domain extends string> = Domain extends typeof DOMAIN_STATEMENT | typeof DOMAIN_READ_STATEMENT
+/** What a builder takes for a placeholder. A statement takes its line or a call of a step, and the statements a connective joins take the text that joins them or a
+ *  call of a step for each, two or more. A domain stated by a literal key takes what `TArgOfDomain` states. A union domain and a key that isn't a literal type take
+ *  nested JSON, which `resolveArgValue` writes as text. */
+type TPlaceholderValueType<Domain extends string> = Domain extends typeof DOMAIN_STATEMENT | typeof DOMAIN_CLAUSE | typeof DOMAIN_READ_STATEMENT
 	? string | TActionExecutor<string>
-	: Name extends "statement"
-		? string | TActionExecutor<string>
+	: Domain extends typeof DOMAIN_CONJUNCTS | typeof DOMAIN_ALTERNATIVES
+		? string | [TActionExecutor<string>, TActionExecutor<string>, ...TActionExecutor<string>[]]
 		: string extends Domain
 			? TNestedArgValue
 			: Domain extends `${string}${typeof DOMAIN_UNION}${string}`
@@ -52,8 +62,8 @@ type TPlaceholderValueType<Name extends string, Domain extends string> = Domain 
 
 /** The arguments a call of a step takes: each placeholder every line of its pattern states, and each placeholder of an optional group,
  *  which a call may leave out, by its name. */
-type TActionArgsInput<S extends string> = { [I in TRequiredTexts<S> as TPlaceholderName<I>]: TPlaceholderValueType<TPlaceholderName<I>, TPlaceholderDomain<I>> } & {
-	[I in TOptionalTexts<S> as TPlaceholderName<I>]?: TPlaceholderValueType<TPlaceholderName<I>, TPlaceholderDomain<I>>;
+type TActionArgsInput<S extends string> = { [I in TRequiredTexts<S> as TPlaceholderName<I>]: TPlaceholderValueType<TPlaceholderDomain<I>> } & {
+	[I in TOptionalTexts<S> as TPlaceholderName<I>]?: TPlaceholderValueType<TPlaceholderDomain<I>>;
 };
 /** The arguments of a call as its line states them: each as its text. */
 type TActionArgsResolved<S extends string> = { [I in TRequiredTexts<S> as TPlaceholderName<I>]: string } & { [I in TOptionalTexts<S> as TPlaceholderName<I>]?: string };
@@ -91,9 +101,13 @@ const patternOf = (functor: string): string => {
 	return pattern;
 };
 
-/** The expression of an argument a call is given: the statement of a nested call, and the text of any other value as written. */
-const exprOfArg = (value: TNestedArgValue): TExpr =>
-	typeof value === "function" ? { kind: EXPR.statement, statement: value().statement } : { kind: EXPR.term, text: resolveArgValue(value) };
+/** The expression of an argument a call is given for a part of `domain`: the statement of a nested call, the statement of each call a connective joins, and the text
+ *  of any other value as written. */
+const exprOfArg = (value: TNestedArgValue, domain: string): TExpr => {
+	if (typeof value === "function") return { kind: EXPR.statement, statement: value().statement };
+	if (!Array.isArray(value) || !LIST_CONNECTIVES.has(domain)) return { kind: EXPR.term, text: resolveArgValue(value) };
+	return { kind: EXPR.statements, statements: value.flatMap((call) => (typeof call === "function" ? [call().statement] : [])) };
+};
 
 const resolveArgValue = (value: TNestedArgValue): string => {
 	if (value === null) {
@@ -150,12 +164,13 @@ export const stepActions = (stepper: AStepper): Record<string, TActionFactory> =
 			actions[actionName] = (args: Record<string, TNestedArgValue>) => {
 				const normalizedArgs: Record<string, string> = {};
 				const stated: TStatementAst["args"] = [];
-				for (const { name, optional } of parts) {
+				for (const { name, domain, optional } of parts) {
 					const value = args[name];
 					if (value === undefined && !optional) throw new Error(missingArgumentRefusal(name, actionName));
 					if (value === undefined) continue;
-					normalizedArgs[name] = resolveArgValue(value);
-					stated.push({ name, expr: exprOfArg(value) });
+					const expr = exprOfArg(value, domain);
+					normalizedArgs[name] = exprLine(expr, domain, patternOf, {});
+					stated.push({ name, expr });
 				}
 				const statement: TStatementAst = { functor, args: stated, options: [] };
 				return withoutLineForm(() => ({ actionName, args: normalizedArgs, statement, gwta: astToLine(statement, patternOf, {}) }));
