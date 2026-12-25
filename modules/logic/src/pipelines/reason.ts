@@ -27,29 +27,6 @@ import { LogicStore } from "./reads.js";
 export const openGraphRefusal = (label: string): string =>
 	`the rules treat the ${label} records as complete, but the type ${label} doesn't declare its graph complete. Declare \`complete: true\` on ${label}'s topology, or read its facts with h:read.`;
 
-/** Returns the triples a reasoning's query selects from what its rules derive over the store. */
-export async function reason(
-	reasoner: TReasoner,
-	store: IQuadStore,
-	domains: Record<string, TRegisteredDomain>,
-	records: TRecordNamespace,
-	reasoning: TReasoning,
-): Promise<Quad[]> {
-	return quadsOf((await reasoned(reasoner, store, domains, records, reasoning, false)).derived);
-}
-
-/** Returns the proof of what a reasoning's query selects, and the graphs its rules close over that are open to the reader. */
-export async function explain(
-	reasoner: TReasoner,
-	store: IQuadStore,
-	domains: Record<string, TRegisteredDomain>,
-	records: TRecordNamespace,
-	reasoning: TReasoning,
-): Promise<TExplained> {
-	const { derived, open } = await reasoned(reasoner, store, domains, records, reasoning, true);
-	return { proof: proofOf(derived), open };
-}
-
 /** How a session's needs are performed: a read of the store's facts of a subject and a predicate, and an effect of a proof. A
  *  need its caller doesn't perform is refused, naming the need. */
 type TSessionNeeds = {
@@ -71,36 +48,49 @@ export function derive(reasoner: TReasoner, sources: string, query: string, expl
 	});
 }
 
-/** Runs a reasoning's session, stating each graph it closes over that is complete to the reader as one formula, and returns
- *  what EYE printed and the graphs it closes over that are open to the reader. */
-async function reasoned(
-	reasoner: TReasoner,
-	store: IQuadStore,
-	domains: Record<string, TRegisteredDomain>,
-	records: TRecordNamespace,
-	{ ruleSets, rules, query, closedOver }: TReasoning,
-	explained: boolean,
-): Promise<{ derived: string; open: TOpenGraph[] }> {
-	const readable = readableBy(accessBound(), AccessQuery.all);
-	const closing = closedOver.map((label) => {
-		const topology = persistedDomainOf(domains, label)?.topology;
-		if (topology?.complete !== true) throw new Error(openGraphRefusal(label));
-		const accessLevel = broadestOf(levelsOf(topology));
-		// An audience's reader reads the records posted in it alone, so a type that holds private records is open to that reader.
-		return { graph: label, accessLevel, complete: isReadable(readable, { level: accessLevel, label }, () => false) };
-	});
-	const terms = await recordTermsOf(domains, records);
-	const reader = new LogicStore(store).reader();
-	// A graph complete to the reader is read up to the ceiling; one whose read stopped there is open, and isn't stated.
-	const reads = await Promise.all(closing.filter(({ complete }) => complete).map(async ({ graph }) => ({ graph, ...(await reader.records(graph)) })));
-	const formulas = reads.flatMap(({ graph, facts, truncated }) =>
-		truncated ? [] : [patternText({ subject: terms.classIri(graph), predicate: DataFactory.namedNode(COMPLETE_GRAPH), object: { formula: terms.statements(graph, facts) } })],
-	);
-	const open: TOpenGraph[] = [
-		...closing.flatMap(({ graph, accessLevel, complete }) => (complete ? [] : [{ graph, accessLevel }])),
-		...reads.flatMap(({ graph, truncated }) => (truncated ? [{ graph, readCeiling: REASONING_READ_CEILING }] : [])),
-	];
-	const read = async (subject: NamedNode, predicate: NamedNode) => (await reader.facts(terms.patternOf(subject, predicate))).map(terms.objectOf);
-	const derived = await derive(reasoner, [...ruleSets.map(reasoner.rules), rules, ...formulas].join("\n"), query, explained, { read }, "a reasoning reads the store");
-	return { derived, open };
+/** What a reasoning over a store reads: the reasoner, the store, the declarations and the records' namespace. */
+export type TClaimScope = { reasoner: TReasoner; store: IQuadStore; domains: Record<string, TRegisteredDomain>; records: TRecordNamespace };
+
+/** The reasonings over one store and its declarations. */
+export class Reasoning {
+	constructor(private readonly scope: TClaimScope) {}
+
+	/** Returns the triples a reasoning's query selects from what its rules derive over the store. */
+	async select(reasoning: TReasoning): Promise<Quad[]> {
+		return quadsOf((await this.run(reasoning, false)).derived);
+	}
+
+	/** Returns the proof of what a reasoning's query selects, and the graphs its rules close over that are open to the reader. */
+	async explain(reasoning: TReasoning): Promise<TExplained> {
+		const { derived, open } = await this.run(reasoning, true);
+		return { proof: proofOf(derived), open };
+	}
+
+	/** Runs a reasoning's session, stating each graph it closes over that is complete to the reader as one formula, and returns
+	 *  what EYE printed and the graphs it closes over that are open to the reader. */
+	private async run({ ruleSets, rules, query, closedOver }: TReasoning, explained: boolean): Promise<{ derived: string; open: TOpenGraph[] }> {
+		const { reasoner, store, domains, records } = this.scope;
+		const readable = readableBy(accessBound(), AccessQuery.all);
+		const closing = closedOver.map((label) => {
+			const topology = persistedDomainOf(domains, label)?.topology;
+			if (topology?.complete !== true) throw new Error(openGraphRefusal(label));
+			const accessLevel = broadestOf(levelsOf(topology));
+			// An audience's reader reads the records posted in it alone, so a type that holds private records is open to that reader.
+			return { graph: label, accessLevel, complete: isReadable(readable, { level: accessLevel, label }, () => false) };
+		});
+		const terms = await recordTermsOf(domains, records);
+		const reader = new LogicStore(store).reader();
+		// A graph complete to the reader is read up to the ceiling; one whose read stopped there is open, and isn't stated.
+		const reads = await Promise.all(closing.filter(({ complete }) => complete).map(async ({ graph }) => ({ graph, ...(await reader.records(graph)) })));
+		const formulas = reads.flatMap(({ graph, facts, truncated }) =>
+			truncated ? [] : [patternText({ subject: terms.classIri(graph), predicate: DataFactory.namedNode(COMPLETE_GRAPH), object: { formula: terms.statements(graph, facts) } })],
+		);
+		const open: TOpenGraph[] = [
+			...closing.flatMap(({ graph, accessLevel, complete }) => (complete ? [] : [{ graph, accessLevel }])),
+			...reads.flatMap(({ graph, truncated }) => (truncated ? [{ graph, readCeiling: REASONING_READ_CEILING }] : [])),
+		];
+		const read = async (subject: NamedNode, predicate: NamedNode) => (await reader.facts(terms.patternOf(subject, predicate))).map(terms.objectOf);
+		const derived = await derive(reasoner, [...ruleSets.map(reasoner.rules), rules, ...formulas].join("\n"), query, explained, { read }, "a reasoning reads the store");
+		return { derived, open };
+	}
 }

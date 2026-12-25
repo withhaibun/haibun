@@ -11,7 +11,8 @@ import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js"
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import type { TDisjointnessWitness } from "@haibun/core/lib/records/domains/axioms.js";
 import { UNDETERMINED, claimResult, entailmentOf } from "@haibun/core/lib/records/derivations/claim.js";
-import { addressText, checkedExpression, countedMembers, queryBasis, truncationOf, ClassExpressionClaims, type TClaimScope } from "./members.js";
+import { addressText, checkedExpression, countedMembers, queryBasis, truncationOf, ClassExpressionClaims } from "./members.js";
+import type { TClaimScope } from "./reason.js";
 
 /** A claim by the terms its line states: an individual and a class expression, two class expressions, or one. */
 type TClaimTerms = { individual: string; expression: string } | { sub: string; sup: string } | { some: string };

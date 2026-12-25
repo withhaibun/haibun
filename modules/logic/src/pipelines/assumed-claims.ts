@@ -20,9 +20,9 @@ import { readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-re
 import { RULE_SET } from "../domains/reasoning.js";
 import { quadsText } from "../derivations/n3.js";
 import { instanceChecked, REFUTED_BY } from "./claims.js";
-import { ClassExpressionClaims, queryBasis, type TClaimScope } from "./members.js";
+import { ClassExpressionClaims, queryBasis } from "./members.js";
 import { factsOfRecord, LogicStore } from "./reads.js";
-import { explain } from "./reason.js";
+import { Reasoning, type TClaimScope } from "./reason.js";
 import type { TTranslatedCheck } from "./translated.js";
 import { ASSUMED_CHECK, CLAIM_CHECK, CLAIM_CHECK_IRIS, checkN3, type TClaimCheck, type TField, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
 import { checksIn, type TCheckProof } from "./contract-checks.js";
@@ -35,7 +35,7 @@ const SAME_AS_QUERY = `{ ?x <${OWL.sameAs}> ?y } => { ?x <${OWL.sameAs}> ?y } .`
 
 /** Returns the reasoner's proof of `query` over the ontology and `facts`, which the check of what a claim found records. */
 const proofOf = (scope: TClaimScope, facts: string, query: string): Promise<TProof> =>
-	explain(scope.reasoner, scope.store, scope.domains, scope.records, { ruleSets: [RULE_SET.owlRl], rules: facts, query, closedOver: [] }).then(({ proof }) => proof);
+	new Reasoning(scope).explain({ ruleSets: [RULE_SET.owlRl], rules: facts, query, closedOver: [] }).then(({ proof }) => proof);
 
 /** Returns what an instance check of `expression` concludes of the record `subject` names, as an assumed claim of `test`. */
 async function claimOf(scope: TClaimScope, subject: TRecordName, expression: string, test: string): Promise<TAssumedClaim> {
@@ -245,7 +245,7 @@ export function claimProofs(scope: TClaimScope, checks: string): Promise<TCheckP
 			const claim = CLAIM_CHECK_IRIS.get(check);
 			if (claim === undefined) return [];
 			const reasoning = { ruleSets: [RULE_SET.owlRl], rules: [basis.axioms, basis.closure, facts].join("\n"), query: CLAIM_QUERIES[claim](scope), closedOver: [] };
-			return [explain(scope.reasoner, scope.store, scope.domains, records, reasoning).then(({ proof }) => ({ proof, records }))];
+			return [new Reasoning({ ...scope, records }).explain(reasoning).then(({ proof }) => ({ proof, records }))];
 		}),
 	);
 }

@@ -7,7 +7,7 @@ import { FOAF_MBOX, PROV_ACTIVITY, PROV_AGENT, PROV_ENTITY } from "@haibun/core/
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { declareVocabularies } from "../root.js";
-import type { TClaimScope } from "../pipelines/members.js";
+import type { TClaimScope } from "../pipelines/reason.js";
 import type { TReasoner } from "../ports.js";
 import { declareDomain, ORIGIN_IN } from "@haibun/core/lib/domains/declared-at.js";
 import type { TDomainDefinition } from "@haibun/core/lib/domains/resources.js";

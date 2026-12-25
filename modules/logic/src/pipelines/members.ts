@@ -1,11 +1,3 @@
-/**
- * The claims over class expressions, proved through the reasoner: the members an expression entails, and whether one
- * expression subsumes another. Each reads the ontology as OWL 2 and the rules of OWL 2 RL. A query of members also reads the
- * records of each type an expression's name can reach, under the caller's authority, as open facts, so a member the records
- * don't entail may still exist. A subsumption reads the ontology alone: it holds where a member that stands for any member
- * of the first expression is entailed a member of the second.
- */
-import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { getJsonLdContext, iriIn, nameIn } from "@haibun/core/lib/domains/hypermedia.js";
 import { CLASS_LABEL, HAIBUN_NS, PROPERTY_LABEL, isPersisted, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import type { TEntailed } from "@haibun/core/lib/actuality/ports.js";
@@ -28,11 +20,10 @@ import type { TClassExpression } from "@haibun/core/lib/records/domains/class-ex
 import { expressionRules, frozenMembers, type TExpressionIris } from "../derivations/class-expression.js";
 import { patternText, quadsText, type TRecordTerms } from "../derivations/n3.js";
 import { recordTermsOf } from "./record-terms.js";
-import type { TReasoner } from "../ports.js";
 import { extractedBy, functionalAxiom } from "../derivations/proof.js";
 import { vocabularyClosure } from "../derivations/vocabulary.js";
 import { LogicStore } from "./reads.js";
-import { explain, reason } from "./reason.js";
+import { Reasoning, type TClaimScope } from "./reason.js";
 import { factsOf } from "./translated.js";
 
 /** The rule sets a query over class expressions reads: the rules of OWL 2 RL. */
@@ -185,9 +176,6 @@ export const countedMembers = ({ members, truncated }: TEntailed) => ({ members,
 export const truncationOf = ({ truncated }: Pick<TEntailed, "truncated">): string =>
 	truncated.length === 0 ? "" : ` The reads of ${truncated.join(", ")} stopped at ${REASONING_READ_CEILING} records, and the records after them weren't read.`;
 
-/** What a claim over class expressions reads: the reasoner, the store, the declarations and the records' namespace. */
-export type TClaimScope = { reasoner: TReasoner; store: IQuadStore; domains: Record<string, TRegisteredDomain>; records: TRecordNamespace };
-
 /** What a store states of the records of some types, as N3; the IRI of each record read; and the types whose reads stopped at the
  *  reasoning's ceiling. */
 type TTypeFacts = { facts: string; held: ReadonlySet<string>; truncated: string[] };
@@ -227,18 +215,22 @@ type TDisjointnessMet = { axioms: string[]; disjoint: { classes: [string, string
 
 /** The claims over class expressions, proved through the reasoner over one store and its declarations. */
 export class ClassExpressionClaims {
-	constructor(private readonly scope: TClaimScope) {}
+	private readonly reasoning: Reasoning;
+
+	constructor(private readonly scope: TClaimScope) {
+		this.reasoning = new Reasoning(scope);
+	}
 
 	/** Returns the addresses of the records read that a class expression entails as its members, so each opens for the caller, and the types
 	 *  whose reads stopped at the reasoning's ceiling. */
 	async entailedMembers(text: string): Promise<TEntailed> {
-		const { reasoner, store, domains, records } = this.scope;
+		const { domains, records } = this.scope;
 		const basis = queryBasis(domains);
 		const terms = await basis.termsOf(records);
 		const expression = checkedExpression(text, basis);
 		const { sources, held, truncated } = await this.sourcesOf(basis, terms, expression, []);
 		const { rules, query } = expressionRules(expression, QUERY_NAMESPACE, irisOf(basis, terms));
-		const derived = await reason(reasoner, store, domains, records, { ruleSets: CLASS_RULE_SETS, rules: [sources, rules].join("\n"), query, closedOver: [] });
+		const derived = await this.reasoning.select({ ruleSets: CLASS_RULE_SETS, rules: [sources, rules].join("\n"), query, closedOver: [] });
 		const entailed = new Set(derived.map(({ subject }) => subject.value));
 		const members = [...held].filter((iri) => entailed.has(iri)).map((iri) => terms.addressOf(DataFactory.namedNode(iri)));
 		return { members, truncated };
@@ -271,7 +263,7 @@ export class ClassExpressionClaims {
 	 *  standard axioms the reasoner's proof read, each in OWL 2 functional syntax, apart from the facts of the query's own classes; or
 	 *  undefined premises where K doesn't entail the membership. Also returns the types whose reads stopped at the reasoning's ceiling. */
 	async membershipProof(address: TIndividualAddress, text: string): Promise<{ premises?: string[]; truncated: string[] }> {
-		const { reasoner, store, domains, records } = this.scope;
+		const { domains, records } = this.scope;
 		const basis = queryBasis(domains);
 		const terms = await basis.termsOf(records);
 		const expression = checkedExpression(text, basis);
@@ -279,7 +271,7 @@ export class ClassExpressionClaims {
 		const { sources, truncated } = await this.sourcesOf(basis, terms, expression, [address.persistedAs]);
 		const { rules, membership } = expressionRules(expression, QUERY_NAMESPACE, irisOf(basis, terms));
 		const query = membership(terms.individualAt(addressText(address)));
-		const { proof } = await explain(reasoner, store, domains, records, { ruleSets: CLASS_RULE_SETS, rules: [sources, rules].join("\n"), query, closedOver: [] });
+		const { proof } = await this.reasoning.explain({ ruleSets: CLASS_RULE_SETS, rules: [sources, rules].join("\n"), query, closedOver: [] });
 		if (proof.gives.length === 0) return { truncated };
 		const { axiomOf } = premisesIn(basis, terms);
 		const queried = (read: Quad) => [read.subject, read.object].some((term) => term.value.startsWith(QUERY_NAMESPACE));
@@ -308,13 +300,13 @@ export class ClassExpressionClaims {
 
 	/** Returns whether the ontology entails that every member of `sub` is a member of `sup`. */
 	async subsumes(sub: string, sup: string): Promise<boolean> {
-		const { reasoner, store, domains, records } = this.scope;
+		const { domains, records } = this.scope;
 		const basis = queryBasis(domains);
 		const iris = irisOf(basis, await basis.termsOf(records));
 		const [narrower, wider] = [checkedExpression(sub, basis), checkedExpression(sup, basis)];
 		const { rules, query } = expressionRules(wider, QUERY_NAMESPACE, iris);
 		for (const facts of frozenMembers(narrower, FROZEN, QUERY_NAMESPACE, iris)) {
-			const derived = await reason(reasoner, store, domains, records, {
+			const derived = await this.reasoning.select({
 				ruleSets: CLASS_RULE_SETS,
 				rules: [basis.axioms, basis.closure, rules, ...facts.map(patternText)].join("\n"),
 				query,
@@ -330,7 +322,7 @@ export class ClassExpressionClaims {
 	 *  of `labels` and standard axioms the reasoner's proof of each read, apart from the membership supposed. Returns undefined where a
 	 *  way of being a member doesn't contradict a disjointness, so K doesn't entail the membership's contradiction. */
 	private async disjointnessMet(labels: readonly string[], subject: NamedNode, expression: TClassExpression): Promise<TDisjointnessMet | undefined> {
-		const { reasoner, store, domains, records } = this.scope;
+		const { reasoner, domains, records } = this.scope;
 		const basis = queryBasis(domains);
 		const terms = await basis.termsOf(records);
 		const { facts } = await this.factsOfTypes(terms, labels);
@@ -341,7 +333,7 @@ export class ClassExpressionClaims {
 		for (const supposed of frozenMembers(expression, subject, QUERY_NAMESPACE, irisOf(basis, terms))) {
 			const supposition = supposed.map(patternText);
 			const rules = [basis.axioms, basis.closure, facts, ...supposition].join("\n");
-			const { proof } = await explain(reasoner, store, domains, records, { ruleSets: CLASS_RULE_SETS, rules, query, closedOver: [] });
+			const { proof } = await this.reasoning.explain({ ruleSets: CLASS_RULE_SETS, rules, query, closedOver: [] });
 			if (proof.gives.length === 0) return undefined;
 			for (const read of extractedBy(proof)) if (!supposition.includes(patternText(read))) met.add(axiomOf(read));
 			const clash = proof.gives.find((given) => given.predicate.value === OWL.disjointWith);
