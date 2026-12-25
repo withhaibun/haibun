@@ -45,6 +45,8 @@ export const NAMESPACE = {
 	shu: "https://withhaibun.github.io/ns/shu#",
 	/** The UN Transparency Protocol's vocabulary, which UN/CEFACT publishes: its credential types and the classes their subjects state. */
 	untp: "https://vocabulary.uncefact.org/untp/",
+	/** The RDF Calendar vocabulary (W3C Interest Group Note), which names the properties of iCalendar (RFC 5545). */
+	ical: "http://www.w3.org/2002/12/cal/icaltzd#",
 } as const;
 
 /** haibun's own URNs: the principals and assertors it names, and the namespace of each kind of term it coins, which a rule's proof and a
@@ -161,6 +163,8 @@ export const EARL = /* @__PURE__ */ termsIn("earl", ["Assertion", "TestResult", 
  *  that states the types a property is of and the term that states where a file is served. */
 export const DCTERMS = /* @__PURE__ */ termsIn("dcterms", ["conformsTo"]);
 export const SCHEMA = /* @__PURE__ */ termsIn("schema", ["contentUrl", "isPartOf", "domainIncludes"]);
+/** The terms of iCalendar that schema.org doesn't name: an event's revision number (RFC 5545 §3.8.7.4). */
+export const ICAL = /* @__PURE__ */ termsIn("ical", ["sequence"]);
 
 /** The namespace of the individuals a proof's N3 export names: each part's assertion and result by its position, and each node's
  *  statement by its node. */
