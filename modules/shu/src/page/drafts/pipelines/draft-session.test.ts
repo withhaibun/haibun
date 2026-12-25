@@ -1,0 +1,263 @@
+/**
+ * A page's session of a text several people edit (collab-crdt.md), over core's store: two pages that type at once hold one text, a page that doesn't
+ * reach the instance sends its words later, a save writes the text with its revision and removes the updates it holds, and a refused page keeps its words.
+ */
+import { describe, expect, it } from "vitest";
+import { Access, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { BODY_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { base64url } from "@haibun/core/lib/domains/base64.js";
+import { manualClock } from "../../../test/setup.js";
+import { DraftInstance, KeptInMemory } from "../draft-instance.test-fake.js";
+import { draftText } from "../derivations/draft-state.js";
+import { DRAFT_STATUS, type TDraftedText } from "../domains/draft-session.js";
+import { DraftRecords } from "./draft-records.js";
+import { DraftSession, MOST_UPDATES, TEXT_DRAFT_UPDATES } from "./draft-session.js";
+
+const [ADA, BEN] = ["did:example:ada", "did:example:ben"];
+
+/** A page that edits `text` as `principal`, on a device that keeps its words in `kept`. */
+class Page {
+	readonly time = manualClock(0);
+	readonly session: DraftSession;
+
+	constructor(instance: DraftInstance, text: TDraftedText, principal: string, kept = new KeptInMemory()) {
+		this.session = new DraftSession({ records: new DraftRecords(instance.callsOf(principal), text), kept: kept.session(), clock: this.time.clock });
+	}
+
+	get text(): string {
+		return draftText(this.session.document.get()).toString();
+	}
+
+	get view() {
+		return this.session.view.get();
+	}
+
+	/** Types `words` after `after`, or at the start of the text. */
+	type(words: string, after = ""): void {
+		draftText(this.session.document.get()).insert(this.text.indexOf(after) + after.length, words);
+	}
+
+	/** Deletes the first `words` of the text. */
+	delete(words: string): void {
+		draftText(this.session.document.get()).delete(this.text.indexOf(words), words.length);
+	}
+
+	/** Types `words`, pauses until the page has sent them, and waits for its calls. */
+	async send(words: string, after?: string): Promise<void> {
+		this.type(words, after);
+		await this.pause();
+	}
+
+	async pause(): Promise<void> {
+		await this.time.turn();
+		await this.session.heard([]);
+	}
+}
+
+/** An instance that holds one Note with the text `body`, at `accessLevel`. */
+const noteOf = async (body: string, accessLevel: AccessLevel = Access.private) => {
+	const instance = new DraftInstance();
+	return { instance, text: await instance.note(body, accessLevel) };
+};
+
+/** Two pages that each opened the draft of `text`. */
+const pagesOf = async (instance: DraftInstance, text: TDraftedText) => {
+	const [ada, ben] = [new Page(instance, text, ADA), new Page(instance, text, BEN)];
+	await ada.session.open();
+	await ben.session.open();
+	return { ada, ben };
+};
+
+describe("a page's session of a draft", () => {
+	it("holds what two people type at the same time, and names both as its writers", async () => {
+		const { instance, text } = await noteOf("The cat sat.");
+		const { ada, ben } = await pagesOf(instance, text);
+		expect(await instance.records(TEXT_DRAFT_LABEL), "a page that only opens the editor writes nothing").toEqual([]);
+		ada.type("black ", "The ");
+		ben.type(" down", "sat");
+		await ada.pause();
+		await ben.pause();
+		await ada.session.again();
+		await ben.session.again();
+		expect([ada.text, ben.text]).toEqual(["The black cat sat down.", "The black cat sat down."]);
+		expect(await instance.records(TEXT_DRAFT_LABEL)).toHaveLength(1);
+		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.following, writers: [ADA, BEN], unsent: false, unsaved: true, others: 0 });
+		expect(await instance.textOf(text), "nobody saved the text").toBe("The cat sat.");
+	});
+
+	it("reads an update it heard of alone, and leaves out one of a draft at another level", async () => {
+		const { instance, text } = await noteOf("Text", Access.public);
+		const { ada, ben } = await pagesOf(instance, text);
+		const apart = new Page(instance, { ...text, accessLevel: Access.private }, ADA);
+		await apart.session.open();
+		await ada.send("A ");
+		await ben.session.again();
+		await ada.send("more ", "A ");
+		await apart.send("Private ");
+		const ids = (await instance.records(TEXT_DRAFT_UPDATE_LABEL)).map(({ id }) => String(id));
+		expect(ids).toHaveLength(3);
+		await ben.session.heard(ids);
+		expect([ben.text, apart.text]).toEqual(["A more Text", "Private Text"]);
+	});
+
+	it("saves the merged text once, with its earlier text kept, and removes the updates the save holds", async () => {
+		const { instance, text } = await noteOf("The cat sat.");
+		const { ada, ben } = await pagesOf(instance, text);
+		await ada.send("black ", "The ");
+		await ben.send(" down", "sat");
+		expect(await ben.session.save()).toBe(true);
+		expect(await instance.textOf(text)).toBe("The black cat sat down.");
+		const [state, ...others] = await instance.records(TEXT_DRAFT_UPDATE_LABEL);
+		expect(others, "the saved state takes the place of the updates").toEqual([]);
+		expect(state?.digest).toBe((await instance.records(BODY_LABEL))[0]?.digest);
+		expect((await instance.revisions()).map(({ fields }) => JSON.parse(String(fields)).content).filter((content) => content !== undefined)).toEqual(["The cat sat."]);
+		expect(ben.view).toMatchObject({ unsaved: false, unsent: false });
+		// Another page still types on the text before the save, and its words are added to the saved text.
+		await ada.send("!", "sat");
+		await ben.session.again();
+		expect([ada.text, ben.text]).toEqual(["The black cat sat! down.", "The black cat sat! down."]);
+	});
+
+	it("writes nothing for a save of a text that nobody changed", async () => {
+		const { instance, text } = await noteOf("Text");
+		const { ada } = await pagesOf(instance, text);
+		expect(await ada.session.save()).toBe(true);
+		expect([await instance.records(TEXT_DRAFT_LABEL), await instance.revisions()]).toEqual([[], []]);
+	});
+
+	it("adds the change of a step's own write to the draft, where it writes between two people's words", async () => {
+		const { instance, text } = await noteOf("one two three");
+		const { ada, ben } = await pagesOf(instance, text);
+		await ada.send("A ");
+		await instance.write(text, { body: "one 2 three" });
+		await ben.send(" B", "three");
+		await ada.session.again();
+		expect([ada.text, ben.text]).toEqual(["A one 2 three B", "A one 2 three B"]);
+	});
+
+	it("reads the text again and saves, where another write replaces it between the page's read and its save", async () => {
+		const { instance, text } = await noteOf("one two three");
+		const { ada } = await pagesOf(instance, text);
+		await ada.send("A ");
+		let writes = 0;
+		instance.beforeWrite = async (label) => {
+			if (label === text.record.label && writes++ === 0) await instance.write(text, { body: "one 2 three" });
+		};
+		expect(await ada.session.save()).toBe(true);
+		expect(await instance.textOf(text), "neither the step's write nor the person's words are lost").toBe("A one 2 three");
+	});
+
+	it("keeps what a person types without the instance, and a page that opens later sends it", async () => {
+		const { instance, text } = await noteOf("Text");
+		const kept = new KeptInMemory();
+		const ada = new Page(instance, text, ADA, kept);
+		await ada.session.open();
+		await ada.send("sent ");
+		instance.offline.add(ADA);
+		await ada.send("offline ", "sent ");
+		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.unreachable, unsent: true });
+		kept.fail();
+		const reloaded = new Page(instance, text, ADA, kept);
+		await reloaded.session.open();
+		expect(reloaded.text, "a page that opens without the instance shows the words the device kept").toBe("sent offline Text");
+		reloaded.type("more ", "offline ");
+		const ben = new Page(instance, text, BEN);
+		await ben.session.open();
+		await ben.send(" by Ben", "Text");
+		instance.offline.delete(ADA);
+		await reloaded.session.again();
+		await ben.session.again();
+		expect([reloaded.text, ben.text]).toEqual(["sent offline more Text by Ben", "sent offline more Text by Ben"]);
+		expect(reloaded.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false });
+		kept.fail();
+		expect(await kept.session().takeLeft(), "the device keeps nothing once the instance holds the words").toEqual([]);
+	});
+
+	it("carries words typed without the instance into the draft that a restarted text began", async () => {
+		const { instance, text } = await noteOf("one two three");
+		const kept = new KeptInMemory();
+		const ada = new Page(instance, text, ADA, kept);
+		await ada.session.open();
+		instance.offline.add(ADA);
+		await ada.send("offline ");
+		kept.fail();
+		await instance.write(text, { body: "one 2 three" });
+		instance.offline.delete(ADA);
+		const reloaded = new Page(instance, text, ADA, kept);
+		await reloaded.session.open();
+		expect(reloaded.text).toBe("offline one 2 three");
+		expect(await reloaded.session.save()).toBe(true);
+		expect(await instance.textOf(text)).toBe("offline one 2 three");
+	});
+
+	it("calls an instance that didn't respond again, without the person's act", async () => {
+		const { instance, text } = await noteOf("Text");
+		const { ada } = await pagesOf(instance, text);
+		instance.offline.add(ADA);
+		await ada.send("words ");
+		instance.offline.delete(ADA);
+		await ada.pause();
+		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false });
+	});
+
+	it("keeps the words of a page whose delegation is revoked, with the refusal and its remedy, and sends none of them", async () => {
+		const { instance, text } = await noteOf("Text");
+		const { ada } = await pagesOf(instance, text);
+		instance.revoked.add(ADA);
+		await ada.send("kept ");
+		expect(ada.text).toBe("kept Text");
+		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.refused, unsent: true, refusal: { refused: { cause: REFUSAL_CAUSE.lacksAction }, remedy: { do: "request" } } });
+		expect(await instance.records(TEXT_DRAFT_UPDATE_LABEL)).toEqual([]);
+		instance.revoked.delete(ADA);
+		await ada.session.again();
+		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false, refusal: undefined });
+	});
+
+	it("starts another draft for a wider reader, who reads none of the words deleted in the private one", async () => {
+		const { instance, text } = await noteOf("Text");
+		const ada = new Page(instance, text, ADA);
+		await ada.session.open();
+		await ada.send("secret ");
+		ada.delete("secret ");
+		await ada.pause();
+		await instance.write(text, { accessLevel: Access.public });
+		const reader = new Page(instance, { ...text, accessLevel: Access.public }, BEN);
+		await reader.session.open();
+		await reader.send("public ");
+		const updates = await instance.records(TEXT_DRAFT_UPDATE_LABEL);
+		const octets = updates.filter(({ accessLevel }) => accessLevel === Access.public).map(({ update }) => Buffer.from(String(update), "base64url").toString("latin1"));
+		expect(octets).toHaveLength(1);
+		expect(octets.join("")).not.toContain("secret");
+		expect(reader.text).toBe("public Text");
+	});
+
+	it("leaves an update out whose octets aren't a change of the text, and states which", async () => {
+		const { instance, text } = await noteOf("Text");
+		const { ada, ben } = await pagesOf(instance, text);
+		await ada.send("A ");
+		const [draft] = await instance.records(TEXT_DRAFT_LABEL);
+		const records = new DraftRecords(instance.callsOf(BEN), text);
+		const sent = await records.send(String(draft?.id), { sourceDigest: String(draft?.sourceDigest), update: base64url(new Uint8Array([9, 9, 9])) });
+		await ben.session.again();
+		expect(ben.text).toBe("A Text");
+		expect(ben.view.unreadable).toEqual([sent.ok && sent.value]);
+	});
+
+	it("states why a draft takes no more updates, and a save of the text ends that", async () => {
+		const { instance, text } = await noteOf("Text");
+		const { ada } = await pagesOf(instance, text);
+		await ada.send("A ");
+		const [draft] = await instance.records(TEXT_DRAFT_LABEL);
+		const records = new DraftRecords(instance.callsOf(BEN), text);
+		const { sourceDigest } = draft as { sourceDigest: string };
+		for (let at = 1; at < TEXT_DRAFT_UPDATES; at++) await records.send(String(draft?.id), { sourceDigest, update: base64url(new TextEncoder().encode(`not a change ${at}`)) });
+		await ada.session.again();
+		await ada.send("more ", "A ");
+		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.refused, unsent: true, refusal: { error: MOST_UPDATES } });
+		expect(await ada.session.save()).toBe(true);
+		expect(await instance.textOf(text)).toBe("A more Text");
+		expect(await instance.records(TEXT_DRAFT_UPDATE_LABEL)).toHaveLength(1);
+		expect(ada.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false });
+	});
+});

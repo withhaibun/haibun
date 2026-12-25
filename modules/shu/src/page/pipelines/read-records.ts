@@ -41,6 +41,7 @@ import type { TCompiledExpression } from "@haibun/core/lib/records/derivations/c
 import { filterableOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
 import { atLevel, reads } from "../domains/links.js";
 import type { TStepList } from "../machines/registry.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TConduit } from "../ports.js";
 import {
 	IndividualWithEdgesSchema,
@@ -154,12 +155,15 @@ async function heldNarrowing(scope: TReadScope, expression: TClassExpression | s
 const siteRows = <S extends z.ZodType>(scope: TReadScope, list: TStepList, query: { label?: string | undefined }, rows: S): Promise<z.output<S>> =>
 	scope.conduit().follow(reads(Steps.methodOf(list, "graphQuery"), { query }), `query: ${query.label === undefined ? "(any)" : query.label}`, rows);
 
-/** Returns every record of the type `label` that the site holds and the caller reads, each as `record` reads it. The graph the page holds isn't read, since it may
- *  lack a record the site holds. */
-export async function recordsOnSite<T>(scope: TReadScope, label: string, record: z.ZodType<T>): Promise<T[]> {
-	const query = { label, accessLevel: AccessQuery.all, bound: pageBound(MAX_PAGE_ROWS) };
+/** Returns the records that `query` names of those the site holds, each as `record` reads it. The graph the page holds isn't read, since it may lack a record
+ *  the site holds, and holds a long value cut. */
+export async function rowsOnSite<T>(scope: TReadScope, query: Omit<TPageQuery, "expression">, record: z.ZodType<T>): Promise<T[]> {
 	return (await siteRows(scope, await scope.steps(), query, GraphQueryResultSchema.extend({ vertices: z.array(record) }))).vertices;
 }
+
+/** Returns every record of the type `label` that the site holds and the caller reads (`rowsOnSite`). */
+export const recordsOnSite = <T>(scope: TReadScope, label: string, record: z.ZodType<T>): Promise<T[]> =>
+	rowsOnSite(scope, { label, accessLevel: AccessQuery.all, bound: pageBound(MAX_PAGE_ROWS) }, record);
 
 /** Returns the rows a graph query names. The site reads its expression in Manchester syntax. The graph the page holds reads an
  *  expression whose parts its index runs, and refuses one with a part the reasoner entails. */
@@ -202,14 +206,20 @@ export function heldSelectedRecords(
 	return selectedRecords(compile, scope.held(), heldIdOf, queries);
 }
 
+/** Reads a record with its edges from the site alone, as a reader limited to `accessLevel` reads it. */
+const individualOn = (scope: TReadScope, list: TStepList, label: string, id: string, accessLevel: AccessQueryLevel) =>
+	scope.conduit().follow(atLevel(reads(Steps.methodOf(list, RECORD_READ), { label, id }), accessLevel), `read ${label}:${id}`, PRODUCTS_OF.individual);
+
+/** Returns a record with its edges as the site holds it. The graph the page holds isn't read, for the reason `rowsOnSite` states. */
+export const recordOnSite = async (scope: TReadScope, { label, id }: TRecordName): Promise<TIndividualWithEdges> =>
+	individualOn(scope, await scope.steps(), label, id, AccessQuery.all);
+
 /** Returns a record with its edges as a reader limited to `accessLevel` reads it, which the call states where it is narrower than every level its
  *  reader reads. The record is named and not selected, so a record of another level within the limit is read. */
 export const readIndividual = (scope: TReadScope, label: string, id: string, accessLevel: AccessQueryLevel): Promise<TIndividualWithEdges> =>
 	askElseHeld(
 		scope,
-		(list) => {
-			return scope.conduit().follow(atLevel(reads(Steps.methodOf(list, RECORD_READ), { label, id }), accessLevel), `read ${label}:${id}`, PRODUCTS_OF.individual);
-		},
+		(list) => individualOn(scope, list, label, id, accessLevel),
 		async () => {
 			const held = await recordWithEdges(scope.held().within(ceilingFor(accessLevel)), label, id, AccessQuery.all);
 			return held === undefined ? undefined : { ...held, stale: HELD_STALENESS, corrected: HELD_CORRECTION, taskStates: HELD_TASK_STATES };

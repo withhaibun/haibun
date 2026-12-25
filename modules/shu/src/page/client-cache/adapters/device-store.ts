@@ -45,30 +45,47 @@ export const done = <T>(req: IDBRequest<T>): Promise<T> =>
 /** The page's one connection to each database, which every bundle on the page shares. */
 export type TDeviceConnections = { opened: Map<string, Promise<IDBDatabase | null>>; report: TDeviceReport };
 
-function openDb(name: string, connections: TDeviceConnections): Promise<IDBDatabase | null> {
+/** Returns the store of an upgrade's database that `name` names, created where the database lacks it. */
+type TUpgradedStore = (name: string, options?: IDBObjectStoreParameters) => IDBObjectStore;
+
+/** The stores of a database: its version, what an upgrade to that version creates, and what is done with an opened database before the page uses it. */
+export type TDatabaseLayout = {
+	readonly version: number;
+	readonly create: (store: TUpgradedStore) => void;
+	readonly opened: (db: IDBDatabase, report: TDeviceReport) => Promise<void>;
+};
+
+/** The stores of one actuality's database. */
+const CACHE_LAYOUT: TDatabaseLayout = {
+	version: VERSION,
+	create: (store) => {
+		const quads = store(DEVICE_STORES.QUADS, { autoIncrement: true });
+		const index = (indexName: string, keyPath: string): void => {
+			if (!quads.indexNames.contains(indexName)) quads.createIndex(indexName, keyPath, { unique: false });
+		};
+		index(QUAD_INDEX.SPG, "spg");
+		index(QUAD_INDEX.SUBJECT, "subject");
+		index(QUAD_INDEX.NAMED_GRAPH, "namedGraph");
+		index(QUAD_INDEX.OBJECT, "object");
+		index(QUAD_INDEX.TIME, "timestamp");
+		store(DEVICE_STORES.META);
+	},
+	opened: clearIfIncompatible,
+};
+
+function openDb(name: string, connections: TDeviceConnections, layout: TDatabaseLayout): Promise<IDBDatabase | null> {
 	const opened = connections.opened.get(name);
 	if (opened) return opened;
 	const opening = new Promise<IDBDatabase | null>((resolve) => {
 		if (typeof indexedDB === "undefined") return resolve(null);
-		const req = indexedDB.open(name, VERSION);
+		const req = indexedDB.open(name, layout.version);
 		// Additive: a version that adds a store or an index creates what is missing and keeps what a reader holds.
 		req.onupgradeneeded = () => {
 			const db = req.result;
 			const tx = req.transaction;
 			if (tx === null)
 				throw new Error(`the upgrade of the IndexedDB database ${name} has no transaction, though IndexedDB provides one for every upgrade. Open the database again.`);
-			const store = (storeName: string, options?: IDBObjectStoreParameters): IDBObjectStore =>
-				db.objectStoreNames.contains(storeName) ? tx.objectStore(storeName) : db.createObjectStore(storeName, options);
-			const index = (on: IDBObjectStore, indexName: string, keyPath: string): void => {
-				if (!on.indexNames.contains(indexName)) on.createIndex(indexName, keyPath, { unique: false });
-			};
-			const quads = store(DEVICE_STORES.QUADS, { autoIncrement: true });
-			index(quads, QUAD_INDEX.SPG, "spg");
-			index(quads, QUAD_INDEX.SUBJECT, "subject");
-			index(quads, QUAD_INDEX.NAMED_GRAPH, "namedGraph");
-			index(quads, QUAD_INDEX.OBJECT, "object");
-			index(quads, QUAD_INDEX.TIME, "timestamp");
-			store(DEVICE_STORES.META);
+			layout.create((storeName, options) => (db.objectStoreNames.contains(storeName) ? tx.objectStore(storeName) : db.createObjectStore(storeName, options)));
 		};
 		// Another page of this origin is upgrading: this connection closes at once so it isn't the reason that page waits.
 		req.onblocked = () => connections.report.warn("another page of this origin has an earlier version of the device's database open, and this page waits for it to close");
@@ -78,11 +95,11 @@ function openDb(name: string, connections: TDeviceConnections): Promise<IDBDatab
 				db.close();
 				connections.opened.delete(name);
 			};
-			void clearIfIncompatible(db, connections.report).then(() => resolve(db));
+			void layout.opened(db, connections.report).then(() => resolve(db));
 		};
 		req.onerror = () => {
 			resolve(null);
-			connections.report.failure("the browser's database on this device didn't open, so the client cache isn't saved between visits", req.error);
+			connections.report.failure("the browser's database on this device didn't open, so the page keeps nothing in it between visits", req.error);
 		};
 	});
 	connections.opened.set(name, opening);
@@ -125,15 +142,15 @@ function clearIfIncompatible(db: IDBDatabase, report: TDeviceReport): Promise<vo
 	});
 }
 
-/** Returns the database `name` names, opened once through `connections`. A read or a write issues each of its requests in
+/** Returns the database `name` names, of an actuality's stores unless `layout` states others, opened once through `connections`. A read or a write issues each of its requests in
  *  the task that opens its transaction and commits it there, so the browser ends the transaction without waiting for the page
  *  to take each result. Chromium aborts a transaction that waits on a page busy for 60 s while another transaction waits on
  *  it. */
-export function deviceDatabase(name: string, connections: TDeviceConnections): TDeviceDatabase {
+export function deviceDatabase(name: string, connections: TDeviceConnections, layout: TDatabaseLayout = CACHE_LAYOUT): TDeviceDatabase {
 	/** Runs `fn` in a transaction over `stores` and commits the requests it issues, and resolves with its result once the
 	 *  transaction commits, or rejects with why it aborted; resolves undefined without IndexedDB. */
 	const within = async <T>(mode: IDBTransactionMode, stores: string[], fn: (tx: IDBTransaction) => T | Promise<T>): Promise<T | undefined> => {
-		const db = await openDb(name, connections);
+		const db = await openDb(name, connections, layout);
 		if (db === null) return undefined;
 		const tx = db.transaction(stores, mode);
 		const committed = new Promise<void>((resolve, reject) => {

@@ -133,6 +133,12 @@ const LIST_LIMIT = 100;
 /** Returns the rows a graph query names. */
 export const queryGraph = (query: Reads.TPageQuery): Promise<TGraphQueryResult> => Reads.queryGraph(scope(), query);
 
+/** Returns the records `query` names of those the site holds, each as `record` reads it. The page's own copy isn't read. */
+export const rowsOnSite = <T>(query: Omit<Reads.TPageQuery, "expression">, record: z.ZodType<T>): Promise<T[]> => Reads.rowsOnSite(scope(), query, record);
+
+/** Returns a record with its edges as the site holds it. The page's own copy isn't read. */
+export const recordOnSite = (name: TRecordName): Promise<TIndividualWithEdges> => Reads.recordOnSite(scope(), name);
+
 /** Returns every record of the type `label` the site holds, each as `record` reads it. The page's own copy isn't read. */
 export const recordsOnSite = <T>(label: string, record: z.ZodType<T>): Promise<T[]> => Reads.recordsOnSite(scope(), label, record);
 

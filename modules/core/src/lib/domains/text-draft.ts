@@ -18,6 +18,9 @@ export const UPDATE_DRAFT = LinkRelations.PART_OF.rel;
 /** The edge from an update to whoever wrote it, which the store states. */
 export const UPDATE_WRITER = LinkRelations.WAS_ATTRIBUTED_TO.rel;
 
+/** The call an update offers, by its rel: its removal, once a saved state holds it. An instance's store declares the step. */
+export const DRAFT_UPDATE_LINK = { remove: "remove" } as const;
+
 /** The most octets of one update. An update that holds a draft's whole state is bounded by it as well, so it bounds the text of a draft. */
 export const TEXT_DRAFT_UPDATE_OCTETS = 1_048_576;
 

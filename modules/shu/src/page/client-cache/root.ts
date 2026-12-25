@@ -6,7 +6,16 @@
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import { pagePinned } from "../adapters/page-held.js";
 import { pageHydration, pageLog } from "../root.js";
-import { databaseOf, deleteDeviceDatabase, deviceDatabase, heldDatabaseNames, IndexedDbDeviceStore, MemoryDeviceStore, type TDeviceConnections } from "./adapters/device-store.js";
+import {
+	databaseOf,
+	deleteDeviceDatabase,
+	deviceDatabase,
+	heldDatabaseNames,
+	IndexedDbDeviceStore,
+	MemoryDeviceStore,
+	type TDatabaseLayout,
+	type TDeviceConnections,
+} from "./adapters/device-store.js";
 import { IndexedDbQuads } from "./adapters/quad-store.js";
 import { indexedDbSummary, type TIdbDatabaseSummary } from "./adapters/idb-summary.js";
 import { INITIAL_ACTUALITY_FEATURES, actualityFeaturesTransition, type TActualityFeaturesEvent, type TActualityFeaturesState } from "./machines/actuality-features.js";
@@ -55,8 +64,8 @@ export const servedDatabase = (): string => databaseOf(pageHydration().actuality
 /** The names of the databases this device holds, one per actuality. */
 export const heldDatabases = (): Promise<string[]> => heldDatabaseNames();
 
-/** The database `name` names. */
-const databaseNamed = (name: string): TDeviceDatabase => deviceDatabase(name, connections());
+/** The database `name` names, of an actuality's stores unless `layout` states others. */
+export const databaseNamed = (name: string, layout?: TDatabaseLayout): TDeviceDatabase => deviceDatabase(name, connections(), layout);
 
 /** The readers told of each write to the device. */
 const deviceWrites = (): Set<() => void> => pagePinned(WRITE_LISTENERS_KEY, () => new Set());
