@@ -431,24 +431,39 @@ export const EVERY_ACTION = "*";
 /** The prefix of a zcap-LD root capability's id, which the specification derives from the root's target. */
 export const ZCAP_ROOT_PREFIX = "urn:zcap:root:";
 
-/** The parent document a delegation carries as the last link of its proof's capability chain, as zcap-LD embeds a parent that isn't
- *  the root, where it carries one under the id `parentCapability` names. */
-function carriedParentOf(delegation: TDelegation): TDelegation | undefined {
-	const chains = [delegation.proof].flat().flatMap((proof) => (typeof proof === "object" && proof !== null && "capabilityChain" in proof ? [proof.capabilityChain] : []));
-	const last = chains.flatMap((chain) => (Array.isArray(chain) ? [chain.at(-1)] : [])).find((link) => typeof link === "object" && link !== null);
+/** The purpose zcap-LD gives the proof that delegates a capability. */
+const DELEGATION_PURPOSE = "capabilityDelegation";
+
+/** Returns the proof that delegates `delegation`, or undefined for a root, which has none. A document can carry other proofs, which any holder of it can
+ *  add and which its delegator's signature doesn't cover, so each reader of who delegated a capability, when and from what reads this one. */
+export const delegationProofOf = ({ proof }: TDelegation): Readonly<Record<string, unknown>> | undefined =>
+	[proof]
+		.flat()
+		.find((stated): stated is Record<string, unknown> => typeof stated === "object" && stated !== null && "proofPurpose" in stated && stated.proofPurpose === DELEGATION_PURPOSE);
+
+/** Returns the key that signed `delegation`: the controller of its proof's verification method, or undefined for a root. */
+export function delegatorKeyOf(delegation: TDelegation): string | undefined {
+	const method = delegationProofOf(delegation)?.verificationMethod;
+	return typeof method === "string" ? method.split("#")[0] : undefined;
+}
+
+/** Returns the capabilities `delegation` descends through, root first, as its proof states them: each by its id, and a parent that isn't the root as its
+ *  document. */
+export function chainLinksOf(delegation: TDelegation): readonly unknown[] {
+	const chain = delegationProofOf(delegation)?.capabilityChain;
+	return Array.isArray(chain) ? chain : [];
+}
+
+/** Returns the parent document a delegation carries as the last link of its chain, as zcap-LD embeds a parent that isn't the root, where it carries one
+ *  under the id `parentCapability` names. */
+export function carriedParentOf(delegation: TDelegation): TDelegation | undefined {
+	const last = chainLinksOf(delegation).at(-1);
 	return typeof last === "object" && last !== null && "id" in last && last.id === delegation.parentCapability ? (last as TDelegation) : undefined;
 }
 
 /** A key that delegated a capability of a chain, and the actions the capability it signed from allows it. */
 export const DelegatorSchema = z.object({ key: z.string().min(1), allowedAction: z.array(ActionSchema) });
 export type TDelegator = z.infer<typeof DelegatorSchema>;
-
-/** The key that signed `delegation`: the controller of its proof's verification method, or undefined for a root, which carries no proof. */
-function delegatorKeyOf({ proof }: TDelegation): string | undefined {
-	const methods = [proof].flat().flatMap((stated) => (typeof stated === "object" && stated !== null && "verificationMethod" in stated ? [stated.verificationMethod] : []));
-	const signed = methods.find((method) => typeof method === "string");
-	return typeof signed === "string" ? signed.split("#")[0] : undefined;
-}
 
 /** Returns each key that delegated a capability of the chain that ends at `delegation`, the nearest first and the key that signs under the
  *  root last, as the documents the delegation carries state them. A root has none. A link whose parent isn't the root and isn't carried ends

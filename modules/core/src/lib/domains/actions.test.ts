@@ -221,7 +221,11 @@ describe("what a delegation lists", () => {
 	describe("a received document without allowedAction", () => {
 		const ROOT = `${ZCAP_ROOT_PREFIX}${encodeURIComponent("https://pool.example")}`;
 		const parent = { id: "urn:cap:parent", parentCapability: ROOT, allowedAction: ["Pool:enter"] };
-		const carrying = (carried: Record<string, unknown>) => ({ id: "urn:cap:child", parentCapability: carried.id, proof: { capabilityChain: [ROOT, carried] } });
+		const carrying = (carried: Record<string, unknown>) => ({
+			id: "urn:cap:child",
+			parentCapability: carried.id,
+			proof: { proofPurpose: "capabilityDelegation", capabilityChain: [ROOT, carried] },
+		});
 
 		it("allows every action under the root capability, as zcap-LD reads it", () => {
 			expect(delegatedActions({ id: "urn:cap:first", parentCapability: ROOT })).toEqual([EVERY_ACTION]);
@@ -265,7 +269,7 @@ describe("what a delegation lists", () => {
 describe("the keys that delegated a chain", () => {
 	const ROOT = `${ZCAP_ROOT_PREFIX}${encodeURIComponent("https://pool.example")}`;
 	const [OWNER, LIFEGUARD] = ["did:key:zOwner", "did:key:zLifeguard"];
-	const signedBy = (key: string, capabilityChain: unknown[]) => ({ verificationMethod: `${key}#keys-1`, capabilityChain });
+	const signedBy = (key: string, capabilityChain: unknown[]) => ({ proofPurpose: "capabilityDelegation", verificationMethod: `${key}#keys-1`, capabilityChain });
 	const lifeguard = { id: "urn:cap:lifeguard", parentCapability: ROOT, controller: LIFEGUARD, allowedAction: ["Pool:*"], proof: signedBy(OWNER, [ROOT]) };
 	const swimmer = { id: "urn:cap:swimmer", parentCapability: lifeguard.id, allowedAction: ["Pool:enter"], proof: signedBy(LIFEGUARD, [ROOT, lifeguard]) };
 
@@ -274,6 +278,12 @@ describe("the keys that delegated a chain", () => {
 			{ key: LIFEGUARD, allowedAction: ["Pool:*"] },
 			{ key: OWNER, allowedAction: [EVERY_ACTION] },
 		]);
+	});
+
+	it("are read from the proof that delegates, and not from another proof the document carries, which a holder can add", () => {
+		const added = { proofPurpose: "assertionMethod", verificationMethod: "did:key:zAdded#zAdded" };
+		expect(delegatorsOf({ ...swimmer, proof: [added, swimmer.proof] })).toEqual(delegatorsOf(swimmer));
+		expect(delegatorsOf({ ...lifeguard, proof: added })).toEqual([]);
 	});
 
 	it("are none for a root, for a document without a proof, and past a parent the document doesn't carry", () => {
