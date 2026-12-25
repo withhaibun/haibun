@@ -448,27 +448,50 @@ export const ELEMENT_STATES = {
 } as const;
 export type TElementState = keyof typeof ELEMENT_STATES;
 const ELEMENT_STATE_NAMES = Object.keys(ELEMENT_STATES) as TElementState[];
-/** Playwright's channel for the whole Chromium build, which a headless launch takes in place of its headless shell. */
+/** Playwright's channel for the whole Chromium build, which a headless launch takes in place of its headless shell where it loads an
+ *  extension, since the shell doesn't load one. */
 export const WHOLE_CHROMIUM = "chromium";
-/** How a launch of Chromium renders WebGL: its arguments, and the build it launches where that isn't Playwright's own choice. */
-export type TRendering = { args: readonly string[]; channel?: string };
-/** The launch that renders WebGL on the machine's GPU through ANGLE, by the platform's own graphics API: EGL on Linux, which
- *  follows the GPU driving the display, Metal on macOS and Direct3D 11 on Windows. Vulkan on Linux ranks devices and takes a
+/** The arguments of a launch of Chromium that renders WebGL on the machine's GPU through ANGLE, by the platform's own graphics API: EGL on
+ *  Linux, which follows the GPU driving the display, Metal on macOS and Direct3D 11 on Windows. Vulkan on Linux ranks devices and takes a
  *  discrete GPU before an integrated one, but on a hybrid machine that GPU cannot present to a display driven by the integrated
  *  one: ANGLE reports `BindToCurrentSequence failed`, the context is lost and the GPU process crashes. A platform the table
- *  doesn't name renders in software.
- *
- *  Linux launches the whole build. The headless shell's GPU process stops drawing 120 seconds after its launch on a machine that
- *  offers the EGL libraries of both Mesa and NVIDIA: each framebuffer is then incomplete, and a page that opens a graph reads
- *  that the browser has no WebGL2 adapter. Measured with Playwright's Chromium build 1259, the shell stopped in each of seven launches, and the whole
- *  build drew without an error in each of four, three of them for seven minutes. */
-export const GPU_RENDERING: Partial<Record<NodeJS.Platform, TRendering>> = {
-	linux: { args: ["--use-gl=angle", "--use-angle=gl-egl"], channel: WHOLE_CHROMIUM },
-	darwin: { args: ["--use-gl=angle", "--use-angle=metal"] },
-	win32: { args: ["--use-gl=angle", "--use-angle=d3d11"] },
+ *  doesn't name renders in software. */
+export const GPU_RENDERING: Partial<Record<NodeJS.Platform, readonly string[]>> = {
+	linux: ["--use-gl=angle", "--use-angle=gl-egl"],
+	darwin: ["--use-gl=angle", "--use-angle=metal"],
+	win32: ["--use-gl=angle", "--use-angle=d3d11"],
 };
-/** The launch that renders WebGL in software, where the browser can't reach the machine's GPU through its platform's launch. */
-export const SOFTWARE_RENDERING: TRendering = { args: ["--enable-unsafe-swiftshader"] };
+/** The arguments of a launch that renders WebGL in software, where the browser can't reach the machine's GPU through its platform's arguments. */
+export const SOFTWARE_RENDERING: readonly string[] = ["--enable-unsafe-swiftshader"];
+/** Chromium's switch for the features it turns off. Chromium takes the last one of its command line alone, so a launch states every feature in one. */
+export const DISABLE_FEATURES = "--disable-features=";
+/** The features Playwright turns off in each Chromium it launches. A launch that turns off another states them again, or Chromium turns them
+ *  back on. `rendering.integration.test.ts` compares them with the command line of a browser Playwright launches. */
+export const PLAYWRIGHT_DISABLED_FEATURES: readonly string[] = [
+	"AvoidUnnecessaryBeforeUnloadCheckSync",
+	"DestroyProfileOnBrowserClose",
+	"HttpsUpgrades",
+	"HttpsFirstBalancedModeAutoEnable",
+	"LensOverlay",
+	"MediaRouter",
+	"PaintHolding",
+	"SuppressFullscreenFromUnfocusedView",
+	"ThirdPartyStoragePartitioning",
+	"AvoidCorsURLLoaderRestartOnRedirect",
+	"TcpPortRandomizationWin",
+	"OptimizationHints",
+	"NetworkTimeServiceQuerying",
+	"AimEnabled",
+	"PreconnectToSearch",
+	"msForceBrowserSignIn",
+	"msEdgeUpdateLaunchServicesPreferredVersion",
+];
+/** The features each launch of Chromium turns off: Playwright's own, and Chromium's collection of metrics on the machine's WebGPU support, which
+ *  its GPU process runs 120 seconds after the launch. On a machine that offers the EGL libraries of both Mesa and NVIDIA, that process then
+ *  stops drawing: a page loses its WebGL context, can't open another, and can't be captured. Measured with Playwright's Chromium build 1259: with
+ *  the feature, the headless shell stopped in each of ten launches and the whole build in three of twelve, all between 119 and 126 seconds.
+ *  Without it, each of twelve launches kept drawing, three of them for seven minutes. */
+export const DISABLED_FEATURES: readonly string[] = [...PLAYWRIGHT_DISABLED_FEATURES, "CollectWebGPUSupportMetrics"];
 /** The fate of the requests a page makes to a URL: refused, held without a response, or allowed. */
 export const REQUEST_STATE = { blocked: "blocked", unanswered: "unanswered", allowed: "allowed" } as const;
 export const DOMAIN_REQUEST_STATE = "request-state";

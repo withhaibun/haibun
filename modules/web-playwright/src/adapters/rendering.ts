@@ -1,24 +1,32 @@
 /** Launching Chromium to render WebGL on the machine's GPU where it reaches one, and in software otherwise. */
 import type { Page } from "playwright";
-import { GPU_RENDERING, SOFTWARE_RENDERING, type TRendering } from "../domains/web-playwright.js";
+import { DISABLED_FEATURES, DISABLE_FEATURES, GPU_RENDERING, SOFTWARE_RENDERING } from "../domains/web-playwright.js";
 
 /** What a launch returns: a browser or a persistent context, each of which opens a page and closes. */
 export type TLaunched = { newPage(): Promise<Page>; close(): Promise<void> };
 
-/** What rendered on each platform, once a launch has probed it, so a later launch takes it at once. */
-const rendered = new Map<NodeJS.Platform, TRendering>();
+/** The arguments that rendered on each platform, once a launch has probed them, so a later launch takes them at once. */
+const rendered = new Map<NodeJS.Platform, readonly string[]>();
+
+const namesFeatures = (arg: string): boolean => arg.startsWith(DISABLE_FEATURES);
+
+/** `args` with every feature they turn off, and `DISABLED_FEATURES`, in one switch. */
+function withFeaturesOff(args: readonly string[]): string[] {
+	const stated = args.filter(namesFeatures).flatMap((arg) => arg.slice(DISABLE_FEATURES.length).split(","));
+	return [...args.filter((arg) => !namesFeatures(arg)), `${DISABLE_FEATURES}${[...new Set([...DISABLED_FEATURES, ...stated])].join(",")}`];
+}
 
 /** Launches on the GPU of `platform`, and launches again in software where a page of the browser it launched doesn't draw WebGL frames, as
  *  on a machine whose GPU the browser can't reach: ANGLE doesn't take software by itself where its arguments name a graphics API. The
  *  first launch on a platform probes, and each later one takes what rendered. `launchWith` takes the caller's `own` options with the
- *  rendering's arguments before their own, and with its Chromium build where they state none. */
-export async function launchRendering<O extends Partial<TRendering>, T extends TLaunched>(
+ *  rendering's arguments before their own. */
+export async function launchRendering<O extends { args?: readonly string[] }, T extends TLaunched>(
 	platform: NodeJS.Platform,
 	own: O,
 	launchWith: (options: O & { args: string[] }) => Promise<T>,
 ): Promise<T> {
 	const ownArgs = own.args === undefined ? [] : own.args;
-	const launch = ({ args, ...build }: TRendering) => launchWith({ ...build, ...own, args: [...args, ...ownArgs] });
+	const launch = (rendering: readonly string[]) => launchWith({ ...own, args: withFeaturesOff([...rendering, ...ownArgs]) });
 	const known = rendered.get(platform);
 	if (known !== undefined) return await launch(known);
 	const gpu = GPU_RENDERING[platform];
