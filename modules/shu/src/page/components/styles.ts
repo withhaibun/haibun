@@ -29,6 +29,9 @@ import { BADGE_STATE, type TBadgeState } from "@haibun/core/lib/domains/state-ba
 import type { TSymbol } from "@haibun/core/lib/domains/symbols.js";
 export { SHU_LINK_CSS };
 
+/** The windows in which the columns wrap: a narrow one, and one taller than it is wide. */
+export const WRAPPED_COLUMNS_QUERY = "(max-width: 600px), (orientation: portrait)";
+
 /** The light theme's colours, which the page takes by default and where `data-theme="light"` chooses them. */
 const LIGHT_PALETTE = `
 		color-scheme: light;
@@ -160,7 +163,7 @@ ${LIGHT_PALETTE}
 	:host([data-theme="light"]), :root[data-theme="light"] {${LIGHT_PALETTE}
 	}
 
-	@media (max-width: 600px), (orientation: portrait) {
+	@media ${WRAPPED_COLUMNS_QUERY} {
 		:host, :root {
 			--shu-space-1: calc(3px * var(--shu-scale));
 			--shu-space-2: calc(5px * var(--shu-scale));

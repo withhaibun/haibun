@@ -72,6 +72,26 @@ test("keeps a reader's place in a column as the window narrows until the columns
 	}
 });
 
+test("shows the whole of the active column as the window narrows until the columns wrap", async () => {
+	await readsLongView();
+	await mounted.page.evaluate((strip) => {
+		const held = document.querySelector<ShuColumnStrip>(strip);
+		held?.activatePane(held.panes.length - 1);
+	}, SHU_TAG.COLUMN_STRIP);
+	await mounted.page.setViewportSize(NARROW);
+	await expect
+		.poll(() =>
+			mounted.page.evaluate(
+				({ strip, key }) => {
+					const [shown, column] = [document.querySelector(strip), document.querySelector(`[data-column-key="${key}"]`)].map((held) => held?.getBoundingClientRect());
+					return shown !== undefined && column !== undefined && column.top > shown.top - 1 && column.bottom < shown.bottom + 1;
+				},
+				{ strip: SHU_TAG.COLUMN_STRIP, key: LONG_KEY },
+			),
+		)
+		.toBe(true);
+});
+
 test("holds a wrapped column where it stands as the column before it takes in what it shows, so the column a reader opened stays in the window", async () => {
 	await readsLongView();
 	await mounted.page.setViewportSize(NARROW);

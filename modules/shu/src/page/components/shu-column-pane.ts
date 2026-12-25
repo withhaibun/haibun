@@ -37,7 +37,7 @@ import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle } from "../../domains/elements.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, labelledAs, setAccessible } from "./accessible-attributes.js";
-import { SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure } from "./styles.js";
+import { SHU_BOUNDED_PARTS_CSS, SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure, WRAPPED_COLUMNS_QUERY } from "./styles.js";
 import { pageDrawer, returnedPlaces } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { startPointerDrag } from "./pointer-drag.js";
@@ -203,7 +203,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		}
 		shu-record-steps { margin: 0; }
 		.resize-handle:hover::after, .resize-handle.dragging::after { width: 4px; background: var(--shu-accent); }
-		@media (max-width: 600px), (orientation: portrait) {
+		@media ${unsafeCSS(WRAPPED_COLUMNS_QUERY)} {
 			:host { border-right: none; border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			:host([column-type="query"]) { position: static; min-width: 0; }
 			.resize-handle { display: none; }

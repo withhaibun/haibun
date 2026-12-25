@@ -5,12 +5,12 @@
  * Which panes are open is the pane machine's (`page/machines/panes.ts`), and the page's route states it; per-pane width/minimize
  * persistence is owned by the panes themselves (ShuElement.persistFields).
  */
-import { html, css, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { ACTIVE_PANE_SHARES, SHU_EVENT, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { activePane, stripPanes } from "../controllers/page-cell-controller.js";
-import { shuBaseStyles } from "./styles.js";
+import { shuBaseStyles, WRAPPED_COLUMNS_QUERY } from "./styles.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import { revealInDocument } from "./reveal.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -50,7 +50,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		css`
 		:host { display: flex; flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; background: var(--shu-border); }
 		::slotted(shu-column-pane) { background: var(--shu-bg); }
-		@media (max-width: 600px), (orientation: portrait) {
+		@media ${unsafeCSS(WRAPPED_COLUMNS_QUERY)} {
 			:host { flex-wrap: wrap; align-content: flex-start; overflow-y: auto; }
 			/* The open index stands above the columns. Collapsed, it is a spine beside them, at their height. */
 			::slotted([column-type="query"]:not([collapsed])) { flex: 0 0 100%; order: 0; height: 40vh; height: 40dvh; max-height: 75vh; max-height: 75dvh; }
@@ -86,6 +86,12 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		this.#observers.attributes(this, ["label"], true, () => this.publishPanes());
 		// How many columns fit is read from the strip's width, so a window made wider or narrower lays them out again.
 		this.#observers.resizes(this, () => this.updateAccordion());
+		// C-DECISION: the strip reveals the active column as the columns wrap or stand in a row again, and not at each resize, since a phone's window changes
+		// its height as a reader scrolls it.
+		this.#observers.mediaChanges(WRAPPED_COLUMNS_QUERY, () => {
+			const active = this.columns.find((pane) => paneKeyOf(pane) === activePane.get());
+			if (active !== undefined) revealInDocument(active, { behavior: "auto", block: NEAREST, inline: NEAREST });
+		});
 		// The active pane is the `activePane` signal; repaint the DOM active state whenever it changes (a click, a
 		// restore, an open). Pane add/remove also repaints (see addPane/removePane), so a restore naming a not-yet-open
 		// pane lands the moment that pane attaches.
@@ -283,7 +289,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		const panes = this.columns;
 		const stripWidth = this.clientWidth;
 		// In portrait/wrap mode the flex-wrap CSS handles layout; accordion math assumes a single row.
-		if (stripWidth <= 0 || panes.length <= 1 || window.matchMedia("(max-width: 600px), (orientation: portrait)").matches) return;
+		if (stripWidth <= 0 || panes.length <= 1 || window.matchMedia(WRAPPED_COLUMNS_QUERY).matches) return;
 
 		const queryPane = panes.find((p) => p.getAttribute(SHU_ATTR.COLUMN_TYPE) === "query");
 		const activeIdx = panes.findIndex((p) => paneKeyOf(p) === activePane.get());
