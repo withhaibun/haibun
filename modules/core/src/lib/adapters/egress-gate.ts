@@ -15,7 +15,7 @@
  * - each datagram, and each datagram socket's connect, through `dgram.Socket.prototype`, since Node sends a datagram to a literal
  *   address without a lookup;
  * - each query of `dns.resolve`, `dns.reverse` and of a `dns.Resolver`, which the gate holds to the name or address the query names and
- *   to every server the resolver would send it to.
+ *   to every server the resolver would send it to, and each `dns.lookupService`, which it holds to the address the call names.
  *
  * The zone is the asynchronous context, so it passes to each continuation of the code it runs. A connection a server accepts isn't
  * a connect, so serving is outside the gate. A DNS lookup isn't a connection, so the gate holds it to the name the lookup states. A literal address
@@ -98,7 +98,7 @@ const NamedHostsSchema = z.object({ hosts: z.array(z.string()) });
 const ResolvedNamesSchema = z.object({ names: z.record(z.string(), z.string()) });
 /** Whether `held` is the mark of the hosts a config names, read by its schema, which is how a second copy of this module reads the list
  *  the first wrote. */
-const holdsNamedHosts = (held: unknown): held is { hosts: string[] } => NamedHostsSchema.safeParse(held).success;
+const holdsNamedHosts = (held: unknown): held is z.output<typeof NamedHostsSchema> => NamedHostsSchema.safeParse(held).success;
 /** Whether `held` is the mark of the names behind this process's resolved addresses. */
 const holdsResolvedNames = (held: unknown): held is { names: Record<string, string> } => ResolvedNamesSchema.safeParse(held).success;
 
@@ -157,6 +157,8 @@ export const hostResolvedTo = (address: string): string | undefined => {
  *  state one, and `names` where it is names or free text - a `PTR`'s owner, a `CNAME`'s target, a `SRV`'s or `MX`'s host, a `TXT`'s
  *  text - which state another host than the name the query names, and so tie nothing. */
 type TResult = "addresses" | "addressRecords" | "names";
+/** The call that returns the addresses of a name, from the host's own files or a query. */
+const LOOKUP = "lookup";
 
 /** What the result of `call` states, which one declaration holds: only a query of a name's own addresses - a lookup, `resolve4`,
  *  `resolve6`, and a `resolve` of no stated type or of an address type - returns the addresses of the name its query names. A
@@ -164,7 +166,7 @@ type TResult = "addresses" | "addressRecords" | "names";
  *  another machine states of a name or an address, which must never admit the host or address it holds. A `resolve` states its type as
  *  its second argument, or a callback where it states none, and an unstated type is the address query. */
 function resultOf(call: string, rtype: unknown): TResult {
-	if (call === "lookup" || call === "resolve4" || call === "resolve6") return "addresses";
+	if (call === LOOKUP || call === "resolve4" || call === "resolve6") return "addresses";
 	if (call === "resolveAny") return "addressRecords";
 	if (call !== "resolve") return "names";
 	if (rtype === "ANY") return "addressRecords";
@@ -414,17 +416,16 @@ const holdsDnsCall = (held: unknown): held is (...args: never[]) => unknown => t
 const RESOLVER_QUERY = /^(?:resolve[A-Za-z0-9]*|reverse)$/;
 
 /** Returns a DNS call held to the hosts the config names: the name or address it states is refused where these don't name it, and so is a
- *  query whose resolver holds a server these don't name, both before the query leaves. Where the call states no servers, as a lookup
- *  doesn't, only the name it states is held. Of the result, only the addresses of the name the query names are recorded, as `resultOf`
- *  reads which of them those are, so the connect that states one of them reads as that name and a name or free text the result holds
- *  ties nothing. Node's own client resolves inside its C++ lookup, which this layer doesn't see; its request is held by the host its
- *  address states. */
+ *  query whose resolver holds a server these don't name, both before the query leaves. Where the call states no servers, as a lookup and a
+ *  service lookup don't, only the name or address it states is held. Of the result, only the addresses of the name the query names are
+ *  recorded, as `resultOf` reads which of them those are, so the connect that states one of them reads as that name and a name or free text
+ *  the result holds ties nothing. Node's own sockets, client and `fetch` resolve a name through `dns.lookup`, so their lookups are held here too. */
 function heldDnsQuery<T extends (...args: never[]) => unknown>(query: T, through: string, call: string, serversOf?: (caller: unknown) => readonly string[]): T {
 	return new Proxy(query, {
 		apply: (target, self, args) => {
 			const [name] = args;
-			// A lookup of a literal address states no name and sends no query. A resolver sends one for it, so its address is held.
-			const asked = typeof name === "string" && name !== "" && (serversOf !== undefined || net.isIP(name) === 0) ? name : undefined;
+			// A lookup of a literal address states no name and sends no query. Each other call sends one for it, so its address is held.
+			const asked = typeof name === "string" && name !== "" && (call !== LOOKUP || net.isIP(name) === 0) ? name : undefined;
 			if (asked !== undefined) {
 				const refusal = hostRefusal(asked, undefined, through);
 				if (refusal !== undefined) throw refusal;
@@ -447,9 +448,9 @@ function heldDnsQuery<T extends (...args: never[]) => unknown>(query: T, through
 			const callback = args[at];
 			return Reflect.apply(target, self, [
 				...args.slice(0, at),
-				(err: unknown, returned: unknown) => {
-					if (err === null || err === undefined) holds(returned);
-					return typeof callback === "function" ? Reflect.apply(callback, null, [err, returned]) : callback;
+				(err: unknown, ...returned: unknown[]) => {
+					if (err === null || err === undefined) holds(returned[0]);
+					return typeof callback === "function" ? Reflect.apply(callback, null, [err, ...returned]) : callback;
 				},
 				...args.slice(at + 1),
 			]);
@@ -513,8 +514,10 @@ function gate(): void {
 	https.get = held(https.get, "https.get", requestConnection(HTTPS_PORT), throwing);
 	dgram.Socket.prototype.send = held(dgram.Socket.prototype.send, "a datagram", datagramSend, throwing);
 	dgram.Socket.prototype.connect = held(dgram.Socket.prototype.connect, "a datagram socket", datagramConnect, throwing);
-	dns.lookup = heldDnsQuery(dns.lookup, "a DNS lookup", "lookup");
-	dns.promises.lookup = heldDnsQuery(dns.promises.lookup, "a DNS lookup", "lookup");
+	dns.lookup = heldDnsQuery(dns.lookup, "a DNS lookup", LOOKUP);
+	dns.promises.lookup = heldDnsQuery(dns.promises.lookup, "a DNS lookup", LOOKUP);
+	dns.lookupService = heldDnsQuery(dns.lookupService, "a DNS service lookup", "lookupService");
+	dns.promises.lookupService = heldDnsQuery(dns.promises.lookupService, "a DNS service lookup", "lookupService");
 	holdResolverQueries(dns, dns);
 	holdResolverQueries(dns.promises, dns.promises);
 	holdResolverQueries(dns.Resolver.prototype, dns);

@@ -6,7 +6,7 @@ import net from "node:net";
 import { ELSEWHERE, ELSEWHERE_URL } from "../test/lib.js";
 import { Worker } from "node:worker_threads";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { DNS_PORT, endpointAt, endpointOn } from "../domains/egress.js";
+import { DNS_PORT, endpointAt, endpointOn, HTTP_PORT } from "../domains/egress.js";
 import { LOOPBACK_HOSTS, namesHost, NET_NARROWS_BY_HOST } from "../domains/read-hosts.js";
 import {
 	admittedDestinationClause,
@@ -330,6 +330,16 @@ describe("the hosts a run's config names", () => {
 		expect(refused?.host, "a lookup states no port, so its refusal names the host alone").toBe("elsewhere.example");
 		expect(refused?.port).toBeUndefined();
 		expect((await dns.promises.lookup("localhost")).address).toMatch(/^(\[?::1\]?|127\.0\.0\.1)$/);
+	});
+
+	it("refuses the name of an address the config doesn't name, which a service lookup requests, and returns the whole of what a held lookup returns", async () => {
+		holdReadsHosts([]);
+		expect(() => dns.lookupService(ELSEWHERE, HTTP_PORT, () => undefined)).toThrow(ReadsHostRefused);
+		expect(await refusedHost(async () => dns.promises.lookupService(ELSEWHERE, HTTP_PORT))).toBeInstanceOf(ReadsHostRefused);
+		const service = await new Promise((resolve) => dns.lookupService("127.0.0.1", HTTP_PORT, (_err, hostname, service) => resolve({ hostname, service })));
+		expect(service).toEqual(await dns.promises.lookupService("127.0.0.1", HTTP_PORT));
+		const named = await new Promise((resolve) => dns.lookup("localhost", { family: 4 }, (_err, address, family) => resolve({ address, family })));
+		expect(named).toEqual({ address: "127.0.0.1", family: 4 });
 	});
 
 	/** Each surface a resolver query leaves by, pointed at `server` as a process points its resolver at the server it reads. `forName`
