@@ -4,7 +4,7 @@
  */
 import { contentFieldsOf, SIGNED_BODY_KIND, topologyEdges } from "../../domains/domain-topology.js";
 import { isRecord, parsedRecord } from "../../domains/json-text.js";
-import { LinkRelations } from "../../domains/link-relations.js";
+import { edgeRelOf, LinkRelations, WRITING_ACTIVITY_RELS } from "../../domains/link-relations.js";
 import { HAS_BODY_EDGE, isPersisted } from "../../domains/resources.js";
 import { withRecordProperties } from "../../domains/domains.js";
 import { storedShapes, type TStoredShapes } from "../domains/stored-shapes.js";
@@ -21,7 +21,7 @@ import {
 	type TRewrite,
 	type TStoredDeclaration,
 } from "../domains/record-updates.js";
-import { NODE_KEY, recordKey, referencedIds, referencedName, referencedNames, type TNode } from "../domains/unit.js";
+import { curieOf, NODE_KEY, recordKey, referencedIds, referencedName, referencedNames, type TNode } from "../domains/unit.js";
 import { bodyIdOf, storedFieldsOf } from "./bodies.js";
 
 /** The update of a type's records: the shapes it leads from and to, what holds once it ends, and what each record becomes. */
@@ -60,6 +60,17 @@ function unlinkedOwned({ topology }: TStoredDeclaration, record: TNode, returned
 	return Object.entries(topologyEdges(topology)).find(([rel, { owns }]) => owns === true && referencedNames(record[rel]).some((name) => !linked.has(recordKey(name))))?.[0];
 }
 
+/** The relations through which a record states its activities: those that wrote it, and those whose outcome it states. An update changes none of them. */
+const ACTIVITY_RELS = [...WRITING_ACTIVITY_RELS, LinkRelations.WAS_STATED_BY.rel];
+
+/** Returns the names of the activities `record` links through `rel`, under whichever keys `declaration` gives that relation, or undefined where it links none. */
+function activitiesOf({ topology }: TStoredDeclaration, record: TNode, rel: string): string | undefined {
+	const edges = isPersisted(topology) ? topologyEdges(topology) : {};
+	const linked = Object.keys(record).filter((key) => edgeRelOf(key, edges[key] ?? {}) === rel);
+	const names = linked.flatMap((key) => referencedNames(record[key]).map(curieOf)).sort();
+	return names.length === 0 ? undefined : names.join(", ");
+}
+
 /** Refuses a held record that doesn't fit the shape a declaration states. Its edges aren't fields of its schema, so they aren't compared. */
 export function assertFits({ topology, schema }: TStoredDeclaration, record: TNode): void {
 	if (!isPersisted(topology)) return;
@@ -67,7 +78,7 @@ export function assertFits({ topology, schema }: TStoredDeclaration, record: TNo
 	parsedRecord(storedFieldsOf(schema, contentFieldsOf(topology.properties), topology.persistedAs), topology.persistedAs, Object.fromEntries(fields), false);
 }
 
-/** Returns what `update` makes of a record, in the shape `to` declares. Refuses one that names another record than the one it read, or that doesn't keep its signed document and each record it owns. */
+/** Returns what `update` makes of a record, in the shape `to` declares. Refuses one that names another record than the one it read, or that doesn't keep the activities the record states, its signed document and each record it owns. */
 function updated({ from, next, id, label }: TReadingUpdate, to: TStoredDeclaration, record: TNode): TNode {
 	assertFits(from, record);
 	const returned = next(record);
@@ -75,6 +86,7 @@ function updated({ from, next, id, label }: TReadingUpdate, to: TStoredDeclarati
 		[NODE_KEY.type, record[NODE_KEY.type], returned[NODE_KEY.type]],
 		[id, record[id], returned[id]],
 		[LinkRelations.ACCESS_LEVEL.rel, record.accessLevel, returned.accessLevel],
+		...ACTIVITY_RELS.map((rel) => [rel, activitiesOf(from, record, rel), activitiesOf(to, returned, rel)] as const),
 	] as const;
 	for (const [field, read, now] of kept) if (now !== read) throw new Error(otherRecordRefusal(field, read, now));
 	const named = String(record[id]);

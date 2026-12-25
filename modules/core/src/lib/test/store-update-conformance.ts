@@ -10,11 +10,13 @@ import { SEQ_PATH_FIELD } from "../actuality/domains/seq-path.js";
 import { RECORDED_STATUS } from "../domains/protocol.js";
 import { Access, AccessQuery, BODY_LABEL, LinkRelations, SEQ_PATH_LABEL, type TDomainDefinition } from "../domains/resources.js";
 import { noUpdateRefusal, otherDocumentRefusal, otherRecordRefusal, otherUpdateRefusal, unlinkedOwnedRefusal, type TRecordUpdate } from "../records/domains/record-updates.js";
-import { referencedIds, type TNode } from "../records/domains/unit.js";
+import { runCarrying } from "../records/domains/engine-writes.js";
+import { referencedIds, referenceTo, type TNode } from "../records/domains/unit.js";
 import { updateEndedSaid, type TUpdateContext } from "../records/pipelines/store-update.js";
 import { readUpTo } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { PAGE_ROWS, pageBound } from "../steps/domains/quad-types.js";
+import { inTestStep, testStepRecord, writersOf } from "./declared-types.js";
 import {
 	ABOUT,
 	AT,
@@ -22,6 +24,7 @@ import {
 	DEPOT,
 	EARLIER,
 	HAS_BODY,
+	MIDDLE,
 	OUTCOME,
 	PARCEL,
 	parcel,
@@ -104,7 +107,7 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 				expect(referencedIds(held?.[ABOUT])).toEqual(["north"]);
 				const [body] = referencedIds(held?.[HAS_BODY]);
 				expect(await store.get(String(body), "content", BODY_LABEL)).toBe("# Parcel 1");
-				const [activity] = referencedIds(held?.[LinkRelations.WAS_REVISED_BY.rel]);
+				const [activity] = referencedIds(held?.[LinkRelations.WAS_RESHAPED_BY.rel]);
 				const [record] = (await recordsOf(store, SEQ_PATH_LABEL)).filter(({ id }) => id === activity);
 				expect(record).toMatchObject({
 					[SEQ_PATH_FIELD.stepText]: said,
@@ -113,6 +116,43 @@ export function describeStoreUpdates(name: string, shared: boolean, kept: () => 
 					[SEQ_PATH_FIELD.endedAtTime]: UPDATED_AT,
 				});
 				expect(logged.at(-1)).toContain(said);
+			});
+		});
+
+		it("keeps what each record states of who generated and revised it through two updates and a later edit, and links each update's activity apart from them", async () => {
+			const { opens } = await kept();
+			const [unrevised, revised, imported] = [parcel(4), parcel(5), parcel(6)];
+			const elsewhere = "77-1.0.1";
+			const wrote = (seqPath: string) => [SEQ_PATH_LABEL, testStepRecord(seqPath)];
+			const statedOf = (store: IQuadStore) => Promise.all([unrevised, revised, imported].map(({ id }) => writersOf(store, PARCEL, String(id))));
+			await over(opens, [EARLIER], [], async (store) => {
+				await inTestStep("1", () => store.writeMany([unrevised, revised].map((node) => ({ verb: "create" as const, node }))));
+				await inTestStep("2", () => store.merge({ ...revised, weight: "9" }));
+				const document = { ...imported, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, elsewhere) };
+				await inTestStep("3", () => runCarrying({ activities: new Map(), keepsGeneration: true }, () => store.create(document)));
+			});
+			const updatesOf = async (store: IQuadStore, id: unknown) =>
+				(await store.query({ subject: String(id), predicate: LinkRelations.WAS_RESHAPED_BY.rel, namedGraph: PARCEL })).map(({ object }) => String(object)).sort();
+			const writers = [
+				[[wrote("1")], []],
+				[[wrote("1")], [wrote("2")]],
+				[[[SEQ_PATH_LABEL, elsewhere]], [wrote("3")]],
+			];
+			const versions: [TDomainDefinition, readonly TRecordUpdate[], number][] = [
+				[MIDDLE, UPDATES.slice(0, 1), 1],
+				[DECLARED, UPDATES, 2],
+			];
+			for (const [declared, updates, activities] of versions)
+				await over(opens, [declared], updates, async (store) => {
+					expect(await statedOf(store)).toEqual(writers);
+					const ended = (await recordsOf(store, SEQ_PATH_LABEL)).filter((each) => SEQ_PATH_FIELD.endedAtTime in each).map(({ id }) => String(id));
+					expect(ended).toHaveLength(activities);
+					for (const { id } of [unrevised, revised, imported]) expect(await updatesOf(store, id)).toEqual(ended.sort());
+				});
+			await over(opens, [DECLARED], [], async (store) => {
+				await inTestStep("4", () => store.merge({ "@type": PARCEL, id: unrevised.id, accessLevel: Access.private }));
+				expect(await writersOf(store, PARCEL, String(unrevised.id))).toEqual([[wrote("1")], [wrote("4")]]);
+				expect(await updatesOf(store, unrevised.id), "an edit keeps the link to each update").toHaveLength(2);
 			});
 		});
 

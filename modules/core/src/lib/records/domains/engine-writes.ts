@@ -112,17 +112,17 @@ export const WRITER_STATED_ISSUE = "writer-stated";
 const writerStatedRefusal = (label: string, rel: string): CausedRefusal =>
 	refusalError(
 		fieldRefusal(rel, WRITER_STATED_ISSUE),
-		`the store states ${rel} of a ${label} itself, as the activity that writes the record, so a write or a removal that states it is refused. Leave ${rel} out, and state an activity whose outcome the record holds through ${LinkRelations.WAS_STATED_BY.rel}`,
+		`the store states ${rel} of a ${label} itself, as an activity that wrote the record, so a write or a removal that states it is refused. Leave ${rel} out, and state an activity whose outcome the record holds through ${LinkRelations.WAS_STATED_BY.rel}`,
 	);
 
 // C-DECISION: a document's record keeps the activity its own store states generated it: that activity is part of the record's history, and of what its key reads. What revised it there
-// is left out, since `wasRevisedBy` names the writer of the version this store holds, which is the import.
+// is left out, since `wasRevisedBy` names the writer of the version this store holds, which is the import, and so is each update there, which changed the records of that store.
 /** Whether a write leaves out what its node states under `key`, as an import does of the activity that wrote the record in the store its document is from. Throws where `key` states
  *  what wrote the record and the write doesn't carry a document's records. */
 export function leavesWriterOut(label: string, key: string): boolean {
 	if (!WRITING_ACTIVITY_RELS.has(key) || copiesRecords()) return false;
 	if (!keepsRecords()) throw writerStatedRefusal(label, key);
-	return key === LinkRelations.WAS_REVISED_BY.rel || label === SEQ_PATH_LABEL;
+	return key !== LinkRelations.WAS_GENERATED_BY.rel || label === SEQ_PATH_LABEL;
 }
 
 /** Why the removal of the link from a record to what it depends on is refused. */

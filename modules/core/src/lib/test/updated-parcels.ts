@@ -47,7 +47,7 @@ export const NOTED = typeOf(
 	{ properties: { weight: LinkRelations.NAME.rel, note: LinkRelations.DESCRIPTION.rel, content }, edges, sortColumns: { weight: "TEXT" } },
 );
 /** A parcel whose weight in pounds is a number. */
-const MIDDLE = typeOf(PARCEL, { weight: z.number(), content: z.string().optional() }, { properties: { weight: LinkRelations.NAME.rel, content }, edges });
+export const MIDDLE = typeOf(PARCEL, { weight: z.number(), content: z.string().optional() }, { properties: { weight: LinkRelations.NAME.rel, content }, edges });
 /** A parcel whose mass in kilograms is a number, which reads sort by. A parcel written in this shape derives its id from its mass, and one written before keeps the id it has. */
 export const DECLARED = typeOf(
 	PARCEL,

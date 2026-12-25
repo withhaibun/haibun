@@ -50,7 +50,7 @@ import { nameMismatchRefusal } from "../records/derivations/unit-parts.js";
 import { NOTE_TEXT_FIELD } from "../domains/note-domain.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { aStepRecord } from "./actuality-records.js";
-import { inTestStep, OPEN_TEST_LEVELS, TEST_ACTUALITY, testStepRecord, WRITER_DEFINITIONS } from "./declared-types.js";
+import { inTestStep, OPEN_TEST_LEVELS, TEST_ACTUALITY, testStepRecord, WRITER_DEFINITIONS, writersOf } from "./declared-types.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 
 export const [WRITTEN, EDITED] = ["2026-11-22T08:00:00.000Z", "2026-11-22T09:00:00.000Z"];
@@ -307,13 +307,6 @@ export function describeStoreEdits(
 			await done?.();
 		});
 
-		/** What a record names as the activity that wrote its first version, and as the one that wrote its latest where another did. */
-		const writersOf = (store: IQuadStore, label: string, id: string) =>
-			Promise.all(
-				[LinkRelations.WAS_GENERATED_BY.rel, LinkRelations.WAS_REVISED_BY.rel].map(async (predicate) =>
-					(await store.query({ subject: id, predicate, namedGraph: label })).map(({ object, objectType }) => [objectType, object]),
-				),
-			);
 		const step = (seqPath: string) => [SEQ_PATH_LABEL, testStepRecord(seqPath)];
 
 		it("names the step that wrote each version of a record: its first, its latest and each earlier state it keeps", async () => {
@@ -409,7 +402,7 @@ export function describeStoreEdits(
 		const recordStep = (store: IQuadStore, seqPath: string, performer: string, stated: Record<string, unknown> = {}) =>
 			runEngineWrite(() => store.merge(aStepRecord(testStepRecord(seqPath), Date.parse(WRITTEN), { performedBy: performer, endedAtTime: WRITTEN, ...stated })));
 
-		it("keeps what a document states generated a record beside the step that imports it, and leaves out what revised it there", async () => {
+		it("keeps what a document states generated a record beside the step that imports it, and leaves out what revised and updated it there", async () => {
 			const { store } = await opened();
 			const document = {
 				"@type": NOTE_LABEL,
@@ -417,9 +410,11 @@ export function describeStoreEdits(
 				body: "A note from elsewhere",
 				wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, ELSEWHERE),
 				wasRevisedBy: referenceTo(SEQ_PATH_LABEL, "77-1.0.2"),
+				wasReshapedBy: referenceTo(SEQ_PATH_LABEL, "77-1.0.3"),
 			};
 			const id = await inTestStep("1", () => runCarrying({ activities: new Map(), keepsGeneration: true }, () => store.create(document)));
 			expect(await writersOf(store, NOTE_LABEL, id)).toEqual([[[SEQ_PATH_LABEL, ELSEWHERE]], [step("1")]]);
+			expect(await store.query({ subject: id, predicate: LinkRelations.WAS_RESHAPED_BY.rel, namedGraph: NOTE_LABEL })).toEqual([]);
 			await done?.();
 		});
 

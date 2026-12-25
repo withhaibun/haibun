@@ -362,6 +362,7 @@ export const PROV_WAS_ATTRIBUTED_TO = "prov:wasAttributedTo" as const;
 export const PROV_WAS_DERIVED_FROM = "prov:wasDerivedFrom" as const;
 export const PROV_WAS_ENDED_BY = "prov:wasEndedBy" as const;
 export const PROV_WAS_GENERATED_BY = "prov:wasGeneratedBy" as const;
+export const PROV_WAS_INFLUENCED_BY = "prov:wasInfluencedBy" as const;
 export const PROV_WAS_INFORMED_BY = "prov:wasInformedBy" as const;
 export const PROV_WAS_STARTED_BY = "prov:wasStartedBy" as const;
 
@@ -437,6 +438,9 @@ export const TRACE_TERMS = {
 /** The activity that wrote a record as the store holds it, where it isn't the one that generated the record. PROV describes each version of a record as an entity of its own, which one
  *  activity generated, and a store holds a record's versions under one IRI, so haibun names the relation to the last of them apart from `prov:wasGeneratedBy`. */
 export const WAS_REVISED_BY = hbnTerm("wasRevisedBy");
+/** Each activity that rewrote a record into the shape its type declares now. The record states what its writers stated, in other terms, so the activity influenced it (`prov:wasInfluencedBy`)
+ *  and neither generated nor revised it: a read of who wrote a record doesn't follow this relation. */
+export const WAS_RESHAPED_BY = hbnTerm("wasReshapedBy");
 /** The activity whose outcome a record states, which the record's writer names: the reading of the text a declared record or an anchor is of, the step whose verdict an assertion
  *  is of, and each step that set a variable. A store states `prov:wasGeneratedBy` itself, of the activity that writes, which can be another one, so haibun names this relation apart. */
 export const WAS_STATED_BY = hbnTerm("wasStatedBy");

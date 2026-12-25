@@ -5,7 +5,7 @@
 import type { z } from "zod";
 import { querySurface, REACHED_BY, type TCardConcern } from "../domains/hypermedia.js";
 import { QuadStore, newStoreChain } from "../steps/pipelines/quad-store.js";
-import type { TStoreLevels } from "../steps/ports.js";
+import type { IQuadStore, TStoreLevels } from "../steps/ports.js";
 import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
 import {
 	Access,
@@ -160,6 +160,14 @@ export const WRITER_DEFINITIONS: readonly TDomainDefinition[] = [seqPathDomainDe
 
 /** Returns the record name of the step that `inTestStep` runs at `seqPath`. */
 export const testStepRecord = (seqPath: string): string => formatRecordName({ actuality: TEST_ACTUALITY, path: seqPath.split(".").map(Number) });
+
+/** Returns what a record names as the activity that wrote its first version, and as the one that wrote its latest where another did. */
+export const writersOf = (store: Pick<IQuadStore, "query">, label: string, id: string): Promise<unknown[][][]> =>
+	Promise.all(
+		[LinkRelations.WAS_GENERATED_BY.rel, LinkRelations.WAS_REVISED_BY.rel].map(async (predicate) =>
+			(await store.query({ subject: id, predicate, namedGraph: label })).map(({ object, objectType }) => [objectType, object]),
+		),
+	);
 
 /** Returns the record name of the step `inTestStep` runs the call in progress in, as a store's provenance reads it, or of the test's own step for a write a test makes outside it. */
 export const testCurrentStep = (): string => (inCall()?.step === undefined ? testStepRecord("0") : activityInFlight(TEST_ACTUALITY));

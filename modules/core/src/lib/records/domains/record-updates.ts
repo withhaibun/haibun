@@ -70,9 +70,9 @@ export const noUpdateRefusal = (labels: readonly string[]): string =>
 export const otherUpdateRefusal = (labels: readonly string[]): string =>
 	`an update of the store's ${labels.join(", ")} records began under another version and hasn't ended. ${UNCHANGED} Start the version that began it, which continues it, and then start this one`;
 
-/** The refusal of an update that returns another record than the one it read, or its record at another level. */
+/** The refusal of an update that returns another record than the one it read, or its record at another level or with other writers. */
 export const otherRecordRefusal = (field: string, read: unknown, returned: unknown): string =>
-	`the update changes ${field} from ${JSON.stringify(read)} to ${JSON.stringify(returned)}. An update keeps the type, the id and the level of each record`;
+	`the update changes ${field} from ${JSON.stringify(read)} to ${JSON.stringify(returned)}. An update keeps the type, the id and the level of each record, and what it states of the activities that wrote it`;
 
 /** The refusal of an update of a type `label` that doesn't keep the document a key signed. No update can sign it again, and an update that dropped it would leave what the record states without its evidence. */
 export const otherDocumentRefusal = (label: string): string =>

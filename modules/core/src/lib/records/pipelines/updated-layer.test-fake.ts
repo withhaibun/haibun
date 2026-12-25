@@ -2,6 +2,7 @@
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import type { TOpensForUpdate } from "../../test/store-update-conformance.js";
+import { OPEN_TEST_LEVELS } from "../../test/declared-types.js";
 import { DECLARED, killedAt, updateContext, withSuiteTypes } from "../../test/updated-parcels.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { readDeclarationsOf } from "../derivations/read-records.js";
@@ -16,7 +17,7 @@ export const opensFile =
 		const declared = Object.values(domains);
 		const opts = { path, wal: true, disposable: false, bound: 100_000, shapes: storedShapes(declared) };
 		const layer = await updatedLayer(SqliteQuadLayer.forUpdate(opts), domains, { ...context, definitions: declared });
-		return { store: new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains), undefined, layer), close: () => Promise.resolve(layer.close()) };
+		return { store: new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(domains), undefined, layer), close: () => Promise.resolve(layer.close()) };
 	};
 
 const [, entry, path, parcel] = process.argv;

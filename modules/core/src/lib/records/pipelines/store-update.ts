@@ -2,7 +2,7 @@
  * Brings the records a store holds to the shapes its types declare, as the store opens and before anything else reads it. The store that holds records of
  * another shape is updated a page at a time, each page in one transaction with the update's place, so an instance that stops partway continues from the last
  * page as it next starts. A store that can't be updated is refused before anything in it changes. A record an update changed links the activity that changed
- * it, whose record states the outcome, the type, the number of records updated, and when the update started and ended.
+ * it (`hbn:wasReshapedBy`) and keeps the links to its writers. The activity's record states the outcome, the type, the number of records updated, and when the update started and ended.
  */
 import { NODE_KEY, referenceTo } from "../domains/unit.js";
 import { storedShapes } from "../domains/stored-shapes.js";
@@ -29,12 +29,16 @@ export type TUpdateContext = {
 /** What the record of an update's activity and the log state of an update that ended. */
 export const updateEndedSaid = (outcome: string, { label, updated }: Pick<TUpdateRun, "label" | "updated">): string => `${outcome}: ${updated} ${label} records updated`;
 
-/** Returns a rewrite whose records link the activity `activity` as what revised them. An activity's own record states who performed it, so it doesn't take the link. */
-const revisedBy = (rewrite: TRewrite, activity: string): TRewrite => {
-	const link = { [LinkRelations.WAS_REVISED_BY.rel]: referenceTo(SEQ_PATH_LABEL, activity) };
+const RESHAPED_BY = LinkRelations.WAS_RESHAPED_BY.rel;
+
+/** Returns a rewrite whose records link the activity `activity` beside each earlier update of theirs. An activity's own record states who performed it, so it doesn't take the link. */
+// C-DECISION: an update isn't a writer. It states what a record's writers stated in the terms the type declares now, so a read of who wrote the record, which a vote or a model's
+// authorship depends on, finds the writers it found before the update.
+const reshapedBy = (rewrite: TRewrite, activity: string): TRewrite => {
+	const link = referenceTo(SEQ_PATH_LABEL, activity);
 	return (record) => {
 		const next = rewrite(record);
-		return next[NODE_KEY.type] === SEQ_PATH_LABEL ? next : { ...next, ...link };
+		return next[NODE_KEY.type] === SEQ_PATH_LABEL ? next : { ...next, [RESHAPED_BY]: [...[next[RESHAPED_BY] ?? []].flat(), link] };
 	};
 };
 
@@ -72,9 +76,9 @@ export class StoreUpdate {
 	/** Rewrites the records of one type page by page, and returns its update as the last page left it. */
 	private async rewritten({ label, outcome, rewrite }: TTypeUpdate, begun: TUpdateRun): Promise<TUpdateRun> {
 		this.context.logger.info(`[store-update] ${begun.after === null ? "started" : "continues"} an update of the store's ${label} records: ${outcome}`);
-		const revised = revisedBy(rewrite, String(begun.activity[SEQ_PATH_FIELD.id]));
+		const reshaped = reshapedBy(rewrite, String(begun.activity[SEQ_PATH_FIELD.id]));
 		let run = begun;
-		while (!run.ended) run = await this.store.page(run, revised);
+		while (!run.ended) run = await this.store.page(run, reshaped);
 		return run;
 	}
 
