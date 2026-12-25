@@ -12,7 +12,7 @@
  */
 import { Access, AccessQuery, type AccessLevel } from "../../domains/resources.js";
 import { audienceFields } from "../../domains/actions.js";
-import { isReadable, limitSaid, readableBy, receivedSaid, type TReaderLimit } from "../../domains/readable.js";
+import { isReadable, limitOfBoth, limitSaid, readableBy, receivedSaid, type TReaderLimit } from "../../domains/readable.js";
 import { REFUSAL_CAUSE, REMEDY, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import { StatedRefusalError } from "../../domains/util.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
@@ -74,14 +74,14 @@ export type TNarrowedTurn = { turn?: TReaderLimit } | { refused: string };
 export const twoTurnsRefusal = ([one, other]: readonly [TReaderLimit, TReaderLimit]): string =>
 	`the call is stated to run in two turns, one that reads at ${limitSaid(one)} and one that reads at ${limitSaid(other)}. What they read can't be compared, so nothing states where the call may send it. Make the call in one of them`;
 
-/** Returns the one turn that a call stated to run in `one` and in `other` runs in: the turn that reads what the other does, so a receiver that receives what it reads receives
- *  what each reads. Returns a refusal where neither reads what the other does. */
+/** Returns the one turn that a call stated to run in `one` and in `other` runs in: their limit of both (`limitOfBoth`), which a receiver receives where it receives what each turn
+ *  reads. Returns a refusal for two turns that read the private records of two audiences, since neither reads what the other does. */
 export function narrowedTurn(one: TReaderLimit | undefined, other: TReaderLimit | undefined): TNarrowedTurn {
 	if (one === undefined) return other === undefined ? {} : { turn: other };
 	if (other === undefined) return { turn: one };
-	const reads = (turn: TReaderLimit, what: TReaderLimit): boolean => receives(turn, { accessLevel: what.ceiling, ...audienceFields(what.audience) });
-	if (reads(one, other)) return { turn: one };
-	return reads(other, one) ? { turn: other } : { refused: twoTurnsRefusal([one, other]) };
+	const both = limitOfBoth(one, other);
+	const ofTwoAudiences = both.ceiling === Access.private && both.audience === undefined && one.audience !== undefined && other.audience !== undefined;
+	return ofTwoAudiences ? { refused: twoTurnsRefusal([one, other]) } : { turn: both };
 }
 
 /** Throws the refusal of `turnRefusal` as a `CausedRefusal`. An undefined `turn` marks a call outside a turn, which this check passes. */
