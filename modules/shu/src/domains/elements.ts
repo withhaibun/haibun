@@ -372,6 +372,8 @@ export const SHU_ATTR = {
 	ARIA_EXPANDED: "aria-expanded",
 	ARIA_SORT: "aria-sort",
 	TAB_INDEX: "tabindex",
+	/** On a view's element while files are over it or it keeps them (`FileDropController`). */
+	DROP: "data-drop",
 	TAP_ACTION: "data-tap-action",
 	TAP_TARGET: "data-tap-target",
 	TAP_ACTIVE: "data-tap-active",

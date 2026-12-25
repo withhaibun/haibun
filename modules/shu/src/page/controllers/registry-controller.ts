@@ -8,6 +8,7 @@ import type { TDomainDiscoveryInfo, TPredicate, TStepDefinition } from "@haibun/
 import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION } from "@haibun/core/lib/step-discovery.js";
 import { PAGE_CALL_ACTIONS } from "../domains/page-calls.js";
 import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
+import { hostOfMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ownRootActions } from "@haibun/core/lib/steps/derivations/own-root.js";
 import { conversationTarget, pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
@@ -16,7 +17,7 @@ import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import { REGISTRY_EVENT, REGISTRY_STATUS, type TRegistryOrigin, type TStepList } from "../machines/registry.js";
 import * as Steps from "../derivations/steps.js";
 import { recordSteps as deriveRecordSteps } from "../derivations/record-steps.js";
-import { conversationsOf, type TConversation } from "../ask/derivations/ask-steps.js";
+import { conversationsOf, fileStepOf, type TConversation } from "../ask/derivations/ask-steps.js";
 import { isOffline } from "./hydration-controller.js";
 import type { TCallLink, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -55,6 +56,12 @@ export const heldStepsOf = (): readonly TStepDefinition[] => heldList()?.steps ?
 export function findStep(name: string): TStepDefinition | undefined {
 	const list = heldList();
 	return list === undefined ? undefined : Steps.stepNamed(list, name);
+}
+
+/** Returns the step of this instance that keeps a file a person adds, or undefined where the page holds none, as before its first read. */
+export function fileKeepingStep(): TStepDefinition | undefined {
+	const list = heldList();
+	return list === undefined ? undefined : fileStepOf(list, (step) => hostOfMethodName(step.method) === undefined);
 }
 
 /** Returns the method of the step `name` names. Throws where the page doesn't hold it. */

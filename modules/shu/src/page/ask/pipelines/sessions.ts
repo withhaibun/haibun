@@ -7,12 +7,11 @@
  */
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { CONVERSATION_DOMAIN, FILE_PARAM, SESSION_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import { CONVERSATION_DOMAIN, SESSION_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { SessionListSchema, SessionReadSchema, type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
-import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import type { TEvent } from "../../ports.js";
-import { acts, reads } from "../../domains/links.js";
+import { reads } from "../../domains/links.js";
 import type { TListedSession } from "../derivations/session-label.js";
 import { SCOPE, recordOf, type TEntry, type TRecord } from "../../domains/current-subject.js";
 import type { TConversationState } from "../domains/conversation.js";
@@ -48,14 +47,6 @@ export async function listSessions(scope: TConversationScope, signal: AbortSigna
 	await scope.readSteps();
 	const list = scope.chosen()?.steps.sessions;
 	return list === undefined ? [] : (await scope.conduit().follow(reads(list.method), "conversation: list the sessions", SessionListSchema, signal)).sessions;
-}
-
-/** Keeps a file the reader adds to a question as a record of actuality's, which the question then names, and returns the record's address. */
-export async function keepFile(scope: TConversationScope, name: string, content: string): Promise<TIndividualAddress> {
-	const keep = scope.chosen()?.steps.file;
-	if (keep === undefined) throw new Error(`the file can't be added to the question because actuality declares no step that returns ${CONVERSATION_DOMAIN.FILE}`);
-	const params = { [FILE_PARAM.file]: content, [FILE_PARAM.name]: name };
-	return await scope.conduit().follow(acts(keep.method, params), "conversation: keep the question's file", IndividualAddressSchema);
 }
 
 /**

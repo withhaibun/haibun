@@ -22,7 +22,13 @@ import { activePane, pageContext, stripPanes, timeCursor } from "../controllers/
 import { paneOpsFor } from "../derivations/affordances.js";
 import { BreadcrumbNavSchema } from "../domains/page-state.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
-import { followPaneLink } from "./ref-navigation.js";
+import { followPaneLink, openRef } from "./ref-navigation.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
+import { FileDropController } from "../controllers/file-drop-controller.js";
+import { keepFileBy } from "../controllers/file-keeping.js";
+import { fileKeepingStep } from "../controllers/registry-controller.js";
+import { refusalOf } from "../derivations/refusal.js";
+import type { TPageRefusal } from "../domains/refusal.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE, entryOf, entryOfContext } from "../domains/current-subject.js";
 import { reloadFor } from "../controllers/remedy-controller.js";
@@ -56,6 +62,7 @@ const LAYOUT_STYLE = `${SHU_TAG.PAGE} { display: flex; flex-direction: column; h
 .app-container { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; position: relative; }
 .app-container > shu-column-strip { flex: 1; min-height: 0; margin-bottom: var(${DOCK_FOOTPRINT}, 0px); }
 .keyed-page { padding: var(--shu-space-5); max-width: var(--shu-reading-w); }
+shu-page[data-drop] .app-container { outline: var(--shu-border-w) dashed var(--shu-accent); outline-offset: calc(-1 * var(--shu-border-w)); }
 ${shuButtonCss(".keyed-page button")}`;
 
 /** The id of the page's layout stylesheet in the document. */
@@ -66,6 +73,11 @@ const ACTIONS_LABEL = "Actions";
 
 /** The page target of a remedy control, which the keyed page offers as the refusals do. */
 const REFUSAL_REMEDY = pageConcern("refusal-remedy");
+
+/** What a drop on the page does. */
+export const DROP_ON_PAGE = "keep and open them";
+/** What the page states of the file `name` above why actuality refused to keep it. */
+export const fileNotKeptSaid = (name: string): string => `${name} wasn't kept.`;
 
 /** The refusal of a page mounted before its start states how it opened. */
 export const OPENING_UNSET_REFUSAL = "<shu-page> was mounted before its opening property was set. The page's start code sets how the page opened first.";
@@ -83,6 +95,33 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 
 	constructor() {
 		super(EmptyStateSchema);
+	}
+
+	/** Each file of the last drop that actuality refused to keep, with its refusal. */
+	#notKept: { name: string; refusal: TPageRefusal }[] = [];
+
+	/** Files dropped on the page are kept, and the record of each opens. */
+	protected readonly fileDrop = new FileDropController(this, {
+		accepts: () => this.opening?.status === "opened" && fileKeepingStep() !== undefined,
+		take: (files) => this.#keepDropped(files),
+		target: DROP_ON_PAGE,
+	});
+
+	async #keepDropped(files: readonly File[]): Promise<void> {
+		const keep = fileKeepingStep();
+		if (keep === undefined) throw new Error("a drop was taken while the page holds no step that keeps a file");
+		this.#notKept = [];
+		this.requestUpdate();
+		let opened = 0;
+		for (const file of files) {
+			try {
+				const target = await keepFileBy(keep.method, file);
+				openRef(this, { kind: REF_DENOTES.individual, target }, opened++ > 0);
+			} catch (err) {
+				this.#notKept = [...this.#notKept, { name: file.name, refusal: refusalOf(err) }];
+				this.requestUpdate();
+			}
+		}
 	}
 
 	createRenderRoot(): HTMLElement {
@@ -302,7 +341,8 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		const address = addressed === null ? nothing : refusalTpl(addressed, { target: SHU_CONCERNS["address-refused"] });
 		const refused = hasEventStream() ? streamRefusal().get() : null;
 		const stream = refused === null ? nothing : refusalTpl(refused, { target: SHU_CONCERNS["stream-refused"] });
-		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${address}${stream}${this.#content()}`;
+		const notKept = this.#notKept.map(({ name, refusal }) => html`<div>${fileNotKeptSaid(name)} ${refusalTpl(refusal)}</div>`);
+		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${address}${stream}${notKept}${this.#content()}`;
 	}
 
 	/** What the page shows: the key to give where the reader may not read, why the page didn't start, or the page's columns. */

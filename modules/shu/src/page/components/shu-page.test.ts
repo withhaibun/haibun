@@ -3,20 +3,29 @@
  * The page a reader opens, by how it opened: its columns on actuality, its key where the reader may not read, and its refusal where it
  * didn't start. The page's main area is busy until actuality's events reach it or the site refuses its stream.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FILE_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { drag } from "../../test/drag.js";
+import { followPaneRequests } from "../../test/pane-requests.js";
+import { PageRefused } from "../domains/refusal.js";
+import { pageRefusal } from "../derivations/refusal.js";
+import { getAvailableSteps } from "../controllers/registry-controller.js";
+import { CHAT_STEP, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
 import { RELOAD } from "@haibun/core/lib/rpc-wire.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { INDEX_LABEL, INDEX_PANE_KEY, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
-import { declareSpec } from "../../test/catalog-fixture.js";
+import { catalogOf, declareSpec } from "../../test/catalog-fixture.js";
 import { arriveAt, newPage, refusalsIn, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { HISTORY, navigate } from "../controllers/route-controller.js";
 import { STREAM_EVENT } from "../machines/event-stream.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
 import { streamRefusal, streamStatus } from "../root.js";
 import "./shu-actions-bar.js";
+import "./shu-entity-column.js";
 import type { ShuColumnPane } from "./shu-column-pane.js";
-import { OPENING_UNSET_REFUSAL, ShuPage } from "./shu-page.js";
+import { fileNotKeptSaid, OPENING_UNSET_REFUSAL, ShuPage } from "./shu-page.js";
 
 const CONTROLLER = "did:key:z6MkReader";
 const BUILD = "haibun 4.0.0";
@@ -134,5 +143,53 @@ describe("the page a reader opens", () => {
 
 	it("can't be mounted before the page's start states how the page opened", () => {
 		expect(() => new ShuPage().render()).toThrow(OPENING_UNSET_REFUSAL);
+	});
+});
+
+describe("files dropped on the page", () => {
+	const kept: string[] = [];
+	const refused = new Set<string>();
+	const KEEP_REFUSED = pageRefusal(fieldRefusal("file", "is larger than actuality keeps"));
+	const respond = (_step: string, params: Record<string, unknown>) => {
+		const name = String(params[FILE_PARAM.name]);
+		if (refused.has(name)) throw new PageRefused(KEEP_REFUSED);
+		kept.push(name);
+		return { persistedAs: "Note", id: name };
+	};
+	let handle: TShuTestHandle;
+	beforeEach(() => {
+		newPage();
+		handle = setupShuTest({
+			dispatch: chatDispatch(respond, {
+				steps: [CHAT_STEP.keepFile],
+				concerns: catalogOf({ types: ["Note"], ui: { Note: { component: SHU_TAG.ENTITY_COLUMN, js: "data:text/javascript," } } }),
+			}),
+		});
+	});
+	afterEach(() => {
+		document.body.replaceChildren();
+		handle.teardown();
+		kept.length = 0;
+		refused.clear();
+	});
+
+	it("keeps each through the step that keeps a file, opens its record, and states why a file isn't kept", async () => {
+		await getAvailableSteps();
+		const main = document.body.appendChild(document.createElement("main"));
+		main.setAttribute("data-concern", SHU_CONCERNS.main);
+		const page = main.appendChild(Object.assign(new ShuPage(), { opening: { status: "opened", shown: [] } satisfies TPageOpening }));
+		await page.updateComplete;
+		const { requested, stop } = followPaneRequests();
+		refused.add("large.bin");
+		drag(
+			page,
+			"drop",
+			["large.bin", "door.txt"].map((name) => new File([name], name)),
+		);
+		await vi.waitFor(() => expect(requested).toMatchObject([{ paneType: "entity", persistedAs: "Note", id: "door.txt" }]));
+		stop();
+		expect(kept).toEqual(["door.txt"]);
+		await vi.waitFor(() => expect(refusalsIn(page)).toContainEqual(KEEP_REFUSED));
+		expect(page.textContent).toContain(fileNotKeptSaid("large.bin"));
 	});
 });

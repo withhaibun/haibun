@@ -13,6 +13,7 @@ import { ARIA_PARTS } from "../../../domains/aria.js";
 import { assumingLink, otherOutcome } from "../../derivations/assume-otherwise.js";
 import { writeAssumedOtherwise } from "../../controllers/assume-otherwise-controller.js";
 import { followLink } from "../../controllers/read-controller.js";
+import { CONVERSATION_DOMAIN } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { TurnEnvelopeSchema } from "@haibun/core/lib/conversation/domains/conversation.js";
 import type { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -23,7 +24,8 @@ import { customElementsHtml, safeHTML } from "../../derivations/safe-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { actsInReplyTo } from "../../domains/links.js";
-import { readAsDataUrl } from "../../browser/controllers/file-controller.js";
+import { FileDropController } from "../../controllers/file-drop-controller.js";
+import { keepFileBy } from "../../controllers/file-keeping.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { DENOTES, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
@@ -72,7 +74,6 @@ import {
 	gainedSince,
 	sessionsRead,
 	inFlight,
-	keepFile,
 	listSessions,
 	openConversation,
 	turnEnded,
@@ -114,6 +115,8 @@ export const DISCOVERY_NO_RESPONSE = "did not respond to discovery";
 export const NO_MODELS_SAID = "Actuality offers no model.";
 /** The accessible name of a file's Remove control, which names the file it removes. */
 export const removeFileLabel = (name: string): string => `Remove ${name}`;
+/** What a drop on the ask does. */
+export const DROP_ON_QUESTION = "add them to the question";
 /** What the pane states of the file `name` above why actuality refused to keep it. */
 export const fileNotAddedSaid = (name: string): string => `${name} wasn't added to the question.`;
 /** The note beside the draft of a question from the history being edited, which a send starts as a new branch. */
@@ -226,6 +229,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		.ask-files, .turn-authority { flex: 0 0 auto; padding: 0 var(--shu-space-4); margin: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
 		.ask-files > .shu-disclosure > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.ask-files img { max-height: 4rem; }
+		:host([data-drop]) { outline: var(--shu-border-w) dashed var(--shu-accent); outline-offset: calc(-1 * var(--shu-border-w)); }
 		.turn-authority { list-style: none; }
 		.forking { ${unsafeCSS(SHU_METADATA_CSS)} }
 		.send-btn, .stop-btn {
@@ -401,6 +405,13 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		if (model === undefined) throw new Error("the question can't be sent because no model is chosen and actuality's model catalog is empty. Register a model with actuality.");
 		return model;
 	}
+
+	/** Files dropped on the ask are added to the question, as files the reader chooses are. */
+	protected readonly fileDrop = new FileDropController(this, {
+		accepts: () => chosenConversation()?.steps.file !== undefined,
+		take: (files) => this.#addFiles(files),
+		target: DROP_ON_QUESTION,
+	});
 
 	// U-DECISION: up front the ask keeps the draft, Send or Stop, the attach icon, the context line its extensions render, a refused
 	// call's one line and a fork's one line; the session, the model, the tool limit and the turns' authority are question settings.
@@ -795,14 +806,22 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const input = e.target as HTMLInputElement;
 		const chosen = [...(input.files ?? [])];
 		input.value = "";
-		this.#keeping = this.#keeping.then(() => this.keepFiles(chosen));
+		void this.#addFiles(chosen);
 	};
+
+	/** Keeps `files` after those the reader added before them. */
+	#addFiles(files: readonly File[]): Promise<void> {
+		this.#keeping = this.#keeping.then(() => this.keepFiles(files));
+		return this.#keeping;
+	}
 
 	/** Keeps each of `chosen`, and adds each record to the files the next question names. Shows each file that actuality refused, by its name. */
 	private async keepFiles(chosen: readonly File[]): Promise<void> {
 		for (const file of chosen) {
 			try {
-				const { persistedAs, id } = await keepFile(file.name, await readAsDataUrl(file));
+				const keep = chosenConversation()?.steps.file;
+				if (keep === undefined) throw new Error(`the file can't be added to the question because actuality declares no step that returns ${CONVERSATION_DOMAIN.FILE}`);
+				const { persistedAs, id } = await keepFileBy(keep.method, file);
 				const shown = isImageFormat(file.type) ? URL.createObjectURL(file) : undefined;
 				carry({ files: [...askCarries.get().files, { name: file.name, record: anIndividual(persistedAs, id), shown }] });
 			} catch (err) {

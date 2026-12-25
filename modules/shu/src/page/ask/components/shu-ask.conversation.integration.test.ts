@@ -13,6 +13,7 @@ import { fileDataParts } from "@haibun/core/lib/domains/media-object.js";
 import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import type { TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { drag } from "../../../test/drag.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { otherBranchesSaid, type TChatMessage } from "./shu-chat-message.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -643,6 +644,16 @@ describe("the ask and the active record", () => {
 		await vi.waitFor(() => expect(refusalsIn(pane)).toEqual(names.map(() => KEEP_REFUSED)));
 		for (const name of names) expect(pane.shadowRoot?.textContent).toContain(fileNotAddedSaid(name));
 	};
+
+	it("adds files dropped on the pane to the question, as chosen files are", async () => {
+		const { pane } = await aPage();
+		drag(
+			pane,
+			"drop",
+			["door.txt", "lease.txt"].map((name) => new File([name], name, { type: "text/plain" })),
+		);
+		await vi.waitFor(() => expect(keptFiles.map((kept) => kept.name)).toEqual(["door.txt", "lease.txt"]));
+	});
 
 	it("sends a question asked while its file is kept once the keep ends, naming the file", async () => {
 		holdingKeeps = true;

@@ -53,7 +53,7 @@
 		"takes TProveRequest, as 2 or more other exported functions of the file do": 3
 	},
 	"modules/shu/src/page/ask/pipelines/sessions.ts": {
-		"takes TConversationScope, as 2 or more other exported functions of the file do": 7
+		"takes TConversationScope, as 2 or more other exported functions of the file do": 6
 	},
 	"modules/shu/src/page/authority/delegation/pipelines/delegate.ts": {
 		"takes TDelegationSigner, as 2 or more other exported functions of the file do": 3

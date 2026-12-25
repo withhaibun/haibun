@@ -37,6 +37,10 @@ function onHostOf(ask: TStepDefinition, step: TStepDefinition): boolean {
 	return hostOfMethodName(step.method) === hostOfMethodName(ask.method);
 }
 
+/** Returns the step that keeps a file a person adds, among those `ofHost` names, or undefined where the page holds none. */
+export const fileStepOf = (list: TStepList, ofHost: (step: TStepDefinition) => boolean): TStepDefinition | undefined =>
+	onePage(stepsJoining(list, CONVERSATION_DOMAIN.FILE).returning.filter(ofHost), `return ${CONVERSATION_DOMAIN.FILE}`);
+
 /** Returns the conversation of `targetType`, whose `converse` link is `link`, or undefined where the page doesn't hold the step it
  *  names or may not call it. Throws where the step doesn't take a question and return a response. */
 function conversationOf(list: TStepList, targetType: string, link: TOfferedCall): TConversation | undefined {
@@ -55,7 +59,7 @@ function conversationOf(list: TStepList, targetType: string, link: TOfferedCall)
 	const session = returning(CONVERSATION_DOMAIN.SESSION);
 	const sessions = returning(CONVERSATION_DOMAIN.SESSIONS);
 	const turnKey = returning(CONVERSATION_DOMAIN.TURN_KEY);
-	const file = onePage(stepsJoining(list, CONVERSATION_DOMAIN.FILE).returning.filter(onHost), `return ${CONVERSATION_DOMAIN.FILE}`);
+	const file = fileStepOf(list, onHost);
 	const steps: TAskSteps = { ask, ...(session ? { session } : {}), ...(sessions ? { sessions } : {}), ...(turnKey ? { turnKey } : {}), ...(file ? { file } : {}) };
 	return { targetType, steps, changedBy: link.changedBy === undefined ? [] : link.changedBy };
 }
