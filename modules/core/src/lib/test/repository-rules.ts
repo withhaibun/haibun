@@ -70,6 +70,7 @@ export const GrantsFileSchema = z
 import { unnamedExportsIn } from "./export-rules.js";
 import { parsedSource, parsedSources, resolvedSource, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages, type TSources } from "./repository-files.js";
 import {
+	addressReads,
 	declaredSteps,
 	unindexedFilters,
 	listOperations,
@@ -580,8 +581,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const steps = declaredSteps(steppers);
 				const fix =
-					"declare contract.changes on the step: the field of each record type it writes beyond its products, or an empty list where it writes only its products; declare contract.written where the step returns its stored products for dispatch to write; and state the schema.org Action type of what a stepper's steps do outside the store in its declareSteps, with a ReadAction on a step that only reads, or a ViewAction on a step that opens a view, whose call actuality records";
-				const found = [...unlistedChanges(steps), ...ownProducts(steppers, steps), ...actualityContracts(steppers, steps), ...undeclaredEffects(repository, steppers)];
+					"declare contract.changes on the step: the field of each record type it writes beyond its products, or an empty list where it writes only its products; declare contract.written where the step returns its stored products for dispatch to write; and state the schema.org Action type of what a stepper's steps do outside the store in its declareSteps, with a ReadAction on a step that only reads, or a ViewAction on a step that opens a view, whose call actuality records. State a CheckAction in place of readsAt on a step that sends a request to the address it takes";
+				const found = [
+					...unlistedChanges(steps),
+					...ownProducts(steppers, steps),
+					...actualityContracts(steppers, steps),
+					...undeclaredEffects(repository, steppers),
+					...addressReads(repository, steppers),
+				];
 				expect(described(found), fix).toEqual([]);
 			});
 		},

@@ -8,12 +8,13 @@
  * grammar reserves, no comma that separates none of its arguments, and none of the comparison names it evaluates itself. The
  * lexicon of a repository's concerns states the common noun, singular and plural, of each persisted domain and the action
  * phrase of each step, so a line's noun and a surface's label come from a declaration (unnamed domain, unphrased step). A step
- * that takes a path of the host requires the read or the write of the host's files, unless its own act bounds the path (unstated files).
+ * that takes a path of the host requires the read or the write of the host's files, unless its own act bounds the path (unstated files). A
+ * step that takes an address and may send a request to it isn't a read (address read).
  */
 import { execFileSync } from "node:child_process";
 import { stepForms } from "../steps/domains/step-cases.js";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import ts from "typescript";
 import { itemAt } from "../domains/item-at.js";
 import { builtFileOf } from "../adapters/dependency-state.js";
@@ -24,6 +25,7 @@ import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";
 import { constructorName } from "../domains/constructor-name.js";
 import type { TFound } from "./baseline.js";
+import { EXIT_FUNCTIONS } from "./package-surfaces.js";
 import { nodesOf, sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
 import { actionsRequired, capabilityAllows, isRead, stepRequirements } from "../domains/actions.js";
@@ -31,7 +33,7 @@ import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../domains/storage-port.j
 import { QUALIFIER, type TQualifier } from "../domains/qualifiers.js";
 import { AccessQueryLevelSchema } from "../domains/access-levels.js";
 import { MODIFIER, MODIFIER_ORDER, MODIFIER_USE, modifierGroup, type TModifier } from "../domains/modifiers.js";
-import { DOMAIN_ACCESS_LEVEL, DOMAIN_DURATION, DOMAIN_FILE_PATH, domainParts } from "../domains/domains.js";
+import { DOMAIN_ACCESS_LEVEL, DOMAIN_DURATION, DOMAIN_FILE_PATH, DOMAIN_INSTANCE_ADDRESS, DOMAIN_LINK, domainParts } from "../domains/domains.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
@@ -43,6 +45,7 @@ export const UNDECLARED_LIST = "returns a list of records or a count its domain 
 export const UNINDEXED_FILTER = "filters or orders a quantifier's members by a field its domain doesn't index";
 export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn't operate on a list";
 export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction or a ViewAction";
+export const ADDRESS_READ = "is a read that takes an address, in a stepper that opens connections";
 export const QUALIFIER_DOMAIN = "takes the domain of a qualifier, which only the qualifier's own step takes";
 export const STATED_ACCESS_LEVEL = "takes an access level in a slot of its own, which a qualifier states for each step of its statement";
 export const RESTATED_QUALIFIER = "restates a qualifier's phrase, which only the qualifier's own step states";
@@ -359,30 +362,57 @@ const OUTSIDE_MODULE = /^(?:node:)?(?:child_process|net|http|https|http2|dgram|t
 const OUTSIDE_CALL = /\bfetch\(/;
 const IMPORTED = /\bfrom\s+"([^"]+)"|\bimport\("([^"]+)"\)/g;
 
-/** Whether the source of `file`, or of a module of its repository it imports, imports a module that reaches outside the store or calls
- *  fetch. A step whose work lies deeper reaches outside through a stepper whose file names that module, which this reads. */
-function reachesOutside(repository: string, file: string): boolean {
-	const text = readFileSync(join(repository, file), "utf-8");
-	const imported = [...text.matchAll(IMPORTED)].map((found) => found[1] ?? found[2] ?? "");
-	const local = imported.filter((name) => name.startsWith(".")).map((name) => join(dirname(file), name.replace(/\.js$/, ".ts")));
-	const texts = [text, ...local.filter((path) => existsSync(join(repository, path))).map((path) => readFileSync(join(repository, path), "utf-8"))];
-	return (
-		imported.some((name) => OUTSIDE_MODULE.test(name)) ||
-		texts.some((source) => OUTSIDE_CALL.test(source) || [...source.matchAll(IMPORTED)].some((found) => OUTSIDE_MODULE.test(found[1] ?? found[2] ?? "")))
+const importsOf = (text: string): string[] => [...text.matchAll(IMPORTED)].map((found) => found[1] ?? found[2] ?? "");
+const sourceOf = (repository: string, file: string): string => readFileSync(join(repository, file), "utf-8");
+/** The source files of the repository that `file` imports by a relative path. */
+const localImports = (repository: string, file: string): string[] =>
+	importsOf(sourceOf(repository, file))
+		.filter((name) => name.startsWith("."))
+		.map((name) => join(dirname(file), name.replace(/\.js$/, ".ts")))
+		.filter((path) => existsSync(join(repository, path)));
+
+/** Whether the source of `file`, or of a module of its repository it imports, holds what `reaches` reads. */
+const holdsOutside = (repository: string, file: string, reaches: (text: string) => boolean): boolean =>
+	[file, ...localImports(repository, file)].some((from) => reaches(sourceOf(repository, from)));
+/** Whether a source imports a module that reaches outside the store or calls fetch. A step whose work lies deeper reaches outside through a stepper
+ *  whose file names that module, which this reads. */
+const reachesOutside = (text: string): boolean => OUTSIDE_CALL.test(text) || importsOf(text).some((name) => OUTSIDE_MODULE.test(name));
+/** An import of a function through which a connection leaves the process. */
+const EXIT_IMPORTED = new RegExp(`\\bimport\\s*\\{[^}]*\\b(?:${[...EXIT_FUNCTIONS].join("|")})\\b[^}]*\\}`);
+/** The file that composes a stepper's adapters, beside the stepper. */
+const COMPOSITION_ROOT = "root.ts";
+/** Whether the stepper of `file` opens connections: in its file, in its composition root or in a module either imports. */
+const opensConnections = (repository: string, file: string): boolean =>
+	[file, ...localImports(repository, file).filter((path) => basename(path) === COMPOSITION_ROOT)].some((from) =>
+		holdsOutside(repository, from, (text) => reachesOutside(text) || EXIT_IMPORTED.test(text)),
 	);
-}
 
 /** Each step that is a read in a stepper whose file reaches outside the store, and that doesn't state a ReadAction or a ViewAction:
  *  such a stepper states the Action type of its steps in its declareSteps, and a step of it that only reads states one of them, so a
  *  step that acts outside the store is a read only where its declaration states one. */
 export function undeclaredEffects(repository: string, steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
 	return steppers
-		.filter(({ file }) => reachesOutside(repository, file))
+		.filter(({ file }) => holdsOutside(repository, file, reachesOutside))
 		.flatMap(({ file, stepper }) =>
 			Object.entries(stepper.steps)
 				.filter(([key, step]) => stepForms(constructorName(stepper), key, step).some((form) => isRead(form.step) && form.step.contract?.actionType === undefined))
 				.map(([key]) => ({ file, finding: `${UNDECLARED_EFFECT}: ${constructorName(stepper)}.${key}` })),
 		);
+}
+
+/** The domains of an address a call can state. */
+const ADDRESS_DOMAINS: ReadonlySet<string> = new Set([DOMAIN_LINK, DOMAIN_INSTANCE_ADDRESS]);
+/** Each step that is a read, takes an address, and is of a stepper that opens connections, itself or through its composition root. A caller that may
+ *  only read, such as one a web server allows without a delegation, would have the instance send a request to any address it states. */
+export function addressReads(repository: string, steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
+	return steppers
+		.filter(({ file }) => opensConnections(repository, file))
+		.flatMap(({ file, stepper }) => {
+			const name = constructorName(stepper);
+			const readsAddress = ({ step }: { step: TStepperStep }) =>
+				isRead(step) && step.gwta !== undefined && domainsOfPattern(step.gwta).some((domain) => ADDRESS_DOMAINS.has(domain));
+			return Object.entries(stepper.steps).flatMap(([key, step]) => (stepForms(name, key, step).some(readsAddress) ? [{ file, finding: `${ADDRESS_READ}: ${name}.${key}` }] : []));
+		});
 }
 
 /** One finding for each declared step, under the repository, so its baseline holds the count of steps, which only falls. */

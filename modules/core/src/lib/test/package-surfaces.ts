@@ -116,7 +116,7 @@ export function packageSurfaceFindings(sources: TSources, surfaces: TPackageSurf
 }
 
 /** The functions through which a connection leaves the process: the gate refuses one opened outside them. */
-const EXIT_FUNCTIONS: ReadonlySet<string> = new Set([egress.name, endpointFetch.name, statedFetch.name]);
+export const EXIT_FUNCTIONS: ReadonlySet<string> = new Set([egress.name, endpointFetch.name, statedFetch.name]);
 /** Each file that imports an exit function, with the statement of what bounds what it sends. */
 export type TExits = Readonly<Record<string, string>>;
 export const EXIT_UNSTATED = "opens connections through an exit, and exits doesn't state what bounds what it sends";

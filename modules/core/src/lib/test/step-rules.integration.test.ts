@@ -10,6 +10,8 @@ import { Access, LinkRelations } from "../domains/resources.js";
 import { WRITE_VERB } from "../records/domains/unit.js";
 import type { TList } from "../domains/lists.js";
 import {
+	ADDRESS_READ,
+	addressReads,
 	ACTUALITY_CONTRACT,
 	actualityContracts,
 	COMPARATOR_NAME,
@@ -48,6 +50,7 @@ import {
 	UNSTATED_FILES,
 	UNUSED_BOUND,
 } from "./step-rules.js";
+import { OUTSIDE_ACTION } from "../domains/vocabularies.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import { TEST_STEP } from "./test-step.js";
 import { recordChange, relationChange } from "../steps/domains/contract.js";
@@ -55,7 +58,7 @@ import { declareSteps, READING } from "../steps/domains/stepper.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { QUALIFIER, qualifierPattern } from "../domains/qualifiers.js";
 import { MODIFIER_USE, withModifiers } from "../domains/modifiers.js";
-import { DOMAIN_ACCESS_LEVEL, DOMAIN_FILE_PATH, DOMAIN_STORE_NAME } from "../domains/domains.js";
+import { DOMAIN_ACCESS_LEVEL, DOMAIN_FILE_PATH, DOMAIN_LINK, DOMAIN_STORE_NAME } from "../domains/domains.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../domains/storage-port.js";
 import { EVERY_ACTION } from "../domains/actions.js";
 
@@ -391,6 +394,38 @@ describe("a path of the host", () => {
 		const found = unstatedFiles([{ file: STEPPER_FILE, stepper: new PathStepper() }], bounded);
 		expect(keysOf(found, UNSTATED_FILES)).toEqual(["PathStepper.remove"]);
 		expect(keysOf(found, UNUSED_BOUND)).toEqual(["PathStepper.copy"]);
+	});
+});
+
+/** Steps that take an address: a check and a read. */
+class AddressStepper extends AStepper {
+	description = "Steps that take an address";
+	steps = declareSteps({
+		check: { gwta: `the site at {address: ${DOMAIN_LINK}} responds`, ...ACTS, contract: { actionType: OUTSIDE_ACTION.check, changes: [] } },
+		show: { gwta: `the site at {address: ${DOMAIN_LINK}} shows {what: text}`, description: TEST_STEP, readsAt: Access.public, contract: {}, action: () => OK },
+		list: { gwta: "the sites", description: TEST_STEP, readsAt: Access.public, contract: {}, action: () => OK },
+	});
+}
+
+describe("a step that takes an address", () => {
+	let repository = "";
+	const write = (file: string, text: string) => {
+		mkdirSync(dirname(join(repository, file)), { recursive: true });
+		writeFileSync(join(repository, file), text);
+	};
+	beforeEach(() => {
+		repository = mkdtempSync(join(tmpdir(), "haibun-step-address-"));
+	});
+	afterEach(() => rmSync(repository, { recursive: true, force: true }));
+
+	it("isn't a read where a module its stepper's composition root imports opens a connection, and may be one where none does", () => {
+		const flagged = () => keysOf(addressReads(repository, [{ file: STEPPER_FILE, stepper: new AddressStepper() }]), ADDRESS_READ);
+		write(STEPPER_FILE, 'import { sites } from "./root.js";\n');
+		write("modules/demo/src/root.ts", 'export { sites } from "./adapters/sites.js";\n');
+		write("modules/demo/src/adapters/sites.ts", 'import { readFileSync } from "node:fs";\n');
+		expect(flagged()).toEqual([]);
+		write("modules/demo/src/adapters/sites.ts", 'import { statedFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";\n');
+		expect(flagged()).toEqual(["AddressStepper.show"]);
 	});
 });
 
