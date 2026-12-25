@@ -130,10 +130,10 @@ async function sampledOnly(world: TWorld, queries: Readonly<Record<string, strin
  */
 export async function clusteredQuads(world: TWorld, request: TClusteredRequest): Promise<TClusteredQuads> {
 	const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
-	const { accessLevel = AccessQuery.all, queries } = request.selection === undefined ? {} : request.selection;
+	const { accessLevel = AccessQuery.all, queries, window } = request.selection === undefined ? {} : request.selection;
 	// A query reads every level: the records it names are sampled at the level the selection states, as every other record is.
 	const only = queries === undefined ? undefined : await sampledOnly(world, queries);
-	const result = await world.shared.getStore().getClusteredQuads({ perTypeLimit, types: request.types, accessLevel, records: "drawn", scope: request.scope, only });
+	const result = await world.shared.getStore().getClusteredQuads({ perTypeLimit, types: request.types, accessLevel, records: "drawn", scope: request.scope, only, window });
 	const rels = resourceRels(world);
 	const model = new QuadGraphModel(
 		perTypeLimit,
@@ -163,7 +163,7 @@ export const sampleOmitsNote = (omitted: readonly string[]): string => `# Sample
  * of its edges. The view hides the types and predicates the reader hid and the types a view hides by default, as the page does.
  */
 export async function graphAxiomsOf(world: TWorld, view: TGraphView): Promise<TViewAxioms> {
-	const { quads, clusters } = await clusteredQuads(world, { perTypeLimit: view.perTypeLimit, selection: { accessLevel: view.accessLevel } });
+	const { quads, clusters } = await clusteredQuads(world, { perTypeLimit: view.perTypeLimit, selection: { accessLevel: view.accessLevel, window: view.window } });
 	const { timeCursor } = view;
 	const rels = resourceRels(world);
 	const types = new Set([...clusters.map((cluster) => cluster.type), ...quads.map((quad) => quad.namedGraph)]);

@@ -1,7 +1,7 @@
 /**
  * A clustered read that states a class expression for a type samples the records the expression selects, through the reads a graph query
  * makes: at most the records-per-class setting of them, with the type's cluster stating what the sample left out. A query at a level the
- * caller doesn't reach is refused by the cause a caller reads.
+ * caller doesn't reach is refused by the cause a caller reads. A sample, and the axioms of a view, hold the records of the window they state.
  */
 import { CONFORMANCE_DOMAINS, CONFORMANCE_RELATIONS, CONFORMANCE_TYPES } from "@haibun/core/lib/test/quad-store-conformance.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -14,8 +14,12 @@ import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-e
 import { OPEN_TEST_LEVELS, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { TASK, TASK_DOMAINS, TASK_STATUS, taskNode } from "@haibun/core/lib/test/task-records.js";
+import { VISIT, visitsHeldBy, WINDOW_DOMAINS } from "@haibun/core/lib/test/time-window-conformance.js";
+import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
+import { newStoreChain, QuadStore } from "@haibun/core/lib/quad-store.js";
+import { readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import type { TSampleSelection } from "../domains/graph-view.js";
-import { clusteredQuads } from "./graph-source.js";
+import { clusteredQuads, graphAxiomsOf } from "./graph-source.js";
 
 async function held() {
 	const store = storeOfDomains(TASK_DOMAINS, OPEN_TEST_LEVELS);
@@ -100,5 +104,27 @@ describe("a clustered read with a query for a type", () => {
 		};
 		expect(await sampled(Access.private)).toEqual(["a", "b", "p"]);
 		expect(await sampled(Access.public)).toEqual(["a", "b"]);
+	});
+});
+
+describe("a clustered read and a view's axioms with a window", () => {
+	const window = { by: WINDOW_BY.written, basis: TIME_BASIS.generated, to: "2026-01-20T00:00:00.000Z" } as const;
+	const visited = async () => {
+		const store = await visitsHeldBy(new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(WINDOW_DOMAINS)));
+		const world = { ...getDefaultWorld(), domains: WINDOW_DOMAINS };
+		world.shared.getStore = () => store;
+		return world;
+	};
+
+	it("samples the records of the window, and its cluster counts those alone", async () => {
+		const { clusters } = await clusteredQuads(await visited(), { perTypeLimit: 10, selection: { window } });
+		expect(clusters.find(({ type }) => type === VISIT)).toMatchObject({ sampledSubjects: ["spring"], totalCount: 1, omittedCount: 0 });
+	});
+
+	it("states the axioms of the records in the window", async () => {
+		const view = { perTypeLimit: 10, accessLevel: AccessQuery.all, overrides: {}, hiddenPredicates: [], prune: false };
+		const individuals = async (more: { window?: typeof window }) => (await graphAxiomsOf(await visited(), { ...view, ...more })).summary.individuals;
+		expect(await individuals({})).toBe(3);
+		expect(await individuals({ window })).toBe(1);
 	});
 });

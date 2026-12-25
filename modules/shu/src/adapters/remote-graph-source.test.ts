@@ -8,6 +8,7 @@ import { PEER_CALLS } from "../pipelines/graph-source.js";
 import { RPC_METHOD } from "../domains/elements.js";
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { FakeInvoker } from "@haibun/core/lib/test/fake-authority.js";
+import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
 import { siteNotConnectedRefusal } from "@haibun/core/lib/rpc-client.js";
 
 const PEER_URL = "http://peer:1";
@@ -78,5 +79,13 @@ describe("RemoteGraphSource", () => {
 		const only = { Email: { expression: "Email and (name value 'One')", ids: ["m-1"] } };
 		await runReadingAt(Access.opened, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn", only }));
 		expect(readRequests.at(-1)?.params).toMatchObject({ selection: { queries: { Email: only.Email.expression } } });
+	});
+
+	it("sends the window the read states, so the peer samples the records of the window", async () => {
+		const source = new RemoteGraphSource({ url: PEER_URL, sign, calls: PEER_CALLS, fetchImpl: peerFetch(hostHandshake(7, "did:site:remote")) as typeof fetch });
+		await source.connect();
+		const window = { by: WINDOW_BY.written, basis: TIME_BASIS.valid, from: "2026-01-20T00:00:00.000Z" } as const;
+		await runReadingAt(Access.opened, () => source.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn", window }));
+		expect(readRequests.at(-1)?.params).toMatchObject({ selection: { window } });
 	});
 });

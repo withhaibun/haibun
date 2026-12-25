@@ -119,7 +119,7 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 	declareDomain({
 		selectors: [DOMAIN_SAMPLE_SELECTION],
 		schema: fromJsonText(SampleSelectionSchema),
-		description: "The records a sample selects: those stored at one access level, and those the class expression of a type selects",
+		description: "The records a sample selects: those stored at one access level, those of a window of time, and those the class expression of a type selects",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_READ_SCOPE],
@@ -137,7 +137,7 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 		selectors: [DOMAIN_VIEW_SHOWN],
 		schema: fromJsonText(ViewShownSchema),
 		description:
-			"What a view shows: what a graph view reads (the records of each type, the types and predicates it shows or hides, its prune and its time cursor), or the records any view presents by type and id with the access level they are read at",
+			"What a view shows: what a graph view reads (the records of each type and their window of time, the types and predicates it shows or hides, its prune and its time cursor), or the records any view presents by type and id with the access level they are read at",
 	}),
 	storeAccessDomainDefinition,
 	declareDomain({
@@ -225,7 +225,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type( of {types: ${DOMAIN_TYPE_NAMES}})?( selecting {selection: ${DOMAIN_SAMPLE_SELECTION}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
 			description:
-				"Returns the clustered sample a graph view draws, of at most the count of records of each type, within the limit its call reads at, which `reading at` narrows, and of the records its selection states, at the access level each is stored at and by the class expression of its type: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Each sampled record states the fields its view draws and its link, and no other field: a field the view doesn't draw reaches the reader through that link, which is how a report reads whole records of the graph it carries. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
+				"Returns the clustered sample a graph view draws, of at most the count of records of each type, within the limit its call reads at, which `reading at` narrows, and of the records its selection states, at the access level each is stored at, in its window of time and by the class expression of its type: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Each sampled record states the fields its view draws and its link, and no other field: a field the view doesn't draw reaches the reader through that link, which is how a report reads whole records of the graph it carries. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
 			contract: { products: DOMAIN_CLUSTERED_QUADS },
 			// The sampled graph is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,

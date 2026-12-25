@@ -53,7 +53,7 @@ export class RemoteGraphSource implements TPeerGraphSource {
 			perTypeLimit: opts.perTypeLimit,
 			scope: "own",
 			...(opts.types ? { types: JSON.stringify(opts.types) } : {}),
-			...sampleSelecting(opts.accessLevel, Object.fromEntries(Object.entries(opts.only ?? {}).map(([type, { expression }]) => [type, expression]))),
+			...sampleSelecting(opts.accessLevel, Object.fromEntries(Object.entries(opts.only ?? {}).map(([type, { expression }]) => [type, expression])), opts.window),
 		};
 		// The call's envelope states the limit its caller reads within, and the call is invoked as a read at that limit, under a delegation from the
 		// peer that allows it.
