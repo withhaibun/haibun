@@ -39,9 +39,6 @@
 	"modules/shu/src/page/adapters/browser-address.ts": {
 		"uses the page's address": 5
 	},
-	"modules/shu/src/page/adapters/live-conduit.ts": {
-		"uses fetch": 1
-	},
 	"modules/shu/src/page/adapters/live-event-stream.ts": {
 		"uses fetch": 1
 	},

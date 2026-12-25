@@ -20,7 +20,7 @@ import {
 	RefusedCall,
 } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
-import { buildRpcCall, handshakeAt, rpcTargetOf, sendToHost } from "@haibun/core/lib/transport/adapters/rpc-call.js";
+import { fromThisProcess, handshakeAt, HostCalls } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { TRACE_SEQ_PATH, TracedSchema } from "@haibun/core/lib/domains/protocol.js";
 import type { TConduit } from "../ports.js";
 import { ownOrigin } from "./browser-address.js";
@@ -33,10 +33,6 @@ type TConduitSource = { prove(method: string): TProveRequest; actualityId(): TAc
 /** What the page holds of its calls, across its bundles: how many calls it numbered, so two calls on the page don't share
  *  an id, when the site last responded, and until when a read fails at once after a timeout. */
 export type TConduitHeld = { issued: number; respondedAt: number | undefined; unreachableUntil: number };
-
-/** Sends each request of the conduit, its calls and its handshake, through the page's `fetch`, read at each request so a page's
- *  replacement of `fetch` applies. */
-const send: typeof fetch = (input, init) => fetch(input, init);
 
 /** Returns what a page holds of its calls before its first call. */
 export const initialConduitHeld = (): TConduitHeld => ({ issued: 0, respondedAt: undefined, unreachableUntil: 0 });
@@ -94,10 +90,13 @@ export class LiveConduit implements TConduit {
 		return new URL(`${this.basePath}/`, ownOrigin()).href;
 	}
 
+	/** The calls of the site under the actuality the page reads. */
+	private host(): HostCalls {
+		return new HostCalls(this.endpoint(), this.source.actualityId(), fromThisProcess);
+	}
+
 	async sign(link: TLink): Promise<TRpcCall> {
-		const base = this.endpoint();
-		const envelope = { ...statedBy(link), id: this.nextRpcId(), actualityId: this.source.actualityId() };
-		return await buildRpcCall(base, envelope, this.source.prove(link.method));
+		return await this.host().built({ ...statedBy(link), id: this.nextRpcId() }, this.source.prove(link.method));
 	}
 
 	group<T>(_why: string, fn: (g: TConduit) => Promise<T>): Promise<T> {
@@ -138,7 +137,8 @@ export class LiveConduit implements TConduit {
 		// allocated after this check, so a read that isn't sent doesn't allocate one.
 		if (awaited && envelope.asks !== "act" && Date.now() < this.held.unreachableUntil)
 			throw new ServerUnreachable(base, new Error("a read of this server timed out within the last interval"));
-		const stated = { ...envelope, id: this.nextRpcId(), actualityId: this.source.actualityId() };
+		const host = this.host();
+		const stated = { ...envelope, id: this.nextRpcId() };
 		const prove = this.source.prove(method);
 		const timeoutMs = this.source.responseTimeoutMs();
 		const acting = awaited && envelope.asks === "act";
@@ -149,9 +149,9 @@ export class LiveConduit implements TConduit {
 		const unanswered = acting ? new AbortController() : undefined;
 		const signals = [signal, timeout, unanswered?.signal].filter((one): one is AbortSignal => one !== undefined);
 		const bounded = signals.length === 0 ? undefined : signals.length === 1 ? signals[0] : AbortSignal.any(signals);
-		const check = unanswered === undefined ? undefined : setTimeout(() => void handshakeAt(base, send, timeoutMs, signal).catch(() => unanswered.abort()), timeoutMs);
+		const check = unanswered === undefined ? undefined : setTimeout(() => void handshakeAt(base, fromThisProcess, timeoutMs, signal).catch(() => unanswered.abort()), timeoutMs);
 		try {
-			const res = await sendToHost(method, () => buildRpcCall(base, stated, prove), send, bounded);
+			const res = await host.sent(stated, prove, bounded);
 			// The timeout bounds the whole response, so an awaited request's body is read here, where a body still arriving at
 			// the timeout fails as a failure to reach the host.
 			const answered = awaited ? new Response(await res.arrayBuffer(), { status: res.status, statusText: res.statusText, headers: res.headers }) : res;
@@ -166,7 +166,7 @@ export class LiveConduit implements TConduit {
 			// Only a timeout withholds later reads. A request the network refuses fails at once, so the next read doesn't delay
 			// the page, and that read finds a host that recovered.
 			if (timeout?.aborted === true || unanswered?.signal.aborted === true) this.held.unreachableUntil = Date.now() + UNREACHABLE_RETRY_AFTER_MS;
-			throw new ServerUnreachable(rpcTargetOf(base, stated).url, err);
+			throw new ServerUnreachable(host.addressOf(method), err);
 		} finally {
 			clearTimeout(check);
 		}

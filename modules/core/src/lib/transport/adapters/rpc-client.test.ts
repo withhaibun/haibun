@@ -16,7 +16,7 @@ import {
 import { RETRY_AFTER } from "../../domains/retry-after.js";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
-import { CALL_TIMEOUT_MS, getFromSite, postBuilt, postRpc } from "./rpc-call.js";
+import { CALL_TIMEOUT_MS, fromThisProcess, getFromSite, HostCalls, postBuilt } from "./rpc-call.js";
 import * as z from "zod";
 import { HOST_CALL_TIMING, RpcCallFailed, RpcClient, rpcFailedAfterRefusal, streamHttpStatusRefusal, unsignedActionRefusal, type TCallTiming } from "./rpc-client.js";
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
@@ -449,12 +449,12 @@ describe("a call to a host that doesn't serve yet", () => {
 	});
 });
 
-describe("postRpc", () => {
+describe("HostCalls", () => {
 	it("aborts a call that doesn't stream after CALL_TIMEOUT_MS", async () => {
 		const sent: Array<AbortSignal | null | undefined> = [];
 		vi.stubGlobal("fetch", (_input: unknown, init?: RequestInit) => (sent.push(init?.signal), Promise.resolve(rpcAnswer({}, 200))));
 		try {
-			await postRpc("http://host", newActualityId(), "Stepper-one", {}, provesNothing);
+			await new HostCalls("http://host", newActualityId(), fromThisProcess).post("Stepper-one", {}, provesNothing);
 		} finally {
 			vi.unstubAllGlobals();
 		}

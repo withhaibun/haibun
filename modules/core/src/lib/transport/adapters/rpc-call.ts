@@ -2,6 +2,7 @@
  * The calls a process sends to the `/rpc` of a haibun host: each call built over the wire's envelope with the proof its
  * sender computes, the sign-ins this process holds for the sites it calls, and the handshake that begins every surface.
  */
+import type * as z from "zod";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { stripTrailingSlash } from "../../domains/local-origin.js";
 import { basicAuthorization, type TBasicAuthUser } from "../../domains/basic-auth.js";
@@ -17,6 +18,7 @@ import {
 	readRpcAnswer,
 	RPC_ROUTE,
 	rpcEnvelope,
+	type RpcEnvelopeSchema,
 	StatedProtocolSchema,
 	WITH_THE_SITES_SIGN_IN,
 	type TActualityId,
@@ -45,23 +47,6 @@ export function holdSignIn(origin: string, user: TBasicAuthUser): void {
 /** Removes the sign-in held for `origin`. Call it once the server at `origin` has stopped. */
 export function releaseSignIn(origin: string): void {
 	heldSignIns.delete(new URL(origin).origin);
-}
-
-/** The address and the bytes of a call to the `/rpc` of the host at `base`. One call states one id in these bytes, and a client
- *  that sends it again proves each send anew over them, so every sender addresses and writes the call the same way. */
-export function rpcTargetOf(base: string, envelope: TRpcEnvelope): { url: string; body: string } {
-	return { url: `${stripTrailingSlash(base)}${RPC_ROUTE}${encodeURIComponent(envelope.method)}`, body: rpcEnvelope(envelope) };
-}
-
-/**
- * Builds one proved send of a call to the `/rpc` of the host at `base`. The call holds its URL, its envelope, and the headers
- * that `prove` computes over the request. Those headers include `host` as the host receives it. A sign-in held for the origin is
- * added after the proof, so the proof doesn't cover it. Every caller builds its calls here, so a signature covers the
- * same fields for every sender. A caller selects only how to send the call: once, with retries, or held open.
- */
-export async function buildRpcCall(base: string, envelope: TRpcEnvelope, prove: TProveRequest): Promise<TRpcCall> {
-	const { url, body } = rpcTargetOf(base, envelope);
-	return await provedPost(url, body, prove);
 }
 
 /** A POST of the JSON `body` to `url`, with the headers that `prove` computes over it, which include `host` as the host receives it,
@@ -116,8 +101,9 @@ export async function sendToHost(method: string, proved: () => Promise<TRpcCall>
 	}
 }
 
-/** Sends each request through the process's fetch, read at each request, and without a receiver, since a browser's fetch refuses one. */
-const fromThisProcess: typeof fetch = (input, init) => fetch(input, init);
+/** Sends each request through the process's fetch, read at each request so a page's replacement of `fetch` applies, and without a receiver, since a
+ *  browser's fetch refuses one. */
+export const fromThisProcess: typeof fetch = (input, init) => fetch(input, init);
 
 /** How long a call to a host's `/rpc` waits before it aborts, where its caller doesn't state it. */
 export const CALL_TIMEOUT_MS = 30_000;
@@ -126,22 +112,7 @@ export const CALL_TIMEOUT_MS = 30_000;
  *  that serves the call again reads which call it is. */
 export const rpcCallId = (prefix: string): string => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-/** Posts one call to `method` at the `/rpc` of the host at `base`. `prove` computes the call's proof headers. The host
- *  responds to a streamed call with NDJSON. A streamed call ends when its `signal` aborts, and any other call aborts after
- *  `CALL_TIMEOUT_MS`. */
-export async function postRpc(
-	base: string,
-	actualityId: TActualityId,
-	method: string,
-	params: Record<string, unknown>,
-	prove: TProveRequest,
-	stream?: { signal: AbortSignal },
-): Promise<Response> {
-	const envelope = { id: rpcCallId(method), method, params, actualityId, ...(stream ? { stream: true } : {}) };
-	return await sendToHost(method, () => buildRpcCall(base, envelope, prove), fromThisProcess, stream === undefined ? AbortSignal.timeout(CALL_TIMEOUT_MS) : stream.signal);
-}
-
-/** Posts a call `buildRpcCall` built, unchanged, with `beside`: headers its proof doesn't cover, such as a person's assertion of the whole
+/** Posts a call `HostCalls` built, unchanged, with `beside`: headers its proof doesn't cover, such as a person's assertion of the whole
  *  signed request, whose challenge binds the call as it was built. Aborts once `signal` does, after `CALL_TIMEOUT_MS` where it isn't stated. */
 export const postBuilt = (call: TRpcCall, beside: Record<string, string>, signal = AbortSignal.timeout(CALL_TIMEOUT_MS)): Promise<Response> =>
 	sendToHost(call.url, () => Promise.resolve({ ...call, init: { ...call.init, headers: { ...call.init.headers, ...beside } } }), fromThisProcess, signal);
@@ -154,10 +125,16 @@ export const getFromSite = (url: string, headers: Record<string, string>): Promi
 /** How long `actualityAt` waits for a host's handshake before it aborts. */
 export const HANDSHAKE_TIMEOUT_MS = 5_000;
 
+/** The address of a call to `method` at the `/rpc` of the host at `base`. */
+const addressAt = (base: string, method: string): string => `${stripTrailingSlash(base)}${RPC_ROUTE}${encodeURIComponent(method)}`;
+
+/** One proved send of the call `envelope` states to the `/rpc` of the host at `base`. */
+const builtCall = (base: string, envelope: TRpcEnvelope, prove: TProveRequest): Promise<TRpcCall> => provedPost(addressAt(base, envelope.method), rpcEnvelope(envelope), prove);
+
 /** Sends the handshake to the host at `base` and returns the host's response. The handshake aborts after `timeoutMs`, or once
  *  `signal` aborts first. */
 export async function handshakeAt(base: string, send: typeof fetch, timeoutMs: number, signal?: AbortSignal): Promise<THandshake> {
-	const call = await buildRpcCall(base, { id: rpcCallId(ACTION_BEGIN), method: ACTION_BEGIN, params: {} }, provesNothing);
+	const call = await builtCall(base, { id: rpcCallId(ACTION_BEGIN), method: ACTION_BEGIN, params: {} }, provesNothing);
 	const bounded = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal === undefined ? [] : [signal])]);
 	const answered = await answerBody(ACTION_BEGIN, await sendToHost(ACTION_BEGIN, () => Promise.resolve(call), send, bounded));
 	// A response at another protocol version is refused for its version before the rest of the response is parsed.
@@ -169,22 +146,62 @@ export async function handshakeAt(base: string, send: typeof fetch, timeoutMs: n
 /** Returns the actualityId of the records the host at `base` holds. */
 export const actualityAt = async (base: string): Promise<TActualityId> => (await handshakeAt(base, fromThisProcess, HANDSHAKE_TIMEOUT_MS)).actualityId;
 
-/** Calls, at the host at `base`, the step `pick` chooses among the steps the host shows, proved by `sign` for the action the step requires:
- *  the handshake, the host's step definitions, then the call. Where the host shows no such step, the call is refused as the step `wanted`. */
-export async function callShownStep(
-	base: string,
-	wanted: string,
-	pick: (steps: readonly TStepDescriptor[]) => TStepDescriptor | undefined,
-	params: Record<string, unknown>,
-	sign: TRequestSigner,
-): Promise<TRpcAnswer> {
-	const actualityId = await actualityAt(base);
-	const shown = await readRpcAnswer(
-		SHOW_STEP_DEFINITIONS_METHOD,
-		await postRpc(base, actualityId, SHOW_STEP_DEFINITIONS_METHOD, {}, (request) => sign(request, SHOW_STEPS_ACTION)),
-	);
-	if (shown.kind === "refused") return shown;
-	const step = pick(readStepDefinitions(shown.body).steps);
-	if (step === undefined) return { kind: "refused", error: `${base} shows no step ${wanted} to the key that signed the call`, verdict: VERDICT.refuted };
-	return readRpcAnswer(step.method, await postRpc(base, actualityId, step.method, params, (request) => sign(request, step.capability)));
+/** What a caller states of a call's envelope. The host's actuality is stated for it. */
+export type TStatedCall = Omit<z.input<typeof RpcEnvelopeSchema>, "jsonrpc">;
+
+/**
+ * The calls of the host at one address, under the actuality its handshake named, which each call states. Every call after the handshake is
+ * built here, so a signature covers the same fields for every sender. A caller selects how to send one: once, with retries, or held open.
+ */
+// C-DECISION: a host's restart ends the calls of its earlier actuality, so an instance keeps the actuality it is made with, and a client that
+// follows a restarted host, such as `RpcClient`, makes another.
+export class HostCalls {
+	constructor(
+		private readonly base: string,
+		private readonly actualityId: TActualityId,
+		private readonly send: typeof fetch,
+	) {}
+
+	/** The calls of the host at `base` under the actuality its handshake names, sent through this process's fetch. */
+	static async at(base: string): Promise<HostCalls> {
+		return new HostCalls(base, await actualityAt(base), fromThisProcess);
+	}
+
+	/** The address of a call to `method`. */
+	addressOf(method: string): string {
+		return addressAt(this.base, method);
+	}
+
+	/** Builds one proved send of `call`: its URL, its envelope, and the headers that `prove` computes over the request, which include `host` as
+	 *  the host receives it. One call states one id, so each send of it states the same bytes, and is proved anew over them. */
+	built(call: TStatedCall, prove: TProveRequest): Promise<TRpcCall> {
+		return builtCall(this.base, { ...call, actualityId: this.actualityId }, prove);
+	}
+
+	/** Sends `call`, proved by `prove`, until its host serves it or `signal` aborts. */
+	sent(call: TStatedCall, prove: TProveRequest, signal: AbortSignal | undefined): Promise<Response> {
+		return sendToHost(call.method, () => this.built(call, prove), this.send, signal);
+	}
+
+	/** Posts one call to `method`. The host responds to a streamed call with NDJSON. A streamed call ends when its `signal` aborts, and any
+	 *  other call aborts after `CALL_TIMEOUT_MS`. */
+	post(method: string, params: Record<string, unknown>, prove: TProveRequest, stream?: { signal: AbortSignal }): Promise<Response> {
+		const call = { id: rpcCallId(method), method, params, ...(stream ? { stream: true } : {}) };
+		return this.sent(call, prove, stream === undefined ? AbortSignal.timeout(CALL_TIMEOUT_MS) : stream.signal);
+	}
+
+	/** Calls the step `pick` chooses among the steps the host shows, proved by `sign` for the action the step requires: the host's step
+	 *  definitions, then the call. Where the host shows no such step, the call is refused as the step `wanted`. */
+	async shownStep(
+		wanted: string,
+		pick: (steps: readonly TStepDescriptor[]) => TStepDescriptor | undefined,
+		params: Record<string, unknown>,
+		sign: TRequestSigner,
+	): Promise<TRpcAnswer> {
+		const shown = await readRpcAnswer(SHOW_STEP_DEFINITIONS_METHOD, await this.post(SHOW_STEP_DEFINITIONS_METHOD, {}, (request) => sign(request, SHOW_STEPS_ACTION)));
+		if (shown.kind === "refused") return shown;
+		const step = pick(readStepDefinitions(shown.body).steps);
+		if (step === undefined) return { kind: "refused", error: `${this.base} shows no step ${wanted} to the key that signed the call`, verdict: VERDICT.refuted };
+		return readRpcAnswer(step.method, await this.post(step.method, params, (request) => sign(request, step.capability)));
+	}
 }

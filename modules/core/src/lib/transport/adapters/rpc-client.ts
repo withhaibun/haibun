@@ -22,7 +22,7 @@ import {
 } from "../domains/rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
 import { RELOAD } from "../../domains/refusal-terms.js";
-import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, provedPost, rpcCallId, rpcTargetOf, sendToHost } from "./rpc-call.js";
+import { CALL_TIMEOUT_MS, handshakeAt, HostCalls, rpcCallId, sendToHost, type TStatedCall } from "./rpc-call.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
 
 /**
@@ -156,11 +156,12 @@ export class RpcClient {
 			// this call carries, and a send that fails is proved anew over those same bytes: the host verifies each proof it receives and reads
 			// the one call those bytes state. A signing refusal comes from this process and isn't a network fault, so the first send is proved
 			// before the retry loop.
-			const { url, body } = rpcTargetOf(this.baseUrl, { ...(await this.envelopeOf("rpc", method, params, under, opts?.signal)), ...(opts?.ofFeature ? { ofFeature: true } : {}) });
+			const stated: TStatedCall = { ...this.statedCall("rpc", method, params, under), ...(opts?.ofFeature ? { ofFeature: true } : {}) };
+			const host = await this.hostCalls(opts?.signal);
 			const prove = this.proving(opts?.action);
-			let unsent: TRpcCall | undefined = await provedPost(url, body, prove);
+			let unsent: TRpcCall | undefined = await host.built(stated, prove);
 			const proved = async () => {
-				const call = unsent ?? (await provedPost(url, body, prove));
+				const call = unsent ?? (await host.built(stated, prove));
 				unsent = undefined;
 				return call;
 			};
@@ -179,10 +180,10 @@ export class RpcClient {
 				const answer = await noting(readRpcAnswer(method, await sendToHost(method, proved, send, signal)));
 				// A refusal's remedy is stated in words beside its cause, since the error of a call doesn't offer it as a control.
 				if (answer.kind === "answered") return { answered: answer.body };
-				const { kind: _refused, ...stated } = answer;
-				const restarted = refusedByRestart(stated);
+				const { kind: _refused, ...said } = answer;
+				const restarted = refusedByRestart(said);
 				if (restarted) this.actuality = undefined;
-				const refusal = restarted && mayHaveRun ? mayHaveRunRefusal(method) : stated;
+				const refusal = restarted && mayHaveRun ? mayHaveRunRefusal(method) : said;
 				return { error: rpcRefusalSaid(refusal), answered: true, refusal };
 			}, opts?.signal);
 		} catch (err) {
@@ -191,20 +192,15 @@ export class RpcClient {
 		}
 	}
 
-	/** Returns the envelope of a call to `method`: its call id under `idPrefix`, its params, the caller's read and write levels,
-	 *  the audience and the types that confine its private reads, and the actualityId the instance holds. */
-	private async envelopeOf(idPrefix: string, method: string, params: Record<string, unknown>, under: number[] | undefined, signal: AbortSignal | undefined) {
-		return {
-			id: rpcCallId(idPrefix),
-			method,
-			params,
-			under,
-			readingAt: readingAt(),
-			writingAt: callWriteLevel(),
-			...callConfinement(),
-			...callTurn(),
-			actualityId: await this.actualityId(signal),
-		};
+	/** The calls of the instance under the actuality this client's calls state. */
+	private async hostCalls(signal: AbortSignal | undefined): Promise<HostCalls> {
+		return new HostCalls(this.baseUrl, await this.actualityId(signal), this.send);
+	}
+
+	/** Returns what a call to `method` states: its call id under `idPrefix`, its params, the caller's read and write levels, and the audience
+	 *  and the types that confine its private reads. */
+	private statedCall(idPrefix: string, method: string, params: Record<string, unknown>, under: number[] | undefined): TStatedCall {
+		return { id: rpcCallId(idPrefix), method, params, under, readingAt: readingAt(), writingAt: callWriteLevel(), ...callConfinement(), ...callTurn() };
 	}
 
 	/** Performs the instance's handshake and returns its hostId, site principal and actualityId. Every later call states that
@@ -244,8 +240,8 @@ export class RpcClient {
 		}
 		const timeoutHandle = setTimeout(() => controller.abort(), this.timeoutMs);
 		try {
-			const envelope = { ...(await this.envelopeOf("rpc-stream", method, params, under, undefined)), stream: true };
-			const res = await sendToHost(method, () => buildRpcCall(this.baseUrl, envelope, prove), this.send, controller.signal);
+			const stated = { ...this.statedCall("rpc-stream", method, params, under), stream: true };
+			const res = await (await this.hostCalls(undefined)).sent(stated, prove, controller.signal);
 			if (!res.ok || !res.body) {
 				const text = res.body ? await res.text().catch((unread: unknown) => `its body didn't read: ${errorDetail(unread)}`) : "";
 				throw new Error(streamHttpStatusRefusal(method, res.status, text));

@@ -1,5 +1,5 @@
 /**
- * Tests the RPC wire: the call that buildRpcCall builds, a host's parse of a call, and the protocol version. buildRpcCall
+ * Tests the RPC wire: the call that HostCalls builds, a host's parse of a call, and the protocol version. HostCalls
  * builds the call to a host's `/rpc` for every caller. The call holds its URL under the host's base, its envelope, and
  * the headers that `prove` computes over the request as it is sent. Those headers include the request's `host`. A call
  * that doesn't carry a proof is sent with those headers unchanged.
@@ -35,7 +35,7 @@ import {
 } from "./rpc-wire.js";
 import { individualRemedy, REF_DENOTES } from "../../domains/references.js";
 import type { TProveRequest } from "../ports.js";
-import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, holdSignIn, releaseSignIn } from "../adapters/rpc-call.js";
+import { CALL_TIMEOUT_MS, fromThisProcess, handshakeAt, holdSignIn, HostCalls, releaseSignIn } from "../adapters/rpc-call.js";
 import { createHash } from "node:crypto";
 import * as z from "zod";
 import { wireJsonSchemas } from "../../records/domains/stored-shapes.js";
@@ -44,12 +44,13 @@ import { hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
 const BASE = "http://site.test:8123/instance/";
 const METHOD = "Stepper-act";
 const ACTUALITY = newActualityId();
+const host = new HostCalls(BASE, ACTUALITY, fromThisProcess);
 
 describe("a call to a host's rpc", () => {
 	it("is addressed under the host's base, carries its envelope, and is sent with the proof headers computed over it", async () => {
 		const proven: Parameters<TProveRequest>[0][] = [];
 		const prove: TProveRequest = (request) => (proven.push(request), Promise.resolve({ ...request.headers, proof: "signed" }));
-		const call = await buildRpcCall(BASE, { id: "call-1", actualityId: ACTUALITY, method: METHOD, params: { what: 1 }, under: [0, 1] }, prove);
+		const call = await host.built({ id: "call-1", method: METHOD, params: { what: 1 }, under: [0, 1] }, prove);
 		expect(call.url).toBe(`${BASE}rpc/${METHOD}`);
 		expect(JSON.parse(call.init.body)).toEqual({ jsonrpc: "2.0", id: "call-1", actualityId: ACTUALITY, method: METHOD, params: { what: 1 }, under: [0, 1] });
 		expect(proven, "the proof covers the request as it is sent, including its host").toEqual([
@@ -59,7 +60,7 @@ describe("a call to a host's rpc", () => {
 	});
 
 	it("is sent with its headers unchanged where it doesn't carry a proof", async () => {
-		const call = await buildRpcCall(BASE, { id: "call-2", actualityId: ACTUALITY, method: METHOD, params: {} }, provesNothing);
+		const call = await host.built({ id: "call-2", method: METHOD, params: {} }, provesNothing);
 		expect(call.init.headers).toEqual({ "content-type": "application/json", host: "site.test:8123" });
 	});
 
@@ -67,16 +68,16 @@ describe("a call to a host's rpc", () => {
 		const proven: Parameters<TProveRequest>[0][] = [];
 		const prove: TProveRequest = (request) => (proven.push(request), Promise.resolve({ ...request.headers, proof: "signed" }));
 		holdSignIn(BASE, { username: "reader", password: "a password" });
-		const signedIn = await buildRpcCall(BASE, { id: "call-3", actualityId: ACTUALITY, method: METHOD, params: {} }, prove);
+		const signedIn = await host.built({ id: "call-3", method: METHOD, params: {} }, prove);
 		releaseSignIn(BASE);
 		expect(proven[0]?.headers, "the proof covers the call and doesn't cover the sign-in").toEqual({ "content-type": "application/json", host: "site.test:8123" });
 		expect(signedIn.init.headers).toEqual({ "content-type": "application/json", host: "site.test:8123", proof: "signed", authorization: `Basic ${btoa("reader:a password")}` });
 		expect(
-			(await buildRpcCall("http://elsewhere.test", { id: "call-4", actualityId: ACTUALITY, method: METHOD, params: {} }, provesNothing)).init.headers,
+			(await new HostCalls("http://elsewhere.test", ACTUALITY, fromThisProcess).built({ id: "call-4", method: METHOD, params: {} }, provesNothing)).init.headers,
 			"a call to another host doesn't carry the sign-in",
 		).not.toHaveProperty("authorization");
 		expect(
-			(await buildRpcCall(BASE, { id: "call-5", actualityId: ACTUALITY, method: METHOD, params: {} }, provesNothing)).init.headers,
+			(await host.built({ id: "call-5", method: METHOD, params: {} }, provesNothing)).init.headers,
 			"a call to this host doesn't carry the sign-in after its release",
 		).not.toHaveProperty("authorization");
 	});

@@ -5,7 +5,7 @@ import { searchedLinkTargets, type TSearchLinkTargets } from "@haibun/core/lib/d
 import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { GraphQueryResultSchema } from "@haibun/core/lib/steps/domains/quad-types.js";
-import { callShownStep } from "@haibun/core/lib/transport/adapters/rpc-call.js";
+import { HostCalls } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 
 /** The step the search calls, by its name, which every store's stepper that reads a graph query declares. */
 const GRAPH_QUERY_STEP = "graphQuery";
@@ -31,7 +31,7 @@ export function instanceLinkTargets(base: string | undefined, remedy: string, si
 		const find = <T extends { stepName: string }>(steps: readonly T[]) => steps.find(({ stepName }) => stepName === GRAPH_QUERY_STEP);
 		try {
 			return await searchedLinkTargets(draft, vocab(), AccessQuery.all, async (query) => {
-				const answer = await callShownStep(base, GRAPH_QUERY_STEP, find, { query }, sign);
+				const answer = await (await HostCalls.at(base)).shownStep(GRAPH_QUERY_STEP, find, { query }, sign);
 				return answer.kind === "refused" ? { refused: `${base} refused it: ${answer.error}` } : GraphQueryResultSchema.parse(answer.body);
 			});
 		} catch (err) {
