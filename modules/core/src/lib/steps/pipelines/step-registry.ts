@@ -17,7 +17,7 @@ import type { TStepDescriptor } from "../domains/step-discovery.js";
 import { stepDeclaration } from "../derivations/step-tools.js";
 import { ownRootActions } from "../derivations/own-root.js";
 import { validateProducts } from "../derivations/tool-validation.js";
-import { argumentsOf, parsedStatement } from "./populate-action-args.js";
+import { parsedStatement, StepArguments } from "./populate-action-args.js";
 import { CONTRACT_CHECK, contractProducts, namedWrites } from "../domains/contract.js";
 import { assumedChecked, callPrincipal, contractChecked, contractRefusal } from "./contract-check.js";
 import { runWritingIn, writesInFlight } from "../../domains/capability-context.js";
@@ -261,7 +261,7 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 		if (stepDef.action === undefined)
 			return actionNotOK(`${stepperName}.${stepName} is proved by the logic engine from its reading ${stepDef.reading}; prove it through proveStep`);
 		try {
-			const read = await argumentsOf(featureStep, world);
+			const read = await new StepArguments(world, featureStep).read();
 			// A parameter that doesn't read is refused with the step, the parameter and the cause, which its refusal states.
 			if ("refused" in read) return read.invalid === undefined ? actionNotOK(read.refused) : refusedResult(read.invalid);
 			const values = stepDef.resolvesValues === undefined ? read.args : await stepDef.resolvesValues(read.args);
@@ -284,7 +284,7 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			if (!result.ok && typeof result.errorMessage !== "string") throw new Error(`${stepperName}.${stepName} failed without stating why; return actionNotOK with the cause`);
 			// Products are validated here, where the arguments are resolved, since a statement the step ran names the domain
 			// of the products the step returns as its own.
-			const productsError = result.ok ? validateProducts(stepperName, stepName, stepDef, world, result.products, featureStep) : undefined;
+			const productsError = result.ok ? validateProducts(stepperName, stepName, stepDef, world.domains, result.products, featureStep) : undefined;
 			if (productsError) return actionNotOK(productsError);
 			if (!result.ok) return result;
 			const stated = result.products === undefined ? undefined : await contractChecked(world, stepDef, CONTRACT_CHECK.states, { ...checked, products: result.products });

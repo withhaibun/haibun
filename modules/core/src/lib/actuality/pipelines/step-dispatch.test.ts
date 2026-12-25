@@ -393,19 +393,19 @@ describe("step-dispatch", () => {
 
 		it("passes valid input", () => {
 			const w = getDefaultWorld();
-			expect(validateToolInput([], toolTaking(`test {x: ${DOMAIN_STRING}}`, w), { x: "hello" }, w).x).toBe("hello");
+			expect(validateToolInput([], toolTaking(`test {x: ${DOMAIN_STRING}}`, w), { x: "hello" }, w.domains).x).toBe("hello");
 		});
 
 		it("throws on missing required input", () => {
 			const w = getDefaultWorld();
 			const tool = toolTaking(`test {x: ${DOMAIN_STRING}}`, w);
-			expect(() => validateToolInput([], tool, {}, w)).toThrow(invalidInputRefusal(tool.descriptor.method, [], [requiredParameterSaid("x")]));
+			expect(() => validateToolInput([], tool, {}, w.domains)).toThrow(invalidInputRefusal(tool.descriptor.method, [], [requiredParameterSaid("x")]));
 		});
 
 		it("refuses a key its pattern doesn't declare, naming the key and the step", () => {
 			const w = getDefaultWorld();
 			const tool = toolTaking(`test {x: ${DOMAIN_STRING}}`, w);
-			expect(() => validateToolInput([], tool, { x: "hello", cursor: 3 }, w)).toThrow(
+			expect(() => validateToolInput([], tool, { x: "hello", cursor: 3 }, w.domains)).toThrow(
 				invalidInputRefusal(tool.descriptor.method, [], [undeclaredParameterSaid("cursor", tool.descriptor.pattern)]),
 			);
 		});
@@ -415,14 +415,14 @@ describe("step-dispatch", () => {
 			const tool = toolTaking(`test {x: ${DOMAIN_STRING}}( as {y: ${DOMAIN_STRING}})?`, w);
 			expect(tool.descriptor.inputSchema.required, "the schema requires only the placeholders outside the group").toEqual(["x"]);
 			expect(Object.keys(tool.descriptor.inputSchema.properties), "and declares both").toEqual(["x", "y"]);
-			expect(validateToolInput([], tool, { x: "hello" }, w), "without the optional one").toEqual({ x: "hello" });
-			expect(validateToolInput([], tool, { x: "hello", y: "there" }, w).y, "with it").toBe("there");
+			expect(validateToolInput([], tool, { x: "hello" }, w.domains), "without the optional one").toEqual({ x: "hello" });
+			expect(validateToolInput([], tool, { x: "hello", y: "there" }, w.domains).y, "with it").toBe("there");
 		});
 
 		it("throws on invalid type", () => {
 			const w = getDefaultWorld();
 			const tool = toolTaking(`test {x: ${DOMAIN_NUMBER}}`, w);
-			expect(() => validateToolInput([], tool, { x: "not-a-number" }, w)).toThrow(
+			expect(() => validateToolInput([], tool, { x: "not-a-number" }, w.domains)).toThrow(
 				invalidInputRefusal(tool.descriptor.method, [], [refusedParameterSaid("x", "not-a-number", reasonOf(w, DOMAIN_NUMBER, "not-a-number"))]),
 			);
 		});
@@ -434,7 +434,7 @@ describe("step-dispatch", () => {
 			const { method, pattern } = tool.descriptor;
 			const refusedAt = (input: Record<string, unknown>) => {
 				try {
-					validateToolInput([], tool, input, w);
+					validateToolInput([], tool, input, w.domains);
 				} catch (err) {
 					if (err instanceof InvalidInput) return err.refusal;
 					throw err;
@@ -444,7 +444,7 @@ describe("step-dispatch", () => {
 			expect(refusedAt({}), "a parameter it lacks").toEqual(fieldRefusal("at", REQUIRED_ISSUE));
 			expect(refusedAt({ at: { east: 7 }, cursor: 3 }), "a key it doesn't declare").toEqual(fieldRefusal("cursor", undeclaredIssue(pattern)));
 			expect(refusedAt({ at: { east: 200 } }), "a field within a value").toMatchObject(fieldRefusal("at.east", "too_big"));
-			expect(() => validateToolInput([], tool, { cursor: 3 }, w)).toThrow(
+			expect(() => validateToolInput([], tool, { cursor: 3 }, w.domains)).toThrow(
 				invalidInputRefusal(method, [], [requiredParameterSaid("at"), undeclaredParameterSaid("cursor", pattern)]),
 			);
 		});
@@ -454,11 +454,11 @@ describe("step-dispatch", () => {
 			registerDomains(w, []);
 			const tool = toolTaking(`test {x: ${DOMAIN_DOMAIN_KEY}}`, w);
 			const LATER = "declared-later";
-			expect(() => validateToolInput([], tool, { x: LATER }, w), "before it is declared").toThrow(
+			expect(() => validateToolInput([], tool, { x: LATER }, w.domains), "before it is declared").toThrow(
 				invalidInputRefusal(tool.descriptor.method, [], [refusedParameterSaid("x", LATER, reasonOf(w, DOMAIN_DOMAIN_KEY, LATER))]),
 			);
 			registerDomains(w, [[declareDomain({ selectors: [LATER], schema: z.string(), description: "a domain a feature declares" })]]);
-			expect(validateToolInput([], tool, { x: LATER }, w).x).toBe(LATER);
+			expect(validateToolInput([], tool, { x: LATER }, w.domains).x).toBe(LATER);
 		});
 
 		it("doesn't list the domains or types that a domain or type parameter takes, and refuses an unregistered domain", () => {
@@ -468,8 +468,8 @@ describe("step-dispatch", () => {
 			if (!key || !type) throw new Error("Expected the key and type parameters");
 			expect(key.enum, "the key doesn't list a domain key").toBeUndefined();
 			expect(type.enum, "the type doesn't list a type").toBeUndefined();
-			expect(validateToolInput([], tool, { key: DOMAIN_NUMBER, type: "Anything" }, w).key).toBe(DOMAIN_NUMBER);
-			expect(() => validateToolInput([], tool, { key: "no-such-domain", type: "Anything" }, w)).toThrow(
+			expect(validateToolInput([], tool, { key: DOMAIN_NUMBER, type: "Anything" }, w.domains).key).toBe(DOMAIN_NUMBER);
+			expect(() => validateToolInput([], tool, { key: "no-such-domain", type: "Anything" }, w.domains)).toThrow(
 				refusedParameterSaid("key", "no-such-domain", reasonOf(w, DOMAIN_DOMAIN_KEY, "no-such-domain")),
 			);
 		});
@@ -486,7 +486,7 @@ describe("step-dispatch", () => {
 			const registry = buildStepRegistry([stepper], w);
 			const tool = registry.get(stepMethodName(stepper, "doIt"));
 			if (!tool) throw new Error("Expected tool to be registered");
-			const result = validateToolInput([], tool, { val: "hello" }, w);
+			const result = validateToolInput([], tool, { val: "hello" }, w.domains);
 			expect(result.val).toBe("HELLO");
 		});
 
@@ -520,12 +520,12 @@ describe("step-dispatch", () => {
 			})();
 			const tool = buildStepRegistry([stepper], w).get(stepMethodName(stepper, "revoke"));
 			if (!tool) throw new Error("Expected tool to be registered");
-			expect(validateToolInput([], tool, { what: "urn:uuid:1" }, w).what, "an id").toEqual({ id: "urn:uuid:1" });
-			expect(validateToolInput([], tool, { what: { id: "urn:uuid:1" } }, w).what, "a reference").toEqual({ id: "urn:uuid:1" });
-			expect(validateToolInput([], tool, { what: '{"id":"urn:uuid:1"}' }, w).what, "its JSON text").toEqual({ id: "urn:uuid:1" });
-			expect(() => validateToolInput([], tool, { what: 7 }, w), "a number").toThrow(refusedParameterSaid("what", 7, reasonOf(w, "test-ref", 7)));
-			expect(() => validateToolInput([], tool, { what: '{"id":' }, w), "text that isn't JSON").toThrow(refusedParameterLead("what", '{"id":'));
-			expect(() => validateToolInput([], tool, { what: '{"id":' }, w), "text that isn't JSON").toThrow(NOT_JSON_TEXT_SAID);
+			expect(validateToolInput([], tool, { what: "urn:uuid:1" }, w.domains).what, "an id").toEqual({ id: "urn:uuid:1" });
+			expect(validateToolInput([], tool, { what: { id: "urn:uuid:1" } }, w.domains).what, "a reference").toEqual({ id: "urn:uuid:1" });
+			expect(validateToolInput([], tool, { what: '{"id":"urn:uuid:1"}' }, w.domains).what, "its JSON text").toEqual({ id: "urn:uuid:1" });
+			expect(() => validateToolInput([], tool, { what: 7 }, w.domains), "a number").toThrow(refusedParameterSaid("what", 7, reasonOf(w, "test-ref", 7)));
+			expect(() => validateToolInput([], tool, { what: '{"id":' }, w.domains), "text that isn't JSON").toThrow(refusedParameterLead("what", '{"id":'));
+			expect(() => validateToolInput([], tool, { what: '{"id":' }, w.domains), "text that isn't JSON").toThrow(NOT_JSON_TEXT_SAID);
 		});
 	});
 

@@ -22,7 +22,7 @@ import { boundValue, type TListItem } from "@haibun/core/lib/domains/lists.js";
 import type { TProver } from "@haibun/core/lib/actuality/ports.js";
 import { withRecordedValues } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { heldToDomains } from "@haibun/core/lib/actuality/pipelines/resolver.js";
-import { argumentsOf, parsedStatement } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
+import { parsedStatement, StepArguments } from "@haibun/core/lib/steps/pipelines/populate-action-args.js";
 import { VERDICT, verdictOf, type TActionResult, type TContractRefusal, type TStepArgs, type TStepResult, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { carriedRefusal, type TRemedy } from "@haibun/core/lib/rpc-wire.js";
@@ -431,7 +431,7 @@ class Proof {
 	/** A node's arguments and the context it opens: a step that reads as within opens its own, and every other node runs its
 	 *  calls as they are. */
 	private async contextOf(node: TNode, step: TFeatureStep): Promise<{ context: TStepContext; args: TStepArgs } | TContextRefusal> {
-		const read = await argumentsOf(step, this.ctx.world);
+		const read = await new StepArguments(this.ctx.world, step).read();
 		if ("refused" in read) return read;
 		const { context } = node.step.action.step;
 		if (context === undefined) return { context: (run) => run(), args: read.args };

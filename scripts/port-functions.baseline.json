@@ -34,9 +34,6 @@
 	"modules/core/src/lib/steps/derivations/step-hypermedia.ts": {
 		"takes TWorld, as 2 or more other exported functions of the file do": 4
 	},
-	"modules/core/src/lib/steps/derivations/tool-validation.ts": {
-		"takes TWorld, as 2 or more other exported functions of the file do": 3
-	},
 	"modules/core/src/lib/steps/pipelines/step-registry.ts": {
 		"takes TWorld, as 2 or more other exported functions of the file do": 5
 	},

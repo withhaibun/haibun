@@ -9,7 +9,7 @@ import { VERDICT, type TActionResult, type TVerdict } from "../../domains/protoc
 import { actionNotOK } from "../../domains/util.js";
 import type { StepTool } from "../../steps/pipelines/step-registry.js";
 import { hostScopedMethodName } from "../../steps/domains/step-method.js";
-import { callInput } from "../../steps/pipelines/populate-action-args.js";
+import { StepArguments } from "../../steps/pipelines/populate-action-args.js";
 import { ShownStepDefinitionsSchema, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, type TStepDescriptor } from "../../steps/domains/step-discovery.js";
 import { NO_INPUT } from "../../steps/pipelines/call-step.js";
 import type { TRemoteSteps } from "../ports.js";
@@ -52,7 +52,7 @@ export function remoteTools(rpc: TRemoteSteps, remoteUrl: string, { hostId, desc
 					? actionNotOK(
 							`${descriptor.method} runs at ${remoteOrigin}, so a list combinator written here can't be applied to its list. Write the combinator inside the statement the host runs, as in \`on host ${hostId}, limited to 3, ${descriptor.pattern}\``,
 						)
-					: callRemote(rpc, descriptor, await callInput(featureStep, world), featureStep.seqPath),
+					: callRemote(rpc, descriptor, await new StepArguments(world, featureStep).sent(), featureStep.seqPath),
 		}),
 	);
 }

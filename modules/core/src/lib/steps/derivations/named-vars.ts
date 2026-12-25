@@ -284,7 +284,7 @@ export const undeclaredParameterRefusal = (key: string, gwta: string): string =>
 
 /** Each parameter of a call from a transport as a step value: its term the value the call states, and its value the one
  *  `values` holds. A validated call's values are validated and coerced by validateToolInput, so each value is carried
- *  through and argumentsOf doesn't resolve it again. Each key keeps the domain its placeholder declares, and a
+ *  through and `StepArguments` doesn't resolve it again. Each key keeps the domain its placeholder declares, and a
  *  placeholder inside an optional group that the call doesn't state is left out, as a line that leaves the group out leaves
  *  it. Throws for a key the phrase doesn't name, so an action receives only what its pattern declares. */
 export function mapInputToStepValues(stated: Readonly<Record<string, unknown>>, values: Readonly<Record<string, unknown>>, gwta: string): Record<string, TStepValue> {

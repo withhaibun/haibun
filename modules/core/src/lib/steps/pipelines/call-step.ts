@@ -44,7 +44,7 @@ export const buildFeatureStepForTransport = (tool: StepTool, input: Readonly<Rec
  * validate, a statement it states doesn't resolve to one step, a read statement it states isn't a read, or the call's line reads as another statement.
  */
 export function validatedFeatureStep(tool: StepTool, input: Record<string, unknown>, seqPath: TSeqPath, world: TWorld, steppers: AStepper[]): TFeatureStep {
-	const values = validateToolInput(seqPath, tool, input, world);
+	const values = validateToolInput(seqPath, tool, input, world.domains);
 	const step = featureStepOfCall(tool, statedLines(tool, input, world.domains), values, seqPath);
 	// The host that runs a remote step parses the statements its call states.
 	if (tool.stepDef === undefined) return step;

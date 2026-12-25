@@ -455,7 +455,7 @@ export type TPlaceholderName<I extends string> = TTrimmed<I extends `${infer N}:
 export type TPlaceholderDomain<I extends string> = I extends `${string}:${infer D}` ? (TTrimmed<D> extends "" ? typeof DOMAIN_STRING : TTrimmed<D>) : typeof DOMAIN_STRING;
 /**
  * The value an action receives for a parameter of a domain. A union domain's parameter receives the resolved TStepValue, since
- * the step selects its behaviour by the value's domain (`argumentsOf` in populate-action-args.ts). Every other parameter
+ * the step selects its behaviour by the value's domain (`StepArguments` in populate-action-args.ts). Every other parameter
  * receives the value its domain coerces, of the type the domain's DomainTypes entry states. A domain without an entry, or a
  * domain key that isn't a literal type, gives TStepValueValue.
  */

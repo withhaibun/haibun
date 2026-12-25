@@ -18,7 +18,7 @@ import { StepCalls, validatedFeatureStep } from "../lib/steps/pipelines/call-ste
 import { validateToolInput } from "../lib/steps/derivations/tool-validation.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "../lib/domains/capability-context.js";
 import { StatedStatementSchema } from "../lib/steps/domains/statement-value.js";
-import { callInput, parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
+import { parsedStatement, StepArguments } from "../lib/steps/pipelines/populate-action-args.js";
 
 const OUTCOME = "Greeted {who}";
 const content = [wayfareHeading("Greet someone"), "given greeted as {who}", `waypoint ${OUTCOME} with variable greeted is {who}`].join("\n");
@@ -48,9 +48,9 @@ describe("a waypoint call", () => {
 	it("holds the stated statement a waypoint call validates to, and sends its line to another host, which parses it as the call arrives", async () => {
 		const { world, steppers, tool } = await actuality();
 		const input = callOf(OUTCOME, { who: "Ada" });
-		const stated = StatedStatementSchema.parse(validateToolInput([0, 4], tool, input, world)[WAYPOINT_OUTCOME_PARAM]);
+		const stated = StatedStatementSchema.parse(validateToolInput([0, 4], tool, input, world.domains)[WAYPOINT_OUTCOME_PARAM]);
 		expect(stated).toMatchObject({ statement: { functor: OUTCOME }, line: 'Greeted "Ada"' });
-		const sent = await callInput(validatedFeatureStep(tool, input, [0, 4], world, steppers), world);
+		const sent = await new StepArguments(world, validatedFeatureStep(tool, input, [0, 4], world, steppers)).sent();
 		expect(sent).toEqual({ [WAYPOINT_OUTCOME_PARAM]: stated.line });
 		const [arrived] = parsedStatement(validatedFeatureStep(tool, sent, [0, 5], world, steppers), WAYPOINT_OUTCOME_PARAM);
 		expect(arrived?.action.step.rule?.outcome).toBe(OUTCOME);

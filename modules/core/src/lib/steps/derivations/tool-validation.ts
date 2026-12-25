@@ -61,7 +61,7 @@ export class InvalidInput extends Error {
  * domain refuses a value, whose message names every required parameter the input doesn't hold, every key the step's pattern doesn't declare and
  * every refused value, so an action receives only what its pattern declares.
  */
-export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: Record<string, unknown>, world: TWorld): Record<string, unknown> {
+export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: Record<string, unknown>, domains: TWorld["domains"]): Record<string, unknown> {
 	const { method, pattern, inputSchema } = tool.descriptor;
 	const validated: Record<string, unknown> = {};
 	const refusals: { said: string; refusal: TCausedRefusal }[] = inputSchema.required.flatMap((key) =>
@@ -79,7 +79,7 @@ export function validateToolInput(fromSeqPath: TSeqPath, tool: StepTool, input: 
 			validated[key] = value;
 			continue;
 		}
-		const domain = registeredDomain(world.domains, domainKey, `${method}: parameter "${key}"`);
+		const domain = registeredDomain(domains, domainKey, `${method}: parameter "${key}"`);
 		const result = domain.schema.safeParse(value);
 		if (!result.success) {
 			refusals.push({ said: refusedParameterSaid(key, value, errorDetail(result.error)), refusal: parseRefused(result.error, [key]) });
@@ -145,7 +145,7 @@ export function validateProducts(
 	stepperName: string,
 	actionName: string,
 	stepDef: TStepperStep,
-	world: TWorld,
+	domains: TWorld["domains"],
 	products: THypermediaProducts | undefined,
 	featureStep: TFeatureStep,
 ): string | undefined {
@@ -153,7 +153,7 @@ export function validateProducts(
 	if (typeof answering === "string") return answering;
 	if (answering.passedOn && contractProducts(answering.step).of !== undefined) return undefined;
 	const named = `step ${stepperName}.${actionName}${answering.passedOn ? ` ${passingOnSaid(answering.stepperName, answering.actionName)}` : ""}`;
-	const schema = resolveOutputSchema(answering.stepperName, answering.actionName, answering.step, world);
+	const schema = resolveOutputSchema(answering.stepperName, answering.actionName, answering.step, domains);
 	if (!schema) return products === undefined || answering.step.reading !== undefined ? undefined : productsWithoutDomainRefusal(named);
 	if (products === undefined) return `${named} declared an output schema but its action didn't return products`;
 	// A statement step's products carry the markers its dispatch added. productData removes them, since they aren't part
@@ -168,13 +168,13 @@ export function validateProducts(
  * of fields builds an object schema with one field for each named domain. A statement's products don't resolve a schema
  * of their own, since each line's statement names its domain. Returns undefined for a step that doesn't name a domain.
  */
-export function resolveOutputSchema(stepperName: string, stepName: string, stepDef: TStepperStep, world: TWorld): z.ZodType | undefined {
+export function resolveOutputSchema(stepperName: string, stepName: string, stepDef: TStepperStep, domains: TWorld["domains"]): z.ZodType | undefined {
 	const { domain, fields: declared } = contractProducts(stepDef);
-	if (domain) return registeredDomain(world.domains, normalizeDomainKey(domain), `step ${stepperName}.${stepName}: contract.products`).schema;
+	if (domain) return registeredDomain(domains, normalizeDomainKey(domain), `step ${stepperName}.${stepName}: contract.products`).schema;
 	if (declared) {
 		const fields: Record<string, z.ZodType> = {};
 		for (const [field, domainKey] of Object.entries(declared)) {
-			fields[field] = registeredDomain(world.domains, normalizeDomainKey(domainKey), `step ${stepperName}.${stepName}: contract.products.${field}`).schema;
+			fields[field] = registeredDomain(domains, normalizeDomainKey(domainKey), `step ${stepperName}.${stepName}: contract.products.${field}`).schema;
 		}
 		return z.object(fields);
 	}

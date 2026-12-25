@@ -62,7 +62,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 	if (stepDef.formats !== undefined && !paramDomainKeys.has(MODIFIER.as.slot)) throw new Error(`${step}: ${FORMATS_NOT_NAMED}`);
 	assertRecordPairings(step, stepDef, paramDomainKeys);
 	if (stepDef.description.trim() === "") throw new Error(`${step} has an empty description. State what the step does in its description.`);
-	const outputSchema = resolveOutputSchema(stepperName, stepName, stepDef, world);
+	const outputSchema = resolveOutputSchema(stepperName, stepName, stepDef, world.domains);
 	const phrase = declaredPhrases(stepper)[stepName];
 	const descriptor: TStepDescriptor = {
 		method: stepMethodName(stepperName, stepName),

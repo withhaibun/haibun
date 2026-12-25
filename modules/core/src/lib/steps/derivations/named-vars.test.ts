@@ -10,7 +10,7 @@ import { createSteppers } from "../../domains/util.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { asExpandedFeatures, TEST_BASE } from "../../test/resolver-features.js";
 import { withName } from "../../domains/features.js";
-import { argumentsOf } from "../pipelines/populate-action-args.js";
+import { StepArguments } from "../pipelines/populate-action-args.js";
 import { DOMAIN_STRING } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
 import { TEST_STEP } from "../../test/test-step.js";
@@ -57,7 +57,7 @@ describe("getNamedWithVars", () => {
 		const steps = resolver.resolveStepsFromFeatures(features);
 		const featureStep = itemAt(itemAt(steps, 0).featureSteps, 0);
 		expect(featureStep.action).toBeDefined();
-		expect(await argumentsOf(featureStep, world)).toMatchObject({ args: { what: "res" } });
+		expect(await new StepArguments(world, featureStep).read()).toMatchObject({ args: { what: "res" } });
 	});
 });
 

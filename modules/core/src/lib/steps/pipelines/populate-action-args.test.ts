@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { getDefaultWorld, getTestWorldWithOptions, TEST_BASE_OPTIONS } from "../../test/lib.js";
-import { argumentsOf, callInput, domainMismatchRefusal, MISSTATED, paramStepLabel, termRefusal } from "./populate-action-args.js";
+import { domainMismatchRefusal, MISSTATED, paramStepLabel, StepArguments, termRefusal } from "./populate-action-args.js";
 import { Origin, type TOrigin, type TStepArgs } from "../../domains/protocol.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
 import type { TWorld } from "../../actuality/domains/world.js";
@@ -49,7 +49,7 @@ function makeStep(name: string, label: string, domain: string, origin: TOrigin):
 
 /** A step's arguments. Throws the text of the refusal of its first parameter that doesn't read. */
 async function argsOf(step: TFeatureStep, world: TWorld): Promise<TStepArgs> {
-	const read = await argumentsOf(step, world);
+	const read = await new StepArguments(world, step).read();
 	if ("refused" in read) throw new Error(read.refused);
 	return read.args;
 }
@@ -158,7 +158,7 @@ describe("the input a call sends to another host", () => {
 	const sentFor = async (inner: TFeatureStep, structured = { id: "urn:a" }) => {
 		const world = getTestWorldWithOptions();
 		await world.shared.set({ term: "held", value: structured, domain: DOMAIN_JSON, origin: Origin.var }, { in: "test", seq: [0], when: "test" });
-		return (await callInput(within(within(inner)), world)).statement;
+		return (await new StepArguments(world, within(within(inner))).sent()).statement;
 	};
 
 	it("states a nested step's variable as its value, at any depth", async () => {
@@ -196,11 +196,11 @@ describe("the input a call sends to another host", () => {
 		const named = step(`Backgrounds: {names: ${DOMAIN_BACKGROUND_NAMES}}`, names, new Map([["names", [reads("a line of lib", Origin.quoted)]]]));
 		const held = [reads("held.id", Origin.defined), pair, named];
 		const joining = step(CONJUNCTION_PATTERN, { statements: { term: "as written", domain: DOMAIN_CONJUNCTS, origin: Origin.defined } }, new Map([["statements", held]]));
-		expect(await callInput(joining, world)).toEqual({ statements: 'reads "urn:a" and reads "urn:a", "b" and Backgrounds: lib' });
+		expect(await new StepArguments(world, joining).sent()).toEqual({ statements: 'reads "urn:a" and reads "urn:a", "b" and Backgrounds: lib' });
 	});
 
 	it("refuses a parameter whose domain refuses its value, by its field", async () => {
 		const counted = step("counts {n: number}", { n: { term: "soup", domain: DOMAIN_NUMBER, origin: Origin.quoted } });
-		await expect(callInput(counted, getTestWorldWithOptions())).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "n" } });
+		await expect(new StepArguments(getTestWorldWithOptions(), counted).sent()).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "n" } });
 	});
 });
