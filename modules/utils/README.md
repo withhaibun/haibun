@@ -5,6 +5,13 @@ This will add the core library, Typescript and unit test support (if missing),
 steppers, a placeholder library, and tests.
 It won't overwrite existing files. It presumes a `src` folder for source files.
 
+# Narration
+
+The narrator speaks a feature's prose and headings with a model that runs on the host. A run doesn't fetch it: fill a folder of the project
+with `npx -p @haibun/utils fetch-speech <folder>`, which installs the model's packages by their lock file and downloads its files by their
+digests, and name that folder in `HAIBUN_O_NARRATOR_SPEECH_DIR`. Without it, a feature with narration is refused with this command. Git
+shouldn't hold the folder, which takes about 500 MB.
+
 # Virtual capture
 
 Audio/video virtualized captures (vcapture) can be added to projects using the `run-vcapture` command
@@ -21,8 +28,7 @@ Each `folder` is mounted in the container, as the folders that hold the features
 
 `--recreate`: Re-create the container
 
-`--tts`: uses local Kokoro text-to-speech
-Any prose lines in the tests, along with headings like "Scenario" will be spoken (using kokoro-tts).
+`--tts`: speaks any prose lines in the tests, along with headings like "Scenario", with the Kokoro speech model the container's image holds
 
 `--pass-env`: environment variables to pass through. use multiple --pass-env for multiple values, for example, `--pass-env=HAIBUN_STAY=failure --pass-env=HAIBUN_LOG_LEVEL=log`
 

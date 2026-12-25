@@ -29,8 +29,8 @@ import type { TDeclaredSources } from "../lib/steps/domains/step-discovery.js";
 export const remoteQuadStore = (config: Omit<TRemoteQuadStoreConfig, "fetchImpl">): RemoteQuadStore =>
 	new RemoteQuadStore({ ...config, fetchImpl: statedFetch(config.url, "the instance a federate step states") });
 
-/** The host's speech and screen capture. */
-export const hostSpeech = (): TSpeech => speech;
+/** The host's speech and screen capture, whose speech model is in `speechDir`. */
+export const hostSpeech = (speechDir: string | undefined): TSpeech => speech(speechDir);
 
 /** The name of the package that holds the file at `path`, or undefined where a package doesn't hold it. */
 export const packageOf = (path: string): string | undefined => packageNameOf(path);

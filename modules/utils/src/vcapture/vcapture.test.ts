@@ -95,6 +95,12 @@ describe("getComposeEnvironment", () => {
 			),
 		);
 	});
+	it("names the speech model's folder to the narrator where a recording is spoken", () => {
+		const speechDir = (tts: boolean) =>
+			getContainerSetup({ ...protoRunOptions, tts }, includeDirs, testToRun).composeEnvironment.filter((e) => e.startsWith("HAIBUN_O_NARRATOR_SPEECH_DIR="));
+		expect(speechDir(true)).toEqual(["HAIBUN_O_NARRATOR_SPEECH_DIR=/app/speech"]);
+		expect(speechDir(false)).toEqual([]);
+	});
 	it("should handle feature-flag", () => {
 		const captureOptions = { ...protoRunOptions, featureFilter: "foo" };
 		const { composeEnvironment, projectDir } = getContainerSetup(captureOptions, includeDirs, testToRun);

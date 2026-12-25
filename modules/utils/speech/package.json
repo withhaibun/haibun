@@ -1,0 +1,12 @@
+{
+	"name": "haibun-speech",
+	"version": "1.0.0",
+	"private": true,
+	"description": "The packages the narrator's speech model runs on, which fetch-speech installs by the versions and digests of the lock file beside this one",
+	"dependencies": {
+		"kokoro-js": "1.2.1"
+	},
+	"overrides": {
+		"@huggingface/transformers": "3.8.0"
+	}
+}

@@ -2,7 +2,7 @@
 	"name": "@haibun/tooling",
 	"type": "module",
 	"version": "4.0.0-alpha.3",
-	"description": "What every repository built on haibun shares to build and check itself: the Vitest preset, the browser bundles, the Biome settings and the git hooks",
+	"description": "What every repository built on haibun shares to build and check itself: the Vitest preset, the browser bundles, the Biome settings, the git hooks and the download of a file by its digest",
 	"bin": {
 		"haibun-install-hooks": "bin/install-hooks.mjs"
 	},
@@ -10,6 +10,7 @@
 	"exports": {
 		"./vitest-preset.js": { "types": "./build/root.d.ts", "default": "./build/root.js" },
 		"./bundles.js": { "types": "./build/adapters/bundles.d.ts", "default": "./build/adapters/bundles.js" },
+		"./pinned-files.mjs": { "types": "./bin/pinned-files.d.mts", "default": "./bin/pinned-files.mjs" },
 		"./biome": "./biome.base.json"
 	},
 	"scripts": {

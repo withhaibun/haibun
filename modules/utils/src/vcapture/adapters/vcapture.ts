@@ -12,6 +12,9 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 /** The environment variable that passes a run in a recording's container the project's directory on the host. */
 const PROJECT_DIR_ENV = `${BASE_PREFIX}${HOST_PROJECT_DIR}`;
 
+/** The folder the container's Dockerfile fills with the speech model. */
+const SPEECH_DIR_OF_IMAGE = "/app/speech";
+
 export type TCaptureOptions = {
 	recreate: boolean;
 	tts: boolean;
@@ -95,7 +98,7 @@ export function getContainerSetup(thisRunOptions: TCaptureOptions, includeDirs: 
 		`COMMAND_TO_RECORD=${PROJECT_DIR_ENV}="${projectDir}" HAIBUN_LOG_LEVEL=log ${haibunCliEnvc} ${thisRunOptions.passEnv?.join(" ") || ""} npm run ${testToRun}${flags}`,
 	];
 	if (thisRunOptions.tts) {
-		composeEnvironment.push("HAIBUN_O_NARRATOR_TTS_CMD=/app/speak-to-wav.sh @WHAT@", "HAIBUN_O_NARRATOR_TTS_PLAY=aplay @WHAT@");
+		composeEnvironment.push(`HAIBUN_O_NARRATOR_SPEECH_DIR=${SPEECH_DIR_OF_IMAGE}`);
 	}
 	if (thisRunOptions.capture) {
 		composeEnvironment.push('HAIBUN_O_NARRATOR_CAPTURE_START=["/app/capture-start.sh"]', 'HAIBUN_O_NARRATOR_CAPTURE_STOP=["/app/capture-stop.sh"]');

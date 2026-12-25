@@ -64,7 +64,9 @@ RUN chmod +x *.sh
 # Set default password for node user (just in case UI prompts appear)
 RUN echo "node:node" | chpasswd
 
-RUN npm i # && npm install kokoro-js # kokoro-js is installed on demand
+RUN npm i
+# The narrator's speech model, which a run reads and doesn't fetch
+RUN npx --yes -p @haibun/utils fetch-speech /app/speech
 RUN npx playwright install --with-deps
 
 RUN mkdir -p /run/user/1000 && chown node:node /run/user/1000 && chmod 700 /run/user/1000

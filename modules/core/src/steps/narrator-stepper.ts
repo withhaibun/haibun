@@ -15,9 +15,10 @@ import {
 	isPendingScenario,
 	declareSteps,
 } from "../lib/steps/domains/stepper.js";
-import { actionNotOK, actionOK, commandOrError, getStepperOption, type TCommand } from "../lib/domains/util.js";
+import { actionNotOK, actionOK, commandOrError, getStepperOption, stringOrError, type TCommand } from "../lib/domains/util.js";
 import { narratedAudio } from "./pipelines/narration.js";
 import { hostSpeech } from "./root.js";
+import { SPEECH_DIR_OPTION } from "./domains/speech.js";
 import type { TRenderedAudioMap } from "./ports.js";
 import { artifactPathOf, captureLocator } from "../lib/domains/capture-locator.js";
 import { SpeechArtifact } from "../lib/domains/protocol.js";
@@ -44,13 +45,18 @@ const cycles = (narrator: Narrator): IStepperCycles => ({
 });
 
 class Narrator extends AStepper implements IHasOptions, IHasCycles {
-	/** It starts a child process: the speech and screen capture it starts. */
-	processGrants = [PROCESS_GRANT.childProcess];
+	/** It starts child processes, the playback and the screen capture, and its speech model loads a native addon. */
+	processGrants = [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons];
 	description = "Text-to-speech narration and screen capture for demos";
 
 	renderedAudio: TRenderedAudioMap = {};
-	readonly speech = hostSpeech();
+	speech = hostSpeech(undefined);
 	options = {
+		[SPEECH_DIR_OPTION]: {
+			desc: "The folder that holds the speech model and its package, as `npx -p @haibun/utils fetch-speech <folder>` fills it. A narration reads both from it and fetches neither",
+			parse: stringOrError,
+			required: false,
+		},
 		CAPTURE_START: {
 			desc: 'The command that starts screen capture, a JSON array of its executable and arguments, such as ["/app/capture-start.sh"]',
 			parse: commandOrError,
@@ -70,6 +76,7 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
+		this.speech = hostSpeech(getStepperOption(this, SPEECH_DIR_OPTION, world.moduleOptions));
 		this.captureStart = getStepperOption(this, "CAPTURE_START", world.moduleOptions) as TCommand | undefined;
 		this.captureStop = getStepperOption(this, "CAPTURE_STOP", world.moduleOptions) as TCommand | undefined;
 	}
