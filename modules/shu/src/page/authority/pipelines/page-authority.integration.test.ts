@@ -64,6 +64,28 @@ describe("the key a page controls", () => {
 		expect(after).toBe(before);
 	});
 
+	it("isn't exported by a script of the page that reads every store the browser keeps", async () => {
+		await opened([]);
+		const settled = <T>(asked: IDBRequest<T>): Promise<T> =>
+			new Promise((resolve, reject) => {
+				asked.onsuccess = () => resolve(asked.result);
+				asked.onerror = () => reject(asked.error);
+			});
+		const kept: unknown[] = [];
+		for (const { name = "" } of await indexedDB.databases()) {
+			const db = await settled(indexedDB.open(name));
+			for (const store of db.objectStoreNames) kept.push(...(await settled(db.transaction(store).objectStore(store).getAll())));
+			db.close();
+		}
+		const keys = kept
+			.flatMap((value) => (typeof value === "object" && value !== null ? Object.values(value) : []))
+			.filter((value): value is CryptoKey => value instanceof CryptoKey);
+		const secret = keys.filter(({ type }) => type === "private");
+		expect(secret, "the private half the page signs with").toHaveLength(1);
+		for (const key of secret)
+			for (const format of ["jwk", "pkcs8"] as const) await expect(crypto.subtle.exportKey(format, key), format).rejects.toMatchObject({ name: "InvalidAccessError" });
+	});
+
 	it("proves its key alone while it reads its delegations, and holds those delegations beside the actions that don't need one", async () => {
 		let proof: Record<string, string> | undefined;
 		const authority = await openPageAuthority(async () => {
