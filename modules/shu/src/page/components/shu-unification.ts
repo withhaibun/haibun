@@ -25,6 +25,7 @@ import "./shu-step-caller.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { UnificationController } from "../controllers/unification-controller.js";
 import { loadTpl, refusalTpl } from "./load-renders.js";
+import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
 import {
 	ShownUnificationSchema,
 	type TUnification,
@@ -488,10 +489,12 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		})}</div>`;
 	}
 
-	private renderAsOfBannerTpl(): TemplateResult | "" {
+	private renderAsOfTpl(): TemplateResult | "" {
 		const asOf = this.getAttribute("as-of");
 		if (!asOf) return "";
-		return html`<div class="banner warn">replay as of <code>${asOf}</code>, facts asserted after this seqPath are hidden. <button @click=${(): void => this.removeAttribute("as-of")}>back to live</button></div>`;
+		return scopeNoticeTpl(SCOPE_NOTICE.asOf, html`Replay as of <code>${asOf}</code>. Facts asserted after this step are left out.`, [
+			{ does: "now", press: () => this.removeAttribute("as-of") },
+		]);
 	}
 
 	/** Render a composite binding as a nested tree of per-field bindings. Field bindings can recurse into further composites (via topology.ranges chains). Fact / argument leaves render with the same vocabulary as flat bindings, "✓ existing fact" vs "(you supply)" at every level. */
@@ -637,7 +640,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const shown = this.#unification.completed ? this.unification : null;
 		return html`
 			${this.unification ? safeHTML(this.emitHypermediaScript({ "@type": "goal-unification", ...this.unification })) : ""}
-			${this.renderAsOfBannerTpl()}
+			${this.renderAsOfTpl()}
 			${loadTpl(this.#unification, html`Reading the unification`, () => nothing, {
 				pending: () =>
 					emptyState({

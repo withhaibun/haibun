@@ -4,6 +4,7 @@ import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { servedTypes } from "@haibun/core/lib/test/declared-types.js";
 import { stepsShown } from "../../../test/setup.js";
+import { PageWindowSchema } from "../../domains/page-window.js";
 import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
 import { SnapshotStore } from "../machines/snapshot-store.js";
@@ -32,6 +33,7 @@ const scopeOver = (device: DeviceGraph): TSnapshotScope => ({
 	held: () => device,
 	model: (perTypeLimit) => new QuadGraphModel(perTypeLimit, UNDECLARED, UNDECLARED, () => new Set()),
 	accessLevel: Access.private,
+	window: undefined,
 	heldSelected: () => Promise.resolve({}),
 });
 
@@ -41,7 +43,9 @@ const sampleOf = (id: string) => ({ ...SERVED, quads: DRAWN.map((quad) => ({ ...
 const artifactKey = (subject: string): string => subjectKey({ namedGraph: "Artifact", subject });
 /** The subjects a scope's snapshot draws. */
 const drawnIn = (store: SnapshotStore): string[] => store.current("graph").quads.map(({ subject }) => subject);
-const ASK = { scope: "graph", perTypeLimit: 10, types: undefined, queries: {} };
+/** A window of the last hour, as the page's route states it. */
+const WINDOW = PageWindowSchema.parse({ span: "1h" });
+const ASK = { scope: "graph", perTypeLimit: 10, types: undefined, queries: {}, pageWindow: undefined };
 
 describe("a graph snapshot read again", () => {
 	/** A scope whose site returns each read's sample when the test releases it, in the order the reads started. */
@@ -125,16 +129,31 @@ describe("a graph snapshot read again", () => {
 		expect(await readWith({})).toEqual(["selected"]);
 	});
 
-	it("takes no record written during a read that narrows its type, and names the scope to read again", async () => {
+	it.each([
+		["that narrows its type", { queries: { Artifact: 'kind value "log"' } }],
+		["in a window of time", { pageWindow: WINDOW }],
+	])("takes no record written during a read %s, and names the scope to read again", async (_, narrowing) => {
 		const store = new SnapshotStore();
 		const { scope, replies, started } = held();
 		store.pin("", [], () => scope.model(1));
-		const narrowed = readSnapshot(scope, store, { ...ASK, queries: { Artifact: 'kind value "log"' } });
+		const narrowed = readSnapshot(scope, store, { ...ASK, ...narrowing });
 		await started(1);
 		expect([...store.merge(sampleOf("a-9").quads, everyLevel, unstarted)]).toEqual([ASK.scope]);
 		replies[0]?.(sampleOf("a-1"));
 		await narrowed;
 		expect(drawnIn(store)).toEqual(["a-1"]);
+	});
+
+	it("leaves out a record revealed in one window of time once it is read in another", async () => {
+		const store = new SnapshotStore();
+		const { scope, replies, started } = held();
+		store.pin("graph", [artifactKey("revealed")], () => scope.model(10));
+		store.merge(sampleOf("revealed").quads, everyLevel, () => scope.model(1));
+		const windowed = readSnapshot(scope, store, { ...ASK, pageWindow: WINDOW });
+		await started(1);
+		replies[0]?.(sampleOf("in the window"));
+		await windowed;
+		expect(drawnIn(store)).toEqual(["in the window"]);
 	});
 
 	it("holds the newest read's snapshot, whichever reply arrives first, and each read returns it", async () => {
@@ -152,7 +171,7 @@ describe("a graph snapshot read again", () => {
 describe("a graph snapshot the site serves", () => {
 	it("draws the site's sample and doesn't keep it on the device, which holds records only as a read stated them whole", async () => {
 		const device = new DeviceGraph(new MemoryQuads("snapshot-test", 1000), () => servedTypes({ Artifact: {} }));
-		const snapshot = await readSnapshot(scopeOver(device), new SnapshotStore(), { scope: "graph", perTypeLimit: 10, types: undefined, queries: {} });
+		const snapshot = await readSnapshot(scopeOver(device), new SnapshotStore(), ASK);
 		expect(snapshot.quads.map(({ subject }) => subject)).toEqual(["a-1"]);
 		expect(await device.all()).toEqual([]);
 	});

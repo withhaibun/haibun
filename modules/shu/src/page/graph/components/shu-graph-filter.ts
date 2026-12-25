@@ -30,19 +30,7 @@ import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.
 import { colorForType } from "../derivations/type-colors.js";
 import { readStoredFields } from "../../controllers/setting-controller.js";
 import { getConcernCatalog, predicateIri, typeGroups } from "../../controllers/catalog-controller.js";
-import {
-	projectFilterClusters,
-	offeredTypes,
-	type TGroupChip,
-	subjectScopedOverrides,
-	derivePredicates,
-	explicitlyHidden,
-	RECENCY_ALL,
-	RECENCY_PRESETS,
-	filterQuadsByAccess,
-	type TRecencyFilter,
-} from "../derivations/graph-filter.js";
-import { ACCESS_SCOPE, AccessScopeSchema, type TAccessScope } from "@haibun/core/lib/records/domains/access-ring.js";
+import { projectFilterClusters, offeredTypes, type TGroupChip, subjectScopedOverrides, derivePredicates, explicitlyHidden } from "../derivations/graph-filter.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { FILTER_TERM, predicateTerm } from "../../../domains/filter-terms.js";
@@ -68,14 +56,10 @@ type TRowName = { label: string; about: string };
 import "../../components/shu-field.js";
 import type { TChip, TChipControls } from "../../components/shu-chip-group.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { pageWindowStated } from "../../controllers/page-window-controller.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import { clamp } from "../../derivations/layout.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { optionTpl } from "../../components/option.js";
-
-/** The name of the choice of which kind of access the activity filter keeps, and what a reader reads of each. */
-const RECENCY_SCOPE_LABEL = "activity counted";
-const SCOPE_LABELS: Record<TAccessScope, string> = { both: "reads & writes", writes: "writes", reads: "reads" };
 
 /** The filter's sub-search controls of `type`: keyed by the type, a hyphen and the field, since one group's panel holds several types', and
  *  named by the field alone, since the panel that holds them is headed by the type. */
@@ -99,8 +83,6 @@ const StateSchema = z.object({
 	// The class expression that narrows each type's sample to the records it selects (a type absent here draws its sample as it is).
 	// Persisted, kept in a saved scene and written by a link that opens the graph on the records of a field's value.
 	queries: z.record(z.string(), z.string()),
-	recency: z.string(),
-	recencyScope: AccessScopeSchema,
 	showControls: z.boolean(),
 	// Transient UI for the 1️⃣ tool: while it waits, the next chip press, a type or a property, shows ONLY that one instead of
 	// toggling it. One press's state, not a durable choice, so it is kept off persistFields.
@@ -116,8 +98,6 @@ const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = {
 	predicateOverrides: {},
 	perTypeLimit: DEFAULT_PER_TYPE_LIMIT,
 	queries: {},
-	recency: RECENCY_ALL,
-	recencyScope: ACCESS_SCOPE.both,
 	showControls: false,
 	soloWaiting: false,
 	searchWords: "",
@@ -125,15 +105,14 @@ const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = {
 };
 
 /** What a filter selects, as it reports it to the graph that holds it: the explicit choice of each type and the hidden predicates, the sample limit,
- *  each type's expression, and the recency of what it shows. */
-export type TFilterReport = { overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; queries: Record<string, string>; recency: TRecencyFilter };
+ *  and each type's expression. */
+export type TFilterReport = { overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; queries: Record<string, string> };
 
-const reportOf = ({ overrides, predicateOverrides, perTypeLimit, queries, recency, recencyScope }: z.infer<typeof StateSchema>): TFilterReport => ({
+const reportOf = ({ overrides, predicateOverrides, perTypeLimit, queries }: z.infer<typeof StateSchema>): TFilterReport => ({
 	overrides,
 	hiddenPredicates: explicitlyHidden(predicateOverrides),
 	perTypeLimit,
 	queries,
-	recency: { preset: recency, scope: recencyScope },
 });
 
 export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
@@ -170,7 +149,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	/** The hidden/limit choice persists across reloads (ShuElement.persistFields). The main graph's key is shared by every
 	 *  embedded filter of the main graph; a host whose choices stay independent (a class browser scoped to the schema) provides
 	 *  its own graph scope, giving its filter its own store. */
-	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit", "queries", "recency", "recencyScope"] as const;
+	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit", "queries"] as const;
 	/** The graph scope the host above it provides. */
 	readonly #scope = consumeGraphScope(this);
 
@@ -194,7 +173,8 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	private knownClusters = new Map<string, TCluster>();
 	private valuesRequested = new Set<string>();
 	private quads: TQuad[] = [];
-	private activeAccessKeys: ReadonlySet<string> | null = null;
+	/** Whether the host read its records in the page's window of time, so the filter states every one it holds, and not those before the time cursor alone. */
+	private takesWindow = false;
 	/** The type an index states as the host's subject, which scopes the legend as it scopes the graph, or null for the whole store. */
 	private subject: string | null = null;
 	/** The type of the record the page's shared selection is on, or null where it isn't on one. */
@@ -210,11 +190,11 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	 * arrives or the quad set changes; the filter takes it from there and
 	 * re-derives its legend on every TIME_SYNC.
 	 */
-	setSource(knownClusters: Map<string, TCluster>, quads: TQuad[], activeAccessKeys: ReadonlySet<string> | null, subject: string | null): void {
+	setSource(knownClusters: Map<string, TCluster>, quads: TQuad[], subject: string | null, takesWindow: boolean): void {
 		this.knownClusters = knownClusters;
 		this.quads = quads;
-		this.activeAccessKeys = activeAccessKeys;
 		this.subject = subject;
+		this.takesWindow = takesWindow;
 		this.requestUpdate();
 	}
 
@@ -298,19 +278,23 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	setVisiblePredicates(predicates: string[]): void {
 		const keep = new Set(predicates);
 		const predicateOverrides = { ...this.state.predicateOverrides };
-		for (const { predicate } of derivePredicates(this.#timeline.shownBy(this.quads))) predicateOverrides[predicate] = keep.has(predicate);
+		for (const { predicate } of derivePredicates(this.#shown())) predicateOverrides[predicate] = keep.has(predicate);
 		this.setState({ predicateOverrides });
 		this.dispatchChange();
 	}
 
+	/** Whether the host's records are those of a window of time, which its read selected and counted. */
+	get #inWindow(): boolean {
+		return this.takesWindow && pageWindowStated() !== undefined;
+	}
+
+	/** The quads the host shows: every one it read in a window of time, else those at or before the time cursor. */
+	#shown(): TQuad[] {
+		return this.#inWindow ? this.quads : this.#timeline.shownBy(this.quads);
+	}
+
 	private deriveClusters(visibleQuads: TQuad[]): TCluster[] {
-		return projectFilterClusters({
-			knownClusters: this.knownClusters,
-			allQuads: this.quads,
-			visibleQuads,
-			timeCursor: this.#timeline.cursor,
-			recencyActive: this.activeAccessKeys !== null,
-		});
+		return projectFilterClusters({ knownClusters: this.knownClusters, allQuads: this.quads, visibleQuads, timeCursor: this.#inWindow ? null : this.#timeline.cursor });
 	}
 
 	private clampLimit(raw: string): number {
@@ -329,18 +313,6 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 
 	private onLimitChange = (e: Event): void => {
 		this.setState({ perTypeLimit: this.clampLimit((e.target as HTMLInputElement).value) });
-		this.dispatchChange();
-	};
-
-	private onRecencyChange = (e: Event): void => {
-		this.setState({ recency: (e.target as HTMLSelectElement).value });
-		this.dispatchChange();
-	};
-
-	private onRecencyScopeChange = (e: Event): void => {
-		const parsed = AccessScopeSchema.safeParse((e.target as HTMLSelectElement).value);
-		if (!parsed.success) return;
-		this.setState({ recencyScope: parsed.data });
 		this.dispatchChange();
 	};
 
@@ -436,7 +408,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	};
 
 	render(): TemplateResult {
-		const visibleQuads = filterQuadsByAccess(this.#timeline.shownBy(this.quads), this.activeAccessKeys); // ONE time- and recency-filtered pass, shared by clusters, predicates and count
+		const visibleQuads = this.#shown(); // ONE time-filtered pass, shared by clusters, predicates and count
 		const clusters = this.deriveClusters(visibleQuads)
 			.slice()
 			.sort((a, b) => a.type.localeCompare(b.type));
@@ -498,18 +470,6 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			perTypeLimit: html`<shu-field label=${FILTER_TERM.perTypeLimit.label} term=${FILTER_TERM.perTypeLimit.iri}>
 				<input type="range" data-concern=${SHU_CONCERNS["graph-filter-limit"]} min="10" max=${MAX_PER_TYPE_LIMIT} step="1" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
 				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-limit-value"]}>${this.state.perTypeLimit}</span>
-			</shu-field>`,
-			activity: html`<shu-field label=${FILTER_TERM.activity.label} term=${FILTER_TERM.activity.iri}>
-				<select data-concern=${SHU_CONCERNS["graph-filter-recency"]} @change=${this.onRecencyChange}>
-					${RECENCY_PRESETS.map((p) => optionTpl(p.value, this.state.recency, p.label))}
-				</select>
-				${
-					this.state.recency === RECENCY_ALL
-						? ""
-						: html`<select ${labelledAs(RECENCY_SCOPE_LABEL)} data-concern=${SHU_CONCERNS["graph-filter-recency-scope"]} @change=${this.onRecencyScopeChange}>
-							${Object.entries(SCOPE_LABELS).map(([scope, label]) => optionTpl(scope, this.state.recencyScope, label))}
-						</select>`
-				}
 			</shu-field>`,
 			quads: html`<span class="quad-count" title=${FILTER_TERM.quads.iri} ${descriptionOf(FILTER_TERM.quads.iri)}>${visibleQuads.length} ${FILTER_TERM.quads.label}</span>`,
 		};

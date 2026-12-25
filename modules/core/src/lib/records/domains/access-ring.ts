@@ -11,7 +11,6 @@ import {
 } from "../../domains/resources.js";
 import { PROV_ACTIVITY } from "../../domains/vocabularies.js";
 import { declareDomain } from "../../domains/declared-at.js";
-import { referencedNames, type TRecordName } from "./unit.js";
 
 /** Maximum number of accesses of one level a store's ring holds, and of accesses a reader is given. */
 export const ACCESS_RING_CAPACITY = 1000;
@@ -55,45 +54,10 @@ export const StoreAccessSchema = PersistedVertexSchema.extend({
 	[STORE_ACCESS_FIELD.accessLevel]: AccessLevelSchema,
 });
 
-/** A `StoreAccess` record as a page states it: its fields, with the record it accessed as the reference of its edge. */
-const StoreAccessVertexSchema = StoreAccessSchema.extend({ [STORE_ACCESS_FIELD.accessed]: z.unknown().transform((stated, ctx) => accessedIn(stated, ctx)) });
-export type TStoreAccessVertex = z.output<typeof StoreAccessVertexSchema>;
-
-/** Why a `StoreAccess` record that doesn't reference one record isn't read. */
-export const ACCESSED_UNREAD = "the access states no single record it accessed";
-function accessedIn(stated: unknown, ctx: z.RefinementCtx): TRecordName {
-	const [name, ...others] = referencedNames(stated);
-	if (name !== undefined && others.length === 0) return name;
-	ctx.addIssue({ code: "custom", message: ACCESSED_UNREAD });
-	return z.NEVER;
-}
-
-/** Page schema returned by `graphQuery` over `StoreAccess`. */
-export const StoreAccessPageSchema = z.object({ vertices: z.array(StoreAccessVertexSchema) });
-
-/** Builds a `graphQuery` JSON payload for `StoreAccess` from recency parameters and an access level. */
-export function storeAccessQueryJson(opts: TRecentAccessParams, accessLevel: z.output<typeof AccessQueryLevelSchema>): string {
-	const clauses: string[] = [];
-	if (opts.scope === ACCESS_SCOPE.reads) clauses.push(`${STORE_ACCESS_FIELD.accessKind} value "${ACCESS_KIND.read}"`);
-	else if (opts.scope === ACCESS_SCOPE.writes) clauses.push(`${STORE_ACCESS_FIELD.accessKind} value "${ACCESS_KIND.write}"`);
-	if (opts.since !== undefined) clauses.push(`${STORE_ACCESS_FIELD.generatedAtTime} some xsd:dateTime[>= "${new Date(opts.since).toISOString()}"]`);
-	return JSON.stringify({
-		label: STORE_ACCESS_LABEL,
-		limit: opts.limit,
-		[STORE_ACCESS_FIELD.accessLevel]: accessLevel,
-		...(clauses.length > 0 ? { expression: clauses.join(" and ") } : {}),
-	});
-}
-
-/** Converts a `StoreAccess` vertex returned by `graphQuery` into a `TAccessEntry`. */
-export function storeAccessToEntry(vertex: TStoreAccessVertex): TAccessEntry {
-	return {
-		kind: vertex[STORE_ACCESS_FIELD.accessKind],
-		...vertex[STORE_ACCESS_FIELD.accessed],
-		accessLevel: vertex[STORE_ACCESS_FIELD.accessLevel],
-		at: Date.parse(vertex[STORE_ACCESS_FIELD.generatedAtTime]),
-	};
-}
+/** The query of the first access a store still holds. Its ring keeps the latest accesses alone, so one made before that isn't held. */
+export const FIRST_ACCESS = { label: STORE_ACCESS_LABEL, sortBy: STORE_ACCESS_FIELD.generatedAtTime, sortOrder: "asc" } as const;
+/** Returns when the access that `record` states was made. */
+export const accessedAt = (record: unknown): string => StoreAccessSchema.pick({ [STORE_ACCESS_FIELD.generatedAtTime]: true }).parse(record)[STORE_ACCESS_FIELD.generatedAtTime];
 
 /** Parameters of a recent-access read: how many entries, the earliest and the latest epoch ms, which kinds, and the caller's access level. */
 export const RecentAccessOptsSchema = z.object({
@@ -104,7 +68,6 @@ export const RecentAccessOptsSchema = z.object({
 	accessLevel: AccessQueryLevelSchema,
 });
 export type TRecentAccessOpts = z.output<typeof RecentAccessOptsSchema>;
-export type TRecentAccessParams = Pick<TRecentAccessOpts, "limit" | "since" | "scope">;
 
 const TEXT_COLUMN = "TEXT";
 

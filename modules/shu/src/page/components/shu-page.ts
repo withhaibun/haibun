@@ -51,7 +51,11 @@ import "./shu-column-pane.js";
 import "./shu-graph-query.js";
 import "./shu-index-summary.js";
 import "./shu-page-strip.js";
-import { refusalTpl } from "./load-renders.js";
+import { loadRefusalTpl, refusalTpl } from "./load-renders.js";
+import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
+import { AccessHorizonController } from "../controllers/access-horizon-controller.js";
+import { followWindowEnd } from "../controllers/page-window-controller.js";
+import { instantSaid } from "../controllers/clock-controller.js";
 import "./shu-live-region.js";
 
 /** The page's layout. The page is as tall as the window, a refusal of the whole page takes the height it needs, and the app container the rest, so the page
@@ -123,6 +127,17 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		}
 	}
 
+	/** From when the instance holds the accesses of its records, where the page's window of accesses begins before it. */
+	readonly #horizon = new AccessHorizonController(this);
+
+	#horizonTpl(): TemplateResult | typeof nothing {
+		const horizon = this.#horizon.page;
+		if (horizon === undefined || horizon === null) return loadRefusalTpl(this.#horizon);
+		const { since } = horizon;
+		const held = since === undefined ? "hasn't recorded an access" : `holds accesses since ${instantSaid(since)}`;
+		return scopeNoticeTpl(SCOPE_NOTICE.horizon, html`This instance ${held}, so the page's window leaves out the records accessed earlier.`);
+	}
+
 	createRenderRoot(): HTMLElement {
 		return this;
 	}
@@ -187,6 +202,8 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	protected override onConnected(): void {
 		this.autoTeardown(unloadedPart().subscribe(() => this.requestUpdate()));
 		this.watchSignal(addressRefusal());
+		this.autoTeardown(followWindowEnd());
+		void this.#horizon.run();
 		// The layout styles the document's elements, as the page renders into light DOM, so it is a stylesheet of the document.
 		if (document.getElementById(LAYOUT_STYLE_ID) === null) {
 			const style = document.createElement("style");
@@ -341,7 +358,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		const refused = hasEventStream() ? streamRefusal().get() : null;
 		const stream = refused === null ? nothing : refusalTpl(refused, { target: SHU_CONCERNS["stream-refused"] });
 		const notKept = this.#notKept.map(({ name, refusal }) => html`<div>${fileNotKeptSaid(name)} ${refusalTpl(refusal)}</div>`);
-		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${address}${stream}${notKept}${this.#content()}`;
+		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${address}${stream}${this.#horizonTpl()}${notKept}${this.#content()}`;
 	}
 
 	/** What the page shows: the key to give where the reader may not read, why the page didn't start, or the page's columns. */

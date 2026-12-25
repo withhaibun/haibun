@@ -241,26 +241,13 @@
 				"additionalProperties": {
 					"type": "string"
 				}
-			},
-			"recency": {
-				"type": "string"
-			},
-			"recencyScope": {
-				"type": "string",
-				"enum": [
-					"both",
-					"reads",
-					"writes"
-				]
 			}
 		},
 		"required": [
 			"overrides",
 			"predicateOverrides",
 			"perTypeLimit",
-			"queries",
-			"recency",
-			"recencyScope"
+			"queries"
 		]
 	},
 	"shu-graph-source": {

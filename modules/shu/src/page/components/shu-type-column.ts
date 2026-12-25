@@ -17,6 +17,7 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { queryWindowRead } from "../controllers/read-controller.js";
 import type { TWindowQuery } from "../pipelines/read-records.js";
+import { LEVEL_AND_WINDOW } from "../controllers/selection-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { loadTpl } from "./load-renders.js";
@@ -90,7 +91,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 
 	/** What the column reads of the type's individuals: each page the reader reaches, read as the table reaches it. */
 	#readInstances: () => Promise<TCallOutcome<WindowedSource<VertexData>>> = () => Promise.resolve({ ok: true, value: arrayWindowedSource<VertexData>([], []) });
-	readonly #instancesRead = new LoadController<WindowedSource<VertexData>>(this, () => this.#readInstances());
+	readonly #instancesRead = new LoadController<WindowedSource<VertexData>>(this, () => this.#readInstances(), undefined, LEVEL_AND_WINDOW);
 
 	/** The type's individuals the column holds, or an empty source before its read completes. */
 	get #instances(): WindowedSource<VertexData> {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
 import { arrivedAt, indexMinimizedAtOpening, patched, routeHash, statedBy, statedByQuery } from "./address.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { INITIAL_ROUTE, ROUTE_PARAMS, RoutePatchSchema, RouteStateSchema, type TRoutePatch, type TRouteState } from "../domains/route.js";
@@ -13,6 +14,10 @@ const EVERY: TRouteState = RouteStateSchema.parse({
 	order: "asc",
 	offset: 40,
 	access: Access.opened,
+	at: "2026-12-15T14:00:00.000Z",
+	span: "4h",
+	by: WINDOW_BY.read,
+	basis: TIME_BASIS.valid,
 	x: 'size some xsd:integer[>= "1"^^xsd:integer, <= "9"^^xsd:integer]',
 	layout: "thread",
 	scene: "proof",
@@ -56,9 +61,12 @@ describe("the address of a route", () => {
 		expect(statedByQuery("?label=Researcher")).toEqual(statedBy("#?label=Researcher"));
 	});
 
-	it.each(["order=sideways", "offset=abc", "offset=-3", "access=Private", "layout=grid", "ask-at=noon"])("names the parameter of %s as malformed, and reads the rest", (text) => {
-		expect(statedBy(`#?label=Email&${text}`)).toEqual({ patch: { label: "Email" }, malformed: [text.split("=")[0]] });
-	});
+	it.each(["order=sideways", "offset=abc", "offset=-3", "access=Private", "layout=grid", "ask-at=noon", "at=yesterday", "span=1fortnight", "span=0h", "by=seen", "basis=guessed"])(
+		"names the parameter of %s as malformed, and reads the rest",
+		(text) => {
+			expect(statedBy(`#?label=Email&${text}`)).toEqual({ patch: { label: "Email" }, malformed: [text.split("=")[0]] });
+		},
+	);
 
 	it("reads a parameter without a value, and one the route doesn't declare, as stating nothing", () => {
 		expect(statedBy("#?label=&col=&utm=mail&q=door")).toEqual({ patch: { q: "door" }, malformed: [] });

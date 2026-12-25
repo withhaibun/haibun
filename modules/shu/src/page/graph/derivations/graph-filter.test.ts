@@ -8,17 +8,7 @@ import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { factDomainDefinition } from "@haibun/core/lib/records/domains/facts.js";
 import { NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL, noteDomainDefinition, Access } from "@haibun/core/lib/domains/resources.js";
 import { principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
-import {
-	projectFilterClusters,
-	effectiveHiddenTypes,
-	groupChips,
-	parseRecencyPreset,
-	filterQuadsByAccess,
-	accessKeysOf,
-	subjectScopedOverrides,
-	typesOfGroups,
-	offeredTypes,
-} from "./graph-filter.js";
+import { projectFilterClusters, effectiveHiddenTypes, groupChips, subjectScopedOverrides, typesOfGroups, offeredTypes } from "./graph-filter.js";
 import { getTitledBy, instrumentationTypes } from "../../controllers/catalog-controller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -212,31 +202,5 @@ describe("declared labeling property (topology.displayLabel) reaches the browser
 
 	it("doesn't hide a domain type for being hard to title: a declared type draws like any other", () => {
 		expect(effectiveHiddenTypes(types, {}, instrumentationTypes())).toEqual([]);
-	});
-});
-
-describe("recency preset and access-key filtering", () => {
-	it("parses all, window, and last-N presets", () => {
-		expect(parseRecencyPreset("all", 1_000_000)).toBeNull();
-		expect(parseRecencyPreset("window:300000", 1_000_000)).toEqual({ limit: 1000, since: 700_000 });
-		expect(parseRecencyPreset("last:20", 1_000_000)).toEqual({ limit: 20 });
-	});
-
-	it("filters quads by active access keys and derives counts when recency is active", () => {
-		const keys = accessKeysOf([{ kind: "write", label: "Kihan", id: "a", accessLevel: "private", at: 100 }]);
-		const all = [quad("Kihan", "a"), quad("Kihan", "b"), quad("Person", "x")];
-		const visible = filterQuadsByAccess(all, keys);
-		expect(visible.map((q) => q.subject)).toEqual(["a"]);
-		const clusters = projectFilterClusters({
-			knownClusters: new Map([
-				["Kihan", cluster("Kihan", 7)],
-				["Person", cluster("Person", 3)],
-			]),
-			allQuads: all,
-			visibleQuads: visible,
-			timeCursor: null,
-			recencyActive: true,
-		});
-		expect(clusters.map((c) => ({ type: c.type, totalCount: c.totalCount }))).toEqual([{ type: "Kihan", totalCount: 1 }]);
 	});
 });

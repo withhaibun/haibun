@@ -39,6 +39,8 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
+import { selectWindow } from "../controllers/page-window-controller.js";
 import { HISTORY, navigate } from "../controllers/route-controller.js";
 
 const make = () => new ShuGraphQuery();
@@ -72,6 +74,24 @@ describe("shu-graph-query → viewQuery", () => {
 			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
 			await nextTask();
 			expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([AccessQuery.all, Access.private]);
+		});
+	});
+
+	it("reads once in each window of time a reader chooses, and again at every time as the address returns to it", async () => {
+		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue(onePage("door-note"));
+		navigate({ q: "door" }, { history: HISTORY.replace });
+		const search = window.location.hash;
+		await withIndex(async (el) => {
+			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+			selectWindow({ at: "2026-12-15T15:00:00.000Z", span: "4h" });
+			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+			await el.updateComplete;
+			expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["query-summary"]))?.textContent).toContain("4h");
+			arriveAt(search);
+			await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+			await nextTask();
+			const written = { by: WINDOW_BY.written, basis: TIME_BASIS.generated, from: "2026-12-15T11:00:00.000Z", to: "2026-12-15T15:00:00.000Z" };
+			expect(read.mock.calls.map(([payload]) => payload.window)).toEqual([undefined, written, undefined]);
 		});
 	});
 

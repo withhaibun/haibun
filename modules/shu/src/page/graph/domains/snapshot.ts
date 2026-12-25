@@ -4,6 +4,7 @@
  */
 import type * as z from "zod";
 import { ClusteredQuadsSchema, type TClusteredQuads, type TQuad } from "@haibun/core/lib/quad-types.js";
+import type { TPageWindow } from "../../domains/page-window.js";
 import { TaskStatesReadSchema, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 
 /** The per-type sample a snapshot reads where a view hasn't chosen one. */
@@ -27,13 +28,14 @@ export type TCarriedSnapshot = z.infer<typeof CarriedSnapshotSchema>;
 /** A snapshot a view reads, with the task states the site read with it, or that a report carries for the graph it holds. */
 export type TReadSnapshot = TGraphSnapshot & { taskStates?: TTaskStatesRead };
 
-/** The query of each type a read narrows to the records it selects, by the type. */
-export type TNarrowedTypes = Readonly<Record<string, string>>;
+/** What a read narrows a scope's records by: the query of each type it narrows to the records it selects, by the type, and the window of time as the page states it,
+ *  undefined for the records of every time. */
+export type TNarrowing = { queries: Readonly<Record<string, string>>; pageWindow: TPageWindow | undefined };
 
-/** What a snapshot that holds `held` takes of the `quads` the page merges, given the types its read narrowed and the keys of the records a reader
+/** What a snapshot that holds `held` takes of the `quads` the page merges, given what its read narrowed it by and the keys of the records a reader
  *  revealed in it (`subjectKey`), whether the quads leave it behind the store, and the keys of the records they state at a level its read doesn't return. */
 export type TMergeRule = (
 	held: readonly TQuad[],
 	quads: readonly TQuad[],
-	read: { queries: TNarrowedTypes; pinned: ReadonlySet<string> },
+	read: TNarrowing & { pinned: ReadonlySet<string> },
 ) => { taken: TQuad[]; behind: boolean; moved: ReadonlySet<string> };

@@ -14,7 +14,7 @@ export type TFilterRow = (typeof FILTER_ROW)[keyof typeof FILTER_ROW];
  *  at its right end. Each key names a control the filter builds; the row's declaration alone states which trail. */
 export const FILTER_ROW_CONTROLS: Partial<Record<TFilterRow, { leading: readonly string[]; trailing: readonly string[] }>> = {
 	[FILTER_ROW.tools]: { leading: ["words"], trailing: ["showOnly", "clearQueries"] },
-	[FILTER_ROW.settings]: { leading: ["schema", "perTypeLimit", "activity"], trailing: ["quads"] },
+	[FILTER_ROW.settings]: { leading: ["schema", "perTypeLimit"], trailing: ["quads"] },
 };
 
 /** The row of the view's own settings, which the host fills through the filter's `view-settings` slot. It is not one of `FILTER_ROWS`, since the
@@ -44,7 +44,7 @@ export const FILTER_ROWS: readonly { row: TFilterRow; label: string; iri?: strin
 		row: FILTER_ROW.properties,
 		about: "The predicates of the statements in the graph. shown/total: how many statements of each predicate the graph shows, out of those it loaded.",
 	},
-	{ row: FILTER_ROW.settings, label: "sample", about: "How many records of each class the graph loads, and from what period." },
+	{ row: FILTER_ROW.settings, label: "sample", about: "How many records of each class the graph loads." },
 ];
 
 /** Returns what a row's name shows on hover: what the row holds, and the IRI of the standard term it is named by. */

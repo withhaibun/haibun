@@ -4,6 +4,7 @@
  * keeps the delay held under its name, so a burst runs once after the first one.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
+import { formatInstant, readerZone } from "../derivations/time-format.js";
 import { pageClock } from "../root.js";
 
 /** How long typing rests before a search for what a reader typed is made. */
@@ -12,6 +13,9 @@ export const SEARCH_DEBOUNCE_MS = 300;
 /** Calls `fn` after `ms` milliseconds through the page's clock, and returns the call that cancels it. An element that
  *  isn't a Lit host holds the cancel and calls it as it leaves the page. */
 export const delay = (ms: number, fn: () => void): (() => void) => pageClock().after(ms, fn);
+
+/** Returns the instant `value` in the words of the reader's zone, as it stands to now. */
+export const instantSaid = (value: string | number): string => formatInstant(new Date(value).toISOString(), new Date(pageClock().now()), readerZone());
 
 export class ClockController implements ReactiveController {
 	readonly #held = new Map<string, () => void>();

@@ -199,6 +199,11 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	protected override graphScope(): TGraphScope {
 		return BROWSER_SCOPE;
 	}
+	/** The schema and the evidence it is pruned against have no time, so the browser reads the records of every time. */
+	protected override get takesWindow(): boolean {
+		return false;
+	}
+
 	/** Always fetch the full set (the schema is small): visibility is client-side, and a full request keeps the served
 	 *  schema pruned against complete evidence. */
 	protected override get narrowsRefetchToVisible(): boolean {
@@ -360,6 +365,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			site: this.cgState.site,
 			perTypeLimit: this.cgState.perTypeLimit,
 			timeCursor: this.timeline.cursor,
+			window: undefined,
 			// The class browser draws the schema's types, not task records, so it reads no task states and has no reference to a record the store doesn't hold.
 			taskStates: new Map(),
 			references: [],

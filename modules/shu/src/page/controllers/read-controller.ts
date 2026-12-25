@@ -43,6 +43,7 @@ import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TApproveCall } from "@haibun/core/lib/rpc-wire.js";
 import { RPC_METHOD } from "../../domains/elements.js";
 import { cachedGraph, pageReadDeclarations, readsHeldGraph } from "../client-cache/controllers/device-controller.js";
+import { pageSelection } from "./page-window-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
 import { readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import type { TAccessQueryLevel } from "../domains/view-query.js";
@@ -210,13 +211,13 @@ export const recordRead = (label: string, id: string): Promise<CallStep.TCallOut
 /** Returns the rows a graph query names, or the refusal. */
 export const queryRead = (query: Reads.TPageQuery): Promise<CallStep.TCallOutcome<TGraphQueryResult>> => CallStep.outcomeOf(() => queryGraph(query));
 
-/** Returns the rows `query` names from its offset at the page's access level, as a source that reads each later window at that level as a table
- *  reaches it, or the refusal. */
+/** Returns the rows `query` names from its offset, of the records the page selects (`pageSelection`), as a source that reads each later window of rows of the
+ *  same records as a table reaches it, or the refusal. */
 export async function queryWindowRead(query: Reads.TWindowQuery): Promise<CallStep.TCallOutcome<WindowedSource<Record<string, unknown>>>> {
-	const leveled = { ...query, accessLevel: appAccessLevel() };
-	const first = await queryRead(leveled);
+	const selecting = { ...query, ...pageSelection() };
+	const first = await queryRead(selecting);
 	if (!first.ok) return first;
-	return { ok: true, value: querySource(leveled, first.value, query.bound.limit) };
+	return { ok: true, value: querySource(selecting, first.value, query.bound.limit) };
 }
 
 /** Returns the rows `query` names as a source that holds `held`, the rows from the query's offset, and reads each later window of `size` rows, and where a

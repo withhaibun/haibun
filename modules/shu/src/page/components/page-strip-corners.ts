@@ -1,6 +1,6 @@
 /**
  * The corner controls on the page strip and the one popover they open: the settings, the level records are selected at with the
- * authority a reader holds, the time offset with actuality's playback, and the full text of the page's status. One corner
+ * authority a reader holds, the time offset with the page's window of time and actuality's playback, and the full text of the page's status. One corner
  * is open at a time. The popover floats in the top layer above the strip, so it doesn't cover a docked pane's input line.
  */
 import { ObserverController } from "../controllers/observer-controller.js";
@@ -10,6 +10,7 @@ import { controlState, roleOf, labelledAs } from "./accessible-attributes.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
+import { pageWindowSaid } from "../controllers/page-window-controller.js";
 import { AuthorityController } from "../controllers/authority-controller.js";
 import { PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
@@ -33,6 +34,7 @@ import type { TViewDrawerUpdate } from "../controllers/view-drawer-controller.js
 import type { ShuColumnPane } from "./shu-column-pane.js";
 import "./shu-theme-switch.js";
 import "./shu-playback.js";
+import "./shu-time-window.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -121,6 +123,19 @@ const LIVE_OFFSET: TTimeOffset = { label: "now", described: LATEST_MOMENT };
 // who speaks the visible label reaches the control (WCAG 2.5.3, axe's label-content-name-mismatch).
 /** The log corner's accessible name: the label it shows, then the log at the moment the label describes. */
 export const timeOffsetName = (offset: TTimeOffset): string => `${offset.label}: the log at ${offset.described}`;
+
+/** What the log corner states: the page's window of time where the route states one, whose end the time cursor shares, else the time offset. */
+function timeStated(offset: TTimeOffset): { label: string; name: string; title: string } {
+	const stated = pageWindowSaid();
+	if (stated === undefined)
+		return {
+			label: offset.label,
+			name: timeOffsetName(offset),
+			title: `Actuality's time: ${offset.described}. A press opens the log, whose rail moves the time, and the window of time the page shows.`,
+		};
+	const { label, said } = stated;
+	return { label, name: `${label}: the page shows ${said}`, title: `The page shows ${said}. A press opens the log and the window's controls.` };
+}
 
 /** What the corners read from the page strip: the pane a popover opens above, and the active pane. */
 type TPageStripCornersDeps = {
@@ -313,7 +328,7 @@ export class PageStripCorners implements ReactiveController {
 				: this.#open === CORNER.SETTINGS
 					? html`<shu-theme-switch></shu-theme-switch>`
 					: this.#open === CORNER.PLAYBACK
-						? html`<shu-playback></shu-playback>`
+						? html`<shu-time-window></shu-time-window><shu-playback></shu-playback>`
 						: this.#open === CORNER.STATUS
 							? html`<p class="status-full" data-copy=${this.#status}>${this.#status}</p>`
 							: this.#open === CORNER.TAP_ACTIONS
@@ -363,6 +378,7 @@ export class PageStripCorners implements ReactiveController {
 		const level = appAccessLevel();
 		const { holds, principals } = this.#summary;
 		const awaiting = this.#awaiting.count;
+		const time = timeStated(this.#timeOffset);
 		const { primed, copied } = getPageTapAction().state.get();
 		const primedLabel = primed === null ? undefined : SHU_SYMBOLS[primed].label;
 		return html`<span class="corner-controls" data-tap-toolbar>
@@ -377,8 +393,8 @@ export class PageStripCorners implements ReactiveController {
 				title=${`records stored at ${levelsChosen(level)}; ${holds} actions held, ${principals} principals${awaiting > 0 ? `; ${awaiting} awaiting your decision` : ""}`} data-concern=${SHU_CONCERNS["access-indicator"]} @click=${this.toggle(CORNER.ACCESS)}>${level}
 				${awaiting > 0 ? html`<span class="awaiting-count" title=${`${awaiting} awaiting your decision`}>${awaiting}</span>` : nothing}</button>
 
-			<button class="pane-icon corner-toggle time-offset" ${labelledAs(timeOffsetName(this.#timeOffset))} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
-				title=${`Actuality's time: ${this.#timeOffset.described}. A press opens the log, whose rail moves the time.`} data-concern=${SHU_CONCERNS["time-offset"]} @click=${this.onTimeOffsetClick}>${this.#timeOffset.label}</button>
+			<button class="pane-icon corner-toggle time-offset" ${labelledAs(time.name)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
+				title=${time.title} data-concern=${SHU_CONCERNS["time-offset"]} @click=${this.onTimeOffsetClick}>${time.label}</button>
 
 			<span class="tap-actions" data-tap-toolbar>
 				<button class="pane-icon corner-toggle tap-actions-toggle" ${labelledAs(SHU_SYMBOLS.tapActions.label)} title=${SHU_SYMBOLS.tapActions.label} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.TAP_ACTIONS)}

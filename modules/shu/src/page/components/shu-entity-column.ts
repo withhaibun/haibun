@@ -58,6 +58,7 @@ import {
 	getRels,
 	refContext,
 	locatingFieldOf,
+	validTimeFieldOf,
 	roleEdgeLabelSet,
 	getDeclaredEdgeLabel,
 	fromActorEdgeLabels,
@@ -119,6 +120,12 @@ import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/re
 import type { TCallOutcome, TWritten } from "../pipelines/call-step.js";
 import { readPageAgain, refusedRead, refusalAmong, type TPageRefusal } from "../domains/refusal.js";
 import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
+import { SCOPE_NOTICE, scopeNoticeTpl, type TNoticeControl } from "./shu-scope-notice.js";
+import { WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
+import { includeInWindow, pageWindowSaid, pageWindowStated, selectWindow } from "../controllers/page-window-controller.js";
+import { WindowMembershipController } from "../controllers/window-membership-controller.js";
+import { placedAt } from "../derivations/page-window.js";
+import { EVERY_TIME } from "../domains/page-window.js";
 import { referenceTpl } from "./reference-statement.js";
 import { referenceCauseOf, unheldTargets } from "../derivations/reference.js";
 import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
@@ -391,6 +398,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		void this.#servedContext.follow(label);
 		void this.#claimsRead.follow(undefined);
 		void this.#incoming.follow(undefined);
+		void this.#membership.follow(undefined);
 	}
 
 	/** Write a note the reader authored in the body, and re-resolve so it reads back anchored. The body reports what was
@@ -447,6 +455,24 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The records that reach the record the column shows, in a group for each relation that points at its type. */
 	readonly #incoming = new IncomingGroupsController(this);
 
+	/** Whether the page's window of time holds the record the column shows, undefined until it is read. */
+	readonly #membership = new WindowMembershipController(this);
+
+	/** The notice that the page's window doesn't hold the record, which stays readable since the reader opened it by name, with what shows a window that does. */
+	#outsideTpl(): TemplateResult | typeof nothing {
+		const stated = pageWindowStated();
+		if (stated === undefined || this.vertex === null) return nothing;
+		if (this.#membership.page !== false) return loadRefusalTpl(this.#membership);
+		const time = stated.by === WINDOW_BY.written ? placedAt(this.vertex, validTimeFieldOf(this.state.persistedAs), stated.basis) : undefined;
+		const controls: TNoticeControl[] = [
+			...(stated.at === null ? [] : [{ does: "now" as const, press: () => selectWindow({ at: null }) }]),
+			...(time === undefined
+				? [{ does: "every" as const, press: () => selectWindow({ at: null, span: EVERY_TIME }) }]
+				: [{ does: "include" as const, press: () => includeInWindow(time) }]),
+		];
+		return scopeNoticeTpl(SCOPE_NOTICE.outside, html`This record is outside the window of time the page shows: ${pageWindowSaid()?.said}.`, controls);
+	}
+
 	/** Returns the types the open record names in the edge field its type maps to `targetCollection`, or an empty list where its type
 	 *  doesn't map one, as a record other than a ticker's doesn't. */
 	private targetTypes(persistedAs: string): string[] {
@@ -473,6 +499,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const { persistedAs, id } = address;
 		void this.#claimsRead.follow({ label: persistedAs, id }, result);
 		void this.#servedContext.follow(persistedAs);
+		void this.#membership.follow({ label: persistedAs, id }, result);
 		this.#targets.follow(this.targetTypes(persistedAs));
 		void this.#incoming.follow(result.incomingCount.total > 0 ? { label: persistedAs, id } : undefined, result);
 	}
@@ -653,7 +680,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			address !== undefined
 				? html`<p>${linkTpl(unificationHref(UNIFICATION_PARAM.PLAN, recordCriterionAddress(address)), PLAN_A_PATH_SAID, { concern: pageConcern("entity-plan") })}</p>`
 				: nothing;
-		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${missed}${this.renderFromStore()}${identity}${recordStepsBar}${plan}${refused}${reading}${this.#renderEditedBody(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
+		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.#outsideTpl()}${missed}${this.renderFromStore()}${identity}${recordStepsBar}${plan}${refused}${reading}${this.#renderEditedBody(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
 	}
 
 	/** The field that shows the record's id as a link to the record, and the id field where another field shows it. A record whose id field and

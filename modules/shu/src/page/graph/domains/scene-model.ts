@@ -7,6 +7,7 @@ import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TUnresolved } from "../../derivations/task-states.js";
 import type { TStatesOf } from "../derivations/gantt-model.js";
 import type { GroupKeyMode } from "../derivations/grouping.js";
+import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import type { TLatestStep } from "../derivations/summary.js";
 import type { TAxisLegend, TViewForces } from "../components/render-type.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./snapshot.js";
@@ -25,6 +26,8 @@ export interface GraphSceneModel {
 	site?: string;
 	perTypeLimit: number;
 	timeCursor: number | null;
+	/** The window of time the records were read in, or undefined for the records of every time. */
+	window: TTimeWindow | undefined;
 	/** The task states of each subject the host's read of the snapshot states, which a node's mark and a gantt task read. */
 	taskStates: TStatesOf;
 	/** The records the host's read of task states found that the store doesn't hold, which the scene draws as reference nodes. */
@@ -87,6 +90,7 @@ export const DEFAULT_MODEL: GraphSceneModel = {
 	hiddenPredicates: [],
 	perTypeLimit: DEFAULT_PER_TYPE_LIMIT,
 	timeCursor: null,
+	window: undefined,
 	taskStates: new Map(),
 	references: [],
 };

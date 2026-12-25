@@ -1730,7 +1730,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const whole = this.graphJsonLd();
 		return {
 			...whole,
-			[PAGE_TERMS.next]: readsEveryStatement({ perTypeLimit: this.model.perTypeLimit, accessLevel: appAccessLevel() }),
+			[PAGE_TERMS.next]: readsEveryStatement({ perTypeLimit: this.model.perTypeLimit, accessLevel: appAccessLevel(), window: this.model.window }),
 			items: statedAboutFirst(whole.items, this.activeSubject),
 		};
 	}

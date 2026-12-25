@@ -1,0 +1,25 @@
+/**
+ * The window of time the page's route states: the records written, accessed or read in it are those the page's lists, searches, counts and graphs read. The
+ * window ends at `at`, or now where the route states no `at`, so that it moves with the time, and spans `span` before that.
+ */
+import * as z from "zod";
+import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
+
+/** The span of a window without a beginning. */
+export const EVERY_TIME = "all";
+/** The spans the page offers to choose from. */
+export const SPANS = [EVERY_TIME, "5m", "1h", "4h", "24h", "7d"] as const;
+
+const SECOND_MS = 1000;
+/** The units a span is stated in, each in milliseconds, the longest first. */
+export const SPAN_UNIT = { d: 86_400 * SECOND_MS, h: 3600 * SECOND_MS, m: 60 * SECOND_MS, s: SECOND_MS } as const;
+/** A span's text: the whole of time, or a count of a unit, such as `90m`. */
+export const SPAN_TEXT = new RegExp(`^(?:${EVERY_TIME}|(?<count>[1-9]\\d{0,8})(?<unit>[${Object.keys(SPAN_UNIT).join("")}]))$`);
+
+export const PageWindowSchema = z.object({
+	at: z.iso.datetime({ offset: true }).nullable().default(null).describe("The instant the page's window of time ends at, now where it is absent"),
+	span: z.string().regex(SPAN_TEXT).default(EVERY_TIME).describe("How long before its end the page's window of time begins"),
+	by: z.enum(WINDOW_BY).default(WINDOW_BY.written).describe("What places a record in the page's window of time"),
+	basis: z.enum(TIME_BASIS).default(TIME_BASIS.generated).describe("The time by which a record is written in the page's window of time"),
+});
+export type TPageWindow = z.infer<typeof PageWindowSchema>;

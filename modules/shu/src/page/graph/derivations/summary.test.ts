@@ -32,7 +32,7 @@ describe("the order a graph states itself in", () => {
 
 describe("the call that reads every statement", () => {
 	it("is a read of the graph as the view read it, so a reader carrying part of it asks for the rest", () => {
-		expect(readsEveryStatement({ perTypeLimit: 100, accessLevel: "all" })).toEqual({
+		expect(readsEveryStatement({ perTypeLimit: 100, accessLevel: "all", window: undefined })).toEqual({
 			method: RPC_METHOD.CLUSTERED_QUADS,
 			params: { perTypeLimit: 100 },
 			summary: "every statement this graph draws",
@@ -41,7 +41,7 @@ describe("the call that reads every statement", () => {
 	});
 
 	it("selects the records stored at the level the view states", () => {
-		expect(readsEveryStatement({ perTypeLimit: 100, accessLevel: "public" })).toEqual({
+		expect(readsEveryStatement({ perTypeLimit: 100, accessLevel: "public", window: undefined })).toEqual({
 			method: RPC_METHOD.CLUSTERED_QUADS,
 			params: { perTypeLimit: 100, selection: { accessLevel: "public" } },
 			summary: "every statement this graph draws",

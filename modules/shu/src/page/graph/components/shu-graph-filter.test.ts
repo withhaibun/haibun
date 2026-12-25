@@ -65,7 +65,7 @@ async function mount(schemaOnly: boolean, clusters: Map<string, TCluster> = CLUS
 	}
 	el.setAttribute("show-controls", "");
 	document.body.appendChild(el);
-	el.setSource(clusters, QUADS, null, subject);
+	el.setSource(clusters, QUADS, subject, !schemaOnly);
 	await drawn(el);
 	return el;
 }
@@ -358,7 +358,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		const aboutOf = (term: TTerm): string => (chipGroup(term) as Element & { description: string }).description;
 		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(aboutOf(term), term.label).toContain(term.iri);
 		const field = (term: TTerm): Element => named(`shu-field[label="${term.label}"]`);
-		for (const term of [FILTER_TERM.perTypeLimit, FILTER_TERM.activity]) expect(field(term).getAttribute("term"), term.label).toBe(term.iri);
+		expect(field(FILTER_TERM.perTypeLimit).getAttribute("term")).toBe(FILTER_TERM.perTypeLimit.iri);
 		const solo = named(`[data-concern="${SHU_CONCERNS["graph-filter-solo"]}"]`);
 		expect([solo.getAttribute("aria-label"), solo.getAttribute("aria-description")]).toEqual([FILTER_TERM.showOnly.label, FILTER_TERM.showOnly.iri]);
 		const quadCount = named(".quad-count");
@@ -478,7 +478,7 @@ describe("the property chip of the predicate that states a record's type", () =>
 		const el = document.createElement(SHU_TAG.GRAPH_FILTER) as ShuGraphFilter;
 		document.body.appendChild(el);
 		const typed: TQuad = { accessLevel: Access.private, subject: "Email-1", predicate: INSTANCE_OF, object: "Email", objectType: CLASS_LABEL, namedGraph: "Email", timestamp: 1 };
-		el.setSource(CLUSTERS, [...QUADS, typed], null, null);
+		el.setSource(CLUSTERS, [...QUADS, typed], null, true);
 		await el.updateComplete;
 		const group = el.shadowRoot?.querySelector(`${SHU_TAG.CHIP_GROUP}[name="${FILTER_TERM.properties.label}"]`) as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
 		await group?.updateComplete;
@@ -503,27 +503,6 @@ describe("a type chip's count", () => {
 		const group = Array.from(el.shadowRoot?.querySelectorAll(SHU_TAG.CHIP_GROUP) ?? []).find((g) => g.getAttribute("name") === FILTER_TERM.types.label);
 		const count = group?.shadowRoot?.querySelector(concernSelector({ concern: SHU_CONCERNS["chip-group-count"] }))?.textContent;
 		expect(count, "the graph draws the 2 sampled of a total that stopped at its ceiling").toBe(`2/${statedTotal({ total: COUNT_CEILING, saturated: true })}`);
-	});
-
-	it("offers a recency window/last-N control and dispatches graph-filter-change with recency", async () => {
-		const el = await mount(false);
-		let detail: { recency?: { preset: string; scope: string } } | undefined;
-		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, ((e: CustomEvent) => {
-			detail = e.detail;
-		}) as EventListener);
-		const recency = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-recency"])) as HTMLSelectElement;
-		expect(recency).not.toBeNull();
-		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-recency-scope"]))).toBeNull();
-		recency.value = "last:20";
-		recency.dispatchEvent(new Event("change"));
-		await drawn(el);
-		expect(detail?.recency).toEqual({ preset: "last:20", scope: "both" });
-		const scope = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-recency-scope"])) as HTMLSelectElement;
-		expect(scope).not.toBeNull();
-		scope.value = "reads";
-		scope.dispatchEvent(new Event("change"));
-		await drawn(el);
-		expect(detail?.recency).toEqual({ preset: "last:20", scope: "reads" });
 	});
 });
 

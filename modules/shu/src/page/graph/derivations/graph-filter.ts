@@ -3,7 +3,7 @@
  *
  * The filter chips show one entry per node type with a count. The derivation has two cases:
  *
- *   - Without a time cursor: the server snapshot's `TCluster` records hold the counts. Each carries `totalCount`,
+ *   - Without a time cursor, or in a window of time, whose read counted it: the server snapshot's `TCluster` records hold the counts. Each carries `totalCount`,
  *     `sampledCount` and `omittedCount`, so the legend can show `(sampled/total)` where the server truncated. A
  *     namedGraph that appears only in live (post-snapshot) quads gets a cluster with zero counts, so the legend
  *     matches what the diagram renders.
@@ -17,65 +17,13 @@
  * Each host (graph-view and external viewers) holds its own `knownClusters` map and quads, and passes them to
  * `filterEl.setSource(...)`. The filter's render calls this pure function with them.
  */
-import { subjectKey, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
-import type { TAccessEntry, TAccessScope } from "@haibun/core/lib/records/domains/access-ring.js";
-import { ACCESS_RING_CAPACITY } from "@haibun/core/lib/records/domains/access-ring.js";
+import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { isEdgeQuad } from "../../../derivations/graph-model.js";
 import type { TTypeGroup } from "@haibun/core/lib/domains/hypermedia.js";
 
-/** Recency preset value that disables recency filtering and shows every record. */
-export const RECENCY_ALL = "all";
-
-/** Recency preset prefixes for time-window and last-N filters. */
-const WINDOW_PREFIX = "window:";
-const LAST_PREFIX = "last:";
-
-/** Recency filter presets offered by `<shu-graph-filter>`: all, time windows, or last N reads/writes. */
-export const RECENCY_PRESETS = [
-	{ value: RECENCY_ALL, label: "All" },
-	{ value: `${WINDOW_PREFIX}300000`, label: "Last 5m" },
-	{ value: `${WINDOW_PREFIX}3600000`, label: "Last 1h" },
-	{ value: `${WINDOW_PREFIX}86400000`, label: "Last 24h" },
-	{ value: `${LAST_PREFIX}20`, label: "Last 20" },
-	{ value: `${LAST_PREFIX}50`, label: "Last 50" },
-	{ value: `${LAST_PREFIX}100`, label: "Last 100" },
-] as const;
-
-export type TRecencyFilter = { preset: string; scope: TAccessScope };
-
-/** Parses a recency preset string into store query bounds, or `null` when `RECENCY_ALL` is active. */
-export function parseRecencyPreset(preset: string, nowMs: number): { limit: number; since?: number } | null {
-	if (preset === RECENCY_ALL) return null;
-	if (preset.startsWith(WINDOW_PREFIX)) {
-		const ms = Number(preset.slice(WINDOW_PREFIX.length));
-		if (Number.isFinite(ms) && ms > 0) return { limit: ACCESS_RING_CAPACITY, since: Math.max(0, Math.floor(nowMs - ms)) };
-	}
-	if (preset.startsWith(LAST_PREFIX)) {
-		const count = Number(preset.slice(LAST_PREFIX.length));
-		if (Number.isInteger(count) && count > 0) return { limit: count };
-	}
-	return null;
-}
-
-/** The key of each record that recent-access entries name. */
-export const accessKeysOf = (entries: readonly TAccessEntry[]): Set<string> => new Set(entries.map(recordKey));
-
-/** Filters `quads` to records whose key appears in `activeKeys` (or returns `quads` when inactive). */
-export function filterQuadsByAccess(quads: TQuad[], activeKeys: ReadonlySet<string> | null): TQuad[] {
-	if (activeKeys === null) return quads;
-	return quads.filter((q) => activeKeys.has(subjectKey(q)));
-}
-
-export function projectFilterClusters(opts: {
-	knownClusters: Map<string, TCluster>;
-	allQuads: TQuad[];
-	visibleQuads: TQuad[];
-	timeCursor: number | null;
-	recencyActive?: boolean;
-}): TCluster[] {
-	if (opts.timeCursor === null && !opts.recencyActive) {
+export function projectFilterClusters(opts: { knownClusters: Map<string, TCluster>; allQuads: TQuad[]; visibleQuads: TQuad[]; timeCursor: number | null }): TCluster[] {
+	if (opts.timeCursor === null) {
 		const seen = new Set<string>();
 		const merged: TCluster[] = [];
 		for (const c of opts.knownClusters.values()) {

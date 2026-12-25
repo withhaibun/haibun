@@ -24,7 +24,7 @@ export function typeNotHeld(label: string, held: readonly string[]): TPageRefusa
 }
 
 /** Returns the page's access level, as its route states it, which each read and write of a record carries. The route is the level's one
- *  statement: a reader's choice writes it (`selectAccessLevel`), and each read a view shows follows it (`AccessLevelController`). A page without
+ *  statement: a reader's choice writes it (`selectAccessLevel`), and each read a view shows follows it (`SelectionController`). A page without
  *  a window, a test under Node, reads at every level. */
 export function appAccessLevel(): TAccessQueryLevel {
 	return typeof window === "undefined" ? AccessQuery.all : route().access;

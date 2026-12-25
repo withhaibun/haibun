@@ -56,7 +56,12 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	/** The read the column opened at: its rows, as a windowed source that reads each later window. */
 	#readPage: () => Promise<TCallOutcome<WindowedSource<VertexData>>> = () =>
 		Promise.resolve({ ok: false, refusal: { error: "This column was opened without a filter, so it has no records to list." } });
-	readonly #page = new LoadController<WindowedSource<VertexData>>(this, () => this.#readPage());
+	readonly #page = new LoadController<WindowedSource<VertexData>>(
+		this,
+		() => this.#readPage(),
+		undefined,
+		() => this.#query !== undefined,
+	);
 	/** The query the column read its rows through, which a sort header reads again; undefined where it lists the records whose edges reach one. */
 	#query: TWindowQuery | undefined = undefined;
 	/** The table and the source the column last gave it: the table draws again at each read, so a new table takes the source too. */

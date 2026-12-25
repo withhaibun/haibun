@@ -68,6 +68,20 @@ export function formatInstant(value: string, now: Date, { locale, timeZone }: TR
 	return `${dateFormat(locale, { timeZone, ...date }).format(instant)} ${time}`;
 }
 
+/** Returns `value` in the fewest words that place it, for a narrow control: its time on the reader's day, and its day otherwise, with the year of an earlier one. */
+export function formatInstantShort(value: string, now: Date, { locale, timeZone }: TReaderZone): string {
+	const instant = new Date(value);
+	const [at, today] = [calendarDay(instant, timeZone), calendarDay(now, timeZone)];
+	const day: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", ...(at.year === today.year ? {} : { year: "numeric" }) };
+	return dateFormat(locale, { timeZone, ...(at.day === today.day ? { hour: "2-digit", minute: "2-digit" } : day) }).format(instant);
+}
+
+/** The locale whose dates read as ISO 8601 writes them, a year first. */
+const ISO_LOCALE = "sv-SE";
+/** Returns the instant `at` in `timeZone` as a native date and time control holds it, such as `2026-12-15T14:00:00`. */
+export const localInstant = (at: number, timeZone: string): string =>
+	dateFormat(ISO_LOCALE, { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(at).replace(" ", "T");
+
 /** Returns a count in `locale`: grouped below a million, and in compact notation with one fraction digit from a million. */
 export const formatCount = (count: number, locale: string): string =>
 	new Intl.NumberFormat(locale, count < COMPACT_FROM ? { maximumFractionDigits: 0 } : { notation: "compact", maximumFractionDigits: 1 }).format(count);

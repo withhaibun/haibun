@@ -3,19 +3,18 @@
  * and the neighbourhood of a record a reader chooses (CA3D7).
  */
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
-import { PageRefused } from "../../domains/refusal.js";
 import { pageBound, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { pageConduit, registryScope } from "../../root.js";
+import { windowAt } from "../../derivations/page-window.js";
+import { pageClock, pageConduit, registryScope } from "../../root.js";
 import { pageGraphSnapshots } from "../root.js";
 import { readSteps } from "../../pipelines/read-steps.js";
 import { readSnapshot } from "../pipelines/snapshot.js";
 import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js";
 import { mergeAt } from "../derivations/snapshot-merge.js";
-import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot } from "../domains/snapshot.js";
+import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TNarrowing, type TReadSnapshot } from "../domains/snapshot.js";
 import { getOwnedEdges, getRels, getTitledBy } from "../../controllers/catalog-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
-import { incomingEdges, readIndividual, readsIncoming, callStep, heldSelectedRecords } from "../../controllers/read-controller.js";
-import { StoreAccessPageSchema, storeAccessQueryJson, storeAccessToEntry, type TAccessEntry, type TRecentAccessParams } from "@haibun/core/lib/records/domains/access-ring.js";
+import { incomingEdges, readIndividual, readsIncoming, heldSelectedRecords } from "../../controllers/read-controller.js";
 import { cachedGraph } from "../../client-cache/controllers/device-controller.js";
 import { holdServedOnDevice } from "../../client-cache/controllers/held-actualities-controller.js";
 import { carriedProducts } from "../../controllers/hydration-controller.js";
@@ -43,18 +42,21 @@ export class GraphDataController {
 	/** `scope` returns the snapshot the view reads, "" for the shared main graph or a view's own, at each read, since the view's graph scope arrives as the view connects. */
 	constructor(private readonly scope: () => string) {}
 
-	/** Read the scope's snapshot again, at `perTypeLimit`, of `types` or of every type, the records `queries` select of each type it names. */
-	readSnapshot(perTypeLimit: number, types: readonly string[] | undefined, queries: Readonly<Record<string, string>>): Promise<TReadSnapshot> {
+	/** Read the scope's snapshot again, at `perTypeLimit`, of `types` or of every type, the records `narrowing` selects: of each type its queries name, and in its
+	 *  window of time. */
+	readSnapshot(perTypeLimit: number, types: readonly string[] | undefined, narrowing: TNarrowing): Promise<TReadSnapshot> {
+		const [accessLevel, window] = [appAccessLevel(), narrowing.pageWindow === undefined ? undefined : windowAt(narrowing.pageWindow, pageClock().now())];
 		const scope = {
 			steps: () => readSteps(registryScope()),
 			conduit: pageConduit,
 			carried: carriedProducts,
 			held: cachedGraph,
 			model,
-			accessLevel: appAccessLevel(),
-			heldSelected: (queries: Readonly<Record<string, string>>) => heldSelectedRecords({ accessLevel: appAccessLevel(), queries }),
+			accessLevel,
+			window,
+			heldSelected: (queries: Readonly<Record<string, string>>) => heldSelectedRecords({ accessLevel, window, queries }),
 		};
-		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, queries });
+		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, ...narrowing });
 	}
 
 	/** Ends the pins of the records the reader revealed in the scope. Returns whether it held one. */
@@ -77,13 +79,5 @@ export class GraphDataController {
 		pinSubjects(pinned, this.scope());
 		mergeIntoSnapshots(quads);
 		return { types, incoming };
-	}
-
-	/** Reads recent read/write activity from the store through `graphQuery` at the page's access level. */
-	async readRecentAccess(opts: TRecentAccessParams): Promise<TAccessEntry[]> {
-		const query = storeAccessQueryJson(opts, appAccessLevel());
-		const outcome = await callStep("graphQuery", { query }, "graph: read recent store activity", StoreAccessPageSchema);
-		if (!outcome.ok) throw new PageRefused(outcome.refusal);
-		return outcome.value.vertices.map((vertex) => storeAccessToEntry(vertex));
 	}
 }

@@ -230,6 +230,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this,
 		(signal) => callStep(AXIOMS_FORMAT.step, { view: this.shownView() }, `the graph as ${AXIOMS_FORMAT.label}`, ViewAxiomsProductsSchema, signal),
 		() => this.mapAxioms(),
+		() => this.takesWindow,
 	);
 	/** The axioms the DL view maps onto the nodes and edges the scene draws; null outside the DL view. */
 	#overlay: TAxiomOverlay | null = null;
@@ -794,6 +795,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			site: this.cgState.site,
 			perTypeLimit: this.cgState.perTypeLimit,
 			timeCursor: this.timeline.cursor,
+			window: this.window,
 			taskStates: taskStatesShown(this.taskStatesRead).statesOf,
 			references: taskStatesShown(this.taskStatesRead).unresolved,
 		};
@@ -851,16 +853,16 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	}
 
 	/** What this graph view shows, as its source's read takes it: the records of each type it reads, the reader's filter
-	 *  choices, its prune, and its time cursor where it isn't at the live edge. */
+	 *  choices, its prune, and its window of time, or its time cursor where it has none and isn't at the live edge. */
 	private shownView(): TGraphView {
-		const cursor = this.timeline.cursor;
+		const [window, cursor] = [this.window, this.timeline.cursor];
 		return {
 			perTypeLimit: this.cgState.perTypeLimit,
 			accessLevel: appAccessLevel(),
 			overrides: this.shownTypes,
 			hiddenPredicates: this.cgState.hiddenPredicates,
 			prune: this.state.prune,
-			...(cursor === null ? {} : { timeCursor: cursor }),
+			...(window === undefined ? (cursor === null ? {} : { timeCursor: cursor }) : { window }),
 		};
 	}
 

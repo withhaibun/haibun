@@ -14,7 +14,9 @@ import { defineElement, isDefined, loadComponent } from "../controllers/element-
 import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { refusalTpl } from "./load-renders.js";
-import { html, css, type TemplateResult, unsafeCSS } from "lit";
+import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
+import { instantSaid } from "../controllers/clock-controller.js";
+import { html, css, nothing, type TemplateResult, unsafeCSS } from "lit";
 import { SHOW_CONTROLS_FIELD, ShuElement, ShowControlsSchema, type TAnyShuElement, type TLinkedData } from "./shu-element.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TGraphShown } from "./graph-shown.js";
@@ -47,12 +49,15 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 		shuBaseStyles,
 		css`
 		:host { ${unsafeCSS(SHU_VIEWPORT_CSS)} }
-		::slotted(*) { height: 100%; }
+		::slotted(*) { flex: 1 1 auto; min-height: 0; }
 	`,
 	];
 
 	/** Why the product's component isn't mounted, where it didn't load. */
 	#unmounted: TPageRefusal | undefined = undefined;
+
+	/** The moment of actuality the product is shown at, where it is one, in epoch milliseconds. */
+	#moment: number | undefined = undefined;
 
 	constructor() {
 		super(ShowControlsSchema, { showControls: false });
@@ -65,6 +70,7 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	openProducts(products: Record<string, unknown>, snapshotTime?: number): void {
 		this.replaceChildren();
 		this.#unmounted = undefined;
+		this.#moment = snapshotTime;
 		this.requestUpdate();
 		const tag = resolveUi(products).component;
 		if (!isDefined(tag)) {
@@ -98,7 +104,10 @@ export class ShuProductView extends ShuElement<typeof ShowControlsSchema> {
 	}
 
 	render(): TemplateResult {
-		return this.#unmounted === undefined ? html`<slot></slot>` : refusalTpl(this.#unmounted);
+		if (this.#unmounted !== undefined) return refusalTpl(this.#unmounted);
+		const moment = this.#moment;
+		const notice = moment === undefined ? nothing : scopeNoticeTpl(SCOPE_NOTICE.moment, html`This view shows actuality as of ${instantSaid(moment)}.`);
+		return html`${notice}<slot></slot>`;
 	}
 }
 

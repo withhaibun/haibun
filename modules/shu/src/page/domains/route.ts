@@ -7,6 +7,7 @@ import * as z from "zod";
 import { CHAT_VIEW_PARAM, CONVERSATION_PARAM, UNIFICATION_PARAM } from "../../domains/elements.js";
 import { recordOfCurie } from "@haibun/core/lib/records/domains/unit.js";
 import { VIEW_TYPES } from "../graph/domains/views.js";
+import { PageWindowSchema } from "./page-window.js";
 import { ViewQuerySchema } from "./view-query.js";
 
 /** The parameter that names one open column by its pane's entry, once for each column, in order. */
@@ -30,6 +31,7 @@ const text = (said: string) => z.string().min(1).nullable().default(null).descri
 
 export const RouteStateSchema = z.object({
 	...ViewQuerySchema.shape,
+	...PageWindowSchema.shape,
 	[SCENE_PARAM]: text("The graph's scene"),
 	[GRAPH_PARAM.LAYOUT]: z.enum(VIEW_TYPES).nullable().default(null).describe("The graph's layout"),
 	[GRAPH_PARAM.TYPES]: z.array(z.string().min(1)).default([]).describe("The types the graph draws"),

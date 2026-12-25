@@ -1,7 +1,7 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
-import { AccessLevelController } from "./access-level-controller.js";
+import { LEVEL_ALONE, SelectionController } from "./selection-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
 import * as OpenRecord from "../pipelines/open-record.js";
 import type { TWritten } from "../pipelines/call-step.js";
@@ -63,7 +63,7 @@ export class EntityController implements ReactiveController {
 	private label = "";
 	private id = "";
 	private unsubscribe: (() => void) | null = null;
-	readonly #level = new AccessLevelController(() => void this.open(this.label, this.id));
+	readonly #level = new SelectionController(() => void this.open(this.label, this.id), LEVEL_ALONE);
 
 	constructor(host: ReactiveControllerHost, onChange: (view: TEntityView) => void) {
 		this.host = host;

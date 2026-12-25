@@ -71,6 +71,9 @@ import { SettingController } from "../controllers/setting-controller.js";
 import { INITIAL_WINDOW_SIZE, WindowSizeSchema } from "../domains/settings.js";
 import { windowRows } from "../derivations/settings.js";
 import { LoadController } from "../controllers/load-controller.js";
+import { statedWindow } from "../derivations/page-window.js";
+import { pageWindow, pageWindowStated } from "../controllers/page-window-controller.js";
+import { LEVEL_AND_WINDOW } from "../controllers/selection-controller.js";
 import { densityOf, querySource, readOutcome, selectValuesFor } from "../controllers/read-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { extractQuadsFromEvents, typesWritten } from "@haibun/core/lib/steps/derivations/quad-events.js";
@@ -227,10 +230,14 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		this,
 		() =>
 			readOutcome(() => {
-				if (this.#reading === undefined) throw new Error("<shu-graph-query> started a read before its query was set");
-				return this.#query.run(this.#reading.payload);
+				const reading = this.#reading;
+				if (reading === undefined) throw new Error("<shu-graph-query> started a read before its query was set");
+				// A window that ends now moves with the time, so each read of the page states it anew, and the rows past the page are read in the same one.
+				reading.payload = { ...reading.payload, window: pageWindow() };
+				return this.#query.run(reading.payload);
 			}),
 		(outcome) => this.#applyRead(outcome),
+		LEVEL_AND_WINDOW,
 	);
 	/** The count of each group of the query's records, where they are grouped: one density read with no span, grouped by the field. */
 	#countRead: TPageDensity | undefined;
@@ -241,11 +248,12 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		() =>
 			readOutcome(() => {
 				if (this.#countRead === undefined) throw new Error("<shu-graph-query> started counting groups before its grouped query was set");
-				return densityOf(this.#countRead);
+				return densityOf({ ...this.#countRead, window: pageWindow() });
 			}),
 		(outcome) => {
 			this.#groupCounts = outcome.ok ? outcome.value.buckets[0] : undefined;
 		},
+		LEVEL_AND_WINDOW,
 	);
 	/** The read of the distinct values the fields of the query's type take, which its sub-searches offer. */
 	readonly #subSearchValues = new LoadController<void>(
@@ -264,11 +272,11 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	constructor() {
 		super(QueryViewSchema, { sortOrder: "desc" as const, showControls: false });
 		// The index reads its query once actuality's types are read, and once at each change of the query the route states, by a link, Back or Forward, a
-		// control of the index or another view, such as a choice of the access level. A change of the panes alone leaves the rows as they are.
+		// control of the index or another view, such as a choice of the access level or of the window of time. A change of the panes alone leaves the rows as they are.
 		const queryChanged = (_route: TRouteState, before: TRouteState | undefined): void => {
 			if (before !== undefined) void this.executeQuery();
 		};
-		new SignalController(this, routeCell(), queryChanged, queryOf);
+		new SignalController(this, routeCell(), queryChanged, (stated) => [queryOf(stated), statedWindow(stated)]);
 	}
 
 	protected override onConnected(): void {
@@ -412,7 +420,18 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 		const expression = this.qExpression;
 		const accessLevel = this.qAccess;
-		const queryKey = JSON.stringify({ label, textQuery, expression, accessLevel, sortBy: sortBy || "", sortOrder, offset: this.qOffset, limit: this.limit, layout: layout.layout });
+		const queryKey = JSON.stringify({
+			label,
+			textQuery,
+			expression,
+			accessLevel,
+			sortBy: sortBy || "",
+			sortOrder,
+			offset: this.qOffset,
+			limit: this.limit,
+			layout: layout.layout,
+			window: pageWindowStated(),
+		});
 		// A query already under way serves a second fire of it (e.g. hashchange + initial connect).
 		if (this.#reading?.key === queryKey && this.#page.running)
 			return this.#page.settled().then(
@@ -421,7 +440,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			);
 		const resultsChanged = queryKey !== this.#reading?.key;
 		if (resultsChanged) {
-			// The query changed: its type, its text, its access level, its order or its page. The previous query's rows are dropped now. A read of the
+			// The query changed: its type, its text, its access level, its window of time, its order or its page. The previous query's rows are dropped now. A read of the
 			// same query keeps its rows or its refusal until it ends.
 			this.#refusal = undefined;
 			this.#dropRows();

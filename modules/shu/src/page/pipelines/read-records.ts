@@ -30,6 +30,7 @@ import { incomingEdges as incomingEdgesHeld, recordWithEdges } from "@haibun/cor
 import { selectedRecords, type TSelectionCompiled } from "@haibun/core/lib/records/pipelines/selected-records.js";
 import { parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
 import { heldMembers } from "@haibun/core/lib/records/derivations/held-members.js";
+import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import { heldIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
@@ -118,8 +119,8 @@ export type TPageDensity = Omit<TDensityRequest, "expression"> & { expression?: 
 
 /** A read as the page states it: a record query whose expression the page builds as its parts, or a reader typed as text. */
 export type TPageQuery = Omit<TRecordQueryFields, "expression"> & { bound: TPageBound; expression?: TClassExpression | string };
-/** A page query that states its window's first row, so each later window reads from it. The read states the level it is made at. */
-export type TWindowQuery = Omit<TPageQuery, "accessLevel"> & { offset: number };
+/** A page query that states its window's first row, so each later window reads from it. The read states the level and the window of time it is made at. */
+export type TWindowQuery = Omit<TPageQuery, "accessLevel" | "window"> & { offset: number };
 
 /** Returns an expression, as the page built it or a reader typed it, as its parts. */
 const partsOf = (expression: TClassExpression | string): TClassExpression => (typeof expression === "string" ? parseClassExpression(expression) : expression);
@@ -187,18 +188,18 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 	);
 }
 
-/** Returns the ids of the records of each type `queries` states a class expression of, read from the graph the page holds as the site's
+/** Returns the ids of the records of each type `queries` states a class expression of, those `window` holds where the read has one, read from the graph the page holds as the site's
  *  clustered read selects them (`heldNarrowing`). Throws the refusal of an expression the held graph doesn't read, such as a class other than
  *  the type, and of a query that selects more records than a page holds, each naming the query's field. */
 export function heldSelectedRecords(
 	scope: TReadScope,
-	{ accessLevel, queries }: { accessLevel: AccessQueryLevel; queries: Readonly<Record<string, string>> },
+	{ accessLevel, window, queries }: { accessLevel: AccessQueryLevel; window: TTimeWindow | undefined; queries: Readonly<Record<string, string>> },
 ): Promise<TOnlyRecords> {
 	const compile = async (label: string, expression: string): Promise<TSelectionCompiled> => {
 		try {
 			const { ran: _index, ...narrowed } = await heldNarrowing(scope, expression, label);
 			if (narrowed.named?.length === 0) return { none: true };
-			return { query: GraphQuerySchema.parse({ ...narrowed, accessLevel, bound: pageBound(MAX_PAGE_ROWS) }) };
+			return { query: GraphQuerySchema.parse({ ...narrowed, accessLevel, window, bound: pageBound(MAX_PAGE_ROWS) }) };
 		} catch (err) {
 			return { refused: errorDetail(err) };
 		}

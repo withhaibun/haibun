@@ -318,6 +318,10 @@ export const SHU_TAG = {
 	SOURCE_COLUMN: "shu-source-column",
 	INDEX_SUMMARY: "shu-index-summary",
 	PLAYBACK: "shu-playback",
+	/** The controls of the window of time the page's route states. */
+	TIME_WINDOW: "shu-time-window",
+	/** A notice that what is shown isn't of the time the page shows. */
+	SCOPE_NOTICE: "shu-scope-notice",
 	DOCUMENT_COLUMN: "shu-document-column",
 	CLIENT_CACHE_COLUMN: "shu-client-cache-column",
 	PRODUCT_VIEW: "shu-product-view",

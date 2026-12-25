@@ -6,11 +6,12 @@
  */
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { newPage, nextTask } from "../../test/setup.js";
+import { arriveAt, newPage, nextTask } from "../../test/setup.js";
 import { html, render } from "lit";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { EmptyStateSchema, findTapTarget, ShuElement } from "./shu-element.js";
-import { SHU_ATTR, SHU_EVENT, type TTapAction } from "../../domains/elements.js";
+import { selectWindow } from "../controllers/page-window-controller.js";
+import { SHU_ATTR, SHU_EVENT, SHU_TAG, type TTapAction } from "../../domains/elements.js";
 import { PageStripCorners, CORNERS, timeOffsetDescription, timeOffsetLabel, timeOffsetName } from "./page-strip-corners.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { aControllerHost, ControllerHostFake } from "./controller-host.test-fake.js";
@@ -35,7 +36,10 @@ const PANEL = "playback";
 type TCornersPage = { host: ControllerHostFake; corners: PageStripCorners; popover: HTMLElement & { shown: boolean }; active: { pane: ShuColumnPane | null } };
 const connected: PageStripCorners[] = [];
 
-beforeEach(newPage);
+beforeEach(() => {
+	newPage();
+	arriveAt("");
+});
 afterEach(() => {
 	for (const corners of connected.splice(0)) corners.hostDisconnected();
 	pageDrawer.set(null);
@@ -539,6 +543,24 @@ describe("the page strip's corners", () => {
 		trigger.click();
 		await nextTask();
 		expect(page.popover.style.right).toBe(`${window.innerWidth - 200 - 4}px`);
+	});
+});
+
+describe("the page's window of time on the log corner", () => {
+	it("is the corner's label and its name in full where the route states one, and the corner opens the window's controls above the log", () => {
+		const page = aCornersPage();
+		const corner = (): HTMLElement => {
+			renderControls(page);
+			return control(page.host, SHU_TARGETS["time-offset"]);
+		};
+		expect(corner().textContent.trim()).toBe("now");
+		selectWindow({ span: "1h" });
+		expect(corner().textContent.trim()).toBe("1h");
+		expect(corner().getAttribute("aria-label")).toMatch(/^1h: the page shows records generated from .* to now$/);
+		corner().click();
+		const popover = document.createElement("div");
+		render(page.corners.popoverTemplate(), popover);
+		expect([SHU_TAG.TIME_WINDOW, SHU_TAG.PLAYBACK].map((tag) => popover.querySelector(tag)?.localName)).toEqual([SHU_TAG.TIME_WINDOW, SHU_TAG.PLAYBACK]);
 	});
 });
 

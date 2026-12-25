@@ -16,6 +16,7 @@ import { shuBaseStyles } from "./styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { hrefWith } from "../controllers/route-controller.js";
+import { pageWindowSaid } from "../controllers/page-window-controller.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { getConcernCatalog, hasCatalog, subSearchFields } from "../controllers/catalog-controller.js";
 import { CountedSchema, statedRecords, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -38,14 +39,15 @@ export const summaryPartKey = ({ concern, key }: TPageConcern): string => {
  *  where it doesn't hold them all. */
 export const foundRef = (found: TCounted, shown?: number): TemplateResult => countRef(statedRecords(found, shown), hrefWith({ offset: 0 }));
 
-/** Returns the parts of the summary of `query`: the type as a link to it, each sub-search, the text, the written expression, the order
- *  and a read scope other than every level. `control` renders a part that a setting changes, with the page target of the setting's own
+/** Returns the parts of the summary of `query`: the type as a link to it, each sub-search, the text, the written expression, the order,
+ *  a read scope other than every level, and the page's window of time. `control` renders a part that a setting changes, with the page target of the setting's own
  *  control, so it opens that control. */
 export function summaryParts(query: TViewQuery, control: (text: string, setting: TPageConcern) => TemplateResult | string): Array<TemplateResult | string> {
 	const label = query.label;
 	const concern = label !== null && hasCatalog() ? getConcernCatalog().persisted[label] : undefined;
 	const { selected, written } = subSearchesOf(query.x, label === null ? [] : subSearchFields(label));
 	const layout = resolveLayout(query.layout, concern);
+	const window = pageWindowSaid();
 	return [
 		...(label === null ? [] : [typeRef(label)]),
 		...Object.entries(selected).map(([field, values]) => control(`${field}: ${values.join(" or ")}`, pageConcern("sub-search", field))),
@@ -53,6 +55,7 @@ export function summaryParts(query: TViewQuery, control: (text: string, setting:
 		...(written === undefined ? [] : [control(written, pageConcern("expression"))]),
 		...(concern === undefined || !layout.ok ? [] : [control(orderText(indexOrder(query, concern, layout.layout)), pageConcern("query-sort"))]),
 		...(query.access === AccessQuery.all ? [] : [query.access]),
+		...(window === undefined ? [] : [window.label]),
 	];
 }
 

@@ -10,6 +10,10 @@
  * import of the module in a new module-graph context (achieved here by
  * deleting the cached module) sees the same singleton store.
  */
+import { PageWindowSchema, type TPageWindow } from "../../domains/page-window.js";
+import { visitsHeldBy, VISIT, WINDOW_DOMAINS } from "@haibun/core/lib/test/time-window-conformance.js";
+import { newStoreChain, QuadStore } from "@haibun/core/lib/steps/pipelines/quad-store.js";
+import { readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec, GRAPH_READ_STEPS } from "../../../test/catalog-fixture.js";
 import { setupShuTest, stepsShown, type TDispatch, stepNames, type TShuTestHandle } from "../../../test/setup.js";
@@ -25,7 +29,7 @@ import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
 import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
 import { cachedGraphOver } from "../../client-cache/actuality-store.test-fake.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { buildConcernCatalog, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { RECORD_READ } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
@@ -62,6 +66,9 @@ beforeEach(() => {
 	});
 });
 afterEach(() => page.teardown());
+
+/** A read of the graph that no query and no window of time narrows. */
+const UNNARROWED = { queries: {}, pageWindow: undefined };
 
 describe("the page's one store of graph snapshots", () => {
 	it("holds the store on the page, where another bundle's copy of this module finds it", () => {
@@ -267,7 +274,7 @@ describe("the graph a page caches, without a server to query", () => {
 			]),
 		);
 		installGraph(store);
-		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, {});
+		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, UNNARROWED);
 		const stated = statedAgainst("the page's graph snapshot", measureResponse(snapshot), SNAPSHOT_BOUND);
 		expect(stated.bytes, stated.message).toBeLessThanOrEqual(SNAPSHOT_BOUND.bytes);
 		expect(stated.repeats, stated.message).toBeLessThanOrEqual(SNAPSHOT_BOUND.repeats);
@@ -280,14 +287,14 @@ describe("the graph a page caches, without a server to query", () => {
 			{ accessLevel: Access.private, subject: "c2", predicate: "content", object: "two", namedGraph: "Note", timestamp: 2 },
 		]);
 		installGraph(store);
-		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, {});
+		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, UNNARROWED);
 		expect(snapshot.quads.length, "the graph it caches").toBe(2);
 		expect(Array.isArray(snapshot.clusters), "clustered by the store, not by a captured response").toBe(true);
 	});
 
 	it("reports that the graph is not available when it doesn't cache one and a server doesn't respond", async () => {
 		installGraph(pageCache());
-		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined, {})).rejects.toThrow();
+		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined, UNNARROWED)).rejects.toThrow();
 	});
 
 	it("reports the site's failure, and doesn't read the graph it caches, where the site responds with an error", async () => {
@@ -295,7 +302,7 @@ describe("the graph a page caches, without a server to query", () => {
 		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
 		installGraph(store);
 		page.siteAnswers(() => new Response("the site failed", { status: 500 }));
-		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined, {})).rejects.toThrow();
+		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined, UNNARROWED)).rejects.toThrow();
 	});
 });
 
@@ -313,7 +320,7 @@ describe("the records a filter's query narrows the graph to, without a server to
 
 	it("draws the records the query selects, and counts the rest the type holds", async () => {
 		await held();
-		const snapshot = await new GraphDataController(() => "queried").readSnapshot(10, undefined, { Email: 'folder value "Sent"' });
+		const snapshot = await new GraphDataController(() => "queried").readSnapshot(10, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined });
 		expect(new Set(snapshot.quads.filter((q) => q.namedGraph === "Email").map((q) => q.subject)), "the record the query selects").toEqual(new Set(["b"]));
 		expect(snapshot.clusters.find((c) => c.type === "Email")?.omittedCount, "the record it leaves out").toBe(1);
 	});
@@ -321,7 +328,7 @@ describe("the records a filter's query narrows the graph to, without a server to
 	it("draws no streamed record of the type before the store is read again, since the page doesn't run its query on it, and names the scope to read", async () => {
 		await held();
 		const scope = "streamed";
-		await new GraphDataController(() => scope).readSnapshot(10, undefined, { Email: 'folder value "Sent"' });
+		await new GraphDataController(() => scope).readSnapshot(10, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined });
 		const folders = () => currentSnapshot(scope).quads.flatMap(({ subject, predicate, object }) => (predicate === "folder" ? [[subject, object]] : []));
 		const streamed = (subject: string, folder: string, namedGraph = "Email"): TQuad => ({
 			accessLevel: Access.private,
@@ -352,14 +359,27 @@ describe("the records a filter's query narrows the graph to, without a server to
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
 		for (const id of ["a", "b", "c"]) await store.merge({ "@type": "Email", id, messageId: id, folder: "Sent", accessLevel: Access.private });
 		installGraph(cachedGraphOver(store));
-		const snapshot = await new GraphDataController(() => "sampled").readSnapshot(2, undefined, { Email: 'folder value "Sent"' });
+		const snapshot = await new GraphDataController(() => "sampled").readSnapshot(2, undefined, { queries: { Email: 'folder value "Sent"' }, pageWindow: undefined });
 		expect(new Set(snapshot.quads.filter((q) => q.namedGraph === "Email").map((q) => q.subject)).size, "the page draws two of the three records the query selects").toBe(2);
 		expect(snapshot.clusters.find((c) => c.type === "Email")?.omittedCount, "the record the sample leaves out is stated beside it").toBe(1);
 	});
 
+	it("draws the records of the window it is read in, narrowed by a query or not, and none where the window holds none", async () => {
+		declareCatalog(buildConcernCatalog(WINDOW_DOMAINS, []));
+		installGraph(cachedGraphOver(await visitsHeldBy(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(WINDOW_DOMAINS)))));
+		const pageWindow = PageWindowSchema.parse({ at: "2026-02-20T00:00:00.000Z", span: "60d" });
+		const drawnIn = async (stated: Partial<TPageWindow>, queries: Record<string, string> = {}) => {
+			const { quads } = await new GraphDataController(() => "windowed").readSnapshot(10, undefined, { queries, pageWindow: { ...pageWindow, ...stated } });
+			return [...new Set(quads.filter((q) => q.namedGraph === VISIT).map((q) => q.subject))].sort();
+		};
+		expect(await drawnIn({})).toEqual(["spring", "winter"]);
+		expect(await drawnIn({ span: "15d" }, { [VISIT]: 'status value "met"' })).toEqual(["winter"]);
+		expect(await drawnIn({ span: "1d" })).toEqual([]);
+	});
+
 	it("refuses a query the graph it holds doesn't read, naming the query's field", async () => {
 		await held();
-		const read = new GraphDataController(() => "refused").readSnapshot(10, undefined, { Email: "Note" });
+		const read = new GraphDataController(() => "refused").readSnapshot(10, undefined, { queries: { Email: "Note" }, pageWindow: undefined });
 		await expect(read).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "queries.Email" } });
 	});
 });

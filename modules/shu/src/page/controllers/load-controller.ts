@@ -3,7 +3,7 @@
  * the machine with what it read, or fails it with the refusal. The view draws again at each move, and renders each status
  * through `render`. The controller is the view's: a view that leaves the page stops the read under way, and a view that returns
  * to it reads again where that read hadn't ended. What the stream reports as changed is read again in the page's live turns
- * (`page/adapters/live-reads.ts`), and what was read at one access level is read again at once where a reader chooses another.
+ * (`page/adapters/live-reads.ts`), and what was read at one access level, or in one window of time, is read again at once where a reader chooses another.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
@@ -14,7 +14,7 @@ import type { TCallOutcome } from "../pipelines/call-step.js";
 import { refusalOf } from "../derivations/refusal.js";
 import type { TLiveRead } from "../ports.js";
 import { pageLiveReads } from "../root.js";
-import { AccessLevelController } from "./access-level-controller.js";
+import { LEVEL_ALONE, SelectionController, type TTakesWindow } from "./selection-controller.js";
 
 /** What a view renders for each status of a read. */
 type TLoadRenders<T, R> = { pending: () => R; running: () => R; completed: (page: T) => R; failed: (refusal: TPageRefusal) => R };
@@ -42,15 +42,17 @@ export class LoadController<T> implements ReactiveController {
 	#refused: TPageRefusal | undefined;
 	/** The read again that waits for its turn among the page's live reads once what the read reads changed. */
 	readonly #live: TLiveRead = () => this.refresh();
-	/** The read again where a reader chooses another access level. */
-	readonly #level = new AccessLevelController(() => void this.refresh());
+	/** The read again where a reader chooses another access level, or another window for a read that takes one. */
+	readonly #selection: SelectionController;
 
 	/** `ended`, where the view states it, receives the outcome of each read that ends as the current read: a run, a refresh, and the
-	 *  read again as the view returns to the page, so a view applies a read in one place whichever started it. */
-	constructor(host: ReactiveControllerHost, read: TLoadRead<T>, ended?: (outcome: TCallOutcome<T>) => void) {
+	 *  read again as the view returns to the page, so a view applies a read in one place whichever started it.
+	 *  `takesWindow` returns whether the read selects its records by the page's window of time (`pageSelection`). */
+	constructor(host: ReactiveControllerHost, read: TLoadRead<T>, ended?: (outcome: TCallOutcome<T>) => void, takesWindow: TTakesWindow = LEVEL_ALONE) {
 		this.#host = host;
 		this.#read = read;
 		this.#ended = ended;
+		this.#selection = new SelectionController(() => void this.refresh(), takesWindow);
 		this.#machine.follow(() => host.requestUpdate());
 		host.addController(this);
 	}
@@ -60,12 +62,12 @@ export class LoadController<T> implements ReactiveController {
 			this.#interrupted = false;
 			void this.refresh();
 		}
-		this.#level.connect();
+		this.#selection.connect();
 	}
 
 	/** Stops the read under way, whose outcome the view no longer shows, and withdraws the one that waits for its turn. */
 	hostDisconnected(): void {
-		this.#level.disconnect();
+		this.#selection.disconnect();
 		const waited = pageLiveReads().withdraw(this.#live);
 		if (this.#reading === undefined && !waited) return;
 		this.#interrupted = true;
@@ -75,7 +77,7 @@ export class LoadController<T> implements ReactiveController {
 	/** Stops the read under way, and returns the count and the signal of a read that replaces it, which reads every change noted before it. */
 	#begin(): { started: number; signal: AbortSignal } {
 		this.stop();
-		this.#level.began();
+		this.#selection.began();
 		this.#reading = new AbortController();
 		return { started: this.#started, signal: this.#reading.signal };
 	}
@@ -183,7 +185,7 @@ export class LoadController<T> implements ReactiveController {
 	 *  shows what it reads, or that reads it anew. */
 	stop(): void {
 		this.#stop();
-		this.#level.forget();
+		this.#selection.forget();
 		this.#changed = false;
 		pageLiveReads().withdraw(this.#live);
 	}
@@ -191,14 +193,14 @@ export class LoadController<T> implements ReactiveController {
 	/** Ends the read as it leaves the view that made it, for a view whose reads change with what it shows. */
 	end(): void {
 		this.stop();
-		this.#level.disconnect();
+		this.#selection.disconnect();
 		this.#host.removeController(this);
 	}
 
 	/** Holds `page` as a completed read's, for a view given what it shows without a read. It stops a read under way. */
 	hold(page: T): void {
 		this.#stop();
-		this.#level.forget();
+		this.#selection.forget();
 		this.#complete(page);
 	}
 

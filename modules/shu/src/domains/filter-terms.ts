@@ -3,7 +3,7 @@
  * term's IRI as its description, so the page teaches the terms it shows. A view reads its labels here and writes no wording of its own
  * for a term.
  */
-import { N_QUADS, PROV, RDF, RDFS, RDF_TYPE_TERM, SHU_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
+import { N_QUADS, RDF, RDFS, RDF_TYPE_TERM, SHU_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import { INSTANCE_OF } from "./ontology.js";
 
 /** A term a control is named by: its label and the IRI that describes it. */
@@ -15,7 +15,6 @@ export const FILTER_TERM = {
 	types: { label: "classes", iri: RDFS.Class },
 	properties: { label: "properties", iri: RDF.Property },
 	perTypeLimit: { label: "records per class", iri: SHU_TERMS.recordsPerClass },
-	activity: { label: "generated at time", iri: PROV.generatedAtTime },
 	showOnly: { label: "show only", iri: SHU_TERMS.showOnly },
 	/** The predicate a graph states a record's type by, which a quad writes as `a`. */
 	instanceOf: { label: RDF_TYPE_TERM, iri: RDF.type },

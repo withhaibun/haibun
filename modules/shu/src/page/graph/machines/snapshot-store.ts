@@ -5,13 +5,13 @@
  */
 import type { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { subjectKey, type TQuad } from "@haibun/core/lib/quad-types.js";
-import type { TGraphSnapshot, TMergeRule, TNarrowedTypes, TReadSnapshot } from "../domains/snapshot.js";
+import type { TGraphSnapshot, TMergeRule, TNarrowing, TReadSnapshot } from "../domains/snapshot.js";
 
-/** A read of a scope's snapshot that has started, with the query of each type it narrows and the quads that arrived since, which the read may not have
+/** A read of a scope's snapshot that has started, with what it narrows the records by and the quads that arrived since, which the read may not have
  *  found, until it ends. */
-export type TStartedRead = { queries: TNarrowedTypes; received: TQuad[] | undefined };
-/** What a scope holds with the query of each type its read narrowed, and its newest read: what it returns, and its record while it runs. */
-type TScope = { held: QuadGraphModel | undefined; queries: TNarrowedTypes; newest: { started: TStartedRead; result: Promise<TReadSnapshot> } | undefined };
+export type TStartedRead = { narrowing: TNarrowing; received: TQuad[] | undefined };
+/** What a scope holds with what its read narrowed the records by, and its newest read: what it returns, and its record while it runs. */
+type TScope = { held: QuadGraphModel | undefined; narrowing: TNarrowing; newest: { started: TStartedRead; result: Promise<TReadSnapshot> } | undefined };
 
 /** A scope's snapshot before anything is read into it. */
 const EMPTY: TGraphSnapshot = { quads: [], clusters: [] };
@@ -28,15 +28,17 @@ export class SnapshotStore {
 	}
 
 	/**
-	 * Runs `read`, which narrows each type of `queries`, as the scope's newest read, and returns what the scope's newest read returns once it ends: a read that a later one overtook
+	 * Runs `read`, which narrows the records by `narrowing`, as the scope's newest read, and returns what the scope's newest read returns once it ends: a read that a later one overtook
 	 * returns the later one's snapshot, or its failure, whichever reply arrives first. The scope holds its snapshot while the read runs. C-DECISION: the reader's
-	 * newest act decides what is drawn, so a query stated for a type ends the pins of the type's records revealed before it, and a record revealed since stays.
+	 * newest act decides what is drawn, so a query stated for a type ends the pins of the type's records revealed before it, a window of time ends every pin, and a record revealed since stays.
 	 */
-	reading(scope: string, queries: TNarrowedTypes, read: (started: TStartedRead) => Promise<TReadSnapshot>): Promise<TReadSnapshot> {
+	reading(scope: string, narrowing: TNarrowing, read: (started: TStartedRead) => Promise<TReadSnapshot>): Promise<TReadSnapshot> {
 		const st = this.#scope(scope);
-		const started: TStartedRead = { queries, received: [] };
-		const before = st.newest === undefined ? st.queries : st.newest.started.queries;
-		const stated = Object.keys(queries).filter((type) => queries[type] !== before[type]);
+		const started: TStartedRead = { narrowing, received: [] };
+		const before = st.newest === undefined ? st.narrowing : st.newest.started.narrowing;
+		const { queries, pageWindow } = narrowing;
+		if (JSON.stringify(pageWindow) !== JSON.stringify(before.pageWindow)) this.release(scope);
+		const stated = Object.keys(queries).filter((type) => queries[type] !== before.queries[type]);
 		st.held?.unpin([...st.held.pinnedSubjects].filter((key) => stated.some((type) => key.startsWith(subjectKey({ namedGraph: type, subject: "" })))));
 		const newestResult = (own: () => TReadSnapshot): TReadSnapshot | Promise<TReadSnapshot> => {
 			started.received = undefined;
@@ -68,7 +70,7 @@ export class SnapshotStore {
 		}
 		if (started.received !== undefined) model.merge(started.received);
 		st.held = model;
-		st.queries = started.queries;
+		st.narrowing = started.narrowing;
 	}
 
 	/** Pins the records `keys` name (`subjectKey`) into a scope, so neither streamed data nor a read again leaves them out, starting the scope with
@@ -91,17 +93,17 @@ export class SnapshotStore {
 	merge(quads: readonly TQuad[], rule: TMergeRule, fresh: () => QuadGraphModel): ReadonlySet<string> {
 		this.#heldOrFresh("", fresh);
 		const behind = new Set<string>();
-		for (const [scope, { held, queries, newest }] of this.#scopes) {
+		for (const [scope, { held, narrowing, newest }] of this.#scopes) {
 			const pinned = held === undefined ? NONE_PINNED : held.pinnedSubjects;
-			const take = (into: readonly TQuad[], narrowedBy: TNarrowedTypes): ReturnType<TMergeRule> => {
-				const merged = rule(into, quads, { queries: narrowedBy, pinned });
+			const take = (into: readonly TQuad[], narrowedBy: TNarrowing): ReturnType<TMergeRule> => {
+				const merged = rule(into, quads, { ...narrowedBy, pinned });
 				if (merged.behind) behind.add(scope);
 				return merged;
 			};
 			const started = newest?.started;
-			if (started?.received !== undefined) started.received.push(...take(started.received, started.queries).taken);
+			if (started?.received !== undefined) started.received.push(...take(started.received, started.narrowing).taken);
 			if (held === undefined) continue;
-			const { taken, moved } = take(held.quads, queries);
+			const { taken, moved } = take(held.quads, narrowing);
 			held.unpin(moved);
 			held.merge(taken);
 		}
@@ -117,7 +119,7 @@ export class SnapshotStore {
 	#scope(scope: string): TScope {
 		const found = this.#scopes.get(scope);
 		if (found !== undefined) return found;
-		const created: TScope = { held: undefined, queries: {}, newest: undefined };
+		const created: TScope = { held: undefined, narrowing: { queries: {}, pageWindow: undefined }, newest: undefined };
 		this.#scopes.set(scope, created);
 		return created;
 	}
