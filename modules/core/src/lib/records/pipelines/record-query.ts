@@ -26,6 +26,7 @@ import { itemAt } from "../../domains/item-at.js";
 import { readTaskStates, taskTypes, type TTaskStatesPorts } from "./task-states.js";
 import { recordsWithEdges, type TUnitWithEdges } from "./record-reads.js";
 import { readStatesAsked, rowsWithReadStates } from "./read-states.js";
+import { membersNamed } from "../derivations/held-members.js";
 import { EDGES_FIELD } from "../domains/individual-with-edges.js";
 
 /** A store's read of a compiled query: its page, or why the store refuses it. */
@@ -65,7 +66,7 @@ export class RecordQueries {
 		if (entailed === undefined) return { query: GraphQuerySchema.parse(narrowed), ran, floor: false };
 		if (label === undefined) return { refused: unlabelledEntailmentRefusal(manchesterOf(entailed)) };
 		const { members, truncated } = await proverOf(this.world).entailed(this.world, manchesterOf(allOf([{ named: label }, entailed])));
-		const named = members.filter(({ persistedAs }) => persistedAs === label).map(({ id }) => id);
+		const named = membersNamed(new Set(members.filter(({ persistedAs }) => persistedAs === label).map(({ id }) => id)), stated.named);
 		// The reasoner's reads stopped at its ceiling, so the members it entails are a floor and so is the count.
 		return named.length === 0 ? { none: ran } : { query: GraphQuerySchema.parse({ ...narrowed, named }), ran, floor: truncated.length > 0 };
 	}

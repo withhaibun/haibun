@@ -19,6 +19,10 @@ export const notTheTypeBeingReadRefusal = (named: string, type: string): string 
 export const undeclaredFieldRefusal = (type: string, property: string, manchester: string): string =>
 	`the type ${type} has no field named ${property}, which \`${manchester}\` uses`;
 
+/** Returns the ids a query of an entailed expression reads: its members, or, where the query names its records in `named`, those of them that are members, in the order it names them. */
+export const membersNamed = (members: ReadonlySet<string>, named: readonly string[] | undefined): string[] =>
+	named === undefined ? [...members] : named.filter((id) => members.has(id));
+
 /** Returns the ids of the records of `label` that `quads` state are members of `expression`, each field classified as `relsOf` states.
  *  Throws where a part needs more than the facts state. */
 export function heldMembers(expression: TClassExpression, label: string, quads: readonly TQuad[], relsOf: TRelsOf): Set<string> {

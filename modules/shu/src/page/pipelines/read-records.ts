@@ -29,7 +29,7 @@ import { AccessQuery, ceilingFor, type AccessQueryLevel } from "@haibun/core/lib
 import { incomingEdges as incomingEdgesHeld, recordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { selectedRecords, type TSelectionCompiled } from "@haibun/core/lib/records/pipelines/selected-records.js";
 import { parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
-import { heldMembers } from "@haibun/core/lib/records/derivations/held-members.js";
+import { heldMembers, membersNamed } from "@haibun/core/lib/records/derivations/held-members.js";
 import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import { heldIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -143,13 +143,13 @@ type THeldNarrowing = Pick<TCompiledExpression, "label" | "filters" | "ran"> & {
 /** Returns what the graph the page holds reads by `expression` within `label`, compiled by the fields its index compares, as the site
  *  compiles it. The facts the graph holds state the members of the part the site's reasoner reads. The page reads this graph only where the
  *  site doesn't respond, so the compiler loads on that path. Throws the refusal of a part the facts don't state. */
-async function heldNarrowing(scope: TReadScope, expression: TClassExpression | string, stated: string | undefined): Promise<THeldNarrowing> {
+async function heldNarrowing(scope: TReadScope, expression: TClassExpression | string, stated: string | undefined, named?: readonly string[]): Promise<THeldNarrowing> {
 	const { compiledExpression, unlabelledEntailmentRefusal } = await scope.compiler();
 	const { label, filters, entailed, ran } = compiledExpression(partsOf(expression), stated, filterableOf(scope.declarations()));
 	if (entailed === undefined) return { label, filters, ran };
 	if (label === undefined) throw new Error(unlabelledEntailmentRefusal(manchesterOf(entailed)));
 	const { reasoner: _site, ...index } = ran;
-	return { label, filters, named: [...heldMembers(entailed, label, await scope.held().all(), relsIn(scope.catalog()))], ran: index };
+	return { label, filters, named: membersNamed(heldMembers(entailed, label, await scope.held().all(), relsIn(scope.catalog())), named), ran: index };
 }
 
 /** Reads the rows `query` names from the site, as `rows` reads them. */
@@ -179,7 +179,7 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 		},
 		async () => {
 			if (label !== undefined && !declares(scope, label)) return undefined;
-			const { ran, ...narrowed }: Partial<THeldNarrowing> = expression === undefined ? {} : await heldNarrowing(scope, expression, label);
+			const { ran, ...narrowed }: Partial<THeldNarrowing> = expression === undefined ? {} : await heldNarrowing(scope, expression, label, stated.named);
 			if (narrowed.named?.length === 0) return { vertices: [], ...counted(0), ran };
 			const parsed = GraphQuerySchema.safeParse({ ...stated, label, ...narrowed });
 			if (!parsed.success || parsed.data.label === undefined) return undefined;

@@ -176,6 +176,10 @@ describe("a record query's expression", () => {
 			);
 		expect(await read('kind value "kept"')).toMatchObject({ vertices: [{ id: "n2" }], ran: { index: 'kind value "kept"' } });
 		expect(await read("about some Step")).toMatchObject({ vertices: [{ id: "n1" }], ran: { reasoner: "about some Step" } });
+		const named = { accessLevel: AccessQuery.all, label: NOTE, expression: "about some Step", bound: pageBound(PAGE_ROWS) };
+		const among = (ids: string[]) => new RecordQueries(worldOver(store)).page({ ...named, named: ids }, (query) => store.readRecords(query), ports);
+		expect(await among(["n2"]), "a query that names its records reads no other").toMatchObject({ vertices: [], total: 0 });
+		expect(await among(["n2", "n1"])).toMatchObject({ vertices: [{ id: "n1" }], total: 1 });
 		expect(await read("about only Step")).toMatchObject({ refused: expect.stringMatching(/uses `only`/) });
 	});
 });
