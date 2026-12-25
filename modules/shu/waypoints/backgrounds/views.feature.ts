@@ -397,7 +397,7 @@ export const backgrounds: TKirejiExport = {
 				...inView(VIEW, `click ${T["polymorphic-axioms"]}`),
 				`given ${TARGET} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${TARGET_ORDINAL.first}${concernLocator(SHU_CONCERNS["graph-source-line"])}`)}`,
 				`wait for ${TARGET}`,
-				...inView(VIEW, `wait until ${T["graph-source-lines"]} is gone`),
+				`in ${SHU_VIEW}, wait until ${T["graph-source-lines"]} is gone`,
 			],
 			views.openGraphAxioms(VIEW),
 		),
