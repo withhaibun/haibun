@@ -71,7 +71,7 @@ export const statedByQuery = (search: string): TStatedRoute => statedIn(new URLS
 
 /** Returns `state` changed by `patch`. A parameter that is stated one at a time with others takes their place. */
 export function patched(state: TRouteState, patch: TRoutePatch): TRouteState {
-	const next: Record<string, unknown> = { ...state, ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) };
+	const next: Record<string, unknown> = { ...state, ...Object.fromEntries(Object.entries(patch).filter(([, value]: [string, unknown]) => value !== undefined)) };
 	for (const group of ONE_AT_A_TIME) {
 		const statedOf = (from: TRoutePatch) => group.find((name) => textsOf(from, name).length > 0);
 		const chosen = statedOf(patch) ?? statedOf(next as TRoutePatch);

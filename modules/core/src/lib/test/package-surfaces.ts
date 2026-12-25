@@ -184,7 +184,9 @@ const declares = (binding: ts.BindingName, name: string): boolean =>
 
 /** Whether a function's parameter, a variable or an import around `node` declares its name, so it reads that one and not the global. */
 function isDeclaredAround(node: ts.Identifier): boolean {
-	for (let around: ts.Node = node.parent; around !== undefined; around = around.parent) {
+	let around: ts.Node = node;
+	while (!ts.isSourceFile(around)) {
+		around = around.parent;
 		if (ts.isFunctionLike(around) && around.parameters.some(({ name }) => declares(name, node.text))) return true;
 		if ((ts.isForOfStatement(around) || ts.isForInStatement(around) || ts.isForStatement(around)) && around.initializer !== undefined && declaresIn(around.initializer, node.text))
 			return true;
