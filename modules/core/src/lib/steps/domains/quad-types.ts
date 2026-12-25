@@ -31,6 +31,15 @@ export const SHARED_GRAPH = "variables";
 
 export const DOMAIN_GRAPH_QUERY = "graph-query";
 
+/** The derived index field name that holds a record's cell key. No record write may state this field directly. */
+export const SPATIAL_CELL_FIELD = "spatialCell";
+/** Maximum geohash cell precision derived for stored positions (sub-centimetre). */
+export const MAX_CELL_PRECISION = 12;
+/** Maximum number of whole-cell prefixes allowed in a single `startsWith` condition. */
+export const MAX_BOX_CELLS = 64;
+/** Maximum number of values allowed in a single `in` condition. */
+export const MAX_CONDITION_VALUES = 256;
+
 export const SearchConditionSchema = z
 	.object({
 		predicate: z.string().min(1),
@@ -38,12 +47,31 @@ export const SearchConditionSchema = z
 		value: z.string(),
 		value2: z.string().optional(),
 		/** The values of an `in` or multi-prefix `startsWith` condition: the field holds or starts with any one of them. */
-		values: z.array(z.string()).optional(),
+		values: z.array(z.string()).max(MAX_CONDITION_VALUES).optional(),
 		/** The relations beneath the relation `predicate` (`rdfs:subPropertyOf`) that the condition compares as well: a link of one of them is a link of
 		 *  `predicate`, so a record that states either satisfies it. A condition without them compares the relation `predicate` alone. */
 		beneath: z.array(z.string().min(1)).min(1).optional(),
 	})
-	.strict();
+	.strict()
+	.superRefine((condition, ctx) => {
+		if (condition.operator !== "startsWith") return;
+		const prefixes = condition.values ?? [condition.value];
+		if (prefixes.length > MAX_BOX_CELLS) {
+			ctx.addIssue({ code: "custom", path: ["values"], message: `startsWith accepts at most ${MAX_BOX_CELLS} prefixes, received ${prefixes.length}` });
+		}
+		if (condition.predicate === SPATIAL_CELL_FIELD) {
+			for (let index = 0; index < prefixes.length; index += 1) {
+				const prefix = prefixes[index];
+				if (prefix !== undefined && (prefix.length === 0 || prefix.length > MAX_CELL_PRECISION)) {
+					ctx.addIssue({
+						code: "custom",
+						path: condition.values === undefined ? ["value"] : ["values", index],
+						message: `${SPATIAL_CELL_FIELD} prefix length must be between 1 and ${MAX_CELL_PRECISION}, received ${prefix.length}`,
+					});
+				}
+			}
+		}
+	});
 export type TSearchCondition = z.infer<typeof SearchConditionSchema>;
 
 /** The condition that the field `predicate` holds one of `values`, each stated once. Throws where `values` is empty. */
@@ -269,7 +297,7 @@ export const DensityQuerySchema = z
 		 *  bucket's counts always add up to what it holds. */
 		groupBy: z.string().min(1),
 		/** When stated, counts each non-empty `groupBy` value under its first `prefixLength` characters, grouping cell keys into larger cells. */
-		prefixLength: z.number().int().positive().optional(),
+		prefixLength: z.number().int().positive().max(MAX_CELL_PRECISION).optional(),
 		/** The conditions each counted record satisfies. A read without conditions counts every record of its type. */
 		filters: z.array(SearchConditionSchema).optional(),
 		/** The window of time each counted record is in, beside the span whose divisions the counts fall in. */

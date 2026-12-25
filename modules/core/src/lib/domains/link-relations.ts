@@ -356,7 +356,7 @@ export const LinkRelations = {
 	START_DATE: { rel: "startDate", uri: SCHEMA_START_DATE, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.startTime },
 	END_DATE: { rel: "endDate", uri: SCHEMA_END_DATE, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.endTime },
 	LOCATION: { rel: "location", uri: SCHEMA_LOCATION, range: REL_RANGE.literal },
-	// Canonical WGS84 position and geometry relations. `geo:lat` and `geo:long` normalize into `latitude` and `longitude` on read.
+	// Canonical WGS84 position and geometry relations. `geo:lat` and `geo:long` normalize into `latitude` and `longitude` on write.
 	LATITUDE: { rel: "latitude", uri: SCHEMA_LATITUDE, range: REL_RANGE.literal },
 	LONGITUDE: { rel: "longitude", uri: SCHEMA_LONGITUDE, range: REL_RANGE.literal },
 	AS_WKT: { rel: "asWKT", uri: GEOSPARQL_AS_WKT, range: REL_RANGE.literal },

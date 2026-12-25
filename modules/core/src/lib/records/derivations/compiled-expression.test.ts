@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { parseClassExpression } from "./class-expression.js";
 import { compiledExpression, type TFilterable } from "./compiled-expression.js";
-import { manchesterOf, hasValue, textComparison, textPattern } from "../domains/class-expression.js";
+import { manchesterOf, hasValue, conditionExpression, textComparison, textPattern } from "../domains/class-expression.js";
+import { SPATIAL_CELL_FIELD, boxCondition } from "./spatial-cell.js";
 import { PROV_ENTITY, XSD_INTEGER } from "../../domains/vocabularies.js";
 import { LinkRelations } from "../../domains/resources.js";
 
@@ -67,5 +68,15 @@ describe("an expression's compilation to the index", () => {
 		const text = 'Email and (folder value "Drafts" or folder value "Sent") and dateSent some xsd:dateTime[>= "2026-01-01T00:00:00Z"^^xsd:dateTime]';
 		expect(parseClassExpression(manchesterOf(parseClassExpression(text)))).toEqual(parseClassExpression(text));
 		expect(manchesterOf(hasValue("count", "3", XSD_INTEGER))).toBe('count value "3"^^xsd:integer');
+	});
+
+	it("compiles a multi-prefix box expression back to the store's startsWith filter", () => {
+		const box = boxCondition({ south: 43.6, north: 43.7, west: -79.45, east: -79.35 });
+		const expression = conditionExpression(box);
+		if (expression === undefined) throw new Error("expected conditionExpression to encode box");
+		const placeFilterable: TFilterable = { types: ["SpatialPlace"], fieldsOf: () => [SPATIAL_CELL_FIELD], relsOf: () => ({}) };
+		const result = compiledExpression(expression, "SpatialPlace", placeFilterable);
+		expect(result.entailed).toBeUndefined();
+		expect(result.filters).toEqual([box]);
 	});
 });

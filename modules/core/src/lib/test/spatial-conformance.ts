@@ -8,13 +8,16 @@ import { Access, ACCESS_BROADEST_FIRST, AccessQuery, LinkRelations, PersistedVer
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { resolveOrigin } from "../adapters/source-files.js";
-import { GraphQuerySchema, pageBound } from "../steps/domains/quad-types.js";
+import { callerAt, runInCall } from "../domains/capability-context.js";
+import { EVERY_ACTION, readAction } from "../domains/actions.js";
+import { DensityQuerySchema, GraphQuerySchema, MAX_BOX_CELLS, MAX_CELL_PRECISION, pageBound, startsWithOneOf } from "../steps/domains/quad-types.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { referenceTo } from "../records/domains/unit.js";
 import { SPATIAL_CELL_FIELD, boxCondition, cellKeyOf } from "../records/derivations/spatial-cell.js";
 import { GEO_LAT, GEO_LONG } from "../domains/vocabularies.js";
 import { readDeclarationsOf } from "../records/derivations/read-records.js";
 import { resolvedPositionOf } from "../records/pipelines/record-position.js";
+import { CAUSED_REFUSAL } from "../domains/refusal-terms.js";
 import { WRITER_DEFINITIONS } from "./declared-types.js";
 
 const PLACE = "SpatialPlace";
@@ -73,6 +76,8 @@ const placeNode = (id: string, name: string, latitude: number, longitude: number
 	generatedAtTime: GENERATED_AT,
 });
 
+const asCaller = <T>(held: readonly string[], run: () => Promise<T>): Promise<T> => runInCall(callerAt({ held: [...held], principal: undefined }), run);
+
 export function runSpatialConformance(name: string, make: (domains: Record<string, TRegisteredDomain>) => Promise<IQuadStore>): void {
 	describe(`spatial conformance (${name})`, () => {
 		it("filters boxes across the 180th meridian using one multi-prefix startsWith condition", async () => {
@@ -82,66 +87,110 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 			await store.create(placeNode("toronto", "Toronto", 43.65, -79.38, Access.public));
 
 			const box = { south: -20, north: -15, west: 175, east: -175 };
-			const page = await store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: Access.public, filters: [boxCondition(box)], bound: pageBound(10) }));
+			const page = await asCaller([readAction(Access.public)], () =>
+				store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: [boxCondition(box)], bound: pageBound(10) })),
+			);
 			expect(page.vertices.map((vertex) => vertex.id).sort()).toEqual(["fiji-e", "fiji-w"]);
 		});
 
-		it("groups density counts by cell-key prefix and isolates private records from public and opened readers", async () => {
+		it("groups density counts by cell-key prefix and isolates private and opened records from limited callers", async () => {
 			const store = await make(SPATIAL_DOMAINS);
-			await store.create(placeNode("pub-1", "Public A", 43.6532, -79.3832, Access.public));
-			await store.create(placeNode("pub-2", "Public B", 43.654, -79.384, Access.public));
-			await store.create(placeNode("open-1", "Opened C", 45.5017, -73.5673, Access.opened));
-			await store.create(placeNode("priv-1", "Private Home", 43.6532, -79.3832, Access.private));
+			await asCaller([EVERY_ACTION], async () => {
+				await store.create(placeNode("pub-1", "Public A", 43.6532, -79.3832, Access.public));
+				await store.create(placeNode("pub-2", "Public B", 43.654, -79.384, Access.public));
+				await store.create(placeNode("open-1", "Opened C", 45.5017, -73.5673, Access.opened));
+				await store.create(placeNode("priv-1", "Private Home", 43.6532, -79.3832, Access.private));
+			});
 
-			const cell = cellKeyOf(43.6532, -79.3832).slice(0, 4);
-			const pubDensity = await store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: Access.public });
-			expect(pubDensity.buckets).toEqual([{ [cell]: 2 }]);
+			const torontoCell = cellKeyOf(43.6532, -79.3832).slice(0, 4);
+			const montrealCell = cellKeyOf(45.5017, -73.5673).slice(0, 4);
 
-			const openDensity = await store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: Access.opened });
-			expect(openDensity.buckets).toEqual([{ [cellKeyOf(45.5017, -73.5673).slice(0, 4)]: 1 }]);
+			const pubDensity = await asCaller([readAction(Access.public)], () =>
+				store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all }),
+			);
+			expect(pubDensity.buckets).toEqual([{ [torontoCell]: 2 }]);
 
-			const allDensity = await store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all });
-			expect(allDensity.buckets).toEqual([{ [cell]: 3, [cellKeyOf(45.5017, -73.5673).slice(0, 4)]: 1 }]);
+			const pubBox = await asCaller([readAction(Access.public)], () =>
+				store.readRecords(
+					GraphQuerySchema.parse({
+						label: PLACE,
+						accessLevel: AccessQuery.all,
+						filters: [boxCondition({ south: 43.6, north: 43.7, west: -79.45, east: -79.35 })],
+						bound: pageBound(10),
+					}),
+				),
+			);
+			expect(pubBox.vertices.map((v) => v.id).sort()).toEqual(["pub-1", "pub-2"]);
+
+			const openDensity = await asCaller([readAction(Access.opened)], () =>
+				store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all }),
+			);
+			expect(openDensity.buckets).toEqual([{ [torontoCell]: 2, [montrealCell]: 1 }]);
+
+			const allDensity = await asCaller([readAction(Access.private)], () =>
+				store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all }),
+			);
+			expect(allDensity.buckets).toEqual([{ [torontoCell]: 3, [montrealCell]: 1 }]);
 		});
 
-		it("treats a public record linked to a private Place as unplaced without naming the private Place", async () => {
+		it("treats a public record linked to a private Place as unplaced for a public caller, and places a private note at a public Place for a private caller", async () => {
 			const store = await make(SPATIAL_DOMAINS);
-			await store.create(placeNode("secret-home", "Secret Home", 43.7, -79.4, Access.private));
-			await store.create(placeNode("public-hall", "City Hall", 43.6534, -79.3839, Access.public));
-			await store.create({
-				"@type": NOTE,
-				id: "n-priv",
-				name: "Public note at private place",
-				contentLocation: referenceTo(PLACE, "secret-home"),
-				accessLevel: Access.public,
-				generatedAtTime: GENERATED_AT,
-			});
-			await store.create({
-				"@type": NOTE,
-				id: "n-pub",
-				name: "Public note at public place",
-				contentLocation: referenceTo(PLACE, "public-hall"),
-				accessLevel: Access.public,
-				generatedAtTime: GENERATED_AT,
+			await asCaller([EVERY_ACTION], async () => {
+				await store.create(placeNode("secret-home", "Secret Home", 43.7, -79.4, Access.private));
+				await store.create(placeNode("public-hall", "City Hall", 43.6534, -79.3839, Access.public));
+				await store.create({
+					"@type": NOTE,
+					id: "n-priv",
+					name: "Public note at private place",
+					contentLocation: referenceTo(PLACE, "secret-home"),
+					accessLevel: Access.public,
+					generatedAtTime: GENERATED_AT,
+				});
+				await store.create({
+					"@type": NOTE,
+					id: "n-pub",
+					name: "Public note at public place",
+					contentLocation: referenceTo(PLACE, "public-hall"),
+					accessLevel: Access.public,
+					generatedAtTime: GENERATED_AT,
+				});
+				await store.create({
+					"@type": NOTE,
+					id: "n-private-at-public",
+					name: "Private note at public place",
+					contentLocation: referenceTo(PLACE, "public-hall"),
+					accessLevel: Access.private,
+					generatedAtTime: GENERATED_AT,
+				});
 			});
 
 			const declarations = readDeclarationsOf(SPATIAL_DOMAINS);
 			const noteDecl = declarations.of(NOTE);
 			if (noteDecl === undefined) throw new Error("expected SpatialNote declaration");
 
-			const page = await store.readRecords(GraphQuerySchema.parse({ label: NOTE, accessLevel: Access.public, bound: pageBound(10) }));
-			const privNote = page.vertices.find((v) => v.id === "n-priv");
-			const pubNote = page.vertices.find((v) => v.id === "n-pub");
-			expect(privNote).toBeDefined();
-			expect(pubNote).toBeDefined();
+			await asCaller([readAction(Access.public)], async () => {
+				const page = await store.readRecords(GraphQuerySchema.parse({ label: NOTE, accessLevel: AccessQuery.all, bound: pageBound(10) }));
+				const privNote = page.vertices.find((v) => v.id === "n-priv");
+				const pubNote = page.vertices.find((v) => v.id === "n-pub");
+				expect(privNote).toBeDefined();
+				expect(pubNote).toBeDefined();
 
-			const privPos = await resolvedPositionOf(store, privNote as Record<string, unknown>, noteDecl, Access.public, declarations);
-			expect(privPos).toEqual({ placed: false });
-			expect(JSON.stringify(privPos)).not.toContain("secret-home");
-			expect(JSON.stringify(privPos)).not.toContain("Secret Home");
+				const privPos = await resolvedPositionOf(store, privNote as Record<string, unknown>, noteDecl, declarations);
+				expect(privPos).toEqual({ placed: false });
+				expect(JSON.stringify(privPos)).not.toContain("secret-home");
+				expect(JSON.stringify(privPos)).not.toContain("Secret Home");
 
-			const pubPos = await resolvedPositionOf(store, pubNote as Record<string, unknown>, noteDecl, Access.public, declarations);
-			expect(pubPos).toEqual({ placed: true, latitude: 43.6534, longitude: -79.3839, cellKey: cellKeyOf(43.6534, -79.3839) });
+				const pubPos = await resolvedPositionOf(store, pubNote as Record<string, unknown>, noteDecl, declarations);
+				expect(pubPos).toEqual({ placed: true, latitude: 43.6534, longitude: -79.3839, cellKey: cellKeyOf(43.6534, -79.3839) });
+			});
+
+			await asCaller([readAction(Access.private)], async () => {
+				const page = await store.readRecords(GraphQuerySchema.parse({ label: NOTE, named: ["n-private-at-public"], accessLevel: AccessQuery.all, bound: pageBound(1) }));
+				const privateNote = page.vertices[0];
+				expect(privateNote).toBeDefined();
+				const pos = await resolvedPositionOf(store, privateNote as Record<string, unknown>, noteDecl, declarations);
+				expect(pos).toEqual({ placed: true, latitude: 43.6534, longitude: -79.3839, cellKey: cellKeyOf(43.6534, -79.3839) });
+			});
 		});
 
 		it("normalizes geo:lat and geo:long aliases on write into canonical latitude and longitude", async () => {
@@ -159,7 +208,7 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 			const page = await store.readRecords(
 				GraphQuerySchema.parse({
 					label: PLACE,
-					accessLevel: Access.public,
+					accessLevel: AccessQuery.all,
 					filters: [boxCondition({ south: 43.6, north: 43.7, west: -79.45, east: -79.35 })],
 					bound: pageBound(10),
 				}),
@@ -171,13 +220,23 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 			expect(GEO_LAT in (stored ?? {})).toBe(false);
 			expect(GEO_LONG in (stored ?? {})).toBe(false);
 
-			const density = await store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: Access.public });
+			const density = await store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all });
 			expect(density.buckets).toEqual([{ [cellKeyOf(43.6532, -79.3832).slice(0, 4)]: 1 }]);
 		});
 
-		it("refuses a write that states the derived spatialCell index field directly", async () => {
+		it("refuses out-of-range coordinates, derived spatialCell writes, and oversized prefix queries", async () => {
 			const store = await make(SPATIAL_DOMAINS);
-			await expect(store.create({ ...placeNode("bad-place", "Forged", 43.65, -79.38, Access.public), [SPATIAL_CELL_FIELD]: "dpz83" })).rejects.toThrow(/spatialCell/);
+			await expect(store.create(placeNode("bad-lat", "Off earth", 999, 0, Access.public))).rejects.toMatchObject({ name: CAUSED_REFUSAL });
+			await expect(store.create(placeNode("bad-lon", "Off meridian", 0, -181, Access.public))).rejects.toMatchObject({ name: CAUSED_REFUSAL });
+			await expect(store.create({ ...placeNode("bad-place", "Forged", 43.65, -79.38, Access.public), [SPATIAL_CELL_FIELD]: "dpz83" })).rejects.toMatchObject({
+				name: CAUSED_REFUSAL,
+			});
+
+			const tooMany = Array.from({ length: MAX_BOX_CELLS + 1 }, (_, i) => String(i).slice(0, MAX_CELL_PRECISION));
+			expect(GraphQuerySchema.safeParse({ label: PLACE, accessLevel: Access.public, filters: [startsWithOneOf(SPATIAL_CELL_FIELD, tooMany)], bound: pageBound(5) }).success).toBe(
+				false,
+			);
+			expect(DensityQuerySchema.safeParse({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: MAX_CELL_PRECISION + 1, accessLevel: Access.public }).success).toBe(false);
 		});
 	});
 }

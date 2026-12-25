@@ -5,13 +5,11 @@
  */
 import { LinkRelations } from "../../domains/link-relations.js";
 import { GEO_LAT, GEO_LONG, NAMESPACE } from "../../domains/vocabularies.js";
-import { startsWithOneOf, type TSearchCondition } from "../../steps/domains/quad-types.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
+import { refusalError } from "../../transport/domains/rpc-wire.js";
+import { MAX_BOX_CELLS, MAX_CELL_PRECISION, SPATIAL_CELL_FIELD, startsWithOneOf, type TSearchCondition } from "../../steps/domains/quad-types.js";
 
-/** The derived index field name that holds a record's cell key. No record write may state this field directly. */
-export const SPATIAL_CELL_FIELD = "spatialCell";
-
-/** Maximum geohash cell precision derived for stored positions (sub-centimetre). */
-const MAX_CELL_PRECISION = 12;
+export { MAX_BOX_CELLS, MAX_CELL_PRECISION, SPATIAL_CELL_FIELD };
 
 /** Default maximum number of whole-cell prefixes covering a geographic box. */
 const DEFAULT_MAX_BOX_CELLS = 32;
@@ -40,14 +38,20 @@ const GEO_ALIASES: Readonly<Record<string, string>> = {
 
 function assertCoordinate(value: number, min: number, max: number, name: string): number {
 	if (!Number.isFinite(value) || value < min || value > max) {
-		throw new Error(`spatial coordinate ${name} must be a finite number between ${min} and ${max}, received ${String(value)}`);
+		throw refusalError(
+			fieldRefusal(name, "out-of-range"),
+			`spatial coordinate ${name} must be a finite number between ${min} and ${max}, received ${String(value)}. Supply a WGS84 coordinate in [${min}, ${max}]`,
+		);
 	}
 	return value;
 }
 
-function assertPrecision(precision: number, max: number): number {
+function assertPrecision(precision: number, max: number, field = "precision"): number {
 	if (!Number.isInteger(precision) || precision < 1 || precision > max) {
-		throw new Error(`cell precision must be an integer between 1 and ${max}, received ${String(precision)}`);
+		throw refusalError(
+			fieldRefusal(field, "out-of-range"),
+			`cell precision must be an integer between 1 and ${max}, received ${String(precision)}. Supply an integer in [1, ${max}]`,
+		);
 	}
 	return precision;
 }
@@ -105,7 +109,9 @@ export function coarserCellOf(cellKey: string, precision: number): string {
 
 /** Decodes a base32 geohash cell key back into its WGS84 bounding box. */
 export function cellBoundsOf(cellKey: string): TGeoBox {
-	if (cellKey.length === 0) throw new Error("cell key must not be empty");
+	if (cellKey.length === 0) {
+		throw refusalError(fieldRefusal(SPATIAL_CELL_FIELD, "empty"), "cell key must not be empty. Supply a non-empty base32 geohash cell key");
+	}
 	let latMin = LAT_MIN;
 	let latMax = LAT_MAX;
 	let lonMin = LON_MIN;
@@ -114,7 +120,12 @@ export function cellBoundsOf(cellKey: string): TGeoBox {
 
 	for (const char of cellKey) {
 		const idx = GEOHASH_ALPHABET.indexOf(char);
-		if (idx < 0) throw new Error(`invalid character "${char}" in cell key "${cellKey}"`);
+		if (idx < 0) {
+			throw refusalError(
+				fieldRefusal(SPATIAL_CELL_FIELD, "invalid-character"),
+				`invalid character "${char}" in cell key "${cellKey}". Use characters from the base32 geohash alphabet`,
+			);
+		}
 		for (const mask of GEOHASH_BITS) {
 			if (isEven) {
 				const mid = (lonMin + lonMax) / 2;
@@ -136,7 +147,9 @@ function assertBox(box: TGeoBox): void {
 	assertCoordinate(box.north, LAT_MIN, LAT_MAX, "north");
 	assertCoordinate(box.west, LON_MIN, LON_MAX, "west");
 	assertCoordinate(box.east, LON_MIN, LON_MAX, "east");
-	if (box.south > box.north) throw new Error(`bounding box south (${box.south}) must not exceed north (${box.north})`);
+	if (box.south > box.north) {
+		throw refusalError(fieldRefusal("box", "inverted-latitude"), `bounding box south (${box.south}) must not exceed north (${box.north}). Swap south and north`);
+	}
 }
 
 function intersects(a: TGeoBox, b: TGeoBox): boolean {
@@ -170,6 +183,12 @@ function expandOverlapping(target: readonly TGeoBox[], precision: number, maxCel
 export function cellsCoveringBox(box: TGeoBox, options?: { readonly maxCells?: number; readonly precision?: number }): string[] {
 	assertBox(box);
 	const maxCells = options?.maxCells ?? DEFAULT_MAX_BOX_CELLS;
+	if (!Number.isInteger(maxCells) || maxCells < 1 || maxCells > MAX_BOX_CELLS) {
+		throw refusalError(
+			fieldRefusal("maxCells", "out-of-range"),
+			`maxCells must be an integer between 1 and ${MAX_BOX_CELLS}, received ${String(maxCells)}. Supply an integer in [1, ${MAX_BOX_CELLS}]`,
+		);
+	}
 	const precision = assertPrecision(options?.precision ?? 6, MAX_CELL_PRECISION);
 	const parts: TGeoBox[] =
 		box.west <= box.east
@@ -180,7 +199,10 @@ export function cellsCoveringBox(box: TGeoBox, options?: { readonly maxCells?: n
 				];
 	const cells = expandOverlapping(parts, precision, maxCells);
 	if (cells === undefined || cells.length === 0) {
-		throw new Error(`cannot cover bounding box within maxCells=${maxCells}`);
+		throw refusalError(
+			fieldRefusal("maxCells", "insufficient-cells"),
+			`cannot cover bounding box within maxCells=${maxCells}. Raise maxCells up to ${MAX_BOX_CELLS} or narrow the box`,
+		);
 	}
 	return [...new Set(cells)].sort();
 }
@@ -199,12 +221,15 @@ function finiteNumber(value: unknown): number | undefined {
 	return undefined;
 }
 
-/** Normalizes `geo:lat` and `geo:long` aliases (compact or expanded IRIs) into the type's declared `schema:latitude` and `schema:longitude` fields
- *  (defaulting to `latitude` and `longitude`), refusing conflicting values. */
+/** Returns the field name declared for `canonicalRel` (`schema:latitude` or `schema:longitude`), if the type declares it. */
+export function coordinateFieldOf(rels: Readonly<Record<string, string>> | undefined, canonicalRel: string): string | undefined {
+	if (rels === undefined) return undefined;
+	return Object.entries(rels).find(([, rel]) => rel === canonicalRel)?.[0];
+}
+
+/** Normalizes `geo:lat` and `geo:long` aliases (compact or expanded IRIs) into the type's declared `schema:latitude` and `schema:longitude` fields.
+ *  When a type does not declare the corresponding canonical relation, the alias field is left untouched. Conflicting or non-numeric values are refused. */
 export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, rels?: Readonly<Record<string, string>>): Record<string, unknown> {
-	const mapped = coordinateFieldsOf(rels);
-	const targetOf = (canonicalRel: string): string =>
-		canonicalRel === LinkRelations.LATITUDE.rel ? (mapped?.latField ?? LinkRelations.LATITUDE.rel) : (mapped?.lonField ?? LinkRelations.LONGITUDE.rel);
 	const out: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(fields)) {
 		const aliasRel = GEO_ALIASES[key];
@@ -212,12 +237,21 @@ export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, re
 			out[key] = value;
 			continue;
 		}
-		const target = targetOf(aliasRel);
+		const target = coordinateFieldOf(rels, aliasRel);
+		if (target === undefined) {
+			out[key] = value;
+			continue;
+		}
 		const incoming = finiteNumber(value);
-		if (incoming === undefined) throw new Error(`invalid coordinate value for "${key}": ${String(value)}`);
+		if (incoming === undefined) {
+			throw refusalError(fieldRefusal(key, "invalid-coordinate"), `invalid coordinate value for "${key}": ${String(value)}. Supply a finite WGS84 number`);
+		}
 		const existing = out[target] === undefined ? finiteNumber(fields[target]) : finiteNumber(out[target]);
 		if (existing !== undefined && existing !== incoming) {
-			throw new Error(`conflicting coordinate values for "${target}" (${existing}) and alias "${key}" (${incoming})`);
+			throw refusalError(
+				fieldRefusal(target, "conflicting-coordinate"),
+				`conflicting coordinate values for "${target}" (${existing}) and alias "${key}" (${incoming}). Remove the alias or match the values`,
+			);
 		}
 		out[target] = incoming;
 	}
@@ -226,19 +260,38 @@ export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, re
 
 /** Returns the field names holding canonical `schema:latitude` and `schema:longitude`, if the type declares both. */
 export function coordinateFieldsOf(rels: Readonly<Record<string, string>> | undefined): { readonly latField: string; readonly lonField: string } | undefined {
-	if (rels === undefined) return undefined;
-	const latField = Object.entries(rels).find(([, rel]) => rel === LinkRelations.LATITUDE.rel)?.[0];
-	const lonField = Object.entries(rels).find(([, rel]) => rel === LinkRelations.LONGITUDE.rel)?.[0];
+	const latField = coordinateFieldOf(rels, LinkRelations.LATITUDE.rel);
+	const lonField = coordinateFieldOf(rels, LinkRelations.LONGITUDE.rel);
 	return latField !== undefined && lonField !== undefined ? { latField, lonField } : undefined;
 }
 
-/** Extracts a validated WGS84 position and derived cell key from `fields` using the type's declared property rels. */
+/** Validates any declared `schema:latitude` and `schema:longitude` fields present on `fields`, refusing non-numeric or out-of-range WGS84 values. */
+export function validateCoordinates(fields: Readonly<Record<string, unknown>>, rels: Readonly<Record<string, string>> | undefined, label: string): void {
+	const checks: readonly (readonly [string | undefined, number, number, string])[] = [
+		[coordinateFieldOf(rels, LinkRelations.LATITUDE.rel), LAT_MIN, LAT_MAX, "latitude"],
+		[coordinateFieldOf(rels, LinkRelations.LONGITUDE.rel), LON_MIN, LON_MAX, "longitude"],
+	];
+	for (const [field, min, max, axis] of checks) {
+		if (field === undefined) continue;
+		const raw = fields[field];
+		if (raw === undefined || raw === null) continue;
+		const value = finiteNumber(raw);
+		if (value === undefined || value < min || value > max) {
+			throw refusalError(
+				fieldRefusal(field, "out-of-range"),
+				`${label}'s ${field} (${axis}) must be a finite number between ${min} and ${max}, received ${String(raw)}. Supply a WGS84 ${axis} in [${min}, ${max}]`,
+			);
+		}
+	}
+}
+
+/** Extracts a validated WGS84 position and derived cell key from `fields` using the type's declared property rels.
+ *  Returns undefined when the type does not declare both `schema:latitude` and `schema:longitude`. */
 export function positionFromFields(fields: Readonly<Record<string, unknown>>, rels?: Readonly<Record<string, string>>): TPosition | undefined {
 	const mapped = coordinateFieldsOf(rels);
-	const latField = mapped?.latField ?? LinkRelations.LATITUDE.rel;
-	const lonField = mapped?.lonField ?? LinkRelations.LONGITUDE.rel;
-	const lat = finiteNumber(fields[latField]);
-	const lon = finiteNumber(fields[lonField]);
+	if (mapped === undefined) return undefined;
+	const lat = finiteNumber(fields[mapped.latField]);
+	const lon = finiteNumber(fields[mapped.lonField]);
 	if (lat === undefined || lon === undefined) return undefined;
 	if (lat < LAT_MIN || lat > LAT_MAX || lon < LON_MIN || lon > LON_MAX) return undefined;
 	return { latitude: lat, longitude: lon, cellKey: cellKeyOf(lat, lon) };

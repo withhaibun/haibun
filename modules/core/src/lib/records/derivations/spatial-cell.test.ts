@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { GEO_LAT, GEO_LONG, NAMESPACE } from "../../domains/vocabularies.js";
 import { LinkRelations } from "../../domains/resources.js";
+import { CAUSED_REFUSAL } from "../../domains/refusal-terms.js";
 import { satisfies } from "../../steps/domains/quad-types.js";
-import { SPATIAL_CELL_FIELD, boxCondition, cellBoundsOf, cellKeyOf, cellsCoveringBox, coarserCellOf, normalizeGeoFields, positionFromFields } from "./spatial-cell.js";
+import {
+	MAX_BOX_CELLS,
+	SPATIAL_CELL_FIELD,
+	boxCondition,
+	cellBoundsOf,
+	cellKeyOf,
+	cellsCoveringBox,
+	coarserCellOf,
+	normalizeGeoFields,
+	positionFromFields,
+	validateCoordinates,
+} from "./spatial-cell.js";
+
+const DECLARED_COORDS = { latitude: LinkRelations.LATITUDE.rel, longitude: LinkRelations.LONGITUDE.rel };
 
 describe("spatial-cell", () => {
 	it("encodes coordinates into hierarchical geohash cell keys where shorter prefixes contain longer ones", () => {
@@ -36,16 +50,19 @@ describe("spatial-cell", () => {
 		expect(justEast[0]).toBe(eastOfLine[0]);
 	});
 
-	it("rejects out-of-range or non-finite coordinates and invalid boxes", () => {
-		expect(() => cellKeyOf(91, 0)).toThrow();
-		expect(() => cellKeyOf(-90.1, 0)).toThrow();
-		expect(() => cellKeyOf(0, 181)).toThrow();
-		expect(() => cellKeyOf(0, -181)).toThrow();
-		expect(() => cellKeyOf(Number.NaN, 0)).toThrow();
-		expect(() => cellKeyOf(0, Number.POSITIVE_INFINITY)).toThrow();
-		expect(() => cellsCoveringBox({ south: 10, north: 5, west: 0, east: 10 })).toThrow();
-		expect(() => coarserCellOf("dpz83", 0)).toThrow();
-		expect(() => coarserCellOf("dpz83", 9)).toThrow();
+	it("refuses out-of-range or non-finite coordinates, invalid boxes, and oversized maxCells with CausedRefusal", () => {
+		expect(() => cellKeyOf(91, 0)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => cellKeyOf(-90.1, 0)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => cellKeyOf(0, 181)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => cellKeyOf(0, -181)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => cellKeyOf(Number.NaN, 0)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => cellKeyOf(0, Number.POSITIVE_INFINITY)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => cellsCoveringBox({ south: 10, north: 5, west: 0, east: 10 })).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => cellsCoveringBox({ south: 0, north: 1, west: 0, east: 1 }, { maxCells: MAX_BOX_CELLS + 1 })).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => coarserCellOf("dpz83", 0)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => coarserCellOf("dpz83", 9)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => validateCoordinates({ latitude: 999, longitude: 0 }, DECLARED_COORDS, "SpatialPlace")).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => validateCoordinates({ latitude: 0, longitude: 200 }, DECLARED_COORDS, "SpatialPlace")).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 	});
 
 	it("covers a normal box and a box crossing the 180th meridian with bounded whole-cell prefixes", () => {
@@ -73,24 +90,28 @@ describe("spatial-cell", () => {
 		expect(satisfies(farAway, condition)).toBe(false);
 	});
 
-	it("normalizes geo:lat and geo:long aliases into canonical schema:latitude and schema:longitude and rejects conflicts", () => {
-		const fromCompact = normalizeGeoFields({ [GEO_LAT]: 43.65, [GEO_LONG]: -79.38, name: "Harbour" });
+	it("normalizes geo:lat and geo:long aliases only when the type declares canonical latitude and longitude fields", () => {
+		const fromCompact = normalizeGeoFields({ [GEO_LAT]: 43.65, [GEO_LONG]: -79.38, name: "Harbour" }, DECLARED_COORDS);
 		expect(fromCompact).toEqual({ [LinkRelations.LATITUDE.rel]: 43.65, [LinkRelations.LONGITUDE.rel]: -79.38, name: "Harbour" });
 		expect(GEO_LAT in fromCompact).toBe(false);
 		expect(GEO_LONG in fromCompact).toBe(false);
 
-		const fromExpanded = normalizeGeoFields({ [`${NAMESPACE.geo}lat`]: "43.65", [`${NAMESPACE.geo}long`]: "-79.38" });
+		const fromExpanded = normalizeGeoFields({ [`${NAMESPACE.geo}lat`]: "43.65", [`${NAMESPACE.geo}long`]: "-79.38" }, DECLARED_COORDS);
 		expect(fromExpanded).toEqual({ [LinkRelations.LATITUDE.rel]: 43.65, [LinkRelations.LONGITUDE.rel]: -79.38 });
 
-		const matching = normalizeGeoFields({ [LinkRelations.LATITUDE.rel]: 43.65, [GEO_LAT]: 43.65 });
+		const matching = normalizeGeoFields({ [LinkRelations.LATITUDE.rel]: 43.65, [GEO_LAT]: 43.65 }, DECLARED_COORDS);
 		expect(matching).toEqual({ [LinkRelations.LATITUDE.rel]: 43.65 });
 
-		expect(() => normalizeGeoFields({ [LinkRelations.LATITUDE.rel]: 43.65, [GEO_LAT]: 44.0 })).toThrow();
+		expect(() => normalizeGeoFields({ [LinkRelations.LATITUDE.rel]: 43.65, [GEO_LAT]: 44.0 }, DECLARED_COORDS)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+
+		// Undeclared types are left untouched instead of guessing `latitude` / `longitude`.
+		expect(normalizeGeoFields({ [GEO_LAT]: 43.65, [GEO_LONG]: -79.38 })).toEqual({ [GEO_LAT]: 43.65, [GEO_LONG]: -79.38 });
 	});
 
-	it("derives position from declared schema:latitude and schema:longitude fields", () => {
+	it("derives position only from declared schema:latitude and schema:longitude fields", () => {
 		const pos = positionFromFields({ lat: 43.6532, lng: -79.3832 }, { lat: LinkRelations.LATITUDE.rel, lng: LinkRelations.LONGITUDE.rel });
 		expect(pos).toEqual({ latitude: 43.6532, longitude: -79.3832, cellKey: cellKeyOf(43.6532, -79.3832) });
 		expect(positionFromFields({ lat: 43.6532 }, { lat: LinkRelations.LATITUDE.rel, lng: LinkRelations.LONGITUDE.rel })).toBeUndefined();
+		expect(positionFromFields({ latitude: 43.6532, longitude: -79.3832 })).toBeUndefined();
 	});
 });

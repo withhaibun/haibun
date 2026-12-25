@@ -36,7 +36,7 @@ import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { textDigestOf } from "../../domains/body-digest.js";
-import { normalizeGeoFields, SPATIAL_CELL_FIELD } from "./spatial-cell.js";
+import { normalizeGeoFields, SPATIAL_CELL_FIELD, validateCoordinates } from "./spatial-cell.js";
 import { AccessLevelSchema, LinkRelations, SEQ_PATH_LABEL, textName, type AccessLevel, type TRecordKey } from "../../domains/resources.js";
 import { ACCESS_BROADEST_FIRST, statedLevel } from "../../domains/access-levels.js";
 
@@ -363,6 +363,7 @@ function partsOf(
 ): { part: TStatedPart; owned: TStatedPart[] } {
 	const declaration = declarationOf(label);
 	const normalizedNode = normalizeGeoFields(node, declaration?.rels);
+	validateCoordinates(normalizedNode, declaration?.rels, label);
 	const id = idOf(normalizedNode, label, declaration, verb, provenance);
 	if (!hasRecordAddress(id)) throw unaddressedIdRefusal(label, declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id, id);
 	const iri = normalizedNode[NODE_KEY.id];
