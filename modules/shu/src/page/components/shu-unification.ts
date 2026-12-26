@@ -29,6 +29,7 @@ import { joined } from "./joined.js";
 import { layoutLinksTpl } from "./layout-links.js";
 import { loadTpl } from "./load-renders.js";
 import { linkTpl } from "./ref-navigation.js";
+import { resolvedOverTpl } from "./resolved-over.js";
 import { revealInDocument } from "./reveal.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { stepRef, termRef, typeRef } from "./shu-ref.js";
@@ -123,6 +124,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return html`
 			${u === undefined ? nothing : safeHTML(this.emitHypermediaScript({ "@type": "goal-unification", ...u }))}
 			${this.#asOfTpl()}
+			${resolvedOverTpl(this.#unification.page)}
 			${loadTpl(this.#unification, html`Reading the unification`, () => nothing, {
 				pending: () =>
 					emptyState({

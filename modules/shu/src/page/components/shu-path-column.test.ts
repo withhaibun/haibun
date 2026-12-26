@@ -14,7 +14,7 @@ import type { TStepChoice } from "../../domains/schemas.js";
 import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-presenter.test-fake.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { followPaneRequests } from "../../test/pane-requests.js";
-import { arriveAt, clearStoredFields, providedGraphScope, setupShuTest, stepNames, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { clearStoredFields, providedGraphScope, setupShuTest, stepNames, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { offeredStep, offeredSteps, type TOffered, type TOfferedPlan } from "../../test/unification-fixture.js";
 import { PANE_ATTACH } from "../controllers/pane-controller.js";
 import { ensureRunLabel } from "../derivations/criterion-runs.js";
@@ -29,7 +29,7 @@ import { VIEW } from "../graph/domains/views.js";
 import { pagePreferences } from "../root.js";
 import { desiredPaneFor } from "./ref-navigation.js";
 import "./shu-column-pane.js";
-import { ENTRY_PART, PATHS_OF_NOW_SAID, ShuPathColumn } from "./shu-path-column.js";
+import { ENTRY_PART, ShuPathColumn } from "./shu-path-column.js";
 
 const ACTUALITY = "1790000000000-1";
 const GRAPH_SLOT = "path-graph";
@@ -234,15 +234,6 @@ describe("shu-path-column", () => {
 		const produced = at(await opened("Other:x", { forward: [offeredStep("OtherStepper", "make", ["Other"])] }), SHU_TARGETS["path-unplanned"]);
 		expect(produced?.textContent).toContain(producedDirectlySaid("Other:x"));
 		expect(produced?.querySelector(SHU_TAG.REF)?.textContent).toContain(stepMethodName("OtherStepper", "make"));
-	});
-
-	it("states that its paths are of now where the page states a window of time, and only there", async () => {
-		const view = await opened("report", { goals: [goal([plan("issueReport")])] });
-		expect(view.shadowRoot?.textContent).not.toContain(PATHS_OF_NOW_SAID);
-		arriveAt("#?span=1h");
-		await view.updateComplete;
-		expect(view.shadowRoot?.textContent).toContain(PATHS_OF_NOW_SAID);
-		arriveAt("#");
 	});
 
 	it("gives its graph the whole pane as the graph enters the room its scope names, and takes it back as the graph leaves", async () => {

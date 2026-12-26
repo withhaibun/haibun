@@ -70,7 +70,11 @@ const PLACED_BY = {
 /** Returns the statement of which records the window holds, such as `records generated from Dec 15 10:00 to Dec 15 14:00`. */
 export function windowSaid(stated: TPageWindow, now: number, zone: TReaderZone): string {
 	const held = windowAt(stated, now);
-	if (held === undefined) return "records of every time";
+	return held === undefined ? "records of every time" : heldSaid(held, now, zone);
+}
+
+/** Returns the statement of which records a read's window `held` holds. */
+export function heldSaid(held: TTimeWindow, now: number, zone: TReaderZone): string {
 	const placed = held.by === WINDOW_BY.written ? PLACED_BY.written[held.basis] : PLACED_BY[held.by];
 	const told = (at: string): string => formatInstant(at, new Date(now), zone);
 	const { from, to } = held;

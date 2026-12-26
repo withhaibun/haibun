@@ -14,6 +14,7 @@ import { COLUMN_PARAM } from "../domains/route.js";
 import { catalog } from "./catalog-controller.js";
 import { hasConduit } from "./conduit-controller.js";
 import { LoadController } from "./load-controller.js";
+import { pageWindow } from "./page-window-controller.js";
 import { paneOfEntry } from "./pane-controller.js";
 import { unificationRead } from "./read-controller.js";
 import { findDomain, heldDeclaredStepsOf, persistedTypeOf } from "./registry-controller.js";
@@ -34,12 +35,15 @@ export const openPlan = (): string | undefined =>
 type TDerived = { readonly from: readonly [TUnification, readonly TStepDefinition[]]; readonly entries: readonly TEntry[]; readonly sections: readonly TSection[] };
 
 export class UnificationController extends LoadController<TUnification> {
-	/** `asOf` returns the step the view shows the unification as of, or undefined for the unification as it is now. */
+	/** `asOf` returns the step the view shows the unification as of, or undefined for the unification as it is now, over the facts of the page's window of time. */
 	constructor(host: ReactiveControllerHost, asOf: () => string | undefined) {
-		super(host, async (signal) => {
-			const read = await unificationRead(asOf(), signal);
-			return read.ok ? { ok: true, value: this.#noted(read.value) } : read;
-		});
+		// C-DECISION: a replay at a step takes no window, which a step refuses beside `as of`, so the page's window doesn't narrow it.
+		const takesWindow = (): boolean => asOf() === undefined;
+		const reads = async (signal: AbortSignal) => {
+			const read = await unificationRead(asOf(), takesWindow() ? pageWindow() : undefined, signal);
+			return read.ok ? { ok: true as const, value: this.#noted(read.value) } : read;
+		};
+		super(host, reads, undefined, takesWindow);
 		new TypeChangesController(
 			host,
 			() => this.#followed(),

@@ -5,7 +5,7 @@
  * same rules. A plan holds between its calls as facts of its own graph: its goal, the principal that began it, and the facts
  * its calls asserted. Its plan is proved again at each call, from the facts that hold then.
  */
-import { REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
+import { fieldRefusal, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 import { refusedResult } from "@haibun/core/lib/rpc-wire.js";
 import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { impureProofLines, impureProofs } from "./proof-reads.js";
@@ -27,6 +27,7 @@ import { criteriaLinks } from "@haibun/core/lib/records/pipelines/criteria-links
 import { criteriaOf } from "@haibun/core/lib/records/derivations/criteria.js";
 import { inCall, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
 import { DOMAIN_DOMAIN_KEY, refTargetOf } from "@haibun/core/lib/domains/domains.js";
+import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, producingStepRecord, stepRecordOf } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import {
@@ -208,12 +209,17 @@ export async function planAdvanced(scope: TGoalScope, parent: TFeatureStep, plan
 	return await planProducts(scope, parent.in, plan, held.goal, factIds);
 }
 
-/** The steps on offer and the resolution of each goal a step returns, over the facts that held at `asOf` where it is stated. A
+/** The issue of a read of the unification that states both a step and a window of time. */
+export const WINDOW_AS_OF = "as of a step reads the facts that held at that step, and a window reads those written within a time, so state one of the two";
+/** What a read of the unification narrows its facts to: those that held at a step, or those within a window of time. */
+export type TFactsRead = { asOf: readonly number[] | undefined; window: TTimeWindow | undefined };
+
+/** The steps on offer and the resolution of each goal a step returns, over the facts that held at `asOf`, or in `window`, where one is stated. A
  *  goal whose every plan is one step on offer is left out, and a fact whose id doesn't name a step holds at every step. */
-async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined) {
+async function snapshotOf(scope: TGoalScope, { asOf, window }: TFactsRead) {
 	const { steppers, world } = scope.ctx;
 	const reader = new LogicStore(storeOf(scope)).reader(asOf);
-	const facts = await reader.products(actualityFeatureOf(world.tag));
+	const facts = await reader.products(actualityFeatureOf(world.tag), window);
 	const signatures = stepSignatures(steppers);
 	// A reference names a record of its target, so the goal is the target where a step returns it.
 	const isReference = (domain: string) => world.domains[domain] !== undefined && refTargetOf(world.domains[domain], world.domains) !== undefined;
@@ -233,14 +239,18 @@ async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined
 		satisfiedFacts: Object.fromEntries([...Map.groupBy(facts, (fact) => fact.domain)].map(([domain, held]) => [domain, held.map((fact) => fact.id)])),
 		composites: compositeRanges(world.domains),
 		[ACTUALITY_FIELD]: actualityFeatureOf(world.tag),
+		...(window === undefined ? {} : { window }),
 	};
 }
 
-/** The unification over the facts that held at `asOf` where it is stated, with each stepper's waypoints, the features of this actuality, the
+/** The unification over the facts that held at `asOf`, or in `window`, where one is stated, with each stepper's waypoints, the features of this actuality, the
  *  chain lint's findings and its criteria (C7) where it isn't: each requirement the reasoner derives a verdict for (requirementVerdicts),
  *  each waypoint, watched statement and feature of a suite's config as a test case, each test case a requirement names, and each goal. Under
- *  `as of`, the criteria are the goals alone. A refused read of the suite's runs or of the criteria refuses the unification. */
-export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asOf: readonly number[] | undefined, taskStates: TTaskStatesPorts): Promise<TActionResult> {
+ *  `as of`, the criteria are the goals alone. A window narrows the goals' facts alone. A read that states both is refused, and a refused read of the suite's runs or of the
+ *  criteria refuses the unification. */
+export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, facts: TFactsRead, taskStates: TTaskStatesPorts): Promise<TActionResult> {
+	const { asOf, window } = facts;
+	if (asOf !== undefined && window !== undefined) return refusedResult(fieldRefusal("window", WINDOW_AS_OF));
 	const waypointers = asOf === undefined ? scope.ctx.steppers.filter(providesWaypoints) : [];
 	const entries = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
 	const suite = await readSuiteRuns(taskStates);
@@ -263,7 +273,7 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asO
 	const linted = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
 	const impure = impureProofs(impureProofLines(waypointers), declaredLineLink(scope.ctx.world));
 	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features))];
-	const snapshot = await snapshotOf(scope, asOf);
+	const snapshot = await snapshotOf(scope, facts);
 	const stating = [...read.tests.flatMap(({ latest }) => latest?.generatedBy ?? []), ...watched.flatMap(({ evaluatedBy }) => evaluatedBy ?? [])];
 	const calls = await readStatingCalls(taskStates, stating);
 	if ("refused" in calls) return refusedResult(calls);

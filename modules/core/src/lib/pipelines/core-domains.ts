@@ -21,6 +21,7 @@ import { RDFS_DATATYPE } from "../domains/vocabularies.js";
 import { Access, AccessLevelSchema, CLASS_LABEL, PRINCIPAL_DOMAIN, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
 import { runSteppers, type TWorld } from "../actuality/domains/world.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema } from "../domains/references.js";
+import { DOMAIN_TIME_WINDOW, TimeWindowSchema } from "../records/domains/time-window.js";
 import {
 	DOMAIN_ACTIONS,
 	DOMAIN_DATE,
@@ -446,6 +447,11 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		selectors: [DOMAIN_INDIVIDUAL_ADDRESS],
 		schema: fromJsonText(IndividualAddressSchema),
 		description: "An individual, by its persisted type and its id, given as its JSON text or as the value.",
+	}),
+	declareDomain({
+		selectors: [DOMAIN_TIME_WINDOW],
+		schema: fromJsonText(TimeWindowSchema),
+		description: "The window of time a read narrows its records to, as a graph query states one, given as its JSON text or as the value.",
 	}),
 	declareDomain({ selectors: [DOMAIN_RECORD_ID], schema: recordIdInputSchema, description: "The id of a record, of the type another parameter of the same step names." }),
 	declareDomain({ selectors: [DOMAIN_JSON], schema: fromJsonText(z.json()), description: "A JSON value, given as its text or as the value." }),

@@ -18,6 +18,7 @@ import type { THeldFact } from "../derivations/goals.js";
 import { REASONING_READ_CEILING, type TTypeRead } from "../domains/reasoning.js";
 import { MAX_PAGE_ROWS, readInPages } from "@haibun/core/lib/domains/hypermedia.js";
 import { GraphQuerySchema, isProjectionKey, pageBound } from "@haibun/core/lib/steps/domains/quad-types.js";
+import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import { recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { curieOf, NODE_KEY, referenceTo, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { topologyEdges, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
@@ -25,12 +26,12 @@ import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import type { TField } from "@haibun/core/lib/steps/domains/contract.js";
 
 /** A proof's reads: the facts that hold a pattern, a type's records as facts up to the reasoning's ceiling, the facts of the records
- *  `names` names in one read of each type, and the products of steps as typed records, the latest first. */
+ *  `names` names in one read of each type, and the products of steps as typed records, the latest first, those of a window of time where one is stated. */
 type TReader = {
 	facts: (pattern: TQuadPattern) => Promise<TFact[]>;
 	records: (label: string) => Promise<TTypeRead>;
 	named: (names: readonly TRecordName[]) => Promise<TFact[]>;
-	products: (feature: string) => Promise<THeldFact[]>;
+	products: (feature: string, window?: TTimeWindow) => Promise<THeldFact[]>;
 };
 
 /** Whether a value is a structured one, which names no record and isn't a time. */
@@ -103,8 +104,14 @@ export class LogicStore {
 			},
 			// The products of an actuality feature are records of their type, held where the steps' records are, so they are read as
 			// records, not as quads, up to the ceiling.
-			products: async (feature) =>
-				(await readUpTo(store, { label: FACT_LABEL, accessLevel, filters: equalTo({ [FACT_FIELD.actuality]: feature }) }, REASONING_READ_CEILING))
+			products: async (feature, window) =>
+				(
+					await readUpTo(
+						store,
+						{ label: FACT_LABEL, accessLevel, filters: equalTo({ [FACT_FIELD.actuality]: feature }), ...(window === undefined ? {} : { window }) },
+						REASONING_READ_CEILING,
+					)
+				)
 					.map((record) => ({ id: String(record[FACT_FIELD.id]), domain: String(record[FACT_FIELD.domain]) }))
 					.filter(({ id }) => heldAt({ subject: id, predicate: FACT_FIELD.domain, object: "", namedGraph: FACT_LABEL })),
 		};

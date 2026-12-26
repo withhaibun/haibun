@@ -14,7 +14,6 @@ import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { pageLacksFor } from "../controllers/authority-controller.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { pageWindowSaid } from "../controllers/page-window-controller.js";
 import { mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { findStep, persistedTypeOf } from "../controllers/registry-controller.js";
 import { chooseStep } from "../controllers/step-choice.js";
@@ -46,10 +45,10 @@ import { openGraphNode } from "./graph-node-link.js";
 import { joined } from "./joined.js";
 import { loadTpl } from "./load-renders.js";
 import { linkTpl } from "./ref-navigation.js";
+import { resolvedOverTpl } from "./resolved-over.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { describedTpl } from "./shu-markdown.js";
 import { domainRef, factIdRef, recordRef, requestRef, sourceRef, stepRef, termRef, typeRef } from "./shu-ref.js";
-import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
 import { statementTpl } from "./statement.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { STATED_ENTRY_CSS, statedEntryTpl } from "./stated-entry.js";
@@ -69,9 +68,6 @@ const GRAPH = { slot: "path-graph", scope: "path-graph" } as const;
 
 /** The attribute the column carries while the graph fills it. */
 const FILLED = "data-graph-fills";
-
-/** What the column states where the page states a window of time, which the reasoner doesn't plan in. */
-export const PATHS_OF_NOW_SAID = "These paths are of what actuality holds now, and not of the window of time the page shows";
 
 const StateSchema = z.object({ plan: z.string(), closedBindings: z.array(z.string()).describe("The inputs of a path whose fields a reader closed") });
 
@@ -187,7 +183,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 				)}
 			</div>
 			<div class="text-part">
-				${pageWindowSaid() === undefined ? nothing : scopeNoticeTpl(SCOPE_NOTICE.current, html`${PATHS_OF_NOW_SAID}: ${pageWindowSaid()?.said}.`)}
+				${resolvedOverTpl(this.#unification.page)}
 				${this.#partTpl("reach", paths.length === 0 ? [] : [html`${waysToReach(paths.length)}. ${this.#startsSaid(paths, state === BADGE_STATE.proved ? RUN_AGAIN_SAID : PICK_ONE_SAID)}`], none)}
 			</div>
 			${drawsPaths(shown.reach.graph) ? html`<div class="graph-part" data-concern=${SHU_CONCERNS["path-graph"]}><slot name=${GRAPH.slot}></slot></div>` : nothing}

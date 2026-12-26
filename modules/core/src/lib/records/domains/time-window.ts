@@ -24,4 +24,11 @@ export const TimeWindowSchema = z
 	.refine(({ from, to }) => from === undefined || to === undefined || from <= to, { error: WINDOW_BACKWARD })
 	.refine(({ by, from, to }) => by !== WINDOW_BY.written || from !== undefined || to !== undefined, { error: WINDOW_ENDLESS });
 export type TTimeWindow = z.infer<typeof TimeWindowSchema>;
+/** The domain of a window a step's line states. */
+export const DOMAIN_TIME_WINDOW = "time-window";
+declare module "../../domains/domains.js" {
+	interface DomainTypes {
+		[DOMAIN_TIME_WINDOW]: TTimeWindow;
+	}
+}
 export type TTimeBasis = (typeof TIME_BASIS)[keyof typeof TIME_BASIS];

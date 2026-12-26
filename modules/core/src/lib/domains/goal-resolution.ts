@@ -22,6 +22,7 @@ import { TEST_CASE_KIND, TEST_CASE_KIND_HOLDS, TEST_REQUIREMENT_HOLDS } from "./
 import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 import { curieOf } from "../records/domains/unit.js";
 import { TaskStateSchema } from "../records/domains/task-state.js";
+import { TimeWindowSchema } from "../records/domains/time-window.js";
 import { RefusalCauseSchema } from "./refusal.js";
 
 export const DOMAIN_GOAL_RESOLUTION = "goal-resolution";
@@ -341,6 +342,8 @@ export const UnificationSchema = z
 		suite: SuiteRunsSchema,
 		criteria: z.array(CriterionSchema),
 		requirementClasses: z.array(z.string().min(1)),
+		/** The window of time whose facts resolve the goals, where the read states one. The waypoints, the watched statements and the criteria are as they are now. */
+		window: TimeWindowSchema.optional(),
 	})
 	.strict();
 export type TUnification = z.infer<typeof UnificationSchema>;

@@ -9,21 +9,25 @@ import * as z from "zod";
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { DomainKeySchema, mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { OK } from "@haibun/core/lib/domains/protocol.js";
+import { OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { RUN_AUTHORITY } from "@haibun/core/lib/domains/capability-context.js";
-import { LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
+import { LINT_FINDING, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { cycleRefusal, goalFactsOf, noProducerRefusal, planOf, stepSignatures, unmetReason } from "../derivations/goals.js";
 import { goalFacts } from "../derivations/goal-rules.js";
 import { reasoner } from "../root.js";
-import { goalProofs, lintFindings, planTakesRefusal } from "./goals.js";
+import { goalProofs, lintFindings, planTakesRefusal, WINDOW_AS_OF } from "./goals.js";
 import { heldDerivations } from "./held-derivations.js";
 import type { TReasoner } from "../ports.js";
 import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
-import { REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
+import { fieldRefusal, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
+import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
 import { failWithDefaults, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
+import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
+import { StalenessStepper } from "@haibun/core/lib/records/staleness-stepper.js";
+import UrakataStepper from "@haibun/core/steps/urakata-stepper.js";
 import LogicStepper from "../logic-stepper.js";
 import { FACT_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { PLAN_FIELD, PLAN_LABEL } from "../domains/plan.js";
@@ -235,5 +239,56 @@ describe("a plan of several steps", () => {
 		const held = await recordOf(store, PLAN_LABEL, String(plan), AccessQuery.all);
 		expect(held?.[PLAN_FIELD.factIds]).toEqual(edges.map(({ object }) => object));
 		expect(edges).toHaveLength(3);
+	});
+
+	describe("resolved over a window of time", () => {
+		const STEPPERS = [Haibun, VariablesStepper, ResourcesStepper, AuthorityStepper, LogicStepper, StalenessStepper, UrakataStepper, Bakery];
+		/** The lines that reach `GOAL` by its plan. */
+		const GOAL = "warmth";
+		const REACHES = [
+			`given planned as plan "${GOAL}"`,
+			"given heated as advance plan `planned.plan` with {}",
+			'given warmed as advance plan `planned.plan` with {"heat": {"id": "h1"}}',
+		];
+		const AT = "2020-01-01T00:00:00.000Z";
+		/** The windows that end before the lines are called, and that begin before it. */
+		const [BEFORE, DURING] = [{ to: AT }, { from: AT }].map((ends) => ({ by: WINDOW_BY.written, basis: TIME_BASIS.generated, ...ends }));
+		const inWindow = (window: unknown): string => `show unification in window ${JSON.stringify(JSON.stringify(window))}`;
+		/** Reaches the goal, runs each line, and returns the unification each showed. */
+		const shown = async (...lines: string[]): Promise<TUnification[]> => {
+			const named = lines.map((line, at) => `given shown${at} as ${line}`);
+			const ran = await testWithWorld(getTestWorldWithOptions(), [...REACHES, ...named].join("\n"), STEPPERS);
+			expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
+			return await Promise.all(lines.map(async (_, at) => (await ran.world.shared.get(`shown${at}`)) as TUnification));
+		};
+		/** What a unification states of the goal, with the window it was read in. */
+		const statedOf = ({ goals, satisfiedDomains, window }: TUnification) => {
+			const resolution = goals.find(({ domain }) => domain === GOAL)?.resolution;
+			return { verdict: resolution?.verdict, facts: resolution?.factIds.length, satisfied: satisfiedDomains.some((domain) => domain === GOAL), window };
+		};
+
+		it("states the goals that the facts written in the window reach, and leaves the criteria as they are now", async () => {
+			const read = await shown(inWindow(BEFORE), inWindow(DURING), "show unification");
+			expect(read.map(statedOf)).toEqual([
+				{ verdict: VERDICT.unknown, facts: 0, satisfied: false, window: BEFORE },
+				{ verdict: VERDICT.proved, facts: 1, satisfied: true, window: DURING },
+				{ verdict: VERDICT.proved, facts: 1, satisfied: true, window: undefined },
+			]);
+			const [asNow] = read.map(({ criteria }) => criteria).toReversed();
+			for (const { criteria } of read) expect(criteria).toEqual(asNow);
+		});
+
+		it("tells a public caller nothing of a private fact, whichever window it states", async () => {
+			// The window that holds the facts is read first, since each unification a caller reads is a fact that caller reads next.
+			const [during, before, own] = await shown(`reading at public, ${inWindow(DURING)}`, `reading at public, ${inWindow(BEFORE)}`, inWindow(DURING));
+			const told = (read: TUnification | undefined) => [read?.goals, read?.satisfiedFacts];
+			expect(told(during)).toEqual(told(before));
+			expect(own?.satisfiedDomains, "the instance reads the fact in the same window").toContain(GOAL);
+		});
+
+		it("is refused beside a step, by the window's field", async () => {
+			const refused = (await failWithDefaults(`as of "0.1", ${inWindow(DURING)}`, STEPPERS)).featureResults[0]?.stepResults.at(-1);
+			expect(refused).toMatchObject(fieldRefusal("window", WINDOW_AS_OF));
+		});
 	});
 });

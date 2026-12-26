@@ -89,10 +89,9 @@ import { readPageAgain, refusedRead, refusalAmong, type TPageRefusal } from "../
 import { loadRefusalTpl, readEarlierTpl, refusalTpl } from "./load-renders.js";
 import { SCOPE_NOTICE, scopeNoticeTpl, type TNoticeControl } from "./shu-scope-notice.js";
 import { WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
-import { includeInWindow, pageWindowSaid, pageWindowStated, selectWindow } from "../controllers/page-window-controller.js";
+import { includeInWindow, pageWindowSaid, pageWindowStated, selectWindow, showEveryTime } from "../controllers/page-window-controller.js";
 import { WindowMembershipController } from "../controllers/window-membership-controller.js";
 import { placedAt } from "../derivations/page-window.js";
-import { EVERY_TIME } from "../domains/page-window.js";
 import { referenceTpl } from "./reference-statement.js";
 import { referenceCauseOf, unheldTargets } from "../derivations/reference.js";
 import { recordKey } from "@haibun/core/lib/records/domains/unit.js";
@@ -433,9 +432,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const time = stated.by === WINDOW_BY.written ? placedAt(this.vertex, catalog().type(this.state.persistedAs)?.validTimeField, stated.basis) : undefined;
 		const controls: TNoticeControl[] = [
 			...(stated.at === null ? [] : [{ does: "now" as const, press: () => selectWindow({ at: null }) }]),
-			...(time === undefined
-				? [{ does: "every" as const, press: () => selectWindow({ at: null, span: EVERY_TIME }) }]
-				: [{ does: "include" as const, press: () => includeInWindow(time) }]),
+			...(time === undefined ? [{ does: "every" as const, press: showEveryTime }] : [{ does: "include" as const, press: () => includeInWindow(time) }]),
 		];
 		return scopeNoticeTpl(SCOPE_NOTICE.outside, html`This record is outside the window of time the page shows: ${pageWindowSaid()?.said}.`, controls);
 	}

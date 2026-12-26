@@ -26,6 +26,7 @@ import {
 	VERDICT_OF_OUTCOME,
 } from "@haibun/core/lib/domains/earl.js";
 import { curieOf, referencedNames, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { loadedOnFirstUse, pageConduit, pageHydration, pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
@@ -107,10 +108,10 @@ export const heldForApproval = (link: TCallLink, remedy: TApproveCall): Promise<
 export const followLink = <S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<S>>> =>
 	CallStep.outcomeOf(() => readConduit().follow(link, why, schema, signal));
 
-/** Returns the unification, as a read: at the moment `asOf` names, or now. `signal` stops the read. */
-export const unificationRead = (asOf: string | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TUnification>> =>
+/** Returns the unification, as a read: at the moment `asOf` names, or now, over the facts of `window` where it is stated. `signal` stops the read. */
+export const unificationRead = (asOf: string | undefined, window: TTimeWindow | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TUnification>> =>
 	asOf === undefined
-		? CallStep.readStep(callScope(), RPC_METHOD.SHOW_UNIFICATION, {}, "the unification", ShownUnificationSchema, signal)
+		? CallStep.readStep(callScope(), RPC_METHOD.SHOW_UNIFICATION, window === undefined ? {} : { window }, "the unification", ShownUnificationSchema, signal)
 		: callStep(RPC_METHOD.AS_OF, { asOf, statement: { method: RPC_METHOD.SHOW_UNIFICATION, params: {} } }, `the unification as of ${asOf}`, ShownUnificationSchema, signal);
 
 /** Returns the records related to a record, `depth` edges away, and the root record of their thread. `signal` stops the read. */

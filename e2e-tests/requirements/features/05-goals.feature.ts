@@ -40,6 +40,13 @@ export const features: TKirejiExport = {
 		"given offered as show unification",
 		"variable offered.findings exists",
 
+		scenario({ scenario: "A window of time resolves the goals over the facts written in it" }),
+		"A graph query takes a window of time, and the unification takes the same one, so a goal reached this week isn't reached in a window that ended before.",
+		`given earlier as show unification in window ${JSON.stringify('{"by":"written","basis":"generated","to":"2020-01-01T00:00:00Z"}')}`,
+		"variable earlier.satisfiedDomains.length is 0",
+		`given since as show unification in window ${JSON.stringify('{"by":"written","basis":"generated","from":"2020-01-01T00:00:00Z"}')}`,
+		"not that variable since.satisfiedDomains.length is 0",
+
 		scenario({ scenario: "A goal's proof is a set of records" }),
 		'given proof as show derivation of resolve "var-snapshot"',
 		"variable proof.frames exists",

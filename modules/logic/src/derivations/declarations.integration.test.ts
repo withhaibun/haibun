@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps, READING } from "@haibun/core/lib/steps/domains/stepper.js";
+import { CONJUNCTION_PATTERN } from "@haibun/core/lib/steps/domains/connectives.js";
 import { DOMAIN_CLAUSE } from "@haibun/core/lib/domains/domains.js";
 import { actionOK } from "@haibun/core/lib/domains/util.js";
 import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
@@ -65,6 +66,14 @@ describe("one declaration", () => {
 			rest: { description: TEST_STEP, gwta: "rest", action },
 		});
 		expect(() => refuseDeclarations([declaring(binding)])).not.toThrow();
+	});
+
+	it("start-up reads the line of a connective from a step whose one term is optional, where no step is declared without a term", () => {
+		const joined = declareSteps({
+			both: { description: TEST_STEP, gwta: CONJUNCTION_PATTERN, action },
+			rest: { description: TEST_STEP, gwta: "rest( until {time: text})?", action },
+		});
+		expect(() => refuseDeclarations([declaring(joined)])).not.toThrow();
 	});
 
 	it("start-up admits a pattern two steps declare where one leaves its lines to the other, or one takes them", () => {

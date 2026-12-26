@@ -1,6 +1,6 @@
 /**
  * <shu-scope-notice>: a notice that what is shown isn't of the time the page shows: a record outside the page's window, a window of accesses that begins before
- * the instance recorded any, a replay as of an earlier step, a view opened at a moment, or a view of now in a page that shows a window. It states which in its content, and offers what changes it.
+ * the instance recorded any, a replay as of an earlier step, a view opened at a moment, or goals resolved over the facts of a window. It states which in its content, and offers what changes it.
  */
 import { css, html, type TemplateResult } from "lit";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -11,7 +11,7 @@ import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js
 import { shuBaseStyles } from "./styles.js";
 
 /** What a notice of time is of. */
-export const SCOPE_NOTICE = { outside: "outside", horizon: "horizon", asOf: "as-of", moment: "moment", current: "current" } as const;
+export const SCOPE_NOTICE = { outside: "outside", window: "window", horizon: "horizon", asOf: "as-of", moment: "moment" } as const;
 export type TScopeNotice = (typeof SCOPE_NOTICE)[keyof typeof SCOPE_NOTICE];
 
 /** What a control of a notice does: it shows what is recorded now, widens the window to a record's time, or shows the records of every time. */

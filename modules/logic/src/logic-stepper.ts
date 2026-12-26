@@ -50,6 +50,7 @@ import type { TClaimScope } from "./pipelines/reason.js";
 import { claimEntailment, instanceChecked, retrievalChecked, subsumptionChecked } from "./pipelines/claims.js";
 import { featureClaim } from "./pipelines/feature-claims.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
+import { DOMAIN_TIME_WINDOW } from "@haibun/core/lib/records/domains/time-window.js";
 import {
 	DOMAIN_CLAIM,
 	DOMAIN_CLAIMED_FEATURE,
@@ -323,13 +324,13 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		},
 		showUnification: {
 			descriptionMedia: MEDIA_TYPE.markdown,
-			gwta: "show unification",
+			gwta: `show unification( in window {window: ${DOMAIN_TIME_WINDOW}})?`,
 			readsRecordsAt: Access.public,
 			readsQualifiers: ["asOf"],
 			description:
-				"Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step. Actuality records a call of it, and its products open the Unification view. The view reads it again after a step to follow actuality, and a call that requests a read isn't recorded.",
+				"Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step, or in a window of time. Actuality records a call of it, and its products open the Unification view. The view reads it again after a step to follow actuality, and a call that requests a read isn't recorded.",
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_UNIFICATION },
-			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, stepAsOf(), taskStatesPorts(this.getWorld())),
+			action: ({ window }, featureStep) => unificationAt(this.goalScope(), featureStep, { asOf: stepAsOf(), window }, taskStatesPorts(this.getWorld())),
 		},
 		showDerivation: {
 			capability: READS_NOTHING_ITSELF,

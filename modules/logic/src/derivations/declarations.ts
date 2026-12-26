@@ -9,7 +9,7 @@ import { declaredDomains, type AStepper, type TStepAction, type TStepperStep } f
 import { DOMAIN_STRING, domainParts, STATEMENT_STEPS_DOMAINS } from "@haibun/core/lib/domains/domains.js";
 import { declaredSteps } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { joinedLine } from "@haibun/core/lib/steps/derivations/statement-ast.js";
-import { placeholderOf, stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
+import { phraseParts, placeholderOf, stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { contractFindings } from "./contract-declarations.js";
@@ -42,11 +42,13 @@ const shapeOf = (step: TStepperStep): string | undefined =>
 /** The term a sample line gives a placeholder where its domain doesn't complete one. */
 const SAMPLE_TERM = "x";
 
+/** The text of a pattern that each of its lines states: the pattern without the parts a line may leave out. */
+const requiredText = (gwta: string): string => gwta.replace(/\([^)]*\)\?/g, "");
+
 /** A line that a pattern states: each placeholder given the statement `statement` where its domain holds statements, two of it where a connective joins them, and
  *  otherwise the term `termOf` gives its domain, quoted unless the pattern quotes it. */
 const sampleLine = (gwta: string, statement: string, termOf: (domain: string) => string): string =>
-	gwta
-		.replace(/\([^)]*\)\?/g, "")
+	requiredText(gwta)
 		.replace(/\\(.)/g, "$1")
 		.replace(/(")?\{([^}]*)\}/g, (_, quoted: string | undefined, placeholder: string) => {
 			const { domain } = placeholderOf(placeholder);
@@ -54,10 +56,12 @@ const sampleLine = (gwta: string, statement: string, termOf: (domain: string) =>
 			return quoted === undefined ? `"${termOf(domain)}"` : `"${termOf(domain)}`;
 		});
 
-/** The line of the first step that doesn't take a term, which a sample line states where a place takes a statement, since a line that holds a connective reads only where
+/** The line of the first step whose line needs no term, though it may take one, which a sample line states where a place takes a statement, since a line that holds a connective reads only where
  *  each text the connective joins is a statement. */
 function sampleStatement(declared: readonly TStepAction[]): string {
-	const [line] = declared.flatMap(({ step }) => (step.gwta !== undefined && stepParts(step).length === 0 ? [sampleLine(step.gwta, SAMPLE_TERM, () => SAMPLE_TERM)] : []));
+	const [line] = declared.flatMap(({ step: { gwta } }) =>
+		gwta !== undefined && phraseParts(requiredText(gwta)).length === 0 ? [sampleLine(gwta, SAMPLE_TERM, () => SAMPLE_TERM)] : [],
+	);
 	return line === undefined ? SAMPLE_TERM : line;
 }
 
