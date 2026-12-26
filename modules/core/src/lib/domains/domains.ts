@@ -18,7 +18,7 @@ import {
 	type TRelRange,
 } from "./resources.js";
 import { locatedAtOf, type TLinkedType, type TLinkVocabulary, type TLocator } from "../mdld/domains/typed-links.js";
-import { hostOnlyFieldsOf, locatingField, relOfProperty, statesGenerated } from "./domain-topology.js";
+import { hostOnlyFieldsOf, locatingField, propertyIriOf, relOfProperty, statesGenerated } from "./domain-topology.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
@@ -767,7 +767,7 @@ function linkedTypeOf(topology: THypermediaTopology): TLinkedType {
 	};
 	for (const [field, def] of Object.entries(topology.properties)) {
 		map(relOfProperty(def), field);
-		if (typeof def === "object" && def.iri !== undefined) map(def.iri, field);
+		map(propertyIriOf(def), field);
 	}
 	for (const [key, edge] of Object.entries(topology.edges === undefined ? {} : topology.edges)) {
 		map(key, key);

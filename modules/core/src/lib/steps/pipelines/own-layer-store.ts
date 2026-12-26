@@ -5,10 +5,9 @@
  */
 import { openedParts } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
-import { unwrapToShape } from "../../domains/zod-unwrap.js";
 import { heldValue, RecordSchema, recordOf, schemaRecord } from "../../domains/json-text.js";
 import { JSON_LD_KEYWORD } from "../../domains/hypermedia.js";
-import { leveledQuad, matchesQuadPattern, subjectKey, type TQuad, type TQuadPattern, type TUnleveledQuad } from "../domains/quad-types.js";
+import { matchesQuadPattern, subjectKey, type TQuad, type TQuadPattern } from "../domains/quad-types.js";
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import {
 	Access,
@@ -61,33 +60,9 @@ export type TStoreChain = {
 /** A chain of stores without a backing store or a federated peer. The first store of actuality starts one. */
 export const newStoreChain = (): TStoreChain => ({ routing: new Map(), federated: new Set(), accessRing: new AccessRing(ACCESS_RING_CAPACITY), named: new Map() });
 
-/** Throws where a fact a write sets on a record of a declared type isn't a field its schema parses or an edge its topology
- *  declares, so a fact set alone fits the type as a whole record's write does. */
-export function declaredField(schema: z.ZodType, { surface }: TReadDeclaration, { namedGraph, predicate, object }: TUnleveledQuad): void {
-	// A JSON-LD keyword, such as the `@id` a page holds a served record by, isn't a field of the type.
-	if (predicate in surface.references || predicate.startsWith(JSON_LD_KEYWORD)) return;
-	const field = fieldSchemaOf(schema, predicate);
-	if (field === undefined)
-		throw new Error(`${namedGraph} doesn't declare the field ${predicate}, so a ${namedGraph} record doesn't hold it. Declare the field in the type's schema.`);
-	schemaRecord(field, namedGraph, { [predicate]: object }, true);
-}
-
-/** Each type's schema of one field, by the type's schema and the field, built once: a write of a fact parses it through it. */
-const fieldSchemas = new WeakMap<z.ZodType, Map<string, z.ZodType | undefined>>();
-
-/** The schema that parses one field of a type's schema, or undefined where the type doesn't declare the field. */
-function fieldSchemaOf(schema: z.ZodType, predicate: string): z.ZodType | undefined {
-	let fields = fieldSchemas.get(schema);
-	if (fields === undefined) {
-		fields = new Map();
-		fieldSchemas.set(schema, fields);
-	}
-	if (!fields.has(predicate)) {
-		const field = unwrapToShape(schema)?.[predicate];
-		fields.set(predicate, field === undefined ? undefined : z.object({ [predicate]: field }));
-	}
-	return fields.get(predicate);
-}
+/** The refusal of a write of a field that the type `label` doesn't declare. */
+export const undeclaredFieldRefusal = (label: string, field: string): string =>
+	`${label} doesn't declare the field ${field}, so a ${label} record doesn't hold it. Declare the field in the type's schema.`;
 
 /** Returns a record of a declared type as a store writes it: the stored fields its schema parsed, apart from the content fields its
  *  Bodies hold, and the edges its topology declares, which the schema doesn't state. */
@@ -309,34 +284,27 @@ export abstract class OwnLayerStore extends RecordStore {
 	}
 
 	/** Returns the changes of the fields of a held record: a value replaces the field, and a null removes it. Each field is held at the
-	 *  part's level. A field of a declared type is one its schema parses or an edge its topology declares, so a field written alone fits
-	 *  the type as a whole record does. */
-	private fieldChanges({ label, id, fields }: TPart): TChange[] {
+	 *  part's level. The record that a write of a declared type leaves fits its type, as a record written whole does. */
+	private fieldChanges(part: TPart): TChange[] {
+		const { label, id, fields } = part;
 		const declaration = this.declarations?.().of(label);
+		const declared = this.partDeclaration(label)?.fields;
 		// The level a type's schema doesn't declare as a field is the level of the quads alone, as a whole record's is.
-		const levelField = declaration?.schema === undefined || fieldSchemaOf(declaration.schema, LinkRelations.ACCESS_LEVEL.rel) !== undefined;
-		return Object.entries(fields).flatMap(([predicate, object]): TChange[] => {
-			if (object === undefined || (predicate === LinkRelations.ACCESS_LEVEL.rel && !levelField)) return [];
+		const stated = Object.entries(fields).filter(([field, value]) => value !== undefined && (field !== LinkRelations.ACCESS_LEVEL.rel || declared?.has(field) !== false));
+		if (declaration?.schema !== undefined) {
+			// A JSON-LD keyword, such as the `@id` a page holds a served record by, isn't a field of the type.
+			const ofType = (field: string) => !field.startsWith(JSON_LD_KEYWORD);
+			const undeclared = stated.map(([field]) => field).find((field) => ofType(field) && declared?.has(field) !== true && !(field in declaration.surface.references));
+			if (undeclared !== undefined) throw new Error(undeclaredFieldRefusal(label, undeclared));
+			const left = Object.entries({ ...this.heldFields(part), ...Object.fromEntries(stated) }).filter(([field, value]) => ofType(field) && value !== null);
+			declaredRecord(declaration.schema, declaration, label, Object.fromEntries(left));
+		}
+		return stated.map(([predicate, object]): TChange => {
 			// A field replaces the field alone, and an edge the part writes beside it replaces the edges of its relation.
 			const replaces = (q: TQuad): boolean => q.predicate === predicate && q.objectType === undefined;
-			if (object === null) return [{ namedGraph: label, subject: id, replaces }];
-			const quad = { subject: id, predicate, object: heldValue(object), namedGraph: label, accessLevel: fields.accessLevel };
-			if (declaration?.schema !== undefined) declaredField(declaration.schema, declaration, quad);
-			return [holding(quad, replaces)];
+			if (object === null) return { namedGraph: label, subject: id, replaces };
+			return holding({ subject: id, predicate, object: heldValue(object), namedGraph: label, accessLevel: fields.accessLevel }, replaces);
 		});
-	}
-
-	/**
-	 * A quad as this store holds it: at the level `writtenAt` determines, as every store writes. A quad about a subject
-	 * this store already holds is written into that subject, and states its level; a quad about a new one takes the level
-	 * its type declares, where the writer may write there. A store without levels holds a quad at the level it states or the
-	 * level of the record it is written into, and refuses a quad without either.
-	 */
-	protected classified(quad: TUnleveledQuad): Omit<TQuad, "timestamp"> {
-		const [first] = this.quads.ofSubject(quad.namedGraph, quad.subject);
-		const stated = quad.accessLevel === undefined ? first?.accessLevel : quad.accessLevel;
-		if (!this.levels) return leveledQuad({ ...quad, accessLevel: stated });
-		return { ...quad, accessLevel: writtenAt(stated, this.levels.declared(quad.namedGraph), this.levels.writeBound()) };
 	}
 
 	/** Whether a read that states the level `stated` returns a quad this store holds, by the rule of every store (`readableBy`). What it returns serves one read. */

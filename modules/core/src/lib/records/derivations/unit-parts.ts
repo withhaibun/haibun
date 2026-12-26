@@ -535,6 +535,7 @@ export function partDeclarationOf({
 	contents,
 	observesActuality,
 	writtenByEngine,
+	engineFields,
 	keepsRevisions,
 	writtenOnce,
 	nameFrom,
@@ -551,6 +552,7 @@ export function partDeclarationOf({
 	| "contents"
 	| "observesActuality"
 	| "writtenByEngine"
+	| "engineFields"
 	| "keepsRevisions"
 	| "writtenOnce"
 	| "nameFrom"
@@ -564,6 +566,7 @@ export function partDeclarationOf({
 		...(contents === undefined ? {} : { contents }),
 		...(observesActuality === undefined ? {} : { observesActuality }),
 		...(writtenByEngine === undefined ? {} : { writtenByEngine }),
+		...(engineFields === undefined ? {} : { engineFields }),
 		...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 		...(writtenOnce === undefined ? {} : { writtenOnce }),
 		...(nameFrom === undefined ? {} : { nameFrom }),

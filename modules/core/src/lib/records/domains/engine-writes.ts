@@ -9,6 +9,9 @@
  * The type can also be one whose records a check of authority or identity trusts, as a capability or a passkey is. The steps its declaration names then write its
  * records, each once it has checked what the record states, on a path that is open for that type alone (`runWritingOf`).
  *
+ * A type that any caller writes can hold a property or an edge that such a check trusts, as a principal's public key is. Its declaration marks that one, and every store refuses a write that
+ * changes it and a removal of a record that holds it, on the same paths. A write that states the value the record holds changes nothing, so a caller that sends the whole record can change the rest.
+ *
  * The records of what wrote a record, which are activities and influences, have two narrower paths. A reading of a feature's line writes the line's links into the record of its step
  * alone, and a write that carries another instance's records here writes those that `carriedProvenance` allows.
  */
@@ -87,24 +90,33 @@ function writesHere(label: string, id: string | undefined): boolean {
 export const ENGINE_WRITE_ISSUE = "written-by-engine";
 export const STEPS_WRITE_ISSUE = "written-by-its-steps";
 
-/** Throws for a write or a removal of the `label` record `id` outside the paths that write it, where its type's declaration states
- *  `writtenByEngine`. Where the declaration names the steps that write it, the refusal names each and the remedy calls the first. The remedy otherwise opens the
- *  type's records, which a reader reads. */
-export function refuseEngineWrite(declaration: { readonly writtenByEngine?: TWrittenByEngine } | undefined, label: string, id: string | undefined): void {
-	const writers = declaration?.writtenByEngine;
+/** What a type's declaration states of who alone writes its records, or one of their properties or edges. */
+type TEngineWritten = { readonly writtenByEngine?: TWrittenByEngine; readonly engineFields?: Readonly<Record<string, TWrittenByEngine>> };
+
+// C-DECISION: a mark of a type and a mark of a property or an edge are one rule over two scopes, so one function decides both, and the store states what the write changes.
+/** Throws for a write or a removal of the `label` record `id` outside the paths that write it, where its type's declaration states `writtenByEngine`, or states it of one of the properties and
+ *  edges `changed` names, which the write changes or the removal removes. Where the declaration names the steps that write it, the refusal names each and the remedy calls the first. The remedy
+ *  otherwise opens the type's records, which a reader reads. */
+export function refuseEngineWrite(declaration: TEngineWritten | undefined, label: string, id: string | undefined, changed: readonly string[]): void {
+	const field = declaration?.writtenByEngine === undefined ? changed.find((each) => declaration?.engineFields?.[each] !== undefined) : undefined;
+	const writers = field === undefined ? declaration?.writtenByEngine : declaration?.engineFields?.[field];
 	if (writers === undefined || writesHere(label, id)) return;
 	const record = `a ${label}${id === undefined ? "" : ` "${id}"`}`;
-	const refused = (issue: string) => ({ cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue });
+	const [refusedOf, instead] =
+		field === undefined
+			? [record, `Read ${label} records, and change what the engine reads`]
+			: [`the ${field} of ${record}`, `Leave ${field} out, or state it as the record holds it`];
+	const refused = (issue: string) => ({ cause: REFUSAL_CAUSE.invalid, field: field ?? NODE_KEY.type, issue });
 	if (writers === true)
 		throw new CausedRefusal(
 			refused(ENGINE_WRITE_ISSUE),
 			typeCollectionRemedy(label),
-			`${record} is written by the engine that keeps it alone, so a write or a removal of one is refused. Read ${label} records, and change what the engine reads`,
+			`${refusedOf} is written by the engine that keeps it alone, so another write or a removal of it is refused. ${instead}`,
 		);
 	throw new CausedRefusal(
 		refused(STEPS_WRITE_ISSUE),
 		{ do: REMEDY.call, step: writers[0] },
-		`${record} is written only by the steps that check what it states, so another write or a removal of one is refused. Call ${writers.join(" or ")} instead`,
+		`${refusedOf} is written only by the steps that check what it states, so another write or a removal of it is refused. Call ${writers.join(" or ")} instead`,
 	);
 }
 

@@ -5,13 +5,25 @@
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { Access, ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, REVISION_LABEL, type THypermediaTopology, AccessQuery } from "../../domains/resources.js";
+import {
+	Access,
+	ACCESS_BROADEST_FIRST,
+	LinkRelations,
+	PersistedVertexSchema,
+	PRINCIPAL_LABEL,
+	REVISION_LABEL,
+	type THypermediaTopology,
+	AccessQuery,
+} from "../../domains/resources.js";
 import { editFieldUnheldPhrase, mapDefinitionsToDomains, nameFieldUnheldPhrase, nameFromUnheldPhrase, schemaMissingRefusal } from "../../domains/domains.js";
 import { TEST_LEVELS } from "../../test/declared-types.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { NAMED_INFORMATION_SHA256 } from "../../domains/content-address.js";
+import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
+import { ENGINE_WRITE_ISSUE, runWritingOf } from "../../records/domains/engine-writes.js";
 import { revisionIdOf, UPDATED } from "../../records/derivations/record-edits.js";
 import { DRAFT, DraftSchema, draftDefinition, EDITED, EDITS_DOMAINS, describeStoreEdits, WRITTEN, type TEditClock } from "../../test/store-edits-conformance.js";
+import { AGENT, describeEngineFields, ENGINE_FIELDS_DOMAINS } from "../../test/engine-fields-conformance.js";
 import type { TStoreLevels } from "../ports.js";
 import { newStoreChain, QuadStore } from "./quad-store.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
@@ -23,6 +35,21 @@ const declared = (type: string) => ({ type, levels: ACCESS_BROADEST_FIRST });
 const levelsAt = (clock: TEditClock): TStoreLevels => ({ ...TEST_LEVELS, declared, recordTime: () => clock.now });
 
 describeStoreEdits("in memory, with levels", (domains, clock) => new QuadStore(newStoreChain(), levelsAt(clock), () => readDeclarationsOf(domains)));
+const engineFieldsStore = () => new QuadStore(newStoreChain(), levelsAt({ now: WRITTEN }), () => readDeclarationsOf(ENGINE_FIELDS_DOMAINS));
+describeEngineFields("in memory", engineFieldsStore);
+
+describe("a clear of a store's own layer", () => {
+	it("is refused outside the engine's path where a record holds a field the engine alone writes", async () => {
+		const store = engineFieldsStore();
+		await runWritingOf(PRINCIPAL_LABEL, () => store.merge(AGENT));
+		for (const graph of [PRINCIPAL_LABEL, undefined]) {
+			const refusal = await store.clear(graph).then(() => "cleared", carriedRefusal);
+			expect(refusal, graph).toMatchObject({ refused: { field: "publicKey", issue: ENGINE_WRITE_ISSUE } });
+		}
+		await runWritingOf(PRINCIPAL_LABEL, () => store.clear(PRINCIPAL_LABEL));
+		expect(await store.query({ namedGraph: PRINCIPAL_LABEL })).toEqual([]);
+	});
+});
 
 describe("a record a store without levels holds", () => {
 	it("is held as it was served, without a stamp or a Revision", async () => {

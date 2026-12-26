@@ -44,7 +44,10 @@ export const PROPERTY_HOLDS = { address: "address", unlinkedId: "unlinkedId" } a
 /** A property that states what its values are, under a relation that an edge to a record also uses. */
 export type THeldPropertyDef = { rel: TRel; holds: (typeof PROPERTY_HOLDS)[keyof typeof PROPERTY_HOLDS]; iri?: string };
 
-export type TPropertyDef = TRel | TContentPropertyDef | TTermPropertyDef | TNamePropertyDef | THeldPropertyDef;
+/** The mark of a property or an edge that its type's own steps check and write: who alone writes it, as a type's own `writtenByEngine` states of its whole records. */
+type TEngineWritten = { writtenByEngine: TWrittenByEngine };
+
+export type TPropertyDef = TRel | ((TContentPropertyDef | TTermPropertyDef | TNamePropertyDef | THeldPropertyDef) & Partial<TEngineWritten>) | (TEngineWritten & { rel: TRel });
 
 /** Returns the relation a property declares, written as the relation alone or as a definition that states it. */
 export const relOfProperty = (def: string | { rel: string }): string => (typeof def === "string" ? def : def.rel);
@@ -70,6 +73,14 @@ export const contentFieldsOf = (properties: Readonly<Record<string, TPropertyDef
 /** Returns the fields of a type whose values have a meaning only on the computer that holds the store. */
 export const hostOnlyFieldsOf = (properties: Readonly<Record<string, TPropertyDef>>): string[] =>
 	Object.entries(properties).flatMap(([field, def]) => (isHostOnly(relOfProperty(def)) ? [field] : []));
+
+/** Returns who alone writes each property and each edge of a type that its topology marks `writtenByEngine`, by its name, or undefined where it marks none. */
+export function engineFieldsOf({ properties, edges }: Pick<THypermediaTopology, "properties" | "edges">): Readonly<Record<string, TWrittenByEngine>> | undefined {
+	const marked = Object.entries({ ...properties, ...edges }).flatMap(([field, def]) =>
+		typeof def === "object" && "writtenByEngine" in def && def.writtenByEngine !== undefined ? [[field, def.writtenByEngine] as const] : [],
+	);
+	return marked.length === 0 ? undefined : Object.fromEntries(marked);
+}
 
 /** The refusal of a claim whose key is empty, or names a field or edge the type doesn't declare, which says what the key lists. */
 export const claimKeyRefusal = (persistedAs: string, unnamed: readonly string[]): string =>
@@ -191,6 +202,8 @@ export type TEdgeDef = {
 	/** Set where the edge records what actuality did, as the host an observed request reached does, and not a feature's data. A
 	 *  step's contract doesn't list a write of it, since actuality writes it while any step is in progress. */
 	observesActuality?: true;
+	/** Set where the code that checks what the edge states writes it alone, while any caller writes the rest of the record. */
+	writtenByEngine?: TWrittenByEngine;
 	/** Set where a read composes the edge and no write states it, as an assertion set's member is part of its set only under `assuming`:
 	 *  a store refuses a write that states it. */
 	composed?: true;
@@ -326,7 +339,8 @@ export type THypermediaTopology = {
 	/** Set where the type's records are what a protocol or a store keeps to do its work, which a person doesn't read for itself, as a
 	 *  Body that holds a record's text or a key a session keeps is. A reader doesn't react to or tag them (`annotatableTypes`). */
 	plumbing?: true;
-	/** Set where the type's records are written by the code that keeps them alone: every store refuses a write or a removal of one outside its write path (`refuseEngineWrite`). */
+	/** Set where the type's records are written by the code that keeps them alone: every store refuses a write or a removal of one outside its write path (`refuseEngineWrite`). A type of which
+	 *  only some properties or edges are so marks each of those instead, and a store refuses a write that changes one and a removal of a record that holds one. */
 	writtenByEngine?: TWrittenByEngine;
 	/**
 	 * Set where the type's records record what actuality did, and not a feature's data: a step's record, a fact it asserts, a

@@ -5,7 +5,7 @@
  * given those fields by the test.
  */
 import * as z from "zod";
-import { relOfProperty } from "../domains/domain-topology.js";
+import { engineFieldsOf, relOfProperty } from "../domains/domain-topology.js";
 import { getRelRange, isPersisted, levelsOf, LinkRelations, REL_RANGE, type TRegisteredDomain, type THypermediaTopology } from "../domains/resources.js";
 import { PROVENANCE_RELS } from "../domains/link-relations.js";
 import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
@@ -182,6 +182,9 @@ function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z
 /** Returns the fields a write of a made record states. */
 const withoutDerivedId = ({ fields, derivedId }: TMade): Record<string, unknown> => Object.fromEntries(Object.entries(fields).filter(([key]) => key !== derivedId));
 
+/** Whether a type's declaration marks its records, or one of their properties or edges, as written by the engine alone, so a test writes a record of it on the engine's path. */
+export const statesEngineWriter = (topology: THypermediaTopology): boolean => topology.writtenByEngine !== undefined || engineFieldsOf(topology) !== undefined;
+
 /**
  * Writes a record of every type of `domains` that a store holds, and returns the id of each, by type. A record is written after each record its
  * edges reach, apart from an edge of a cycle, which is written once every record is. An edge to any type reaches a record of the type `anyType`.
@@ -204,7 +207,7 @@ export async function writeEveryType(
 	const ids = new Map<string, string>();
 	const write = (type: TMade, node: Record<string, unknown>): Promise<string> => {
 		const merged = () => store.merge({ [NODE_KEY.type]: type.label, ...node } as TNode);
-		return type.topology.writtenByEngine !== undefined ? runEngineWrite(merged) : merged();
+		return statesEngineWriter(type.topology) ? runEngineWrite(merged) : merged();
 	};
 	const targetOf = ({ ranges }: TEdgeDeclaration): string => ranges[0] ?? anyType;
 	const referencesOf = ({ edges, listing }: TMade, keys: readonly string[]): Record<string, unknown> =>

@@ -171,8 +171,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Refuses also a write of a type whose records this store derives (`refuseDerived`). */
-	protected override refuseUnwritable(name: { label: string; id?: string }): void {
-		super.refuseUnwritable(name);
+	protected override refuseUnwritable(name: { label: string; id?: string }, changed: readonly string[]): void {
+		super.refuseUnwritable(name, changed);
 		this.refuseDerived(name.label);
 	}
 
@@ -471,6 +471,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			assertWritesWithin(
 				parts.map(({ part }) => this.partChanges(part)),
 				this.levels.stepWrites(),
+				this.partDeclaration,
 			);
 		// A store with levels holds its records as their record, and stamps their edits. A store without them, a page's or another
 		// instance's copy, holds each record as it was served.
@@ -600,7 +601,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	// biome-ignore lint/suspicious/useAwait: a write, so a refused level rejects rather than throws, as setQuad states
 	async clear(namedGraph?: string): Promise<void> {
-		for (const graph of namedGraph === undefined ? this.ownGraphs() : [namedGraph]) this.refuseUnwritable({ label: graph });
+		for (const graph of namedGraph === undefined ? this.ownGraphs() : [namedGraph])
+			this.refuseUnwritable({ label: graph }, [...new Set([...this.quads.ofGraph(graph)].map(({ predicate }) => predicate))]);
 		this.observing?.wrote(graphKeyOf(namedGraph), undefined);
 		if (namedGraph) {
 			// A backing store holds what persists, so a clear removes only what this store's own layer holds.
@@ -661,7 +663,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const dependents = this.dependentsOf(own);
 		this.assertWritesInAudience(own);
 		if (audience !== undefined) this.assertHoldersInAudience({ label, id }, audience, dependents);
-		this.removeRecords([...dependents, ...own]);
+		const removed = [...dependents, ...own];
+		for (const each of removed)
+			this.refuseUnwritable(
+				each,
+				[...this.quads.ofSubject(each.label, each.id)].map(({ predicate }) => predicate),
+			);
+		this.removeRecords(removed);
 		return inBacking;
 	}
 

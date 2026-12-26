@@ -11,6 +11,7 @@ import { readDeclarationsOf } from "../derivations/read-records.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { CONFORMANCE_DOMAINS, CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
 import { TEST_LEVELS } from "../../test/declared-types.js";
+import { describeEngineFields, ENGINE_FIELDS_DOMAINS } from "../../test/engine-fields-conformance.js";
 import { SqliteQuadLayer, storeFullStatement, storeLimitRefusal, storeLayoutRefusal, storeShapeRefusal } from "./sqlite-quad-layer.js";
 import { UNITS_PER_TRANSACTION } from "../pipelines/write-many.js";
 import { isWritten, WRITE_VERB } from "../domains/unit.js";
@@ -21,14 +22,16 @@ import { pageBound } from "../../steps/domains/quad-types.js";
 const domains = mapDefinitionsToDomains(Object.values(CONFORMANCE_DOMAINS), resolveOrigin);
 /** The bound of each store these tests open, above what any test writes, apart from the test of the bound. */
 const BOUND = 100_000;
-/** A store of the conformance domains over `layer`. */
-const storeOver = (layer: SqliteQuadLayer) =>
-	new QuadStore(newStoreChain(), { ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(domains, label)) }, () => readDeclarationsOf(domains), undefined, layer);
+/** A store of the conformance domains, or of `held`, over `layer`. */
+const storeOver = (layer: SqliteQuadLayer, held = domains) =>
+	new QuadStore(newStoreChain(), { ...TEST_LEVELS, declared: (label) => declaredLevels(persistedDomainOf(held, label)) }, () => readDeclarationsOf(held), undefined, layer);
 const storeOf = (path: string, opts: { wal: boolean; disposable: boolean; bound: number }) => storeOver(new SqliteQuadLayer({ path, ...opts, shapes: {} }));
 
 describeQuadStore("SqliteQuadLayer (:memory:)", () => storeOf(":memory:", { wal: false, disposable: false, bound: BOUND }), {
 	nature: { discards: true, searches: false, bounds: true },
 });
+
+describeEngineFields("SQLite", () => storeOver(new SqliteQuadLayer({ path: ":memory:", wal: false, disposable: false, bound: BOUND, shapes: {} }), ENGINE_FIELDS_DOMAINS));
 
 describe("SqliteQuadLayer file persistence, WAL and layout", () => {
 	const tempDirs: string[] = [];

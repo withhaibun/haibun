@@ -28,6 +28,9 @@ export const PRINCIPAL_KIND = { softwareAgent: "SoftwareAgent", person: "Person"
 /** The kind of a key's Principal: PROV's `prov:SoftwareAgent`. */
 export const SOFTWARE_AGENT_KIND = PRINCIPAL_KIND.softwareAgent;
 
+/** Why a Principal is refused whose kind and proof don't agree. */
+export const PERSON_PROOF_REFUSAL = "a person's Principal needs provenBy, the verified registration that proves the person, and a software agent's Principal can't have one";
+
 export const PrincipalSchema = PersistedVertexSchema.extend({
 	id: z.string(),
 	/** as:name: an optional human-readable name for this Principal, which a DID doesn't carry. It titles a party by a readable name instead of its DID and resolves as the display headline after rdfs:label. The field is `name` and not `label` because `label` is a reserved column name in a graph store, and `name` is a queryable column. */
@@ -38,10 +41,7 @@ export const PrincipalSchema = PersistedVertexSchema.extend({
 	/** The record of the verified registration that proves a person: required of a person, and refused of a software agent. */
 	provenBy: z.string().min(1).optional(),
 	generatedAtTime: z.string(),
-}).refine(({ kind, provenBy }) => (kind === PRINCIPAL_KIND.person) === (provenBy !== undefined), {
-	message: "a person's Principal needs provenBy, the verified registration that proves the person, and a software agent's Principal can't have one",
-	path: ["provenBy"],
-});
+}).refine(({ kind, provenBy }) => (kind === PRINCIPAL_KIND.person) === (provenBy !== undefined), { message: PERSON_PROOF_REFUSAL, path: ["provenBy"] });
 
 export type TPrincipal = z.infer<typeof PrincipalSchema>;
 /** A Principal record as a typed read reads it: its type, and the schema its domain registers. */

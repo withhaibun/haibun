@@ -65,6 +65,8 @@ const REVISION_DOMAIN = "revision";
  *
  * `controller` is an edge field: the principal that controls this one, which is itself where no other does. `provenBy` is the record of
  * the registration that proves a person, whose type the deployment declares, so its writer states the record's id and a reference to it.
+ *
+ * A reader takes `publicKey` and `provenBy` as checked, so the code that makes a key or verifies a registration writes them alone, and any caller that may write the record writes the rest.
  */
 export const principalDomainDefinition: TDomainDefinition = declareDomain({
 	noun: { singular: "principal", plural: "principals" },
@@ -88,14 +90,14 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,
 			name: LinkRelations.NAME.rel,
-			publicKey: LinkRelations.PUBLIC_KEY.rel,
+			publicKey: { rel: LinkRelations.PUBLIC_KEY.rel, writtenByEngine: true },
 			kind: { rel: LinkRelations.ADDITIONAL_TYPE.rel, iri: SCHEMA_ADDITIONAL_TYPE, vocab: NAMESPACE.prov },
 		},
 		// The key a delegation names acts for the key that signed it, which can be recorded after it, so the edge reaches a reference.
 		edges: {
 			service: { rel: LinkRelations.SERVICE.rel, range: ENDPOINT_LABEL },
 			controller: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true },
-			provenBy: { rel: LinkRelations.WAS_DERIVED_FROM.rel, range: RESOURCE_LABEL, reference: true },
+			provenBy: { rel: LinkRelations.WAS_DERIVED_FROM.rel, range: RESOURCE_LABEL, reference: true, writtenByEngine: true },
 			[LinkRelations.ACTED_ON_BEHALF_OF.rel]: { rel: LinkRelations.ACTED_ON_BEHALF_OF.rel, range: PRINCIPAL_LABEL, reference: true },
 		},
 		index: { threadEdges: [LinkRelations.ACTED_ON_BEHALF_OF.rel] },

@@ -79,11 +79,11 @@ export abstract class RecordStore {
 		if (assumed !== undefined) throw assumedWriteRefusal(assumed, label, id);
 	}
 
-	/** Throws for a write that no caller makes of a record, or of the records of a type where no id is stated: one under `assuming`, and one of a type whose
-	 *  engine alone writes it. */
-	protected refuseUnwritable({ label, id }: { label: string; id?: string }): void {
+	/** Throws for a write that no caller makes of a record, or of the records of a type where no id is stated: one under `assuming`, and one of a type, or of a property or an edge of
+	 *  those `changed` names, whose engine alone writes it. */
+	protected refuseUnwritable({ label, id }: { label: string; id?: string }, changed: readonly string[]): void {
 		this.refuseAssumed(label, id);
-		refuseEngineWrite(this.partDeclaration(label), label, id);
+		refuseEngineWrite(this.partDeclaration(label), label, id, changed);
 	}
 
 	/** Returns the unit a verb writes from a node, with its bodies, attributed to its writer before its key derives its id, and records each part's write in
@@ -110,7 +110,8 @@ export abstract class RecordStore {
 		const stated = withBodies(unitParts(verb, this.attributed(verb, node), version, declarationOf, provenance), this.partDeclaration);
 		const unit = copiesRecords() ? copiedUnit(stated) : stated;
 		for (const part of unit.parts) {
-			this.refuseUnwritable(part);
+			// The store that writes the part states what it changes of the record it holds (`assertWritesWithin`).
+			this.refuseUnwritable(part, []);
 			refuseLocalFileIdentity(part);
 		}
 		for (const { label, id } of unit.parts) this.observer()?.wrote(label, id);
@@ -120,7 +121,8 @@ export abstract class RecordStore {
 	/** Throws where a removal is of a record no caller writes or of a link that no caller removes alone, and records each removal in the trace. */
 	protected assertRemovable(removals: readonly TRemoval[]): void {
 		for (const removal of removals) {
-			this.refuseUnwritable(removal);
+			// The store that removes a record states what it holds of it, and of each record it removes with it.
+			this.refuseUnwritable(removal, removal.edge === undefined ? [] : [removal.edge.rel]);
 			refuseRemoval(this.partDeclaration(removal.label), removal);
 		}
 		for (const { label, id } of removals) this.observer()?.wrote(label, id);
