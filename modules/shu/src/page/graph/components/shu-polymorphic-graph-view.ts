@@ -1,3 +1,4 @@
+import { AccessLevelSchema } from "@haibun/core/lib/domains/resources.js";
 import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, nothing, type TemplateResult } from "lit";
@@ -5,6 +6,7 @@ import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/access.js";
+import { levelsOf } from "../../client-cache/derivations/quads.js";
 import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { LOGIC_VIEW, logicViewLabel, RPC_METHOD, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
@@ -477,10 +479,14 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		void this.applySavedScene(name);
 	};
 
-	/** Saves this view as the scene `name`. */
+	/** Saves this view as the scene `name`, taking the more restricted of the current view level and the centred record's level. */
 	private async saveSceneAs(name: string): Promise<void> {
 		if (this.#save.calling) return;
-		const call = await sceneSave(name, this.captureScene());
+		const centred = this.scene?.activeNodeId();
+		const centredQuads = centred === undefined || centred === null ? [] : this.cgState.quads.filter((q) => q.subject === centred);
+		const level = centredQuads.length === 0 ? undefined : [...levelsOf(centredQuads).values()][0];
+		const parsed = AccessLevelSchema.safeParse(level);
+		const call = await sceneSave(name, this.captureScene(), parsed.success ? parsed.data : undefined);
 		if (!call.ok) return this.#save.refuseInput(SAVES_A_SCENE, SCENE_REFUSAL, call.refusal);
 		this.#saving = name;
 		await this.#save.call(call.value.method, call.value.params, SCENE_REFUSAL);

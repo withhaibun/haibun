@@ -6,7 +6,7 @@
  * persists across a reload; this module carries scenes to and from the graph through the ordinary step RPC, the same
  * gate that carries every other write.
  */
-import { AccessLevelSchema, isSubPropertyOf, LinkRelations, RESOURCE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { AccessLevelSchema, isSubPropertyOf, LinkRelations, moreRestricted, RESOURCE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
 import type { TGraphShown } from "../../derivations/graph-shown.js";
 import { sceneRecord, sceneType, scenesOf, type TScene, type TSceneState } from "../derivations/scenes.js";
@@ -83,11 +83,13 @@ export const unsavableLevelRefusal = (declared: readonly string[], viewing: stri
  * reader views where the type declares it. Throws where the reader views a level the type doesn't declare, such as `all`, which
  * relaxes the read ceiling and is not a level a record is stored at.
  */
-export function storedAccessLevel(viewing: string, declared: readonly AccessLevel[]): AccessLevel {
+export function storedAccessLevel(viewing: string, declared: readonly AccessLevel[], centredLevel?: AccessLevel): AccessLevel {
 	const [only, ...others] = declared;
 	if (only !== undefined && others.length === 0) return only;
 	const level = AccessLevelSchema.safeParse(viewing);
-	if (level.success && declared.includes(level.data)) return level.data;
+	if (level.success && declared.includes(level.data)) {
+		return centredLevel !== undefined && declared.includes(centredLevel) ? moreRestricted(level.data, centredLevel) : level.data;
+	}
 	throw new Error(unsavableLevelRefusal(declared, viewing));
 }
 
@@ -102,10 +104,10 @@ function sceneLevels(): readonly AccessLevel[] {
 }
 
 /** Returns the call that saves a scene under `name`, replacing one of that name, or the refusal of the level it would be saved at. */
-export const sceneSave = (name: string, state: TSceneState): Promise<TCallOutcome<{ method: string; params: Record<string, unknown> }>> =>
+export const sceneSave = (name: string, state: TSceneState, centredLevel?: AccessLevel): Promise<TCallOutcome<{ method: string; params: Record<string, unknown> }>> =>
 	outcomeOf(async () => {
 		await getAvailableSteps();
-		return { method: requireStep(SAVES_A_SCENE), params: sceneRecord(name, state, storedAccessLevel(appAccessLevel(), sceneLevels()), new Date().toISOString()) };
+		return { method: requireStep(SAVES_A_SCENE), params: sceneRecord(name, state, storedAccessLevel(appAccessLevel(), sceneLevels(), centredLevel), new Date().toISOString()) };
 	});
 
 const edgeEntriesOf = (label: string): Array<[string, { rel: string; targets: string[] }]> => Object.entries(catalog().type(label)?.declared.edges ?? {});

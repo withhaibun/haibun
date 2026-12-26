@@ -1,6 +1,7 @@
 import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { ganttScale } from "../derivations/gantt-layout.js";
 import { describe, it, expect } from "vitest";
+import { LayoutTween } from "../machines/layout-tween.js";
 import { sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads } from "./scene-mode.js";
 import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
 import type { TIntervalModel } from "../derivations/interval-model.js";
@@ -33,6 +34,7 @@ const model = (over: Partial<TIntervalModel> = {}): TIntervalModel => ({
 
 const FREE: ViewType[] = [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine];
 const LANES: ViewType[] = [VIEW.gantt, VIEW.calendar, VIEW.sequence];
+const RECORD_PLACED: ViewType[] = [...LANES, VIEW.map];
 
 const modes = (reads: Partial<TSceneReads> = {}, structure: Partial<TStructureReads> = {}) =>
 	sceneModes({ intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }), ...reads }, { nodes: () => [], edges: () => [], ...structure });
@@ -43,14 +45,14 @@ describe("what each view type declares about its own drawing", () => {
 		expect(VIEW_TYPES.filter((v) => all[v].onLanes)).toEqual(LANES);
 	});
 
-	it("places a node along x and y, and leaves z to the recorded time, since each axis of a view is the mode's or the data's", () => {
+	it("places x and y in every mode, and also z in the flat map so nodes glide onto z = 0", () => {
 		const all = modes();
-		for (const v of VIEW_TYPES) expect(all[v].placedAxes).toEqual(["x", "y"]);
+		for (const v of VIEW_TYPES) expect(all[v].placedAxes).toEqual(v === VIEW.map ? ["x", "y", "z"] : ["x", "y"]);
 	});
 
-	it("computes each place from the node's record in a lane view alone, where neither a drop nor a chosen node moves it", () => {
+	it("computes each place from the node's record in lane views and the flat map, where neither a drop nor a chosen node moves it", () => {
 		const all = modes();
-		expect(VIEW_TYPES.filter((v) => all[v].placesByRecord)).toEqual(LANES);
+		expect(VIEW_TYPES.filter((v) => all[v].placesByRecord)).toEqual(RECORD_PLACED);
 	});
 
 	it("reads every task in the views that place by date, and heads the lanes with actors in the sequence", () => {
@@ -106,6 +108,28 @@ describe("the axis legend names what the axes mean, and only a calendar's do", (
 	it("every other view leaves its axes unnamed", () => {
 		const all = modes({ intervals: () => model({ scale }) });
 		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) expect(all[v].axisLegend()).toBeNull();
+	});
+
+	it("returns placed records, out-of-picture records, and capped density areas for the flat map when legend data is loaded", () => {
+		const map = modes({
+			drawnSummary: () => ({ records: rows, effort: { ms: 0, records: [] } }),
+			mapPlacement: () => ({
+				places: new Map([
+					["a", { x: 1, y: 2 }],
+					["b", { x: 10, y: 20, unplaced: true }],
+				]),
+				unplacedIds: ["b"],
+				legend: { cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", recordIds: ["a"] }], omittedCells: 0, attribution: "Natural Earth" },
+			}),
+		})[VIEW.map];
+		expect(map.axisLegend()).toEqual({
+			placed: [rows[0]],
+			unplaced: [rows[1]],
+			cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", records: [rows[0]] }],
+			omittedCells: 0,
+			attribution: "Natural Earth",
+		});
+		expect(modes()[VIEW.map].axisLegend()).toBeNull();
 	});
 });
 
@@ -184,6 +208,50 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 		];
 		expect(all[VIEW.gantt].routeOf(link, start, end, nodeOf)).toMatchObject({ start: { z: 30 }, end, shape: { kind: "elbow" } });
 		expect(all[VIEW.sequence].routeOf(link, start, end, nodeOf)).toMatchObject({ start, end: { y: -4, z: 40 }, shape: { kind: "line" } });
+	});
+
+	it("places the flat map on z = 0 so perspective doesn't shift records off their geographic coordinates, and leaves recorded depth for free views", () => {
+		const placed = new Map([["toronto", { x: -79.4, y: 43.7 }]]);
+		const all = modes({ mapPlacement: () => ({ places: placed }) });
+		expect(all[VIEW.map].placeOf("toronto")).toEqual({ x: -79.4, y: 43.7, z: 0 });
+		expect(all[VIEW.map].depthOf("toronto", 350)).toBe(0);
+		expect(all[VIEW.map].offersGrouping).toBe(false);
+		expect(all[VIEW.map].forces).toEqual({ grouped: false, flatten: false, labelAsZ: false });
+		expect(all[VIEW.force].depthOf("toronto", 350)).toBe(350);
+	});
+
+	it("preserves Paris on its geographic spot when Toronto is held, and restores recorded depth when leaving the flat map via LayoutTween", () => {
+		const places = new Map([
+			["toronto", { x: -79.4, y: 43.7 }],
+			["paris", { x: 2.35, y: 48.86 }],
+		]);
+		const all = modes({ mapPlacement: () => ({ places }) });
+		const nodes: FGNode[] = [
+			{ id: "toronto", name: "Toronto", type: "Place", isCluster: false, x: 100, y: 20, z: 350 },
+			{ id: "paris", name: "Paris", type: "Place", isCluster: false, x: 200, y: 40, z: 120 },
+		];
+		const from = new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, z: n.z }]));
+		for (const n of nodes) {
+			const p = all[VIEW.map].placeOf(n.id);
+			if (p) Object.assign(n, p);
+		}
+		const tween = new LayoutTween(200, (t) => t);
+		tween.begin(0, from, nodes, all[VIEW.map].placedAxes, all[VIEW.map].placesByRecord ? null : "toronto");
+		tween.step(200, (id) => nodes.find((n) => n.id === id), false);
+		tween.finish(nodes, () => false);
+		expect(nodes.find((n) => n.id === "paris")).toMatchObject({ x: 2.35, y: 48.86, z: 0 });
+		expect(nodes.find((n) => n.id === "toronto")).toMatchObject({ x: -79.4, y: 43.7, z: 0 });
+
+		// Leaving map back to force restores each record's recorded depth via depthOf.
+		const backFrom = new Map(nodes.map((n) => [n.id, { x: n.x, y: n.y, z: n.z }]));
+		for (const n of nodes) {
+			n.z = all[VIEW.force].depthOf(n.id, n.id === "toronto" ? 350 : 120);
+		}
+		tween.begin(200, backFrom, nodes, ["x", "y", "z"], null);
+		tween.step(400, (id) => nodes.find((n) => n.id === id), false);
+		tween.finish(nodes, () => false);
+		expect(nodes.find((n) => n.id === "toronto")?.z).toBe(350);
+		expect(nodes.find((n) => n.id === "paris")?.z).toBe(120);
 	});
 
 	it("reads what a drop of a bar would set in the gantt, whose drag reschedules, and nothing for a record it doesn't date or in another view", () => {

@@ -10,7 +10,8 @@ import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit
 import { joined } from "../../components/joined.js";
 import { recordsLinkTpl } from "../../components/record-links.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
-import type { TAxisLegend, TTimelineLegend } from "../domains/scene-mode.js";
+import type { TAxisLegend, TSpatialLegend, TTimelineLegend } from "../domains/scene-mode.js";
+import { READ_STATE } from "../domains/views.js";
 
 const linked = (figure: string, text: string, records: readonly TRecordName[]): TemplateResult | string =>
 	recordsLinkTpl(text, records, pageConcern("polymorphic-axis-figure", figure));
@@ -28,8 +29,22 @@ function forecastSentence({ forecast }: TTimelineLegend): TemplateResult | typeo
 	return sentence(html`Finish forecast ${linked("finish", finishDay(forecast.finishMs), read)}, from ${parts}`);
 }
 
+/** Returns the flat map's summary rows: placed and out-of-picture counts and each capped density area as a link to the records it counts. */
+function spatialLegendTpl(legend: TSpatialLegend): TemplateResult {
+	const placedCount = legend.placed.length;
+	const placedWord = placedCount === 1 ? "record" : "records";
+	const unplaced = legend.unplaced.length === 0 ? nothing : html`, ${linked("outOfPicture", `${legend.unplaced.length} ${READ_STATE.outOfPicture}`, legend.unplaced)}`;
+	const cellLinks = legend.cells.map(({ cell, label, records }) => linked(`cell-${cell}`, `${label}: ${records.length}`, records));
+	const omitted = legend.omittedCells > 0 ? html`; and ${legend.omittedCells} more ${legend.omittedCells === 1 ? "area" : "areas"}` : nothing;
+	const areas = cellLinks.length === 0 ? nothing : sentence(html`Areas: ${joined(cellLinks, "; ")}${omitted}`);
+	return html`${sentence(html`${linked("placed", `${placedCount} placed ${placedWord}`, legend.placed)}${unplaced}`)}
+		${areas}
+		${sentence(html`${legend.attribution}`)}`;
+}
+
 /** Returns the legend's sentences, and none of a figure that no record gives. */
 export function axisLegendTpl(legend: TAxisLegend): TemplateResult {
+	if ("cells" in legend) return spatialLegendTpl(legend);
 	if ("repeatsUntil" in legend) {
 		const { day, records } = legend.repeatsUntil;
 		return sentence(html`The repeats of ${linked("repeating", `${records.length} records`, records)} are drawn until ${day}. Narrow the records to draw more of them`);

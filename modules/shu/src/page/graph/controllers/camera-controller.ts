@@ -285,6 +285,11 @@ export class CameraController {
 		this.camera.restorePose(pose);
 	}
 
+	/** Aim the camera under `mode` so `worldPt` projects to exact client pixel `targetPx` (used for hold-to-morph). */
+	holdPointAtPixel(worldPt: XYZ, targetPx: { readonly x: number; readonly y: number }, mode: ReframeMode): boolean {
+		return this.camera.frameHoldingPointAtPixel(worldPt, targetPx, mode);
+	}
+
 	/** Fit the whole graph as the active view defines fit. While the layout moves the fit waits for the settle, since
 	 *  framing now would frame where the nodes are, not where they stop. */
 	fit(): void {

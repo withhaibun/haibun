@@ -43,6 +43,8 @@ export interface ISceneMode {
 	readonly dragReschedules: boolean;
 	/** Whether the view groups by the reader's choice, in group cells or in sections of its lanes, so the controls offer it. */
 	readonly offersGrouping: boolean;
+	/** Whether the view draws over the lazily-loaded geographic map surface. */
+	readonly usesMapSurface: boolean;
 	/** The layout options the mode settles over the reader's, stated once so every reader of the options agrees. */
 	readonly forces: TViewForces;
 	/** The camera's aim as the reader enters the view. */
