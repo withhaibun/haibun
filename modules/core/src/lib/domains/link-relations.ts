@@ -4,7 +4,7 @@
  * the runtime form a client reads.
  */
 import {
-	expandedIri,
+	comparableIri,
 	GEO_LAT,
 	GEO_LONG,
 	SPATIAL_PREDICATE_TERMS,
@@ -523,11 +523,11 @@ const RELATION_BY_REL: ReadonlyMap<string, (typeof LinkRelations)[keyof typeof L
 /** The terms of each relation that a store acts on, expanded: one that states a place, who may do what, or a value of this computer alone. */
 const ENFORCED_RELATIONS = Object.values(LinkRelations)
 	.filter((entry) => "hostOnly" in entry || "statesAuthority" in entry || (SPATIAL_PREDICATE_TERMS as readonly string[]).includes(entry.uri))
-	.map((entry) => ({ rel: entry.rel, iris: [entry.uri, ...("aliases" in entry ? entry.aliases : [])].map((term) => expandedIri(term) ?? term) }));
+	.map((entry) => ({ rel: entry.rel, iris: [entry.uri, ...("aliases" in entry ? entry.aliases : [])].map(comparableIri) }));
 
 /** Returns the relations that a store acts on and `term`, a compact or an expanded IRI, is a term of. */
 export function enforcedRelationsOf(term: string): string[] {
-	const iri = expandedIri(term) ?? term;
+	const iri = comparableIri(term);
 	return ENFORCED_RELATIONS.flatMap(({ rel, iris }) => (iris.includes(iri) ? [rel] : []));
 }
 

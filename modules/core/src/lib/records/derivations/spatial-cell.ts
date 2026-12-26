@@ -4,7 +4,7 @@
  * Shorter prefixes name larger cells, and a box across the 180th meridian compiles to one multi-prefix `startsWith` condition.
  */
 import { getRelRange, LinkRelations, REL_RANGE } from "../../domains/link-relations.js";
-import { expandedIri, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
+import { comparableIri, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
@@ -31,30 +31,22 @@ export type TGeoBox = { readonly south: number; readonly north: number; readonly
 /** A decoded WGS84 position and its derived cell key. */
 export type TPosition = { readonly latitude: number; readonly longitude: number; readonly cellKey: string };
 
-/** A record with a coarser place: the fields it keeps, the declared relations it leaves out, and the cell that stands for its place. */
-export type TCoarserPlace = {
-	readonly record: Record<string, unknown>;
-	readonly leftOut: readonly string[];
-	readonly cellKey: string | undefined;
-	readonly bounds: TGeoBox | undefined;
-};
+/** A record with a coarser place: the fields it shares, and the cell that stands for its place. */
+export type TCoarserPlace = { readonly record: Record<string, unknown>; readonly cellKey: string | undefined; readonly bounds: TGeoBox | undefined };
 
-/** Compact IRIs, expanded IRIs, and canonical `LinkRelations` names for every term in `SPATIAL_PREDICATE_TERMS`,
- *  so adding a term there strips all spellings and any mapped field. */
-const SPATIAL_PREDICATE_SET: ReadonlySet<string> = (() => {
-	const set = new Set<string>(SPATIAL_PREDICATE_TERMS.flatMap((term) => [term, expandedIri(term) ?? term]));
-	for (const entry of Object.values(LinkRelations)) {
-		if (set.has(entry.uri) || set.has(expandedIri(entry.uri) ?? entry.uri)) set.add(entry.rel);
-	}
-	return set;
-})();
+const SPATIAL_IRIS: ReadonlySet<string> = new Set(SPATIAL_PREDICATE_TERMS.map(comparableIri));
 
-/** Whether `term`, a relation's name or an IRI in either form, states a place. */
-const statesPlace = (term: string): boolean => SPATIAL_PREDICATE_SET.has(term) || SPATIAL_PREDICATE_SET.has(expandedIri(term) ?? term);
+/** The relations whose value a coarser place never shares: one that states a place, names the record or a file of this computer, or states or is derived from its content. */
+const WITHHELD_RELATIONS: ReadonlySet<string> = new Set([
+	...Object.values(LinkRelations).flatMap((entry) => (SPATIAL_IRIS.has(comparableIri(entry.uri)) ? [entry.rel] : [])),
+	...[LinkRelations.IDENTIFIER, LinkRelations.HOST_PATH, LinkRelations.CONTENT, LinkRelations.CONTENT_DIGEST, LinkRelations.SOURCE_DIGEST, LinkRelations.TEXT_DIGEST].map(
+		({ rel }) => rel,
+	),
+]);
 
 /** The relation that each alias of a coordinate, as a compact or an expanded IRI, is read into. */
 const GEO_ALIASES: Readonly<Record<string, string>> = Object.fromEntries(
-	[LinkRelations.LATITUDE, LinkRelations.LONGITUDE].flatMap(({ rel, aliases }) => aliases.flatMap((alias) => [alias, expandedIri(alias) ?? alias]).map((term) => [term, rel])),
+	[LinkRelations.LATITUDE, LinkRelations.LONGITUDE].flatMap(({ rel, aliases }) => aliases.flatMap((alias) => [alias, comparableIri(alias)]).map((term) => [term, rel])),
 );
 
 /** The most characters of a coarser place's cell: about 0.6 by 1.2 km at the equator, which holds a neighbourhood and not an address. */
@@ -129,25 +121,27 @@ export function cellKeyOf(latitude: number, longitude: number, precision = MAX_C
 /** Whether `value` is a node, or a list that holds one, which can state a place of its own. */
 const holdsNode = (value: unknown): boolean => [value].flat().some((item) => typeof item === "object" && item !== null);
 
-/** Projects `fields`, as a read of the caller returned them, to the place cell of `precision` characters. The record keeps each literal that its type declares by a relation that states no place. It leaves
- *  out the id and each address, which can name the exact record or state the place, each content, whose form can state one, and each field that its type doesn't declare, since nothing states what it means.
- *  A literal that a person wrote, such as a name, is kept as written, so the caller shows it to the person before sharing it. */
+/** Projects a record to the fields that `shared` names and the place cell of `precision` characters, so nothing else of the record is shared. A field is refused where its type doesn't declare it as a
+ *  literal, where it holds the id or a node, and where its relation is withheld. A literal is shared as a person wrote it, so the caller shows it to the person first. */
 export function projectCoarserPlace(
 	fields: Readonly<Record<string, unknown>>,
-	declaration: Pick<TReadDeclaration, "id" | "rels" | "surface"> | undefined,
-	precision: number,
+	declaration: Pick<TReadDeclaration, "id" | "rels" | "surface">,
+	{ shared, precision }: { readonly shared: readonly string[]; readonly precision: number },
 ): TCoarserPlace {
 	assertPrecision(precision, MAX_COARSER_PRECISION);
-	const record: Record<string, unknown> = {};
-	const leftOut = new Set<string>();
-	const keeps = (rel: string): boolean => getRelRange(rel) === REL_RANGE.literal && rel !== LinkRelations.IDENTIFIER.rel && rel !== LinkRelations.CONTENT.rel && !statesPlace(rel);
-	for (const [key, value] of Object.entries(fields)) {
-		const rels = [declaration?.rels?.[key], declaration?.surface.rels[key]].filter((rel) => rel !== undefined);
-		if (rels.length > 0 && key !== declaration?.id && !holdsNode(value) && rels.every(keeps)) record[key] = value;
-		else for (const rel of rels) leftOut.add(rel);
-	}
-	const cellKey = positionFromFields(normalizeGeoFields(fields, declaration?.rels), declaration?.rels)?.cellKey.slice(0, precision);
-	return { record, leftOut: [...leftOut].sort(), cellKey, bounds: cellKey === undefined ? undefined : cellBoundsOf(cellKey) };
+	const isShareable = (field: string): boolean => {
+		const rels = [declaration.rels?.[field], declaration.surface.rels[field]].filter((rel) => rel !== undefined);
+		return rels.length > 0 && field !== declaration.id && !holdsNode(fields[field]) && rels.every((rel) => getRelRange(rel) === REL_RANGE.literal && !WITHHELD_RELATIONS.has(rel));
+	};
+	const withheld = shared.find((field) => !isShareable(field));
+	if (withheld !== undefined)
+		throw refusalError(
+			fieldRefusal(withheld, "withheld"),
+			`${withheld} can state the exact place or name the exact record, so a coarser place doesn't share it. Leave it out of the shared fields`,
+		);
+	const record = Object.fromEntries(shared.flatMap((field) => (fields[field] === undefined ? [] : [[field, fields[field]]])));
+	const cellKey = positionFromFields(normalizeGeoFields(fields, declaration.rels), declaration.rels)?.cellKey.slice(0, precision);
+	return { record, cellKey, bounds: cellKey === undefined ? undefined : cellBoundsOf(cellKey) };
 }
 
 /** Decodes a base32 geohash cell key back into its WGS84 bounding box. */

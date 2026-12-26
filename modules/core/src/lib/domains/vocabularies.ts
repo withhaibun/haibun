@@ -84,6 +84,15 @@ export function expandedIri(compact: string): string | undefined {
 	return namespace === undefined || local === undefined ? undefined : `${namespace}${local}`;
 }
 
+/** The namespace that schema.org's terms also have by the `http` scheme, which names the same terms (https://schema.org/docs/faq.html#19). */
+const SCHEMA_HTTP = NAMESPACE.schema.replace("https:", "http:");
+
+/** Returns the one IRI that compares `term` with another: a compact IRI expanded, and a schema.org term by its `https` namespace. */
+export function comparableIri(term: string): string {
+	const iri = expandedIri(term) ?? term;
+	return iri.startsWith(SCHEMA_HTTP) ? `${NAMESPACE.schema}${iri.slice(SCHEMA_HTTP.length)}` : iri;
+}
+
 /** A vocabulary by its prefix and the namespace the prefix binds, under which a module declares its terms. */
 export type TVocabularyBinding = { readonly prefix: string; readonly namespace: string };
 /** shu's vocabulary, under which shu declares its page targets. */

@@ -1,12 +1,14 @@
+import { enforcedRelationsOf } from "../../domains/link-relations.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { expandedIri, GEO_LAT, GEO_LONG, NAMESPACE, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
+import { comparableIri, expandedIri, GEO_LAT, GEO_LONG, NAMESPACE, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
 import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { CAUSED_REFUSAL } from "../../domains/refusal-terms.js";
-import { MAX_BOX_CELLS, MAX_CELL_PRECISION, SearchConditionSchema, satisfies } from "../../steps/domains/quad-types.js";
+import type { TEdgeDef, TPropertyDef } from "../../domains/domain-topology.js";
+import { MAX_BOX_CELLS, SearchConditionSchema, satisfies } from "../../steps/domains/quad-types.js";
 import { partialCoordinatesRefusal, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import { querySurface } from "../../domains/hypermedia.js";
 import { enforcedIriRefusal } from "../../domains/domains.js";
@@ -31,8 +33,8 @@ describe("spatial-cell", () => {
 	it("encodes coordinates into hierarchical geohash cell keys where shorter prefixes contain longer ones", () => {
 		const toronto = cellKeyOf(43.6532, -79.3832);
 		expect(toronto).toHaveLength(12);
-		const torontoCoarse = projectCoarserPlace({ id: "t1", latitude: 43.6532, longitude: -79.3832 }, PLACE_DECL, 5);
-		const nearbyCoarse = projectCoarserPlace({ id: "t2", latitude: 43.654, longitude: -79.384 }, PLACE_DECL, 5);
+		const torontoCoarse = projectCoarserPlace({ id: "t1", latitude: 43.6532, longitude: -79.3832 }, PLACE_DECL, { shared: [], precision: 5 });
+		const nearbyCoarse = projectCoarserPlace({ id: "t2", latitude: 43.654, longitude: -79.384 }, PLACE_DECL, { shared: [], precision: 5 });
 		expect(torontoCoarse.cellKey).toBe(toronto.slice(0, 5));
 		expect(torontoCoarse.cellKey).toBe(nearbyCoarse.cellKey);
 		const bounds = torontoCoarse.bounds;
@@ -43,7 +45,7 @@ describe("spatial-cell", () => {
 		expect(bounds?.east).toBeGreaterThanOrEqual(-79.3832);
 	});
 
-	it("projects a coarser place by removing every term in SPATIAL_PREDICATE_TERMS, expanded IRIs, mapped property and edge fields, and spatialCell", () => {
+	it("shares of a record with a coarser place only the fields it names, and refuses each term of a place, under any spelling or declared field", () => {
 		const domains = mapDefinitionsToDomains(
 			[
 				declareDomain({
@@ -87,109 +89,76 @@ describe("spatial-cell", () => {
 			const expanded = expandedIri(term);
 			if (expanded !== undefined) fullRecord[expanded] = isLat ? 43.6532 : isLon ? -79.3832 : `expanded-for-${term}`;
 		}
-		const projected = projectCoarserPlace(fullRecord, eventDecl, 4);
+		if (eventDecl === undefined) throw new Error("expected the EventVenue declaration");
+		const projected = projectCoarserPlace(fullRecord, eventDecl, { shared: ["name"], precision: 4 });
+		expect(projected.record, "only what is named is shared").toEqual({ name: "Harbourfront" });
 		expect(projected.cellKey).toBe(cellKeyOf(43.6532, -79.3832).slice(0, 4));
 		expect(projected.bounds).toEqual(cellBoundsOf(projected.cellKey ?? ""));
-		expect(projected.record).toEqual({ name: "Harbourfront" });
-		expect(projected.leftOut).toEqual([LinkRelations.IDENTIFIER.rel, LinkRelations.LATITUDE.rel, LinkRelations.LONGITUDE.rel, LinkRelations.LOCATION.rel].sort());
-		for (const term of SPATIAL_PREDICATE_TERMS) {
-			expect(term in projected.record, `expected ${term} to be removed`).toBe(false);
-			const expanded = expandedIri(term);
-			if (expanded !== undefined) expect(expanded in projected.record, `expected ${expanded} to be removed`).toBe(false);
-		}
-		expect(SPATIAL_CELL_FIELD in projected.record).toBe(false);
-		expect("customLat" in projected.record).toBe(false);
-		expect("customLon" in projected.record).toBe(false);
-		expect("venue" in projected.record).toBe(false);
-
-		// Defensive check when a caller passes a declaration where one key carries both a non-spatial property rel and a spatial edge rel.
-		// (Real domain registrations already reject punned keys via `punnedKeysRefusal`.)
-		const dualProjected = projectCoarserPlace(
-			{ id: "p3", name: "Dual", dualVenue: "Place:secret-dual" },
-			{
-				id: "id",
-				rels: { name: LinkRelations.NAME.rel, dualVenue: LinkRelations.TAG.rel },
-				surface: { label: "EventVenue", properties: {}, references: {}, rels: { dualVenue: LinkRelations.LOCATION.rel } },
-			},
-			4,
-		);
-		expect("dualVenue" in dualProjected.record).toBe(false);
-		expect(dualProjected.record).toEqual({ name: "Dual" });
-
-		const unplaced = projectCoarserPlace({ id: "p2", name: "Unplaced", ...Object.fromEntries(SPATIAL_PREDICATE_TERMS.map((term) => [term, "secret"])) }, undefined, 4);
-		expect(unplaced.cellKey).toBeUndefined();
-		expect(unplaced.bounds).toBeUndefined();
-		expect(unplaced.record, "a record of a type that isn't declared keeps no field").toEqual({});
-
-		expect(() => projectCoarserPlace({ id: "p1" }, PLACE_DECL, 0)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
-		expect(() => projectCoarserPlace({ id: "p1" }, PLACE_DECL, MAX_CELL_PRECISION + 1)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
-		expect(() => projectCoarserPlace({ id: "p1" }, PLACE_DECL, MAX_COARSER_PRECISION + 1), "a smaller cell holds one address").toThrow(
-			expect.objectContaining({ name: CAUSED_REFUSAL }),
-		);
+		for (const field of Object.keys(fullRecord).filter((name) => name !== "name"))
+			expect(() => projectCoarserPlace(fullRecord, eventDecl, { shared: ["name", field], precision: 4 }), field).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(projectCoarserPlace({ id: "p2", name: "Unplaced" }, eventDecl, { shared: ["name"], precision: 4 })).toEqual({
+			record: { name: "Unplaced" },
+			cellKey: undefined,
+			bounds: undefined,
+		});
+		for (const precision of [0, MAX_COARSER_PRECISION + 1])
+			expect(() => projectCoarserPlace({ id: "p1" }, PLACE_DECL, { shared: [], precision })).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 	});
 
-	it("keeps of a record with a coarser place only the declared fields that state no place, and no node within one", () => {
+	it("refuses to share a field that names the record, holds a node, or states its content, a digest or a file of this computer", () => {
+		const withheld = ["IDENTIFIER", "SAME_AS", "CONTENT", "CONTENT_DIGEST", "SOURCE_DIGEST", "TEXT_DIGEST", "HOST_PATH", "LATITUDE", "LOCATION"] as const;
 		const declaration = {
 			id: "homepage",
-			rels: {
-				...DECLARED_COORDS,
-				homepage: LinkRelations.NAME.rel,
-				sameAs: LinkRelations.SAME_AS.rel,
-				id: LinkRelations.IDENTIFIER.rel,
-				name: LinkRelations.NAME.rel,
-				tags: LinkRelations.TAG.rel,
-				content: LinkRelations.CONTENT.rel,
-			},
+			rels: { ...Object.fromEntries(withheld.map((name) => [name, LinkRelations[name].rel])), homepage: LinkRelations.NAME.rel, tags: LinkRelations.TAG.rel },
 			surface: PLACE_DECL.surface,
 		};
-		const exact = { latitude: 43.6532, longitude: -79.3832 };
-		const { record, leftOut } = projectCoarserPlace(
-			{
-				id: "43.6532,-79.3832",
-				homepage: "geo:43.6532,-79.3832",
-				sameAs: "geo:43.6532,-79.3832",
-				name: "Harbour",
-				tags: ["quay"],
-				content: JSON.stringify(exact),
-				position: "43.6532 -79.3832",
-				"@id": "geo:43.6532,-79.3832",
-				...exact,
-			},
-			declaration,
-			4,
-		);
-		expect(record).toEqual({ name: "Harbour", tags: ["quay"] });
-		expect(leftOut).toEqual(["IDENTIFIER", "NAME", "SAME_AS", "CONTENT", "LATITUDE", "LONGITUDE"].map((name) => LinkRelations[name as keyof typeof LinkRelations].rel).sort());
-		expect(projectCoarserPlace({ tags: ["quay", { ...exact }] }, declaration, 4).record, "a list that holds a node").toEqual({});
-		expect(JSON.stringify(record)).not.toContain("43.65");
+		const sharing =
+			(field: string, value: unknown = "x") =>
+			() =>
+				projectCoarserPlace({ [field]: value }, declaration, { shared: [field], precision: 4 });
+		for (const field of [...withheld, "homepage", "undeclared"]) expect(sharing(field), field).toThrow(field);
+		expect(sharing("tags", ["quay", { latitude: 43.6532 }]), "a list that holds a node").toThrow("tags");
+		expect(sharing("tags", ["quay"])().record).toEqual({ tags: ["quay"] });
 	});
 
 	it("refuses a type that declares a coordinate by its IRI beneath another relation, which every reader of the relation would take for a plain value", () => {
-		const declares = (iri: string) => () =>
-			mapDefinitionsToDomains(
-				[
-					declareDomain({
-						selectors: ["hidden-place"],
-						schema: PersistedVertexSchema.extend({ id: z.string(), north: z.number(), generatedAtTime: z.string() }).strict(),
-						description: "A record whose coordinate is declared as a plain value",
-						topology: {
-							persistedAs: "HiddenPlace",
-							id: "id",
-							accessLevel: ACCESS_BROADEST_FIRST,
-							properties: { id: LinkRelations.IDENTIFIER.rel, north: { rel: LinkRelations.VALUE.rel, iri }, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
-						},
-					}),
-				],
-				resolveOrigin,
-			);
+		const declares =
+			(north: TPropertyDef, edges: Record<string, TEdgeDef> = {}) =>
+			() =>
+				mapDefinitionsToDomains(
+					[
+						declareDomain({
+							selectors: ["hidden-place"],
+							schema: PersistedVertexSchema.extend({ id: z.string(), north: z.number(), generatedAtTime: z.string() }).strict(),
+							description: "A record whose coordinate is declared as a plain value",
+							topology: {
+								persistedAs: "HiddenPlace",
+								id: "id",
+								accessLevel: ACCESS_BROADEST_FIRST,
+								properties: { id: LinkRelations.IDENTIFIER.rel, north, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
+								edges,
+							},
+						}),
+					],
+					resolveOrigin,
+				);
 		const stated = [{ field: "north", stated: [LinkRelations.LATITUDE.rel] }];
-		for (const iri of [GEO_LAT, LinkRelations.LATITUDE.uri]) expect(declares(iri)).toThrow(enforcedIriRefusal("HiddenPlace", stated));
+		for (const iri of [GEO_LAT, LinkRelations.LATITUDE.uri, "http://schema.org/latitude"])
+			expect(declares({ rel: LinkRelations.VALUE.rel, iri })).toThrow(enforcedIriRefusal("HiddenPlace", stated));
+		const site = { rel: LinkRelations.IS_RELATED_TO.rel, iri: LinkRelations.LOCATION.uri, range: "HiddenPlace" };
+		expect(declares(LinkRelations.LATITUDE.rel, { site })).toThrow(enforcedIriRefusal("HiddenPlace", [{ field: "site", stated: [LinkRelations.LOCATION.rel] }]));
+	});
+
+	it("finds each relation that a store acts on by its compact IRI, and by its expanded one where its namespace is fixed", () => {
+		for (const { rel, uri } of [LinkRelations.REVOKED, LinkRelations.ALLOWED_ACTION, LinkRelations.HOST_PATH, LinkRelations.LOCATION])
+			for (const term of [uri, comparableIri(uri)]) expect(enforcedRelationsOf(term), term).toContain(rel);
+		expect(enforcedRelationsOf(LinkRelations.NAME.uri)).toEqual([]);
 	});
 
 	it("names the fields and not their values where a record's coordinates conflict or aren't numbers, since a reader of its coarser place reads the refusal", () => {
 		const exact = { latitude: 43.6532, longitude: -79.3832 };
 		for (const alias of [43.7, "43.6532N"]) {
-			const refused = () => projectCoarserPlace({ ...exact, [GEO_LAT]: alias }, PLACE_DECL, 4);
+			const refused = () => projectCoarserPlace({ ...exact, [GEO_LAT]: alias }, PLACE_DECL, { shared: [], precision: 4 });
 			expect(refused).toThrow(GEO_LAT);
 			expect(refused).not.toThrow("43.");
 		}
