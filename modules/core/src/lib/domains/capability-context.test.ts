@@ -12,6 +12,7 @@ import {
 	runActingFor,
 	actingFor,
 	attributedFor,
+	admitApart,
 	admitSpawn,
 	apartRefusal,
 	callBounds,
@@ -653,5 +654,11 @@ describe("what leaves a call whose statement states a person confirms an action"
 		expect(invoked(false)).toThrow(refusal);
 		expect(invoked(true)).not.toThrow();
 		expect(() => runInCall(holder, start), "outside the statement").not.toThrow();
+	});
+
+	it("doesn't start what is known to reach the action, by its name, a prefix or every action, and starts what reaches others", () => {
+		for (const reached of [CONFIRMED, "Records:*", EVERY_ACTION])
+			expect(() => ruled(() => admitApart("a delegation", [reached])), reached).toThrow(apartRefusal("a delegation", [CONFIRMED]));
+		for (const reached of ["Records:create", readAction(Access.private)]) expect(() => ruled(() => admitApart("a delegation", [reached])), reached).not.toThrow();
 	});
 });
