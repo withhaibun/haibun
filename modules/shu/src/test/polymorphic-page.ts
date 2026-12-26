@@ -93,7 +93,7 @@ export const quadsNamed = (ids: readonly string[]): TQuadFed[] =>
 	ids.map((id) => ({ subject: id, namedGraph: "Email", predicate: "name", object: id, timestamp: 0, accessLevel: Access.private }));
 
 /** The scene as a test drives it: what its host calls on it. */
-export type TSceneApi = Pick<ShuGraphScene, "setSelectedSubject" | "fitGraph" | "cameraPose" | "searchNode"> & { setConfig(patch: Partial<GraphSceneConfig>): void };
+export type TSceneApi = Pick<ShuGraphScene, "setSelectedSubject" | "fitGraph" | "cameraPose" | "searchNode" | "setSearch"> & { setConfig(patch: Partial<GraphSceneConfig>): void };
 /** A view on the page, as a test reaches its scene, which the view makes after its first update. */
 export type TViewElement = HTMLElement & { scene?: ShuGraphScene };
 /** In the page: the scene of the view `view` names, or a failure naming the view that hasn't made one. */

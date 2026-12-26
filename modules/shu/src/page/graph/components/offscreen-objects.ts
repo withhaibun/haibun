@@ -3,7 +3,7 @@
  * gets a chip at the picture's edge (`offscreen-layout.ts`), framed by a dashed outline and badged `~` before its type's initials, readable
  * on the screen whatever the zoom, and smaller the farther the object is from the picture. The objects may be joined to one record, such as the neighbours of a hovered record: then a dashed spoke on
  * each link's curve, labelled with its predicate, joins the chip to the record, and a count chip above the record states the neighbours past
- * `MAX_NEIGHBOURS`. An object may also stand alone, such as a followed record that the reader moved out of the picture. An object inside the picture is
+ * `MAX_MARKED` outside the picture. An object may also stand alone, such as a followed record that the reader moved out of the picture. An object inside the picture is
  * drawn by the scene, so it isn't marked. Where the record is one the scene never draws, such as a search's node (`label`), its chip is drawn too, with
  * a link to every joined object inside the picture. The marks come and go by `derivations/presence.ts`: they shimmer before
  * they go, and the scene draws only while they move. Every chip can be picked (`pick`).
@@ -14,7 +14,6 @@ import {
 	OFFSCREEN_CHIP_HEIGHT,
 	offscreenChipWidth,
 	placeOffscreen,
-	type TNeighbourhood,
 	type TOffscreenObject,
 	type TOffscreenPlaced,
 	type TOffscreenView,
@@ -52,9 +51,10 @@ const CHIP_MARGIN = CHIP_TEXT_HEIGHT * 0.12;
 const COUNT_RISE = 2;
 /** The share of its spoke past which a pointer on a spoke picks the object. */
 const PICK_SPOKE_SHARE = 0.6;
-/** The least size of the record's box and of a chip's box in the hit test, in client pixels. */
+/** The least size of the record's box and of a chip's box in the hit test, in client pixels, and none where the box is as drawn. */
 const MIN_RECORD_PX = { width: 100, height: 32 } as const;
 const MIN_CHIP_PX = { width: 80, height: 28 } as const;
+const NO_LEAST = { width: 0, height: 0 } as const;
 const VIRTUAL_BADGE = "~";
 
 /** The point a chip's text starts from, for a chip of `w` × `h` drawn at `scale` with its middle at `at` in the camera's plane. The chip reaches
@@ -72,9 +72,9 @@ export type OffscreenThree = ChipThree & {
 	LineDashedMaterial: new (opts: Record<string, unknown>) => { opacity: number; dispose(): void };
 };
 
-/** What to mark: the objects, the record they are joined to where there is one, and how many more neighbours it has. A record that the scene never
+/** What to mark: the objects, and the record they are joined to where there is one. A record that the scene never
  *  draws states its words as `label`, and is drawn with the marks. */
-export type TOffscreenContent = { record?: { node: FGNode & XYZ; label?: string }; objects: readonly TOffscreenObject[]; more?: TNeighbourhood["more"] };
+export type TOffscreenContent = { record?: { node: FGNode & XYZ; label?: string }; objects: readonly TOffscreenObject[] };
 
 /** What is marked, which the graph's reading states: the objects at the edge, and the record they are joined to. */
 export type TOffscreenShown = { record?: string; objects: ReadonlySet<string> };
@@ -82,6 +82,10 @@ export type TOffscreenShown = { record?: string; objects: ReadonlySet<string> };
 export type TOffscreenObjectsDeps = {
 	three: () => OffscreenThree | undefined;
 	camera: () => TSceneCamera | undefined;
+	/** The canvas the picture is drawn on, in client pixels. */
+	canvasRect: () => TCanvasRect | undefined;
+	/** Returns what states whether the picture shows a node now. */
+	picture: () => (id: string) => boolean;
 	/** The world length of one client pixel at a point, null until the camera is ready. */
 	worldPerPxAt: (pos: XYZ) => number | null;
 	/** The point the camera looks at, from which objects that stand alone are placed. */
@@ -105,7 +109,7 @@ type TMark = { placed: TOffscreenPlaced; visual: NodeVisual; corner: XYZ; size: 
 /** The shown marks: what they were drawn for, their group, the chip of a record the scene never draws, the labels to turn, and what to release. */
 type TActive = {
 	content: TOffscreenContent;
-	rect: TCanvasRect;
+	view: TOffscreenView;
 	group: Obj3D;
 	marks: TMark[];
 	recordChip: NodeVisual | undefined;
@@ -129,7 +133,9 @@ export class OffscreenObjects {
 	get shown(): TOffscreenShown | undefined {
 		const active = this.#active;
 		if (active === undefined) return undefined;
-		return { ...(active.content.record && { record: active.content.record.node.id }), objects: new Set(active.marks.map(({ placed }) => placed.node.id)) };
+		const { record } = active.content;
+		const joined = active.marks.some(({ placed }) => placed.spoke !== undefined);
+		return { ...(record && joined && { record: record.node.id }), objects: new Set(active.marks.map(({ placed }) => placed.node.id)) };
 	}
 
 	get isVisible(): boolean {
@@ -145,26 +151,35 @@ export class OffscreenObjects {
 		return this.#active === undefined ? [] : this.#active.faced;
 	}
 
-	/** Marks the objects of `content` that the picture on the canvas `rect` leaves outside, and fades the marks in. Marks of the same record, or of the
+	/** Marks the objects of `content` that the picture leaves outside, and fades the marks in. Marks of the same record, or of the
 	 *  same objects, stay as present as they are. Without an object outside the picture nothing shows, unless the record is one the scene never draws. */
-	show(content: TOffscreenContent, rect: TCanvasRect): void {
+	show(content: TOffscreenContent): void {
 		const presence = this.#active !== undefined && subjectOf(this.#active.content) === subjectOf(content) ? this.#presence : ABSENT;
-		this.#draw(content, rect, entering(presence, this.deps.clock.now()));
+		this.#draw(content, entering(presence, this.deps.clock.now()));
 	}
 
-	/** Draws the marks again in the colours the theme states now. */
-	restyle(): void {
-		if (this.#active !== undefined) this.#draw(this.#active.content, this.#active.rect, this.#presence);
+	/** Draws the marks again for the picture and in the colours of the theme as they are now. */
+	redraw(): void {
+		if (this.#active !== undefined) this.#draw(this.#active.content, this.#presence);
 	}
 
-	#draw(content: TOffscreenContent, rect: TCanvasRect, presence: TPresence): void {
+	/** Takes away the marks of what left the graph: those of each object that `holds` states isn't in it, or all where the record they are joined to isn't. */
+	retain(holds: (id: string) => boolean): void {
+		if (this.#active === undefined) return;
+		const { record, objects } = this.#active.content;
+		if (record !== undefined && record.label === undefined && !holds(record.node.id)) return this.hideImmediate();
+		const held = objects.filter(({ node }) => holds(node.id));
+		if (held.length < objects.length) this.#draw({ ...(record && { record }), objects: held }, this.#presence);
+	}
+
+	#draw(content: TOffscreenContent, presence: TPresence): void {
 		this.hideImmediate();
-		const { record, objects, more = 0 } = content;
-		const [T, camera, parent, from] = [this.deps.three(), this.deps.camera(), this.deps.parent(), record?.node ?? this.deps.aim()];
-		if (!T || !camera || !parent || !from) return;
-		const view = this.#view(T, camera, from, rect);
+		const { record, objects } = content;
+		const [T, parent, from] = [this.deps.three(), this.deps.parent(), record?.node ?? this.deps.aim()];
+		if (!T || !parent || !from) return;
+		const view = this.#view(T, from);
 		if (view === undefined) return;
-		const placed = placeOffscreen(from, objects, view);
+		const { placed, more } = placeOffscreen(from, objects, view);
 		if (placed.length === 0 && record?.label === undefined) return;
 		const [colors, { unit, basis }] = [this.deps.colors(), view];
 		const group = new T.Group();
@@ -257,7 +272,7 @@ export class OffscreenObjects {
 		const above = { x: from.x + basis.up.x * rise, y: from.y + basis.up.y * rise, z: from.z + basis.up.z * rise };
 		const counted = more > 0 ? [chip(`+${more}`, colors.accent, VIRTUAL_BADGE, above, unit).visual] : [];
 		const faced = [...marks.flatMap(({ visual, predicate }) => (predicate ? [visual, predicate] : [visual])), ...counted, ...(recordChip ? [recordChip] : [])];
-		this.#active = { content, rect, group, marks, recordChip, faced, geometries, spokes };
+		this.#active = { content, view, group, marks, recordChip, faced, geometries, spokes };
 		parent.add?.(group);
 		this.deps.shownChanged();
 		this.#become(presence);
@@ -311,13 +326,30 @@ export class OffscreenObjects {
 		this.deps.shownChanged();
 	}
 
-	/** Returns what of the marks the client point `pointer` hits on the canvas `rect`, keeps hit marks shown, and lights the chip of an object it hits.
-	 *  `reach` is how far the hit test reaches: "corridor" as a pointer travels from the record to a chip, which also hits the record, the spokes and
-	 *  the space around a chip; "chips" the chips and the space around them; "exact" the chips alone, as the pointer is on a node of the scene. */
-	testPointer(pointer: { x: number; y: number }, rect: TCanvasRect, reach: "corridor" | "chips" | "exact"): TOffscreenHit {
-		const active = this.#active;
-		const [T, camera] = [this.deps.three(), this.deps.camera()];
-		if (active === undefined || !T || !camera) return { kind: "miss" };
+	/** Returns the pixels that the chip of each mark covers, which other marks stand clear of. */
+	chips(): TRect[] {
+		const [active, pixels] = [this.#active, this.#pixels()];
+		if (active === undefined || pixels === undefined) return [];
+		return active.marks.map((mark) => {
+			const { x, y, width, height } = pixels.box(...this.#drawn(active.view, mark), NO_LEAST);
+			return { left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 };
+		});
+	}
+
+	/** Returns the middle and the size of the chip of a mark: as drawn once its text is measured, and as estimated before. */
+	#drawn({ basis: { right, up }, unit: smallest }: TOffscreenView, { placed, visual, corner, size }: TMark): [XYZ, { width: number; height: number }] {
+		const drawn = visual.drawn();
+		if (drawn === undefined) return [placed.pos, size];
+		const unit = smallest * placed.scale;
+		const [x, y] = [((drawn.right[0] + drawn.right[1]) / 2) * unit, ((drawn.up[0] + drawn.up[1]) / 2) * unit];
+		const middle = { x: corner.x + right.x * x + up.x * y, y: corner.y + right.y * x + up.y * y, z: corner.z + right.z * x + up.z * y };
+		return [middle, { width: (drawn.right[1] - drawn.right[0]) * unit, height: (drawn.up[1] - drawn.up[0]) * unit }];
+	}
+
+	/** Returns what reads a point of the scene in client pixels, and a box about one, at least as large as `least`. Undefined until the scene has a camera and a canvas. */
+	#pixels() {
+		const [T, camera, rect] = [this.deps.three(), this.deps.camera(), this.deps.canvasRect()];
+		if (!T || !camera || !rect) return undefined;
 		const v = new T.Vector3();
 		const client = (p: XYZ) => {
 			v.set(p.x, p.y, p.z);
@@ -328,16 +360,25 @@ export class OffscreenObjects {
 			const px = (world: number, min: number): number => (perPx === null ? min : Math.max(min, world / perPx));
 			return { ...client(at), width: px(size.width, least.width), height: px(size.height, least.height) };
 		};
+		return { client, box };
+	}
+
+	/** Returns what of the marks the client point `pointer` hits, keeps hit marks shown, and lights the chip of an object it hits.
+	 *  `reach` is how far the hit test reaches: "corridor" as a pointer travels from the record to a chip, which also hits the record, the spokes and
+	 *  the space around a chip; "chips" the chips and the space around them; "exact" the chips alone, as they are drawn, as the pointer is on a node of the scene. */
+	testPointer(pointer: { x: number; y: number }, reach: "corridor" | "chips" | "exact"): TOffscreenHit {
+		const [active, pixels] = [this.#active, this.#pixels()];
+		if (active === undefined || pixels === undefined) return { kind: "miss" };
 		const targets = active.marks.map(
-			({ placed, size }): TOffscreenTarget => ({
-				id: placed.node.id,
-				box: box(placed.pos, size, MIN_CHIP_PX),
-				spokePoints: reach === "corridor" ? (placed.spoke?.points.map(client) ?? []) : [],
+			(mark): TOffscreenTarget => ({
+				id: mark.placed.node.id,
+				box: pixels.box(...this.#drawn(active.view, mark), reach === "exact" ? NO_LEAST : MIN_CHIP_PX),
+				spokePoints: reach === "corridor" ? (mark.placed.spoke?.points.map(pixels.client) ?? []) : [],
 			}),
 		);
 		const { record } = active.content;
 		const travelsFrom = reach === "corridor" && record !== undefined && record.label === undefined ? record.node : undefined;
-		const recordBox = travelsFrom && box(travelsFrom, { width: offscreenChipWidth(travelsFrom.name), height: OFFSCREEN_CHIP_HEIGHT }, MIN_RECORD_PX);
+		const recordBox = travelsFrom && pixels.box(travelsFrom, { width: offscreenChipWidth(travelsFrom.name), height: OFFSCREEN_CHIP_HEIGHT }, MIN_RECORD_PX);
 		const hit = offscreenHitAt(pointer, recordBox, targets, reach === "exact" ? 0 : HIT_REACH.chipPadding);
 		if (hit.kind !== "miss") this.keep();
 		const lit = hit.kind === "chip" || hit.kind === "spoke" ? hit.objectId : undefined;
@@ -359,8 +400,10 @@ export class OffscreenObjects {
 		this.deps.markDirty("offscreen");
 	}
 
-	/** Returns the camera as the layout reads it at `from`, undefined until the camera is ready. */
-	#view(T: OffscreenThree, camera: TSceneCamera, from: XYZ, rect: TCanvasRect): TOffscreenView | undefined {
+	/** Returns the picture as the layout reads it at `from`, undefined until the camera is ready. */
+	#view(T: OffscreenThree, from: XYZ): TOffscreenView | undefined {
+		const [camera, rect] = [this.deps.camera(), this.deps.canvasRect()];
+		if (camera === undefined || rect === undefined) return undefined;
 		camera.updateMatrixWorld?.(true);
 		const [perPx, matrix] = [this.deps.worldPerPxAt(from), camera.matrixWorld];
 		if (perPx === null || matrix === undefined) return undefined;
@@ -380,6 +423,6 @@ export class OffscreenObjects {
 				w: (right - left) * perPx,
 				h: (bottom - top) * perPx,
 			}));
-		return { basis: cameraBasis(matrix.elements), project, half, covers, unit: (READABLE_LABEL_PX * perPx) / CHIP_TEXT_HEIGHT };
+		return { basis: cameraBasis(matrix.elements), project, shows: this.deps.picture(), half, covers, unit: (READABLE_LABEL_PX * perPx) / CHIP_TEXT_HEIGHT };
 	}
 }

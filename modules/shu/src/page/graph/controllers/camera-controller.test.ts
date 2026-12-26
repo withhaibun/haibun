@@ -115,8 +115,8 @@ describe("the reader's controls", () => {
 });
 
 describe("a fit", () => {
-	/** Where each of `corners` draws after a fit of one node at the centre, before a view's `backdrop`: the greatest share of the half canvas that one is from the centre. */
-	const farthestAfterFit = (corners: readonly XYZ[], backdrop: readonly XYZ[]): number => {
+	/** Returns a controller that fitted one node at the centre, before a view's `backdrop`, and its camera. The scene draws each node where `project` states. */
+	const fitted = (backdrop: readonly XYZ[], project: ConstructorParameters<typeof CameraController>[0]["project"] = () => null) => {
 		const [scene, canvas, camera] = [document.createElement("div"), document.createElement("canvas"), new PerspectiveCamera(60, 1, 0.1, 10_000)];
 		scene.innerHTML = "<div camera></div>";
 		const node: FGNode & XYZ = { id: "a", name: "a", type: "Place", x: 0, y: 0, z: 0 };
@@ -143,7 +143,7 @@ describe("a fit", () => {
 			activeId: () => null,
 			follows: () => false,
 			reducedMotion: () => true,
-			project: () => null,
+			project,
 			guide: () => null,
 			refreshPickBounds: nothing,
 			draw: nothing,
@@ -156,6 +156,12 @@ describe("a fit", () => {
 		controller.attach(Object.assign(scene, { camera, renderer: { domElement: canvas } }));
 		controller.fit();
 		camera.updateMatrixWorld(true);
+		return { controller, camera };
+	};
+
+	/** Where each of `corners` draws after a fit before a view's `backdrop`: the greatest share of the half canvas that one is from the centre. */
+	const farthestAfterFit = (corners: readonly XYZ[], backdrop: readonly XYZ[]): number => {
+		const { camera } = fitted(backdrop);
 		const drawn = corners.map(({ x, y, z }) => new Vector3(x, y, z).project(camera));
 		return Math.max(...drawn.flatMap(({ x, y }) => [Math.abs(x), Math.abs(y)]));
 	};
@@ -164,5 +170,10 @@ describe("a fit", () => {
 		const map = extentCorners({ x: 0, y: 0, z: 0 }, { x: [-180, 180], y: [-90, 90], z: [0, 0] });
 		expect(farthestAfterFit(map, [])).toBeGreaterThan(1);
 		expect(farthestAfterFit(map, map)).toBeLessThan(1);
+	});
+
+	it("doesn't count a node behind the camera as shown, though its place projects onto the canvas", () => {
+		const shown = (inFront: boolean): boolean => fitted([], () => ({ x: 0, y: 0, inFront })).controller.shows("a");
+		expect([shown(true), shown(false)]).toEqual([true, false]);
 	});
 });

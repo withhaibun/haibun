@@ -36,38 +36,40 @@ const outside = async (ids: readonly string[]): Promise<string[]> => {
 	return Object.entries(drawn).flatMap(([id, at]) => (at.x < x || at.x > x + w || at.y < y || at.y > y + h ? [id] : []));
 };
 type TPixelBox = { left: number; right: number; top: number; bottom: number };
-/** The pixels that the chip of each mark covers, to a hundredth, by the id of its object, once the scene has rested. */
-async function markBoxes(): Promise<Record<string, TPixelBox>> {
+/** The pixels that the chip of each mark covers, to a hundredth, by the id of its object, once the scene has rested: the selected record's marks, or a search's. */
+async function markBoxes(of: "offscreenObjects" | "searchOverlay" = "offscreenObjects"): Promise<Record<string, TPixelBox>> {
 	await mounted.atRest();
-	return mounted.page.evaluate((tag) => {
-		type TVector = { x: number; y: number; applyMatrix4(m: unknown): TVector; project(camera: unknown): TVector };
-		type TChip = { pickTarget?: { updateWorldMatrix(parents: boolean, children: boolean): void; matrixWorld: unknown } };
-		const view = document.querySelector(tag) as unknown as Element & { scene: { offscreenObjects: { shown?: { objects: ReadonlySet<string> }; labels(): readonly TChip[] } } };
-		const { camera } = view.querySelector("a-scene") as Element & { camera: unknown };
-		const { THREE } = (globalThis as unknown as { AFRAME: { THREE: { Vector3: new (x: number, y: number, z: number) => TVector } } }).AFRAME;
-		const canvas = (view.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
-		const marks = view.scene.offscreenObjects;
-		// The chips stand in the order of their objects, before a count chip.
-		const chips = marks.labels().flatMap(({ pickTarget }) => (pickTarget === undefined ? [] : [pickTarget]));
-		return Object.fromEntries(
-			[...(marks.shown?.objects ?? [])].map((id, i) => {
-				const chip = chips[i];
-				if (chip === undefined) throw new Error(`the mark of ${id} has no chip`);
-				chip.updateWorldMatrix(true, false);
-				const corners = [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].map((y) => new THREE.Vector3(x, y, 0).applyMatrix4(chip.matrixWorld).project(camera)));
-				const xs = corners.map(({ x }) => canvas.left + ((x + 1) / 2) * canvas.width);
-				const ys = corners.map(({ y }) => canvas.top + ((1 - y) / 2) * canvas.height);
-				const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((px) => Math.round(px * 100) / 100) as [
-					number,
-					number,
-					number,
-					number,
-				];
-				return [id, { left, right, top, bottom }];
-			}),
-		);
-	}, SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
+	return mounted.page.evaluate(
+		({ tag, of }) => {
+			type TVector = { x: number; y: number; applyMatrix4(m: unknown): TVector; project(camera: unknown): TVector };
+			type TChip = { pickTarget?: { updateWorldMatrix(parents: boolean, children: boolean): void; matrixWorld: unknown } };
+			const view = document.querySelector(tag) as unknown as Element & { scene: Record<string, { shown?: { objects: ReadonlySet<string> }; labels(): readonly TChip[] }> };
+			const { camera } = view.querySelector("a-scene") as Element & { camera: unknown };
+			const { THREE } = (globalThis as unknown as { AFRAME: { THREE: { Vector3: new (x: number, y: number, z: number) => TVector } } }).AFRAME;
+			const canvas = (view.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
+			const marks = view.scene[of];
+			if (marks === undefined) throw new Error(`the scene has no ${of}`);
+			// The chips stand in the order of their objects, before a count chip.
+			const chips = marks.labels().flatMap(({ pickTarget }) => (pickTarget === undefined ? [] : [pickTarget]));
+			return Object.fromEntries(
+				[...(marks.shown?.objects ?? [])].map((id, i) => {
+					const chip = chips[i];
+					if (chip === undefined) throw new Error(`the mark of ${id} has no chip`);
+					chip.updateWorldMatrix(true, false);
+					const corners = [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].map((y) => new THREE.Vector3(x, y, 0).applyMatrix4(chip.matrixWorld).project(camera)));
+					const xs = corners.map(({ x }) => canvas.left + ((x + 1) / 2) * canvas.width);
+					const ys = corners.map(({ y }) => canvas.top + ((1 - y) / 2) * canvas.height);
+					const hundredth = (px: number): number => Math.round(px * 100) / 100;
+					return [id, { left: hundredth(Math.min(...xs)), right: hundredth(Math.max(...xs)), top: hundredth(Math.min(...ys)), bottom: hundredth(Math.max(...ys)) }];
+				}),
+			);
+		},
+		{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, of },
+	);
 }
+/** The pairs of `boxes` that overlap. */
+const overlaps = (boxes: readonly TPixelBox[]): TPixelBox[][] =>
+	boxes.flatMap((a, i) => boxes.slice(i + 1).flatMap((b) => (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom ? [[a, b]] : [])));
 /** Pans the selected record to the middle of the picture, and zooms in there. */
 async function closeToSelected(): Promise<void> {
 	await mounted.scene((scene) => scene.fitGraph());
@@ -134,10 +136,8 @@ test("draws each mark whole inside the picture, clear of the others and of what 
 				}),
 			SHU_TAG.POLYMORPHIC_GRAPH_VIEW,
 		);
-		const covered = [...over, ...boxes].flatMap((a, i, all) =>
-			all.slice(Math.max(i + 1, over.length)).filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom),
-		);
-		expect(covered).toEqual([]);
+		// What the page draws may overlap itself, so each part is compared with the marks alone.
+		expect([overlaps(boxes), ...over.map((part) => overlaps([part, ...boxes]))].flat()).toEqual([]);
 		heights.push(Object.fromEntries(Object.entries(byId).map(([id, { top, bottom }]) => [id, bottom - top])));
 	}
 	const [before = {}, closer = {}] = heights;
@@ -156,4 +156,73 @@ test("selects a linked record outside the picture by its mark, which leaves the 
 	await mounted.atRest();
 	expect(await mounted.cameraHeld(), "the camera doesn't follow, so it stays").toEqual(camera);
 	expect(await atEdge()).toContain(id);
+});
+
+test("draws the marks at the edge of a view that takes another size", { timeout: 90_000 }, async () => {
+	await closeToSelected();
+	const width = (px: number) => mounted.page.evaluate((w) => void ((document.querySelector("#box") as HTMLElement).style.width = `${w}px`), px);
+	await width(BOX.width / 2);
+	try {
+		await mounted.atRest();
+		const [{ x, w }, boxes] = [await mounted.canvasBox(), Object.values(await markBoxes())];
+		expect(boxes).toHaveLength(LINKED.length);
+		for (const { left, right } of boxes) expect([left >= x, right <= x + w], `${left} to ${right} in ${x} to ${x + w}`).toEqual([true, true]);
+	} finally {
+		await width(BOX.width);
+		await mounted.atRest();
+	}
+});
+
+test("marks the selected record while something covers its place in the picture", { timeout: 90_000 }, async () => {
+	await closeToSelected();
+	const { x, y } = await mounted.projection(SELECTED);
+	await mounted.page.evaluate(
+		({ x, y }) => {
+			const panel = document.createElement("div");
+			panel.id = "cover";
+			panel.style.cssText = `position:fixed;left:${x - 60}px;top:${y - 40}px;width:120px;height:80px`;
+			document.body.append(panel);
+			panel.setAttribute("data-covers-views", "");
+		},
+		{ x, y },
+	);
+	try {
+		await expect.poll(atEdge).toEqual([SELECTED]);
+	} finally {
+		await mounted.page.evaluate(() => {
+			const panel = document.querySelector("#cover");
+			panel?.removeAttribute("data-covers-views");
+			panel?.remove();
+		});
+	}
+	await expect.poll(async () => (await atEdge()).sort()).toEqual(LINKED);
+});
+
+test("takes away the mark of a record as the record leaves the graph, before the layout rests", { timeout: 90_000 }, async () => {
+	await closeToSelected();
+	const [gone, ...kept] = LINKED;
+	if (gone === undefined) throw new Error("no record is linked");
+	const marked = mounted.page.evaluate(
+		({ tag, gone }) =>
+			new Promise<string[]>((resolve) => {
+				const { scene } = document.querySelector(tag) as unknown as { scene: { nodeMap: Map<string, unknown>; offscreenObjects: { shown?: { objects: ReadonlySet<string> } } } };
+				const look = (): void => (scene.nodeMap.has(gone) ? void requestAnimationFrame(look) : resolve([...(scene.offscreenObjects.shown?.objects ?? [])]));
+				look();
+			}),
+		{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, gone },
+	);
+	await mounted.feed(QUADS.filter(({ subject, object }) => subject !== gone && object !== gone));
+	expect((await marked).sort()).toEqual(kept);
+	await mounted.feed(QUADS);
+});
+
+test("draws a search's marks and the selected record's clear of each other", { timeout: 90_000 }, async () => {
+	await closeToSelected();
+	await mounted.scene((scene, ids) => scene.setSearch({ words: ["linked"], ids }), LINKED);
+	await mounted.wheel(ZOOM_IN_WHEEL);
+	const [own, found] = [Object.values(await markBoxes()), Object.values(await markBoxes("searchOverlay"))];
+	expect([own.length > 0, found.length > 0]).toEqual([true, true]);
+	expect(overlaps([...own, ...found])).toEqual([]);
+	await mounted.scene((scene) => scene.setSearch(null));
+	await mounted.atRest();
 });

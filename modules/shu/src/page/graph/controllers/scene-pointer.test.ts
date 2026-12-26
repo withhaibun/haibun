@@ -165,7 +165,7 @@ describe("ScenePointer", () => {
 				leave: () => undefined,
 				hide: () => undefined,
 				pick: () => undefined,
-				testPointer: (_at, _rect, reach) => (reaches.push(reach), { kind: "miss" }),
+				testPointer: (_at, reach) => (reaches.push(reach), { kind: "miss" }),
 			},
 		});
 		pointer.hovered(undefined, AT);

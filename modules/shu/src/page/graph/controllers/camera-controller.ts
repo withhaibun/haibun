@@ -46,15 +46,15 @@ type TCameraControllerDeps = {
 	activeId: () => string | null;
 	follows: () => boolean;
 	reducedMotion: () => boolean;
-	/** The pixel a node is drawn at, or null before the scene can project it. */
-	project: (id: string) => TClientPoint | null;
+	/** The pixel a node is drawn at and whether it is in front of the camera, or null before the scene can project it. */
+	project: (id: string) => (TClientPoint & { inFront: boolean }) | null;
 	/** The scene's reading guide, which covers the canvas while it shows. */
 	guide: () => HTMLElement | null;
 	refreshPickBounds: () => void;
 	/** Draws the scene now, as its drawing buffer takes a size. */
 	draw: () => void;
 	markDirty: (cause: TWakeCause, grace?: number) => void;
-	/** The camera rested after it moved, so what the picture shows changed. */
+	/** The camera rested after it moved, or the canvas or what covers it changed, so what the picture shows changed. */
 	rested: () => void;
 	/** The camera moved without a reader's gesture. */
 	framed: (cause: TFramingCause, readerControlled: boolean) => void;
@@ -220,9 +220,11 @@ export class CameraController {
 		this.#fitFrameTimer?.();
 		this.#fitFrameTimer = pageClock().after(FIT_FRAME_MS, () => {
 			this.#fitFrameTimer = undefined;
-			if (this.camera.holdsPicture) return;
-			if (this.deps.layoutRests()) this.keepFitted(false);
-			this.keepFollowedInView();
+			if (!this.camera.holdsPicture) {
+				if (this.deps.layoutRests()) this.keepFitted(false);
+				this.keepFollowedInView();
+			}
+			this.deps.rested();
 		});
 	}
 
@@ -280,6 +282,7 @@ export class CameraController {
 	coverChanged(): void {
 		const id = this.deps.activeId();
 		if (this.deps.follows() && id !== null && this.#leftOutside !== id) this.follow(id);
+		this.deps.rested();
 	}
 
 	/** The layout came to rest, or a chip's measured text arrived: apply a queued framing once both have, and keep the followed node in
@@ -325,14 +328,21 @@ export class CameraController {
 		this.camera.reframe(aim === "xy" ? FRAME.front : FRAME.side, "rotate");
 	}
 
-	/** Whether the picture shows a node: it draws inside the canvas and outside each thing that covers it. A node the scene can't
-	 *  project yet counts as shown, so the camera doesn't move. */
+	/** Whether the picture shows a node now (`picture`). */
 	shows(id: string): boolean {
-		const at = this.deps.project(id);
-		const canvas = this.deps.world.canvas?.getBoundingClientRect();
-		if (!at || !canvas) return true;
-		const within = (r: TRect) => at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
-		return within(canvas) && !this.covers().some(within);
+		return this.picture()(id);
+	}
+
+	/** Returns what states whether the picture shows a node: it draws in front of the camera, inside the canvas and outside each thing that covers it, as
+	 *  the page is laid out now. A node the scene can't project yet counts as shown, so the camera doesn't move. */
+	picture(): (id: string) => boolean {
+		const [canvas, covers] = [this.deps.world.canvas?.getBoundingClientRect(), this.covers()];
+		return (id) => {
+			const at = this.deps.project(id);
+			if (!at || !canvas) return true;
+			const within = (r: TRect) => at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
+			return at.inFront && within(canvas) && !covers.some(within);
+		};
 	}
 
 	/** What covers the canvas: the reading guide while it shows, and every overlay on the page that declares it covers the views. */

@@ -188,15 +188,16 @@ export class PickController {
 		});
 	}
 
-	/** The pixel a node is drawn at, through the camera with its matrix current, as the pick's ray is. Null before the scene
+	/** The pixel a node is drawn at, through the camera with its matrix current, as the pick's ray is, and whether it is in front of the camera. Null before the scene
 	 *  holds a camera and a canvas, or for an id the graph lacks. */
-	project(id: string): TClientPoint | null {
+	project(id: string): (TClientPoint & { inFront: boolean }) | null {
 		const T = this.deps.three();
 		const { camera, canvas, nodeMap } = this.deps.world;
 		const n = nodeMap.get(id);
 		if (!T || !camera || !canvas || n === undefined || !isPlaced(n)) return null;
 		camera.updateMatrixWorld?.(true);
-		return ndcToClient(new T.Vector3(n.x, n.y, n.z).project(camera), canvas.getBoundingClientRect());
+		const ndc = new T.Vector3(n.x, n.y, n.z).project(camera);
+		return { ...ndcToClient(ndc, canvas.getBoundingClientRect()), inFront: Math.abs(ndc.z) < 1 };
 	}
 
 	/**

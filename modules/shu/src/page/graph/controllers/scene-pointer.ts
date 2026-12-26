@@ -67,18 +67,17 @@ export class ScenePointer {
 
 	/** Marks the objects outside the picture as it is now. The scene calls it as its picture comes to rest. */
 	rest(): void {
-		const { offscreen, selectedId, nodeMap, links, canvasRect, shows, engineSettling } = this.deps;
-		const rect = canvasRect();
-		if (rect === undefined || engineSettling()) return offscreen.hide();
+		const { offscreen, selectedId, nodeMap, links, shows, engineSettling } = this.deps;
+		if (engineSettling()) return offscreen.hide();
 		const named = [...new Set([this.#about, selectedId()])].flatMap((id) => {
 			const node = id === null ? undefined : nodeMap().get(id);
 			return node !== undefined && isPlaced(node) ? [node] : [];
 		});
 		const record = named.find(({ id }) => shows(id));
-		const { objects, more } = record === undefined ? { objects: [], more: 0 } : neighbourhoodOf(record.id, nodeMap(), links());
+		const objects = record === undefined ? [] : neighbourhoodOf(record.id, nodeMap(), links());
 		const alone = named.filter(({ id }) => !shows(id) && !objects.some(({ node }) => node.id === id));
 		if (record === undefined && alone.length === 0) return offscreen.hide();
-		offscreen.show({ ...(record && { record: { node: record } }), objects: [...objects, ...alone.map((node) => ({ node }))], more }, rect);
+		offscreen.show({ ...(record && { record: { node: record } }), objects: [...alone.map((node) => ({ node })), ...objects] });
 	}
 
 	/** Reads the marks under the pointer: this pointer's own, then a search's. A mark is drawn over the scene's nodes, so its chip comes before `node`, the
@@ -88,11 +87,10 @@ export class ScenePointer {
 		e: MouseEvent | undefined,
 		read: (marks: TScenePointerDeps["found"], ...at: Parameters<OffscreenObjects["pick"]>) => T | undefined,
 	): T | undefined {
-		const { offscreen, found, canvasRect, hoverId } = this.deps;
-		const rect = canvasRect();
-		if (rect === undefined || e === undefined) return undefined;
+		const { offscreen, found, hoverId } = this.deps;
+		if (e === undefined) return undefined;
 		const [at, reach] = [{ x: e.clientX, y: e.clientY }, node === undefined ? "chips" : "exact"] as const;
-		return read(offscreen, at, rect, node === undefined && hoverId() !== null ? "corridor" : reach) ?? read(found, at, rect, reach);
+		return read(offscreen, at, node === undefined && hoverId() !== null ? "corridor" : reach) ?? read(found, at, reach);
 	}
 
 	readonly clicked = (node: FGNode | undefined, e: MouseEvent): void => {
