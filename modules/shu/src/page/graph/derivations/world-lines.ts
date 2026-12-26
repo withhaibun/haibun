@@ -57,6 +57,36 @@ export function dashesOf(line: Readonly<TLine>): TLine[] {
 }
 
 export const coastline = once(() => multiLine(decodedLines(COASTLINE_B64)));
+
+const samePoint = (a: TLine[number] | undefined, b: TLine[number] | undefined): boolean => a?.[0] === b?.[0] && a?.[1] === b?.[1];
+/** The positions that a closed ring has at least (https://www.rfc-editor.org/rfc/rfc7946#section-3.1.6). A shorter line encloses nothing. */
+const RING_POSITIONS = 4;
+const [MERIDIAN, POLE] = [180, 90];
+
+/** Returns `line` with the lines of `left` that meet its end, one after another, joined to it and taken out of `left`. */
+function extended(line: TLine, left: TLine[]): TLine {
+	const end = line.at(-1);
+	const at = samePoint(line[0], end) ? -1 : left.findIndex((other) => samePoint(other[0], end) || samePoint(other.at(-1), end));
+	const [next] = at < 0 ? [] : left.splice(at, 1);
+	if (next === undefined) return line;
+	return extended([...line, ...(samePoint(next[0], end) ? next : [...next].reverse()).slice(1)], left);
+}
+
+/** Returns the rings that `lines` outline on a flat map from 180°W to 180°E, joining the lines whose ends meet. A line that crosses the whole map goes round the nearer pole. */
+export function ringsOf(lines: readonly TLine[]): TLine[] {
+	const left = lines.filter(({ length }) => length >= RING_POSITIONS);
+	const rings: TLine[] = [];
+	for (let line = left.shift(); line !== undefined; line = left.shift()) {
+		const ring = extended(extended(line, left).reverse(), left);
+		const [from, to] = [ring[0], ring.at(-1)];
+		if (from !== undefined && to !== undefined && Math.abs(from[0] - to[0]) === 2 * MERIDIAN) ring.push([to[0], Math.sign(to[1]) * POLE], [from[0], Math.sign(from[1]) * POLE]);
+		rings.push(ring);
+	}
+	return rings;
+}
+
+/** The outlines of the land, which the coast draws. A sea within a continent is a ring within its ring. */
+export const landRings = once(() => ringsOf(decodedLines(COASTLINE_B64)));
 const isoBorders = once(() => multiLine([...decodedLines(BORDERS_B64), ...decodedLines(DISPUTED_BORDERS_B64).flatMap(dashesOf)]));
 
 /** Returns the borders that `choice` draws, each disputed one cut into dashes, and undefined for the choice that draws none. */

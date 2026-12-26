@@ -20,9 +20,8 @@ import {
 import { attributionOf } from "../derivations/world-lines.js";
 import type { TSpatialShape, TStationBounds } from "../derivations/spatial-placement.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
-import { Basemap, lineSegments } from "./basemap.js";
+import { Basemap, lineSegments, waterOn, type WaterThree } from "./basemap.js";
 import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Obj3D } from "./enclosure.js";
-import type { GanttThree } from "./gantt-overlay.js";
 import type { TScenePalette } from "./scene-theme.js";
 import { makeTroikaText } from "./troika-label.js";
 
@@ -32,7 +31,7 @@ type TShape2D = TPath2D & { holes?: TPath2D[] };
 type TShapeThree = { Path?: new () => TPath2D; Shape?: new () => TShape2D; ShapeGeometry?: new (shapes: readonly unknown[]) => unknown };
 
 /** Structural slice of the scene's `super-three` used by `MapOverlay`. */
-export type MapThree = GanttThree & TShapeThree;
+export type MapThree = WaterThree & TShapeThree;
 
 /** Options for drawing the flat map overlay. */
 export type TMapOverlayDraw = {
@@ -112,6 +111,11 @@ export class MapOverlay {
 			borders: options.borders,
 			project: (lines) => offsetZ(collectGeoJsonSegments(lines, projection), -0.5),
 			graticule: () => offsetZ(flatMapGraticuleSegments(map), -0.6),
+			water: () => {
+				const water = waterOn(T, new T.PlaneGeometry(map.width, map.height), palette.water);
+				water.position.set(0, 0, -0.7);
+				return water;
+			},
 		});
 
 		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);

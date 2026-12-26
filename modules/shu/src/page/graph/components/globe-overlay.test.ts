@@ -11,6 +11,10 @@ import { GlobeOverlay, type GlobeThree } from "./globe-overlay.js";
 import { buildGlobeSummary, buildReadableArcSegments, resolveGlobePlacement } from "./globe-surface.js";
 import type { Obj3D } from "./enclosure.js";
 
+/** A canvas that takes the outlines painted on it and draws nothing. */
+const noDraw = (): undefined => undefined;
+vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ beginPath: noDraw, rect: noDraw, moveTo: noDraw, lineTo: noDraw, closePath: noDraw, fill: noDraw }) }) });
+
 const mocks = vi.hoisted(() => ({ createdTexts: [] as string[] }));
 
 vi.mock("troika-three-text", () => ({
@@ -177,6 +181,7 @@ function makeFakeGlobeThree(): GlobeThree {
 			},
 			LineBasicMaterial: FakeMat,
 			MeshBasicMaterial: FakeMat,
+			CanvasTexture: class {},
 			SphereGeometry: FakeGeo,
 			CylinderGeometry: FakeCylinderGeo,
 			InstancedMesh: FakeInstancedMesh,

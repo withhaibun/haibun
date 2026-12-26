@@ -15,17 +15,19 @@ import { collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeCellColumnTrans
 import { attributionOf } from "../derivations/world-lines.js";
 import type { TSpatialDensityBucket, TSpatialShape } from "../derivations/spatial-placement.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
-import { Basemap, lineSegments } from "./basemap.js";
+import { Basemap, lineSegments, waterOn, type WaterThree } from "./basemap.js";
 import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Obj3D } from "./enclosure.js";
-import type { GanttThree } from "./gantt-overlay.js";
 import { InstancedMarks, type TInstancedMark, type TInstancedMarksThree } from "./instanced-marks.js";
 import type { TScenePalette } from "./scene-theme.js";
 import { makeTroikaText } from "./troika-label.js";
 
+/** The segments of the globe's sphere from west to east, and from pole to pole. */
+const SPHERE_SEGMENTS = [48, 24] as const;
+
 /** Structural slice of the scene's `super-three` used by `GlobeOverlay` (no direct `three` import). */
-export type GlobeThree = GanttThree &
+export type GlobeThree = WaterThree &
 	TInstancedMarksThree & {
-		SphereGeometry: new (radius: number, widthSegments?: number, heightSegments?: number) => unknown;
+		SphereGeometry: new (radius: number, widthSegments?: number, heightSegments?: number, phiStart?: number) => unknown;
 		CylinderGeometry: new (radiusTop: number, radiusBottom: number, height: number, radialSegments?: number) => unknown;
 	};
 
@@ -109,10 +111,12 @@ export class GlobeOverlay {
 			borders: options.borders,
 			project: (lines) => collectGlobeGeoJsonSegments(lines, radius * 1.001),
 			graticule: () => globeGraticuleSegments(radius),
+			// Between the shell and the coast. It starts at 180°W, where `latLonToSphere` has the far side of the globe.
+			water: () => waterOn(T, new T.SphereGeometry(radius * 0.996, ...SPHERE_SEGMENTS, -Math.PI / 2), palette.water),
 			ground: () => {
 				// Slightly inset, so coastlines and shapes on `radius * 1.001+` never z-fight.
 				const material = new T.MeshBasicMaterial({ color: palette.background, transparent: true, opacity: 0.92, depthWrite: true });
-				const shell = new T.Mesh(new T.SphereGeometry(radius * 0.992, 48, 24), material);
+				const shell = new T.Mesh(new T.SphereGeometry(radius * 0.992, ...SPHERE_SEGMENTS), material);
 				shell.raycast = () => undefined;
 				shell.renderOrder = ENCLOSURE_RENDER_ORDER - 1;
 				return [shell];

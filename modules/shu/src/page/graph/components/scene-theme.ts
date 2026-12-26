@@ -5,7 +5,7 @@ import type { TCompassColors } from "./compass.js";
 
 /** What the scene draws with: edge labels and lines, text on a chip and on the scene, a mark's border, a type badge's surface and
  *  text, the typeface a painted mark writes in, the ramp a glow burns through, a focused node's edges, a disjointness, a
- *  particle, the focus text size, the compass, the scene's background, and the colours a type's marks are drawn in. */
+ *  particle, the focus text size, the compass, the scene's background, a map's water, and the colours a type's marks are drawn in. */
 export type TScenePalette = {
 	edgeLabel: string;
 	edgeLine: string;
@@ -21,6 +21,7 @@ export type TScenePalette = {
 	focusTextPx: number;
 	compass: TCompassColors;
 	background: string;
+	water: string;
 	/** The fill of a mark, a chip, a bar or a lozenge, given its type's colour. */
 	surfaceOf: (typeColor: string) => string;
 	/** The colour of a type's area, a group's box, given its type's colour. */
@@ -49,6 +50,7 @@ export const INITIAL_PALETTE: TScenePalette = {
 	focusTextPx: 13,
 	compass: { fg: "#e0e0e0", accent: "#4ac080", dim: "#666" },
 	background: "#ffffff",
+	water: "#2848a8",
 	surfaceOf: typeColored,
 	strokeOf: typeColored,
 	highlighted: undefined,
@@ -102,6 +104,7 @@ export const paletteOf = (token: TThemeToken, focusTextPx: number, monochrome: b
 		focusTextPx,
 		compass: { fg: foreground, accent: token("--shu-accent", INITIAL_PALETTE.compass.accent), dim: faded },
 		background,
+		water: monochrome ? faded : token("--shu-info", INITIAL_PALETTE.water),
 		surfaceOf: monochrome ? () => background : typeColored,
 		strokeOf: monochrome ? () => border : typeColored,
 		// U-DECISION: in monochrome a highlighted mark is drawn inverted, the foreground its fill and the background its text, the way a
