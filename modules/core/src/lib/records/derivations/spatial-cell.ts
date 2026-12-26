@@ -139,8 +139,8 @@ export function projectCoarserPlace(
 	for (const [key, value] of Object.entries(fields)) {
 		if (key === SPATIAL_CELL_FIELD) continue;
 		if (SPATIAL_PREDICATE_SET.has(key) || SPATIAL_PREDICATE_SET.has(expandedIri(key) ?? key)) continue;
-		const rel = propRels?.[key] ?? edgeRels?.[key];
-		if (rel !== undefined && (SPATIAL_PREDICATE_SET.has(rel) || SPATIAL_PREDICATE_SET.has(expandedIri(rel) ?? rel))) continue;
+		const declaredRels = [propRels?.[key], edgeRels?.[key]];
+		if (declaredRels.some((rel) => rel !== undefined && (SPATIAL_PREDICATE_SET.has(rel) || SPATIAL_PREDICATE_SET.has(expandedIri(rel) ?? rel)))) continue;
 		record[key] = value;
 	}
 	if (position === undefined) return { record, cellKey: undefined, bounds: undefined };

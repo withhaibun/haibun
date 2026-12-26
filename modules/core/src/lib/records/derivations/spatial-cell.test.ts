@@ -99,6 +99,16 @@ describe("spatial-cell", () => {
 		expect("customLon" in projected.record).toBe(false);
 		expect("venue" in projected.record).toBe(false);
 
+		// Defensive check when a caller passes a declaration where one key carries both a non-spatial property rel and a spatial edge rel.
+		// (Real domain registrations already reject punned keys via `punnedKeysRefusal`.)
+		const dualProjected = projectCoarserPlace(
+			{ id: "p3", name: "Dual", dualVenue: "Place:secret-dual" },
+			{ rels: { dualVenue: LinkRelations.TAG.rel }, surface: { label: "EventVenue", properties: {}, references: {}, rels: { dualVenue: LinkRelations.LOCATION.rel } } },
+			4,
+		);
+		expect("dualVenue" in dualProjected.record).toBe(false);
+		expect(dualProjected.record).toEqual({ id: "p3", name: "Dual" });
+
 		const unplaced = projectCoarserPlace({ id: "p2", name: "Unplaced", ...Object.fromEntries(SPATIAL_PREDICATE_TERMS.map((term) => [term, "secret"])) }, undefined, 4);
 		expect(unplaced.cellKey).toBeUndefined();
 		expect(unplaced.bounds).toBeUndefined();
