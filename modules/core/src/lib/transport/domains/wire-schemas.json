@@ -907,6 +907,20 @@
 										"enum": [
 											"feature-runs"
 										]
+									},
+									"acting": {
+										"type": "object",
+										"properties": {
+											"action": {
+												"type": "string",
+												"minLength": 1
+											},
+											"controlledBy": {
+												"type": "string",
+												"minLength": 1
+											}
+										},
+										"additionalProperties": false
 									}
 								},
 								"required": [
@@ -5531,6 +5545,20 @@
 																"enum": [
 																	"feature-runs"
 																]
+															},
+															"acting": {
+																"type": "object",
+																"properties": {
+																	"action": {
+																		"type": "string",
+																		"minLength": 1
+																	},
+																	"controlledBy": {
+																		"type": "string",
+																		"minLength": 1
+																	}
+																},
+																"additionalProperties": false
 															}
 														},
 														"required": [
@@ -6696,6 +6724,20 @@
 																"enum": [
 																	"feature-runs"
 																]
+															},
+															"acting": {
+																"type": "object",
+																"properties": {
+																	"action": {
+																		"type": "string",
+																		"minLength": 1
+																	},
+																	"controlledBy": {
+																		"type": "string",
+																		"minLength": 1
+																	}
+																},
+																"additionalProperties": false
 															}
 														},
 														"required": [
@@ -7280,6 +7322,20 @@
 														"enum": [
 															"feature-runs"
 														]
+													},
+													"acting": {
+														"type": "object",
+														"properties": {
+															"action": {
+																"type": "string",
+																"minLength": 1
+															},
+															"controlledBy": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"additionalProperties": false
 													}
 												},
 												"required": [

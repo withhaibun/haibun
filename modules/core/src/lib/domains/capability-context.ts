@@ -362,8 +362,14 @@ export const callSignedRequest = (): TSignedRequest | undefined => inCall()?.sig
 
 const MOUNTED: unique symbol = Symbol("a mounted store");
 /** Whose act a request to another host is, which the code that sends the request states: this instance's own store, where it is mounted from that host and holds the caller to what it may read and write
- *  (`mountedStore`), a caller from outside, whose delegation to a key of this instance the request presents, or the call in progress itself, which `signer` names a held key for where a statement does. */
-export type TRequestFor = { readonly [MOUNTED]: true } | { readonly delegator: string } | { readonly signer: string | undefined };
+ *  (`mountedStore`), a caller from outside, whose delegation to a key of this instance the request presents, or the call in progress itself, which `signer` names a held key for where a statement does. A
+ *  model's turn is the agent's act, whoever asked for the turn: it is signed only with a key whose party delegated that to `agent`, and never presents a delegation of the caller from outside that asked for it (`asker`), since that caller
+ *  delegated its own calls. */
+export type TRequestFor =
+	| { readonly [MOUNTED]: true }
+	| { readonly delegator: string }
+	| { readonly signer: string | undefined }
+	| { readonly agent: string; readonly asker: string | undefined; readonly signer: string | undefined };
 
 /** The act of a store that this instance mounts from another host. The callPrimitives rule lists the files that mount one, and nothing else makes this value. */
 export const mountedStore = (): TRequestFor => ({ [MOUNTED]: true });
@@ -372,10 +378,12 @@ export const mountedStore = (): TRequestFor => ({ [MOUNTED]: true });
 export const UNSIGNED_OUTSIDE_CALL_REFUSAL =
 	"a step on another host can run for a caller only when the caller has delegated to this instance, and this call isn't signed, so no caller's key is proven. Sign the call";
 
-/** The act of the call in progress, for a request that it sends: the key that a statement named, whose party the call was found to act as (`runSigningAs`), the caller from outside whose call it is, or this
- *  instance's own. Throws for a caller from outside that didn't prove a key, since it can't have delegated to a key of this instance. */
+/** The act of the call in progress, for a request that it sends: the agent's whose turn it is, the key that a statement named, whose party the call was found to act as (`runSigningAs`), the caller from
+ *  outside whose call it is, or this instance's own, a statement that holds fewer actions among it, whose steps each require their action here first. Throws for a caller from outside that didn't prove a key, since it can't have delegated to a key of this instance. */
 export function requestInCall(): TRequestFor {
 	const call = inCall();
+	const agent = attributedAgentOf(call);
+	if (agent !== undefined) return { agent, asker: call?.principal, signer: call?.signer };
 	if (call?.signer !== undefined || call?.outside !== true) return { signer: call?.signer };
 	if (call.principal === undefined) throw new RefusedCall({ error: UNSIGNED_OUTSIDE_CALL_REFUSAL, verdict: VERDICT.unknown });
 	return { delegator: call.principal };

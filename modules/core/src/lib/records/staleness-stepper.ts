@@ -46,6 +46,7 @@ import type { TQueueAt } from "./pipelines/queue.js";
 import { earlDomainDefinitions } from "../domains/earl.js";
 import { providesWaypoints } from "../domains/goal-resolution.js";
 import { WaypointQueries } from "../actuality/pipelines/waypoint-queries.js";
+import { QUEUE_UPDATES } from "./domains/queue-updates.js";
 import { declaredPathOf } from "../actuality/pipelines/waypoint-cycles.js";
 import { VERDICT, verdictOf, type TActionResult } from "../domains/protocol.js";
 import { holdWriteQueue } from "./domains/write-queues.js";
@@ -111,6 +112,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 	cycles = {
 		getConcerns: () => ({
 			domains: [...INVALIDATION_DOMAINS, ...earlDomainDefinitions, ...STALENESS_STEP_DOMAINS],
+			updates: QUEUE_UPDATES,
 			tickers: [this.ticker()],
 			phrases: { watch: "watch", isStale: "is stale" },
 		}),

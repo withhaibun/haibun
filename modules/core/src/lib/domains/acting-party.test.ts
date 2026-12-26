@@ -19,6 +19,7 @@ import { attributedCall, callerAt, inCall, inStep, nestedOf, REQUEST_CALL, runAs
 import { mapDefinitionsToDomains } from "./domains.js";
 import { activeSitePrincipal } from "./host-id.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
+import { causeSaid } from "./refusal.js";
 import { REFUSAL_CAUSE } from "./refusal-terms.js";
 import { Access } from "./resources.js";
 import { AUTHORITY_KEY } from "./session-authority.js";
@@ -106,6 +107,23 @@ describe("the party a call acts as", () => {
 			expect(await outside(() => actingParty(NONE, { did: INSTANCE, action: ISSUE }))).toBe(INSTANCE);
 			expect(await outside(() => refusedOf(actingParty(NONE, asked)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: WREN } }, remedy: requestRemedy(ISSUE) });
 		}
+	});
+
+	it("is this instance's own identity for a feature's statement for a party whose controller is read from its root, where this instance is that controller or the action was delegated to it", async () => {
+		const root: TPartySource = { ...asked, controlledBy: MALLORY };
+		expect(await itself(() => actingParty(NONE, { ...root, controlledBy: INSTANCE }))).toBe(WREN);
+		const refused = await itself(() => refusedOf(actingParty(NONE, root)));
+		expect(refused).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: WREN }, holder: INSTANCE, acting: { action: ISSUE, controlledBy: MALLORY } },
+			remedy: requestRemedy(ISSUE),
+		});
+		expect(refused?.message, "the delegation to make").toContain(`${MALLORY} can delegate ${ISSUE} over ${WREN} to ${INSTANCE}`);
+		expect(refused?.refused && causeSaid(refused.refused), "as a caller at another boundary reads it").toBe(
+			`${INSTANCE} doesn't act for ${WREN}, which ${MALLORY} controls. ${MALLORY} can delegate ${ISSUE} over ${WREN} to ${INSTANCE}`,
+		);
+		expect(await itself(() => actingParty(worldWhere(new Set([INSTANCE])), root))).toBe(WREN);
+		expect(await runInCall(personCall(WREN, [ISSUE]), () => actingParty(NONE, root)), "the party itself").toBe(WREN);
+		expect(await runInCall(personCall(MALLORY, []), () => actingParty(NONE, root)), "its controller").toBe(WREN);
 	});
 
 	it.each<[string, TCallContext]>([

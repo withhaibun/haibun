@@ -67,6 +67,7 @@ import {
 import { featureWaypointsDomainDefinition } from "../lib/actuality/domains/feature-waypoints.js";
 import { WaypointQueries } from "../lib/actuality/pipelines/waypoint-queries.js";
 import { STANDING_QUERY_LABEL, standingQueryDomainDefinition } from "../lib/records/domains/invalidation.js";
+import { QUEUE_UPDATES } from "../lib/records/domains/queue-updates.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
@@ -169,6 +170,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [savedDeclarationDomainDefinition, featureWaypointsDomainDefinition, standingQueryDomainDefinition],
+			updates: QUEUE_UPDATES,
 			phrases: {
 				saveDeclaration: "save declaration",
 				runSavedWaypoint: "run the saved waypoint",

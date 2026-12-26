@@ -199,7 +199,7 @@ const withoutDerivedId = ({ fields, derivedId }: TMade): Record<string, unknown>
 export const statesEngineWriter = (topology: THypermediaTopology): boolean => recordWriterOf(topology) !== undefined || engineFieldsOf(topology) !== undefined;
 
 /** Runs `write`, of `node`, as a call that acts as each party the node names as a later signer does, since a store takes such a name from the party's own call alone. */
-function asItsSigners<T>(topology: THypermediaTopology, node: Record<string, unknown>, write: () => Promise<T>): Promise<T> {
+export function asItsSigners<T>(topology: THypermediaTopology, node: Record<string, unknown>, write: () => Promise<T>): Promise<T> {
 	const call = callInForce();
 	const named = Object.keys(signerFieldsOf(topology) ?? {}).flatMap((field) => referencedIds(node[field]));
 	return named.reduce(

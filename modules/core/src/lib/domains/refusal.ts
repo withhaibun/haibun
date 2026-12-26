@@ -63,7 +63,8 @@ export const HELD_WHILE = { featureRuns: "feature-runs" } as const;
 
 /** The instance doesn't hold the record a reference names, or holds it for another holder. Where the instance holds it as a reference, it
  *  states the records that name it (`namedBy`), whether its read left others unread (`namedByMore`), and the document the link that named it names (`definedBy`). Where the instance holds the
- *  records of its type for a time alone, it states that time (`heldWhile`). */
+ *  records of its type for a time alone, it states that time (`heldWhile`). Where the reference names a party that the call doesn't act for, `acting` states the action that the party would have
+ *  to delegate to `holder`, and the party's controller where its root names one to the call. */
 export const UnheldCauseSchema = z
 	.object({
 		cause: z.literal(REFUSAL_CAUSE.unheld),
@@ -73,6 +74,10 @@ export const UnheldCauseSchema = z
 		namedByMore: z.literal(true).optional(),
 		definedBy: DefiningDocumentSchema.optional(),
 		heldWhile: z.enum(HELD_WHILE).optional(),
+		acting: z
+			.object({ action: z.string().min(1).optional(), controlledBy: z.string().min(1).optional() })
+			.strict()
+			.optional(),
 	})
 	.strict();
 export type TUnheldCause = z.infer<typeof UnheldCauseSchema>;
@@ -160,6 +165,13 @@ export const invalidFieldLead = (field: string): string => `${field} is invalid:
 /** The statement that a caller lacks the action it calls. */
 export const lacksActionSaid = (action: string): string => `the caller isn't allowed the action ${action}`;
 
+/** States that a call doesn't act for a party, who the party's controller is where the refusal names it, and the delegation that would allow the call. */
+function actingSaid({ ref, holder = "the call" }: TUnheldCause, { action, controlledBy }: NonNullable<TUnheldCause["acting"]>): string {
+	const controller = controlledBy === undefined ? "" : `, which ${controlledBy} controls`;
+	const delegation = action === undefined ? "" : `. ${controlledBy ?? `Whoever controls ${ref.id}`} can delegate ${action} over ${ref.id} to ${holder}`;
+	return `${holder} doesn't act for ${ref.id}${controller}${delegation}`;
+}
+
 /** Returns a refusal's cause as text, for a log, a page that can't render the cause's fields, and an MCP result. */
 export function causeSaid(refused: TRefusalCause): string {
 	switch (refused.cause) {
@@ -184,6 +196,7 @@ export function causeSaid(refused: TRefusalCause): string {
 		case REFUSAL_CAUSE.stale:
 			return `${addressSaid(refused.record)} changed after the caller read it: the caller read version ${refused.read}, and the stored version is ${refused.held}`;
 		case REFUSAL_CAUSE.unheld:
+			if (refused.acting !== undefined) return actingSaid(refused, refused.acting);
 			return refused.holder === undefined
 				? `this instance has no record ${addressSaid(refused.ref)}${unheldSaid(refused)}`
 				: `${addressSaid(refused.ref)} ${notRecordOf(refused.holder)}`;
