@@ -688,7 +688,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_RELAY_ATTACHMENT },
 				action: () =>
 					this.#withRelay((relay) => {
-						const attachment = relay.attachment();
+						const attachment = new RelayTabs(relay).attachment();
 						return Promise.resolve(actionOKWithProducts({ ...attachment, ...counted(attachment.tabs.length) }));
 					}),
 			},
@@ -696,7 +696,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				capability: WEB_PLAYWRIGHT_ACTIONS.listTabs,
 				readsAt: Access.private,
 				gwta: "list the attached browser's tabs",
-				description: "Every tab open in the browser a person attached through the relay, attached or not: its id, title and address.",
+				description: "Every tab open in the browser a person attached through the relay, attached or not: its id, and its title and address where a web address served its page.",
 				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_BROWSER_TABS },
 				action: () =>
 					this.#withRelay(async (relay) => {

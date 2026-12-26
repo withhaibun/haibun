@@ -1,6 +1,7 @@
 import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Page, Route } from "playwright";
 import { describe, expect, it } from "vitest";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { unreachedPathRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
@@ -11,7 +12,7 @@ import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { caveatRefusal, getDefaultWorld, getTestWorldWithOptions, inPrivateTurn, LOOPBACK_CAVEAT, reachingFiles, turnRefusalFrom, underCaveat } from "@haibun/core/lib/test/lib.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { WEB_PLAYWRIGHT_ACTIONS } from "../domains/actions.js";
-import { ownDocumentReceiver, PageOpening, unopenedSchemeRefusal } from "./page-opening.js";
+import { ownDocumentReceiver, PageOpening, UNHELD_FILE_PAGE, unopenedSchemeRefusal } from "./page-opening.js";
 
 /** The browser is one this instance launched. */
 const launched = () => false;
@@ -28,6 +29,22 @@ describe("an address a page opens", () => {
 		expect(openedBy([WEB_PLAYWRIGHT_ACTIONS.act], extension)).toThrow(lacksActionSaid(READ_FILES_ACTION));
 		expect(openedBy([WEB_PLAYWRIGHT_ACTIONS.act, READ_FILES_ACTION], extension)).not.toThrow();
 		for (const address of [PAGE, "about:blank", "data:text/html,<p>a page</p>"]) expect(openedBy([WEB_PLAYWRIGHT_ACTIONS.act], address), address).not.toThrow();
+	});
+	it.each([
+		["shows its page where the browser asks about it", true],
+		["is refused where the browser opens it without asking", false],
+	])("a file %s", async (_said, asks) => {
+		const dir = testTempDir("page-asked-");
+		const file = pathToFileURL(join(dir, "report.html"));
+		writeFileSync(file, "a report");
+		let judge: ((route: Route) => Promise<void>) | undefined;
+		const context = { route: (_of: unknown, asked: typeof judge) => Promise.resolve(void (judge = asked)), pages: () => [], on: () => undefined };
+		const page = { context: () => context, url: () => file.href, frames: () => [{ url: () => file.href }] } as unknown as Page;
+		const route = { request: () => ({ url: () => file.href }), fallback: () => Promise.resolve() } as unknown as Route;
+		const opening = new PageOpening(getTestWorldWithOptions({ options: reachingFiles({ read: [dir] }), moduleOptions: {} }), launched);
+		const opened = runAuthorizedWith(RUN_AUTHORITY, () => opening.through(page, file, async () => (asks ? await judge?.(route) : undefined)));
+		if (asks) await expect(opened).resolves.toBeUndefined();
+		else await expect(opened).rejects.toThrow(UNHELD_FILE_PAGE);
 	});
 	it("is a file of the host only for a line that acts with all of the instance's own authority, by the path it is at, in a directory whose files a step may read", async () => {
 		const dir = testTempDir("page-file-");

@@ -1,22 +1,32 @@
 /** The attached browser's tabs as the steps return them, each read into its domain. */
-import { BrowserTabSchema, BrowserTabTextSchema, type TBrowserTab, type TBrowserTabText } from "../domains/relay.js";
-import { isLocalFileAddress } from "@haibun/core/lib/domains/web-address.js";
+import { BrowserTabSchema, BrowserTabTextSchema, type TBrowserTab, type TBrowserTabText, type TRelayAttachment } from "../domains/relay.js";
 import type { TBrowserRelay } from "../ports.js";
-import { UNHELD_FILE_PAGE } from "./page-opening.js";
+import { unjudgedPageRefusal } from "./page-opening.js";
+
+/** What is stated of `tab`: its title and its address too, where a step may read its page. */
+const stated = <T extends { title?: string | undefined; url?: string | undefined }>({ title, url, ...tab }: T) =>
+	unjudgedPageRefusal(url) === undefined ? { ...tab, title, url } : tab;
 
 /** The tabs of the browser a person attached, through its relay. */
 export class RelayTabs {
 	constructor(private readonly relay: TBrowserRelay) {}
 
-	/** Every tab open in the attached browser that states its id. */
-	async list(): Promise<{ tabs: TBrowserTab[] }> {
-		return { tabs: (await this.relay.listTabs()).filter((tab) => tab.id !== undefined).map((tab) => BrowserTabSchema.parse(tab)) };
+	/** What the relay holds, with the tabs the extension reported. */
+	attachment(): TRelayAttachment {
+		const held = this.relay.attachment();
+		return { ...held, tabs: held.tabs.map((tab) => stated(tab)) };
 	}
 
-	/** Reads what the tab shows. Throws where it shows a file of the host. */
+	/** Every tab open in the attached browser that states its id. */
+	async list(): Promise<{ tabs: TBrowserTab[] }> {
+		return { tabs: (await this.relay.listTabs()).filter((tab) => tab.id !== undefined).map((tab) => stated(BrowserTabSchema.parse(tab))) };
+	}
+
+	/** Reads what the tab shows. Throws where no web address served it. */
 	async read(tabId: number): Promise<TBrowserTabText> {
 		const read = BrowserTabTextSchema.parse(await this.relay.readTab(tabId));
-		if (read.url !== undefined && isLocalFileAddress(read.url)) throw new Error(UNHELD_FILE_PAGE);
+		const refusal = unjudgedPageRefusal(read.url);
+		if (refusal !== undefined) throw new Error(refusal);
 		return read;
 	}
 

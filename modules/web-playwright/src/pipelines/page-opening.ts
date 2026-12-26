@@ -25,9 +25,13 @@ const HELD_SCHEMES: ReadonlySet<string> = new Set(["about:", "blob:", FILE_SCHEM
 export const unopenedSchemeRefusal = (scheme: string): string =>
 	`a step doesn't open a ${scheme} address, since such an address can open any file of the host or a page of the browser's own. Serve the file, as \`serve files at\` does, and open its web address`;
 
-/** The refusal of a page of a file of the host whose requests this instance doesn't hold. */
+/** The refusal of a page that could show any file of the host, since this instance doesn't judge the files the page asks for. */
 export const UNHELD_FILE_PAGE =
-	"this instance doesn't hold what the page of a file of the host requests in a browser it attached to, whose pages are its owner's, nor where it didn't open the page itself, so the page could show any file of the host. Serve the file, as `serve files at` does, and open its web address";
+	"no web address served this page, and this instance doesn't judge the files such a page asks for in this browser, so the page could show any file of the host. To show a file, serve it, as `serve files at` does, and open its web address";
+
+/** The refusal to read the page at `address`, or to state what it is, in a browser whose requests for files this instance doesn't judge. */
+// C-DECISION: a page of a file can write the file's text in a document of any address but a web address, as a `blob:` or an `about:` one, so there a page is read only where a web address served it.
+export const unjudgedPageRefusal = (address: string | undefined): string | undefined => (address !== undefined && isWebAddress(address) ? undefined : UNHELD_FILE_PAGE);
 
 /** The error of a request for a file that a page may not show, as Playwright names it. */
 const NOT_SHOWN = "blockedbyclient";
@@ -51,8 +55,10 @@ const ownWorkRefusal = (): string | undefined => (isOwnWork(inCall()) ? undefine
 // C-DECISION: a file that a page asks for is judged as each request is made, by the one route of the page's context, since a frame, an image, a link, a script or the tab's history
 // asks for one and the browser has read it before anything can judge what the page shows. The route is set before the first page of a file opens, as only the page of a file asks for one.
 export class PageOpening {
-	/** The contexts whose requests for files are judged. */
-	readonly #held = new WeakSet<BrowserContext>();
+	/** The contexts whose requests for files a route judges, each with whether its browser asked the route about the page of a file that a step opened. */
+	readonly #routed = new WeakMap<BrowserContext, { asked: boolean }>();
+	/** The path of the file whose page a step opened last. */
+	#opened: string | undefined;
 	/** The pages that showed a file, and the windows such a page opened, each of which it may have written a file's text in. */
 	readonly #ofFiles = new WeakSet<Page>();
 
@@ -81,11 +87,12 @@ export class PageOpening {
 		if (refusal !== undefined) throw new Error(refusal);
 	}
 
-	/** The refusal to act on `page` or read it, where it shows a file of the host, or may hold the text of one, and the call doesn't act with all of the instance's own authority or this
-	 *  instance doesn't hold what the page requests. */
+	/** The refusal to act on `page` or read it: in a browser this instance attached to, where no web address served it, and in one it launched, where it shows a file of the host, or may hold the
+	 *  text of one, and the browser doesn't ask about each file or the call doesn't act with all of the instance's own authority. */
 	refusalOf(page: Page): string | undefined {
+		if (this.connected()) return unjudgedPageRefusal(page.url());
 		if (!this.#showsFile(page)) return undefined;
-		return this.#held.has(page.context()) ? ownWorkRefusal() : UNHELD_FILE_PAGE;
+		return this.#routed.get(page.context())?.asked ? ownWorkRefusal() : UNHELD_FILE_PAGE;
 	}
 
 	/** Whether a frame of `page` is a file, or the page showed one or was opened by a page that did, and shows a document that no web address served, which such a page may have written. */
@@ -109,23 +116,34 @@ export class PageOpening {
 	}
 
 	/** Judges each request for a file in `context` from now on, and notes each page of it that shows one. */
-	async #hold(context: BrowserContext): Promise<void> {
-		if (this.#held.has(context)) return;
+	async #judgeFiles(context: BrowserContext): Promise<void> {
+		if (this.#routed.has(context)) return;
+		const routed = { asked: false };
 		await context.route(
 			(address) => address.protocol === FILE_SCHEME,
-			(route) => this.#asked(route),
+			(route) => this.#asked(route, routed),
 		);
-		this.#held.add(context);
+		this.#routed.set(context, routed);
 		for (const page of context.pages()) this.#watch(page);
 		context.on("page", (page) => this.#watch(page));
 	}
 
-	/** Passes on the request of a file that a step may read, and refuses every other one. */
-	async #asked(route: Route): Promise<void> {
-		const path = fileURLToPath(route.request().url());
-		if (this.#mayRead(path)) return await route.fallback();
-		this.world.eventLogger.warn(`the page of a file didn't load a part: ${unreachedPathRefusal("read", path)}`);
+	/** Passes on the request of a file that a step may read, and refuses every other one, also one whose address names no file of this host. */
+	async #asked(route: Route, routed: { asked: boolean }): Promise<void> {
+		const refusal = this.#partRefusal(route.request().url(), routed);
+		if (refusal === undefined) return await route.fallback();
+		this.world.eventLogger.warn(`the page of a file didn't load a part: ${refusal}`);
 		await route.abort(NOT_SHOWN);
+	}
+
+	#partRefusal(address: string, routed: { asked: boolean }): string | undefined {
+		try {
+			const path = fileURLToPath(address);
+			if (path === this.#opened) routed.asked = true;
+			return this.#mayRead(path) ? undefined : unreachedPathRefusal("read", path);
+		} catch (error) {
+			return `${address}: ${errorDetail(error)}`;
+		}
 	}
 
 	#watch(page: Page): void {
@@ -145,11 +163,17 @@ export class PageOpening {
 		if (boundsRedirectsOf(address)) throw new Error(REDIRECTS_NOT_HELD);
 	}
 
-	/** Runs `go`, the navigation of `page` to `address`. Where that is a file, each file the page asks for is judged. In a call whose connections are bounded, the browser asks whether each address the page's own
+	/** Runs `go`, the navigation of `page` to `address`. Where that is a file, each file the page asks for is judged, and the opening is refused where the browser didn't ask about the page itself. In a call whose connections are bounded, the browser asks whether each address the page's own
 	 *  document is requested from may be opened, the address of each redirect among them. The request of an address that `require` throws for isn't sent,
 	 *  and its refusal is thrown. */
 	async through<T>(page: Page, address: URL, go: () => Promise<T>): Promise<T> {
-		if (address.protocol === FILE_SCHEME) await this.#hold(page.context());
+		if (address.protocol === FILE_SCHEME) {
+			this.#opened = fileURLToPath(address);
+			await this.#judgeFiles(page.context());
+			const gone = await go();
+			this.requireShown(page);
+			return gone;
+		}
 		if (!boundsRedirectsOf(address)) return go();
 		const cdp = await page
 			.context()

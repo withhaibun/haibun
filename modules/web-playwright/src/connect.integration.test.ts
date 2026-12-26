@@ -85,7 +85,7 @@ describe("connect to the browser endpoint {endpoint}", () => {
 		).toBe(true);
 	});
 
-	it("opens and reads no page of a file of the host, since the instance doesn't hold what the owner's pages request", { timeout: 30_000 }, async () => {
+	it("opens no file of the host, and reads only a page that a web address served, since a page of a file can write its text in another document", { timeout: 60_000 }, async () => {
 		const held = join(profile, "held.html");
 		writeFileSync(held, "a file of the owner's");
 		const file = pathToFileURL(held).href;
@@ -98,8 +98,16 @@ describe("connect to the browser endpoint {endpoint}", () => {
 		};
 		expect(await refused(`go to the "${file}" webpage`)).toContain(UNHELD_FILE_PAGE);
 		await ownersPage.goto(file);
-		expect(await refused("take an accessibility snapshot")).toContain(UNHELD_FILE_PAGE);
-		await ownersPage.goto(siteUrl);
+		expect(await refused("take an accessibility snapshot"), "a file").toContain(UNHELD_FILE_PAGE);
+		await ownersPage.evaluate(() => void (location.href = URL.createObjectURL(new Blob([document.body.innerText], { type: "text/html" }))));
+		await ownersPage.waitForURL("blob:**");
+		expect(await refused("take an accessibility snapshot"), "a document that the page of the file wrote").toContain(UNHELD_FILE_PAGE);
+		await ownersPage.goto("about:blank");
+		expect(await refused("take an accessibility snapshot"), "an empty tab").toContain(UNHELD_FILE_PAGE);
+		const opened = [
+			{ path: "/features/empty-tab.feature", content: `connect to the browser endpoint "${endpoint}"\ngo to the "${siteUrl}" webpage\ntake an accessibility snapshot\n` },
+		];
+		expect((await passWithDefaults(opened, steppers, { options: TEST_BASE_OPTIONS, moduleOptions })).ok, "which a step opens an address in").toBe(true);
 	});
 
 	it("connects again when the connection ends outside actuality, rather than keeping the ended one", { timeout: 30_000 }, async () => {

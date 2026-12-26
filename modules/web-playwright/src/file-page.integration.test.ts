@@ -118,6 +118,15 @@ describe.for([chromium, firefox, webkit])("a page of a file of the host", { time
 		expect(await asLine(() => reads(framesShown))).not.toContain(OUTSIDE_TEXT);
 	});
 
+	it("refuses a part whose address names no file of this host, and shows the rest", async () => {
+		const loose = vi.fn();
+		process.prependOnceListener("unhandledRejection", loose);
+		await openReport(["a%2Fb.png", "a%zz.png", "/share/a.png"].map((path) => `<img src="file://${path.startsWith("/") ? "other" : "/"}${path}">`).join("words"));
+		expect(await asLine(() => reads(framesShown))).toContain("words");
+		process.off("unhandledRejection", loose);
+		expect(loose, "a request whose refusal ends the process").not.toHaveBeenCalled();
+	});
+
 	it("opens a window that shows no file outside the stated directories, and is read as the page that wrote it is, also once that page has closed", async () => {
 		const frame = `<iframe src=&quot;${written(outside, "other.html", OUTSIDE_TEXT)}&quot;></iframe>`;
 		await openReport(
