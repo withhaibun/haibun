@@ -5,7 +5,8 @@ import { bucketOf } from "../../steps/derivations/quad-sample.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readUpTo, type TRecordReader } from "./record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
-import { positionFromFields, SPATIAL_CELL_FIELD } from "../derivations/spatial-cell.js";
+import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+import { positionFromFields } from "../derivations/spatial-cell.js";
 
 /** The group a record counts under: how it turned out, truncated to `prefixLength` where stated, or the empty group where it
  *  doesn't state it, so a bucket's counts always add up to what it holds. */

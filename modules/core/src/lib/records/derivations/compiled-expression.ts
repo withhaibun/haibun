@@ -40,7 +40,13 @@ function filtersOf(part: TClassExpression, named: TNamed): TSearchCondition[] | 
 		const single = each.flatMap((held) => (held?.length === 1 ? held : []));
 		if (single.length !== each.length || single.length === 0) return undefined;
 		const { predicate, operator, beneath } = itemAt(single, 0);
-		if (single.some((held) => held.predicate !== predicate || held.operator !== operator)) return undefined;
+		if (single.some((held) => held.predicate !== predicate)) return undefined;
+		if (single.length === 2) {
+			const lower = single.find((held) => held.operator === "lte");
+			const upper = single.find((held) => held.operator === "gte");
+			if (lower !== undefined && upper !== undefined) return [{ predicate, operator: "outside", value: lower.value, value2: upper.value }];
+		}
+		if (single.some((held) => held.operator !== operator)) return undefined;
 		const values = single.map(({ value }) => value);
 		if (operator === "eq") return [{ predicate, operator: "in", value: itemAt(values, 0), values, ...(beneath === undefined ? {} : { beneath }) }];
 		if (operator === "startsWith" && values.length <= MAX_BOX_CELLS) return [startsWithOneOf(predicate, values)];

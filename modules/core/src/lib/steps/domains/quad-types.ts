@@ -20,6 +20,7 @@ import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js
 import { uiOnly } from "../../domains/json-schema-of.js";
 import { ReadPresentationSchema } from "./card-projection.js";
 import { TimeWindowSchema, type TTimeWindow } from "../../records/domains/time-window.js";
+import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import { FILTER_OPERATORS } from "./filter-operators.js";
 
 /**
@@ -31,17 +32,18 @@ export const SHARED_GRAPH = "variables";
 
 export const DOMAIN_GRAPH_QUERY = "graph-query";
 
-import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
-export { SPATIAL_CELL_FIELD };
 /** Maximum geohash cell precision derived for stored positions (sub-centimetre). */
 export const MAX_CELL_PRECISION = 12;
 /** Maximum number of whole-cell prefixes allowed in a single `startsWith` condition. */
 export const MAX_BOX_CELLS = 64;
 
+/** Store filter operators, extending the statement comparison set with `outside` for wrapping geographic longitude ranges. */
+export const STORE_FILTER_OPERATORS = [...FILTER_OPERATORS, "outside"] as const;
+
 export const SearchConditionSchema = z
 	.object({
 		predicate: z.string().min(1),
-		operator: z.enum(FILTER_OPERATORS),
+		operator: z.enum(STORE_FILTER_OPERATORS),
 		value: z.string(),
 		value2: z.string().optional(),
 		/** The values of an `in` or multi-prefix `startsWith` condition: the field holds or starts with any one of them. */
@@ -657,6 +659,9 @@ export function satisfies(held: unknown, condition: TSearchCondition): boolean {
 		case "between":
 			if (condition.value2 === undefined) throw new Error(`a "between" condition on ${condition.predicate} names only one bound`);
 			return order(condition.value) >= 0 && order(condition.value2) <= 0;
+		case "outside":
+			if (condition.value2 === undefined) throw new Error(`an "outside" condition on ${condition.predicate} names only one bound`);
+			return order(condition.value) <= 0 || order(condition.value2) >= 0;
 		default:
 			throw new Error(`a store of quads doesn't compare by the "${String(condition.operator)}" condition on ${condition.predicate}`);
 	}

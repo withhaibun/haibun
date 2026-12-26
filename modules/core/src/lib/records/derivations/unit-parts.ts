@@ -36,7 +36,8 @@ import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { textDigestOf } from "../../domains/body-digest.js";
-import { normalizeGeoFields, SPATIAL_CELL_FIELD, validateCoordinates } from "./spatial-cell.js";
+import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+import { normalizeGeoFields, validateCoordinates } from "./spatial-cell.js";
 import { AccessLevelSchema, LinkRelations, SEQ_PATH_LABEL, textName, type AccessLevel, type TRecordKey } from "../../domains/resources.js";
 import { ACCESS_BROADEST_FIRST, statedLevel } from "../../domains/access-levels.js";
 

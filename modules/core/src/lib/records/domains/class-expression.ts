@@ -112,6 +112,16 @@ export function conditionExpression({ predicate, operator, value, value2, values
 			? rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, prefixes[0] ?? value))])
 			: anyOf(prefixes.map((each) => rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, each))])));
 	}
+	if (operator === "outside") {
+		const upper = value2 === undefined ? value : value2;
+		const lowerType = orderedDatatypeOf(value);
+		const upperType = orderedDatatypeOf(upper);
+		if (lowerType === undefined || upperType === undefined) return undefined;
+		return anyOf([
+			rangeOf(predicate, lowerType, [{ facet: FACET.atMost, literal: { lexical: value } }]),
+			rangeOf(predicate, upperType, [{ facet: FACET.atLeast, literal: { lexical: upper } }]),
+		]);
+	}
 	const bounds =
 		operator === "between"
 			? [

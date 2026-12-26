@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { parseClassExpression } from "./class-expression.js";
 import { compiledExpression, type TFilterable } from "./compiled-expression.js";
 import { manchesterOf, hasValue, conditionExpression, textComparison, textPattern } from "../domains/class-expression.js";
-import { SPATIAL_CELL_FIELD, boxCoveringCondition } from "./spatial-cell.js";
+import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+import { boxCoveringCondition, exactBoxConditions } from "./spatial-cell.js";
 import { PROV_ENTITY, XSD_INTEGER } from "../../domains/vocabularies.js";
 import { LinkRelations } from "../../domains/resources.js";
 
@@ -78,5 +79,20 @@ describe("an expression's compilation to the index", () => {
 		const result = compiledExpression(expression, "SpatialPlace", placeFilterable);
 		expect(result.entailed).toBeUndefined();
 		expect(result.filters).toEqual([box]);
+	});
+
+	it("round-trips an outside longitude condition through Manchester syntax without the reasoner", () => {
+		const [, , outsideLon] = exactBoxConditions(
+			{ south: -20, north: -15, west: 175, east: -175 },
+			{ latitude: LinkRelations.LATITUDE.rel, longitude: LinkRelations.LONGITUDE.rel },
+		);
+		if (outsideLon === undefined) throw new Error("expected outside longitude condition");
+		const expression = conditionExpression(outsideLon);
+		if (expression === undefined) throw new Error("expected conditionExpression to encode outside");
+		const text = manchesterOf(expression);
+		const placeFilterable: TFilterable = { types: ["SpatialPlace"], fieldsOf: () => [SPATIAL_CELL_FIELD, "latitude", "longitude"], relsOf: () => ({}) };
+		const result = compiledExpression(parseClassExpression(text), "SpatialPlace", placeFilterable);
+		expect(result.entailed).toBeUndefined();
+		expect(result.filters).toEqual([outsideLon]);
 	});
 });

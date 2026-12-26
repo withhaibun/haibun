@@ -87,7 +87,8 @@ import { threadOrdered } from "./thread-order.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordNode } from "./unit-parts.js";
 import { inWindow, type TAccessed } from "./time-window.js";
-import { coordinateFieldsOf, positionFromFields, SPATIAL_CELL_FIELD } from "./spatial-cell.js";
+import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+import { positionFromFields } from "./spatial-cell.js";
 import { relOf } from "../../domains/type-fields.js";
 
 import type { TFilterable } from "./compiled-expression.js";

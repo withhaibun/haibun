@@ -3,9 +3,9 @@ import { GEO_LAT, GEO_LONG, NAMESPACE } from "../../domains/vocabularies.js";
 import { LinkRelations } from "../../domains/resources.js";
 import { CAUSED_REFUSAL } from "../../domains/refusal-terms.js";
 import { satisfies } from "../../steps/domains/quad-types.js";
+import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import {
 	MAX_BOX_CELLS,
-	SPATIAL_CELL_FIELD,
 	boxCoveringCondition,
 	cellBoundsOf,
 	cellKeyOf,
@@ -106,8 +106,10 @@ describe("spatial-cell", () => {
 		expect(exact).toHaveLength(3);
 		expect(inBox(43.65, -79.38, southOfToronto)).toBe(false);
 		expect(inBox(42.5, -79.5, southOfToronto)).toBe(true);
-		expect(exactBoxConditions(eastEdge, DECLARED_COORDS)).toHaveLength(2);
-		expect(exactBoxConditions(acrossMeridian, DECLARED_COORDS)).toHaveLength(2);
+		expect(exactBoxConditions(eastEdge, DECLARED_COORDS)).toHaveLength(3);
+		expect(exactBoxConditions(acrossMeridian, DECLARED_COORDS)).toHaveLength(3);
+		expect(exactBoxConditions(acrossMeridian, DECLARED_COORDS)[2]).toEqual({ predicate: "longitude", operator: "outside", value: "-175", value2: "175" });
+		expect(() => exactBoxConditions(acrossMeridian, {})).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 	});
 
 	it("normalizes geo:lat and geo:long aliases only when the type declares canonical latitude and longitude fields", () => {
@@ -123,6 +125,9 @@ describe("spatial-cell", () => {
 		expect(matching).toEqual({ [LinkRelations.LATITUDE.rel]: 43.65 });
 
 		expect(() => normalizeGeoFields({ [LinkRelations.LATITUDE.rel]: 43.65, [GEO_LAT]: 44.0 }, DECLARED_COORDS)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+
+		expect(normalizeGeoFields({ latitude: 0, longitude: 180 }, DECLARED_COORDS)).toEqual({ latitude: 0, longitude: -180 });
+		expect(normalizeGeoFields({ latitude: 0, longitude: 180, [GEO_LONG]: -180 }, DECLARED_COORDS)).toEqual({ latitude: 0, longitude: -180 });
 
 		// Undeclared types are left untouched instead of guessing `latitude` / `longitude`.
 		expect(normalizeGeoFields({ [GEO_LAT]: 43.65, [GEO_LONG]: -79.38 })).toEqual({ [GEO_LAT]: 43.65, [GEO_LONG]: -79.38 });

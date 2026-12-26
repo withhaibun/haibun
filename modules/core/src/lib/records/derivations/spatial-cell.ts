@@ -10,7 +10,7 @@ import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import { MAX_BOX_CELLS, MAX_CELL_PRECISION, startsWithOneOf, type TSearchCondition } from "../../steps/domains/quad-types.js";
 
-export { coordinateFieldsOf, MAX_BOX_CELLS, MAX_CELL_PRECISION, SPATIAL_CELL_FIELD };
+export { MAX_BOX_CELLS, MAX_CELL_PRECISION };
 
 /** Default maximum number of whole-cell prefixes covering a geographic box. */
 const DEFAULT_MAX_BOX_CELLS = 32;
@@ -22,6 +22,9 @@ const LAT_MIN = -90;
 const LAT_MAX = 90;
 const LON_MIN = -180;
 const LON_MAX = 180;
+
+/** Canonicalizes longitude `180` to `-180` so the 180th meridian holds a single value in fields and cell keys. */
+const canonicalLongitude = (lon: number): number => (lon === LON_MAX ? LON_MIN : lon);
 
 /** Bounding box in WGS84 degrees. `west > east` crosses the 180th meridian. */
 export type TGeoBox = { readonly south: number; readonly north: number; readonly west: number; readonly east: number };
@@ -61,8 +64,7 @@ function assertPrecision(precision: number, max: number, field = "precision"): n
  *  Longitude `180` maps to `-180` so the 180th meridian maps to a single cell. */
 export function cellKeyOf(latitude: number, longitude: number, precision = MAX_CELL_PRECISION): string {
 	const lat = assertCoordinate(latitude, LAT_MIN, LAT_MAX, "latitude");
-	const rawLon = assertCoordinate(longitude, LON_MIN, LON_MAX, "longitude");
-	const lon = rawLon === LON_MAX ? LON_MIN : rawLon;
+	const lon = canonicalLongitude(assertCoordinate(longitude, LON_MIN, LON_MAX, "longitude"));
 	const depth = assertPrecision(precision, MAX_CELL_PRECISION);
 
 	let latMin = LAT_MIN;
@@ -193,10 +195,22 @@ export function inBox(latitude: number, longitude: number, box: TGeoBox): boolea
 	return lon >= box.west || lon <= box.east;
 }
 
+/** Splits `box` into its one or two non-wrapping WGS84 parts, separating the 180th meridian when `west > east` or `east === 180` (with `west > -180`). */
+function boxParts(box: TGeoBox): readonly TGeoBox[] {
+	assertBox(box);
+	if (box.west <= box.east) {
+		return box.east === LON_MAX && box.west > LON_MIN ? [box, { south: box.south, north: box.north, west: LON_MIN, east: LON_MIN }] : [box];
+	}
+	return [
+		{ south: box.south, north: box.north, west: box.west, east: LON_MAX },
+		{ south: box.south, north: box.north, west: LON_MIN, east: box.east },
+	];
+}
+
 /** Returns a bounded sorted list of whole-cell prefixes covering `box`, splitting across the 180th meridian when `west > east`.
  *  Because whole cells overlap the box edges, a query using only these prefixes may also return records outside `box`. */
 export function cellsCoveringBox(box: TGeoBox, options?: { readonly maxCells?: number; readonly precision?: number }): string[] {
-	assertBox(box);
+	const parts = boxParts(box);
 	const maxCells = options?.maxCells ?? DEFAULT_MAX_BOX_CELLS;
 	if (!Number.isInteger(maxCells) || maxCells < 1 || maxCells > MAX_BOX_CELLS) {
 		throw refusalError(
@@ -205,15 +219,6 @@ export function cellsCoveringBox(box: TGeoBox, options?: { readonly maxCells?: n
 		);
 	}
 	const precision = assertPrecision(options?.precision ?? 6, MAX_CELL_PRECISION);
-	const parts: TGeoBox[] =
-		box.west <= box.east
-			? box.east === LON_MAX
-				? [box, { south: box.south, north: box.north, west: LON_MIN, east: LON_MIN }]
-				: [box]
-			: [
-					{ south: box.south, north: box.north, west: box.west, east: LON_MAX },
-					{ south: box.south, north: box.north, west: LON_MIN, east: box.east },
-				];
 	const cells = expandOverlapping(parts, precision, maxCells);
 	if (cells === undefined || cells.length === 0) {
 		throw refusalError(
@@ -230,21 +235,26 @@ export function boxCoveringCondition(box: TGeoBox, options?: { readonly maxCells
 	return startsWithOneOf(SPATIAL_CELL_FIELD, cellsCoveringBox(box, options));
 }
 
-/** Returns the covering-cell index condition together with exact coordinate range conditions for `box` (for non-wrapping
- *  boxes with `east < 180`). Callers evaluating wrapping boxes (`west > east`) or `east === 180` filter returned rows with `inBox`. */
+/** Returns the covering-cell index condition together with exact latitude and longitude conditions for every box,
+ *  using `outside` for wrapping boxes (`west > east`) and boxes whose east edge is `180` (with `west > -180`).
+ *  Refuses when `rels` does not declare both `schema:latitude` and `schema:longitude`. */
 export function exactBoxConditions(
 	box: TGeoBox,
 	rels: Readonly<Record<string, string>>,
 	options?: { readonly maxCells?: number; readonly precision?: number },
 ): TSearchCondition[] {
-	const covering = boxCoveringCondition(box, options);
 	const coords = coordinateFieldsOf(rels);
-	if (coords === undefined) return [covering];
-	const conditions: TSearchCondition[] = [covering, { predicate: coords.latField, operator: "between", value: String(box.south), value2: String(box.north) }];
-	if (box.west <= box.east && box.east < LON_MAX) {
-		conditions.push({ predicate: coords.lonField, operator: "between", value: String(box.west), value2: String(box.east) });
+	if (coords === undefined) {
+		throw refusalError(fieldRefusal(SPATIAL_CELL_FIELD, "undeclared-coordinates"), "exactBoxConditions requires a type declaring both schema:latitude and schema:longitude");
 	}
-	return conditions;
+	const parts = boxParts(box);
+	const covering = boxCoveringCondition(box, options);
+	const [first, second] = parts;
+	const lonCondition: TSearchCondition =
+		second !== undefined && first !== undefined
+			? { predicate: coords.lonField, operator: "outside", value: String(second.east), value2: String(first.west) }
+			: { predicate: coords.lonField, operator: "between", value: String(box.west), value2: String(box.east) };
+	return [covering, { predicate: coords.latField, operator: "between", value: String(box.south), value2: String(box.north) }, lonCondition];
 }
 
 function finiteNumber(value: unknown): number | undefined {
@@ -262,14 +272,21 @@ export function coordinateFieldOf(rels: Readonly<Record<string, string>> | undef
 	return Object.entries(rels).find(([, rel]) => rel === canonicalRel)?.[0];
 }
 
-/** Normalizes `geo:lat` and `geo:long` aliases (compact or expanded IRIs) into the type's declared `schema:latitude` and `schema:longitude` fields.
+/** Normalizes `geo:lat` and `geo:long` aliases (compact or expanded IRIs) into the type's declared `schema:latitude` and `schema:longitude` fields,
+ *  and holds longitude `180` as `-180` so the 180th meridian has a single value.
  *  When a type does not declare the corresponding canonical relation, the alias field is left untouched. Conflicting or non-numeric values are refused. */
 export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, rels?: Readonly<Record<string, string>>): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
+	const lonField = coordinateFieldOf(rels, LinkRelations.LONGITUDE.rel);
 	for (const [key, value] of Object.entries(fields)) {
 		const aliasRel = GEO_ALIASES[key];
 		if (aliasRel === undefined) {
-			out[key] = value;
+			if (key === lonField) {
+				const num = finiteNumber(value);
+				out[key] = num === LON_MAX ? LON_MIN : value;
+			} else {
+				out[key] = value;
+			}
 			continue;
 		}
 		const target = coordinateFieldOf(rels, aliasRel);
@@ -277,11 +294,13 @@ export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, re
 			out[key] = value;
 			continue;
 		}
-		const incoming = finiteNumber(value);
-		if (incoming === undefined) {
+		const rawIncoming = finiteNumber(value);
+		if (rawIncoming === undefined) {
 			throw refusalError(fieldRefusal(key, "invalid-coordinate"), `invalid coordinate value for "${key}": ${String(value)}. Supply a finite WGS84 number`);
 		}
-		const existing = out[target] === undefined ? finiteNumber(fields[target]) : finiteNumber(out[target]);
+		const incoming = aliasRel === LinkRelations.LONGITUDE.rel ? canonicalLongitude(rawIncoming) : rawIncoming;
+		const rawExisting = out[target] === undefined ? finiteNumber(fields[target]) : finiteNumber(out[target]);
+		const existing = rawExisting !== undefined && aliasRel === LinkRelations.LONGITUDE.rel ? canonicalLongitude(rawExisting) : rawExisting;
 		if (existing !== undefined && existing !== incoming) {
 			throw refusalError(
 				fieldRefusal(target, "conflicting-coordinate"),
@@ -319,8 +338,9 @@ export function positionFromFields(fields: Readonly<Record<string, unknown>>, re
 	const mapped = coordinateFieldsOf(rels);
 	if (mapped === undefined) return undefined;
 	const lat = finiteNumber(fields[mapped.latField]);
-	const lon = finiteNumber(fields[mapped.lonField]);
-	if (lat === undefined || lon === undefined) return undefined;
-	if (lat < LAT_MIN || lat > LAT_MAX || lon < LON_MIN || lon > LON_MAX) return undefined;
+	const rawLon = finiteNumber(fields[mapped.lonField]);
+	if (lat === undefined || rawLon === undefined) return undefined;
+	if (lat < LAT_MIN || lat > LAT_MAX || rawLon < LON_MIN || rawLon > LON_MAX) return undefined;
+	const lon = canonicalLongitude(rawLon);
 	return { latitude: lat, longitude: lon, cellKey: cellKeyOf(lat, lon) };
 }
