@@ -1,9 +1,9 @@
-import type { Page } from "playwright";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { AStepper, IHasCycles, IHasOptions, StepperKinds, TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { stringOrError, actionNotOK, actionOK, findStepperFromOptionOrKind, actionRefuted } from "@haibun/core/lib/domains/util.js";
 import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { checkPage } from "./pipelines/check-page.js";
+import type { TReadsPage } from "./ports.js";
 import { axePorts } from "./root.js";
 import { actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -11,8 +11,6 @@ import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { saveStepArtifact } from "@haibun/domain-storage/pipelines/step-artifact.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
-
-type TGetsPage = { getPage: () => Promise<Page> };
 
 class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 	description =
@@ -22,11 +20,11 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 		[StepperKinds.STORAGE]: { desc: "Storage for results", parse: stringOrError },
 		[StepperKinds.BROWSER]: { desc: "The stepper that holds the page to check", parse: stringOrError },
 	};
-	pageGetter?: TGetsPage;
+	browser?: { readPage: TReadsPage };
 	storage?: AStorage;
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		this.pageGetter = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.BROWSER);
+		this.browser = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.BROWSER);
 		this.storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
 	}
 
@@ -41,11 +39,11 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 				refutedByRead: true,
 				contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
 				action: async ({ serious, moderate }, featureStep) => {
-					const page = await this.pageGetter?.getPage();
-					if (!page) {
+					const { browser } = this;
+					if (browser === undefined) {
 						return actionNotOK(`there is no page to check. Load a browser stepper and open a page before this step.`);
 					}
-					return await this.checkA11y(page, serious, moderate, featureStep);
+					return await this.checkA11y((read) => browser.readPage(read), serious, moderate, featureStep);
 				},
 			},
 		},
@@ -54,9 +52,9 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 	/** Check the page with axe, record the result of each rule that applies to it as an assertion the step made, save the report, and pass where
 	 *  the page's serious and moderate violations are within the counts accepted. A check that fails to run fails the
 	 *  step, stating why. */
-	async checkA11y(page: Page, serious: number, moderate: number, featureStep: TFeatureStep) {
+	async checkA11y(reads: TReadsPage, serious: number, moderate: number, featureStep: TFeatureStep) {
 		const step = formatRecordName({ actuality: actualityFeatureOf(this.getWorld().tag), path: featureStep.seqPath });
-		const { evaluation, report } = await checkPage(axePorts(this.getWorld().shared.getStore(), this.getWorld().clock), page, { serious, moderate }, step);
+		const { evaluation, report } = await checkPage(axePorts(this.getWorld().shared.getStore(), this.getWorld().clock), reads, { serious, moderate }, step);
 		const artifact = await this.saveReport(report, featureStep);
 		if (evaluation.ok) return actionOK({ artifact });
 		const { found } = evaluation;
