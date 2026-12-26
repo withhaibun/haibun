@@ -168,7 +168,7 @@ export async function removeEach(
 	const ended = await endEach(units, batch?.commits);
 	return ended.map((one, at) => {
 		const { label, id } = itemAt(removals, at);
-		return "done" in one ? { removed: { label, id } } : { refused: errorDetail(one.caught) };
+		return "done" in one ? { removed: { label, id } } : unitRefusal(one.caught, errorDetail(one.caught));
 	});
 }
 

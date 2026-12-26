@@ -27,6 +27,7 @@ import {
 	type TNode,
 	type TRecordName,
 	type TRemoval,
+	type TUnitRefused,
 	type TUnitRemoved,
 	type TUnitWrite,
 	type TUnitWritten,
@@ -70,12 +71,16 @@ const WriteRefusalSchema = z.union([
 	z.object({ outsideContract: z.object({ step: z.string(), outside: z.array(z.string()) }) }),
 ]);
 
+/** Why a unit of a batch wasn't written, or a removal of one wasn't made, as a transport carries it, with the cause and the remedy of a refusal the serving store stated as data. */
+const UnitRefusedSchema: z.ZodType<TUnitRefused> = z.object({
+	refused: z.string(),
+	changedSinceRead: z.literal(true).optional(),
+	caused: z.object({ refused: RefusalCauseSchema, remedy: RemedySchema }).optional(),
+});
+
 /** How a unit of a batch ended, as a transport carries it: the record written with the level the serving store wrote it at and the
- *  version it holds it at, or why it wasn't written, with the cause and the remedy of a refusal the serving store stated as data. */
-const UnitWrittenSchema: z.ZodType<TUnitWritten> = z.union([
-	z.object({ id: z.string(), accessLevel: AccessLevelSchema, version: ReadVersionSchema }),
-	z.object({ refused: z.string(), changedSinceRead: z.literal(true).optional(), caused: z.object({ refused: RefusalCauseSchema, remedy: RemedySchema }).optional() }),
-]);
+ *  version it holds it at, or why it wasn't written. */
+const UnitWrittenSchema: z.ZodType<TUnitWritten> = z.union([z.object({ id: z.string(), accessLevel: AccessLevelSchema, version: ReadVersionSchema }), UnitRefusedSchema]);
 
 /** The value a write of one unit returns: the id of the unit's record. */
 export const WrittenIdSchema = z.string();
@@ -105,7 +110,7 @@ const UnitWriteSchema: z.ZodType<TUnitWrite> = z.discriminatedUnion("verb", [
 const RemovalSchema: z.ZodType<TRemoval> = RecordNameSchema.extend({ edge: z.object({ rel: z.string(), to: RecordNameSchema }).optional(), reference: z.literal(true).optional() });
 
 /** How each removal of a batch ended, as a transport carries it. */
-export const UnitsRemovedSchema: z.ZodType<TUnitRemoved[]> = z.array(z.union([z.object({ removed: RecordNameSchema }), z.object({ refused: z.string() })]));
+export const UnitsRemovedSchema: z.ZodType<TUnitRemoved[]> = z.array(z.union([z.object({ removed: RecordNameSchema }), UnitRefusedSchema]));
 
 /** Each method's param schema and read/write classification. This map is the one wire contract. */
 const STORE_METHODS = {

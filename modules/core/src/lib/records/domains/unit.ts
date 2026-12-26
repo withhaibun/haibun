@@ -128,7 +128,7 @@ export type TWritePort = {
 };
 
 /** How one removal of a batch ended: made, or why the store didn't make it. */
-export type TUnitRemoved = { removed: TRecordName } | { refused: string };
+export type TUnitRemoved = { removed: TRecordName } | TUnitRefused;
 
 /** One unit a batch writes: its verb and its node, and for an update the version its caller read. */
 export type TUnitWrite =
@@ -136,7 +136,7 @@ export type TUnitWrite =
 	| { verb: typeof WRITE_VERB.merge; node: TMergeNode }
 	| { verb: typeof WRITE_VERB.update; node: TNode; version: TReadVersion };
 
-/** Why the store didn't write one unit of a batch, where it is the cause, that the unit's record changed since the version its update
+/** Why the store didn't write one unit of a batch, or make one removal of it, where it is the cause, that the unit's record changed since the version its update
  *  states, and the cause and the remedy of a refusal the store stated as data, such as the refusal of an attribution. */
 export type TUnitRefused = { refused: string; changedSinceRead?: true; caused?: TCausedRefusal };
 /** A record a store wrote: its id, the level the store wrote it at, and the version the store holds it at once the unit is written, which a
