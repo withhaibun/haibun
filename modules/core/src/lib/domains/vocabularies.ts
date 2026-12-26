@@ -651,6 +651,20 @@ export const DID_VERIFICATION_METHOD = "didv:verificationMethod" as const;
 export const GEO_LAT = "geo:lat" as const;
 export const GEO_LONG = "geo:long" as const;
 export const GEOSPARQL_AS_WKT = "geosparql:asWKT" as const;
+/** The terms that state a record's place, exact or linked, which a coarser place projection removes. */
+export const SPATIAL_PREDICATE_TERMS: readonly string[] = [
+	SCHEMA_LATITUDE,
+	SCHEMA_LONGITUDE,
+	GEOSPARQL_AS_WKT,
+	SCHEMA_BOX,
+	SCHEMA_LOCATION,
+	SCHEMA_CONTENT_LOCATION,
+	SCHEMA_SPATIAL_COVERAGE,
+	GEO_LAT,
+	GEO_LONG,
+	`${NAMESPACE.geo}lat`,
+	`${NAMESPACE.geo}long`,
+];
 
 // X-DECISION: UNTP is pinned at 0.7.0, the version published when this was written: its tag v0.7.0 (2026-05-04) is the latest release
 // of https://opensource.unicc.org/un/unece/uncefact/spec-untp, and its context document is served at the IRI UNTP_CONTEXT states.

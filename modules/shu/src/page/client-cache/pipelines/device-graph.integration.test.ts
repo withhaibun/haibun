@@ -24,6 +24,8 @@ import { servedTypes } from "@haibun/core/lib/test/declared-types.js";
 import { ChangedSinceRead, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { idSourceMissingRefusal } from "@haibun/core/lib/records/derivations/unit-parts.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { SPATIAL_CELL_FIELD } from "@haibun/core/lib/domains/query-surface.js";
+import { cellKeyOf } from "@haibun/core/lib/records/derivations/spatial-cell.js";
 
 /** The types these tests write, declared so the device store reads their records. */
 const declared = () => servedTypes({ Email: { filters: ["folder"] }, Note: {}, SeqPath: {} });
@@ -126,6 +128,45 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 	it("reports the distinct values a field holds, for the dropdowns a reader filters by", async () => {
 		expect(await store.distinctPropertyValues("Email", "folder")).toEqual({ values: ["INBOX", "Sent"], total: 2, saturated: false });
 		expect(await store.distinctPropertyValues("Email", "nothing")).toEqual({ values: [], total: 0, saturated: false });
+	});
+
+	it("counts spatial cell prefixes from the type declarations the device graph holds", async () => {
+		const catalog: TConcernCatalog = ConcernCatalogSchema.parse({
+			persisted: {
+				Place: {
+					domainKey: "place",
+					label: "Place",
+					idField: "id",
+					keys: [],
+					subClassOf: [],
+					jsonSchema: {},
+					properties: {
+						id: { term: "example:id", rel: LinkRelations.IDENTIFIER.rel },
+						lat: { term: "schema:latitude", rel: LinkRelations.LATITUDE.rel },
+						lon: { term: "schema:longitude", rel: LinkRelations.LONGITUDE.rel },
+						generatedAtTime: { term: "prov:generatedAtTime", rel: LinkRelations.GENERATED_AT_TIME.rel },
+					},
+					edges: {},
+					enums: {},
+					queryable: [],
+					sortable: ["generatedAtTime"],
+					defaultOrder: { field: "generatedAtTime", order: "desc" },
+					accessLevels: [Access.public],
+					validTimeField: "generatedAtTime",
+					configuration: false,
+					keepsRevisions: false,
+					links: {},
+					description: "A place",
+					incomingTallies: [],
+				},
+			},
+			targets: {},
+		});
+		const graph = new DeviceGraph(deviceQuads(`spatial-density-${crypto.randomUUID()}`), () => readDeclarationsOfCatalog(catalog));
+		await graph.merge({ "@type": "Place", "@id": recordIri("Place", "toronto"), id: "toronto", lat: 43.6532, lon: -79.3832, accessLevel: Access.public });
+		await graph.merge({ "@type": "Place", "@id": recordIri("Place", "montreal"), id: "montreal", lat: 45.5017, lon: -73.5673, accessLevel: Access.public });
+		const counts = await graph.density({ label: "Place", groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all });
+		expect(counts.buckets).toEqual([{ [cellKeyOf(43.6532, -79.3832).slice(0, 4)]: 1, [cellKeyOf(45.5017, -73.5673).slice(0, 4)]: 1 }]);
 	});
 });
 

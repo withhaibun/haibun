@@ -246,7 +246,7 @@ export class DeviceGraph implements TDeviceGraph {
 	}
 
 	density(query: TDensityQuery): Promise<TDensityResult> {
-		return densityOverQuadStore(this, query);
+		return densityOverQuadStore(this, query, this.declarations().of(query.label)?.rels);
 	}
 
 	async distinctPropertyValues(label: string, property: string): Promise<TDistinctValues> {
