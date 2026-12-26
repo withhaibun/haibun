@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { CRITERION_CLASS, DOMAIN_UNIFICATION, FACET_HOLDS, GOAL_HOLDS, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
+import { LackingSchema, REACHABLE, ReachableSchema, type THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { BUILT_IN_SCENE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -19,16 +20,20 @@ import { RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 import { declareFakeGraphPresenter } from "../../graph-presenter.test-fake.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
-import { arriveAt, clearStoredFields, movedPageClock, nextTask, refusalsIn, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
+import { arriveAt, clearStoredFields, mounted, movedPageClock, nextTask, refusalsIn, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { dispatchMarkers, offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
+import { hashWithColumns } from "../derivations/address.js";
+import { FORWARD } from "../derivations/unification-entries.js";
 import { graphRoute } from "../derivations/graph-shown.js";
 import { entryHref } from "../derivations/project-domain-chain.js";
+import { CHAINING, CHAINING_PARAM } from "../domains/route.js";
 import { VIEW } from "../graph/domains/views.js";
 import type { TEvent } from "../ports.js";
 import { layoutLinkSaid } from "./layout-links.js";
 import { productsMismatchPrefix } from "./shu-element.js";
-import { LIST_OPEN_AT, ShuUnification } from "./shu-unification.js";
+import { LIST_OPEN_AT, NOTHING_REACHED, ShuUnification } from "./shu-unification.js";
 import { badgeSaid } from "./state-badge.js";
 
 /** A requirement's relations where it relates nothing. */
@@ -272,6 +277,92 @@ describe("shu-unification", () => {
 		for (let i = 0; i < 30; i++) stream.emit({ id: `0.${i}`, kind: "lifecycle", type: "step", stage: "end" } as unknown as TEvent); // the whole history, one per past step
 		await time.idle();
 		expect(snapshotCalls).toBe(1);
+	});
+
+	describe("in its forward direction", () => {
+		const reached = (domain: string, round: number) => ({
+			domain,
+			label: REACHABLE,
+			round,
+			by: [{ method: stepMethodName("Acts", `make${domain}`), stepperName: "Acts", stepName: `make${domain}`, from: ["held"], supplies: [] }],
+		});
+		const REACHED = holdingsShown(
+			{},
+			{
+				reachable: ReachableSchema.parse({ total: 2, saturated: false, domains: [reached("near", 1), reached("far", 2)] }),
+				lacking: LackingSchema.parse({
+					total: 1,
+					saturated: false,
+					steps: [{ method: stepMethodName("Acts", "grant"), stepperName: "Acts", stepName: "grant", requires: "Acts:grant", round: 1, domains: ["barred"] }],
+				}),
+			},
+		);
+		const GOALS_SHOWN = { goals: ["held", "near", "far", "barred", "apart"].map(unknownGoal) };
+		/** The choice of a direction, by the direction it chooses. */
+		const directionOf = (panel: ShuUnification, direction: string) =>
+			panel.shadowRoot?.querySelector<HTMLButtonElement>(`${targetSelector(SHU_TARGETS["unification-chaining"])} button[data-value="${direction}"]`);
+		/** A mounted view that reads `holdings` once it reasons forward, and the count of those reads. */
+		const forwardPanel = async (holdings: THoldings, callable = true) => {
+			let reads = 0;
+			handle.answers((method) => {
+				if (method !== RPC_METHOD.SHOW_HOLDINGS) throw new Error(`the view calls ${method}`);
+				reads++;
+				return holdings;
+			});
+			declareRegistry(stepsShown([{ ...HOLDINGS_STEP, callable }]));
+			return { panel: await offeredPanel(GOALS_SHOWN), reads: () => reads };
+		};
+
+		it("lists the goals that steps reach from what the page holds, and those one action away, as the rows its first direction lists", async () => {
+			const { panel, reads } = await forwardPanel(REACHED);
+			expect(reads(), "the view reads what the page holds once it reasons forward").toBe(0);
+			expect(directionOf(panel, CHAINING.backward)?.getAttribute("aria-pressed")).toBe("true");
+			const entry = rowOf(panel, "near")?.querySelector("a");
+			directionOf(panel, CHAINING.forward)?.click();
+			await vi.waitFor(() => expect(headOf(sectionOf(panel, FORWARD.reachable))).toBe("Reachable held ⊢ domain (2): 2 unknown"));
+			expect(headOf(sectionOf(panel, FORWARD.lacking))).toBe("One action away held, action ⊢ domain (1): 1 unknown");
+			expect([...(panel.shadowRoot?.querySelectorAll(".stated-entry a") ?? [])].map((link) => link.textContent.trim())).toEqual(["near", "far", "barred"]);
+			expect(rowOf(panel, "near")?.querySelector("a")?.getAttribute("href"), "a row opens the column it opens in the other direction").toBe(entry?.getAttribute("href"));
+			expect(rowOf(panel, "far")?.textContent).toContain("reachable in 2 steps: makefar returns it from held");
+			expect(rowOf(panel, "barred")?.textContent).toContain("grant returns it, and requires Acts:grant");
+			expect(sectionOf(panel, "goal"), "one direction shows at a time").toBeNull();
+			directionOf(panel, CHAINING.backward)?.click();
+			await vi.waitFor(() => expect(sectionOf(panel, "goal")).not.toBeNull());
+			expect(reads()).toBe(1);
+		});
+
+		it("opens in the direction the page's address states, and says so where no step leads on", async () => {
+			arriveAt(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }));
+			const { panel } = await forwardPanel(holdingsShown({}));
+			await vi.waitFor(() => expect(panel.shadowRoot?.textContent).toContain(NOTHING_REACHED));
+			expect(directionOf(panel, CHAINING.forward)?.getAttribute("aria-pressed")).toBe("true");
+		});
+
+		it("lists a goal that what the page holds reaches and the unification was last read before, as its declaration states it", async () => {
+			const later = holdingsShown({}, { reachable: ReachableSchema.parse({ total: 2, saturated: false, domains: [reached("near", 1), reached("later", 2)] }) });
+			arriveAt(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }));
+			const { panel } = await forwardPanel(later);
+			await vi.waitFor(() => expect(headOf(sectionOf(panel, FORWARD.reachable))).toBe("Reachable held ⊢ domain (2): 2 unknown"));
+			expect(rowOf(panel, "later")?.textContent).toContain("reachable in 2 steps: makelater returns it from held");
+			expect(rowOf(panel, "near"), "the goals both reads name are listed beside it").not.toBeNull();
+		});
+
+		it("draws the refusal of a page that may not read what it holds, and keeps the choice of the direction", async () => {
+			arriveAt(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }));
+			const { panel, reads } = await forwardPanel(REACHED, false);
+			await vi.waitFor(() => expect(refusalsIn(panel)).toHaveLength(1));
+			expect(reads(), "refused on the page, without a call").toBe(0);
+			expect(directionOf(panel, CHAINING.backward)).not.toBeNull();
+		});
+
+		it("lists the criteria and goals alone in a replay as of a step, whatever direction the address states", async () => {
+			arriveAt(hashWithColumns([SHU_TAG.UNIFICATION], { [CHAINING_PARAM]: CHAINING.forward }));
+			const panel = new ShuUnification();
+			panel.setAttribute("as-of", "0.1.2");
+			await mounted(panel, { products: snapshot(GOALS_SHOWN) });
+			expect(sectionOf(panel, "goal")).not.toBeNull();
+			expect(directionOf(panel, CHAINING.forward)).toBeNull();
+		});
 	});
 
 	it("opens the proof scene as the view's graph, and heads the view with each built-in scene that draws its criteria's types where more than one does", async () => {

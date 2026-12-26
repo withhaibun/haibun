@@ -32,7 +32,7 @@ import { RECONNECT_DELAY_MS } from "@haibun/core/lib/domains/pacing.js";
 import { installAuthority, installConduit, installHydration, installCarriedEventStream, installServedConduit, pagePreferences, installClock } from "../page/root.js";
 import { readHydration } from "../page/pipelines/hydrate.js";
 import type { TConduit, TEvent, TClock } from "../page/ports.js";
-import { VERDICT, type THaibunLogLevel, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import { HYPERMEDIA, VERDICT, type THaibunLogLevel, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import type { TLink, TStreamChunk } from "../page/domains/links.js";
 import { parsedAnswer, RPC_ROUTE, WITH_THE_SITES_SIGN_IN, type TRpcCall } from "@haibun/core/lib/rpc-wire.js";
 
@@ -55,12 +55,19 @@ const TEST_HOST = "http://localhost";
 /** The site a test conduit names in a refusal: the dispatch the test supplies. */
 const TEST_DISPATCH = "the test's dispatch";
 
+/** Returns the products a test states with the markers that dispatch adds to a step's products, so a reader whose schema refuses them fails here as it fails
+ *  at an instance. A list and a value aren't marked, and a marker the test states is kept. */
+const markedAsDispatched = (method: string, products: unknown): unknown =>
+	typeof products === "object" && products !== null && !Array.isArray(products)
+		? { [HYPERMEDIA.TYPE]: method, [HYPERMEDIA.SUMMARY]: method, [HYPERMEDIA.DESCRIPTION]: method, ...products }
+		: products;
+
 /** A `TConduit` that responds from a function a test supplies, so the code under test doesn't detect that it isn't calling a server. */
 export class TestConduit implements TConduit {
 	constructor(private readonly dispatch: TDispatch) {}
 
 	async follow<S extends z.ZodType>(link: TLink, _why: string, schema: S): Promise<z.output<S>> {
-		return parsedAnswer(link.method, TEST_DISPATCH, schema, await this.dispatch(link.method, link.params ?? {}, link));
+		return parsedAnswer(link.method, TEST_DISPATCH, schema, markedAsDispatched(link.method, await this.dispatch(link.method, link.params ?? {}, link)));
 	}
 
 	/** A plain response is the chunk, or the chunks, the stream sends in order; a `DrivenStream` is sent as its case drives it.

@@ -9,9 +9,8 @@ import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { INITIAL_STEP_CALL, STEP_CALL_EVENT, STEP_CALL_STATUS, stepCallTransition, type TStepCallEvent, type TStepCallState } from "../machines/step-call.js";
 import { noteReadAgain, READ_AGAIN_DO, type TPageRefusal } from "../domains/refusal.js";
 import { issuingCall, outcomeOf, recordingCall, type TCallOutcome } from "../pipelines/call-step.js";
-import { declaredStep } from "./registry-controller.js";
-import { RefusedCall, REMEDY } from "@haibun/core/lib/rpc-wire.js";
-import { pageLacksRefused } from "./authority-controller.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { callableStep } from "./authority-controller.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { followCall, heldForApproval } from "./read-controller.js";
 import { signCredentialRemedy, signDelegationRemedy } from "../authority/delegation/controllers/delegation-controller.js";
@@ -59,12 +58,9 @@ export class StepCallController {
 		return this.#machine.state.get();
 	}
 
-	/** Returns the definition of the step `method` names, once the page has read actuality's steps. Throws for a step that
-	 *  actuality doesn't declare, and refuses a declared step the page may not call for the action it lacks, as a call of it is refused. */
-	async definitionOf(method: string): Promise<TStepDefinition> {
-		const definition = await declaredStep(method);
-		if (!definition.callable) throw new RefusedCall(pageLacksRefused(method, definition));
-		return definition;
+	/** Returns the definition of the step `method` names (`callableStep`). */
+	definitionOf(method: string): Promise<TStepDefinition> {
+		return callableStep(method);
 	}
 
 	/** Whether a call is under way. */

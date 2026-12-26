@@ -320,16 +320,24 @@
 		"$schema": "https://json-schema.org/draft/2020-12/schema",
 		"type": "object",
 		"properties": {
-			"principalsOpen": {
-				"type": "boolean"
-			},
-			"actionsOpen": {
-				"type": "boolean"
+			"opened": {
+				"type": "array",
+				"items": {
+					"type": "string",
+					"enum": [
+						"identity",
+						"authority",
+						"credential",
+						"fact",
+						"workspace",
+						"unsettled"
+					]
+				},
+				"description": "The categories of what the page holds that a reader opened"
 			}
 		},
 		"required": [
-			"principalsOpen",
-			"actionsOpen"
+			"opened"
 		]
 	},
 	"shu-polymorphic-graph-view": {

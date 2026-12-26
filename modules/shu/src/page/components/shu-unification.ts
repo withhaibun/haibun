@@ -4,11 +4,14 @@
  * and why it holds its verdict. The column states what the entry states and relates to, and how to reach it. An entry that stands in a group, as a
  * requirement in the one it is part of or a feature in the config that runs it, is listed beneath that group.
  *
+ * The view reasons in one of two directions, which the page's address states. Backward, it lists each criterion and goal. Forward, it lists the goals that steps reach from
+ * what the page holds, and those they would reach with one action it lacks. Both list the same entries in the same rows, and a row opens the same column.
+ *
  * The view shows its entries in the graph's proof scene, and links each other built-in scene that draws their types where more than one does.
  */
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
-import { type TUnification, ShownUnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
+import { ShownUnificationSchema } from "@haibun/core/lib/domains/goal-resolution.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { css, html, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
@@ -16,11 +19,16 @@ import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js
 import { SHU_TAG } from "../../domains/elements.js";
 import { UnificationViewSchema } from "../../domains/schemas.js";
 import { defineElement } from "../controllers/element-controller.js";
+import { HoldingsController } from "../controllers/holdings-controller.js";
+import { HISTORY, navigate, route, routeCell } from "../controllers/route-controller.js";
+import { SignalController } from "../controllers/signal-controller.js";
 import { openPlan, UnificationController } from "../controllers/unification-controller.js";
+import { forwardSectionsOf } from "../derivations/forward-sections.js";
 import { entryHref } from "../derivations/project-domain-chain.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { stateTally, type TEntry, type TSection } from "../derivations/unification-entries.js";
 import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
+import { CHAINING, CHAINING_PARAM, type TChaining } from "../domains/route.js";
 import { layoutsDrawing } from "../graph/controllers/scenes-controller.js";
 import { VIEW } from "../graph/domains/views.js";
 import { emptyState } from "./empty-state.js";
@@ -31,6 +39,7 @@ import { loadTpl } from "./load-renders.js";
 import { linkTpl } from "./ref-navigation.js";
 import { resolvedOverTpl } from "./resolved-over.js";
 import { revealInDocument } from "./reveal.js";
+import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { stepRef, termRef, typeRef } from "./shu-ref.js";
 import { SCOPE_NOTICE, scopeNoticeTpl } from "./shu-scope-notice.js";
@@ -42,6 +51,14 @@ import { disclosure, listWith, SHU_ROW_LINE_CSS, shuBaseStyles } from "./styles.
  *  opens the column of one of its entries. */
 export const LIST_OPEN_AT = 12;
 
+/** The directions the view reasons in, each with what it lists. */
+const DIRECTIONS: readonly TSegmentedChoice<TChaining>[] = [
+	{ value: CHAINING.backward, label: "Backward chaining", title: "Each criterion and goal with its verdict, and what would prove it" },
+	{ value: CHAINING.forward, label: "Forward chaining", title: "What this page holds, and what steps lead to from there" },
+];
+/** What the forward direction states where no step leads anywhere from what the page holds. */
+export const NOTHING_REACHED = "No step leads to anything further from what this page holds.";
+
 /** The notation of what a section's entries are: its types, the symbol of the logic it holds under, and the term of its class. */
 const notationTpl = ({ types, notation, term, key }: TSection): TemplateResult =>
 	html`${joined(types.map((label) => typeRef(label, pageConcern("unification-class", label))))} ${notation} ${term === undefined ? nothing : termRef(term, pageConcern("unification-term", key))}`;
@@ -52,11 +69,21 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** The unification the view shows: read from actuality, or given as a step's products. */
 	readonly #unification = new UnificationController(this, () => this.getAttribute("as-of") ?? undefined);
+	/** What the page holds and reaches, read once the view reasons forward. */
+	readonly #holdings = new HoldingsController(this);
 	/** The entry whose row the view last brought into view. */
 	#revealed: string | undefined;
 
 	constructor() {
 		super(UnificationViewSchema, { opened: [], closed: [] });
+		new SignalController(
+			this,
+			routeCell(),
+			() => {
+				if (this.#forward) this.#holdings.open();
+			},
+			(stated) => stated[CHAINING_PARAM],
+		);
 	}
 
 	/** Layout only: an entry's colours come from its state, through the shared entry's styles. */
@@ -78,6 +105,30 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	 *  scene and it draws the record of a criterion. */
 	override graphShown(): TGraphShown | undefined {
 		return layoutsDrawing(this.#criteriaTypes()).some(({ id }) => id === BUILT_IN_SCENE.proof) ? { scene: BUILT_IN_SCENE.proof, layout: VIEW.lr } : undefined;
+	}
+
+	/** Whether the view reasons forward, from what the page holds. */
+	// C-DECISION: a replay as of a step lists the criteria and goals alone, since what a page holds is read as it is now.
+	get #forward(): boolean {
+		return !this.hasAttribute("as-of") && route()[CHAINING_PARAM] === CHAINING.forward;
+	}
+
+	/** The sections the view lists: those of the criteria and goals, or of what the page reaches, none before that is read. */
+	get #sections(): readonly TSection[] {
+		if (!this.#forward) return this.#unification.sections;
+		const { page } = this.#holdings;
+		if (page === undefined) return [];
+		return forwardSectionsOf(
+			page,
+			(domain) => this.#unification.goalOf(domain),
+			(domain) => this.#unification.nameOf(domain),
+		);
+	}
+
+	/** The entry the view lists for the open column, or undefined where it lists none. */
+	#openEntry(): TEntry | undefined {
+		const address = this.#unification.entryAt(openPlan())?.address;
+		return address === undefined ? undefined : this.#sections.flatMap(({ entries }) => entries).find((entry) => entry.address === address);
 	}
 
 	/** The type of each criterion's record. */
@@ -133,21 +184,37 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						concern: pageConcern("unification-empty"),
 					}),
 			})}
-			${u === undefined ? nothing : this.#sectionsTpl(u)}
+			${u === undefined ? nothing : this.#directionTpl()}
+			${
+				u === undefined
+					? nothing
+					: this.#forward
+						? loadTpl(this.#holdings, html`Reading what this page holds`, () =>
+								this.#sectionsTpl(emptyState({ message: NOTHING_REACHED, next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` })),
+							)
+						: html`${layoutLinksTpl(this.#criteriaTypes(), 2)}${this.#sectionsTpl(
+								emptyState({
+									message: `None of the loaded steps produces a goal, and actuality holds no criterion.`,
+									next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.`,
+								}),
+							)}`
+			}
 		`;
 	}
 
-	/** The links to each built-in scene that draws the criteria's types, where more than one does, then the sections; or what the view reads, where no
-	 *  section holds an entry. */
-	#sectionsTpl(u: TUnification): TemplateResult {
-		const { sections } = this.#unification;
-		if (sections.length === 0)
-			return emptyState({
-				message: `None of the loaded steps produces a goal, and actuality holds no criterion.`,
-				next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.`,
-			});
-		const current = this.#unification.entryAt(openPlan())?.address;
-		return html`${layoutLinksTpl(this.#criteriaTypes(), 2)}${sections.map((section) => this.#sectionTpl(section, current))}`;
+	/** The choice of the direction the view reasons in. */
+	#directionTpl(): TemplateResult | typeof nothing {
+		if (this.hasAttribute("as-of")) return nothing;
+		const choose = (direction: TChaining): void => navigate({ [CHAINING_PARAM]: direction }, { history: HISTORY.push });
+		return segmentedGroup("The direction the view reasons in", DIRECTIONS, route()[CHAINING_PARAM], choose, pageConcern("unification-chaining"));
+	}
+
+	/** The sections the view lists, or `none` where no section holds an entry. */
+	#sectionsTpl(none: TemplateResult): TemplateResult {
+		const sections = this.#sections;
+		if (sections.length === 0) return none;
+		const current = this.#openEntry()?.address;
+		return html`${sections.map((section) => this.#sectionTpl(section, current))}`;
 	}
 
 	/** A section: what its entries are, in one line, then each entry, those that stand in a group beneath it. */
@@ -204,7 +271,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** Opens the lists that hold the entry whose column the page comes to show, and brings its row into view. A list a reader closes later stays closed. */
 	protected override updated(): void {
-		const entry = this.#unification.entryAt(openPlan());
+		const entry = this.#openEntry();
 		if (entry?.address === this.#revealed) return;
 		const row = entry === undefined ? null : this.renderRoot.querySelector<HTMLElement>(concernSelector(pageConcern("unification-entry", entry.address)));
 		if (entry !== undefined && row === null) {

@@ -8,7 +8,7 @@ import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { typeOfPlan } from "../derivations/unification-plan.js";
-import { entriesOf, entryAt, sectionsOf, type TEntry, type TSection } from "../derivations/unification-entries.js";
+import { entriesOf, entryAt, goalDeclared, sectionsOf, type TEntry, type TEntrySources, type TSection } from "../derivations/unification-entries.js";
 import { unificationKeeping, unificationReads } from "../derivations/unification-read.js";
 import { COLUMN_PARAM } from "../domains/route.js";
 import { catalog } from "./catalog-controller.js";
@@ -32,7 +32,12 @@ export const openPlan = (): string | undefined =>
 		.at(-1);
 
 /** The entries of a unification and the sections that hold them, with the unification and the steps they were derived from. */
-type TDerived = { readonly from: readonly [TUnification, readonly TStepDefinition[]]; readonly entries: readonly TEntry[]; readonly sections: readonly TSection[] };
+type TDerived = {
+	readonly from: readonly [TUnification, readonly TStepDefinition[]];
+	readonly entries: readonly TEntry[];
+	readonly byAddress: ReadonlyMap<string, TEntry>;
+	readonly sections: readonly TSection[];
+};
 
 export class UnificationController extends LoadController<TUnification> {
 	/** `asOf` returns the step the view shows the unification as of, or undefined for the unification as it is now, over the facts of the page's window of time. */
@@ -63,17 +68,22 @@ export class UnificationController extends LoadController<TUnification> {
 		if (noted !== this.page) this.hold(noted);
 	}
 
+	/** What the entries read of the page beside the unification. */
+	#sources(): TEntrySources {
+		return { typeOf: persistedTypeOf, declaredOf: findDomain, steps: heldDeclaredStepsOf() };
+	}
+
 	/** The entries of the unification as last derived, and what they were derived from. */
 	#derived: TDerived | undefined;
 
 	/** Derives the entries again where the unification, or the steps the page holds, changed. */
-	#derive(): Pick<TDerived, "entries" | "sections"> {
+	#derive(): Omit<TDerived, "from"> {
 		const { page } = this;
-		if (page === undefined) return { entries: [], sections: [] };
-		const steps = heldDeclaredStepsOf();
+		if (page === undefined) return { entries: [], byAddress: new Map(), sections: [] };
+		const { steps } = this.#sources();
 		if (this.#derived === undefined || this.#derived.from[0] !== page || this.#derived.from[1] !== steps) {
-			const entries = entriesOf(page, { typeOf: persistedTypeOf, declaredOf: findDomain, steps });
-			this.#derived = { from: [page, steps], entries, sections: sectionsOf(page, entries) };
+			const entries = entriesOf(page, this.#sources());
+			this.#derived = { from: [page, steps], entries, byAddress: new Map(entries.map((entry) => [entry.address, entry])), sections: sectionsOf(page, entries) };
 		}
 		return this.#derived;
 	}
@@ -86,6 +96,17 @@ export class UnificationController extends LoadController<TUnification> {
 	/** The sections that hold the entries. */
 	get sections(): readonly TSection[] {
 		return this.#derive().sections;
+	}
+
+	/** The entry of the goal `domain`, as the unification states it, or as its declaration does where the unification was read before it was declared. */
+	goalOf(domain: string): TEntry {
+		const { entries, byAddress } = this.#derive();
+		return byAddress.get(domain) ?? goalDeclared(domain, entries, this.#sources());
+	}
+
+	/** The name of a domain: its entry's where the unification lists it as a goal, else the type it persists as. */
+	nameOf(domain: string): string {
+		return this.#derive().byAddress.get(domain)?.name ?? persistedTypeOf(domain);
 	}
 
 	/** The entry that `plan` names, or undefined where it names none. */

@@ -1,13 +1,11 @@
 import type { TAction, TRequirements } from "@haibun/core/lib/domains/actions.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { lacksActionCallRefused, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
-import { Access, AccessQuery, principalRow, principalsQuery, type TPrincipalRow } from "@haibun/core/lib/domains/resources.js";
-import { actionsRequired, capabilityAllows, delegatedActions, readAction, recordReadAction } from "@haibun/core/lib/domains/actions.js";
-import { getAvailableSteps } from "./registry-controller.js";
+import { lacksActionCallRefused, RefusedCall, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
+import { actionsRequired, capabilityAllows, delegatedActions, recordReadAction } from "@haibun/core/lib/domains/actions.js";
+import { declaredStep, getAvailableSteps } from "./registry-controller.js";
 import { pageAuthorityPort } from "../root.js";
-import { queryGraph } from "./read-controller.js";
-import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
 
@@ -31,16 +29,21 @@ export function pageLacksRefused(method: string, step: TRequirements): TRpcRefus
 	return lacksActionCallRefused(method, action, pageAuthorityPort().delegator(action));
 }
 
+/** Returns the definition of the step `method` names, once the page has read actuality's steps. Throws for a step that
+ *  actuality doesn't declare, and refuses a declared step the page may not call for the action it lacks, as a call of it is refused. */
+export async function callableStep(method: string): Promise<TStepDefinition> {
+	const definition = await declaredStep(method);
+	if (!definition.callable) throw new RefusedCall(pageLacksRefused(method, definition));
+	return definition;
+}
+
 /** Whether the page's key proves a delegation of this instance, which a refusal the page states reads as a site's refusal does. */
 export const pageProvesDelegation = (): boolean => pageAuthorityPort().provesDelegation();
 
 const pageAuthorityReady = () => pageAuthorityPort().ready();
 
-export type { TPrincipalRow };
-
-/** What holds here: the key this page signs as, what it may do, the delegation that granted each action it was
- *  delegated, and the principals the deployment holds. */
-export type TAuthority = { controller?: string; holds: TAction[]; grantedBy: Record<string, TIndividualAddress>; principals: TPrincipalRow[] };
+/** What the page may do here: the key it signs as, the actions it holds, and the delegation that granted each action it was delegated. */
+export type TAuthority = { controller?: string; holds: TAction[]; grantedBy: Record<string, TIndividualAddress> };
 
 /** The delegations of each authority the page held, derived once for each, since each action a view shows reads them. */
 const heldDelegations = new WeakMap<TPageAuthority, Record<string, TIndividualAddress>>();
@@ -78,7 +81,7 @@ export async function holderOf(action: TAction): Promise<THolder> {
  * calls `read()`; it never assembles the RPC itself.
  *
  * What this page holds is read once, when the page boots, from what was delegated to its key, so a reader is told what
- * they may do even where the page may not read. The principals are read only by a page that may read.
+ * they may do even where the page may not read.
  */
 export class AuthorityController implements ReactiveController {
 	constructor(host: ReactiveControllerHost) {
@@ -90,10 +93,7 @@ export class AuthorityController implements ReactiveController {
 	async read(): Promise<TAuthority> {
 		await getAvailableSteps();
 		const authority = await pageAuthorityReady();
-		const principals = pageMay(readAction(Access.public))
-			? (await queryGraph({ ...principalsQuery(), accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })).vertices.map(principalRow)
-			: [];
-		return { controller: authority?.controller, holds: pageHolds(), grantedBy: delegationsOf(authority), principals };
+		return { controller: authority?.controller, holds: pageHolds(), grantedBy: delegationsOf(authority) };
 	}
 
 	/** Returns what holds here, or the refusal of its read. */

@@ -3,7 +3,7 @@ import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { TIME_BASIS, WINDOW_BY } from "@haibun/core/lib/records/domains/time-window.js";
 import { arrivedAt, indexMinimizedAtOpening, patched, routeHash, statedBy, statedByQuery } from "./address.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { INITIAL_ROUTE, ROUTE_PARAMS, RoutePatchSchema, RouteStateSchema, type TRouteState } from "../domains/route.js";
+import { CHAINING, INITIAL_ROUTE, ROUTE_PARAMS, RoutePatchSchema, RouteStateSchema, type TRouteState } from "../domains/route.js";
 
 /** A route that states every parameter, each at another value than an address leaves out. */
 const EVERY: TRouteState = RouteStateSchema.parse({
@@ -23,6 +23,7 @@ const EVERY: TRouteState = RouteStateSchema.parse({
 	scene: "proof",
 	ask: "0.1.5",
 	"ask-at": 1795959955463,
+	chaining: CHAINING.forward,
 	"g-layout": "lr",
 	"g-type": ["Email", "Action"],
 	"g-query": ["Email:folder%20value%20'INBOX'"],

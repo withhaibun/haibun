@@ -6,6 +6,7 @@
 import * as z from "zod";
 import { type TDensityResult, type TGraphQueryResult, type TIncomingEdges, pageBound, type TReachingWindow } from "@haibun/core/lib/quad-types.js";
 import { variablesSetBy } from "../derivations/step-variables.js";
+import { ShownHoldingsSchema, type THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { ShownUnificationSchema, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { RelatedRecordsSchema } from "../domains/related-records.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
@@ -113,6 +114,10 @@ export const unificationRead = (asOf: string | undefined, window: TTimeWindow | 
 	asOf === undefined
 		? CallStep.readStep(callScope(), RPC_METHOD.SHOW_UNIFICATION, window === undefined ? {} : { window }, "the unification", ShownUnificationSchema, signal)
 		: callStep(RPC_METHOD.AS_OF, { asOf, statement: { method: RPC_METHOD.SHOW_UNIFICATION, params: {} } }, `the unification as of ${asOf}`, ShownUnificationSchema, signal);
+
+/** Returns what the page's key holds, by category, and what steps reach from there, over the records of `window` where it is stated. `signal` stops the read. */
+export const holdingsRead = (window: TTimeWindow | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<THoldings>> =>
+	CallStep.readStep(callScope(), RPC_METHOD.SHOW_HOLDINGS, window === undefined ? {} : { window }, "what this page holds", ShownHoldingsSchema, signal);
 
 /** Returns the records related to a record, `depth` edges away, and the root record of their thread. `signal` stops the read. */
 export const relatedRecords = (label: string, id: string, depth: number, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<typeof RelatedRecordsSchema>>> =>

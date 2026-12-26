@@ -6,16 +6,18 @@
  */
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { arriveAt, newPage, nextTask } from "../../test/setup.js";
+import { arriveAt, newPage, nextTask, setupShuTest, stepsShown } from "../../test/setup.js";
 import { html, render } from "lit";
-import { declareSpec } from "../../test/catalog-fixture.js";
+import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
 import { EmptyStateSchema, findTapTarget, ShuElement } from "./shu-element.js";
 import { selectWindow } from "../controllers/page-window-controller.js";
-import { SHU_ATTR, SHU_EVENT, SHU_TAG, type TTapAction } from "../../domains/elements.js";
+import { RPC_METHOD, SHU_ATTR, SHU_EVENT, SHU_TAG, type TTapAction } from "../../domains/elements.js";
 import { PageStripCorners, CORNERS, timeOffsetDescription, timeOffsetLabel, timeOffsetName } from "./page-strip-corners.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { aControllerHost, ControllerHostFake } from "./controller-host.test-fake.js";
-import { PERMISSIONS_SUMMARY } from "./shu-permissions.js";
+import { HOLDINGS_READ } from "./shu-permissions.js";
+import { heldOf, HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
+import { holdingsSaid } from "../derivations/holding-said.js";
 import { pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
@@ -295,6 +297,35 @@ describe("the page strip's corners", () => {
 		expect(await placedAt(w - 20, h - 30)).toEqual({ top: "", bottom: "44px", left: `${w - 220}px` });
 	});
 
+	it("places a strip control's drawer again as the strip takes another width, so a window that narrows keeps the drawer whole", async () => {
+		const resizes: Array<() => void> = [];
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(resize: () => void) {
+					resizes.push(resize);
+				}
+				observe = (): undefined => undefined;
+				disconnect = (): undefined => undefined;
+			},
+		);
+		const page = aCornersPage();
+		Object.defineProperty(page.popover, "getBoundingClientRect", { configurable: true, value: () => ({ width: 320, height: 200 }) });
+		renderControls(page);
+		const trigger = control(page.host, SHU_TARGETS["access-indicator"]);
+		const standsAt = (right: number): HTMLElement =>
+			Object.defineProperty(trigger, "getBoundingClientRect", { configurable: true, value: () => ({ left: right - 40, right, top: 0, bottom: 24 }) });
+		standsAt(window.innerWidth - 70);
+		trigger.click();
+		page.corners.hostUpdated();
+		await nextTask();
+		expect(page.popover.style.right).toBe("70px");
+		vi.stubGlobal("innerWidth", 390);
+		standsAt(390 - 100);
+		for (const resize of resizes) resize();
+		expect(page.popover.style.right, "the drawer's left edge stays in the window").toBe("66px");
+	});
+
 	it("opens column actions without a pointer press beside the active title bar control, below it or above when space is short", async () => {
 		const resizes: Array<() => void> = [];
 		vi.stubGlobal(
@@ -446,13 +477,46 @@ describe("the page strip's corners", () => {
 		}
 	});
 
-	it("shows the read level alone and retains the authority counts in the tooltip", () => {
+	it("shows the read level alone, and states the counts of what the page holds and what the panel is for in its title", () => {
 		const page = aCornersPage();
-		page.host.dispatchEvent(new CustomEvent(PERMISSIONS_SUMMARY, { detail: { holds: 1, principals: 2 } }));
+		const access = () => control(page.host, SHU_TARGETS["access-indicator"]);
 		renderControls(page);
-		const access = control(page.host, SHU_TARGETS["access-indicator"]);
-		expect(access.textContent.trim()).toBe("all");
-		expect(access.title).toContain("1 actions held, 2 principals");
+		expect(access().title, "a page that didn't read what it holds states no count").not.toContain("This page holds");
+		const held = holdingsShown({ identity: [heldOf("principal-individual", "Principal", ["did:example:a"], 7)] });
+		page.host.dispatchEvent(new CustomEvent(HOLDINGS_READ, { detail: held }));
+		renderControls(page);
+		expect(access().textContent.trim()).toBe("all");
+		expect(access().title).toContain(`This page holds ${holdingsSaid(held)}.`);
+		expect(holdingsSaid(held)).toBe("7 identities, 0 actions and capabilities, 0 credentials, 0 facts, 0 open items, 0 unsettled");
+		expect(access().title).toContain("Opens what this page holds, the choice of the level, and what steps lead to from here.");
+	});
+
+	it.each([
+		["a pointer", "pointermove", "pointerleave"],
+		["the focus", "focusin", "focusout"],
+	])("reads what the page holds as %s first reaches the indicator, and not before, and states it in the indicator's title", async (_by, reaches, leaves) => {
+		const held = holdingsShown({ fact: [heldOf("fact", "SeqPath", ["0.1"])] });
+		const calls: string[] = [];
+		const handle = setupShuTest();
+		handle.answers((method) => {
+			calls.push(method);
+			return held;
+		});
+		declareRegistry(stepsShown([HOLDINGS_STEP]));
+		const page = aCornersPage();
+		const access = () => {
+			renderControls(page);
+			return control(page.host, SHU_TARGETS["access-indicator"]);
+		};
+		expect(access().title).not.toContain("This page holds");
+		await nextTask();
+		expect(calls, "a page that nobody asks makes no read of what it holds").toEqual([]);
+		access().dispatchEvent(new Event(reaches, { bubbles: true }));
+		await vi.waitFor(() => expect(access().title).toContain(`This page holds ${holdingsSaid(held)}.`));
+		access().dispatchEvent(new Event(leaves));
+		access().dispatchEvent(new Event(reaches, { bubbles: true }));
+		await nextTask();
+		expect(calls).toEqual([RPC_METHOD.SHOW_HOLDINGS]);
 	});
 
 	it("show the status on the strip while there is one", () => {

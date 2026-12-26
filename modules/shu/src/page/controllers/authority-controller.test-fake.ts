@@ -5,8 +5,8 @@
 import { vi } from "vitest";
 import { AuthorityController, type TAuthority } from "./authority-controller.js";
 
-/** A page that doesn't hold an action or read a principal. */
-export const EMPTY_AUTHORITY: TAuthority = { holds: [], grantedBy: {}, principals: [] };
+/** A page that doesn't hold an action. */
+export const EMPTY_AUTHORITY: TAuthority = { holds: [], grantedBy: {} };
 
 /** Make every view's authority read return `authority`. */
 export function pageHolding(authority: TAuthority = EMPTY_AUTHORITY): void {

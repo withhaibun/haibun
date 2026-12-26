@@ -6,13 +6,18 @@ import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
+import { INVALIDATION_LABEL, STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { taskStatesReads } from "./task-states.js";
 
-/** The types whose changes change a unification whose requirements are records of `requirementClasses`: the steps, whose facts its goals hold
+/** The types whose changes change what the page holds and what it reaches: those its reader holds a record of, the steps, whose products it holds, and the standing queries and
+ *  invalidations, which state what isn't settled. */
+export const holdingReads = (persisted: Readonly<Record<string, Pick<THypermediaConcern, "holding">>>): ReadonlySet<string> =>
+	new Set([SEQ_PATH_LABEL, STANDING_QUERY_LABEL, INVALIDATION_LABEL, ...Object.keys(persisted).filter((type) => persisted[type]?.holding !== undefined)]);
+
+/** The types whose changes change a unification whose requirements are records of `requirementClasses`: what the page holds, which its goals hold
  *  over, the standing queries that evaluate its waypoints, the test cases its requirements name, and what changes its requirements' states. */
-export const unificationReads = (requirementClasses: readonly string[], persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges">>>): ReadonlySet<string> =>
-	new Set([SEQ_PATH_LABEL, STANDING_QUERY_LABEL, EARL_LABEL.testCase, ...taskStatesReads(requirementClasses, persisted)]);
+export const unificationReads = (requirementClasses: readonly string[], persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges" | "holding">>>): ReadonlySet<string> =>
+	new Set([...holdingReads(persisted), EARL_LABEL.testCase, ...taskStatesReads(requirementClasses, persisted)]);
 
 /** A term as its JSON states it, by which two reads of a term are compared. */
 const stated = (term: unknown): string => JSON.stringify(term);

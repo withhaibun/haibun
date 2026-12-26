@@ -2,6 +2,7 @@
 import * as z from "zod";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { CRITERION_CLASS, type TCriterionFacet } from "@haibun/core/lib/domains/goal-resolution.js";
+import type { HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 
@@ -19,8 +20,8 @@ export const STEP_DOMAINS_SAID = "step domains";
 /** The label of a type pane's view of what the type declares, among the pane's other views. */
 export const DECLARATION_SAID = "declaration";
 
-/** The label of each section of the Unification view: each facet of its criteria, then the goals of the logic program. */
-export const UNIFICATION_SECTION: Record<TCriterionFacet | "goal", string> = {
+/** The label of each section of the Unification view: each facet of its criteria, then the goals of the logic program, then those of its forward direction. */
+export const UNIFICATION_SECTION: Record<TCriterionFacet | "goal" | "reachable" | "lacking", string> = {
 	[CRITERION_CLASS.requirement]: "Requirements",
 	[TEST_CASE_KIND.waypoint]: "Waypoints",
 	[TEST_CASE_KIND.watchedStatement]: "Watched statements",
@@ -29,6 +30,18 @@ export const UNIFICATION_SECTION: Record<TCriterionFacet | "goal", string> = {
 	[TEST_CASE_KIND.quorum]: "Quorums",
 	[TEST_CASE_KIND.check]: "Checks",
 	goal: "Goals",
+	reachable: "Reachable",
+	lacking: "One action away",
+};
+
+/** The name of each category of what a page holds, and what a count of it states, as in "3 credentials". */
+export const HOLDING_SAID: Record<(typeof HOLDINGS_IN_ORDER)[number], { readonly label: string; readonly counted: string }> = {
+	identity: { label: "Identities and memberships", counted: "identities" },
+	authority: { label: "Actions and capabilities", counted: "actions and capabilities" },
+	credential: { label: "Credentials", counted: "credentials" },
+	fact: { label: "Facts and declarations", counted: "facts" },
+	workspace: { label: "Open work and decisions", counted: "open items" },
+	unsettled: { label: "Stale or unsettled", counted: "unsettled" },
 };
 
 export const CLIENT_CACHE_SECTION = {
@@ -484,6 +497,8 @@ export const RPC_METHOD = {
 	/** The derivation of a test requirement's verdict, as a read, which a requirement's why opens. */
 	REQUIREMENT_DERIVATION: "LogicStepper-requirementDerivation",
 	SHOW_UNIFICATION: "LogicStepper-showUnification",
+	/** What the caller holds, by category, and what steps reach from there. */
+	SHOW_HOLDINGS: "LogicStepper-showHoldings",
 	/** The readings an axiom line's evaluate proves the claim of its frame under where the claim doesn't hold: whether it is refuted,
 	 *  and whether it is unknown. */
 	NOT_THAT: "LogicStepper-notThat",

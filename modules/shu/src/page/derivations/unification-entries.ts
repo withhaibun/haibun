@@ -20,7 +20,7 @@ import {
 	type TWatchedStatement,
 	type TWaypointEntry,
 } from "@haibun/core/lib/domains/goal-resolution.js";
-import { normalizeDomainKey } from "@haibun/core/lib/domains/domains.js";
+import { DomainKeySchema, normalizeDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { PROGRAM_SYMBOL } from "@haibun/core/lib/domains/logic-symbols.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { individualRemedy, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -49,7 +49,12 @@ import { taskStateMark } from "./status-mark.js";
 
 /** The section the goals are listed in, after the criteria's. */
 export const GOALS = "goal";
+/** The sections of the forward direction (`forward-sections.ts`): what steps reach from what the page holds, and what they would reach with one action it lacks. */
+export const FORWARD = { reachable: "reachable", lacking: "lacking" } as const;
+export type TForwardSection = (typeof FORWARD)[keyof typeof FORWARD];
 export type TEntrySection = TCriterionFacet | typeof GOALS;
+/** What a section is named by: the kind of its entries, or the direction it lists them for. */
+export type TSectionKey = TEntrySection | TForwardSection;
 
 /** What an entry relates to: another entry by its address, a record, a type by its label, named by the domain that persists as it, a file, or the step that asserted a fact. */
 export type TRelated =
@@ -81,7 +86,7 @@ export type TEntryGroup = { readonly key: string; readonly name: string };
 export type TEntry = {
 	/** What a view's address names the entry by: a criterion's address, or a goal's domain. */
 	readonly address: string;
-	readonly section: TEntrySection;
+	readonly section: TSectionKey;
 	/** The entry's name, which no other entry has. */
 	readonly name: string;
 	readonly state: TBadgeState;
@@ -104,7 +109,7 @@ type TNamed = TEntry & { readonly apart: string };
 /** A section of the unification: its label, the notation of what its entries are, the types it holds and the term their class is under, what an entry of it
  *  is in one line, and its entries, in the order their states rank. */
 export type TSection = {
-	readonly key: TEntrySection;
+	readonly key: TSectionKey;
 	readonly label: string;
 	readonly types: readonly string[];
 	readonly notation: string;
@@ -170,7 +175,7 @@ const STATE_RANK: Record<TBadgeState, number> = {
 /** The tally of `states`, each state once with its count, in the order the states first occur. */
 export const stateTally = (states: readonly TBadgeState[]): string => [...new Set(states)].map((state) => `${states.filter((held) => held === state).length} ${state}`).join(", ");
 
-const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
+export const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** The relations among `stated` that relate something. */
 const relating = (...stated: readonly TEntryRelation[]): TEntryRelation[] => stated.filter(({ to }) => to.length > 0);
@@ -344,71 +349,83 @@ const notReturnedSaid = (lacking: string, goal: string): string => `no step this
 /** What a goal's column states where no declared step returns what it lacks. */
 export const noStepReturnsSaid = (lacking: string): string => `No step this instance declares returns ${lacking}. Declare one that does.`;
 
-/** The entry of each goal of `u`: a goal of the logic program, which isn't asserted, so its verdict is the resolution the reasoner gives. */
-function goalEntries(u: TUnification, { typeOf, declaredOf, steps }: TEntrySources): TNamed[] {
+type TGoal = TUnification["goals"][number];
+
+/** The entry of a goal of the logic program, which isn't asserted, so its verdict is the resolution the reasoner gives. */
+function goalEntry({ domain, description, resolution }: TGoal, { typeOf, declaredOf, steps }: TEntrySources): TNamed {
 	// A domain is named by the type it persists as, else by its description, which is a name where it's plain text.
 	const nameOf = (domain: string, described = declaredOf(domain)?.description): string => {
 		const { persistedAs, descriptionMedia } = declaredOf(domain) ?? {};
 		return persistedAs ?? (descriptionMedia === undefined ? described : undefined) ?? domain;
 	};
 	const ofDomain = (domain: string): TRelated => ({ type: typeOf(domain), name: nameOf(domain) });
-	return u.goals.map(({ domain, description, resolution }) => {
-		const { verdict, unmet, unmetChain = [], factIds, record } = resolution;
-		const lacking = unmetChain.at(-1) ?? domain;
-		// A goal without a plan lacks a domain that no step the page may call returns, or one whose proof needs itself.
-		const cyclic = unmetChain.indexOf(lacking) < unmetChain.length - 1;
-		const plans = resolution.plans.length > 0 || unmet === undefined || cyclic ? resolution.plans : plansOfDeclared(steps, lacking);
-		const name = nameOf(domain, description);
-		return {
-			address: domain,
-			section: GOALS,
-			name,
-			apart: domain,
-			state: verdict,
-			why:
-				verdict === VERDICT.proved
-					? record === undefined
-						? `${counted(factIds.length, "fact")} ${factIds.length === 1 ? "holds" : "hold"} of it`
-						: RECORD_HELD
-					: unmet === undefined
-						? `no fact holds of it, and ${counted(plans.length, "plan")} would prove it`
-						: cyclic
-							? unmet
-							: notReturnedSaid(lacking, domain),
-			derivation: typeCollectionRemedy(typeOf(domain)),
-			about: null,
-			states: name === description ? [] : [{ text: description, media: declaredOf(domain)?.descriptionMedia }],
-			relations: relating(
-				{ relation: ENTRY_RELATION.type, to: [ofDomain(domain)] },
-				{ relation: ENTRY_RELATION.provedBy, to: [...factIds.map((fact) => ({ fact })), ...(record === undefined ? [] : [{ record, name: recordSaid(record) }])] },
-				{ relation: ENTRY_RELATION.lacks, to: unmetChain.filter((unmet) => unmet !== domain).map(ofDomain) },
-			),
-			// A plan's first step asks in its form for what the plan can't state.
-			reach: (links): TEntryReach => ({
-				paths: plans.map(({ steps, bindings }): TEntryPath => {
-					const named = steps.map(({ stepperName, stepName, gwta }) => ({
-						method: stepMethodName(stepperName, stepName),
-						...(gwta === undefined ? {} : { said: { line: gwta } }),
-					}));
-					const [first] = named;
-					if (first === undefined) throw new Error(`a plan states the steps that reach its goal, and a plan of ${domain} states none`);
-					return { start: { method: first.method }, steps: named, bindings };
-				}),
-				// A step that returns a domain the goal needs isn't drawn as returning the goal.
-				graph: projectGoalPaths({ ...resolution, name, plans: lacking === domain ? plans : resolution.plans }, links),
-				none: noStepReturnsSaid(lacking),
+	const { verdict, unmet, unmetChain = [], factIds, record } = resolution;
+	const lacking = unmetChain.at(-1) ?? domain;
+	// A goal without a plan lacks a domain that no step the page may call returns, or one whose proof needs itself.
+	const cyclic = unmetChain.indexOf(lacking) < unmetChain.length - 1;
+	const plans = resolution.plans.length > 0 || unmet === undefined || cyclic ? resolution.plans : plansOfDeclared(steps, lacking);
+	const name = nameOf(domain, description);
+	return {
+		address: domain,
+		section: GOALS,
+		name,
+		apart: domain,
+		state: verdict,
+		why:
+			verdict === VERDICT.proved
+				? record === undefined
+					? `${counted(factIds.length, "fact")} ${factIds.length === 1 ? "holds" : "hold"} of it`
+					: RECORD_HELD
+				: unmet === undefined
+					? `no fact holds of it, and ${counted(plans.length, "plan")} would prove it`
+					: cyclic
+						? unmet
+						: notReturnedSaid(lacking, domain),
+		derivation: typeCollectionRemedy(typeOf(domain)),
+		about: null,
+		states: name === description ? [] : [{ text: description, media: declaredOf(domain)?.descriptionMedia }],
+		relations: relating(
+			{ relation: ENTRY_RELATION.type, to: [ofDomain(domain)] },
+			{ relation: ENTRY_RELATION.provedBy, to: [...factIds.map((fact) => ({ fact })), ...(record === undefined ? [] : [{ record, name: recordSaid(record) }])] },
+			{ relation: ENTRY_RELATION.lacks, to: unmetChain.filter((unmet) => unmet !== domain).map(ofDomain) },
+		),
+		// A plan's first step asks in its form for what the plan can't state.
+		reach: (links): TEntryReach => ({
+			paths: plans.map(({ steps, bindings }): TEntryPath => {
+				const named = steps.map(({ stepperName, stepName, gwta }) => ({ method: stepMethodName(stepperName, stepName), ...(gwta === undefined ? {} : { said: { line: gwta } }) }));
+				const [first] = named;
+				if (first === undefined) throw new Error(`a plan states the steps that reach its goal, and a plan of ${domain} states none`);
+				return { start: { method: first.method }, steps: named, bindings };
 			}),
-		};
-	});
+			// A step that returns a domain the goal needs isn't drawn as returning the goal.
+			graph: projectGoalPaths({ ...resolution, name, plans: lacking === domain ? plans : resolution.plans }, links),
+			none: noStepReturnsSaid(lacking),
+		}),
+	};
+}
+
+/** Why the entry of a goal states no verdict where the page's read of the unification is older than the step that returns it. */
+export const NOT_READ_YET = "the unification was last read before a step that returns it was declared";
+
+/** A name with the text that tells it apart from another entry's. */
+const apartSaid = (name: string, apart: string): string => `${name} (${apart})`;
+
+/** Returns the entry of the goal `domain`, which `entries` lacks, as the steps and the domains the page holds declare it: another read of the page states a goal as it is then, so one can name a
+ *  goal that the page's last read of the unification doesn't. */
+export function goalDeclared(domain: string, entries: readonly TEntry[], sources: TEntrySources): TEntry {
+	const description = sources.declaredOf(domain)?.description ?? domain;
+	const resolution = { goal: domain, verdict: VERDICT.unknown, factIds: [], plans: plansOfDeclared(sources.steps, domain) };
+	const { apart, ...entry } = goalEntry({ domain: DomainKeySchema.parse(domain), description, resolution }, sources);
+	return { ...entry, why: NOT_READ_YET, name: entries.some(({ name }) => name === entry.name) ? apartSaid(entry.name, apart) : entry.name };
 }
 
 /** Returns the entries of `u`, each under a name no other has: an entry whose name another has too adds the text that tells it apart. A group that is
  *  an entry's is named by it. */
 export function entriesOf(u: TUnification, sources: TEntrySources): TEntry[] {
-	const entries = [...criterionEntries(u, sources), ...goalEntries(u, sources)];
+	const entries = [...criterionEntries(u, sources), ...u.goals.map((goal) => goalEntry(goal, sources))];
 	const count = new Map<string, number>();
 	for (const { name } of entries) count.set(name, (count.get(name) ?? 0) + 1);
-	const names = new Map(entries.map(({ address, name, apart }) => [address, count.get(name) === 1 ? name : `${name} (${apart})`]));
+	const names = new Map(entries.map(({ address, name, apart }) => [address, count.get(name) === 1 ? name : apartSaid(name, apart)]));
 	const named = <T extends TEntryStatement>(stated: T): T =>
 		"to" in stated ? { ...stated, to: stated.to.map((to) => ("entry" in to ? { ...to, name: names.get(to.entry) ?? to.name } : to)) } : stated;
 	return entries.map(({ apart: _, group, ...entry }) => ({

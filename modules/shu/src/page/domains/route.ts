@@ -23,6 +23,12 @@ export const SCENE_PARAM = "scene";
  *  marks as `Type:id`. Each parameter of the graph is a field of `TGraphShown` (`derivations/graph-shown.ts`). */
 export const GRAPH_PARAM = { LAYOUT: "g-layout", TYPES: "g-type", QUERIES: "g-query", FOCUS: "g-focus" } as const;
 
+/** The parameter that names the direction the Unification view reasons in. */
+export const CHAINING_PARAM = "chaining";
+/** The two directions: backward, from each criterion and goal to what proves it, and forward, from what the page holds to what steps reach. */
+export const CHAINING = { backward: "backward", forward: "forward" } as const;
+export type TChaining = (typeof CHAINING)[keyof typeof CHAINING];
+
 /** A parameter whose text names a type before a colon, and what it states of the type after it. */
 const ofType = z.string().refine((value) => recordOfCurie(value) !== undefined, { error: "states no type before a colon" });
 
@@ -37,6 +43,7 @@ export const RouteStateSchema = z.object({
 	[GRAPH_PARAM.TYPES]: z.array(z.string().min(1)).default([]).describe("The types the graph draws"),
 	[GRAPH_PARAM.QUERIES]: z.array(ofType).default([]).describe("The class expression that selects the records of a type the graph draws"),
 	[GRAPH_PARAM.FOCUS]: ofType.nullable().default(null).describe("The record the graph marks"),
+	[CHAINING_PARAM]: z.enum(CHAINING).default(CHAINING.backward).describe("The direction the Unification view reasons in"),
 	[CONVERSATION_PARAM]: text("The conversation the ask shows, by its session"),
 	[CHAT_VIEW_PARAM]: z.coerce.number().int().nullable().default(null).describe("The instant the conversation is read at, in epoch milliseconds"),
 	// The columns and then the active pane end an address.

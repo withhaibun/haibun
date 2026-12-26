@@ -4,6 +4,7 @@
 import * as z from "zod";
 import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
 import { AccessLevelSchema, AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
 import { EarlOutcomeSchema } from "@haibun/core/lib/domains/earl.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
@@ -147,7 +148,7 @@ export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.ar
 // --- Permissions ---
 
 /** The permissions view's open sections. */
-export const PermissionsSchema = z.object({ principalsOpen: z.boolean(), actionsOpen: z.boolean() });
+export const PermissionsSchema = z.object({ opened: z.array(z.enum(HOLDINGS_IN_ORDER)).describe("The categories of what the page holds that a reader opened") });
 
 export const ChatMessageViewSchema = z.object({ contextOpen: z.boolean(), callsOpen: z.boolean(), authorityOpen: z.boolean() });
 export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(CLIENT_CACHE_SECTION)) });

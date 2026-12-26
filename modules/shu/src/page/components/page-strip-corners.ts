@@ -11,21 +11,20 @@ import { html, nothing, type ReactiveController, type TemplateResult } from "lit
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { pageWindowSaid } from "../controllers/page-window-controller.js";
-import { AuthorityController } from "../controllers/authority-controller.js";
+import { HoldingsController } from "../controllers/holdings-controller.js";
+import { accessSaid, type THoldingCounts } from "../derivations/holding-said.js";
+import { pointedAt } from "./pointed.js";
 import { PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
 import { catalog, followCatalog, hasCatalog } from "../controllers/catalog-controller.js";
-import { PERMISSIONS_SUMMARY, summaryOf, type TPermissionsSummary } from "./shu-permissions.js";
+import { HOLDINGS_READ } from "./shu-permissions.js";
 import type { TControllerHost } from "./controller-host.js";
-import { reportToRun } from "../controllers/client-log-controller.js";
-import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { awaitingOf, type TAwaiting } from "../derivations/target-counts.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
 import { LEVEL_ALONE } from "../controllers/selection-controller.js";
 import { requestPane, showsPane } from "../controllers/pane-controller.js";
 import { SHU_EVENT, SHU_TAP_ACTIONS, type TTapAction } from "../../domains/elements.js";
 import { getPageTapAction, TAP_ACTION_EVENT, TAP_ACTION_RUNS, type TCopyResult } from "../controllers/tap-action-controller.js";
-import { levelsChosen } from "../derivations/access.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER as CORNER, type TPageDrawer } from "../domains/settings.js";
 import { applyTapTarget, findTapTarget, ShuElement, type TColumnAction } from "./shu-element.js";
@@ -149,8 +148,9 @@ type TPageStripCornersDeps = {
 export class PageStripCorners implements ReactiveController {
 	readonly #host: TControllerHost;
 	readonly #deps: TPageStripCornersDeps;
-	/** What this reader holds and how many principals this deployment holds: the access indicator shows both beside the level. */
-	readonly #authority: AuthorityController;
+	/** What this page holds, whose counts the access indicator's title states: read as a reader first points at the indicator, and by the panel while it is open, so a page nobody asks makes no
+	 *  read of it. */
+	readonly #holdings: HoldingsController;
 	/** The tap notice, announced politely as it changes. */
 	readonly #notice: AnnounceController;
 	get #open(): TCorner | null {
@@ -160,7 +160,8 @@ export class PageStripCorners implements ReactiveController {
 		pageDrawer.set(corner);
 	}
 	#status = "";
-	#summary: TPermissionsSummary = { holds: 0, principals: 0 };
+	/** What the page holds as last read, or undefined before that and where the page may not read it. */
+	#held: THoldingCounts | undefined;
 	/** The counts of the records of each type that states its status, which state what awaits the reader's decision. */
 	readonly #targets: TargetCountsController;
 	#timeOffset: TTimeOffset = LIVE_OFFSET;
@@ -179,7 +180,7 @@ export class PageStripCorners implements ReactiveController {
 	constructor(host: TControllerHost, deps: TPageStripCornersDeps) {
 		this.#host = host;
 		this.#deps = deps;
-		this.#authority = new AuthorityController(host);
+		this.#holdings = new HoldingsController(host, { ended: (outcome) => this.#setHeld(outcome.ok ? outcome.value : undefined), follows: false });
 		this.#observers = new ObserverController(host);
 		this.#targets = new TargetCountsController(host, LEVEL_ALONE);
 		this.#notice = new AnnounceController(host, POLITENESS.polite);
@@ -202,16 +203,10 @@ export class PageStripCorners implements ReactiveController {
 		document.addEventListener("keydown", this.#onDocumentKey);
 		document.addEventListener(SHU_EVENT.STATE_CHANGE, this.#onColumnState);
 		document.addEventListener(SHU_EVENT.VIEW_DRAWER, this.#onViewDrawer);
-		this.#host.addEventListener(PERMISSIONS_SUMMARY, this.#onSummary);
-		// Read once so the numbers are there before the panel is opened, and taken from the panel after, since the panel
-		// reads again whenever what holds changes.
+		this.#host.addEventListener(HOLDINGS_READ, this.#onHoldings);
 		// The targets are followed as the registry holds actuality's concerns, which a page reads after the strip connects.
 		this.#unsubRegistry = followCatalog(this.#followTargets);
 		this.#followTargets();
-		void this.#authority
-			.read()
-			.then((held) => this.#setSummary(summaryOf(held)))
-			.catch((err: unknown) => reportToRun("error", SHU_TAG.PAGE_STRIP, `this page's key and permissions couldn't be read: ${errorDetail(err)}`));
 	}
 
 	hostDisconnected(): void {
@@ -225,7 +220,7 @@ export class PageStripCorners implements ReactiveController {
 		document.removeEventListener("keydown", this.#onDocumentKey);
 		document.removeEventListener(SHU_EVENT.STATE_CHANGE, this.#onColumnState);
 		document.removeEventListener(SHU_EVENT.VIEW_DRAWER, this.#onViewDrawer);
-		this.#host.removeEventListener(PERMISSIONS_SUMMARY, this.#onSummary);
+		this.#host.removeEventListener(HOLDINGS_READ, this.#onHoldings);
 	}
 
 	get openCorner(): TCorner | null {
@@ -282,8 +277,8 @@ export class PageStripCorners implements ReactiveController {
 		this.#open = null;
 	}
 
-	/** Places the open drawer again each time `line` changes size, such as a text input growing as the reader types, so the drawer
-	 *  stays clear of it. */
+	/** Places the open drawer again each time `line` changes size, such as a text input growing as the reader types or the strip narrowing with its window, so the drawer
+	 *  stays clear of it and whole. */
 	#follow(line: Element): void {
 		if (this.#followed?.line === line) return;
 		this.#unfollow();
@@ -377,7 +372,6 @@ export class PageStripCorners implements ReactiveController {
 	 *  with the notice of the one primed and its cancel. */
 	controlsTemplate(): TemplateResult {
 		const level = appAccessLevel();
-		const { holds, principals } = this.#summary;
 		const awaiting = this.#awaiting.count;
 		const time = timeStated(this.#timeOffset);
 		const { primed, copied } = getPageTapAction().state.get();
@@ -390,9 +384,9 @@ export class PageStripCorners implements ReactiveController {
 				expanded: this.#open === CORNER.SETTINGS,
 				press: this.toggleSettings,
 			})}
-			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" ${labelledAs(`Access ${level} +${holds}+${principals}`)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
-				title=${`records stored at ${levelsChosen(level)}; ${holds} actions held, ${principals} principals${awaiting > 0 ? `; ${awaiting} awaiting your decision` : ""}`} data-concern=${SHU_CONCERNS["access-indicator"]} @click=${this.toggle(CORNER.ACCESS)}>${level}
-				${awaiting > 0 ? html`<span class="awaiting-count" title=${`${awaiting} awaiting your decision`}>${awaiting}</span>` : nothing}</button>
+			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" ${labelledAs(`Access ${level}`)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
+				title=${accessSaid(level, this.#held, awaiting)} ${pointedAt(CORNER.ACCESS, this.#readHeld)} data-concern=${SHU_CONCERNS["access-indicator"]} @click=${this.toggle(CORNER.ACCESS)}>${level}
+				${awaiting > 0 ? html`<span class="awaiting-count">${awaiting}</span>` : nothing}</button>
 
 			<button class="pane-icon corner-toggle time-offset" ${labelledAs(time.name)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
 				title=${time.title} data-concern=${SHU_CONCERNS["time-offset"]} @click=${this.onTimeOffsetClick}>${time.label}</button>
@@ -480,8 +474,8 @@ export class PageStripCorners implements ReactiveController {
 		this.#toggleAt(CORNER.SETTINGS, control);
 	};
 
-	#setSummary(summary: TPermissionsSummary): void {
-		this.#summary = summary;
+	#setHeld(held: THoldingCounts | undefined): void {
+		this.#held = held;
 		this.#host.requestUpdate();
 	}
 
@@ -490,8 +484,14 @@ export class PageStripCorners implements ReactiveController {
 		if (hasCatalog()) this.#targets.follow(Object.keys(catalog().concerns.persisted));
 	};
 
-	#onSummary = (e: Event): void => {
-		this.#setSummary((e as CustomEvent<TPermissionsSummary>).detail);
+	// C-DECISION: a browser shows an element's title as it stood at the pointer's last move, so where the read ends after that, the title states the counts the next time a reader points here.
+	/** Reads what the page holds as a reader first points at the access indicator, whose title states its counts. */
+	#readHeld = (pointed: boolean): void => {
+		if (pointed) this.#holdings.open();
+	};
+
+	#onHoldings = (e: Event): void => {
+		this.#setHeld((e as CustomEvent<THoldingCounts>).detail);
 	};
 
 	/** What awaits the reader's decision: the records of any type that states its status as potential, so the mark shows before the
@@ -557,6 +557,7 @@ export class PageStripCorners implements ReactiveController {
 			popover.style.left = `${withinWidth(rect.left, size.width)}px`;
 			return;
 		}
+		this.#follow(this.#host); // the strip spans the window, so a window that narrows places the drawer again
 		const available = Math.max(0, Math.min(window.innerHeight, this.#deps.anchorTop()) - POPOVER_GAP);
 		const size = showUnplaced(popover, available);
 		popover.style.bottom = `${window.innerHeight - available}px`;

@@ -1,50 +1,119 @@
 // @vitest-environment jsdom
 /**
- * What a reader is shown about their own authority: the key their page signs as, the actions delegated to it, where each
- * was recorded, and the principals this deployment holds.
+ * What a reader is shown about what this page holds: the key it signs as, each category of what a proof of its own starts from, with the records and the types these lead to, the
+ * delegation that granted each action, and the way to what steps reach from there.
  */
-import { beforeEach, describe, it, expect, vi } from "vitest";
-import { newPage, mounted, refusalsIn, nextTask } from "../../test/setup.js";
-import { NO_DELEGATION, ShuPermissions, type TPermissionsSummary } from "./shu-permissions.js";
-import "./shu-page-key.js";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { arriveAt, clearStoredFields, mounted, nextTask, refusalsIn, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
+import { declareRegistry } from "../../test/catalog-fixture.js";
+import { heldOf, HOLDINGS_STEP, holdingsShown } from "../../test/holdings-fixture.js";
+import { FORWARD_SAID, HOLDINGS_READ, NO_DELEGATION, NOTHING_HELD, ShuPermissions } from "./shu-permissions.js";
+import type { THoldingCounts } from "../derivations/holding-said.js";
 import type { TAuthority } from "../controllers/authority-controller.js";
 import { pageAuthorityFails, pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { DOMAIN_ALLOWED_ACTIONS, DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
+import { HOLDINGS_IN_ORDER } from "@haibun/core/lib/domains/holding.js";
+import type { THoldings } from "@haibun/core/lib/domains/holdings.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { Access, AccessQueryLevelSchema, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel, selectAccessLevel } from "../controllers/view-query-controller.js";
 import { levelsChosen } from "../derivations/access.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { HOLDING_SAID, RPC_METHOD, SHU_TAG } from "../../domains/elements.js";
+import { statedBy } from "../derivations/address.js";
+import { CHAINING } from "../domains/route.js";
 
 const PAGE = "did:key:zDnaePage";
-const held: TAuthority = {
-	controller: PAGE,
-	holds: [ActionSchema.parse("Instance:read"), ActionSchema.parse("note.grant")],
-	grantedBy: {},
-	principals: [{ id: "did:site:0" }, { id: "did:site:0:kihan-session" }],
-};
+const [READ, GRANT] = [ActionSchema.parse("Instance:read"), ActionSchema.parse("note.grant")];
+const held: TAuthority = { controller: PAGE, holds: [READ, GRANT], grantedBy: {} };
+/** The actions held, which have no record of their own. */
+const ACTIONS = { domain: DomainKeySchema.parse(DOMAIN_ALLOWED_ACTIONS), total: 2, saturated: false, records: [], values: [READ, GRANT] };
+const HOLDINGS = holdingsShown({
+	identity: [heldOf("principal-individual", PRINCIPAL_LABEL, ["did:site:0", "did:site:0:kihan-session"], 25)],
+	authority: [ACTIONS],
+	unsettled: [
+		{
+			domain: DomainKeySchema.parse("note"),
+			total: 1,
+			saturated: false,
+			records: [{ persistedAs: "Note", id: "roof", title: "The roof", verdict: VERDICT.unknown, why: 'the Note "roof" is stale' }],
+		},
+	],
+});
+
+let handle: TShuTestHandle;
+beforeEach(() => {
+	handle = setupShuTest();
+	clearStoredFields(SHU_TAG.PERMISSIONS);
+	arriveAt("#");
+});
+afterEach(() => handle.teardown());
 
 /** The records this view offers a way to, by the name each is shown under. */
 const refTexts = (el: ShuPermissions, kind?: string): string[] =>
 	Array.from(el.shadowRoot?.querySelectorAll(kind ? `${SHU_TAG.REF}[kind="${kind}"]` : SHU_TAG.REF) ?? []).map((r) => r.getAttribute("text") ?? "");
+const groupsOf = (el: ShuPermissions) => Array.from(el.shadowRoot?.querySelectorAll("details") ?? []);
+const headsOf = (el: ShuPermissions) => groupsOf(el).map((group) => group.querySelector("summary")?.textContent?.trim());
 
-async function panel(authority = held) {
+/** The panel of a page that holds `authority`, whose read of its holdings is answered with `shown`, or refused where the page may not call the step. */
+async function panel(authority = held, shown: THoldings | null = HOLDINGS) {
 	pageHolding(authority);
+	declareRegistry(stepsShown([{ ...HOLDINGS_STEP, callable: shown !== null }]));
+	handle.answers((method) => {
+		if (method !== RPC_METHOD.SHOW_HOLDINGS || shown === null) throw new Error(`the panel calls ${method}`);
+		return shown;
+	});
 	const el = await mounted(new ShuPermissions());
 	await nextTask();
 	await el.updateComplete;
 	return el;
 }
 
-beforeEach(newPage);
-
 describe("what a reader may do here", () => {
-	it("shows what this reader holds, so a refusal is explicable", async () => {
+	it("groups what this page holds by the categories a proof starts from, all six in one order, each with its count", async () => {
 		const el = await panel();
-		expect(el.shadowRoot?.textContent).toContain("Instance:read");
-		expect(el.shadowRoot?.textContent, "and the rest of them").toContain("note.grant");
+		expect(headsOf(el)).toEqual(HOLDINGS_IN_ORDER.map((category) => `${HOLDING_SAID[category].label} (${{ identity: 25, authority: 2, unsettled: 1 }[category as string] ?? 0})`));
+		expect(
+			groupsOf(el).map(({ open }) => open),
+			"closed, so the panel opens the size of a panel",
+		).toEqual(HOLDINGS_IN_ORDER.map(() => false));
+		expect(groupsOf(el)[2]?.textContent, "a category that holds nothing doesn't say whether the page may not read it").toContain(NOTHING_HELD);
+	});
+
+	it("lists what this reader holds, so a refusal is explicable, each type leading to its records and each record to its own", async () => {
+		const el = await panel();
+		expect(refTexts(el, "action")).toEqual(["Instance:read", "note.grant"]);
+		expect(refTexts(el, REF_DENOTES.type), "one way to the records of each type").toEqual(["principal-individual", "note"]);
+		expect(refTexts(el, "entity"), "and one to each record").toEqual(["did:site:0", "did:site:0:kihan-session", "The roof"]);
+		expect(groupsOf(el)[0]?.textContent, "a list shorter than its count states so").toContain("the latest 2");
+		expect(groupsOf(el).at(-1)?.textContent, "a record that isn't settled states its verdict and why").toContain('unknown: the Note "roof" is stale');
+	});
+
+	it("leads to what steps reach from there once, in the forward direction of the Unification view", async () => {
+		const el = await panel();
+		const links = Array.from(el.shadowRoot?.querySelectorAll<HTMLAnchorElement>(targetSelector(SHU_TARGETS["permissions-forward"])) ?? []);
+		expect(links.map((link) => link.textContent?.trim())).toEqual([FORWARD_SAID]);
+		expect(statedBy(new URL(links[0]?.href ?? "", window.location.href).hash).patch).toMatchObject({ chaining: CHAINING.forward });
+	});
+
+	it("keeps a group open that the reader opened, as the panel is shown again", async () => {
+		const el = await panel();
+		const [group] = groupsOf(el);
+		if (group === undefined) throw new Error("the panel lists no group");
+		group.open = true;
+		group.dispatchEvent(new Event("toggle"));
+		await el.updateComplete;
+		expect(groupsOf(await panel()).map(({ open }) => open)).toEqual([true, false, false, false, false, false]);
+	});
+
+	it("states the actions the page holds and the refusal where it may not read what is held", async () => {
+		const el = await panel(held, null);
+		expect(headsOf(el)).toEqual([`${HOLDING_SAID.authority.label} (2)`]);
+		expect(refTexts(el, "action")).toEqual(["Instance:read", "note.grant"]);
+		expect(refusalsIn(el), "with the action it lacks").toHaveLength(1);
 	});
 
 	it("shows the key this page signs as, which is what a holder delegates to", async () => {
@@ -95,19 +164,6 @@ describe("what a reader may do here", () => {
 		expect(choice.value, "the panel shows the level the address states, whatever changed it").toBe(Access.public);
 	});
 
-	it("shows how many principals the deployment holds, and names each on request as a way to its record", async () => {
-		const el = await panel();
-		expect(el.shadowRoot?.textContent, "the count, so the panel opens the size of a panel").toContain("Principals (2)");
-		const principals = el.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["permissions-principals"]));
-		if (principals === null || principals === undefined) throw new Error("the principals don't have their disclosure");
-		expect(principals.open).toBe(false);
-		principals.open = true;
-		principals.dispatchEvent(new Event("toggle"));
-		await el.updateComplete;
-		expect(el.state.principalsOpen).toBe(true);
-		expect(refTexts(el, "entity"), "each named, and each a way to its own record").toEqual(["did:site:0", "did:site:0:kihan-session"]);
-	});
-
 	it("draws the refusal of its read in the panel, rather than only in a console", async () => {
 		pageAuthorityFails(new Error("graphQuery: step not registered"));
 		const el = await mounted(new ShuPermissions());
@@ -115,17 +171,19 @@ describe("what a reader may do here", () => {
 	});
 
 	it("states plainly when this page's key doesn't hold a delegation", async () => {
-		const el = await panel({ controller: PAGE, holds: [], grantedBy: {}, principals: [] });
+		const el = await panel({ controller: PAGE, holds: [], grantedBy: {} }, holdingsShown({}));
 		expect(el.shadowRoot?.textContent).toContain(NO_DELEGATION);
 		expect(refTexts(el, REF_DENOTES.type), "and leads to the principals, who delegate").toContain(PRINCIPAL_LABEL);
 	});
 });
 
 describe("what the indicator receives", () => {
-	it("counts each thing the panel lists", async () => {
-		const heard: TPermissionsSummary[] = [];
-		document.addEventListener("permissions-summary", (e) => heard.push((e as CustomEvent<TPermissionsSummary>).detail));
+	it("counts what the panel lists, by the same categories", async () => {
+		const heard: THoldingCounts[] = [];
+		const hear = (e: Event) => heard.push((e as CustomEvent<THoldingCounts>).detail);
+		document.addEventListener(HOLDINGS_READ, hear);
 		await panel();
-		expect(heard.at(-1), "one count per thing it lists, so each thing it shows is counted").toEqual({ holds: 2, principals: 2 });
+		document.removeEventListener(HOLDINGS_READ, hear);
+		expect(heard.at(-1)?.categories.map(({ total }) => total)).toEqual([25, 2, 0, 0, 0, 1]);
 	});
 });
