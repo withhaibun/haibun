@@ -120,21 +120,32 @@ async function statedIn({ domains, shared }: TPartyWorld, { of, id, field }: TPa
 	return typeof did === "string" ? did : undefined;
 }
 
+/** Returns the DID of the party that the record at `stated` names now, where somebody acts as it. Throws where the store holds no such record, or where nobody acts as the party. A call that checks what the
+ *  record's party signs reads it here, and signs nothing by it. */
+export async function partyStated(world: TPartyWorld, { of, id, field }: TPartyStated): Promise<string> {
+	const did = await statedIn(world, { of, id, field });
+	if (did !== undefined && (await isSomebodys(world, did))) return did;
+	throw unstatedParty(
+		{ of, id, field },
+		did === undefined ? undefined : `the ${field} of the ${of.label} "${id}" names a party whose root is revoked or isn't the only one, so nobody acts as it and nothing is signed`,
+	);
+}
+
+/** The refusal of a record that gives no party to act as, for the reason `why`, or since the call may take none from it. */
+const unstatedParty = ({ of, id, field }: TPartyStated, why?: string): CausedRefusal =>
+	new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: of.label, id } },
+		PROVE_KEY,
+		why ?? `the store holds no ${of.label} "${id}" whose ${field}, written by its own steps, names a party that this call may sign as, so nothing is signed`,
+	);
+
 /** Returns the DID of the party that `source` gives the call in progress, for one use of its key or for a record that names it as the signer of later signatures. Throws the refusal of a call to
  *  which it gives none. The refusal is the same for a party whose key this instance holds, one whose key it doesn't, and one that doesn't exist, so it says nothing about which keys are held. */
 export async function actingParty(world: TPartyWorld, source: TPartySource): Promise<string> {
 	const call = inCall();
 	if ("of" in source) {
-		const did = call?.step !== undefined && !isOwnWork(call) ? undefined : await statedIn(world, source);
-		if (did !== undefined && (await isSomebodys(world, did))) return did;
-		const { id, field, of } = source;
-		throw new CausedRefusal(
-			{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: of.label, id } },
-			PROVE_KEY,
-			did === undefined
-				? `the store holds no ${of.label} "${id}" whose ${field}, written by its own steps, names a party that this call may sign as, so nothing is signed`
-				: `the ${field} of the ${of.label} "${id}" names a party whose root is revoked or isn't the only one, so nobody acts as it and nothing is signed`,
-		);
+		if (call?.step !== undefined && !isOwnWork(call)) throw unstatedParty(source);
+		return await partyStated(world, source);
 	}
 	const { did, action } = source;
 	const held = await actsAs(world, call, source);
