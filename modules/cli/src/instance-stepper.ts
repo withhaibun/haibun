@@ -977,7 +977,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const url = localOrigin(port);
 		const begun = await this.awaitBegin(url, false, () => runStopped(held));
 		if (isRefused(begun)) return begun;
-		await this.registerHost(url);
+		// The steps are registered for this whole process, so the instance reads them as its own act, whichever agent the start is attributed to. Each later call of one is its caller's.
+		await runAsInstance(() => this.registerHost(url));
 		return undefined;
 	}
 
