@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "esbuild";
 import { runInNewContext } from "node:vm";
-import { buildInMemory, lazyLoadsStatic, nodeEnvDefine } from "./bundles.ts";
+import { buildInMemory, lazyLoadsStatic, nodeEnvDefine, testsForChangedSources, type TBundle } from "./bundles.ts";
 
 const DEV_MODE = join(import.meta.dirname, "../../../core/src/lib/domains/dev-mode.ts");
 
@@ -66,5 +66,29 @@ describe("a browser bundle's development check", () => {
 		const page: { result?: boolean } = {};
 		runInNewContext(outputFiles.map((file) => file.text).join("\n"), page);
 		expect(page.result).toBe(process.env.NODE_ENV !== "production");
+	});
+
+	it("is the same whatever other NODE_ENV the process that builds has, so a test's build is the page's own", () => {
+		const built = (env: string | undefined) => {
+			vi.stubEnv("NODE_ENV", env);
+			return nodeEnvDefine();
+		};
+		try {
+			expect(built("test")).toEqual(built(undefined));
+			expect(built("production")).not.toEqual(built(undefined));
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+});
+
+describe("the tests that a changed source selects", () => {
+	it("are read from a build in memory, so nothing that serves the built bundle has its files changed", async () => {
+		dir = mkdtempSync(join(tmpdir(), "selected-tests-"));
+		for (const [name, text] of Object.entries({ ...SOURCES, "tsconfig.json": "{}", "apart.ts": "export {};\n" })) writeFileSync(join(dir, name), text);
+		const bundle: TBundle = { entryPoints: [{ out: "entry", in: "entry.ts" }], outdir: "build", splitting: false, sourcemap: false, testedBy: ["entry.test.ts"] };
+		expect(await testsForChangedSources(dir, [bundle], ["loaded.ts"], dir)).toEqual(["entry.test.ts"]);
+		expect(await testsForChangedSources(dir, [bundle], ["apart.ts"], dir)).toEqual([]);
+		expect(existsSync(join(dir, "build"))).toBe(false);
 	});
 });

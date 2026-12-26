@@ -213,11 +213,11 @@ export const lazyLoadsStatic: Plugin = {
 	},
 };
 
-const DEVELOPMENT = "development";
+const [PRODUCTION, DEVELOPMENT] = ["production", "development"];
 
-/** Carries the build's NODE_ENV into a bundle: its value where the build states one, and development where it doesn't,
- *  so a bundle selects production or development as the process that builds it does, in place of esbuild's choice by minification. */
-export const nodeEnvDefine = (): Record<string, string> => ({ "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV === undefined ? DEVELOPMENT : process.env.NODE_ENV) });
+/** Carries the build's NODE_ENV into a bundle: production where the process that builds states it, and development for every other value, as core's `isDev` reads it. A bundle that a test builds is
+ *  therefore the one that its script builds, in place of esbuild's choice by minification. */
+export const nodeEnvDefine = (): Record<string, string> => ({ "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV === PRODUCTION ? PRODUCTION : DEVELOPMENT) });
 
 /** The options that build a bundle of the repository at `root` for a browser. The build reads the root's tsconfig for each file it
  *  compiles: esbuild's lookup of each file's own tsconfig resolves it apart from one build to the next, and a module states "use
@@ -346,17 +346,19 @@ export async function measureBundles(root: string, bundles: readonly TBundle[]):
 	};
 }
 
-/** The sources each entry of `bundle` reached at its last build, by their paths from the build's root, or undefined where it was never
- *  built. An installed package isn't a source a commit changes, so the files below a `node_modules` are left out. */
-function lastSources(root: string, bundle: TBundle): Set<string> | undefined {
-	const at = metafilePath(root, bundle);
-	if (!existsSync(at)) return undefined;
-	const { inputs } = MetafileInputsSchema.parse(JSON.parse(readFileSync(at, "utf-8")));
-	return new Set(
+/** The sources a build at `root` read, as its metafile states them. An installed package isn't a source a commit changes, so the files below a `node_modules` are left out. */
+const sourcesIn = (root: string, { inputs }: z.infer<typeof MetafileInputsSchema>): Set<string> =>
+	new Set(
 		Object.keys(inputs)
 			.filter((input) => !input.split(sep).includes("node_modules"))
 			.map((input) => resolve(root, input)),
 	);
+
+/** The sources each entry of `bundle` reached at its last build, or undefined where it was never built. */
+function lastSources(root: string, bundle: TBundle): Set<string> | undefined {
+	const at = metafilePath(root, bundle);
+	if (!existsSync(at)) return undefined;
+	return sourcesIn(root, MetafileInputsSchema.parse(JSON.parse(readFileSync(at, "utf-8"))));
 }
 
 /** The path a link resolves to, or the path itself where nothing stands there. A repository's own folder and the path a build resolved a
@@ -392,16 +394,10 @@ export async function ensureBuilt(root: string, bundles: readonly TBundle[]): Pr
 	await Promise.all(stale.map((bundle) => build(diskBuildOptions(root, bundle))));
 }
 
-/** Builds `bundle` and returns the sources that build reached. */
-async function buildThenSources(root: string, bundle: TBundle): Promise<Set<string> | undefined> {
-	await build(diskBuildOptions(root, bundle));
-	return lastSources(root, bundle);
-}
-
 /** The tests that read a built bundle whose entries reach `changed`, as paths from `cwd`, one per line for `vitest related`.
  *  `changed` are paths from `cwd`, as `git diff --cached --name-only` states them. A bundle that declares `testedBy` is read against the metafile
- *  of its last build, and one whose last build didn't read a changed file is built first and read again: only a build records what its entries
- *  reached, and a source written since the last build is exactly what a selection must not miss. */
+ *  of its last build, and one whose last build didn't read a changed file is built in memory and read again: only a build states what its entries
+ *  reached, and a source written since the last build is exactly what a selection must not miss. The built files stay as they are, since a server may be serving them. */
 export async function testsForChangedSources(root: string, bundles: readonly TBundle[], changed: readonly string[], cwd: string = process.cwd()): Promise<string[]> {
 	const given = changed.filter((file) => file.trim() !== "").map((file) => join(cwd, file));
 	const reached = await Promise.all(
@@ -409,8 +405,8 @@ export async function testsForChangedSources(root: string, bundles: readonly TBu
 			.filter((bundle) => (bundle.testedBy?.length ?? 0) > 0)
 			.map(async (bundle) => {
 				const last = lastSources(root, bundle);
-				const sources = last !== undefined && given.every((file) => holds(last, file)) ? last : await buildThenSources(root, bundle);
-				return sources !== undefined && given.some((file) => holds(sources, file)) ? (bundle.testedBy ?? []) : [];
+				const sources = last !== undefined && given.every((file) => holds(last, file)) ? last : sourcesIn(root, (await buildInMemory(root, bundle)).metafile);
+				return given.some((file) => holds(sources, file)) ? (bundle.testedBy ?? []) : [];
 			}),
 	);
 	return [...new Set(reached.flat())].map((test) => relative(cwd, join(root, test))).sort();
