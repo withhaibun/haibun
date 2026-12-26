@@ -22,6 +22,9 @@ export const EVERY_TYPE_AT = "2026-01-01T00:00:00.000Z";
 /** The fields a test states of the types whose schemas refine what their fields may state together, by type. An undefined value leaves the field out. */
 export type TStatedFields = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
+/** What a test states to write a record of every type: the type an edge to any type reaches, and the fields of the types that need them. */
+export type TEveryType = { anyType: string; stated: TStatedFields };
+
 /** What a record of every type is written to. */
 type TWrittenStore = { merge(node: TNode): Promise<string> };
 
@@ -137,6 +140,12 @@ type TMade = {
 	listing: Readonly<Record<string, boolean>>;
 };
 
+/** The fields and edges a type's keys read. */
+const keyedFieldsOf = ({ keys = [] }: THypermediaTopology): ReadonlySet<string> => new Set(keys.flatMap(keyFieldsOf));
+
+/** Whether a store derives the id of a type's record from its keys, so a write leaves the id out. A type that lists its id as a key states it. */
+export const derivesId = (topology: THypermediaTopology): boolean => topology.keys !== undefined && !keyedFieldsOf(topology).has(topology.id);
+
 /** Returns what a record of a type states apart from its edges. */
 function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z.ZodType }, stated: Readonly<Record<string, unknown>>): TMade {
 	const label = topology.persistedAs;
@@ -145,9 +154,8 @@ function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z
 	);
 	const root = statedSchema(schema);
 	const levels = levelsOf(topology);
-	const keyed = new Set((topology.keys ?? []).flatMap(keyFieldsOf));
-	// A store derives the id of a record that declares keys, so its id is stated only where it is a key itself.
-	const derived = topology.keys !== undefined && !keyed.has(topology.id) ? topology.id : undefined;
+	const keyed = keyedFieldsOf(topology);
+	const derived = derivesId(topology) ? topology.id : undefined;
 	const held = Object.entries(root.properties ?? {}).filter(([key]) => !(key in edges) && !(key in stated) && key !== "accessLevel" && key !== LinkRelations.SAME_AS.rel);
 	const isAddress = (key: string): boolean => {
 		const def = topology.properties[key];
@@ -189,11 +197,7 @@ export const statesEngineWriter = (topology: THypermediaTopology): boolean => to
  * Writes a record of every type of `domains` that a store holds, and returns the id of each, by type. A record is written after each record its
  * edges reach, apart from an edge of a cycle, which is written once every record is. An edge to any type reaches a record of the type `anyType`.
  */
-export async function writeEveryType(
-	store: TWrittenStore,
-	domains: Readonly<Record<string, TRegisteredDomain>>,
-	{ anyType, stated }: { anyType: string; stated: TStatedFields },
-): Promise<Map<string, string>> {
+export async function writeEveryType(store: TWrittenStore, domains: Readonly<Record<string, TRegisteredDomain>>, { anyType, stated }: TEveryType): Promise<Map<string, string>> {
 	const persisted = Object.values(domains).flatMap(({ topology, schema }) => (isPersisted(topology) && topology.heldBy === undefined ? [{ topology, schema }] : []));
 	const types = [...new Map(persisted.map((type) => [type.topology.persistedAs, type])).values()];
 	const made = types.map((type) => madeOf(type, stated[type.topology.persistedAs] ?? {}));
