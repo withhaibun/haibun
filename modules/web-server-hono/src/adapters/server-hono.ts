@@ -2,7 +2,6 @@
  * The Hono server of an instance: it listens on its ports, serves the routes, folders and `/rpc` method families mounted
  * on it, and records each mounted route as an endpoint.
  */
-import { confinePath } from "@haibun/core/lib/domains/confine-path.js";
 import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { callTurn, readerAt, REQUEST_CALL, runInCall, turnBound, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
@@ -20,7 +19,6 @@ import { serve, type ServerType } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { existsSync, statSync } from "fs";
-import { resolve } from "path";
 import type { IEventLogger, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TClock } from "@haibun/core/lib/actuality/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -345,12 +343,6 @@ export class ServerHono implements IWebServer {
 	addRouteIfAbsent(type: TRouteTypes, path: string, purpose: TRoutePurpose, handler: TRequestHandler): void {
 		if (this._mounted[type][path]) return;
 		this.addRoute(type, path, purpose, handler);
-	}
-
-	addKnownStaticFolder(folder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void {
-		if (!folder) throw new Error("ServerHono.addKnownStaticFolder: folder is required");
-		const at = resolve(folder);
-		this.addFolder({ folder: at, entry: (name) => confinePath(at, name) ?? undefined }, mountAt, purpose, ...before);
 	}
 
 	addFolder({ folder, entry }: TServedFolder, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void {
