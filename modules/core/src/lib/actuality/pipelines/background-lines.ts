@@ -3,6 +3,7 @@
  * digest of the sources the backgrounds were loaded from and the digest of their lines. A reader whose sources hold that digest takes the
  * lines' digest from the record in place of loading the backgrounds.
  */
+import { runEngineWrite } from "../../records/domains/engine-writes.js";
 import { Access, AccessQuery } from "../../domains/access-levels.js";
 import { contentAddress } from "../../domains/content-address.js";
 import { BACKGROUND_LINES_LABEL } from "../../domains/record-labels.js";
@@ -30,7 +31,7 @@ export async function heldBackgroundLines(store: IQuadStore, key: TBackgroundsKe
 /** States in `store` that the backgrounds `key` names, loaded from sources at the digest `sources`, expand to lines of the digest
  *  `digest`, as read at `at` (an ISO time), in place of what the store held of them. */
 export async function holdBackgroundLines(store: IQuadStore, key: TBackgroundsKey, sources: string, digest: string, at: string): Promise<void> {
-	await store.merge({
+	const node = {
 		[NODE_KEY.type]: BACKGROUND_LINES_LABEL,
 		[BACKGROUND_LINES_FIELD.id]: backgroundLinesId(key),
 		[BACKGROUND_LINES_FIELD.config]: key.config,
@@ -39,5 +40,6 @@ export async function holdBackgroundLines(store: IQuadStore, key: TBackgroundsKe
 		[BACKGROUND_LINES_FIELD.digest]: digest,
 		[BACKGROUND_LINES_FIELD.generatedAtTime]: at,
 		accessLevel: Access.private,
-	});
+	};
+	await runEngineWrite(() => store.merge(node));
 }

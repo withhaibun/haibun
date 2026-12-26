@@ -14,6 +14,7 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { actionOK } from "@haibun/core/lib/domains/util.js";
 import { field } from "@haibun/core/lib/steps/domains/contract.js";
 import { AStepper, declareSteps, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/steps/domains/stepper.js";
+import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { readUpTo, recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
@@ -174,7 +175,9 @@ describe("the claims about the records an assumed step wrote", () => {
 	it("doesn't read a record of what actuality did as an individual a written record is the same as", { timeout: 60_000 }, async () => {
 		const store = storeOfDomains([MEMBER, OBSERVATION]);
 		for (const type of [MEMBER, OBSERVATION])
-			await store.merge({ "@type": type.topology.persistedAs, id: "x1", email: SHARED_MAILBOX, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+			await runEngineWrite(() =>
+				store.merge({ "@type": type.topology.persistedAs, id: "x1", email: SHARED_MAILBOX, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private }),
+			);
 		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([MEMBER, OBSERVATION], resolveOrigin), records: UNSERVED_RECORDS };
 		const { claims } = await assumedClaims(scope, [{ label: MEMBER.topology.persistedAs, id: "x1" }], UNCALLED_CHECK, await claimChecks());
 		expect(claims.map(({ test }) => test)).toEqual([`the ${MEMBER.topology.persistedAs} is consistent with the ontology`]);

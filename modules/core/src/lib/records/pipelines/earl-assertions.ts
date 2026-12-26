@@ -3,6 +3,7 @@
  * an assertion the step made, linked to the assertor, the subject, the test case and the result. Each assertion names whoever made it
  * and its mode as the call in force attributes them (`assertionAttribution`), which the store checks again.
  */
+import { runWritingOf } from "../domains/engine-writes.js";
 import { HAIBUN_URN } from "../../domains/vocabularies.js";
 import {
 	ATTESTATION_STATE,
@@ -143,6 +144,9 @@ function earlUnits(
 // X-DECISION: the assertor, the subject and the test case of an assertion are shared by every assertion that names them, and a merge of one
 // the store holds states the time of its own write, which changes the record and gives it a new version, so a writer that read the record
 // earlier is refused. A merge of a held record leaves the time the record was generated as it is.
+/** The types of the records that state an assertion. */
+const EARL_RECORDS = [EARL_LABEL.assertion, EARL_LABEL.assertor, EARL_LABEL.testSubject, EARL_LABEL.testCase, EARL_LABEL.testResult, EARL_LABEL.pointer];
+
 /** Writes the units of assertions, with the merge of each shared record the store holds written without the time its writer states, and returns
  *  the ids the units wrote. */
 async function writeEarlUnits(store: TEarlStore, units: readonly TUnitWrite[]): Promise<string[]> {
@@ -153,7 +157,7 @@ async function writeEarlUnits(store: TEarlStore, units: readonly TUnitWrite[]): 
 		const { generatedAtTime: _generated, ...node } = unit.node;
 		return { ...unit, node };
 	});
-	return await writeAll(store, kept);
+	return await runWritingOf(EARL_RECORDS, () => writeAll(store, kept));
 }
 
 /** Records what each assertor states of each subject at `at` (an ISO time) in one batch, in one transaction where the store offers

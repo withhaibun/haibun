@@ -726,7 +726,7 @@ export class FeatureVariables {
 	private async writeRecord(name: string, sv: TStepValue, generatedBy: readonly string[]): Promise<void> {
 		const secret = sv.secret === true || this.isSecret(name);
 		if (secret) this.stateSecrets([String(sv.value)]);
-		await this.store.merge({
+		const node = {
 			"@type": SHARED_GRAPH,
 			accessLevel: callLevelOf(VARIABLE_LEVELS),
 			[VARIABLE_FIELD.name]: name,
@@ -736,7 +736,8 @@ export class FeatureVariables {
 			[VARIABLE_FIELD.secret]: secret ? true : null,
 			[VARIABLE_FIELD.generatedAtTime]: recordTime(this.world),
 			[EDGE.wasStatedBy]: generatedBy.map((step) => referenceTo(SEQ_PATH_LABEL, step)),
-		});
+		};
+		await runEngineWrite(() => this.store.merge(node));
 		if (secret) this.secretValues.set(name, sv.value);
 		else this.secretValues.delete(name);
 	}

@@ -22,6 +22,7 @@ import { RECORDED_STATUS, STATUS, SUBSTEP_LEVEL, VERDICT } from "@haibun/core/li
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
 import { SqliteQuadLayer, storeFullStatement } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
+import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -457,15 +458,17 @@ describe("a suite's records read by the unification", () => {
 				[EARL_ASSERTION_EDGE.test]: referenceTo(EARL_LABEL.testCase, `${config}#/f.feature`),
 			},
 		});
-		await runAsInstance(async () => {
-			await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.assertor, ...ACTUALITY_ASSERTOR, generatedAtTime: at });
-			await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: config, url: config, generatedAtTime: at });
-			await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testCase, id: `${config}#/f.feature`, name: "f", kind: TEST_CASE_KIND.feature, generatedAtTime: at });
-			await writeAll(
-				store,
-				Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, n) => assertion(n)),
-			);
-		});
+		await runAsInstance(() =>
+			runEngineWrite(async () => {
+				await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.assertor, ...ACTUALITY_ASSERTOR, generatedAtTime: at });
+				await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: config, url: config, generatedAtTime: at });
+				await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testCase, id: `${config}#/f.feature`, name: "f", kind: TEST_CASE_KIND.feature, generatedAtTime: at });
+				await writeAll(
+					store,
+					Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, n) => assertion(n)),
+				);
+			}),
+		);
 		const read = await readSuiteRuns({ ...staleRecordsPorts(store, world.domains), files: undefined });
 		expect(read).toMatchObject({ refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records }, remedy: expect.anything() });
 		layer.close();

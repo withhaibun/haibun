@@ -1,7 +1,7 @@
 // The shape of an actuality, drawn from counts rather than rows: a reader looking at a decade reads what a reader looking at
 // an hour does, and an actuality that grows is counted only where it has grown. Every reading states the graph it reads, so
 // these read a store made here and don't install a store.
-import { aLogMessage, writeStepRecord } from "@haibun/core/lib/test/actuality-records.js";
+import { writeStepRecord, writeLogMessage } from "@haibun/core/lib/test/actuality-records.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TPageDensity } from "../../pipelines/read-records.js";
@@ -22,7 +22,7 @@ const anActuality = async (steps: Array<{ at: number; status: string }> = [], sa
 	const store = actualityStore();
 	const counted: TPageDensity[] = [];
 	const addStep = async (at: number, status: string, i: number) => writeStepRecord(store, `${RUN}.0.${i}`, at, { stepText: `step ${i}`, actionStatus: status });
-	const addSaid = async (at: number, level: string, i: number) => store.merge(aLogMessage(`${RUN}.0.${i}@${i}`, at, { message: `said ${i}`, level }));
+	const addSaid = async (at: number, level: string, i: number) => writeLogMessage(store, `${RUN}.0.${i}@${i}`, at, { message: `said ${i}`, level });
 	for (const [i, s] of steps.entries()) await addStep(s.at, s.status, i);
 	for (const [i, m] of said.entries()) await addSaid(m.at, m.level, 100 + i);
 	const over = actualityGraphOver(store);

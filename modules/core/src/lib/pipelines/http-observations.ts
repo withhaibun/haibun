@@ -5,6 +5,7 @@
  * `HttpObservations`, and `trackOutboundRequest` records a request the instance makes.
  */
 
+import { runEngineWrite } from "../records/domains/engine-writes.js";
 import { RPC_ROUTE, SSE_ROUTE } from "../transport/domains/rpc-wire.js";
 import * as z from "zod";
 import type { TWorld } from "../actuality/domains/world.js";
@@ -119,6 +120,10 @@ export class HttpObservations {
 	 * client → request → endpoint → site, or client/site → request → host. Each record is written at private, the one level its type declares.
 	 */
 	async record(observation: THttpRequestObservation, origin: THttpOrigin): Promise<void> {
+		await runEngineWrite(() => this.#write(observation, origin));
+	}
+
+	async #write(observation: THttpRequestObservation, origin: THttpOrigin): Promise<void> {
 		const { world } = this;
 		const store = world.shared.getStore();
 		let cache = trackCache.get(store);

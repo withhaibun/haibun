@@ -4,14 +4,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { callerAt, RUN_AUTHORITY, runInCall } from "../domains/capability-context.js";
-import { engineFieldsOf, topologyEdges } from "../domains/domain-topology.js";
+import { engineFieldsOf, recordWriterOf, topologyEdges } from "../domains/domain-topology.js";
 import { AccessQuery, edgeRanges, isPersisted, type TRegisteredDomain } from "../domains/resources.js";
 import { ENGINE_WRITE_ISSUE, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
 import { NODE_KEY, referenceTo, WRITE_VERB, type TNode, type TWritePort } from "../records/domains/unit.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { carriedRefusal } from "../transport/domains/rpc-wire.js";
-import { derivesId, statesEngineWriter, writeEveryType, type TEveryType } from "./every-type.js";
+import { derivesId, keyedFieldsOf, statesEngineWriter, writeEveryType, type TEveryType } from "./every-type.js";
 import { EVERY_TYPE_WRITER } from "./every-type-stated.js";
 
 /** The id of a record that a store under the specification doesn't hold. */
@@ -21,12 +21,12 @@ const UNHELD = "unheld";
 type TDomains = Readonly<Record<string, TRegisteredDomain>>;
 
 /** What a declaration marks, of a record the store holds: the record, or the value a write states of one of its properties or edges beside the one it holds. */
-type TMark = { label: string; id: string; accessLevel: unknown; derived: boolean; field?: { name: string; held: unknown; other: unknown } };
+type TMark = { label: string; id: string; accessLevel: unknown; keys?: Readonly<Record<string, unknown>>; field?: { name: string; held: unknown; other: unknown } };
 
-/** The writes of the port that change what a declaration marks, each by its method. A record of a type that derives its id from its keys is named without its id. */
-const writesOf = (store: IQuadStore, { label, id, accessLevel, derived, field }: TMark) => {
+/** The writes of the port that change what a declaration marks, each by its method. A record of a type that derives its id from its keys is named by the keys it holds. */
+const writesOf = (store: IQuadStore, { label, id, accessLevel, keys, field }: TMark) => {
 	const node = (named: string, value: unknown): TNode =>
-		({ [NODE_KEY.type]: label, ...(derived ? {} : { [NODE_KEY.id]: named }), accessLevel, ...(field === undefined ? {} : { [field.name]: value }) }) as TNode;
+		({ [NODE_KEY.type]: label, ...(keys ?? { [NODE_KEY.id]: named }), accessLevel, ...(field === undefined ? {} : { [field.name]: value }) }) as TNode;
 	const changed = node(id, field?.held === undefined ? field?.other : null);
 	const held = { label, id };
 	return {
@@ -48,8 +48,9 @@ async function unrefusedByMark(store: IQuadStore, domains: TDomains, given: TEve
 		const id = ids.get(label);
 		if (id === undefined || !statesEngineWriter(topology)) continue;
 		const record = await recordOf(store, label, id, AccessQuery.all);
-		const mark = { label, id, accessLevel: record?.accessLevel, derived: derivesId(topology) };
-		if (topology.writtenByEngine !== undefined) marks.push(mark);
+		const keys = derivesId(topology) ? { keys: Object.fromEntries([...keyedFieldsOf(topology)].map((name) => [name, record?.[name]])) } : {};
+		const mark = { label, id, accessLevel: record?.accessLevel, ...keys };
+		if (recordWriterOf(topology) !== undefined) marks.push(mark);
 		const edges = topologyEdges(topology);
 		for (const name of Object.keys(engineFieldsOf(topology) ?? {})) {
 			const range = edges[name] === undefined ? undefined : edgeRanges(edges[name]).find((each) => types.has(each));

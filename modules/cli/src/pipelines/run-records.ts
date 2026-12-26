@@ -5,6 +5,7 @@
  * Each line of the run's own that failed or reached a waypoint has a record too, so a note or an assertion of it refers to a record this
  * store holds. Each assertion is written through the one EARL writer, `writeEachEarlAssertions`.
  */
+import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import type { TActuality } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TRunFailure } from "../domains/run.js";
 import type { TRunSubject } from "../domains/run-subject.js";
@@ -155,7 +156,7 @@ export class RunRecording {
 	 *  after a failed one don't run. The rejection is held as handled until a read of `written`, which may come after a later chunk of a
 	 *  run's output. */
 	private afterEarlier(write: () => Promise<unknown>): void {
-		this.writing = this.writing.then(() => runAsInstance(write));
+		this.writing = this.writing.then(() => runAsInstance(() => runEngineWrite(write)));
 		this.writing.catch(() => undefined);
 	}
 

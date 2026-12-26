@@ -207,7 +207,7 @@ const importsPrivate = (specifier: string) => `imports a module private to its a
 
 /** Each module that is private to an adapter, by its path from the repository's root, with the modules that may import it: its
  *  adapter and the modules of its own operation. A store's writer is such a module, so every write reaches the store through
- *  the adapter's one write operation. */
+ *  the adapter's one write operation, and so is a writer of records that a check trusts, in this repository or one it builds on. */
 export type TPrivateModules = Readonly<Record<string, readonly string[]>>;
 
 /** The value imports of each module that `privateTo` names, from a module it doesn't list. */

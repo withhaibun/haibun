@@ -4,6 +4,7 @@
  * its first step and ends after its failure cycle; a scenario starts at its heading and ends where the next scenario,
  * the next feature heading or the feature's last step ends it.
  */
+import { runEngineWrite } from "../../records/domains/engine-writes.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { basename } from "path";
 import { RUN_AUTHORITY, runAuthorizedWith } from "../../domains/capability-context.js";
@@ -66,7 +67,7 @@ function releasePayload(step: TStepResult): void {
 
 /** Clears the facts between features, so a feature doesn't read another feature's facts. The variables remain. */
 async function initFeatureRuntime(world: TWorld): Promise<void> {
-	await world.shared.defaultStore().clear(FACT_LABEL);
+	await runEngineWrite(() => world.shared.defaultStore().clear(FACT_LABEL));
 }
 
 /**

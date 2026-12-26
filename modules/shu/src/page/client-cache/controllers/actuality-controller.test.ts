@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // A view reads actuality through the records it wrote. A step is one row carrying how it went and how long it took,
 // where a stream of occurrences logged those separately and a view had to pair them up; what a step logged is its own row.
-import { aLogMessage, writeStepRecord } from "@haibun/core/lib/test/actuality-records.js";
+import { writeStepRecord, writeLogMessage } from "@haibun/core/lib/test/actuality-records.js";
 import { declareGraphSpec } from "../../../test/catalog-fixture.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";
@@ -48,8 +48,8 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		declareGraphSpec(ACTUALITY_SPEC);
 		store = actualityStore();
 		await writeStepRecord(store, `${RUN}.0.1`, 1000, { endedAtTime: iso(1300), recordedAtTime: iso(1300) });
-		await store.merge(aLogMessage(`${RUN}.0.1@0`, 1100, { message: "it said this", level: "warn", isPartOf: `${RUN}.0.1` }));
-		await store.merge(aLogMessage(`${RUN}.0.1@1`, 1200, { message: "the detail of it", level: "debug", isPartOf: `${RUN}.0.1` }));
+		await writeLogMessage(store, `${RUN}.0.1@0`, 1100, { message: "it said this", level: "warn", isPartOf: `${RUN}.0.1` });
+		await writeLogMessage(store, `${RUN}.0.1@1`, 1200, { message: "the detail of it", level: "debug", isPartOf: `${RUN}.0.1` });
 		await writeStepRecord(store, `${RUN}.0.2`, 1400, { stepText: "another step", actionStatus: "failed", endedAtTime: iso(1500), recordedAtTime: iso(1500) });
 		installGraph(cachedGraphOver(store));
 	});
@@ -145,7 +145,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		const began = 10000;
 		const each = 1000;
 		for (let i = 0; i < PAST_THE_WINDOW; i++) {
-			await store.merge(aLogMessage(`${RUN}.1.${i}@0`, began + i * each, { message: `record ${i}`, isPartOf: `${RUN}.0.1` }));
+			await writeLogMessage(store, `${RUN}.1.${i}@0`, began + i * each, { message: `record ${i}`, isPartOf: `${RUN}.0.1` });
 		}
 		const source = graphActualitySource("info", size);
 		await source.ready();

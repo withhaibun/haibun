@@ -217,7 +217,8 @@ export class RecordedEvidence {
 
 	/** Removes each store read of the feature whose level record is `level`. */
 	private async removeStoreReads(level: string): Promise<void> {
-		const removed = await this.store.removeMany((await this.storeReadsOf(level)).map(({ id }) => ({ label: STORE_READ_LABEL, id })));
+		const reads = await this.storeReadsOf(level);
+		const removed = await runEngineWrite(() => this.store.removeMany(reads.map(({ id }) => ({ label: STORE_READ_LABEL, id }))));
 		for (const one of removed) if ("refused" in one) throw new Error(storeReadKeptRefusal(level, one.refused));
 	}
 

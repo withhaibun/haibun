@@ -8,7 +8,7 @@ import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { Access, GeneratedAtTimeSchema, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_EARL_OUTCOME, EARL_LABEL, EarlOutcomeSchema, EARL_OUTCOME, TEST_CASE_KIND, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { writeEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
-import { EARL_TEST_REQUIREMENT } from "@haibun/core/lib/domains/vocabularies.js";
+import { EARL_TEST_REQUIREMENT, HAIBUN_URN } from "@haibun/core/lib/domains/vocabularies.js";
 import { actionOK } from "@haibun/core/lib/domains/util.js";
 import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
 import { NODE_KEY, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -78,7 +78,7 @@ class PlanStepper extends AStepper {
 				const [outcome, earl] = [Text.parse(args.outcome), EarlOutcomeSchema.parse(args.earl)];
 				const at = new Date(this.getWorld().clock.now()).toISOString();
 				const test = { id: waypointTestCase(outcome).id, name: outcome, kind: TEST_CASE_KIND.waypoint };
-				const assertor = { id: "urn:test:actuality", name: "the test's actuality" };
+				const assertor = { id: HAIBUN_URN.actuality, name: "the test's actuality" };
 				const assertions = { accessLevel: Access.private, assertor, subject: { id: "urn:test:config" }, step: "1", results: [{ test, result: { outcome: earl } }] };
 				await runAsInstance(() => writeEarlAssertions(this.getWorld().shared.getStore(), assertions, at));
 				return actionOK();

@@ -2,6 +2,7 @@
  *  serves them, and each states the fields its quantifier reads. */
 import { describe, expect, it } from "vitest";
 import { Access, HTTP_HOST_LABEL, HTTP_REQUEST_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { VISITED_PAGE_LABEL, WebPlaywrightDomains } from "../domains/web-playwright.js";
@@ -14,19 +15,21 @@ const at = (on: number) => new Date(minute(on)).toISOString();
 /** A world whose store holds a request, a host and two visits, and refuses a quad read, as a store keyed by its records does. */
 async function worldHoldingTrace(): Promise<TWorld> {
 	const store = storeOfDomains(WebPlaywrightDomains);
-	await store.merge({
-		"@type": HTTP_REQUEST_LABEL,
-		id: "GET /app",
-		method: "GET",
-		status: 200,
-		durationMs: 12,
-		url: "http://localhost/app",
-		accessLevel: Access.private,
-		generatedAtTime: at(0),
+	await runEngineWrite(async () => {
+		await store.merge({
+			"@type": HTTP_REQUEST_LABEL,
+			id: "GET /app",
+			method: "GET",
+			status: 200,
+			durationMs: 12,
+			url: "http://localhost/app",
+			accessLevel: Access.private,
+			generatedAtTime: at(0),
+		});
+		await store.merge({ "@type": HTTP_HOST_LABEL, id: "localhost", name: "localhost", requestCount: 3, accessLevel: Access.private, generatedAtTime: at(0) });
+		await store.merge({ "@type": VISITED_PAGE_LABEL, page: "page", navigation: 1, name: "http://localhost/second", accessLevel: Access.private, generatedAtTime: at(2) });
+		await store.merge({ "@type": VISITED_PAGE_LABEL, page: "page", navigation: 0, name: "http://localhost/first", accessLevel: Access.private, generatedAtTime: at(1) });
 	});
-	await store.merge({ "@type": HTTP_HOST_LABEL, id: "localhost", name: "localhost", requestCount: 3, accessLevel: Access.private, generatedAtTime: at(0) });
-	await store.merge({ "@type": VISITED_PAGE_LABEL, page: "page", navigation: 1, name: "http://localhost/second", accessLevel: Access.private, generatedAtTime: at(2) });
-	await store.merge({ "@type": VISITED_PAGE_LABEL, page: "page", navigation: 0, name: "http://localhost/first", accessLevel: Access.private, generatedAtTime: at(1) });
 	store.query = () => Promise.reject(new Error("the store reads quads by a key"));
 	return { shared: { getStore: () => store } } as unknown as TWorld;
 }

@@ -35,6 +35,7 @@ import {
 	QUORUM_NAMESPACE,
 	SCHEMA_IS_PART_OF,
 	SEC_PROOF,
+	HAIBUN_URN,
 } from "./vocabularies.js";
 import type { TIndividualAddress } from "./references.js";
 import type { TUnleveledRecord } from "./resource-identity.js";
@@ -78,6 +79,13 @@ export const TEST_CASE_DOMAIN = "earl-test-case";
  *  config's run, the claim a record states, a record's quorum, and a check an assertor names by its own id, such as an accessibility rule. */
 export const TEST_CASE_KIND = { waypoint: "Waypoint", watchedStatement: "WatchedStatement", feature: "Feature", claim: "Claim", quorum: "Quorum", check: "Check" } as const;
 export type TTestCaseKind = (typeof TEST_CASE_KIND)[keyof typeof TEST_CASE_KIND];
+
+// C-DECISION: a waypoint, a watched statement and a feature are judged by a proof or a run this instance makes, so the instance alone tests them. Another principal's assertion of one is held and
+// read as that principal's, and states no verdict of the test case.
+/** The kinds of test case that this instance alone tests. */
+export const INSTANCE_TESTED_KINDS: ReadonlySet<unknown> = new Set([TEST_CASE_KIND.waypoint, TEST_CASE_KIND.watchedStatement, TEST_CASE_KIND.feature]);
+/** The assertors this instance names as itself: actuality, its reasoner and its staleness engine. */
+export const INSTANCE_ASSERTORS: ReadonlySet<string> = new Set([HAIBUN_URN.actuality, HAIBUN_URN.reasoner, HAIBUN_URN.stalenessEngine]);
 
 /** What the test cases of each kind are, in EARL's terms, as a view's section of them states it in one line. */
 export const TEST_CASE_KIND_HOLDS: Record<TTestCaseKind, string> = {

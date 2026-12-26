@@ -76,7 +76,7 @@ import {
 	type TRegisteredDomain,
 	declaredEdgeRel,
 } from "../../domains/resources.js";
-import type { TWrittenByEngine } from "../../domains/domain-topology.js";
+import { recordWriterOf, type TWrittenByEngine } from "../../domains/domain-topology.js";
 import { classFieldOf, type TClassField } from "../../domains/context-terms.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { readIdOf, recordIri } from "./record-iri.js";
@@ -236,7 +236,8 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 	const declarationOf = (label: string): TReadDeclaration | undefined => {
 		const domain = persistedDomainOf(domains, label);
 		if (!domain) return undefined;
-		const { id, heldBy, digests, keys, claim, links, observesActuality, writtenByEngine, keepsRevisions, writtenOnce, nameFrom, standardContexts = [] } = domain.topology;
+		const { id, heldBy, digests, keys, claim, links, observesActuality, keepsRevisions, writtenOnce, nameFrom, standardContexts = [] } = domain.topology;
+		const writer = recordWriterOf(domain.topology);
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
 		const classes = classFieldOf(domain.topology);
@@ -275,7 +276,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			...(hostOnly.length === 0 ? {} : { hostOnly }),
 			...(links === undefined || Object.keys(links).length === 0 ? {} : { links }),
 			...(observesActuality === undefined ? {} : { observesActuality }),
-			...(writtenByEngine === undefined ? {} : { writtenByEngine }),
+			...(writer === undefined ? {} : { writtenByEngine: writer }),
 			...(engineFields === undefined ? {} : { engineFields }),
 			...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 			...(writtenOnce === undefined ? {} : { writtenOnce }),

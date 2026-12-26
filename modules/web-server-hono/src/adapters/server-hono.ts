@@ -2,6 +2,7 @@
  * The Hono server of an instance: it listens on its ports, serves the routes, folders and `/rpc` method families mounted
  * on it, and records each mounted route as an endpoint.
  */
+import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { callTurn, readerAt, REQUEST_CALL, runInCall, turnBound, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
 import { outsideReceiver, turnRefusal } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
@@ -447,8 +448,8 @@ export class ServerHono implements IWebServer {
 	 *  by its `url`, at private, the one level its type declares. */
 	private persistEndpoint(type: TRouteTypes, path: string, purpose: TRoutePurpose): void {
 		// The mount path is synchronous, so a failed write is held, and close() states it.
-		this.getStore()
-			.merge({
+		runEngineWrite(() =>
+			this.getStore().merge({
 				"@type": EndpointLabels.Endpoint,
 				accessLevel: Access.private,
 				url: path,
@@ -458,8 +459,8 @@ export class ServerHono implements IWebServer {
 				reads: purpose.reads,
 				component: purpose.component,
 				generatedAtTime: recordTime({ clock: this.clock }),
-			})
-			.catch((e: unknown) => this.unrecorded.push(`${type} ${path}: ${errorDetail(e)}`));
+			}),
+		).catch((e: unknown) => this.unrecorded.push(`${type} ${path}: ${errorDetail(e)}`));
 	}
 }
 

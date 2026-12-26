@@ -1,7 +1,7 @@
 // What a device holds of the actualities it has read, and what it does when it can't hold more. A record's id names its
 // actuality feature, and the actuality feature names its actuality, so deleting an actuality reads the records rather than a second index
 // beside them.
-import { aLogMessage, aStepRecord, writeStepRecord } from "@haibun/core/lib/test/actuality-records.js";
+import { aStepRecord, writeStepRecord, writeLogMessage } from "@haibun/core/lib/test/actuality-records.js";
 import { newPage } from "../../../test/setup.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -35,7 +35,7 @@ const NEWER_SECOND = actualityFeatureOf({ key: NEWER_ACTUALITY, featureNum: 2 })
 const aFeature = async (store: QuadStore, actualityFeature: string, feature: string, at: number): Promise<void> => {
 	await writeStepRecord(store, `${actualityFeature}.0`, at, { stepText: feature, actualityLevel: EVENT_TYPE.feature });
 	await writeStepRecord(store, `${actualityFeature}.0.1`, at + 100, { called: "Stepper.act" });
-	await store.merge(aLogMessage(`${actualityFeature}.0.1@0`, at + 200, { message: "it said this" }));
+	await writeLogMessage(store, `${actualityFeature}.0.1@0`, at + 200, { message: "it said this" });
 };
 
 /** A device holding two actualities: the older ran one feature, and the newer ran two. Each actuality's own record is

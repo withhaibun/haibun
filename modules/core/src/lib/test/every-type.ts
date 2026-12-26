@@ -5,7 +5,7 @@
  * given those fields by the test.
  */
 import * as z from "zod";
-import { engineFieldsOf, relOfProperty } from "../domains/domain-topology.js";
+import { engineFieldsOf, recordWriterOf, relOfProperty } from "../domains/domain-topology.js";
 import { getRelRange, isPersisted, levelsOf, LinkRelations, REL_RANGE, type TRegisteredDomain, type THypermediaTopology } from "../domains/resources.js";
 import { PROVENANCE_RELS } from "../domains/link-relations.js";
 import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
@@ -141,7 +141,7 @@ type TMade = {
 };
 
 /** The fields and edges a type's keys read. */
-const keyedFieldsOf = ({ keys = [] }: THypermediaTopology): ReadonlySet<string> => new Set(keys.flatMap(keyFieldsOf));
+export const keyedFieldsOf = ({ keys = [] }: THypermediaTopology): ReadonlySet<string> => new Set(keys.flatMap(keyFieldsOf));
 
 /** Whether a store derives the id of a type's record from its keys, so a write leaves the id out. A type that lists its id as a key states it. */
 export const derivesId = (topology: THypermediaTopology): boolean => topology.keys !== undefined && !keyedFieldsOf(topology).has(topology.id);
@@ -191,7 +191,7 @@ function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z
 const withoutDerivedId = ({ fields, derivedId }: TMade): Record<string, unknown> => Object.fromEntries(Object.entries(fields).filter(([key]) => key !== derivedId));
 
 /** Whether a type's declaration marks its records, or one of their properties or edges, as written by the engine alone, so a test writes a record of it on the engine's path. */
-export const statesEngineWriter = (topology: THypermediaTopology): boolean => topology.writtenByEngine !== undefined || engineFieldsOf(topology) !== undefined;
+export const statesEngineWriter = (topology: THypermediaTopology): boolean => recordWriterOf(topology) !== undefined || engineFieldsOf(topology) !== undefined;
 
 /**
  * Writes a record of every type of `domains` that a store holds, and returns the id of each, by type. A record is written after each record its

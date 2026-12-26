@@ -3,6 +3,7 @@
  * actuality logs it, over the stream; the record is the durable copy a reader reads afterwards. A record's type declares
  * that writing it isn't announced, so a statement logged once is announced once. Each record is written at private, the one level its type declares.
  */
+import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import type { TTag } from "@haibun/core/lib/domains/ttag.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import type { TArtifactEvent, THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
@@ -33,19 +34,21 @@ const recordName = (tag: TTag, e: THaibunEvent, ordinal: number): string => form
 export async function recordSaid(world: TWorld, e: Extract<THaibunEvent, { kind: "log" }>, ordinal: number): Promise<void> {
 	if (typeof e.message !== "string") return;
 	const said = underStep(world.tag, e);
-	await world.shared
-		.getStore()
-		.create({
-			"@type": LOG_MESSAGE_LABEL,
-			accessLevel: Access.private,
-			[LOG_MESSAGE_FIELD.id]: recordName(world.tag, e, ordinal),
-			[LOG_MESSAGE_FIELD.actuality]: actualityFeatureOf(world.tag),
-			[LOG_MESSAGE_FIELD.recordedAtTime]: new Date().toISOString(),
-			[LOG_MESSAGE_FIELD.message]: e.message,
-			[LOG_MESSAGE_FIELD.level]: e.level,
-			[LOG_MESSAGE_FIELD.generatedAtTime]: new Date(e.timestamp).toISOString(),
-			...(said === undefined ? {} : { [LOG_MESSAGE_EDGE.isPartOf]: said }),
-		});
+	await runEngineWrite(() =>
+		world.shared
+			.getStore()
+			.create({
+				"@type": LOG_MESSAGE_LABEL,
+				accessLevel: Access.private,
+				[LOG_MESSAGE_FIELD.id]: recordName(world.tag, e, ordinal),
+				[LOG_MESSAGE_FIELD.actuality]: actualityFeatureOf(world.tag),
+				[LOG_MESSAGE_FIELD.recordedAtTime]: new Date().toISOString(),
+				[LOG_MESSAGE_FIELD.message]: e.message,
+				[LOG_MESSAGE_FIELD.level]: e.level,
+				[LOG_MESSAGE_FIELD.generatedAtTime]: new Date(e.timestamp).toISOString(),
+				...(said === undefined ? {} : { [LOG_MESSAGE_EDGE.isPartOf]: said }),
+			}),
+	);
 }
 
 /**
@@ -56,19 +59,21 @@ export async function recordSaid(world: TWorld, e: Extract<THaibunEvent, { kind:
 export async function recordProduced(world: TWorld, e: TArtifactEvent, ordinal: number): Promise<void> {
 	if (!("path" in e)) return;
 	const under = underStep(world.tag, e);
-	await world.shared
-		.getStore()
-		.create({
-			"@type": RUN_ARTIFACT_LABEL,
-			accessLevel: Access.private,
-			[RUN_ARTIFACT_FIELD.id]: recordName(world.tag, e, ordinal),
-			[RUN_ARTIFACT_FIELD.actuality]: actualityFeatureOf(world.tag),
-			[RUN_ARTIFACT_FIELD.recordedAtTime]: new Date().toISOString(),
-			[RUN_ARTIFACT_FIELD.artifactType]: e.artifactType,
-			[RUN_ARTIFACT_FIELD.path]: e.path,
-			[RUN_ARTIFACT_FIELD.mediaType]: e.mimetype,
-			[RUN_ARTIFACT_FIELD.generatedAtTime]: new Date(e.timestamp).toISOString(),
-			[RUN_ARTIFACT_FIELD.level]: e.level,
-			...(under === undefined ? {} : { [RUN_ARTIFACT_EDGE.isPartOf]: under }),
-		});
+	await runEngineWrite(() =>
+		world.shared
+			.getStore()
+			.create({
+				"@type": RUN_ARTIFACT_LABEL,
+				accessLevel: Access.private,
+				[RUN_ARTIFACT_FIELD.id]: recordName(world.tag, e, ordinal),
+				[RUN_ARTIFACT_FIELD.actuality]: actualityFeatureOf(world.tag),
+				[RUN_ARTIFACT_FIELD.recordedAtTime]: new Date().toISOString(),
+				[RUN_ARTIFACT_FIELD.artifactType]: e.artifactType,
+				[RUN_ARTIFACT_FIELD.path]: e.path,
+				[RUN_ARTIFACT_FIELD.mediaType]: e.mimetype,
+				[RUN_ARTIFACT_FIELD.generatedAtTime]: new Date(e.timestamp).toISOString(),
+				[RUN_ARTIFACT_FIELD.level]: e.level,
+				...(under === undefined ? {} : { [RUN_ARTIFACT_EDGE.isPartOf]: under }),
+			}),
+	);
 }

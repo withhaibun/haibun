@@ -4,6 +4,7 @@
  * flight takes the name of each file the page requested, which may name a browser bundle's output, and of each bundle a document the
  * page loaded holds within itself, as the document's `INLINED_BUNDLES_ATTRIBUTE` states them.
  */
+import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { registeredPaths, type IRouteRegistry } from "@haibun/core/lib/actuality.js";
 import { HttpObservations } from "@haibun/core/lib/pipelines/http-observations.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -124,10 +125,8 @@ export function pageObserver(world: TWorld, pageKey: string, documents: TDocumen
 			// never shares an id with shu's address-keyed columns; its name is the address without the view's hash, which names the
 			// page itself. It is written at private, the one level its type declares.
 			const [name] = url.split("#");
-			void world.shared
-				.getStore()
-				.create({ "@type": VISITED_PAGE_LABEL, accessLevel: Access.private, page: pageKey, navigation: navigateCount, name, generatedAtTime: recordTime(world) })
-				.catch(failed(`the visit to ${url}`));
+			const visited = { "@type": VISITED_PAGE_LABEL, accessLevel: Access.private, page: pageKey, navigation: navigateCount, name, generatedAtTime: recordTime(world) };
+			void runEngineWrite(() => world.shared.getStore().create(visited)).catch(failed(`the visit to ${url}`));
 			navigateCount++;
 		},
 	};

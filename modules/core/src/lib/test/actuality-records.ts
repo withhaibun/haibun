@@ -32,9 +32,11 @@ export const aStepRecord = (id: string, at: number, stated: Record<string, unkno
 	...stated,
 });
 
-/** Writes the record `aStepRecord` returns, as actuality writes it: a store that reads a step record's declaration refuses it of any other writer. */
-export const writeStepRecord = (store: Pick<IQuadStore, "merge">, ...step: Parameters<typeof aStepRecord>): Promise<string> =>
-	runEngineWrite(() => store.merge(aStepRecord(...step)));
+/** A function that writes the record `record` returns, as actuality writes it: a store refuses it of any other writer. */
+const writing =
+	(record: typeof aStepRecord | typeof aLogMessage | typeof anArtifactRecord) =>
+	(store: Pick<IQuadStore, "merge">, ...stated: Parameters<typeof aStepRecord>): Promise<string> =>
+		runEngineWrite(() => store.merge(record(...stated)));
 
 /** The record of what was logged at `at`, with the fields `stated` states in place of these. */
 export const aLogMessage = (id: string, at: number, stated: Record<string, unknown> = {}) => ({
@@ -51,3 +53,8 @@ export const anArtifactRecord = (id: string, at: number, stated: Record<string, 
 	[RUN_ARTIFACT_FIELD.mediaType]: MEDIA_TYPE.png,
 	...stated,
 });
+
+/** Write the record of a step, of what was logged and of an image a step saved, each as actuality writes it. */
+export const writeStepRecord = writing(aStepRecord);
+export const writeLogMessage = writing(aLogMessage);
+export const writeArtifactRecord = writing(anArtifactRecord);

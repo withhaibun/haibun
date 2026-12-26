@@ -14,7 +14,7 @@ import { StalenessStepper } from "../lib/records/staleness-stepper.js";
 import { holdStalenessStore } from "../lib/records/domains/write-queues.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
-import { STANDING_QUERY_LABEL } from "../lib/records/domains/invalidation.js";
+import { STANDING_QUERY_ASSERTOR, STANDING_QUERY_LABEL } from "../lib/records/domains/invalidation.js";
 import Haibun from "./haibun-stepper.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { StepCalls } from "../lib/steps/pipelines/call-step.js";
@@ -34,9 +34,6 @@ const read: { waypoints: TWaypointEntry[]; features: TFeatureEntry[]; by?: { way
 
 /** The staleness engine loaded but never ticking, so a standing query's verdict can only come from the call that registered it. */
 const UNTICKED_ENGINE: TProtoOptions = { ...DEF_PROTO_OPTIONS, moduleOptions: { ...DEF_PROTO_OPTIONS.moduleOptions, [getStepperOptionName(StalenessStepper, "TICK_MS")]: "0" } };
-
-/** The assertor of the test's own EARL assertions of a waypoint's test case. */
-const ASSERTOR = { id: "urn:haibun:test:asserter", name: "the test's asserter" };
 
 /** A step that reads the WayfareStepper's entries as the affordances snapshot reads them. */
 class EntriesStepper extends AStepper {
@@ -114,7 +111,7 @@ describe("the waypoints of a run, as the store holds them", () => {
 				writeEarlAssertions(
 					world.shared.getStore(),
 					waypointAssertions(
-						ASSERTOR,
+						STANDING_QUERY_ASSERTOR,
 						{ id: `the run at ${at}` },
 						{ step: `assert-${at}`, outcome: "The door is open", verdict, info, used: [], accessLevel: Access.private, testCaseLevel: Access.private },
 					),

@@ -37,7 +37,7 @@ import { EDGES_FIELD } from "../domains/individual-with-edges.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
 import { incompleteTasks, readCriteria, readStatingCalls, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
 import { DECLARED_READ_BOUND, exceeded } from "./declared-edge-reads.js";
-import { EARL_TEST_REQUIREMENT } from "../../domains/vocabularies.js";
+import { EARL_TEST_REQUIREMENT, HAIBUN_URN } from "../../domains/vocabularies.js";
 import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
 import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.js";
 
@@ -164,7 +164,7 @@ const asserted = (
 	test: TNamedTest = { id: WAYPOINT, name: "the release is signed", kind: TEST_CASE_KIND.waypoint },
 ) => ({
 	accessLevel: Access.private,
-	assertor: { id: "urn:test:actuality", name: "the test's actuality" },
+	assertor: { id: HAIBUN_URN.actuality, name: "the test's actuality" },
 	subject: { id: "urn:test:config" },
 	step,
 	results: [{ test, result: { outcome } }],
@@ -585,7 +585,7 @@ describe("readCriteria", () => {
 		at: string,
 	) => {
 		await runAsInstance(() => writeEarlAssertions(store, { ...asserted(at, outcome, test), subject: { id: config, kind: TEST_SUBJECT_KIND.config, sourcePath: config } }, at));
-		await runAsInstance(() =>
+		await runEngineWrite(() =>
 			store.merge({ [NODE_KEY.type]: EARL_LABEL.testSubject, id: config, accessLevel: Access.private, [TEST_SUBJECT_EDGE.isPartOf]: referenceTo(EARL_LABEL.testSubject, SUITE) }),
 		);
 	};
@@ -636,7 +636,7 @@ describe("readCriteria", () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(row("config", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, "config.json") }));
 		await store.merge(row("suite", { [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, `${TOP}/e2e.json`) }));
-		await runAsInstance(() =>
+		await runEngineWrite(() =>
 			store.merge({ [NODE_KEY.type]: EARL_LABEL.testSubject, id: SUITE, kind: TEST_SUBJECT_KIND.suite, sourcePath: SUITE, generatedAtTime: AT, accessLevel: Access.private }),
 		);
 		const [one, two] = [featureOf(CONFIG, "/features/one.feature"), featureOf(CONFIG, "/features/two.feature")];

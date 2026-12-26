@@ -12,7 +12,7 @@ import { Access, LinkRelations, PersistedVertexSchema } from "@haibun/core/lib/d
 import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resource-identity.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, earlDomainDefinitions, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { EARL_TEST_REQUIREMENT } from "@haibun/core/lib/domains/vocabularies.js";
+import { EARL_TEST_REQUIREMENT, HAIBUN_URN } from "@haibun/core/lib/domains/vocabularies.js";
 import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
 import { INVALIDATION_DOMAINS, InvalidationSchema, type TInvalidation } from "@haibun/core/lib/records/domains/invalidation.js";
 import { rootInvalidation } from "@haibun/core/lib/records/derivations/dependencies.js";
@@ -208,7 +208,7 @@ describe("requirementDerivation", () => {
 				store,
 				{
 					accessLevel: Access.private,
-					assertor: { id: "urn:test:actuality", name: "the test's actuality" },
+					assertor: { id: HAIBUN_URN.actuality, name: "the test's actuality" },
 					subject: { id: "urn:test:config" },
 					step: "step 1",
 					results: [{ test: { id: WAYPOINT, name: "the release is signed", kind: TEST_CASE_KIND.waypoint }, result: { outcome: EARL_OUTCOME.failed } }],

@@ -1,7 +1,7 @@
 // Reading an actuality is a query over the records it wrote: a step and what it logged while it ran. What a reader is shown is
 // a window of a stated size around where they are, so looking takes the same whether actuality has lasted an hour or a
 // decade. These pin the place of a window, what it holds and how a level narrows it.
-import { aLogMessage, writeStepRecord, anArtifactRecord } from "@haibun/core/lib/test/actuality-records.js";
+import { writeStepRecord, writeLogMessage, writeArtifactRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -24,7 +24,7 @@ async function anActualityOf(steps: number, saying: string = "info"): Promise<Qu
 	const store = actualityStore();
 	for (let i = 0; i < steps; i++) {
 		await writeStepRecord(store, `${RUN}.0.${i}`, 1000 + i * 2, { stepText: `step ${i}`, endedAtTime: iso(1001 + i * 2), recordedAtTime: iso(1001 + i * 2) });
-		await store.merge(aLogMessage(`${RUN}.0.${i}@${i}`, 1001 + i * 2, { message: `said ${i}`, level: saying, isPartOf: `${RUN}.0.${i}` }));
+		await writeLogMessage(store, `${RUN}.0.${i}@${i}`, 1001 + i * 2, { message: `said ${i}`, level: saying, isPartOf: `${RUN}.0.${i}` });
 	}
 	return store;
 }
@@ -114,7 +114,7 @@ describe("what an actuality reports outside every step", () => {
 	it("keeps the actuality it is read with, rather than emptying the window", async () => {
 		const store = actualityStore();
 		for (const i of [1, 2, 3]) await writeStepRecord(store, `${RUN}.0.${i}`, 1000 + i, { stepText: `step ${i}` });
-		await store.merge(aLogMessage(`${RUN}@0`, 1010, { message: 'create: "ee" is not a declared type', level: "error" }));
+		await writeLogMessage(store, `${RUN}@0`, 1010, { message: 'create: "ee" is not a declared type', level: "error" });
 		const graph = actualityGraphOver(store);
 		const window = await windowOn(graph, { size: 10 });
 		expect(
@@ -155,7 +155,7 @@ describe("following an actuality that is still happening", () => {
 		const graph = actualityGraphOver(store);
 		const first = await windowOn(graph, { size: 10 });
 		expect(first.rows.map((r) => r.text)).toEqual(["step 1", "step 2"]);
-		await store.merge(aLogMessage(`${RUN}.0.1@0`, 1002, { message: "said during step 1, recorded late", recordedAtTime: iso(1006), isPartOf: `${RUN}.0.1` }));
+		await writeLogMessage(store, `${RUN}.0.1@0`, 1002, { message: "said during step 1, recorded late", recordedAtTime: iso(1006), isPartOf: `${RUN}.0.1` });
 		const since = await windowOn(graph, { size: 10, since: newestRecording(first.rows) });
 		expect(since.rows.map((r) => r.text)).toEqual(["said during step 1, recorded late", "step 2"]);
 	});
@@ -179,7 +179,7 @@ describe("following an actuality that is still happening", () => {
 		const store = actualityStore();
 		await step(store, 1, 1000, 1002, { stepText: "a step of the feature" });
 		await writeStepRecord(store, `${RUN}.0.1.-1`, 1001, { isPartOf: `${RUN}.0.1`, stepText: "take a screenshot", level: "trace" });
-		await store.merge(anArtifactRecord(`${RUN}.0.1.-1@0`, 1001, { isPartOf: `${RUN}.0.1.-1`, path: "./image/shot.png", level: "trace" }));
+		await writeArtifactRecord(store, `${RUN}.0.1.-1@0`, 1001, { isPartOf: `${RUN}.0.1.-1`, path: "./image/shot.png", level: "trace" });
 		// The claim is made where a window is assembled from what more than one read returned, so this reads a window.
 		const window = await windowOn(actualityGraphOver(store), { size: 10 });
 		producedUnderSteps(window.rows);
@@ -197,7 +197,7 @@ describe("following an actuality that is still happening", () => {
 		const substepWithImage = async (store: QuadStore, index: number, level: string, path: string) => {
 			const id = `${RUN}.0.${ENSURE}.${index}`;
 			await writeStepRecord(store, id, 1001, { isPartOf: `${RUN}.0.${ENSURE}`, stepText: `substep ${index}`, level });
-			await store.merge(anArtifactRecord(`${id}@0`, 1001, { isPartOf: id, path }));
+			await writeArtifactRecord(store, `${id}@0`, 1001, { isPartOf: id, path });
 		};
 		/** The paths each step row of the window shows, after the substeps at `level` saved `paths`. */
 		const shownOf = async (level: string, paths: [string, string]) => {

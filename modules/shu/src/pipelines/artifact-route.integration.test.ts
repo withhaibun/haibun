@@ -2,7 +2,7 @@
  * An artifact at its address, read over HTTP from an instance that serves: by a reader whose proof states a private read, by one whose proof
  * confines that read to an audience, and without a proof.
  */
-import { anArtifactRecord } from "@haibun/core/lib/test/actuality-records.js";
+import { writeArtifactRecord } from "@haibun/core/lib/test/actuality-records.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dirname, resolve } from "node:path";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -58,7 +58,7 @@ describe("an artifact at its address", () => {
 	});
 	/** Records an artifact of an earlier actuality at `path`. */
 	const recordEarlier = (world: TWorld, path: string) =>
-		world.shared.getStore().create(anArtifactRecord(`${EARLIER}.${path}`, Date.parse(WRITTEN), { path, artifactType: "html", mediaType: MEDIA_TYPE.html }));
+		writeArtifactRecord(world.shared.getStore(), `${EARLIER}.${path}`, Date.parse(WRITTEN), { path, artifactType: "html", mediaType: MEDIA_TYPE.html });
 
 	beforeAll(async () => {
 		served = await servingInstance({

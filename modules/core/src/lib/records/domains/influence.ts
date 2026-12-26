@@ -39,7 +39,6 @@ export const influenceDomainDefinition: TDomainDefinition = declareDomain({
 		displayLabel: INFLUENCE_FIELD.agent,
 		plumbing: true,
 		observesActuality: true,
-		writtenByEngine: true,
 		writtenOnce: true,
 		properties: {
 			[INFLUENCE_FIELD.id]: LinkRelations.IDENTIFIER.rel,

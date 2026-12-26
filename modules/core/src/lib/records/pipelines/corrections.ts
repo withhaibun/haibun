@@ -55,8 +55,7 @@ export const assertionsOfTests = (store: TRecordReader, testCases: readonly stri
 /** Reads the assertion each test case `testCases` names was last tested by, by the test case's id, however many the store holds, with one
  *  read of their results. */
 export async function latestAssertionOfTests(store: TRecordReader, testCases: readonly string[]): Promise<ReadonlyMap<string, TClaimAssertion>> {
-	const stated = (vertex: Readonly<Record<string, unknown>>) => referencedNames(vertex[EARL_ASSERTION_EDGE.assertedBy]).length > 0;
-	const latest = await statedAssertions(store, [...(await latestAssertionRecords(store, testCases, stated)).values()]);
+	const latest = await statedAssertions(store, [...(await latestAssertionRecords(store, testCases)).values()]);
 	return new Map([...latest].flatMap(([test, [assertion]]) => (assertion === undefined ? [] : [[test, assertion] as const])));
 }
 

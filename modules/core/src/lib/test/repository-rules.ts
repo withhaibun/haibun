@@ -254,7 +254,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			const { privateModules } = rules;
 			if (privateModules !== undefined)
 				it("imports a module private to an adapter, such as a store's writer, only from the modules that adapter names", () => {
-					expectListed(Object.keys(privateModules), "each private module");
+					expect(
+						Object.keys(privateModules).filter((path) => !existsSync(join(repository, path))),
+						"each private module is a file",
+					).toEqual([]);
 					expect(privateImportFindings(repository, { sources, packages: rules.packages }, privateModules)).toEqual([]);
 				});
 

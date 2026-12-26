@@ -83,9 +83,13 @@ export function engineFieldsOf({ properties, edges }: Pick<THypermediaTopology, 
 	return marked.length === 0 ? undefined : Object.fromEntries(marked);
 }
 
+/** Returns who alone writes the records of a type: the steps or the engine its topology marks, or the engine where they record what actuality did, or undefined where any caller writes them. */
+export const recordWriterOf = ({ writtenByEngine, observesActuality }: Pick<THypermediaTopology, "writtenByEngine" | "observesActuality">): TWrittenByEngine | undefined =>
+	writtenByEngine ?? observesActuality;
+
 /** Returns the properties of a type under a relation that states authority, which any caller could write: neither the type nor the property is marked `writtenByEngine`. */
-export function openAuthorityFieldsOf({ properties, writtenByEngine }: Pick<THypermediaTopology, "properties" | "writtenByEngine">): string[] {
-	if (writtenByEngine !== undefined) return [];
+export function openAuthorityFieldsOf({ properties, ...topology }: Pick<THypermediaTopology, "properties" | "writtenByEngine" | "observesActuality">): string[] {
+	if (recordWriterOf(topology) !== undefined) return [];
 	const marked = engineFieldsOf({ properties });
 	return Object.entries(properties).flatMap(([field, def]) => (statesAuthority(relOfProperty(def)) && marked?.[field] === undefined ? [field] : []));
 }
@@ -355,8 +359,8 @@ export type THypermediaTopology = {
 	writtenByEngine?: TWrittenByEngine;
 	/**
 	 * Set where the type's records record what actuality did, and not a feature's data: a step's record, a fact it asserts, a
-	 * variable it sets, a message it logs and an HTTP exchange observed on the network. Actuality writes them while any step is
-	 * in progress, so a step's contract doesn't list a write of them, and the contract check doesn't check one.
+	 * variable it sets, a message it logs, an assertion of a test and an HTTP exchange observed on the network. Actuality alone writes them, as
+	 * it does a type marked `writtenByEngine`, and it does so while any step is in progress, so a step's contract doesn't list a write of them.
 	 */
 	observesActuality?: true;
 	/**
