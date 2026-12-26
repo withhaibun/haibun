@@ -36,6 +36,7 @@ declare module "three" {
 		position: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
 		/** The part of a larger picture the camera draws. */
 		view: { enabled: boolean; fullWidth: number; fullHeight: number; offsetX: number; offsetY: number; width: number; height: number } | null;
+		readonly projectionMatrix: { elements: import("../ports.js").TMatrix4Elements };
 		setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, width: number, height: number): void;
 		clearViewOffset(): void;
 		updateProjectionMatrix(): void;

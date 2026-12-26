@@ -5,6 +5,7 @@
 import { beforeAll, beforeEach, expect, test } from "vitest";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { VIEW } from "../domains/views.js";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TPixel } from "../../../test/polymorphic-page.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 
@@ -63,6 +64,18 @@ test("the control expands the graph and returns it, and the picture is drawn in 
 	expect(moved(await mounted.projections(NODES), at)).toBeLessThan(STILL_PX);
 	await mounted.page.click(EXPAND);
 	expect(moved(await mounted.projections(NODES), at)).toBeLessThan(STILL_PX);
+});
+
+test("the selected record of an expanded graph stays at its pixel as the view changes", { timeout: 60_000 }, async () => {
+	const first = itemAt(NODES, 0);
+	await mounted.page.click(EXPAND);
+	await mounted.select(first);
+	const at = await mounted.projections([first]);
+	for (const viewType of [VIEW.lr, VIEW.force]) {
+		await mounted.scene((scene, view) => scene.setConfig({ viewType: view }), viewType);
+		expect(moved(await mounted.projections([first]), at), viewType).toBeLessThan(STILL_PX);
+	}
+	await mounted.scene((scene) => scene.setSelectedSubject(null));
 });
 
 /** The canvas's size and the size of the scene's element around it, read in the task that ran `change`, before a frame or a timer. */

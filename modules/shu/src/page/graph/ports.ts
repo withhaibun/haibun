@@ -97,6 +97,7 @@ export type TSceneCamera = {
 	getWorldDirection?(target: Vec3): Vec3;
 	/** Columns 0/1 are the camera's right and up axes, for screen-oriented placement. */
 	matrixWorld?: { elements: TMatrix4Elements };
+	projectionMatrix: { elements: TMatrix4Elements };
 	updateMatrixWorld?(force?: boolean): void;
 	/** The camera's orientation, which a chip copies to face it. */
 	quaternion?: { x: number; y: number; z: number; w: number };

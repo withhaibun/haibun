@@ -23,6 +23,7 @@ type FgCamera = {
 	updateProjectionMatrix(): void;
 	updateMatrixWorld?(force?: boolean): void;
 	matrixWorld?: { elements: TMatrix4Elements };
+	projectionMatrix: { elements: TMatrix4Elements };
 	/** The part of a larger picture the camera draws, null or disabled where it draws the whole of its own. */
 	view: TPictureView | null;
 	setViewOffset(fullWidth: number, fullHeight: number, x: number, y: number, width: number, height: number): void;
@@ -161,12 +162,13 @@ const SEQUENCE_AIM: TAimed = { dir: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 
 
 const aimForMode = (mode: ReframeMode): TAimed => (mode === "gantt" ? LANE_AIM : mode === "sequence" ? SEQUENCE_AIM : FRONT_AIM);
 
-/** Pure camera pose placing `worldPt` at exact screen pixel `targetPx` under the given `aim`, `fovDeg`, and `dist` from the camera plane. */
+/** Pure camera pose placing `worldPt` at exact screen pixel `targetPx` under the given aim, at `dist` from the camera plane. `projection` is the camera's own, so the
+ *  pose holds for the picture the camera draws, whose aspect ratio is of whole pixels, and which an expanded view continues off its axis. */
 export function cameraPoseKeepingPointAtPixel(
 	worldPt: XYZ,
 	targetPx: { readonly x: number; readonly y: number },
 	canvasRect: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
-	fovDeg: number,
+	projection: TMatrix4Elements,
 	dist: number,
 	mode: ReframeMode,
 ): TCameraPose {
@@ -174,13 +176,9 @@ export function cameraPoseKeepingPointAtPixel(
 	const right = cross(up, dir);
 	const ndcX = ((targetPx.x - canvasRect.left) / canvasRect.width) * 2 - 1;
 	const ndcY = 1 - ((targetPx.y - canvasRect.top) / canvasRect.height) * 2;
-	const halfH = dist * Math.tan((fovDeg * RAD_PER_DEG) / 2);
-	const halfW = halfH * (canvasRect.width / canvasRect.height);
-	const t: XYZ = {
-		x: worldPt.x - right.x * ndcX * halfW - up.x * ndcY * halfH,
-		y: worldPt.y - right.y * ndcX * halfW - up.y * ndcY * halfH,
-		z: worldPt.z - right.z * ndcX * halfW - up.z * ndcY * halfH,
-	};
+	/** How far the pixel is from the camera's axis at the distance, along the screen's right and up. */
+	const [across, above] = [((ndcX + projection[8]) * dist) / projection[0], ((ndcY + projection[9]) * dist) / projection[5]];
+	const t: XYZ = { x: worldPt.x - right.x * across - up.x * above, y: worldPt.y - right.y * across - up.y * above, z: worldPt.z - right.z * across - up.z * above };
 	const p: XYZ = { x: t.x + dir.x * dist, y: t.y + dir.y * dist, z: t.z + dir.z * dist };
 	return { p, t };
 }
@@ -517,12 +515,12 @@ export class PolymorphicCamera {
 		const controls = this.deps.controls();
 		const canvas = this.deps.canvas();
 		const refs = this.orbitRefs();
-		if (!cam || !controls || !canvas || !refs || !cam.fov) return false;
+		if (!cam || !controls || !canvas || !refs) return false;
 		const rect = canvas.getBoundingClientRect();
 		if (!rect.width || !rect.height) return false;
 		const { up } = aimForMode(mode);
 		const dist = Math.max(LENS_CLEARANCE, Math.hypot(refs.p.x - refs.t.x, refs.p.y - refs.t.y, refs.p.z - refs.t.z));
-		const pose = cameraPoseKeepingPointAtPixel(worldPt, targetPx, rect, cam.fov, dist, mode);
+		const pose = cameraPoseKeepingPointAtPixel(worldPt, targetPx, rect, cam.projectionMatrix.elements, dist, mode);
 		finite("hold-anchor", { x: pose.p.x, y: pose.p.y, z: pose.p.z, tx: pose.t.x, ty: pose.t.y, tz: pose.t.z });
 		cam.up.set(up.x, up.y, up.z);
 		refs.t.set(pose.t.x, pose.t.y, pose.t.z);
