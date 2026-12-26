@@ -626,8 +626,8 @@ list combinator's filters and order, and its store applies them.
 | Domain | Members | Fields | Provider |
 |--------|-------|-----------|----------|
 | `steps` | The feature's step records | each field of the record, `stepper` and `duration` in milliseconds | LogicStepper |
-| `http-trace` | HTTP request IDs | each field of the request's record, such as `status` and `durationMs` | WebPlaywright |
-| `http-trace hosts` | Hostnames contacted | `requestCount` | WebPlaywright |
+| `http-trace` | HTTP request IDs, each the method and path, with the origin of another site | each field of the request's record, such as `status` and `durationMs` | WebPlaywright |
+| `http-trace hosts` | Hosts contacted: another site by its hostname, and this site, at each origin its web server states, by its principal | `name`, "This site" for this site; `requestCount` | WebPlaywright |
 | `visited pages` | URLs navigated | `name` | WebPlaywright |
 | `blips`, `watched blips` | Blip names, watched occurrences | `count`; a watched occurrence's attributes | BlipsStepper |
 

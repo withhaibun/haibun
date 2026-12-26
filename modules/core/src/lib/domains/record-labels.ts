@@ -95,7 +95,7 @@ export const PROPERTY_LABEL = "Property";
 /** A registered route as a graph vertex. The web server persists it at mount. Observed requests target it, and the
  *  principal that serves it publishes it. */
 export const ENDPOINT_LABEL = "Endpoint";
-/** The endpoint classes: a page route of this site, a service route of the app (/rpc, /sse), or another host. */
+/** The endpoint classes: a page path of this site, a service path of this site (/rpc, /sse), or another host. */
 export const ENDPOINT_CLASS = { route: "route", service: "service", external: "external" } as const;
 /** The type of every observed HTTP request and the only network-interaction record. Its `performedBy` and `target`
  *  edges make it a message in the polymorphic view's sequence view. */
@@ -108,6 +108,8 @@ export const HTTP_CLIENT_LABEL = "HttpClient";
  *  `requestCount` counts the requests that reached the host. It is a rollup of the host's HttpRequests and isn't
  *  tracked separately. */
 export const HTTP_HOST_LABEL = "HttpHost";
+/** The site's own host node's name, by which a claim over the hosts a browser reached names the site whatever its address is. */
+export const SITE_NAME = "This site";
 
 export const PRINCIPAL_LABEL = "Principal";
 /** The domain selector. It differs from the runtime "principal" key (see lib/principal.ts) to avoid a collision. */

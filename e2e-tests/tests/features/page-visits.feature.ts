@@ -3,16 +3,13 @@ import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.j
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import { SITE_NAME } from "@haibun/core/lib/domains/resources.js";
 
-import { WEB_SERVER } from "../backgrounds/int/web-server.feature.ts";
 import { haibunUrl, knowsTheSitePages, PAGES_DIRECTORY, PAGES_ROUTE, pagesVisited } from "../backgrounds/page-visits-bg.feature.ts";
 
 const { ensure } = withAction(new WayfareStepper());
 const { is } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
-
-const ALLOWED_HOSTS = "Allowed hosts";
-const SITE_HOST = new URL(WEB_SERVER).hostname;
 
 export const features: TKirejiExport = {
 	"Visit pages": [
@@ -40,10 +37,9 @@ export const features: TKirejiExport = {
 		is({ what: pagesVisited, value: "2" }),
 		`↑ Verifies two page visits. The second ensure of haibunUrl passes its proof without a visit.`,
 
-		`The next steps verify that every HTTP request reached the host of the feature's web server.`,
-		`given ${ALLOWED_HOSTS} as "${SITE_HOST}"`,
-		`every host in http-trace hosts is some allowed in ${ALLOWED_HOSTS} is matches {host} with "{allowed}"`,
-		`↑ Every host in the HTTP trace matches an allowed host.`,
+		`The next steps verify that every HTTP request reached the feature's web server.`,
+		`every host in http-trace hosts is matches host.name with "${SITE_NAME}"`,
+		`↑ The trace names the web server's own site by its name, whatever its address is, and another host by its host name, whatever path the request states.`,
 
 		`every request in http-trace is variable request.status is less than 400`,
 		`every request in http-trace is variable request.durationMs is less than 5000`,
