@@ -7,12 +7,12 @@ import * as z from "zod";
 import type { TPartyWorld } from "../domains/acting-party.js";
 import { runAsInstance } from "../domains/capability-context.js";
 import { declareDomain } from "../domains/declared-at.js";
-import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, PRINCIPAL_LABEL } from "../domains/resources.js";
-import type { TRegisteredDomain } from "../domains/resources.js";
+import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, LinkRelations, PersistedVertexSchema, PRINCIPAL_LABEL } from "../domains/resources.js";
+import type { AccessLevel, TRegisteredDomain } from "../domains/resources.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { resolveOrigin } from "../adapters/source-files.js";
-import { ENGINE_WRITE_ISSUE, runEngineWrite, runWritingAs, runWritingOf, SIGNER_STATED_ISSUE } from "../records/domains/engine-writes.js";
+import { ENGINE_WRITE_ISSUE, LEVEL_BEYOND_ISSUE, runEngineWrite, runWritingAs, runWritingOf, SIGNER_STATED_ISSUE } from "../records/domains/engine-writes.js";
 import { readVersioned } from "../records/pipelines/record-versions.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
 import { referenceTo, WRITE_VERB, type TNode } from "../records/domains/unit.js";
@@ -47,8 +47,31 @@ export const OUTBOX_DEFINITION = declareDomain({
 	},
 });
 
-/** The declarations every store under the suite holds: the Principal, the step and the influence a record names as its writers, and the message that names who signs it. */
-export const ENGINE_FIELDS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains([...WRITER_DEFINITIONS, OUTBOX_DEFINITION], resolveOrigin);
+/** A type whose records are read no more widely than the level its own steps prepared them for, which they state as `preparedFor`. */
+const PICTURE = "Picture";
+const PREPARED_FOR = "preparedFor";
+const PICTURE_DEFINITION = declareDomain({
+	noun: { singular: "picture", plural: "pictures" },
+	selectors: ["test-picture"],
+	schema: PersistedVertexSchema.extend({ id: z.string(), caption: z.string(), [PREPARED_FOR]: AccessLevelSchema.optional(), generatedAtTime: z.string() }),
+	description: "A picture whose copy for wider readers leaves its place out.",
+	topology: {
+		persistedAs: PICTURE,
+		accessLevel: ACCESS_BROADEST_FIRST,
+		type: "hbn:Picture",
+		id: "id",
+		properties: {
+			id: LinkRelations.IDENTIFIER.rel,
+			caption: LinkRelations.NAME.rel,
+			[PREPARED_FOR]: { rel: LinkRelations.TAG.rel, writtenByEngine: ["Darkroom-copy"], boundsLevel: true },
+			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+		},
+	},
+});
+
+/** The declarations every store under the suite holds: the Principal, the step and the influence a record names as its writers, the message that names who signs it, and the picture that states
+ *  the level it was prepared for. */
+export const ENGINE_FIELDS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains([...WRITER_DEFINITIONS, OUTBOX_DEFINITION, PICTURE_DEFINITION], resolveOrigin);
 
 const AT = "2026-12-25T00:00:00.000Z";
 /** The software agent whose key the engine records, and the person it records with the registration that proves them. */
@@ -160,6 +183,42 @@ export function describeEngineFields(
 			expect(await held(), "no refused write changed the record").toEqual(before);
 			await itself(() => store.merge(message({ ...named, replyTo: PERSON.id })));
 			expect(await held(), "a write that restates the party as the record holds it").toMatchObject({ sender: AGENT.id, replyTo: PERSON.id });
+			await done?.();
+		});
+
+		it("has a record read no more widely than the level it was prepared for, whoever writes it, and takes every write that keeps or narrows its level", async () => {
+			const store = await make();
+			const write = <T>(within: () => Promise<T>) => inTestStep("1", within);
+			const picture = (id: string, accessLevel: AccessLevel, stated: Record<string, unknown> = {}): TNode => ({
+				"@type": PICTURE,
+				"@id": id,
+				id,
+				caption: "A garden",
+				generatedAtTime: AT,
+				accessLevel,
+				...stated,
+			});
+			const levelOf = async (id: string) => (await recordOf(store, PICTURE, id, AccessQuery.all))?.accessLevel;
+			await write(() => store.merge(picture("original", Access.private)));
+			await write(() => runWritingOf(PICTURE, () => store.merge(picture("copy", Access.opened, { [PREPARED_FOR]: Access.opened }))));
+
+			const refused: [string, () => Promise<unknown>][] = [
+				["a merge that opens the original", () => store.merge(picture("original", Access.public))],
+				["an update that opens it", async () => store.update(picture("original", Access.opened), await store.versionOf({ label: PICTURE, id: "original" }))],
+				["a create above private that states no level", () => store.create(picture("another", Access.public))],
+				["a merge that opens a copy further than it was prepared for", () => store.merge(picture("copy", Access.public))],
+				["the type's own step", () => runWritingOf(PICTURE, () => store.merge(picture("copy", Access.public, { [PREPARED_FOR]: Access.opened })))],
+			];
+			for (const [said, attempt] of refused)
+				expect(await write(() => attempt().then(() => "written", carriedRefusal)), said).toMatchObject({
+					refused: { cause: REFUSAL_CAUSE.invalid, field: PREPARED_FOR, issue: LEVEL_BEYOND_ISSUE },
+				});
+			expect([await levelOf("original"), await levelOf("copy"), await levelOf("another")]).toEqual([Access.private, Access.opened, undefined]);
+
+			for (const level of [Access.opened, Access.private, Access.opened]) {
+				await write(() => store.merge(picture("copy", level, { caption: `At ${level}` })));
+				expect(await levelOf("copy")).toBe(level);
+			}
 			await done?.();
 		});
 	});

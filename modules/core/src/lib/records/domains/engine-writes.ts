@@ -17,6 +17,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import type { AccessLevel } from "../../domains/access-levels.js";
 import { INFLUENCE_LABEL, SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { LinkRelations, PROVENANCE_RELS } from "../../domains/link-relations.js";
 import type { TWrittenByEngine } from "../../domains/domain-topology.js";
@@ -137,6 +138,9 @@ export function refuseEngineWrite(declaration: TEngineWritten | undefined, label
 	);
 }
 
+/** Why a write that has a record read more widely than it was prepared for is refused. */
+export const LEVEL_BEYOND_ISSUE = "level-beyond-bound";
+
 /** Why a write that names a party to sign as is refused unless the call acts as that party. */
 export const SIGNER_STATED_ISSUE = "signer-stated";
 
@@ -148,6 +152,16 @@ export function refuseUnprovedSigner(label: string, id: string, field: string, d
 		fieldRefusal(field, SIGNER_STATED_ISSUE),
 		`the ${field} of a ${label} "${id}" names the party that a later signature is made as, and this write states ${String(did)} without acting as it. Act as that party in the call that writes the record`,
 	);
+}
+
+/** The refusal of a write that has a record read at a level its type's `boundsLevel` property doesn't reach. */
+export const levelBeyondRefusal = (label: string, id: string, field: string, level: AccessLevel): string =>
+	`the ${label} "${id}" isn't prepared to be read at ${level}, which its ${field} would state, so it stays at its level. Make a copy of it for ${level} by a step that writes ${field}`;
+
+/** Throws where a write has the `label` record `id` read at `level`, and the property `field`, which states the widest level that the record was prepared for, doesn't reach it. A copy of a record
+ *  another store of this instance holds, or that a document's own store held, keeps its level. */
+export function refuseLevelBeyond(label: string, id: string, { field, level }: { readonly field: string; readonly level: AccessLevel }): void {
+	if (!keepsRecords()) throw refusalError(fieldRefusal(field, LEVEL_BEYOND_ISSUE), levelBeyondRefusal(label, id, field, level));
 }
 
 /** Why a write or a removal that states what wrote a record is refused. */

@@ -553,7 +553,7 @@ export function recordNode(fields: Readonly<Record<string, unknown>>, edges: Rea
 
 /** Returns whether a part's node names its record by `@id` alone, without a field but the level a store writes it at, so it writes
  *  only its edges. */
-export const statesOnlyId = ({ fields }: TPart): boolean => Object.keys(fields).every((field) => field === LEVEL);
+export const statesOnlyId = ({ fields }: Pick<TPart, "fields">): boolean => Object.keys(fields).every((field) => field === LEVEL);
 
 /** Returns a part's fields as a record written whole states them: with its id in the type's id field. */
 export const wholeFields = ({ id, fields }: TPart, idField: string): Readonly<Record<string, unknown>> => ({ ...fields, [idField]: id });
@@ -581,6 +581,7 @@ export function partDeclarationOf({
 	engineFields,
 	removedBy,
 	signerFields,
+	levelBound,
 	keepsRevisions,
 	writtenOnce,
 	nameFrom,
@@ -601,6 +602,7 @@ export function partDeclarationOf({
 	| "engineFields"
 	| "removedBy"
 	| "signerFields"
+	| "levelBound"
 	| "keepsRevisions"
 	| "writtenOnce"
 	| "nameFrom"
@@ -618,6 +620,7 @@ export function partDeclarationOf({
 		...(engineFields === undefined ? {} : { engineFields }),
 		...(removedBy === undefined ? {} : { removedBy }),
 		...(signerFields === undefined ? {} : { signerFields }),
+		...(levelBound === undefined ? {} : { levelBound }),
 		...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 		...(writtenOnce === undefined ? {} : { writtenOnce }),
 		...(nameFrom === undefined ? {} : { nameFrom }),

@@ -50,11 +50,14 @@ type TEngineWritten = { writtenByEngine: TWrittenByEngine };
 /** The mark of a property or an edge that names the party a signature made later, with no caller, is made as (`actingParty`). A store takes a changed value of it from a party that the call in
  *  progress acts as (`runWritingAs`) and refuses it stated as text. */
 type TSignsAs = { signsAs: true };
+/** The mark of a property that states the widest level its record was prepared for, such as the level a copy of a photo without its place was made for. A store refuses a write that has a record
+ *  read more widely than the property states, and one without it more widely than private. */
+type TBoundsLevel = { boundsLevel: true };
 
 export type TPropertyDef =
 	| TRel
-	| ((TContentPropertyDef | TTermPropertyDef | TNamePropertyDef | THeldPropertyDef) & Partial<TEngineWritten & TSignsAs>)
-	| ((TEngineWritten | TSignsAs) & Partial<TEngineWritten & TSignsAs> & { rel: TRel });
+	| ((TContentPropertyDef | TTermPropertyDef | TNamePropertyDef | THeldPropertyDef) & Partial<TEngineWritten & TSignsAs & TBoundsLevel>)
+	| ((TEngineWritten | TSignsAs | TBoundsLevel) & Partial<TEngineWritten & TSignsAs & TBoundsLevel> & { rel: TRel; iri?: string });
 
 /** Returns the relation a property declares, written as the relation alone or as a definition that states it. */
 export const relOfProperty = (def: string | { rel: string }): string => (typeof def === "string" ? def : def.rel);
@@ -92,6 +95,10 @@ export function engineFieldsOf({ properties, edges }: Pick<THypermediaTopology, 
 /** Returns who alone writes the records of a type: the steps or the engine its topology marks, or the engine where they record what actuality did, or undefined where any caller writes them. */
 export const recordWriterOf = ({ writtenByEngine, observesActuality }: Pick<THypermediaTopology, "writtenByEngine" | "observesActuality">): TWrittenByEngine | undefined =>
 	writtenByEngine ?? observesActuality;
+
+/** Returns the property of a type that bounds the level of its records (`boundsLevel`), or undefined where it marks none. */
+export const levelBoundOf = ({ properties }: Pick<THypermediaTopology, "properties">): string | undefined =>
+	Object.entries(properties).find(([, def]) => typeof def === "object" && "boundsLevel" in def && def.boundsLevel === true)?.[0];
 
 /** Returns the properties and edges of a type that name the party a later signature is made as (`signsAs`), or undefined where it marks none. */
 export function signerFieldsOf({ properties, edges }: Pick<THypermediaTopology, "properties" | "edges">): readonly string[] | undefined {

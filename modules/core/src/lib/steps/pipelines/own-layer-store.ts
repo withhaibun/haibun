@@ -142,7 +142,7 @@ export abstract class OwnLayerStore extends RecordStore {
 	/** Returns the fields and relations a part changes in this store's own layer (`changedKeys`), as a step's contract states them. */
 	protected partChanges(part: TPart): TPartChanges {
 		const held = this.heldContent(part);
-		return contractChangesOf(part, changedKeys(part, held, this.idField(part.label)), this.partDeclaration, held === undefined);
+		return contractChangesOf(part, changedKeys(part, held, this.idField(part.label)), this.partDeclaration, held);
 	}
 
 	/** Whether a part states nothing this store's own layer doesn't hold of its record. */

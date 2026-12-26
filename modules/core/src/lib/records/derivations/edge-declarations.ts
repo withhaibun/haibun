@@ -96,6 +96,8 @@ export type TPartDeclaration = {
 	readonly removedBy?: string;
 	/** The properties and edges that name the party a later signature is made as, where the type marks one. */
 	readonly signerFields?: readonly string[];
+	/** The property that states the widest level a record was prepared for, where the type marks one. */
+	readonly levelBound?: string;
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
 	readonly keepsRevisions?: true;
 	/** Set where a record isn't changed once it is written. */
