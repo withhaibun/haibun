@@ -1,6 +1,6 @@
 import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import nodeFS, { appendFileSync, rmSync, writeFileSync, readFileSync } from "fs";
+import nodeFS, { appendFileSync, writeFileSync, readFileSync } from "fs";
 import { packageLocation } from "@haibun/core/lib/adapters/workspace-lib.js";
 import { createRequire } from "module";
 import { HANDSHAKE_TIMEOUT_MS, handshakeAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
@@ -204,7 +204,8 @@ class TestServer extends AStepper {
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
 	}
-	toDelete: { [name: string]: string } = {};
+	/** The file the upload route received, which the download route sends. */
+	uploaded?: File;
 	/** Each source a line appended to, by its path, with the contents it held before, which the feature's end writes again. */
 	appended = new Map<string, string>();
 
@@ -220,15 +221,6 @@ class TestServer extends AStepper {
 	basicAuthCreds: undefined | { username: string; password: string } = { username: "foo", password: "bar" };
 
 	resources: { id: number; name: string }[] = [];
-
-	endedFeatures() {
-		if (Object.keys(this.toDelete).length > 0) {
-			this.getWorld().eventLogger.info(`removing ${JSON.stringify(this.toDelete)}`);
-			for (const td of Object.values(this.toDelete)) {
-				rmSync(td);
-			}
-		}
-	}
 
 	/** Creates the dynamic auth middleware on the first call and returns it. */
 	private getDynamicAuthMiddleware() {
@@ -287,14 +279,11 @@ class TestServer extends AStepper {
 		Promise.resolve(c.body(readFileSync(QRCANVAS_SCRIPT, "utf-8"), 200, { "Content-Type": MEDIA_TYPE.javascript }));
 
 	download: TRequestHandler = (c: Context): Promise<Response> => {
-		if (!this.toDelete.uploaded) {
-			return Promise.resolve(c.text("A file hasn't been uploaded. Upload a file before downloading it.", 404));
-		}
-
-		this.toDelete.downloaded = "/tmp/test-downloaded.jpg";
-		const fileBuffer = readFileSync(this.toDelete.uploaded);
-		const filename = this.toDelete.uploaded.split("/").pop() ?? "download";
-		return Promise.resolve(new Response(fileBuffer, { status: 200, headers: { "Content-Type": MEDIA_TYPE.bytes, "Content-Disposition": `attachment; filename="${filename}"` } }));
+		const { uploaded } = this;
+		if (uploaded === undefined) return Promise.resolve(c.text("A file hasn't been uploaded. Upload a file before downloading it.", 404));
+		return Promise.resolve(
+			new Response(uploaded, { status: 200, headers: { "Content-Type": MEDIA_TYPE.bytes, "Content-Disposition": `attachment; filename="${uploaded.name}"` } }),
+		);
 	};
 
 	upload: TRequestHandler = async (c: Context): Promise<Response> => {
@@ -305,11 +294,7 @@ class TestServer extends AStepper {
 			return c.text("The request didn't include a file in the upload field. Send a file in that field.", 400);
 		}
 
-		const uploadPath = `/tmp/upload-${Date.now()}.${uploaded.name}.uploaded`;
-		const buffer = await uploaded.arrayBuffer();
-		writeFileSync(uploadPath, Buffer.from(buffer));
-		this.toDelete.uploaded = uploadPath;
-
+		this.uploaded = uploaded;
 		return c.html('<a id="to-download" href="/download">Uploaded file</a>');
 	};
 
