@@ -189,8 +189,9 @@ export type TAudienceScope = (target: string) => string | undefined;
 
 /** A party to act as: its DID, and the action of the step that acts as it, where the asker states one. */
 export type TPartyAction = { readonly did: string; readonly action?: string | undefined };
-/** Whether a party delegated an action: true, or the line of the step by which its controller delegates it, which a refusal states, and that controller where the party has a standing root. */
-export type TDelegatedBy = true | { readonly delegatingStep: string; readonly controlledBy?: string };
+/** Whether a party delegated an action: true, or the line of the step by which its controller delegates it, which a refusal states, and that controller where the party has a standing root. `unrooted` states
+ *  that no root over the party was ever recorded or revoked, so a feature of this instance acts as it. A party whose root is revoked has neither, and nobody acts as it. */
+export type TDelegatedBy = true | { readonly delegatingStep: string; readonly controlledBy?: string; readonly unrooted?: true };
 
 /**
  * Verifies whether evidence supports what it claims, and returns what it supports. A request's verdict lists every action

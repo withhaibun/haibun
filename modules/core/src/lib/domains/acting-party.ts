@@ -84,7 +84,7 @@ const holdsOver = ({ runtime }: TPartyWorld, { restsOn, readScope, held }: TCall
 	restsOn?.controllers[0] === (isServedHere(did) ? activeSitePrincipal({ runtime }) : did) && [undefined, did].includes(readScope?.audience) && capabilityAllows(held, action);
 
 /** Returns true where `call` acts as the party `did` for `action` now, or what the party's controller does for it to, where a verifier states it. The verifier reads who controls the party from its
- *  standing root, for every action: a feature acts as a party that has none, that this instance controls, or whose controller delegated the action to this instance. */
+ *  standing root, for every action: a feature acts as a party that never had one, that this instance controls, or whose controller delegated the action to this instance, and nobody acts as one whose root is revoked. */
 async function actsAs(world: TPartyWorld, call: TCallContext | undefined, { did, action }: TPartyAction): Promise<TDelegatedBy | undefined> {
 	const { runtime } = world;
 	// A turn's own delegation is one of those its call rests on.
@@ -96,7 +96,8 @@ async function actsAs(world: TPartyWorld, call: TCallContext | undefined, { did,
 	const stated = isStatement(call);
 	if (action === undefined && !stated) return undefined;
 	const delegated = await getAuthority(runtime)?.delegatedBy({ did, action }, delegatesOf(world, call));
-	return delegated === true || (stated && delegated?.controlledBy === undefined) ? true : delegated;
+	// Without a verifier no caller proves a key, so each party is the feature's own.
+	return delegated === true || (stated && (delegated === undefined || delegated.unrooted === true)) ? true : delegated;
 }
 
 /** Returns the DID that the record at `stated` names now, or undefined where the store doesn't hold it, or its type doesn't mark the field `signsAs`. */

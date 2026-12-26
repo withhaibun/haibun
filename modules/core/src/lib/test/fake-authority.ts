@@ -99,8 +99,8 @@ export class FakeInvoker implements IAuthorityInvoker {
 	};
 }
 
-/** What the stand-in states of a party: it grants to a holder by name, so no party delegates to one. */
-export const FAKE_UNDELEGATED = { delegatingStep: "accept authority from {holder} for {actions}" };
+/** What the stand-in states of a party: it grants to a holder by name, so no party delegates to one, and it records no root over one. */
+export const FAKE_UNDELEGATED = { delegatingStep: "accept authority from {holder} for {actions}", unrooted: true } as const;
 
 class FakeVerifier implements IAuthorityVerifier {
 	constructor(private readonly grants: Map<string, string[]>) {}

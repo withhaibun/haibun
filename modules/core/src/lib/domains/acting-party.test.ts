@@ -33,18 +33,20 @@ const [WREN, MALLORY, DELEGATE, MODEL] = ["did:web:wren.test", "did:key:mallory"
 const ISSUE = "Issuer:issue";
 const asked: TPartyAction = { did: WREN, action: ISSUE };
 
+const REVOKED = Symbol("a revoked root");
 const domains = mapDefinitionsToDomains([...WRITER_DEFINITIONS, OUTBOX_DEFINITION], resolveOrigin);
 
-/** A world with an empty store, whose verifier reads `delegated`, the keys that Wren delegated issuing to, as each is now, and `controlledBy`, the controller of Wren's standing root. */
-function worldWhere(delegated: Set<string>, controlledBy?: string) {
+/** A world with an empty store, whose verifier reads `delegated`, the keys that Wren delegated issuing to, as each is now, and `root`, who controls Wren's standing root, or that the root is revoked. */
+function worldWhere(delegated: Set<string>, root?: string | typeof REVOKED) {
 	const authority = new SessionAuthority(actualityClock());
 	authority.registerVerifier(
 		stubVerifier({
 			verify: () => Promise.resolve({ ok: false, error: "this test doesn't present evidence" }),
 			delegatedBy: ({ did, action }, delegates) => {
 				if (did !== WREN) return Promise.resolve(FAKE_UNDELEGATED);
-				const holds = delegates.some((key) => key === controlledBy || (action === ISSUE && delegated.has(key)));
-				return Promise.resolve(holds || { ...FAKE_UNDELEGATED, ...(controlledBy === undefined ? {} : { controlledBy }) });
+				const { delegatingStep, ...unrooted } = FAKE_UNDELEGATED;
+				const holds = delegates.some((key) => key === root || (action === ISSUE && delegated.has(key)));
+				return Promise.resolve(holds || { delegatingStep, ...(root === undefined ? unrooted : root === REVOKED ? {} : { controlledBy: root }) });
 			},
 		}),
 	);
@@ -131,6 +133,14 @@ describe("the party a call acts as", () => {
 		expect(await runInCall(personCall(MALLORY, [ISSUE]), () => actingParty(mallorys, asked)), "its controller").toBe(WREN);
 		const outsider = await runInCall(callerAt({ held: [EVERY_ACTION], principal: DELEGATE }), () => refusedOf(actingParty(mallorys, asked)));
 		expect(outsider, "a caller from outside").toEqual(await runInCall(callerAt({ held: [EVERY_ACTION], principal: DELEGATE }), () => refusedOf(actingParty(NONE, asked))));
+	});
+
+	it("is nobody but the party itself once the party's root is revoked, a feature's statement neither, whether an action is stated or not", async () => {
+		const withdrawn = worldWhere(new Set(), REVOKED);
+		for (const source of [asked, { did: WREN }])
+			expect(await itself(() => refusedOf(actingParty(withdrawn, source)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: WREN }, holder: INSTANCE } });
+		expect(await runInCall(personCall(MALLORY, [ISSUE]), () => refusedOf(actingParty(withdrawn, asked)))).toMatchObject({ refused: { holder: MALLORY } });
+		expect(await itself(() => actingParty(withdrawn, { did: INSTANCE })), "this instance's own identity").toBe(INSTANCE);
 	});
 
 	it.each<[string, TCallContext]>([
