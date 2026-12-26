@@ -246,7 +246,7 @@
 		},
 		"test:recorder": {
 			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/recorder.xml modules/recorder/",
-			"dependencies": ["test:core", "test:logic", "test:web-playwright"],
+			"dependencies": ["test:core", "test:logic", "test:storage-mem", "test:web-playwright"],
 			"files": [
 				"modules/recorder/**",
 				"vite.config.ts",
