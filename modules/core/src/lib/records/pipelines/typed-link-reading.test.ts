@@ -226,6 +226,23 @@ describe("a reading's forward references", () => {
 		expect(await unresolvedReferences(store)).toEqual([]);
 	});
 
+	it("keeps what the text still states when it is read again, and removes the one link it no longer states", async () => {
+		await report("held", Access.public);
+		const kept = "It [quotes:cites](#FieldReport:held:~:text=A%20report) and [first:cites](#FieldReport:absent-1)";
+		await readTypedLinks(store, vocab, source, `${kept} and [second:cites](#FieldReport:absent-2).`, READ_AT);
+		const cited = await edgesOf(store, REPORT, source.id, CITES.rel);
+		const removes = vi.spyOn(store, "remove");
+		await readTypedLinks(store, vocab, source, `${kept} and [second:cites](#FieldReport:absent-2).`, READ_AT);
+		expect(removes, "a second reading of an unchanged text removes nothing").not.toHaveBeenCalled();
+		expect(await edgesOf(store, REPORT, source.id, CITES.rel)).toEqual(cited);
+		await readTypedLinks(store, vocab, source, `${kept}.`, READ_AT);
+		expect(removes.mock.calls.map(([removal]) => removal)).toEqual([
+			{ label: REPORT, id: source.id, edge: { rel: CITES.rel, to: { label: REPORT, id: "absent-2" } } },
+			{ label: REPORT, id: "absent-2", reference: true },
+		]);
+		expect(await edgesOf(store, REPORT, source.id, CITES.rel)).toEqual(cited.filter((id) => id !== "absent-2"));
+	});
+
 	it("hands the store its declared records, its references and its edges as two batches, and the links of one relation as one unit", async () => {
 		const batches: TUnitWrite[][] = [];
 		const singles: string[] = [];

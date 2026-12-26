@@ -3,7 +3,6 @@
  * statements a text's typed links state, as a Reading of the text that undoes the previous Reading of the same text. Reads
  * the previous Reading and each link's target through the read of records.
  */
-import type * as z from "zod";
 import { fromJsonText } from "../../domains/json-text.js";
 import {
 	NOTE_LABEL,
@@ -104,19 +103,19 @@ export async function declaredRefusal(store: TRecordReader, name: TRecordName, t
 	);
 }
 
-/** Undoes `prior`, the previous reading of this source. It retracts the reading's statements, then deletes the anchors and the records it wrote
- *  apart from those `kept` names by their typed CURIE, which the text still declares, removes each reference it wrote that no edge
- *  reaches any more, and removes the reading. */
-async function retractReading(store: TReadingStore, prior: z.output<typeof ReadingSchema>, kept: ReadonlySet<string>): Promise<void> {
-	const stated = prior.stated.map((entry) => fromJsonText(StatedRecordSchema).parse(entry));
+/** Returns the key of what a reading states, by which two readings of a text that state the same link, record or reference are found to. */
+const statementKey = (stated: TStatedRecord): string =>
+	stated.kind === "edge" ? `${curieOf({ label: stated.sLabel, id: stated.s })} ${stated.rel} ${curieOf({ label: stated.oLabel, id: stated.o })}` : curieOf(stated);
+
+/** Removes each of `retracted`, which a text stated and no longer states: its edges, then its records, and each reference that no edge reaches any more. */
+async function retract(store: TReadingStore, retracted: readonly TStatedRecord[]): Promise<void> {
 	// An edge is retracted before the records, so a reference the reading wrote is removed once no edge reaches it.
-	for (const record of stated)
+	for (const record of retracted)
 		if (record.kind === "edge") await store.remove({ label: record.sLabel, id: record.s, edge: { rel: record.rel, to: { label: record.oLabel, id: record.o } } });
-	for (const record of stated) {
-		if (record.kind === "individual" && !kept.has(curieOf(record))) await store.remove(record);
+	for (const record of retracted) {
+		if (record.kind === "individual") await store.remove({ label: record.label, id: record.id });
 		else if (record.kind === "reference") await store.remove({ label: record.label, id: record.id, reference: true });
 	}
-	await store.remove({ label: READING_LABEL, id: prior.id });
 }
 
 /** Returns the level a reading writes a record of a type at: the text's level where the type declares it, else the most widely read
@@ -171,7 +170,7 @@ function fieldOfTerm(type: TLinkedType, persistedAs: string, term: string): stri
  * may be one the text declares; the references and edges are the second because an edge may reach a record a reference of the same batch
  * writes, and an anchor is written between them, into a record the store already holds or one the first batch wrote. The level of a record
  * an edge starts from is read before its batch is sent, or taken from the levels the reading set for the records it writes, so no level of
- * a unit the batch hasn't written yet is read from the store. The reading's own two writes, which create it and then state what it stated,
+ * a unit the batch hasn't written yet is read from the store. The reading's own two writes, which name what the text stated before and then state what it states,
  * stay single: a statement the store refuses throws before the reading states any, so a reading that stopped partway states none.
  */
 export async function readTypedLinks(
@@ -206,23 +205,33 @@ export async function readTypedLinks(
 				`${curieOf(name)} is a record written by hand, and the text ${curieOf(source)} declares it. Remove the record, or the row that declares it`,
 			);
 	}
-	if (prior !== undefined) await retractReading(store, prior, new Set(declaredNames.map(curieOf)));
-	if (declared.length === 0 && facts.length === 0) return undefined;
-	// The reading names its text and the records the text declares before it writes any, so a reading that stops partway is one its
-	// text reads again, and that later reading removes a record the text no longer declares.
+	const reading = { label: READING_LABEL, id: readingId };
+	const declares = new Set(declaredNames.map(curieOf));
+	const statedBefore = prior === undefined ? [] : prior.stated.map((entry) => fromJsonText(StatedRecordSchema).parse(entry));
+	if (declared.length === 0 && facts.length === 0) {
+		if (prior === undefined) return undefined;
+		await retract(store, statedBefore);
+		await store.remove(reading);
+		return undefined;
+	}
+	// The reading names its text, what the text stated before and the records it declares before it writes any, so a reading that stops partway is one its
+	// text reads again, and that later reading removes what the text no longer states.
 	const declaring: TStatedRecord[] = declared.map(({ persistedAs, id }) => ({ kind: "individual", label: persistedAs, id }));
-	await store.create({
+	await store.merge({
 		"@type": READING_LABEL,
 		id: readingId,
 		[LinkRelations.ACCESS_LEVEL.rel]: Access.private,
 		[LinkRelations.GENERATED_AT_TIME.rel]: at,
-		...(provenance?.seqPath ? { seqPath: provenance.seqPath } : {}),
-		stated: declaring.map((record) => JSON.stringify(record)),
+		seqPath: provenance?.seqPath ?? null,
+		stated: [...statedBefore, ...declaring].map((record) => JSON.stringify(record)),
 		[LinkRelations.USED.rel]: referenceTo(source.label, source.id),
 	});
+	// A record whose row the text no longer holds is removed before a link of the text is written, so a link that still names it reaches a reference in its place.
+	await retract(
+		store,
+		statedBefore.filter((record) => record.kind === "individual" && record.label !== SPECIFIC_RESOURCE_LABEL && !declares.has(curieOf(record))),
+	);
 	const stated: TStatedRecord[] = [];
-	const reading = { label: READING_LABEL, id: readingId };
-	const declares = new Set(declaredNames.map(curieOf));
 	const linked = facts
 		.flatMap(({ target, subject }) => [target, ...(subject === undefined ? [] : [subject])])
 		.map(({ persistedAs, id }) => ({ label: persistedAs, id }))
@@ -325,8 +334,15 @@ export async function readTypedLinks(
 		};
 	});
 	await writeAll(store, [...references, ...edges]);
-	// The reading states its statements only once the store wrote every one of them: a unit the store refused throws before this write,
-	// so a reading that stopped partway states nothing and the reading of the text again removes what the stopped one declared.
+	// C-DECISION: what the text still states stays as the store holds it, so a second reading of an unchanged text changes no record that the text names, and a record's latest writer is the
+	// reading that changed it. What the text no longer states is removed once the rest is written, since an anchor's id is drawn from the passage as the store holds it.
+	const still = new Set(stated.map(statementKey));
+	await retract(
+		store,
+		statedBefore.filter((record) => !still.has(statementKey(record))),
+	);
+	// The reading states its own statements only once the store wrote every one of them. A unit the store refused throws before this write, so a reading that stopped partway still
+	// names what the text stated before, and the reading of the text again removes what it no longer states.
 	await store.merge({ "@type": READING_LABEL, id: readingId, [LinkRelations.ACCESS_LEVEL.rel]: Access.private, stated: stated.map((record) => JSON.stringify(record)) });
 	return { readingId, statements: stated.filter((d) => d.kind === "edge").length };
 }
