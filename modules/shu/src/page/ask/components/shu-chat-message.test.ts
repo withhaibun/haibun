@@ -236,10 +236,16 @@ describe("the records a message names", () => {
 	it("links the Note actuality recorded for it from its label", async () => {
 		const el = await rendered({ id: "q1", role: "user", text: "what is this", recordId: "ask-1" });
 		const label = el.querySelector(targetSelector(SHU_TARGETS["chat-record"]));
-		expect([label?.getAttribute("href"), label?.getAttribute("aria-label")]).toEqual([
-			paneHref({ paneType: "entity", persistedAs: NOTE_LABEL, id: "ask-1" }),
-			"question: what is this",
-		]);
+		expect([label?.getAttribute("href"), label?.getAttribute("aria-label")]).toEqual([paneHref({ paneType: "entity", persistedAs: NOTE_LABEL, id: "ask-1" }), "question: ask-1"]);
+	});
+
+	it("names the links of two messages that hold one text apart, by the record each opens", async () => {
+		const digests = ["H2WhcBgU2H81Mn61-M8aHWHjUq3hdijanBrml0ZGFjs", "Fm0PGOinguDfy21A74-N3KvEyefwH0fo2ID8GxV603w"];
+		const named = async (digest: string) => {
+			const el = await rendered({ id: digest, role: "llm", text: "yes", recordId: `ni:///sha-256;${digest}` });
+			return el.querySelector(targetSelector(SHU_TARGETS["chat-record"]))?.getAttribute("aria-label");
+		};
+		expect([await named(digests[0] ?? ""), await named(digests[1] ?? "")]).toEqual([`response: ${NOTE_LABEL} H2WhcBgU`, `response: ${NOTE_LABEL} Fm0PGOin`]);
 	});
 
 	it("links each call to its record, marked as a handed-out call is, and each context line to what it is about, and its spinner shows the words that name a record", async () => {
