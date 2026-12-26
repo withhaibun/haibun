@@ -17,6 +17,7 @@ import { pageBound } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { AStepper, type CStepper, declareSteps, type TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { runRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
+import { performingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import { DEF_PROTO_OPTIONS, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -69,7 +70,8 @@ async function confinedReads(world: TWorld, walk: TFeatureStep, calls: TReadCall
 		return found;
 	};
 	const [confined, instance] = [await answers(true), await answers(false)];
-	await store.create(principalAt(UNREAD_RECORD.id, Access.private));
+	// A caller holds the record of itself alone, so the walk also stores one of each of the two callers, which the member may not read and the instance reads.
+	for (const id of [UNREAD_RECORD.id, MEMBER, performingPrincipal(world)]) await store.create(principalAt(id, Access.private));
 	await world.shared.setJSON(UNREAD_VARIABLE, UNREAD_RECORD, Origin.var, walk);
 	const [confinedAfter, instanceAfter] = [await answers(true), await answers(false)];
 	return {
