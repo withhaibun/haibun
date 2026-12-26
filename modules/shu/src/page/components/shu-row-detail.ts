@@ -9,7 +9,7 @@
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import * as z from "zod";
-import { TASK_STATES_FIELD, TaskStateSchema } from "@haibun/core/lib/records/domains/task-state.js";
+import { IN_READ_FIELD, InReadSchema, TASK_STATES_FIELD, TaskStateSchema } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
@@ -66,7 +66,7 @@ export class ShuRowDetail extends ShuElement<typeof EmptyStateSchema> {
 		if (record === undefined) return html``;
 		const states = RowStatesSchema.parse(this.row[TASK_STATES_FIELD]);
 		const links = (this.row as { _links?: Record<string, TCallLink> })._links;
-		return html`${states === undefined ? nothing : html`<div class="row-line">${taskStatesTpl(states)}</div>`}${layoutLinksTpl([record.label])}${this.#outcomesTpl(record)}
+		return html`${states === undefined ? nothing : html`<div class="row-line">${taskStatesTpl(states, InReadSchema.optional().parse(this.row[IN_READ_FIELD]))}</div>`}${layoutLinksTpl([record.label])}${this.#outcomesTpl(record)}
 			<shu-record-steps compact label=${record.label} record-id=${record.id} .links=${links}></shu-record-steps>`;
 	}
 

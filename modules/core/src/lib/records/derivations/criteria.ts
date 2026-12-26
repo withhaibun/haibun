@@ -39,7 +39,13 @@ export function criteriaOf({ waypoints, watched, features, calls }: TCriteriaSou
 		return { ...(source === undefined ? {} : { source }), ...(subject === undefined ? {} : { subject }) };
 	};
 	const NO_RELATIONS = { tests: [], targets: [], parts: [], wholes: [] };
-	const testCase = (id: string, kind: TTestCaseKind, name: string, verdict: TVerdict, linked: Pick<TCriterion, "source" | "subject" | "generatedBy"> = {}): TCriterion => {
+	const testCase = (
+		id: string,
+		kind: TTestCaseKind,
+		name: string,
+		verdict: TVerdict,
+		linked: Pick<TCriterion, "source" | "subject" | "generatedBy" | "inRead"> = {},
+	): TCriterion => {
 		const record = { persistedAs: EARL_LABEL.testCase, id };
 		const part = testOf.get(id);
 		const { generatedBy: stated, ...links } = linked;
@@ -62,7 +68,7 @@ export function criteriaOf({ waypoints, watched, features, calls }: TCriteriaSou
 		};
 	};
 	const listed: TCriterion[] = [
-		...read.requirements.map(({ persistedAs, id, name, tests, targets, parts, wholes, verdict, stale, taskStates }): TCriterion => {
+		...read.requirements.map(({ persistedAs, id, name, tests, targets, parts, wholes, verdict, stale, inRead, taskStates }): TCriterion => {
 			const record = { persistedAs, id };
 			const linked = targets.map((target) => {
 				const source = links.target(target);
@@ -80,6 +86,7 @@ export function criteriaOf({ waypoints, watched, features, calls }: TCriteriaSou
 				parts: parts.map(recordCriterionAddress),
 				wholes: wholes.map(recordCriterionAddress),
 				...(taskStates === undefined ? {} : { taskStates: [...taskStates] }),
+				...(inRead === undefined ? {} : { inRead }),
 			};
 		}),
 		...waypoints.map(({ outcome, verdict }) => testCase(waypointTestCase(outcome).id, TEST_CASE_KIND.waypoint, outcome, verdict)),
@@ -89,8 +96,11 @@ export function criteriaOf({ waypoints, watched, features, calls }: TCriteriaSou
 		...latestFeatures(features).map(({ config, path, sourcePath, outcome, generatedBy }) =>
 			testCase(featureTestId(config, path), TEST_CASE_KIND.feature, path, TEST_VERDICT_OF_OUTCOME[outcome], { ...featureLinks(config, sourcePath), generatedBy }),
 		),
-		...read.tests.map(({ id, kind, name, sourcePath, verdict }) =>
-			testCase(id, kind, name, verdict, kind === TEST_CASE_KIND.feature ? featureLinks(featureOfTestId(id).config, sourcePath) : {}),
+		...read.tests.map(({ id, kind, name, sourcePath, verdict, inRead }) =>
+			testCase(id, kind, name, verdict, {
+				...(kind === TEST_CASE_KIND.feature ? featureLinks(featureOfTestId(id).config, sourcePath) : {}),
+				...(inRead === undefined ? {} : { inRead }),
+			}),
 		),
 	];
 	const first = new Map<string, TCriterion>();

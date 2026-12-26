@@ -20,6 +20,7 @@ import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { offeredSteps, unknownGoal, type TOffered } from "../../test/unification-fixture.js";
 import { nodeLinks } from "./project-domain-chain.js";
+import { inReadSaid } from "./task-states.js";
 import { invalidationDerivation } from "./state-badge.js";
 import {
 	ENTRY_RELATION,
@@ -206,6 +207,13 @@ describe("the entries of the unification", () => {
 		expect(frame.states).toEqual([{ relation: ENTRY_RELATION.targets, term: LinkRelations.CONFORMS_TO.uri, to: [{ record: plan, name: plan.id }, { source }] }]);
 		expect(relation(frame, ENTRY_RELATION.wholes)?.to).toEqual([build, paint].map(({ address: entry, name }) => ({ entry, name })));
 		expect([build.group, paint.group, frame.group]).toEqual([undefined, undefined, { key: build.address, name: "Parts of build" }]);
+	});
+
+	it("states beside an unknown verdict what the records the reader may read state of a requirement and of a test", () => {
+		const inRead = { holds: [TASK_STATE.ready, TASK_STATE.verified] };
+		const test = { persistedAs: EARL_LABEL.testCase, id: "urn:test:oven", name: "the oven heats", kind: TEST_CASE_KIND.claim, verdict: VERDICT.unknown, stale: false, inRead };
+		const entries = entriesIn({}, { requirements: [requirement("hang", { inRead })], tests: [test] });
+		expect(entries.map(({ why }) => why)).toEqual([`${inReadSaid(inRead)}; ${NOTHING_JUDGES}`, `${inReadSaid(inRead)}; ${NOT_ASSERTED}`]);
 	});
 
 	it("stands a requirement only a cycle of parts reaches in no group, so each is listed", () => {

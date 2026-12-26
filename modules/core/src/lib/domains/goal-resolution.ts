@@ -21,7 +21,7 @@ import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
 import { TEST_CASE_KIND, TEST_CASE_KIND_HOLDS, TEST_REQUIREMENT_HOLDS } from "./earl.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 import { curieOf } from "../records/domains/unit.js";
-import { TaskStateSchema } from "../records/domains/task-state.js";
+import { IN_READ_FIELD, InReadSchema, TaskStateSchema } from "../records/domains/task-state.js";
 import { TimeWindowSchema } from "../records/domains/time-window.js";
 import { RefusalCauseSchema } from "./refusal.js";
 
@@ -193,6 +193,7 @@ export const CriterionSchema = z
 		parts: z.array(z.string().min(1)),
 		wholes: z.array(z.string().min(1)),
 		taskStates: z.array(TaskStateSchema).optional(),
+		[IN_READ_FIELD]: InReadSchema.optional(),
 		source: SourceLinkSchema.optional(),
 		subject: SourceLinkSchema.optional(),
 		generatedBy: z.string().min(1).optional(),

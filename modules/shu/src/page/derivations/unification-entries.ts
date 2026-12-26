@@ -46,6 +46,8 @@ import { projectGoalPaths } from "./project-goal-paths.js";
 import { factSaid, recordSaid } from "./record-said.js";
 import { invalidationDerivation } from "./state-badge.js";
 import { taskStateMark } from "./status-mark.js";
+import { inReadSaid } from "./task-states.js";
+import type { TInRead } from "@haibun/core/lib/records/domains/task-state.js";
 
 /** The section the goals are listed in, after the criteria's. */
 export const GOALS = "goal";
@@ -243,10 +245,16 @@ const featureOwn = ({ config, outcome, cause }: TSuiteFeature): TOwn => ({
 	apart: configShown(config),
 });
 
-const testCaseOwn = ({ generatedBy }: TCriterion): TOwn => ({ why: generatedBy === undefined ? NOT_ASSERTED : `asserted by ${factSaid(generatedBy)}`, states: [], relations: [] });
+const withinRead = (inRead: TInRead | undefined): string[] => (inRead === undefined ? [] : [inReadSaid(inRead)]);
+
+const testCaseOwn = ({ generatedBy, inRead }: TCriterion): TOwn => ({
+	why: [...withinRead(inRead), generatedBy === undefined ? NOT_ASSERTED : `asserted by ${factSaid(generatedBy)}`].join("; "),
+	states: [],
+	relations: [],
+});
 
 function requirementOwn(criterion: TCriterion, record: TIndividualAddress, { criteria }: TRunSources, whole: TCriterion | undefined): TOwn {
-	const { tests, targets, parts, wholes, taskStates } = criterion;
+	const { tests, targets, parts, wholes, taskStates, inRead } = criterion;
 	const at = (address: string): TCriterion => {
 		const related = criteria.get(address);
 		if (related === undefined) throw new Error(`the requirement ${criterion.address} relates ${address}, which the unification doesn't list among its criteria`);
@@ -257,7 +265,7 @@ function requirementOwn(criterion: TCriterion, record: TIndividualAddress, { cri
 	const judged = judges.length === 0 ? NOTHING_JUDGES : `judged by ${judges.join(" and ")}: ${stateTally([...tests, ...parts].map((address) => criterionState(at(address))))}`;
 	const task = taskStateMark(taskStates ?? []);
 	return {
-		why: task === undefined ? judged : `${task.words}; ${judged}`,
+		why: [...(task === undefined ? [] : [task.words]), ...withinRead(inRead), judged].join("; "),
 		derivation: requirementDerivation(record),
 		states: relating({
 			relation: ENTRY_RELATION.targets,

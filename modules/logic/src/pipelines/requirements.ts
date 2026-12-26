@@ -14,7 +14,8 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
-import type { TCriteriaRead, TCriteriaVerdicts, TRequirement, TTaskReadRefusal } from "@haibun/core/lib/records/domains/task-state.js";
+import { PARTIAL_READ_SAID, type TCriteriaRead, type TCriteriaVerdicts, type TRequirement, type TTaskReadRefusal } from "@haibun/core/lib/records/domains/task-state.js";
+import { toldVerdict } from "@haibun/core/lib/records/derivations/task-state.js";
 import { readCriteria, readTaskStates, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { QUERY_NAMESPACE, RULE_SET } from "../domains/reasoning.js";
 import { DerivationSchema, type TDerivation } from "../domains/logic.js";
@@ -95,10 +96,12 @@ export class TestRequirements {
 			requirements.map(({ persistedAs, id }) => ({ persistedAs, id })),
 		);
 		if ("refused" in states) return states;
-		const statesOf = new Map(states.tasks.map((task) => [keyOf(task), task.states]));
+		const statesOf = new Map(states.tasks.map((task) => [keyOf(task), task]));
 		const stateOf = (requirement: TRequirement): TRequirement => {
-			const taskStates = statesOf.get(keyOf(requirement));
-			return taskStates === undefined ? requirement : { ...requirement, taskStates };
+			const task = statesOf.get(keyOf(requirement));
+			if (task === undefined) return requirement;
+			const holds = [...new Set([...(task.inRead?.holds ?? []), ...(requirement.inRead?.holds ?? [])])];
+			return { ...requirement, taskStates: task.states, ...(holds.length === 0 ? {} : { inRead: { holds } }) };
 		};
 		return { types: stated.types, requirements: requirements.map(stateOf), tests };
 	}
@@ -109,7 +112,7 @@ export class TestRequirements {
 	async verdictsOf({ read, terms, facts }: Omit<TRequirementsRead, "types">): Promise<TCriteriaVerdicts> {
 		const { verdicts, criteria } = earlVerdictsOf(await derivedOf(this.reasoner, REQUIREMENT_RULE_SETS, RULE_SET.earlQuery, facts, "the requirements' verdicts", this.held), terms);
 		// A record the query states nothing of is told neither true nor false, and isn't stale.
-		const verdictOf = (address: TIndividualAddress) => verdicts.get(keyOf(address)) ?? { verdict: VERDICT.unknown, stale: false };
+		const verdictOf = (address: TIndividualAddress) => toldVerdict(verdicts.get(keyOf(address)) ?? { verdict: VERDICT.unknown, stale: false }, read.partial);
 		const definedBy = Map.groupBy(read.definedBy, ({ object }) => keyOf(object));
 		const held = new Set(read.tests.map(keyOf));
 		// A test case the caller doesn't read, or the store doesn't hold, is stated by the target that names it alone.
@@ -167,7 +170,7 @@ export class TestRequirements {
 		const proof = proofOf(text);
 		const given = (term: { value: string }) => proof.gives.some(({ subject, predicate }) => subject.equals(individual) && predicate.value === term.value);
 		if (!given(EARL_TERM.criterion)) throw new Error(notCriterionSaid(key));
-		const { verdict, stale } = valueAt(
+		const derivedVerdict = valueAt(
 			earlVerdictsOf(
 				proof.gives.filter(({ subject }) => subject.equals(individual)),
 				terms,
@@ -175,12 +178,14 @@ export class TestRequirements {
 			key,
 			"the verdict of a criterion its proof states",
 		);
+		const { verdict, stale, inRead } = toldVerdict(derivedVerdict, read.partial);
 		const gapsOf = proof.gives.filter(({ predicate }) => predicate.equals(EARL_TERM.gap)).map(({ subject }) => terms.recordAt(subject));
 		const named = [...new Set(gapsOf.flatMap((record) => (record === undefined ? [] : [curieOf({ label: record.persistedAs, id: record.id })])))];
 		const { assumptions, derived } = proofFrames([{ proof, terms }], { persistedAs: requirement.persistedAs, id: requirement.id });
 		const frames = [...assumptions, ...derived];
 		const causes = [
 			...(verdict === VERDICT.proved || named.length === 0 ? [] : [`${named.join(", ")}, part of ${key}, ${named.length === 1 ? "isn't" : "aren't"} told true`]),
+			...(inRead === undefined ? [] : [PARTIAL_READ_SAID]),
 			...(stale ? ["an invalidation flags the assertion of a test beneath it"] : []),
 		];
 		return DerivationSchema.parse({

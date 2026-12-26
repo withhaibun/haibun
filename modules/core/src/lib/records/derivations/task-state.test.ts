@@ -2,14 +2,27 @@ import { describe, expect, it } from "vitest";
 import { Access } from "../../domains/access-levels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { EARL_LABEL } from "../../domains/earl.js";
-import { VERDICT } from "../../domains/protocol.js";
+import { StepEndEvent, VERDICT, type TActionResult, type TVerdict } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/references.js";
 import { itemAt } from "../../domains/item-at.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { InvalidationSchema } from "../domains/invalidation.js";
-import { TASK_STATE, incompleteSaid, TaskReadSchema, TaskRecordSchema, type TTaskEdge, type TTaskRead, type TTaskRecord, type TTaskStatesResult } from "../domains/task-state.js";
-import { holdsTaskStates, taskStates, verdictOfEach } from "./task-state.js";
+import {
+	InReadSchema,
+	PARTIAL_READ_SAID,
+	TASK_STATE,
+	incompleteSaid,
+	TaskReadSchema,
+	TaskRecordSchema,
+	TaskStatesSchema,
+	TestVerdictSchema,
+	type TTaskEdge,
+	type TTaskRead,
+	type TTaskRecord,
+	type TTaskStatesResult,
+} from "../domains/task-state.js";
+import { holdsTaskStates, taskStates, toldStates, toldVerdict, verdictOfEach } from "./task-state.js";
 import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.js";
 
 const ACTION = "Action";
@@ -240,5 +253,35 @@ describe("the types whose records hold task states", () => {
 		expect(holdsTaskStates("Action", { name: LinkRelations.NAME.rel, state: { rel: LinkRelations.ACTION_STATUS.rel } })).toBe(true);
 		expect(holdsTaskStates("Note", { name: LinkRelations.NAME.rel })).toBe(false);
 		expect(holdsTaskStates(EARL_LABEL.testCase, {})).toBe(true);
+	});
+});
+
+describe("what a caller that doesn't read every record is told", () => {
+	const told = (verdict: TVerdict) => toldVerdict({ verdict, stale: false }, true);
+
+	it("is each state that no unread record could refute, with the others apart, and every state where the caller reads each record", () => {
+		const states = [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready, TASK_STATE.stale, TASK_STATE.verified];
+		expect(toldStates(states, true)).toEqual({ states: [TASK_STATE.open, TASK_STATE.stale], inRead: { holds: [TASK_STATE.unblocked, TASK_STATE.ready, TASK_STATE.verified] } });
+		expect(toldStates(states, false)).toEqual({ states });
+	});
+
+	it("is unknown in place of a proved verdict, and a refuted one as it is", () => {
+		expect(told(VERDICT.proved)).toEqual({ verdict: VERDICT.unknown, stale: false, inRead: { holds: [TASK_STATE.verified] } });
+		for (const verdict of [VERDICT.refuted, VERDICT.contradiction, VERDICT.unknown]) expect(told(verdict)).toEqual({ verdict, stale: false });
+		expect(toldVerdict({ verdict: VERDICT.proved, stale: true }, false)).toEqual({ verdict: VERDICT.proved, stale: true });
+	});
+
+	it("is refused where a verdict, a task's states or a test's verdict is read, so no gate takes it for one", () => {
+		const { inRead } = told(VERDICT.proved);
+		expect(InReadSchema.parse(inRead)).toEqual(inRead);
+		// @ts-expect-error what the records a caller reads state isn't a verdict
+		const result: TActionResult = { ok: false, errorMessage: PARTIAL_READ_SAID, verdict: inRead };
+		for (const [schema, value] of [
+			[StepEndEvent.shape.verdict, result.verdict],
+			[TestVerdictSchema.shape.verdict, inRead],
+			[TaskStatesSchema.shape.states, inRead],
+			[TaskStatesSchema.shape.states, [inRead]],
+		] as const)
+			expect(schema.safeParse(value).success).toBe(false);
 	});
 });

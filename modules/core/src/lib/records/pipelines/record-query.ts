@@ -21,7 +21,7 @@ import { compiledExpression, unlabelledEntailmentRefusal } from "../derivations/
 import { filterableOf, readDeclarationsOf, recordKeyOf } from "../derivations/read-records.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { curieOf, NODE_KEY, referenceTo } from "../domains/unit.js";
-import { TASK_STATES_FIELD, TASK_UNRESOLVED_FIELD, TASK_WAITS_FOR_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
+import { IN_READ_FIELD, TASK_STATES_FIELD, TASK_UNRESOLVED_FIELD, TASK_WAITS_FOR_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readTaskStates, taskTypes, type TTaskStatesPorts } from "./task-states.js";
 import { recordsWithEdges, type TUnitWithEdges } from "./record-reads.js";
@@ -146,6 +146,7 @@ export async function withTaskStates(ports: TTaskStatesPorts, vertices: TGraphQu
 		const task = statesOf.get(curieOf({ label: persistedAs, id }));
 		if (task === undefined) return vertex;
 		const references = task.waitsFor.map((waited) => referenceTo(waited.persistedAs, waited.id));
-		return { ...vertex, [TASK_STATES_FIELD]: task.states, [TASK_WAITS_FOR_FIELD]: references, [TASK_UNRESOLVED_FIELD]: task.unresolved };
+		const inRead = task.inRead === undefined ? {} : { [IN_READ_FIELD]: task.inRead };
+		return { ...vertex, [TASK_STATES_FIELD]: task.states, ...inRead, [TASK_WAITS_FOR_FIELD]: references, [TASK_UNRESOLVED_FIELD]: task.unresolved };
 	});
 }

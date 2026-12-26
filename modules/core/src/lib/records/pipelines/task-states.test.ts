@@ -481,6 +481,23 @@ describe("readTaskStates as a public reader", () => {
 	const instancePorts = (ports: TTaskStatesPorts): TTaskStatesPorts => ({ ...ports, asInstance: runReadingAsTheInstance });
 	const asPublic = <T>(work: () => Promise<T>): Promise<T> => runInCall(readerAt(Access.public), work);
 	const LATER = "2026-12-06T00:05:00.000Z";
+	/** What the records a public reader reads state of a task without a prerequisite or a test. */
+	const IN_READ = { holds: [TASK_STATE.unblocked, TASK_STATE.ready] };
+
+	it("reads a task whose prerequisite is private as blocked to a private reader, and answers a public one as where the task has no prerequisite", async () => {
+		const statesAt = async (level: AccessLevel, requires: Record<string, unknown>) => {
+			const { store, ports } = storeWithPorts();
+			await store.merge({ ...taskNode("t2", ACTION_STATUS.potential), accessLevel: Access.private });
+			await store.merge(taskNode("t1", ACTION_STATUS.potential, requires));
+			return await runInCall(readerAt(level), () => readTaskStates(instancePorts(ports), [task("t1")]));
+		};
+		const requires = { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "t2") };
+		expect(await statesAt(Access.private, requires)).toMatchObject({ tasks: [{ states: [TASK_STATE.open, TASK_STATE.blocked] }] });
+		expect(await statesAt(Access.private, {})).toMatchObject({ tasks: [{ states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready] }] });
+		const answered = await statesAt(Access.public, requires);
+		expect(answered).toMatchObject({ tasks: [{ states: [TASK_STATE.open], inRead: IN_READ }] });
+		expect(answered).toEqual(await statesAt(Access.public, {}));
+	});
 
 	it("reads a task flagged at public and written again privately as current, and states no field of the private invalidation", async () => {
 		const { store, ports } = storeWithPorts();
@@ -488,9 +505,7 @@ describe("readTaskStates as a public reader", () => {
 		await runEngineWrite(() => store.merge(invalidationOf("t1")));
 		await runEngineWrite(() => store.merge(invalidationOf("t1", { depth: 0, accessLevel: Access.private, atTime: LATER })));
 		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
-		expect(read).toStrictEqual({
-			tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready], prerequisites: [], waitsFor: [], unresolved: [], tests: [] }],
-		});
+		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open], inRead: IN_READ, prerequisites: [], waitsFor: [], unresolved: [], tests: [] }] });
 	});
 
 	it("reads a task as stale where the latest assertion of its test is flagged, and current once a later assertion states the verdict again", async () => {
@@ -528,7 +543,7 @@ describe("readTaskStates as a public reader", () => {
 		await runEngineWrite(() => store.merge(invalidationOf("t1")));
 		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
 		expect(read).toStrictEqual({
-			tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready, TASK_STATE.stale], prerequisites: [], waitsFor: [], unresolved: [], tests: [] }],
+			tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.stale], inRead: IN_READ, prerequisites: [], waitsFor: [], unresolved: [], tests: [] }],
 		});
 	});
 
@@ -537,9 +552,7 @@ describe("readTaskStates as a public reader", () => {
 		await store.merge(taskNode("t1", ACTION_STATUS.potential));
 		await runEngineWrite(() => store.merge(invalidationOf("t1", { depth: 1, accessLevel: Access.private, atTime: AT })));
 		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
-		expect(read).toStrictEqual({
-			tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready], prerequisites: [], waitsFor: [], unresolved: [], tests: [] }],
-		});
+		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open], inRead: IN_READ, prerequisites: [], waitsFor: [], unresolved: [], tests: [] }] });
 		const privately = await runInCall(readerAt(Access.private), () => readTaskStates(instancePorts(ports), [task("t1")]));
 		expect(privately, "a private reader reads the private invalidation").toStrictEqual({
 			tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready, TASK_STATE.stale], prerequisites: [], waitsFor: [], unresolved: [], tests: [] }],

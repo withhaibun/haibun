@@ -45,7 +45,8 @@ import { latestAssertionRecords } from "./latest-assertions.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { readReferenceNamings } from "./reference-naming.js";
 import type { TUnheldCause } from "../../domains/refusal.js";
-import { holdsTaskStates, taskStates, testStates, verdictOfEach } from "../derivations/task-state.js";
+import { callReadsEveryRecord } from "../../domains/capability-context.js";
+import { holdsTaskStates, taskStates, testStates, toldStates, verdictOfEach } from "../derivations/task-state.js";
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
@@ -265,7 +266,7 @@ export async function readCriteria(ports: TTaskStatesPorts, types: readonly stri
 		const named = field === undefined ? undefined : vertex[field];
 		return { ...address, name: typeof named === "string" ? named : address.id };
 	});
-	return { requirements, conformsTo, partOf, definedBy, tests };
+	return { requirements, conformsTo, partOf, definedBy, tests, partial: !callReadsEveryRecord() };
 }
 
 /** Returns the latest verdict of each of `targets`, what records conform to, from the tests `read` states of each taken together. */
@@ -395,13 +396,14 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	const namedOf = (cause: TUnheldCause): TUnheldCause => namings.get(addressKey(cause.ref)) ?? cause;
 	const derivedOf = new Map(derived.tasks.map((task) => [addressKey(task), task]));
 	const testStatesOf = new Map(verdicts.map((verdict) => [addressKey(verdict), testStates(verdict)]));
+	const partial = !callReadsEveryRecord();
 	// A record that is neither a task nor a test case, or one the caller doesn't read, has no task states, no unresolved prerequisite and no test.
 	return {
 		tasks: records.map(
 			(record): TTaskStates => ({
 				persistedAs: record.persistedAs,
 				id: record.id,
-				states: [...(derivedOf.get(addressKey(record))?.states ?? testStatesOf.get(addressKey(record)) ?? [])],
+				...toldStates(derivedOf.get(addressKey(record))?.states ?? testStatesOf.get(addressKey(record)) ?? [], partial),
 				prerequisites: [...(derivedOf.get(addressKey(record))?.prerequisites ?? [])],
 				waitsFor: [...(derivedOf.get(addressKey(record))?.waitsFor ?? [])],
 				unresolved: (derivedOf.get(addressKey(record))?.unresolved ?? []).map(namedOf),
