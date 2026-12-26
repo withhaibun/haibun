@@ -18,7 +18,7 @@ import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js
 import { QuadStore } from "@haibun/core/lib/quad-store.js";
 import { queriedRecords } from "@haibun/core/lib/records/pipelines/sample-queries.js";
 import { enumerateStandardVocab } from "@haibun/core/lib/records/pipelines/standard-vocabulary.js";
-import { activeSitePrincipal, adoptSitePrincipal, hasDefaultSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
+import { activeSitePrincipal, adoptSitePrincipal, assertAdoptsSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -268,7 +268,7 @@ export class GraphSource {
 		const source = open(url, requestSigner(this.world.runtime), PEER_CALLS);
 		const peer = await source.connect();
 		if (peer === activeSitePrincipal(this.world)) {
-			if (!hasDefaultSitePrincipal(this.world)) throw new Error(`federate: site principals collide (${peer}) and this site is operator-named. Set HAIBUN_SITE_KEY uniquely`);
+			assertAdoptsSitePrincipal(this.world);
 			const assigned = await source.requestName();
 			adoptSitePrincipal(this.world, assigned);
 			await persistPrincipalIndividual(this.world, { id: assigned, controller: assigned, generatedAtTime: recordTime(this.world) });

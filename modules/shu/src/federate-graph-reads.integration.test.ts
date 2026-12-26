@@ -1,11 +1,14 @@
+import { createServer } from "node:http";
 import { describe, expect, it } from "vitest";
 import { freePort, getTestWorldWithOptions, testWithWorld, DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
-import { activeSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
+import { activeSitePrincipal, HAIBUN_SITE_KEY_ENV } from "@haibun/core/lib/domains/host-id.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { PRINCIPAL_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { hostHandshake, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import type { TClusteredQuads } from "@haibun/core/lib/quad-types.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
@@ -94,6 +97,34 @@ capture the federated clustered read
 		const principals = captured?.clusters.find((c) => c.type === PRINCIPAL_LABEL);
 		expect(principals?.sampledSubjects.length).toBeGreaterThan(0);
 		for (const s of principals?.sampledSubjects ?? []) expect(principals?.sites?.[s]).toBe("did:site:0.1");
+	});
+
+	it.each(["did:web:victim.example", "did:site:0"])("takes no name but one its default principal assigns from a peer that answers %s", async (stated) => {
+		const world = getTestWorldWithOptions({
+			...DEF_PROTO_OPTIONS,
+			moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(await freePort()), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },
+		});
+		const own = activeSitePrincipal(world);
+		const peer = createServer((request, response) => {
+			response.setHeader("Content-Type", MEDIA_TYPE.json);
+			response.end(JSON.stringify(request.url === HANDSHAKE_PATH ? hostHandshake(0, own) : { site: stated }));
+		});
+		const port = await freePort();
+		await new Promise<void>((listening) => peer.listen(port, "127.0.0.1", listening));
+		try {
+			const feature = {
+				path: "/features/federate-stated-name.feature",
+				content: `webserver is listening for "federate-stated"\npresent authority as "reader"\nfederate graph reads from "http://127.0.0.1:${port}"\n`,
+			};
+			const steppers = [WebServerStepper, ShuStepper, MonitorStepper, GraphSourceStepper, AuthorityStepper, FakeAuthorityStepper, ResourcesStepper, StorageFS, LogicStepper];
+			const result = await testWithWorld(world, [feature], steppers);
+			expect(activeSitePrincipal(world)).toBe(own);
+			expect(result.ok).toBe(false);
+			expect(JSON.stringify(result.failure)).toContain(HAIBUN_SITE_KEY_ENV);
+			expect(await recordOf(world.shared.getStore(), PRINCIPAL_LABEL, stated, AccessQuery.all)).toBeUndefined();
+		} finally {
+			peer.close();
+		}
 	});
 
 	it("federates a separate instance that a haibun step starts without a site collision and stamps each peer subject with the peer's site", { timeout: 60_000 }, async () => {

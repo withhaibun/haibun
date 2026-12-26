@@ -28,7 +28,7 @@ import { actingFor, confinedCall, inCall, runAuthorizedWith, runInCall, runState
 import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, READS_NOTHING_ITSELF, widening, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { RefusedCall, RELOAD } from "../lib/transport/domains/rpc-wire.js";
-import { activeSitePrincipal, SITE_DID_PREFIX } from "../lib/domains/host-id.js";
+import { activeSitePrincipal, assignedSiteNumber, assignedSitePrincipal } from "../lib/domains/host-id.js";
 import { Access, PRINCIPAL_LABEL } from "../lib/domains/resources.js";
 import { principalDomainDefinition } from "../lib/domains/resource-domains.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
@@ -138,12 +138,10 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				const world = this.getWorld();
 				const store = world.shared.getStore();
 				const myId = activeSitePrincipal(world);
-				const local = myId.startsWith(SITE_DID_PREFIX) ? myId.slice(SITE_DID_PREFIX.length) : myId.replace(/^did:/, "").replace(/:/g, ".");
-				const prefix = `${SITE_DID_PREFIX}${local}.`;
 				const ids = await store.distinctPropertyValues(PRINCIPAL_LABEL, "id");
 				if (ids.saturated) return actionNotOK(`the store holds more than ${ids.total} principals, so a principal number isn't assigned from a list that stops at ${ids.total}`);
-				const taken = ids.values.filter((id) => id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length))).map((id) => Number(id.slice(prefix.length)));
-				const assigned = `${prefix}${taken.length === 0 ? 1 : Math.max(...taken) + 1}`;
+				const taken = ids.values.map((id) => assignedSiteNumber(myId, id)).filter((number) => number !== undefined);
+				const assigned = assignedSitePrincipal(myId, Math.max(0, ...taken) + 1);
 				const now = recordTime(world);
 				await persistPrincipalIndividual(world, { id: myId, controller: myId, generatedAtTime: now });
 				await persistPrincipalIndividual(world, { id: assigned, controller: assigned, generatedAtTime: now });

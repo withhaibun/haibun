@@ -8,6 +8,8 @@
  * hostId follows OpenTelemetry's `service.instance.id` convention. A haibun instance is a service instance.
  */
 import { heldEnvironment } from "../actuality/domains/held-module-options.js";
+import { refusalError } from "../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "./refusal-terms.js";
 
 export const HAIBUN_HOST_ID_ENV = "HAIBUN_HOST_ID";
 export const DEFAULT_HOST_ID = 0;
@@ -60,18 +62,41 @@ export function hasDefaultSitePrincipal(world: TSitePrincipalWorld, env: Record<
 	return activeSitePrincipal(world, env) === `${SITE_DID_PREFIX}${resolveHostId(env)}` && !env[HAIBUN_SITE_KEY_ENV];
 }
 
-/** The refusal of a principal that isn't a DID, which names the principal it was given. */
-export const adoptSitePrincipalRefusal = (principal: string): string => `adoptSitePrincipal: expected a DID, got "${principal}"`;
+/** What the principals that the site `assigner` assigns start with: `did:site:<assigner>.`, where an assigner that isn't a `did:site:` is named by its DID's parts joined by dots. */
+const assignedPrefix = (assigner: string): string =>
+	`${SITE_DID_PREFIX}${assigner.startsWith(SITE_DID_PREFIX) ? assigner.slice(SITE_DID_PREFIX.length) : assigner.replace(/^did:/, "").replace(/:/g, ".")}.`;
 
+/** The principal the site `assigner` assigns to the `number`th site it names. */
+export const assignedSitePrincipal = (assigner: string, number: number): string => `${assignedPrefix(assigner)}${number}`;
+
+/** The number of the principal `principal` among those the site `assigner` assigns, or undefined where it isn't one of them. */
+export function assignedSiteNumber(assigner: string, principal: string): number | undefined {
+	const number = Number(principal.slice(assignedPrefix(assigner).length));
+	return Number.isSafeInteger(number) && number > 0 && principal === assignedSitePrincipal(assigner, number) ? number : undefined;
+}
+
+/** Why a site doesn't adopt a principal where it carries one that its operator or a peer gave it. */
+export const namedSiteIssue = (principal: string): string =>
+	`this site is already named ${principal}, so it doesn't take a name from a peer. Give each site of a federation its own name`;
+/** Why a site doesn't adopt `stated`, which a peer that carries its default principal `own` didn't assign as a site assigns one. */
+export const unassignedPrincipalIssue = (stated: string, own: string): string =>
+	`a peer assigned ${JSON.stringify(stated)}, and a site that carries ${own} assigns only ${own} followed by a dot and a number. Name this site, so it needs no name from a peer`;
+
+/** Throws where this instance doesn't take a name from a peer: its operator named it, or it adopted a name. */
+export function assertAdoptsSitePrincipal(world: TSitePrincipalWorld, env: Record<string, string | undefined> = heldEnvironment()): void {
+	if (!hasDefaultSitePrincipal(world, env)) throw refusalError(fieldRefusal(HAIBUN_SITE_KEY_ENV, namedSiteIssue(activeSitePrincipal(world, env))));
+}
+
+// C-DECISION: an instance asks for a name only where the peer carries the same default principal, so the names it takes are those that principal assigns. A peer states its answer, so any other
+// answer, such as another party's DID, is refused here, whichever caller passes it.
 /**
- * Stores a site principal that a peer assigned. Site principals must be unique within a federation, and the default
- * `did:site:0` is valid only for an isolated instance. `federate graph reads from {where}` requests a name from the peer
- * when this instance's default principal matches the peer's principal. adoptSitePrincipal stores that name in the
- * world's runtime keys. A caller calls adoptSitePrincipal only when hasDefaultSitePrincipal is true, so an operator-set
- * principal isn't overwritten.
+ * Stores the site principal a peer assigned, one that a site carrying this instance's default principal assigns (`assignedSitePrincipal`). Site principals must be unique within a federation, and
+ * the default `did:site:0` is valid only for an isolated instance. `federate graph reads from {where}` requests a name from the peer when this instance's default principal matches the peer's.
  */
-export function adoptSitePrincipal(world: TSitePrincipalWorld, principal: string): void {
-	if (!principal.startsWith("did:")) throw new Error(adoptSitePrincipalRefusal(principal));
+export function adoptSitePrincipal(world: TSitePrincipalWorld, principal: string, env: Record<string, string | undefined> = heldEnvironment()): void {
+	assertAdoptsSitePrincipal(world, env);
+	const own = activeSitePrincipal(world, env);
+	if (assignedSiteNumber(own, principal) === undefined) throw refusalError(fieldRefusal(HAIBUN_SITE_KEY_ENV, unassignedPrincipalIssue(principal, own)));
 	world.runtime.keys[ADOPTED_SITE_PRINCIPAL] = principal;
 }
 

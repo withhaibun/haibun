@@ -9,10 +9,15 @@ import {
 	SYNTHETIC_FEATURE_NUM,
 	activeSitePrincipal,
 	adoptSitePrincipal,
-	adoptSitePrincipalRefusal,
+	assignedSiteNumber,
+	assignedSitePrincipal,
 	hasDefaultSitePrincipal,
+	namedSiteIssue,
+	unassignedPrincipalIssue,
 	HAIBUN_SITE_KEY_ENV,
 } from "./host-id.js";
+import { refusalError } from "../transport/domains/rpc-wire.js";
+import { fieldRefusal } from "./refusal-terms.js";
 
 describe("resolveHostId", () => {
 	it("returns default when env var is absent", () => {
@@ -95,12 +100,46 @@ describe("activeSitePrincipal / adoptSitePrincipal", () => {
 
 	it("an adopted principal (peer-assigned at federation) overrides the default for actuality", () => {
 		const world = worldWith();
-		adoptSitePrincipal(world, "did:site:main.1");
-		expect(activeSitePrincipal(world, {})).toBe("did:site:main.1");
+		adoptSitePrincipal(world, "did:site:0.1", {});
+		expect(activeSitePrincipal(world, {})).toBe("did:site:0.1");
 		expect(hasDefaultSitePrincipal(world, {})).toBe(false);
 	});
 
-	it("refuses to adopt a non-DID", () => {
-		expect(() => adoptSitePrincipal(worldWith(), "main.1")).toThrow(adoptSitePrincipalRefusal("main.1"));
+	const refusedAs = (issue: string) => refusalError(fieldRefusal(HAIBUN_SITE_KEY_ENV, issue));
+
+	it.each([
+		"main.1",
+		"did:web:victim.example",
+		"did:key:z6MkVictim",
+		"did:site:main.1",
+		"did:site:0",
+		"did:site:0.",
+		"did:site:0.0",
+		"did:site:0.01",
+		"did:site:0.1.1",
+		"did:site:0.1e3",
+		"did:site:0.-1",
+		"did:site:0:1",
+	])("adopts only a name that a site carrying its default principal assigns, and not %s", (stated) => {
+		const world = worldWith();
+		expect(() => adoptSitePrincipal(world, stated, {})).toThrow(refusedAs(unassignedPrincipalIssue(stated, "did:site:0")));
+		expect(activeSitePrincipal(world, {})).toBe("did:site:0");
+	});
+
+	it("takes no name where its operator named it, or a peer did", () => {
+		const env = { [HAIBUN_SITE_KEY_ENV]: "remote" };
+		expect(() => adoptSitePrincipal(worldWith(), "did:site:remote.1", env)).toThrow(refusedAs(namedSiteIssue("did:site:remote")));
+		const named = worldWith();
+		adoptSitePrincipal(named, "did:site:0.1", {});
+		expect(() => adoptSitePrincipal(named, "did:site:0.1.1", {})).toThrow(refusedAs(namedSiteIssue("did:site:0.1")));
+	});
+
+	it.each([
+		["did:site:0", "did:site:0.2"],
+		["did:site:0.1", "did:site:0.1.2"],
+		["did:web:host.example", "did:site:web.host.example.2"],
+	])("the site %s assigns %s, whose number it reads back", (assigner, assigned) => {
+		expect(assignedSitePrincipal(assigner, 2)).toBe(assigned);
+		expect(assignedSiteNumber(assigner, assigned)).toBe(2);
 	});
 });
