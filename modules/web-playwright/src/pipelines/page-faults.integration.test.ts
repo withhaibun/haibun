@@ -53,6 +53,11 @@ const PAGE = `<main data-concern="${concerns.region}"><div data-concern="${conce
 
 /** The path of the page that draws the fault as it loads. */
 const DRAWN_AT_LOAD = "/drawn";
+/** The path of a page that draws two faults, each an element that states its cause in a shadow tree of its own beside a style. */
+const DRAWN_BY_COMPONENTS = "/components";
+const COMPONENT_CAUSES = ["the first record isn't held", "the second record isn't held"];
+const COMPONENTS = `<main data-concern="${concerns.region}">${COMPONENT_CAUSES.map(() => `<x-cause data-concern="${concerns["fault-cause"]}"></x-cause>`).join("")}</main>
+<script>${JSON.stringify(COMPONENT_CAUSES)}.forEach((cause, at) => { document.querySelectorAll("x-cause")[at].attachShadow({ mode: "open" }).innerHTML = "<style>b {}</style><b>" + cause + "</b>"; });</script>`;
 
 const steppers = [WebPlaywright, VariablesStepper, StorageMem, LogicStepper, Haibun, PageTargetsStepper];
 const moduleOptions = {
@@ -64,7 +69,8 @@ const moduleOptions = {
 let server: Server;
 let site: string;
 beforeAll(async () => {
-	server = createServer(({ url }, response) => response.writeHead(200, { "content-type": "text/html" }).end(url === DRAWN_AT_LOAD ? `${PAGE}<script>draw()</script>` : PAGE));
+	const pages: Record<string, string> = { [DRAWN_AT_LOAD]: `${PAGE}<script>draw()</script>`, [DRAWN_BY_COMPONENTS]: COMPONENTS };
+	server = createServer(({ url }, response) => response.writeHead(200, { "content-type": "text/html" }).end(pages[url ?? ""] ?? PAGE));
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	site = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
 });
@@ -139,6 +145,15 @@ describe("a fault a page draws as it loads", { timeout: 30_000 }, () => {
 		const last = `wait for ${targets.region}`;
 		const res = await failing([loaded(), "reload page", last]);
 		expect(failures(res)).toEqual([[last, unread(loaded())]]);
+	});
+});
+
+describe("a fault whose element states its cause in a shadow tree", { timeout: 30_000 }, () => {
+	it("is identified by the words the page shows, so two causes are two faults", async () => {
+		const line = `go to the "${new URL(DRAWN_BY_COMPONENTS, site)}" webpage`;
+		const [[at, said] = []] = failures(await failing([line])) ?? [];
+		expect(at).toBe(line);
+		for (const cause of COMPONENT_CAUSES) expect(said).toContain(unreadFaultSaid({ cause, component: concerns.region, after: line, target: targets["fault-cause"] }));
 	});
 });
 

@@ -14,6 +14,7 @@ import type { TFeatureStep, TResolvedFeature } from "@haibun/core/lib/steps/doma
 import { placeInFeature } from "@haibun/core/lib/domains/protocol.js";
 import { lastLinePlace } from "@haibun/core/lib/actuality/derivations/line-places.js";
 import type { TPageTargets } from "../derivations/page-target.js";
+import { readText } from "./composed-text.js";
 import type { TLocatedTarget } from "./locate.js";
 
 /** A fault no line read, as its failure states it: its cause, its component, the line after which the page first drew it, and the
@@ -52,8 +53,9 @@ async function readElements(page: Page, faults: ElementHandle[], located: readon
 	const onPage = located.filter(({ locator }) => locator.page() === page);
 	const reached: ElementHandle[] = (await Promise.all(onPage.map(({ locator }) => locator.elementHandles()))).flat();
 	try {
+		const caused = await Promise.all(faults.map(async (fault) => ({ fault, cause: (await readText(fault)).replace(/\s+/g, " ").trim() })));
 		return await page.evaluate(
-			({ faults, reached, held, attribute, none }) => {
+			({ caused, reached, held, attribute, none }) => {
 				const writtenOf = (element: Element) => ({ concern: element.getAttribute(attribute.concern) ?? "", key: element.getAttribute(attribute.key) ?? undefined });
 				const componentOf = (from: Element): string => {
 					let at: Node | null = from.parentNode;
@@ -64,14 +66,14 @@ async function readElements(page: Page, faults: ElementHandle[], located: readon
 					}
 					return none;
 				};
-				return (faults as Element[]).map((fault) => {
+				return (caused as { fault: Element; cause: string }[]).map(({ fault, cause }) => {
 					const root = fault.getRootNode();
 					const shadow = root instanceof ShadowRoot ? root : undefined;
 					const near = [fault, ...(shadow === undefined ? [] : [shadow.host, ...shadow.querySelectorAll(`[${attribute.concern}]`)])].filter((element) =>
 						element.hasAttribute(attribute.concern),
 					);
 					return {
-						cause: fault.textContent.replace(/\s+/g, " ").trim(),
+						cause,
 						component: componentOf(shadow === undefined ? fault : shadow.host),
 						...writtenOf(fault),
 						near: near.map(writtenOf),
@@ -80,7 +82,7 @@ async function readElements(page: Page, faults: ElementHandle[], located: readon
 					};
 				});
 			},
-			{ faults, reached, held, attribute: CONCERN_ATTRIBUTE, none: NO_COMPONENT },
+			{ caused, reached, held, attribute: CONCERN_ATTRIBUTE, none: NO_COMPONENT },
 		);
 	} finally {
 		await Promise.all(reached.map((handle) => handle.dispose()));
