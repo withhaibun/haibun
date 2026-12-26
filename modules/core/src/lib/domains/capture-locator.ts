@@ -2,8 +2,9 @@
  * Where actuality's captures are: the instance's artifact directory, a feature's directory in it, and the path that names an artifact's file
  * in it, which the artifact's record states and its address holds.
  */
-import { isAbsolute, join, relative, resolve, sep } from "path";
+import { join, relative, resolve, sep } from "path";
 import type { TBaseOptions } from "../actuality/domains/world.js";
+import { isBelow } from "./confine-path.js";
 import { CAPTURE } from "./protocol.js";
 import { TTag } from "./ttag.js";
 import { slugify } from "./util.js";
@@ -21,12 +22,6 @@ export const captureLocator = (options: TBaseOptions, tag: TTag, ...where: (stri
 	const featn = `featn-${tag.featureNum}${tag.featureName ? `-${slugify(tag.featureName)}` : ""}`;
 	return [artifactRootOf(options), join(...[tag.key, featn].concat(where.filter((w) => w !== undefined)))].join("/");
 };
-
-/** Returns whether `path` is below the directory `dir`, both absolute. A directory isn't below itself. */
-export function isBelow(dir: string, path: string): boolean {
-	const below = relative(dir, path);
-	return below !== "" && below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
-}
 
 /** The refusal of a file that isn't in the instance's artifact directory `root`, so no artifact path names it. */
 export const notAnArtifactFileRefusal = (file: string, root: string): string =>

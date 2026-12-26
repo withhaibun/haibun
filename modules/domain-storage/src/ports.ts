@@ -26,6 +26,8 @@ export type TStorageFiles = {
 	writeFileBuffer(file: string, contents: Buffer): void;
 	/** Writes a file only its owner reads, making its directory where it doesn't exist, and refuses a file that exists. */
 	writePrivateFile(file: string, contents: string): void;
+	/** Throws where another user of the host can read or change the file or the directory at `path`. */
+	requirePrivate(path: string): void;
 	mkdir(dir: string): void;
 	mkdirp(dir: string): void;
 	exists(path: string): boolean;

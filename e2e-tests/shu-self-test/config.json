@@ -13,6 +13,8 @@
 		"@haibun/storage-fs/storage-fs"
 	],
 	"options": {
+		"READ_DIRECTORIES": "capture",
+		"WRITE_DIRECTORIES": "capture",
 		"ENV": "shu_test_password=ISECRET_shu_test"
 	},
 	"moduleOptions": {

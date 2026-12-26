@@ -597,6 +597,7 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 		...protoOptions,
 		clock: ports.clock,
 		resolveOrigin: ports.resolveOrigin,
+		hostPaths: ports.hostPaths,
 		recordStatesPorts: ports.recordStatesPorts,
 		bases,
 	};

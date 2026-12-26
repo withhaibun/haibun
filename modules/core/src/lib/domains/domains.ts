@@ -134,8 +134,14 @@ export const DOMAIN_BOOLEAN = "boolean";
 export const LINE_COMMENT_MARK = ";;";
 /** The text of a line comment, after `;;`. */
 export const DOMAIN_LINE_COMMENT = "line-comment";
-/** A file or directory's path, as a storage or the file system reads it. */
+/** A path of the host that a step reads or writes, which the directories the configuration states bound (`HostFiles`). */
 export const DOMAIN_FILE_PATH = "file-path";
+/** A git repository a step reads: one of the checkouts the instance's own sources are in, or one in a directory whose files a step may read (`HostFiles`). */
+export const DOMAIN_REPOSITORY = "repository";
+/** The domains of a path of the host, whose step requires an action of the host's files and receives the path that was judged. */
+export const HOST_PATH_DOMAINS: readonly string[] = [DOMAIN_FILE_PATH, DOMAIN_REPOSITORY];
+/** The path of a source, from the project's root, as the project's files and the record of a source name it. */
+export const DOMAIN_SOURCE_PATH = "source-path";
 /** The path a web server serves something at, such as `/shu`. */
 export const DOMAIN_ROUTE = "route";
 /** A step's place in actuality: its dot-joined sequence path, such as `0.1.5.3`, or an id that begins with one. */
@@ -222,6 +228,8 @@ export interface DomainTypes {
 	[DOMAIN_DOMAIN_NAME]: z.output<typeof NameSchema>;
 	[DOMAIN_GLOB]: TStepValue;
 	[DOMAIN_FILE_PATH]: z.output<typeof NameSchema>;
+	[DOMAIN_REPOSITORY]: z.output<typeof NameSchema>;
+	[DOMAIN_SOURCE_PATH]: z.output<typeof NameSchema>;
 	[DOMAIN_TITLE]: z.output<typeof NameSchema>;
 	[DOMAIN_WAYPOINT_ARGUMENT]: z.output<typeof NameSchema>;
 	[DOMAIN_ROUTE]: z.output<typeof NameSchema>;
@@ -295,6 +303,8 @@ const PRIMITIVE_DOMAINS: ReadonlySet<string> = new Set<string>([
 	DOMAIN_STEPPER_NAME,
 	DOMAIN_GLOB,
 	DOMAIN_FILE_PATH,
+	DOMAIN_REPOSITORY,
+	DOMAIN_SOURCE_PATH,
 	DOMAIN_ROUTE,
 	DOMAIN_TITLE,
 ]);

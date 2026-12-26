@@ -110,7 +110,7 @@ import { captureScreenshot } from "./pipelines/screenshots.js";
 import type { TBrowserOptions, TBrowserRelay, TTwin } from "./ports.js";
 import { browserPorts, closeBrowsers, serveRelay, type TBrowserPorts } from "./root.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
-import { declareSteps, type TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareSteps, keepsPath, type TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The action that attaches a browser a person runs to the relay. */
@@ -165,7 +165,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			parse: stringOrError,
 		},
 		DEVTOOLS: { desc: "show browser devtools (true or false)", parse: (input: string) => boolOrError(input) },
-		[WebPlaywright.PERSISTENT_DIRECTORY]: { directory: true, desc: "the directory of a launched browser's profile, kept across runs", parse: stringOrError },
+		[WebPlaywright.PERSISTENT_DIRECTORY]: { directory: true, desc: "the directory of a launched browser's profile, kept across runs", parse: stringOrError, keeps: keepsPath },
 		ARGS: {
 			desc: "the browser's arguments, separated by semicolons",
 			parse: (input: string) => (input.includes(RESOLVER_RULES) ? { parseError: RESOLVER_RULES_REFUSED } : stringOrError(input)),
@@ -909,7 +909,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			acceptEndpointRequest: {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
-				gwta: `accept {accept: ${DOMAIN_MEDIA_TYPE}} using ${HTTP} {method: ${DOMAIN_HTTP_METHOD_WITHOUT_BODY}} to {endpoint: ${DOMAIN_LINK}}( as {name: ${DOMAIN_FILE_PATH}})?`,
+				gwta: `accept {accept: ${DOMAIN_MEDIA_TYPE}} using ${HTTP} {method: ${DOMAIN_HTTP_METHOD_WITHOUT_BODY}} to {endpoint: ${DOMAIN_LINK}}( as {name: ${DOMAIN_TEXT}})?`,
 				description:
 					"Makes the HTTP request of the method to the endpoint inside the page, with the Accept header set to the media type named, optionally saving a binary response with the given name, and returns its response as the step's product.",
 				// The response is the step's product, and the HttpRequest, HttpHost and HttpClient records the request observes

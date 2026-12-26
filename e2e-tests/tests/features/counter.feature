@@ -5,7 +5,7 @@ Scenario: A form and counter
     This scenario is written twice, here and as counter.feature.ts, so the two ways of writing a feature are shown to describe one run. The two copies aren't redundant: together they are the only proof that gherkin and kireji express the same thing.
     given username as 10 random characters
 
-    serve files at "/static" from "counter"
+    serve files at "/static" from "files/counter"
     webserver is listening for "counter"
     start the "tally" route at "/count"
     

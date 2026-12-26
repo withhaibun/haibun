@@ -9,7 +9,7 @@ const { serveFilesAt, isListening } = withAction(new WebServerStepper());
 
 export const backgrounds: TKirejiExport = {
 	"Opened page": [
-		serveFilesAt({ where: '"/"', loc: '"site"' }),
+		serveFilesAt({ where: '"/"', loc: '"files/site"' }),
 		isListening({ why: '"once-pages"' }),
 		gotoPage({ name: `"${configuredServiceHost()}/"` }),
 		waitFor({ target: `"${OPEN_VIEW}"` }),

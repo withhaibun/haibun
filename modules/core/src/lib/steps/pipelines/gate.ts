@@ -43,14 +43,14 @@ export function authorizeToolCapability(step: TGatedStep, call: TCallContext | u
 }
 
 /** Refuses the call in progress where it may not do what `action` names, which only some calls of a step require, as an argument of the
- *  call determines: a page's address that opens a file, or a directory git doesn't track. A step every call of which requires the action
- *  states it in `alsoRequires`. `why`, where it is stated, is what the refusal says of the call. Work outside every call is actuality's own. */
+ *  call determines: a file of the host, or the address of an extension's page. A step every call of which requires the action
+ *  states it in `alsoRequires`. Work outside every call is actuality's own. */
 // C-DECISION: a granted change request runs the actions its step's definition states, which its attesters read, so where the quorum lists an action
 // that only an argument determines, a call that requires it is refused as an invoked call too.
-export function requireHeld({ runtime }: Pick<TWorld, "runtime">, action: typeof READ_FILES_ACTION | typeof WRITE_FILES_ACTION, why?: string): void {
+export function requireHeld({ runtime }: Pick<TWorld, "runtime">, action: typeof READ_FILES_ACTION | typeof WRITE_FILES_ACTION): void {
 	const call = inCall();
 	const refusal = call === undefined ? undefined : actionRefusal(action, call, runtime.quorum);
-	if (refusal !== undefined) throw new CausedRefusal(refusal.refused, refusal.remedy, why);
+	if (refusal !== undefined) throw new CausedRefusal(refusal.refused, refusal.remedy);
 }
 
 /** A caller from outside actuality as its refusal reads it: `delegate`, the key it proved, where it proves a delegation of this instance, and

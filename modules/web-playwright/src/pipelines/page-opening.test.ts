@@ -1,23 +1,50 @@
+import { symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
-import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
+import { unreachedPathRefusal } from "@haibun/core/lib/steps/pipelines/host-files.js";
+import { callerAt, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
-import { caveatRefusal, getDefaultWorld, inPrivateTurn, LOOPBACK_CAVEAT, turnRefusalFrom, underCaveat } from "@haibun/core/lib/test/lib.js";
+import { caveatRefusal, getDefaultWorld, getTestWorldWithOptions, inPrivateTurn, LOOPBACK_CAVEAT, reachingFiles, turnRefusalFrom, underCaveat } from "@haibun/core/lib/test/lib.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { WEB_PLAYWRIGHT_ACTIONS } from "../domains/actions.js";
-import { ownDocumentReceiver, PageOpening } from "./page-opening.js";
+import { ownDocumentReceiver, PageOpening, unopenedSchemeRefusal } from "./page-opening.js";
 
 const PAGE = "http://localhost:8223/app#?col=index";
 
 describe("an address a page opens", () => {
 	const openedBy = (held: string[], address: string) => () =>
 		runInCall(callerAt({ held, principal: undefined }), () => new PageOpening(getDefaultWorld()).require(new URL(address)));
-	it("requires the read of the host's files where its scheme isn't the web's or a document's own", () => {
-		for (const address of ["file:///etc/hostname", "view-source:file:///etc/hostname", "chrome://version"]) {
-			expect(openedBy([WEB_PLAYWRIGHT_ACTIONS.act], address), address).toThrow(lacksActionSaid(READ_FILES_ACTION));
-			expect(openedBy([WEB_PLAYWRIGHT_ACTIONS.act, READ_FILES_ACTION], address), address).not.toThrow();
-		}
+	it("is refused to every caller where its scheme wraps another or opens a page of the browser's own, and requires the read of the host's files for an extension's page", () => {
+		for (const address of ["view-source:file:///etc/hostname", "chrome://version"])
+			for (const held of [WEB_PLAYWRIGHT_ACTIONS.act, EVERY_ACTION])
+				expect(openedBy([held], address), `${address} for ${held}`).toThrow(unopenedSchemeRefusal(new URL(address).protocol));
+		const extension = "chrome-extension://abcdefghijklmnop/page.html";
+		expect(openedBy([WEB_PLAYWRIGHT_ACTIONS.act], extension)).toThrow(lacksActionSaid(READ_FILES_ACTION));
+		expect(openedBy([WEB_PLAYWRIGHT_ACTIONS.act, READ_FILES_ACTION], extension)).not.toThrow();
 		for (const address of [PAGE, "about:blank", "data:text/html,<p>a page</p>"]) expect(openedBy([WEB_PLAYWRIGHT_ACTIONS.act], address), address).not.toThrow();
+	});
+	it("is a file of the host only for a line that acts with all of the instance's own authority, by the path it is at, in a directory whose files a step may read", async () => {
+		const dir = testTempDir("page-file-");
+		const [saved, linked] = ["saved.html", "linked.html"].map((name) => join(dir, name)) as [string, string];
+		writeFileSync(saved, "<p>a saved report</p>");
+		symlinkSync(saved, linked);
+		const world = getTestWorldWithOptions({ options: reachingFiles({ read: [dir] }), moduleOptions: {} });
+		const opening = async (path: string) => new PageOpening(world).require(pathToFileURL(path));
+		const asLine = (held: string[], path: string) => runAuthorizedWith(held, () => opening(path));
+		await expect(asLine(RUN_AUTHORITY, saved)).resolves.toBeUndefined();
+		await expect(asLine([WEB_PLAYWRIGHT_ACTIONS.act, READ_FILES_ACTION], saved), "a line that holds fewer actions, as one that acts for a caller does").rejects.toThrow(
+			unopenedSchemeRefusal("file:"),
+		);
+		const outside = callerAt({ held: RUN_AUTHORITY, principal: undefined });
+		await expect(
+			runInCall(outside, () => opening(saved)),
+			"a call from outside, though its caller holds every action",
+		).rejects.toThrow(unopenedSchemeRefusal("file:"));
+		for (const path of ["/etc/hostname", linked, join(dir, ".env")]) await expect(asLine(RUN_AUTHORITY, path), path).rejects.toThrow(unreachedPathRefusal("read", path));
 	});
 	it("is held to a host caveat of its call where it is a web address, and not where the address holds its own document", async () => {
 		const opening = (address: string) => underCaveat(LOOPBACK_CAVEAT, [WEB_PLAYWRIGHT_ACTIONS.act], async () => new PageOpening(getDefaultWorld()).require(new URL(address)));

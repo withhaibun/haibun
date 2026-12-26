@@ -5,7 +5,8 @@
 import { dirname, resolve, relative } from "path";
 import * as z from "zod";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { artifactFileOf, artifactPathOf, artifactRootOf, captureLocator, isBelow } from "@haibun/core/lib/domains/capture-locator.js";
+import { artifactFileOf, artifactPathOf, artifactRootOf, captureLocator } from "@haibun/core/lib/domains/capture-locator.js";
+import { isBelow } from "@haibun/core/lib/domains/confine-path.js";
 import type { TModuleOptions, TBaseOptions } from "@haibun/core/lib/world.js";
 import type { TTag } from "@haibun/core/lib/domains/ttag.js";
 import type { IFile, TByteRange, TStorageFiles } from "../ports.js";
@@ -104,6 +105,8 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 	/** Write a file only its owner reads, making its directory where it doesn't exist. A file that exists is refused, so
 	 *  what is kept there, such as a key, isn't replaced. */
 	writePrivateFile = (file: string, contents: string): void => this.files.writePrivateFile(file, contents);
+	/** Throws where another user of the host can read or change the file or the directory at `path`, such as one that keeps a key. */
+	requirePrivate = (path: string): void => this.files.requirePrivate(path);
 	mkdir = (dir: string): void => this.files.mkdir(dir);
 	mkdirp = (dir: string): void => this.files.mkdirp(dir);
 	exists = (path: string): boolean => this.files.exists(path);

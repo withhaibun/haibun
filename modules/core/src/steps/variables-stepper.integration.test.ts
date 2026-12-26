@@ -1,8 +1,9 @@
+import { resolve } from "node:path";
 import v8 from "node:v8";
 import { runInNewContext } from "node:vm";
 import { it, expect, describe } from "vitest";
 
-import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults, TEST_BASE_OPTIONS } from "../lib/test/lib.js";
+import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults, reachingFiles, TEST_BASE_OPTIONS } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper, {
 	domainRejectsValueLead,
@@ -684,9 +685,10 @@ describe("a source property compared at the source", () => {
 		};
 	}
 	const withStorage = [...steppers, FakeStorage];
+	const reaching = { options: reachingFiles({ read: [resolve()] }), moduleOptions: {} };
 
 	it("checks a property through the domain's evaluator, without copying it", async () => {
-		const res = await passWithDefaults(`given f as file-path:"a.txt"\nvariable f.text contains "ααα"`, withStorage);
+		const res = await passWithDefaults(`given f as file-path:"a.txt"\nvariable f.text contains "ααα"`, withStorage, reaching);
 		expect(res.ok).toBe(true);
 	});
 
@@ -696,47 +698,47 @@ describe("a source property compared at the source", () => {
 	});
 
 	it("matches a property's text through the evaluator, without copying it", async () => {
-		const res = await passWithDefaults(`given f as file-path:"a.txt"\nmatches f.text with "*α*"`, withStorage);
+		const res = await passWithDefaults(`given f as file-path:"a.txt"\nmatches f.text with "*α*"`, withStorage, reaching);
 		expect(res.ok).toBe(true);
-		const miss = await failWithDefaults(`given f as file-path:"a.txt"\nmatches f.text with "*β*"`, withStorage);
+		const miss = await failWithDefaults(`given f as file-path:"a.txt"\nmatches f.text with "*β*"`, withStorage, reaching);
 		expect(miss.ok).toBe(false);
 		expect(JSON.stringify(miss.featureResults), "the refusal states the in-place read").toMatch(readInPlace({ matches: false, byteLength: 10 }));
 	});
 
 	it("checks a property of a CURIE through the domain's evaluator, without copying it", async () => {
-		expect((await passWithDefaults('variable FilePath:"a.txt".text contains "ααα"', withStorage)).ok).toBe(true);
-		const miss = await failWithDefaults('variable FilePath:"a.txt".text contains "β"', withStorage);
+		expect((await passWithDefaults('variable FilePath:"a.txt".text contains "ααα"', withStorage, reaching)).ok).toBe(true);
+		const miss = await failWithDefaults('variable FilePath:"a.txt".text contains "β"', withStorage, reaching);
 		expect(JSON.stringify(miss.featureResults), "the refusal states the in-place read").toMatch(readInPlace({ matches: false, byteLength: 10 }));
 	});
 
 	it("reads a source property named by a CURIE, whose capitalized label matches through the kebab-case domain", async () => {
-		const res = await passWithDefaults(`given t as FilePath:"a.txt".text\nvariable t contains "ααα"\nvariable FilePath:"a.txt".exists is "true"`, withStorage);
+		const res = await passWithDefaults(`given t as FilePath:"a.txt".text\nvariable t contains "ααα"\nvariable FilePath:"a.txt".exists is "true"`, withStorage, reaching);
 		const failed = res.featureResults[0]?.stepResults.find((step) => !step.ok);
 		expect(failed?.in, JSON.stringify(failed ?? null)).toBeUndefined();
 		expect(res.ok).toBe(true);
 	});
 
 	it("refuses a comparison whose verdict is false", async () => {
-		const res = await failWithDefaults(`given f as file-path:"a.txt"\nvariable f.text is "β"`, withStorage);
+		const res = await failWithDefaults(`given f as file-path:"a.txt"\nvariable f.text is "β"`, withStorage, reaching);
 		expect(res.ok).toBe(false);
 	});
 
 	it("copies a property value within its ceiling on set", async () => {
-		const res = await passWithDefaults(`given f as file-path:"a.txt"\ngiven t as f.text\nvariable t is "ααααα"`, withStorage);
+		const res = await passWithDefaults(`given f as file-path:"a.txt"\ngiven t as f.text\nvariable t is "ααααα"`, withStorage, reaching);
 		expect(res.ok).toBe(true);
 	});
 
 	it("refuses a copy over the ceiling, stating both counts", async () => {
-		const res = await failWithDefaults(`given f as file-path:"big.txt"\ngiven t as f.text`, withStorage);
+		const res = await failWithDefaults(`given f as file-path:"big.txt"\ngiven t as f.text`, withStorage, reaching);
 		expect(JSON.stringify(res.featureResults)).toMatch(sourceValueOverCeilingRefusal(4 * 1024 * 1024 + 1, 4 * 1024 * 1024));
 	});
 
 	it("keeps the heap flat over a thousand reads of a large property", { timeout: 120_000 }, async () => {
 		const read = 'variable f.text contains "x"';
 		const feature = [{ path: "/features/heap.feature", content: `given f as file-path:"big.txt"\n${`${read}\n`.repeat(1_001)}` }];
-		await passWithDefaults(feature, withStorage);
+		await passWithDefaults(feature, withStorage, reaching);
 		const before = retainedHeap();
-		const res = await passWithDefaults(feature, withStorage);
+		const res = await passWithDefaults(feature, withStorage, reaching);
 		expect(res.ok).toBe(true);
 		const growth = retainedHeap() - before;
 		expect(growth, "a thousand reads of a four-megabyte text hold its bytes at most a few times over").toBeLessThan(64 * 1024 * 1024);

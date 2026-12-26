@@ -1,7 +1,7 @@
 
 Scenario: Elements
   Backgrounds: int/web-server
-  serve files at "/static" from "elements"
+  serve files at "/static" from "files/elements"
   webserver is listening for "elements"
   given elements page as "{Web Server}/static/elements.html"
   go to the elements page webpage

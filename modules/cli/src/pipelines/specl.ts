@@ -9,9 +9,6 @@ import type { TConfigFiles } from "../ports.js";
 import type { TBase } from "@haibun/core/lib/world.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 
-/** The file of a run's starting directory that holds the values of the external services its features use. */
-export const DOTENV = ".env";
-
 /** Returns whether a run reads the .env file of its starting directory: where its configuration states `dotenv`. A configuration
  *  that doesn't state it runs the same with or without the file. */
 export const readsDotenv = (specl: TSpecl): boolean => specl.dotenv === true;

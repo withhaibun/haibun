@@ -251,6 +251,7 @@ declare module "@haibun/core/lib/domains/domains.js" {
 	interface DomainTypes {
 		[RUN_DOMAIN.name]: z.output<typeof NameSchema>;
 		[RUN_DOMAIN.featureFilter]: z.output<typeof FeatureFilterSchema>;
+		[RUN_DOMAIN.place]: z.output<typeof NameSchema>;
 		[RUN_STATEMENTS_DOMAIN]: z.output<typeof RunStatementsSchema>;
 	}
 }
@@ -316,6 +317,12 @@ export const featureFilterDomainDefinition: TDomainDefinition = declareDomain({
 export const runDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({ selectors: [RUN_DOMAIN.name], schema: NameSchema, description: "The name of a started run. The steps that read, wait for and stop a run take this name" }),
 	featureFilterDomainDefinition,
+	declareDomain({
+		selectors: [RUN_DOMAIN.place],
+		schema: NameSchema,
+		description:
+			"Where a run reads its config and features: a config file, or a directory that holds a config.json, by its path or its package's export, and after a comma each waypoint library it reads. Git tracks each, or it is in a directory that WRITE_DIRECTORIES states and its caller may write the host's files",
+	}),
 	declareDomain({
 		selectors: [RUN_STATEMENTS_DOMAIN],
 		schema: RunStatementsSchema,

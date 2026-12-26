@@ -14,6 +14,7 @@ import {
 	SCENARIO_HEADING,
 	isPendingScenario,
 	declareSteps,
+	keepsNothing,
 } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOK, commandOrError, getStepperOption, stringOrError, type TCommand } from "../lib/domains/util.js";
 import { narratedAudio } from "./pipelines/narration.js";
@@ -55,6 +56,7 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 		[SPEECH_DIR_OPTION]: {
 			desc: "The folder that holds the speech model and its package, as `npx -p @haibun/utils fetch-speech <folder>` fills it. A narration reads both from it and fetches neither",
 			parse: stringOrError,
+			keeps: keepsNothing,
 			required: false,
 		},
 		CAPTURE_START: {

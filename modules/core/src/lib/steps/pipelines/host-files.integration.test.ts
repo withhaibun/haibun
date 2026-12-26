@@ -1,0 +1,96 @@
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { hostPaths } from "../../adapters/host-paths.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
+import { testTempDir } from "../../test/temp-dir.js";
+import { FILE_USE_NAMES, HostFiles, unreachedPathRefusal, unstatedUseRefusal, type TFileUse } from "./host-files.js";
+
+const NAME = "where";
+let host: string;
+let files: HostFiles;
+const at = (path: string) => join(host, path);
+const judged = (path: string, ...uses: TFileUse[]) => files.judged(uses, NAME, path);
+
+beforeEach(() => {
+	host = realpathSync(testTempDir("host-files-"));
+	for (const dir of ["in/deep", "in/kept", "out/shots", "beside", "own"]) mkdirSync(at(dir), { recursive: true });
+	for (const file of ["in/a.txt", "in/deep/b.txt", "in/kept/key", "in/.env", "in/.ENV.local", "beside/c.txt"]) writeFileSync(at(file), "made up");
+	symlinkSync(at("beside"), at("in/link"));
+	symlinkSync(at("beside/c.txt"), at("in/c.txt"));
+	symlinkSync(at("in/a.txt"), at("beside/to-a.txt"));
+	symlinkSync(at("absent"), at("in/broken"));
+	symlinkSync(at("in"), at("in/loop"));
+	files = new HostFiles(hostPaths, { read: [at("in")], write: [at("out")] }, [at("in/kept")], () => new Set([at("own")]));
+});
+
+describe("a path of the host that a caller states", () => {
+	it("is the path it leads to, where a stated directory holds that place", () => {
+		expect(judged(at("in/a.txt"), "read")).toBe(at("in/a.txt"));
+		expect(judged(at("in/deep/../a.txt"), "read")).toBe(at("in/a.txt"));
+		expect(judged(at("beside/to-a.txt"), "read"), "a link's own place doesn't matter").toBe(at("in/a.txt"));
+		expect(judged(at("in/absent.txt"), "read"), "a file it doesn't hold is the step's to refuse").toBe(at("in/absent.txt"));
+		expect(judged(at("out/new/shot.png"), "write")).toBe(at("out/new/shot.png"));
+	});
+
+	it("is refused in the same words wherever it leads that a step may not open", () => {
+		const refused = [
+			"beside/c.txt",
+			"in/../beside/c.txt",
+			"in/link/c.txt",
+			"in/c.txt",
+			"in/broken",
+			"in/kept/key",
+			"in/kept",
+			"in/.env",
+			"in/.ENV.local",
+			"beside/absent.txt",
+			"out/a.txt",
+		];
+		for (const path of refused) expect(judged(at(path), "read"), path).toEqual(fieldRefusal(NAME, unreachedPathRefusal("read", at(path))));
+	});
+
+	it("is judged for each use a step makes of it, so a file to read isn't one to write", () => {
+		expect(judged(at("in/a.txt"), "write")).toEqual(fieldRefusal(NAME, unreachedPathRefusal("write", at("in/a.txt"))));
+		expect(judged(at("in/a.txt"), "read", "write")).toEqual(fieldRefusal(NAME, unreachedPathRefusal("write", at("in/a.txt"))));
+		expect(() => judged(at("in/a.txt"))).toThrow(unstatedUseRefusal(NAME));
+	});
+
+	it("is judged by the directory a package's export names, where the configuration states one so", () => {
+		const stated = new HostFiles({ ...hostPaths, packageLocation: () => at("in") }, { read: ["@haibun/example/in"], write: [] }, [], () => new Set());
+		expect(stated.judged(["read"], NAME, at("in/deep"))).toBe(at("in/deep"));
+	});
+
+	it("reaches nothing where the configuration states no directory", () => {
+		const closed = new HostFiles(hostPaths, { read: [], write: [] }, [], () => new Set());
+		for (const use of FILE_USE_NAMES) expect(closed.judged([use], NAME, at("in/a.txt")), use).toEqual(fieldRefusal(NAME, unreachedPathRefusal(use, at("in/a.txt"))));
+	});
+
+	it("is stated from the directory the process runs in where it is below it", () => {
+		const here = new HostFiles(hostPaths, { read: [resolve()], write: [] }, [], () => new Set());
+		expect(here.judged(["read"], NAME, resolve("package.json"))).toBe(relative(resolve(), resolve("package.json")));
+	});
+});
+
+describe("a git repository a step reads", () => {
+	it("is one that holds the instance's own sources, which each path in it names, or one in a directory a step may read", () => {
+		for (const path of ["own", "own/src"]) expect(files.repository(NAME, at(path)), path).toBe(at("own"));
+		expect(files.repository(NAME, at("in/deep"))).toBe(at("in/deep"));
+		for (const path of ["beside", "in/kept"]) expect(files.repository(NAME, at(path)), path).toEqual(fieldRefusal(NAME, unreachedPathRefusal("read", at(path))));
+	});
+});
+
+describe("the entries of a directory a step may read", () => {
+	it("are those it may open, each by the path it leads to, and a link leads to an entry below the directory or to nothing", () => {
+		expect(files.entries(at("in")).sort()).toEqual([at("in/a.txt"), at("in/deep")]);
+		expect(files.entry(at("in"), "deep/b.txt")).toBe(at("in/deep/b.txt"));
+		for (const name of ["..", "../beside/c.txt", "link/c.txt", "loop", "kept/key", ".env"]) expect(files.entry(at("in"), name), name).toBeUndefined();
+	});
+});
+
+describe("a file the instance alone reads", () => {
+	it("has a path only outside every stated directory, so no step opens it", () => {
+		expect(files.apart(at("beside/key"))).toBe(at("beside/key"));
+		for (const path of ["in/key", "in/kept/key", "out/key", "beside/../in/key"]) expect(files.apart(at(path)), path).toBeUndefined();
+	});
+});

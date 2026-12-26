@@ -16,6 +16,7 @@
 		"@haibun/shu/client-cache-stepper",
 		"@haibun/monitor-tui"
 	],
+	"options": { "READ_DIRECTORIES": "capture", "WRITE_DIRECTORIES": "capture" },
 	"moduleOptions": {
 		"HAIBUN_O_WEBSERVERSTEPPER_RPC": "true",
 		"HAIBUN_O_WEBSERVERSTEPPER_PORT": "8241",

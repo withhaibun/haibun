@@ -24,9 +24,9 @@ export const RECORDS_STORE_BOUND = 5_000_000;
 
 export const SuiteSchema = z.object({ $schema: z.string().optional(), description: z.string().optional(), [SUITE_KEY]: z.array(z.string()).min(1) }).strict();
 
-/** The domains of a run's name, its feature filter, and the products that starting, reading and stopping a run of a config's features
+/** The domains of a run's name, its feature filter, the place of its config, and the products that starting, reading and stopping a run of a config's features
  *  return, by which a page finds the step that runs a test case's feature. */
-export const RUN_DOMAIN = { started: "run-started", read: "run-read", stopped: "run-stopped", name: "run-name", featureFilter: "feature-filter" } as const;
+export const RUN_DOMAIN = { started: "run-started", read: "run-read", stopped: "run-stopped", name: "run-name", featureFilter: "feature-filter", place: "run-place" } as const;
 
 /** The separator between a config's id and a feature's path in the id of the feature's test case. A config's id holds none, since its segments are encoded. */
 export const FEATURE_TEST_SEPARATOR = "#";

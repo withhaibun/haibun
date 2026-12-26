@@ -10,5 +10,5 @@ const { serveFilesAt, isListening } = withAction(new WebServerStepper());
 export const REFUSAL_CAUSE = "the record isn't held here";
 
 export const backgrounds: TKirejiExport = {
-	"Refused page": [serveFilesAt({ where: '"/"', loc: '"refused"' }), isListening({ why: '"page-faults"' }), gotoPage({ name: `"${configuredServiceHost()}/"` })],
+	"Refused page": [serveFilesAt({ where: '"/"', loc: '"files/refused"' }), isListening({ why: '"page-faults"' }), gotoPage({ name: `"${configuredServiceHost()}/"` })],
 };

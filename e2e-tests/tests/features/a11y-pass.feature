@@ -5,7 +5,7 @@ Backgrounds: int/web-server, int/a11y
 
 Files for accessibility checks are served for the automated testing process.
 
-serve files from "a11y"
+serve files from "files/a11y"
 webserver is listening for "a11y pass"
 
 go to the test webpage

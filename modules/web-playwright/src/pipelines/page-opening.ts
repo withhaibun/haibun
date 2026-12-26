@@ -1,18 +1,29 @@
 /** What a page of the browser may open in a call: an address the call's actions and the bounds of its connections admit, and each address a redirect leads to. */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Page } from "playwright";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
+import { hostFilesOf, unreachedPathRefusal } from "@haibun/core/lib/steps/pipelines/host-files.js";
 import { requireHeld } from "@haibun/core/lib/steps/pipelines/gate.js";
-import { admitConnection, isConnectionBounded, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
+import { admitConnection, inCall, isOwnWork, isConnectionBounded, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
 import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
+import { EXTENSION_SCHEME } from "./browser-options.js";
 
-/** The schemes of an address a page opens without reading the host: a web address, and a document the address itself or the page holds. */
-const OPENED_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "about:", "data:", "blob:"]);
+/** The scheme of the address of a file of the host. */
+const FILE_SCHEME = "file:";
+
+/** The schemes of an address a step opens in a page: a web address, a document the address itself or the page holds, a page of an extension, and a file of the host. */
+const OPENED_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "about:", "data:", "blob:", EXTENSION_SCHEME, FILE_SCHEME]);
 
 /** The schemes of an address that doesn't state a document of its own: a page the browser or the page already holds, and a file of the host. */
-const HELD_SCHEMES: ReadonlySet<string> = new Set(["about:", "blob:", "file:"]);
+const HELD_SCHEMES: ReadonlySet<string> = new Set(["about:", "blob:", FILE_SCHEME]);
+
+/** The refusal of an address whose scheme `scheme` a page doesn't open for a step, as one that wraps the address of a file of the host. */
+export const unopenedSchemeRefusal = (scheme: string): string =>
+	`a step doesn't open a ${scheme} address, since such an address can open any file of the host or a page of the browser's own. Serve the file, as \`serve files at\` does, and open its web address`;
 
 /** What receives the requests of a page whose address, of the scheme `scheme`, states its document or wraps another address. */
 export const ownDocumentReceiver = (scheme: string): string => `a host from which a page at a ${scheme} address loads`;
@@ -28,16 +39,27 @@ const boundsRedirectsOf = (address: URL): boolean => isWebAddress(address.href) 
 export class PageOpening {
 	constructor(private readonly world: TWorld) {}
 
-	/** Throws where opening `address` reads a file of the host, or a page of the browser's own, in a call that may not read the host's files, or where
-	 *  what bounds the call's connections doesn't admit one to the web address it is. */
-	// C-DECISION: an address of any scheme but these requires the read of the host's files, so a scheme that wraps another, as `view-source:` does,
-	// doesn't open a file for a caller that may only act on the page.
+	/** Throws where `address` is of a scheme a step doesn't open, where it is an extension's page in a call that may not read the host's files, where it is
+	 *  a file of the host that `requireFile` doesn't admit, or where what bounds the call's connections doesn't admit one to the web address it is. */
+	// C-DECISION: an address of any scheme but these is refused for every caller, a feature among them, so a scheme that wraps another, as `view-source:`
+	// does, opens no file.
 	// C-DECISION: a `data:` address holds a document the model wrote, whose images and scripts load from any host the document names, so a model's turn that
 	// reads above public is refused one as it is refused another host's address.
 	require(address: URL): void {
-		if (!OPENED_SCHEMES.has(address.protocol)) requireHeld(this.world, READ_FILES_ACTION);
+		if (!OPENED_SCHEMES.has(address.protocol)) throw new Error(unopenedSchemeRefusal(address.protocol));
+		if (address.protocol === EXTENSION_SCHEME) requireHeld(this.world, READ_FILES_ACTION);
+		if (address.protocol === FILE_SCHEME) this.requireFile(fileURLToPath(address));
 		if (isWebAddress(address.href)) admitConnection("the page a step opens", address);
 		else if (!HELD_SCHEMES.has(address.protocol)) refuseTurnOutside(ownDocumentReceiver(address.protocol));
+	}
+
+	/** Throws where the call acts with less than all of the instance's own authority, and where a step may not read the file at `path` or `path` leads to it through a link. */
+	// C-DECISION: a page opened from a file can lead the browser to any other file of the host, which no directory bounds. So one opens only for a call that acts as the instance
+	// itself, such as a line that opens the report it saved. A call from outside, and each line that runs under one, acts with its caller's authority and is refused.
+	private requireFile(path: string): void {
+		if (!isOwnWork(inCall())) throw new Error(unopenedSchemeRefusal(FILE_SCHEME));
+		const judged = hostFilesOf(this.world).judged(["read"], "name", path);
+		if (typeof judged !== "string" || resolve(judged) !== path) throw new Error(unreachedPathRefusal("read", path));
 	}
 
 	/** Throws where `require` does, and where a tab the attached browser opens would follow a redirect that a bound of the call doesn't admit. */

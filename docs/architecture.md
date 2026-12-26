@@ -619,7 +619,7 @@ states in one line what the view inspects, which the picker shows beside its tit
 | Stepper | Example Steps |
 |---------|---------------|
 | WebPlaywright | `go to the {uri} webpage`, `click "{target}"`, `click "{target}" by "placeholder"`, `input {what} for {field}`, `wait for "{target}"`, `wait until {target} is gone`, `hover over {target}`, `scroll {target} up a screen`, `in {container}, {statement}`, `see "{text}"`, `cookie {name} is {value}`, `take a screenshot` |
-| WebServerStepper | `serve files at /path from "dir"`: a served file requires `Read:public`, which a deployment serving a site allows without a delegation; the `RPC` option serves `/rpc` on each feature's server |
+| WebServerStepper | `serve files at /path from "dir"`: `dir` is relative to the directory a run starts in, as every path a step takes is, and in one that `READ_DIRECTORIES` states. A served file requires `Read:public`, which a deployment serving a site allows without a delegation; the `RPC` option serves `/rpc` on each feature's server |
 | A11yStepper | `page is accessible accepting serious {N} moderate {N}` |
 | WebHttp | `fetch from {url} is "{expected}"` |
 

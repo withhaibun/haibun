@@ -13,7 +13,7 @@ import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { RPC_ROUTE } from "@haibun/core/lib/rpc-wire.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import FakeAuthorityStepper, { FakeInvoker, SIGNING_AS_ITSELF } from "@haibun/core/lib/test/fake-authority.js";
-import { DEF_PROTO_OPTIONS, freePort, getTestWorldWithOptions, testWithWorld } from "@haibun/core/lib/test/lib.js";
+import { freePort, getTestWorldWithOptions, reachingFiles, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -63,7 +63,7 @@ describe("a file read beneath a recorded step by a caller that reads public reco
 		writeFileSync(FILE, TEXT);
 		try {
 			const world = getTestWorldWithOptions({
-				...DEF_PROTO_OPTIONS,
+				options: reachingFiles({ read: ["."] }),
 				moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(PORT), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },
 			});
 			const announced: THaibunEvent[] = [];

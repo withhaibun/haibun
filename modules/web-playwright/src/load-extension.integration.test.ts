@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import path from "node:path";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { failWithDefaults, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, passWithDefaults, reachingFiles } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
@@ -21,16 +21,16 @@ const EXTENSION = path.resolve(import.meta.dirname, "../test/browser-extension")
 const steppers = [WebPlaywright, VariablesStepper, StorageMem, LogicStepper];
 /** The profile the browser keeps, given here so the test removes it: a run not given one makes one, removed as it exits. */
 const profile = mkdtempSync(path.join(tmpdir(), "haibun-load-extension-"));
+const unpinned = mkdtempSync(path.join(tmpdir(), "haibun-unpinned-extension-"));
+writeFileSync(path.join(unpinned, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "unpinned", version: "1.0" }));
 const options = {
-	options: TEST_BASE_OPTIONS,
+	options: reachingFiles({ read: [EXTENSION, unpinned] }),
 	moduleOptions: {
 		[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
 		[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",
 		[getStepperOptionName(WebPlaywright, WebPlaywright.PERSISTENT_DIRECTORY)]: profile,
 	},
 };
-const unpinned = mkdtempSync(path.join(tmpdir(), "haibun-unpinned-extension-"));
-writeFileSync(path.join(unpinned, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "unpinned", version: "1.0" }));
 
 afterAll(async () => {
 	await BrowserFactory.closeBrowsers();
@@ -59,6 +59,8 @@ describe("load the browser extension at {where}", () => {
 		};
 		expect(await refusedFor([`load the browser extension at "${unpinned}"`])).toMatch(manifestWithoutKeyRefusal(unpinned));
 		expect(await refusedFor(["show the browser extension"]), "and a read of an extension actuality hasn't loaded").toMatch(NO_EXTENSION_LOADED);
-		expect(await refusedFor([`go to the "file://${EXTENSION}/page.html" webpage`, `load the browser extension at "${EXTENSION}"`])).toMatch(extensionAfterPageRefusal(EXTENSION));
+		expect(await refusedFor([`go to the "file://${EXTENSION}/page.html" webpage`, `load the browser extension at "${EXTENSION}"`])).toMatch(
+			extensionAfterPageRefusal(path.relative(path.resolve(), EXTENSION)),
+		);
 	});
 });

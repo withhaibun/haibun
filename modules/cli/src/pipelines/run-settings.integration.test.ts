@@ -9,7 +9,7 @@ import { fileSystem } from "../adapters/processes.js";
 import { cliPorts } from "../root.js";
 import { aCheckout } from "../test/recorded-runs.js";
 import { runCommandOf, runStartOf } from "./run-command.js";
-import { DOTENV } from "./specl.js";
+import { DOTENV } from "@haibun/core/lib/domains/protocol.js";
 
 class SignsInStepper extends AStepper {
 	description = "Signs in to a service.";

@@ -3,7 +3,6 @@
  * feature tests a criterion's verdict is judged by, through the step that starts a run of a config's features.
  */
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import type { TCriterion, TForwardAffordance } from "@haibun/core/lib/domains/goal-resolution.js";
 import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -52,7 +51,7 @@ export type TTestsRun = { readonly config: string; readonly method: string; read
 export function testsRunsOf(tests: readonly Pick<TCriterion, "address" | "kind" | "record">[], steps: readonly TStepDefinition[]): TTestsRun[] {
 	const runner = steps.find(({ contract, paramDomains }) => {
 		const domains: readonly string[] = Object.values(paramDomains);
-		return contract?.products === RUN_DOMAIN.started && domains.length === 2 && domains.includes(DOMAIN_FILE_PATH) && domains.includes(RUN_DOMAIN.featureFilter);
+		return contract?.products === RUN_DOMAIN.started && domains.length === 2 && domains.includes(RUN_DOMAIN.place) && domains.includes(RUN_DOMAIN.featureFilter);
 	});
 	if (runner === undefined) return [];
 	const paramOf = (domain: string): string => {
@@ -68,7 +67,7 @@ export function testsRunsOf(tests: readonly Pick<TCriterion, "address" | "kind" 
 			config,
 			run.map(({ path }) => path),
 		);
-		return { config, method: runner.method, judges: run.map(({ address }) => address), args: { [paramOf(DOMAIN_FILE_PATH)]: where, [paramOf(RUN_DOMAIN.featureFilter)]: filter } };
+		return { config, method: runner.method, judges: run.map(({ address }) => address), args: { [paramOf(RUN_DOMAIN.place)]: where, [paramOf(RUN_DOMAIN.featureFilter)]: filter } };
 	});
 }
 

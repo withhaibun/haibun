@@ -212,7 +212,7 @@ describe("the rules over a repository's text", () => {
 			"src/add-route-if-absent.ts": "webserver.addRouteIfAbsent('get', '/bad', P, fn);",
 			"src/add-all.ts": "webserver.addAll('/bad', P, fn);",
 			"src/add-rpc.ts": "webserver.addRpcMethods('bad.', P, methods);",
-			"src/static.ts": "webserver.checkAddStaticFolder('a', '/a', P);",
+			"src/static.ts": "webserver.addFolder(a, '/a', P);",
 			"src/known-folder.ts": "webserver.addKnownStaticFolder('/tmp', '/a', P);",
 			"src/use.ts": "router.use('/x', mw);",
 			"src/app-access.ts": "const x = webserver.app; const y = webserver['app'];",

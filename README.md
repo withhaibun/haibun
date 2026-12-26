@@ -62,6 +62,10 @@ option over it. The command reads the `.env` file of its directory only where `c
 external services its features use, such as a mail server or a model, whose values that file holds. A folder that doesn't
 state it runs the same with or without a `.env` file.
 
+A step reads and writes the host's files only in the folders its config states, each by its path from the folder it runs in or by its package's export, such as
+`"options": { "READ_DIRECTORIES": "files", "WRITE_DIRECTORIES": "capture" }`. Without them, a step opens no file by a path its
+line states. The keys, the store and the `.env` files are never opened, whichever folder holds them.
+
 `npx haibun-cli tests` runs the config of the `tests` folder from that folder, with the `bases`, `filter` and `clears` its
 `config.json` states, and a word after it, such as `npx haibun-cli tests login`, runs only the features whose path holds it. A
 suite is a JSON file whose `configs` lists such folders or config files: `npx haibun-cli e2e.json` runs each in the order listed,

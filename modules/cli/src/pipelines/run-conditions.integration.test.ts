@@ -7,7 +7,8 @@ import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { supervisorPorts } from "../root.js";
 import { serverOf } from "./run-conditions.js";
 import { RunConfig } from "./run-command.js";
-import { ConfigReader, DOTENV } from "./specl.js";
+import { DOTENV } from "@haibun/core/lib/domains/protocol.js";
+import { ConfigReader } from "./specl.js";
 
 const USER = { username: "keiko", password: "tampopo" };
 const LISTED = `${USER.username}:${USER.password}`;

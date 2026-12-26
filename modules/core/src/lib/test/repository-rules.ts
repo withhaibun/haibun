@@ -96,8 +96,10 @@ import {
 	ungrammaticalPatterns,
 	lexiconGaps,
 	undeclaredMedia,
-	unstatedFiles,
+	misstatedFiles,
+	unstatedPathOptions,
 } from "./step-rules.js";
+import { misjudgedPaths } from "./path-conformance.js";
 import {
 	absenceCheckFindings,
 	unselectableTextFindings,
@@ -158,8 +160,6 @@ export type TRepositoryRules = {
 	testSteppers: readonly string[];
 	/** The steps whose pattern selects what they act on with a word a list operation also uses, each with why it isn't a list's. */
 	inputSelections: Readonly<Record<string, string>>;
-	/** The steps that take a path of the host without an action of its files, each with how its act bounds the path. */
-	boundedPaths: Readonly<Record<string, string>>;
 	/** The types whose records keep a document a key signed and never expire, each with why its records confer no authority. */
 	unexpiring: Readonly<Record<string, string>>;
 	/** The roots of the prose the Writing rules read, and the paths they leave out, such as a person's documents in progress. */
@@ -505,12 +505,17 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(Object.fromEntries(Object.entries(returned).filter(([, places]) => places.length > 0))).toEqual({});
 			});
 
-			it("requires an action of the host's files of each step that takes a path of the host, apart from a step whose own act bounds the path", async () => {
+			it("requires an action of the host's files of each step that takes a path of the host and of no other, and states what the instance keeps at each path an option names", async () => {
 				if (!touchesStepSurface) return;
-				const found = unstatedFiles(await steppersUnder(repository, rules.stepperRoots), rules.boundedPaths);
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const fix =
-					"state `alsoRequires` with READ_FILES_ACTION or WRITE_FILES_ACTION, or, where the step's own act bounds the path to the project's sources or to records, state how in `boundedPaths`";
-				expect(described(found), fix).toEqual([]);
+					"take a path of the host as DOMAIN_FILE_PATH, or a git repository as DOMAIN_REPOSITORY, and state `alsoRequires` with READ_FILES_ACTION or WRITE_FILES_ACTION, or take another kind of place in a domain of its own; state an option's `keeps` as `keepsPath` where the instance keeps its own files there, and as `keepsNothing` where a person supplies them";
+				expect(described([...misstatedFiles(steppers), ...unstatedPathOptions(steppers)]), fix).toEqual([]);
+			});
+
+			it("opens, by each step that takes a path of the host, a file of the stated directories and none the instance keeps or that a link or `..` leads to outside them", async () => {
+				if (!touchesStepSurface) return;
+				expect(described(await misjudgedPaths(await steppersUnder(repository, rules.stepperRoots)))).toEqual([]);
 			});
 
 			it("states the common noun of each persisted domain and the action phrase of each step, apart from the arguments its pattern takes", async () => {

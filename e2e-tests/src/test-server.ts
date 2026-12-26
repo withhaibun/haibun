@@ -9,7 +9,7 @@ import type { Context } from "@haibun/web-server-hono/defs.js";
 import { setCookie } from "@haibun/web-server-hono/cookie.js";
 
 import { actionNotOK, actionOK, actionOKWithProducts, getFromRuntime } from "@haibun/core/lib/domains/util.js";
-import { createEnumDomainDefinition, DOMAIN_BEARER_TOKEN, DOMAIN_FILE_PATH, DOMAIN_LINK, DOMAIN_STEP_METHOD, DOMAIN_ROUTE, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
+import { createEnumDomainDefinition, DOMAIN_BEARER_TOKEN, DOMAIN_LINK, DOMAIN_STEP_METHOD, DOMAIN_ROUTE, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_STEP_SUMMARIES, SHOW_STEPS_ACTION, SHOW_STEPS_METHOD, readStepSummaries, type TStepSummaries } from "@haibun/core/lib/step-discovery.js";
 import { JsonObjectSchema } from "@haibun/core/lib/domains/json-text.js";
 import type { IStepperCycles } from "@haibun/core/lib/astepper.js";
@@ -129,11 +129,15 @@ type TTestRoute = (typeof TEST_ROUTES)[number];
 declare module "@haibun/core/lib/domains.js" {
 	interface DomainTypes {
 		[DOMAIN_TEST_ROUTE]: TTestRoute;
+		[DOMAIN_PACKAGE_SOURCE]: string;
 	}
 }
 
 /** An authentication scheme the test server applies to its protected routes. */
 const DOMAIN_AUTH_SCHEME = "test-auth-scheme";
+
+/** A source of a package of this repository, by the package's path of it. */
+const DOMAIN_PACKAGE_SOURCE = "test-package-source";
 
 /** A node a line names, and a node placed under it. */
 const DOMAIN_NODE = "test-node";
@@ -156,6 +160,12 @@ const cycles = (ts: TestServer): IStepperCycles => ({
 				description: "An authentication scheme the test server applies to its protected routes",
 			}),
 			createEnumDomainDefinition({ name: DOMAIN_TEST_ROUTE, values: [...TEST_ROUTES], description: "A route the test server starts by its name" }),
+			declareDomain({
+				selectors: [DOMAIN_PACKAGE_SOURCE],
+				schema: z.string(),
+				description: "A source of a package, such as @haibun/e2e-tests/once-pages/page/view.ts",
+				written: true,
+			}),
 			declareDomain({ selectors: [DOMAIN_NODE], schema: z.string(), description: "A node a line names", written: true }),
 			declareDomain({ selectors: [DOMAIN_PLACED_NODE], schema: z.object({ id: z.string() }), description: "A node placed under another" }),
 		],
@@ -441,7 +451,7 @@ class TestServer extends AStepper {
 			},
 		},
 		appendToSource: {
-			gwta: `append {text: ${DOMAIN_TEXT}} to the source {where: ${DOMAIN_FILE_PATH}} until the feature ends`,
+			gwta: `append {text: ${DOMAIN_TEXT}} to the source {where: ${DOMAIN_PACKAGE_SOURCE}} until the feature ends`,
 			description:
 				"Appends the text as a line to the source a package's path names, such as @haibun/e2e-tests/once-pages/page/view.ts. The feature's end writes the source as it was before its first append.",
 			action: ({ text, where }) => {

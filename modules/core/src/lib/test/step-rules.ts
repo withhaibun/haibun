@@ -8,7 +8,8 @@
  * grammar reserves, no comma that separates none of its arguments, and none of the comparison names it evaluates itself. The
  * lexicon of a repository's concerns states the common noun, singular and plural, of each persisted domain and the action
  * phrase of each step, so a line's noun and a surface's label come from a declaration (unnamed domain, unphrased step). A step
- * that takes a path of the host requires the read or the write of the host's files, unless its own act bounds the path (unstated files). A
+ * that takes a path of the host requires the read or the write of the host's files, and no other step requires either (misstated files). An option that
+ * names a path states what the instance keeps there (unstated path option). A
  * step that takes an address and may send a request to it isn't a read (address read). A check answers with its verdict, so its products state
  * what it found without a boolean that restates it (check answer). A waypoint about a record takes a reference to it, so a record that isn't held
  * leaves it unknown (record text).
@@ -23,7 +24,8 @@ import { itemAt } from "../domains/item-at.js";
 import { builtFileOf } from "../adapters/dependency-state.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import * as z from "zod";
-import { AStepper, declaredDomains, declaredPhrases, READING, type TStepperStep } from "../steps/domains/stepper.js";
+import { AStepper, declaredDomains, declaredPhrases, READING, type IHasOptions, type TStepperStep } from "../steps/domains/stepper.js";
+import { FILE_USE_NAMES, FILE_USES } from "../steps/pipelines/host-files.js";
 import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";
 import { constructorName } from "../domains/constructor-name.js";
@@ -32,12 +34,11 @@ import { EXIT_FUNCTIONS } from "./package-surfaces.js";
 import { nodesOf, sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { LOOSENESS, loosenessOf, JOINING_WORDS } from "../steps/domains/connectives.js";
 import { productDomains } from "../steps/domains/contract.js";
-import { actionsRequired, capabilityAllows, isRead, stepRequirements } from "../domains/actions.js";
-import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../domains/storage-port.js";
+import { actionsRequired, isRead, stepRequirements } from "../domains/actions.js";
 import { QUALIFIER, type TQualifier } from "../domains/qualifiers.js";
 import { AccessQueryLevelSchema } from "../domains/access-levels.js";
 import { MODIFIER, MODIFIER_ORDER, MODIFIER_USE, modifierGroup, type TModifier } from "../domains/modifiers.js";
-import { DOMAIN_ACCESS_LEVEL, DOMAIN_DURATION, DOMAIN_FILE_PATH, DOMAIN_INSTANCE_ADDRESS, DOMAIN_LINK, DOMAIN_STRING, DOMAIN_TEXT, domainParts } from "../domains/domains.js";
+import { DOMAIN_ACCESS_LEVEL, DOMAIN_DURATION, DOMAIN_INSTANCE_ADDRESS, DOMAIN_LINK, DOMAIN_STRING, DOMAIN_TEXT, domainParts, HOST_PATH_DOMAINS } from "../domains/domains.js";
 import { CountedFields } from "../domains/counted-pages.js";
 import { OUTSIDE_ACTION } from "../domains/vocabularies.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
@@ -70,7 +71,8 @@ export const UNNAMED_DOMAIN = "persists records of a domain whose concerns state
 export const UNPHRASED_STEP = "states no action phrase in its stepper's concerns, which every step states";
 export const UNUSED_PHRASE = "states an action phrase for no step the stepper declares";
 export const UNSTATED_FILES = "takes a path of the host and requires no action of the host's files";
-export const UNUSED_BOUND = "is stated as bounding its path, and doesn't take a path of the host or requires an action of its files";
+export const PATHLESS_FILES = "requires an action of the host's files and takes no path of the host, so the stated directories don't bound what it opens";
+export const UNSTATED_PATH_OPTION = "names a path and doesn't state what the instance keeps there";
 export const UNDECLARED_MEDIA = "holds markdown in its description without declaring descriptionMedia as markdown";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
 export const REPOSITORY_FILE = ".";
@@ -473,25 +475,31 @@ export function listOperations(steps: readonly TDeclaredStep[], selections: Read
 	];
 }
 
-/** Each step with a parameter that is a path of the host (`DOMAIN_FILE_PATH`), which requires neither the read nor the write of the host's
- *  files, so its caller reaches a file under the step's own action alone. `bounded` states each step whose own act bounds the path, such as to the
- *  sources of the project or a record's address, with how. A statement in it that names no such step is a finding, so it holds only what it excuses. */
-export function unstatedFiles(steppers: readonly { file: string; stepper: AStepper }[], bounded: Readonly<Record<string, string>>): TFound[] {
-	const unstated = steppers.flatMap(({ file, stepper }) =>
+/** Each step that takes a path of the host (`HOST_PATH_DOMAINS`) and requires neither the read nor the write of the host's files, and each that requires one and takes no such path. A
+ *  path is judged by the action its step requires (`HostFiles`), so either step would open a file that the stated directories don't bound. A step that takes another kind of place,
+ *  such as a config git tracks or a source of the project, declares a domain of its own. */
+export function misstatedFiles(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
+	return steppers.flatMap(({ file, stepper }) =>
 		Object.entries(stepper.steps).flatMap(([key, step]) => {
 			const name = constructorName(stepper);
-			const takesPath = ({ gwta }: TStepperStep) => gwta !== undefined && domainsOfPattern(gwta).includes(DOMAIN_FILE_PATH);
-			const requiresFiles = () =>
-				actionsRequired(stepRequirements(name, key, step)).some((required) => capabilityAllows(required, READ_FILES_ACTION) || capabilityAllows(required, WRITE_FILES_ACTION));
-			return takesPath(step) && !requiresFiles() ? [{ file, step: `${name}.${key}` }] : [];
+			const takesPath = step.gwta !== undefined && domainsOfPattern(step.gwta).some((domain) => HOST_PATH_DOMAINS.includes(domain));
+			const required = actionsRequired(stepRequirements(name, key, step));
+			if (takesPath === FILE_USE_NAMES.some((use) => required.includes(FILE_USES[use].action))) return [];
+			return [{ file, finding: `${takesPath ? UNSTATED_FILES : PATHLESS_FILES}: ${name}.${key}` }];
 		}),
 	);
-	return [
-		...unstated.filter(({ step }) => bounded[step] === undefined).map(({ file, step }) => ({ file, finding: `${UNSTATED_FILES}: ${step}` })),
-		...Object.keys(bounded)
-			.filter((stated) => !unstated.some(({ step }) => step === stated))
-			.map((step) => ({ file: REPOSITORY_FILE, finding: `${UNUSED_BOUND}: ${step}` })),
-	];
+}
+
+/** The words by which an option's name or description names a path of the host. */
+const NAMES_A_PATH = /(?:^|_)(?:DIR|DIRECTORY|FILE)$|\b(?:director(?:y|ies)|file path|path of the \w+ file)\b/i;
+
+/** Each option that names a path of the host and doesn't state which paths of its value the instance keeps for itself (`keeps`), so a step could open one of them. */
+export function unstatedPathOptions(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
+	return steppers.flatMap(({ file, stepper }) =>
+		Object.entries((stepper as IHasOptions).options ?? {})
+			.filter(([name, { desc, keeps }]) => keeps === undefined && (NAMES_A_PATH.test(name) || NAMES_A_PATH.test(desc)))
+			.map(([name]) => ({ file, finding: `${UNSTATED_PATH_OPTION}: ${constructorName(stepper)}.${name}` })),
+	);
 }
 
 /** The schema a field holds, past what makes it optional or nullable. */

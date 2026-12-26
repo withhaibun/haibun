@@ -17,7 +17,6 @@ import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
 import { HOLDER_KIND } from "../../domains/caveats.js";
-import { DOMAIN_FILE_PATH } from "../../domains/domains.js";
 import { WRITE_FILES_ACTION } from "../../domains/storage-port.js";
 import { NO_INPUT, StepCalls } from "./call-step.js";
 import { requireHeld } from "./gate.js";
@@ -56,7 +55,7 @@ class IssuerStepper extends AStepper {
 		},
 		copy: {
 			description: TEST_STEP,
-			gwta: `copy the credential( to {where: ${DOMAIN_FILE_PATH}})?`,
+			gwta: `copy the credential( to {where: text})?`,
 			capability: `${ISSUER}:copy`,
 			action: ({ where }) => {
 				if (where !== undefined) requireHeld(this.getWorld(), WRITE_FILES_ACTION);

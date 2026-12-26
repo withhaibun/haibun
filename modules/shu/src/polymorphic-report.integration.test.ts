@@ -12,8 +12,8 @@ import type { IStepperCycles, TFeatureStep } from "@haibun/core/lib/astepper.js"
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { getDefaultWorld, testWithWorld } from "@haibun/core/lib/test/lib.js";
+import { dirname, join } from "node:path";
+import { DEF_PROTO_OPTIONS, getDefaultWorld, getTestWorldWithOptions, reachingFiles, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -520,7 +520,7 @@ saves shu to "${whole}"
 reading at "public", saves shu to "${atTheEnd}"
 reading at "public", saves shu uncompressed to "${atTheCall}"
 passes`;
-		const { ok, failure } = await testWithWorld(getDefaultWorld(), proved, STEPPERS);
+		const { ok, failure } = await testWithWorld(getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, options: reachingFiles({ write: [dirname(whole)] }) }), proved, STEPPERS);
 		expect(ok, JSON.stringify(failure)).toBe(true);
 
 		for (const path of [atTheCall, atTheEnd]) {

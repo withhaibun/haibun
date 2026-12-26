@@ -24,8 +24,8 @@ const UNSTATED_CALLS: TRouteCalls = {
 	},
 };
 
-type TServerOfTest = { base?: string; clock?: TClock; serving?: Partial<TServing>; calls?: Partial<TRouteCalls> };
+type TServerOfTest = { clock?: TClock; serving?: Partial<TServing>; calls?: Partial<TRouteCalls> };
 
-/** Returns a server over `store`, with the folder it serves files of, its clock, its settings and its routes' calls as the test states them. */
-export const serverOfTest = (store: IQuadStore, { base = "/tmp", clock = systemClock, serving, calls }: TServerOfTest = {}): ServerHono =>
-	new ServerHono(eventHubOfTest(), base, () => store, clock, { ...OPEN_SERVING, ...serving }, { ...UNSTATED_CALLS, ...calls });
+/** Returns a server over `store`, with its clock, its settings and its routes' calls as the test states them. */
+export const serverOfTest = (store: IQuadStore, { clock = systemClock, serving, calls }: TServerOfTest = {}): ServerHono =>
+	new ServerHono(eventHubOfTest(), () => store, clock, { ...OPEN_SERVING, ...serving }, { ...UNSTATED_CALLS, ...calls });

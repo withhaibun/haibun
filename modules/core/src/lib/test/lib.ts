@@ -7,7 +7,7 @@ import { DEFAULT_HOST_ID } from "../domains/host-id.js";
 import { resolveSitePrincipal } from "../domains/host-id.js";
 import { getCreateSteppers, getSteppers } from "../adapters/workspace-lib.js";
 export { getCreateSteppers };
-import { actualityClock, declarationOrigins } from "../actuality/root.js";
+import { actualityClock, declarationOrigins, hostEntries } from "../actuality/root.js";
 import { taskStatesPorts } from "../records/root.js";
 import { callerAt, CALLER_KIND, inCall, inStep, runInCall, verifiedCallerAt, type TCallContext } from "../domains/capability-context.js";
 import { outsideReceiver, turnRefusal } from "../conversation/domains/egress-ceiling.js";
@@ -40,6 +40,12 @@ import { LOOPBACK_INTERFACE } from "../domains/local-origin.js";
 /** The base options a test world states: the options the cli states where a run doesn't set them. */
 export const TEST_BASE_OPTIONS: TBaseOptions = { DEST: DEFAULT_DEST, LOG_LEVEL: LOG_LEVEL_INFO };
 export const DEF_PROTO_OPTIONS: TProtoOptions = { options: TEST_BASE_OPTIONS, moduleOptions: {} };
+/** The base options of a test whose steps open the files of `read` and write those of `write`. */
+export const reachingFiles = ({ read = [], write = [] }: { read?: string[]; write?: string[] }): TBaseOptions => ({
+	...TEST_BASE_OPTIONS,
+	READ_DIRECTORIES: read,
+	WRITE_DIRECTORIES: write,
+});
 
 export const HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS = "HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS";
 
@@ -172,6 +178,7 @@ export function getDefaultWorld(env: NodeJS.ProcessEnv = process.env): TWorld {
 	const world: Partial<TWorld> = {
 		clock: actualityClock(),
 		resolveOrigin: declarationOrigins(),
+		hostPaths: hostEntries(),
 		recordStatesPorts: taskStatesPorts,
 		tag: actualityTag(DEFAULT_HOST_ID),
 		prompter: new Prompter(consolePrompter()),

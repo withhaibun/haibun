@@ -20,7 +20,7 @@ Feature: Auth-basic Authentication
     given OK as 200
     given Unauthorized as 401
 
-    serve files at "/static" from "rest"
+    serve files at "/static" from "files/rest"
     webserver is listening for "auth-basic"
     make auth scheme "basic"
     API user agent is "curl/8.5.0"

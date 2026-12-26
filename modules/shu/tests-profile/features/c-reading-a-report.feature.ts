@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { configuredServiceHost } from "@haibun/web-server-hono/domains/web-server.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
@@ -15,7 +16,7 @@ const { given } = withAction(new VariablesStepper());
 const { feature, scenario } = withAction(new Haibun());
 
 const host = configuredServiceHost();
-const REPORT = "/tmp/haibun-shu-report.html";
+const REPORT = resolve("capture/haibun-shu-report.html");
 const reportedEvents = Array.from({ length: 8 }, (_, i) => given({ what: `reportedEvent${i}`, value: `"r${i}"` }));
 
 export const features: TKirejiExport = {
