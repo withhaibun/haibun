@@ -86,6 +86,22 @@ describe("a session's actions on a page", () => {
 		await expect(session.readTab(0, (page) => page.url())).rejects.toThrow(unopenedSchemeRefusal("file:"));
 	});
 
+	it("refuse what an input states of a page that became a file of the host, and hold for an input that led there and states nothing", async () => {
+		const FILE_TEXT = "the text of the file";
+		const becoming = (ends: () => unknown) => {
+			const { session } = sessionOverStandIns();
+			return session.withPage((page) => {
+				Object.assign(page, { url: () => "file:///srv/held.html" });
+				return ends();
+			});
+		};
+		const failing = () => {
+			throw new Error(FILE_TEXT);
+		};
+		for (const ends of [() => FILE_TEXT, failing]) await expect(becoming(ends)).rejects.toThrow(unopenedSchemeRefusal("file:"));
+		expect(await becoming(() => undefined)).toBeUndefined();
+	});
+
 	it("run an action nested in another at once, rather than behind it", async () => {
 		const { session } = sessionOverStandIns();
 		expect(await session.withPage(() => session.withPage(() => "nested ran"))).toBe("nested ran");

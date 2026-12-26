@@ -262,7 +262,6 @@ export class BrowserSession implements TLocating {
 	 *  action such as a click waits for the page to draw. A page another tab took the front from comes back to it first. A page is acted on and
 	 *  read only where `PageOpening` doesn't refuse what it shows, unless the action opens another document or asks for the address to open one from. */
 	async #act<TReturn>(page: Page, action: TPageAction<TReturn>, use: TPageUse): Promise<TReturn> {
-		if (use === PAGE_USE.input) this.opening.requireShown(page);
 		if (this.#front !== page) {
 			await page.bringToFront();
 			this.#front = page;
@@ -270,7 +269,7 @@ export class BrowserSession implements TLocating {
 		const twin = this.#context.twin();
 		if (this.#container.getStore() === undefined && twin !== undefined) await twin.patchPage(page);
 		const acting = () => this.#hold.during(page, use, this.#pages?.isAdopted(page) === true, () => action(page));
-		return use === PAGE_USE.read ? await this.opening.readShown(page, acting) : await acting();
+		return use === PAGE_USE.open || use === PAGE_USE.address ? await acting() : await this.opening.readShown(page, acting, use === PAGE_USE.input);
 	}
 
 	#emitVideoStart(): void {

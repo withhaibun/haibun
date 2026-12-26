@@ -70,8 +70,8 @@ export class PageOpening {
 	}
 
 	/** Returns what `read` reads of `page`. Throws, in place of what it returned or threw, where `refusalOf` refuses a document that the page showed from the read's start to its end, since a page
-	 *  moves to another document while a read waits for an element. */
-	async readShown<T>(page: Page, read: () => T | Promise<T>): Promise<T> {
+	 *  moves to another document while a read waits for an element. A read that `leads` elsewhere, as an input does, and states nothing isn't refused for the document it led to. */
+	async readShown<T>(page: Page, read: () => T | Promise<T>, leads = false): Promise<T> {
 		this.requireShown(page);
 		let refusal: string | undefined;
 		const judge = (): void => void (refusal ??= this.refusalOf(page));
@@ -79,7 +79,8 @@ export class PageOpening {
 		const [stated] = await Promise.allSettled([Promise.resolve().then(read)]);
 		page.off("framenavigated", judge);
 		judge();
-		if (refusal !== undefined) throw new Error(refusal);
+		const statesNothing = stated.status === "fulfilled" && stated.value === undefined;
+		if (refusal !== undefined && !(leads && statesNothing)) throw new Error(refusal);
 		if (stated.status === "rejected") throw stated.reason;
 		return stated.value;
 	}

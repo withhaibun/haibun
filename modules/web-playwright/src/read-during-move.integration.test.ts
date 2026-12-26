@@ -62,13 +62,13 @@ afterEach(async () => {
 });
 afterAll(closeBrowsers);
 
-it("refuses what a read that waits for an element finds in the file", { timeout: 30_000 }, async () => {
+it.each([PAGE_USE.read, PAGE_USE.input])("refuses what a call of the use %s that waits for an element finds in the file", { timeout: 30_000 }, async (use) => {
 	const reading = Promise.withResolvers<void>();
 	const found = asLine(() =>
 		session.withPage((shown) => {
 			reading.resolve();
 			return shown.locator("#held").innerText();
-		}, PAGE_USE.read),
+		}, use),
 	);
 	const refused = expect(found).rejects.toThrow(UNSERVED_PAGE);
 	await reading.promise;
