@@ -324,6 +324,16 @@ describe("the hosts a run's config names", () => {
 		});
 	});
 
+	it("looks up a name below localhost as this machine's loopback, without a query of the name", async () => {
+		holdReadsHosts([]);
+		// A label over 63 characters has no DNS form, so a lookup that asked for this name would fail on every host, where some resolvers know a shorter one.
+		const name = `${"reader".repeat(11)}.localhost`;
+		expect((await dns.promises.lookup(name)).address).toMatch(/^(::1|127\.0\.0\.1)$/);
+		const { promise, resolve } = Promise.withResolvers<unknown>();
+		dns.lookup(name, (err, address) => resolve(err ?? address));
+		expect(await promise).toMatch(/^(::1|127\.0\.0\.1)$/);
+	});
+
 	it("refuses the lookup of a name the config doesn't name, before a query leaves, and holds the lookup of one it does", async () => {
 		holdReadsHosts(["localhost"]);
 		expect(() => dns.lookup("elsewhere.example", () => undefined)).toThrow(ReadsHostRefused);
