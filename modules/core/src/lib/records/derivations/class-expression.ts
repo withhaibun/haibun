@@ -11,6 +11,7 @@
  */
 import { errorDetail } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
+import { nearest } from "../../domains/nearest-name.js";
 import { DL_SYMBOL } from "../domains/axioms.js";
 import { manchesterName } from "./axioms.js";
 import {
@@ -251,17 +252,6 @@ export function namesOf(expression: TClassExpression): { classes: string[]; prop
 	};
 }
 
-/** The edit distance between two names, which ranks the nearest name to suggest. */
-function distance(a: string, b: string): number {
-	let row = Array.from({ length: b.length + 1 }, (_, at) => at);
-	for (let i = 1; i <= a.length; i += 1) {
-		const next = [i];
-		for (let j = 1; j <= b.length; j += 1) next.push(Math.min(itemAt(row, j) + 1, itemAt(next, j - 1) + 1, itemAt(row, j - 1) + (a[i - 1] === b[j - 1] ? 0 : 1)));
-		row = next;
-	}
-	return itemAt(row, b.length);
-}
-
 /** The refusal of a class that the ontology doesn't hold, with the nearest class it holds. */
 export const unknownClassRefusal = (name: string, nearestName: string): string => `the ontology has no class named ${name}. Did you mean ${nearestName}?`;
 
@@ -270,8 +260,6 @@ export const unknownPropertyRefusal = (scope: readonly string[], name: string, n
 	const holder = scope.length === 0 ? "the ontology has no property named" : `${scope.join(" and ")} has no field, and the ontology has no property, named`;
 	return `${holder} ${name}. Did you mean ${nearestName}?`;
 };
-
-const nearest = (name: string, names: readonly string[]): string => names.reduce((best, each) => (distance(name, each) < distance(name, best) ? each : best));
 
 /** The named classes an expression's restrictions read within: the classes an `and` names beside them, and those around it. */
 const scopeOf = (parts: readonly TClassExpression[], around: readonly string[]): string[] => [...around, ...parts.flatMap((part) => ("named" in part ? [part.named] : []))];

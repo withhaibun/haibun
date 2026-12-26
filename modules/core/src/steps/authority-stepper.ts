@@ -1,3 +1,5 @@
+import { runRegistry } from "../lib/steps/pipelines/step-registry.js";
+import { unrequiredRefusal } from "../lib/steps/pipelines/gate.js";
 import { QUALIFIER, qualifierPattern } from "../lib/domains/qualifiers.js";
 import { keptEntries, listOf } from "../lib/domains/lists.js";
 import * as z from "zod";
@@ -192,9 +194,11 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			gwta: qualifierPattern(QUALIFIER.confirming),
 			contract: { products: { of: "statement" }, changes: [] },
 			description:
-				'Proves a statement whose calls take the listed actions only once a person confirms them. The actions are comma-separated, such as `GraphStepper:deleteTyped`. A call of one is refused, and its refusal states how to propose the call as a change request. A person who grants that change request with their passkey confirms it, and the statement `invoke granted change request` then runs the call. A grant by a software agent doesn\'t confirm it. The calls of a model that the statement asks are held in the same way, so a rule such as `if … then confirming …, ask model …` lets a model propose an action and not take it. An action\'s name holds that action alone, so read which other steps change or remove records of a type, each with the action it requires: `whose "contract.changes" is "Person", show step definitions` lists the ones that name the type, and `whose "contract.changesAnyType" is "true", show step definitions` the ones that take any type. A process or a page acts apart from the call that starts it, so the statement is refused where it starts one.',
+				'Proves a statement whose calls take the listed actions only once a person confirms them. The actions are comma-separated, such as `GraphStepper:deleteTyped`. A call of one is refused, and its refusal states how to propose the call as a change request. A person who grants that change request with their passkey confirms it, and the statement `invoke granted change request` then runs the call. A grant by a software agent doesn\'t confirm it. The calls of a model that the statement asks are held in the same way, so a rule such as `if … then confirming …, ask model …` lets a model propose an action and not take it. An action that no step requires is refused, with the nearest action that one does. An action\'s name holds that action alone, so read which other steps change or remove records of a type, each with the action it requires: `whose "contract.changes" is "Person", show step definitions` lists the ones that name the type, and `whose "contract.changesAnyType" is "true", show step definitions` the ones that take any type. A process or a page acts apart from the call that starts it, so the statement is refused where it starts one. The lines of a saved declaration run apart too, so a save is refused where one reaches a listed action.',
 			reading: READING.within,
-			context: ({ actions }) => Promise.resolve(<T>(run: () => Promise<T>) => runConfirming(actions, run)),
+			// The steps are read as the statement is proved, since an instance that this process launched registers its steps here once it serves.
+			context: ({ actions }) =>
+				Promise.resolve(unrequiredRefusal("actions", actions, runRegistry(this.getWorld()).descriptors()) ?? (<T>(run: () => Promise<T>) => runConfirming(actions, run))),
 		},
 		readingAt: {
 			capability: READS_NOTHING_ITSELF,

@@ -7,12 +7,13 @@
 import { VERDICT } from "../../domains/protocol.js";
 import { confirmingOf, inCall, mayRun, type TCallContext } from "../../domains/capability-context.js";
 import { callRefused, CausedRefusal, lacksActionCallRefused, RefusedCall, REMEDY, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
-import { REFUSAL_CAUSE, type TCausedRefusal } from "../../domains/refusal-terms.js";
+import { fieldRefusal, REFUSAL_CAUSE, type TCausedRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
 import { invokedOnly, type TDeclaredQuorum } from "../../domains/quorum.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
 import type { TRestsOn } from "../../domains/authority-types.js";
 import { actionsRequired, capabilityAllows, delegatorAllowing, widening, type TAction, type TRequirements } from "../../domains/actions.js";
-import type { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
+import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
+import { nearest } from "../../domains/nearest-name.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 
 /** A step as the gate reads it: its method, which a refusal names, and what a call of it requires. */
@@ -48,12 +49,23 @@ export function authorizeToolCapability(step: TGatedStep, call: TCallContext | u
 	}
 }
 
+/** The actions that only an argument of a call determines, which `requireHeld` checks. */
+const ARGUMENT_ACTIONS = [READ_FILES_ACTION, WRITE_FILES_ACTION] as const;
+
+/** Returns the refusal of the first of `actions`, which `field` states, that no call of `steps` requires, with the nearest action one requires, or undefined
+ *  where each is required. The gate reads an action by its name, so it holds nothing by a name that no call requires. */
+export function unrequiredRefusal(field: string, actions: readonly TAction[], steps: readonly TRequirements[]): TFieldRefusal | undefined {
+	const required = new Set<TAction>([...steps.flatMap(actionsRequired), ...ARGUMENT_ACTIONS]);
+	const unrequired = actions.find((action) => !required.has(action));
+	return unrequired === undefined ? undefined : fieldRefusal(field, `no step requires ${unrequired}. Did you mean ${nearest(unrequired, [...required])}?`);
+}
+
 /** Refuses the call in progress where it may not do what `action` names, which only some calls of a step require, as an argument of the
  *  call determines: a file of the host, or the address of an extension's page. A step every call of which requires the action
  *  states it in `alsoRequires`. Work outside every call is actuality's own. */
 // C-DECISION: a granted change request runs the actions its step's definition states, which its attesters read, so where the quorum lists an action
 // that only an argument determines, a call that requires it is refused as an invoked call too.
-export function requireHeld({ runtime }: Pick<TWorld, "runtime">, action: typeof READ_FILES_ACTION | typeof WRITE_FILES_ACTION): void {
+export function requireHeld({ runtime }: Pick<TWorld, "runtime">, action: (typeof ARGUMENT_ACTIONS)[number]): void {
 	const call = inCall();
 	const refusal = call === undefined ? undefined : actionRefusal(action, call, runtime.quorum);
 	if (refusal !== undefined) throw new CausedRefusal(refusal.refused, refusal.remedy);

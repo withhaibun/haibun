@@ -30,6 +30,7 @@ class PingStepper extends AStepper {
 	description = "Provides the steps that these tests run.";
 	steps = declareSteps({
 		protectedPing: { description: TEST_STEP, exact: "protected ping", capability: "Ping:protected", action: () => Promise.resolve(OK) },
+		otherPing: { description: TEST_STEP, exact: "other ping", capability: "Ping:other", action: () => Promise.resolve(OK) },
 		readsPublicOnly: {
 			description: TEST_STEP,
 			exact: "reads public only",
@@ -96,6 +97,16 @@ describe("confirming", () => {
 			expect(await holds(`given refused as unknown whether confirming "Ping:protected", ${inside}, protected ping\nvariable refused.action is "Ping:protected"`), inside).toBe(
 				true,
 			);
+	});
+
+	it("takes only an action that a step requires, and names the nearest one in place of another", async () => {
+		expect(
+			await holds(
+				'given refused as unknown whether confirming "Ping:protectd", protected ping\nvariable refused.issue is "no step requires Ping:protectd. Did you mean Ping:protected?"',
+			),
+		).toBe(true);
+		expect(await holds('confirming "Ping:protectd", protected ping')).toBe(false);
+		expect(await holds('confirming "Storage:files.read,Storage:files.write", protected ping'), "the actions that only an argument determines").toBe(true);
 	});
 
 	it("refuses every action at once, since the step that proposes a call would be held too", async () => {
