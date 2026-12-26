@@ -1,5 +1,6 @@
 import { EFFECT_MS } from "../domains/effects.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { type PaintedThree, paintedTexture } from "./painted-texture.js";
 
 /**
  * The active node's highlight: a soft glow behind the mark.
@@ -9,7 +10,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
  * own object, so it draws behind the mark, follows it as the layout moves, and grows with it when the focus magnifier
  * scales it.
  *
- * The texture is shared: one canvas, built once, tinted per node through the material's colour. Blending is normal,
+ * The picture is shared: one canvas, painted once, tinted per node through the material's colour. Blending is normal,
  * not additive: an additive glow disappears against the light theme's background.
  */
 type GlowObj = {
@@ -21,11 +22,7 @@ type GlowObj = {
 };
 
 /** The slice of the scene's THREE a glow needs, passed in, never separately imported. */
-export type GlowThree = {
-	Sprite: new (material: unknown) => GlowObj;
-	SpriteMaterial: new (params: Record<string, unknown>) => unknown;
-	CanvasTexture: new (canvas: HTMLCanvasElement) => unknown;
-};
+export type GlowThree = PaintedThree & { Sprite: new (material: unknown) => GlowObj; SpriteMaterial: new (params: Record<string, unknown>) => unknown };
 
 /** How far the glow reaches past the mark, as a fraction of the mark's own size. */
 export const GLOW_SPREAD = 1.0;
@@ -104,26 +101,16 @@ export const glowColorAt = (intensity: number, ramp: readonly string[]): string 
 	return color;
 };
 
-let sharedTexture: unknown;
-
-/** The radial-alpha texture every glow shares: white (so the material's colour tints it), fading to fully transparent. */
-function glowTexture(three: GlowThree): unknown {
-	if (sharedTexture) return sharedTexture;
-	const canvas = document.createElement("canvas");
-	canvas.width = TEXTURE_PX;
-	canvas.height = TEXTURE_PX;
-	const ctx = canvas.getContext("2d");
-	if (!ctx) throw new Error("polymorphic glow: the canvas refused a 2d context, so the highlight texture can't be built");
+/** The radial-alpha picture of every glow: white (so the material's colour tints it), fading to fully transparent. */
+const glowTexture = paintedTexture("a mark's glow", [TEXTURE_PX, TEXTURE_PX], (context) => {
 	const r = TEXTURE_PX / 2;
-	const g = ctx.createRadialGradient(r, r, 0, r, r, r);
+	const g = context.createRadialGradient(r, r, 0, r, r, r);
 	g.addColorStop(0, `rgba(255,255,255,${GLOW_ALPHA})`);
 	g.addColorStop(0.45, `rgba(255,255,255,${GLOW_ALPHA * 0.55})`);
 	g.addColorStop(1, "rgba(255,255,255,0)");
-	ctx.fillStyle = g;
-	ctx.fillRect(0, 0, TEXTURE_PX, TEXTURE_PX);
-	sharedTexture = new three.CanvasTexture(canvas);
-	return sharedTexture;
-}
+	context.fillStyle = g;
+	context.fillRect(0, 0, TEXTURE_PX, TEXTURE_PX);
+});
 
 /** How a mark's glow burns right now: its strength (0..1) and its colour, both driven per frame by the focus pass. */
 export type TBurn = { intensity: number; color?: string };

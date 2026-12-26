@@ -5,12 +5,14 @@
  * doesn't draw a frame: the scene doesn't show A-Frame's loading screen, which draws on a loop of its own. A model set
  * as a scene is made is fed once the library laid out its first data, so the library's engine doesn't tick before it holds
  * a layout. A scene scoped to the schema emits the request that its host reveal the schema as soon as its model holds the
- * schema's clusters, though that model hides every type it holds, so it doesn't change what the scene draws.
+ * schema's clusters, though that model hides every type it holds, so it doesn't change what the scene draws. The painted pictures
+ * that scenes share, a globe's water and a glow, hold nothing of a scene that ended, and a scene still open draws them as before.
  */
 import { beforeAll, expect, test } from "vitest";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
 import type { GraphSceneModel } from "../domains/scene-model.js";
+import { VIEW } from "../domains/views.js";
 import { modelIn, mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed, type TViewElement } from "../../../test/polymorphic-page.js";
 
 /** Animation frames the page runs after a scene's end, over which the ended scene mustn't draw. */
@@ -170,3 +172,69 @@ test.each(Object.values(DETACHED))(
 		expect(mounted.errors(), "page errors").toEqual([]);
 	},
 );
+
+/** In the page: a view is opened as a globe with `selected` glowing, and the painted textures that it draws, once its renderer has drawn each. */
+const openGlobe = (quads: TQuadFed[], model: typeof modelIn, viewType: string, selected: string) => {
+	type TTexture = { image?: { width: number }; _listeners?: { dispose?: unknown[] } };
+	type TPart = { visible: boolean; material?: { map?: TTexture | null }; traverseVisible(visit: (part: TPart) => void): void };
+	type TScene = HTMLElement & { object3D: TPart; camera: unknown; canvas: HTMLCanvasElement; renderer: { render(scene: TPart, camera: unknown): void } };
+	const view: TViewElement = document.createElement("shu-polymorphic-graph-view");
+	view.setAttribute("style", "display:block;position:absolute;inset:0");
+	document.querySelector("#box")?.append(view);
+	const scene = () => view.querySelector("a-scene") as TScene | null;
+	const painted = () => {
+		const maps = new Set<TTexture>();
+		scene()?.object3D.traverseVisible(({ material }) => material?.map?.image && maps.add(material.map));
+		return [...maps];
+	};
+	const held = {
+		view,
+		/** How many renderers each painted texture holds. */
+		renderers: () => painted().map((map) => map._listeners?.dispose?.length ?? 0),
+		/** The picture that the scene draws now. */
+		picture: () => {
+			const drawn = scene();
+			if (drawn === null) throw new Error("the view hasn't made its scene");
+			const { renderer, object3D, camera, canvas } = drawn;
+			renderer.render(object3D, camera);
+			return canvas.toDataURL();
+		},
+	};
+	return new Promise<typeof held>((done) => {
+		const start = () => {
+			if (!view.scene) return requestAnimationFrame(start);
+			view.scene.setModel(model(quads));
+			(view.scene as unknown as { setConfig(patch: object): void }).setConfig({ viewType });
+			view.scene.setSelectedSubject(selected);
+			const drawn = () => (painted().length === 2 && held.renderers().every((count) => count > 0) ? done(held) : requestAnimationFrame(drawn));
+			drawn();
+		};
+		start();
+	});
+};
+
+test("a painted texture holds the renderer of an open scene alone, and that scene draws the same picture after another ends", { timeout: 120_000 }, async () => {
+	await mounted.page.emulateMedia({ reducedMotion: "reduce" });
+	await mounted.page.evaluate(() => document.querySelector("#box")?.replaceChildren());
+	const open = `(${String(openGlobe)})(${JSON.stringify(quadsNamed(["left", "right"]))}, ${String(modelIn)}, ${JSON.stringify(VIEW.globe)}, "left")`;
+	await mounted.page.evaluate(`(async () => { globalThis.ended = await ${open}; globalThis.stays = await ${open}; })()`);
+	const pictureAtRest = async (): Promise<string> => {
+		let last = "";
+		await expect
+			.poll(
+				async () => {
+					const [before, now] = [last, (await mounted.page.evaluate("globalThis.stays.picture()")) as string];
+					last = now;
+					return now === before;
+				},
+				{ timeout: 45_000, interval: 500 },
+			)
+			.toBe(true);
+		return last;
+	};
+	const before = await pictureAtRest();
+	await mounted.page.evaluate("globalThis.ended.view.remove()");
+	expect(await pictureAtRest(), "the picture of the scene that stays").toBe(before);
+	expect(await mounted.page.evaluate("globalThis.stays.renderers()"), "the renderers that the water and the glow hold").toEqual([1, 1]);
+	expect(mounted.errors(), "page errors").toEqual([]);
+});

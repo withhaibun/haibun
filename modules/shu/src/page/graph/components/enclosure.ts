@@ -295,9 +295,9 @@ export class EnclosureController {
 /** A scene object as its release reads it: its parts and its parent. */
 type TReleasable = { children?: unknown[]; parent?: { remove?(child: unknown): void } | null };
 /** A part as its release reads it: its geometry, its material, and its own release. */
-type TPart = TReleasable & { geometry?: Partial<Disposable>; material?: Partial<Disposable>; dispose?: () => void };
+type TPart = TReleasable & { geometry?: Partial<Disposable>; material?: Partial<Disposable> & { map?: Partial<Disposable> | null }; dispose?: () => void };
 
-/** Detaches a group from its parent and releases each of its parts, and theirs: each material once, each label's text, and
+/** Detaches a group from its parent and releases each of its parts, and theirs: each material once with its picture, each label's text, and
  *  each geometry where the group owns it. Parts may share one material. */
 export function disposeGroup(group: TReleasable, ownsGeometry: boolean): void {
 	const released = new Set<unknown>();
@@ -308,6 +308,7 @@ export function disposeGroup(group: TReleasable, ownsGeometry: boolean): void {
 				if (ownsGeometry) child.geometry?.dispose?.();
 				if (child.material !== undefined && !released.has(child.material)) {
 					released.add(child.material);
+					child.material.map?.dispose?.();
 					child.material.dispose?.();
 				}
 				child.dispose?.(); // a troika label owns its text's geometry

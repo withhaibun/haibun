@@ -10,10 +10,9 @@ import { INITIAL_PALETTE } from "./scene-theme.js";
 import { GlobeOverlay, type GlobeThree } from "./globe-overlay.js";
 import { buildGlobeSummary, buildReadableArcSegments, resolveGlobePlacement } from "./globe-surface.js";
 import type { Obj3D } from "./enclosure.js";
+import { stubUndrawnCanvas, UndrawnTexture } from "../../../test/undrawn-canvas.js";
 
-/** A canvas that takes the outlines painted on it and draws nothing. */
-const noDraw = (): undefined => undefined;
-vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ beginPath: noDraw, rect: noDraw, moveTo: noDraw, lineTo: noDraw, closePath: noDraw, fill: noDraw }) }) });
+stubUndrawnCanvas();
 
 const mocks = vi.hoisted(() => ({ createdTexts: [] as string[] }));
 
@@ -181,7 +180,7 @@ function makeFakeGlobeThree(): GlobeThree {
 			},
 			LineBasicMaterial: FakeMat,
 			MeshBasicMaterial: FakeMat,
-			CanvasTexture: class {},
+			CanvasTexture: UndrawnTexture,
 			SphereGeometry: FakeGeo,
 			CylinderGeometry: FakeCylinderGeo,
 			InstancedMesh: FakeInstancedMesh,

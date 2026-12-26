@@ -5,11 +5,10 @@ import { attributionOf } from "../derivations/world-lines.js";
 import { parseWktGeometry } from "../derivations/spatial-geometry.js";
 import { INITIAL_PALETTE } from "./scene-theme.js";
 import type { Obj3D } from "./enclosure.js";
+import { stubUndrawnCanvas, UndrawnTexture } from "../../../test/undrawn-canvas.js";
 import { MapOverlay, type MapThree } from "./map-overlay.js";
 
-/** A canvas that takes the outlines painted on it and draws nothing. */
-const noDraw = (): undefined => undefined;
-vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ beginPath: noDraw, rect: noDraw, moveTo: noDraw, lineTo: noDraw, closePath: noDraw, fill: noDraw }) }) });
+stubUndrawnCanvas();
 
 vi.mock("troika-three-text", () => ({
 	configureTextBuilder: () => undefined,
@@ -81,7 +80,7 @@ function fakeThree(): { three: MapThree; root: { children: unknown[]; add(c: unk
 		MeshBasicMaterial: class {
 			dispose = noop;
 		} as unknown as MapThree["MeshBasicMaterial"],
-		CanvasTexture: class {},
+		CanvasTexture: UndrawnTexture,
 		PlaneGeometry: class {
 			dispose = noop;
 		} as unknown as MapThree["PlaneGeometry"],

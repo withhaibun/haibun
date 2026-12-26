@@ -1,17 +1,8 @@
 import { EFFECT_MS } from "../domains/effects.js";
-import { describe, expect, it, vi, beforeAll, afterAll } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { stubUndrawnCanvas, UndrawnTexture } from "../../../test/undrawn-canvas.js";
 
-const originalDocument = globalThis.document;
-
-beforeAll(() => {
-	globalThis.document = {
-		createElement: () => ({ width: 0, height: 0, getContext: () => ({ createRadialGradient: () => ({ addColorStop: () => undefined }), fillRect: () => undefined }) }),
-	} as unknown as Document;
-});
-
-afterAll(() => {
-	globalThis.document = originalDocument;
-});
+stubUndrawnCanvas();
 
 const landings: (() => void)[] = [];
 /** Every chip and label the marks have built, which states what its text reads. */
@@ -102,7 +93,7 @@ const mockThree = {
 	Group: makePart,
 	Mesh: makePart,
 	PlaneGeometry: makePart,
-	CanvasTexture: class {},
+	CanvasTexture: UndrawnTexture,
 	Sprite: makePart,
 	SpriteMaterial: class {},
 	MeshBasicMaterial: class {

@@ -4,6 +4,7 @@
  */
 import type { GeoPermissibleObjects } from "d3-geo";
 import type { TBorderChoice } from "../domains/borders.js";
+import { type PaintedThree, paintedTexture } from "../derivations/painted-texture.js";
 import { bordersOf, coastline, landRings } from "../derivations/world-lines.js";
 import { disposeGroup, ENCLOSURE_RENDER_ORDER, type Obj3D } from "./enclosure.js";
 import type { GanttThree } from "./gantt-overlay.js";
@@ -17,16 +18,10 @@ const WATER_OPACITY = 0.18;
 const [WATER_WIDTH, WATER_HEIGHT] = [2048, 1024];
 
 /** Structural slice of the scene's `super-three` that draws the water. */
-export type WaterThree = GanttThree & { CanvasTexture: new (canvas: HTMLCanvasElement) => unknown };
+export type WaterThree = GanttThree & PaintedThree;
 
-let sharedWater: unknown;
-
-/** The picture of the water that each map and globe shares, equirectangular from 180°W to 180°E: white, so the material's colour tints it, and transparent on land. */
-function waterTexture(three: WaterThree): unknown {
-	if (sharedWater !== undefined) return sharedWater;
-	const canvas = Object.assign(document.createElement("canvas"), { width: WATER_WIDTH, height: WATER_HEIGHT });
-	const context = canvas.getContext("2d");
-	if (context === null) throw new Error("the canvas refused a 2d context, so the water of a map can't be painted");
+/** The picture of the water, equirectangular from 180°W to 180°E: white, so the material's colour tints it, and transparent on land. */
+const waterTexture = paintedTexture("the water of a map", [WATER_WIDTH, WATER_HEIGHT], (context) => {
 	context.beginPath();
 	context.rect(0, 0, WATER_WIDTH, WATER_HEIGHT);
 	for (const ring of landRings()) {
@@ -36,9 +31,7 @@ function waterTexture(three: WaterThree): unknown {
 	}
 	context.fillStyle = "#ffffff";
 	context.fill("evenodd");
-	sharedWater = new three.CanvasTexture(canvas);
-	return sharedWater;
-}
+});
 
 /** Returns the water on `surface`, whose texture coordinates go from 180°W to 180°E and from the south pole to the north pole. A pointer passes through it. */
 export function waterOn(three: WaterThree, surface: unknown, color: string): Obj3D {

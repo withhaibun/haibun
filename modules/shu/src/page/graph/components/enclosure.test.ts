@@ -20,7 +20,7 @@ vi.mock("troika-three-text", () => ({
 	},
 }));
 
-import { ENCLOSURE_RENDER_ORDER, EnclosureController, titleCorner, type EnclosureThree } from "./enclosure.js";
+import { disposeGroup, ENCLOSURE_RENDER_ORDER, EnclosureController, titleCorner, type EnclosureThree } from "./enclosure.js";
 import { MARK_LAYER } from "./node-shapes.js";
 import { LightTween } from "../machines/light-tween.js";
 import type { FGNode } from "../domains/graph-types.js";
@@ -173,5 +173,17 @@ describe("a group's box", () => {
 		expect([box.boxMat.opacity > 0, box.boxMat.opacity < 1, drawnParts()]).toEqual([true, true, parts]);
 		after(EFFECT_MS.light / 2);
 		expect([box.boxMat.opacity, light.running, drawnParts()]).toEqual([0, false, 0]);
+	});
+});
+
+describe("a group's release", () => {
+	it("releases a material that two parts share, and its picture, once", () => {
+		const material = { params: {}, map: { dispose: vi.fn() }, dispose: vi.fn() };
+		const [scene, group] = [new Part(), new Part()];
+		scene.add(group);
+		for (const _ of ["left", "right"]) group.add(new Part(undefined, material));
+		disposeGroup(group, false);
+		expect(scene.children).toEqual([]);
+		expect([material.dispose, material.map.dispose].map(({ mock }) => mock.calls.length)).toEqual([1, 1]);
 	});
 });
