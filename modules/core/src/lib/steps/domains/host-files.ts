@@ -2,14 +2,15 @@
  * Which files of the host a step opens, by a path its caller states. The configuration states the directories a step may read (`READ_DIRECTORIES`) and those it may write
  * (`WRITE_DIRECTORIES`), and neither has a default, so a step reaches a file only where a person stated its directory. The path is judged where it leads, with every link on it
  * followed, and the step receives that path in place of the caller's text, so what a link leads to later changes nothing. What the instance keeps for itself, which is each path a
- * stepper's option declares as kept, the records of its runs, each settings file and git's own files, is never opened, whatever directory holds it. A feature's own lines have the same rule as another caller's.
+ * stepper's option declares as kept, its artifacts and narration, the records of its runs, its temporary files, each settings file and git's own files, is never opened, whatever directory holds it. A feature's own lines have the same rule as another caller's.
  */
 // C-DECISION: between the judgement and the open, a process that may write in a stated directory can replace a folder of the judged path with a link, since Node doesn't open a path
 // beneath a directory. Such a process already writes there as the instance's user, and no step makes a link.
-import { join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import type { TWorld } from "../../actuality/domains/world.js";
 import { runSteppers } from "../../actuality/domains/world.js";
 import { namesPackage } from "../../actuality/domains/actuality.js";
+import { ownCaptures } from "../../domains/capture-locator.js";
 import { confinePath, isBelow, placeOf, type THostPaths } from "../../domains/confine-path.js";
 import { DOTENV, GIT_DIR, READ_DIRECTORIES, WRITE_DIRECTORIES } from "../../domains/protocol.js";
 import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
@@ -33,6 +34,10 @@ export const FILE_USES = {
  *  nothing of what the host has. */
 export const unreachedPathRefusal = (use: TFileUse, path: string): string =>
 	`can't ${use} ${JSON.stringify(path)}: it isn't in a directory that ${FILE_USES[use].option} states, or the instance keeps it for itself. State the directories of the files a step may ${use} as ${FILE_USES[use].option} in the configuration's options`;
+
+/** The refusal of a path that no git repository below a stated directory holds. */
+export const unheldRepositoryRefusal = (path: string): string =>
+	`${JSON.stringify(path)} isn't in a git repository in a directory that ${READ_DIRECTORIES} states. State the directory that holds the repository's top`;
 
 /** The refusal of a directory where a step takes one file. */
 export const directoryRefusal = (path: string): string => `${JSON.stringify(path)} is a directory, and the step takes one file. Name a file in it`;
@@ -63,6 +68,7 @@ const KEPT_ENDS = ["", "-wal", "-shm", "-journal"];
 export class HostFiles {
 	private readonly directories: Record<TFileUse, readonly string[]>;
 	private readonly kept: readonly string[];
+	private readonly temporary: string;
 
 	constructor(
 		private readonly host: THostPaths,
@@ -78,6 +84,7 @@ export class HostFiles {
 		};
 		const directories = (paths: readonly string[]) => paths.map((path) => located(namesPackage(path) ? host.packageLocation(path) : path));
 		this.directories = { read: directories(stated.read), write: directories(stated.write) };
+		this.temporary = located(host.temporary());
 		this.kept = kept.flatMap((path) => KEPT_ENDS.map((end) => `${located(path)}${end}`));
 	}
 
@@ -97,11 +104,23 @@ export class HostFiles {
 	}
 
 	/** Returns where git reads the repository that holds what the field `name` states as `path`, or its refusal: the top directory of a repository of the instance's own sources, for each
-	 *  path in it, or the judged path where it is in a directory a step may read. Git reads the repository's records there, and none of the files that git ignores. */
+	 *  path in it, or the top of the nearest one that holds the path in a directory a step may read. Git reads the repository's records there, and none of the files that git ignores. */
 	repository(name: string, path: string): string | TFieldRefusal {
 		const real = this.realOf(path);
 		const own = real === undefined ? undefined : [...this.checkouts].find((top) => confinePath(top, real) !== null);
-		return own ?? this.judgedTree(["read"], name, path);
+		if (own !== undefined) return own;
+		const judged = this.judgedTree(["read"], name, path);
+		if (typeof judged !== "string") return judged;
+		const top = this.repositoryTop(resolve(judged));
+		return top === undefined ? fieldRefusal(name, unheldRepositoryRefusal(path)) : shown(top);
+	}
+
+	/** Returns the nearest directory from `at` upward that holds a git repository, of those a step may read, or undefined where none does. */
+	private repositoryTop(at: string): string | undefined {
+		if (!this.reaches("read", at)) return undefined;
+		if (placeOf(this.host, join(at, GIT_DIR))?.held) return at;
+		const above = dirname(at);
+		return above === at ? undefined : this.repositoryTop(above);
 	}
 
 	/** Returns the path to open for each entry of the directory at `dir`, a judged path, that a step may read (`entry`), or undefined where `dir` isn't a directory. */
@@ -136,8 +155,9 @@ export class HostFiles {
 		return this.isStated(use, real) && !this.keeps(real);
 	}
 
+	/** Whether the configuration states a directory that holds `real`. One that holds the directory of the temporary files doesn't state those files. */
 	private isStated(use: TFileUse, real: string): boolean {
-		return this.directories[use].some((directory) => confinePath(directory, real) !== null);
+		return this.directories[use].some((directory) => confinePath(directory, real) !== null && !(isBelow(directory, this.temporary) && confinePath(this.temporary, real) !== null));
 	}
 
 	private keeps(real: string): boolean {
@@ -146,13 +166,13 @@ export class HostFiles {
 	}
 }
 
-/** The paths the loaded steppers' options declare that the instance keeps, and the settings file it loads. */
+/** The paths the loaded steppers' options declare that the instance keeps, what it writes below its captures, and the settings file it loads. */
 function keptPaths(world: TWorld): string[] {
 	const kept = Object.entries(optionsByName(runSteppers(world))).flatMap(([name, { keeps, default: unset }]) => {
 		const value = world.moduleOptions[name] ?? unset;
 		return keeps === undefined || value === undefined ? [] : keeps(value);
 	});
-	return [DOTENV, ...kept];
+	return [DOTENV, ...ownCaptures(world.options), ...kept];
 }
 
 /** The files of the host the steps of `world` may open. What the instance keeps includes the store of its runs' records in each checkout its sources are in. */

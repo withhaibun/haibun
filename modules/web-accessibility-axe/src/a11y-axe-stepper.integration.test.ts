@@ -1,6 +1,7 @@
+import { fileURLToPath } from "node:url";
 import { describe, it, expect, afterAll } from "vitest";
 
-import { failWithDefaults, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, passWithDefaults, reachingFiles } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import A11yAxe from "./a11y-axe-stepper.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
@@ -17,7 +18,7 @@ import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 const PASSES_URI = new URL("../files/test/passes.html", import.meta.url);
 const FAILS_URI = new URL("../files/test/fails.html", import.meta.url);
 
-const options = TEST_BASE_OPTIONS;
+const options = reachingFiles({ read: [fileURLToPath(new URL(".", PASSES_URI))] });
 const moduleOptions = {
 	[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
 	[getStepperOptionName(A11yAxe, "STORAGE")]: "StorageMem",

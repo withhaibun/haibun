@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitEnv, listsNewFile, runInRepository } from "./listed-files.js";
+import { gitEnv, listedFiles, listsNewFile, runInRepository } from "./listed-files.js";
 
 describe("runInRepository", () => {
 	it("reads the repository the command names, not the hook's, where the environment holds another repository's", () => {
@@ -26,6 +26,21 @@ describe("runInRepository", () => {
 			}
 			rmSync(here, { recursive: true, force: true });
 			rmSync(elsewhere, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("a directory without a repository of its own", () => {
+	it("isn't read as a part of the repository above it", () => {
+		const outer = mkdtempSync(join(tmpdir(), "listed-files-"));
+		try {
+			execFileSync("git", ["init", "-q"], { cwd: outer, env: gitEnv() });
+			const inner = join(outer, "inner");
+			mkdirSync(inner);
+			expect(() => listedFiles(inner, [""])).toThrow(inner);
+			expect(() => listsNewFile(inner, "a.txt")).toThrow(inner);
+		} finally {
+			rmSync(outer, { recursive: true, force: true });
 		}
 	});
 });

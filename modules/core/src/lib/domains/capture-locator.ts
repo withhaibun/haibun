@@ -18,6 +18,12 @@ type TDestination = Pick<TBaseOptions, "DEST">;
 /** Returns the instance's artifact directory, which holds the directory of each actuality's artifacts. */
 export const artifactRootOf = ({ DEST }: TDestination): string => `${CAPTURE_ROOT}/${DEST}`;
 
+/** The directory of the narration that speech rendered, from which a later narration of the same words is read. */
+export const SAID_DIR = `${CAPTURE_ROOT}/.said`;
+
+/** The directories the instance itself writes below its captures. What they hold is read by an address, at its record's level. */
+export const ownCaptures = (options: TDestination): readonly string[] => [artifactRootOf(options), SAID_DIR];
+
 export const captureLocator = (options: TBaseOptions, tag: TTag, ...where: (string | undefined)[]) => {
 	const featn = `featn-${tag.featureNum}${tag.featureName ? `-${slugify(tag.featureName)}` : ""}`;
 	return [artifactRootOf(options), join(...[tag.key, featn].concat(where.filter((w) => w !== undefined)))].join("/");

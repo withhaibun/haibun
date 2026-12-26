@@ -4,8 +4,8 @@
  */
 import { shellEnvironment } from "../actuality/domains/held-module-options.js";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join, sep } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { GIT_DIR } from "../domains/protocol.js";
 import { errorDetail } from "../domains/util.js";
 
@@ -32,17 +32,20 @@ export function gitEnv(): NodeJS.ProcessEnv {
 	return { ...env, GIT_CONFIG_COUNT: String(stated + GIT_SETTINGS.length), ...Object.fromEntries(settings) };
 }
 
-/** Runs a command in a repository and returns its stdout, trimmed. The environment is gitEnv(), so a command run inside a hook
+/** The environment for a git command that reads the repository whose top is `top`, and none above it where `top` holds no repository. */
+const repositoryEnv = (top: string): NodeJS.ProcessEnv => ({ ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(realpathSync(top)) });
+
+/** Runs a command in the repository whose top is `cwd` and returns its stdout, trimmed. The environment is repositoryEnv(), so a command run inside a hook
  *  reads the repository the hook runs in, not the hook's own. */
 export function runInRepository(exe: string, cwd: string, args: string[]): string {
-	return execFileSync(exe, args, { cwd, encoding: "utf-8", env: gitEnv() }).trim();
+	return execFileSync(exe, args, { cwd, encoding: "utf-8", env: repositoryEnv(cwd) }).trim();
 }
 
 /** The paths `git ls-files` lists with `flags` under `paths` of the repository at `root`. Throws where git doesn't list them, naming the remedy. */
 function lsFiles(root: string, flags: readonly string[], paths: readonly string[]): string[] {
 	const pathspecs = paths.map((path) => (path === "" ? ROOT : path));
 	try {
-		const listed = execFileSync("git", ["ls-files", ...flags, "-z", "--", ...pathspecs], { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024, env: gitEnv() });
+		const listed = execFileSync("git", ["ls-files", ...flags, "-z", "--", ...pathspecs], { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024, env: repositoryEnv(root) });
 		return listed.split("\0").filter((file) => file !== "");
 	} catch (e) {
 		throw new Error(`git couldn't list the files of ${root}: ${errorDetail(e)}. The directory must be inside a git checkout.`);
@@ -60,7 +63,7 @@ export function listedFiles(root: string, paths: readonly string[]): string[] {
  *  which a file system may name in another case. Throws where git can't tell. */
 export function listsNewFile(root: string, path: string): boolean {
 	if (path.split(sep).some((segment) => segment.toLowerCase() === GIT_DIR)) return false;
-	const { status, stderr, error } = spawnSync("git", ["check-ignore", "--quiet", "--", `${ROOT}${sep}${path}`], { cwd: root, encoding: "utf-8", env: gitEnv() });
+	const { status, stderr, error } = spawnSync("git", ["check-ignore", "--quiet", "--", `${ROOT}${sep}${path}`], { cwd: root, encoding: "utf-8", env: repositoryEnv(root) });
 	if (status !== 0 && status !== 1) throw new Error(`git couldn't tell whether it ignores ${path} of ${root}: ${error === undefined ? stderr.trim() : errorDetail(error)}`);
 	return status === 1;
 }

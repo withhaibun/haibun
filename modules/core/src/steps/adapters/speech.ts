@@ -10,6 +10,7 @@ import { createRequire } from "module";
 import * as z from "zod";
 
 import { shellEnvironment } from "../../lib/actuality/domains/held-module-options.js";
+import { SAID_DIR } from "../../lib/domains/capture-locator.js";
 import { itemAt } from "../../lib/domains/item-at.js";
 import { errorDetail, type TCommand } from "../../lib/domains/util.js";
 import { fieldRefusal } from "../../lib/domains/refusal-terms.js";
@@ -34,7 +35,7 @@ const FILLS_SPEECH_DIR = "npx -p @haibun/utils fetch-speech <folder>";
 
 type TCachedAudio = TRenderedAudioMap[string];
 
-const CACHE_DIR = nodePath.resolve("capture/.said");
+const CACHE_DIR = nodePath.resolve(SAID_DIR);
 
 /** ffprobe's log level that writes its errors alone, by the number ffmpeg's logging names it. */
 const PROBE_ERRORS_ONLY = "16";

@@ -10,9 +10,9 @@ import { turnOfBoth, type TTurn } from "@haibun/core/lib/domains/turn.js";
 import { TURN_HEADER, turnHeader } from "@haibun/core/lib/transport/domains/turn-header.js";
 import { ownDocumentReceiver } from "./page-opening.js";
 
-/** What an action does to its page: it reads the page and puts nothing of the call in it, it opens another document in it, or it makes an input, which puts a
+/** What an action does to its page: it asks for the page's address alone, it reads the page and puts nothing of the call in it, it opens another document in it, or it makes an input, which puts a
  *  value in the page or triggers an event of it, as a move to another part of its document does. */
-export const PAGE_USE = { read: "read", open: "open", input: "input" } as const;
+export const PAGE_USE = { address: "address", read: "read", open: "open", input: "input" } as const;
 export type TPageUse = (typeof PAGE_USE)[keyof typeof PAGE_USE];
 
 /** What receives the requests of a page this instance can't hold, for the reason `why`. */
@@ -74,7 +74,7 @@ export class PageHold {
 	 *  own origins, and an input and an opening each hold the page's requests. An action during which a held page asks to open another host's address in its
 	 *  place throws the turn's refusal of it. */
 	async during<T>(page: Page, use: TPageUse, adopted: boolean, act: () => T | Promise<T>): Promise<T> {
-		if (use === PAGE_USE.read) return await act();
+		if (use === PAGE_USE.address || use === PAGE_USE.read) return await act();
 		if (isTurnHeld()) {
 			if (use === PAGE_USE.input) requireOwnFrames(page);
 			await this.#hold(page, adopted);

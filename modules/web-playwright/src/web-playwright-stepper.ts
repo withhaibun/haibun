@@ -80,6 +80,7 @@ import { runningExtension } from "./pipelines/extension.js";
 import { endFeature, writeFeatureArtifact } from "./pipelines/feature-end.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { goBack, goForward, goTo, reload, settle } from "./pipelines/navigation.js";
+import { PAGE_USE } from "./pipelines/page-hold.js";
 import { PageOpening } from "./pipelines/page-opening.js";
 import { TRACE_MEMBER_DOMAINS } from "./pipelines/trace-members.js";
 import { documentReads, pageObserver } from "./pipelines/page-observer.js";
@@ -167,7 +168,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			parse: stringOrError,
 		},
 		DEVTOOLS: { desc: "show browser devtools (true or false)", parse: (input: string) => boolOrError(input) },
-		[WebPlaywright.PERSISTENT_DIRECTORY]: { directory: true, desc: "the directory of a launched browser's profile, kept across runs", parse: stringOrError, keeps: keepsPath },
+		[WebPlaywright.PERSISTENT_DIRECTORY]: { desc: "the directory of a launched browser's profile, kept across runs", parse: stringOrError, keeps: keepsPath, leavesKept: true },
 		ARGS: {
 			desc: "the browser's arguments, separated by semicolons",
 			parse: (input: string) => (input.includes(RESOLVER_RULES) ? { parseError: RESOLVER_RULES_REFUSED } : stringOrError(input)),
@@ -271,7 +272,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 	}
 
 	getPage(): Promise<Page> {
-		return this.session.page();
+		return this.session.withPage((page) => page, PAGE_USE.read);
 	}
 
 	/** Runs one action on the page, after any action another caller is running on it. */

@@ -8,7 +8,7 @@ import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { hostFilesOf, unreachedPathRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
 import { requireHeld } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { admitConnection, inCall, isOwnWork, isConnectionBounded, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
-import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
+import { isLocalFileAddress, isWebAddress } from "@haibun/core/lib/domains/web-address.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { EXTENSION_SCHEME } from "./browser-options.js";
 
@@ -53,8 +53,15 @@ export class PageOpening {
 		else if (!HELD_SCHEMES.has(address.protocol)) refuseTurnOutside(ownDocumentReceiver(address.protocol));
 	}
 
+	/** Throws where a page shows a file of the host, at the address `shown`, that `requireFile` doesn't admit in the call. */
+	// C-DECISION: a page of a file is judged as each action is made on it and not only as a step opens it, since a link, a script or the tab's history leads such a page to another
+	// file, and a later call finds it open. The browser itself opens a file only from the page of another.
+	requireShown(shown: string): void {
+		if (isLocalFileAddress(shown)) this.requireFile(fileURLToPath(shown));
+	}
+
 	/** Throws where the call acts with less than all of the instance's own authority, and where a step may not read the file at `path` or `path` leads to it through a link. */
-	// C-DECISION: a page opened from a file can lead the browser to any other file of the host, which no directory bounds. So one opens only for a call that acts as the instance
+	// C-DECISION: a page opened from a file can lead the browser to any other file of the host, which no directory bounds. So one opens, and is acted on, only for a call that acts as the instance
 	// itself, such as a line that opens the report it saved. A call from outside, and each line that runs under one, acts with its caller's authority and is refused.
 	private requireFile(path: string): void {
 		if (!isOwnWork(inCall())) throw new Error(unopenedSchemeRefusal(FILE_SCHEME));

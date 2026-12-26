@@ -59,7 +59,7 @@ describe("the grants of a run", () => {
 
 	it("open to a step what the directories stated hold and nothing beside them, and a refusal under the permission model is the one any other place gives", () => {
 		const host = realpathSync(testTempDir("granted-files-"));
-		for (const dir of ["own", "seeds", "beside"]) mkdirSync(join(host, dir));
+		for (const dir of ["own", "seeds", "beside", "scratch"]) mkdirSync(join(host, dir));
 		for (const file of ["seeds/a.txt", "beside/b.txt"]) writeFileSync(join(host, file), "made for a test");
 		symlinkSync(join(host, "beside"), join(host, "seeds/link"));
 		const code = resolve(import.meta.dirname, "../../../..");
@@ -78,11 +78,15 @@ console.log(JSON.stringify(said.map(([, judged]) => typeof judged === "string" ?
 			writes: [],
 			directories: { read: stated, write: [] },
 			codeRoots: [code],
-			scratch: [],
+			scratch: [join(host, "scratch")],
 			stores: [],
 			declared: [],
 		});
-		const { stdout, stderr } = spawnSync(process.execPath, [...grantFlags(held), "--input-type=module", "-e", script], { encoding: "utf-8", cwd: code });
+		const { stdout, stderr } = spawnSync(process.execPath, [...grantFlags(held), "--input-type=module", "-e", script], {
+			encoding: "utf-8",
+			cwd: code,
+			env: { ...process.env, TMPDIR: join(host, "scratch") },
+		});
 		const [opened, ...refused] = JSON.parse(stdout || JSON.stringify(stderr));
 		expect(opened, stderr).toBe("made for a test");
 		expect(refused).toEqual(places.slice(1).map((place) => fieldRefusal("where", unreachedPathRefusal("read", place))));

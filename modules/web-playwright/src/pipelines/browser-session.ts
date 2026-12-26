@@ -13,6 +13,7 @@ import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-step
 import { outsideRequestSaid } from "../domains/browser-reach.js";
 import type { TPageTargets } from "../derivations/page-target.js";
 import type { TLocatedTarget, TLocating } from "./locate.js";
+import { PageOpening } from "./page-opening.js";
 import { PAGE_USE, PageHold, type TPageUse } from "./page-hold.js";
 
 /** Where a step finds elements: within the container `in {container}, {what}` names, or on the page. */
@@ -233,8 +234,10 @@ export class BrowserSession implements TLocating {
 	}
 
 	/** Runs one action on the page with its tab in front, since a browser doesn't draw a page in a background tab, and an
-	 *  action such as a click waits for the page to draw. A page another tab took the front from comes back to it first. */
+	 *  action such as a click waits for the page to draw. A page another tab took the front from comes back to it first. A page is acted on only where
+	 *  the call may open what it shows (`requireShown`), unless the action opens another document or asks for the address to open one from. */
 	async #act<TReturn>(page: Page, action: TPageAction<TReturn>, use: TPageUse): Promise<TReturn> {
+		if (use !== PAGE_USE.open && use !== PAGE_USE.address) new PageOpening(this.#context.world).requireShown(page.url());
 		if (this.#front !== page) {
 			await page.bringToFront();
 			this.#front = page;

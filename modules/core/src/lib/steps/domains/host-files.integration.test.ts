@@ -2,9 +2,21 @@ import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { hostPaths } from "../../adapters/host-paths.js";
+import { artifactRootOf } from "../../domains/capture-locator.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
+import { getDefaultWorld } from "../../test/lib.js";
 import { testTempDir } from "../../test/temp-dir.js";
-import { directoryRefusal, FILE_USE_NAMES, HostFiles, unlocatedPathRefusal, unreachedPathRefusal, unstatedUseRefusal, type TFileUse } from "./host-files.js";
+import {
+	directoryRefusal,
+	FILE_USE_NAMES,
+	HostFiles,
+	hostFilesOf,
+	unheldRepositoryRefusal,
+	unlocatedPathRefusal,
+	unreachedPathRefusal,
+	unstatedUseRefusal,
+	type TFileUse,
+} from "./host-files.js";
 
 const NAME = "where";
 let host: string;
@@ -90,6 +102,22 @@ describe("a path of the host that a caller states", () => {
 		for (const use of FILE_USE_NAMES) expect(closed.judged([use], NAME, at("in/a.txt")), use).toEqual(fieldRefusal(NAME, unreachedPathRefusal(use, at("in/a.txt"))));
 	});
 
+	it("isn't in the directory of the process's temporary files, unless the configuration states that directory or one below it", () => {
+		const reading = (dir: string) => new HostFiles({ ...hostPaths, temporary: () => at("in/whole") }, { read: [at(dir)], write: [] }, [], new Set());
+		const temporary = at("in/whole/deep/d.txt");
+		expect(reading("in").judged(["read"], NAME, temporary)).toEqual(fieldRefusal(NAME, unreachedPathRefusal("read", temporary)));
+		expect(reading("in").judged(["read"], NAME, at("in/a.txt"))).toBe(at("in/a.txt"));
+		for (const stated of ["in/whole", "in/whole/deep"]) expect(reading(stated).judged(["read"], NAME, temporary), stated).toBe(temporary);
+	});
+
+	it("isn't what the instance writes for itself below the directory of its captures", () => {
+		const world = getDefaultWorld();
+		world.options = { ...world.options, READ_DIRECTORIES: ["capture"], WRITE_DIRECTORIES: ["capture"] };
+		for (const path of [resolve(artifactRootOf(world.options), "act/f1/image/a.png"), resolve("capture/.said/a.wav")])
+			for (const use of FILE_USE_NAMES) expect(hostFilesOf(world).judged([use], NAME, path), `${use} ${path}`).toEqual(fieldRefusal(NAME, unreachedPathRefusal(use, path)));
+		expect(hostFilesOf(world).judged(["read"], NAME, "capture/report.html"), "a file a step wrote there").toBe("capture/report.html");
+	});
+
 	it("is stated from the directory the process runs in where it is below it", () => {
 		const here = new HostFiles(hostPaths, { read: [resolve()], write: [] }, [], new Set());
 		expect(here.judged(["read"], NAME, resolve("package.json"))).toBe(relative(resolve(), resolve("package.json")));
@@ -97,10 +125,15 @@ describe("a path of the host that a caller states", () => {
 });
 
 describe("a git repository a step reads", () => {
-	it("is one that holds the instance's own sources, which each path in it names, or one in a directory a step may read", () => {
+	it("is the top of one that holds the instance's own sources, or of one in a directory a step may read, which each path in it names", () => {
 		for (const path of ["own", "own/src"]) expect(files.repository(NAME, at(path)), path).toBe(at("own"));
-		expect(files.repository(NAME, at("in/deep"))).toBe(at("in/deep"));
+		for (const path of ["in", "in/deep"]) expect(files.repository(NAME, at(path)), path).toBe(at("in"));
 		for (const path of ["beside", "in/kept"]) expect(files.repository(NAME, at(path)), path).toEqual(fieldRefusal(NAME, unreachedPathRefusal("read", at(path))));
+	});
+
+	it("isn't one above the directory the configuration states", () => {
+		const below = new HostFiles(hostPaths, { read: [at("in/deep")], write: [] }, [], new Set());
+		expect(below.repository(NAME, at("in/deep"))).toEqual(fieldRefusal(NAME, unheldRepositoryRefusal(at("in/deep"))));
 	});
 });
 

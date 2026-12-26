@@ -13,6 +13,7 @@ import { BrowserSession } from "./browser-session.js";
 function standInPage(name: string, fronted: string[]) {
 	const listeners = new Map<string, ((...args: unknown[]) => unknown)[]>();
 	const page = {
+		url: () => "about:blank",
 		bringToFront: () => Promise.resolve(void fronted.push(name)),
 		on: (event: string, listener: (...args: unknown[]) => unknown) => void listeners.set(event, [...(listeners.get(event) ?? []), listener]),
 		waitForLoadState: () => Promise.resolve(),

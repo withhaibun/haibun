@@ -47,13 +47,13 @@ export const goTo = (world: TWorld, session: BrowserSession, name: string): Prom
 	attempted(`go to ${name}`, async () => {
 		const { response, inDocument } = await session.withPage(async (page) => {
 			const address = URL.parse(name, page.url());
-			if (!address) throw new Error(`"${name}" isn't an address, and can't be resolved relative to the page's address ${page.url()}`);
+			if (!address) throw new Error(`"${name}" isn't an address, and can't be resolved relative to the page's address`);
 			const opening = new PageOpening(world);
 			opening.require(address);
 			const inDocument = isFragmentNavigation(page.url(), address);
 			const go = () => opening.through(page, address, () => navigate(page, (options) => page.goto(address.href, options)));
 			return { response: await session.withPage(go, moveUse(inDocument)), inDocument };
-		}, PAGE_USE.read);
+		}, PAGE_USE.address);
 		if (inDocument) return OK;
 		if (response === null) return actionNotOK(`Did not go to ${name}: the navigation returned without a response`);
 		if (response.ok()) return OK;

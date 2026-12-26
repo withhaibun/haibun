@@ -26,6 +26,8 @@ export type THostPaths = {
 	entries(dir: string): string[];
 	/** The place the export `name` of a package names, such as `@haibun/shu/waypoints`, found from the directory the process runs in. */
 	packageLocation(name: string): string;
+	/** The directory of the process's temporary files. */
+	temporary(): string;
 	/** The top directories of the git checkouts an instance's sources are in: the one the process runs in, and each that holds one of `modules`. */
 	checkouts(modules: readonly string[]): ReadonlySet<string>;
 };
