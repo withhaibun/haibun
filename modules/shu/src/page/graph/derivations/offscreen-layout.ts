@@ -5,7 +5,7 @@
  * where its link's curve crosses the margin, so its spoke lies on the edge the scene draws. Where the curve crosses closer to the
  * record than the chip is wide, and for an object that stands alone, the chip is placed where the line from the middle of the picture
  * toward the object reaches the margin, and a joined one's spoke runs straight to it. Chips that overlap are then moved apart, and each is kept whole inside the picture
- * and clear of what covers it.
+ * and clear of what covers it. The farther an object is from the picture, the smaller its chip (`offscreenScale`), so a reader sees which are near.
  */
 import { isPlaced, linkEndId, type FGLink, type FGNode, type XYZ } from "../domains/graph-types.js";
 
@@ -16,8 +16,8 @@ type TJoinedObject = Required<TOffscreenObject>;
 /** The neighbours of a record, and how many more it has than these. */
 export type TNeighbourhood = { objects: TJoinedObject[]; more: number };
 
-/** An object outside the picture as it is marked: its chip's place, and for a joined one the points of its spoke and the place of its predicate. */
-export type TOffscreenPlaced = { node: FGNode & XYZ; pos: XYZ; spoke?: { predicate: string; predicatePos: XYZ; points: XYZ[] } };
+/** An object outside the picture as it is marked: its chip's place and scale, and for a joined one the points of its spoke and the place of its predicate. */
+export type TOffscreenPlaced = { node: FGNode & XYZ; pos: XYZ; scale: number; spoke?: { predicate: string; predicatePos: XYZ; points: XYZ[] } };
 
 /** A point in normalized device coordinates, and whether it is in front of the camera. */
 type TNdcPoint = { x: number; y: number; inFront: boolean };
@@ -26,7 +26,7 @@ type TNdcPoint = { x: number; y: number; inFront: boolean };
 type TPlaneBox = { sx: number; sy: number; w: number; h: number };
 
 /** The camera as the layout reads it: its right and up directions, its projection, and, at the point the layout starts from, the picture's half
- *  extents in world units, what covers the picture, and how many world units one unit of a chip is drawn at. */
+ *  extents in world units, what covers the picture, and how many world units one unit of the smallest chip is drawn at. */
 export type TOffscreenView = {
 	basis: { right: XYZ; up: XYZ };
 	project: (point: XYZ) => TNdcPoint;
@@ -42,6 +42,10 @@ export const GRAPH_LINK_CURVATURE = 0.25;
 export const OFFSCREEN_CHIP_HEIGHT = 4.2;
 /** The share of the viewport's half extent within which a chip is placed, which leaves the edge itself clear. */
 export const OFFSCREEN_MARGIN = 0.88;
+/** How much larger than the smallest chip the chip of an object just outside the picture is. */
+export const NEAR_ENLARGEMENT = 0.7;
+/** How many doublings of an object's distance bring its chip from the largest scale to the smallest, in equal parts. */
+const DOUBLINGS_TO_SMALLEST = 6;
 /** The width a chip's avatar and padding add to its text. */
 const CHIP_PADDING = 6;
 const CHIP_TEXT = { base: 2, perChar: 0.85, maxChars: 64 } as const;
@@ -78,6 +82,13 @@ const spokeOf = ({ node, joined }: TJoinedObject, from: XYZ, toU: number): XYZ[]
 
 /** Returns the width of a chip that reads `name`, in the units of a chip, before its text is measured. */
 export const offscreenChipWidth = (name: string): number => 2 * (CHIP_TEXT.base + Math.min(name.length, CHIP_TEXT.maxChars) * CHIP_TEXT.perChar) + CHIP_PADDING;
+
+/** Returns the scale of the chip of an object `distance` from the middle of a picture whose half extents are `half`: the largest for an object at the
+ *  picture's corner or closer, and smaller by an equal part for each doubling of the distance, down to 1, the scale at which its text can still be read. */
+export const offscreenScale = (distance: number, half: TOffscreenView["half"]): number => {
+	const doublings = Math.log2(Math.max(1, distance / Math.hypot(half.width, half.height)));
+	return 1 + NEAR_ENLARGEMENT * Math.max(0, 1 - doublings / DOUBLINGS_TO_SMALLEST);
+};
 
 /** Returns the placed neighbours of the record `id`, each by its first link, the first `MAX_NEIGHBOURS` of them, and how many more there are. */
 export function neighbourhoodOf(id: string, nodeMap: ReadonlyMap<string, FGNode>, links: Iterable<FGLink>): TNeighbourhood {
@@ -122,15 +133,15 @@ function marginPoint(centre: XYZ, object: XYZ, spread: number, { basis, half }: 
 /** Moves overlapping chips apart in the camera's plane, each pair along the direction in which it overlaps less, and keeps each chip whole inside the
  *  picture and clear of what covers it. A chip's place is its middle, and a spoke ends at its chip. */
 function relax(placed: TOffscreenPlaced[], centre: XYZ, { basis, half, covers, unit }: TOffscreenView): void {
-	const row = CHIP_ROW * unit;
 	const chips = placed.map((p) => {
-		const [sx, sy, w] = [dot(minus(p.pos, centre), basis.right), dot(minus(p.pos, centre), basis.up), offscreenChipWidth(p.node.name) * unit];
-		return { p, sx, sy, was: { sx, sy }, w, most: { x: Math.max(0, half.width - w / 2), y: Math.max(0, half.height - row / 2) } };
+		const [sx, sy, w] = [dot(minus(p.pos, centre), basis.right), dot(minus(p.pos, centre), basis.up), offscreenChipWidth(p.node.name) * unit * p.scale];
+		const row = CHIP_ROW * unit * p.scale;
+		return { p, sx, sy, was: { sx, sy }, w, row, most: { x: Math.max(0, half.width - w / 2), y: Math.max(0, half.height - row / 2) } };
 	});
 	const inside = (at: number, most: number): number => Math.min(most, Math.max(-most, at));
 	/** Moves `chip` off `cover` by the shortest way that keeps it inside the picture. Returns whether it moved. */
 	const uncover = (chip: (typeof chips)[number], cover: TPlaneBox): boolean => {
-		const [reachX, reachY] = [(chip.w + cover.w) / 2 + CHIP_GAP * unit, (row + cover.h) / 2 + CHIP_GAP * unit];
+		const [reachX, reachY] = [(chip.w + cover.w) / 2 + CHIP_GAP * unit, (chip.row + cover.h) / 2 + CHIP_GAP * unit];
 		if (reachX - Math.abs(chip.sx - cover.sx) <= SPACED || reachY - Math.abs(chip.sy - cover.sy) <= SPACED) return false;
 		const beside = [-1, 1].flatMap((side) => [
 			{ sx: cover.sx + side * reachX, sy: chip.sy },
@@ -147,7 +158,7 @@ function relax(placed: TOffscreenPlaced[], centre: XYZ, { basis, half, covers, u
 			for (const b of chips.slice(i + 1)) {
 				const [dx, dy] = [b.sx - a.sx, b.sy - a.sy];
 				const overlapX = (a.w + b.w) / 2 + CHIP_GAP * unit - Math.abs(dx);
-				const overlapY = row + CHIP_GAP * unit - Math.abs(dy);
+				const overlapY = (a.row + b.row) / 2 + CHIP_GAP * unit - Math.abs(dy);
 				if (overlapX <= SPACED || overlapY <= SPACED) continue;
 				apart = false;
 				if (overlapX < overlapY) [a.sx, b.sx] = [a.sx - (overlapX / 2) * (dx < 0 ? -1 : 1), b.sx + (overlapX / 2) * (dx < 0 ? -1 : 1)];
@@ -170,17 +181,19 @@ export function placeOffscreen(from: XYZ, objects: readonly TOffscreenObject[], 
 	const centre = pictureCentre(from, view);
 	const placed = objects.flatMap(({ node, joined }, i): TOffscreenPlaced[] => {
 		if (within(view.project(node), 1)) return [];
+		const away = minus(node, centre);
+		const scale = offscreenScale(Math.hypot(away.x, away.y, away.z), view.half);
 		const edge = () => marginPoint(centre, node, i / objects.length, view);
-		if (joined === undefined) return [{ node, pos: edge() }];
+		if (joined === undefined) return [{ node, pos: edge(), scale }];
 		const [{ link, direction }, u] = [joined, crossingOf({ node, joined }, from, view)];
 		const leaves = pointAlongLink(from, node, direction, u);
-		const away = minus(leaves, from);
-		if (Math.hypot(away.x, away.y, away.z) >= offscreenChipWidth(node.name) * view.unit) {
+		const reach = minus(leaves, from);
+		if (Math.hypot(reach.x, reach.y, reach.z) >= offscreenChipWidth(node.name) * view.unit * scale) {
 			const points = spokeOf({ node, joined }, from, u);
-			return [{ node, pos: leaves, spoke: { predicate: link.predicate, predicatePos: pointAlongLink(from, node, direction, u / 2), points } }];
+			return [{ node, pos: leaves, scale, spoke: { predicate: link.predicate, predicatePos: pointAlongLink(from, node, direction, u / 2), points } }];
 		}
 		const pos = edge();
-		return [{ node, pos, spoke: { predicate: link.predicate, predicatePos: add(from, minus(pos, from), 0.5), points: [add(from, minus(pos, from), 0), pos] } }];
+		return [{ node, pos, scale, spoke: { predicate: link.predicate, predicatePos: add(from, minus(pos, from), 0.5), points: [add(from, minus(pos, from), 0), pos] } }];
 	});
 	relax(placed, centre, view);
 	return placed;

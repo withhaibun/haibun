@@ -5,6 +5,7 @@
  */
 import { beforeAll, expect, test } from "vitest";
 import { SHU_TAG } from "../../../domains/elements.js";
+import { NEAR_ENLARGEMENT } from "../derivations/offscreen-layout.js";
 import { VIEW } from "../domains/views.js";
 import { BOX, mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
 
@@ -35,7 +36,7 @@ const outside = async (ids: readonly string[]): Promise<string[]> => {
 	return Object.entries(drawn).flatMap(([id, at]) => (at.x < x || at.x > x + w || at.y < y || at.y > y + h ? [id] : []));
 };
 type TPixelBox = { left: number; right: number; top: number; bottom: number };
-/** The pixels that the chip of each mark covers, by the id of its object, once the scene has rested. */
+/** The pixels that the chip of each mark covers, to a hundredth, by the id of its object, once the scene has rested. */
 async function markBoxes(): Promise<Record<string, TPixelBox>> {
 	await mounted.atRest();
 	return mounted.page.evaluate((tag) => {
@@ -56,7 +57,13 @@ async function markBoxes(): Promise<Record<string, TPixelBox>> {
 				const corners = [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].map((y) => new THREE.Vector3(x, y, 0).applyMatrix4(chip.matrixWorld).project(camera)));
 				const xs = corners.map(({ x }) => canvas.left + ((x + 1) / 2) * canvas.width);
 				const ys = corners.map(({ y }) => canvas.top + ((1 - y) / 2) * canvas.height);
-				return [id, { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }];
+				const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((px) => Math.round(px * 100) / 100) as [
+					number,
+					number,
+					number,
+					number,
+				];
+				return [id, { left, right, top, bottom }];
 			}),
 		);
 	}, SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
@@ -105,15 +112,16 @@ test("holds the selected record on its pixel as the layout changes, and draws at
 	}
 });
 
-test("draws each mark whole inside the picture, clear of the others and of what the page draws over the picture, and at one size whatever the zoom", {
+test("draws each mark whole inside the picture, clear of the others and of what the page draws over the picture, and smaller the farther a zoom leaves its object", {
 	timeout: 90_000,
 }, async () => {
 	const { x, y, w, h } = await mounted.canvasBox();
-	const heights: number[] = [];
+	const heights: Array<Record<string, number>> = [];
 	await closeToSelected();
 	for (const wheel of [0, ZOOM_IN_WHEEL / 2]) {
 		if (wheel !== 0) await mounted.wheel(wheel);
-		const boxes = Object.values(await markBoxes());
+		const byId = await markBoxes();
+		const boxes = Object.values(byId);
 		expect(boxes).toHaveLength(LINKED.length);
 		for (const box of boxes) expect([box.left >= x, box.right <= x + w, box.top >= y, box.bottom <= y + h], JSON.stringify(box)).toEqual([true, true, true, true]);
 		const over = await mounted.page.evaluate(
@@ -130,9 +138,12 @@ test("draws each mark whole inside the picture, clear of the others and of what 
 			all.slice(Math.max(i + 1, over.length)).filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom),
 		);
 		expect(covered).toEqual([]);
-		heights.push(...boxes.map(({ top, bottom }) => bottom - top));
+		heights.push(Object.fromEntries(Object.entries(byId).map(([id, { top, bottom }]) => [id, bottom - top])));
 	}
-	expect(Math.max(...heights) - Math.min(...heights), "in pixels").toBeLessThan(1);
+	const [before = {}, closer = {}] = heights;
+	for (const id of LINKED) expect(closer[id], id).toBeLessThan(before[id] ?? 0);
+	const all = heights.flatMap((drawn) => Object.values(drawn));
+	expect(Math.max(...all) / Math.min(...all), "the smallest can still be read").toBeLessThanOrEqual(1 + NEAR_ENLARGEMENT);
 });
 
 test("selects a linked record outside the picture by its mark, which leaves the camera where it is and marks the selected record", { timeout: 90_000 }, async () => {

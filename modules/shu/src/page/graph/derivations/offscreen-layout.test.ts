@@ -5,8 +5,10 @@ import {
 	OFFSCREEN_CHIP_HEIGHT,
 	OFFSCREEN_MARGIN,
 	offscreenChipWidth,
+	offscreenScale,
 	placeOffscreen,
 	type TOffscreenObject,
+	type TOffscreenPlaced,
 	type TOffscreenView,
 } from "./offscreen-layout.js";
 import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
@@ -23,9 +25,11 @@ const VIEW: TOffscreenView = {
 	covers: [],
 	unit: 1,
 };
+/** How far a sum of a chip's place and its half may be from its exact value. */
+const ROUNDING = 1e-9;
 /** The sides of the chip that `placed` is marked with, as shares of the picture's half extents. */
-const sidesOf = ({ node, pos }: { node: FGNode; pos: XYZ }, unit = 1) => {
-	const [{ x, y }, w, h] = [VIEW.project(pos), (offscreenChipWidth(node.name) * unit) / 400, (OFFSCREEN_CHIP_HEIGHT * unit) / 400];
+const sidesOf = ({ node, pos, scale }: TOffscreenPlaced, unit = 1) => {
+	const [{ x, y }, w, h] = [VIEW.project(pos), (offscreenChipWidth(node.name) * unit * scale) / 400, (OFFSCREEN_CHIP_HEIGHT * unit * scale) / 400];
 	return { left: x - w, right: x + w, bottom: y - h, top: y + h };
 };
 
@@ -83,6 +87,16 @@ describe("placeOffscreen", () => {
 		expect(VIEW.project(mark.pos).y).toBeCloseTo(y);
 	});
 
+	it("marks a farther object smaller, joined or alone, and none below the scale at which its text can be read", () => {
+		const row = [at("near", 320, 50), at("far", 1200, 50), at("farthest", 90_000, 50)];
+		for (const objects of [joined(...row), row.map((node) => ({ node }))]) {
+			const [near, far, farthest] = placeOffscreen(RECORD, objects, VIEW).map(({ scale }) => scale);
+			if (near === undefined || far === undefined || farthest === undefined) throw new Error("an object isn't marked");
+			expect([near > far, far > farthest, farthest >= 1]).toEqual([true, true, true]);
+		}
+		expect(offscreenScale(0, VIEW.half), "an object behind the camera, in the middle of the picture").toBe(offscreenScale(Math.hypot(200, 200), VIEW.half));
+	});
+
 	it("marks the object at the edge where the record it is joined to is itself near that edge", () => {
 		const record = { ...RECORD, x: 285 };
 		const [mark] = placeOffscreen(record, joined(at("beyond", 5000, 50)), VIEW);
@@ -117,7 +131,7 @@ describe("placeOffscreen", () => {
 		const crowd = Array.from({ length: MAX_NEIGHBOURS }, (_, i) => at(`crowded-object-${i}`, 1000 + i, 900 + i));
 		const boxes = placeOffscreen(RECORD, joined(...crowd), { ...VIEW, unit }).map((mark) => sidesOf(mark, unit));
 		expect(boxes).toHaveLength(MAX_NEIGHBOURS);
-		for (const { left, right, bottom, top } of boxes) expect(Math.max(-left, right, -bottom, top)).toBeLessThanOrEqual(1);
+		for (const { left, right, bottom, top } of boxes) expect(Math.max(-left, right, -bottom, top)).toBeLessThanOrEqual(1 + ROUNDING);
 		const overlapping = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top));
 		expect(overlapping).toEqual([]);
 	});

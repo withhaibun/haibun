@@ -1,7 +1,7 @@
 /**
  * OffscreenObjects: the marks of objects outside the picture, drawn in the scene's world space. The scene and the camera don't move. Each object
- * gets a chip at the picture's edge (`offscreen-layout.ts`), framed by a dashed outline and badged `~` before its type's initials, at one readable
- * size on the screen whatever the zoom. The objects may be joined to one record, such as the neighbours of a hovered record: then a dashed spoke on
+ * gets a chip at the picture's edge (`offscreen-layout.ts`), framed by a dashed outline and badged `~` before its type's initials, readable
+ * on the screen whatever the zoom, and smaller the farther the object is from the picture. The objects may be joined to one record, such as the neighbours of a hovered record: then a dashed spoke on
  * each link's curve, labelled with its predicate, joins the chip to the record, and a count chip above the record states the neighbours past
  * `MAX_NEIGHBOURS`. An object may also stand alone, such as a followed record that the reader moved out of the picture. An object inside the picture is
  * drawn by the scene, so it isn't marked. Where the record is one the scene never draws, such as a search's node (`label`), its chip is drawn too, with
@@ -57,12 +57,12 @@ const MIN_RECORD_PX = { width: 100, height: 32 } as const;
 const MIN_CHIP_PX = { width: 80, height: 28 } as const;
 const VIRTUAL_BADGE = "~";
 
-/** The corner of a chip of `w` × `h` whose centre the camera's plane puts at `at`. */
-const centredAt = (at: XYZ, w: number, h: number, { right, up }: { right: XYZ; up: XYZ }): XYZ => ({
-	x: at.x - (right.x * w) / 2 + (up.x * h) / 2,
-	y: at.y - (right.y * w) / 2 + (up.y * h) / 2,
-	z: at.z - (right.z * w) / 2 + (up.z * h) / 2,
-});
+/** The point a chip's text starts from, for a chip of `w` × `h` drawn at `scale` with its middle at `at` in the camera's plane. The chip reaches
+ *  `CHIP_MARGIN` past that point, to its left and above it. */
+const textPointOf = (at: XYZ, w: number, h: number, scale: number, { right, up }: { right: XYZ; up: XYZ }): XYZ => {
+	const [across, rise] = [(w / 2 - CHIP_MARGIN) * scale, (h / 2 - CHIP_MARGIN) * scale];
+	return { x: at.x - right.x * across + up.x * rise, y: at.y - right.y * across + up.y * rise, z: at.z - right.z * across + up.z * rise };
+};
 
 export type OffscreenThree = ChipThree & {
 	Vector3: new () => { set(x: number, y: number, z: number): void; project(camera: unknown): { x: number; y: number; z: number } };
@@ -226,14 +226,14 @@ export class OffscreenObjects {
 			visual.object.scale.set(scale, scale, scale);
 			visual.object.renderOrder = OFFSCREEN_RENDER_ORDER; // the renderer orders a group before what it holds, so without it the chip is drawn beneath the scene's own
 			const size = { width: w * scale, height: h * scale };
-			const corner = centredAt(at, size.width, size.height, basis);
+			const corner = textPointOf(at, w, h, scale, basis);
 			visual.object.position.set(corner.x, corner.y, corner.z);
 			group.add?.(visual.object);
 			return { visual, corner, size };
 		};
 		const marks = placed.map((p): TMark => {
 			const mark = this.deps.markFor(p.node);
-			const drawn = chip(this.deps.chipLabelOf(p.node, mark), mark.color, `${VIRTUAL_BADGE}${typeAvatar(mark.type)}`, p.pos, unit);
+			const drawn = chip(this.deps.chipLabelOf(p.node, mark), mark.color, `${VIRTUAL_BADGE}${typeAvatar(mark.type)}`, p.pos, unit * p.scale);
 			if (p.spoke === undefined) return { placed: p, ...drawn };
 			const predicate = makeTroikaText(p.spoke.predicate, {
 				fontSize: PREDICATE_TEXT_HEIGHT,

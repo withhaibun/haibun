@@ -38,7 +38,7 @@ vi.mock("troika-three-text", () => ({
 
 import { OffscreenObjects, type OffscreenThree } from "./offscreen-objects.js";
 import { PRESENCE_MS } from "../derivations/presence.js";
-import { MAX_NEIGHBOURS, neighbourhoodOf } from "../derivations/offscreen-layout.js";
+import { MAX_NEIGHBOURS, NEAR_ENLARGEMENT, neighbourhoodOf } from "../derivations/offscreen-layout.js";
 import { FOCUS_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { SEARCH_NODE_ID, SEARCH_NODE_TYPE, SEARCH_LINK_PREDICATE } from "../derivations/search-node.js";
 import type { TSceneCamera } from "../ports.js";
@@ -329,7 +329,7 @@ describe("OffscreenObjects", () => {
 		expect(marks.labels()[0]?.object.renderOrder).toBeGreaterThan(FOCUS_RENDER_ORDER);
 	});
 
-	it("draws a chip at one size on the screen whatever the zoom, and keeps its opacity as the picture changes", () => {
+	it("draws a chip smaller as a zoom leaves its object farther outside, and at one size once it is far, and keeps its opacity as the picture changes", () => {
 		const { marks, show, advance, zoom } = marksOf([node("n1", 400)]);
 		const scaleOnScreen = (): number => (marks.labels()[0]?.object.scale.x ?? 0) / zoom.perPx;
 		show();
@@ -338,7 +338,12 @@ describe("OffscreenObjects", () => {
 		expect(size).toBeGreaterThan(0);
 		zoom.perPx /= 64;
 		show();
-		expect(scaleOnScreen()).toBeCloseTo(size);
+		const far = scaleOnScreen();
+		expect(far).toBeLessThan(size);
+		expect(size / far, "the smallest can still be read").toBeLessThanOrEqual(1 + NEAR_ENLARGEMENT);
+		zoom.perPx /= 64;
+		show();
+		expect(scaleOnScreen()).toBeCloseTo(far);
 		advance(0);
 		expect(marks.moving, "marks already shown don't fade in again").toBe(false);
 	});
