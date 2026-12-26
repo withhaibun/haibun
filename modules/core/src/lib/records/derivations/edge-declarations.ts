@@ -63,6 +63,20 @@ export const edgesStating = (
 		return edges === undefined ? [] : Object.entries(edges).flatMap(([rel, declared]) => (declared[states] && reaches(declared, target) ? [{ label, rel }] : []));
 	});
 
+/** Returns the types `labels` and each of `types` whose records own theirs or are owned by theirs, through any number of types, by the edges that `edgesOf` returns. */
+export function ownedTogether(
+	labels: readonly string[],
+	types: readonly string[],
+	edgesOf: (label: string) => Readonly<Record<string, TEdgeDeclaration>> | undefined,
+): ReadonlySet<string> {
+	const together = new Set(labels);
+	for (const label of together) {
+		for (const owner of edgesStating("owns", label, types, edgesOf)) together.add(owner.label);
+		for (const { owns, ranges } of Object.values(edgesOf(label) ?? {})) if (owns) for (const owned of ranges) together.add(owned);
+	}
+	return together;
+}
+
 /** What a write reads of a type's declaration: the field that identifies a record, the fields its schema holds, the fields that
  *  hold a list, the fields a record can't be without, and its edges. A store reads the schema's fields to place a record in time by a field its schema holds. */
 export type TPartDeclaration = {

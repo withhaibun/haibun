@@ -123,7 +123,7 @@ describe("RemoteQuadStore", () => {
 		await inTestStep("0.2", () => satellite.registerStore(remote, [PRINCIPAL_LABEL]));
 		expect(await writerOf(serving, PRINCIPAL_LABEL, agent.id)).toEqual([referenceTo(SEQ_PATH_LABEL, testStepRecord("0.9"))]);
 		await expect(
-			inTestStep("0.2", () => satellite.registerStore(remote, [NOTE_LABEL, BODY_LABEL])),
+			inTestStep("0.2", () => satellite.registerStore(remote, [NOTE_LABEL, BODY_LABEL, SEQ_PATH_LABEL])),
 			"a Note's id is derived from the step that wrote it",
 		).rejects.toThrow();
 		expect(await writerOf(satellite, NOTE_LABEL, note), "the Note stays here, with its writer").toEqual([referenceTo(SEQ_PATH_LABEL, testStepRecord("0.1"))]);

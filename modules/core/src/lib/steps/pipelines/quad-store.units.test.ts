@@ -9,10 +9,11 @@ import { Access, BODY_LABEL, NOTE_LABEL, LinkRelations, noteDomainDefinition, Ac
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { ChangedSinceRead, referenceTo, WRITE_VERB, type TUnitWrite } from "../../records/domains/unit.js";
-import { heldByStoreLabel, newStoreChain, ownedByDifferentStoresRefusal, QuadStore, unheldTargetRefusal } from "./quad-store.js";
+import { heldByStoreLabel, newStoreChain, ownedByDifferentStoresRefusal, QuadStore, ROUTED_APART_ISSUE, routedApartRefusal, unheldTargetRefusal } from "./quad-store.js";
 import { EDGE_RANGE_ISSUE, embeddedTypeRefusal, unownedEmbeddingRefusal } from "../../records/derivations/unit-parts.js";
 import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { WIDER_THAN_EDGE_TARGET } from "../../records/derivations/level-bounds.js";
 import { declaredTypes, inTestStep, OPEN_TEST_LEVELS, storeDeclaring, storeOfDomains, TEST_LEVELS } from "../../test/declared-types.js";
 import type { IQuadStore } from "../ports.js";
@@ -206,6 +207,31 @@ describe("a unit the in-memory store writes", () => {
 			ownedByDifferentStoresRefusal({ label: OTHER, id: "o1" }, [heldByStoreLabel(NOTE, true), heldByStoreLabel(OTHER, false)]),
 		);
 		expect(await backing.query({ subject: "n3" })).toEqual([]);
+		await store.create({ "@type": NOTE, id: "n4", accessLevel: Access.private });
+		await expect(spanning.create({ "@type": OTHER, id: "o1", holds: referenceTo(NOTE, "n4"), accessLevel: Access.private }), "a part stated by a reference").rejects.toThrow(
+			ownedByDifferentStoresRefusal({ label: OTHER, id: "o1" }, [heldByStoreLabel(OTHER, false), heldByStoreLabel(NOTE, true)]),
+		);
+	});
+
+	it("routes a type with each type that owns it and that it owns, and refuses a route that leaves one of them in another store", async () => {
+		const [CASE, CARD, APART] = ["Case", "Card", "Apart"];
+		const owning = (range: string) => ({ edges: edgeDeclarationsOf({ holds: { range, owns: true } }) });
+		const types = () => declaredTypes({ [CASE]: owning(CARD), [CARD]: owning(NOTE), ...NOTES, [APART]: { edges: {} } });
+		const [store, backing] = [new QuadStore(newStoreChain(), undefined, types), new QuadStore(newStoreChain(), undefined, types)];
+		await store.create({ "@type": CARD, id: "c1", holds: { id: "n1", title: "part", accessLevel: Access.private }, accessLevel: Access.private });
+		for (const [routed, apart] of [
+			[[NOTE], [CARD, CASE]],
+			[[CASE], [CARD, NOTE]],
+			[[CARD, NOTE], [CASE]],
+		] as const) {
+			const refused = store.registerStore(backing, [...routed]);
+			await expect(refused, routed.join()).rejects.toMatchObject({ ...fieldRefusal("types", ROUTED_APART_ISSUE), message: routedApartRefusal(routed, apart) });
+		}
+		expect([await store.get("n1", "title", NOTE), await backing.query({})], "a refused route moves nothing").toEqual(["part", []]);
+		await store.registerStore(backing, [CASE, CARD, NOTE]);
+		await store.registerStore(backing, [NOTE]);
+		await store.registerStore(new QuadStore(newStoreChain(), undefined, types), [APART]);
+		expect(await backing.get("n1", "title", NOTE)).toBe("part");
 	});
 
 	it("writes each consecutive run of a batch's units one backing store holds through one call of that store's writeMany, in their order", async () => {

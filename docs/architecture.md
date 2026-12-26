@@ -656,7 +656,8 @@ references to the same caller.
   record whole, so it is refused where the type requires that field.
 - A list keeps the ids that its caller reads. A list that keeps none is left out, or is empty where the type requires it.
 - An id whose record no store holds stays, as its edge does.
-- The quad store holds some types in its own layer and routes others to a backing store. Where a record of its own layer names a
+- The quad store holds some types in its own layer and routes others to a backing store. A type is routed with each type that owns
+  it and that it owns, since a change of a part is a change of its owner, and `registerStore` refuses any other route. Where a record of its own layer names a
   record of a routed type, the backing store decides whether the caller reads it: `unreadRecords` reads the names as the caller, and
   the ones that read doesn't return as the instance, so a record the backing store holds isn't named to a caller that doesn't read it.
 - A standing query states the keys of what its evaluation read, at its own level. It leaves out the key of a record that a reader at that

@@ -60,7 +60,6 @@ import { declareDomain } from "../domains/declared-at.js";
 import { EVERY_ACTION, readAction } from "../domains/actions.js";
 import { callerAt, runInCall } from "../domains/capability-context.js";
 import { itemAt } from "../domains/item-at.js";
-import { SEQ_PATH_EDGE } from "../actuality/domains/seq-path.js";
 import { aStepRecord } from "./actuality-records.js";
 import { inTestStep, OPEN_TEST_LEVELS, TEST_ACTUALITY, testStepRecord, WRITER_DEFINITIONS, writersOf } from "./declared-types.js";
 import { TURN_MODEL } from "./lib.js";
@@ -68,7 +67,7 @@ import { resolveOrigin } from "../adapters/source-files.js";
 
 export const [WRITTEN, EDITED] = ["2026-11-22T08:00:00.000Z", "2026-11-22T09:00:00.000Z"];
 
-/** A type that keeps its revisions. */
+/** A type that keeps its revisions, whose records own none and can name the Note they reply to. */
 export const DRAFT = "Draft";
 export const DraftSchema = PersistedVertexSchema.extend({ id: z.string(), title: z.string(), generatedAtTime: z.string(), updated: z.string().optional() });
 export const draftDefinition: TDomainDefinition = declareDomain({
@@ -80,6 +79,7 @@ export const draftDefinition: TDomainDefinition = declareDomain({
 		id: "id",
 		accessLevel: ACCESS_BROADEST_FIRST,
 		properties: { id: LinkRelations.IDENTIFIER.rel, title: LinkRelations.NAME.rel, updated: LinkRelations.UPDATED.rel },
+		edges: { [LinkRelations.IN_REPLY_TO.rel]: { rel: LinkRelations.IN_REPLY_TO.rel, range: NOTE_LABEL } },
 		keepsRevisions: true,
 		sortColumns: { generatedAtTime: "TIMESTAMPTZ" },
 	},
@@ -358,7 +358,7 @@ export function describeStoreEdits(
 			await inTestStep("1", () => from.merge(titled("written", "First")));
 			await inTestStep("1", () => from.merge(titled("revised", "First")));
 			await inTestStep("2", () => from.merge(titled("revised", "Second")));
-			await inTestStep("3", () => from.registerStore(store, [DRAFT, SEQ_PATH_LABEL]));
+			await inTestStep("3", () => from.registerStore(store, [DRAFT, SEQ_PATH_LABEL, NOTE_LABEL, BODY_LABEL]));
 			expect(await writersOf(store, DRAFT, "written"), "a move leaves no version").toEqual([[step("1")], []]);
 			expect(await writersOf(store, DRAFT, "revised")).toEqual([[step("1")], [step("2")]]);
 			expect(await writersOf(store, SEQ_PATH_LABEL, testStepRecord("1"))).toEqual([[], []]);
@@ -370,11 +370,12 @@ export function describeStoreEdits(
 			const { store } = await opened();
 			const from = new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(EDITS_DOMAINS));
 			const question = await from.merge({ "@type": NOTE_LABEL, ...WRITER, body: "the question" });
-			const asks = { [SEQ_PATH_EDGE.askedIn]: [referenceTo(NOTE_LABEL, question)] };
-			await expect(recordStep(store, "1", "did:example:person", asks)).rejects.toThrow(question);
-			await recordStep(from, "1", "did:example:person", asks);
-			await from.registerStore(store, [SEQ_PATH_LABEL]);
-			expect(await recordOf(store, SEQ_PATH_LABEL, testStepRecord("1"), AccessQuery.all)).toMatchObject(asks);
+			const reply = { [LinkRelations.IN_REPLY_TO.rel]: [referenceTo(NOTE_LABEL, question)] };
+			const replied = { "@type": DRAFT, id: "d1", title: "A reply", generatedAtTime: WRITTEN, accessLevel: Access.public, ...reply };
+			await expect(store.merge(replied)).rejects.toThrow(question);
+			await from.merge(replied);
+			await from.registerStore(store, [DRAFT]);
+			expect(await recordOf(store, DRAFT, "d1", AccessQuery.all)).toMatchObject(reply);
 			await done?.();
 		});
 

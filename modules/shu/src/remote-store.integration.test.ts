@@ -7,7 +7,7 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { HOST_CALL_TIMING, RpcCallFailed, RpcClient } from "@haibun/core/lib/rpc-client.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { rpcRefusalSaid } from "@haibun/core/lib/rpc-wire.js";
-import { PRINCIPAL_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { BODY_LABEL, NOTE_LABEL, PRINCIPAL_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
 import { RecordsPageSchema, type TRecordsPage, pageBound } from "@haibun/core/lib/quad-types.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -36,6 +36,7 @@ let readBack: Record<string, unknown> | undefined;
 let heldByMain: TRecordsPage["vertices"] | undefined;
 let deniedRead: string | undefined;
 let deniedWrite: string | undefined;
+let routedApart: string | undefined;
 
 /** Why the instance refused a call; a call it serves fails the probe. */
 const reasonRefused = (call: Promise<unknown>): Promise<string> =>
@@ -47,6 +48,15 @@ const reasonRefused = (call: Promise<unknown>): Promise<string> =>
 			if (e instanceof RpcCallFailed) return e.reason;
 			throw e;
 		},
+	);
+
+/** Why the step refused to mount a store. */
+const reasonMountRefused = (mounted: Promise<unknown>): Promise<string> =>
+	mounted.then(
+		() => {
+			throw new Error("the step routed a type without the types that it owns or that own it");
+		},
+		(e: unknown) => String(e),
 	);
 
 class StoreDelegationProbeStepper extends AStepper {
@@ -76,6 +86,9 @@ class StoreDelegationProbeStepper extends AStepper {
 					stranger.call("store.readRecords", { query: { label: PRINCIPAL_LABEL, accessLevel: AccessQuery.all, bound: pageBound(1) } }, z.unknown(), undefined),
 				);
 				deniedWrite = await reasonRefused(stranger.call("store.write", { unit: { label: PRINCIPAL_LABEL, record: { id: "intruder" } } }, z.unknown(), undefined));
+				const haibun = new Haibun();
+				await haibun.setWorld(this.getWorld(), []);
+				routedApart = await reasonMountRefused(haibun.steps.useStoreAt.action({ where: `http://localhost:${PEER_PORT}`, types: [NOTE_LABEL] }));
 				return OK;
 			},
 		},
@@ -119,6 +132,8 @@ probe the delegated store surface
 		expect(readBack?.controller).toBe("did:site:0.1");
 		// The main itself holds the record, read directly under the satellite's delegation.
 		expect(heldByMain).toHaveLength(1);
+		// A Note's text is a Body, a part of it, so the step names the types to route together.
+		expect(routedApart).toContain(BODY_LABEL);
 		// Without a grant a caller doesn't have access: reads and writes are refused a caller that doesn't present one, and the refusal doesn't state more.
 		expect(deniedRead).toBe(rpcRefusalSaid(refusal("store.readRecords", undefined, { delegate: undefined })));
 		expect(deniedWrite).toBe(rpcRefusalSaid(refusal("store.write", undefined, { delegate: undefined })));

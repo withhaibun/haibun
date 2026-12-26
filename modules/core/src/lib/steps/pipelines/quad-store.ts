@@ -65,6 +65,8 @@ import {
 } from "../../records/derivations/read-records.js";
 import { heldLevels, quadsOfRead, recordsNamed, unreadRecords, withHeldCards, type TRecordReader } from "../../records/pipelines/record-reads.js";
 import { readIdOf } from "../../records/derivations/record-iri.js";
+import { fieldRefusal } from "../../domains/refusal-terms.js";
+import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { densityOverQuadStore } from "../../records/pipelines/record-density.js";
 import { declarationSnapshotFields } from "../derivations/snapshot-fields.js";
 import { sliceOnlyPerType } from "../derivations/quad-sample.js";
@@ -84,7 +86,7 @@ import {
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
-import { EDGE_TARGET, edgesStating } from "../../records/derivations/edge-declarations.js";
+import { EDGE_TARGET, edgesStating, ownedTogether } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, recordNode, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { copiesRecords, runEngineCopy } from "../../records/domains/engine-writes.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
@@ -115,6 +117,13 @@ export const heldByStoreLabel = (label: string, backed: boolean): string => `${l
 /** The refusal of a record whose parts more than one store holds, naming the store that holds each type. */
 export const ownedByDifferentStoresRefusal = (record: TRecordName, held: readonly string[]): string =>
 	`${record.label} "${record.id}" owns records that different stores hold: ${held.join(", ")}. Register one store for every type of the unit`;
+/** The field of a registration that names the types it routes. */
+const ROUTED_TYPES_FIELD = "types";
+/** The issue of a registration that routes a type without each type that owns it or that it owns. */
+export const ROUTED_APART_ISSUE = "routed-apart-from-its-parts";
+/** The refusal of a registration that routes `routed` to a store and leaves `apart` in another, whose records own the routed ones or are their parts. */
+export const routedApartRefusal = (routed: readonly string[], apart: readonly string[]): string =>
+	`a record and its parts are held by one store, since a change of a part is a change of the record. ${apart.join(", ")} would be held apart from ${routed.join(", ")}, so route them together: ${[...routed, ...apart].join(", ")}`;
 /** The refusal of a second source for a site that is already federated. */
 export const federatedSiteRefusal = (site: string): string => `a source for site ${site} is already federated; unfederate it before federating another`;
 /** The refusal of a term whose types are held by more than one store, naming the types when the term states them. */
@@ -223,6 +232,12 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	// C-DECISION: a store another instance serves states itself what writes a record there, so a record moved into one names this instance's work there as its writer, as each record this
 	// instance writes there does. It refuses a record whose key reads the step that generated it, so it isn't registered for that type once this store holds such records.
 	async registerStore(store: IQuadStore, namedGraphs: string[]): Promise<void> {
+		const types = this.declarations?.().types ?? [];
+		const together = ownedTogether(namedGraphs, types, (label) => this.partDeclaration(label)?.edges);
+		const apart = [...together].filter(
+			(label) => types.includes(label) && !namedGraphs.includes(label) && this.storeFor(label) !== store && this.derivedReaderOf(label) === undefined,
+		);
+		if (apart.length > 0) throw refusalError(fieldRefusal(ROUTED_TYPES_FIELD, ROUTED_APART_ISSUE), routedApartRefusal(namedGraphs, apart));
 		// The store writes a reference with the edge that reaches it, so a reference this one marks isn't moved as a record.
 		const held = targetsFirst(recordsOfQuads(namedGraphs.flatMap((ng) => [...this.quads.ofGraph(ng)].filter((q) => !marksReference(q)))));
 		for (const ng of namedGraphs) this.chain.routing.set(ng, store);
@@ -373,11 +388,11 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Returns the one backing store of every part of a unit, or undefined where this store's own layer holds them. Refuses a unit
-	 *  whose parts more than one store holds, since a write reaches one store and a unit is written whole. */
+	 *  whose parts more than one store holds, a part it states by a reference included, since a write reaches one store and a unit is written whole. */
 	private backingOf({ record, parts }: TStatedUnit): IQuadStore | undefined {
-		const stores = new Set(parts.map(({ label }) => this.storeFor(label)));
-		if (stores.size === 1) return this.storeFor(record.label);
-		const held = parts.map(({ label }) => heldByStoreLabel(label, this.storeFor(label) !== undefined));
+		const labels = [...new Set(parts.flatMap(({ label, edges }) => [label, ...edges.flatMap(({ owns, label: owned }) => (owns === true ? [owned] : []))]))];
+		if (new Set(labels.map((label) => this.storeFor(label))).size === 1) return this.storeFor(record.label);
+		const held = labels.map((label) => heldByStoreLabel(label, this.storeFor(label) !== undefined));
 		throw new Error(ownedByDifferentStoresRefusal(record, held));
 	}
 

@@ -320,7 +320,7 @@ class Haibun extends AStepper implements IHasCycles {
 			gwta: `use the store of {where: ${DOMAIN_LINK}} for {types: ${DOMAIN_PERSISTED_TYPES}}`,
 			readsQualifiers: ["signingAs"],
 			description:
-				"Mounts another instance's store at the link, routing the stated persisted types to it so their records are held there. It returns the store's site and the routed types, and refuses where the world store can't register a backing store.",
+				"Mounts another instance's store at the link, routing the stated persisted types to it so their records are held there. It returns the store's site and the routed types, and refuses where the world store can't register a backing store, and for types without each type that owns them or that they own.",
 			// Mounting moves every record of the routed types into the new store, so the step writes the types it gives it whole.
 			contract: { products: DOMAIN_STORE_IN_USE, changes: [UNITS_GIVEN] },
 			// Mounts another instance's store for the given types. RemoteQuadStore sends writes and reads of those types over
