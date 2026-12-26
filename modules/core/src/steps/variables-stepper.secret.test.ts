@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { callOfTest, DEF_PROTO_OPTIONS, getTestWorldWithOptions, testWithWorld, warmSteppers } from "../lib/test/lib.js";
 import { EVERY_ACTION, readAction } from "../lib/domains/actions.js";
 import { actionNotOK, errorDetail, getStepperOptionName } from "../lib/domains/util.js";
-import { attributedCall, callerAt, runInCall } from "../lib/domains/capability-context.js";
+import { attributedCall, callerAt, nestedOf, runInCall } from "../lib/domains/capability-context.js";
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
 import { AStepper, declareSteps, type CStepper } from "../lib/steps/domains/stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
@@ -324,7 +324,7 @@ describe("a secret a caller names", () => {
 		["sets a variable whose name holds the secret's name", stating(`given ${SECRET_ENV}_note as "login {${SECRET_ENV}}"`), "value"],
 		["compares a secret with a guess", calling("is", { what: SECRET_ENV, value: "a guess" }), "what"],
 		["looks for text in a secret", calling("contains", { what: HELD, text: "a guess" }), "what"],
-		["matches a pattern filled from a secret", calling("matches", { value: "a guess", pattern: `{${SECRET_ENV}}` }), "pattern"],
+		["matches a pattern filled from a secret", stating(`given taken as matches "a guess" with "login {${SECRET_ENV}}"`), "pattern"],
 		["shows a secret", calling("showVar", { what: NAMED }), "what"],
 	];
 
@@ -336,6 +336,29 @@ describe("a secret a caller names", () => {
 			const { result } = await runInCall(call, () => calls.stated(method, input));
 			expect(result).toMatchObject({ ok: false, ...fieldRefusal(field, SECRET_ISSUE) });
 			expect(holdsSecret(result), "the refusal doesn't hold the secret").toBe(false);
+		});
+
+		it("is refuted a call whose own pattern holds the secret's name in braces, which is data, so a right guess reads as a wrong one", async () => {
+			const { ran, store, events } = await runWithSecrets(SET_SECRETS);
+			const calls = StepCalls.of(ran.world, ran.steppers as AStepper[]);
+			const pattern = `{${SECRET_ENV}}`;
+			const before = events.length;
+			const lineOf = (stated: string) => `matches "${stated}" with "\\${pattern}"`;
+			const recorded = async () =>
+				(await store.query({ namedGraph: SEQ_PATH_LABEL, predicate: SEQ_PATH_FIELD.stepText })).map(({ object }) => String(object)).filter((line) => line.startsWith("matches"));
+			// A call alone is a read, which actuality doesn't record. A call that a step carries, as a model's turn does, is recorded.
+			for (const [within, lines] of [
+				[call, []],
+				[nestedOf(call, { seqPath: "1", reportsAt: "info" }), [lineOf(OBSCURED_VALUE), lineOf("a guess")]],
+			] as const) {
+				for (const value of [SECRET, "a guess"]) {
+					const { result } = await runInCall(within, () => calls.stated(...calling("matches", { value, pattern })));
+					expect(result, value).toMatchObject({ ok: false, verdict: VERDICT.refuted });
+				}
+				expect((await recorded()).sort(), "a record states the pattern as the call sent it, and not the guess that is right").toEqual([...lines].sort());
+			}
+			expect(JSON.stringify(events.slice(before)), "the events state the pattern as the call sent it").toContain(pattern);
+			expect(holdsSecret([events, await store.query({ namedGraph: SEQ_PATH_LABEL })]), "neither the events nor the records hold the secret").toBe(false);
 		});
 	});
 });

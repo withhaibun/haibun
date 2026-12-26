@@ -17,7 +17,7 @@ const jsonCharacters = (value: unknown): string => JSON.stringify(textOfValue(va
 /** Writes the value of a name in braces into a template, where `quoted` is whether the name is within quotes. */
 export type TValueWriter = (value: unknown, quoted: boolean) => string;
 /** How a template of each kind takes a value, so a value that holds a quote stays the one value its place states: a text takes its text; JSON takes its text within a string, and its
- *  JSON elsewhere; a page's target takes its text within the JSON string of its key; and a name takes its text within the quoted identifier of a CURIE. */
+ *  JSON elsewhere; a page's target, or JSON that a line writes for a step's parameter, takes its text within a JSON string; and a name takes its text within the quoted identifier of a CURIE. */
 export const WRITES_VALUE = {
 	text: textOfValue,
 	json: (value, quoted) => (quoted ? jsonCharacters(value) : typeof heldValue(value) === "string" ? JSON.stringify(heldValue(value)) : textOfValue(value)),

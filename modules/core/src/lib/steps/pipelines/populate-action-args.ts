@@ -20,9 +20,9 @@ import {
 	registeredDomain,
 	takesOneStatement,
 } from "../../domains/domains.js";
-import type { TRegisteredDomain } from "../../domains/resources.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { errorDetail, isRefusal } from "../../domains/util.js";
+import { namesInBraces } from "../domains/names.js";
 import { EXPR, whoseComparison } from "../domains/statement-ast.js";
 import * as z from "zod";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
@@ -80,9 +80,9 @@ export const unresolvedArgumentRefusal = (inStep: string, reason: string): strin
 export const MISSTATED = "misstated";
 
 /** A value as a line states it literally: a structured value as the JSON of its own data, as an interpolation fills it. Throws the refusal of the parameter `name`
- *  where its value is a text that no line states for the domain `reads`, such as a name in braces, which the host would read as a variable of its own. */
-function literalOf(name: string, value: unknown, takes: string, reads: TRegisteredDomain | undefined): string {
-	if (typeof value === "string" && !statesText(value, reads)) throw refusalError(fieldRefusal(name, MISSTATED));
+ *  where its value is a text that no line states, since it holds a line break. */
+function literalOf(name: string, value: unknown, takes: string): string {
+	if (typeof value === "string" && !statesText(value)) throw refusalError(fieldRefusal(name, MISSTATED));
 	return dataTerm(typeof value === "object" && value !== null && !Array.isArray(value) ? productData(value as Record<string, unknown>) : value, takes);
 }
 
@@ -139,7 +139,8 @@ export class StepArguments {
 		const takes = paramDomainKey(domain);
 		if (takes === DOMAIN_FIELD_COMPARISON) return whoseComparison(term)?.value.kind === EXPR.term;
 		const reads = this.world.domains[takes];
-		return (origin !== Origin.quoted && reads?.written !== true) || !statesText(term, reads);
+		if (reads?.written === true && reads.filled !== true) return false;
+		return (origin !== Origin.quoted && reads?.written !== true) || namesInBraces(term).length > 0;
 	}
 
 	/** Each parameter's name and the term it is stated by. */
@@ -208,17 +209,17 @@ export class StepArguments {
 	}
 
 	/** A term of a statement a host runs, with the variable it references replaced by its value as a literal. A term that isn't a reference,
-	 *  or that a variable at the host binds, such as a quantifier's member, stays as written, since the host resolves it. The host reads the
-	 *  term by the domain `reads`: the term's own, or the one whose term holds it. */
-	private async literalTermOf(inStep: string, name: string, stated: TStepValue, reads = paramDomainKey(stated.domain)): Promise<string> {
+	 *  or that a variable at the host binds, such as a quantifier's member, stays as written, since the host resolves it. */
+	private async literalTermOf(inStep: string, name: string, stated: TStepValue): Promise<string> {
 		const takes = paramDomainKey(stated.domain);
 		if (takes === DOMAIN_FIELD_COMPARISON) return this.literalComparison(inStep, name, stated);
 		const asWritten = stated.origin === Origin.quoted ? literalTerm(stated.term, takes) : stated.term;
 		if ((stated.origin === Origin.quoted && !stated.term.includes("{")) || this.world.domains[takes]?.written === true) return asWritten;
 		const resolved = await this.resolvedOf(inStep, name, stated);
 		// The host that runs the statement verifies it, so it reads the time of verification itself.
-		if ("refused" in resolved || resolved.value === undefined || resolved.value === stated.term || resolved.domain === DOMAIN_VERIFICATION_TIME) return asWritten;
-		return literalOf(name, resolved.value, takes, this.world.domains[reads]);
+		if ("refused" in resolved || resolved.value === undefined || resolved.domain === DOMAIN_VERIFICATION_TIME) return asWritten;
+		// A bare word that is its own value names a member of its domain. A text in quotes that a variable's value equals is that value, and no name.
+		return stated.origin !== Origin.quoted && resolved.value === stated.term ? asWritten : literalOf(name, resolved.value, takes);
 	}
 
 	/** A comparison `whose` states, with the variable it compares by replaced by its value, and its phrase as written. */
@@ -227,7 +228,7 @@ export class StepArguments {
 		if (compared?.value.kind !== EXPR.term) return stated.term;
 		const phrase = stated.term.trim().slice(0, -compared.value.text.length);
 		const value = { term: compared.value.text, domain: DOMAIN_STRING, origin: Origin.defined };
-		return `${phrase}${await this.literalTermOf(inStep, name, value, DOMAIN_FIELD_COMPARISON)}`;
+		return `${phrase}${await this.literalTermOf(inStep, name, value)}`;
 	}
 
 	/** The line of a step of a statement a host runs, where the launcher states each variable it holds as the value it holds, as the host

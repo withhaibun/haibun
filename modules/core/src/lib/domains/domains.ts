@@ -171,7 +171,7 @@ export const DOMAIN_BINDING_NAME = "binding-name";
  *  name holds. */
 export const DOMAIN_BINDING_VALUE = "binding-value";
 /** The domains whose parameter a step receives as the resolved TStepValue, since the step reads the value's domain. */
-export const STEP_VALUE_DOMAINS: readonly string[] = [DOMAIN_VARIABLE_VALUE, DOMAIN_BINDING_VALUE];
+export const STEP_VALUE_DOMAINS: readonly string[] = [DOMAIN_VARIABLE_VALUE, DOMAIN_BINDING_VALUE, DOMAIN_GLOB];
 /** A declared type's hypermedia declaration, as the line writes it: its JSON-LD @context, or prose naming its fields. */
 export const DOMAIN_HYPERMEDIA_DECLARATION = "hypermedia-declaration";
 /** The members a declaration gives a set, as the line writes them: texts and numbers, or the declared sets whose members it takes. */
@@ -217,7 +217,7 @@ export interface DomainTypes {
 	[DOMAIN_WRITE_LEVEL]: AccessLevel;
 	[DOMAIN_VARIABLE_NAME]: z.output<typeof NameSchema>;
 	[DOMAIN_DOMAIN_NAME]: z.output<typeof NameSchema>;
-	[DOMAIN_GLOB]: z.output<typeof NameSchema>;
+	[DOMAIN_GLOB]: TStepValue;
 	[DOMAIN_FILE_PATH]: z.output<typeof NameSchema>;
 	[DOMAIN_TITLE]: z.output<typeof NameSchema>;
 	[DOMAIN_WAYPOINT_ARGUMENT]: z.output<typeof NameSchema>;

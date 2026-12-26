@@ -421,6 +421,8 @@ variable next_state is less than "complete"
 | A value term | `counter + 1`, `the value after phase` |
 | Random characters | `10 random characters` |
 
+Every text in quotes on a line is a template, whichever step takes it: a run fills each name in braces once, before the step reads the text, and a line whose text holds a name that isn't set is unknown. A backslash before the brace states it as text, as `"\{who}"` does, and braces around anything that isn't a name, as in `"\d{3}"`, are text. What a variable holds and what a call states are data, in which nothing is filled.
+
 A bare word that names no value is refused, so a text without its quotes doesn't pass as one. A name is one word or several, and doesn't hold `as`, `is`, `and`, `or` or `then`.
 
 A name is bound once in a block, which is a feature's lines before its first scenario, a scenario or a wayfare. `BlockNames` (`modules/core/src/lib/steps/derivations/block-names.ts`) refuses a second binding as the feature loads, and names both lines. A later block reads the name, and can bind it again.

@@ -1,4 +1,5 @@
 import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
+import { templateOf } from "@haibun/core/lib/steps/domains/names.js";
 import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
@@ -65,6 +66,8 @@ const SELF_TEST = "Shu SPA Self-Test";
 const SELF_TEST_NODE = featureNodeId("/features/shu-self-test.feature.ts", SELF_TEST);
 const LISTS = views.graphListsNode("{view}", "{id}");
 const LISTS_NODE = waypointNodeId(LISTS);
+/** `text` as a line states it where it stands as written, the names in braces of an outcome among it. */
+const literalText = (text: string): string => quotedTerm(templateOf(text));
 /** The outcome of the waypoint this feature states, which the page ensures. */
 const GREETED = "Greeted {who}";
 /** The outcome of the waypoint this feature states and applies, whose proof reads, so its line registers it as a standing query. */
@@ -264,20 +267,20 @@ export const features: TKirejiExport = {
 		"The chain draws each feature of this actuality as a node whose type is its status, with a prov:used edge to each waypoint the feature uses. This feature reads the chain through shu's view waypoints, so its node has an edge to the waypoint that reads a node of a graph. That waypoint takes arguments, so its proof leaves it unknown until a line binds them, and its node's type states the verdict. Each node opens what it stands for: a feature's node its declaration, and a waypoint's node the waypoint's column, which states its proof and the features that use it.",
 		views.graphListsNode(CHAIN_CONCERN, quotedTerm(SELF_TEST_NODE)),
 		views.graphNodeReads(CHAIN_CONCERN, quotedTerm(SELF_TEST_NODE), quotedTerm(`feature: ${SELF_TEST}`)),
-		views.graphListsNode(CHAIN_CONCERN, quotedTerm(LISTS_NODE)),
-		views.graphNodeCarries(CHAIN_CONCERN, quotedTerm(LISTS_NODE), quotedTerm(waypointNodeKind(VERDICT.unknown))),
+		views.graphListsNode(CHAIN_CONCERN, literalText(LISTS_NODE)),
+		views.graphNodeCarries(CHAIN_CONCERN, literalText(LISTS_NODE), quotedTerm(waypointNodeKind(VERDICT.unknown))),
 		views.graphReadsEdge(CHAIN_CONCERN, quotedTerm(WAYPOINT_TERMS.uses)),
-		views.openGraphNode(CHAIN_CONCERN, quotedTerm(LISTS_NODE)),
+		views.openGraphNode(CHAIN_CONCERN, literalText(LISTS_NODE)),
 		views.columnIsActive(quotedTerm(columnEntryOf({ paneType: "path", plan: LISTS_ENTRY }))),
 		"The chain lists its lint's findings above its graph, open at first, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
-		views.showsRowContaining(CHAIN_CONCERN, quotedTerm(`no feature uses ${GREETED}`)),
+		views.showsRowContaining(CHAIN_CONCERN, literalText(`no feature uses ${GREETED}`)),
 
 		scenario({ scenario: "A selected waypoint lights the features that use it, and a waypoint whose proof reads is watched as a standing query" }),
 
 		"Opening the waypoint's node opened the waypoint's column, so the chain marks the waypoint as its active node and lights the features that establish it and the features that use it. This feature uses it, so this feature's node stays lit, and the greeting's waypoint, which no feature uses, is dimmed.",
-		views.graphNodeIsActive(CHAIN_CONCERN, quotedTerm(LISTS_NODE)),
+		views.graphNodeIsActive(CHAIN_CONCERN, literalText(LISTS_NODE)),
 		`not that ${views.graphNodeIsDimmed(CHAIN_CONCERN, quotedTerm(SELF_TEST_NODE))}`,
-		views.graphNodeIsDimmed(CHAIN_CONCERN, quotedTerm(waypointNodeId(GREETED))),
+		views.graphNodeIsDimmed(CHAIN_CONCERN, literalText(waypointNodeId(GREETED))),
 		"A line that applies a waypoint whose proof reads registers the proof as the waypoint's standing query within the line's own call. The Unification view reads the unification again after the line's step ends, and the waypoint's column links the standing query's record.",
 		wayfareHeading("Note the greeting"),
 		'given greeting as "hello"',

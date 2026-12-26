@@ -179,10 +179,18 @@ describe("the input a call sends to another host", () => {
 		expect(await sentFor(compares('is "held.id"'))).toBe('within whose is "held.id"');
 	});
 
-	it("refuses a variable whose value no line states: a name in braces, which the host would read as a variable of its own, and a line break", async () => {
-		for (const id of ["{theirs}", "one\ntwo"]) await expect(sentFor(reads("held.id", Origin.defined), { id }), id).rejects.toMatchObject(fieldRefusal("value", MISSTATED));
-		await expect(sentFor(compares("is held.id"), { id: "at {theirs}" }), "a comparison fills each name in braces").rejects.toMatchObject(fieldRefusal("comparison", MISSTATED));
-		expect(await sentFor(reads("held.id", Origin.defined), { id: "at {theirs}" })).toBe('within reads "at {theirs}"');
+	it("refuses a variable whose value no line states, since it holds a line break", async () => {
+		await expect(sentFor(reads("held.id", Origin.defined), { id: "one\ntwo" })).rejects.toMatchObject(fieldRefusal("value", MISSTATED));
+	});
+
+	it("states a name in braces that a variable's value holds as text, which the host doesn't fill with a variable of its own", async () => {
+		for (const [term, origin] of [
+			["held.id", Origin.defined],
+			["{held.id}", Origin.quoted],
+			["at {held.id}", Origin.quoted],
+		] as const)
+			expect(await sentFor(reads(term, origin), { id: "{theirs}" }), term).toBe(`within reads "${term.startsWith("at") ? "at " : ""}\\{theirs}"`);
+		expect(await sentFor(compares("is held.id"), { id: "at {theirs}" })).toBe('within whose is "at \\{theirs}"');
 	});
 
 	it("states each statement a connective joins by its values, with the connective's words between them, and a background a statement names by its name", async () => {

@@ -58,6 +58,9 @@ function jsonOfTemplate(written: string): unknown {
 	return jsonCarried(parts.join(""));
 }
 
+/** Whether `written` is a JSON object or list once a run fills each name in braces it holds. */
+export const isJsonTemplate = (written: string): boolean => jsonOfTemplate(written) !== undefined;
+
 /** The form of a value a line writes, or undefined where it isn't one. */
 export function valueForm(written: string): TValueForm | undefined {
 	const parts = partsBetween(written, ITEM_WORDS);
@@ -72,7 +75,7 @@ export function valueForm(written: string): TValueForm | undefined {
 	const computes = valueTerm(written);
 	if (computes !== undefined) return { form: VALUE_FORM.computed, computes };
 	if (namesValue(written) && !isNumberText(written)) return { form: VALUE_FORM.named, name: written };
-	return jsonOfTemplate(written) !== undefined ? { form: VALUE_FORM.json, template: written } : undefined;
+	return isJsonTemplate(written) ? { form: VALUE_FORM.json, template: written } : undefined;
 }
 
 /** The texts a value without quotes states literally, by which a secret is found: a number, a list's items, JSON and its fields, or the text of a domain's value. */

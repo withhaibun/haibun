@@ -113,8 +113,9 @@ describe("lineOfCall", () => {
 		expect(lineOfCall("plate {dish: meal} on {plate: number}", { dish: "soup" })).toBe('plate "soup" on {plate: number}');
 	});
 
-	it("states a value that holds another part's name in braces as the value states it", () => {
-		expect(lineOfCall("plate {dish: meal} on {plate: number}", { dish: "soup {plate}", plate: 2 })).toBe('plate "soup {plate}" on 2');
+	it("states a name in braces that a value holds as text, after a backslash, and braces that hold no name as they are", () => {
+		expect(lineOfCall("plate {dish: meal} on {plate: number}", { dish: "soup {plate}", plate: 2 })).toBe('plate "soup \\{plate}" on 2');
+		expect(lineOfCall("plate {dish: meal} on {plate: number}", { dish: "\\d{3}", plate: 2 })).toBe('plate "\\d{3}" on 2');
 	});
 });
 
@@ -155,8 +156,8 @@ describe("a text with a line break", () => {
 	const termOf = (what: unknown) => valuesIn("press {what}, twice", lineOfCall("press {what: string}, twice", { what }))?.what?.term;
 
 	it("has no term that states it", () => {
-		for (const at of BREAKS) expect(statesText(`one${at}two`, undefined), JSON.stringify(at)).toBe(false);
-		expect(statesText("one two", undefined)).toBe(true);
+		for (const at of BREAKS) expect(statesText(`one${at}two`), JSON.stringify(at)).toBe(false);
+		for (const text of ["one two", "{one} two"]) expect(statesText(text), text).toBe(true);
 	});
 
 	it("is stated on one line, with each break as its escape, in text and in JSON", () => {

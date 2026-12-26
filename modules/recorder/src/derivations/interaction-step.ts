@@ -3,7 +3,7 @@
  * aria-label or label, its placeholder, the text it shows, its id, then its name, where a line states the text it offers. A click on
  * shown text states the text, and any other located element is named in place, as a value of its locator domain.
  */
-import { literalTerm, statesText } from "@haibun/core/lib/steps/derivations/named-vars.js";
+import { dataTerm, statesText } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import { templateOf } from "@haibun/core/lib/steps/domains/names.js";
 import { LINE_COMMENT_MARK } from "@haibun/core/lib/domains/domains.js";
@@ -18,20 +18,19 @@ type TWay = [domain: string, offered: string | undefined, locator: (offered: str
 /** The comment a recording writes for an element that offers no way to locate it, since a line that guesses would act on another element. */
 export const UNLOCATED_ELEMENT = "the recording captured an element that offers no aria-label, label, placeholder, text, id or name that a line locates it by";
 const UNLOCATED_LINES = [`${LINE_COMMENT_MARK} ${UNLOCATED_ELEMENT}`];
-/** The comment a recording writes for a text that no line states: a run ends a line at a line break and leaves out what follows a comment mark, and it reads a name in
- *  braces as a variable, so a page could state the name of a secret to have its value entered. */
-export const UNSTATED_TEXT = "the recording captured a text that no line states: one with a line break or a comment mark, or a name in braces";
+/** The comment a recording writes for a text that no line states: a run ends a line at a line break and leaves out what follows a comment mark. */
+export const UNSTATED_TEXT = "the recording captured a text that no line states: one with a line break or a comment mark";
 
-const isStated = (text: string, written = false): boolean => statesText(text, { written }) && !text.includes(LINE_COMMENT_MARK);
-const quoted = (text: string): string => literalTerm(text, undefined);
+const isStated = (text: string): boolean => statesText(text) && !text.includes(LINE_COMMENT_MARK);
+/** The quoted term that states `text`, in which a name in braces is text, so a page that states the name of a secret doesn't have its value entered. */
+const quoted = (text: string): string => dataTerm(text, undefined);
 /** The lines that `stating` returns for the term of `text`, or the comment for a text that no line states. */
 const linesStating = (text: string, stating: (term: string) => string[]): string[] => (isStated(text) ? stating(quoted(text)) : [`${LINE_COMMENT_MARK} ${UNSTATED_TEXT}`]);
 const asOffered = (offered: string): string => offered;
 /** An id as a CSS id selector, with each character outside a CSS identifier escaped. */
 const idSelector = (id: string): string => `#${id.replace(/[^\w-]/g, (character) => `\\${character}`)}`;
 const nameSelector = (name: string): string => `[name=${JSON.stringify(name)}]`;
-/** The way a line locates the element of `interaction`, or undefined where the element offers none. A click on shown text states the text as a term of its own, which a run reads as
- *  a variable where it is one name in braces. */
+/** The way a line locates the element of `interaction`, or undefined where the element offers none. */
 const locatedBy = (interaction: TClickInteraction | TInputInteraction | TSecretInputInteraction): TLocated | undefined => {
 	const label = interaction.ariaLabel || ("label" in interaction ? interaction.label : undefined);
 	const text = "text" in interaction ? interaction.text?.trim() : undefined;
@@ -43,12 +42,12 @@ const locatedBy = (interaction: TClickInteraction | TInputInteraction | TSecretI
 		[DOMAIN_PAGE_LOCATOR, interaction.name, nameSelector],
 	];
 	for (const [domain, offered, locator] of ways) {
-		if (offered && isStated(locator(offered), domain !== DOMAIN_PAGE_TEXT)) return { domain, value: locator(offered), offered };
+		if (offered && isStated(locator(offered))) return { domain, value: locator(offered), offered };
 	}
 	return undefined;
 };
 
-/** The term by which a line names `element`: the text it shows, or a value of its locator domain, whose braces a run reads as text. */
+/** The term by which a line names `element`: the text it shows, or a value of its locator domain. */
 const termOf = ({ domain, value }: TLocated): string => (domain === DOMAIN_PAGE_TEXT ? quoted(value) : typedTerm(domain, templateOf(value)));
 
 const clickLines = (interaction: TClickInteraction): string[] => {

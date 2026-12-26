@@ -31,7 +31,8 @@ import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName, soughtTexts, textsOfSecret } from "../../steps/domains/secrets.js";
 import { isWithinQuotes, textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
 import type { TSecrets } from "../../steps/ports.js";
-import { bracedName, namesInBraces, templateParts } from "../../steps/domains/names.js";
+import { bracedName, namesInBraces, templateParts, unfilledText } from "../../steps/domains/names.js";
+import { isJsonTemplate } from "../../steps/domains/binding.js";
 import { WRITES_VALUE, type TValueWriter } from "../../steps/domains/value-text.js";
 import { namesComputed, valueTerm } from "../../steps/domains/statement-ast.js";
 import { obscuredNode, obscuredText } from "../../steps/derivations/obscured.js";
@@ -401,13 +402,8 @@ export class FeatureVariables {
 	}
 
 	/** `template` with each `{name}` given the value `name` resolves to, as a bare term resolves: a runtime argument, an environment variable or a variable, which `writes` writes
-	 *  into its place, as text unless it is stated. A name in braces that a value itself holds is text, and so is one after a backslash. A lenient caller matches text, so a
-	 *  placeholder that doesn't resolve stays. */
-	async interpolate(
-		template: string,
-		featureStep?: TFeatureStep,
-		{ lenient, writes = WRITES_VALUE.text }: { lenient?: true; writes?: TValueWriter } = {},
-	): Promise<{ value: string; secret: boolean } | { error: string }> {
+	 *  into its place, as text unless it is stated. A name in braces that a value itself holds is text, and so is one after a backslash. Throws for a name that isn't set. */
+	async interpolate(template: string, featureStep?: TFeatureStep, writes: TValueWriter = WRITES_VALUE.text): Promise<{ value: string; secret: boolean }> {
 		let value = "";
 		let secret = false;
 		for (const part of templateParts(template)) {
@@ -416,11 +412,7 @@ export class FeatureVariables {
 				continue;
 			}
 			const resolved = await this.resolveTerm({ term: part.name, origin: Origin.defined }, featureStep, { secure: true });
-			if (resolved.value === undefined) {
-				if (!lenient) return { error: placeholderUnsetSaid(part.name) };
-				value += `{${part.name}}`;
-				continue;
-			}
+			if (resolved.value === undefined) throw new Error(placeholderUnsetSaid(part.name));
 			// A value built from a secret is a secret.
 			if (resolved.secret === true || this.isSecret(part.name)) secret = true;
 			value += writes(resolved.value, isWithinQuotes(template, part.at));
@@ -430,10 +422,7 @@ export class FeatureVariables {
 
 	/** A variable's name as a line writes it, with each `{name}` in it filled. */
 	private async filledName(name: string, featureStep?: TFeatureStep): Promise<string> {
-		if (!name.includes("{")) return name;
-		const filled = await this.interpolate(name, featureStep, { writes: WRITES_VALUE.name });
-		if ("error" in filled) throw new Error(`${filled.error}, in the variable name ${name}`);
-		return filled.value;
+		return (await this.interpolate(name, featureStep, WRITES_VALUE.name)).value;
 	}
 
 	private async resolveTerm(input: { term: string; origin: TOrigin; domain?: string }, featureStep?: TFeatureStep, options?: { secure: boolean }): Promise<TStepValue> {
@@ -442,6 +431,8 @@ export class FeatureVariables {
 		const writtenDomain = domainOfTerm(input.domain);
 		const braced = bracedName(input.term);
 		const lookupTerm = braced ?? input.term;
+		// C-DECISION: a text that is one name in braces is that name's value with its domain, so a page's locator or a record passes as what it is. Any other text is a text.
+		const termOrigin = braced !== undefined && input.origin === Origin.quoted ? Origin.defined : input.origin;
 		/** The runtime argument `name` holds, such as a binding of a quantifier or a waypoint, which is a variable within the statement it binds. */
 		const argument = (name: string) => {
 			const bound = featureStep?.runtimeArgs?.[name];
@@ -452,17 +443,18 @@ export class FeatureVariables {
 		// A written domain takes its term as the line writes it, apart from a variable it reads by its backticked name.
 		const takesTerm = declared?.written === true && !(declared.readsVariable === true && input.origin === Origin.var);
 		if (takesTerm) {
-			resolved.value = input.domain !== undefined && this.world.domains[input.domain]?.filled ? await this.filledName(input.term, featureStep) : input.term;
+			const unfilled = input.origin === Origin.quoted ? unfilledText(input.term) : input.term;
+			resolved.value = declared.filled ? await this.filledName(input.term, featureStep) : unfilled;
 			resolved.domain = input.domain;
-		} else if (input.origin === Origin.env) {
+		} else if (termOrigin === Origin.env) {
 			resolved.value = this.environmentVariable(lookupTerm);
 			resolved.domain = writtenDomain;
 			resolved.origin = Origin.env;
 			resolved.secret = this.isSecret(lookupTerm);
-		} else if (input.origin === Origin.var) {
+		} else if (termOrigin === Origin.var) {
 			const name = await this.filledName(input.term, featureStep);
 			Object.assign(resolved, argument(name) ?? (await this.lookupVariable(name, featureStep)));
-		} else if (input.origin === Origin.defined) {
+		} else if (termOrigin === Origin.defined) {
 			const filled = await this.filledName(lookupTerm, featureStep);
 			// The words are read before a variable's name, so no variable a line binds takes the place of the time of verification.
 			const verified = verificationTimeOf(filled, this.world);
@@ -489,19 +481,17 @@ export class FeatureVariables {
 				}
 			}
 		} else {
-			if (braced !== undefined) {
-				Object.assign(resolved, argument(braced) ?? (await this.lookupVariable(braced, featureStep)));
-			} else {
-				resolved.value = input.term;
-				resolved.domain = writtenDomain;
-			}
+			// Every text of a line is a template, which is filled here alone, so each step compares, writes and sends the text its line states.
+			Object.assign(resolved, await this.interpolate(input.term, featureStep, isJsonTemplate(input.term) ? WRITES_VALUE.target : WRITES_VALUE.text));
+			resolved.domain = writtenDomain;
 		}
 
 		if (resolved.value !== undefined) {
-			const holdsSecret = (resolved.origin === Origin.env || resolved.origin === Origin.var) && (resolved.secret === true || this.isSecret(lookupTerm));
+			const named = resolved.origin === Origin.env || resolved.origin === Origin.var;
+			const holdsSecret = resolved.secret === true || (named && this.isSecret(lookupTerm));
 			// U-DECISION: a call that reads private records isn't given a secret: only a step of the instance's own feature takes one. An argument the
-			// caller states itself isn't the instance's. The value isn't coerced before this, since a coercion's refusal can quote it.
-			if (holdsSecret && resolved.argued === undefined && callAttribution(inCall()).callerKind !== CALLER_KIND.instance) throw secretRefusal(lookupTerm, featureStep);
+			// caller states itself isn't the instance's, and each name a text holds is refused as it is filled. The value isn't coerced before this, since a coercion's refusal can quote it.
+			if (holdsSecret && named && resolved.argued === undefined && callAttribution(inCall()).callerKind !== CALLER_KIND.instance) throw secretRefusal(lookupTerm, featureStep);
 			const rawDomainKey = domainOfTerm(resolved.domain);
 			const parts = domainParts(rawDomainKey)
 				.map((s) => s.trim())

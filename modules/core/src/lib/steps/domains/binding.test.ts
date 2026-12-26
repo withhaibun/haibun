@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EXPR } from "./statement-ast.js";
 import { literalTexts, nameRefusal, notNameRefusal, SetMembersSchema, typedTerm, unquotedTextRefusal, VALUE_FORM, valueForm, valueRefusal } from "./binding.js";
-import { namesInBraces, templateOf, templateParts } from "./names.js";
+import { namesInBraces, templateOf, templateParts, unfilledText } from "./names.js";
 
 const text = (template: string) => ({ form: VALUE_FORM.text, template });
 
@@ -59,6 +59,13 @@ describe("a template", () => {
 				.map((part) => ("text" in part ? part.text : part.name))
 				.join(""),
 		).toBe("{b}");
+	});
+	it("holds as text what braces hold that isn't a name, with the backslash before it", () => {
+		for (const text of ["\\d{3}", "a{2,5}", "\\{3}", "a { color: red; }", "f() { }"]) {
+			expect(namesInBraces(text), text).toEqual([]);
+			expect(unfilledText(text), text).toBe(text);
+			expect(templateOf(text), text).toBe(text);
+		}
 	});
 	it("states any text", () => {
 		const stated = "{a} and {b}";
