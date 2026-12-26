@@ -10,16 +10,7 @@ import { bodyDigestOf, formsOfBody, keptBodyFields } from "@haibun/core/lib/reco
 import { BodyTextSchema } from "@haibun/core/lib/records/domains/body.js";
 import { AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { BODY_LABEL, REVISION_LABEL, TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
-import {
-	changeOfUpdate,
-	DRAFT_LINK,
-	DRAFT_SOURCE,
-	TextDraftSchema,
-	TextDraftUpdateSchema,
-	UPDATE_DRAFT,
-	UPDATE_WRITER,
-	type TTextDraftUpdate,
-} from "@haibun/core/lib/domains/text-draft.js";
+import { changeOfUpdate, DRAFT_SOURCE, TextDraftSchema, TextDraftUpdateSchema, UPDATE_DRAFT, UPDATE_WRITER, type TTextDraftUpdate } from "@haibun/core/lib/domains/text-draft.js";
 import { LinkRelations, RevisionSchema, SOURCE_DIGEST, statedLevel } from "@haibun/core/lib/domains/resources.js";
 import { MAX_PAGE_ROWS, RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { MODIFIER } from "@haibun/core/lib/domains/modifiers.js";
@@ -138,8 +129,8 @@ export class DraftRecords implements TDraftRecordsPort {
 
 	remove(id: string): Promise<TReached<void>> {
 		return reached(async () => {
-			const remove = this.calls.offered(TEXT_DRAFT_LABEL, id, DRAFT_LINK.remove);
-			if (remove === undefined) throw new PageRefused({ error: unofferedRefusal(DRAFT_LINK.remove, { label: TEXT_DRAFT_LABEL, id }) });
+			const remove = this.calls.offered(TEXT_DRAFT_LABEL, id, RECORD_REL.remove);
+			if (remove === undefined) throw new PageRefused({ error: unofferedRefusal(RECORD_REL.remove, { label: TEXT_DRAFT_LABEL, id }) });
 			await this.calls.write(remove);
 		});
 	}

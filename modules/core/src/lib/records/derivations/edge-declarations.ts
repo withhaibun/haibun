@@ -1,7 +1,9 @@
 /** Declares what a write reads of a type's declaration. A store derives a unit's parts from it. */
 import type { TClassField } from "../../domains/context-terms.js";
 import { RESOURCE_LABEL, type TContentField, type TRecordKey } from "../../domains/resources.js";
-import type { TWrittenByEngine } from "../../domains/domain-topology.js";
+import { RECORD_REL } from "../../domains/call-links.js";
+import type { THypermediaTopology, TWrittenByEngine } from "../../domains/domain-topology.js";
+import { isWaypointOffer } from "../../domains/index-view.js";
 
 /** Whether an edge's target is a record the store holds or the unit writes, or a record the store may not hold yet. A store
  *  refuses a unit whose edge to a held target reaches a record the store doesn't hold and the unit doesn't write. */
@@ -90,6 +92,8 @@ export type TPartDeclaration = {
 	readonly writtenByEngine?: TWrittenByEngine;
 	/** Who alone writes each property or edge that the type marks, where it marks one. */
 	readonly engineFields?: Readonly<Record<string, TWrittenByEngine>>;
+	/** The step that removes a record of the type, where the type's records offer their removal. */
+	readonly removedBy?: string;
 	/** The properties and edges that name the party a later signature is made as, where the type marks one. */
 	readonly signerFields?: readonly string[];
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
@@ -106,6 +110,12 @@ export type TPartDeclaration = {
 	readonly claim?: { readonly key: readonly string[] };
 	/** Each declared property's vocabulary rel, used to normalize aliases such as `geo:lat` and `geo:long` on write. */
 	readonly rels?: Readonly<Record<string, string>>;
+};
+
+/** Returns the step that removes a record of a type, which the type's records offer as their `remove` link, or undefined where they offer none. */
+export const removedByOf = ({ links }: Pick<THypermediaTopology, "links">): string | undefined => {
+	const offered = links?.[RECORD_REL.remove];
+	return offered === undefined || isWaypointOffer(offered) ? undefined : offered.method;
 };
 
 /** Returns the edge declarations of a topology's edges, as a write reads them. A range of `Resource`, the root type, reaches a

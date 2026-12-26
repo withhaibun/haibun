@@ -26,9 +26,6 @@ export const UPDATE_NONCE = "nonce";
 /** The field of a save that names the updates whose words the saved text holds. */
 export const SAVED = "saved";
 
-/** The call a draft offers, by its rel: its removal with its updates, once the text holds their words. An instance's store declares the step. */
-export const DRAFT_LINK = { remove: "remove" } as const;
-
 /** The most octets of one update. */
 export const TEXT_DRAFT_UPDATE_OCTETS = 1_048_576;
 /** The most pieces of text and deletions of one update. */

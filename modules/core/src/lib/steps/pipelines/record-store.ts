@@ -80,10 +80,10 @@ export abstract class RecordStore {
 	}
 
 	/** Throws for a write that no caller makes of a record, or of the records of a type where no id is stated: one under `assuming`, and one of a type, or of a property or an edge of
-	 *  those `changed` names, whose engine alone writes it. */
-	protected refuseUnwritable({ label, id }: { label: string; id?: string }, changed: readonly string[]): void {
+	 *  those `changed` names, whose engine alone writes it. `removes` states that the write removes the record whole. */
+	protected refuseUnwritable({ label, id }: { label: string; id?: string }, changed: readonly string[], removes = false): void {
 		this.refuseAssumed(label, id);
-		refuseEngineWrite(this.partDeclaration(label), label, id, changed);
+		refuseEngineWrite(this.partDeclaration(label), label, id, changed, removes);
 	}
 
 	/** Returns the unit a verb writes from a node, with its bodies, attributed to its writer before its key derives its id, and records each part's write in
@@ -122,7 +122,7 @@ export abstract class RecordStore {
 	protected assertRemovable(removals: readonly TRemoval[]): void {
 		for (const removal of removals) {
 			// The store that removes a record states what it holds of it, and of each record it removes with it.
-			this.refuseUnwritable(removal, removal.edge === undefined ? [] : [removal.edge.rel]);
+			this.refuseUnwritable(removal, removal.edge === undefined ? [] : [removal.edge.rel], removal.edge === undefined);
 			refuseRemoval(this.partDeclaration(removal.label), removal);
 		}
 		for (const { label, id } of removals) this.observer()?.wrote(label, id);

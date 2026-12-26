@@ -187,8 +187,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	}
 
 	/** Refuses also a write of a type whose records this store derives (`refuseDerived`). */
-	protected override refuseUnwritable(name: { label: string; id?: string }, changed: readonly string[]): void {
-		super.refuseUnwritable(name, changed);
+	protected override refuseUnwritable(name: { label: string; id?: string }, changed: readonly string[], removes = false): void {
+		super.refuseUnwritable(name, changed, removes);
 		this.refuseDerived(name.label);
 	}
 
@@ -755,6 +755,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			this.refuseUnwritable(
 				each,
 				[...this.quads.ofSubject(each.label, each.id)].map(({ predicate }) => predicate),
+				true,
 			);
 		this.atomically(() => {
 			this.change([], [], { label, id });

@@ -579,6 +579,7 @@ export function partDeclarationOf({
 	observesActuality,
 	writtenByEngine,
 	engineFields,
+	removedBy,
 	signerFields,
 	keepsRevisions,
 	writtenOnce,
@@ -598,6 +599,7 @@ export function partDeclarationOf({
 	| "observesActuality"
 	| "writtenByEngine"
 	| "engineFields"
+	| "removedBy"
 	| "signerFields"
 	| "keepsRevisions"
 	| "writtenOnce"
@@ -614,6 +616,7 @@ export function partDeclarationOf({
 		...(observesActuality === undefined ? {} : { observesActuality }),
 		...(writtenByEngine === undefined ? {} : { writtenByEngine }),
 		...(engineFields === undefined ? {} : { engineFields }),
+		...(removedBy === undefined ? {} : { removedBy }),
 		...(signerFields === undefined ? {} : { signerFields }),
 		...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 		...(writtenOnce === undefined ? {} : { writtenOnce }),

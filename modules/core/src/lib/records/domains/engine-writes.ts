@@ -100,14 +100,14 @@ function writesHere(label: string, id: string | undefined): boolean {
 export const ENGINE_WRITE_ISSUE = "written-by-engine";
 export const STEPS_WRITE_ISSUE = "written-by-its-steps";
 
-/** What a type's declaration states of who alone writes its records, or one of their properties or edges. */
-type TEngineWritten = { readonly writtenByEngine?: TWrittenByEngine; readonly engineFields?: Readonly<Record<string, TWrittenByEngine>> };
+/** What a type's declaration states of who alone writes its records, or one of their properties or edges, and of the step that removes a record. */
+type TEngineWritten = { readonly writtenByEngine?: TWrittenByEngine; readonly engineFields?: Readonly<Record<string, TWrittenByEngine>>; readonly removedBy?: string };
 
 // C-DECISION: a mark of a type and a mark of a property or an edge are one rule over two scopes, so one function decides both, and the store states what the write changes.
 /** Throws for a write or a removal of the `label` record `id` outside the paths that write it, where its type's declaration states `writtenByEngine`, or states it of one of the properties and
  *  edges `changed` names, which the write changes or the removal removes. Where the declaration names the steps that write it, the refusal names each and the remedy calls the first. The remedy
- *  otherwise opens the type's records, which a reader reads. */
-export function refuseEngineWrite(declaration: TEngineWritten | undefined, label: string, id: string | undefined, changed: readonly string[]): void {
+ *  otherwise opens the type's records, which a reader reads. Where the write removes the record whole (`removes`) and the type declares a step that removes one, the refusal names that step. */
+export function refuseEngineWrite(declaration: TEngineWritten | undefined, label: string, id: string | undefined, changed: readonly string[], removes = false): void {
 	const field = declaration?.writtenByEngine === undefined ? changed.find((each) => declaration?.engineFields?.[each] !== undefined) : undefined;
 	const writers = field === undefined ? declaration?.writtenByEngine : declaration?.engineFields?.[field];
 	if (writers === undefined || writesHere(label, id)) return;
@@ -117,6 +117,13 @@ export function refuseEngineWrite(declaration: TEngineWritten | undefined, label
 			? [record, `Read ${label} records, and change what the engine reads`]
 			: [`the ${field} of ${record}`, `Leave ${field} out, or state it as the record holds it`];
 	const refused = (issue: string) => ({ cause: REFUSAL_CAUSE.invalid, field: field ?? NODE_KEY.type, issue });
+	const remover = removes ? declaration?.removedBy : undefined;
+	if (remover !== undefined)
+		throw new CausedRefusal(
+			refused(STEPS_WRITE_ISSUE),
+			{ do: REMEDY.call, step: remover },
+			`${record} is removed only by the step that also removes what the instance keeps for it, so another removal of it is refused. Call ${remover} instead`,
+		);
 	if (writers === true)
 		throw new CausedRefusal(
 			refused(ENGINE_WRITE_ISSUE),

@@ -3,6 +3,8 @@ import { Access } from "../../domains/resources.js";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { VERDICT } from "../../domains/protocol.js";
 import { conceptDomainDefinition } from "../../domains/taxonomy-domains.js";
+import { RECORD_REL } from "../../domains/call-links.js";
+import { LinkRelations } from "../../domains/link-relations.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { REMEDY } from "../../domains/refusal-terms.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
@@ -70,5 +72,22 @@ describe("the engine's write path", () => {
 			mergeAll(store, [registeredWaypointQuery(OUTCOME, STATEMENT, Access.private, AT), concept]),
 		);
 		expect(merged, "a write of the two types that its path names").toEqual([ID, concept.id]);
+	});
+
+	it("refuses a removal of a record that its type's steps write with the step its records offer to remove them, and leaves the refusal of another write as it is", async () => {
+		const [WRITER, REMOVER] = ["ConceptStepper-propose", "ConceptStepper-withdraw"];
+		const { topology } = conceptDomainDefinition;
+		if (topology?.persistedAs === undefined) throw new Error("a concept is a stored type");
+		const links = { [RECORD_REL.remove]: { method: REMOVER, param: "id", summary: "Withdraw the concept" } };
+		const marked: typeof topology = { ...topology, links, properties: { ...topology.properties, prefLabel: { rel: LinkRelations.NAME.rel, writtenByEngine: [WRITER] } } };
+		const store = storeOfDomains([{ ...conceptDomainDefinition, topology: marked }], OPEN_TEST_LEVELS);
+		const [label, id] = [topology.persistedAs, "trust"];
+		const concept = { [NODE_KEY.type]: label, id, prefLabel: "trust", generatedAtTime: AT.toISOString(), accessLevel: Access.private };
+		const refused = { refused: { cause: REFUSAL_CAUSE.invalid, field: "prefLabel", issue: STEPS_WRITE_ISSUE } };
+		expect(await refusalOf(() => store.create(concept)), "a write").toEqual({ ...refused, remedy: { do: REMEDY.call, step: WRITER } });
+		await runWritingOf(label, () => store.create(concept));
+		expect(await refusalOf(() => store.remove({ label, id })), "a removal").toEqual({ ...refused, remedy: { do: REMEDY.call, step: REMOVER } });
+		await runWritingOf(label, () => store.remove({ label, id }));
+		expect(await recordOf(store, label, id, AccessQuery.all), "a removal on the steps' path").toBeUndefined();
 	});
 });

@@ -13,7 +13,6 @@ import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { NOTE_LABEL, REVISION_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { buildConcernCatalog, counted, RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import { DRAFT_LINK } from "@haibun/core/lib/domains/text-draft.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { GraphQuerySchema } from "@haibun/core/lib/quad-types.js";
 import { readDeclarationsOf, recordKeyOf } from "@haibun/core/lib/records/derivations/read-records.js";
@@ -98,7 +97,7 @@ export class DraftInstance {
 		return {
 			mediaType: MEDIA_TYPE.markdown,
 			idOf: (record) => readIdOf(record as never),
-			offered: (label, id, rel) => (rel === DRAFT_LINK.remove ? { method: METHOD.remove, params: { label, id } } : undefined),
+			offered: (label, id, rel) => (rel === RECORD_REL.remove ? { method: METHOD.remove, params: { label, id } } : undefined),
 			record: async (name) =>
 				await as(async () => {
 					const held = await recordWithEdges(this.#store, name.label, name.id, AccessQuery.all);

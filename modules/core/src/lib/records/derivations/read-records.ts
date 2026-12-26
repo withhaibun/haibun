@@ -83,7 +83,7 @@ import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { readIdOf, recordIri } from "./record-iri.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "../../steps/domains/card-projection.js";
-import { edgeDeclarationsOf, type TEdgeDeclaration } from "./edge-declarations.js";
+import { edgeDeclarationsOf, removedByOf, type TEdgeDeclaration } from "./edge-declarations.js";
 import { threadOrdered } from "./thread-order.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordNode } from "./unit-parts.js";
@@ -146,6 +146,8 @@ export type TReadDeclaration = {
 	writtenByEngine?: TWrittenByEngine;
 	/** Who alone writes each property or edge that the type marks (`engineFieldsOf`), where it marks one. */
 	engineFields?: Readonly<Record<string, TWrittenByEngine>>;
+	/** The step that removes a record of the type (`removedByOf`), where the type's records offer their removal. */
+	removedBy?: string;
 	/** The properties and edges that name the party a later signature is made as (`signerFieldsOf`), where it marks one. */
 	signerFields?: readonly string[];
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
@@ -249,6 +251,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 		const contents = contentFieldsOf(domain.topology.properties);
 		const hostOnly = hostOnlyFieldsOf(domain.topology.properties);
 		const engineFields = engineFieldsOf(domain.topology);
+		const removedBy = removedByOf(domain.topology);
 		const signerFields = signerFieldsOf(domain.topology);
 		const rels = withUniversalLabel(Object.fromEntries(Object.entries(domain.topology.properties).map(([field, def]) => [field, relOf(def)])));
 		return {
@@ -284,6 +287,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			...(observesActuality === undefined ? {} : { observesActuality }),
 			...(writer === undefined ? {} : { writtenByEngine: writer }),
 			...(engineFields === undefined ? {} : { engineFields }),
+			...(removedBy === undefined ? {} : { removedBy }),
 			...(signerFields === undefined ? {} : { signerFields }),
 			...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 			...(writtenOnce === undefined ? {} : { writtenOnce }),
