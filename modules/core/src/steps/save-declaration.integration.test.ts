@@ -201,6 +201,22 @@ describe("a declaration a step saves", () => {
 		expect((await passWithDefaults(`${holding([SAVES, READS_PUBLIC, BINDS], SAVE)}\n`, STEPPERS)).ok, "a writer that holds the line's action").toBe(true);
 	});
 
+	it("holds a save to the actions a person confirms, since a saved line runs apart from the statement that saved it", async () => {
+		const run = `run the saved waypoint "${OUTCOME}"`;
+		for (const [feature, start] of [
+			["", SAVE],
+			[`${SAVE}\n`, saving([OUTCOME, "waypoint Knock through another"])],
+		] as const) {
+			const refused = await failWithDefaults(`${feature}confirming "${BINDS}", ${start}\n${run}\nvariable knocks is "2"\n`, STEPPERS);
+			expect(stepOf(refused, "confirming"), start).toMatchObject({ ok: false, refused: { field: "confirming", issue: "apart" }, remedy: { do: "edit" } });
+			expect(
+				(await savedIn(refused.world)).map(({ id }) => id),
+				"the refused save doesn't write its record",
+			).toEqual(feature === "" ? [] : [OUTCOME]);
+		}
+		expect((await passWithDefaults(`confirming "${RUN}", ${SAVE}\n${run}\n`, STEPPERS)).ok, "a declaration whose lines reach no action a person confirms").toBe(true);
+	});
+
 	it("requires the action that saves a declaration, and a type's declaration requires its own, each refused as lacking it with a request remedy (D1)", async () => {
 		/** The refusal of a line whose caller lacks `action`: that action as its cause, and the remedy that requests it. */
 		const lacking = (action: string) => ({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: { do: "request", action } });

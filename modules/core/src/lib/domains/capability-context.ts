@@ -928,10 +928,11 @@ export const apartRefusal = (what: string, actions: readonly TAction[]): CausedR
 
 // C-DECISION: the calls of a process or a page don't state what a person confirms, so its start is refused, whatever it is. A call that a person confirmed starts it, since that person confirmed the start.
 // A standing query is evaluated apart too, with a read alone, which isn't an action a person confirms (`NamedActionSchema`).
-/** Throws `apartRefusal` for `what`, which would act apart from the call in force, where a person confirms an action before the call takes it. */
-export function admitApart(what: string): void {
+/** Throws `apartRefusal` for `what`, which would act apart from the call in force, where a person confirms an action before the call takes it: one of
+ *  `reached`, where it is known which actions `what` reaches, and otherwise any. */
+export function admitApart(what: string, reached?: readonly TAction[]): void {
 	const call = inCall();
-	const actions = confirmingOf(call);
+	const actions = confirmingOf(call).filter((action) => reached === undefined || reached.includes(action));
 	if (actions.length > 0 && call?.invokedBy?.confirmed !== true) throw apartRefusal(what, actions);
 }
 
