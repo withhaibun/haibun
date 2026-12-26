@@ -439,8 +439,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.scene?.rotateTo(aim);
 	}
 
-	/** A request for a framing IS a request for the camera to stop chasing: every deliberate re-frame a reader can take
-	 *  ends following, so the rule is stated once rather than at whichever button happened to be built first. */
+	/** Ends following, as a fit and a head-on aim do. A pan or a zoom doesn't: a followed node that it takes out of the picture is marked at the edge. */
 	private endFollow(): void {
 		if (this.state.follow) this.setOption({ follow: false });
 	}

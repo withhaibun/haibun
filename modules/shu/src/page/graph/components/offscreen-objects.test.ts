@@ -13,9 +13,9 @@ afterAll(() => {
 });
 
 const landings: (() => void)[] = [];
-/** Every chip and label the overlay has built, which states what its text reads. */
+/** Every chip and label the marks have built, which states what its text reads. */
 const texts: Array<{ text?: string }> = [];
-/** Each line's points the overlay has drawn, as one flat list of world coordinates. */
+/** Each line's points the marks have drawn, as one flat list of world coordinates. */
 const lines: number[][] = [];
 vi.mock("troika-three-text", () => ({
 	configureTextBuilder: () => undefined,
@@ -25,6 +25,7 @@ vi.mock("troika-three-text", () => ({
 		}
 		material = {};
 		position = { x: 0, y: 0, z: 0, set: (x: number, y: number, z: number) => undefined };
+		scale = { x: 1, y: 1, z: 1, set: () => undefined };
 		textRenderInfo = { blockBounds: [0, -1, 4, 0] };
 		sync(landed: () => void) {
 			landings.push(landed);
@@ -35,9 +36,10 @@ vi.mock("troika-three-text", () => ({
 	},
 }));
 
-import { EgoOverlay, type EgoThree } from "./ego-overlay.js";
-import { EGO_FADE_MS } from "../derivations/ego-fade.js";
-import { MAX_EGO_NEIGHBOURS } from "../derivations/ego-layout.js";
+import { OffscreenObjects, type OffscreenThree } from "./offscreen-objects.js";
+import { PRESENCE_MS } from "../derivations/presence.js";
+import { MAX_NEIGHBOURS, neighbourhoodOf } from "../derivations/offscreen-layout.js";
+import { FOCUS_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { SEARCH_NODE_ID, SEARCH_NODE_TYPE, SEARCH_LINK_PREDICATE } from "../derivations/search-node.js";
 import type { TSceneCamera } from "../ports.js";
 import type { FGLink, FGNode, Obj3D, XYZ } from "../domains/graph-types.js";
@@ -50,7 +52,14 @@ function makePart(): Obj3D & { children: unknown[]; add: (child: unknown) => voi
 	return {
 		renderOrder: 0,
 		children: [],
-		scale: { x: 1, y: 1, z: 1, set: () => undefined },
+		scale: {
+			x: 1,
+			y: 1,
+			z: 1,
+			set: function (this: { x: number; y: number; z: number }, x: number, y: number, z: number) {
+				[this.x, this.y, this.z] = [x, y, z];
+			},
+		},
 		position: {
 			x: 0,
 			y: 0,
@@ -134,176 +143,231 @@ const mockThree = {
 
 const RECT = { left: 0, top: 0, width: 1000, height: 800 };
 const CAMERA = { matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } } as unknown as TSceneCamera;
-const center: FGNode & XYZ = { id: "c1", name: "Center Node", type: "Email", x: 10, y: 20, z: 100 };
+const AIM: XYZ = { x: 10, y: 20, z: 100 };
+const record: FGNode & XYZ = { id: "c1", name: "Record", type: "Email", x: 10, y: 20, z: 100 };
 const node = (id: string, x: number): FGNode & XYZ => ({ id, name: `Node ${id}`, type: "Person", x, y: 20, z: 250 });
 
-/** Returns an overlay over `neighbours` of the centre node, with a clock the test advances. */
-function overlayOf(neighbours: Array<FGNode & XYZ>) {
-	const clock = { at: 1000, now: () => clock.at };
-	const overlay = new EgoOverlay({
-		three: () => mockThree as unknown as EgoThree,
-		parent: () => makePart(),
+/** Returns marks over a scene drawn on `parent`, with a clock the test advances and the world units that a pixel spans. */
+function marksOver(parent = makePart()) {
+	const [clock, zoom] = [{ at: 1000, now: () => clock.at }, { perPx: 0.1 }];
+	const marks = new OffscreenObjects({
+		three: () => mockThree as unknown as OffscreenThree,
+		parent: () => parent,
 		camera: () => CAMERA,
-		worldPerPxAt: () => 0.1,
+		aim: () => AIM,
+		covers: () => [],
+		worldPerPxAt: () => zoom.perPx,
 		colors: () => ({ text: "#000", accent: "#00f", highlight: "#fc0", highlighted: undefined, badge: { surface: "#fff", text: "#000" } }),
 		markFor: (n) => ({ color: "#eee", type: n.type, kind: "chip", id: n.id, label: n.name }),
 		chipLabelOf: (n) => n.name,
 		markDirty: vi.fn(),
 		shownChanged: vi.fn(),
+		decorates: () => true,
 		clock,
 	});
-	const nodeMap = new Map<string, FGNode>([center, ...neighbours].map((n) => [n.id, n]));
-	const links: FGLink[] = neighbours.map((n) => ({ source: center.id, target: n.id, predicate: "knows" }));
-	const show = () => overlay.show(center, nodeMap, links, RECT);
 	const advance = (ms: number) => {
 		clock.at += ms;
-		overlay.tick();
+		marks.tick();
 	};
-	return { overlay, show, advance };
+	return { marks, advance, zoom };
 }
 
-/** The client point just inside the chip that `overlay` shows first. */
-function onFirstChip(overlay: EgoOverlay) {
-	const chip = overlay.labels()[0];
-	if (chip === undefined) throw new Error("the overlay doesn't show a chip");
+/** Marks for `neighbours` of the record, as a hover shows them. */
+function marksOf(neighbours: Array<FGNode & XYZ>) {
+	const drawn = marksOver();
+	const links: FGLink[] = neighbours.map((n) => ({ source: record.id, target: n.id, predicate: "knows" }));
+	const show = () => drawn.marks.show({ record: { node: record }, ...neighbourhoodOf(record.id, new Map(neighbours.map((n) => [n.id, n])), links) }, RECT);
+	return { ...drawn, show };
+}
+
+/** The client point just inside the chip that `marks` shows first. */
+function onFirstChip(marks: OffscreenObjects) {
+	const chip = marks.labels()[0];
+	if (chip === undefined) throw new Error("no chip is shown");
 	const ndc = ndcOf(chip.object.position);
 	return { x: ((ndc.x + 1) / 2) * RECT.width + 5, y: ((1 - ndc.y) / 2) * RECT.height + 5 };
 }
 
-describe("EgoOverlay", () => {
+describe("OffscreenObjects", () => {
 	it("doesn't show for a node without neighbours", () => {
-		const { overlay, show } = overlayOf([]);
+		const { marks, show } = marksOf([]);
 		show();
-		expect(overlay.isVisible).toBe(false);
+		expect(marks.isVisible).toBe(false);
 	});
 
 	it("doesn't show where every neighbour is on screen, since the scene draws them", () => {
-		const { overlay, show } = overlayOf([node("in1", 30)]);
+		const { marks, show } = marksOf([node("in1", 30)]);
 		show();
-		expect(overlay.isVisible).toBe(false);
+		expect(marks.isVisible).toBe(false);
 	});
 
 	it("shows one off-screen neighbour as a chip and a predicate, fades in, and then rests", () => {
-		const { overlay, show, advance } = overlayOf([node("n1", 400), node("in1", 30)]);
+		const { marks, show, advance } = marksOf([node("n1", 400), node("in1", 30)]);
 		show();
-		expect(overlay.shown).toEqual({ center: "c1", neighbours: new Set(["n1"]) });
-		expect(overlay.labels()).toHaveLength(2);
-		expect(overlay.fading).toBe(true);
-		advance(EGO_FADE_MS.in);
-		expect(overlay.fading).toBe(false);
+		expect(marks.shown).toEqual({ record: "c1", objects: new Set(["n1"]) });
+		expect(marks.labels()).toHaveLength(2);
+		expect(marks.moving).toBe(true);
+		advance(PRESENCE_MS.in);
+		expect(marks.moving).toBe(false);
 	});
 
 	it("states the neighbours past the ones it shows as one count chip", () => {
-		const many = Array.from({ length: MAX_EGO_NEIGHBOURS + 3 }, (_, i) => node(`n${i}`, 400 + i));
-		const { overlay, show } = overlayOf(many);
+		const many = Array.from({ length: MAX_NEIGHBOURS + 3 }, (_, i) => node(`n${i}`, 400 + i));
+		const { marks, show } = marksOf(many);
 		show();
-		expect(overlay.labels()).toHaveLength(MAX_EGO_NEIGHBOURS * 2 + 1);
+		expect(marks.labels()).toHaveLength(MAX_NEIGHBOURS * 2 + 1);
 	});
 
 	it("reverses a fade-out where the pointer returns to a chip, and stays shown", () => {
-		const { overlay, show, advance } = overlayOf([node("n1", 400)]);
+		const { marks, show, advance } = marksOf([node("n1", 400)]);
 		show();
-		advance(EGO_FADE_MS.in);
-		const chip = onFirstChip(overlay);
-		overlay.hide();
-		advance(EGO_FADE_MS.out / 2);
-		expect(overlay.testPointer(chip, RECT).kind).toBe("chip");
-		advance(EGO_FADE_MS.in);
-		expect(overlay.isVisible).toBe(true);
-		expect(overlay.fading).toBe(false);
+		advance(PRESENCE_MS.in);
+		const chip = onFirstChip(marks);
+		marks.hide();
+		advance(PRESENCE_MS.out / 2);
+		expect(marks.testPointer(chip, RECT, "chips").kind).toBe("chip");
+		advance(PRESENCE_MS.in);
+		expect(marks.isVisible).toBe(true);
+		expect(marks.moving).toBe(false);
 	});
 
 	it("reads a pointer on a chip as that chip, and picks its neighbour", () => {
-		const { overlay, show, advance } = overlayOf([node("n1", 400)]);
+		const { marks, show, advance } = marksOf([node("n1", 400)]);
 		show();
-		advance(EGO_FADE_MS.in);
-		expect(overlay.testPointer(onFirstChip(overlay), RECT)).toEqual({ kind: "chip", neighbourId: "n1" });
-		expect(overlay.pickNeighbour(onFirstChip(overlay), RECT)?.id).toBe("n1");
+		advance(PRESENCE_MS.in);
+		expect(marks.testPointer(onFirstChip(marks), RECT, "chips")).toEqual({ kind: "chip", objectId: "n1" });
+		expect(marks.pick(onFirstChip(marks), RECT, "exact")?.id).toBe("n1");
 	});
 
 	/** The search as the scene shows it: one virtual node linked to each node it found, over a graph that holds one it didn't. */
 	function searchShown(words: string) {
-		const clock = { at: 1000, now: () => clock.at };
 		const parent = makePart();
-		const overlay = new EgoOverlay({
-			three: () => mockThree as unknown as EgoThree,
-			parent: () => parent,
-			camera: () => CAMERA,
-			worldPerPxAt: () => 0.1,
-			colors: () => ({ text: "#000", accent: "#00f", highlight: "#fc0", highlighted: undefined, badge: { surface: "#fff", text: "#000" } }),
-			markFor: (n) => ({ color: "#eee", type: n.type, kind: "chip", id: n.id, label: n.name }),
-			chipLabelOf: (n) => n.name,
-			markDirty: vi.fn(),
-			shownChanged: vi.fn(),
-			clock,
-		});
+		const { marks, advance } = marksOver(parent);
 		const search: FGNode & XYZ = { id: SEARCH_NODE_ID, name: words, type: SEARCH_NODE_TYPE, x: 10, y: 20, z: 100 };
 		const [inside, outside, unfound] = [node("in-1", 30), node("far-1", 400), node("other-1", 500)];
 		const nodeMap = new Map<string, FGNode>([search, inside, outside, unfound].map((n) => [n.id, n]));
 		const links: FGLink[] = [inside, outside].map((n) => ({ source: search.id, target: n.id, predicate: SEARCH_LINK_PREDICATE }));
 		const [builtTexts, builtLines] = [texts.length, lines.length];
-		overlay.show(search, nodeMap, links, RECT, { label: words });
-		clock.at += EGO_FADE_MS.in; // the chips land at the view's edge as the fade completes
-		overlay.tick();
+		marks.show({ record: { node: search, label: words }, ...neighbourhoodOf(search.id, nodeMap, links) }, RECT);
+		advance(PRESENCE_MS.in); // the chips reach the edge as the fade completes
 		/** How many of the links this search drew start or end at the search node's place. */
 		const linksFrom = (at: XYZ): number =>
 			lines
 				.slice(builtLines)
 				.flatMap((a) => Array.from({ length: Math.floor(a.length / 6) }, (_, i) => [a.slice(i * 6, i * 6 + 3), a.slice(i * 6 + 3, i * 6 + 6)] as const))
 				.filter(([from, to]) => standsAt(from, at) || standsAt(to, at)).length;
-		return { overlay, search, parent, outside, linksFrom, stated: texts.slice(builtTexts) };
+		return { marks, search, parent, outside, linksFrom, stated: texts.slice(builtTexts) };
 	}
 
 	/** Whether the drawn point `p` stands at `at`. */
 	const standsAt = (p: number[] | undefined, at: XYZ): boolean => p !== undefined && p[0] === at.x && p[1] === at.y && p[2] === at.z;
 
 	it("shows a virtual centre as one node that states its words and links to each node it found", () => {
-		const { overlay, search, linksFrom, stated } = searchShown("trail map");
-		expect(overlay.isVisible, "a search draws its node even where every found node is in view").toBe(true);
+		const { marks, search, linksFrom, stated } = searchShown("trail map");
+		expect(marks.isVisible, "a search draws its node even where every found node is in view").toBe(true);
 		expect(
 			stated.filter((t) => t.text === "trail map"),
 			"one node, stating the search's words",
 		).toHaveLength(1);
 		expect(linksFrom(search), "one link to each found node").toBe(2);
-		expect(overlay.shown).toEqual({ center: SEARCH_NODE_ID, neighbours: new Set(["far-1"]) });
+		expect(marks.shown).toEqual({ record: SEARCH_NODE_ID, objects: new Set(["far-1"]) });
 	});
 
 	it("brings a found node outside the view in as a chip at the view's edge", () => {
-		const { overlay, outside } = searchShown("trail map");
-		const chip = overlay.labels()[0];
+		const { marks, outside } = searchShown("trail map");
+		const chip = marks.labels()[0];
 		if (chip === undefined) throw new Error("the search shows no chip");
 		expect(Math.abs(ndcOf(outside).x), "the found node itself lies outside the view").toBeGreaterThan(1);
 		expect(Math.abs(ndcOf(chip.object.position).x), "its chip lies inside the view, at its edge").toBeLessThanOrEqual(1);
 	});
 
 	it("links and shows no node the search didn't find, though it lies among the ones it did", () => {
-		const { overlay, search, linksFrom, stated } = searchShown("trail map");
+		const { marks, search, linksFrom, stated } = searchShown("trail map");
 		expect(linksFrom(search), "only the two found nodes are linked").toBe(2);
 		expect(
 			stated.some((t) => t.text === "Node other-1"),
 			"the unfound node holds no chip",
 		).toBe(false);
-		expect(overlay.shown?.neighbours.has("other-1")).toBe(false);
+		expect(marks.shown?.objects.has("other-1")).toBe(false);
 	});
 
 	it("removes the search's node and its links when the search clears", () => {
-		const { overlay, parent } = searchShown("trail map");
+		const { marks, parent } = searchShown("trail map");
 		const before = disposed.geometries;
-		overlay.hideImmediate();
-		expect(overlay.isVisible).toBe(false);
-		expect(overlay.labels()).toEqual([]);
-		expect(parent.children, "the overlay leaves nothing in the scene").toEqual([]);
+		marks.hideImmediate();
+		expect(marks.isVisible).toBe(false);
+		expect(marks.labels()).toEqual([]);
+		expect(parent.children, "the marks leaves nothing in the scene").toEqual([]);
 		expect(disposed.geometries - before, "its node, its chip and its links release their geometry").toBe(3);
 	});
 
 	it("releases its geometry once a fade-out ends", () => {
-		const { overlay, show, advance } = overlayOf([node("n1", 400)]);
+		const { marks, show, advance } = marksOf([node("n1", 400)]);
 		show();
-		advance(EGO_FADE_MS.in);
+		advance(PRESENCE_MS.in);
 		const before = disposed.geometries;
-		overlay.hide();
-		advance(EGO_FADE_MS.out);
-		expect(overlay.isVisible).toBe(false);
+		marks.hide();
+		advance(PRESENCE_MS.out);
+		expect(marks.isVisible).toBe(false);
 		expect(disposed.geometries - before, "the chip's frame and the spokes").toBe(2);
+	});
+
+	it("marks an object that stands alone, without a record it is joined to", () => {
+		const { marks, advance } = marksOver();
+		marks.show({ objects: [{ node: node("followed", 400) }] }, RECT);
+		advance(PRESENCE_MS.in);
+		expect(marks.shown).toEqual({ objects: new Set(["followed"]) });
+		expect(marks.labels(), "a chip, without a predicate").toHaveLength(1);
+		expect(marks.pick(onFirstChip(marks), RECT, "chips")?.id).toBe("followed");
+		marks.show({ objects: [{ node: node("followed", 30) }] }, RECT);
+		expect(marks.isVisible, "nothing is marked once the picture shows the object").toBe(false);
+	});
+
+	it("draws a chip over every chip of the scene, whose group the renderer orders first", () => {
+		const { marks, show } = marksOf([node("n1", 400)]);
+		show();
+		expect(marks.labels()[0]?.object.renderOrder).toBeGreaterThan(FOCUS_RENDER_ORDER);
+	});
+
+	it("draws a chip at one size on the screen whatever the zoom, and keeps its opacity as the picture changes", () => {
+		const { marks, show, advance, zoom } = marksOf([node("n1", 400)]);
+		const scaleOnScreen = (): number => (marks.labels()[0]?.object.scale.x ?? 0) / zoom.perPx;
+		show();
+		advance(PRESENCE_MS.in);
+		const size = scaleOnScreen();
+		expect(size).toBeGreaterThan(0);
+		zoom.perPx /= 64;
+		show();
+		expect(scaleOnScreen()).toBeCloseTo(size);
+		advance(0);
+		expect(marks.moving, "marks already shown don't fade in again").toBe(false);
+	});
+
+	it("reads a pointer on a spoke as its object during a hover alone", () => {
+		const { marks, show, advance } = marksOf([node("n1", 400)]);
+		show();
+		advance(PRESENCE_MS.in);
+		// The record is at the middle of the picture and the object far to its right, so the spoke crosses the right half, a little below the middle as its link curves.
+		const onSpoke = { x: RECT.width * 0.75, y: RECT.height * 0.56 };
+		expect(marks.testPointer(onSpoke, RECT, "corridor").kind).toBe("spoke");
+		expect(marks.testPointer(onSpoke, RECT, "chips").kind).toBe("miss");
+	});
+
+	it("shimmers in place before the marks go, and stays where the pointer returns to a chip", () => {
+		const { marks, show, advance } = marksOf([node("n1", 400)]);
+		show();
+		advance(PRESENCE_MS.in);
+		const chip = marks.labels()[0];
+		const [full, at] = [chip?.opacity ?? 0, { ...chip?.object.position }];
+		marks.leave();
+		advance(PRESENCE_MS.leaving / 6);
+		expect(chip?.opacity, "dimmed by the shimmer").toBeLessThan(full);
+		expect({ ...chip?.object.position }, "and still in its place").toEqual(at);
+		marks.testPointer(onFirstChip(marks), RECT, "corridor");
+		advance(PRESENCE_MS.leaving + PRESENCE_MS.out);
+		expect([marks.isVisible, chip?.opacity]).toEqual([true, full]);
+		marks.leave();
+		advance(PRESENCE_MS.leaving + PRESENCE_MS.out);
+		expect(marks.isVisible).toBe(false);
 	});
 });

@@ -1,12 +1,14 @@
 /**
- * Following, held to one rule in a real browser: while follow is on, the current subject's node is inside the canvas
- * and clear of whatever covers it, at the zoom the reader set. The rule is asserted after each way the node can leave
- * the view, since each reaches the scene by a different path and a rule stated per path is what let one path go
- * unstated. A reader's own zoom is theirs: following restores the view around it and never changes it. The reader pans
+ * Following, held to two rules in a real browser. While follow is on, the current subject's node is inside the canvas
+ * and clear of whatever covers it, at the zoom the reader set, whatever the layout, a resize or a panel does. The camera
+ * is the reader's: a pan or a zoom that takes the node off the view stands, and the node, still followed, is marked at the edge until the reader
+ * chooses it. The reader pans
  * with a drag and zooms with the wheel, as on the page, and the zoom is read as how many pixels a world unit at the
  * followed node spans.
  */
 import { beforeAll, expect, test } from "vitest";
+import { SHU_TAG } from "../../../domains/elements.js";
+import type { TCameraPose } from "../domains/graph-types.js";
 import { BOX, mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
 
 const NODES = Array.from({ length: 144 }, (_, i) => `n-${i}`);
@@ -27,6 +29,17 @@ beforeAll(async () => {
 	return () => mounted.close();
 }, 90_000);
 
+/** Sets following through the view, which keeps the choice, as its toggle does. */
+const follow = (on: boolean) =>
+	mounted.page.evaluate(({ view, follow }) => (document.querySelector(view) as unknown as { setOption(change: { follow: boolean }): void }).setOption({ follow }), {
+		view: SHU_TAG.POLYMORPHIC_GRAPH_VIEW,
+		follow: on,
+	});
+/** Whether the view follows the active node. */
+const follows = () => mounted.page.evaluate((view) => (document.querySelector(view) as unknown as { state: { follow: boolean } }).state.follow, SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
+/** How far the camera stands from what it looks at. */
+const depthOf = ({ p, t }: TCameraPose): number => Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z);
+
 /** Follow the node from a known framing: the whole graph fitted, so the zoom is the same for every route; the selection
  *  cleared, since re-asserting the same node leaves the camera where the reader put it; then following on, the node
  *  selected and centred, and the layout at rest. */
@@ -36,7 +49,7 @@ async function following(id = FOLLOWED): Promise<void> {
 		scene.fitGraph();
 	});
 	await mounted.atRest();
-	await mounted.scene((scene) => scene.setConfig({ follow: true }));
+	await follow(true);
 	await mounted.select(id);
 	await mounted.atRest();
 }
@@ -63,13 +76,35 @@ test("a record another view states is centred while the graph follows", { timeou
 	expect((await centred(FOLLOWED)).centred, "the stated record draws within the central half of the view").toBe(true);
 });
 
-test("a pan that takes the followed node off the view is followed by its return, at the same zoom", { timeout: 60_000 }, async () => {
+/** Whether the reading states that the node is marked at the picture's edge. */
+const atEdge = async (id: string): Promise<boolean> => (await mounted.reading()).some((entry) => entry.id === id && entry.atEdge);
+
+test("a pan that takes the followed node off the view stands, and marks the node at the edge while it is still followed", { timeout: 60_000 }, async () => {
 	await following();
-	const zoom = await mounted.zoomAt(FOLLOWED);
+	expect(await atEdge(FOLLOWED), "a node in view isn't marked").toBe(false);
+	const centre = await mounted.projection(FOLLOWED);
 	await panLeft(OFF_THE_VIEW_PX);
+	const moved = await mounted.projection(FOLLOWED);
+	expect(centre.x - moved.x, "the node stays where the pan put it").toBeGreaterThan(BOX.width / 2);
+	expect([await follows(), await atEdge(FOLLOWED)]).toEqual([true, true]);
+	await mounted.feed([...QUADS, ...quadsNamed(["n-300"])]);
+	expect((await centred(FOLLOWED)).centred, "a record that arrives doesn't take the view back from the reader").toBe(false);
+	await mounted.feed(QUADS);
+});
+
+test("the mark of the followed node, chosen with the pointer, brings the node back into view at the reader's zoom", { timeout: 60_000 }, async () => {
+	await following();
+	await panLeft(OFF_THE_VIEW_PX);
+	const zoom = await mounted.zoomAt(FOLLOWED);
+	// The node lies to the left of the view and level with its middle, so its mark is at the middle of the left edge.
+	const { x, y, h } = await mounted.canvasBox();
+	const at = await mounted.projection(FOLLOWED);
+	expect(await mounted.click({ x: x + 40, y: Math.min(y + h - 20, Math.max(y + 20, at.y)) })).toBe(FOLLOWED);
+	await mounted.atRest();
 	const back = await centred(FOLLOWED);
 	expect(back.centred, `the node came back into view at (${back.at.x.toFixed(0)},${back.at.y.toFixed(0)})`).toBe(true);
-	expect(await mounted.zoomAt(FOLLOWED), "the reader's zoom is untouched").toBeCloseTo(zoom, SAME_ZOOM);
+	expect(await mounted.zoomAt(FOLLOWED)).toBeCloseTo(zoom, SAME_ZOOM);
+	expect([await follows(), await atEdge(FOLLOWED)]).toEqual([true, false]);
 });
 
 test("a pan that leaves the node on the view is left alone", { timeout: 60_000 }, async () => {
@@ -82,16 +117,21 @@ test("a pan that leaves the node on the view is left alone", { timeout: 60_000 }
 	expect(centre.x - moved.x, `following left it where the pan put it, at (${moved.x.toFixed(0)},${moved.y.toFixed(0)})`).toBeGreaterThan(150);
 });
 
-test("a zoom that pushes the node out is followed by its return, at the zoom the reader chose", { timeout: 60_000 }, async () => {
+test("a zoom that pushes the followed node off the view stands, turn after turn, while the node is still followed and marked at the edge", { timeout: 60_000 }, async () => {
 	await following();
 	// Off-centre first, so zooming in on the view's middle carries the node outward and off the view.
 	await panLeft(300);
-	const before = await mounted.zoomAt(FOLLOWED);
-	await mounted.wheel(ZOOM_IN_WHEEL);
-	const back = await centred(FOLLOWED);
-	expect(back.centred, `the node came back into view at (${back.at.x.toFixed(0)},${back.at.y.toFixed(0)})`).toBe(true);
-	// A pan doesn't change the zoom, so following's return leaves the wheel's four times closer.
-	expect((await mounted.zoomAt(FOLLOWED)) / before, "at the zoom the reader chose, not the one before").toBeCloseTo(4, 0);
+	expect(await follows(), "a node still in view is followed").toBe(true);
+	const before = await mounted.cameraHeld();
+	const distances: number[] = [];
+	for (const _turn of [1, 2, 3]) {
+		await mounted.wheel(ZOOM_IN_WHEEL);
+		await mounted.atRest();
+		distances.push(depthOf(await mounted.cameraHeld()));
+	}
+	expect([await follows(), await atEdge(FOLLOWED)]).toEqual([true, true]);
+	for (const [turn, distance] of distances.entries())
+		expect(distance / (distances[turn - 1] ?? depthOf(before)), `turn ${turn + 1} brings the camera four times closer`).toBeCloseTo(1 / 4, 1);
 });
 
 test("a view narrowed until the node falls off it is followed by its return", { timeout: 60_000 }, async () => {
@@ -126,7 +166,7 @@ test("a layout that moves the followed node, from records arriving, is followed 
 
 test("a record chosen before the graph holds it is centred once it arrives", { timeout: 90_000 }, async () => {
 	// The conversation selects a question before the graph lays it out. The layout that adds the record centres it.
-	await mounted.scene((scene) => scene.setConfig({ follow: true }));
+	await follow(true);
 	await mounted.scene((scene) => scene.setSelectedSubject("n-900"));
 	await mounted.feed([...QUADS, ...quadsNamed(["n-900"])]);
 	const back = await centred("n-900");

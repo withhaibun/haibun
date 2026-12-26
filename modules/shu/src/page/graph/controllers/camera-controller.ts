@@ -109,6 +109,10 @@ export class CameraController {
 	#fitFrameTimer: (() => void) | undefined;
 	/** The wait for the camera to rest after a reader's pan or zoom, after which following checks the node is in view. */
 	#restTimer: (() => void) | undefined;
+	/** The followed node that the reader moved out of the picture, which stays there until it is chosen again or comes back into the picture. */
+	#leftOutside: string | null = null;
+	/** Whether the reader is moving the camera: from a gesture's start until the camera rests after it. */
+	#readerMoves = false;
 
 	constructor(private readonly deps: TCameraControllerDeps) {
 		const { world } = deps;
@@ -174,19 +178,20 @@ export class CameraController {
 		// the damping, then idles. Following checks the node is in view once the camera rests, never during a gesture.
 		let gesturing = false;
 		controls.addEventListener("start", () => {
-			gesturing = true;
+			[gesturing, this.#readerMoves] = [true, true];
 			this.camera.takeControl();
 			this.deps.markDirty("camera");
 		});
 		controls.addEventListener("end", () => {
 			gesturing = false;
+			if (this.#restTimer === undefined) this.#cameraRested();
 		});
 		controls.addEventListener("change", () => {
 			this.deps.markDirty("camera", 4);
 			this.#restTimer?.();
 			this.#restTimer = pageClock().after(CAMERA_REST_MS, () => {
 				this.#restTimer = undefined;
-				if (!gesturing) this.keepFollowedInView();
+				if (!gesturing) this.#cameraRested();
 				this.deps.rested();
 			});
 		});
@@ -238,15 +243,26 @@ export class CameraController {
 		if (!this.deps.follows()) this.camera.keepFitted(tweenActive);
 	}
 
+	/** The camera rested. Where the reader moved the followed node out of the picture, the move stands, and the node is marked at the picture's edge. */
+	#cameraRested(): void {
+		const [moved, id] = [this.#readerMoves, this.deps.activeId()];
+		this.#readerMoves = false;
+		if (moved && id !== null && this.#aimedAt === id && !this.shows(id)) this.#leftOutside = id;
+		this.keepFollowedInView();
+	}
+
 	/**
 	 * Hold the followed node where a reader can see it: inside the canvas and clear of whatever covers it, at the zoom the
 	 * reader set. A node already in view stays where it is, so a pan that keeps it on screen stands; a subject chosen
-	 * before the graph held it is centred once it arrives.
+	 * before the graph held it is centred once it arrives. The camera doesn't move while the reader moves it, nor to a node that
+	 * the reader moved out of the picture.
 	 */
 	keepFollowedInView(): void {
 		const id = this.deps.activeId();
-		if (!this.deps.follows() || id === null) return;
-		if (this.#aimedAt !== id || !this.shows(id)) this.follow(id);
+		if (this.#readerMoves || !this.deps.follows() || id === null) return;
+		const shown = this.shows(id);
+		if (shown) this.#leftOutside = null;
+		if (this.#aimedAt !== id || (!shown && this.#leftOutside !== id)) this.follow(id);
 	}
 
 	/** Centre a node, holding the reader's zoom level, in the clear part of the canvas. A node the layout hasn't placed is
@@ -254,7 +270,7 @@ export class CameraController {
 	follow(nodeId: string): void {
 		const n = this.deps.world.nodeMap.get(nodeId);
 		if (n === undefined || !isPlaced(n)) return;
-		this.#aimedAt = nodeId;
+		[this.#aimedAt, this.#leftOutside] = [nodeId, null];
 		const canvas = this.deps.world.canvas?.getBoundingClientRect();
 		const covered = canvas === undefined ? null : this.#coveredRect(canvas);
 		this.camera.centerOn(n, canvas === undefined || covered === null ? undefined : (clearStripOffset(canvas, covered) ?? undefined));
@@ -263,7 +279,7 @@ export class CameraController {
 	/** An overlay opened or closed, which changes the clear part of the canvas: aim the followed node there again. */
 	coverChanged(): void {
 		const id = this.deps.activeId();
-		if (this.deps.follows() && id !== null) this.follow(id);
+		if (this.deps.follows() && id !== null && this.#leftOutside !== id) this.follow(id);
 	}
 
 	/** The layout came to rest, or a chip's measured text arrived: apply a queued framing once both have, and keep the followed node in
@@ -316,11 +332,11 @@ export class CameraController {
 		const canvas = this.deps.world.canvas?.getBoundingClientRect();
 		if (!at || !canvas) return true;
 		const within = (r: TRect) => at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
-		return within(canvas) && !this.#covers().some(within);
+		return within(canvas) && !this.covers().some(within);
 	}
 
 	/** What covers the canvas: the reading guide while it shows, and every overlay on the page that declares it covers the views. */
-	#covers(): TRect[] {
+	covers(): TRect[] {
 		const guide = this.deps.guide();
 		const showing = guide && (guide.hasAttribute("data-shown") || guide.matches(":focus-within")) ? [guide] : [];
 		return [...showing, ...document.querySelectorAll<HTMLElement>(`[${SHU_ATTR.DATA_COVERS_VIEWS}]`)].map((el) => el.getBoundingClientRect());
@@ -328,6 +344,6 @@ export class CameraController {
 
 	/** The part of the canvas the things that cover it take, boxed together, which a framing aims beside. */
 	#coveredRect(canvas: DOMRect): ReturnType<typeof coveredTogether> {
-		return coveredTogether(canvas, this.#covers());
+		return coveredTogether(canvas, this.covers());
 	}
 }

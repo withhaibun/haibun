@@ -1,30 +1,50 @@
 import { describe, expect, it } from "vitest";
-import { EGO_FADE_MS, EGO_HIDDEN, fadeEnded, fadeOpacity, fadeToward, type TEgoFade } from "./ego-fade.js";
+import { ABSENT, entering, going, leaving, lightAt, PRESENCE_MS, presenceEnded, shareAt, SHIMMER_DEPTH } from "./presence.js";
 
-const SHOWING: TEgoFade = fadeToward(EGO_HIDDEN, 1, 0);
-const HALF_OUT = EGO_FADE_MS.out / 2;
-const fadingOut = fadeToward({ from: 0, to: 1, at: -EGO_FADE_MS.in }, 0, 0);
+const START = 1000;
+const shown = entering(ABSENT, START);
+const IN = START + PRESENCE_MS.in;
 
-describe("the ego overlay's fade", () => {
-	it.each([
-		["a hidden overlay", EGO_HIDDEN, 0, 0, true],
-		["a fade-in as it starts", SHOWING, 0, 0, false],
-		["a fade-in halfway", SHOWING, EGO_FADE_MS.in / 2, 0.5, false],
-		["a fade-in at its end", SHOWING, EGO_FADE_MS.in, 1, true],
-		["a fade-out halfway", fadingOut, HALF_OUT, 0.5, false],
-		["a fade-out at its end", fadingOut, EGO_FADE_MS.out, 0, true],
-	])("holds the opacity of %s", (_, fade, now, opacity, ended) => {
-		expect(fadeOpacity(fade, now)).toBeCloseTo(opacity);
-		expect(fadeEnded(fade, now)).toBe(ended);
+describe("a presence", () => {
+	it("fades in, and rests once it is present", () => {
+		expect([shareAt(shown, START), shareAt(shown, IN)]).toEqual([0, 1]);
+		expect([presenceEnded(shown, START), presenceEnded(shown, IN)]).toEqual([false, true]);
+		expect(entering(shown, IN), "one that fades in already is left as it is").toBe(shown);
 	});
 
-	it("reverses a fade-out from the opacity it holds when a hover returns", () => {
-		const reversed = fadeToward(fadingOut, 1, HALF_OUT);
-		expect(reversed).toEqual({ from: fadeOpacity(fadingOut, HALF_OUT), to: 1, at: HALF_OUT });
-		expect(fadeOpacity(reversed, HALF_OUT)).toBeCloseTo(0.5);
+	it("shimmers in place while it is about to go, and only then fades out", () => {
+		const goes = leaving(shown, IN);
+		const during = Array.from({ length: 12 }, (_, i) => IN + (i * PRESENCE_MS.leaving) / 12);
+		expect(new Set(during.map((now) => shareAt(goes, now)))).toEqual(new Set([1]));
+		const lights = during.map((now) => lightAt(goes, now, true));
+		expect([Math.max(...lights), Math.min(...lights) < 1 - SHIMMER_DEPTH / 2]).toEqual([1, true]);
+		expect(
+			during.some((now) => presenceEnded(goes, now)),
+			"what draws it draws through the shimmer",
+		).toBe(false);
+		expect(shareAt(goes, IN + PRESENCE_MS.leaving + PRESENCE_MS.out)).toBe(0);
+		expect(leaving(goes, IN + 10), "one that is going already isn't given longer").toBe(goes);
 	});
 
-	it("keeps a fade that already moves toward the end the call names", () => {
-		expect(fadeToward(SHOWING, 1, 100)).toBe(SHOWING);
+	it("dims and holds still while it is about to go where decoration rests", () => {
+		const goes = leaving(shown, IN);
+		expect([0.1, 0.5, 0.9].map((share) => lightAt(goes, IN + share * PRESENCE_MS.leaving, false))).toEqual([1, 1, 1].map((full) => full - SHIMMER_DEPTH));
+	});
+
+	it("is present again, in full light, as soon as it is kept", () => {
+		const now = IN + PRESENCE_MS.leaving / 2;
+		const kept = entering(leaving(shown, IN), now);
+		expect([shareAt(kept, now), lightAt(kept, now, true), presenceEnded(kept, now)]).toEqual([1, 1, true]);
+	});
+
+	it("turns back from where a fade-out is, without a jump", () => {
+		const out = going(shown, IN);
+		const half = IN + PRESENCE_MS.out / 2;
+		expect(shareAt(entering(out, half), half)).toBe(shareAt(out, half));
+	});
+
+	it("goes at once from a shimmer that is cut short", () => {
+		const goes = going(leaving(shown, IN), IN + 100);
+		expect(shareAt(goes, IN + 100 + PRESENCE_MS.out)).toBe(0);
 	});
 });

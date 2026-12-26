@@ -1,28 +1,34 @@
 /**
- * Routes the pointer of a graph scene: a click opens a node, a neighbour the ego overlay draws or clears the selection, a hover
- * focuses the node under the pointer or the neighbour the overlay's chip or spoke names, and leaving the canvas ends the hover. A
- * pointer that leaves the node for the overlay has a short grace before the overlay hides. It also records where a dropped node rests.
+ * Routes the pointer of a graph scene: a click opens a node or the mark of an object outside the picture, or clears the selection, a hover
+ * focuses the node or the mark under the pointer, and leaving the canvas ends the hover. It also states which objects outside the picture are marked:
+ * the neighbours of the hovered record, or without a hover of the selected one, and the hovered and the selected record themselves where the picture
+ * leaves them outside. A pointer that leaves a node for a mark has the time that the marks
+ * shimmer (`PRESENCE_MS.leaving`) before the hover ends. It also records where a dropped node rests.
  */
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE, entryOf } from "../../domains/current-subject.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
-import { isPlaced, type FGLink, type FGNode, type XYZ } from "../domains/graph-types.js";
+import { isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
 import type { TClock } from "../../ports.js";
-import type { EgoOverlay } from "../components/ego-overlay.js";
-
-/** How long the ego overlay stays after the pointer leaves the node, so the pointer can reach a chip. */
-const EGO_GRACE_MS = 500;
+import type { OffscreenObjects } from "../components/offscreen-objects.js";
+import { PRESENCE_MS } from "../derivations/presence.js";
+import { neighbourhoodOf } from "../derivations/offscreen-layout.js";
 
 /** What the pointer's routing reads of the scene and calls on it, each at the call. */
 export type TScenePointerDeps = {
 	clock: TClock;
-	ego: Pick<EgoOverlay, "isVisible" | "show" | "hide" | "pickNeighbour" | "testPointer">;
+	/** The marks this pointer states, of the objects outside the picture that the hovered or the selected record names. */
+	offscreen: Pick<OffscreenObjects, "show" | "leave" | "hide" | "pick" | "testPointer">;
+	/** The marks of the found nodes that a search states. */
+	found: Pick<OffscreenObjects, "pick" | "testPointer">;
 	canvasRect: () => DOMRect | undefined;
 	nodeMap: () => Map<string, FGNode>;
 	links: () => readonly FGLink[];
 	hoverId: () => string | null;
 	setHoverId: (id: string | null) => void;
 	selectedId: () => string | null;
+	/** Whether the picture shows a node. */
+	shows: (id: string) => boolean;
 	engineSettling: () => boolean;
 	updateHoverInfo: (node: FGNode | null) => void;
 	applyFocus: () => void;
@@ -42,6 +48,8 @@ export type TScenePointerDeps = {
 
 export class ScenePointer {
 	#graceTimer?: () => void;
+	/** The record a hover is about: the hovered node, which stays while the pointer is on one of its marks. */
+	#about: string | null = null;
 
 	constructor(private readonly deps: TScenePointerDeps) {}
 
@@ -50,60 +58,78 @@ export class ScenePointer {
 		this.#graceTimer = undefined;
 	}
 
-	/** Shows the ego overlay for `node` on the canvas. */
-	showEgo(node: FGNode & XYZ): void {
-		const rect = this.deps.canvasRect();
-		if (rect) this.deps.ego.show(node, this.deps.nodeMap(), this.deps.links(), rect);
+	/** Marks what lies outside the picture for `id`, the record a hover is about, or without one for the selected record. */
+	about(id: string | null): void {
+		this.clearGrace();
+		this.#about = id;
+		this.rest();
+	}
+
+	/** Marks the objects outside the picture as it is now. The scene calls it as its picture comes to rest. */
+	rest(): void {
+		const { offscreen, selectedId, nodeMap, links, canvasRect, shows, engineSettling } = this.deps;
+		const rect = canvasRect();
+		if (rect === undefined || engineSettling()) return offscreen.hide();
+		const named = [...new Set([this.#about, selectedId()])].flatMap((id) => {
+			const node = id === null ? undefined : nodeMap().get(id);
+			return node !== undefined && isPlaced(node) ? [node] : [];
+		});
+		const record = named.find(({ id }) => shows(id));
+		const { objects, more } = record === undefined ? { objects: [], more: 0 } : neighbourhoodOf(record.id, nodeMap(), links());
+		const alone = named.filter(({ id }) => !shows(id) && !objects.some(({ node }) => node.id === id));
+		if (record === undefined && alone.length === 0) return offscreen.hide();
+		offscreen.show({ ...(record && { record: { node: record } }), objects: [...objects, ...alone.map((node) => ({ node }))], more }, rect);
+	}
+
+	/** Reads the marks under the pointer: this pointer's own, then a search's. A mark is drawn over the scene's nodes, so its chip comes before `node`, the
+	 *  node under the pointer. Without a node there, the space around a chip counts as the chip, and during a hover the spokes that lead to the chips do. */
+	#marks<T>(
+		node: FGNode | undefined,
+		e: MouseEvent | undefined,
+		read: (marks: TScenePointerDeps["found"], ...at: Parameters<OffscreenObjects["pick"]>) => T | undefined,
+	): T | undefined {
+		const { offscreen, found, canvasRect, hoverId } = this.deps;
+		const rect = canvasRect();
+		if (rect === undefined || e === undefined) return undefined;
+		const [at, reach] = [{ x: e.clientX, y: e.clientY }, node === undefined ? "chips" : "exact"] as const;
+		return read(offscreen, at, rect, node === undefined && hoverId() !== null ? "corridor" : reach) ?? read(found, at, rect, reach);
 	}
 
 	readonly clicked = (node: FGNode | undefined, e: MouseEvent): void => {
-		const { ego, canvasRect, open, selectedId } = this.deps;
+		const { offscreen, canvasRect, open, selectedId } = this.deps;
 		this.clearGrace();
 		const rect = canvasRect();
-		if (ego.isVisible && rect) {
-			const egoNode = ego.pickNeighbour({ x: e.clientX, y: e.clientY }, rect);
-			if (egoNode) return open(egoNode, e);
+		const chosen = this.#marks(node, e, (marks, ...at) => marks.pick(...at)) ?? node ?? (rect && this.deps.pickRegion?.({ x: e.clientX, y: e.clientY }, rect));
+		if (chosen) {
+			this.#about = null; // the chosen record becomes the selected one, whose marks show from then on
+			return open(chosen, e);
 		}
-		if (node) return open(node, e);
-		if (rect) {
-			const regionNode = this.deps.pickRegion?.({ x: e.clientX, y: e.clientY }, rect);
-			if (regionNode) return open(regionNode, e);
-		}
-		ego.hide();
+		offscreen.hide();
 		this.deps.groundPressed();
 		if (selectedId()) dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([], appAccessLevel()) });
 	};
 
 	readonly hovered = (node: FGNode | undefined, e?: PointerEvent): void => {
-		const { ego, canvasRect, hoverId } = this.deps;
+		const { hoverId, nodeMap } = this.deps;
 		if (this.deps.engineSettling()) return;
-		// A node under the pointer comes before the ego overlay's chips and spokes, which reach off-screen neighbours.
-		if (node && isPlaced(node)) {
-			if (hoverId() === node.id) return;
+		const hit = this.#marks(node, e, (marks, ...at) => {
+			const read = marks.testPointer(...at);
+			return read.kind === "miss" ? undefined : read;
+		});
+		if (hit !== undefined) {
 			this.clearGrace();
-			this.#focus(node);
-			this.showEgo(node);
+			// A mark, or the spoke that leads to it, focuses its object through the focus controller, as a hover on the object would.
+			const object = hit.kind === "center" ? undefined : nodeMap().get(hit.objectId);
+			if (object !== undefined && hoverId() !== object.id) this.#focus(object);
 			return;
 		}
-		const rect = canvasRect();
-		const hit = e && rect ? ego.testPointer({ x: e.clientX, y: e.clientY }, rect) : undefined;
-		if (hit === undefined || hit.kind === "miss") return this.#scheduleGrace();
-		this.clearGrace();
-		// A neighbour's chip or spoke focuses that neighbour through the focus controller, as a hover on it would.
-		const neighbour = hit.kind === "center" ? undefined : this.deps.nodeMap().get(hit.neighbourId);
-		if (neighbour === undefined || hoverId() === neighbour.id) return;
-		this.#focus(neighbour);
+		if (node === undefined || !isPlaced(node)) return this.#scheduleGrace();
+		if (hoverId() === node.id) return;
+		this.#focus(node);
+		this.about(node.id);
 	};
 
-	readonly left = (): void => {
-		this.clearGrace();
-		this.deps.updateHoverInfo(null);
-		this.deps.ego.hide();
-		if (this.deps.hoverId()) {
-			this.deps.setHoverId(null);
-			this.deps.applyFocus();
-		}
-	};
+	readonly left = (): void => this.#endHover();
 
 	/** The reader dropped a node: its data pin ends and its place is recorded, so a reload pins it back here. The place is read from
 	 *  the drag's own pin, where the pointer left the node, since x and y are written on the engine's next tick. */
@@ -122,6 +148,16 @@ export class ScenePointer {
 		emitChanged(); // the host persists the pin now
 	};
 
+	/** Ends the hover, and returns the marks to the selected record. */
+	#endHover(): void {
+		if (this.deps.hoverId()) {
+			this.deps.setHoverId(null);
+			this.deps.updateHoverInfo(null);
+			this.deps.applyFocus();
+		}
+		this.about(null);
+	}
+
 	#focus(node: FGNode): void {
 		this.deps.setHoverId(node.id);
 		this.deps.updateHoverInfo(node);
@@ -129,15 +165,11 @@ export class ScenePointer {
 	}
 
 	#scheduleGrace(): void {
-		if (this.#graceTimer !== undefined) return;
-		this.#graceTimer = this.deps.clock.after(EGO_GRACE_MS, () => {
+		if (this.#graceTimer !== undefined || this.deps.hoverId() === null) return;
+		if (this.#about !== this.deps.selectedId()) this.deps.offscreen.leave(); // the selected record's marks stay after a hover on it
+		this.#graceTimer = this.deps.clock.after(PRESENCE_MS.leaving, () => {
 			this.#graceTimer = undefined;
-			this.deps.ego.hide();
-			if (this.deps.hoverId()) {
-				this.deps.setHoverId(null);
-				this.deps.updateHoverInfo(null);
-				this.deps.applyFocus();
-			}
+			this.#endHover();
 		});
 	}
 }

@@ -1,45 +1,59 @@
 /**
- * The layout of the ego overlay: the 1-hop neighbours of a hovered node, and where the overlay shows each neighbour outside
- * the viewport. The hovered node stays where it is. A neighbour inside the viewport isn't moved and doesn't get a chip, since
- * the scene already draws it and its edge. An off-screen neighbour's chip is placed where its edge's curve crosses the
- * viewport's margin, so its spoke lies on the edge the scene draws. Where the curve crosses within the first
- * `EGO_MIN_CROSSING` of its length, the chip is placed where the straight direction to the neighbour reaches the margin. Chips
- * that overlap are then moved apart along the margin.
+ * The layout of the marks of objects outside the picture: where along the picture's edge each object is marked. An object may be joined
+ * by a link to a record the picture shows, such as the neighbour of a hovered record, or stand alone, such as a followed record that the
+ * reader moved out of the picture. An object inside the picture isn't marked, since the scene draws it. A joined object's chip is placed
+ * where its link's curve crosses the margin, so its spoke lies on the edge the scene draws. Where the curve crosses closer to the
+ * record than the chip is wide, and for an object that stands alone, the chip is placed where the line from the middle of the picture
+ * toward the object reaches the margin, and a joined one's spoke runs straight to it. Chips that overlap are then moved apart, and each is kept whole inside the picture
+ * and clear of what covers it.
  */
 import { isPlaced, linkEndId, type FGLink, type FGNode, type XYZ } from "../domains/graph-types.js";
 
-type TEgoNeighbour = { node: FGNode & XYZ; link: FGLink; direction: "out" | "in" };
+/** An object to mark while it is outside the picture, and the link by which a shown record is joined to it, where one is. */
+export type TOffscreenObject = { node: FGNode & XYZ; joined?: { link: FGLink; direction: "out" | "in" } };
+type TJoinedObject = Required<TOffscreenObject>;
 
-/** A hovered node, the neighbours the overlay reads, and how many neighbours the node has. */
-export type TEgoGraph = { center: FGNode & XYZ; neighbours: TEgoNeighbour[]; totalNeighbours: number };
+/** The neighbours of a record, and how many more it has than these. */
+export type TNeighbourhood = { objects: TJoinedObject[]; more: number };
 
-/** An off-screen neighbour as the overlay shows it: its chip's place, its predicate's place, and the points of its spoke. */
-export type TEgoPlaced = TEgoNeighbour & { pos: XYZ; predicatePos: XYZ; spokePoints: XYZ[] };
+/** An object outside the picture as it is marked: its chip's place, and for a joined one the points of its spoke and the place of its predicate. */
+export type TOffscreenPlaced = { node: FGNode & XYZ; pos: XYZ; spoke?: { predicate: string; predicatePos: XYZ; points: XYZ[] } };
 
 /** A point in normalized device coordinates, and whether it is in front of the camera. */
 type TNdcPoint = { x: number; y: number; inFront: boolean };
 
-/** The camera as the layout reads it: its right and up directions, its projection, and the margin's half extents in world
- *  units at the hovered node. */
-export type TEgoView = { basis: { right: XYZ; up: XYZ }; project: (point: XYZ) => TNdcPoint; bounds: { rx: number; ry: number } };
+/** A box of the picture's plane, in world units: its middle, from the middle of the picture, and its size. */
+type TPlaneBox = { sx: number; sy: number; w: number; h: number };
 
-/** How many neighbours the overlay reads; a count chip states the rest. */
-export const MAX_EGO_NEIGHBOURS = 16;
+/** The camera as the layout reads it: its right and up directions, its projection, and, at the point the layout starts from, the picture's half
+ *  extents in world units, what covers the picture, and how many world units one unit of a chip is drawn at. */
+export type TOffscreenView = {
+	basis: { right: XYZ; up: XYZ };
+	project: (point: XYZ) => TNdcPoint;
+	half: { width: number; height: number };
+	covers: readonly TPlaneBox[];
+	unit: number;
+};
+
+/** How many neighbours of a record are marked; a count chip states the rest. */
+export const MAX_NEIGHBOURS = 16;
 /** The curvature of the scene's links, which a spoke follows. */
 export const GRAPH_LINK_CURVATURE = 0.25;
-export const EGO_CHIP_HEIGHT = 4.2;
-/** The share of the viewport's half extent within which a chip is placed, so its text stays on screen. */
-export const EGO_VIEWPORT_MARGIN = 0.88;
+export const OFFSCREEN_CHIP_HEIGHT = 4.2;
+/** The share of the viewport's half extent within which a chip is placed, which leaves the edge itself clear. */
+export const OFFSCREEN_MARGIN = 0.88;
 /** The width a chip's avatar and padding add to its text. */
-export const EGO_CHIP_PADDING = 6;
+const CHIP_PADDING = 6;
 const CHIP_TEXT = { base: 2, perChar: 0.85, maxChars: 64 } as const;
 const SPOKE_SEGMENTS = 12;
-const CROSSING_ITERATIONS = 12;
-const EGO_MIN_CROSSING = 0.2;
-const RELAX_ITERATIONS = 24;
-/** The space kept between two chips, and the height of a chip's row. */
+const CROSSING_ITERATIONS = 24;
+/** The most passes that move chips apart; the passes end once no two chips overlap. */
+const RELAX_PASSES = 512;
+/** The space kept between two chips and beside what covers the picture, and the height of a chip's row. */
 const CHIP_GAP = 3;
-const CHIP_ROW = EGO_CHIP_HEIGHT + 1.2;
+const CHIP_ROW = OFFSCREEN_CHIP_HEIGHT + 1.2;
+/** An overlap below which two chips count as spaced. */
+const SPACED = 0.01;
 /** A projected length below which a direction doesn't state an angle. */
 const NO_DIRECTION = 0.001;
 
@@ -59,99 +73,119 @@ function pointAlongLink(center: XYZ, neighbour: XYZ, direction: "out" | "in", u:
 	return { x: a * source.x + b * control.x + c * target.x, y: a * source.y + b * control.y + c * target.y, z: a * source.z + b * control.z + c * target.z };
 }
 
-const spokeOf = (n: TEgoNeighbour, center: XYZ, toU: number): XYZ[] =>
-	Array.from({ length: SPOKE_SEGMENTS + 1 }, (_, i) => pointAlongLink(center, n.node, n.direction, (i / SPOKE_SEGMENTS) * toU));
+const spokeOf = ({ node, joined }: TJoinedObject, from: XYZ, toU: number): XYZ[] =>
+	Array.from({ length: SPOKE_SEGMENTS + 1 }, (_, i) => pointAlongLink(from, node, joined.direction, (i / SPOKE_SEGMENTS) * toU));
 
-/** Returns the width of a chip that reads `name`. */
-export const approximateChipWidth = (name: string): number => 2 * (CHIP_TEXT.base + Math.min(name.length, CHIP_TEXT.maxChars) * CHIP_TEXT.perChar);
+/** Returns the width of a chip that reads `name`, in the units of a chip, before its text is measured. */
+export const offscreenChipWidth = (name: string): number => 2 * (CHIP_TEXT.base + Math.min(name.length, CHIP_TEXT.maxChars) * CHIP_TEXT.perChar) + CHIP_PADDING;
 
-/** Returns the hovered node `centerId` with its neighbours by each link, the first `MAX_EGO_NEIGHBOURS` of them, and how many
- *  there are. Undefined where the node isn't placed. */
-export function extractEgoGraph(centerId: string, nodeMap: Map<string, FGNode>, links: Iterable<FGLink>): TEgoGraph | undefined {
-	const center = nodeMap.get(centerId);
-	if (!center || !isPlaced(center)) return undefined;
-	const neighbours = new Map<string, TEgoNeighbour>();
+/** Returns the placed neighbours of the record `id`, each by its first link, the first `MAX_NEIGHBOURS` of them, and how many more there are. */
+export function neighbourhoodOf(id: string, nodeMap: ReadonlyMap<string, FGNode>, links: Iterable<FGLink>): TNeighbourhood {
+	const neighbours = new Map<string, TJoinedObject>();
 	for (const link of links) {
 		const [from, to] = [linkEndId(link.source), linkEndId(link.target)];
-		const [otherId, direction] = from === centerId ? [to, "out" as const] : [from, "in" as const];
-		if ((from === centerId) === (to === centerId) || neighbours.has(otherId)) continue;
+		const [otherId, direction] = from === id ? [to, "out" as const] : [from, "in" as const];
+		if ((from === id) === (to === id) || neighbours.has(otherId)) continue;
 		const node = nodeMap.get(otherId);
-		if (node && isPlaced(node)) neighbours.set(otherId, { node, link, direction });
+		if (node && isPlaced(node)) neighbours.set(otherId, { node, joined: { link, direction } });
 	}
-	return { center, neighbours: [...neighbours.values()].slice(0, MAX_EGO_NEIGHBOURS), totalNeighbours: neighbours.size };
+	return { objects: [...neighbours.values()].slice(0, MAX_NEIGHBOURS), more: Math.max(0, neighbours.size - MAX_NEIGHBOURS) };
 }
 
-/** Returns the share of a neighbour's link at which its curve leaves the viewport's margin, by bisection. */
-function crossingOf(n: TEgoNeighbour, center: XYZ, view: TEgoView): number {
+/** Returns the share of a joined object's link at which its curve leaves the margin, by bisection. */
+function crossingOf({ node, joined }: TJoinedObject, from: XYZ, view: TOffscreenView): number {
 	let [inside, outside] = [0, 1];
 	for (let i = 0; i < CROSSING_ITERATIONS; i++) {
 		const mid = (inside + outside) / 2;
-		if (within(view.project(pointAlongLink(center, n.node, n.direction, mid)), EGO_VIEWPORT_MARGIN)) inside = mid;
+		if (within(view.project(pointAlongLink(from, node, joined.direction, mid)), OFFSCREEN_MARGIN)) inside = mid;
 		else outside = mid;
 	}
 	return inside;
 }
 
-/** Returns where the straight direction (sx, sy) from `center` reaches the margin. A direction too short to state an angle
- *  takes `spread`, the neighbour's share of a turn, so the chip lands on the margin. */
-function marginPoint(center: XYZ, sx: number, sy: number, spread: number, { basis, bounds }: TEgoView): XYZ {
+/** Returns the middle of the picture, at the depth of `from`. */
+function pictureCentre(from: XYZ, { basis, half, project }: TOffscreenView): XYZ {
+	const { x, y } = project(from);
+	return add(add(from, basis.right, -x * half.width), basis.up, -y * half.height);
+}
+
+/** Returns where the line from `centre`, the middle of the picture, toward `object` reaches the margin. A direction too short to state an
+ *  angle takes `spread`, the object's share of a turn, so the chip is on the margin. */
+function marginPoint(centre: XYZ, object: XYZ, spread: number, { basis, half }: TOffscreenView): XYZ {
+	const d = minus(object, centre);
+	const [sx, sy] = [dot(d, basis.right), dot(d, basis.up)];
 	const [dx, dy] = Math.hypot(sx, sy) > NO_DIRECTION ? [sx, sy] : [Math.cos(2 * Math.PI * spread), Math.sin(2 * Math.PI * spread)];
-	const t = Math.min(Math.abs(dx) > NO_DIRECTION ? bounds.rx / Math.abs(dx) : Infinity, Math.abs(dy) > NO_DIRECTION ? bounds.ry / Math.abs(dy) : Infinity);
-	return add(add(center, basis.right, dx * t), basis.up, dy * t);
+	const t = OFFSCREEN_MARGIN * Math.min(Math.abs(dx) > NO_DIRECTION ? half.width / Math.abs(dx) : Infinity, Math.abs(dy) > NO_DIRECTION ? half.height / Math.abs(dy) : Infinity);
+	return add(add(centre, basis.right, dx * t), basis.up, dy * t);
 }
 
-/** Moves overlapping chips apart along the margin: across the screen near its top or bottom, and up the screen near its
- *  sides, in the camera's plane. A spoke ends at its chip. */
-function relax(placed: TEgoPlaced[], center: XYZ, { basis }: TEgoView): void {
-	const chips = placed.map((p) => ({
-		p,
-		sx: dot(minus(p.pos, center), basis.right),
-		sy: dot(minus(p.pos, center), basis.up),
-		w: approximateChipWidth(p.node.name) + EGO_CHIP_PADDING,
-	}));
-	const moved = chips.map(({ sx, sy }) => ({ sx, sy }));
-	for (let iter = 0; iter < RELAX_ITERATIONS; iter++)
-		for (let i = 0; i < chips.length; i++)
-			for (let j = i + 1; j < chips.length; j++) {
-				const [a, b] = [chips[i], chips[j]];
-				if (a === undefined || b === undefined) throw new Error(`ego layout: chip ${i} or chip ${j} is missing from the ${chips.length} chips being spaced apart`);
+/** Moves overlapping chips apart in the camera's plane, each pair along the direction in which it overlaps less, and keeps each chip whole inside the
+ *  picture and clear of what covers it. A chip's place is its middle, and a spoke ends at its chip. */
+function relax(placed: TOffscreenPlaced[], centre: XYZ, { basis, half, covers, unit }: TOffscreenView): void {
+	const row = CHIP_ROW * unit;
+	const chips = placed.map((p) => {
+		const [sx, sy, w] = [dot(minus(p.pos, centre), basis.right), dot(minus(p.pos, centre), basis.up), offscreenChipWidth(p.node.name) * unit];
+		return { p, sx, sy, was: { sx, sy }, w, most: { x: Math.max(0, half.width - w / 2), y: Math.max(0, half.height - row / 2) } };
+	});
+	const inside = (at: number, most: number): number => Math.min(most, Math.max(-most, at));
+	/** Moves `chip` off `cover` by the shortest way that keeps it inside the picture. Returns whether it moved. */
+	const uncover = (chip: (typeof chips)[number], cover: TPlaneBox): boolean => {
+		const [reachX, reachY] = [(chip.w + cover.w) / 2 + CHIP_GAP * unit, (row + cover.h) / 2 + CHIP_GAP * unit];
+		if (reachX - Math.abs(chip.sx - cover.sx) <= SPACED || reachY - Math.abs(chip.sy - cover.sy) <= SPACED) return false;
+		const beside = [-1, 1].flatMap((side) => [
+			{ sx: cover.sx + side * reachX, sy: chip.sy },
+			{ sx: chip.sx, sy: cover.sy + side * reachY },
+		]);
+		const lengthTo = ({ sx, sy }: { sx: number; sy: number }): number => Math.abs(sx - chip.sx) + Math.abs(sy - chip.sy);
+		const [to] = beside.filter(({ sx, sy }) => Math.abs(sx) <= chip.most.x && Math.abs(sy) <= chip.most.y).sort((a, b) => lengthTo(a) - lengthTo(b));
+		if (to !== undefined) [chip.sx, chip.sy] = [to.sx, to.sy];
+		return to !== undefined;
+	};
+	for (let [pass, apart] = [0, false]; pass < RELAX_PASSES && !apart; pass++) {
+		apart = true;
+		for (const [i, a] of chips.entries())
+			for (const b of chips.slice(i + 1)) {
 				const [dx, dy] = [b.sx - a.sx, b.sy - a.sy];
-				const overlapX = (a.w + b.w) / 2 + CHIP_GAP - Math.abs(dx);
-				const overlapY = CHIP_ROW + CHIP_GAP - Math.abs(dy);
-				if (overlapX <= 0 || overlapY <= 0) continue;
-				const acrossScreen = Math.abs(a.sy) > Math.abs(a.sx);
-				const shift = (acrossScreen ? overlapX : overlapY) / 2;
-				const sign = (acrossScreen ? dx : dy) < 0 ? -1 : 1;
-				if (acrossScreen) [a.sx, b.sx] = [a.sx - shift * sign, b.sx + shift * sign];
-				else [a.sy, b.sy] = [a.sy - shift * sign, b.sy + shift * sign];
+				const overlapX = (a.w + b.w) / 2 + CHIP_GAP * unit - Math.abs(dx);
+				const overlapY = row + CHIP_GAP * unit - Math.abs(dy);
+				if (overlapX <= SPACED || overlapY <= SPACED) continue;
+				apart = false;
+				if (overlapX < overlapY) [a.sx, b.sx] = [a.sx - (overlapX / 2) * (dx < 0 ? -1 : 1), b.sx + (overlapX / 2) * (dx < 0 ? -1 : 1)];
+				else [a.sy, b.sy] = [a.sy - (overlapY / 2) * (dy < 0 ? -1 : 1), b.sy + (overlapY / 2) * (dy < 0 ? -1 : 1)];
 			}
-	chips.forEach(({ p, sx, sy }, i) => {
-		const from = moved[i];
-		if (from === undefined) throw new Error(`ego layout: chip ${i} has no recorded starting position, so it can't be moved`);
-		p.pos = add(add(p.pos, basis.right, sx - from.sx), basis.up, sy - from.sy);
-		p.spokePoints[p.spokePoints.length - 1] = p.pos;
-	});
+		for (const chip of chips) {
+			[chip.sx, chip.sy] = [inside(chip.sx, chip.most.x), inside(chip.sy, chip.most.y)];
+			if (covers.filter((cover) => uncover(chip, cover)).length > 0) apart = false;
+		}
+	}
+	for (const { p, sx, sy, was } of chips) {
+		p.pos = add(add(p.pos, basis.right, sx - was.sx), basis.up, sy - was.sy);
+		if (p.spoke) p.spoke.points[p.spoke.points.length - 1] = p.pos;
+	}
 }
 
-/** Returns where the overlay shows each neighbour of `ego` that is outside the viewport `view` reads. */
-export function placeOffscreen(ego: TEgoGraph, view: TEgoView): TEgoPlaced[] {
-	const { center, neighbours } = ego;
-	const placed = neighbours.flatMap((n, i): TEgoPlaced[] => {
-		if (within(view.project(n.node), 1)) return [];
-		const crossing = crossingOf(n, center, view);
-		const u = crossing >= EGO_MIN_CROSSING ? crossing : 1;
-		const d = minus(n.node, center);
-		const pos = u === crossing ? pointAlongLink(center, n.node, n.direction, u) : marginPoint(center, dot(d, view.basis.right), dot(d, view.basis.up), i / neighbours.length, view);
-		const spokePoints = spokeOf(n, center, u);
-		spokePoints[spokePoints.length - 1] = pos;
-		return [{ ...n, pos, predicatePos: pointAlongLink(center, n.node, n.direction, u / 2), spokePoints }];
+/** Returns where each of `objects` that is outside the picture is marked. `from` is the place of the record they are joined to, or a point the
+ *  camera looks at where they stand alone. */
+export function placeOffscreen(from: XYZ, objects: readonly TOffscreenObject[], view: TOffscreenView): TOffscreenPlaced[] {
+	const centre = pictureCentre(from, view);
+	const placed = objects.flatMap(({ node, joined }, i): TOffscreenPlaced[] => {
+		if (within(view.project(node), 1)) return [];
+		const edge = () => marginPoint(centre, node, i / objects.length, view);
+		if (joined === undefined) return [{ node, pos: edge() }];
+		const [{ link, direction }, u] = [joined, crossingOf({ node, joined }, from, view)];
+		const leaves = pointAlongLink(from, node, direction, u);
+		const away = minus(leaves, from);
+		if (Math.hypot(away.x, away.y, away.z) >= offscreenChipWidth(node.name) * view.unit) {
+			const points = spokeOf({ node, joined }, from, u);
+			return [{ node, pos: leaves, spoke: { predicate: link.predicate, predicatePos: pointAlongLink(from, node, direction, u / 2), points } }];
+		}
+		const pos = edge();
+		return [{ node, pos, spoke: { predicate: link.predicate, predicatePos: add(from, minus(pos, from), 0.5), points: [add(from, minus(pos, from), 0), pos] } }];
 	});
-	relax(placed, center, view);
+	relax(placed, centre, view);
 	return placed;
 }
 
-/** Returns the curve of the link to every neighbour the viewport shows whole: the link a virtual centre (a search's node, which
- *  the scene doesn't draw) states itself with, where `placeOffscreen` returns the outside ones as chips. */
-export function drawnLinks(ego: TEgoGraph, view: TEgoView): XYZ[][] {
-	return ego.neighbours.filter((n) => within(view.project(n.node), 1)).map((n) => spokeOf(n, ego.center, 1));
-}
+/** Returns the curve of the link to every joined object inside the picture, which a virtual node that the scene doesn't draw is linked by. */
+export const drawnLinks = (from: XYZ, objects: readonly TOffscreenObject[], view: TOffscreenView): XYZ[][] =>
+	objects.flatMap(({ node, joined }) => (joined !== undefined && within(view.project(node), 1) ? [spokeOf({ node, joined }, from, 1)] : []));

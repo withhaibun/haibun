@@ -48,13 +48,13 @@ import { actorLabelOf, drawsGroups, type TIntervalLane } from "../derivations/in
 import { CameraController } from "../controllers/camera-controller.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
-import { EgoOverlay, type EgoThree, type TEgoOverlayDeps } from "./ego-overlay.js";
+import { OffscreenObjects, type OffscreenThree, type TOffscreenObjectsDeps, type TOffscreenShown } from "./offscreen-objects.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { searchNodeOf, type TDrawnMark } from "../derivations/search-node.js";
 import type { TDrawnLabel } from "../derivations/readable-labels.js";
 import { chipTextHeight } from "../derivations/layout-forces.js";
-import { approximateChipWidth, EGO_CHIP_HEIGHT, EGO_CHIP_PADDING } from "../derivations/ego-layout.js";
+import { neighbourhoodOf, OFFSCREEN_CHIP_HEIGHT, offscreenChipWidth } from "../derivations/offscreen-layout.js";
 import { cameraBasis, clientToNdc, ndcToClient, type TCanvasRect, type TPxBox, type TScreen } from "../derivations/project.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
@@ -220,7 +220,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		tweening: () => this.#parts.tween.running,
 		engineFrozen: () => this.#parts.engine.mode === "frozen",
 		magnifying: () => this.focusCtl.magnifying,
-		egoFading: () => this.egoOverlay.fading,
+		offscreenMoving: () => this.#offscreenMarks.some((marks) => marks.moving),
 		settling: () => this.settling(),
 		nodes: () => this.nodeMap.size,
 		updateHighlight: () => this.focusCtl.updateHighlight(this.decorates()),
@@ -337,6 +337,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.#reading?.mark();
 			// The view moved and rests: each found node the reader has left outside it comes back to the new edge.
 			if (this.#search !== undefined) this.searchOverlay.restyle();
+			this.pointer.rest();
 		},
 		framed: (cause, readerControlled) => recordViewBlip(this, GRAPH_FRAMING_BLIP, undefined, { cause, readerControlled }),
 		teardown: (end) => this.autoTeardown(end),
@@ -503,13 +504,19 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		laidOut: () => this.markDirty(WAKE_LABEL),
 	});
 
-	/** An ego overlay's deps: the hover overlay and the one a search draws read the same scene, camera, palette and marks. */
-	#egoDeps = (shownChanged: () => void): TEgoOverlayDeps => ({
-		three: () => aframeThree() as EgoThree | undefined,
+	/** What the marks of objects outside the picture read of the scene, whichever part of the scene states the objects. */
+	#offscreenDeps: TOffscreenObjectsDeps = {
+		three: () => aframeThree() as OffscreenThree | undefined,
 		parent: () => this.enclosureParent(),
 		camera: () => this.fgCamera,
 		worldPerPxAt: (pos) => this.cameraCtl.camera.worldPerPxAt(pos),
-		shownChanged,
+		aim: () => this.cameraCtl.controls?.target,
+		covers: () => {
+			const over = [this.infoEl, this.compassEl, this.querySelector("#polymorphic-axis-legend")].flatMap((el) => (el === null ? [] : [el.getBoundingClientRect()]));
+			return [...this.cameraCtl.covers(), ...over].filter(({ left, right }) => right > left); // a hidden one has no size
+		},
+		shownChanged: () => this.markShown(),
+		decorates: () => this.decorates(),
 		colors: () => ({
 			text: this.palette.chipText,
 			accent: this.palette.compass.accent,
@@ -521,19 +528,20 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		chipLabelOf: (n, m) => this.chipLabelOf(n, m),
 		markDirty: (cause) => this.markDirty(cause),
 		clock: this.#parts.clock,
-	});
+	};
 
-	// The virtual ego-neighborhood hover overlay in 3D (WebGL / WebXR).
-	private egoOverlay = new EgoOverlay(this.#egoDeps(() => this.markShown()));
+	/** What the hovered and the selected record name outside the picture, in 3D (WebGL / WebXR), as `ScenePointer` states it. */
+	private offscreenObjects = new OffscreenObjects(this.#offscreenDeps);
 
-	/** The overlay that draws a search's virtual node and its links to the nodes the search found, and brings each found node
-	 *  outside the view in as a chip at the view's edge, exactly as the hover overlay brings a hovered node's neighbours in. */
-	private searchOverlay = new EgoOverlay(this.#egoDeps(() => this.markShown()));
+	/** A search's virtual node, its links to the nodes the search found, and each found node outside the picture. */
+	private searchOverlay = new OffscreenObjects(this.#offscreenDeps);
+	readonly #offscreenMarks = [this.offscreenObjects, this.searchOverlay];
 
-	/** Routes the pointer: clicks, hovers, the ego overlay's grace and a node's drop. */
+	/** Routes the pointer: clicks, hovers, the marks of objects outside the picture and a node's drop. */
 	private pointer = new ScenePointer({
 		clock: this.#parts.clock,
-		ego: this.egoOverlay,
+		offscreen: this.offscreenObjects,
+		found: this.searchOverlay,
 		canvasRect: () => this.fgCanvas?.getBoundingClientRect(),
 		groundPressed: () => this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.GROUND_PRESSED, { bubbles: true, composed: true })),
 		nodeMap: () => this.nodeMap,
@@ -543,6 +551,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.hoverSubject = id;
 		},
 		selectedId: () => this.selectedSubject,
+		shows: (id) => this.cameraCtl.shows(id),
 		engineSettling: () => this.#parts.engine.mode === "settling",
 		updateHoverInfo: (n) => this.updateHoverInfo(n),
 		applyFocus: () => this.applyFocus(),
@@ -741,6 +750,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			// The new view may force options the old one honoured (a lane view settles grouping, flatten and label-as-depth),
 			// so the enclosures and the chip text both still show the view being left.
 			if (mode.forces.grouped === false) this.enclosureCtl.clearEnclosures();
+			this.offscreenObjects.hide(); // its marks are at the edge of the picture being left, and the new layout's rest shows them again
 			this.#ensureSpatial();
 			this.#refreshSpatial();
 			if (this.#morphAnchor === undefined && mode.reframe !== prevMode.reframe) this.cameraCtl.camera.queueFrame(mode.reframe);
@@ -859,7 +869,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				pinned: (id) => this.userPins.has(id),
 				shows: (id) => this.cameraCtl.shows(id),
 				drawnHeightPx: (id) => this.drawnHeightPx(id),
-				ego: this.#egoShown(),
+				offscreen: this.#offscreenShown(),
 			}),
 			// The groups the picture draws a box around or heads its lanes with, and the one each node is in.
 			groups: () => [...this.drawnGroups().values()],
@@ -886,8 +896,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.cameraCtl.end();
 			this.ganttOverlay.dispose();
 			this.pointer.clearGrace();
-			this.egoOverlay.hideImmediate();
-			this.searchOverlay.hideImmediate();
+			for (const marks of this.#offscreenMarks) marks.hideImmediate();
 			this.#spatial.clear();
 			this.enclosureCtl.dispose(); // boxes + the shared unit geometries (the gantt ghost reuses unitEdges but never disposes it)
 			// Release the scene's WebGL context deterministically: a context otherwise frees only at GC, and past the
@@ -987,8 +996,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const l of this.currentLinks) l.__label?.faceCamera(q);
 		for (const label of this.enclosureCtl.labels()) label.faceCamera(q);
 		for (const label of this.ganttOverlay.labels()) label.faceCamera(q);
-		for (const label of this.egoOverlay.labels()) label.faceCamera(q);
-		for (const label of this.searchOverlay.labels()) label.faceCamera(q);
+		for (const label of this.#offscreenMarks.flatMap((marks) => marks.labels())) label.faceCamera(q);
 		for (const label of this.#spatial.labels()) label.faceCamera(q);
 	}
 
@@ -1242,8 +1250,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const l of this.currentLinks) if (l.__label) l.__label.color = this.palette.edgeLabel;
 		this.enclosureCtl.clearEnclosures(); // the next geometry pass draws each box and its title in the new palette
 		if (this.focusId) this.applyFocus(); // re-assert focus colours under the new theme
-		this.egoOverlay.restyle();
-		this.searchOverlay.restyle();
+		for (const marks of this.#offscreenMarks) marks.restyle();
 		// U-DECISION: a theme change rebuilds every node's object with the new palette, since a painted mark's canvas holds its
 		// colours and typeface. The feed holds each placed node where it is, so a rebuild doesn't move the layout.
 		if (this.graph !== undefined && this.nodeMap.size > 0) {
@@ -1268,11 +1275,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#reading?.mark();
 	}
 
-	/** What the reading states of the picture's ego: the hovered node's overlay, and the found nodes a search shows at the edge. */
-	#egoShown(): { center: string; neighbours: ReadonlySet<string> } | undefined {
-		const [hover, search] = [this.egoOverlay.shown, this.searchOverlay.shown];
-		if (search === undefined) return hover;
-		return { center: hover?.center ?? search.center, neighbours: new Set([...(hover?.neighbours ?? []), ...search.neighbours]) };
+	/** What the reading states of the objects outside the picture that are marked at its edge. */
+	#offscreenShown(): TOffscreenShown {
+		const [own, search] = [this.offscreenObjects.shown, this.searchOverlay.shown];
+		const record = own?.record ?? search?.record;
+		return { ...(record !== undefined && { record }), objects: new Set([...(own?.objects ?? []), ...(search?.objects ?? [])]) };
 	}
 
 	/**
@@ -1296,8 +1303,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#parts.frame.add("retarget-magnify", () => this.focusCtl.retargetMagnify(), 15);
 		this.#parts.frame.add("magnify", () => this.focusCtl.updateMagnify(), EVERY_FRAME);
 
-		this.#parts.frame.add("ego", () => this.egoOverlay.tick(), EVERY_FRAME);
-		this.#parts.frame.add("search-ego", () => this.searchOverlay.tick(), EVERY_FRAME);
+		this.#parts.frame.add(
+			"offscreen",
+			() => {
+				for (const marks of this.#offscreenMarks) marks.tick();
+			},
+			EVERY_FRAME,
+		);
 		this.#parts.frame.add("billboard", () => this.billboardLabels(), EVERY_FRAME); // troika labels are meshes, orient them to the camera each frame
 		this.#parts.frame.add(
 			"layout-tween",
@@ -1524,9 +1536,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				n.fz = n.z;
 			}
 			// Follow moves at CLICK time: the selection only returns after the column's async load, and does not re-fire for
-			// an already-selected subject: the camera must not wait on either. Choosing a node is the ONLY thing that moves
-			// a following camera, so a pan or orbit afterwards stands until the next node is chosen.
-			if (this.config.follow && n.id !== this.selectedSubject) this.cameraCtl.follow(n.id);
+			// an already-selected subject: the camera must not wait on either. Choosing a node is what moves a following
+			// camera, so a pan or orbit afterwards stands until a node is chosen. The selected node chosen again while it is
+			// outside the picture, as by its mark at the edge, comes back into the picture, whether or not the camera follows.
+			if (n.id === this.selectedSubject ? !this.cameraCtl.shows(n.id) : this.config.follow) this.cameraCtl.follow(n.id);
 		}
 		this.openPane(opens.pane, e);
 	}
@@ -1556,12 +1569,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.updateHoverInfo(n);
 		this.requestFocusAtRest(); // a hover without a pointer over the canvas must still wake the paused loop
 		this.applyFocus();
-		if (n && isPlaced(n)) {
-			this.pointer.clearGrace();
-			this.pointer.showEgo(n);
-		} else {
-			this.egoOverlay.hide();
-		}
+		this.pointer.about(n?.id ?? null);
 	}
 
 	/** The current column-view node (the host publishes it through the shared selection system). Sticky focus for
@@ -1594,6 +1602,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			if (turned.rotation !== undefined) this.relayout();
 		}
 		this.reassertFocus();
+		this.pointer.rest();
 	}
 
 	/** Light what a preview names and dim the rest: a type hovered in the host's filter legend, or nodes the host names.
@@ -1620,8 +1629,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return search === undefined ? undefined : { words: search.words, found: [...search.ids] };
 	}
 
-	/** A search draws one virtual node that states its words and is linked to every node it found, which the ego overlay draws
-	 *  as it draws a hovered node, and frames the camera on the found nodes together with that node, which stands clear of the
+	/** A search draws one virtual node that states its words and is linked to every node it found, which `OffscreenObjects`
+	 *  draws, and frames the camera on the found nodes together with that node, which stands clear of the
 	 *  marks the picture draws. The node is scene content, never a record. Null clears the search, removes the node and its
 	 *  links, and restores the camera's last framing and the view. */
 	setSearch(search: { words: readonly string[]; ids: readonly string[] } | null): void {
@@ -1656,7 +1665,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const search = this.#search;
 		const screen = this.screen();
 		if (search === undefined || screen === undefined) return undefined;
-		const chip = { width: approximateChipWidth(search.words) + EGO_CHIP_PADDING, height: EGO_CHIP_HEIGHT };
+		const chip = { width: offscreenChipWidth(search.words), height: OFFSCREEN_CHIP_HEIGHT };
 		return searchNodeOf(search.words, search.ids, this.nodeMap, { marks: this.drawnMarks(), chip, screen });
 	}
 
@@ -1711,9 +1720,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private showSearchNode(): void {
 		const rect = this.fgCanvas?.getBoundingClientRect();
 		const found = this.searchNodeDrawing();
-		this.searchOverlay.hideImmediate(); // a later keystroke draws a new node, whatever the last one showed
-		if (found === undefined || rect === undefined) return;
-		this.searchOverlay.show(found.node, new Map([...this.nodeMap, [found.node.id, found.node]]), [...this.currentLinks, ...found.links], rect, { label: found.node.name });
+		if (found === undefined || rect === undefined) return this.searchOverlay.hideImmediate();
+		this.searchOverlay.show({ record: { node: found.node, label: found.node.name }, ...neighbourhoodOf(found.node.id, this.nodeMap, found.links) }, rect);
 	}
 
 	/** A mode/dimensionality change (flatten/dag/group): coalesce into one debounced ghost tween (see repaintLayout). */
@@ -1752,6 +1760,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.cameraCtl.settled();
 		this.updateLaneAxis();
 		if (this.#search !== undefined) this.showSearchNode(); // the found nodes moved: the node and its links follow where they stop
+		this.pointer.rest();
 	}
 
 	/** Whether the active view draws the store's count of each cell, which `setCellCounts` hands it. */

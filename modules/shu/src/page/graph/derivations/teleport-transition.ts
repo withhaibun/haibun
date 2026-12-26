@@ -1,5 +1,5 @@
 /**
- * Where a virtual neighbour chip is while the ego overlay fades: on the line from its real node to its place at the margin,
+ * Where the chip of an object outside the picture is while it fades: on the line from its real node to its place at the margin,
  * at the share the fade's eased opacity states, with an opacity that rises from `TELEPORT_OPACITY.min`. A chip starts at its
  * node's place and reaches the margin at the end of the fade-in.
  */

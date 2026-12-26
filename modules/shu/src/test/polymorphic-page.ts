@@ -134,7 +134,7 @@ const IN_PAGE = {
 	frame: "#polymorphic-canvas",
 	reading: targetSelector(SHU_TARGETS["polymorphic-a11y"]),
 	dimmed: `[data-state="${READ_STATE.dimmed}"]`,
-	atEdge: `[data-state="${READ_STATE.egoNeighbour}"]`,
+	atEdge: `[data-state="${READ_STATE.atEdge}"]`,
 };
 type TInPage = typeof IN_PAGE;
 

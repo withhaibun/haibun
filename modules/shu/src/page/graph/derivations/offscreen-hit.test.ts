@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EGO_CORRIDOR, evaluateEgoCorridorHit, pointInBox, pointToSegmentDistance, type TEgoNeighbourTarget } from "./ego-corridor.js";
+import { HIT_REACH, offscreenHitAt, pointInBox, pointToSegmentDistance, type TOffscreenTarget } from "./offscreen-hit.js";
 
 describe("pointToSegmentDistance", () => {
 	it("returns the perpendicular distance and the share of the segment at the nearest point", () => {
@@ -20,25 +20,33 @@ describe("pointInBox", () => {
 	});
 });
 
-describe("evaluateEgoCorridorHit", () => {
+describe("offscreenHitAt", () => {
 	const center = { x: 500, y: 400, width: 40, height: 20 };
 	const spoke = (to: number) => [
 		{ x: 500, y: 400 },
 		{ x: (500 + to) / 2, y: 400 },
 		{ x: to, y: 400 },
 	];
-	const neighbours: TEgoNeighbourTarget[] = [
+	const targets: TOffscreenTarget[] = [
 		{ id: "left-1", box: { x: 100, y: 400, width: 80, height: 20 }, spokePoints: spoke(100) },
 		{ id: "right-1", box: { x: 900, y: 400, width: 80, height: 20 }, spokePoints: spoke(900) },
 	];
 
 	it.each([
 		["the node's box", { x: 505, y: 402 }, { kind: "center" }],
-		["a chip's right half", { x: 120, y: 400 }, { kind: "chip", neighbourId: "left-1" }],
-		["a chip's left half", { x: 75, y: 400 }, { kind: "chip", neighbourId: "left-1" }],
-		["a spoke's corridor", { x: 300, y: 415 }, { kind: "spoke", neighbourId: "left-1", spokeDistance: 15, t: 0.5 }],
-		["empty space beyond every corridor", { x: 300, y: 400 + EGO_CORRIDOR.radius + 1 }, { kind: "miss" }],
+		["a chip's right half", { x: 120, y: 400 }, { kind: "chip", objectId: "left-1" }],
+		["a chip's left half", { x: 75, y: 400 }, { kind: "chip", objectId: "left-1" }],
+		["a spoke's corridor", { x: 300, y: 415 }, { kind: "spoke", objectId: "left-1", spokeDistance: 15, t: 0.5 }],
+		["empty space beyond every corridor", { x: 300, y: 400 + HIT_REACH.radius + 1 }, { kind: "miss" }],
 	])("reads a pointer on %s", (_, pointer, hit) => {
-		expect(evaluateEgoCorridorHit(pointer, center, neighbours)).toEqual(hit);
+		expect(offscreenHitAt(pointer, center, targets)).toEqual(hit);
+	});
+
+	it("reads the chip alone where the space around it doesn't count, and no record where none is stated", () => {
+		const beside = { x: 100 + 40 + 5, y: 400 };
+		expect(offscreenHitAt(beside, undefined, targets)).toEqual({ kind: "chip", objectId: "left-1" });
+		const chipsAlone = targets.map((target) => ({ ...target, spokePoints: [] }));
+		expect(offscreenHitAt(beside, undefined, chipsAlone, 0)).toEqual({ kind: "miss" });
+		expect(offscreenHitAt({ x: 505, y: 402 }, undefined, chipsAlone)).toEqual({ kind: "miss" });
 	});
 });

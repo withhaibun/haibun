@@ -39,8 +39,8 @@ export type FrameMove = (typeof FRAME)[keyof typeof FRAME];
 export const READ_STATE = {
 	pinned: "pinned",
 	dimmed: "dimmed",
-	egoCenter: "ego centre",
-	egoNeighbour: "shown at the edge",
+	joinedAtEdge: "linked to records shown at the edge",
+	atEdge: "shown at the edge",
 	reference: "not held",
 	outOfPicture: "out of the picture",
 	nowhere: "leads nowhere",

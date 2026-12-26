@@ -26,6 +26,7 @@ import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, TASK_STATE_MARKS, type TEven
 import { referenceTpl } from "../../components/reference-statement.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
+import type { TOffscreenShown } from "./offscreen-objects.js";
 import type { FocusState } from "../derivations/focus-policy.js";
 import { actionStatusOf, estimatedEffortOf, forecastOf, inReadOfNode, isReference, referenceOfNode, taskStatesOf } from "../derivations/node-presenters.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
@@ -74,8 +75,8 @@ export type TA11yRendererDeps = {
 	spatialSummary?: () => string | undefined;
 };
 
-/** What the picture shows of the nodes: the active node, each node's focus tier, the nodes the reader dropped, and the node
- *  the ego overlay shows with the neighbours it shows at the viewport's edge. */
+/** What the picture shows of the nodes: the active node, each node's focus tier, the nodes the reader dropped, and the objects outside the picture that
+ *  are marked at its edge, with the record they are linked to. */
 export type TReadingMarks = {
 	active: string | null;
 	tierOf: (n: FGNode) => FocusState;
@@ -84,7 +85,7 @@ export type TReadingMarks = {
 	shows: (id: string) => boolean;
 	/** The height in px the picture draws the node at, or null before the camera can measure it. */
 	drawnHeightPx: (id: string) => number | null;
-	ego: { center: string; neighbours: ReadonlySet<string> } | undefined;
+	offscreen: TOffscreenShown;
 };
 
 const NODE_ID_ATTR = "data-node-id";
@@ -444,7 +445,7 @@ export class A11yRenderer implements TGraphRenderer {
 		const drawn = this.lastDrawn;
 		const content = this.contentEl;
 		if (drawn === undefined || content === undefined) return;
-		const { active, tierOf, pinned, shows, drawnHeightPx, ego } = this.deps.marks();
+		const { active, tierOf, pinned, shows, drawnHeightPx, offscreen } = this.deps.marks();
 		const byId = new Map(drawn.nodes.map((n) => [n.id, n]));
 		const doc = content.ownerDocument;
 		for (const entry of content.querySelectorAll<HTMLElement>(`ol > li > [${NODE_ID_ATTR}]`)) {
@@ -460,7 +461,7 @@ export class A11yRenderer implements TGraphRenderer {
 				...(tierOf(n) === DIMMED ? [{ state: READ_STATE.dimmed }] : []),
 				...(shows(n.id) ? [] : [{ state: READ_STATE.outOfPicture }]),
 				...(this.nowhere.has(n.id) ? [{ state: READ_STATE.nowhere }] : []),
-				...(ego?.center === n.id ? [{ state: READ_STATE.egoCenter }] : ego?.neighbours.has(n.id) ? [{ state: READ_STATE.egoNeighbour }] : []),
+				...(offscreen.objects.has(n.id) ? [{ state: READ_STATE.atEdge }] : offscreen.record === n.id ? [{ state: READ_STATE.joinedAtEdge }] : []),
 			];
 			this.#offerPress(entry, n.id);
 			const label = doc.createElement("span");

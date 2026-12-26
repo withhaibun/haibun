@@ -7,7 +7,7 @@
  * placed as it fed the scene, so what a lane view draws, how it is dragged and what it frames agree.
  */
 import { layeredPositions, type LayeredDirection, LAYERED_MIN_FLOW_SPAN, LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
-import { GRAPH_LINK_CURVATURE } from "../derivations/ego-layout.js";
+import { GRAPH_LINK_CURVATURE } from "../derivations/offscreen-layout.js";
 import { freeRoute, laneRoute, rowRoute } from "../derivations/edge-route.js";
 import { ganttBarSpan } from "../derivations/gantt-layout.js";
 import { centredExtent, lanePlaneExtent } from "../derivations/grouping.js";

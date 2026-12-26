@@ -1,7 +1,7 @@
 /**
  * The node a search draws: one virtual node that states the search's words and is linked to every node the search found, so a
  * found node is read by that link rather than by a colour or a glow. The node is scene content, never a record and never a quad.
- * The ego overlay centres the node's chip on its place (`components/ego-overlay.ts`), so the node cannot stand among the marks it
+ * `OffscreenObjects` centres the node's chip on its place (`components/offscreen-objects.ts`), so the node cannot stand among the marks it
  * links: a chip set at the centre of one found node covered the mark the reader searched for. Its place is therefore read off the
  * screen the camera holds: the first corner of the box that holds every mark the canvas draws, kept half a chip beyond those
  * marks, and the first of them whose own chip stands whole inside the picture. The scene frames the found nodes together with this

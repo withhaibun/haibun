@@ -34,7 +34,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 	const onEdgeActivate = vi.fn();
 	const onFocus = vi.fn();
 	const onReschedule = vi.fn<TA11yRendererDeps["onReschedule"]>();
-	const marks: TReadingMarks = { active: null, tierOf: () => "resting", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: undefined };
+	const marks: TReadingMarks = { active: null, tierOf: () => "resting", pinned: () => false, shows: () => true, drawnHeightPx: () => null, offscreen: { objects: new Set() } };
 	const deps: TA11yRendererDeps = {
 		region: () => region,
 		bars: () => null,
@@ -280,7 +280,9 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 
 	it("states the active node as the current entry, moves it to the next node made active, and doesn't state an entry current while the active node isn't drawn", () => {
 		let active: string | null = "c1";
-		const { renderer, region } = harness({ marks: () => ({ active, tierOf: () => "resting", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: undefined }) });
+		const { renderer, region } = harness({
+			marks: () => ({ active, tierOf: () => "resting", pinned: () => false, shows: () => true, drawnHeightPx: () => null, offscreen: { objects: new Set() } }),
+		});
 		renderer.draw({ nodes, links });
 		const current = () => [...region.querySelectorAll('ol > li > [aria-current="true"]')].map((b) => b.getAttribute("data-node-id"));
 		expect(current()).toEqual(["c1"]);
@@ -300,7 +302,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	it("states a task's states as one chip each in its entry, before what the picture shows of it, and names the entry by its label alone", () => {
 		const task: FGNode = { id: "t1", name: "mix", type: "Action", z: 0, properties: { [TASK_STATES_FIELD]: [TASK_STATE.open, TASK_STATE.blocked] } };
 		const { renderer, region } = harness({
-			marks: () => ({ active: null, tierOf: () => "dimmed", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: undefined }),
+			marks: () => ({ active: null, tierOf: () => "dimmed", pinned: () => false, shows: () => true, drawnHeightPx: () => null, offscreen: { objects: new Set() } }),
 		});
 		renderer.draw({ nodes: [task], links: [] });
 		expect(statesOf(region, "t1")).toEqual([TASK_STATE.open, TASK_STATE.blocked, READ_STATE.dimmed]);
@@ -338,7 +340,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 				pinned: (id) => pinned.has(id),
 				shows: () => true,
 				drawnHeightPx: () => null,
-				ego: undefined,
+				offscreen: { objects: new Set() },
 			}),
 		});
 		renderer.draw({ nodes, links });
@@ -353,7 +355,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	it("states a node the picture doesn't show, as a pan or a zoom leaves it, and stops once the picture shows it again", () => {
 		let shown = new Set(["c1", "p1"]);
 		const { renderer, region } = harness({
-			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: (id) => shown.has(id), drawnHeightPx: () => null, ego: undefined }),
+			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: (id) => shown.has(id), drawnHeightPx: () => null, offscreen: { objects: new Set() } }),
 		});
 		renderer.draw({ nodes, links });
 		expect([statesOf(region, "c1"), statesOf(region, "c2")]).toEqual([[], [READ_STATE.outOfPicture]]);
@@ -365,7 +367,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	it("states the height each node is drawn at, as the camera rests after a zoom, and drops it where the camera can't measure it", () => {
 		let height: number | null = 12.4;
 		const { renderer, region } = harness({
-			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => height, ego: undefined }),
+			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => height, offscreen: { objects: new Set() } }),
 		});
 		renderer.draw({ nodes, links });
 		const drawn = () => region.querySelector(`[${SHU_ATTR.DATA_DRAWN_HEIGHT}]`)?.getAttribute(SHU_ATTR.DATA_DRAWN_HEIGHT) ?? null;
@@ -411,12 +413,19 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect(region.querySelector('[data-node-id="u1"] .reading-forecast')?.textContent).toBe("unplaced: the row u1 states no effort");
 	});
 
-	it("states the node the ego overlay shows, and the neighbours it shows at the viewport's edge", () => {
+	it("states the objects marked at the picture's edge, and the record they are linked to", () => {
 		const { renderer, region } = harness({
-			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: { center: "c1", neighbours: new Set(["p1"]) } }),
+			marks: () => ({
+				active: null,
+				tierOf: () => "full",
+				pinned: () => false,
+				shows: () => true,
+				drawnHeightPx: () => null,
+				offscreen: { record: "c1", objects: new Set(["p1"]) },
+			}),
 		});
 		renderer.draw({ nodes, links });
-		expect([statesOf(region, "c1"), statesOf(region, "p1"), statesOf(region, "c2")]).toEqual([[READ_STATE.egoCenter], [READ_STATE.egoNeighbour], []]);
+		expect([statesOf(region, "c1"), statesOf(region, "p1"), statesOf(region, "c2")]).toEqual([[READ_STATE.joinedAtEdge], [READ_STATE.atEdge], []]);
 	});
 
 	it("names each node by what its chip reads, which is the value that places its depth where chips read that", () => {
@@ -470,7 +479,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 describe("the steps of the active record", () => {
 	it("offers none in the reading, and opens the record's column when its keyboard reader activates the entry", () => {
 		const { renderer, region, onActivate } = harness({
-			marks: () => ({ active: "c1", tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: undefined }),
+			marks: () => ({ active: "c1", tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => null, offscreen: { objects: new Set() } }),
 		});
 		renderer.draw({ nodes, links });
 		renderer.mark();

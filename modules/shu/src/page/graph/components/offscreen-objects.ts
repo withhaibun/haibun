@@ -1,43 +1,44 @@
 /**
- * EgoOverlay: the 1-hop neighbours of a hovered node that lie outside the viewport, drawn in the scene's world space. The
- * hovered node doesn't move. Each off-screen neighbour gets a virtual chip at the viewport's margin (`ego-layout.ts`), framed
- * by a dashed outline, badged `~` before its type's initials, joined to the hovered node by a dashed spoke on its edge's
- * curve, and labelled with the edge's predicate. Neighbours past `MAX_EGO_NEIGHBOURS` read as one count chip above the node.
- * The overlay fades in and out by `derivations/ego-fade.ts`, and the scene draws only while a fade runs. A neighbour inside the
- * viewport is drawn by the scene, so the overlay doesn't show the node where every neighbour is on screen. Where the centre is
- * one the overlay draws itself (`TEgoCentre`), scene content the scene never draws such as a search's node, it draws the centre's
- * chip too, and a link to every neighbour inside the viewport, so a found node is read by its link and not by colour.
+ * OffscreenObjects: the marks of objects outside the picture, drawn in the scene's world space. The scene and the camera don't move. Each object
+ * gets a chip at the picture's edge (`offscreen-layout.ts`), framed by a dashed outline and badged `~` before its type's initials, at one readable
+ * size on the screen whatever the zoom. The objects may be joined to one record, such as the neighbours of a hovered record: then a dashed spoke on
+ * each link's curve, labelled with its predicate, joins the chip to the record, and a count chip above the record states the neighbours past
+ * `MAX_NEIGHBOURS`. An object may also stand alone, such as a followed record that the reader moved out of the picture. An object inside the picture is
+ * drawn by the scene, so it isn't marked. Where the record is one the scene never draws, such as a search's node (`label`), its chip is drawn too, with
+ * a link to every joined object inside the picture. The marks come and go by `derivations/presence.ts`: they shimmer before
+ * they go, and the scene draws only while they move. Every chip can be picked (`pick`).
  */
-import { evaluateEgoCorridorHit, type TEgoCorridorHit, type TEgoNeighbourTarget } from "../derivations/ego-corridor.js";
+import { HIT_REACH, offscreenHitAt, type TOffscreenHit, type TOffscreenTarget } from "../derivations/offscreen-hit.js";
 import {
-	approximateChipWidth,
 	drawnLinks,
-	EGO_CHIP_HEIGHT,
-	EGO_CHIP_PADDING,
-	EGO_VIEWPORT_MARGIN,
-	extractEgoGraph,
+	OFFSCREEN_CHIP_HEIGHT,
+	offscreenChipWidth,
 	placeOffscreen,
-	type TEgoPlaced,
-	type TEgoView,
-} from "../derivations/ego-layout.js";
+	type TNeighbourhood,
+	type TOffscreenObject,
+	type TOffscreenPlaced,
+	type TOffscreenView,
+} from "../derivations/offscreen-layout.js";
 import { FULL_BURN } from "../derivations/highlight.js";
 import { cameraBasis, ndcToClient, type TCanvasRect } from "../derivations/project.js";
+import type { TRect } from "../machines/camera.js";
 import type { TSceneCamera } from "../ports.js";
 import { teleportStation } from "../derivations/teleport-transition.js";
 import { typeAvatar } from "../derivations/type-avatar.js";
-import { EGO_HIDDEN, fadeEnded, fadeOpacity, fadeToward, type TEgoFade } from "../derivations/ego-fade.js";
+import { ABSENT, entering, going, leaving, lightAt, presenceEnded, shareAt, type TPresence } from "../derivations/presence.js";
+import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { NodeMark } from "../domains/graph-scene.js";
-import type { FGLink, FGNode, LabelVisual, NodeVisual, Obj3D, XYZ } from "../domains/graph-types.js";
+import type { FGNode, LabelVisual, NodeVisual, Obj3D, XYZ } from "../domains/graph-types.js";
 import { disposeGroup } from "./enclosure.js";
 import { NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { CHIP_ANCHOR, makeTroikaChip, makeTroikaText, type ChipThree } from "./troika-label.js";
 import type { TMarkColors } from "./scene-theme.js";
 
-const EGO_OVERLAY_RENDER_ORDER = 800;
+const OFFSCREEN_RENDER_ORDER = 800;
 const CHIP_TEXT_HEIGHT = 3;
 const PREDICATE_TEXT_HEIGHT = CHIP_TEXT_HEIGHT * 0.75;
-/** The share of a chip's opacity, and of a spoke's, that the overlay draws at full fade. */
+/** The opacity of a chip, and of a spoke, that is fully present. */
 const CHIP_OPACITY = 0.9;
 const SPOKE_OPACITY = 0.85;
 /** The dashes of spokes and chip frames, in world units. */
@@ -47,12 +48,12 @@ const FRAME_PAD = 0.35;
 const FRAME_DEPTH = 0.05;
 /** The share of the chip's text height that the chip's text starts in from its point. */
 const CHIP_MARGIN = CHIP_TEXT_HEIGHT * 0.12;
-/** The distance from the hovered node up to the count chip, in chip heights. */
+/** The distance from the record up to the count chip, in chip heights. */
 const COUNT_RISE = 2;
-/** The share of its spoke past which a pointer on a spoke picks the neighbour. */
+/** The share of its spoke past which a pointer on a spoke picks the object. */
 const PICK_SPOKE_SHARE = 0.6;
-/** The least size of the hovered node's box and of a chip's box in the hit test, in client pixels. */
-const MIN_CENTER_PX = { width: 100, height: 32 } as const;
+/** The least size of the record's box and of a chip's box in the hit test, in client pixels. */
+const MIN_RECORD_PX = { width: 100, height: 32 } as const;
 const MIN_CHIP_PX = { width: 80, height: 28 } as const;
 const VIRTUAL_BADGE = "~";
 
@@ -63,7 +64,7 @@ const centredAt = (at: XYZ, w: number, h: number, { right, up }: { right: XYZ; u
 	z: at.z - (right.z * w) / 2 + (up.z * h) / 2,
 });
 
-export type EgoThree = ChipThree & {
+export type OffscreenThree = ChipThree & {
 	Vector3: new () => { set(x: number, y: number, z: number): void; project(camera: unknown): { x: number; y: number; z: number } };
 	BufferGeometry: new () => { setAttribute(name: string, attr: unknown): void; dispose(): void };
 	Float32BufferAttribute: new (array: number[], itemSize: number) => unknown;
@@ -71,59 +72,72 @@ export type EgoThree = ChipThree & {
 	LineDashedMaterial: new (opts: Record<string, unknown>) => { opacity: number; dispose(): void };
 };
 
-/** A centre the overlay draws itself: scene content the scene never draws (a search's node), which states its words as `label`. */
-export type TEgoCentre = { label: string };
+/** What to mark: the objects, the record they are joined to where there is one, and how many more neighbours it has. A record that the scene never
+ *  draws states its words as `label`, and is drawn with the marks. */
+export type TOffscreenContent = { record?: { node: FGNode & XYZ; label?: string }; objects: readonly TOffscreenObject[]; more?: TNeighbourhood["more"] };
 
-export type TEgoOverlayDeps = {
-	three: () => EgoThree | undefined;
+/** What is marked, which the graph's reading states: the objects at the edge, and the record they are joined to. */
+export type TOffscreenShown = { record?: string; objects: ReadonlySet<string> };
+
+export type TOffscreenObjectsDeps = {
+	three: () => OffscreenThree | undefined;
 	camera: () => TSceneCamera | undefined;
 	/** The world length of one client pixel at a point, null until the camera is ready. */
 	worldPerPxAt: (pos: XYZ) => number | null;
+	/** The point the camera looks at, from which objects that stand alone are placed. */
+	aim: () => XYZ | undefined;
+	/** What covers the picture, in client pixels, which the marks stand clear of. */
+	covers: () => readonly TRect[];
 	parent: () => Obj3D | undefined;
 	clock: { now: () => number };
+	/** Whether decorative motion may run now. */
+	decorates: () => boolean;
 	colors: () => { text: string; highlight: string; highlighted: TMarkColors | undefined; accent: string; badge: { surface: string; text: string } };
 	markFor: (node: FGNode) => NodeMark;
 	chipLabelOf: (node: FGNode, mark: NodeMark) => string;
 	markDirty: (cause: TWakeCause) => void;
-	/** Called where the overlay starts or stops showing, so the graph's reading states it. */
+	/** Called where the marks change, so the graph's reading states them. */
 	shownChanged: () => void;
 };
 
-type TVirtual = { placed: TEgoPlaced; label: string; visual: NodeVisual; predicate: LabelVisual };
+type TMark = { placed: TOffscreenPlaced; visual: NodeVisual; corner: XYZ; size: { width: number; height: number }; predicate?: LabelVisual };
 
-/** A shown overlay: what it was shown for, its group, its chips, its labels, the geometry it owns, and its spokes. */
+/** The shown marks: what they were drawn for, their group, the chip of a record the scene never draws, the labels to turn, and what to release. */
 type TActive = {
-	center: FGNode & XYZ;
-	shownFor: Parameters<EgoOverlay["show"]>;
+	content: TOffscreenContent;
+	rect: TCanvasRect;
 	group: Obj3D;
-	virtuals: TVirtual[];
-	centre: NodeVisual | undefined;
+	marks: TMark[];
+	recordChip: NodeVisual | undefined;
 	faced: Array<NodeVisual | LabelVisual>;
 	geometries: Array<{ dispose(): void }>;
-	spokes: { opacity: number } | undefined;
+	spokes: { opacity: number };
 };
 
-/** The overlay's chips and labels, and the hit test of its chips and spokes. */
-export class EgoOverlay {
+/** What the marks are about, by which a change of picture redraws them without their coming in again. */
+const subjectOf = ({ record, objects }: TOffscreenContent): string => record?.node.id ?? objects.map(({ node }) => node.id).join(" ");
+
+/** The marks of objects outside the picture, and the hit test of their chips and spokes. */
+export class OffscreenObjects {
 	#active: TActive | undefined;
-	#fade: TEgoFade = EGO_HIDDEN;
-	/** Whether a fade runs, which the scene draws. */
-	#fading = false;
+	#presence: TPresence = ABSENT;
+	/** Whether the marks come or go, which the scene draws. */
+	#moving = false;
 
-	constructor(private readonly deps: TEgoOverlayDeps) {}
+	constructor(private readonly deps: TOffscreenObjectsDeps) {}
 
-	/** The hovered node and the neighbours the overlay shows at the margin, which the graph's reading states. */
-	get shown(): { center: string; neighbours: ReadonlySet<string> } | undefined {
+	get shown(): TOffscreenShown | undefined {
 		const active = this.#active;
-		return active === undefined ? undefined : { center: active.center.id, neighbours: new Set(active.virtuals.map(({ placed }) => placed.node.id)) };
+		if (active === undefined) return undefined;
+		return { ...(active.content.record && { record: active.content.record.node.id }), objects: new Set(active.marks.map(({ placed }) => placed.node.id)) };
 	}
 
 	get isVisible(): boolean {
 		return this.#active !== undefined;
 	}
 
-	get fading(): boolean {
-		return this.#fading;
+	get moving(): boolean {
+		return this.#moving;
 	}
 
 	/** The chips and labels to turn toward the camera. */
@@ -131,23 +145,43 @@ export class EgoOverlay {
 		return this.#active === undefined ? [] : this.#active.faced;
 	}
 
-	/** Shows the overlay for `hovered`, whose neighbours `nodeMap` and `links` state, on the canvas `rect`, and starts its fade-in. A
-	 *  node it already shows keeps its overlay. A node without an off-screen neighbour, or a scene without its camera,
-	 *  doesn't show it, unless it shows a virtual centre, which it draws with a link to every neighbour. */
-	show(hovered: FGNode & XYZ, nodeMap: Map<string, FGNode>, links: readonly FGLink[], rect: TCanvasRect, centre?: TEgoCentre): void {
-		if (this.#active?.center.id === hovered.id) return this.keepVisible();
+	/** Marks the objects of `content` that the picture on the canvas `rect` leaves outside, and fades the marks in. Marks of the same record, or of the
+	 *  same objects, stay as present as they are. Without an object outside the picture nothing shows, unless the record is one the scene never draws. */
+	show(content: TOffscreenContent, rect: TCanvasRect): void {
+		const presence = this.#active !== undefined && subjectOf(this.#active.content) === subjectOf(content) ? this.#presence : ABSENT;
+		this.#draw(content, rect, entering(presence, this.deps.clock.now()));
+	}
+
+	/** Draws the marks again in the colours the theme states now. */
+	restyle(): void {
+		if (this.#active !== undefined) this.#draw(this.#active.content, this.#active.rect, this.#presence);
+	}
+
+	#draw(content: TOffscreenContent, rect: TCanvasRect, presence: TPresence): void {
 		this.hideImmediate();
-		const [T, camera, parent, ego] = [this.deps.three(), this.deps.camera(), this.deps.parent(), extractEgoGraph(hovered.id, nodeMap, links)];
-		if (!T || !camera || !parent || !ego) return;
-		const view = this.#view(T, camera, ego.center, rect);
+		const { record, objects, more = 0 } = content;
+		const [T, camera, parent, from] = [this.deps.three(), this.deps.camera(), this.deps.parent(), record?.node ?? this.deps.aim()];
+		if (!T || !camera || !parent || !from) return;
+		const view = this.#view(T, camera, from, rect);
 		if (view === undefined) return;
-		const placed = placeOffscreen(ego, view);
-		if (placed.length === 0 && centre === undefined) return;
-		const colors = this.deps.colors();
+		const placed = placeOffscreen(from, objects, view);
+		if (placed.length === 0 && record?.label === undefined) return;
+		const [colors, { unit, basis }] = [this.deps.colors(), view];
 		const group = new T.Group();
-		const material = new T.LineDashedMaterial({ color: colors.accent, ...DASH, transparent: true, opacity: SPOKE_OPACITY, depthWrite: false, depthTest: false });
+		// A chip's frame is scaled with its chip, and a spoke isn't, so a spoke's dashes take the chips' scale themselves.
+		const dashed = (scale: number) =>
+			new T.LineDashedMaterial({
+				color: colors.accent,
+				dashSize: DASH.dashSize * scale,
+				gapSize: DASH.gapSize * scale,
+				transparent: true,
+				opacity: SPOKE_OPACITY,
+				depthWrite: false,
+				depthTest: false,
+			});
+		const [frames, spokes] = [dashed(1), dashed(unit)];
 		const geometries: Array<{ dispose(): void }> = [];
-		const lines = (points: number[], renderOrder: number) => {
+		const lines = (points: number[], material: unknown, renderOrder: number) => {
 			const geometry = new T.BufferGeometry();
 			geometries.push(geometry);
 			const line = new T.LineSegments(geometry, material);
@@ -166,12 +200,13 @@ export class EgoOverlay {
 			const [x1, x2, y1, y2, z] = [cx - w / 2 - FRAME_PAD, cx + w / 2 + FRAME_PAD, cy - h / 2 - FRAME_PAD, cy + h / 2 + FRAME_PAD, FRAME_DEPTH];
 			return [x1, y2, z, x2, y2, z, x2, y2, z, x2, y1, z, x2, y1, z, x1, y1, z, x1, y1, z, x1, y2, z];
 		};
-		const chip = (text: string, color: string, avatar: string): NodeVisual => {
-			const [w, h] = [approximateChipWidth(text) + EGO_CHIP_PADDING, EGO_CHIP_HEIGHT];
-			const outline = lines(frame(w, h, w / 2 - CHIP_MARGIN, CHIP_MARGIN - h / 2), EGO_OVERLAY_RENDER_ORDER + 1);
+		/** Draws a chip that reads `text`, `scale` world units to one of its own, with its middle at `at`. */
+		const chip = (text: string, color: string, avatar: string, at: XYZ, scale: number) => {
+			const [w, h] = [offscreenChipWidth(text), OFFSCREEN_CHIP_HEIGHT];
+			const outline = lines(frame(w, h, w / 2 - CHIP_MARGIN, CHIP_MARGIN - h / 2), frames, OFFSCREEN_RENDER_ORDER + 1);
 			const visual: NodeVisual = makeTroikaChip(text, color, T, {
 				fontSize: CHIP_TEXT_HEIGHT,
-				renderOrder: EGO_OVERLAY_RENDER_ORDER + 1,
+				renderOrder: OFFSCREEN_RENDER_ORDER + 1,
 				textColor: colors.text,
 				borderColor: colors.accent,
 				badge: colors.badge,
@@ -181,114 +216,105 @@ export class EgoOverlay {
 				anchor: CHIP_ANCHOR,
 				showLabel: true,
 				laidOut: () => {
-					const { scale, position } = visual.pickTarget;
-					outline.draw(frame(scale.x, scale.y, position.x, position.y));
+					const { scale: box, position } = visual.pickTarget;
+					outline.draw(frame(box.x, box.y, position.x, position.y));
 					this.deps.markDirty("label");
 				},
 			});
 			visual.pickTarget.raycast = () => undefined;
 			visual.object.add?.(outline.line);
+			visual.object.scale.set(scale, scale, scale);
+			visual.object.renderOrder = OFFSCREEN_RENDER_ORDER; // the renderer orders a group before what it holds, so without it the chip is drawn beneath the scene's own
+			const size = { width: w * scale, height: h * scale };
+			const corner = centredAt(at, size.width, size.height, basis);
+			visual.object.position.set(corner.x, corner.y, corner.z);
 			group.add?.(visual.object);
-			return visual;
+			return { visual, corner, size };
 		};
-		const virtuals = placed.map((p): TVirtual => {
+		const marks = placed.map((p): TMark => {
 			const mark = this.deps.markFor(p.node);
-			const label = this.deps.chipLabelOf(p.node, mark);
-			const predicate = makeTroikaText(p.link.predicate, {
+			const drawn = chip(this.deps.chipLabelOf(p.node, mark), mark.color, `${VIRTUAL_BADGE}${typeAvatar(mark.type)}`, p.pos, unit);
+			if (p.spoke === undefined) return { placed: p, ...drawn };
+			const predicate = makeTroikaText(p.spoke.predicate, {
 				fontSize: PREDICATE_TEXT_HEIGHT,
 				color: colors.accent,
-				renderOrder: EGO_OVERLAY_RENDER_ORDER + 2,
+				renderOrder: OFFSCREEN_RENDER_ORDER + 2,
 				anchor: { x: "center", y: "middle" },
 				emphasis: false,
 				laidOut: () => this.deps.markDirty("label"),
 			});
+			predicate.object.scale.set(unit, unit, unit);
 			group.add?.(predicate.object);
-			return { placed: p, label, visual: chip(label, mark.color, `${VIRTUAL_BADGE}${typeAvatar(mark.type)}`), predicate };
+			return { placed: p, ...drawn, predicate };
 		});
-		// A spoke, and a virtual centre's link, share one dashed line, and each run drops its first point so segments don't double.
+		// The spokes, and the links of a record the scene never draws, share one dashed line, and each run drops its first point so segments don't double.
 		const runOf = (s: XYZ[]): number[] => s.slice(1).flatMap((b, i) => [s[i], b].flatMap((p) => (p === undefined ? [] : [p.x, p.y, p.z])));
-		const spokePoints = [...placed.map(({ spokePoints: s }) => s), ...(centre === undefined ? [] : drawnLinks(ego, view))].flatMap(runOf);
+		const runs = [...placed.flatMap(({ spoke }) => (spoke ? [spoke.points] : [])), ...(record?.label === undefined ? [] : drawnLinks(from, objects, view))];
 		// A spoke is drawn behind the marks, as an edge is, so it doesn't cross a bar's text.
-		const spoke = lines(spokePoints, NODE_RENDER_ORDER - 1).line;
-		group.add?.(spoke);
-		// A virtual centre is nothing until it is drawn: its chip wears the `~` badge of scene content, centred on its place.
-		const [centreChip] = centre === undefined ? [] : [chip(centre.label, colors.accent, VIRTUAL_BADGE)];
-		if (centre !== undefined && centreChip !== undefined) {
-			const at = centredAt(ego.center, approximateChipWidth(centre.label) + EGO_CHIP_PADDING, EGO_CHIP_HEIGHT, view.basis);
-			centreChip.object.position.set(at.x, at.y, at.z);
-		}
-		const rest = ego.totalNeighbours - ego.neighbours.length;
-		const counted = rest > 0 ? [chip(`+${rest}`, colors.accent, VIRTUAL_BADGE)] : [];
-		for (const c of counted)
-			c.object.position.set(
-				ego.center.x + view.basis.up.x * EGO_CHIP_HEIGHT * COUNT_RISE,
-				ego.center.y + view.basis.up.y * EGO_CHIP_HEIGHT * COUNT_RISE,
-				ego.center.z + view.basis.up.z * EGO_CHIP_HEIGHT * COUNT_RISE,
-			);
-		const faced = [...virtuals.flatMap(({ visual, predicate }) => [visual, predicate]), ...counted, ...(centreChip === undefined ? [] : [centreChip])];
-		this.#active = { center: ego.center, shownFor: [hovered, nodeMap, links, rect, centre], group, virtuals, centre: centreChip, faced, geometries, spokes: spoke.material };
+		if (runs.length > 0) group.add?.(lines(runs.flatMap(runOf), spokes, NODE_RENDER_ORDER - 1).line);
+		const recordChip = record?.label === undefined ? undefined : chip(record.label, colors.accent, VIRTUAL_BADGE, from, 1).visual;
+		const rise = OFFSCREEN_CHIP_HEIGHT * COUNT_RISE * unit;
+		const above = { x: from.x + basis.up.x * rise, y: from.y + basis.up.y * rise, z: from.z + basis.up.z * rise };
+		const counted = more > 0 ? [chip(`+${more}`, colors.accent, VIRTUAL_BADGE, above, unit).visual] : [];
+		const faced = [...marks.flatMap(({ visual, predicate }) => (predicate ? [visual, predicate] : [visual])), ...counted, ...(recordChip ? [recordChip] : [])];
+		this.#active = { content, rect, group, marks, recordChip, faced, geometries, spokes };
 		parent.add?.(group);
 		this.deps.shownChanged();
-		this.#fade = EGO_HIDDEN;
-		this.#fadeTo(1);
+		this.#become(presence);
 		this.tick();
 	}
 
-	/** Fades the overlay out; it is released once the fade ends. */
+	/** Fades the marks out; they are released once they are gone. */
 	hide(): void {
-		this.#fadeTo(0);
+		this.#become(going(this.#presence, this.deps.clock.now()));
 	}
 
-	/** Fades the overlay back in, from the opacity it holds, where it fades out. */
-	keepVisible(): void {
-		this.#fadeTo(1);
+	/** The marks are about to go: they shimmer for `PRESENCE_MS.leaving` and then fade out, unless they are kept. */
+	leave(): void {
+		this.#become(leaving(this.#presence, this.deps.clock.now()));
 	}
 
-	/** Shows the overlay again in the colours the theme states now, at the fade it holds. */
-	restyle(): void {
-		const active = this.#active;
-		if (active === undefined) return;
-		const [fade, fading] = [this.#fade, this.#fading];
-		this.hideImmediate();
-		this.show(...active.shownFor);
-		[this.#fade, this.#fading] = [fade, fading];
-		this.tick();
+	/** Keeps the marks, which are about to go or fade out, from what they are now. */
+	keep(): void {
+		this.#become(entering(this.#presence, this.deps.clock.now()));
 	}
 
-	/** Places each chip and label at the fade's opacity now, and releases the overlay once a fade-out ends. */
+	/** Draws each chip and label as present as the marks are now, and releases the marks once they are gone. */
 	tick(): void {
 		const active = this.#active;
 		if (active === undefined) return;
 		const now = this.deps.clock.now();
-		const alpha = fadeOpacity(this.#fade, now);
-		for (const { placed, visual, predicate } of active.virtuals) {
-			const chip = teleportStation(placed.node, placed.pos, alpha);
+		const [share, light] = [shareAt(this.#presence, now), lightAt(this.#presence, now, this.deps.decorates())];
+		for (const { placed, visual, corner, predicate } of active.marks) {
+			const chip = teleportStation(placed.node, corner, share);
 			visual.object.position.set(chip.pos.x, chip.pos.y, chip.pos.z);
-			visual.opacity = chip.opacity * CHIP_OPACITY;
-			const label = teleportStation(placed.node, placed.predicatePos, alpha);
+			visual.opacity = chip.opacity * CHIP_OPACITY * light;
+			if (predicate === undefined || placed.spoke === undefined) continue;
+			const label = teleportStation(placed.node, placed.spoke.predicatePos, share);
 			predicate.object.position.set(label.pos.x, label.pos.y, label.pos.z);
-			predicate.opacity = label.opacity;
+			predicate.opacity = label.opacity * light;
 		}
-		if (active.centre) active.centre.opacity = alpha * CHIP_OPACITY;
-		if (active.spokes) active.spokes.opacity = alpha * SPOKE_OPACITY;
-		this.#fading = !fadeEnded(this.#fade, now);
-		if (!this.#fading && this.#fade.to === 0) this.hideImmediate();
+		if (active.recordChip) active.recordChip.opacity = share * light * CHIP_OPACITY;
+		active.spokes.opacity = share * light * SPOKE_OPACITY;
+		this.#moving = !presenceEnded(this.#presence, now);
+		if (!this.#moving && this.#presence.to === 0) this.hideImmediate();
 	}
 
-	/** Releases the overlay at once. */
+	/** Releases the marks at once. */
 	hideImmediate(): void {
 		const active = this.#active;
 		if (active === undefined) return;
 		disposeGroup(active.group, false);
 		for (const geometry of active.geometries) geometry.dispose();
 		this.#active = undefined;
-		[this.#fade, this.#fading] = [EGO_HIDDEN, false];
+		[this.#presence, this.#moving] = [ABSENT, false];
 		this.deps.shownChanged();
 	}
 
-	/** Returns what of the overlay the client point `pointer` hits on the canvas `rect`, keeps a hit overlay shown, and
-	 *  lights the chip of a neighbour it hits. */
-	testPointer(pointer: { x: number; y: number }, rect: TCanvasRect): TEgoCorridorHit {
+	/** Returns what of the marks the client point `pointer` hits on the canvas `rect`, keeps hit marks shown, and lights the chip of an object it hits.
+	 *  `reach` is how far the hit test reaches: "corridor" as a pointer travels from the record to a chip, which also hits the record, the spokes and
+	 *  the space around a chip; "chips" the chips and the space around them; "exact" the chips alone, as the pointer is on a node of the scene. */
+	testPointer(pointer: { x: number; y: number }, rect: TCanvasRect, reach: "corridor" | "chips" | "exact"): TOffscreenHit {
 		const active = this.#active;
 		const [T, camera] = [this.deps.three(), this.deps.camera()];
 		if (active === undefined || !T || !camera) return { kind: "miss" };
@@ -297,46 +323,46 @@ export class EgoOverlay {
 			v.set(p.x, p.y, p.z);
 			return ndcToClient(v.project(camera), rect);
 		};
-		const box = (p: XYZ, worldWidth: number, least: { width: number; height: number }) => {
-			const perPx = this.deps.worldPerPxAt(p);
-			const [width, height] = perPx === null ? [least.width, least.height] : [Math.max(least.width, worldWidth / perPx), Math.max(least.height, EGO_CHIP_HEIGHT / perPx)];
-			// A chip's point is its top-left corner, and the hit test reads a box by its centre.
-			const at = client(p);
-			return { x: at.x + width / 2, y: at.y + height / 2, width, height };
+		const box = (at: XYZ, size: { width: number; height: number }, least: { width: number; height: number }) => {
+			const perPx = this.deps.worldPerPxAt(at);
+			const px = (world: number, min: number): number => (perPx === null ? min : Math.max(min, world / perPx));
+			return { ...client(at), width: px(size.width, least.width), height: px(size.height, least.height) };
 		};
-		const targets = active.virtuals.map(
-			({ placed, label }): TEgoNeighbourTarget => ({
+		const targets = active.marks.map(
+			({ placed, size }): TOffscreenTarget => ({
 				id: placed.node.id,
-				box: box(placed.pos, approximateChipWidth(label) + EGO_CHIP_PADDING, MIN_CHIP_PX),
-				spokePoints: placed.spokePoints.map(client),
+				box: box(placed.pos, size, MIN_CHIP_PX),
+				spokePoints: reach === "corridor" ? (placed.spoke?.points.map(client) ?? []) : [],
 			}),
 		);
-		const hit = evaluateEgoCorridorHit(pointer, box(active.center, approximateChipWidth(active.center.name), MIN_CENTER_PX), targets);
-		if (hit.kind !== "miss") this.keepVisible();
-		const lit = hit.kind === "chip" || hit.kind === "spoke" ? hit.neighbourId : undefined;
-		for (const { placed, visual } of active.virtuals) visual.setHighlighted(placed.node.id === lit, FULL_BURN);
-		this.deps.markDirty("ego");
+		const { record } = active.content;
+		const travelsFrom = reach === "corridor" && record !== undefined && record.label === undefined ? record.node : undefined;
+		const recordBox = travelsFrom && box(travelsFrom, { width: offscreenChipWidth(travelsFrom.name), height: OFFSCREEN_CHIP_HEIGHT }, MIN_RECORD_PX);
+		const hit = offscreenHitAt(pointer, recordBox, targets, reach === "exact" ? 0 : HIT_REACH.chipPadding);
+		if (hit.kind !== "miss") this.keep();
+		const lit = hit.kind === "chip" || hit.kind === "spoke" ? hit.objectId : undefined;
+		for (const { placed, visual } of active.marks) visual.setHighlighted(placed.node.id === lit, FULL_BURN);
+		this.deps.markDirty("offscreen");
 		return hit;
 	}
 
-	/** Returns the neighbour whose chip, or whose spoke past `PICK_SPOKE_SHARE`, the client point `pointer` hits. */
-	pickNeighbour(pointer: { x: number; y: number }, rect: TCanvasRect): FGNode | undefined {
-		const hit = this.testPointer(pointer, rect);
-		const picked = hit.kind === "chip" || (hit.kind === "spoke" && hit.t > PICK_SPOKE_SHARE) ? hit.neighbourId : undefined;
-		return this.#active?.virtuals.find(({ placed }) => placed.node.id === picked)?.placed.node;
+	/** Returns the object whose chip, or whose spoke past `PICK_SPOKE_SHARE`, the client point `pointer` hits within `reach`. */
+	pick(...at: Parameters<OffscreenObjects["testPointer"]>): FGNode | undefined {
+		const hit = this.testPointer(...at);
+		const picked = hit.kind === "chip" || (hit.kind === "spoke" && hit.t > PICK_SPOKE_SHARE) ? hit.objectId : undefined;
+		return this.#active?.marks.find(({ placed }) => placed.node.id === picked)?.placed.node;
 	}
 
-	#fadeTo(to: 0 | 1): void {
-		if (this.#active === undefined) return;
-		this.#fade = fadeToward(this.#fade, to, this.deps.clock.now());
-		this.#fading = true;
-		this.deps.markDirty("ego");
+	#become(presence: TPresence): void {
+		if (this.#active === undefined || presence === this.#presence) return;
+		[this.#presence, this.#moving] = [presence, true];
+		this.deps.markDirty("offscreen");
 	}
 
-	/** Returns the camera as the layout reads it at `center`, undefined until the camera is ready. */
-	#view(T: EgoThree, camera: TSceneCamera, center: XYZ, rect: TCanvasRect): TEgoView | undefined {
+	/** Returns the camera as the layout reads it at `from`, undefined until the camera is ready. */
+	#view(T: OffscreenThree, camera: TSceneCamera, from: XYZ, rect: TCanvasRect): TOffscreenView | undefined {
 		camera.updateMatrixWorld?.(true);
-		const [perPx, matrix] = [this.deps.worldPerPxAt(center), camera.matrixWorld];
+		const [perPx, matrix] = [this.deps.worldPerPxAt(from), camera.matrixWorld];
 		if (perPx === null || matrix === undefined) return undefined;
 		const v = new T.Vector3();
 		const project = (p: XYZ) => {
@@ -344,7 +370,16 @@ export class EgoOverlay {
 			const ndc = v.project(camera);
 			return { x: ndc.x, y: ndc.y, inFront: Math.abs(ndc.z) < 1 };
 		};
-		const half = (px: number) => (px / 2) * perPx * EGO_VIEWPORT_MARGIN;
-		return { basis: cameraBasis(matrix.elements), project, bounds: { rx: half(rect.width), ry: half(rect.height) } };
+		const half = { width: (rect.width / 2) * perPx, height: (rect.height / 2) * perPx };
+		const [midX, midY] = [rect.left + rect.width / 2, rect.top + rect.height / 2];
+		const covers = this.deps
+			.covers()
+			.map(({ left, right, top, bottom }) => ({
+				sx: ((left + right) / 2 - midX) * perPx,
+				sy: (midY - (top + bottom) / 2) * perPx,
+				w: (right - left) * perPx,
+				h: (bottom - top) * perPx,
+			}));
+		return { basis: cameraBasis(matrix.elements), project, half, covers, unit: (READABLE_LABEL_PX * perPx) / CHIP_TEXT_HEIGHT };
 	}
 }
