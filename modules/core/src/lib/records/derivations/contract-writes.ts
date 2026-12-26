@@ -10,6 +10,7 @@
 import { Access, AccessLevelSchema, readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
+import type { TSignerNamed } from "../domains/engine-writes.js";
 import type { TRecordName } from "../domains/unit.js";
 import type { TPartDeclaration } from "./edge-declarations.js";
 import { statesOnlyId, type THeldContent, type TPart } from "./unit-parts.js";
@@ -19,7 +20,7 @@ import { statesOnlyId, type THeldContent, type TPart } from "./unit-parts.js";
 export type TPartChanges = TRecordName & {
 	readonly changed: readonly string[];
 	readonly observesActuality?: true;
-	readonly signers?: readonly { readonly field: string; readonly did: unknown }[];
+	readonly signers?: readonly TSignerNamed[];
 	/** The level a write has the record read at that its type's `boundsLevel` property doesn't reach. */
 	readonly beyond?: { readonly field: string; readonly level: AccessLevel };
 };
@@ -58,14 +59,14 @@ export function contractChangesOf(
 		part.contentOf === undefined ? { label: part.label, id: part.id, changed: stated } : { ...part.contentOf, changed: stated.length === 0 ? [] : part.contentOf.changed };
 	const declaration = declarationOf(own.label);
 	if (declaration?.observesActuality === true) return { ...own, changed: [], observesActuality: true };
-	const signers = (declaration?.signerFields ?? []).filter((field) => own.changed.includes(field));
+	const signers = Object.entries(declaration?.signerFields ?? {}).filter(([field]) => own.changed.includes(field));
 	const beyond = levelBeyondBound(part, declaration?.levelBound, held);
 	return {
 		...own,
 		...(beyond === undefined ? {} : { beyond }),
 		changed: own.changed.filter((field) => declaration?.edges[field]?.observesActuality !== true),
-		signers: signers.flatMap((field) =>
-			[part.fields[field], ...part.edges.flatMap(({ rel, id }) => (rel === field ? [id] : []))].flatMap((did) => (did == null ? [] : [{ field, did }])),
+		signers: signers.flatMap(([field, mark]) =>
+			[part.fields[field], ...part.edges.flatMap(({ rel, id }) => (rel === field ? [id] : []))].flatMap((did) => (did == null ? [] : [{ field, mark, did }])),
 		),
 	};
 }

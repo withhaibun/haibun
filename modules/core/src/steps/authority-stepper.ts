@@ -27,7 +27,8 @@ import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/d
 import { actingFor, confinedCall, inCall, runAuthorizedWith, runInCall, runStatementReadingAt } from "../lib/domains/capability-context.js";
 import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, READS_NOTHING_ITSELF, widening, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
-import { RefusedCall, RELOAD } from "../lib/transport/domains/rpc-wire.js";
+import { fieldRefusal } from "../lib/domains/refusal-terms.js";
+import { PROVE_KEY, RefusedCall, RELOAD } from "../lib/transport/domains/rpc-wire.js";
 import { activeSitePrincipal, assignedSiteNumber, assignedSitePrincipal } from "../lib/domains/host-id.js";
 import { Access, PRINCIPAL_LABEL } from "../lib/domains/resources.js";
 import { principalDomainDefinition } from "../lib/domains/resource-domains.js";
@@ -233,14 +234,13 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		// A variable keeps its own domain. A record stores a signed document as JSON text, so `cap` can hold that text.
 		// fromJsonText parses the text as the document.
 		const parsed = fromJsonText(signedCapabilitySchema).safeParse(cap);
-		if (!parsed.success) return { refused: `holding capability: invalid signed capability, ${parsed.error.issues.map((i) => i.message).join("; ")}` };
+		if (!parsed.success) return fieldRefusal("cap", parsed.error.issues.map((i) => i.message).join("; "));
 		const capability = parsed.data;
 		// The registered verifier checks the document for every action the document allows. It checks the presenter against
 		// the document's controller, since a copy of the document doesn't carry the key it names. The framework doesn't hold
 		// a key or implement a specification.
 		const presenter = actingFor();
-		if (!presenter)
-			return { refused: "holding capability: the caller isn't the root and doesn't prove a key, so the verifier can't check who presents the capability. Sign the call." };
+		if (!presenter) return { refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY };
 		const verified = await this.getAuthority().verifyEvidence({ kind: "document", document: capability, target, presenter });
 		if (!verified.ok)
 			return "refused" in verified ? { refused: verified.refused, remedy: verified.remedy } : { refused: `holding capability: the evidence was refused, ${verified.error}` };
@@ -255,9 +255,14 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		const allowed = verified.allowedAction;
 		const principal = verified.principal ?? capability.controller;
 		// A capability over one audience confines the statements' reads to that audience, and its caveats bound what they open. The
-		// enclosing call's audience and caveats also apply.
-		const confined = confinedCall(inCall(), verified);
-		if (isRefusal(confined)) return { refused: `holding capability: ${confined.refused}` };
+		// enclosing call's audience and caveats also apply, so a capability over another audience reaches past the call's.
+		const call = inCall();
+		const confined = confinedCall(call, verified);
+		if (isRefusal(confined))
+			return {
+				refused: { cause: REFUSAL_CAUSE.mismatch, field: "audience", expected: String(call?.readScope?.audience), stated: String(verified.audience) },
+				remedy: RELOAD.authority,
+			};
 		return <T>(run: () => Promise<T>) =>
 			runInCall({ ...confined, capabilityAction: allowed, held: allowed, outside: true, principal, restsOn: verified.restsOn, step: undefined }, run);
 	}

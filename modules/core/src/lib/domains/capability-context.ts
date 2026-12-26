@@ -938,6 +938,9 @@ export function servedOrigins(): readonly string[] {
 	return served === undefined ? [] : served;
 }
 
+/** Whether `address` is at an origin that the instance that runs the step in flight serves, such as the address of an ActivityPub actor it hosts. */
+export const isServedHere = (address: string): boolean => URL.canParse(address) && servedOrigins().includes(new URL(address).origin);
+
 /** Whether a model's turn that opened at `turn` reads above what a receiver outside the instance's records receives. */
 export const isAboveOutside = (turn: TReaderLimit): boolean => turnRefusal(outsideReceiver("another host"), turn) !== undefined;
 
@@ -952,7 +955,7 @@ export const refuseTurnOutside = (receiver: string): void => refuseTurnAbove(out
 
 /** Throws as `refuseTurnOutside` does, for what a call sends to `address`, unless this instance serves its origin. The refusal names the address by its host. */
 export function refuseTurnAt(address: string | URL): void {
-	if (!servedOrigins().includes(new URL(address).origin)) refuseTurnOutside(connectionOf(address).host);
+	if (!isServedHere(String(address))) refuseTurnOutside(connectionOf(address).host);
 }
 
 /** Admits a connection to `address`, which a step's argument states and `what` names, as `admitNamedConnection` does, and refuses it in a model's

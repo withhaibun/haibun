@@ -78,7 +78,7 @@ import {
 	type TRegisteredDomain,
 	declaredEdgeRel,
 } from "../../domains/resources.js";
-import { recordWriterOf, type TWrittenByEngine } from "../../domains/domain-topology.js";
+import { recordWriterOf, type TSignsAs, type TWrittenByEngine } from "../../domains/domain-topology.js";
 import { classFieldOf, type TClassField } from "../../domains/context-terms.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
 import { readIdOf, recordIri } from "./record-iri.js";
@@ -150,7 +150,7 @@ export type TReadDeclaration = {
 	/** The step that removes a record of the type (`removedByOf`), where the type's records offer their removal. */
 	removedBy?: string;
 	/** The properties and edges that name the party a later signature is made as (`signerFieldsOf`), where it marks one. */
-	signerFields?: readonly string[];
+	signerFields?: Readonly<Record<string, TSignsAs>>;
 	/** The property that states the widest level a record was prepared for (`levelBoundOf`), where it marks one. */
 	levelBound?: string;
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */

@@ -147,6 +147,24 @@ describe("the party a call acts as", () => {
 		});
 	});
 
+	it("is an address this instance serves, such as a group's actor, for a caller whose chain from the instance's root covers the address and allows the action", async () => {
+		const [SITE, GROUP] = ["https://wren.test", "https://wren.test/actors/group"];
+		const descends = (call: TCallContext): TCallContext => ({ ...call, restsOn: call.restsOn && { ...call.restsOn, controllers: [INSTANCE, MALLORY] } }) as TCallContext;
+		const named = (call: TCallContext, did: string, action = ISSUE) =>
+			runInCall(inStep(call, { seqPath: "1", reportsAt: undefined, servedAt: [SITE] }), () => refusedOf(actingParty(NONE, { did, action })));
+		const holding = descends(personCall(MALLORY, [ISSUE]));
+		const confinedTo = (audience: string) => ({ ...holding, readScope: { ceiling: undefined, audience } });
+		for (const call of [holding, confinedTo(GROUP)]) expect(await named(call, GROUP)).toBeUndefined();
+		const refused = { refused: { cause: REFUSAL_CAUSE.unheld } };
+		expect(await named(holding, GROUP, "Issuer:revoke"), "an action the chain doesn't allow").toMatchObject(refused);
+		expect(await named(confinedTo(`${SITE}/actors/other`), GROUP), "a chain over another group").toMatchObject(refused);
+		expect(await named(holding, "https://elsewhere.test/actors/group"), "an address of another host").toMatchObject(refused);
+		expect(await named(personCall(MALLORY, [ISSUE]), GROUP), "a chain from another root").toMatchObject(refused);
+		// A turn acts by the delegation to its own key, and not by its asker's.
+		expect(await named(attributedCall(holding, MODEL), GROUP), "a turn without a delegation").toMatchObject(refused);
+		expect(await named({ ...attributedCall(holding, MODEL), delegation: { label: "Capability", id: "urn:turn" } } as TCallContext, GROUP)).toBeUndefined();
+	});
+
 	it("isn't one for a model's turn, in a feature that holds every action or for a caller that acts as the party, unless a delegation names the agent", async () => {
 		const turn = (call: TCallContext) => attributedCall(call, MODEL);
 		const world = worldWhere(new Set([DELEGATE]));

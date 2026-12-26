@@ -2,7 +2,7 @@
 import type { TClassField } from "../../domains/context-terms.js";
 import { RESOURCE_LABEL, type TContentField, type TRecordKey } from "../../domains/resources.js";
 import { RECORD_REL } from "../../domains/call-links.js";
-import type { THypermediaTopology, TWrittenByEngine } from "../../domains/domain-topology.js";
+import type { THypermediaTopology, TSignsAs, TWrittenByEngine } from "../../domains/domain-topology.js";
 import { isWaypointOffer } from "../../domains/index-view.js";
 
 /** Whether an edge's target is a record the store holds or the unit writes, or a record the store may not hold yet. A store
@@ -95,7 +95,7 @@ export type TPartDeclaration = {
 	/** The step that removes a record of the type, where the type's records offer their removal. */
 	readonly removedBy?: string;
 	/** The properties and edges that name the party a later signature is made as, where the type marks one. */
-	readonly signerFields?: readonly string[];
+	readonly signerFields?: Readonly<Record<string, TSignsAs>>;
 	/** The property that states the widest level a record was prepared for, where the type marks one. */
 	readonly levelBound?: string;
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */

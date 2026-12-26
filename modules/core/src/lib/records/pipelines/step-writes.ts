@@ -18,7 +18,7 @@ import { WriteOutsideContract } from "../domains/unit.js";
 export function assertWritesWithin(parts: readonly TPartChanges[], writes: TStepWrites | undefined, declarationOf: (label: string) => TPartDeclaration | undefined): void {
 	for (const { label, id, changed, signers = [], beyond } of parts) {
 		refuseEngineWrite(declarationOf(label), label, id, changed);
-		for (const { field, did } of signers) refuseUnprovedSigner(label, id, field, did);
+		for (const signer of signers) refuseUnprovedSigner(label, id, signer);
 		if (beyond !== undefined) refuseLevelBeyond(label, id, beyond);
 	}
 	if (writes === undefined) return;

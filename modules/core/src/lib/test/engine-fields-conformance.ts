@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import type { TPartyWorld } from "../domains/acting-party.js";
-import { runAsInstance } from "../domains/capability-context.js";
+import { inCall, inStep, runAsInstance, runInCall } from "../domains/capability-context.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, AccessQuery, LinkRelations, PersistedVertexSchema, PRINCIPAL_LABEL } from "../domains/resources.js";
 import type { AccessLevel, TRegisteredDomain } from "../domains/resources.js";
@@ -22,7 +22,8 @@ import type { IQuadStore } from "../steps/ports.js";
 import { carriedRefusal } from "../transport/domains/rpc-wire.js";
 import { inTestStep, WRITER_DEFINITIONS } from "./declared-types.js";
 
-/** A type whose records state who signs later: its steps alone write `sender` and `operator`, which name the party, and any caller writes `replyTo`. */
+/** A type whose records state who signs later: its steps alone write `sender` and `operator`, which name the party, and any caller writes `replyTo`, which may name anyone and an actor this instance
+ *  hosts among them. */
 export const OUTBOX = "Outbox";
 const OUTBOX_STEPS = ["Mailer-queue"] as const;
 const OutboxSchema = PersistedVertexSchema.extend({ id: z.string(), sender: z.string(), operator: z.string().optional(), replyTo: z.string(), generatedAtTime: z.string() });
@@ -40,7 +41,7 @@ export const OUTBOX_DEFINITION = declareDomain({
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,
 			sender: { rel: LinkRelations.TAG.rel, writtenByEngine: OUTBOX_STEPS, signsAs: true },
-			replyTo: LinkRelations.TAG.rel,
+			replyTo: { rel: LinkRelations.TAG.rel, signsAs: "served" },
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
 		edges: { operator: { range: PRINCIPAL_LABEL, rel: LinkRelations.ATTRIBUTED_TO.rel, reference: true, functional: true, writtenByEngine: OUTBOX_STEPS, signsAs: true } },
@@ -222,6 +223,21 @@ export function describeEngineFields(
 				await write(() => store.merge(picture("copy", level, { caption: `At ${level}` })));
 				expect(await levelOf("copy")).toBe(level);
 			}
+			await done?.();
+		});
+
+		it("takes an address this instance serves from a call that acts as the party there, in a field that may name anyone", async () => {
+			const store = await make();
+			const world = { runtime: {}, domains: ENGINE_FIELDS_DOMAINS, shared: { getStore: () => store } } as unknown as TPartyWorld;
+			const [SITE, HOSTED] = ["https://site.example", "https://site.example/actors/group"];
+			const inStatement = <T>(within: () => Promise<T>) => runAsInstance(() => runInCall(inStep(inCall(), { seqPath: "1", reportsAt: undefined, servedAt: [SITE] }), within));
+			const write = (id: string, replyTo: string) => store.create({ "@type": OUTBOX, "@id": id, id, replyTo, generatedAtTime: AT, accessLevel: Access.private, sender: AGENT.id });
+			const written = (id: string, replyTo: string) => runWritingAs(world, { did: AGENT.id }, () => runWritingOf(OUTBOX, () => write(id, replyTo)));
+			expect(await inStatement(() => written("hosted", HOSTED).then(() => "written", carriedRefusal))).toMatchObject({ refused: { field: "replyTo", issue: SIGNER_STATED_ISSUE } });
+			expect(await recordOf(store, OUTBOX, "hosted", AccessQuery.all)).toBeUndefined();
+			await inStatement(() => written("elsewhere", "https://elsewhere.example/actors/group"));
+			await inStatement(() => runWritingAs(world, { did: HOSTED }, () => written("hosted", HOSTED)));
+			expect(await recordOf(store, OUTBOX, "hosted", AccessQuery.all)).toMatchObject({ replyTo: HOSTED });
 			await done?.();
 		});
 	});

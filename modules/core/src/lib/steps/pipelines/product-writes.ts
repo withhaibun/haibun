@@ -25,6 +25,6 @@ export async function writeProducts(world: TWorld, step: { readonly contract?: T
 		throw new Error(`${name} declares contract.written, and its products aren't one stored type: declare its products as a domain whose topology states persistedAs`);
 	const { persistedAs } = topology;
 	const write = () => runWritingOf(persistedAs, async () => void (await world.shared.getStore()[verb](leveledNode({ ...products, [NODE_KEY.type]: persistedAs }))));
-	const named = (signerFieldsOf(topology) ?? []).flatMap((field) => (typeof products[field] === "string" ? [products[field]] : []));
+	const named = Object.entries(signerFieldsOf(topology) ?? {}).flatMap(([field, mark]) => (mark === true && typeof products[field] === "string" ? [products[field]] : []));
 	await named.reduce((within, did) => () => runWritingAs(world, { did, action: stepAction() }, within), write)();
 }

@@ -201,7 +201,7 @@ export const statesEngineWriter = (topology: THypermediaTopology): boolean => re
 /** Runs `write`, of `node`, as a call that acts as each party the node names as a later signer does, since a store takes such a name from the party's own call alone. */
 function asItsSigners<T>(topology: THypermediaTopology, node: Record<string, unknown>, write: () => Promise<T>): Promise<T> {
 	const call = callInForce();
-	const named = (signerFieldsOf(topology) ?? []).flatMap((field) => referencedIds(node[field]));
+	const named = Object.keys(signerFieldsOf(topology) ?? {}).flatMap((field) => referencedIds(node[field]));
 	return named.reduce(
 		(within, did) => () => runInCall({ ...call, principal: did, restsOn: undefined }, () => runWritingAs({} as TPartyWorld, { did }, () => runInCall(call, within))),
 		write,
