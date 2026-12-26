@@ -137,8 +137,13 @@ describe("MapOverlay", () => {
 		const labels = overlay.labels().map((l) => (l.object as unknown as { text: string }).text);
 		expect(labels.some((t) => t.includes(WORLD_BORDERS_ATTRIBUTION))).toBe(true);
 		expect(labels.some((t) => t.includes(READ_STATE.outOfPicture) && t.includes("2"))).toBe(true);
-		expect(root.children).toHaveLength(1);
+		expect(root.children).toHaveLength(2);
+		const cachedBase = root.children[0];
+		overlay.draw({ palette: INITIAL_PALETTE, shapes: [], selectedId: null });
+		expect(root.children).toHaveLength(2);
+		expect(root.children[0]).toBe(cachedBase);
 		overlay.clear();
 		expect(overlay.labels()).toHaveLength(0);
+		expect(root.children).toHaveLength(0);
 	});
 });

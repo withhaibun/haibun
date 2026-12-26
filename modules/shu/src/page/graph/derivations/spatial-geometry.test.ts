@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { geoContains } from "d3-geo";
 import { parseGeoBoxGeometry, parseWktGeometry } from "./spatial-geometry.js";
 
 describe("spatial geometry parsing", () => {
-	it("parses WKT POINT, LINESTRING, POLYGON (with optional CRS prefix) and MULTIPOLYGON into GeoJSON and centroids", () => {
+	it("parses WKT POINT, LINESTRING, POLYGON (with optional CRS84 prefix) and MULTIPOLYGON into GeoJSON and centroids", () => {
 		const point = parseWktGeometry("<http://www.opengis.net/def/crs/OGC/1.3/CRS84> POINT(-79.3832 43.6532)");
 		expect(point).toMatchObject({ kind: "Point", centroid: { latitude: expect.closeTo(43.6532, 3), longitude: expect.closeTo(-79.3832, 3) } });
 
@@ -17,6 +18,43 @@ describe("spatial geometry parsing", () => {
 
 		const multi = parseWktGeometry("MULTIPOLYGON(((-80 43, -79 43, -79 44, -80 43)), ((2 48, 3 48, 3 49, 2 48)))");
 		expect(multi?.kind).toBe("MultiPolygon");
+	});
+
+	it("densifies straight lon/lat box edges so 40 -100 50 40 stays at 50°N instead of bowing to 74°N", () => {
+		const box = parseGeoBoxGeometry("40 -100 50 40");
+		expect(box?.kind).toBe("Polygon");
+		if (box?.geojson.type === "Polygon" && "coordinates" in box.geojson) {
+			const ring = (box.geojson.coordinates[0] ?? []) as [number, number][];
+			expect(ring.length).toBeGreaterThan(20);
+			for (const [, lat] of ring) expect(lat).toBeLessThanOrEqual(50.0001);
+			for (const [, lat] of ring) expect(lat).toBeGreaterThanOrEqual(39.9999);
+			expect(geoContains(box.geojson, [-30, 45])).toBe(true);
+			expect(geoContains(box.geojson, [-30, 55])).toBe(false);
+		}
+	});
+
+	it("orients large boxes by planar signed area so -60 -170 60 170 holds 0° and excludes 180°", () => {
+		const large = parseGeoBoxGeometry("-60 -170 60 170");
+		expect(large?.kind).toBe("Polygon");
+		expect(large !== undefined && geoContains(large.geojson, [0, 0])).toBe(true);
+		expect(large !== undefined && geoContains(large.geojson, [180, 0])).toBe(false);
+	});
+
+	it("orients each polygon of a MULTIPOLYGON independently when their input windings differ", () => {
+		// First polygon CCW, second polygon CW: both must keep their own small interiors.
+		const multi = parseWktGeometry("MULTIPOLYGON(((-80 43, -78 43, -78 45, -80 45, -80 43)), ((2 48, 2 50, 4 50, 4 48, 2 48)))");
+		expect(multi?.kind).toBe("MultiPolygon");
+		expect(multi !== undefined && geoContains(multi.geojson, [-79, 44])).toBe(true);
+		expect(multi !== undefined && geoContains(multi.geojson, [3, 49])).toBe(true);
+		expect(multi !== undefined && geoContains(multi.geojson, [-40, 0])).toBe(false);
+	});
+
+	it("swaps axis order for EPSG:4326 and rejects unsupported CRS prefixes", () => {
+		const epsg = parseWktGeometry("<http://www.opengis.net/def/crs/EPSG/0/4326> POINT(43.65 -79.38)");
+		expect(epsg).toMatchObject({ kind: "Point", centroid: { latitude: expect.closeTo(43.65, 2), longitude: expect.closeTo(-79.38, 2) } });
+		const urn = parseWktGeometry("<urn:ogc:def:crs:EPSG::4326> POINT(48.86 2.35)");
+		expect(urn).toMatchObject({ kind: "Point", centroid: { latitude: expect.closeTo(48.86, 2), longitude: expect.closeTo(2.35, 2) } });
+		expect(parseWktGeometry("<http://www.opengis.net/def/crs/EPSG/0/3857> POINT(0 0)")).toBeUndefined();
 	});
 
 	it("parses schema:box normally and across the 180th meridian", () => {

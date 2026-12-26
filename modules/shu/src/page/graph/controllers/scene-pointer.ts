@@ -28,6 +28,8 @@ export type TScenePointerDeps = {
 	applyFocus: () => void;
 	/** The click opens the node's column. */
 	open: (node: FGNode, e: MouseEvent) => void;
+	/** Optional hit test for region polygons drawn behind nodes on the flat map plane. */
+	pickRegion?: (point: { x: number; y: number }, rect: DOMRect) => FGNode | undefined;
 	/** The click was on empty space. */
 	groundPressed: () => void;
 	/** A node the reader dropped no longer follows the data pin. */
@@ -63,6 +65,10 @@ export class ScenePointer {
 			if (egoNode) return open(egoNode, e);
 		}
 		if (node) return open(node, e);
+		if (rect) {
+			const regionNode = this.deps.pickRegion?.({ x: e.clientX, y: e.clientY }, rect);
+			if (regionNode) return open(regionNode, e);
+		}
 		ego.hide();
 		this.deps.groundPressed();
 		if (selectedId()) dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([], appAccessLevel()) });

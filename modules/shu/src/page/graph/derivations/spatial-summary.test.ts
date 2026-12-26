@@ -13,7 +13,6 @@ describe("spatial summary", () => {
 				map: DEFAULT_FLAT_MAP,
 				places: new Map([["toronto", { x: 0, y: 0, latitude: 43.65, longitude: -79.38, cellKey: cellKeyOf(43.65, -79.38) }]]),
 				shapes: [],
-				unplacedIds: ["unlocated"],
 				stationBounds: undefined,
 				density,
 			},
@@ -27,8 +26,8 @@ describe("spatial summary", () => {
 
 	it("produces identical text for an unlocated record and a record whose linked Place is hidden", () => {
 		const base = { map: DEFAULT_FLAT_MAP, shapes: [], stationBounds: undefined, density: [] };
-		const a = buildSpatialSummary({ ...base, places: new Map([["a", { x: 10, y: 10, unplaced: true }]]), unplacedIds: ["a"] }, "a");
-		const b = buildSpatialSummary({ ...base, places: new Map([["b", { x: 10, y: 10, unplaced: true }]]), unplacedIds: ["b"] }, "b");
+		const a = buildSpatialSummary({ ...base, places: new Map([["a", { x: 10, y: 10, unplaced: true }]]) }, "a");
+		const b = buildSpatialSummary({ ...base, places: new Map([["b", { x: 10, y: 10, unplaced: true }]]) }, "b");
 		expect(a).toBe(b);
 		expect(a).toContain(READ_STATE.outOfPicture);
 	});

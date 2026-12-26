@@ -4,13 +4,12 @@ import {
 	collectGeoJsonRings,
 	collectGeoJsonSegments,
 	DEFAULT_FLAT_MAP,
-	FLAT_MAP_PROJECTION,
 	flatMapBorderSegments,
-	flatMapBoxToCells,
 	flatMapGraticuleSegments,
-	MERCATOR_MAX_LAT,
+	pickFlatMapShape,
 	projectFlatMap,
 } from "./spatial-projection.js";
+import { parseGeoBoxGeometry } from "./spatial-geometry.js";
 
 describe("d3-geo flat map projections", () => {
 	it("projects origin, east/west, and north/south symmetrically in equirectangular mode", () => {
@@ -21,14 +20,6 @@ describe("d3-geo flat map projections", () => {
 		expect(toronto?.y).toBeGreaterThan(0);
 		expect(paris?.x).toBeGreaterThan(0);
 		expect(paris?.y).toBeGreaterThan(toronto?.y ?? 0);
-	});
-
-	it("returns undefined beyond MERCATOR_MAX_LAT instead of clamping near the poles", () => {
-		const mercator = { ...DEFAULT_FLAT_MAP, kind: FLAT_MAP_PROJECTION.mercator };
-		expect(projectFlatMap(45, 0, mercator)).toBeDefined();
-		expect(projectFlatMap(MERCATOR_MAX_LAT + 0.1, 0, mercator)).toBeUndefined();
-		expect(projectFlatMap(89.9, 0, mercator)).toBeUndefined();
-		expect(projectFlatMap(-89.9, 0, mercator)).toBeUndefined();
 		expect(projectFlatMap(91, 0)).toBeUndefined();
 		expect(projectFlatMap(0, 181)).toBeUndefined();
 	});
@@ -67,9 +58,14 @@ describe("d3-geo flat map projections", () => {
 		}
 	});
 
-	it("converts antimeridian-crossing boxes into bounded cell prefixes via core", () => {
-		const cells = flatMapBoxToCells({ south: -18, north: -16, west: 175, east: -175 }, { maxCells: 32 });
-		expect(cells.length).toBeGreaterThan(0);
-		expect(cells.length).toBeLessThanOrEqual(32);
+	it("hits a region for a world point inside a box and misses just outside its north edge", () => {
+		const box = parseGeoBoxGeometry("40 -100 50 40");
+		if (box === undefined) throw new Error("expected valid box geometry");
+		const shapes = [{ id: "atlantic-box", geojson: box.geojson }];
+		const inside = projectFlatMap(45, -30, DEFAULT_FLAT_MAP);
+		const outside = projectFlatMap(55, -30, DEFAULT_FLAT_MAP);
+		if (inside === undefined || outside === undefined) throw new Error("expected projected points");
+		expect(pickFlatMapShape(inside.x, inside.y, shapes, DEFAULT_FLAT_MAP)).toBe("atlantic-box");
+		expect(pickFlatMapShape(outside.x, outside.y, shapes, DEFAULT_FLAT_MAP)).toBeUndefined();
 	});
 });

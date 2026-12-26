@@ -1,61 +1,44 @@
 /**
- * Pure `d3-geo` flat map projections, line/polygon streaming collectors, graticule and Natural Earth border projection,
- * and antimeridian-aware bounding-box-to-cell conversion over core's `cellsCoveringBox`.
- *
- * Web Mercator returns `undefined` beyond `MERCATOR_MAX_LAT` (`±85.05112878°`) instead of clamping, so records
- * beyond the projected map boundary land at `READ_STATE.outOfPicture` and match box queries.
+ * Pure `d3-geo` flat map projection (equirectangular), line/polygon streaming collectors, graticule, and
+ * bundled Natural Earth border projection.
  */
-import { geoEquirectangular, geoGraticule10, geoMercator, geoPath, type GeoContext, type GeoPermissibleObjects, type GeoProjection } from "d3-geo";
-import { cellsCoveringBox, type TGeoBox } from "@haibun/core/lib/records/derivations/spatial-cell.js";
+import { geoContains, geoEquirectangular, geoGraticule10, geoPath, type GeoContext, type GeoPermissibleObjects, type GeoProjection } from "d3-geo";
 import { WORLD_BORDERS_ARCS_B64, WORLD_BORDERS_SCALE } from "../domains/world-borders.js";
 
-/** Standard Web Mercator latitude limit (degrees). Latitudes strictly beyond this are unprojectable. */
-export const MERCATOR_MAX_LAT = 85.05112878 as const;
+/** Dimensions for the equirectangular flat map plane (in world units centred at `(0, 0, 0)`). */
+export type TFlatMapOptions = { readonly width: number; readonly height: number };
 
-export const FLAT_MAP_PROJECTION = { equirectangular: "equirectangular", mercator: "mercator" } as const;
-export type TFlatMapProjectionKind = (typeof FLAT_MAP_PROJECTION)[keyof typeof FLAT_MAP_PROJECTION];
+export const DEFAULT_FLAT_MAP: TFlatMapOptions = { width: 360, height: 180 };
 
-/** Dimensions and projection configuration for the flat map plane (in world units centred at `(0, 0, 0)`). */
-export type TFlatMapOptions = { readonly kind: TFlatMapProjectionKind; readonly width: number; readonly height: number };
-
-export const DEFAULT_FLAT_MAP: TFlatMapOptions = { kind: FLAT_MAP_PROJECTION.equirectangular, width: 360, height: 180 };
-
-/** Builds a `d3-geo` projection mapped into centred world coordinates `[-width/2, width/2] × [-height/2, height/2]` with `+y` north. */
+/** Builds a `d3-geo` equirectangular projection mapped into centred world coordinates `[-width/2, width/2] × [-height/2, height/2]` with `+y` north. */
 export function buildFlatMapProjection(options: TFlatMapOptions = DEFAULT_FLAT_MAP): GeoProjection {
-	const { kind, width } = options;
-	const projection = kind === FLAT_MAP_PROJECTION.mercator ? geoMercator() : geoEquirectangular();
-	const scale = width / (2 * Math.PI);
-	// d3-geo projects with +y pointing south (SVG convention); y is flipped in projectLatLon and collectors so +y is north.
-	return projection.scale(scale).translate([0, 0]).precision(0.5);
+	const scale = options.width / (2 * Math.PI);
+	// d3-geo projects with +y pointing south (SVG convention); y is flipped in projectFlatMap and collectors so +y is north.
+	return geoEquirectangular().scale(scale).translate([0, 0]).precision(0.5);
 }
 
-/** Projects a WGS84 `(latitude, longitude)` point onto the flat map plane (`+x` east, `+y` north), or returns `undefined`
- *  when outside valid WGS84 range or beyond `MERCATOR_MAX_LAT` under Web Mercator. */
+/** Projects a WGS84 `(latitude, longitude)` point onto the flat map plane (`+x` east, `+y` north), or returns `undefined` when out of range. */
 export function projectFlatMap(latitude: number, longitude: number, options: TFlatMapOptions = DEFAULT_FLAT_MAP): { readonly x: number; readonly y: number } | undefined {
 	if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return undefined;
-	if (options.kind === FLAT_MAP_PROJECTION.mercator && Math.abs(latitude) > MERCATOR_MAX_LAT) return undefined;
-	const proj = buildFlatMapProjection(options);
-	const raw = proj([longitude, latitude]);
+	const raw = buildFlatMapProjection(options)([longitude, latitude]);
 	if (raw === null) return undefined;
 	const [px, py] = raw;
 	const x = px === 0 ? 0 : px;
 	const y = py === 0 ? 0 : -py;
 	if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
-	if (options.kind === FLAT_MAP_PROJECTION.mercator && Math.abs(y) > options.height / 2 + 1e-6) return undefined;
 	return { x, y };
 }
 
 /** Converts projected flat-map line segments from `d3-geo`'s streaming path context (`+y` flipped to north). */
-export function collectGeoJsonSegments(geojson: GeoPermissibleObjects, projection: GeoProjection, maxAbsY?: number): number[] {
+export function collectGeoJsonSegments(geojson: GeoPermissibleObjects, projection: GeoProjection): number[] {
 	const segments: number[] = [];
 	let curX = 0;
 	let curY = 0;
 	let startX = 0;
 	let startY = 0;
 	let hasPoint = false;
-	const inside = (y: number): boolean => maxAbsY === undefined || Math.abs(y) <= maxAbsY + 1e-6;
 	const pushSeg = (x0: number, y0: number, x1: number, y1: number): void => {
-		if (inside(y0) && inside(y1)) segments.push(x0, y0, 0, x1, y1, 0);
+		segments.push(x0, y0, 0, x1, y1, 0);
 	};
 	const ctx: GeoContext = {
 		beginPath() {
@@ -90,10 +73,9 @@ export function collectGeoJsonSegments(geojson: GeoPermissibleObjects, projectio
 }
 
 /** Collects closed 2D rings (`[x, y][][]`) for `Polygon`/`MultiPolygon` geometries after `d3-geo` antimeridian clipping. */
-export function collectGeoJsonRings(geojson: GeoPermissibleObjects, projection: GeoProjection, maxAbsY?: number): [number, number][][] {
+export function collectGeoJsonRings(geojson: GeoPermissibleObjects, projection: GeoProjection): [number, number][][] {
 	const rings: [number, number][][] = [];
 	let active: [number, number][] = [];
-	const clampY = (y: number): number => (maxAbsY === undefined ? y : Math.max(-maxAbsY, Math.min(maxAbsY, y)));
 	const flush = (): void => {
 		if (active.length >= 3) rings.push(active);
 		active = [];
@@ -104,10 +86,10 @@ export function collectGeoJsonRings(geojson: GeoPermissibleObjects, projection: 
 		},
 		moveTo(x, y) {
 			flush();
-			active.push([x, clampY(-y)]);
+			active.push([x, -y]);
 		},
 		lineTo(x, y) {
-			active.push([x, clampY(-y)]);
+			active.push([x, -y]);
 		},
 		closePath() {
 			flush();
@@ -154,23 +136,32 @@ export function worldBordersGeoJson(): GeoPermissibleObjects {
 
 /** Projects Natural Earth coastlines/borders into flat `THREE.LineSegments` XYZ vertices via `d3-geo`. */
 export function flatMapBorderSegments(options: TFlatMapOptions = DEFAULT_FLAT_MAP): Float32Array {
-	const projection = buildFlatMapProjection(options);
-	const maxAbsY = options.kind === FLAT_MAP_PROJECTION.mercator ? options.height / 2 : undefined;
-	return new Float32Array(collectGeoJsonSegments(worldBordersGeoJson(), projection, maxAbsY));
+	return new Float32Array(collectGeoJsonSegments(worldBordersGeoJson(), buildFlatMapProjection(options)));
 }
 
 /** Projects a `d3-geo` 10° graticule and map frame into flat `THREE.LineSegments` XYZ vertices. */
 export function flatMapGraticuleSegments(options: TFlatMapOptions = DEFAULT_FLAT_MAP): Float32Array {
-	const projection = buildFlatMapProjection(options);
-	const maxAbsY = options.kind === FLAT_MAP_PROJECTION.mercator ? options.height / 2 : undefined;
-	const lines = collectGeoJsonSegments(geoGraticule10(), projection, maxAbsY);
+	const lines = collectGeoJsonSegments(geoGraticule10(), buildFlatMapProjection(options));
 	const hw = options.width / 2;
 	const hh = options.height / 2;
 	lines.push(-hw, -hh, 0, hw, -hh, 0, hw, -hh, 0, hw, hh, 0, hw, hh, 0, -hw, hh, 0, -hw, hh, 0, -hw, -hh, 0);
 	return new Float32Array(lines);
 }
 
-/** Converts a flat-map bounding box to bounded hierarchical cell-key prefixes (splitting across the 180th meridian). */
-export function flatMapBoxToCells(box: TGeoBox, options?: { readonly maxCells?: number; readonly precision?: number }): string[] {
-	return cellsCoveringBox(box, options);
+/** Returns the ID of the first shape containing world point `(worldX, worldY)` on the flat map plane, or `undefined`. */
+export function pickFlatMapShape(
+	worldX: number,
+	worldY: number,
+	shapes: readonly { readonly id: string; readonly geojson: GeoPermissibleObjects }[],
+	options: TFlatMapOptions = DEFAULT_FLAT_MAP,
+): string | undefined {
+	if (shapes.length === 0) return undefined;
+	const inverted = buildFlatMapProjection(options).invert?.([worldX, -worldY]);
+	if (inverted === null || inverted === undefined) return undefined;
+	const [lon, lat] = inverted;
+	if (!Number.isFinite(lon) || !Number.isFinite(lat) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return undefined;
+	for (const shape of shapes) {
+		if (geoContains(shape.geojson, [lon, lat])) return shape.id;
+	}
+	return undefined;
 }

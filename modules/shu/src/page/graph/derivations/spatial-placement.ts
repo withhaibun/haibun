@@ -57,10 +57,18 @@ export type TSpatialPlacement = {
 	readonly map: TFlatMapOptions;
 	readonly places: ReadonlyMap<string, TSpatialNodePlace>;
 	readonly shapes: readonly TSpatialShape[];
-	readonly unplacedIds: readonly string[];
 	readonly stationBounds: TStationBounds | undefined;
 	readonly density: readonly TSpatialDensityBucket[];
 };
+
+/** Derives sorted unplaced record IDs from `places` (single source of truth). */
+export function unplacedIdsOf(places: ReadonlyMap<string, { readonly unplaced?: true }>): string[] {
+	const ids: string[] = [];
+	for (const [id, place] of places) {
+		if (place.unplaced === true) ids.push(id);
+	}
+	return ids.sort();
+}
 
 const STATION_GAP = 18;
 const STATION_COL_W = 46;
@@ -212,5 +220,5 @@ export function resolveSpatialPlacement(
 		})
 		.sort((a, b) => b.count - a.count || a.cell.localeCompare(b.cell));
 
-	return { map, places, shapes, unplacedIds: [...unplacedIds].sort(), stationBounds: station.bounds, density };
+	return { map, places, shapes, stationBounds: station.bounds, density };
 }

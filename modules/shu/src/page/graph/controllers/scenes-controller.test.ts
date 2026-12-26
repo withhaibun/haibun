@@ -76,10 +76,13 @@ describe("what a saved scene is stored at", () => {
 		expect(storedAccessLevel(Access.public, [Access.public, Access.private])).toBe(Access.public);
 	});
 
-	it("takes the more restricted of the viewed level and the centred record's level", () => {
+	it("takes the least restricted declared level at least as restricted as both the viewed level and centred record's level, and refuses when none exists", () => {
 		expect(storedAccessLevel(Access.public, [Access.public, Access.opened, Access.private], Access.private)).toBe(Access.private);
 		expect(storedAccessLevel(Access.public, [Access.public, Access.opened, Access.private], Access.opened)).toBe(Access.opened);
+		expect(storedAccessLevel(Access.public, [Access.public, Access.private], Access.opened)).toBe(Access.private);
 		expect(storedAccessLevel(Access.private, [Access.public, Access.opened, Access.private], Access.public)).toBe(Access.private);
+		expect(() => storedAccessLevel(Access.public, [Access.public], Access.private)).toThrow(unsavableLevelRefusal([Access.public], Access.private));
+		expect(() => storedAccessLevel(Access.private, [Access.public, Access.opened])).toThrow(unsavableLevelRefusal([Access.public, Access.opened], Access.private));
 	});
 
 	it("refuses a level its type declares several of where the reader views all, which a record isn't stored at", () => {

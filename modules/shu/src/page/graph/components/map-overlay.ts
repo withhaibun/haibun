@@ -1,7 +1,7 @@
 /**
- * The flat map overlay inside Shu's `<a-scene>`: draws `d3-geo`-projected Natural Earth coastlines and country
- * borders, a 10° graticule frame, `d3-geo`-clipped area/shape regions (`geosparql:asWKT` polygons and `schema:box`
- * rectangles), the `READ_STATE.outOfPicture` margin station box, and `WORLD_BORDERS_ATTRIBUTION` via `troika-three-text`.
+ * The flat map overlay inside Shu's `<a-scene>`: caches `d3-geo`-projected Natural Earth coastlines, country borders,
+ * and 10° graticule per map size and theme palette so selection/settle refreshes rebuild only regions, attribution,
+ * and the `READ_STATE.outOfPicture` margin station box.
  * Reuses the scene's own `super-three` instance via structural types (no direct `three` import) and styles
  * strictly from `TScenePalette` (`scene-theme.ts`) so light, dark, and monochrome themes all contrast properly.
  */
@@ -13,7 +13,6 @@ import {
 	collectGeoJsonRings,
 	collectGeoJsonSegments,
 	DEFAULT_FLAT_MAP,
-	FLAT_MAP_PROJECTION,
 	flatMapBorderSegments,
 	flatMapGraticuleSegments,
 	type TFlatMapOptions,
@@ -86,9 +85,11 @@ function offsetZ(points: number[], z: number): Float32Array {
 	return out;
 }
 
-/** Draws and manages bundled offline flat map geometry, `d3-geo`-clipped regions, attribution, and the unplaced-record station. */
+/** Draws and manages bundled offline flat map geometry, caching borders/graticule per map size and theme palette. */
 export class MapOverlay {
-	#root: Obj3D | undefined;
+	#basemap: Obj3D | undefined;
+	#basemapKey: string | undefined;
+	#dynamic: Obj3D | undefined;
 	#labels: LabelVisual[] = [];
 
 	constructor(private readonly deps: TMapOverlayDeps) {}
@@ -98,31 +99,42 @@ export class MapOverlay {
 		return this.#labels;
 	}
 
-	/** Rebuilds the flat map basemap, shapes, attribution, and unplaced-record station for `draw`. */
+	/** Rebuilds dynamic regions, attribution, and station overlays while reusing cached borders/graticule when unchanged. */
 	draw(options: TMapOverlayDraw): void {
-		this.clear();
 		const T = this.deps.three();
 		const parent = this.deps.parent();
 		if (!T || !parent) return;
 		const map = options.map ?? DEFAULT_FLAT_MAP;
 		const { palette } = options;
+
+		const key = `${map.width}x${map.height}|${palette.edgeLine}|${palette.sceneText}`;
+		if (this.#basemap === undefined || this.#basemapKey !== key) {
+			if (this.#basemap !== undefined) disposeGroup(this.#basemap, true);
+			const base = new T.Group();
+			(base as Obj3D & { name: string }).name = "shu-flat-map-base";
+			base.add(makeLineGroup(T, offsetZ(Array.from(flatMapGraticuleSegments(map)), -0.6), palette.edgeLine, 0.22, ENCLOSURE_RENDER_ORDER));
+			base.add(makeLineGroup(T, offsetZ(Array.from(flatMapBorderSegments(map)), -0.5), palette.sceneText, 0.65, ENCLOSURE_RENDER_ORDER));
+			parent.add(base);
+			this.#basemap = base;
+			this.#basemapKey = key;
+		}
+
+		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);
+		this.#labels = [];
+
 		const group = new T.Group();
 		(group as Obj3D & { name: string }).name = "shu-flat-map";
 
-		group.add(makeLineGroup(T, offsetZ(Array.from(flatMapGraticuleSegments(map)), -0.6), palette.edgeLine, 0.22, ENCLOSURE_RENDER_ORDER));
-		group.add(makeLineGroup(T, offsetZ(Array.from(flatMapBorderSegments(map)), -0.5), palette.sceneText, 0.65, ENCLOSURE_RENDER_ORDER));
-
 		if (options.shapes !== undefined && options.shapes.length > 0) {
 			const projection = buildFlatMapProjection(map);
-			const maxAbsY = map.kind === FLAT_MAP_PROJECTION.mercator ? map.height / 2 : undefined;
 			for (const shape of options.shapes) {
 				const selected = shape.id === options.selectedId;
 				const color = selected ? palette.compass.accent : palette.strokeOf(palette.compass.accent);
-				const outline = collectGeoJsonSegments(shape.geojson, projection, maxAbsY);
+				const outline = collectGeoJsonSegments(shape.geojson, projection);
 				if (outline.length > 0) {
 					group.add(makeLineGroup(T, offsetZ(outline, -0.35), color, selected ? 0.95 : 0.72, ENCLOSURE_RENDER_ORDER));
 				}
-				const rings = collectGeoJsonRings(shape.geojson, projection, maxAbsY);
+				const rings = collectGeoJsonRings(shape.geojson, projection);
 				for (const ring of rings) {
 					const fill = makeShapeFill(T, ring, color, selected ? 0.28 : 0.14, -0.38);
 					if (fill !== undefined) group.add(fill);
@@ -161,13 +173,16 @@ export class MapOverlay {
 		}
 
 		parent.add(group);
-		this.#root = group;
+		this.#dynamic = group;
 	}
 
-	/** Removes and disposes the flat map overlay and its labels. */
+	/** Removes and disposes both the cached basemap and dynamic flat map overlays and labels. */
 	clear(): void {
-		if (this.#root !== undefined) disposeGroup(this.#root, true);
-		this.#root = undefined;
+		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);
+		if (this.#basemap !== undefined) disposeGroup(this.#basemap, true);
+		this.#dynamic = undefined;
+		this.#basemap = undefined;
+		this.#basemapKey = undefined;
 		this.#labels = [];
 	}
 }

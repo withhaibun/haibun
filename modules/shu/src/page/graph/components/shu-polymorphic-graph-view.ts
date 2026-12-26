@@ -1,4 +1,4 @@
-import { AccessLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { AccessLevelSchema, moreRestricted } from "@haibun/core/lib/domains/resources.js";
 import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, nothing, type TemplateResult } from "lit";
@@ -484,9 +484,13 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (this.#save.calling) return;
 		const centred = this.scene?.activeNodeId();
 		const centredQuads = centred === undefined || centred === null ? [] : this.cgState.quads.filter((q) => q.subject === centred);
-		const level = centredQuads.length === 0 ? undefined : [...levelsOf(centredQuads).values()][0];
-		const parsed = AccessLevelSchema.safeParse(level);
-		const call = await sceneSave(name, this.captureScene(), parsed.success ? parsed.data : undefined);
+		const levelValues = centredQuads.length === 0 ? [] : [...levelsOf(centredQuads).values()];
+		const validLevels = levelValues.flatMap((l) => {
+			const p = AccessLevelSchema.safeParse(l);
+			return p.success ? [p.data] : [];
+		});
+		const centredLevel = validLevels.length === 0 ? undefined : validLevels.reduce((most, next) => moreRestricted(most, next));
+		const call = await sceneSave(name, this.captureScene(), centredLevel);
 		if (!call.ok) return this.#save.refuseInput(SAVES_A_SCENE, SCENE_REFUSAL, call.refusal);
 		this.#saving = name;
 		await this.#save.call(call.value.method, call.value.params, SCENE_REFUSAL);

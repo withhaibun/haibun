@@ -7,7 +7,7 @@
 import { cellBoundsOf } from "@haibun/core/lib/records/derivations/spatial-cell.js";
 import { READ_STATE } from "../domains/views.js";
 import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
-import type { TSpatialPlacement } from "./spatial-placement.js";
+import { unplacedIdsOf, type TSpatialPlacement } from "./spatial-placement.js";
 
 /** Maximum number of density areas listed in the accessible summary. */
 export const MAX_SUMMARY_CELLS = 12 as const;
@@ -28,12 +28,13 @@ export function describeSpatialCell(cell: string): string {
 /** Builds the deterministic accessible text summary for a flat map placement and selected record. */
 export function buildSpatialSummary(placement: TSpatialPlacement, selectedId: string | null): string {
 	const lines: string[] = [];
-	const placedCount = placement.places.size - placement.unplacedIds.length;
+	const unplacedCount = unplacedIdsOf(placement.places).length;
+	const placedCount = placement.places.size - unplacedCount;
 	const shapeCount = placement.shapes.length;
 	lines.push(
-		`Flat map (${placement.map.kind}): ${placedCount} placed ${placedCount === 1 ? "record" : "records"}${
+		`Flat map: ${placedCount} placed ${placedCount === 1 ? "record" : "records"}${
 			shapeCount > 0 ? `, ${shapeCount} ${shapeCount === 1 ? "region" : "regions"}` : ""
-		}, ${placement.unplacedIds.length} ${READ_STATE.outOfPicture}.`,
+		}, ${unplacedCount} ${READ_STATE.outOfPicture}.`,
 	);
 
 	if (selectedId !== null) {

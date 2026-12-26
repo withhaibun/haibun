@@ -6,7 +6,7 @@
  * persists across a reload; this module carries scenes to and from the graph through the ordinary step RPC, the same
  * gate that carries every other write.
  */
-import { AccessLevelSchema, isSubPropertyOf, LinkRelations, moreRestricted, RESOURCE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { ACCESS_BROADEST_FIRST, AccessLevelSchema, isSubPropertyOf, LinkRelations, moreRestricted, RESOURCE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
 import type { TGraphShown } from "../../derivations/graph-shown.js";
 import { sceneRecord, sceneType, scenesOf, type TScene, type TSceneState } from "../derivations/scenes.js";
@@ -84,13 +84,15 @@ export const unsavableLevelRefusal = (declared: readonly string[], viewing: stri
  * relaxes the read ceiling and is not a level a record is stored at.
  */
 export function storedAccessLevel(viewing: string, declared: readonly AccessLevel[], centredLevel?: AccessLevel): AccessLevel {
-	const [only, ...others] = declared;
-	if (only !== undefined && others.length === 0) return only;
-	const level = AccessLevelSchema.safeParse(viewing);
-	if (level.success && declared.includes(level.data)) {
-		return centredLevel !== undefined && declared.includes(centredLevel) ? moreRestricted(level.data, centredLevel) : level.data;
-	}
-	throw new Error(unsavableLevelRefusal(declared, viewing));
+	const parsed = AccessLevelSchema.safeParse(viewing);
+	if (!parsed.success && declared.length > 1) throw new Error(unsavableLevelRefusal(declared, viewing));
+	const floor: AccessLevel | undefined = parsed.success ? parsed.data : declared[0];
+	if (floor === undefined) throw new Error(unsavableLevelRefusal(declared, viewing));
+	const required = centredLevel === undefined ? floor : moreRestricted(floor, centredLevel);
+	const leastToMost = [...ACCESS_BROADEST_FIRST].reverse();
+	const chosen = leastToMost.find((candidate) => declared.includes(candidate) && moreRestricted(candidate, required) === candidate);
+	if (chosen !== undefined) return chosen;
+	throw new Error(unsavableLevelRefusal(declared, required));
 }
 
 /** The step that creates a record of a type it names, which the store's stepper offers for every declared type. */

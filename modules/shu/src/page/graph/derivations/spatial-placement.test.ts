@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
-import { resolveSpatialPlacement, type TSpatialCatalog, type TSpatialTypeMeta } from "./spatial-placement.js";
-import { DEFAULT_FLAT_MAP, FLAT_MAP_PROJECTION } from "./spatial-projection.js";
+import { resolveSpatialPlacement, unplacedIdsOf, type TSpatialCatalog, type TSpatialTypeMeta } from "./spatial-placement.js";
 
 const catalog: TSpatialCatalog = {
 	typeMeta: (type): TSpatialTypeMeta | undefined => {
@@ -28,7 +27,7 @@ describe("spatial placement", () => {
 			[],
 			catalog,
 		);
-		expect(res.unplacedIds).toEqual([]);
+		expect(unplacedIdsOf(res.places)).toEqual([]);
 		expect(res.places.get("toronto")?.unplaced).toBeUndefined();
 		expect(res.places.get("paris")?.unplaced).toBeUndefined();
 		expect((res.places.get("paris")?.x ?? 0) > (res.places.get("toronto")?.x ?? 0)).toBe(true);
@@ -66,20 +65,20 @@ describe("spatial placement", () => {
 		expect(resA.places.get("ev")).toMatchObject({ latitude: 43.65, longitude: -79.38 });
 	});
 
-	it("places unlocated, hidden-place, and pole-beyond-Mercator records in the outOfPicture station", () => {
+	it("places unlocated, hidden-place, and unsupported-CRS records in the outOfPicture station", () => {
 		const res = resolveSpatialPlacement(
 			[
 				{ id: "unlocated", type: "GeoEvent", properties: {} },
 				{ id: "linked-private", type: "GeoEvent", properties: {} },
-				{ id: "north-pole", type: "CustomSpot", properties: { lat: 89.9, lon: 0 } },
+				{ id: "bad-crs", type: "GeoArea", properties: { wkt: "<http://www.opengis.net/def/crs/EPSG/0/3857> POINT(0 0)" } },
 			],
 			[{ from: "linked-private", to: "hidden-home", predicate: "location" }],
 			catalog,
-			{ map: { ...DEFAULT_FLAT_MAP, kind: FLAT_MAP_PROJECTION.mercator } },
 		);
-		expect(res.unplacedIds).toEqual(["linked-private", "north-pole", "unlocated"]);
+		const unplaced = unplacedIdsOf(res.places);
+		expect(unplaced).toEqual(["bad-crs", "linked-private", "unlocated"]);
 		expect(res.stationBounds).toBeDefined();
-		for (const id of res.unplacedIds) {
+		for (const id of unplaced) {
 			expect(res.places.get(id)?.unplaced).toBe(true);
 		}
 	});

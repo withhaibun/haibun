@@ -8,7 +8,7 @@ import { MapOverlay, type MapThree, type TMapOverlayDraw } from "./map-overlay.j
 import type { Obj3D } from "./enclosure.js";
 import { resolveSpatialPlacement, type TSpatialCatalog, type TSpatialEdgeInput, type TSpatialNodeInput, type TSpatialPlacement } from "../derivations/spatial-placement.js";
 import { buildSpatialSummary, describeSpatialCell, MAX_SUMMARY_CELLS } from "../derivations/spatial-summary.js";
-import { DEFAULT_FLAT_MAP, type TFlatMapOptions } from "../derivations/spatial-projection.js";
+import { DEFAULT_FLAT_MAP, pickFlatMapShape, type TFlatMapOptions } from "../derivations/spatial-projection.js";
 import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
 
 /** One density cell prepared for `axisLegend`, carrying human-readable coordinates and member record IDs. */
@@ -22,6 +22,7 @@ export type TMapSurface = {
 	summary(placement: TSpatialPlacement, selectedId: string | null): string;
 	legend(placement: TSpatialPlacement): TMapLegendData;
 	draw(options: TMapOverlayDraw): void;
+	pickShape(worldX: number, worldY: number, shapes: TSpatialPlacement["shapes"], map?: TFlatMapOptions): string | undefined;
 	labels(): ReturnType<MapOverlay["labels"]>;
 	clear(): void;
 };
@@ -41,6 +42,7 @@ export function createMapSurface(deps: { three: () => MapThree | undefined; pare
 			};
 		},
 		draw: (options) => overlay.draw(options),
+		pickShape: (worldX, worldY, shapes, map = DEFAULT_FLAT_MAP) => pickFlatMapShape(worldX, worldY, shapes, map),
 		labels: () => overlay.labels(),
 		clear: () => overlay.clear(),
 	};

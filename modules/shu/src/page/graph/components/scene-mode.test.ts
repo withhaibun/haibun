@@ -118,7 +118,6 @@ describe("the axis legend names what the axes mean, and only a calendar's do", (
 					["a", { x: 1, y: 2 }],
 					["b", { x: 10, y: 20, unplaced: true }],
 				]),
-				unplacedIds: ["b"],
 				legend: { cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", recordIds: ["a"] }], omittedCells: 0, attribution: "Natural Earth" },
 			}),
 		})[VIEW.map];

@@ -33,7 +33,6 @@ export const DEFAULT_LINK_WIDTH = 0.5;
 /** Active flat map placement and lazy legend metadata passed into `MapMode`. */
 export type TMapModeRead = {
 	readonly places: ReadonlyMap<string, { readonly x: number; readonly y: number; readonly unplaced?: true }>;
-	readonly unplacedIds?: readonly string[];
 	readonly legend?: {
 		readonly cells: ReadonlyArray<{ readonly cell: string; readonly label: string; readonly recordIds: readonly string[] }>;
 		readonly omittedCells: number;
@@ -304,17 +303,10 @@ class MapMode extends ForceMode {
 		const active = this.reads.mapPlacement?.();
 		if (active?.legend === undefined) return null;
 		const placedIds: string[] = [];
-		const unplacedIds: string[] = active.unplacedIds === undefined ? [] : [...active.unplacedIds];
-		const unplacedSet = new Set(unplacedIds);
+		const unplacedIds: string[] = [];
 		for (const [id, place] of active.places) {
-			if (place.unplaced === true) {
-				if (!unplacedSet.has(id)) {
-					unplacedSet.add(id);
-					unplacedIds.push(id);
-				}
-			} else {
-				placedIds.push(id);
-			}
+			if (place.unplaced === true) unplacedIds.push(id);
+			else placedIds.push(id);
 		}
 		return {
 			placed: this.recordsOf(placedIds),
