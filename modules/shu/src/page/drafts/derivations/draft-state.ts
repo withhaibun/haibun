@@ -152,11 +152,13 @@ export function clashingIn(updates: Iterable<TDraftUpdate>): Set<string> {
 	return clashing;
 }
 
-/** Returns the place in `texts` of the text an update was written on: the first that has the digest the update states and wasn't replaced before
- *  the update was written, or -1 where `texts` doesn't hold it. A store writes an update only on the text it holds (`anchorWrites`), so the time it states
- *  only tells two equal texts apart. */
-const placeOf = (texts: readonly THeldText[], { sourceDigest, generatedAtTime }: TDraftUpdate): number =>
-	texts.findIndex(({ digest, replacedAt }) => digest === sourceDigest && (replacedAt === undefined || recordTimeMs(replacedAt) >= recordTimeMs(generatedAtTime)));
+/** Returns the place in `texts` of the text an update was written on, or -1 where `texts` doesn't hold one of the digest the update states. A store writes an
+ *  update only on the text it holds (`anchorWrites`). Its writer can state its time, so the time only tells equal texts apart: the place is the first
+ *  that wasn't replaced before that time, or the last of them where each was. */
+function placeOf(texts: readonly THeldText[], { sourceDigest, generatedAtTime }: TDraftUpdate): number {
+	const place = texts.findIndex(({ digest, replacedAt }) => digest === sourceDigest && (replacedAt === undefined || recordTimeMs(replacedAt) >= recordTimeMs(generatedAtTime)));
+	return place < 0 ? texts.map(({ digest }) => digest).lastIndexOf(sourceDigest) : place;
+}
 
 /** More changes than a page computes. */
 class PastComputed extends Error {}

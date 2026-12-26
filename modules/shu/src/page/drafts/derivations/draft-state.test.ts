@@ -124,6 +124,14 @@ describe("the state of a draft", () => {
 		expect(wordsOf(shown)).toContain("Rye (Secale) is a ");
 	});
 
+	it.each([
+		["later than the text was replaced", at(90)],
+		["that isn't a time", "soon"],
+	])("holds an update on the text its digest names, where its writer stated a time %s", (_stated, generatedAtTime) => {
+		const update = { ...updateOf("typed", typed("typed", start, "Rye", " (Secale)"), RYE), generatedAtTime };
+		expect(shownIn(heldTexts(RYE, `${RYE}It is sown in autumn.\n`), [update])).toBe("Rye (Secale) is a grass.\nIt is hardy.\nIt is sown in autumn.\n");
+	});
+
 	it("starts again from a text that another write states, where nobody has typed a word", () => {
 		const other = "Rye is a cereal.\nIt is hardy.\n";
 		const cleared = [updateOf("typed", typed("typed", start, "Rye", "!"), RYE)];
