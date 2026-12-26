@@ -24,7 +24,7 @@ import { Text, configureTextBuilder } from "troika-three-text";
 import type { TCarriedLabelFont } from "../../../domains/hydration.js";
 import { UNCOVERED_FLAGS, coveredText, symbolFonts } from "../../../derivations/carried-label-font.js";
 import { FULL_BURN, GLOW_SPREAD, type GlowThree, MarkGlow, makeGlow } from "../derivations/highlight.js";
-import type { LabelVisual, NodeVisual, Obj3D, TPlaneExtent, TReach } from "../domains/graph-types.js";
+import type { LabelVisual, NodeVisual, Obj3D, TLitMark, TPlaneExtent, TReach } from "../domains/graph-types.js";
 import { LABEL_PLATE_PAD } from "../derivations/layout-forces.js";
 import { highlightRecolor, type TMarkColors } from "./scene-theme.js";
 
@@ -333,17 +333,17 @@ function drawnWithLabels(shape: TPlaneExtent, labels: readonly LabelVisual[]): T
 	}, shape);
 }
 
-/** Wrap a painted mark (a sprite or a mesh, the non-chip marks) as a NodeVisual: it raycasts as itself, dims through its
- *  material, and billboards natively (a sprite) or is a fixed 3D bar, so facing the camera turns only its `labels`.
+/** Wrap a painted mark (a sprite or a mesh, the non-chip marks) as a NodeVisual: it raycasts as itself, dims through
+ *  the parts that draw it (`lit`), and billboards natively (a sprite) or is a fixed 3D bar, so facing the camera turns only its `labels`.
  *  `highlight` supplies the THREE slice and colour the active-node glow is built from; the glow rides as a child of the
  *  mark, so it sizes with it (the focus magnifier scales the parent) and works for a painted mark exactly as for a chip. */
 export function spriteVisual(
-	painted: { object: Obj3D; labels: LabelVisual[]; shape: TPlaneExtent },
+	painted: { object: Obj3D; labels: LabelVisual[]; lit: readonly TLitMark[]; shape: TPlaneExtent },
 	highlight: { three: GlowThree; color: string; renderOrder: number; recolor: (on: boolean) => void },
 ): NodeVisual {
 	const obj = painted.object;
-	const material = obj.material;
-	if (material === undefined) throw new Error("spriteVisual: the painted mark has no material, so it can't be dimmed. paintMarkScene must build one.");
+	const [fill] = painted.lit;
+	if (fill === undefined) throw new Error("spriteVisual: the painted mark states no part that its light is drawn by, so it can't be dimmed. paintMarkScene must state each.");
 	const glow = new MarkGlow(
 		() => {
 			const g = makeGlow(highlight.three, highlight.color, highlight.renderOrder);
@@ -374,11 +374,10 @@ export function spriteVisual(
 			highlight.recolor(on);
 		},
 		get opacity() {
-			return material.opacity;
+			return fill.opacity;
 		},
 		set opacity(o: number) {
-			material.transparent = true;
-			material.opacity = o;
+			for (const part of painted.lit) part.opacity = o;
 		},
 		faceCamera(q) {
 			for (const label of painted.labels) label.faceCamera(q);

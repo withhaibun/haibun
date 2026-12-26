@@ -4,9 +4,8 @@
  * reader who prefers reduced motion, each mark takes its aim at once.
  */
 import { EFFECT_MS, easeInOutCubic } from "../domains/effects.js";
+import type { TLitMark } from "../domains/graph-types.js";
 
-/** What the scene lights: a node's visual, an edge, a label, or a material of a group's box. */
-export type TLitMark = { opacity: number };
 type TMove = { from: number; to: number; at: number };
 
 export class LightTween {

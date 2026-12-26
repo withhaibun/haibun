@@ -262,6 +262,15 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(() => paintMarkScene(chipMark({ kind: "mesh" }), deps)).toThrow(unimplementedMarkRefusal("mesh"));
 	});
 
+	it("states every part of a mark that its light is drawn by, so none stays lit as the mark goes dark", () => {
+		const { deps, labels } = harness();
+		const { lit, object } = boxShape(boxMark(40, { repeats: [{ dy: -14, dz: 80, zExtent: 20 }] }), deps);
+		expect(lit, "the fill, the outline and the name of each bar").toHaveLength(2 + labels.length);
+		expect(labels).toHaveLength(2);
+		for (const label of labels) expect(lit).toContain(label);
+		expect((object as unknown as RecBox).children).toHaveLength(1 + labels.length);
+	});
+
 	it("boxShape omits its child label when showLabel is false while preserving the coloured box geometry", () => {
 		const { deps, labels } = harness();
 		const painted = boxShape(boxMark(40), { ...deps, showLabel: false });

@@ -10,13 +10,13 @@ import type { NodeMark } from "../domains/graph-scene.js";
 import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET } from "../derivations/gantt-layout.js";
 import { chipTextHeight, collideRadius, type LayoutNode } from "../derivations/layout-forces.js";
 import type { THalfExtent } from "../derivations/grouping.js";
-import type { LabelVisual, TPlaneExtent } from "../domains/graph-types.js";
+import type { LabelVisual, TLitMark, TPlaneExtent } from "../domains/graph-types.js";
 import { markColors, type TMarkColors, type TScenePalette } from "./scene-theme.js";
 import type { TTextAnchor } from "./troika-label.js";
 
 type V3 = { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
 type Obj3D = { position: V3; scale: V3; renderOrder: number; add(o: Obj3D): void };
-type Mat = { depthTest: boolean; depthWrite: boolean };
+type Mat = TLitMark & { depthTest: boolean; depthWrite: boolean };
 type SpriteObj = Obj3D & { center: { set(x: number, y: number): void }; material: Mat };
 /** The slice of THREE the shapes construct (the scene's own AFRAME.THREE at runtime, a stub in tests). */
 export type ShapeThree = {
@@ -34,8 +34,8 @@ export type ShapeThree = {
 	LineSegments: new (geometry: unknown, material: unknown) => Obj3D & { rotation: V3 };
 	LineBasicMaterial: new (params: Record<string, unknown>) => TColored;
 };
-/** A material whose colour a highlight sets. */
-type TColored = { color: { set(css: string): void } };
+/** A material whose colour a highlight sets, and whose opacity its mark's light. */
+type TColored = TLitMark & { color: { set(css: string): void } };
 /** A plane geometry that turns about y, as THREE's does, returning itself. */
 type TTurnable<G> = { rotateY(angle: number): G };
 
@@ -80,8 +80,8 @@ export type NodeShapeDeps = {
 	flat: boolean;
 };
 
-/** A painted mark: its object, its labels and its extent, the colours it was painted in, and the call that paints it in others. */
-type TPainted = { object: Obj3D; labels: LabelVisual[]; shape: TPlaneExtent; colors: TMarkColors; recolor: (colors: TMarkColors) => void };
+/** A painted mark: its object, its labels, the parts its light is drawn by (each material and label), its extent, the colours it was painted in, and the call that paints it in others. */
+type TPainted = { object: Obj3D; labels: LabelVisual[]; lit: readonly TLitMark[]; shape: TPlaneExtent; colors: TMarkColors; recolor: (colors: TMarkColors) => void };
 /** Returns the extent of a shape `width` wide and `height` tall centred on the mark's point. */
 const centredShape = (width: number, height: number): TPlaneExtent => ({ right: [-width / 2, width / 2], up: [-height / 2, height / 2] });
 
@@ -135,7 +135,7 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 			if (label.halo !== undefined) label.halo = next.fill;
 		}
 	};
-	if (!d.showLabel) return { object: box, labels, shape, colors, recolor };
+	if (!d.showLabel) return { object: box, labels, lit: [fill, edge], shape, colors, recolor };
 	// A sequence participant's name is an upright HEADER centred above its vertical lifeline (screen-up is earliest-z
 	// there), as a sequence diagram reads. The label faces the camera, so the name stays legible from any orbit. A gantt row's name
 	// reads along its bar from the bar's start face and is cut to the bar's length. A bar too short for the name's first words keeps them,
@@ -151,7 +151,7 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 		box.add(label.object as unknown as Obj3D);
 		labels.push(label);
 	}
-	return { object: box, labels, shape, colors, recolor };
+	return { object: box, labels, lit: [fill, edge, ...labels], shape, colors, recolor };
 }
 
 /** How much of a faint lozenge's fill is drawn: a property the data doesn't use reads as present and unused. */
@@ -215,7 +215,7 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	sprite.renderOrder = d.renderOrder;
 	sprite.material.depthTest = false;
 	sprite.material.depthWrite = false;
-	return { object: sprite, labels: [], shape: centredShape(sprite.scale.x, sprite.scale.y), colors, recolor };
+	return { object: sprite, labels: [], lit: [sprite.material], shape: centredShape(sprite.scale.x, sprite.scale.y), colors, recolor };
 }
 
 /** Translate a backend-neutral NodeMark into a polymorphic three.js object: one builder per kind. A chip is the scene's

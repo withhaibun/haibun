@@ -130,6 +130,9 @@ export type TEdgeVisual = {
 	opacity: number;
 };
 
+/** What the scene lights: a node's visual, an edge, a label, or a material. */
+export type TLitMark = { opacity: number };
+
 /** The neutral outputs the scene emits; the host re-dispatches or acts on each. */
 export const GRAPH_SCENE_EVENT = {
 	/** A cluster node was clicked to expand its type: {type}. */
