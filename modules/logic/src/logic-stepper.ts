@@ -340,7 +340,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: `show holdings( in window {window: ${DOMAIN_TIME_WINDOW}})?`,
 			readsRecordsAt: Access.public,
 			description:
-				"Returns what the caller holds, by category: who it is, the actions and capabilities it holds, its credentials, the facts it reads, the work that is open, and what of these isn't settled. From the domains held it returns each domain that steps lead to, labelled reachable and not proved, since no step is called, and each step that leads on but for one action the caller lacks. Each record and count is one the caller reads, within the window of time where the line states one.",
+				"Returns what the caller holds, by category. Who it is, its capabilities and its credentials are the records that name the caller as their holder, with the actions it holds. Facts are those the caller reads, whoever stated them. Open work is what it reads that names no other holder. The last category is what the caller reads that isn't settled. From the domains held it returns each domain that steps lead to, labelled reachable and not proved, since no step is called, and each step that leads on but for one action the caller lacks. Each record and count is one the caller reads, within the window of time where the line states one.",
 			contract: { products: DOMAIN_HOLDINGS },
 			action: async ({ window }) => actionOKWithProducts(await holdingsOf(this.goalScope(), window, taskStatesPorts(this.getWorld()))),
 		},

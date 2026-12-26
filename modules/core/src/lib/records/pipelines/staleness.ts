@@ -65,7 +65,7 @@ import {
 } from "../derivations/dependencies.js";
 import { attemptDue, type TQueueAt, type TQueueStore } from "./queue.js";
 import { mergeAll, writeUnlessChanged } from "./write-many.js";
-import { readUpTo, recordOf, unreadRecords, type TRecordReader } from "./record-reads.js";
+import { recordOf, unreadRecords, type TRecordReader } from "./record-reads.js";
 import type { TReadAsInstance } from "../../steps/ports.js";
 import { holdsOneOf, pageBound, SortOrderSchema, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import type { TRefusalCause } from "../../domains/refusal.js";
@@ -135,29 +135,32 @@ export type TStaleReadPorts = Pick<TStalenessPorts, "asInstance"> & { readonly s
 const oneOf = (predicate: string, values: readonly string[]): TSearchCondition => ({ predicate, operator: "in", value: itemAt(values, 0), values: [...new Set(values)] });
 
 /** The latest invalidation that names each record of `records`, by the time of the write that started it, among those the call in force
- *  reads, by `curieOf` of the record. One read, latest first, so each record's first is its latest: of one record, its latest alone, and
- *  of several, up to `MAX_PAGE_ROWS` invalidations. Throws where the read of several holds more, as `readUpTo` does. */
+ *  reads, by `curieOf` of the record. One read of each type, latest first, so each record's first is its latest. Where the records have
+ *  more invalidations than one read returns, the read is made again for the records it found none of, so each read finds a further one. */
 async function latestInvalidations(store: TRecordReader, records: readonly TRecordName[]): Promise<Map<string, TInvalidation>> {
-	if (records.length === 0) return new Map();
-	const filters = [
-		oneOf(
-			"invalidatedType",
-			records.map(({ label }) => label),
-		),
-		oneOf(
-			"invalidatedId",
-			records.map(({ id }) => id),
-		),
-	];
-	const query = { label: INVALIDATION_LABEL, filters, sortBy: "atTime", sortOrder: "desc" as const, accessLevel: AccessQuery.all };
-	const vertices = records.length === 1 ? (await store.readRecords({ ...query, bound: pageBound(1), skipCount: true })).vertices : await readUpTo(store, query, MAX_PAGE_ROWS);
-	const named = new Set(records.map(curieOf));
 	const latest = new Map<string, TInvalidation>();
-	for (const vertex of vertices) {
-		const invalidation = InvalidationSchema.parse(vertex);
-		const key = curieOf({ label: invalidation.invalidatedType, id: invalidation.invalidatedId });
-		if (named.has(key) && !latest.has(key)) latest.set(key, invalidation);
-	}
+	const readType = async ([label, named]: [string, TRecordName[]]): Promise<void> => {
+		const left = new Set(named.map(({ id }) => id));
+		while (left.size > 0) {
+			const limit = left.size === 1 ? 1 : MAX_PAGE_ROWS;
+			const filters = [oneOf("invalidatedType", [label]), oneOf("invalidatedId", [...left])];
+			const { vertices } = await store.readRecords({
+				label: INVALIDATION_LABEL,
+				filters,
+				sortBy: "atTime",
+				sortOrder: "desc",
+				accessLevel: AccessQuery.all,
+				bound: pageBound(limit),
+				skipCount: true,
+			});
+			for (const vertex of vertices) {
+				const invalidation = InvalidationSchema.parse(vertex);
+				if (left.delete(invalidation.invalidatedId)) latest.set(curieOf({ label, id: invalidation.invalidatedId }), invalidation);
+			}
+			if (vertices.length < limit) return;
+		}
+	};
+	await Promise.all([...Map.groupBy(records, ({ label }) => label)].map(readType));
 	return latest;
 }
 
@@ -185,8 +188,8 @@ const flagsStale = (latest: TInvalidation | undefined): latest is TInvalidation 
 // flagged was written again is read as the instance, which states to the reader only that a record it reads was written.
 /** The invalidation that states each record of `records` stale to the call in force, by `curieOf` of the record: the latest that names
  *  it among those the call reads, where a write of a record it depends on started that invalidation and the record wasn't written again
- *  since. A record that is current, or of which the call doesn't read an invalidation, isn't among them. Two reads, whatever the count
- *  of records: the invalidations the call reads, and those of the flagged records read as the instance. */
+ *  since. A record that is current, or of which the call doesn't read an invalidation, isn't among them. Two reads of each type: the
+ *  invalidations the call reads, and those of the flagged records read as the instance. */
 export async function staleInvalidations(ports: TStaleReadPorts, records: readonly TRecordName[]): Promise<Map<string, TInvalidation>> {
 	const flagged = [...(await latestInvalidations(ports.store, records))].filter(([, latest]) => flagsStale(latest));
 	if (flagged.length === 0) return new Map();

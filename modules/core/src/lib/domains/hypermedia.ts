@@ -42,6 +42,7 @@ import {
 	type TRegisteredDomain,
 	type TRel,
 } from "./resources.js";
+import { HOLDING } from "./holding.js";
 import { hypermediaDomainMap, refTargetOf } from "./domains.js";
 import { jsonSchemaFor } from "./json-schema-of.js";
 import { unwrap, unwrapToShape, zodTypeLabel } from "./zod-unwrap.js";
@@ -145,6 +146,10 @@ export const instrumentationAndConfigurationRefusal = (label: string, domainKey:
 /** The refusal of a displayLabel that names neither a property nor an edge of the type. */
 export const displayLabelUnknownRefusal = (label: string, domainKey: string, displayLabel: string): string =>
 	`${persistedDomainNamed(label, domainKey)} declares displayLabel "${displayLabel}", which isn't one of its properties or edges`;
+
+/** The refusal of a holding whose `by` is neither an edge of the type nor its id, so it names nobody. */
+export const holderUnknownRefusal = (label: string, domainKey: string, by: string): string =>
+	`${persistedDomainNamed(label, domainKey)} declares that ${by} names who holds a record, which is neither one of its edges nor its id field`;
 
 /** The refusal of an instrumentation type whose status field the countedBy list leaves out, so its counts would not show how records ended. */
 export const statusUncountedRefusal = (type: string, status: string): string =>
@@ -420,6 +425,8 @@ const HypermediaConcernSchema = z.object({
 	/** True when the type keeps each text an edit replaces (`topology.keepsRevisions`), so a page offers to edit its text with others: a page that was offline
 	 *  reads from the kept texts what another write changed. */
 	keepsRevisions: z.boolean(),
+	/** The category of what a caller holds by the type's records (`topology.holding`), where the type declares it, so a view of what is held follows the type. */
+	holding: z.enum(HOLDING).optional(),
 	/** UI metadata: slot, component, JS source, etc. */
 	ui: z.record(z.string(), z.unknown()).optional(),
 	/** The calls each record of the type offers (`topology.links`), by the rel that names each, which a client follows by its step. */
@@ -544,6 +551,8 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 
 		if (topology.displayLabel !== undefined && properties[topology.displayLabel] === undefined && edges[topology.displayLabel] === undefined)
 			throw new Error(displayLabelUnknownRefusal(label, domainKey, topology.displayLabel));
+		const holder = topology.holding?.by;
+		if (holder !== undefined && holder !== topology.id && edges[holder] === undefined) throw new Error(holderUnknownRefusal(label, domainKey, holder));
 
 		// The domain's own description, carried onto its served schema: a type describes itself ONCE, and every surface:
 		// the type's view, a product's `_description`, a step's tool schema, reads that one text. A `.describe()` on the
@@ -573,6 +582,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			instrumentation: topology.instrumentation === true,
 			configuration: topology.configuration === true,
 			keepsRevisions: topology.keepsRevisions === true,
+			...(topology.holding === undefined ? {} : { holding: topology.holding.category }),
 			...(domain.ui ? { ui: domain.ui } : {}),
 			links: topology.links === undefined ? {} : topology.links,
 			description: domain.description,

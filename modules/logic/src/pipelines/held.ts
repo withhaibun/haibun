@@ -1,12 +1,13 @@
 /**
- * What the caller of a step holds, as every read of it takes it: the records of each type that declares what its reader holds, and the products of actuality's steps. A goal's proof and the
- * closure of steps start from it. Each read is one the caller makes, so it states no more than the caller reads.
+ * What the caller of a step holds, as every read of it takes it: the records of each type that declares what a caller holds by them, and the products of actuality's steps. A goal's proof
+ * and the closure of steps start from it. Each read is one the caller makes, so it states no more than the caller reads, and of a type whose records name their holder, the caller's own.
  */
 import { actualityFeatureOf } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { asDomainKey, DomainKeySchema, getPersistedDomains, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import type { THolding } from "@haibun/core/lib/domains/holding.js";
 import { FACT_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { writingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import { readIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
 import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import type { TRecordsPage } from "@haibun/core/lib/steps/domains/quad-types.js";
@@ -14,8 +15,8 @@ import type { THeld, THeldFact, THeldIndividual } from "../derivations/goals.js"
 import { LogicStore } from "./reads.js";
 
 type TPersisted = ReturnType<typeof getPersistedDomains>[number];
-/** The latest records the caller reads of a type that declares what its reader holds, with their count. */
-export type THeldPage = { readonly persisted: TPersisted; readonly holding: THolding; readonly page: TRecordsPage };
+/** The latest records the caller holds of a type that declares what a caller holds by them, with their count. */
+export type THeldPage = { readonly persisted: TPersisted; readonly category: THolding["category"]; readonly page: TRecordsPage };
 
 /** The key of the domain whose records persist as a type. */
 export const persistedKeyOf = ({ selectors }: Pick<TPersisted, "selectors">): TDomainKey => DomainKeySchema.parse(asDomainKey(selectors));
@@ -36,14 +37,18 @@ export class HeldReads {
 		this.store = new LogicStore(world.shared.getStore());
 	}
 
-	/** Returns the latest records the caller reads, up to `most`, of each type that declares what its reader holds. The products of steps are read by the domain each states (`products`),
-	 *  and not by the one type that holds them. */
+	/** Returns the latest records the caller holds, up to `most`, of each type that declares what a caller holds by them: those that name the call's principal as their holder, where the
+	 *  type states who holds a record, and else those the caller reads. The products of steps are read by the domain each states (`products`), and not by the one type that holds them. */
 	pages(window: TTimeWindow | undefined, most: number, skipCount = false): Promise<THeldPage[]> {
+		const principal = writingPrincipal(this.world);
 		return Promise.all(
 			getPersistedDomains(this.world.domains).flatMap((persisted) => {
 				const { holding, persistedAs } = persisted.topology;
 				if (holding === undefined || persistedAs === FACT_LABEL) return [];
-				return [this.store.latest(persistedAs, most, window, skipCount).then((page): THeldPage => ({ persisted, holding, page }))];
+				const { category, by } = holding;
+				if (by !== undefined && principal === undefined) return [];
+				const own = by === undefined || principal === undefined ? {} : { [by]: principal };
+				return [this.store.latest(persistedAs, most, window, skipCount, own).then((page): THeldPage => ({ persisted, category, page }))];
 			}),
 		);
 	}

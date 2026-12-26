@@ -119,7 +119,7 @@ export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
 		"A read statement that a subscriber registers at its read level. It is evaluated again whenever a record that its last evaluation read is written, so its verdict stays current with the store.",
 	topology: {
 		persistedAs: STANDING_QUERY_LABEL,
-		holding: HOLDING.fact,
+		holding: { category: HOLDING.fact },
 		plumbing: true,
 		configuration: true,
 		writtenByEngine: true,

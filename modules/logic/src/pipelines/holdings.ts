@@ -1,16 +1,17 @@
 /**
- * What the caller of a step holds, by category, and what follows from it: the records it reads of each type that declares what its reader holds, the actions it holds, the products of
+ * What the caller of a step holds, by category, and what follows from it: the records of each type that declares what a caller holds by them, the actions it holds, the products of
  * the steps of this actuality, and which of these aren't settled, then the domains that steps lead to from there. Each read is one the caller makes, so it states no more than the
  * caller reads.
  */
 import { actionsOf } from "@haibun/core/lib/domains/actions.js";
-import { callReadsEveryRecord, inCall, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
+import { callReadsEveryRecord, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
 import { DOMAIN_ALLOWED_ACTIONS, DomainKeySchema, persistedDomainOf, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { HOLDING, HOLDINGS_IN_ORDER, UNSETTLED } from "@haibun/core/lib/domains/holding.js";
 import type { THeldDomain, THeldRecord, THoldings } from "@haibun/core/lib/domains/holdings.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { FACT_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { writingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
 import { titledByOf } from "@haibun/core/lib/domains/title-sources.js";
 import { topologyEdges } from "@haibun/core/lib/domains/resources.js";
@@ -80,7 +81,7 @@ class Holder {
 
 	/** Returns the products of steps by the domain each states, in the category their own type declares. */
 	private ofSteps(facts: readonly THeldFact[]): THeldOf[] {
-		const category = persistedDomainOf(this.world.domains, FACT_LABEL)?.topology.holding;
+		const category = persistedDomainOf(this.world.domains, FACT_LABEL)?.topology.holding?.category;
 		if (category === undefined) throw new Error(`the type ${FACT_LABEL}, which the products of steps persist as, declares no holding. Declare one in its topology.`);
 		return [...Map.groupBy(facts, ({ domain }) => domain)].map(([domain, held]) => ({
 			category,
@@ -88,7 +89,8 @@ class Holder {
 		}));
 	}
 
-	/** Returns the records that the latest invalidations the caller reads state stale. */
+	/** Returns the records that the latest invalidations the caller reads state stale, those the caller reads now alone: an invalidation keeps the level it was written at, so one of a
+	 *  record that was moved to a more private level since, or removed, still names it. */
 	private async stale(): Promise<{ unsettled: TUnsettled[]; saturated: boolean }> {
 		if (!declaresType(this.world.domains, INVALIDATION_LABEL)) return { unsettled: [], saturated: false };
 		const page = await this.store.latest(INVALIDATION_LABEL, MAX_PAGE_ROWS, this.window);
@@ -98,7 +100,9 @@ class Holder {
 				return declaresType(this.world.domains, label) ? [[curieOf({ label, id }), { label, id }]] : [];
 			}),
 		);
-		const stale = await staleOfRecords(this.staleness, [...named.values()]);
+		const unread = new Set((await this.store.unread([...named.values()])).map(curieOf));
+		const read = [...named].flatMap(([curie, name]) => (unread.has(curie) ? [] : [name]));
+		const stale = await staleOfRecords(this.staleness, read);
 		const unsettled = [...stale].map(([curie, { atTime }]) => {
 			const name = valueAt(named, curie, "the records whose staleness was read");
 			return this.unsettled(name, VERDICT.unknown, staleSaid(name, atTime));
@@ -128,7 +132,7 @@ class Holder {
 		const reads = new HeldReads(this.world);
 		const [pages, facts, stale, unproved] = await Promise.all([reads.pages(this.window, MOST_HELD), reads.products({ window: this.window }), this.stale(), this.unproved()]);
 		const absent = await this.absent(pages);
-		const records = pages.flatMap(({ persisted, holding: category, page: { vertices, total, saturated } }): THeldOf[] =>
+		const records = pages.flatMap(({ persisted, category, page: { vertices, total, saturated } }): THeldOf[] =>
 			total === 0 ? [] : [{ category, held: { domain: persistedKeyOf(persisted), total, saturated, records: vertices.map((vertex) => listed(persisted, vertex)) } }],
 		);
 		const actions = actionsOf(this.scope.held);
@@ -149,7 +153,7 @@ class Holder {
 			references: referencesOf(this.world.domains),
 			held: [...suppliesOf({ facts, records: individualsOf(pages) }, this.world.domains).keys()],
 		};
-		const principal = inCall()?.principal;
+		const principal = writingPrincipal(this.world);
 		return {
 			principal: principal === undefined ? null : principal,
 			level: readCeiling(),

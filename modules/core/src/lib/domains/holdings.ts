@@ -10,7 +10,7 @@ import { declareDomain } from "./declared-at.js";
 import type { TDomainDefinition } from "./domain-definition.js";
 import { DomainKeySchema } from "./domains.js";
 import { HOLDINGS_IN_ORDER } from "./holding.js";
-import { VERDICT } from "./protocol.js";
+import { shownIn, VERDICT } from "./protocol.js";
 import { IndividualAddressSchema } from "./references.js";
 import { TimeWindowSchema } from "../records/domains/time-window.js";
 import { StepMethodSchema } from "../steps/domains/step-method.js";
@@ -53,7 +53,13 @@ export type THeldCategory = z.infer<typeof HeldCategorySchema>;
 export const DOMAIN_HOLDINGS = "holdings";
 export const HoldingsSchema = z
 	.strictObject({
-		principal: z.string().min(1).nullable().describe("The principal whose key the call proved, or null where it proved none."),
+		principal: z
+			.string()
+			.min(1)
+			.nullable()
+			.describe(
+				"The principal whose holdings these are: the one whose key the call proved, or the one the instance acts as in a call of its own. Null where the caller proved no key.",
+			),
 		level: AccessLevelSchema.describe("The narrowest level the caller reads, which bounds each record and count."),
 		window: TimeWindowSchema.optional(),
 		categories: z.array(HeldCategorySchema).length(HOLDINGS_IN_ORDER.length),
@@ -62,6 +68,8 @@ export const HoldingsSchema = z
 	})
 	.describe("What a caller holds, by category, and the domains that steps lead to from there, each reachable and none proved.");
 export type THoldings = z.infer<typeof HoldingsSchema>;
+/** What a caller holds as a reader of the step's products reads it. */
+export const ShownHoldingsSchema = shownIn(HoldingsSchema);
 export const holdingsDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [DOMAIN_HOLDINGS],
 	schema: HoldingsSchema,

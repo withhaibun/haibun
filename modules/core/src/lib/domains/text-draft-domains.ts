@@ -26,7 +26,7 @@ export const textDraftDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A draft of a record's text that people edit together. It names the text it changes, and its updates hold the words nobody has saved as the text yet.",
 	topology: {
 		persistedAs: TEXT_DRAFT_LABEL,
-		holding: HOLDING.workspace,
+		holding: { category: HOLDING.workspace },
 		plumbing: true,
 		displayLabel: DRAFT_SOURCE,
 		type: PROV_ENTITY,

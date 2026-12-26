@@ -35,7 +35,7 @@ export const savedDeclarationDomainDefinition: TDomainDefinition = declareDomain
 		"What a saved declaration declares, a waypoint with its proof and its wayfare or a type, as its statements in order. The statements are declared again when each feature starts after a restart.",
 	topology: {
 		persistedAs: SAVED_DECLARATION_LABEL,
-		holding: HOLDING.fact,
+		holding: { category: HOLDING.fact },
 		accessLevel: SAVED_DECLARATION_LEVEL,
 		type: PROV_PLAN,
 		id: "id",

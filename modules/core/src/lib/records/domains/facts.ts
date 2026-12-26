@@ -37,7 +37,7 @@ export const factDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A product of a step, by its domain. It links the step that produced it.",
 	topology: {
 		persistedAs: FACT_LABEL,
-		holding: HOLDING.fact,
+		holding: { category: HOLDING.fact },
 		type: PROV_ENTITY,
 		id: FACT_FIELD.id,
 		instrumentation: true,

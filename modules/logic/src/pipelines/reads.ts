@@ -117,9 +117,12 @@ export class LogicStore {
 		};
 	}
 
-	/** Returns the latest records of `label` the caller reads, up to `most`, those of `window` where one is stated, with their count unless `skipCount`. */
-	latest(label: string, most: number, window: TTimeWindow | undefined, skipCount = false): Promise<TRecordsPage> {
-		return this.store.readRecords(GraphQuerySchema.parse({ label, bound: pageBound(most), accessLevel: AccessQuery.all, skipCount, ...(window === undefined ? {} : { window }) }));
+	/** Returns the latest records of `label` the caller reads, up to `most`, those of `window` where one is stated and those that hold each value of `stated`, with their count unless
+	 *  `skipCount`. */
+	latest(label: string, most: number, window: TTimeWindow | undefined, skipCount = false, stated: Readonly<Record<string, string>> = {}): Promise<TRecordsPage> {
+		return this.store.readRecords(
+			GraphQuerySchema.parse({ label, bound: pageBound(most), accessLevel: AccessQuery.all, skipCount, filters: equalTo(stated), ...(window === undefined ? {} : { window }) }),
+		);
 	}
 
 	/** Returns those of `names` whose record the caller doesn't read. */

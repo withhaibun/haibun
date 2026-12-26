@@ -15,6 +15,7 @@ import {
 	displayLabelUnknownRefusal,
 	generatedAtDerivedRefusal,
 	generatedAtOptionalRefusal,
+	holderUnknownRefusal,
 	instrumentationAndConfigurationRefusal,
 	startTimeAmbiguousRefusal,
 } from "./hypermedia.js";
@@ -39,6 +40,7 @@ import {
 import { ACTOR_BY_NEEDS_ACTOR_EDGE, ACTOR_EDGE_NEEDS_ACTOR_BY, IncomingTallySchema } from "./index-view.js";
 import { inlineInputRefusal, runsImmediatelyRefusal } from "./call-links.js";
 import { fieldsUnnamedRefusal, prefixUnboundRefusal, tagUnclaimedRefusal } from "./context-terms.js";
+import { HOLDING, type THolding } from "./holding.js";
 import { itemAt } from "./item-at.js";
 import { contentHash } from "./content-address.js";
 import type { TDomainDefinition, THypermediaTopology, TIncomingTally } from "./resources.js";
@@ -201,6 +203,27 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 			resolveOrigin,
 		);
 		expect(() => buildConcernCatalog(domains, [])).toThrow(displayLabelUnknownRefusal("Thing", "thing", "exact"));
+	});
+
+	it("rejects a holding whose holder is neither an edge of the type nor its id, since nobody would hold a record of it", () => {
+		const heldBy = (by: string) => {
+			const topology: THypermediaTopology = {
+				persistedAs: "Thing",
+				accessLevel: Access.private,
+				id: "id",
+				holding: { category: HOLDING.credential, by },
+				properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
+				edges: { holder: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true } },
+			};
+			const schema = z.object({ id: z.string(), generatedAtTime: z.string() });
+			return () =>
+				buildConcernCatalog(mapDefinitionsToDomains([principalDomainDefinition, declareDomain({ selectors: ["thing"], description: "d", schema, topology })], resolveOrigin), []);
+		};
+		expect(heldBy("keeper")).toThrow(holderUnknownRefusal("Thing", "thing", "keeper"));
+		for (const by of ["holder", "id"]) expect(heldBy(by)().persisted.Thing?.holding).toBe(HOLDING.credential);
+		// @ts-expect-error a type whose records are a caller's credentials states who holds each
+		const unheld: THolding = { category: HOLDING.credential };
+		expect(unheld.by).toBeUndefined();
 	});
 
 	it("picks the shortest non-empty body as the concise summary", () => {

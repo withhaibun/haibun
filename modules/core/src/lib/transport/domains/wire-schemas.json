@@ -4478,6 +4478,16 @@
 						"keepsRevisions": {
 							"type": "boolean"
 						},
+						"holding": {
+							"type": "string",
+							"enum": [
+								"identity",
+								"authority",
+								"credential",
+								"fact",
+								"workspace"
+							]
+						},
 						"ui": {
 							"type": "object",
 							"propertyNames": {

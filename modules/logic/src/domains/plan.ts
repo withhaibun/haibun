@@ -33,7 +33,7 @@ export const planDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A plan toward a goal: the goal, the principal that began it, and the facts its calls asserted",
 	topology: {
 		persistedAs: PLAN_LABEL,
-		holding: HOLDING.workspace,
+		holding: { category: HOLDING.workspace, by: PLAN_FIELD.owner },
 		type: PROV_PLAN,
 		id: PLAN_FIELD.id,
 		// A plan is written at the read ceiling of the caller that begins or advances it, which can be any level.
