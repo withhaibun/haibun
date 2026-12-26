@@ -104,6 +104,12 @@ async function actsAs(world: TPartyWorld, call: TCallContext | undefined, { did,
 	return delegated === true || (stated && (delegated === undefined || delegated.unrooted === true)) ? true : delegated;
 }
 
+/** Whether somebody acts as the party `did` now: the controller of its one standing root, or this instance where no root over it was ever recorded. */
+async function isSomebodys({ runtime }: TPartyWorld, did: string): Promise<boolean> {
+	const held = await getAuthority(runtime)?.delegatedBy({ did }, []);
+	return held === undefined || held === true || held.unrooted === true || held.controlledBy !== undefined;
+}
+
 /** Returns the DID that the record at `stated` names now, or undefined where the store doesn't hold it, or its type doesn't mark the field `signsAs`. */
 async function statedIn({ domains, shared }: TPartyWorld, { of, id, field }: TPartyStated): Promise<string | undefined> {
 	const domain = persistedDomainOf(domains, of.label);
@@ -120,12 +126,14 @@ export async function actingParty(world: TPartyWorld, source: TPartySource): Pro
 	const call = inCall();
 	if ("of" in source) {
 		const did = call?.step !== undefined && !isOwnWork(call) ? undefined : await statedIn(world, source);
-		if (did !== undefined) return did;
+		if (did !== undefined && (await isSomebodys(world, did))) return did;
 		const { id, field, of } = source;
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: of.label, id } },
 			PROVE_KEY,
-			`the store holds no ${of.label} "${id}" whose ${field}, written by its own steps, names a party that this call may sign as, so nothing is signed`,
+			did === undefined
+				? `the store holds no ${of.label} "${id}" whose ${field}, written by its own steps, names a party that this call may sign as, so nothing is signed`
+				: `the ${field} of the ${of.label} "${id}" names a party whose root is revoked or isn't the only one, so nobody acts as it and nothing is signed`,
 		);
 	}
 	const { did, action } = source;

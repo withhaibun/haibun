@@ -48,8 +48,8 @@ const asked: TPartyAction = { did: WREN, action: ISSUE };
 const REVOKED = Symbol("a revoked root");
 const domains = mapDefinitionsToDomains([...WRITER_DEFINITIONS, OUTBOX_DEFINITION], resolveOrigin);
 
-/** A world with an empty store, whose verifier reads `delegated`, the keys that Wren delegated issuing to, as each is now, and `root`, who controls Wren's standing root, or that the root is revoked. */
-function worldWhere(delegated: Set<string>, root?: string | typeof REVOKED) {
+/** A world with an empty store, whose verifier reads `delegated`, the keys that Wren delegated issuing to, as each is now, and `rooted`, who controls Wren's standing root, or that the root is revoked. */
+function worldWhere(delegated: Set<string>, rooted?: string | typeof REVOKED | (() => string | typeof REVOKED | undefined)) {
 	const authority = new SessionAuthority(actualityClock());
 	authority.registerVerifier(
 		stubVerifier({
@@ -57,6 +57,7 @@ function worldWhere(delegated: Set<string>, root?: string | typeof REVOKED) {
 			delegatedBy: ({ did, action }, delegates) => {
 				if (did !== WREN) return Promise.resolve(FAKE_UNDELEGATED);
 				const { delegatingStep, ...unrooted } = FAKE_UNDELEGATED;
+				const root = typeof rooted === "function" ? rooted() : rooted;
 				const holds = delegates.some((key) => key === root || (action === ISSUE && delegated.has(key)));
 				return Promise.resolve(holds || { delegatingStep, ...(root === undefined ? unrooted : root === REVOKED ? {} : { controlledBy: root }) });
 			},
@@ -300,9 +301,9 @@ describe("a party read again at each use", () => {
 
 describe("the party that a record states, for a signature made after the step that wrote it", () => {
 	const stated: TPartyStated = { of: OutboxRecord, id: "message-1", field: "sender" };
-	/** A world whose store holds a message that a step wrote as Wren, and the write of one that names `sender`. */
-	async function worldHolding() {
-		const world = worldWhere(new Set());
+	/** A world whose store holds a message that a step wrote as Wren, and the write of one that names `sender`. `roots` is who controls Wren's root as it is now. */
+	async function worldHolding(roots: { over?: string | typeof REVOKED } = {}) {
+		const world = worldWhere(new Set(), () => roots.over);
 		const store = world.shared.getStore();
 		const naming = (sender: string) =>
 			store.merge({ "@type": OUTBOX, id: stated.id, sender, replyTo: WREN, generatedAtTime: "2026-12-25T00:00:00.000Z", accessLevel: Access.private });
@@ -372,6 +373,20 @@ describe("the party that a record states, for a signature made after the step th
 				}
 			});
 		}
+	});
+
+	it("is nobody's once the party's root is revoked, though the record was written before, and stays the party's while its root stands", async () => {
+		const roots: { over?: string | typeof REVOKED } = {};
+		const { world } = await worldHolding(roots);
+		const signers: [string, () => Promise<unknown>][] = [
+			["a tick", () => inTick(world, () => refusedOf(actingParty(world, stated)))],
+			["a public route", () => runInCall(REQUEST_CALL, () => refusedOf(actingParty(world, stated)))],
+			["a feature's step", () => itself(() => refusedOf(actingParty(world, stated)))],
+		];
+		roots.over = MALLORY;
+		for (const [who, signs] of signers) expect(await signs(), `${who}, under a standing root`).toBeUndefined();
+		roots.over = REVOKED;
+		for (const [who, signs] of signers) expect(await signs(), who).toMatchObject({ ...unstated(stated.id), message: expect.stringContaining("root") });
 	});
 
 	it("is written by a step that acts as the party alone: another caller's write of the field is refused", async () => {
