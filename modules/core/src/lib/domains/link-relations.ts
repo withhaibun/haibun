@@ -116,6 +116,7 @@ import {
 	SCHEMA_BY_DAY,
 	SCHEMA_BY_MONTH,
 	SCHEMA_BY_MONTH_DAY,
+	SCHEMA_CONTAINED_IN_PLACE,
 	SCHEMA_CONTENT_LOCATION,
 	SCHEMA_END_DATE,
 	SCHEMA_EVENT_SCHEDULE,
@@ -369,6 +370,8 @@ export const LinkRelations = {
 	AS_WKT: { rel: "asWKT", uri: GEOSPARQL_AS_WKT, range: REL_RANGE.literal },
 	BOX: { rel: "box", uri: SCHEMA_BOX, range: REL_RANGE.literal },
 	CONTENT_LOCATION: { rel: "contentLocation", uri: SCHEMA_CONTENT_LOCATION, range: REL_RANGE.iri },
+	// The place that contains a place (https://schema.org/containedInPlace), where `location` states where an event or an organization is.
+	CONTAINED_IN_PLACE: { rel: "containedInPlace", uri: SCHEMA_CONTAINED_IN_PLACE, range: REL_RANGE.iri },
 	SPATIAL_COVERAGE: { rel: "spatialCoverage", uri: SCHEMA_SPATIAL_COVERAGE, range: REL_RANGE.iri },
 	ORGANIZER: { rel: "organizer", uri: SCHEMA_ORGANIZER, range: REL_RANGE.literal },
 	ATTENDEE: { rel: "attendee", uri: SCHEMA_ATTENDEE, range: REL_RANGE.literal },
@@ -521,6 +524,11 @@ export const LinkRelations = {
 /** Every declared relation, keyed by its rel. It is built once because every projected property of every record looks
  *  up its rel, and a lookup would otherwise scan the whole vocabulary. */
 const RELATION_BY_REL: ReadonlyMap<string, (typeof LinkRelations)[keyof typeof LinkRelations]> = new Map(Object.values(LinkRelations).map((entry) => [entry.rel, entry]));
+
+/** The relations that link a record to the place it is at, so a record without a position takes that of the place. */
+export const PLACE_LINK_RELS: ReadonlySet<string> = new Set(
+	[LinkRelations.LOCATION, LinkRelations.CONTENT_LOCATION, LinkRelations.SPATIAL_COVERAGE, LinkRelations.CONTAINED_IN_PLACE].map(({ rel }) => rel),
+);
 
 /** The namespaces of the standards and of haibun's own terms, by prefix. */
 const TERM_NAMESPACES: Readonly<Record<string, string>> = { ...NAMESPACE, [HAIBUN_PREFIX]: HAIBUN_NS };

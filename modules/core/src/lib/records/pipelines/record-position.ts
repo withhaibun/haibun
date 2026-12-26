@@ -1,10 +1,11 @@
 /**
  * Resolves a record's WGS84 position directly from its declared `schema:latitude`/`schema:longitude` fields or indirectly
- * through its declared location edges (`schema:location`, `schema:contentLocation`, `schema:spatialCoverage`) read at
+ * through its declared edges to a place (`PLACE_LINK_RELS`) read at
  * `AccessQuery.all`, so the active caller's limit alone decides which linked `Place` records are visible. A linked `Place`
  * outside the caller's access limit leaves the record unplaced with nothing naming the place.
  */
-import { AccessQuery, LinkRelations } from "../../domains/resources.js";
+import { AccessQuery } from "../../domains/resources.js";
+import { PLACE_LINK_RELS } from "../../domains/link-relations.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
 import type { TReadDeclaration, TReadDeclarations } from "../derivations/read-records.js";
 import { positionFromFields, type TPosition } from "../derivations/spatial-cell.js";
@@ -15,13 +16,11 @@ type TResolvedPosition = ({ readonly placed: true } & TPosition) | { readonly pl
 
 const UNPLACED: TResolvedPosition = { placed: false };
 
-const LOCATION_EDGE_RELS: ReadonlySet<string> = new Set([LinkRelations.LOCATION.rel, LinkRelations.CONTENT_LOCATION.rel, LinkRelations.SPATIAL_COVERAGE.rel]);
-
 /** Collects linked record names across location edges in declaration order, reusing `referencedNames` and single-range string IDs. */
 function locationTargetsOf(record: Readonly<Record<string, unknown>>, declaration: TReadDeclaration): TRecordName[] {
 	const targets: TRecordName[] = [];
 	for (const [edgeField, edgeDecl] of Object.entries(declaration.concern.edges)) {
-		if (!LOCATION_EDGE_RELS.has(edgeDecl.rel)) continue;
+		if (!PLACE_LINK_RELS.has(edgeDecl.rel)) continue;
 		const raw = record[edgeField];
 		if (raw === undefined || raw === null) continue;
 		const refs = referencedNames(raw);

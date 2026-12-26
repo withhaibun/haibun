@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
+import { LinkRelations, PLACE_LINK_RELS } from "@haibun/core/lib/domains/link-relations.js";
 import { resolveSpatialPlacement, unplacedIdsOf, type TSpatialCatalog, type TSpatialTypeMeta } from "./spatial-placement.js";
 
 const catalog: TSpatialCatalog = {
@@ -63,6 +63,16 @@ describe("spatial placement", () => {
 		const resB = resolveSpatialPlacement(nodes, edgesB, catalog);
 		expect(resA.places.get("ev")).toEqual(resB.places.get("ev"));
 		expect(resA.places.get("ev")).toMatchObject({ latitude: 43.65, longitude: -79.38 });
+	});
+
+	it.each([...PLACE_LINK_RELS])("places a record without a position at the place that its %s names", (rel) => {
+		const nodes = [
+			{ id: "linked", type: "Linked", properties: {} },
+			{ id: "toronto", type: "CustomSpot", properties: { lat: 43.65, lon: -79.38 } },
+		];
+		const typeMeta = (type: string) => (type === "Linked" ? { edges: { at: { rel } } } : catalog.typeMeta(type));
+		const { places } = resolveSpatialPlacement(nodes, [{ from: "linked", to: "toronto", predicate: "at" }], { typeMeta });
+		expect(places.get("linked")).toMatchObject({ latitude: 43.65, longitude: -79.38 });
 	});
 
 	it("places unlocated, hidden-place, and unsupported-CRS records in the outOfPicture station", () => {

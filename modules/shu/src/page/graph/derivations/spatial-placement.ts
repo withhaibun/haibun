@@ -2,14 +2,14 @@
  * Pure spatial placement of visible graph nodes for `VIEW.map`.
  *
  * Reuses core's `positionFromFields` with each type's declared property relations (`rels`), parses declared
- * `geosparql:asWKT` and `schema:box` geometries via `spatial-geometry.ts`, and follows declared location edges
- * (`schema:location`, `schema:contentLocation`, `schema:spatialCoverage`) strictly in declaration order over
+ * `geosparql:asWKT` and `schema:box` geometries via `spatial-geometry.ts`, and follows declared edges to a place
+ * (`PLACE_LINK_RELS`) strictly in declaration order over
  * visible nodes alone. A record whose linked `Place` is hidden by access control resolves identically to an
  * unplaced record, and both (plus Web Mercator latitudes beyond `MERCATOR_MAX_LAT`) sit in the
  * `READ_STATE.outOfPicture` margin station beside the map frame.
  */
 import type { GeoPermissibleObjects } from "d3-geo";
-import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
+import { LinkRelations, PLACE_LINK_RELS } from "@haibun/core/lib/domains/link-relations.js";
 import { cellKeyOf, positionFromFields } from "@haibun/core/lib/records/derivations/spatial-cell.js";
 import { SPATIAL_DENSITY_PREFIX_LENGTH } from "../domains/scene-mode.js";
 import { parseGeoBoxGeometry, parseWktGeometry } from "./spatial-geometry.js";
@@ -17,9 +17,6 @@ import { DEFAULT_FLAT_MAP, projectFlatMap, type TFlatMapOptions } from "./spatia
 
 /** Default geohash precision for aggregating visible placed points into summary density cells. */
 export const DEFAULT_SUMMARY_CELL_PRECISION = SPATIAL_DENSITY_PREFIX_LENGTH;
-
-const LOCATION_EDGE_RELS: readonly string[] = [LinkRelations.LOCATION.rel, LinkRelations.CONTENT_LOCATION.rel, LinkRelations.SPATIAL_COVERAGE.rel];
-const LOCATION_EDGE_REL_SET: ReadonlySet<string> = new Set(LOCATION_EDGE_RELS);
 
 /** Minimal catalog metadata needed to resolve a record's declared spatial fields and edges. */
 export type TSpatialTypeMeta = { readonly rels?: Readonly<Record<string, string>>; readonly edges?: Readonly<Record<string, { readonly rel: string }>> };
@@ -108,13 +105,13 @@ function orderedLocationTargets(node: TSpatialNodeInput, meta: TSpatialTypeMeta 
 	const targets: string[] = [];
 	if (meta?.edges !== undefined) {
 		for (const [edgeField, edgeDecl] of Object.entries(meta.edges)) {
-			if (!LOCATION_EDGE_REL_SET.has(edgeDecl.rel)) continue;
+			if (!PLACE_LINK_RELS.has(edgeDecl.rel)) continue;
 			const hits = outgoingByPredicate.get(edgeField) ?? outgoingByPredicate.get(edgeDecl.rel);
 			if (hits !== undefined && hits.length > 0) targets.push(...[...hits].sort());
 		}
 		return targets;
 	}
-	for (const rel of LOCATION_EDGE_RELS) {
+	for (const rel of PLACE_LINK_RELS) {
 		const hits = outgoingByPredicate.get(rel);
 		if (hits !== undefined && hits.length > 0) targets.push(...[...hits].sort());
 	}

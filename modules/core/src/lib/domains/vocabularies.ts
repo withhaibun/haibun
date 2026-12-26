@@ -509,6 +509,7 @@ export const SCHEMA_BY_DAY = "schema:byDay" as const;
 export const SCHEMA_BY_MONTH = "schema:byMonth" as const;
 export const SCHEMA_BY_MONTH_DAY = "schema:byMonthDay" as const;
 export const SCHEMA_COMPLETED_ACTION_STATUS = "schema:CompletedActionStatus" as const;
+export const SCHEMA_CONTAINED_IN_PLACE = "schema:containedInPlace" as const;
 export const SCHEMA_CONTENT_LOCATION = "schema:contentLocation" as const;
 export const SCHEMA_DESCRIPTION = "schema:description" as const;
 /** The days of the week as schema.org names them (https://schema.org/DayOfWeek), Monday first as ISO 8601 orders them. */
@@ -669,6 +670,7 @@ export const SPATIAL_PREDICATE_TERMS: readonly string[] = [
 	SCHEMA_LOCATION,
 	SCHEMA_CONTENT_LOCATION,
 	SCHEMA_SPATIAL_COVERAGE,
+	SCHEMA_CONTAINED_IN_PLACE,
 	GEO_LAT,
 	GEO_LONG,
 ];
