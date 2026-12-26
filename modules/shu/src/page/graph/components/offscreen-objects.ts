@@ -363,7 +363,7 @@ export class OffscreenObjects {
 		return { client, box };
 	}
 
-	/** Returns what of the marks the client point `pointer` hits, keeps hit marks shown, and lights the chip of an object it hits.
+	/** Returns what of the marks the client point `pointer` hits, and lights the chip of an object it hits.
 	 *  `reach` is how far the hit test reaches: "corridor" as a pointer travels from the record to a chip, which also hits the record, the spokes and
 	 *  the space around a chip; "chips" the chips and the space around them; "exact" the chips alone, as they are drawn, as the pointer is on a node of the scene. */
 	testPointer(pointer: { x: number; y: number }, reach: "corridor" | "chips" | "exact"): TOffscreenHit {
@@ -380,7 +380,6 @@ export class OffscreenObjects {
 		const travelsFrom = reach === "corridor" && record !== undefined && record.label === undefined ? record.node : undefined;
 		const recordBox = travelsFrom && pixels.box(travelsFrom, { width: offscreenChipWidth(travelsFrom.name), height: OFFSCREEN_CHIP_HEIGHT }, MIN_RECORD_PX);
 		const hit = offscreenHitAt(pointer, recordBox, targets, reach === "exact" ? 0 : HIT_REACH.chipPadding);
-		if (hit.kind !== "miss") this.keep();
 		const lit = hit.kind === "chip" || hit.kind === "spoke" ? hit.objectId : undefined;
 		for (const { placed, visual } of active.marks) visual.setHighlighted(placed.node.id === lit, FULL_BURN);
 		this.deps.markDirty("offscreen");

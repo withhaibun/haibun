@@ -17,6 +17,9 @@ const AT = { clientX: 0, clientY: 0 } as PointerEvent;
 const noMark: TScenePointerDeps["found"] = { pick: () => undefined, testPointer: () => ({ kind: "miss" }) };
 const markOf = (id: string): TScenePointerDeps["found"] => ({ pick: () => placed(id), testPointer: () => ({ kind: "chip", objectId: id }) });
 
+/** Marks that draw nothing and that no pointer hits. */
+const unseen: TScenePointerDeps["offscreen"] = { show: () => undefined, leave: () => undefined, keep: () => undefined, hide: () => undefined, ...noMark };
+
 /** A pointer over a clock whose timers a test fires by hand, with the calls it made on the scene. */
 function pointerOf(patch: Partial<TScenePointerDeps> = {}) {
 	const calls = {
@@ -35,12 +38,12 @@ function pointerOf(patch: Partial<TScenePointerDeps> = {}) {
 	let hover: string | null = null;
 	const nodes = new Map(["a", "b"].map((id) => [id, placed(id)]));
 	const deps: TScenePointerDeps = {
-		clock: { now: () => 0, elapsed: () => 0, after: (_ms, fn) => (timers.push(fn), () => undefined), frame: () => () => undefined },
+		clock: { now: () => 0, elapsed: () => 0, after: (_ms, fn) => (timers.push(fn), () => void timers.splice(timers.indexOf(fn), 1)), frame: () => () => undefined },
 		offscreen: {
+			...unseen,
 			show: ({ record, objects }) => void calls.shown.push({ ...(record && { record: record.node.id }), objects: objects.map(({ node }) => node.id) }),
 			leave: () => void calls.left++,
 			hide: () => void calls.hidden++,
-			...noMark,
 		},
 		found: noMark,
 		canvasRect: () => rect,
@@ -91,8 +94,16 @@ describe("ScenePointer", () => {
 		expect(calls.info).toEqual(["a", null]);
 	});
 
+	it("keeps the hover where the pointer returns to the record before the grace ends", () => {
+		const { pointer, timers, hover } = pointerOf();
+		pointer.hovered(placed("a"));
+		pointer.hovered(undefined, AT);
+		pointer.hovered(placed("a"), AT);
+		expect([timers.length, hover()]).toEqual([0, "a"]);
+	});
+
 	it("focuses and opens the object whose mark is under the pointer, whether the hovered record or a search names it", () => {
-		for (const patch of [{ offscreen: { show: () => undefined, leave: () => undefined, hide: () => undefined, ...markOf("b") } }, { found: markOf("b") }]) {
+		for (const patch of [{ offscreen: { ...unseen, ...markOf("b") } }, { found: markOf("b") }]) {
 			const { pointer, hover, calls } = pointerOf(patch);
 			pointer.hovered(undefined, AT);
 			expect(hover()).toBe("b");
@@ -113,12 +124,15 @@ describe("ScenePointer", () => {
 		expect([calls.hidden, calls.opened, calls.ground]).toEqual([1, [], 1]);
 	});
 
-	it("ends the hover when the pointer leaves the canvas", () => {
-		const { pointer, hover, calls } = pointerOf();
+	it("ends the hover when the pointer leaves the canvas, whose marks shimmer before they go", () => {
+		const { pointer, hover, calls, timers } = pointerOf();
 		pointer.hovered(placed("a"));
 		pointer.left();
 		expect(hover()).toBeNull();
 		expect(calls.info.at(-1)).toBeNull();
+		expect([calls.left, calls.hidden]).toEqual([1, 0]);
+		timers[0]?.();
+		expect(calls.hidden).toBe(1);
 	});
 
 	it("marks what the hovered record names, then what the selected one does where the hover ends", () => {
@@ -137,6 +151,17 @@ describe("ScenePointer", () => {
 			return calls.left;
 		};
 		expect([left(null), left("b"), left("a")]).toEqual([1, 1, 0]);
+	});
+
+	it("leaves the selected record's marks still where a hover on one of them ends", () => {
+		const calls = { left: 0 };
+		let hits: ReturnType<TScenePointerDeps["found"]["testPointer"]> = { kind: "chip", objectId: "b" };
+		const { pointer, timers } = pointerOf({ selectedId: () => "a", offscreen: { ...unseen, leave: () => void calls.left++, testPointer: () => hits } });
+		pointer.rest();
+		pointer.hovered(undefined, AT);
+		hits = { kind: "miss" };
+		pointer.hovered(undefined, AT);
+		expect([timers.length, calls.left]).toEqual([1, 0]);
 	});
 
 	it("marks the selected record itself, alone, where the picture leaves it outside, beside what a hover names", () => {
@@ -159,15 +184,7 @@ describe("ScenePointer", () => {
 
 	it("reaches the space around a chip only off a node, and the spokes only during a hover", () => {
 		const reaches: string[] = [];
-		const { pointer } = pointerOf({
-			offscreen: {
-				show: () => undefined,
-				leave: () => undefined,
-				hide: () => undefined,
-				pick: () => undefined,
-				testPointer: (_at, reach) => (reaches.push(reach), { kind: "miss" }),
-			},
-		});
+		const { pointer } = pointerOf({ offscreen: { ...unseen, testPointer: (_at, reach) => (reaches.push(reach), { kind: "miss" }) } });
 		pointer.hovered(undefined, AT);
 		pointer.hovered(placed("a"), AT);
 		pointer.hovered(undefined, AT);
