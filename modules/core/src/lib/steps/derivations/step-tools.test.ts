@@ -44,7 +44,7 @@ describe("a step's descriptor", () => {
 		expect(() => stepDeclaration(stepper, "unnamed", stepper.steps.unnamed, world)).toThrow(FORMATS_NOT_NAMED);
 	});
 
-	it("states each type its contract names whose records it changes once, and none for a change of a relation or of the type a parameter names", async () => {
+	it("states each type its contract names whose records it changes once, and that it changes any type where a parameter or a unit it is given names the type", async () => {
 		const changes = [recordChange("Audit"), { persistedAs: "Order", key: "total" }, { persistedAs: "Order", key: "due" }, relationChange("mentions"), typeOfChange("label")];
 		class ChangingStepper extends AStepper {
 			description = "A step whose contract lists what it changes, and one whose contract lists nothing.";
@@ -56,7 +56,10 @@ describe("a step's descriptor", () => {
 		const world = getDefaultWorld();
 		const stepper = new ChangingStepper();
 		await stepper.setWorld(world, [stepper]);
-		const changedBy = (key: "renew" | "check") => stepDeclaration(stepper, key, stepper.steps[key], world).descriptor.contract?.changes;
-		expect([changedBy("renew"), changedBy("check")]).toEqual([["Audit", "Order"], undefined]);
+		const changedBy = (key: "renew" | "check") => {
+			const { read: _read, ...contract } = stepDeclaration(stepper, key, stepper.steps[key], world).descriptor.contract ?? {};
+			return contract;
+		};
+		expect([changedBy("renew"), changedBy("check")]).toEqual([{ changes: ["Audit", "Order"], changesAnyType: true }, {}]);
 	});
 });

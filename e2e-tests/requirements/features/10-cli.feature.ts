@@ -23,7 +23,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A run repeats the features whose reads changed" }),
 		"A run reads each feature's last trace, so after a change to one feature it runs that feature, and the features that read what it wrote, alone.",
-		`note that "second" in ${GROUP} has changed`,
+		`note that the tests in ${GROUP} matching "second" have changed`,
 		`run all the tests in ${GROUP}`,
 		'until the test run has passed within "120s"',
 		"given examined as examine the test run",

@@ -24,7 +24,7 @@ import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-t
 import { itemAt } from "../../domains/item-at.js";
 import { callerAt, runInCall } from "../../domains/capability-context.js";
 import { EgressRefused } from "../../adapters/egress-gate.js";
-import { readAction } from "../../domains/actions.js";
+import { NamedActionSchema, readAction } from "../../domains/actions.js";
 import { Access, NOTE_LABEL } from "../../domains/resources.js";
 import { PRESENTED_ASSERTION_HEADER } from "../../domains/signature-header.js";
 
@@ -99,14 +99,15 @@ describe("RpcClient.call", () => {
 		expect(JSON.parse(String(itemAt(calls, 1).init?.body)), "the read of the host's steps").not.toHaveProperty("ofFeature");
 	});
 
-	it("carries the caller's audience, types and turn, which confine the host's reads and posts", async () => {
+	it("carries the caller's audience, types and turn, and the actions that a person confirms, which confine the host's reads and posts and hold what its steps do", async () => {
 		const CIRCLE = "https://a.example/actors/circle";
 		const { fetchImpl, calls } = makeFakeFetch([
 			{ ok: true, bodyText: "{}" },
 			{ ok: true, bodyText: "{}" },
 		]);
 		const client = new RpcClient({ baseUrl: "http://host", timing: HOST_CALL_TIMING, fetchImpl });
-		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, reads: [NOTE_LABEL], turn: aTurn(Access.private) });
+		const confirming = [NamedActionSchema.parse("Records:delete")];
+		const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, audience: CIRCLE, reads: [NOTE_LABEL], turn: aTurn(Access.private), confirming });
 		await runInCall(confined, () => client.call("Stepper-read", {}, z.object({}), undefined));
 		await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => client.call("Stepper-read", {}, z.object({}), undefined));
 		expect(JSON.parse(String(itemAt(calls, 0).init?.body)), "a model's turn confined to an audience and to a type").toMatchObject({
@@ -114,10 +115,11 @@ describe("RpcClient.call", () => {
 			audience: CIRCLE,
 			reads: [NOTE_LABEL],
 			turn: aTurn(Access.private),
+			confirming,
 		});
 		const unconfined = Object.keys(JSON.parse(String(itemAt(calls, 1).init?.body)));
 		expect(
-			unconfined.filter((field) => ["audience", "reads", "turn"].includes(field)),
+			unconfined.filter((field) => ["audience", "reads", "turn", "confirming"].includes(field)),
 			"a caller outside a turn, which nothing confines",
 		).toEqual([]);
 	});

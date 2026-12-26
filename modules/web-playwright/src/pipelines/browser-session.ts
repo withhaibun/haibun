@@ -5,7 +5,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ConsoleMessage, Download, Locator, Page } from "playwright";
-import { inCall, type TStepInFlight } from "@haibun/core/lib/domains/capability-context.js";
+import { admitApart, inCall, isTurnHeld, type TStepInFlight } from "@haibun/core/lib/domains/capability-context.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { VideoStartArtifact } from "@haibun/core/lib/domains/protocol.js";
 import type { TBrowserPages, TTwin } from "../ports.js";
@@ -15,6 +15,9 @@ import type { TPageTargets } from "../derivations/page-target.js";
 import type { TLocatedTarget, TLocating } from "./locate.js";
 import { PageOpening } from "./page-opening.js";
 import { PAGE_USE, PageHold, type TPageUse } from "./page-hold.js";
+
+/** What a refusal names where a page would act apart from the call that uses it. */
+export const PAGE_APART = "a page";
 
 /** Where a step finds elements: within the container `in {container}, {what}` names, or on the page. */
 export type TPageScope = Page | Locator;
@@ -266,7 +269,9 @@ export class BrowserSession implements TLocating {
 	/** Runs one action on the page with its tab in front, since a browser doesn't draw a page in a background tab, and an
 	 *  action such as a click waits for the page to draw. A page another tab took the front from comes back to it first. A page is acted on and
 	 *  read only where `PageOpening` doesn't refuse what it shows, unless the action opens another document or asks for the address to open one from. */
+	// C-DECISION: a page signs its own calls, which state the actions that a person confirms only where a held turn acted on the page (`PageHold`). An input and an opening outside such a turn are refused there.
 	async #act<TReturn>(page: Page, action: TPageAction<TReturn>, use: TPageUse): Promise<TReturn> {
+		if (use !== PAGE_USE.read && !isTurnHeld()) admitApart(PAGE_APART);
 		if (this.#front !== page) {
 			await page.bringToFront();
 			this.#front = page;

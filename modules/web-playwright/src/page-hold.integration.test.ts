@@ -7,7 +7,8 @@ import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Page } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { callerAt, inStep, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { NamedActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
+import { callerAt, inStep, runConfirming, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import type { TReaderLimit } from "@haibun/core/lib/domains/readable.js";
 import { OK, Origin, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
@@ -138,6 +139,7 @@ async function openedAt(address: string): Promise<Page> {
 }
 
 const element = (selector: string): TStepValue => ({ term: selector, value: selector, domain: DOMAIN_PAGE_LOCATOR, origin: Origin.quoted });
+const [DELETES, SENDS] = [NamedActionSchema.parse("Records:delete"), NamedActionSchema.parse("Mail:send")];
 const AT = { across: 0.5, down: 0.5 };
 /** Each input a step makes in a page, over the page of a form. */
 const INPUTS: Record<string, () => Promise<unknown>> = {
@@ -301,6 +303,20 @@ describe("the requests of a page a model's turn that reads above public acts on"
 		expect(await inTurnAt(then, "example:other", () => input.press(session, "Enter"))).toEqual(OK);
 		await page.waitForURL(`${own}/got?q=${WORDS}`);
 		expect(turnsOf[`/got?q=${WORDS}`]).toEqual({ ...states, agents: [TURN_MODEL, "example:other"] });
+	});
+
+	it.each([
+		{ name: "those a statement inside the turn states", before: [], then: [DELETES], states: [DELETES] },
+		{ name: "those of a later act of the turn beside an earlier one's", before: [DELETES], then: [SENDS], states: [DELETES, SENDS] },
+		{ name: "those of an earlier act, where a later one states none", before: [DELETES], then: [], states: [DELETES] },
+	])("state the actions that a person confirms: $name", { timeout: 30_000 }, async ({ before, then, states }) => {
+		const page = await openedAt(`${own}/`);
+		const inTurnConfirming = (actions: TAction[], act: () => Promise<unknown>) => inTurn(() => (actions.length === 0 ? act() : runConfirming(actions, act)));
+		expect(await inTurnConfirming(before, () => input.click(session, element("#field")))).toEqual(OK);
+		expect(await inTurnConfirming(then, () => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
+		expect(await inTurn(() => input.press(session, "Enter"))).toEqual(OK);
+		await page.waitForURL(`${own}/got?q=${WORDS}`);
+		expect(turnsOf[`/got?q=${WORDS}`]).toEqual({ ...aTurn(Access.private), confirming: states });
 	});
 
 	it("are held in the page alone, and another tab opens another host", { timeout: 30_000 }, async () => {

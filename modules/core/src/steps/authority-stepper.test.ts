@@ -1,7 +1,7 @@
 /**
  * Tests `holding only {actions}, {what}`. The statement runs as the same caller with only those of the listed actions that
  * its caller holds. The step narrows what a caller holds and never widens it, so a feature can state a caller that holds
- * some actions and not others. The file also tests `show held calls` and `delegations to the caller`.
+ * some actions and not others. The file also tests `confirming {actions}, {what}`, `show held calls` and `delegations to the caller`.
  */
 import { counted } from "../lib/domains/hypermedia.js";
 import { listedProducts, matchingItems } from "../lib/domains/lists.js";
@@ -82,6 +82,24 @@ describe("holding only", () => {
 				`given refused as unknown whether holding only "Ping:other,${readAction(Access.public)}", holding only "Ping:protected", protected ping\nvariable refused.action is "Ping:protected"`,
 			),
 		).toBe(true);
+	});
+});
+
+describe("confirming", () => {
+	it("holds a listed action of its statement, and lets each other one run", async () => {
+		expect(await holds(`given refused as unknown whether confirming "Ping:protected", protected ping\nvariable refused.action is "Ping:protected"`)).toBe(true);
+		expect(await holds(`confirming "Ping:other", protected ping`)).toBe(true);
+	});
+
+	it("takes no action out: a statement inside, which states others or narrows what its caller holds, holds it too", async () => {
+		for (const inside of ['confirming "Ping:other"', 'holding only "Ping:protected"'])
+			expect(await holds(`given refused as unknown whether confirming "Ping:protected", ${inside}, protected ping\nvariable refused.action is "Ping:protected"`), inside).toBe(
+				true,
+			);
+	});
+
+	it("refuses every action at once, since the step that proposes a call would be held too", async () => {
+		expect(await holds(`confirming "*", protected ping`)).toBe(false);
 	});
 });
 

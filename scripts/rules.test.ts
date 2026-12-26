@@ -49,6 +49,7 @@ describeRepositoryRules({
 	testSteppers: ["e2e-tests/src/test-server.ts"],
 	inputSelections: {
 		"InstanceStepper.startRun": "matching names the features a run starts, a selection of its input",
+		"TestRunnerStepper.noteSourceChanged": "matching names the features a note covers, a selection of its input",
 		"TestRunnerStepper.runTest": "matching names the features a test run runs, a selection of its input",
 		"WebPlaywright.requestsMatching": "matching names the requests a route writes their state for",
 	},

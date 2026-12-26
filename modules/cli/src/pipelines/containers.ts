@@ -5,7 +5,7 @@
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY, type TContainerSpec } from "../domains/containers.js";
 import type { TContainerPorts } from "../ports.js";
-import { admitSpawn, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
+import { admitApart, admitSpawn, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
 import { connectionOf } from "@haibun/core/lib/domains/egress.js";
 
 /** The message for a container of `name` that another process started, which the start refuses to replace. */
@@ -62,9 +62,10 @@ export class FeatureContainers {
 	}
 
 	/** Runs `command` in the container `name`, which a step of this feature started, and returns what it wrote to its output. A model's turn that reads
-	 *  above public is refused it, since the command connects wherever the container does. */
+	 *  above public is refused it, since the command connects wherever the container does, and so is a statement under which a person confirms an action. */
 	exec(name: string, command: string[]): Promise<{ stdout: string }> {
 		refuseTurnOutside(`the container ${name}`);
+		admitApart(`the container ${name}`);
 		return this.ports.containers.exec(name, command);
 	}
 

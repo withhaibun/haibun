@@ -1,4 +1,4 @@
-import { ActionSchema } from "../domains/actions.js";
+import { ActionSchema, NamedActionSchema } from "../domains/actions.js";
 import { notRegisteredStepRefusal } from "../steps/pipelines/step-registry.js";
 import { REFUSAL_CAUSE } from "../domains/refusal-terms.js";
 import * as z from "zod";
@@ -56,6 +56,7 @@ import {
 	DOMAIN_AS_OF,
 	DOMAIN_STORE_NAME,
 	DOMAIN_HOST_ID,
+	DOMAIN_CONFIRMED_ACTIONS,
 	DOMAIN_HELD_ACTIONS,
 	DOMAIN_SIGNING_KEY,
 	DOMAIN_ACCESS_LEVEL,
@@ -368,6 +369,12 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		selectors: [DOMAIN_HELD_ACTIONS],
 		schema: actionsSchema,
 		description: "The actions a statement is narrowed to, such as `Read:public` or `WebPlaywright:attach`, given as a list or as text separated by commas.",
+		descriptionMedia: MEDIA_TYPE.markdown,
+	}),
+	declareDomain({
+		selectors: [DOMAIN_CONFIRMED_ACTIONS],
+		schema: listedSchema(NamedActionSchema, "action"),
+		description: "The actions a person confirms before a call takes them, such as `GraphStepper:deleteTyped`, each by its name, given as a list or as text separated by commas.",
 		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	individualRefDomain(DOMAIN_SIGNING_KEY, PRINCIPAL_DOMAIN, z.string().min(1), "The did:key of a key this process holds, which requests to other hosts are signed with."),

@@ -111,6 +111,15 @@
 						],
 						"additionalProperties": false
 					},
+					"confirming": {
+						"readOnly": true,
+						"minItems": 1,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"pattern": "^(\\*|[A-Za-z][\\w.-]*(:[\\w.-]*)?\\*?)$"
+						}
+					},
 					"askedIn": {
 						"type": "string",
 						"minLength": 1
@@ -243,6 +252,15 @@
 						],
 						"additionalProperties": false
 					},
+					"confirming": {
+						"readOnly": true,
+						"minItems": 1,
+						"type": "array",
+						"items": {
+							"type": "string",
+							"pattern": "^(\\*|[A-Za-z][\\w.-]*(:[\\w.-]*)?\\*?)$"
+						}
+					},
 					"askedIn": {
 						"type": "string",
 						"minLength": 1
@@ -279,7 +297,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 58
+				"const": 59
 			},
 			"hostId": {
 				"type": "number"

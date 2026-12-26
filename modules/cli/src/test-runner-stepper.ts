@@ -12,7 +12,7 @@
  *   - Two test runs at once. One test run is in flight per stepper. A start while one is in flight is refused with the
  *     id of the test run in flight, since two test runs of the same features wouldn't show which one failed.
  *   - A repeat test run of features whose dependencies haven't changed. The supervisor refuses it until a dependency
- *     changes or a caller notes a change with noteSourceChanged or noteEverythingChanged.
+ *     changes or a caller notes a change with noteSourceChanged.
  *   - More test runs of one question to a model than MAX_RUNS. The refusal's remedy examines the last one.
  *   - More standing test runs than MAX_STANDING. A standing test run holds its port until it is stopped, so the
  *     refusal's remedy stops one.
@@ -59,6 +59,8 @@ type TNotCalled = { ok: false; why: string; refusal?: TCausedRefusal };
 /** The result of a step whose call of the supervisor was refused, with `remedy` in place of the supervisor's where the caller has its own. */
 const notCalledResult = ({ why, refusal }: TNotCalled, remedy?: TRemedy): TActionResult =>
 	refusal === undefined ? actionNotOK(why, { remedy }) : actionRefused(refusal.refused, remedy ?? refusal.remedy);
+/** The refusal of the step `method` by the test run at `host`, for the reason `why`, which states that the test run is up. */
+export const askedRunRefusal = (host: number, method: string, why: string): string => `the test run at host ${host} is up, and it refused ${method}: ${why}`;
 /** The steps of this stepper that a refusal names as its remedy: they start a test run, read the one in flight, examine the last one and
  *  stop one. */
 const RUN_TEST = "TestRunnerStepper-runTest";
@@ -249,8 +251,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				testRunPassed: "the test run has passed",
 				examineTestRun: "examine the test run",
 				askTestRun: "ask the test run",
-				noteSourceChanged: "note the changed files",
-				noteEverythingChanged: "note every test changed",
+				noteSourceChanged: "note the changed tests",
 				stopTestRun: "stop the test run",
 			},
 			domains: [
@@ -456,7 +457,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 						return refusedResult(
 							fieldRefusal(
 								ASKED_FIELD.method,
-								`the test run at host ${tracked.host} doesn't register a step named ${method}. ${recipeAtRun(atRun)}Its steps include ${atRun
+								`the test run at host ${tracked.host} has no step named ${method} that this instance may call. ${recipeAtRun(atRun)}Its steps include ${atRun
 									.map((step) => bareMethodName(step.method))
 									.slice(0, 12)
 									.join(", ")}`,
@@ -484,27 +485,18 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					// This message states that the test run is up and includes the reason for the refusal. A model treats a bare
 					// refusal as an unreachable test run and calls steps on the wrong instance. `list: "Step" is not a declared type`
 					// is one such refusal.
-					if (asked.ok === false) return actionNotOK(`the test run at host ${tracked.host} is up, and it refused ${method}: ${asked.why}`, { remedy: asked.refusal?.remedy });
+					if (asked.ok === false) return { ok: false, errorMessage: askedRunRefusal(tracked.host, method, asked.why), ...asked.refusal };
 					return actionOKWithProducts({ run: tracked.id, host: String(tracked.host), method, ...answerOfRun(asked.products) });
 				},
 			},
 			noteSourceChanged: {
-				gwta: `note that {filter: ${RUN_DOMAIN.featureFilter}} in {where: ${RUN_DOMAIN.place}} has changed`,
+				gwta: `note that the tests in {where: ${RUN_DOMAIN.place}}( matching {filter: ${RUN_DOMAIN.featureFilter}})? have changed`,
 				description:
-					"Note that a change was applied to the named features, so they run again even when their dependencies look unchanged, together with each feature that depends on what they write. Without this note, the supervisor refuses to run features again while their dependencies are unchanged, because that test run would repeat the last outcome whether it passed or failed.",
+					"Note that a change was applied to the features of a base, or to those the filter names where the line states one, so they run again even when their dependencies look unchanged, together with each feature that depends on what they write. Without this note, the supervisor refuses to run features again while their dependencies are unchanged, because that test run would repeat the last outcome whether it passed or failed.",
 				// The note clears the group's evidence in its repository's store of records, a file the feature's own store doesn't hold.
 				contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-				action: async ({ filter, where }) => {
-					await this.noteApplied(filter, where);
-					return actionOK();
-				},
-			},
-			noteEverythingChanged: {
-				gwta: `note that the tests in {where: ${RUN_DOMAIN.place}} have changed`,
-				description: "Notes the same change for every feature in a base. It is a separate step because an empty filter argument can't stand for every feature.",
-				contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
-				action: async ({ where }) => {
-					await this.noteApplied("", where);
+				action: async ({ where, filter }) => {
+					await this.noteApplied(where, filter);
 					return actionOK();
 				},
 			},
@@ -638,10 +630,10 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	}
 
 	/** Clears the recorded source of the named features, so they run again whatever their state, or every recorded outcome of the base where
-	 *  the filter is empty, in this process's store, which holds the outcomes of the runs it starts. A caller notes a change that doesn't show
+	 *  no filter is stated, in this process's store, which holds the outcomes of the runs it starts. A caller notes a change that doesn't show
 	 *  in the features' dependencies, or notes one to require another test run regardless. */
-	async noteApplied(filter: string, where: string): Promise<void> {
-		await forgetOutcomes(ownEvidencePorts(this.getWorld().shared.getStore()), locatedConfig(String(basesFrom(where)[0]), process.cwd()), filter || undefined);
+	async noteApplied(where: string, filter?: string): Promise<void> {
+		await forgetOutcomes(ownEvidencePorts(this.getWorld().shared.getStore()), locatedConfig(String(basesFrom(where)[0]), process.cwd()), filter);
 	}
 
 	/** Clears the test run in flight, so the next one can start. */

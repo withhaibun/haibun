@@ -12,7 +12,11 @@ import {
 	runActingFor,
 	actingFor,
 	attributedFor,
-	callTurn,
+	admitSpawn,
+	apartRefusal,
+	callBounds,
+	confirmingOf,
+	runConfirming,
 	actsAsItself,
 	isOwnWork,
 	callConfinement,
@@ -20,6 +24,7 @@ import {
 	confinedCall,
 	recordingTheCall,
 	turnBound,
+	turnTaken,
 	writeBound,
 	requestInCall,
 	inCall,
@@ -65,7 +70,7 @@ import { ASSUMING_MODE, EARL_LABEL, EARL_MODE } from "./earl.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
 import { isRefusal } from "./util.js";
 import { callOfTest, aTurn, TURN_MODEL } from "../test/lib.js";
-import { ActionSchema, readAction, writeAction } from "./actions.js";
+import { ActionSchema, EVERY_ACTION, NamedActionSchema, readAction, writeAction } from "./actions.js";
 import { Access, AccessQuery, NOTE_LABEL, ceilingFor } from "./resources.js";
 import { HOLDER_KIND, type THolderKind } from "./caveats.js";
 import type { TRestsOn } from "./authority-types.js";
@@ -265,7 +270,7 @@ describe("the audience and the types a call reads and writes within", () => {
 		const opened = { ...aTurn(Access.private), audience: CIRCLE };
 		const turn = callerAt({ held: [readAction(Access.public)], principal: undefined, turn: opened });
 		expect(await runInCall(turn, () => Promise.resolve(turnBound()))).toEqual(opened);
-		expect(await runInCall(turn, () => Promise.resolve(callTurn())), "and sends that turn on to the next instance").toEqual({ turn: opened });
+		expect(await runInCall(turn, () => Promise.resolve(callBounds())), "and sends that turn on to the next instance").toEqual({ turn: opened });
 		expect(await runInCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), () => Promise.resolve(turnBound())), "a caller outside a turn").toBeUndefined();
 	});
 
@@ -449,7 +454,7 @@ describe("how a call was made", () => {
 		["runUnrecorded", (within) => runUnrecorded(within)],
 		["confinedCall", (within) => runInCall(confined(inCall()), within)],
 		["runAuthorizedWith", (within) => runAuthorizedWith(["*"], within)],
-		["runInvoked", (within) => runInvoked({ grant: "Note:g1", actions: [ActionSchema.parse("Issuer:issue")] }, within)],
+		["runInvoked", (within) => runInvoked({ grant: "Note:g1", confirmed: false, actions: [ActionSchema.parse("Issuer:issue")] }, within)],
 		["runAssuming", (within) => runAssuming(ASSUMED, [readAction(Access.private)], within)],
 		["resumingCall", (within) => resumingCall()(within)],
 		["runAttributedTo", (within) => runAttributedTo(MODEL, within)],
@@ -532,7 +537,7 @@ describe("actuality acting as itself", () => {
 
 	it("does none of its own work in the call of a granted change request, whose arguments the request's writer stated, nor beneath it", () => {
 		const within = runAuthorizedWith(RUN_AUTHORITY, async () =>
-			runInvoked({ grant: "Note:g1", actions: [ActionSchema.parse("Issuer:issue")] }, () => [isOwnWork(inCall()), isOwnWork(nestedOf(inCall()))]),
+			runInvoked({ grant: "Note:g1", actions: [ActionSchema.parse("Issuer:issue")], confirmed: false }, () => [isOwnWork(inCall()), isOwnWork(nestedOf(inCall()))]),
 		);
 		return expect(within).resolves.toEqual([false, false]);
 	});
@@ -593,7 +598,7 @@ describe("acting for a principal", () => {
 });
 
 describe("the change request a call carries out", () => {
-	const INVOKED = { grant: "Note:grant-1", actions: [ActionSchema.parse("Issuer:issue")] };
+	const INVOKED = { grant: "Note:grant-1", confirmed: false, actions: [ActionSchema.parse("Issuer:issue")] };
 	it("is stated by runInvoked alone, and kept by the work beneath the call", async () => {
 		expect(await runAuthorizedWith(RUN_AUTHORITY, async () => callInvokedBy())).toBeUndefined();
 		expect(runInvoked(INVOKED, () => callInvokedBy())).toEqual(INVOKED);
@@ -604,5 +609,49 @@ describe("the change request a call carries out", () => {
 		const outside = runInvoked(INVOKED, () => callerAt({ held: ["*"], principal: "did:example:caller", invokedBy: INVOKED } as never));
 		expect(outside.invokedBy).toBeUndefined();
 		expect(runInvoked(INVOKED, () => runAsInstance(() => callInvokedBy()))).toBeUndefined();
+	});
+});
+
+describe("what leaves a call whose statement states a person confirms an action", () => {
+	const CONFIRMED = NamedActionSchema.parse("Records:delete");
+	const holder = callerAt({ held: [EVERY_ACTION], principal: undefined });
+	const PUBLIC_READER = callerAt({ held: [readAction(Access.public)], principal: undefined });
+	const ruled = <T>(within: () => T, call = holder): T => runInCall(call, () => runConfirming([CONFIRMED], within));
+
+	it("holds a call it sends to another instance to that action", () => {
+		const sent = ruled(callBounds);
+		expect(sent).toEqual({ confirming: [CONFIRMED] });
+		expect(confirmingOf(callerAt({ held: [EVERY_ACTION], principal: undefined, ...sent }))).toEqual([CONFIRMED]);
+	});
+
+	it("holds to that action what carries its turn, as a page does, where a statement inside the turn states it", () => {
+		const inTurn = <T>(within: () => T): T => runInCall(inStep(holder, { seqPath: "0.1", reportsAt: undefined }), () => runInTurn({ agent: TURN_MODEL }, within));
+		expect(inTurn(() => runConfirming([CONFIRMED], turnBound))).toMatchObject({ agents: [TURN_MODEL], confirming: [CONFIRMED] });
+		expect(inTurn(() => [runConfirming([CONFIRMED], () => undefined), turnBound()]).at(1), "after the statement").not.toHaveProperty("confirming");
+	});
+
+	it("holds to that action the call of a page whose turn states it", () => {
+		const paged = callerAt({ held: [EVERY_ACTION], principal: undefined, turn: { ...aTurn(Access.private), confirming: [CONFIRMED] } });
+		expect(confirmingOf(paged)).toEqual([CONFIRMED]);
+		expect(runInCall(paged, callBounds)).toEqual({ turn: aTurn(Access.private), confirming: [CONFIRMED] });
+	});
+
+	it("keeps what the call writes the act of its own turn's model, beside another turn that the step opened", () => {
+		const taken = runInCall(inStep(holder, { seqPath: "0.1", reportsAt: undefined }), () => {
+			runInTurn({ agent: "example:other" }, () => undefined);
+			return runInTurn({ agent: TURN_MODEL }, () => runConfirming([CONFIRMED], () => turnTaken()));
+		});
+		expect(taken?.agents).toEqual([TURN_MODEL]);
+	});
+
+	it("doesn't start a process, whose own calls nobody confirms, unless a person confirmed the call that starts it", () => {
+		const start = () => admitSpawn("a process", { executable: "node", host: "127.0.0.1", port: 8080 });
+		const refusal = apartRefusal("a process", [CONFIRMED]);
+		expect(() => ruled(start)).toThrow(refusal);
+		expect(() => ruled(() => runInTurn({ agent: TURN_MODEL }, start), PUBLIC_READER), "in a model's turn that opened there").toThrow(refusal);
+		const invoked = (confirmed: boolean) => () => ruled(() => runInvoked({ grant: "Note:g1", confirmed, actions: [CONFIRMED] }, start));
+		expect(invoked(false)).toThrow(refusal);
+		expect(invoked(true)).not.toThrow();
+		expect(() => runInCall(holder, start), "outside the statement").not.toThrow();
 	});
 });

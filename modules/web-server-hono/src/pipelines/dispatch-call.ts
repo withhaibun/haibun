@@ -38,7 +38,7 @@ export function boundaryCaller(
 	verifier: Pick<TCapabilityVerifier, "delegateOf">,
 	authority: TRequestAuthority,
 	pathAudience?: string,
-	{ audience, reads, turn, askedIn, asks }: Pick<TRpcRequest, "audience" | "reads" | "turn" | "askedIn" | "asks"> = {},
+	{ audience, reads, turn, confirming, askedIn, asks }: Pick<TRpcRequest, "audience" | "reads" | "turn" | "confirming" | "askedIn" | "asks"> = {},
 ): TCaller | { refused: string } {
 	const { allowedAction, held, principal, refused, restsOn } = authority;
 	if (refused !== undefined) return { refused };
@@ -59,6 +59,7 @@ export function boundaryCaller(
 		...confined,
 		...(reads === undefined ? {} : { reads }),
 		...inTurn,
+		...(confirming === undefined ? {} : { confirming }),
 		...(askedIn === undefined ? {} : { repliesTo: askedIn }),
 	} as TCaller;
 }

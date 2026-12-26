@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
+import { NamedActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { apartRefusal, runConfirming } from "@haibun/core/lib/domains/capability-context.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
 import { caveatRefusal, inPrivateTurn, LOOPBACK_CAVEAT, underCaveat } from "@haibun/core/lib/test/lib.js";
 import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
@@ -99,6 +101,16 @@ describe("a container a feature starts", () => {
 		await feature.start(SPEC);
 		calls.length = 0;
 		await expect(inPrivateTurn(async () => await feature.exec(SPEC.name, ["curl", "http://elsewhere.example/?private-words"]))).rejects.toMatchObject(sendsAbove);
+		expect(calls).toEqual([]);
+	});
+
+	it("is refused, as is a command in it, where its statement states a person confirms an action, since neither takes that from the call", async () => {
+		const { ports, calls } = recorded(0);
+		const feature = new FeatureContainers(ports);
+		const confirmed = NamedActionSchema.parse("Records:delete");
+		const ruled = <T>(act: () => Promise<T>) => runConfirming([confirmed], async () => await act());
+		await expect(ruled(() => feature.start(SPEC))).rejects.toThrow(apartRefusal(`the container ${SPEC.name} from ${SPEC.image}`, [confirmed]));
+		await expect(ruled(async () => await feature.exec(SPEC.name, ["true"]))).rejects.toThrow(apartRefusal(`the container ${SPEC.name}`, [confirmed]));
 		expect(calls).toEqual([]);
 	});
 

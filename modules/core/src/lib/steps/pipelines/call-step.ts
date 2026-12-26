@@ -125,10 +125,10 @@ export class StepCalls {
 
 	/** Calls the step `method` with input as a caller states it, as the invocation of the change request the Note `grant` grants (`runInvoked`), for each action
 	 *  the step requires, which the registry states: the call runs those of them the quorum lists, and no other action it lists. The pipeline that read the
-	 *  grant, its quorum and its reading calls it. */
-	async invoked(grant: string, method: string, input: Record<string, unknown>): Promise<TStepCall> {
+	 *  grant, its quorum and its reading calls it, and states in `confirmed` whether a person attests the change request. */
+	async invoked({ grant, confirmed }: { grant: string; confirmed: boolean }, method: string, input: Record<string, unknown>): Promise<TStepCall> {
 		const { descriptor } = this.ctx.registry.named(method);
-		return await runInvoked({ grant, actions: actionsRequired(descriptor) }, () => this.stated(method, input));
+		return await runInvoked({ grant, confirmed, actions: actionsRequired(descriptor) }, () => this.stated(method, input));
 	}
 
 	/** Returns the result of `tool` for a caller that reads what the step changed. It calls the read step that the

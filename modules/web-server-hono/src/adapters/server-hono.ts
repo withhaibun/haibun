@@ -4,7 +4,7 @@
  */
 import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { callTurn, readerAt, REQUEST_CALL, runInCall, turnBound, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
+import { callBounds, readerAt, REQUEST_CALL, requestCallIn, runInCall, turnBound, type TCallContext } from "@haibun/core/lib/domains/capability-context.js";
 import { outsideReceiver, turnRefusal } from "@haibun/core/lib/conversation/domains/egress-ceiling.js";
 import { POLICY_HEADER, REFERRER_POLICY, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import { isSafeMethod } from "@haibun/core/lib/domains/http-method.js";
@@ -259,7 +259,7 @@ export class ServerHono implements IWebServer {
 		} catch (err) {
 			return new Response(`the request's ${TURN_HEADER} header doesn't state what a turn opened at: ${errorDetail(err)}`, { status: 400 });
 		}
-		return await runInCall(turn === undefined ? REQUEST_CALL : { ...REQUEST_CALL, turn }, async () => await this._app.fetch(request, env));
+		return await runInCall(turn === undefined ? REQUEST_CALL : requestCallIn(turn), async () => await this._app.fetch(request, env));
 	}
 
 	clearMounted(): void {
@@ -416,7 +416,7 @@ export class ServerHono implements IWebServer {
 			if (refusal !== undefined) return c.json(callRefused(`${method} ${path}`, refusal.refused, refusal.remedy), REFUSED_INVOCATION);
 			if (callOf === undefined) return await handler(c);
 			const call = await callOf(c);
-			return call instanceof Response ? call : await runInCall({ ...call, ...callTurn() }, async () => await handler(c));
+			return call instanceof Response ? call : await runInCall({ ...call, ...callBounds() }, async () => await handler(c));
 		};
 	}
 

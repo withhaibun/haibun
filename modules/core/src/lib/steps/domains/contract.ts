@@ -145,7 +145,8 @@ export type TStepContract<D extends string = string> = TContractParts<D> & {
 
 /** A contract as a descriptor carries it: its products, its `requires` and `states` statements as their sentences, `read`, which
  *  states whether the step is a read as `isRead` derives it, its `actionType` outside the store, `assumed` where its products rest on outside input, and
- *  `changes`, the types its contract names whose records it writes beyond its products. A call that requests a read names such a
+ *  `changes`, the types its contract names whose records it writes or removes beyond its products, and `changesAnyType` where it changes
+ *  records of a type its contract doesn't name: one a parameter or the units given name, or one that holds a relation. A call that requests a read names such a
  *  step, and actuality returns the result of a read over a transport without recording a step. The statement form of the
  *  products has the shape of a map of one field, `of`, which `contractProducts` reads as the statement form. */
 export const StepContractSchema = z.object({
@@ -154,6 +155,7 @@ export const StepContractSchema = z.object({
 	assumed: z.literal(true).optional(),
 	products: z.union([DomainKeySchema, z.record(z.string(), DomainKeySchema)]).optional(),
 	changes: z.array(z.string().min(1)).min(1).optional(),
+	changesAnyType: z.literal(true).optional(),
 	requires: z.array(z.string().min(1)).optional(),
 	states: z.array(z.string().min(1)).optional(),
 });

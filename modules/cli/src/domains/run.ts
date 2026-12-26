@@ -39,7 +39,7 @@ export const runStateRefusal = (run: string, state: string, requires: string, st
 	remedy: { do: REMEDY.call, step },
 });
 /** The step that notes a group's dependencies changed, which the refusal of a repeated run names as its remedy. */
-export const NOTE_CHANGED_STEP = "TestRunnerStepper-noteEverythingChanged";
+export const NOTE_CHANGED_STEP = "TestRunnerStepper-noteSourceChanged";
 
 /**
  * The environment variable that holds an instance's serving port. It is the web server's own option.

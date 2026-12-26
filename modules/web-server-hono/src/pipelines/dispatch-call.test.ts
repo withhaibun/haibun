@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { AStepper, READING } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
-import { ActionSchema, derivedUndeclaredLevelRefusal, EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, derivedUndeclaredLevelRefusal, EVERY_ACTION, NamedActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { aTurn, getDefaultWorld, warmPipeline } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { StepRegistry } from "@haibun/core/lib/step-registry.js";
@@ -11,12 +11,12 @@ import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { callLevelOf, callWriteLevel, type TEnvelopeLevels } from "@haibun/core/lib/domains/capability-context.js";
-import type { TTurn } from "@haibun/core/lib/domains/turn.js";
+import { callLevelOf, callWriteLevel, requestCallIn, runInCall, type TEnvelopeLevels } from "@haibun/core/lib/domains/capability-context.js";
+import type { TCallTurn, TTurn } from "@haibun/core/lib/domains/turn.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { boundaryCaller, calledStep, dispatchCall, NOT_RUN, recordedRefusal, thrownRefusal, type TCaller } from "./dispatch-call.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
-import { lacksActionCallRefused, PROVE_KEY, RefusedCall } from "@haibun/core/lib/rpc-wire.js";
+import { lacksActionCallRefused, PROVE_KEY, RefusedCall, type TRpcRequest } from "@haibun/core/lib/rpc-wire.js";
 import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
 import { revokedReason } from "@haibun/core/lib/pipelines/session-authority.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
@@ -62,9 +62,10 @@ const REVOKED = "urn:cap:revoked";
 /** The request whose proof covers what a call states of its turn. */
 const signedRequest = { method: "POST", url: "http://space.test/rpc/RelayStepper-relay", headers: { host: "space.test" }, body: "{}" };
 /** Returns a branded caller from boundaryCaller for dispatch tests, whose signed request states `turn` where it is given. */
-const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn, turn?: TTurn): TCaller => {
+const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn, turn?: TCallTurn, confirming?: TRpcRequest["confirming"]): TCaller => {
 	const caller = boundaryCaller({ delegateOf: () => CALLER }, { allowedAction, held, principal: CALLER, restsOn, ...(turn === undefined ? {} : { signedRequest }) }, undefined, {
 		turn,
+		confirming,
 	});
 	if ("refused" in caller) throw new Error(caller.refused);
 	return caller;
@@ -81,7 +82,7 @@ const chainOf = (id: string): TRestsOn => ({
 /** Calls `relay guarded` as an outside caller that presented `presented`, holds `held` and rests on `restsOn`, through the
  *  dispatch a transport uses, under an authority whose records hold `REVOKED` revoked. Returns the result and a read of a field
  *  of the record of the step at a path under the call's. */
-async function relayed(presented: string[], held: string[], restsOn?: TRestsOn) {
+async function relayed(presented: string[], held: string[], restsOn?: TRestsOn, confirming?: TRpcRequest["confirming"]) {
 	const world = getDefaultWorld();
 	world.runtime.backgrounds = [];
 	const authority = new SessionAuthority(actualityClock());
@@ -93,7 +94,7 @@ async function relayed(presented: string[], held: string[], restsOn?: TRestsOn) 
 	const steppers = [stepper];
 	await stepper.setWorld(world, steppers);
 	const within = { registry: new StepRegistry(steppers, world), world, steppers };
-	const caller = callerOf(presented, held, restsOn);
+	const caller = callerOf(presented, held, restsOn, undefined, confirming);
 	const called = calledStep(within, { method: "RelayStepper-relay", params: { what: "guarded" }, asks: undefined, under: undefined }, caller);
 	if ("refused" in called) return { result: { refused: called.refused.error } };
 	const { seqPath } = called.featureStep;
@@ -117,6 +118,18 @@ describe("a call's nested steps", () => {
 
 	it("aren't reached where the action the call presented doesn't allow the step the call names", async () => {
 		expect((await relayed([GUARDED], ["*"])).result).toMatchObject({ refused: expect.stringContaining(`RelayStepper-relay: ${lacksActionSaid(RELAY)}`) });
+	});
+
+	it("are held to the actions that the call's envelope states a person confirms", async () => {
+		const confirming = [NamedActionSchema.parse(GUARDED)];
+		expect((await relayed([RELAY], ["*"], undefined, confirming)).result).toMatchObject({ ok: false });
+	});
+
+	it("are held to the actions that a person confirms where the turn of the page that sends the request states them", async () => {
+		const confirming = [NamedActionSchema.parse(GUARDED)];
+		const paged = (turn: TTurn) => runInCall(requestCallIn(turn), () => relayed([RELAY], ["*"]));
+		expect((await paged({ ...aTurn(Access.public), confirming })).result).toMatchObject({ ok: false });
+		expect((await paged(aTurn(Access.public))).result).toMatchObject({ ok: true });
 	});
 
 	it("are refused once the chain the call rests on was revoked, as its revocation records state at the nested step", async () => {

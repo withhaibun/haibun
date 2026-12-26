@@ -20,7 +20,7 @@ import { RECORD_READ } from "../../records/domains/individual-with-edges.js";
 import { statementSentence } from "./predicate-registry.js";
 
 /** A contract as a descriptor and a step's link carry it: whether the step is a read, as `isRead` derives it, its Action type outside the store,
- *  whether its products are assumed, its products, the types it names whose records it writes beyond them, and the sentence of each statement it requires
+ *  whether its products are assumed, its products, the types it names whose records it writes beyond them, whether it writes records of a type it doesn't name, and the sentence of each statement it requires
  *  and states. */
 export function contractSentences(step: TStepperStep): TContractSentences | undefined {
 	if (step.contract === undefined) return undefined;
@@ -31,7 +31,8 @@ export function contractSentences(step: TStepperStep): TContractSentences | unde
 	});
 	const typed = actionType === undefined ? {} : { actionType };
 	const changed = new Set(changes.flatMap((change) => ("persistedAs" in change ? [change.persistedAs] : [])));
-	const changing = changed.size === 0 ? {} : { changes: [...changed] };
+	const ofAnyType = changes.every((change) => "persistedAs" in change) ? {} : { changesAnyType: true };
+	const changing = { ...(changed.size === 0 ? {} : { changes: [...changed] }), ...ofAnyType };
 	return StepContractSchema.parse({ read: isRead(step), ...typed, ...(contract.assumed ? { assumed: true } : {}), products, ...changing, ...Object.fromEntries(sentences) });
 }
 

@@ -11,7 +11,7 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/resources.js";
-import { TurnSchema } from "../../domains/turn.js";
+import { CallTurnSchema, ConfirmingSchema } from "../../domains/turn.js";
 import { VERDICT, type TActionResult, type TArtifactEvent, type TContractRefusal, type TStatedRefusal, type TVerdict } from "../../domains/protocol.js";
 import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
@@ -46,7 +46,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 58;
+export const RPC_PROTOCOL = 59;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -86,7 +86,9 @@ export const RpcEnvelopeSchema = z.object({
 	/** The model's turn that makes the call: what it opened at, and its agents. The server runs the call as a call of that turn, so what the call
 	 *  sends outside the server is checked against it, and the record of what the call writes states its agents. The server refuses a call that acts
 	 *  and states a turn without a proof that covers it. `readingAt` and `audience` state what the call itself reads, which a qualifier inside the turn narrows. */
-	turn: TurnSchema.optional(),
+	turn: CallTurnSchema.optional(),
+	/** The actions that a statement around the call states a person confirms (`QUALIFIER.confirming`). The server runs each of them only as the call of a change request that a person attests. */
+	confirming: ConfirmingSchema.optional(),
 	/** The question a reader's call replies to, as a reader runs a call its turn was refused with the page's own key. The server records
 	 *  the step as a reply to it where the caller is the question's author, and doesn't run the call in the turn. */
 	askedIn: z.string().min(1).optional(),

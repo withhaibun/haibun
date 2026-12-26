@@ -24,7 +24,7 @@ import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, unheldSignerRefusal, type IAuthority } from "../lib/domains/authority-types.js";
 import { actingParty, runSigningAs } from "../lib/domains/acting-party.js";
 import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
-import { actingFor, confinedCall, inCall, runAuthorizedWith, runInCall, runStatementReadingAt } from "../lib/domains/capability-context.js";
+import { actingFor, confinedCall, inCall, runAuthorizedWith, runConfirming, runInCall, runStatementReadingAt } from "../lib/domains/capability-context.js";
 import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, READS_NOTHING_ITSELF, widening, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
@@ -93,6 +93,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				delegationsTo: "delegations to the caller",
 				showHeldCalls: "show held calls",
 				holdingOnly: "holding only",
+				confirming: "confirming",
 				readingAt: "reading at",
 				holdingCapability: "holding capability over",
 				signingAs: "signing as",
@@ -184,6 +185,16 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				const narrowed = await heldOfCall(this.getWorld(), actions as string[]);
 				return <T>(run: () => Promise<T>) => runAuthorizedWith(narrowed, run);
 			},
+		},
+		confirming: {
+			capability: READS_NOTHING_ITSELF,
+			descriptionMedia: MEDIA_TYPE.markdown,
+			gwta: qualifierPattern(QUALIFIER.confirming),
+			contract: { products: { of: "statement" }, changes: [] },
+			description:
+				'Proves a statement whose calls take the listed actions only once a person confirms them. The actions are comma-separated, such as `GraphStepper:deleteTyped`. A call of one is refused, and its refusal states how to propose the call as a change request. A person who grants that change request with their passkey confirms it, and the statement `invoke granted change request` then runs the call. A grant by a software agent doesn\'t confirm it. The calls of a model that the statement asks are held in the same way, so a rule such as `if … then confirming …, ask model …` lets a model propose an action and not take it. An action\'s name holds that action alone, so read which other steps change or remove records of a type, each with the action it requires: `whose "contract.changes" is "Person", show step definitions` lists the ones that name the type, and `whose "contract.changesAnyType" is "true", show step definitions` the ones that take any type. A process or a page acts apart from the call that starts it, so the statement is refused where it starts one.',
+			reading: READING.within,
+			context: ({ actions }) => Promise.resolve(<T>(run: () => Promise<T>) => runConfirming(actions, run)),
 		},
 		readingAt: {
 			capability: READS_NOTHING_ITSELF,

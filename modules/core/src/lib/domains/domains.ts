@@ -38,7 +38,7 @@ import type {
 	TextDigestSchema,
 } from "./value-schemas.js";
 import { parseJsonText, type JsonObjectTextSchema } from "./json-text.js";
-import { actionList, type ActionSchema } from "./actions.js";
+import { actionList, type ActionSchema, type NamedActionSchema } from "./actions.js";
 import type { TRefusalCauseName } from "./refusal-terms.js";
 import { unwrapToShape } from "./zod-unwrap.js";
 import type { TWorld } from "../actuality/domains/world.js";
@@ -164,6 +164,8 @@ export const DOMAIN_STORE_NAME = "store-name";
 export const DOMAIN_HOST_ID = "host-id";
 /** The actions a statement is narrowed to, which `holding only` states. */
 export const DOMAIN_HELD_ACTIONS = "held-actions";
+/** The actions a person confirms, which `confirming` states. */
+export const DOMAIN_CONFIRMED_ACTIONS = "confirmed-actions";
 /** A key this process holds, which `signing as` states. */
 export const DOMAIN_SIGNING_KEY = "signing-key";
 /** A length of time, given as seconds or milliseconds, such as `2s` or `30 ms`, read as milliseconds. */
@@ -223,6 +225,7 @@ export interface DomainTypes {
 	[DOMAIN_STORE_NAME]: z.output<typeof StringSchema>;
 	[DOMAIN_HOST_ID]: z.output<typeof NumberSchema>;
 	[DOMAIN_HELD_ACTIONS]: z.output<typeof actionsSchema>;
+	[DOMAIN_CONFIRMED_ACTIONS]: z.output<typeof NamedActionSchema>[];
 	[DOMAIN_SIGNING_KEY]: TIndividualRef;
 	[DOMAIN_ACCESS_LEVEL]: AccessLevel;
 	[DOMAIN_WRITE_LEVEL]: AccessLevel;
@@ -724,7 +727,7 @@ const individualRefInputSchema = refInputSchema(z.string());
 
 /** A list as a caller gives it: an array, its JSON text, or text separated by commas, each member read by `member`. An
  *  empty list is refused. */
-export const listedSchema = (member: z.ZodType<string>, what: string) =>
+export const listedSchema = <TMember extends z.ZodType<string>>(member: TMember, what: string) =>
 	z.preprocess(
 		(value, ctx) => {
 			if (typeof value !== "string") return value;

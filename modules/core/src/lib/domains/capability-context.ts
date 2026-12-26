@@ -28,6 +28,7 @@ import {
 	readCeilingOf,
 	writtenAt,
 	type TAccessBound,
+	type TAction,
 	type TWriteBound,
 	type TRequirements,
 } from "./actions.js";
@@ -45,7 +46,7 @@ import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
 import { isReadable, readableBy, readsEveryRecord, type TReaderLimit } from "./readable.js";
 import { AccessQuery } from "./access-levels.js";
-import { TurnSchema, turnOfAll, type TTurn } from "./turn.js";
+import { callTurnOf, CallTurnSchema, confirmingAll, ConfirmingSchema, turnOfAll, type TCallTurn, type TTurn } from "./turn.js";
 import { outsideReceiver, refuseTurnAbove, turnRefusal } from "../conversation/domains/egress-ceiling.js";
 import { connectionOf } from "./egress.js";
 import { CAVEATED_ACTION, HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
@@ -55,8 +56,8 @@ type TActions = string | string[] | undefined;
 const ActionsSchema = z.union([z.string(), z.array(z.string())]).optional();
 
 /** The grant `grant` names, a Note that grants a change request, which an invoked call carries out, and each action the step the granted
- *  proposal states requires, which the call runs. */
-const InvokedBySchema = z.object({ grant: z.string().min(1), actions: AllowedActionsSchema }).strict();
+ *  proposal states requires, which the call runs. `confirmed` states that a person attests that change request. */
+const InvokedBySchema = z.object({ grant: z.string().min(1), actions: AllowedActionsSchema, confirmed: z.boolean() }).strict();
 export type TInvokedBy = z.infer<typeof InvokedBySchema>;
 
 /** How a call was made. `direct` is a request signed by a key whose verified chain states a person's key as its holder, which the
@@ -81,7 +82,7 @@ export type TStepInFlight = {
 	attributedTo?: string;
 	servedAt?: readonly string[];
 	argumentsAt?: () => AccessLevel | undefined;
-	turns: TTurn[];
+	turns: TCallTurn[];
 	ends: string[];
 };
 /** A step as its dispatch states it, before a call runs in it. */
@@ -138,7 +139,7 @@ const CallContextSchema = z
 		/** The named store targeted by `at store {store}, {statement}` for the duration of the call. */
 		storeName: z.string().min(1).optional(),
 		ask: z.string().optional(),
-		turn: TurnSchema.optional(),
+		turn: CallTurnSchema.optional(),
 		repliesTo: z.string().optional(),
 		askedIn: z.string().optional(),
 		shown: ActionsSchema,
@@ -157,6 +158,9 @@ const CallContextSchema = z
 		/** The grant the call carries out, and the actions it granted, where the call is an invoked change request's (`runInvoked`). The
 		 *  dispatch gate runs an action the quorum lists only in such a call, and only an action it granted. */
 		invokedBy: InvokedBySchema.optional(),
+		/** The actions the call takes only as the call of a granted change request that a person attests, as a statement around it states them (`runConfirming`). The call holds them here
+		 *  alone, whether the statement is around its turn or inside it, and what leaves the call states them (`turnBound`, `callBounds`). */
+		confirming: ConfirmingSchema.optional(),
 		/** The signed request the call arrived as, which the request-verification boundary verified and states (`verifiedCallerAt`). An
 		 *  attestation the call writes stores it as its proof. */
 		signedRequest: SignedRequestSchema.optional(),
@@ -326,6 +330,8 @@ export type TBoundaryCaller = {
 	restsOn?: TRestsOn;
 	/** The model's turn that made the call, where a turn on another instance or a page a turn acted on made it. */
 	turn?: TTurn;
+	/** The actions that a person confirms before the call takes them, where a statement on another instance states them. A caller holds itself to them alone, so its proof doesn't cover them. */
+	confirming?: TTurn["confirming"];
 	/** The question the call states it replies to, which the dispatch of its step checks that the caller's key wrote. */
 	repliesTo?: string;
 	caveats?: TOpeningCaveat[];
@@ -391,14 +397,15 @@ export function requestInCall(): TRequestFor {
 
 /** The record of the caller `caller` a boundary states, made as `callerKind` states. */
 function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallContext {
-	const { held, principal, restsOn, audience, reads, turn, repliesTo, caveats } = caller;
+	const { held, principal, restsOn, audience, reads, turn, confirming, repliesTo, caveats } = caller;
 	return CallContextSchema.parse({
 		capabilityAction: caller.capabilityAction ?? held,
 		held,
 		callerKind,
 		outside: true,
 		...(principal === undefined ? {} : { principal }),
-		...(turn === undefined ? {} : { turn }),
+		...(turn === undefined ? {} : { turn: callTurnOf(turn) }),
+		...confirmingAll({ confirming }, turn),
 		...(repliesTo === undefined ? {} : { repliesTo }),
 		...(caveats === undefined ? {} : { caveats }),
 		...(restsOn === undefined ? {} : { restsOn, delegation: restsOn.delegation }),
@@ -411,7 +418,7 @@ function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallCo
 
 /**
  * Returns the call that work `starter` started runs in later, such as a ticker's tick. It holds `held` alone and everything that limits `starter`: who called and the delegation the call rests on, the
- * agent it is attributed to, the model's turn, the caveats, and what confines its reads. It is outside where `starter` is, or where a caller proved a key.
+ * agent it is attributed to, the model's turn, the caveats, the actions that a person confirms, and what confines its reads. It is outside where `starter` is, or where a caller proved a key.
  */
 // C-DECISION: the fields left out are named, and every other is kept, so a limit that a call gains later holds the work left for later too. Those left out state one moment of `starter`: the step, its
 // statement and its arguments' scope, the question it replies to, the times it reads at and waits until, and what it chose or was granted for that statement alone.
@@ -448,7 +455,7 @@ export function startedCall(starter: TCallContext | undefined, held: string[]): 
 }
 
 /** Returns the turns that the step in progress of `call` opened, or none inside one of them, whose own model alone writes there. */
-function turnsBeside(call: TCallContext | undefined): readonly TTurn[] {
+function turnsBeside(call: TCallContext | undefined): readonly TCallTurn[] {
 	const opened = call?.step?.turns ?? [];
 	return call?.turn !== undefined && opened.includes(call.turn) ? [] : opened;
 }
@@ -696,19 +703,24 @@ export function callReadsEveryRecord(): boolean {
 
 /** Returns the model's turn the call in progress runs in, opened here or on the instance that sent the call, and undefined outside a
  *  turn. The model writes each argument of its calls from what the turn reads, so what the turn opened at bounds what a call of the turn sends
- *  outside, whatever level, actions or audience a qualifier around the call narrows it to, and its agents derived what the call writes. */
-export const turnBound = (): TTurn | undefined => inCall()?.turn;
+ *  outside, whatever level, actions or audience a qualifier around the call narrows it to, and its agents derived what the call writes. It states the actions
+ *  that a person confirms before the call takes them, so a page that the call acts on is held to them. */
+export const turnBound = (): TTurn | undefined => {
+	const call = inCall();
+	return call?.turn === undefined ? undefined : { ...call.turn, ...confirmingAll(call) };
+};
 
-/** Returns `turnBound`, as the field of an envelope that carries it to another instance. */
-export const callTurn = (): { turn?: TTurn } => {
-	const turn = turnBound();
-	return turn === undefined ? {} : { turn };
+/** What bounds the call in force wherever its work goes: its turn, and the actions that a statement around it states a person confirms, as the fields of an
+ *  envelope that carries them to another instance. */
+export const callBounds = (): Pick<TCallContext, "turn" | "confirming"> => {
+	const call = inCall();
+	return { ...(call?.turn === undefined ? {} : { turn: call.turn }), ...confirmingAll(call) };
 };
 
 // C-DECISION: a step holds what a turn it opened returned from the turn's opening on, so what it writes from then on is of the turn, as an ask's answer is. What it wrote before, as the
 // question, isn't. A step beside it or above it that reads the answer later isn't in the turn, since a line that a person wrote states what that step writes.
 /** Returns the model's turn that what the call in progress writes comes from: the turn the call runs in, and each turn its step, or a step above it, opened. Undefined where a model took no part. */
-export function turnTaken(call: TCallContext | undefined = inCall()): TTurn | undefined {
+export function turnTaken(call: TCallContext | undefined = inCall()): TCallTurn | undefined {
 	return turnOfAll([call?.turn, ...turnsBeside(call)]);
 }
 
@@ -750,6 +762,8 @@ export function confinedCall(call: TCallContext | undefined, { audience, caveats
  *  verifies the request's proof runs as that caller, a route that reads public records states a public read, and a route
  *  that writes acts through a declared step. */
 export const REQUEST_CALL = callerAt({ held: [], principal: undefined });
+/** Returns `REQUEST_CALL` within `turn`, the model's turn that the request states, held to the actions that the turn states a person confirms. */
+export const requestCallIn = (turn: TTurn): TCallContext => ({ ...REQUEST_CALL, turn: callTurnOf(turn), ...confirmingAll(turn) });
 
 /** Whether the call in progress is a request that hasn't proved who sent it: a caller outside actuality that states neither a key nor the
  *  delegation it rests on, outside every step. C-DECISION: anyone who reaches the port can send such a request, so what one logs is a line
@@ -896,6 +910,37 @@ export function runInvoked<T>(invokedBy: TInvokedBy, within: () => T): T {
 	return runInCall({ ...callInForce(), invokedBy: InvokedBySchema.parse(invokedBy) }, within);
 }
 
+/** Returns the actions that a person confirms before `call` takes them. */
+export const confirmingOf = (call: TCallContext | undefined): readonly TAction[] => call?.confirming ?? [];
+
+/** The field that a refusal of work apart from a call under `confirming` names, its issue, and the placeholder of the statement that starts the work. */
+const CONFIRMING_FIELD = "confirming";
+const CONFIRMING_ISSUE = { apart: "apart" } as const;
+const CONFIRMING_PLACEHOLDER = { statement: "statement" } as const;
+
+/** The refusal of `what`, work apart from the call in force that could take `actions`, which a person confirms before the call takes them. */
+export const apartRefusal = (what: string, actions: readonly TAction[]): CausedRefusal =>
+	new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.invalid, field: CONFIRMING_FIELD, issue: CONFIRMING_ISSUE.apart },
+		{ do: REMEDY.edit, field: CONFIRMING_PLACEHOLDER.statement },
+		`${what} acts apart from the call that starts it, so it could take ${actions.join(" and ")} without a person's confirmation. Start it outside the \`${CONFIRMING_FIELD}\` statement, or list the action that starts it among those a person confirms`,
+	);
+
+// C-DECISION: the calls of a process or a page don't state what a person confirms, so its start is refused, whatever it is. A call that a person confirmed starts it, since that person confirmed the start.
+// A standing query is evaluated apart too, with a read alone, which isn't an action a person confirms (`NamedActionSchema`).
+/** Throws `apartRefusal` for `what`, which would act apart from the call in force, where a person confirms an action before the call takes it. */
+export function admitApart(what: string): void {
+	const call = inCall();
+	const actions = confirmingOf(call);
+	if (actions.length > 0 && call?.invokedBy?.confirmed !== true) throw apartRefusal(what, actions);
+}
+
+/** Runs `within` with `actions` among those a person confirms, beside each that the call in force states, so a statement inside doesn't take one out. */
+export const runConfirming = <T>(actions: readonly TAction[], within: () => T): T => {
+	const call = callInForce();
+	return runInCall({ ...call, ...confirmingAll(call, { confirming: actions }) }, within);
+};
+
 // C-DECISION: a turn's audience is recorded with its level where the turn opens, since `holding capability` narrows a call's audience as `reading at`
 // narrows its level. A turn that opened outside an audience therefore doesn't post to the readers of one audience under a capability over it.
 // C-DECISION: a turn that a call of another turn opens names its own model alone, which writes what its calls write. What the step that opened it
@@ -905,7 +950,7 @@ export function runInvoked<T>(invokedBy: TInvokedBy, within: () => T): T {
  *  opened at, since the model of that turn wrote its prompt, and a call of a turn doesn't read more than its turn. */
 export function runInTurn<T>({ agent, ask }: { agent: string; ask?: string }, within: () => T): T {
 	const call = callInForce();
-	const turn: TTurn = { ...(call.turn ?? { ceiling: readCeiling(), ...audienceOf(call.readScope) }), agents: [agent] };
+	const turn: TCallTurn = { ...(call.turn ?? { ceiling: readCeiling(), ...audienceOf(call.readScope) }), agents: [agent] };
 	call.step?.turns.push(turn);
 	return runInCall({ ...call, ...(ask === undefined ? {} : { ask }), turn }, within);
 }
@@ -981,12 +1026,13 @@ export function admitConnection(what: string, address: string | URL): void {
 }
 
 /** Admits the start of `what`, a process outside this one, from `executable`, which serves at `host` and `port`, where a caveat of the call in force allows
- *  it, and refuses it in a model's turn that `isTurnHeld` holds. */
+ *  it, and refuses it in a model's turn that `isTurnHeld` holds and where a person confirms an action before the call takes it (`admitApart`). */
 // C-DECISION: the model states what is started and what it runs, and a started process connects wherever it chooses outside the turn. A child takes no bound
 // from the call that starts it, so the start is refused, whatever the process is.
 export function admitSpawn(what: string, { executable, host, port }: { executable: string; host: string; port: number }): void {
 	admitOpening({ action: CAVEATED_ACTION.spawn, what, executable, host, port });
 	refuseTurnOutside(what);
+	admitApart(what);
 }
 
 /** Whether something bounds where the call in force connects: a caveat of its capability, or a turn whose reads an outside receiver doesn't receive.

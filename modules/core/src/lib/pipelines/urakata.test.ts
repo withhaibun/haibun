@@ -9,10 +9,10 @@ import { referencedIds } from "../records/domains/unit.js";
 import { influencesOf } from "../records/derivations/stated-influences.js";
 import { inTestStep } from "../test/declared-types.js";
 import { getDefaultWorld as defaultWorld, callOfTest, aTurn, TURN_MODEL } from "../test/lib.js";
-import { accessBound, actingFor, callerAt, inCall, runAuthorizedWith, runInCall, runInTurn, runReadingAt } from "../domains/capability-context.js";
+import { accessBound, actingFor, callerAt, confirmingOf, inCall, runAuthorizedWith, runConfirming, runInCall, runInTurn, runReadingAt } from "../domains/capability-context.js";
 import { SessionAuthority } from "./session-authority.js";
 import { AUTHORITY_KEY } from "../domains/session-authority.js";
-import { actionsToReadAndWrite, EVERY_ACTION, readAction, writeAction, writtenAt } from "../domains/actions.js";
+import { actionsToReadAndWrite, EVERY_ACTION, NamedActionSchema, readAction, writeAction, writtenAt } from "../domains/actions.js";
 import { Access, AccessQuery, LinkRelations, SEQ_PATH_LABEL } from "../domains/resources.js";
 import { RECORDED_STATUS } from "../domains/protocol.js";
 import { itemAt } from "../domains/item-at.js";
@@ -141,6 +141,17 @@ describe("UrakataRegistry", () => {
 		expect(actors[0]).toBe(STARTER);
 		expect(writtenAt(Access.public, { type: "Published", levels: [Access.public] }, itemAt(bounds, 0)), "a tick writes a public record at public").toBe(Access.public);
 		expect(u).toMatchObject({ startedBy: STARTER, holds: needs });
+	});
+
+	it("holds each tick to the actions that a person confirms where the statement that starts its ticker states them", async () => {
+		const registry = makeRegistry();
+		const confirmed = NamedActionSchema.parse("Records:delete");
+		const held: (readonly string[])[] = [];
+		const ticker = { id: "ruled", description: "test", targetCollection: TICKED, intervalMs: 5, needs: [EVERY_ACTION], tick: () => void held.push(confirmingOf(inCall())) };
+		runInCall(callOfTest(), () => runConfirming([confirmed], () => registry.register(ticker)));
+		await until(() => expect(held.length).toBeGreaterThan(0));
+		await registry.stop("ruled");
+		expect(held[0]).toEqual([confirmed]);
 	});
 
 	it("runs a tick of a ticker that actuality starts as actuality itself, and a tick of one an unproven caller outside it starts as nobody's", async () => {

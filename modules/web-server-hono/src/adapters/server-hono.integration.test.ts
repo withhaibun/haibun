@@ -47,7 +47,7 @@ import { EventLogger } from "@haibun/core/lib/steps/pipelines/event-logger.js";
 import { serverOfTest } from "../test/server-of-test.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { storeDeclaring, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
-import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
+import { ActionSchema, NamedActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { callerAt, inCall, inStep, readerAt, readingAt, runAuthorizedWith, runInCall, runReadingAt, turnBound } from "@haibun/core/lib/domains/capability-context.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
@@ -99,6 +99,11 @@ describe("ServerHono", () => {
 			expect([read.status, act.status, call.status]).toEqual([200, REFUSED_INVOCATION, 200]);
 			expect(await act.json()).toMatchObject({ ...turnRefusalFrom(unboundRoute("POST", "/act")) });
 			expect(opened).toEqual({ "/read": TURN, "/call": TURN });
+		});
+
+		it("is served under the actions that the turn's statement states a person confirms", async () => {
+			const held = { ...TURN, confirming: [NamedActionSchema.parse("Records:delete")] };
+			expect((await requested({ [TURN_HEADER]: turnHeader(held) })).opened).toEqual({ "/read": held, "/call": held });
 		});
 
 		it("is served by each route where the turn opened at public, or where the request states none", async () => {

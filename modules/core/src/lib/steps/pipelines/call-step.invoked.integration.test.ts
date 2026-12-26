@@ -1,6 +1,6 @@
 /**
  * An action the quorum lists runs only as the call of an invoked change request granted for that action: the dispatch gate refuses it to a caller that holds every action, and to an invoked call of another action, including
- * a step dispatched beneath the invoked step.
+ * a step dispatched beneath the invoked step. An action that a statement states a person confirms (`confirming`) is held in the same way, and its invoked call runs there only where a person attests the change request.
  */
 import { describe, expect, it } from "vitest";
 import { passWithDefaults } from "../../test/lib.js";
@@ -12,7 +12,8 @@ import type { TWorld } from "../../actuality/domains/world.js";
 import { OK } from "../../domains/protocol.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareQuorum, DeclaredQuorumSchema } from "../../domains/quorum.js";
-import { RUN_AUTHORITY, runAuthorizedWith } from "../../domains/capability-context.js";
+import { RUN_AUTHORITY, runAuthorizedWith, runConfirming, runInTurn } from "../../domains/capability-context.js";
+import { NamedActionSchema } from "../../domains/actions.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
@@ -33,6 +34,12 @@ const QUORUM = DeclaredQuorumSchema.parse({
 	proposeStep: stepMethodName(ISSUER, "propose"),
 });
 const GRANT = "Note:grant-1";
+const [CONFIRMED, UNCONFIRMED] = [
+	{ grant: GRANT, confirmed: true },
+	{ grant: GRANT, confirmed: false },
+];
+/** An action the quorum doesn't list. */
+const COPIES = NamedActionSchema.parse(`${ISSUER}:copy`);
 
 /** Steps whose actions the quorum lists, a step it doesn't list that dispatches one of them, a step whose argument requires one of them, and the
  *  declaration of the quorum. */
@@ -87,12 +94,33 @@ describe("an action the quorum lists", () => {
 	});
 	it("runs as the call of a change request granted for its action", async () => {
 		const calls = await actuality();
-		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => calls.invoked(GRANT, ISSUE, NO_INPUT));
+		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => calls.invoked(UNCONFIRMED, ISSUE, NO_INPUT));
 		expect(result.ok, result.ok ? undefined : result.errorMessage).toBe(true);
 	});
 	it("is refused to the invoked call of another action, and beneath it", async () => {
 		const calls = await actuality();
-		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => calls.invoked(GRANT, ISSUE_THEN_NOTIFY, NO_INPUT));
+		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => calls.invoked(UNCONFIRMED, ISSUE_THEN_NOTIFY, NO_INPUT));
 		expect(result).toMatchObject({ ok: false, ...UNINVOKED });
+	});
+});
+
+describe("an action that a statement states a person confirms", () => {
+	/** The result of `call`, made by a caller that holds every action inside a statement that states a person confirms `COPIES`. */
+	const ruled = <T>(call: () => Promise<T>) => runAuthorizedWith(RUN_AUTHORITY, () => runConfirming([COPIES], call));
+	it("is refused there to a caller that holds every action, and runs outside the statement", async () => {
+		const calls = await actuality();
+		expect(await ruled(() => calls.stated(COPY, NO_INPUT)).then(() => ({}), carriedRefusal)).toEqual(UNINVOKED);
+		expect((await runAuthorizedWith(RUN_AUTHORITY, () => calls.stated(COPY, NO_INPUT))).result).toMatchObject({ ok: true });
+	});
+	it("runs as the call of a change request that a person attests, and not of one that only software agents attest", async () => {
+		const calls = await actuality();
+		expect((await ruled(() => calls.invoked(CONFIRMED, COPY, NO_INPUT))).result).toMatchObject({ ok: true });
+		expect(await ruled(() => calls.invoked(UNCONFIRMED, COPY, NO_INPUT)).then(() => ({}), carriedRefusal)).toEqual(UNINVOKED);
+	});
+	it("stays held in a statement that states another action, and in a model's turn that opened there", async () => {
+		const calls = await actuality();
+		const copies = () => calls.stated(COPY, NO_INPUT).then(() => ({}), carriedRefusal);
+		expect(await ruled(() => runConfirming([NamedActionSchema.parse(`${ISSUER}:chain`)], copies))).toEqual(UNINVOKED);
+		expect(await ruled(() => runInTurn({ agent: "capitalize/tools" }, copies))).toEqual(UNINVOKED);
 	});
 });

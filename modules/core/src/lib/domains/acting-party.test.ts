@@ -129,7 +129,7 @@ describe("the party a call acts as", () => {
 	});
 
 	it("is this instance's own identity in the call of a granted change request, for the actions it was granted alone, and no other party without its delegation", async () => {
-		const [granted, world] = [{ grant: "Note:g1", actions: [ActionSchema.parse(ISSUE)] }, worldWhere(new Set([DELEGATE]))];
+		const [granted, world] = [{ grant: "Note:g1", actions: [ActionSchema.parse(ISSUE)], confirmed: false }, worldWhere(new Set([DELEGATE]))];
 		const beneath = <T>(within: () => T): T => within();
 		const starters = [itself, <T>(within: () => T) => runInCall(personCall(DELEGATE, [EVERY_ACTION]), () => inTestStep("1", within))];
 		const turn = <T>(within: () => T) => itself(() => runInCall(attributedCall(inCall() as TCallContext, MODEL), within));

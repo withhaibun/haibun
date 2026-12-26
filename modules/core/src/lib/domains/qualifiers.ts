@@ -5,7 +5,17 @@
  * refused as it loads where no qualifier of that name encloses it.
  */
 import { AUTHORITY_STEPPER, HAIBUN_STEPPER } from "../steps/domains/stepper-names.js";
-import { DOMAIN_ACCESS_LEVEL, DOMAIN_AS_OF, DOMAIN_HELD_ACTIONS, DOMAIN_HOST_ID, DOMAIN_SIGNING_KEY, DOMAIN_STATEMENT, DOMAIN_STORE_NAME, DOMAIN_WRITE_LEVEL } from "./domains.js";
+import {
+	DOMAIN_ACCESS_LEVEL,
+	DOMAIN_AS_OF,
+	DOMAIN_CONFIRMED_ACTIONS,
+	DOMAIN_HELD_ACTIONS,
+	DOMAIN_HOST_ID,
+	DOMAIN_SIGNING_KEY,
+	DOMAIN_STATEMENT,
+	DOMAIN_STORE_NAME,
+	DOMAIN_WRITE_LEVEL,
+} from "./domains.js";
 
 /** A qualifier: the step that states it (`stepper` and `step`), its `phrase` as a line writes it, the `slot` that holds its value, the `domain` of that value, the slot
  *  that holds the statement it wraps, and the value of the call's context it provides. */
@@ -56,6 +66,15 @@ export const QUALIFIER = {
 		domain: DOMAIN_HELD_ACTIONS,
 		statement: "what",
 		provides: "the actions its steps hold, of those the caller holds",
+	},
+	confirming: {
+		stepper: AUTHORITY_STEPPER,
+		step: "confirming",
+		phrase: "confirming",
+		slot: "actions",
+		domain: DOMAIN_CONFIRMED_ACTIONS,
+		statement: "statement",
+		provides: "the actions its steps take only as the call of a granted change request that a person attests",
 	},
 	readingAt: {
 		stepper: AUTHORITY_STEPPER,

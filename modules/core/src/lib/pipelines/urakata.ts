@@ -38,7 +38,7 @@ import { recordTime } from "../actuality/domains/record-time.js";
 import { startedWork } from "../actuality/pipelines/move-actuality.js";
 import { endRecord, type TStepRecord } from "../actuality/derivations/step-records.js";
 import { SEQ_PATH_LABEL } from "../domains/record-labels.js";
-import { turnOfAll, type TTurn } from "../domains/turn.js";
+import { turnOfAll, type TCallTurn } from "../domains/turn.js";
 import type { TNode } from "../records/domains/unit.js";
 import { ownsUrakata, URAKATA, URAKATA_LABEL, URAKATA_LEVEL, type IUrakataRegistry, type IUrakataTicker, type TUrakata } from "../domains/urakata.js";
 import { errorDetail, getFromRuntime } from "../domains/util.js";
@@ -213,7 +213,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 		let cancel: (() => void) | null = null;
 		let stopped = false;
 		/** The model's turn of every turn a tick opened, which the ticker's work took part in. */
-		let taken: TTurn | undefined;
+		let taken: TCallTurn | undefined;
 		/** The running tick's controller and settlement, or null between ticks. stop() aborts the tick through it and awaits the settlement. */
 		let inflight: { controller: AbortController; settled: Promise<void> } | null = null;
 		const schedule = () => {

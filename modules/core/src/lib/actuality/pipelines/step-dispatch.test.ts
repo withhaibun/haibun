@@ -375,12 +375,12 @@ describe("step-dispatch", () => {
 			};
 			const uninvoked = { refused: { cause: REFUSAL_CAUSE.uninvoked, requires: quorum.invokeStep }, remedy: { do: REMEDY.call, step: quorum.proposeStep } };
 			expect(refusalOf(every, quorum)).toEqual(uninvoked);
-			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", actions: [ActionSchema.parse("CapabilityStepper:other")] } }, quorum)).toEqual(uninvoked);
-			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", actions: [tool.capability] } }, quorum)).toBeUndefined();
+			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", confirmed: false, actions: [ActionSchema.parse("CapabilityStepper:other")] } }, quorum)).toEqual(uninvoked);
+			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", confirmed: false, actions: [tool.capability] } }, quorum)).toBeUndefined();
 			expect(refusalOf(every, undefined), "an instance that doesn't declare a quorum").toBeUndefined();
 			const beside = { ...tool, capability: ActionSchema.parse("CapabilityStepper:copyOut"), alsoRequires: [tool.capability] };
 			expect(refusalOf(every, quorum, beside), "a step that requires the action beside its own").toEqual(uninvoked);
-			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", actions: actionsRequired(beside) } }, quorum, beside)).toBeUndefined();
+			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", confirmed: false, actions: actionsRequired(beside) } }, quorum, beside)).toBeUndefined();
 			expect(refusalOf(every, { ...quorum, actions: [] }), "an action the quorum doesn't list").toBeUndefined();
 			expect(refusalOf({ capabilityAction: "Other:*", held: "Other:*", callerKind: CALLER_KIND.agent }, quorum)?.refused).toEqual({
 				cause: REFUSAL_CAUSE.lacksAction,

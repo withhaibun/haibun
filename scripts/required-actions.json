@@ -1,6 +1,7 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-required-actions.schema.json",
 	"A11yStepper.checkA11yRuntime": "A11yStepper:checkA11yRuntime",
+	"AuthorityStepper.confirming": "Read:public",
 	"AuthorityStepper.delegationsTo": "Authority:readOwnDelegations",
 	"AuthorityStepper.holdingCapability": "Read:public",
 	"AuthorityStepper.holdingOnly": "Read:public",
@@ -136,7 +137,6 @@
 	"StorageMem.readFile": "Storage:files.read",
 	"TestRunnerStepper.askTestRun": "Instance:read",
 	"TestRunnerStepper.examineTestRun": "Instance:read",
-	"TestRunnerStepper.noteEverythingChanged": "TestRunnerStepper:noteEverythingChanged",
 	"TestRunnerStepper.noteSourceChanged": "TestRunnerStepper:noteSourceChanged",
 	"TestRunnerStepper.readTestRun": "Instance:read",
 	"TestRunnerStepper.runAllTests": "Instance:run",

@@ -4,11 +4,12 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import type { Page } from "playwright";
-import { inCall, inStep, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { NamedActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { apartRefusal, inCall, inStep, runConfirming, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import type { TBrowserPages } from "../ports.js";
-import { BrowserSession } from "./browser-session.js";
-import { PAGE_USE } from "./page-hold.js";
+import { BrowserSession, PAGE_APART } from "./browser-session.js";
+import { PAGE_USE, type TPageUse } from "./page-hold.js";
 import { unopenedSchemeRefusal } from "./page-opening.js";
 
 /** A stand-in page: it records each time it comes to the front, and runs the listeners a test fires on it. */
@@ -113,6 +114,17 @@ describe("a session's actions on a page", () => {
 		const next = session.withPage(() => "next ran");
 		await expect(failed).rejects.toThrow("the action failed");
 		expect(await next).toBe("next ran");
+	});
+});
+
+describe("a page's use where its statement states a person confirms an action", () => {
+	it("is refused for an input and an opening, whose requests don't state that action, and runs a read", async () => {
+		const { session, fronted } = sessionOverStandIns();
+		const confirmed = NamedActionSchema.parse("Records:delete");
+		const ruled = (use: TPageUse) => runConfirming([confirmed], () => session.withPage(() => "ran", use));
+		for (const use of [PAGE_USE.input, PAGE_USE.open]) await expect(ruled(use), use).rejects.toThrow(apartRefusal(PAGE_APART, [confirmed]));
+		expect(fronted).toEqual([]);
+		expect(await ruled(PAGE_USE.read)).toBe("ran");
 	});
 });
 

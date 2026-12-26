@@ -11,13 +11,21 @@
 import { lineRecordId, type TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { describe, expect, it, beforeEach } from "vitest";
-import TestRunnerStepper, { RUNNER_DEFAULTS, TEST_RUNNER_AUTHOR, EXAMINE_TEST_RUN, STOP_TEST_RUN, noTestRunRefusal, parameterMissingRefusal } from "./test-runner-stepper.js";
+import TestRunnerStepper, {
+	RUNNER_DEFAULTS,
+	TEST_RUNNER_AUTHOR,
+	EXAMINE_TEST_RUN,
+	STOP_TEST_RUN,
+	askedRunRefusal,
+	noTestRunRefusal,
+	parameterMissingRefusal,
+} from "./test-runner-stepper.js";
 import { notRegisteredStepRefusal } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import { answerOfRun, askParams, stepAtRun } from "./test-runner-stepper.js";
 import type { TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
 import { recordedFailures } from "./pipelines/run-records.js";
 import { artifactOutsideRunRefusal, emptyOutcome, IMAGES_KEPT, readRunEvents } from "./pipelines/run-outcome.js";
-import { EVENT_KIND, RECORDED_STATUS, STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { EVENT_KIND, RECORDED_STATUS, STATUS, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { evidenceAgainst } from "./adapters/actualities.js";
 import { planOf } from "./pipelines/plan-features.js";
@@ -47,7 +55,7 @@ import { WRITE_VERB, type TNode } from "@haibun/core/lib/records/domains/unit.js
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
-import { REMEDY, refusedResult, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { actionRefused, callRefused, REMEDY, refusedResult, requestRemedy, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { boundRefusal, fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
 
@@ -248,7 +256,7 @@ describe("the test-runner agent's limits", () => {
 	it("clears the digests of every actuality of a base's features when a change to every feature is noted, so the features run again in any state", async () => {
 		const { dir, verified } = await passedBoth();
 		expect(evidenceAgainst(await verified())).toBeDefined();
-		expect((await h.stepper.steps.noteEverythingChanged.action({ where: dir })).ok).toBe(true);
+		expect((await h.stepper.steps.noteSourceChanged.action({ where: dir })).ok).toBe(true);
 		expect(evidenceAgainst(await verified()), "the supervisor doesn't refuse the test run").toBeUndefined();
 		expect(existsSync((await verified()).store), "the note changes the test runner's store, and the repository's store isn't written").toBe(false);
 	});
@@ -531,15 +539,17 @@ describe("examining a finished test run", () => {
 			expect((await started("past")).ok).toBe(true);
 		});
 
-		it("reports the values a missing parameter takes, so a caller can send it", async () => {
+		/** The type of the parameter that the step a test run holds takes. */
+		const ending = { type: "string", enum: ["OK", "not OK"] };
+		const ENDS_WITH = hostScopedMethodName(9, "Haibun-endsWith");
+		/** What `ask the test run to endsWith` with `params` returns, where the step of the standing test run ends as `answers` does. */
+		const askedOf = async (params: string, answers: () => TActionResult) => {
 			const h = harness({ standing: true });
 			expect((await h.run("features", "")).ok, "the standing test run starts").toBe(true);
-			const ending = { type: "string", enum: ["OK", "not OK"] };
-			const registry = runRegistry(h.stepper.getWorld());
-			registry.inject([
+			runRegistry(h.stepper.getWorld()).inject([
 				{
 					descriptor: {
-						method: hostScopedMethodName(9, "Haibun-endsWith"),
+						method: ENDS_WITH,
 						stepperName: "Haibun",
 						stepperDescription: "the test run's own steps",
 						stepName: "endsWith",
@@ -557,13 +567,23 @@ describe("examining a finished test run", () => {
 					paramDomainKeys: new Map(),
 					transport: "remote",
 					isAsync: true,
-					handler: () => Promise.resolve(actionOKWithProducts({})),
+					handler: () => Promise.resolve(answers()),
 				},
 			]);
-			const asked = (await (h.stepper.steps.askTestRun.action as (a: { method: string; params: string }) => Promise<TResult>)({ method: "endsWith", params: "" })) as TResult & {
-				errorMessage?: string;
-			};
+			return runAuthorizedWith(RUN_AUTHORITY, () =>
+				(h.stepper.steps.askTestRun.action as (a: { method: string; params: string }) => Promise<TActionResult>)({ method: "endsWith", params }),
+			);
+		};
+
+		it("reports the values a missing parameter takes, so a caller can send it", async () => {
+			const asked = await askedOf("", () => actionOKWithProducts({}));
 			expect(asked).toMatchObject(fieldRefusal("params", parameterMissingRefusal("endsWith", RUNNER_DEFAULTS.hostId, ["result"], [], [{ name: "result", schema: ending }])));
+		});
+
+		it("carries the cause and the remedy of a call the test run refused, and states that the test run is up", async () => {
+			const [refused, remedy] = [{ cause: REFUSAL_CAUSE.lacksAction, action: "Haibun:endsWith" } as const, requestRemedy("Haibun:endsWith")];
+			const asked = await askedOf('{"result":"OK"}', () => actionRefused(refused, remedy));
+			expect(asked).toMatchObject({ ok: false, refused, remedy, errorMessage: askedRunRefusal(RUNNER_DEFAULTS.hostId, "endsWith", callRefused(ENDS_WITH, refused, remedy).error) });
 		});
 
 		it("returns a summary in `text` for a model and the full response with its entries in `answer`", () => {

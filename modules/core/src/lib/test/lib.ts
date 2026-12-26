@@ -27,7 +27,7 @@ import { consolePrompter } from "../prompts/root.js";
 import type { IPrompter, TPromptResponse } from "../prompts/ports.js";
 import { getCoreDomains } from "../pipelines/core-domains.js";
 import { Access, UNSERVED_RECORDS, type AccessLevel } from "../domains/resources.js";
-import type { TTurn } from "../domains/turn.js";
+import type { TCallTurn } from "../domains/turn.js";
 import assert from "assert";
 import { createServer } from "node:net";
 import { EventLogger } from "../steps/pipelines/event-logger.js";
@@ -254,7 +254,7 @@ export const caveatRefusal = (action: TCaveatedAction, caveat: TOpeningCaveat, s
 /** The model a test's turn is of. */
 export const TURN_MODEL = "example:thinker";
 /** A turn of that model that opened at `ceiling`. */
-export const aTurn = (ceiling: AccessLevel): TTurn => ({ ceiling, agents: [TURN_MODEL] });
+export const aTurn = (ceiling: AccessLevel): TCallTurn => ({ ceiling, agents: [TURN_MODEL] });
 
 /** Runs `act` in a step of a model's turn that reads at private, on an instance that serves the origins of `servedAt`. */
 export const inPrivateTurn = <T>(act: () => T, servedAt: readonly string[] = []): T =>

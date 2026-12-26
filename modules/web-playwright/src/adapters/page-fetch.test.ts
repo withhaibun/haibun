@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { NamedActionSchema } from "@haibun/core/lib/domains/actions.js";
+import { apartRefusal, runConfirming } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { caveatRefusal, inPrivateTurn, LOOPBACK_CAVEAT, turnRefusalFrom, underCaveat } from "@haibun/core/lib/test/lib.js";
 import { unboundRoute } from "@haibun/core/lib/transport/domains/turn-header.js";
@@ -35,6 +37,16 @@ describe("a request step's address", () => {
 		await expect(inPrivateTurn(() => fetchInPage(acting), ["http://localhost:9"])).rejects.toMatchObject({ ...turnRefusalFrom(unboundRoute("POST", "/body")) });
 		expect(sent).not.toHaveBeenCalled();
 		expect((await fetchInPage(acting)).captured.text, "outside a turn").toBe("reached");
+	});
+
+	it("is refused where its statement states a person confirms an action and the request acts, since the request doesn't state that action", async () => {
+		const sent = vi.fn(() => Promise.resolve(new Response("reached")));
+		vi.stubGlobal("fetch", sent);
+		const confirmed = NamedActionSchema.parse("Records:delete");
+		const ruled = (method: string) => runConfirming([confirmed], async () => await fetchInPage({ ...request, method }));
+		await expect(ruled("post")).rejects.toThrow(apartRefusal(unboundRoute("POST", "/body"), [confirmed]));
+		expect(sent).not.toHaveBeenCalled();
+		expect((await ruled("get")).captured.text, "a request that reads").toBe("reached");
 	});
 });
 

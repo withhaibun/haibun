@@ -5,7 +5,7 @@
  * A refusal of a lacked action carries the request of that action as its remedy.
  */
 import { VERDICT } from "../../domains/protocol.js";
-import { inCall, mayRun, type TCallContext } from "../../domains/capability-context.js";
+import { confirmingOf, inCall, mayRun, type TCallContext } from "../../domains/capability-context.js";
 import { callRefused, CausedRefusal, lacksActionCallRefused, RefusedCall, REMEDY, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, type TCausedRefusal } from "../../domains/refusal-terms.js";
 import { invokedOnly, type TDeclaredQuorum } from "../../domains/quorum.js";
@@ -21,12 +21,18 @@ type TGatedStep = Pick<TStepDescriptor, "method"> & TRequirements;
 /** Returns why `call` may not do what `action` names, or undefined where it may: its caller doesn't hold the action, or `quorum` lists it as one
  *  that runs only as an invoked change request's call, and the call isn't the invocation of a change request granted for that action. That refusal
  *  states the step that invokes a granted change request, and its remedy proposes the call as a change request. A caller that holds
- *  every action is refused too, so an owner doesn't run the action alone. An instance that doesn't declare a quorum lists no action. */
+ *  every action is refused too, so an owner doesn't run the action alone. An instance that doesn't declare a quorum lists no action. An action that a
+ *  statement around the call states a person confirms (`confirming`) is held in the same way, and runs only where a person attests that change request. */
 // C-DECISION: the quorum governs each action a call requires, so an action it lists doesn't run through a step that requires it beside its own,
 // or through a step whose argument requires it.
 function actionRefusal(action: TAction, call: TCallContext | undefined, quorum: TDeclaredQuorum | undefined): TCausedRefusal | undefined {
 	if (!capabilityAllows(call?.held, action)) return widening(action);
-	if (quorum === undefined || !invokedOnly(quorum, action) || call?.invokedBy?.actions.includes(action) === true) return undefined;
+	const confirmed = confirmingOf(call).includes(action);
+	if (!confirmed && (quorum === undefined || !invokedOnly(quorum, action))) return undefined;
+	const invoked = call?.invokedBy;
+	if (invoked?.actions.includes(action) === true && (invoked.confirmed || !confirmed)) return undefined;
+	// C-DECISION: an instance without a stepper that declares a quorum has no step that proposes a change, so nobody can confirm the action there. The call lacks it.
+	if (quorum === undefined) return widening(action);
 	return { refused: { cause: REFUSAL_CAUSE.uninvoked, requires: quorum.invokeStep }, remedy: { do: REMEDY.call, step: quorum.proposeStep } };
 }
 
