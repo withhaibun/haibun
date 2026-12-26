@@ -28,7 +28,7 @@ import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { declaredRecordsReader } from "../../records/pipelines/declared-records.js";
 import { VARIABLE_FIELD, VARIABLE_LEVELS, VariableSchema, type TVariable } from "../../records/domains/variables.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
-import { OBSCURED_VALUE, isSecretName } from "../../steps/domains/secrets.js";
+import { OBSCURED_VALUE, isSecretName, textsOfSecret } from "../../steps/domains/secrets.js";
 import { isWithinQuotes, textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
 import type { TSecrets } from "../../steps/ports.js";
 import { bracedName, namesInBraces, templateParts } from "../../steps/domains/names.js";
@@ -725,7 +725,7 @@ export class FeatureVariables {
 	 */
 	private async writeRecord(name: string, sv: TStepValue, generatedBy: readonly string[]): Promise<void> {
 		const secret = sv.secret === true || this.isSecret(name);
-		if (secret) this.stateSecrets([String(sv.value)]);
+		if (secret) this.stateSecrets(textsOfSecret(String(sv.value)));
 		const node = {
 			"@type": SHARED_GRAPH,
 			accessLevel: callLevelOf(VARIABLE_LEVELS),

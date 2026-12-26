@@ -6,7 +6,7 @@ import { DOMAIN_BINDING_NAME, DOMAIN_BINDING_VALUE, paramDomainKey } from "../..
 import { isRead } from "../../domains/actions.js";
 import { Origin, type TStepValue } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../domains/stepper.js";
-import { isSecretName } from "../domains/secrets.js";
+import { isSecretName, textsOfSecret } from "../domains/secrets.js";
 import { literalTexts } from "../domains/binding.js";
 import { bracedName } from "../domains/names.js";
 
@@ -24,8 +24,8 @@ export function statedSecrets({ action, statements }: TFeatureStep): string[] {
 	const inDomain = (value: TStepValue, domain: string) => paramDomainKey(value.domain) === domain;
 	const bindsASecret = !isRead(action.step) && stated.some(([, value]) => inDomain(value, DOMAIN_BINDING_NAME) && isSecretName(value.term));
 	const secrets = stated.flatMap(([name, value]) => {
-		if (bindsASecret && inDomain(value, DOMAIN_BINDING_VALUE)) return isLiteral(value) ? [value.term] : literalTexts(value.term);
-		return isSecretName(name) && isLiteral(value) ? [value.term] : [];
+		if (bindsASecret && inDomain(value, DOMAIN_BINDING_VALUE)) return isLiteral(value) ? textsOfSecret(value.term) : literalTexts(value.term);
+		return isSecretName(name) && isLiteral(value) ? textsOfSecret(value.term) : [];
 	});
 	return [...secrets, ...[...statements.values()].flat().flatMap(statedSecrets)];
 }

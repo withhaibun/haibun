@@ -5,7 +5,7 @@
  */
 import * as z from "zod";
 import { DOMAIN_BINDING_NAME, DOMAIN_BINDING_VALUE, DOMAIN_CLAUSE } from "../../domains/domains.js";
-import { jsonCarried } from "../../domains/json-text.js";
+import { jsonCarried, textsOfJson } from "../../domains/json-text.js";
 import { isName, namesValue, templateParts, VERIFICATION_TIME, VERIFICATION_TIME_TERM } from "./names.js";
 import { isQuotedTerm, isWithinQuotes, partsBetween, QUOTED_SPAN, quotedTerm, quotedText } from "./quoted-term.js";
 import { isNumberText, valueTerm, type TValueTermExpr } from "./statement-ast.js";
@@ -50,11 +50,11 @@ function literalForm(written: string): TLiteralForm | undefined {
 	return isQuotedTerm(written) ? { form: VALUE_FORM.text, template: quotedText(written.slice(1, -1)) } : undefined;
 }
 
-/** Whether `written` is a JSON object or list once a run fills each name in braces it holds: within a string a text, and elsewhere a value. */
-function isJsonTemplate(written: string): boolean {
-	if (!/^[{[]/.test(written)) return false;
-	const filled = templateParts(written).map((part) => ("text" in part ? part.text : isWithinQuotes(written, part.at) ? "" : "null"));
-	return jsonCarried(filled.join("")) !== undefined;
+/** The JSON object or list `written` states, or undefined where it states neither. A name in braces stays within a string, and is null elsewhere, where a run fills it with a value. */
+function jsonOfTemplate(written: string): unknown {
+	if (!/^[{[]/.test(written)) return undefined;
+	const parts = templateParts(written).map((part) => ("text" in part ? part.text : isWithinQuotes(written, part.at) ? `{${part.name}}` : "null"));
+	return jsonCarried(parts.join(""));
 }
 
 /** The form of a value a line writes, or undefined where it isn't one. */
@@ -71,13 +71,14 @@ export function valueForm(written: string): TValueForm | undefined {
 	const computes = valueTerm(written);
 	if (computes !== undefined) return { form: VALUE_FORM.computed, computes };
 	if (namesValue(written) && !isNumberText(written)) return { form: VALUE_FORM.named, name: written };
-	return isJsonTemplate(written) ? { form: VALUE_FORM.json, template: written } : undefined;
+	return jsonOfTemplate(written) !== undefined ? { form: VALUE_FORM.json, template: written } : undefined;
 }
 
-/** The texts and the numbers a value without quotes states literally: a list's items, or the text of a domain's value. */
+/** The texts and the numbers a value without quotes states literally: a list's items, those JSON holds, or the text of a domain's value. */
 export function literalTexts(written: string): string[] {
 	const stated = valueForm(written);
 	if (stated?.form === VALUE_FORM.typed) return [stated.template];
+	if (stated?.form === VALUE_FORM.json) return textsOfJson(jsonOfTemplate(stated.template));
 	return stated?.form === VALUE_FORM.list ? stated.items.flatMap(memberText) : stated?.form === VALUE_FORM.number ? memberText(stated) : [];
 }
 

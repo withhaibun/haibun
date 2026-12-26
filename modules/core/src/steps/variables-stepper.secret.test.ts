@@ -200,6 +200,7 @@ describe("a secret a line states literally", () => {
 		["a line that sets it", `given ${NAMED} as "${LITERAL}"`],
 		["a line that sets it in a domain", `given ${NAMED} as string:"${LITERAL}"`],
 		["a line that sets a list that holds it", `given ${NAMED} as "${LITERAL}" and "other"`],
+		["a line that sets JSON that holds it", `given ${NAMED} as {"user": "ann", "keys": ["${LITERAL}"]}`],
 		["a line whose proof sets it", `not that not that given ${NAMED} as "${LITERAL}"`],
 		["a line that gives it as a password", `sign in with "${LITERAL}"`],
 	])("isn't stated by an event or a record of its feature, for %s", async (_line, line) => {
@@ -258,6 +259,13 @@ describe("a secret a line states literally", () => {
 		expect(new Set(statuses.map(({ object }) => object))).toEqual(new Set([RECORDED_STATUS.completed]));
 	});
 
+	it("is obscured where a text holds one field of a structured value, which a run filled", async () => {
+		const lines = [`given ${TAKEN} as "at the pier"`, `given ${NAMED} as {"key": "low tide {${TAKEN}}"}`];
+		const { ran } = await statedBy(lines, LITERAL);
+		expect(ran.ok, ran.failure?.error.message).toBe(true);
+		expect(ran.world.shared.obscured(`signs in with ${LITERAL}`)).toBe(`signs in with ${OBSCURED_VALUE}`);
+	});
+
 	it("isn't a value a line compares a secret with, since a comparison doesn't set one", async () => {
 		const { ran, places } = await statedBy([`given ${NAMED} as "other"`, `not that variable ${NAMED} is "${LITERAL}"`], LITERAL);
 		expect(ran.ok, ran.failure?.error.message).toBe(true);
@@ -268,7 +276,7 @@ describe("a secret a line states literally", () => {
 		const SET: [string, Record<string, string>] = [`${VariablesStepper.name}-given`, { what: NAMED, value: LITERAL }];
 		const PROVES: [string, Record<string, string>] = [`${Haibun.name}-atAccess`, { accessLevel: Access.private, statement: `given ${NAMED} as "${LITERAL}"` }];
 		/** Calls `method` as a caller that holds `held`, after a run that doesn't state the secret, and returns how the call ended. */
-		const callOf = async (held: string[], [method, input]: [string, Record<string, string>]) => {
+		const callOf = async (held: string[], [method, input]: [string, Record<string, unknown>]) => {
 			const { ran, places } = await statedBy([`given ${TAKEN} as "other"`], LITERAL);
 			const calls = StepCalls.of(ran.world, ran.steppers as AStepper[]);
 			const called = runInCall(callerAt({ held, principal: "did:key:zCaller" }), () => calls.stated(method, input));
@@ -278,6 +286,7 @@ describe("a secret a line states literally", () => {
 
 		it.each([
 			["sets it", SET],
+			["sets a structured value that holds it", [SET[0], { what: NAMED, value: { user: "ann", key: LITERAL } }] as [string, Record<string, unknown>]],
 			["states a line that sets it", PROVES],
 		])("isn't stated by the events or the records of a call that %s", async (_does, call) => {
 			const { places, ended } = await callOf([EVERY_ACTION], call);
