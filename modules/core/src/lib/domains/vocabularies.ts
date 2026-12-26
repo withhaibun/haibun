@@ -662,8 +662,6 @@ export const SPATIAL_PREDICATE_TERMS: readonly string[] = [
 	SCHEMA_SPATIAL_COVERAGE,
 	GEO_LAT,
 	GEO_LONG,
-	`${NAMESPACE.geo}lat`,
-	`${NAMESPACE.geo}long`,
 ];
 
 // X-DECISION: UNTP is pinned at 0.7.0, the version published when this was written: its tag v0.7.0 (2026-05-04) is the latest release

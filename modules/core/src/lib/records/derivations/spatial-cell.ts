@@ -8,6 +8,7 @@ import { expandedIri, GEO_LAT, GEO_LONG, NAMESPACE, SPATIAL_PREDICATE_TERMS } fr
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+import type { TReadDeclaration } from "./read-records.js";
 import { MAX_BOX_CELLS, MAX_CELL_PRECISION, startsWithOneOf, type TSearchCondition } from "../../steps/domains/quad-types.js";
 
 /** Default maximum number of whole-cell prefixes covering a geographic box. */
@@ -124,15 +125,21 @@ function coarserCellOf(cellKey: string, precision: number): string {
 }
 
 /** Projects `fields` to a coarser place cell at `precision`, removing every field matching `SPATIAL_PREDICATE_TERMS`
- *  (compact IRI, expanded IRI, or declared property/edge relation) and any `spatialCell` index key. */
-export function projectCoarserPlace(fields: Readonly<Record<string, unknown>>, rels: Readonly<Record<string, string>> | undefined, precision: number): TCoarserPlace {
+ *  (compact IRI, expanded IRI, canonical `LinkRelations` name, or a declared property or edge relation) and any `spatialCell` index key. */
+export function projectCoarserPlace(
+	fields: Readonly<Record<string, unknown>>,
+	declaration: Pick<TReadDeclaration, "rels" | "surface"> | undefined,
+	precision: number,
+): TCoarserPlace {
 	assertPrecision(precision, MAX_CELL_PRECISION);
-	const position = positionFromFields(normalizeGeoFields(fields, rels), rels);
+	const propRels = declaration?.rels;
+	const edgeRels = declaration?.surface.rels;
+	const position = positionFromFields(normalizeGeoFields(fields, propRels), propRels);
 	const record: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(fields)) {
 		if (key === SPATIAL_CELL_FIELD) continue;
 		if (SPATIAL_PREDICATE_SET.has(key) || SPATIAL_PREDICATE_SET.has(expandedIri(key) ?? key)) continue;
-		const rel = rels?.[key];
+		const rel = propRels?.[key] ?? edgeRels?.[key];
 		if (rel !== undefined && (SPATIAL_PREDICATE_SET.has(rel) || SPATIAL_PREDICATE_SET.has(expandedIri(rel) ?? rel))) continue;
 		record[key] = value;
 	}
