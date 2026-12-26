@@ -13,7 +13,7 @@ import { EVERY_ACTION, readAction } from "../domains/actions.js";
 import { DensityQuerySchema, GraphQuerySchema, holdsOneOf, MAX_BOX_CELLS, MAX_CELL_PRECISION, pageBound, startsWithOneOf } from "../steps/domains/quad-types.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { referenceTo } from "../records/domains/unit.js";
-import { SPATIAL_CELL_FIELD, boxCondition, cellKeyOf } from "../records/derivations/spatial-cell.js";
+import { SPATIAL_CELL_FIELD, boxCoveringCondition, cellKeyOf, exactBoxConditions, inBox } from "../records/derivations/spatial-cell.js";
 import { GEO_LAT, GEO_LONG } from "../domains/vocabularies.js";
 import { readDeclarationsOf } from "../records/derivations/read-records.js";
 import { resolvedPositionOf } from "../records/pipelines/record-position.js";
@@ -84,13 +84,33 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 			const store = await make(SPATIAL_DOMAINS);
 			await store.create(placeNode("fiji-e", "Suva", -18.14, 178.44, Access.public));
 			await store.create(placeNode("fiji-w", "Taveuni", -16.82, -179.96, Access.public));
+			await store.create(placeNode("meridian-w", "Anti-west", 0, -180, Access.public));
+			await store.create(placeNode("meridian-e", "Anti-east", 0, 180, Access.public));
 			await store.create(placeNode("toronto", "Toronto", 43.65, -79.38, Access.public));
 
 			const box = { south: -20, north: -15, west: 175, east: -175 };
 			const page = await asCaller([readAction(Access.public)], () =>
-				store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: [boxCondition(box)], bound: pageBound(10) })),
+				store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: [boxCoveringCondition(box)], bound: pageBound(10) })),
 			);
 			expect(page.vertices.map((vertex) => vertex.id).sort()).toEqual(["fiji-e", "fiji-w"]);
+
+			expect(cellKeyOf(0, 180)).toBe(cellKeyOf(0, -180));
+			const eastEdge = { south: -1, north: 1, west: 179, east: 180 };
+			const edgePage = await asCaller([readAction(Access.public)], () =>
+				store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: [boxCoveringCondition(eastEdge)], bound: pageBound(10) })),
+			);
+			expect(edgePage.vertices.map((vertex) => vertex.id).sort()).toEqual(["meridian-e", "meridian-w"]);
+			expect(inBox(0, -180, eastEdge)).toBe(true);
+			expect(inBox(0, 180, eastEdge)).toBe(true);
+
+			// Toronto (43.65, -79.38) sits in a coarse covering cell for a box ending at north=43, but exactBoxConditions excludes it.
+			const southOfToronto = { south: 42, north: 43, west: -80, east: -79 };
+			const placeRels = readDeclarationsOf(SPATIAL_DOMAINS).of(PLACE)?.rels ?? {};
+			expect(inBox(43.65, -79.38, southOfToronto)).toBe(false);
+			const exactPage = await asCaller([readAction(Access.public)], () =>
+				store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: exactBoxConditions(southOfToronto, placeRels), bound: pageBound(10) })),
+			);
+			expect(exactPage.vertices).toEqual([]);
 		});
 
 		it("groups density counts by cell-key prefix and isolates private and opened records from limited callers", async () => {
@@ -115,7 +135,7 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 					GraphQuerySchema.parse({
 						label: PLACE,
 						accessLevel: AccessQuery.all,
-						filters: [boxCondition({ south: 43.6, north: 43.7, west: -79.45, east: -79.35 })],
+						filters: [boxCoveringCondition({ south: 43.6, north: 43.7, west: -79.45, east: -79.35 })],
 						bound: pageBound(10),
 					}),
 				),
@@ -209,7 +229,7 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 				GraphQuerySchema.parse({
 					label: PLACE,
 					accessLevel: AccessQuery.all,
-					filters: [boxCondition({ south: 43.6, north: 43.7, west: -79.45, east: -79.35 })],
+					filters: [boxCoveringCondition({ south: 43.6, north: 43.7, west: -79.45, east: -79.35 })],
 					bound: pageBound(10),
 				}),
 			);

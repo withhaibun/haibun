@@ -31,8 +31,8 @@ export const SHARED_GRAPH = "variables";
 
 export const DOMAIN_GRAPH_QUERY = "graph-query";
 
-/** The derived index field name that holds a record's cell key. No record write may state this field directly. */
-export const SPATIAL_CELL_FIELD = "spatialCell";
+import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+export { SPATIAL_CELL_FIELD };
 /** Maximum geohash cell precision derived for stored positions (sub-centimetre). */
 export const MAX_CELL_PRECISION = 12;
 /** Maximum number of whole-cell prefixes allowed in a single `startsWith` condition. */

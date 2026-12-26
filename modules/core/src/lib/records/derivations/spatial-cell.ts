@@ -7,9 +7,10 @@ import { LinkRelations } from "../../domains/link-relations.js";
 import { GEO_LAT, GEO_LONG, NAMESPACE } from "../../domains/vocabularies.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
-import { MAX_BOX_CELLS, MAX_CELL_PRECISION, SPATIAL_CELL_FIELD, startsWithOneOf, type TSearchCondition } from "../../steps/domains/quad-types.js";
+import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+import { MAX_BOX_CELLS, MAX_CELL_PRECISION, startsWithOneOf, type TSearchCondition } from "../../steps/domains/quad-types.js";
 
-export { MAX_BOX_CELLS, MAX_CELL_PRECISION, SPATIAL_CELL_FIELD };
+export { coordinateFieldsOf, MAX_BOX_CELLS, MAX_CELL_PRECISION, SPATIAL_CELL_FIELD };
 
 /** Default maximum number of whole-cell prefixes covering a geographic box. */
 const DEFAULT_MAX_BOX_CELLS = 32;
@@ -56,10 +57,12 @@ function assertPrecision(precision: number, max: number, field = "precision"): n
 	return precision;
 }
 
-/** Encodes a WGS84 `(latitude, longitude)` pair into a hierarchical base32 geohash cell key. */
+/** Encodes a WGS84 `(latitude, longitude)` pair into a hierarchical base32 geohash cell key.
+ *  Longitude `180` maps to `-180` so the 180th meridian maps to a single cell. */
 export function cellKeyOf(latitude: number, longitude: number, precision = MAX_CELL_PRECISION): string {
 	const lat = assertCoordinate(latitude, LAT_MIN, LAT_MAX, "latitude");
-	const lon = assertCoordinate(longitude, LON_MIN, LON_MAX, "longitude");
+	const rawLon = assertCoordinate(longitude, LON_MIN, LON_MAX, "longitude");
+	const lon = rawLon === LON_MAX ? LON_MIN : rawLon;
 	const depth = assertPrecision(precision, MAX_CELL_PRECISION);
 
 	let latMin = LAT_MIN;
@@ -179,7 +182,19 @@ function expandOverlapping(target: readonly TGeoBox[], precision: number, maxCel
 	return frontier;
 }
 
-/** Returns a bounded sorted list of whole-cell prefixes covering `box`, splitting across the 180th meridian when `west > east`. */
+/** Returns whether `(latitude, longitude)` falls strictly inside `box` (inclusive of edges, treating `180` and `-180` as the same meridian). */
+export function inBox(latitude: number, longitude: number, box: TGeoBox): boolean {
+	if (latitude < box.south || latitude > box.north) return false;
+	const lon = longitude === LON_MAX ? LON_MIN : longitude;
+	if (box.west <= box.east) {
+		if (box.east === LON_MAX && lon === LON_MIN) return true;
+		return lon >= box.west && lon <= box.east;
+	}
+	return lon >= box.west || lon <= box.east;
+}
+
+/** Returns a bounded sorted list of whole-cell prefixes covering `box`, splitting across the 180th meridian when `west > east`.
+ *  Because whole cells overlap the box edges, a query using only these prefixes may also return records outside `box`. */
 export function cellsCoveringBox(box: TGeoBox, options?: { readonly maxCells?: number; readonly precision?: number }): string[] {
 	assertBox(box);
 	const maxCells = options?.maxCells ?? DEFAULT_MAX_BOX_CELLS;
@@ -192,7 +207,9 @@ export function cellsCoveringBox(box: TGeoBox, options?: { readonly maxCells?: n
 	const precision = assertPrecision(options?.precision ?? 6, MAX_CELL_PRECISION);
 	const parts: TGeoBox[] =
 		box.west <= box.east
-			? [box]
+			? box.east === LON_MAX
+				? [box, { south: box.south, north: box.north, west: LON_MIN, east: LON_MIN }]
+				: [box]
 			: [
 					{ south: box.south, north: box.north, west: box.west, east: LON_MAX },
 					{ south: box.south, north: box.north, west: LON_MIN, east: box.east },
@@ -207,9 +224,27 @@ export function cellsCoveringBox(box: TGeoBox, options?: { readonly maxCells?: n
 	return [...new Set(cells)].sort();
 }
 
-/** Compiles a geographic bounding box into a single multi-prefix `startsWith` condition over the derived cell-key field. */
-export function boxCondition(box: TGeoBox, options?: { readonly maxCells?: number; readonly precision?: number }): TSearchCondition {
+/** Compiles the index covering-cell condition for `box`. Because whole cells overlap the box boundaries, this condition
+ *  may match records outside `box`; pair it with `exactBoxConditions` or `inBox` whenever exact membership is required. */
+export function boxCoveringCondition(box: TGeoBox, options?: { readonly maxCells?: number; readonly precision?: number }): TSearchCondition {
 	return startsWithOneOf(SPATIAL_CELL_FIELD, cellsCoveringBox(box, options));
+}
+
+/** Returns the covering-cell index condition together with exact coordinate range conditions for `box` (for non-wrapping
+ *  boxes with `east < 180`). Callers evaluating wrapping boxes (`west > east`) or `east === 180` filter returned rows with `inBox`. */
+export function exactBoxConditions(
+	box: TGeoBox,
+	rels: Readonly<Record<string, string>>,
+	options?: { readonly maxCells?: number; readonly precision?: number },
+): TSearchCondition[] {
+	const covering = boxCoveringCondition(box, options);
+	const coords = coordinateFieldsOf(rels);
+	if (coords === undefined) return [covering];
+	const conditions: TSearchCondition[] = [covering, { predicate: coords.latField, operator: "between", value: String(box.south), value2: String(box.north) }];
+	if (box.west <= box.east && box.east < LON_MAX) {
+		conditions.push({ predicate: coords.lonField, operator: "between", value: String(box.west), value2: String(box.east) });
+	}
+	return conditions;
 }
 
 function finiteNumber(value: unknown): number | undefined {
@@ -256,13 +291,6 @@ export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, re
 		out[target] = incoming;
 	}
 	return out;
-}
-
-/** Returns the field names holding canonical `schema:latitude` and `schema:longitude`, if the type declares both. */
-export function coordinateFieldsOf(rels: Readonly<Record<string, string>> | undefined): { readonly latField: string; readonly lonField: string } | undefined {
-	const latField = coordinateFieldOf(rels, LinkRelations.LATITUDE.rel);
-	const lonField = coordinateFieldOf(rels, LinkRelations.LONGITUDE.rel);
-	return latField !== undefined && lonField !== undefined ? { latField, lonField } : undefined;
 }
 
 /** Validates any declared `schema:latitude` and `schema:longitude` fields present on `fields`, refusing non-numeric or out-of-range WGS84 values. */

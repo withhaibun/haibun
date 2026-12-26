@@ -455,21 +455,9 @@ export const surfaceFilterable = (types: readonly string[], surfaceOf: (label: s
 	},
 });
 
-/** Returns the types the declarations hold and, for each, the fields a filter compares (including the derived spatial cell key
- *  where a type declares latitude and longitude) and the relations it names. */
-export const filterableOf = (declarations: Pick<TReadDeclarations, "types" | "of">): TFilterable => ({
-	types: declarations.types,
-	fieldsOf: (label) => {
-		const declared = declarations.of(label);
-		if (declared === undefined) return [];
-		const spatial = coordinateFieldsOf(declared.rels) === undefined ? [] : [SPATIAL_CELL_FIELD];
-		return [...reachedBy(declared.surface, REACHED_BY.filter), ...spatial, ...Object.keys(declared.surface.references)];
-	},
-	relsOf: (label) => {
-		const declared = declarations.of(label);
-		return declared === undefined ? {} : declared.surface.rels;
-	},
-});
+/** Returns the types the declarations hold and, for each, the fields a filter compares and the relations it names. */
+export const filterableOf = (declarations: Pick<TReadDeclarations, "types" | "of">): TFilterable =>
+	surfaceFilterable(declarations.types, (label) => declarations.of(label)?.surface);
 
 /** Returns the text that refuses a filter whose `beneath` names a relation that isn't beneath the relation it compares. */
 export const notBeneathRefusal = (label: string, relation: string, predicate: string): string =>
@@ -602,10 +590,9 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	if (!declared) return notHeld;
 	const { surface } = declared;
 	const compared = reachedBy(surface, REACHED_BY.filter);
-	const hasSpatialCell = coordinateFieldsOf(declared.rels) !== undefined;
 	const relations = Object.keys(surface.references);
 	const searched = reach.search ? reachedBy(surface, REACHED_BY.search) : [];
-	const filterable = [...compared, ...(hasSpatialCell ? [SPATIAL_CELL_FIELD] : []), ...relations];
+	const filterable = [...compared, ...relations];
 	const undeclared = unique(filters.map(({ predicate }) => predicate).filter((field) => !filterable.includes(field)));
 	if (undeclared.length > 0) return undeclaredRefusal(READ_RECORDS, label, undeclared, filterable, searched);
 	if (sortBy === THREAD_ORDER) {

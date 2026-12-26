@@ -6,11 +6,13 @@ import { satisfies } from "../../steps/domains/quad-types.js";
 import {
 	MAX_BOX_CELLS,
 	SPATIAL_CELL_FIELD,
-	boxCondition,
+	boxCoveringCondition,
 	cellBoundsOf,
 	cellKeyOf,
 	cellsCoveringBox,
 	coarserCellOf,
+	exactBoxConditions,
+	inBox,
 	normalizeGeoFields,
 	positionFromFields,
 	validateCoordinates,
@@ -45,9 +47,9 @@ describe("spatial-cell", () => {
 		}
 		expect(cellBoundsOf(northPole).north).toBe(90);
 		expect(cellBoundsOf(southPole).south).toBe(-90);
-		expect(westOfLine[0]).not.toBe(eastOfLine[0]);
+		expect(eastOfLine).toBe(westOfLine);
 		expect(justWest[0]).toBe(westOfLine[0]);
-		expect(justEast[0]).toBe(eastOfLine[0]);
+		expect(justEast[0]).not.toBe(westOfLine[0]);
 	});
 
 	it("refuses out-of-range or non-finite coordinates, invalid boxes, and oversized maxCells with CausedRefusal", () => {
@@ -82,12 +84,30 @@ describe("spatial-cell", () => {
 		const fijiEast = cellKeyOf(-18, 178);
 		const fijiWest = cellKeyOf(-17, -178);
 		const farAway = cellKeyOf(43.6532, -79.3832);
-		const condition = boxCondition(acrossMeridian, { maxCells: 32 });
+		const condition = boxCoveringCondition(acrossMeridian, { maxCells: 32 });
 		expect(condition.predicate).toBe(SPATIAL_CELL_FIELD);
 		expect(condition.operator).toBe("startsWith");
 		expect(satisfies(fijiEast, condition)).toBe(true);
 		expect(satisfies(fijiWest, condition)).toBe(true);
 		expect(satisfies(farAway, condition)).toBe(false);
+
+		const eastEdge = { south: -1, north: 1, west: 179, east: 180 };
+		const eastEdgeCondition = boxCoveringCondition(eastEdge, { maxCells: 32 });
+		expect(satisfies(cellKeyOf(0, -180), eastEdgeCondition)).toBe(true);
+		expect(satisfies(cellKeyOf(0, 180), eastEdgeCondition)).toBe(true);
+		expect(inBox(0, -180, eastEdge)).toBe(true);
+		expect(inBox(0, 180, eastEdge)).toBe(true);
+		expect(inBox(-18, 178, acrossMeridian)).toBe(true);
+		expect(inBox(-17, -178, acrossMeridian)).toBe(true);
+		expect(inBox(43.65, -79.38, acrossMeridian)).toBe(false);
+
+		const southOfToronto = { south: 42, north: 43, west: -80, east: -79 };
+		const exact = exactBoxConditions(southOfToronto, DECLARED_COORDS);
+		expect(exact).toHaveLength(3);
+		expect(inBox(43.65, -79.38, southOfToronto)).toBe(false);
+		expect(inBox(42.5, -79.5, southOfToronto)).toBe(true);
+		expect(exactBoxConditions(eastEdge, DECLARED_COORDS)).toHaveLength(2);
+		expect(exactBoxConditions(acrossMeridian, DECLARED_COORDS)).toHaveLength(2);
 	});
 
 	it("normalizes geo:lat and geo:long aliases only when the type declares canonical latitude and longitude fields", () => {
