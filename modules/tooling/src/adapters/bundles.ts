@@ -5,7 +5,7 @@
  * and zod's locales to English alone (PF25). A bundle may name the tests that read its built outputs: `testsForChangedSources` gives what a
  * changed source selects, reading the reachability a build leaves in its metafile, since a test of an artifact imports nothing of what the artifact holds.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { build, context, type BuildOptions, type Metafile, type Plugin } from "esbuild";
 import * as z from "zod";
@@ -386,12 +386,32 @@ function isBuilt(root: string, bundle: TBundle, sources: Set<string> | undefined
 	return [...sources].every((source) => !existsSync(source) || statSync(source).mtimeMs <= built);
 }
 
-/** Builds every `bundle` that doesn't stand where its last build left it, exactly as its script builds it, so a test of a built bundle reads
- *  what the present sources build and never an earlier build's bytes. */
+/** The refusal to build a bundle that loads chunks for a test. */
+export const splitBundleRefusal = (outdir: string): string =>
+	`a test doesn't write the bundle in ${outdir}, which loads chunks: a server that serves its files would serve those of two builds. Read it with buildInMemory`;
+
+/** Writes the file at `path` whole, so a process that reads it at that time reads what it held before or what it holds after. */
+function replaceFile(path: string, contents: string): void {
+	const written = `${path}.${process.pid}`;
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(written, contents);
+	renameSync(written, path);
+}
+
+/** Builds every `bundle` that doesn't stand where its last build left it, as its script builds it, so a test of a built bundle reads what the present sources build and never an earlier
+ *  build's bytes. Each is one file, which replaces the one that another process may be reading. */
 export async function ensureBuilt(root: string, bundles: readonly TBundle[]): Promise<void> {
+	const split = bundles.find(({ splitting }) => splitting !== false);
+	if (split !== undefined) throw new Error(splitBundleRefusal(split.outdir));
 	const stale = bundles.filter((bundle) => !isBuilt(root, bundle, lastSources(root, bundle)));
-	clearChunks(root, stale);
-	await Promise.all(stale.map((bundle) => build(diskBuildOptions(root, bundle))));
+	await Promise.all(
+		stale.map(async (bundle) => {
+			const { metafile, outputs } = await buildInMemory(root, bundle);
+			for (const [path, contents] of Object.entries(outputs)) replaceFile(join(root, path), contents);
+			for (const [name, contents] of Object.entries(besideFiles(root, bundle))) replaceFile(join(root, bundle.outdir, name), contents);
+			replaceFile(metafilePath(root, bundle), JSON.stringify(metafile));
+		}),
+	);
 }
 
 /** The tests that read a built bundle whose entries reach `changed`, as paths from `cwd`, one per line for `vitest related`.

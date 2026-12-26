@@ -4,8 +4,8 @@
  * imports nothing of what the artifact holds: `vitest related` over `zcap-signer.ts` can't reach the report's test by following imports, and
  * `cf7dec1b6` shipped a broken report bundle while every test it did reach passed.
  */
-import { beforeAll, describe, expect, it } from "vitest";
-import { ensureBuilt, testsForChangedSources } from "@haibun/tooling/bundles.js";
+import { describe, expect, it } from "vitest";
+import { testsForChangedSources } from "@haibun/tooling/bundles.js";
 import { SHU_BUNDLES, SHU_ROOT } from "../scripts/bundles.ts";
 
 /** The time to build every bundle of the page: a selection reads what a build recorded, and a build isn't a unit check. */
@@ -16,10 +16,6 @@ const REPORT_TEST = "modules/shu/src/polymorphic-report.integration.test.ts";
 const BUDGET_TEST = "modules/shu/src/page-bundles.integration.test.ts";
 
 describe("a built bundle's tests are selected by the sources its entries reach", () => {
-	beforeAll(async () => {
-		await ensureBuilt(SHU_ROOT, SHU_BUNDLES);
-	}, BUNDLES_BUILD_TIMEOUT_MS);
-
 	it(
 		"runs the report's test for a change to the page's signer, and the budget test beside it",
 		async () => {
