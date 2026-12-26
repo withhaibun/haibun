@@ -387,6 +387,45 @@
 			"monochrome": {
 				"type": "boolean"
 			},
+			"borders": {
+				"type": "string",
+				"enum": [
+					"NONE",
+					"DEFAULT",
+					"ISO",
+					"AR",
+					"BD",
+					"BR",
+					"CN",
+					"DE",
+					"EG",
+					"ES",
+					"FR",
+					"GB",
+					"GR",
+					"ID",
+					"IL",
+					"IN",
+					"IT",
+					"JP",
+					"KR",
+					"MA",
+					"NL",
+					"NP",
+					"PK",
+					"PL",
+					"PS",
+					"PT",
+					"RU",
+					"SA",
+					"SE",
+					"TR",
+					"TW",
+					"UA",
+					"US",
+					"VN"
+				]
+			},
 			"pins": {
 				"type": "object",
 				"propertyNames": {
@@ -436,6 +475,7 @@
 			"nodeLabels",
 			"edgeLabels",
 			"monochrome",
+			"borders",
 			"pins",
 			"follow",
 			"prune",

@@ -88,7 +88,6 @@ export const WORLD_LINES_ATTRIBUTION = "Natural Earth 1:110m (public domain)";
 /** How a viewpoint draws a line: as a border, as one that is disputed, or not at all. */
 export const LINE_KIND = ${JSON.stringify(KIND)
 		.replaceAll(/"(\w+)":/g, " $1: ")
-		.replaceAll(",", ",")
 		.replace("}", " }")} as const;
 
 /** The boundary lines that not every viewpoint draws as a border follow the ones that every viewpoint does. Each viewpoint states a \`LINE_KIND\` for each of them, in order. */
