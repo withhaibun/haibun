@@ -159,8 +159,11 @@ export function actualityOf(actualityFeature: string): string {
  */
 export const RecordNameSchema = z
 	.object({
-		/** The actuality feature that actualityFeatureOf returns: when the process began and which of its features ran. */
-		actuality: z.string().regex(/^\d+--?\d+$/),
+		/** The actuality feature that actualityFeatureOf returns: when the process began, in milliseconds, and which of its features ran. */
+		actuality: z
+			.string()
+			.regex(/^\d+--?\d+$/)
+			.refine((id) => !Number.isNaN(new Date(Number.parseInt(id, 10)).getTime()), "states no instant that a process began at"),
 		/** The step path within that feature. It is empty for a record that actuality logged outside every step. */
 		path: z.array(z.number().int()),
 		/** The ordinal of an item one step logged or produced. The step's own record doesn't carry one. */

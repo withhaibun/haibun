@@ -99,7 +99,9 @@ describe("verdictsOf", () => {
 	const flagged = test("flagged", latest("flagged", EARL_OUTCOME.passed, FLAGGING));
 	const unasserted = test("unasserted");
 	const READ: TCriteriaRead = {
-		requirements: ["one", "both", "file", "bare file", "parent", "gapped", "child", "loop a", "loop b", "stale", "unasserted", "dead parent", "dead a", "dead b"].map(row),
+		requirements: ["one", "both", "file", "bare file", "parent", "gapped", "child", "loop a", "loop b", "stale", "unasserted", "unread", "dead parent", "dead a", "dead b"].map(
+			row,
+		),
 		conformsTo: [
 			edge(row("one"), passed),
 			edge(row("both"), passed),
@@ -109,6 +111,7 @@ describe("verdictsOf", () => {
 			edge(row("loop a"), passed),
 			edge(row("stale"), flagged),
 			edge(row("unasserted"), unasserted),
+			edge(row("unread"), testCase("unread")),
 			edge(row("dead parent"), passed),
 		],
 		partOf: [
@@ -167,6 +170,14 @@ describe("verdictsOf", () => {
 		const { parts } = await verdicts();
 		expect(parts.get("gapped")).toEqual(["one"]);
 		expect(parts.get("dead parent")).toEqual(["passed"]);
+	});
+
+	it("lists of a requirement's tests those the caller reads, and names the other by the target it conforms to, which leaves it unknown", async () => {
+		const terms = await recordTermsOf(DOMAINS, UNSERVED_RECORDS);
+		const { requirements, tests } = await new TestRequirements(reasoner()).verdictsOf({ read: READ, terms, facts: earlFacts(READ, TYPES, terms) });
+		const listed = new Set(tests.map(({ id }) => id));
+		expect(requirements.flatMap((requirement) => requirement.tests).filter(({ id }) => !listed.has(id))).toEqual([]);
+		expect(requirements.find(({ id }) => id === "unread")).toMatchObject({ targets: [testCase("unread")], verdict: VERDICT.unknown });
 	});
 
 	it("states a requirement stale where an invalidation flags the assertion of a test beneath it, and each test's own verdict", async () => {

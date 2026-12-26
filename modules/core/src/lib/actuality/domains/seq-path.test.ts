@@ -134,6 +134,7 @@ describe("the name of a record of an actuality", () => {
 		expect(parseRecordName("0.1.2"), "a step path on its own doesn't name an actuality feature").toBeUndefined();
 		expect(parseRecordName("log.1700000000000")).toBeUndefined();
 		expect(parseRecordName("")).toBeUndefined();
+		expect(parseRecordName("99999999999999999999-1.0"), "a process begins at an instant").toBeUndefined();
 	});
 
 	it("rejects a name with an extra field or a malformed actuality feature", () => {

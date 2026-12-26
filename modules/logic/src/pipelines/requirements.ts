@@ -111,7 +111,10 @@ export class TestRequirements {
 		// A record the query states nothing of is told neither true nor false, and isn't stale.
 		const verdictOf = (address: TIndividualAddress) => verdicts.get(keyOf(address)) ?? { verdict: VERDICT.unknown, stale: false };
 		const definedBy = Map.groupBy(read.definedBy, ({ object }) => keyOf(object));
-		const testsOf = (target: TIndividualAddress): TIndividualAddress[] => (isTestCase(target) ? [target] : (definedBy.get(keyOf(target)) ?? []).map(({ subject }) => subject));
+		const held = new Set(read.tests.map(keyOf));
+		// A test case the caller doesn't read, or the store doesn't hold, is stated by the target that names it alone.
+		const testsOf = (target: TIndividualAddress): TIndividualAddress[] =>
+			(isTestCase(target) ? [target] : (definedBy.get(keyOf(target)) ?? []).map(({ subject }) => subject)).filter((test) => held.has(keyOf(test)));
 		const conforming = Map.groupBy(read.conformsTo, ({ subject }) => keyOf(subject));
 		const isCriterion = (address: TIndividualAddress) => criteria.has(keyOf(address));
 		const criterionEdges = read.partOf.filter(({ subject, object }) => isCriterion(subject) && isCriterion(object));

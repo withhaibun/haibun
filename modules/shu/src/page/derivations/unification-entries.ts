@@ -133,7 +133,7 @@ export const PROOF_HOLDS = "its proof holds now";
 /** Why a test case that no assertion states a verdict of is unknown. */
 export const NOT_ASSERTED = "no assertion states its verdict";
 /** Why a requirement that nothing judges is unknown. */
-export const NOTHING_JUDGES = "it names no test and no part, so nothing judges it";
+export const NOTHING_JUDGES = "it names no test and no part that is read here, so nothing judges it";
 
 /** The name of each relation an entry states. */
 export const ENTRY_RELATION = {

@@ -5,6 +5,7 @@
  */
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { actualityOf, formatSeqPath, parseRecordName } from "@haibun/core/lib/seq-path.js";
+import { segmentText } from "@haibun/core/lib/domains/web-address.js";
 import { formatInstant, readerZone } from "./time-format.js";
 
 /** The URN of a namespace, whose name says nothing of the record, and a digest under RFC 6920, whose first characters tell it apart. */
@@ -24,7 +25,10 @@ export function stepSaid(id: string): string | undefined {
 // C-DECISION: a record without a name reads as its type and the start of its digest, since its time isn't on the page and two records of one type need names apart.
 export function recordSaid({ persistedAs, id }: TIndividualAddress): string {
 	const said = id.replace(DIGEST, "$1");
-	if (URN_NAMESPACE.test(id)) return `${persistedAs} ${decodeURIComponent(said.replace(URN_NAMESPACE, ""))}`;
+	if (URN_NAMESPACE.test(id)) {
+		const named = said.replace(URN_NAMESPACE, "");
+		return `${persistedAs} ${segmentText(named) ?? named}`;
+	}
 	return stepSaid(id) ?? (said === id ? id : `${persistedAs} ${said}`);
 }
 

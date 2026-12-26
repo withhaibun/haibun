@@ -14,6 +14,11 @@ describe("what a reference to a record reads as", () => {
 		expect(recordSaid(watchedTestCase(DIGEST))).toBe("TestCase watched:pJAYT7kY");
 	});
 
+	it("reads as it is written an id of any party that has the form of a URN or of a step and holds no text or no instant", () => {
+		expect(recordSaid({ persistedAs: "Note", id: "urn:x:50%" })).toBe("Note 50%");
+		expect(recordSaid({ persistedAs: "Note", id: "99999999999999999999-1.0" })).toBe("99999999999999999999-1.0");
+	});
+
 	it("reads a step's record as the step and when its actuality began, with the field a fact's id names", () => {
 		const began = 1798238453539;
 		const at = formatInstant(new Date(began).toISOString(), new Date(), readerZone());
