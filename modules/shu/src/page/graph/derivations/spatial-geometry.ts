@@ -1,6 +1,6 @@
 /**
  * Pure parser for geographic area and shape encodings (`geosparql:asWKT` and `schema:box`)
- * into `d3-geo` GeoJSON objects, plus representative centroids via `d3-geo`'s `geoCentroid`.
+ * into `d3-geo` GeoJSON objects, plus planar representative centroids guaranteed to lie inside the shape.
  *
  * WKT and `schema:box` state straight edges in `(lon, lat)` and may carry a CRS prefix:
  * - Default (no prefix) and `CRS84` use `(lon, lat)` axis order.
@@ -11,7 +11,7 @@
  * instead of bowing along a great circle), and each polygon's rings are oriented independently by planar signed area
  * (never `geoArea > 2π`) so large regions like `-60 -170 60 170` keep their true interior.
  */
-import { geoCentroid, type GeoPermissibleObjects } from "d3-geo";
+import type { GeoPermissibleObjects } from "d3-geo";
 
 const LAT_MIN = -90;
 const LAT_MAX = 90;
@@ -160,13 +160,123 @@ function parsePolygonRings(inner: string, swapLatLon: boolean): [number, number]
 	return orientPolygonRings(rings);
 }
 
-function buildParsed(geojson: GeoPermissibleObjects, kind: TParsedGeometry["kind"]): TParsedGeometry | undefined {
-	const [lon, lat] = geoCentroid(geojson);
+/** Planar ray-casting test: returns `true` if `pt` lies inside the closed straight-edge `ring`. */
+export function pointInPlanarRing(pt: readonly [number, number], ring: readonly [number, number][]): boolean {
+	const [px, py] = pt;
+	let inside = false;
+	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+		const a = ring[i];
+		const b = ring[j];
+		if (a === undefined || b === undefined) continue;
+		const [ax, ay] = a;
+		const [bx, by] = b;
+		if (ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) inside = !inside;
+	}
+	return inside;
+}
+
+function pointInPlanarPolygon(pt: readonly [number, number], rings: readonly [number, number][][]): boolean {
+	const [outer, ...holes] = rings;
+	if (outer === undefined || !pointInPlanarRing(pt, outer)) return false;
+	return holes.every((hole) => !pointInPlanarRing(pt, hole));
+}
+
+function planarRingCentroid(ring: readonly [number, number][]): [number, number] | undefined {
+	let twiceArea = 0;
+	let cx = 0;
+	let cy = 0;
+	for (let i = 1; i < ring.length; i += 1) {
+		const a = ring[i - 1];
+		const b = ring[i];
+		if (a === undefined || b === undefined) continue;
+		const cross = a[0] * b[1] - b[0] * a[1];
+		twiceArea += cross;
+		cx += (a[0] + b[0]) * cross;
+		cy += (a[1] + b[1]) * cross;
+	}
+	if (Math.abs(twiceArea) < 1e-12) return undefined;
+	return [cx / (3 * twiceArea), cy / (3 * twiceArea)];
+}
+
+/** Finds a guaranteed interior `[lon, lat]` point for straight-edge polygon `rings` by widest scanline span. */
+function interiorPointOfPolygon(rings: readonly [number, number][][]): [number, number] | undefined {
+	const [outer] = rings;
+	if (outer === undefined || outer.length === 0) return undefined;
+	const areaCenter = planarRingCentroid(outer);
+	if (areaCenter !== undefined && pointInPlanarPolygon(areaCenter, rings)) return areaCenter;
+
+	let minX = Number.POSITIVE_INFINITY;
+	let maxX = Number.NEGATIVE_INFINITY;
+	let minY = Number.POSITIVE_INFINITY;
+	let maxY = Number.NEGATIVE_INFINITY;
+	const ys = new Set<number>();
+	for (const ring of rings) {
+		for (const [x, y] of ring) {
+			if (x < minX) minX = x;
+			if (x > maxX) maxX = x;
+			if (y < minY) minY = y;
+			if (y > maxY) maxY = y;
+			ys.add(y);
+		}
+	}
+	const mid: [number, number] = [(minX + maxX) / 2, (minY + maxY) / 2];
+	if (pointInPlanarPolygon(mid, rings)) return mid;
+
+	const sortedY = [...ys].sort((a, b) => a - b);
+	const candidateYs: number[] = [];
+	for (let i = 1; i < sortedY.length; i += 1) {
+		const y0 = sortedY[i - 1];
+		const y1 = sortedY[i];
+		if (y0 !== undefined && y1 !== undefined && y1 - y0 > 1e-9) candidateYs.push((y0 + y1) / 2);
+	}
+	let bestPoint: [number, number] | undefined;
+	let bestSpan = -1;
+	for (const y of candidateYs) {
+		const xs: number[] = [];
+		for (const ring of rings) {
+			for (let i = 1; i < ring.length; i += 1) {
+				const a = ring[i - 1];
+				const b = ring[i];
+				if (a === undefined || b === undefined) continue;
+				if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) {
+					xs.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
+				}
+			}
+		}
+		xs.sort((a, b) => a - b);
+		for (let i = 0; i + 1 < xs.length; i += 2) {
+			const x0 = xs[i];
+			const x1 = xs[i + 1];
+			if (x0 === undefined || x1 === undefined) continue;
+			const span = x1 - x0;
+			if (span > bestSpan) {
+				const candidate: [number, number] = [(x0 + x1) / 2, y];
+				if (pointInPlanarPolygon(candidate, rings)) {
+					bestSpan = span;
+					bestPoint = candidate;
+				}
+			}
+		}
+	}
+	return bestPoint ?? outer[0];
+}
+
+function polygonNetArea(rings: readonly [number, number][][]): number {
+	const [outer, ...holes] = rings;
+	if (outer === undefined) return 0;
+	let area = Math.abs(planarSignedArea(outer));
+	for (const hole of holes) area -= Math.abs(planarSignedArea(hole));
+	return Math.max(0, area);
+}
+
+function buildParsed(geojson: GeoPermissibleObjects, kind: TParsedGeometry["kind"], lonLat: readonly [number, number] | undefined): TParsedGeometry | undefined {
+	if (lonLat === undefined) return undefined;
+	const [lon, lat] = lonLat;
 	if (!validLatLon(lon, lat)) return undefined;
 	return { geojson, kind, centroid: { latitude: lat, longitude: lon } };
 }
 
-/** Parses a `geosparql:asWKT` literal (honoring CRS84 vs EPSG:4326 axis order) into a GeoJSON object and `d3-geo` centroid. */
+/** Parses a `geosparql:asWKT` literal (honoring CRS84 vs EPSG:4326 axis order) into a GeoJSON object and planar interior centroid. */
 export function parseWktGeometry(raw: unknown): TParsedGeometry | undefined {
 	if (typeof raw !== "string") return undefined;
 	const { body: withoutCrs, mode } = parseCrsPrefix(raw);
@@ -183,30 +293,39 @@ export function parseWktGeometry(raw: unknown): TParsedGeometry | undefined {
 		const coords = parseCoordList(inner, swapLatLon);
 		const [pt] = coords ?? [];
 		if (coords?.length !== 1 || pt === undefined) return undefined;
-		return buildParsed({ type: "Point", coordinates: pt }, "Point");
+		return buildParsed({ type: "Point", coordinates: pt }, "Point", pt);
 	}
 	if (kindToken === "LINESTRING") {
 		const coords = parseCoordList(inner, swapLatLon);
 		if (coords === undefined || coords.length < 2) return undefined;
-		return buildParsed({ type: "LineString", coordinates: densifyCoords(coords) }, "LineString");
+		const densified = densifyCoords(coords);
+		const mid = densified[Math.floor(densified.length / 2)];
+		return buildParsed({ type: "LineString", coordinates: densified }, "LineString", mid);
 	}
 	if (kindToken === "POLYGON") {
 		const rings = parsePolygonRings(inner, swapLatLon);
 		if (rings === undefined) return undefined;
-		return buildParsed({ type: "Polygon", coordinates: rings }, "Polygon");
+		return buildParsed({ type: "Polygon", coordinates: rings }, "Polygon", interiorPointOfPolygon(rings));
 	}
 	if (kindToken === "MULTIPOLYGON") {
 		const polyTexts = splitTopLevelGroups(inner);
 		if (polyTexts.length === 0) return undefined;
 		const polygons: [number, number][][][] = [];
+		let bestPoly: [number, number][][] | undefined;
+		let bestArea = -1;
 		for (const polyText of polyTexts) {
 			const polyInner = unwrapParens(polyText);
 			if (polyInner === undefined) return undefined;
 			const rings = parsePolygonRings(polyInner, swapLatLon);
 			if (rings === undefined) return undefined;
 			polygons.push(rings);
+			const area = polygonNetArea(rings);
+			if (area > bestArea) {
+				bestArea = area;
+				bestPoly = rings;
+			}
 		}
-		return buildParsed({ type: "MultiPolygon", coordinates: polygons }, "MultiPolygon");
+		return buildParsed({ type: "MultiPolygon", coordinates: polygons }, "MultiPolygon", bestPoly === undefined ? undefined : interiorPointOfPolygon(bestPoly));
 	}
 	return undefined;
 }
@@ -233,8 +352,11 @@ export function parseGeoBoxGeometry(raw: unknown): TParsedGeometry | undefined {
 				[w, south],
 			],
 		]);
+	const midLat = (south + north) / 2;
 	if (west <= east) {
-		return buildParsed({ type: "Polygon", coordinates: rect(west, east) }, "Polygon");
+		return buildParsed({ type: "Polygon", coordinates: rect(west, east) }, "Polygon", [(west + east) / 2, midLat]);
 	}
-	return buildParsed({ type: "MultiPolygon", coordinates: [rect(west, LON_MAX), rect(LON_MIN, east)] }, "MultiPolygon");
+	const wrappedLon = (west + (east + 360)) / 2;
+	const midLon = wrappedLon > LON_MAX ? wrappedLon - 360 : wrappedLon;
+	return buildParsed({ type: "MultiPolygon", coordinates: [rect(west, LON_MAX), rect(LON_MIN, east)] }, "MultiPolygon", [midLon, midLat]);
 }

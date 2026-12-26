@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildFlatMapProjection,
+	collectGeoJsonPolygons,
 	collectGeoJsonRings,
 	collectGeoJsonSegments,
 	DEFAULT_FLAT_MAP,
@@ -9,7 +10,7 @@ import {
 	pickFlatMapShape,
 	projectFlatMap,
 } from "./spatial-projection.js";
-import { parseGeoBoxGeometry } from "./spatial-geometry.js";
+import { parseGeoBoxGeometry, parseWktGeometry } from "./spatial-geometry.js";
 
 describe("d3-geo flat map projections", () => {
 	it("projects origin, east/west, and north/south symmetrically in equirectangular mode", () => {
@@ -58,14 +59,38 @@ describe("d3-geo flat map projections", () => {
 		}
 	});
 
-	it("hits a region for a world point inside a box and misses just outside its north edge", () => {
+	it("hits a region for a world point inside a box, misses outside its north edge, and prefers the smallest containing region", () => {
 		const box = parseGeoBoxGeometry("40 -100 50 40");
-		if (box === undefined) throw new Error("expected valid box geometry");
+		const country = parseGeoBoxGeometry("30 -10 60 20");
+		const city = parseGeoBoxGeometry("48 1 49.5 3.5");
+		if (box === undefined || country === undefined || city === undefined) throw new Error("expected valid box geometry");
 		const shapes = [{ id: "atlantic-box", geojson: box.geojson }];
 		const inside = projectFlatMap(45, -30, DEFAULT_FLAT_MAP);
 		const outside = projectFlatMap(55, -30, DEFAULT_FLAT_MAP);
 		if (inside === undefined || outside === undefined) throw new Error("expected projected points");
 		expect(pickFlatMapShape(inside.x, inside.y, shapes, DEFAULT_FLAT_MAP)).toBe("atlantic-box");
 		expect(pickFlatMapShape(outside.x, outside.y, shapes, DEFAULT_FLAT_MAP)).toBeUndefined();
+
+		const paris = projectFlatMap(48.85, 2.35, DEFAULT_FLAT_MAP);
+		if (paris === undefined) throw new Error("expected projected point");
+		expect(
+			pickFlatMapShape(
+				paris.x,
+				paris.y,
+				[
+					{ id: "country", geojson: country.geojson },
+					{ id: "city", geojson: city.geojson },
+				],
+				DEFAULT_FLAT_MAP,
+			),
+		).toBe("city");
+	});
+
+	it("pairs polygon holes with their enclosing outer ring instead of emitting separate filled shapes", () => {
+		const donut = parseWktGeometry("POLYGON((0 0, 40 0, 40 40, 0 40, 0 0),(10 10, 30 10, 30 30, 10 30, 10 10))");
+		if (donut === undefined) throw new Error("expected valid donut polygon");
+		const polygons = collectGeoJsonPolygons(donut.geojson, buildFlatMapProjection(DEFAULT_FLAT_MAP));
+		expect(polygons).toHaveLength(1);
+		expect(polygons[0]?.holes).toHaveLength(1);
 	});
 });

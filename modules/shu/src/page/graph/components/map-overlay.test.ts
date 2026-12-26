@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { READ_STATE } from "../domains/views.js";
 import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
+import { parseWktGeometry } from "../derivations/spatial-geometry.js";
 import { INITIAL_PALETTE } from "./scene-theme.js";
 import type { Obj3D } from "./enclosure.js";
 import { MapOverlay, type MapThree } from "./map-overlay.js";
@@ -89,12 +90,19 @@ function fakeThree(): { three: MapThree; root: { children: unknown[]; add(c: unk
 			dispose = noop;
 		} as unknown as MapThree["BufferGeometry"],
 		Float32BufferAttribute: class {} as unknown as MapThree["Float32BufferAttribute"],
+		Path: class {
+			moveTo = noop;
+			lineTo = noop;
+			closePath = noop;
+		},
 		Shape: class {
+			holes: Array<{ moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; closePath?(): void }> = [];
 			moveTo = noop;
 			lineTo = noop;
 			closePath = noop;
 		},
 		ShapeGeometry: class {
+			constructor(public shapes: readonly unknown[]) {}
 			dispose = noop;
 		},
 		DoubleSide: 2,
@@ -145,5 +153,20 @@ describe("MapOverlay", () => {
 		overlay.clear();
 		expect(overlay.labels()).toHaveLength(0);
 		expect(root.children).toHaveLength(0);
+	});
+
+	it("passes polygon holes as Shape.holes instead of painting a second filled ring", () => {
+		const { three, root } = fakeThree();
+		const overlay = new MapOverlay({ three: () => three, parent: () => root as unknown as Obj3D, laidOut: () => undefined });
+		const donut = parseWktGeometry("POLYGON((0 0, 40 0, 40 40, 0 40, 0 0),(10 10, 30 10, 30 30, 10 30, 10 10))");
+		if (donut === undefined) throw new Error("expected valid donut polygon");
+		overlay.draw({
+			palette: INITIAL_PALETTE,
+			shapes: [{ id: "donut", label: "Donut", geojson: donut.geojson, latitude: donut.centroid.latitude, longitude: donut.centroid.longitude, x: 4, y: 20 }],
+		});
+		const dynamic = root.children[1] as { children: Array<{ geometry?: { shapes?: Array<{ holes: unknown[] }> } }> };
+		const fills = dynamic.children.filter((c) => c.geometry !== undefined && "shapes" in c.geometry);
+		expect(fills).toHaveLength(1);
+		expect(fills[0]?.geometry?.shapes?.[0]?.holes).toHaveLength(1);
 	});
 });

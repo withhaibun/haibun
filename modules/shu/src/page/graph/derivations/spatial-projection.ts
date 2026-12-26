@@ -2,8 +2,9 @@
  * Pure `d3-geo` flat map projection (equirectangular), line/polygon streaming collectors, graticule, and
  * bundled Natural Earth border projection.
  */
-import { geoContains, geoEquirectangular, geoGraticule10, geoPath, type GeoContext, type GeoPermissibleObjects, type GeoProjection } from "d3-geo";
+import { geoArea, geoContains, geoEquirectangular, geoGraticule10, geoPath, type GeoContext, type GeoPermissibleObjects, type GeoProjection } from "d3-geo";
 import { WORLD_BORDERS_ARCS_B64, WORLD_BORDERS_SCALE } from "../domains/world-borders.js";
+import { pointInPlanarRing } from "./spatial-geometry.js";
 
 /** Dimensions for the equirectangular flat map plane (in world units centred at `(0, 0, 0)`). */
 export type TFlatMapOptions = { readonly width: number; readonly height: number };
@@ -148,7 +149,56 @@ export function flatMapGraticuleSegments(options: TFlatMapOptions = DEFAULT_FLAT
 	return new Float32Array(lines);
 }
 
-/** Returns the ID of the first shape containing world point `(worldX, worldY)` on the flat map plane, or `undefined`. */
+/** One projected polygon ring group with its holes kept separate from its outer boundary. */
+export type TProjectedPolygon = { readonly outer: [number, number][]; readonly holes: [number, number][][] };
+
+function ringAbsArea(ring: readonly [number, number][]): number {
+	let sum = 0;
+	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+		const a = ring[j];
+		const b = ring[i];
+		if (a === undefined || b === undefined) continue;
+		sum += a[0] * b[1] - b[0] * a[1];
+	}
+	return Math.abs(sum);
+}
+
+/** Collects projected polygons paired with their own holes after `d3-geo` antimeridian clipping. */
+export function collectGeoJsonPolygons(geojson: GeoPermissibleObjects, projection: GeoProjection): TProjectedPolygon[] {
+	const polygons: GeoPermissibleObjects[] =
+		geojson.type === "MultiPolygon" && "coordinates" in geojson
+			? (geojson.coordinates as [number, number][][][]).map((coordinates) => ({ type: "Polygon" as const, coordinates }))
+			: [geojson];
+	const result: TProjectedPolygon[] = [];
+	for (const poly of polygons) {
+		const sorted = collectGeoJsonRings(poly, projection)
+			.map((ring) => ({ ring, area: ringAbsArea(ring) }))
+			.sort((a, b) => b.area - a.area);
+		const entries: Array<{ readonly outer: [number, number][]; readonly area: number; readonly holes: [number, number][][] }> = [];
+		for (const item of sorted) {
+			const sample = item.ring[0];
+			if (sample === undefined) continue;
+			let container: (typeof entries)[number] | undefined;
+			let depth = 0;
+			for (const entry of entries) {
+				if (pointInPlanarRing(sample, entry.outer)) {
+					depth += 1;
+					if (entry.holes.every((hole) => !pointInPlanarRing(sample, hole))) {
+						container = entry;
+					} else {
+						depth += 1;
+					}
+				}
+			}
+			if (container !== undefined && depth % 2 === 1) container.holes.push(item.ring);
+			else entries.push({ outer: item.ring, area: item.area, holes: [] });
+		}
+		for (const { outer, holes } of entries) result.push({ outer, holes });
+	}
+	return result;
+}
+
+/** Returns the ID of the smallest shape containing world point `(worldX, worldY)` on the flat map plane, or `undefined`. */
 export function pickFlatMapShape(
 	worldX: number,
 	worldY: number,
@@ -160,8 +210,15 @@ export function pickFlatMapShape(
 	if (inverted === null || inverted === undefined) return undefined;
 	const [lon, lat] = inverted;
 	if (!Number.isFinite(lon) || !Number.isFinite(lat) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return undefined;
+	let bestId: string | undefined;
+	let bestArea = Number.POSITIVE_INFINITY;
 	for (const shape of shapes) {
-		if (geoContains(shape.geojson, [lon, lat])) return shape.id;
+		if (!geoContains(shape.geojson, [lon, lat])) continue;
+		const area = geoArea(shape.geojson);
+		if (area < bestArea) {
+			bestArea = area;
+			bestId = shape.id;
+		}
 	}
-	return undefined;
+	return bestId;
 }

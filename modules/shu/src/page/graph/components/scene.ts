@@ -122,12 +122,13 @@ const WAKE_LABEL: TWakeCause = "label";
 // The library moves a particle a hundredth of its link each drawn frame, so a particle takes this many frames to cross.
 const PARTICLE_CROSSING_FRAMES = 100;
 
+const loadMapSurface = loadedOnFirstUse(() => import("./map-surface.js"));
+
 // The enclosure subsystem declares the enclosure fill/edge/label render orders + heights (it draws the boxes); they're
 // re-used here by the gantt axis ruler + the gantt drag ghost (same render layer) and the focus tier consts.
 // The slice of A-Frame's bundled THREE that the group enclosures + the gantt overlays drive. Constructed at runtime via the scene's OWN
 // THREE instance (AFRAME.THREE), never a separately imported `three`, which would be a second copy whose objects
 // the scene can't render. Typed structurally so this view doesn't depend on a three .d.ts.
-const loadMapSurface = loadedOnFirstUse(() => import("./map-surface.js"));
 
 /** The slices of THREE that the enclosures, a chip, a painted shape, the gantt overlays and a pick construct. */
 type ThreeNs = GanttThree & ChipThree & ShapeThree & TPickThree & EdgeThree;
@@ -1762,12 +1763,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 					this.graph?.linkWidth((l) => this.mode.linkWidth(l));
 					this.relayout();
 				}
-			})
-			.catch((error: unknown) => {
-				refusalShown();
-				this.#mapSummary = `Flat map failed to load: ${error instanceof Error ? error.message : String(error)}`;
-				this.requestUpdate();
-			})
+			}, refusalShown)
 			.finally(() => {
 				this.#mapLoading = undefined;
 			});

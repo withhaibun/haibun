@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { geoContains } from "d3-geo";
-import { parseGeoBoxGeometry, parseWktGeometry } from "./spatial-geometry.js";
+import { parseGeoBoxGeometry, parseWktGeometry, pointInPlanarRing } from "./spatial-geometry.js";
 
 describe("spatial geometry parsing", () => {
 	it("parses WKT POINT, LINESTRING, POLYGON (with optional CRS84 prefix) and MULTIPOLYGON into GeoJSON and centroids", () => {
@@ -64,6 +64,37 @@ describe("spatial geometry parsing", () => {
 		const antimeridian = parseGeoBoxGeometry("-18 175 -16 -175");
 		expect(antimeridian?.kind).toBe("MultiPolygon");
 		expect(antimeridian?.geojson).toMatchObject({ type: "MultiPolygon" });
+	});
+
+	it("places centroids strictly inside boxes, the northern hemisphere, donuts, and C-shaped concave polygons", () => {
+		const atlantic = parseGeoBoxGeometry("40 -100 50 40");
+		expect(atlantic?.centroid).toMatchObject({ latitude: expect.closeTo(45, 4), longitude: expect.closeTo(-30, 4) });
+
+		const north = parseGeoBoxGeometry("0 -180 90 180");
+		expect(north?.centroid).toMatchObject({ latitude: expect.closeTo(45, 4), longitude: expect.closeTo(0, 4) });
+
+		const antimeridian = parseGeoBoxGeometry("-18 175 -16 -175");
+		expect(antimeridian?.centroid).toMatchObject({ latitude: expect.closeTo(-17, 4), longitude: expect.closeTo(180, 4) });
+
+		const donut = parseWktGeometry("POLYGON((0 0, 40 0, 40 40, 0 40, 0 0),(10 10, 30 10, 30 30, 10 30, 10 10))");
+		if (donut?.geojson.type === "Polygon" && "coordinates" in donut.geojson) {
+			const rings = donut.geojson.coordinates as [number, number][][];
+			const pt: [number, number] = [donut.centroid.longitude, donut.centroid.latitude];
+			expect(pointInPlanarRing(pt, rings[0] ?? [])).toBe(true);
+			expect(pointInPlanarRing(pt, rings[1] ?? [])).toBe(false);
+		} else {
+			throw new Error("expected donut polygon");
+		}
+
+		// C-shaped concave polygon whose bounding-box midpoint (15, 15) lies in the open notch outside the polygon.
+		const cShape = parseWktGeometry("POLYGON((0 0, 30 0, 30 8, 8 8, 8 22, 30 22, 30 30, 0 30, 0 0))");
+		if (cShape?.geojson.type === "Polygon" && "coordinates" in cShape.geojson) {
+			const rings = cShape.geojson.coordinates as [number, number][][];
+			const pt: [number, number] = [cShape.centroid.longitude, cShape.centroid.latitude];
+			expect(pointInPlanarRing(pt, rings[0] ?? [])).toBe(true);
+		} else {
+			throw new Error("expected C-shaped polygon");
+		}
 	});
 
 	it("returns undefined for malformed or out-of-range WGS84 values", () => {

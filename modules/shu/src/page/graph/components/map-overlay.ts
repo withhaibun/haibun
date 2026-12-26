@@ -10,12 +10,13 @@ import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
 import { READ_STATE } from "../domains/views.js";
 import {
 	buildFlatMapProjection,
-	collectGeoJsonRings,
+	collectGeoJsonPolygons,
 	collectGeoJsonSegments,
 	DEFAULT_FLAT_MAP,
 	flatMapBorderSegments,
 	flatMapGraticuleSegments,
 	type TFlatMapOptions,
+	type TProjectedPolygon,
 } from "../derivations/spatial-projection.js";
 import type { TSpatialShape, TStationBounds } from "../derivations/spatial-placement.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
@@ -25,8 +26,9 @@ import type { TScenePalette } from "./scene-theme.js";
 import { makeTroikaText } from "./troika-label.js";
 
 /** Optional polygon fill constructors present on `super-three` at runtime. */
-type TShape2D = { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; closePath?(): void };
-type TShapeThree = { Shape?: new () => TShape2D; ShapeGeometry?: new (shapes: readonly unknown[]) => unknown };
+type TPath2D = { moveTo(x: number, y: number): void; lineTo(x: number, y: number): void; closePath?(): void };
+type TShape2D = TPath2D & { holes?: TPath2D[] };
+type TShapeThree = { Path?: new () => TPath2D; Shape?: new () => TShape2D; ShapeGeometry?: new (shapes: readonly unknown[]) => unknown };
 
 /** Structural slice of the scene's `super-three` used by `MapOverlay`. */
 export type MapThree = GanttThree & TShapeThree;
@@ -53,15 +55,27 @@ function makeLineGroup(T: MapThree, points: Float32Array, color: string, opacity
 	return lines;
 }
 
-function makeShapeFill(T: MapThree, ring: readonly [number, number][], color: string, opacity: number, z: number): Obj3D | undefined {
-	if (T.Shape === undefined || T.ShapeGeometry === undefined || ring.length < 3) return undefined;
+function tracePath(path: TPath2D, ring: readonly [number, number][]): void {
 	const [first, ...rest] = ring;
-	if (first === undefined) return undefined;
+	if (first === undefined) return;
+	path.moveTo(first[0], first[1]);
+	for (const [x, y] of rest) path.lineTo(x, y);
+	if (path.closePath !== undefined) path.closePath();
+	else path.lineTo(first[0], first[1]);
+}
+
+function makeShapeFill(T: MapThree, polygon: TProjectedPolygon, color: string, opacity: number, z: number): Obj3D | undefined {
+	if (T.Shape === undefined || T.ShapeGeometry === undefined || polygon.outer.length < 3) return undefined;
 	const shape = new T.Shape();
-	shape.moveTo(first[0], first[1]);
-	for (const [x, y] of rest) shape.lineTo(x, y);
-	if (shape.closePath !== undefined) shape.closePath();
-	else shape.lineTo(first[0], first[1]);
+	tracePath(shape, polygon.outer);
+	if (polygon.holes.length > 0 && T.Path !== undefined && shape.holes !== undefined) {
+		for (const holeRing of polygon.holes) {
+			if (holeRing.length < 3) continue;
+			const hole = new T.Path();
+			tracePath(hole, holeRing);
+			shape.holes.push(hole);
+		}
+	}
 	const geometry = new T.ShapeGeometry([shape]);
 	const material = new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: T.DoubleSide });
 	const mesh = new T.Mesh(geometry, material);
@@ -134,9 +148,9 @@ export class MapOverlay {
 				if (outline.length > 0) {
 					group.add(makeLineGroup(T, offsetZ(outline, -0.35), color, selected ? 0.95 : 0.72, ENCLOSURE_RENDER_ORDER));
 				}
-				const rings = collectGeoJsonRings(shape.geojson, projection);
-				for (const ring of rings) {
-					const fill = makeShapeFill(T, ring, color, selected ? 0.28 : 0.14, -0.38);
+				const polygons = collectGeoJsonPolygons(shape.geojson, projection);
+				for (const polygon of polygons) {
+					const fill = makeShapeFill(T, polygon, color, selected ? 0.28 : 0.14, -0.38);
 					if (fill !== undefined) group.add(fill);
 				}
 			}
