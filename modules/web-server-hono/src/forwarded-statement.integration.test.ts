@@ -4,7 +4,7 @@
  * this process, each with its own world and store: the host serves RPC under a stand-in authority, and the launcher reaches it through a
  * remote proxy that signs as one holder.
  */
-import { READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
+import { AUTHORITY_CAPABILITIES, READS_NOTHING_ITSELF } from "@haibun/core/lib/domains/actions.js";
 import { MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -23,7 +23,7 @@ import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { actualityTag } from "@haibun/core/lib/domains/ttag.js";
 import { getStepperOptionName, actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { OF_FEATURE_ACTION, PROVE_KEY } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { OF_FEATURE_ACTION, requestRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { SHOW_STEPS_ACTION } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { ASSUMING_MODE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
@@ -241,12 +241,17 @@ describe("a statement on another host", () => {
 		expect(last).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: "Probe:reads" } });
 	});
 
-	it("refuses a key the statement names to sign with at the host, since a caller outside it doesn't select its keys", async () => {
+	it("signs a line's request to the host with the key its first qualifier names, as a statement of the launcher itself", async () => {
+		const last = await lastOf(HOLDER.every, [`signing as "${HOLDER.every.name}", on host ${HOST}, passes`]);
+		expect(last.ok, JSON.stringify(last)).toBe(true);
+	});
+
+	it("refuses a key the statement names to sign with at the host, since the key's party delegated nothing to the caller", async () => {
 		const last = await lastOf(HOLDER.every, [`on host ${HOST}, signing as "did:key:host", on host ${HOST}, passes`]);
 		expect(last).toMatchObject({
 			ok: false,
 			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: "did:key:host" }, holder: HOLDER.every.name },
-			remedy: PROVE_KEY,
+			remedy: requestRemedy(AUTHORITY_CAPABILITIES.signRequest),
 		});
 	});
 

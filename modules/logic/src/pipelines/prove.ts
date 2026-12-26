@@ -94,6 +94,8 @@ const OUTSIDE: TWaypointScope = { ancestors: [], sessions: 0 };
 
 /** A node of a line's proof: the step it states, and the variable a quantifier binds. */
 type TNode = { step: TFeatureStep; what?: string };
+/** The context a node opens for its statements, and the arguments it read to open it. */
+type TOpening = { context: TStepContext; args: TStepArgs };
 /** An open node: its step, how its proof closes it, its dispatch, the time its step started, and the level it reads its arguments and its members at. */
 type TOpened = { node: string; step: TFeatureStep; close: (result: TActionResult) => void; dispatched: Promise<TStepResult>; at: number; readAt: AccessLevel };
 
@@ -407,41 +409,42 @@ class Proof {
 		this.judge(path);
 		const node = this.node(request.node);
 		const step = this.instance(node, path, request.bindings);
-		// A node reads its arguments and opens its context inside the contexts that enclose it, so a statement holds less than its
-		// caller, and never more. It reads the arguments in its author's scope, so `readAt` is that scope's level.
-		const opening = await this.withinContexts(request.bindings, () =>
-			runNested(async () => ({ ...(await this.contextOf(node, step)), readAt: await readingAsStated(async () => recordLevel()) })),
-		).catch((caught: unknown) => ({ refused: errorDetail(caught) }));
-		const at = this.ctx.world.clock.now();
-		const begun = Promise.withResolvers<"begun">();
+		const began = Promise.withResolvers<TContextRefusal | (TOpening & Pick<TOpened, "at" | "readAt">)>();
 		const closed = Promise.withResolvers<TActionResult>();
+		// A node reads its arguments and opens its context as the work of its own step, inside the contexts that enclose it, so the gate admits the step first, and a statement holds
+		// less than its caller, and never more. It reads the arguments in its author's scope, so `readAt` is that scope's level.
 		const dispatched = this.withinContexts(request.bindings, () =>
-			dispatchStep(this.ctx, step, () => {
+			dispatchStep(this.ctx, step, async () => {
 				if (path.length === 0) this.lineWork = resumingCall();
-				begun.resolve("begun");
-				return "refused" in opening ? Promise.resolve(contextRefused(opening)) : closed.promise;
+				const opening = await this.contextOf(node, step).catch(contextThrew);
+				if ("refused" in opening) {
+					began.resolve(opening);
+					return contextRefused(opening);
+				}
+				began.resolve({ ...opening, readAt: await readingAsStated(async () => recordLevel()), at: this.ctx.world.clock.now() });
+				return await closed.promise;
 			}),
 		);
-		let first: "begun" | "ended";
+		let opening: Awaited<typeof began.promise> | "ended";
 		try {
-			first = await Promise.race([begun.promise, dispatched.then(() => "ended" as const)]);
+			opening = await Promise.race([began.promise, dispatched.then(() => "ended" as const)]);
 		} catch (caught) {
 			this.threw(path, step, caught);
 			return OPENED.refused;
 		}
-		if (first === "ended" || "refused" in opening) {
+		if (opening === "ended" || "refused" in opening) {
 			this.hold(path, await dispatched);
 			return OPENED.refused;
 		}
 		this.contexts.set(keyOf(path), opening.context);
 		this.argsAt.set(keyOf(path), opening.args);
-		this.opened.set(keyOf(path), { node: request.node, step, close: closed.resolve, dispatched, at, readAt: opening.readAt });
+		this.opened.set(keyOf(path), { node: request.node, step, close: closed.resolve, dispatched, at: opening.at, readAt: opening.readAt });
 		return OPENED.opened;
 	}
 
 	/** A node's arguments and the context it opens: a step that reads as within opens its own, and every other node runs its
 	 *  calls as they are. */
-	private async contextOf(node: TNode, step: TFeatureStep): Promise<{ context: TStepContext; args: TStepArgs } | TContextRefusal> {
+	private async contextOf(node: TNode, step: TFeatureStep): Promise<TOpening | TContextRefusal> {
 		const read = await new StepArguments(this.ctx.world, step).read();
 		if ("refused" in read) return read;
 		const { context } = node.step.action.step;
@@ -816,6 +819,12 @@ export async function proved(engine: TLogicEngine, term: string, perform: (need:
 	} finally {
 		engine.forget(top);
 	}
+}
+
+/** Why a context that threw as it opened didn't open: the cause and remedy of the refusal it threw, or else the failure's message. */
+function contextThrew(caught: unknown): TContextRefusal {
+	const { refused, remedy } = carriedRefusal(caught);
+	return refused === undefined || remedy === undefined ? { refused: errorDetail(caught) } : { refused, remedy };
 }
 
 /** The failed result of a step whose context didn't open: its refusal, with its cause and remedy where it states them. Its statements don't run, so its verdict is unknown. */

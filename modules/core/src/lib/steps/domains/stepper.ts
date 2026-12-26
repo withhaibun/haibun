@@ -442,7 +442,7 @@ export type TStepContext = <T>(run: () => Promise<T>) => Promise<T>;
 export type TContextRefusal = TCausedRefusal | { refused: string };
 
 /** A step that the logic engine proves by its reading. A waypoint's step holds its rule, and a step that reads as `within`
- *  opens its context from its arguments, or refuses with the reason it can't open it. */
+ *  opens its context from its arguments, or refuses with the reason it can't open it, as its result or as the refusal it throws. */
 type TReadingStep = { reading: TReading; rule?: TWaypointRule; context?(args: TStepArgs, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal>; action?: undefined };
 
 export type TStepperStep = TStepperStepBase & (TActionStep | TReadingStep);
