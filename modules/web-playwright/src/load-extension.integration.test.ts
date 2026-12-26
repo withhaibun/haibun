@@ -5,7 +5,7 @@
  */
 import { afterAll, describe, expect, it } from "vitest";
 import path from "node:path";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { failWithDefaults, passWithDefaults, reachingFiles } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
@@ -14,6 +14,8 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright, { extensionAfterPageRefusal } from "./web-playwright-stepper.js";
 import { manifestWithoutKeyRefusal } from "./pipelines/browser-options.js";
+import { partlyReadDirectoryRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
+import { DOTENV } from "@haibun/core/lib/domains/protocol.js";
 import { NO_EXTENSION_LOADED } from "./pipelines/extension.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 
@@ -23,8 +25,12 @@ const steppers = [WebPlaywright, VariablesStepper, StorageMem, LogicStepper];
 const profile = mkdtempSync(path.join(tmpdir(), "haibun-load-extension-"));
 const unpinned = mkdtempSync(path.join(tmpdir(), "haibun-unpinned-extension-"));
 writeFileSync(path.join(unpinned, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "unpinned", version: "1.0" }));
+/** An extension beside a settings file, which the browser would read with the rest of the directory. */
+const besideSettings = mkdtempSync(path.join(tmpdir(), "haibun-extension-beside-settings-"));
+cpSync(EXTENSION, besideSettings, { recursive: true });
+writeFileSync(path.join(besideSettings, DOTENV), "MADE_FOR=a test");
 const options = {
-	options: reachingFiles({ read: [EXTENSION, unpinned] }),
+	options: reachingFiles({ read: [EXTENSION, unpinned, besideSettings] }),
 	moduleOptions: {
 		[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
 		[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",
@@ -35,6 +41,7 @@ const options = {
 afterAll(async () => {
 	await BrowserFactory.closeBrowsers();
 	rmSync(unpinned, { recursive: true, force: true });
+	rmSync(besideSettings, { recursive: true, force: true });
 	rmSync(profile, { recursive: true, force: true });
 });
 
@@ -52,12 +59,15 @@ describe("load the browser extension at {where}", () => {
 		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
-	it("refuses an extension that doesn't pin a key, one named after a page is open, and a read of one that isn't loaded", { timeout: 60_000 }, async () => {
+	it("refuses an extension that doesn't pin a key, one in a directory a step may not read whole, one named after a page is open, and a read of one that isn't loaded", {
+		timeout: 60_000,
+	}, async () => {
 		const refusedFor = async (lines: string[]) => {
 			const result = await failWithDefaults([{ path: "/features/refused.feature", content: lines.join("\n") }], steppers, options);
 			return (result.featureResults[0]?.stepResults.find((step) => !step.ok) as { errorMessage?: string } | undefined)?.errorMessage;
 		};
 		expect(await refusedFor([`load the browser extension at "${unpinned}"`])).toMatch(manifestWithoutKeyRefusal(unpinned));
+		expect(await refusedFor([`load the browser extension at "${besideSettings}"`])).toMatch(partlyReadDirectoryRefusal(besideSettings));
 		expect(await refusedFor(["show the browser extension"]), "and a read of an extension actuality hasn't loaded").toMatch(NO_EXTENSION_LOADED);
 		expect(await refusedFor([`go to the "file://${EXTENSION}/page.html" webpage`, `load the browser extension at "${EXTENSION}"`])).toMatch(
 			extensionAfterPageRefusal(path.relative(path.resolve(), EXTENSION)),

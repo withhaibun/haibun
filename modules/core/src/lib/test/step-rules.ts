@@ -25,7 +25,7 @@ import { builtFileOf } from "../adapters/dependency-state.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import * as z from "zod";
 import { AStepper, declaredDomains, declaredPhrases, READING, type IHasOptions, type TStepperStep } from "../steps/domains/stepper.js";
-import { FILE_USE_NAMES, FILE_USES } from "../steps/pipelines/host-files.js";
+import { FILE_USE_NAMES, FILE_USES } from "../steps/domains/host-files.js";
 import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";
 import { constructorName } from "../domains/constructor-name.js";

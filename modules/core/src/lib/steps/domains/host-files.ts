@@ -2,7 +2,7 @@
  * Which files of the host a step opens, by a path its caller states. The configuration states the directories a step may read (`READ_DIRECTORIES`) and those it may write
  * (`WRITE_DIRECTORIES`), and neither has a default, so a step reaches a file only where a person stated its directory. The path is judged where it leads, with every link on it
  * followed, and the step receives that path in place of the caller's text, so what a link leads to later changes nothing. What the instance keeps for itself, which is each path a
- * stepper's option declares as kept and each settings file, is never opened, whatever directory holds it. A feature's own lines have the same rule as another caller's.
+ * stepper's option declares as kept, the records of its runs, each settings file and git's own files, is never opened, whatever directory holds it. A feature's own lines have the same rule as another caller's.
  */
 // C-DECISION: between the judgement and the open, a process that may write in a stated directory can replace a folder of the judged path with a link, since Node doesn't open a path
 // beneath a directory. Such a process already writes there as the instance's user, and no step makes a link.
@@ -11,12 +11,13 @@ import type { TWorld } from "../../actuality/domains/world.js";
 import { runSteppers } from "../../actuality/domains/world.js";
 import { namesPackage } from "../../actuality/domains/actuality.js";
 import { confinePath, isBelow, placeOf, type THostPaths } from "../../domains/confine-path.js";
-import { DOTENV, READ_DIRECTORIES, WRITE_DIRECTORIES } from "../../domains/protocol.js";
+import { DOTENV, GIT_DIR, READ_DIRECTORIES, WRITE_DIRECTORIES } from "../../domains/protocol.js";
 import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
+import { RECORDS_STORE_FILE } from "../../records/domains/suite.js";
 import type { TAction } from "../../domains/actions.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
 import { optionsByName } from "../../domains/util.js";
-import { stepsSource } from "../domains/stepper.js";
+import { stepsSource } from "./stepper.js";
 
 /** What a step does with a file of the host. */
 export const FILE_USE_NAMES = ["read", "write"] as const;
@@ -33,6 +34,17 @@ export const FILE_USES = {
 export const unreachedPathRefusal = (use: TFileUse, path: string): string =>
 	`can't ${use} ${JSON.stringify(path)}: it isn't in a directory that ${FILE_USES[use].option} states, or the instance keeps it for itself. State the directories of the files a step may ${use} as ${FILE_USES[use].option} in the configuration's options`;
 
+/** The refusal of a directory where a step takes one file. */
+export const directoryRefusal = (path: string): string => `${JSON.stringify(path)} is a directory, and the step takes one file. Name a file in it`;
+
+/** The refusal of a directory for a program that reads each entry of it, where a step may not read one of them. */
+export const partlyReadDirectoryRefusal = (path: string): string =>
+	`${JSON.stringify(path)} isn't a directory whose every entry a step may read: one of them leads out of it, or the instance keeps it for itself. Give a directory of its own to what the program reads`;
+
+/** The refusal of a path the configuration states that leads to no place, so what it covers can't be judged. */
+export const unlocatedPathRefusal = (path: string): string =>
+	`can't tell where ${JSON.stringify(path)}, which the configuration states, leads: a link on it reaches nothing, or this process may not read a directory of it. Make the directory, or state where it is`;
+
 /** The refusal of a step that takes a path of the host as `name` and requires neither action of the host's files, so nothing states what it does there. */
 export const unstatedUseRefusal = (name: string): string =>
 	`{${name}} is a path of the host, and its step requires neither ${READ_FILES_ACTION} nor ${WRITE_FILES_ACTION}. State in the step's alsoRequires what it does with the file`;
@@ -44,6 +56,9 @@ export const reachablePathRefusal = (path: string): string =>
 /** The absolute path `real` as a step opens and states it: from the directory the process runs in where it is below it, so a message doesn't state where the host keeps that directory. */
 const shown = (real: string): string => (isBelow(resolve(), real) ? relative(resolve(), real) : real);
 
+/** The ends of the names of a kept file and of what SQLite writes beside it, which holds the same records: its write-ahead log, that log's index and its rollback journal. */
+const KEPT_ENDS = ["", "-wal", "-shm", "-journal"];
+
 /** Judges the paths a caller states against the directories a configuration states and what the instance keeps. */
 export class HostFiles {
 	private readonly directories: Record<TFileUse, readonly string[]>;
@@ -53,17 +68,28 @@ export class HostFiles {
 		private readonly host: THostPaths,
 		stated: Record<TFileUse, readonly string[]>,
 		kept: readonly string[],
-		/** Returns the checkouts the instance's own sources are in. */
-		private readonly checkouts: () => ReadonlySet<string>,
+		/** The checkouts the instance's own sources are in. */
+		private readonly checkouts: ReadonlySet<string>,
 	) {
-		const real = (paths: readonly string[]) => paths.flatMap((path) => this.realOf(path) ?? []);
-		const located = (paths: readonly string[]) => real(paths.map((path) => (namesPackage(path) ? host.packageLocation(path) : path)));
-		this.directories = { read: located(stated.read), write: located(stated.write) };
-		this.kept = real(kept);
+		const located = (path: string): string => {
+			const real = this.realOf(path);
+			if (real === undefined) throw new Error(unlocatedPathRefusal(path));
+			return real;
+		};
+		const directories = (paths: readonly string[]) => paths.map((path) => located(namesPackage(path) ? host.packageLocation(path) : path));
+		this.directories = { read: directories(stated.read), write: directories(stated.write) };
+		this.kept = kept.flatMap((path) => KEPT_ENDS.map((end) => `${located(path)}${end}`));
 	}
 
-	/** Returns the path to open for what the field `name` states as `path`, an absolute path or one from the directory the process runs in, where a step may make each of `uses` of it, or the refusal of the first it may not make. */
+	/** Returns the path to open for the one file that the field `name` states as `path` (`judgedTree`), or its refusal. A directory is refused, since a program given one reads each
+	 *  entry of it, one the instance keeps among them. */
 	judged(uses: readonly TFileUse[], name: string, path: string): string | TFieldRefusal {
+		const opened = this.judgedTree(uses, name, path);
+		return typeof opened === "string" && this.host.isDirectory(opened) ? fieldRefusal(name, directoryRefusal(path)) : opened;
+	}
+
+	/** Returns the path to open for what the field `name` states as `path`, an absolute path or one from the directory the process runs in, where a step may make each of `uses` of it, or the refusal of the first it may not make. It may be a directory, whose contents a step reads by `entries`. */
+	judgedTree(uses: readonly TFileUse[], name: string, path: string): string | TFieldRefusal {
 		if (uses.length === 0) throw new Error(unstatedUseRefusal(name));
 		const real = this.realOf(path);
 		const refused = uses.find((use) => real === undefined || !this.reaches(use, real));
@@ -74,13 +100,19 @@ export class HostFiles {
 	 *  path in it, or the judged path where it is in a directory a step may read. Git reads the repository's records there, and none of the files that git ignores. */
 	repository(name: string, path: string): string | TFieldRefusal {
 		const real = this.realOf(path);
-		const own = real === undefined ? undefined : [...this.checkouts()].find((top) => confinePath(top, real) !== null);
-		return own ?? this.judged(["read"], name, path);
+		const own = real === undefined ? undefined : [...this.checkouts].find((top) => confinePath(top, real) !== null);
+		return own ?? this.judgedTree(["read"], name, path);
 	}
 
-	/** Returns the path to open for each entry of the directory at `dir`, a judged path, that a step may read (`entry`). */
-	entries(dir: string): string[] {
-		return this.host.entries(dir).flatMap((name) => this.entry(dir, name) ?? []);
+	/** Returns the path to open for each entry of the directory at `dir`, a judged path, that a step may read (`entry`), or undefined where `dir` isn't a directory. */
+	entries(dir: string): string[] | undefined {
+		return this.host.isDirectory(dir) ? this.host.entries(dir).flatMap((name) => this.entry(dir, name) ?? []) : undefined;
+	}
+
+	/** Returns whether a step may read every entry below the directory at `dir`, a judged path, so a program that reads the directory for itself, such as a browser, reads nothing else. */
+	isWhole(dir: string): boolean {
+		const entries = this.entries(dir);
+		return entries !== undefined && entries.length === this.host.entries(dir).length && entries.every((entry) => !this.host.isDirectory(entry) || this.isWhole(entry));
 	}
 
 	/** Returns the path to open for what `name` names in the directory at `dir`, a judged path, or undefined where a step may not read it. A link leads to an entry below `dir` or
@@ -109,7 +141,8 @@ export class HostFiles {
 	}
 
 	private keeps(real: string): boolean {
-		return this.kept.some((path) => confinePath(path, real) !== null) || real.split(sep).some((segment) => segment.toLowerCase().startsWith(DOTENV));
+		const segments = real.split(sep).map((segment) => segment.toLowerCase());
+		return this.kept.some((path) => confinePath(path, real) !== null) || segments.some((segment) => segment === GIT_DIR || segment.startsWith(DOTENV));
 	}
 }
 
@@ -122,8 +155,10 @@ function keptPaths(world: TWorld): string[] {
 	return [DOTENV, ...kept];
 }
 
-/** The files of the host the steps of `world` may open. */
-export const hostFilesOf = (world: TWorld): HostFiles =>
-	new HostFiles(world.hostPaths, { read: world.options.READ_DIRECTORIES ?? [], write: world.options.WRITE_DIRECTORIES ?? [] }, keptPaths(world), () =>
-		world.hostPaths.checkouts(runSteppers(world).map(({ steps }) => stepsSource(steps).module)),
-	);
+/** The files of the host the steps of `world` may open. What the instance keeps includes the store of its runs' records in each checkout its sources are in. */
+export function hostFilesOf(world: TWorld): HostFiles {
+	const { options, hostPaths } = world;
+	const checkouts = hostPaths.checkouts(runSteppers(world).map(({ steps }) => stepsSource(steps).module));
+	const kept = [...keptPaths(world), ...[...checkouts].map((top) => join(top, RECORDS_STORE_FILE))];
+	return new HostFiles(hostPaths, { read: options.READ_DIRECTORIES ?? [], write: options.WRITE_DIRECTORIES ?? [] }, kept, checkouts);
+}

@@ -6,13 +6,13 @@ import { AStepper, CycleWhen, type IHasCycles, type IHasOptions, type TEndActual
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { actionList } from "@haibun/core/lib/domains/actions.js";
 import { recordsAt } from "@haibun/core/lib/domains/resources.js";
-import { DOMAIN_TEXT, DOMAIN_FILE_PATH, DOMAIN_ROUTE, DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_TEXT, DOMAIN_FILE_TREE, DOMAIN_ROUTE, DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { ServedWrites } from "@haibun/core/lib/pipelines/served-writes.js";
 import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/store-protocol.js";
 import { basicAuthPasswords, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { wholeValue } from "@haibun/core/lib/steps/domains/secrets.js";
-import { hostFilesOf } from "@haibun/core/lib/steps/pipelines/host-files.js";
+import { hostFilesOf } from "@haibun/core/lib/steps/domains/host-files.js";
 import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
 import {
@@ -190,7 +190,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		},
 		serveFilesAt: {
 			descriptionMedia: MEDIA_TYPE.markdown,
-			gwta: `serve files at {where: ${DOMAIN_ROUTE}} from {loc: ${DOMAIN_FILE_PATH}}`,
+			gwta: `serve files at {where: ${DOMAIN_ROUTE}} from {loc: ${DOMAIN_FILE_TREE}}`,
 			description:
 				"Serves the files of the directory on the feature's web server under the route. A caller needs permission to read served files, and each file is sent with the artifact policy while the server serves `/rpc` calls, which the RPC option turns on. Fails with the reason when the files can't be served.",
 			alsoRequires: [READ_FILES_ACTION],

@@ -5,14 +5,14 @@
  */
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { domainParts, HOST_PATH_DOMAINS } from "../domains/domains.js";
+import { DOMAIN_FILE_PATH, domainParts, HOST_PATH_DOMAINS } from "../domains/domains.js";
 import { constructorName } from "../domains/constructor-name.js";
-import { DOTENV, Origin } from "../domains/protocol.js";
+import { DOTENV, GIT_DIR, Origin } from "../domains/protocol.js";
 import { getStepperOptionName, stringOrError } from "../domains/util.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";
 import { AStepper, declareSteps, keepsPath, type IHasOptions, type TStepperStep } from "../steps/domains/stepper.js";
 import { StepArguments } from "../steps/pipelines/populate-action-args.js";
-import { FILE_USE_NAMES, unreachedPathRefusal } from "../steps/pipelines/host-files.js";
+import { FILE_USE_NAMES, unreachedPathRefusal } from "../steps/domains/host-files.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import type { TFound } from "./baseline.js";
 import { getTestWorldWithOptions, TEST_BASE_OPTIONS } from "./lib.js";
@@ -39,9 +39,16 @@ const REFUSED = {
 	"a path that climbs out of it": "in/../beside/other.txt",
 	"a file outside it": "beside/other.txt",
 	"a missing file outside it": "beside/absent.txt",
+	"the log a store writes beside its file": "in/store-wal",
+	"a file of git's own": `in/${GIT_DIR}/config`,
+	"a path below a file outside it": "beside/other.txt/below",
+	"a path that no file system holds": `in/${"long".repeat(100)}`,
 } as const;
 /** What a step may open: a file a stated directory holds, and one it may make there. */
 const OPENED = ["in/held.txt", "in/absent.txt"];
+
+/** A directory that holds each place above, which a step that takes one file refuses, and a step that takes a directory reads entry by entry. */
+const HOLDING_KEPT = "in";
 
 /** A host directory with each place above, and a world whose configuration states `in` for a read and a write. */
 function hostOf(): { host: string; world: TWorld } {
@@ -99,7 +106,8 @@ export async function misjudgedPaths(steppers: readonly { file: string; stepper:
 					return FILE_USE_NAMES.some((use) => said.includes(unreachedPathRefusal(use, at(place)))) ? [] : [what];
 				}),
 			);
-			return [...opened, ...refused].flat().map(misjudged);
+			const asFile = param.domain === DOMAIN_FILE_PATH && (await received(world, param, at(HOLDING_KEPT))) === at(HOLDING_KEPT) ? ["a directory, as the one file it takes"] : [];
+			return [...opened, ...refused, asFile].flat().map(misjudged);
 		}),
 	);
 	return found.flat();

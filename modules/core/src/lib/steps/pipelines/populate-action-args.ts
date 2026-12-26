@@ -11,6 +11,7 @@ import {
 	DOMAIN_BINDING_VALUE,
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_MEMBER_NAME,
+	DOMAIN_FILE_TREE,
 	DOMAIN_REPOSITORY,
 	HOST_PATH_DOMAINS,
 	DOMAIN_READ_STATEMENT,
@@ -35,7 +36,7 @@ import { EXPR, valueTerm, whoseComparison, type TExpr } from "../domains/stateme
 import * as z from "zod";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { actionsRequired, stepRequirements } from "../../domains/actions.js";
-import { FILE_USE_NAMES, FILE_USES, hostFilesOf } from "./host-files.js";
+import { FILE_USE_NAMES, FILE_USES, hostFilesOf } from "../domains/host-files.js";
 import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
 import { carriedRefusal, parseRefused, refusalError } from "../../transport/domains/rpc-wire.js";
 import { BindingValues } from "./binding-values.js";
@@ -150,7 +151,8 @@ export class StepArguments {
 		const opened = new Map<TParam, string>();
 		for (const param of paths) {
 			const stated = String(param.read.value);
-			const path = param.takes === DOMAIN_REPOSITORY ? files.repository(param.name, stated) : files.judged(uses, param.name, stated);
+			const judgedAs = param.takes === DOMAIN_FILE_TREE ? "judgedTree" : "judged";
+			const path = param.takes === DOMAIN_REPOSITORY ? files.repository(param.name, stated) : files[judgedAs](uses, param.name, stated);
 			if (typeof path !== "string") return { refused: termRefusal(this.labelOf(param.name), param.read.term, errorDetail(refusalError(path))), invalid: path };
 			opened.set(param, path);
 		}

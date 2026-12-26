@@ -37,7 +37,7 @@ import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module
 import { ACTION_BEGIN, actionRefused, REMEDY, refusalError, refusalSaid, refusedResult, type THandshake, refutedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { boundRefusal, fieldRefusal, REFUSAL_CAUSE, RefusalError, type TCausedRefusal, type TFieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
-import { hostFilesOf } from "@haibun/core/lib/steps/pipelines/host-files.js";
+import { hostFilesOf } from "@haibun/core/lib/steps/domains/host-files.js";
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
 import os from "node:os";
@@ -344,7 +344,7 @@ function admittedPlace(world: TWorld, doing: string, named: string, locate: () =
 		throw isOwnWork(inCall()) ? e : refusal;
 	}
 	if ((namesPackage(named) && supervisorPorts.isInstalledPlace(place)) || supervisorPorts.isTrackedPlace(place)) return place;
-	const judged = isOwnWork(inCall()) ? hostFilesOf(world).judged(["write"], RUN_FIELD.where, place) : undefined;
+	const judged = isOwnWork(inCall()) ? hostFilesOf(world).judgedTree(["write"], RUN_FIELD.where, place) : undefined;
 	if (typeof judged !== "string") throw refusal;
 	return path.resolve(judged);
 }

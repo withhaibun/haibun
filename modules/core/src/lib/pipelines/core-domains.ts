@@ -17,7 +17,7 @@ import { MEDIA_TYPE } from "../domains/media-types.js";
 import { mediaTypeForPath } from "../domains/media-type-extensions.js";
 import { READ_FILES_ACTION, STORAGE_FILES, storageMissingRefusal, type TStorageFilesPort } from "../domains/storage-port.js";
 import { requireHeld } from "../steps/pipelines/gate.js";
-import { hostFilesOf } from "../steps/pipelines/host-files.js";
+import { hostFilesOf } from "../steps/domains/host-files.js";
 import { refusalError } from "../transport/domains/rpc-wire.js";
 import { RDFS_DATATYPE } from "../domains/vocabularies.js";
 import { Access, AccessLevelSchema, CLASS_LABEL, PRINCIPAL_DOMAIN, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
@@ -44,6 +44,7 @@ import {
 	DOMAIN_VARIABLE_NAME,
 	DOMAIN_DOMAIN_NAME,
 	DOMAIN_FILE_PATH,
+	DOMAIN_FILE_TREE,
 	DOMAIN_REPOSITORY,
 	DOMAIN_SOURCE_PATH,
 	DOMAIN_GLOB,
@@ -197,13 +198,13 @@ const domainRecordDefinition: TDomainDefinition = declareDomain({
 /** The most bytes a property read of a file's text may copy into Node. */
 const TEXT_MAX_BYTES = 4 * 1024 * 1024;
 
-/** The files of the storage actuality loaded, and the path to open for `stated`, for the call in progress. Throws where the call may not read the host's files or that
- *  path, and, naming what to run, where actuality loaded a feature without a storage. */
-function storageFileOf(world: TWorld, stated: unknown): { files: TStorageFilesPort; path: string } {
+/** The files of the storage actuality loaded, and the path to open for `stated`, a file or, with `judgedTree`, a directory too, for the call in progress. Throws where the call may not
+ *  read the host's files or that path, and, naming what to run, where actuality loaded a feature without a storage. */
+function storageFileOf(world: TWorld, stated: unknown, by: "judged" | "judgedTree" = "judged"): { files: TStorageFilesPort; path: string } {
 	requireHeld(world, READ_FILES_ACTION);
 	const files = (world.runtime as Record<string, unknown>)[STORAGE_FILES] as TStorageFilesPort | undefined;
 	if (files === undefined) throw new Error(storageMissingRefusal(stated));
-	const path = hostFilesOf(world).judged(["read"], DOMAIN_FILE_PATH, String(stated));
+	const path = hostFilesOf(world)[by](["read"], DOMAIN_FILE_PATH, String(stated));
 	if (typeof path !== "string") throw refusalError(path);
 	return { files, path };
 }
@@ -217,7 +218,7 @@ function storageText(world: TWorld, subject: unknown): string {
 
 /** Whether the loaded storage has a file or a directory at a path. */
 function existsAt(subject: unknown, world: TWorld): Promise<boolean> {
-	const { files, path } = storageFileOf(world, subject);
+	const { files, path } = storageFileOf(world, subject, "judgedTree");
 	return Promise.resolve(files.exists(path));
 }
 
@@ -271,7 +272,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({
 		selectors: [DOMAIN_FILE_PATH],
 		schema: NameSchema,
-		description: "The path of a file or a directory of the host, in a directory that READ_DIRECTORIES or WRITE_DIRECTORIES states.",
+		description: "The path of a file of the host, in a directory that READ_DIRECTORIES or WRITE_DIRECTORIES states.",
 		properties: {
 			// A file's text is copied within the ceiling, and checked at the file where a statement only checks whether it
 			// holds, is, or contains a value, so a large file never enters a variable whole.
@@ -315,6 +316,11 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		written: true,
 		description: "The text of a line comment after `;;`, as written in the feature. Actuality doesn't act on it.",
 		descriptionMedia: MEDIA_TYPE.markdown,
+	}),
+	declareDomain({
+		selectors: [DOMAIN_FILE_TREE],
+		schema: NameSchema,
+		description: "The path of a file or a directory of the host, in a directory that READ_DIRECTORIES or WRITE_DIRECTORIES states.",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_REPOSITORY],

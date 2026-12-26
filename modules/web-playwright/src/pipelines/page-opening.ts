@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "playwright";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { READ_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
-import { hostFilesOf, unreachedPathRefusal } from "@haibun/core/lib/steps/pipelines/host-files.js";
+import { hostFilesOf, unreachedPathRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
 import { requireHeld } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { admitConnection, inCall, isOwnWork, isConnectionBounded, refuseTurnOutside } from "@haibun/core/lib/domains/capability-context.js";
 import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";

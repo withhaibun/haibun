@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
-import { unreachedPathRefusal } from "@haibun/core/lib/steps/pipelines/host-files.js";
+import { unreachedPathRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
 import { callerAt, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { lacksActionSaid } from "@haibun/core/lib/domains/refusal.js";
 import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";

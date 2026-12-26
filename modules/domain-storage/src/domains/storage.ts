@@ -13,11 +13,12 @@ import type { IFile, TByteRange, TStorageFiles } from "../ports.js";
 import { AStepper, StepperKinds, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionOKWithProducts, actionUnresponsive, actionRefuted } from "@haibun/core/lib/domains/util.js";
 import { READ_FILES_ACTION, STORAGE_FILES, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
-import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_FILE_PATH, DOMAIN_FILE_TREE } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { hostFilesOf } from "@haibun/core/lib/steps/domains/host-files.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -81,19 +82,9 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 
 	readFile = (path: string, coding?: BufferEncoding): string | Buffer => this.files.readFile(path, coding);
 	rm = (path: string): void => this.files.rm(path);
-	readdir = (dir: string): Promise<string[]> => this.files.readdir(dir);
 	lstatToIFile = (file: string): Promise<IFile> => this.files.lstatToIFile(file);
 	writeFileBuffer = (file: string, contents: Buffer): void => this.files.writeFileBuffer(file, contents);
 
-	async readdirStat(dir: string): Promise<IFile[]> {
-		const files = await this.readdir(dir);
-		const mapped: IFile[] = [];
-		for (const file of files) {
-			const f = await this.lstatToIFile(`${dir}/${file}`);
-			mapped.push(f);
-		}
-		return mapped;
-	}
 	async writeFile(file: string, contents: string | Buffer) {
 		if (typeof contents === "string") {
 			await this.writeFileBuffer(file, Buffer.from(contents));
@@ -190,7 +181,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 
 	steps = declareSteps({
 		createDirectory: {
-			gwta: `create directory at {where: ${DOMAIN_FILE_PATH}}`,
+			gwta: `create directory at {where: ${DOMAIN_FILE_TREE}}`,
 			description: "Creates the directory at the path, and any parent directories that don't exist yet.",
 			alsoRequires: [WRITE_FILES_ACTION],
 			// The directory is the file system's, never a record: the step doesn't write a store record.
@@ -201,7 +192,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			},
 		},
 		fileIsHeld: {
-			gwta: `file {where: ${DOMAIN_FILE_PATH}} is held`,
+			gwta: `file {where: ${DOMAIN_FILE_TREE}} is held`,
 			description:
 				"Checks that a file or directory exists at the path, such as a file an operator supplies. It only reads, so a waypoint's proof can use it. When the path doesn't exist, the result is unknown and untested, and the message gives the path.",
 			readsAt: Access.public,
@@ -211,12 +202,13 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 		},
 		listFiles: {
 			descriptionMedia: MEDIA_TYPE.markdown,
-			gwta: `list files from {where: ${DOMAIN_FILE_PATH}}`,
-			description: 'Lists the names of the files in a directory. Count them with `exactly` or `at least`, as in `exactly 2, list files from "tmp"`.',
+			gwta: `list files from {where: ${DOMAIN_FILE_TREE}}`,
+			description: 'Lists the names of the files in a directory that a step may read. Count them with `exactly` or `at least`, as in `exactly 2, list files from "tmp"`.',
 			capability: READ_FILES_ACTION,
 			contract: { products: DOMAIN_FILE_LIST },
 			action: async ({ where }) => {
-				const files = await this.readdir(where);
+				const host = hostFilesOf(this.getWorld());
+				const files = (await this.files.readdir(where)).filter((name) => host.entry(where, name) !== undefined);
 				return actionOKWithProducts({ files: files.map((name) => ({ name })), ...counted(files.length) });
 			},
 		},

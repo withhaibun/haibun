@@ -1318,7 +1318,18 @@ describe("provisioning a peer space", () => {
 		const { spacesDir, provision } = supervising(8462);
 		await provision();
 		const dir = path.join(spacesDir, "dessert-review");
-		const grants = grantsOf({ configDir: dir, clears: [], writes: [], hosts: [], serves: false, codeRoots: [], scratch: [path.join(dir, "tmp")], stores: [], declared: [] });
+		const grants = grantsOf({
+			configDir: dir,
+			clears: [],
+			writes: [],
+			directories: { read: [], write: [] },
+			hosts: [],
+			serves: false,
+			codeRoots: [],
+			scratch: [path.join(dir, "tmp")],
+			stores: [],
+			declared: [],
+		});
 		const writes = (file: string) => () =>
 			execFileSync(process.execPath, [...grantFlags(grants), "-e", `require("node:fs").writeFileSync(${JSON.stringify(file)}, "x")`], { stdio: "pipe" });
 		expect(writes(path.join(dir, "graph")), "a write in its directory").not.toThrow();

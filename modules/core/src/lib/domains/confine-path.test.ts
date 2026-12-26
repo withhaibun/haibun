@@ -24,10 +24,13 @@ describe("a path in a directory", () => {
 });
 
 describe("where a path leads", () => {
-	const LINKS: Record<string, string | undefined> = { "/in/link": "/out", "/in/broken": undefined };
+	const LINKS: Record<string, string> = { "/in/link": "/out" };
 	const host: Pick<THostPaths, "holds" | "realPath"> = {
 		holds: (path) => ["/", "/in", "/out", "/out/file", "/in/link", "/in/broken", "/in/link/file"].includes(path),
-		realPath: (path) => (path in LINKS ? LINKS[path] : path.replace("/in/link", "/out")),
+		realPath: (path) => {
+			if (path === "/in/broken") throw new Error("ENOENT");
+			return LINKS[path] ?? path.replace("/in/link", "/out");
+		},
 	};
 
 	it("follows a link to an entry, and to where a missing entry would be", () => {
@@ -35,8 +38,12 @@ describe("where a path leads", () => {
 		expect(placeOf(host, "/in/link/new/file")).toEqual({ real: "/out/new/file", held: false });
 	});
 
-	it("is nowhere for a link that reaches nothing", () => {
+	it("is nowhere for a link that reaches nothing, and where the host refuses the read, so its error tells a caller nothing", () => {
 		expect(placeOf(host, "/in/broken")).toBeUndefined();
 		expect(placeOf(host, "/in/broken/file")).toBeUndefined();
+		const refusing = (path: string) => {
+			throw new Error(`EACCES: ${path}`);
+		};
+		expect(placeOf({ ...host, holds: refusing }, "/in/link")).toBeUndefined();
 	});
 });

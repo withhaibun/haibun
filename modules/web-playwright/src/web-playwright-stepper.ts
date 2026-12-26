@@ -9,6 +9,7 @@ import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js"
 import { admitConnection, inCall } from "@haibun/core/lib/domains/capability-context.js";
 import {
 	DOMAIN_FILE_PATH,
+	DOMAIN_FILE_TREE,
 	DOMAIN_JSON,
 	DOMAIN_LINK,
 	DOMAIN_NUMBER,
@@ -111,6 +112,7 @@ import type { TBrowserOptions, TBrowserRelay, TTwin } from "./ports.js";
 import { browserPorts, closeBrowsers, serveRelay, type TBrowserPorts } from "./root.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps, keepsPath, type TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
+import { hostFilesOf, partlyReadDirectoryRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The action that attaches a browser a person runs to the relay. */
@@ -655,13 +657,14 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 			loadBrowserExtension: {
 				descriptionMedia: MEDIA_TYPE.markdown,
-				gwta: `load the browser extension at {where: ${DOMAIN_FILE_PATH}}`,
+				gwta: `load the browser extension at {where: ${DOMAIN_FILE_TREE}}`,
 				description:
-					"Loads the unpacked extension in the directory `where` into the browser actuality launches, starting with the next page it opens. Returns the extension's id and origin, which are derived from the key in its manifest, so a step can open the extension's pages.",
+					"Loads the unpacked extension in the directory `where` into the browser actuality launches, starting with the next page it opens. Returns the extension's id and origin, which are derived from the key in its manifest, so a step can open the extension's pages. Fails where a step may not read an entry of the directory, since the browser reads each of them.",
 				alsoRequires: [READ_FILES_ACTION],
 				contract: { products: DOMAIN_BROWSER_EXTENSION, changes: [] },
 				action: ({ where }) => {
 					if (this.session.hasPage(this.session.tab)) return actionNotOK(extensionAfterPageRefusal(where));
+					if (!hostFilesOf(this.getWorld()).isWhole(where)) return actionNotOK(partlyReadDirectoryRefusal(where));
 					const loading = loadingExtension(this.#browser.files, this.#browserOptions, where);
 					if (!("refusal" in loading)) {
 						this.#options = loading.options;

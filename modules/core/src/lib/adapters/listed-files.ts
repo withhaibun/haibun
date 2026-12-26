@@ -6,10 +6,8 @@ import { shellEnvironment } from "../actuality/domains/held-module-options.js";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, sep } from "node:path";
+import { GIT_DIR } from "../domains/protocol.js";
 import { errorDetail } from "../domains/util.js";
-
-/** The directory or file git holds a repository's data in; a linked worktree holds a file of that name. */
-export const GIT_DIR = ".git";
 
 /** A path from the root, as git reads one: the root itself is `.`. */
 const ROOT = ".";

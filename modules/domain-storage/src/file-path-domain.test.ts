@@ -14,7 +14,7 @@ import type { TRegisteredDomain, TSourceProperty } from "@haibun/core/lib/domain
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { getTestWorldWithOptions, reachingFiles } from "@haibun/core/lib/test/lib.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
-import { unreachedPathRefusal } from "@haibun/core/lib/steps/pipelines/host-files.js";
+import { unreachedPathRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
 import { VERDICT, verdictOf } from "@haibun/core/lib/domains/protocol.js";
 
 /** The files port over one in-memory file. */

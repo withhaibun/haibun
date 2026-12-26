@@ -11,7 +11,7 @@ import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actualit
 import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
-import type { TBase, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
+import type { TBase, TBaseOptions, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
 import { BASE_PREFIX, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { causesOf, planOf, plannedLine } from "./plan-features.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -128,10 +128,12 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const share = { handed: handoff === undefined ? undefined : ports.actualities.handedOver(handoff) };
 		const launch = await launchedAfterInformants(command, shell, ports, share);
 		if ("status" in launch) return launch.status;
+		const reader = new ConfigReader(ports.fs);
 		const sources = {
 			configDir: runDir,
 			clears: specl.clears === undefined ? [] : specl.clears,
-			writes: new ConfigReader(ports.fs).locate(specl.writes === undefined ? [] : specl.writes, runDir),
+			writes: reader.locate(specl.writes === undefined ? [] : specl.writes, runDir),
+			directories: { read: reader.locate(launch.options.READ_DIRECTORIES ?? [], runDir), write: reader.locate(launch.options.WRITE_DIRECTORIES ?? [], runDir) },
 			hosts: specl.readsHosts === undefined ? [] : specl.readsHosts,
 			serves,
 			codeRoots: ports.permission.codeRoots(shell),
@@ -417,31 +419,34 @@ async function launchRead(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliP
 
 /** The launcher's part of a run under its permissions: it reads the dependencies, which takes git and so a child process, and the
  *  permitted process reads them from the file the handoff variable names. It returns the exit status where --once finds each feature
- *  current or where its read fails, so that process doesn't start, and otherwise the environment it starts with and the verification
- *  handed over. */
+ *  current or where its read fails, so that process doesn't start, and otherwise the environment it starts with, the base
+ *  options its configuration states and the verification handed over. */
 type TLaunch =
 	| { status: number }
-	| { env: NodeJS.ProcessEnv; verification?: undefined }
-	| { env: NodeJS.ProcessEnv; verification: NonNullable<TVerified>; verificationInput: TVerificationInput };
+	| { env: NodeJS.ProcessEnv; options: Partial<TBaseOptions>; verification?: undefined }
+	| { env: NodeJS.ProcessEnv; options: Partial<TBaseOptions>; verification: NonNullable<TVerified>; verificationInput: TVerificationInput };
 async function launched(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<TLaunch> {
-	if (r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return { env: shell };
+	if (r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return { env: shell, options: {} };
 	const read = await launchRead(r, shell, ports, share);
 	if ("status" in read) return read;
 	const {
 		held,
 		verification,
 		planning,
-		start: { verificationInput },
+		start: {
+			verificationInput,
+			stated: { options },
+		},
 	} = read;
 	if (held !== undefined) return { status: held };
 	// A rehearsal's process plans against the verification it is handed, and its launcher records nothing after it ends.
 	if (r.parsed.dryRun)
 		return planning === undefined
-			? { env: shell }
-			: { env: { ...shell, [VERIFICATION_HANDOFF]: ports.actualities.handOver(planning, itemAt(ports.permission.scratch(shell), 0)) } };
-	if (verification === undefined || verificationInput === undefined) return { env: shell };
+			? { env: shell, options }
+			: { env: { ...shell, [VERIFICATION_HANDOFF]: ports.actualities.handOver(planning, itemAt(ports.permission.scratch(shell), 0)) }, options };
+	if (verification === undefined || verificationInput === undefined) return { env: shell, options };
 	const handoff = ports.actualities.handOver(verification, itemAt(ports.permission.scratch(shell), 0));
-	return { env: { ...shell, [VERIFICATION_HANDOFF]: handoff }, verification, verificationInput };
+	return { env: { ...shell, [VERIFICATION_HANDOFF]: handoff }, options, verification, verificationInput };
 }
 
 /** Holds the options of a run's start for its steppers and features to read, with its ports moved by its offset and its site key resolved,

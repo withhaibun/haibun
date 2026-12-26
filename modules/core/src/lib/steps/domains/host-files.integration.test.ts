@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { hostPaths } from "../../adapters/host-paths.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { testTempDir } from "../../test/temp-dir.js";
-import { FILE_USE_NAMES, HostFiles, unreachedPathRefusal, unstatedUseRefusal, type TFileUse } from "./host-files.js";
+import { directoryRefusal, FILE_USE_NAMES, HostFiles, unlocatedPathRefusal, unreachedPathRefusal, unstatedUseRefusal, type TFileUse } from "./host-files.js";
 
 const NAME = "where";
 let host: string;
@@ -14,14 +14,15 @@ const judged = (path: string, ...uses: TFileUse[]) => files.judged(uses, NAME, p
 
 beforeEach(() => {
 	host = realpathSync(testTempDir("host-files-"));
-	for (const dir of ["in/deep", "in/kept", "out/shots", "beside", "own"]) mkdirSync(at(dir), { recursive: true });
-	for (const file of ["in/a.txt", "in/deep/b.txt", "in/kept/key", "in/.env", "in/.ENV.local", "beside/c.txt"]) writeFileSync(at(file), "made up");
+	for (const dir of ["in/deep", "in/kept", "in/whole/deep", "in/.git", "out/shots", "beside", "own"]) mkdirSync(at(dir), { recursive: true });
+	for (const file of ["in/a.txt", "in/deep/b.txt", "in/kept/key", "in/.env", "in/.ENV.local", "in/.git/config", "in/whole/deep/d.txt", "in/held.sqlite", "beside/c.txt"])
+		writeFileSync(at(file), "made up");
 	symlinkSync(at("beside"), at("in/link"));
 	symlinkSync(at("beside/c.txt"), at("in/c.txt"));
 	symlinkSync(at("in/a.txt"), at("beside/to-a.txt"));
 	symlinkSync(at("absent"), at("in/broken"));
 	symlinkSync(at("in"), at("in/loop"));
-	files = new HostFiles(hostPaths, { read: [at("in")], write: [at("out")] }, [at("in/kept")], () => new Set([at("own")]));
+	files = new HostFiles(hostPaths, { read: [at("in")], write: [at("out")] }, [at("in/kept"), at("in/held.sqlite")], new Set([at("own")]));
 });
 
 describe("a path of the host that a caller states", () => {
@@ -44,10 +45,33 @@ describe("a path of the host that a caller states", () => {
 			"in/kept",
 			"in/.env",
 			"in/.ENV.local",
+			"in/.git/config",
+			"in/.GIT/config",
+			"in/held.sqlite",
+			"in/held.sqlite-wal",
+			"in/held.sqlite-shm",
+			"in/held.sqlite-journal",
+			"in/a.txt/under-a-file",
+			`in/${"long".repeat(100)}`,
+			"in/a.txt\0",
 			"beside/absent.txt",
+			"beside/c.txt/under-a-file",
+			`beside/${"long".repeat(100)}`,
 			"out/a.txt",
 		];
 		for (const path of refused) expect(judged(at(path), "read"), path).toEqual(fieldRefusal(NAME, unreachedPathRefusal("read", at(path))));
+	});
+
+	it("is one file, so a directory is refused, whatever it holds", () => {
+		for (const path of ["in", "in/deep"]) expect(judged(at(path), "read"), path).toEqual(fieldRefusal(NAME, directoryRefusal(at(path))));
+		expect(files.judgedTree(["read"], NAME, at("in/deep")), "a step that takes a directory's entries one by one").toBe(at("in/deep"));
+		expect(files.judgedTree(["read"], NAME, at("in/kept"))).toEqual(fieldRefusal(NAME, unreachedPathRefusal("read", at("in/kept"))));
+	});
+
+	it("is judged only where each path the configuration states leads to a place, so none is left out unseen", () => {
+		const broken = at("in/broken");
+		expect(() => new HostFiles(hostPaths, { read: [at("in")], write: [] }, [broken], new Set())).toThrow(unlocatedPathRefusal(broken));
+		expect(() => new HostFiles(hostPaths, { read: [broken], write: [] }, [], new Set())).toThrow(unlocatedPathRefusal(broken));
 	});
 
 	it("is judged for each use a step makes of it, so a file to read isn't one to write", () => {
@@ -57,17 +81,17 @@ describe("a path of the host that a caller states", () => {
 	});
 
 	it("is judged by the directory a package's export names, where the configuration states one so", () => {
-		const stated = new HostFiles({ ...hostPaths, packageLocation: () => at("in") }, { read: ["@haibun/example/in"], write: [] }, [], () => new Set());
-		expect(stated.judged(["read"], NAME, at("in/deep"))).toBe(at("in/deep"));
+		const stated = new HostFiles({ ...hostPaths, packageLocation: () => at("in") }, { read: ["@haibun/example/in"], write: [] }, [], new Set());
+		expect(stated.judged(["read"], NAME, at("in/deep/b.txt"))).toBe(at("in/deep/b.txt"));
 	});
 
 	it("reaches nothing where the configuration states no directory", () => {
-		const closed = new HostFiles(hostPaths, { read: [], write: [] }, [], () => new Set());
+		const closed = new HostFiles(hostPaths, { read: [], write: [] }, [], new Set());
 		for (const use of FILE_USE_NAMES) expect(closed.judged([use], NAME, at("in/a.txt")), use).toEqual(fieldRefusal(NAME, unreachedPathRefusal(use, at("in/a.txt"))));
 	});
 
 	it("is stated from the directory the process runs in where it is below it", () => {
-		const here = new HostFiles(hostPaths, { read: [resolve()], write: [] }, [], () => new Set());
+		const here = new HostFiles(hostPaths, { read: [resolve()], write: [] }, [], new Set());
 		expect(here.judged(["read"], NAME, resolve("package.json"))).toBe(relative(resolve(), resolve("package.json")));
 	});
 });
@@ -82,9 +106,19 @@ describe("a git repository a step reads", () => {
 
 describe("the entries of a directory a step may read", () => {
 	it("are those it may open, each by the path it leads to, and a link leads to an entry below the directory or to nothing", () => {
-		expect(files.entries(at("in")).sort()).toEqual([at("in/a.txt"), at("in/deep")]);
+		expect(files.entries(at("in"))?.sort()).toEqual([at("in/a.txt"), at("in/deep"), at("in/whole")]);
+		expect(files.entries(at("in/a.txt")), "a file has none").toBeUndefined();
 		expect(files.entry(at("in"), "deep/b.txt")).toBe(at("in/deep/b.txt"));
 		for (const name of ["..", "../beside/c.txt", "link/c.txt", "loop", "kept/key", ".env"]) expect(files.entry(at("in"), name), name).toBeUndefined();
+	});
+});
+
+describe("a directory a program reads for itself", () => {
+	it("is whole where a step may read every entry below it", () => {
+		expect(files.isWhole(at("in/whole"))).toBe(true);
+		expect(files.isWhole(at("in")), "it holds a file the instance keeps").toBe(false);
+		symlinkSync(at("beside/c.txt"), at("in/whole/deep/out.txt"));
+		expect(files.isWhole(at("in/whole")), "a link in it leads out of it").toBe(false);
 	});
 });
 

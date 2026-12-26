@@ -18,8 +18,10 @@ export const isBelow = (dir: string, path: string): boolean => path !== dir && c
 export type THostPaths = {
 	/** Whether the host has an entry at `path`, a link that reaches nothing among them. */
 	holds(path: string): boolean;
-	/** The path that `path` reaches with every link on it followed, or undefined where a link on it reaches nothing. */
-	realPath(path: string): string | undefined;
+	/** The path that `path` reaches with every link on it followed. Throws where a link on it reaches nothing. */
+	realPath(path: string): string;
+	/** Whether the host has a directory at `path`. */
+	isDirectory(path: string): boolean;
 	/** The names of the entries of the directory `dir`. */
 	entries(dir: string): string[];
 	/** The place the export `name` of a package names, such as `@haibun/shu/waypoints`, found from the directory the process runs in. */
@@ -31,11 +33,17 @@ export type THostPaths = {
 /** Where a path leads: the path with every link on it followed, and whether the host has an entry there. */
 export type TPlace = { real: string; held: boolean };
 
-/** Returns where the absolute path `path` leads, or undefined where a link on it reaches nothing. A path without an entry leads below the nearest entry above it, so a link out
- *  of a directory is followed whether or not its target holds the rest of the path. */
+/** Returns where the absolute path `path` leads, or undefined where the host doesn't tell this process, as for a link that reaches nothing, a path below a file, a name too long or a
+ *  place the process may not read. A path without an entry leads below the nearest entry above it, so a link out of a directory is followed whether or not its target holds the rest
+ *  of the path. */
+// C-DECISION: every error of the host is the one result, since an error that names its cause tells a caller what the host has outside the directories stated.
 export function placeOf(host: Pick<THostPaths, "holds" | "realPath">, path: string): TPlace | undefined {
-	let entry = path;
-	while (!host.holds(entry)) entry = dirname(entry);
-	const real = host.realPath(entry);
-	return real === undefined ? undefined : { real: join(real, relative(entry, path)), held: entry === path };
+	try {
+		let entry = path;
+		while (!host.holds(entry)) entry = dirname(entry);
+		const real = host.realPath(entry);
+		return host.holds(real) ? { real: join(real, relative(entry, path)), held: entry === path } : undefined;
+	} catch {
+		return undefined;
+	}
 }

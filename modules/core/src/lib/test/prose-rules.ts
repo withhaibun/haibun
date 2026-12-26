@@ -7,6 +7,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import * as z from "zod";
 import { listedFiles } from "../adapters/listed-files.js";
 import { SCHEMA_KEY } from "../adapters/schema-href.js";
+import { GIT_DIR } from "../domains/protocol.js";
 import { isProseFile, proseBlocks, type TProseBlock, type TProseKind } from "./prose-sources.js";
 
 export type { TProseKind } from "./prose-sources.js";
@@ -43,7 +44,6 @@ type TScan = { violations: TProseViolation[]; used: Set<TAllowed> };
 type TUnreadSpan = { pattern: RegExp; mask?: (found: string) => string };
 
 export const NO_ALLOWANCE: TAllowance = { entries: [], persons: [] };
-const GIT_DIRECTORY = ".git";
 
 /** What an unread character becomes: it isn't a word character or whitespace, so a phrase doesn't match across it. */
 const MASK = "\uFFFC";
@@ -341,7 +341,7 @@ export function allowanceFrom(value: unknown, source: string): TAllowance {
 /** The nearest directory at or above `dir` that holds `.git`. An allowed entry names its file by the path from there. */
 function repositoryOf(dir: string): string {
 	for (let at = dir; ; at = dirname(at)) {
-		if (existsSync(join(at, GIT_DIRECTORY))) return at;
+		if (existsSync(join(at, GIT_DIR))) return at;
 		if (dirname(at) === at) throw new Error(`${dir} isn't in a git repository, and an allowed entry names its file by the path from the repository root`);
 	}
 }

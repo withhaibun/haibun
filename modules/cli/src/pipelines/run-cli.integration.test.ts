@@ -747,6 +747,18 @@ describe("a run's permissions", () => {
 		expect(started, "a filter that spells the config's name stays a filter").toEqual([{ args: [join(dir, "config.json"), named, OPTION_DRY_RUN], cwd: dir }]);
 	});
 
+	it("grants the directories its steps' files are in, as its options or its environment state them, so each is stated once", async () => {
+		const dir = testTempDir("permitted-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], options: { READ_DIRECTORIES: "../seeds", WRITE_DIRECTORIES: "../made" } }));
+		const started: TGrants[] = [];
+		const run = (_args: readonly string[], grants: TGrants) => (started.push(grants), Promise.resolve(0));
+		const ports = { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } };
+		await expect(lib.runCli([dir, OPTION_DRY_RUN], {}, ports)).resolves.toBe(0);
+		expect(started[0]?.write).toContain(join(dir, "../made"));
+		expect(started[0]?.write).not.toContain(join(dir, "../seeds"));
+		expect(started[0]?.read).toEqual(expect.arrayContaining([join(dir, "../made"), join(dir, "../seeds")]));
+	});
+
 	/** Runs the features of a config in `dir` that state `lines`, each a feature, under a launcher whose permitted processes run in this
 	 *  process where they report a run's grants, and returns the grants of each process it started: the report's, then its run's. */
 	async function launchedGrants(features: Record<string, string>, filter: string[] = []) {
