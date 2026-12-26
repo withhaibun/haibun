@@ -14,7 +14,8 @@ import { DensityQuerySchema, GraphQuerySchema, holdsOneOf, MAX_BOX_CELLS, MAX_CE
 import type { IQuadStore } from "../steps/ports.js";
 import { referenceTo } from "../records/domains/unit.js";
 import { SPATIAL_CELL_FIELD } from "../domains/query-surface.js";
-import { boxCoveringCondition, cellKeyOf, exactBoxConditions, inBox } from "../records/derivations/spatial-cell.js";
+import { boxCoveringCondition, cellKeyOf, exactBoxConditions } from "../records/derivations/spatial-cell.js";
+import { WINDOW_BY } from "../records/domains/time-window.js";
 import { GEO_LAT, GEO_LONG } from "../domains/vocabularies.js";
 import { readDeclarationsOf } from "../records/derivations/read-records.js";
 import { resolvedPositionOf } from "../records/pipelines/record-position.js";
@@ -115,13 +116,9 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 				store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: exactBoxConditions(eastEdge, placeRels), bound: pageBound(10) })),
 			);
 			expect(edgePage.vertices.map((vertex) => vertex.id).sort()).toEqual(["meridian-e", "meridian-w"]);
-			expect(inBox(0, -180, eastEdge)).toBe(true);
-			expect(inBox(0, 180, eastEdge)).toBe(true);
-			expect(inBox(0, 179.9998, eastEdge)).toBe(false);
 
 			// Toronto (43.65, -79.38) sits in a coarse covering cell for a box ending at north=43, but exactBoxConditions excludes it.
 			const southOfToronto = { south: 42, north: 43, west: -80, east: -79 };
-			expect(inBox(43.65, -79.38, southOfToronto)).toBe(false);
 			const exactPage = await asCaller([readAction(Access.public)], () =>
 				store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: exactBoxConditions(southOfToronto, placeRels), bound: pageBound(10) })),
 			);
@@ -181,6 +178,77 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 				store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all }),
 			);
 			expect(allDensity.buckets).toEqual([{ [torontoCell]: 3, [montrealCell]: 1 }]);
+
+			// A cell containing only a private place yields no records when filtered by spatialCell as a public caller.
+			await asCaller([EVERY_ACTION], async () => {
+				await store.create(placeNode("priv-only", "Private Only", 49.2827, -123.1207, Access.private));
+			});
+			const vancouverPrefix = cellKeyOf(49.2827, -123.1207).slice(0, 5);
+			const pubFilteredPrivate = await asCaller([readAction(Access.public)], () =>
+				store.readRecords(
+					GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: [startsWithOneOf(SPATIAL_CELL_FIELD, [vancouverPrefix])], bound: pageBound(10) }),
+				),
+			);
+			expect(pubFilteredPrivate.vertices).toEqual([]);
+			expect(pubFilteredPrivate.total).toBe(0);
+
+			// Filtering a shared cell returns only the public records in that cell, never the private one.
+			const pubFilteredShared = await asCaller([readAction(Access.public)], () =>
+				store.readRecords(
+					GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: [startsWithOneOf(SPATIAL_CELL_FIELD, [torontoCell])], bound: pageBound(10) }),
+				),
+			);
+			expect(pubFilteredShared.vertices.map((v) => v.id).sort()).toEqual(["pub-1", "pub-2"]);
+
+			// Sorting by the derived spatialCell index key is refused on every store.
+			await expect(
+				asCaller([readAction(Access.public)], () =>
+					store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, sortBy: SPATIAL_CELL_FIELD, bound: pageBound(10) })),
+				),
+			).rejects.toThrow(SPATIAL_CELL_FIELD);
+		});
+
+		it("excludes a place that was private before a cutoff and widened to public later when querying that earlier window by access", async () => {
+			const store = await make(SPATIAL_DOMAINS);
+			const torontoBox = boxCoveringCondition({ south: 43.6, north: 43.7, west: -79.45, east: -79.35 });
+			const torontoCell = cellKeyOf(43.6532, -79.3832).slice(0, 4);
+
+			await asCaller([EVERY_ACTION], async () => {
+				await store.create(placeNode("pub-before", "Already Public", 43.6532, -79.3832, Access.public));
+				await store.create(placeNode("widened-later", "Private Then Public", 43.654, -79.384, Access.private));
+			});
+			const waitNextMs = (after: number): number => {
+				while (Date.now() <= after) {
+					// Advance past the write's millisecond without a timer wait.
+				}
+				return Date.now();
+			};
+			const cutoff = new Date(waitNextMs(Date.now())).toISOString();
+			waitNextMs(Date.parse(cutoff));
+			await asCaller([EVERY_ACTION], async () => {
+				await store.merge({ "@type": PLACE, id: "widened-later", accessLevel: Access.public });
+			});
+
+			const earlierWindow = { by: WINDOW_BY.accessed, to: cutoff };
+			const earlierDensity = await asCaller([readAction(Access.public)], () =>
+				store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all, window: earlierWindow }),
+			);
+			expect(earlierDensity.buckets).toEqual([{ [torontoCell]: 1 }]);
+
+			const earlierBox = await asCaller([readAction(Access.public)], () =>
+				store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: [torontoBox], window: earlierWindow, bound: pageBound(10) })),
+			);
+			expect(earlierBox.vertices.map((vertex) => vertex.id)).toEqual(["pub-before"]);
+
+			const currentDensity = await asCaller([readAction(Access.public)], () =>
+				store.density({ label: PLACE, groupBy: SPATIAL_CELL_FIELD, prefixLength: 4, accessLevel: AccessQuery.all }),
+			);
+			expect(currentDensity.buckets).toEqual([{ [torontoCell]: 2 }]);
+
+			const currentBox = await asCaller([readAction(Access.public)], () =>
+				store.readRecords(GraphQuerySchema.parse({ label: PLACE, accessLevel: AccessQuery.all, filters: [torontoBox], bound: pageBound(10) })),
+			);
+			expect(currentBox.vertices.map((vertex) => vertex.id).sort()).toEqual(["pub-before", "widened-later"]);
 		});
 
 		it("treats a public record linked to a private Place as unplaced for a public caller, and places a private note at a public Place for a private caller", async () => {

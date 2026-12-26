@@ -1,36 +1,148 @@
 import { describe, expect, it } from "vitest";
-import { GEO_LAT, GEO_LONG, NAMESPACE } from "../../domains/vocabularies.js";
-import { LinkRelations } from "../../domains/resources.js";
+import * as z from "zod";
+import { expandedIri, GEO_LAT, GEO_LONG, NAMESPACE, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
+import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
+import { mapDefinitionsToDomains } from "../../domains/domains.js";
+import { declareDomain } from "../../domains/declared-at.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
 import { CAUSED_REFUSAL } from "../../domains/refusal-terms.js";
-import { MAX_BOX_CELLS, SearchConditionSchema, satisfies } from "../../steps/domains/quad-types.js";
-import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+import { MAX_BOX_CELLS, MAX_CELL_PRECISION, SearchConditionSchema, satisfies } from "../../steps/domains/quad-types.js";
+import { partialCoordinatesRefusal, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+import { querySurface } from "../../domains/hypermedia.js";
+import { readDeclarationsOf } from "./read-records.js";
 import {
 	boxCoveringCondition,
 	cellBoundsOf,
 	cellKeyOf,
 	cellsCoveringBox,
-	coarserCellOf,
 	exactBoxConditions,
-	inBox,
 	normalizeGeoFields,
 	positionFromFields,
+	projectCoarserPlace,
 	validateCoordinates,
 } from "./spatial-cell.js";
 
 const DECLARED_COORDS = { latitude: LinkRelations.LATITUDE.rel, longitude: LinkRelations.LONGITUDE.rel };
+const PLACE_DECL = { rels: DECLARED_COORDS, surface: { label: "SpatialPlace", properties: {}, references: {}, rels: {} } };
 
 describe("spatial-cell", () => {
 	it("encodes coordinates into hierarchical geohash cell keys where shorter prefixes contain longer ones", () => {
 		const toronto = cellKeyOf(43.6532, -79.3832);
-		const nearby = cellKeyOf(43.654, -79.384);
 		expect(toronto).toHaveLength(12);
-		expect(coarserCellOf(toronto, 5)).toBe(toronto.slice(0, 5));
-		expect(coarserCellOf(toronto, 5)).toBe(coarserCellOf(nearby, 5));
-		const bounds = cellBoundsOf(coarserCellOf(toronto, 5));
-		expect(bounds.south).toBeLessThanOrEqual(43.6532);
-		expect(bounds.north).toBeGreaterThanOrEqual(43.6532);
-		expect(bounds.west).toBeLessThanOrEqual(-79.3832);
-		expect(bounds.east).toBeGreaterThanOrEqual(-79.3832);
+		const torontoCoarse = projectCoarserPlace({ id: "t1", latitude: 43.6532, longitude: -79.3832 }, PLACE_DECL, 5);
+		const nearbyCoarse = projectCoarserPlace({ id: "t2", latitude: 43.654, longitude: -79.384 }, PLACE_DECL, 5);
+		expect(torontoCoarse.cellKey).toBe(toronto.slice(0, 5));
+		expect(torontoCoarse.cellKey).toBe(nearbyCoarse.cellKey);
+		const bounds = torontoCoarse.bounds;
+		expect(bounds).toEqual(cellBoundsOf(toronto.slice(0, 5)));
+		expect(bounds?.south).toBeLessThanOrEqual(43.6532);
+		expect(bounds?.north).toBeGreaterThanOrEqual(43.6532);
+		expect(bounds?.west).toBeLessThanOrEqual(-79.3832);
+		expect(bounds?.east).toBeGreaterThanOrEqual(-79.3832);
+	});
+
+	it("projects a coarser place by removing every term in SPATIAL_PREDICATE_TERMS, expanded IRIs, mapped property and edge fields, and spatialCell", () => {
+		const domains = mapDefinitionsToDomains(
+			[
+				declareDomain({
+					selectors: ["event-venue"],
+					schema: PersistedVertexSchema.extend({
+						id: z.string(),
+						name: z.string(),
+						customLat: z.number().optional(),
+						customLon: z.number().optional(),
+						venue: z.string().optional(),
+						generatedAtTime: z.string(),
+					}).strict(),
+					description: "A record declaring mapped property coordinates and a renamed location edge",
+					topology: {
+						persistedAs: "EventVenue",
+						id: "id",
+						accessLevel: ACCESS_BROADEST_FIRST,
+						properties: {
+							id: LinkRelations.IDENTIFIER.rel,
+							name: LinkRelations.NAME.rel,
+							customLat: LinkRelations.LATITUDE.rel,
+							customLon: LinkRelations.LONGITUDE.rel,
+							generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+						},
+						edges: { venue: { rel: LinkRelations.LOCATION.rel, range: "Place", reference: true } },
+					},
+				}),
+			],
+			resolveOrigin,
+		);
+		const eventDecl = readDeclarationsOf(domains).of("EventVenue");
+		expect(eventDecl).toBeDefined();
+		expect(eventDecl?.rels && "venue" in eventDecl.rels).toBe(false);
+		expect(eventDecl?.surface.rels.venue).toBe(LinkRelations.LOCATION.rel);
+
+		const fullRecord: Record<string, unknown> = { id: "p1", name: "Harbourfront", [SPATIAL_CELL_FIELD]: "dpz83", customLat: 43.6532, customLon: -79.3832, venue: "Place:secret" };
+		for (const term of SPATIAL_PREDICATE_TERMS) {
+			const isLat = term === GEO_LAT || term === `${NAMESPACE.geo}lat`;
+			const isLon = term === GEO_LONG || term === `${NAMESPACE.geo}long`;
+			fullRecord[term] = isLat ? 43.6532 : isLon ? -79.3832 : `value-for-${term}`;
+			const expanded = expandedIri(term);
+			if (expanded !== undefined) fullRecord[expanded] = isLat ? 43.6532 : isLon ? -79.3832 : `expanded-for-${term}`;
+		}
+		const projected = projectCoarserPlace(fullRecord, eventDecl, 4);
+		expect(projected.cellKey).toBe(cellKeyOf(43.6532, -79.3832).slice(0, 4));
+		expect(projected.bounds).toEqual(cellBoundsOf(projected.cellKey ?? ""));
+		expect(projected.record).toEqual({ id: "p1", name: "Harbourfront" });
+		for (const term of SPATIAL_PREDICATE_TERMS) {
+			expect(term in projected.record, `expected ${term} to be removed`).toBe(false);
+			const expanded = expandedIri(term);
+			if (expanded !== undefined) expect(expanded in projected.record, `expected ${expanded} to be removed`).toBe(false);
+		}
+		expect(SPATIAL_CELL_FIELD in projected.record).toBe(false);
+		expect("customLat" in projected.record).toBe(false);
+		expect("customLon" in projected.record).toBe(false);
+		expect("venue" in projected.record).toBe(false);
+
+		// Defensive check when a caller passes a declaration where one key carries both a non-spatial property rel and a spatial edge rel.
+		// (Real domain registrations already reject punned keys via `punnedKeysRefusal`.)
+		const dualProjected = projectCoarserPlace(
+			{ id: "p3", name: "Dual", dualVenue: "Place:secret-dual" },
+			{ rels: { dualVenue: LinkRelations.TAG.rel }, surface: { label: "EventVenue", properties: {}, references: {}, rels: { dualVenue: LinkRelations.LOCATION.rel } } },
+			4,
+		);
+		expect("dualVenue" in dualProjected.record).toBe(false);
+		expect(dualProjected.record).toEqual({ id: "p3", name: "Dual" });
+
+		const unplaced = projectCoarserPlace({ id: "p2", name: "Unplaced", ...Object.fromEntries(SPATIAL_PREDICATE_TERMS.map((term) => [term, "secret"])) }, undefined, 4);
+		expect(unplaced.cellKey).toBeUndefined();
+		expect(unplaced.bounds).toBeUndefined();
+		expect(unplaced.record).toEqual({ id: "p2", name: "Unplaced" });
+
+		expect(() => projectCoarserPlace({ id: "p1" }, PLACE_DECL, 0)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => projectCoarserPlace({ id: "p1" }, PLACE_DECL, MAX_CELL_PRECISION + 1)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+	});
+
+	it("refuses a persisted type declaring only one of latitude or longitude", () => {
+		const halfLat = declareDomain({
+			selectors: ["half-lat"],
+			schema: PersistedVertexSchema.extend({ id: z.string(), lat: z.number(), generatedAtTime: z.string() }).strict(),
+			description: "Declares only latitude",
+			topology: {
+				persistedAs: "HalfLat",
+				id: "id",
+				accessLevel: ACCESS_BROADEST_FIRST,
+				properties: { id: LinkRelations.IDENTIFIER.rel, lat: LinkRelations.LATITUDE.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
+			},
+		});
+		expect(() => querySurface({ schema: halfLat.schema, topology: halfLat.topology })).toThrow(partialCoordinatesRefusal("HalfLat", "lat"));
+		const halfLon = declareDomain({
+			selectors: ["half-lon"],
+			schema: PersistedVertexSchema.extend({ id: z.string(), lon: z.number(), generatedAtTime: z.string() }).strict(),
+			description: "Declares only longitude",
+			topology: {
+				persistedAs: "HalfLon",
+				id: "id",
+				accessLevel: ACCESS_BROADEST_FIRST,
+				properties: { id: LinkRelations.IDENTIFIER.rel, lon: LinkRelations.LONGITUDE.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
+			},
+		});
+		expect(() => querySurface({ schema: halfLon.schema, topology: halfLon.topology })).toThrow(partialCoordinatesRefusal("HalfLon", "lon"));
 	});
 
 	it("handles the poles and both sides of the 180th meridian without throwing or returning invalid cells", () => {
@@ -60,8 +172,6 @@ describe("spatial-cell", () => {
 		expect(() => cellKeyOf(0, Number.POSITIVE_INFINITY)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 		expect(() => cellsCoveringBox({ south: 10, north: 5, west: 0, east: 10 })).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 		expect(() => cellsCoveringBox({ south: 0, north: 1, west: 0, east: 1 }, { maxCells: MAX_BOX_CELLS + 1 })).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
-		expect(() => coarserCellOf("dpz83", 0)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
-		expect(() => coarserCellOf("dpz83", 9)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 		expect(() => validateCoordinates({ latitude: 999, longitude: 0 }, DECLARED_COORDS, "SpatialPlace")).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 		expect(() => validateCoordinates({ latitude: 0, longitude: 200 }, DECLARED_COORDS, "SpatialPlace")).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 	});
@@ -94,17 +204,10 @@ describe("spatial-cell", () => {
 		const eastEdgeCondition = boxCoveringCondition(eastEdge, { maxCells: 32 });
 		expect(satisfies(cellKeyOf(0, -180), eastEdgeCondition)).toBe(true);
 		expect(satisfies(cellKeyOf(0, 180), eastEdgeCondition)).toBe(true);
-		expect(inBox(0, -180, eastEdge)).toBe(true);
-		expect(inBox(0, 180, eastEdge)).toBe(true);
-		expect(inBox(-18, 178, acrossMeridian)).toBe(true);
-		expect(inBox(-17, -178, acrossMeridian)).toBe(true);
-		expect(inBox(43.65, -79.38, acrossMeridian)).toBe(false);
 
 		const southOfToronto = { south: 42, north: 43, west: -80, east: -79 };
 		const exact = exactBoxConditions(southOfToronto, DECLARED_COORDS);
 		expect(exact).toHaveLength(3);
-		expect(inBox(43.65, -79.38, southOfToronto)).toBe(false);
-		expect(inBox(42.5, -79.5, southOfToronto)).toBe(true);
 		expect(exactBoxConditions(eastEdge, DECLARED_COORDS)).toHaveLength(3);
 		expect(exactBoxConditions(acrossMeridian, DECLARED_COORDS)).toHaveLength(3);
 		expect(exactBoxConditions(acrossMeridian, DECLARED_COORDS)[2]).toEqual({ predicate: "longitude", operator: "outside", value: "-175", value2: "175" });

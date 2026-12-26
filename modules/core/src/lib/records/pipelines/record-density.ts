@@ -24,7 +24,7 @@ const spanOf = ({ timeField, from, to }: TDensitySpan): TSearchCondition => ({ p
  * records. An in-memory store and the store a page holds both count through this function, since counting is reading what each
  * already holds. A store with a query engine counts in the engine.
  */
-export async function densityOverQuadStore(store: TRecordReader, query: TDensityQuery, rels?: Readonly<Record<string, string>>): Promise<TDensityResult> {
+export async function densityOverQuadStore(store: TRecordReader, query: TDensityQuery, rels: Readonly<Record<string, string>> | undefined): Promise<TDensityResult> {
 	const { span } = query;
 	const bucketOfRecord = span === undefined ? () => 0 : spanBuckets(span);
 	const buckets: Record<string, number>[] = Array.from({ length: bucketsOf(query) }, () => ({}));

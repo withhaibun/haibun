@@ -4,10 +4,11 @@
  * Shorter prefixes name larger cells, and a box across the 180th meridian compiles to one multi-prefix `startsWith` condition.
  */
 import { LinkRelations } from "../../domains/link-relations.js";
-import { GEO_LAT, GEO_LONG, NAMESPACE } from "../../domains/vocabularies.js";
+import { expandedIri, GEO_LAT, GEO_LONG, NAMESPACE, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+import type { TReadDeclaration } from "./read-records.js";
 import { MAX_BOX_CELLS, MAX_CELL_PRECISION, startsWithOneOf, type TSearchCondition } from "../../steps/domains/quad-types.js";
 
 /** Default maximum number of whole-cell prefixes covering a geographic box. */
@@ -29,6 +30,19 @@ export type TGeoBox = { readonly south: number; readonly north: number; readonly
 
 /** A decoded WGS84 position and its derived cell key. */
 export type TPosition = { readonly latitude: number; readonly longitude: number; readonly cellKey: string };
+
+/** Result of projecting a record to a coarser place cell with every declared and vocabulary spatial field removed. */
+export type TCoarserPlace = { readonly record: Record<string, unknown>; readonly cellKey: string | undefined; readonly bounds: TGeoBox | undefined };
+
+/** Compact IRIs, expanded IRIs, and canonical `LinkRelations` names for every term in `SPATIAL_PREDICATE_TERMS`,
+ *  so adding a term there strips all spellings and any mapped field. */
+const SPATIAL_PREDICATE_SET: ReadonlySet<string> = (() => {
+	const set = new Set<string>(SPATIAL_PREDICATE_TERMS.flatMap((term) => [term, expandedIri(term) ?? term]));
+	for (const entry of Object.values(LinkRelations)) {
+		if (set.has(entry.uri) || set.has(expandedIri(entry.uri) ?? entry.uri)) set.add(entry.rel);
+	}
+	return set;
+})();
 
 /** Alias predicates normalized into canonical `schema:latitude` and `schema:longitude`. */
 const GEO_ALIASES: Readonly<Record<string, string>> = {
@@ -104,10 +118,34 @@ export function cellKeyOf(latitude: number, longitude: number, precision = MAX_C
 	return key;
 }
 
-/** Returns a coarser enclosing cell by truncating `cellKey` to `precision` characters. */
-export function coarserCellOf(cellKey: string, precision: number): string {
+/** Truncates `cellKey` to `precision` characters to name its enclosing coarser cell. */
+function coarserCellOf(cellKey: string, precision: number): string {
 	assertPrecision(precision, cellKey.length);
 	return cellKey.slice(0, precision);
+}
+
+/** Projects `fields` to a coarser place cell at `precision`, removing every field matching `SPATIAL_PREDICATE_TERMS`
+ *  (compact IRI, expanded IRI, canonical `LinkRelations` name, or a declared property or edge relation) and any `spatialCell` index key. */
+export function projectCoarserPlace(
+	fields: Readonly<Record<string, unknown>>,
+	declaration: Pick<TReadDeclaration, "rels" | "surface"> | undefined,
+	precision: number,
+): TCoarserPlace {
+	assertPrecision(precision, MAX_CELL_PRECISION);
+	const propRels = declaration?.rels;
+	const edgeRels = declaration?.surface.rels;
+	const position = positionFromFields(normalizeGeoFields(fields, propRels), propRels);
+	const record: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(fields)) {
+		if (key === SPATIAL_CELL_FIELD) continue;
+		if (SPATIAL_PREDICATE_SET.has(key) || SPATIAL_PREDICATE_SET.has(expandedIri(key) ?? key)) continue;
+		const declaredRels = [propRels?.[key], edgeRels?.[key]];
+		if (declaredRels.some((rel) => rel !== undefined && (SPATIAL_PREDICATE_SET.has(rel) || SPATIAL_PREDICATE_SET.has(expandedIri(rel) ?? rel)))) continue;
+		record[key] = value;
+	}
+	if (position === undefined) return { record, cellKey: undefined, bounds: undefined };
+	const cellKey = coarserCellOf(position.cellKey, precision);
+	return { record, cellKey, bounds: cellBoundsOf(cellKey) };
 }
 
 /** Decodes a base32 geohash cell key back into its WGS84 bounding box. */
@@ -182,17 +220,6 @@ function expandOverlapping(target: readonly TGeoBox[], precision: number, maxCel
 	return frontier;
 }
 
-/** Returns whether `(latitude, longitude)` falls strictly inside `box` (inclusive of edges, treating `180` and `-180` as the same meridian). */
-export function inBox(latitude: number, longitude: number, box: TGeoBox): boolean {
-	if (latitude < box.south || latitude > box.north) return false;
-	const lon = longitude === LON_MAX ? LON_MIN : longitude;
-	if (box.west <= box.east) {
-		if (box.east === LON_MAX && lon === LON_MIN) return true;
-		return lon >= box.west && lon <= box.east;
-	}
-	return lon >= box.west || lon <= box.east;
-}
-
 /** Splits `box` into its one or two non-wrapping WGS84 parts, separating the 180th meridian when `west > east` or `east === 180` (with `west > -180`). */
 function boxParts(box: TGeoBox): readonly TGeoBox[] {
 	assertBox(box);
@@ -264,22 +291,18 @@ function finiteNumber(value: unknown): number | undefined {
 	return undefined;
 }
 
-/** Returns the field name declared for `canonicalRel` (`schema:latitude` or `schema:longitude`), if the type declares it. */
-export function coordinateFieldOf(rels: Readonly<Record<string, string>> | undefined, canonicalRel: string): string | undefined {
-	if (rels === undefined) return undefined;
-	return Object.entries(rels).find(([, rel]) => rel === canonicalRel)?.[0];
-}
-
 /** Normalizes `geo:lat` and `geo:long` aliases (compact or expanded IRIs) into the type's declared `schema:latitude` and `schema:longitude` fields,
  *  and holds longitude `180` as `-180` so the 180th meridian has a single value.
- *  When a type does not declare the corresponding canonical relation, the alias field is left untouched. Conflicting or non-numeric values are refused. */
+ *  When a type does not declare both canonical coordinate relations, alias fields are left untouched. Conflicting or non-numeric values are refused. */
 export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, rels?: Readonly<Record<string, string>>): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
-	const lonField = coordinateFieldOf(rels, LinkRelations.LONGITUDE.rel);
+	const coords = coordinateFieldsOf(rels);
+	const targetFor = (aliasRel: string): string | undefined =>
+		coords === undefined ? undefined : aliasRel === LinkRelations.LATITUDE.rel ? coords.latField : aliasRel === LinkRelations.LONGITUDE.rel ? coords.lonField : undefined;
 	for (const [key, value] of Object.entries(fields)) {
 		const aliasRel = GEO_ALIASES[key];
 		if (aliasRel === undefined) {
-			if (key === lonField) {
+			if (coords !== undefined && key === coords.lonField) {
 				const num = finiteNumber(value);
 				out[key] = num === LON_MAX ? LON_MIN : value;
 			} else {
@@ -287,7 +310,7 @@ export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, re
 			}
 			continue;
 		}
-		const target = coordinateFieldOf(rels, aliasRel);
+		const target = targetFor(aliasRel);
 		if (target === undefined) {
 			out[key] = value;
 			continue;
@@ -312,12 +335,13 @@ export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, re
 
 /** Validates any declared `schema:latitude` and `schema:longitude` fields present on `fields`, refusing non-numeric or out-of-range WGS84 values. */
 export function validateCoordinates(fields: Readonly<Record<string, unknown>>, rels: Readonly<Record<string, string>> | undefined, label: string): void {
-	const checks: readonly (readonly [string | undefined, number, number, string])[] = [
-		[coordinateFieldOf(rels, LinkRelations.LATITUDE.rel), LAT_MIN, LAT_MAX, "latitude"],
-		[coordinateFieldOf(rels, LinkRelations.LONGITUDE.rel), LON_MIN, LON_MAX, "longitude"],
+	const coords = coordinateFieldsOf(rels);
+	if (coords === undefined) return;
+	const checks: readonly (readonly [string, number, number, string])[] = [
+		[coords.latField, LAT_MIN, LAT_MAX, "latitude"],
+		[coords.lonField, LON_MIN, LON_MAX, "longitude"],
 	];
 	for (const [field, min, max, axis] of checks) {
-		if (field === undefined) continue;
 		const raw = fields[field];
 		if (raw === undefined || raw === null) continue;
 		const value = finiteNumber(raw);
