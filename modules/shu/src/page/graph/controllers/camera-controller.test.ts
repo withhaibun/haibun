@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-/** The reader's controls zoom toward the point under the cursor, so a reader zooms into any part of the graph, not only the frame's centre. */
+/** The reader's controls zoom toward the point under the cursor, so a reader zooms into any part of the graph, not only the frame's centre. A fit frames what a view draws behind its nodes too. */
 import { describe, expect, it } from "vitest";
-import { PerspectiveCamera } from "three";
-import { readerControls } from "./camera-controller.js";
+import { PerspectiveCamera, Vector3 } from "three";
+import { RenderContext } from "../components/render-context.js";
+import { extentCorners, type FGLink, type FGNode, type XYZ } from "../domains/graph-types.js";
+import { FRAME, REFRAME } from "../domains/views.js";
+import { CameraController, readerControls } from "./camera-controller.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 
 /** The canvas the controls drive, as wide and high as `SIZE` pixels. */
@@ -50,5 +53,57 @@ describe("the reader's controls", () => {
 		});
 		for (const [at, held] of distances.slice(1).entries()) expect(held, `wheel step ${at + 2}`).toBeLessThan(itemAt(distances, at));
 		expect(distances.at(-1), "nearer the point than its distance from the centre, where a zoom toward the centre stops").toBeLessThan(Math.hypot(OFF_CENTRE.x, OFF_CENTRE.y) / 2);
+	});
+});
+
+describe("a fit", () => {
+	/** Where each of `corners` draws after a fit of one node at the centre, before a view's `backdrop`: the greatest share of the half canvas that one is from the centre. */
+	const farthestAfterFit = (corners: readonly XYZ[], backdrop: readonly XYZ[]): number => {
+		const [scene, canvas, camera] = [document.createElement("div"), document.createElement("canvas"), new PerspectiveCamera(60, 1, 0.1, 10_000)];
+		scene.innerHTML = "<div camera></div>";
+		const node: FGNode & XYZ = { id: "a", name: "a", type: "Place", x: 0, y: 0, z: 0 };
+		const world = new RenderContext<FGNode, FGLink>({
+			camera: () => camera,
+			controls: () => undefined,
+			container: () => undefined,
+			renderer: () => undefined,
+			canvas: () => canvas,
+			sceneEl: () => undefined,
+			nodeMap: () => new Map([[node.id, node]]),
+			currentLinks: () => [],
+			linkMap: () => new Map(),
+		});
+		const nothing = () => undefined;
+		const controller = new CameraController({
+			world,
+			fitMove: () => FRAME.fit,
+			reframeMode: () => REFRAME.front,
+			laneExtent: () => null,
+			drawnCorners: () => extentCorners(node, { x: [-5, 5], y: [-5, 5], z: [0, 0] }),
+			backdropCorners: () => backdrop,
+			layoutRests: () => true,
+			activeId: () => null,
+			follows: () => false,
+			reducedMotion: () => true,
+			project: () => null,
+			guide: () => null,
+			refreshPickBounds: nothing,
+			draw: nothing,
+			markDirty: nothing,
+			rested: nothing,
+			framed: nothing,
+			teardown: nothing,
+		});
+		controller.attach(Object.assign(scene, { camera, renderer: { domElement: canvas } }));
+		controller.fit();
+		camera.updateMatrixWorld(true);
+		const drawn = corners.map(({ x, y, z }) => new Vector3(x, y, z).project(camera));
+		return Math.max(...drawn.flatMap(({ x, y }) => [Math.abs(x), Math.abs(y)]));
+	};
+
+	it("shows the whole of a view's backdrop, which its nodes alone don't reach", () => {
+		const map = extentCorners({ x: 0, y: 0, z: 0 }, { x: [-180, 180], y: [-90, 90], z: [0, 0] });
+		expect(farthestAfterFit(map, [])).toBeGreaterThan(1);
+		expect(farthestAfterFit(map, map)).toBeLessThan(1);
 	});
 });
