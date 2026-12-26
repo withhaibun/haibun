@@ -1,10 +1,10 @@
 /** What a view reads again as the event stream reports a change takes its turn among the page's live reads. */
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { described, REPOSITORY_SCAN_MS } from "@haibun/core/lib/test/baseline.js";
 import { sourceFiles } from "@haibun/core/lib/test/repository-files.js";
+import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { readsAtOnce } from "./live-reads-scan.js";
 
 const REPOSITORY = join(import.meta.dirname, "..", "..", "..", "..");
@@ -17,7 +17,7 @@ describe("what a change of the stream reads again", () => {
 	});
 
 	it("is found in the function a subscription is given and in each function of the file it calls, and not where another function reads", () => {
-		const repository = mkdtempSync(join(tmpdir(), "live-reads-"));
+		const repository = testTempDir("live-reads-");
 		const file = "view.ts";
 		writeFileSync(
 			join(repository, file),

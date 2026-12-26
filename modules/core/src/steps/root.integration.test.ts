@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCycles } from "../lib/steps/domains/stepper.js";
@@ -18,6 +17,7 @@ import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
 import { declareDomain, ORIGIN_IN } from "../lib/domains/declared-at.js";
 import { resolveOrigin } from "../lib/adapters/source-files.js";
 import { buildConcernCatalog, getJsonLdContext } from "../lib/domains/hypermedia.js";
+import { testTempDir } from "../lib/test/temp-dir.js";
 import { HAIBUN_NS } from "../lib/domains/resources.js";
 import { UNSERVED_RECORDS } from "../lib/domains/resource-identity.js";
 import { sourceAddress, type TSourceBases } from "../lib/domains/source-link.js";
@@ -153,7 +153,7 @@ describe("the source link of a line of a feature", () => {
 
 	/** A checkout of the package `name` that holds `files`, whose git ignores each name of `ignored`. */
 	const checkoutWith = (name: string, files: readonly string[], ignored: readonly string[] = []): string => {
-		const dir = realpathSync(mkdtempSync(join(tmpdir(), "sources-")));
+		const dir = testTempDir("sources-");
 		execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
 		writeFileSync(join(dir, "package.json"), JSON.stringify({ name }));
 		writeFileSync(join(dir, ".gitignore"), ignored.join("\n"));

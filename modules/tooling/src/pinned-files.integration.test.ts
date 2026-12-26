@@ -1,11 +1,11 @@
 /** A download of a file by its size and digest: what it keeps, what it skips and what it refuses. */
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, onTestFinished } from "vitest";
 import { contentDiffers, fetchPinned, longerThanStated, type TPinnedFile } from "../bin/pinned-files.mjs";
 
 const CONTENT = "the weights of a model";
@@ -28,8 +28,15 @@ const pinned = (stated: { bytes?: number; content?: string } = {}): TPinnedFile 
 	return { url, path: "model/weights", bytes, sha256: digestOf(content) };
 };
 
-it("keeps a file whose content is the content stated, and doesn't fetch it again", async () => {
+/** An empty folder that is removed when the test that called this ends. */
+const emptyFolder = (): string => {
 	const dir = mkdtempSync(join(tmpdir(), "pinned-"));
+	onTestFinished(() => rmSync(dir, { recursive: true }));
+	return dir;
+};
+
+it("keeps a file whose content is the content stated, and doesn't fetch it again", async () => {
+	const dir = emptyFolder();
 	const before = asked;
 	await fetchPinned(dir, [pinned()]);
 	await fetchPinned(dir, [pinned()]);
@@ -38,7 +45,7 @@ it("keeps a file whose content is the content stated, and doesn't fetch it again
 });
 
 it("keeps nothing of a file that is longer than stated or whose content differs", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "pinned-"));
+	const dir = emptyFolder();
 	const [longer, differs] = [pinned({ bytes: 3 }), pinned({ content: "other weights" })];
 	await expect(fetchPinned(dir, [longer])).rejects.toThrow(longerThanStated(longer));
 	await expect(fetchPinned(dir, [differs])).rejects.toThrow(contentDiffers(differs, digestOf(CONTENT)));

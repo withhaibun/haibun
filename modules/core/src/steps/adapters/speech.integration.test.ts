@@ -1,11 +1,11 @@
 /** The narrator's speech on the host: its commands run with the environment the shell gave this process, and its model is read from the folder
  *  the narrator states, so a run with narration neither installs a package nor asks another host for a file. */
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { holdShellEnvironment } from "../../lib/actuality/domains/held-module-options.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../lib/domains/refusal-terms.js";
+import { testTempDir } from "../../lib/test/temp-dir.js";
 import { carriedRefusal } from "../../lib/transport/domains/rpc-wire.js";
 import { SPEECH_DIR_OPTION } from "../domains/speech.js";
 import { speech } from "./speech.js";
@@ -53,7 +53,7 @@ it("runs a command without a variable this process holds and its shell didn't gi
 });
 
 it("refuses a narration whose model isn't held, names the option and the command that fills its folder, and installs nothing", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "speech-absent-"));
+	const dir = testTempDir("speech-absent-");
 	const installed = join(dir, "installed");
 	chmodSync(written(join(dir, "bin", "npm"), `#!/bin/sh\necho "$@" > ${installed}\n`), 0o755);
 	holdShellEnvironment({ ...SHELL, PATH: `${join(dir, "bin")}:${SHELL.PATH}` });
@@ -68,7 +68,7 @@ it("refuses a narration whose model isn't held, names the option and the command
 });
 
 it("loads the model from its folder alone, once for a feature's lines", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "speech-held-"));
+	const dir = testTempDir("speech-held-");
 	const loads = join(dir, "loads");
 	const packages = join(dir, "node_modules");
 	written(join(packages, "@huggingface", "transformers", "index.js"), "module.exports = { env: { allowRemoteModels: true } };");
