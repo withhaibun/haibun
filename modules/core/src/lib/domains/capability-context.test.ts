@@ -530,6 +530,13 @@ describe("actuality acting as itself", () => {
 		expect(isOwnWork({ held: ["*"], callerKind: CALLER_KIND.agent, attributedTo: "did:example:model" })).toBe(false);
 	});
 
+	it("does none of its own work in the call of a granted change request, whose arguments the request's writer stated, nor beneath it", () => {
+		const within = runAuthorizedWith(RUN_AUTHORITY, async () =>
+			runInvoked({ grant: "Note:g1", actions: [ActionSchema.parse("Issuer:issue")] }, () => [isOwnWork(inCall()), isOwnWork(nestedOf(inCall()))]),
+		);
+		return expect(within).resolves.toEqual([false, false]);
+	});
+
 	it("presents its own delegation elsewhere, and an outside caller presents only its own delegation to the instance's key", () => {
 		expect(runInCall({ held: ["*"], callerKind: CALLER_KIND.instance }, requestInCall)).toEqual({ signer: undefined });
 		const outside = callerAt({ held: ["*"], principal: "did:a" });

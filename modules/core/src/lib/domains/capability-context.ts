@@ -506,11 +506,13 @@ function unreadIn(scope: TReadScope | undefined, { readsAt, readsRecordsAt }: TR
 /** Returns whether `call` is actuality acting as itself: an outside caller isn't present and the call holds every action. */
 export const actsAsItself = (call: TCallContext | undefined): boolean => call?.outside !== true && capabilityAllows(call?.held, EVERY_ACTION);
 
-/** Whether `call` is this instance's own work: no caller from outside, no agent and no narrowed statement started it. Work that the instance left for later holds the actions that it needs alone, and
+/** Whether `call` is this instance's own work: no caller from outside, no agent, no change request and no narrowed statement started it. A granted request's arguments are its writer's. Work that the instance left for later holds the actions that it needs alone, and
  *  is still its own. */
 export const isOwnWork = (call: TCallContext | undefined): boolean =>
 	call === undefined ||
-	(attributedAgentOf(call) === undefined && (actsAsItself(call) || (call.outside !== true && call.startedHolding !== undefined && call.startedHolding === call.held)));
+	(attributedAgentOf(call) === undefined &&
+		call.invokedBy === undefined &&
+		(actsAsItself(call) || (call.outside !== true && call.startedHolding !== undefined && call.startedHolding === call.held)));
 
 /**
  * Runs `within` with `capability` as the authorization of every step it dispatches in this process. `capability` is both
