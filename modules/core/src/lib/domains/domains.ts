@@ -603,6 +603,21 @@ export const hostOnlyRequiredRefusal = (persistedAs: string, fields: readonly st
 export const openAuthorityRefusal = (persistedAs: string, fields: readonly string[]): string =>
 	`${persistedAs} states authority in ${fields.join(", ")}, which any caller could write. Mark each field writtenByEngine, or the type where its whole record is trusted, or use a relation that doesn't state authority`;
 
+/** The refusal of a value that holds a secret, which states neither the value nor the schema's reason, since a reason can quote a part of the value. */
+export const secretUnfitRefusal = (term: string, domain: string): string => `${term} holds a secret, and its value isn't one that ${domain} takes`;
+
+/** Coerces a value as `coerce` does, with a refusal that says nothing of a value that holds a secret. */
+const withoutSecrets =
+	(domain: string, coerce: TRegisteredDomain["coerce"]): TRegisteredDomain["coerce"] =>
+	(proto) => {
+		if (proto.secret !== true) return coerce(proto);
+		try {
+			return coerce(proto);
+		} catch {
+			throw new Error(secretUnfitRefusal(proto.term, domain));
+		}
+	};
+
 /** Registers a definition: checks its description, its source properties and its type's keys, and resolves its origin through `resolve`. */
 export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TResolveOrigin): TRegisteredDomain => {
 	const identityError = isPersisted(definition.topology) ? outsideIdentityError(definition.topology, definition.schema) : undefined;
@@ -637,7 +652,7 @@ export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TReso
 		...definition,
 		origin: resolvedOrigin(definition.origin, resolve),
 		selectors: [...definition.selectors],
-		coerce: definition.coerce ?? ((proto) => definition.schema.parse(proto.value)),
+		coerce: withoutSecrets(asDomainKey([...definition.selectors]), definition.coerce ?? ((proto) => definition.schema.parse(proto.value))),
 		topology: withRecordProperties(definition.topology),
 	};
 };

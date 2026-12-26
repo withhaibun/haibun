@@ -414,8 +414,9 @@ export class FeatureVariables {
 			const resolved = await this.resolveTerm({ term: part.name, origin: Origin.defined }, featureStep, { secure: true });
 			if (resolved.value === undefined) throw new Error(placeholderUnsetSaid(part.name));
 			// A value built from a secret is a secret.
-			if (resolved.secret === true || this.isSecret(part.name)) secret = true;
-			value += writes(resolved.value, isWithinQuotes(template, part.at));
+			const fromSecret = resolved.secret === true || this.isSecret(part.name);
+			secret ||= fromSecret;
+			value += writes(resolved.value, isWithinQuotes(template, part.at), fromSecret);
 		}
 		return { value, secret };
 	}
@@ -482,9 +483,12 @@ export class FeatureVariables {
 			}
 		} else {
 			// Every text of a line is a template, which is filled here alone, so each step compares, writes and sends the text its line states.
-			Object.assign(resolved, await this.interpolate(input.term, featureStep, isJsonTemplate(input.term) ? WRITES_VALUE.target : WRITES_VALUE.text));
+			Object.assign(resolved, await this.interpolate(input.term, featureStep, isJsonTemplate(input.term) ? WRITES_VALUE.json : WRITES_VALUE.text));
 			resolved.domain = writtenDomain;
 		}
+
+		// A text that is one name in braces is a template too, so it is refused as any other whose name isn't set.
+		if (resolved.value === undefined && braced !== undefined && input.origin === Origin.quoted) throw new Error(placeholderUnsetSaid(braced));
 
 		if (resolved.value !== undefined) {
 			const named = resolved.origin === Origin.env || resolved.origin === Origin.var;
@@ -501,6 +505,7 @@ export class FeatureVariables {
 			const isUnion = parts.length > 1;
 			const domainKey = this.world.domains[sortedKey] ? sortedKey : isUnion ? DOMAIN_STRING : sortedKey;
 			const domain = registeredDomain(this.world.domains, domainKey, `variable "${input.term}"`);
+			if (holdsSecret) resolved.secret = true;
 			resolved.value = domain.coerce({ ...(resolved as TStepValue), domain: domainKey });
 			resolved.domain = domainKey;
 			if (holdsSecret && options?.secure !== true) resolved.value = OBSCURED_VALUE;

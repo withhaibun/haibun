@@ -12,7 +12,8 @@ import VariablesStepper, {
 	variableUnsetEnvRefusal,
 	VALUE_TAKEN_REMEDY,
 } from "./variables-stepper.js";
-import { Origin } from "../lib/domains/protocol.js";
+import { OK, Origin } from "../lib/domains/protocol.js";
+import { TEST_STEP } from "../lib/test/test-step.js";
 import Haibun from "./haibun-stepper.js";
 import WayfareStepper from "./wayfare-stepper.js";
 import { OBSCURED_VALUE } from "../lib/steps/domains/secrets.js";
@@ -20,7 +21,7 @@ import { STORAGE_FILES } from "../lib/domains/storage-port.js";
 import { AStepper, StepperKinds, declareSteps, type IStepperCycles } from "../lib/steps/domains/stepper.js";
 import { fieldMissingSaid, notSetRefusal, placeholderUnsetSaid, SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
 import { invalidFieldLead } from "../lib/domains/refusal.js";
-import { createEnumDomainDefinition, DOMAIN_BINDING_VALUE, registerDomains, registeredDomain, unregisteredDomainUseRefusal } from "../lib/domains/domains.js";
+import { createEnumDomainDefinition, DOMAIN_BINDING_VALUE, DOMAIN_JSON, registerDomains, registeredDomain, unregisteredDomainUseRefusal } from "../lib/domains/domains.js";
 import { notMembersRefusal, RANDOM_CHARACTERS_REFUSED, unquotedTextRefusal } from "../lib/steps/domains/binding.js";
 import { boundAgainRefusal } from "../lib/steps/derivations/block-names.js";
 import { TEST_BASE } from "../lib/test/resolver-features.js";
@@ -597,6 +598,12 @@ describe("a text in quotes", () => {
 		expect((await passWithDefaults(lines(...after), steppers)).ok).toBe(true);
 	});
 
+	it("that is one name in braces is refused as any other text whose name isn't set", async () => {
+		const said = async (text: string) => String((await failWithDefaults(lines(`matches x with "${text}"`), steppers)).failure?.error.message);
+		expect((await said("{nobody}")).replaceAll('"{nobody}"', "")).toBe((await said("a {nobody}")).replaceAll('"a {nobody}"', "").replaceAll("a {nobody}", "{nobody}"));
+		expect(await said("{nobody}")).toContain(placeholderUnsetSaid("nobody"));
+	});
+
 	it("has a set's members filled as the line that declares the set runs", async () => {
 		const declared = 'declare set people as "{who}" and "Grace"';
 		expect((await passWithDefaults(lines(declared, "who is in people"), steppers)).ok).toBe(true);
@@ -606,6 +613,27 @@ describe("a text in quotes", () => {
 	it("takes a value's own braces as the value states them, since a value is data", async () => {
 		const after = ['given y as "\\{who}"', 'variable y is "\\{who}"', 'given z as "of {y}"', 'variable z is "of \\{who}"', "matches y with y"];
 		expect((await passWithDefaults(lines(...after), steppers)).ok).toBe(true);
+	});
+});
+
+describe("the JSON that a line states for a parameter", () => {
+	let taken: unknown[] = [];
+	class TakesJson extends AStepper {
+		description = TEST_STEP;
+		steps = declareSteps({ takes: { description: TEST_STEP, gwta: `take {held: ${DOMAIN_JSON}}`, action: ({ held }) => Promise.resolve((taken.push(held), OK)) } });
+	}
+
+	it.each([
+		["a text that states another field", 'given x as "1, \\"b\\": 2"', 'take {"a": {x}}', { a: '1, "b": 2' }],
+		["a text within a string", 'given x as "t\\", \\"b\\": \\"2"', 'take {"a": "{x}"}', { a: 't", "b": "2' }],
+		["a text in a list", 'given x as "2, 3"', "take [{x}]", ["2, 3"]],
+		["a number", "given x as 5", 'take {"a": {x}}', { a: 5 }],
+		["a record", 'given x as {"q": 1}', 'take {"a": {x}}', { a: { q: 1 } }],
+	])("holds the value of a name in braces as the one value of its place, for %s", async (_name, given, takes, held) => {
+		taken = [];
+		const { ok, failure } = await passWithDefaults(`${given}\n${takes}`, [...steppers, TakesJson]);
+		expect(ok, failure?.error.message).toBe(true);
+		expect(taken).toEqual([held]);
 	});
 });
 

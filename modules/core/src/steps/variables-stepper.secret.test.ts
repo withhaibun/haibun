@@ -4,6 +4,7 @@ import { callOfTest, DEF_PROTO_OPTIONS, getTestWorldWithOptions, testWithWorld, 
 import { EVERY_ACTION, readAction } from "../lib/domains/actions.js";
 import { actionNotOK, errorDetail, getStepperOptionName } from "../lib/domains/util.js";
 import { attributedCall, callerAt, nestedOf, runInCall } from "../lib/domains/capability-context.js";
+import { secretUnfitRefusal } from "../lib/domains/domains.js";
 import { fieldRefusal } from "../lib/domains/refusal-terms.js";
 import { AStepper, declareSteps, type CStepper } from "../lib/steps/domains/stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
@@ -14,6 +15,7 @@ import WayfareStepper from "./wayfare-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import { contentHash } from "../lib/domains/content-address.js";
 import { sha256, waypointVerdictsDigest } from "../lib/domains/digest.js";
+import { SECRET_IN_NAME } from "../lib/steps/domains/value-text.js";
 import { wayfareHeading } from "../lib/domains/feature-headings.js";
 import { OBSCURED_VALUE, wholeValue } from "../lib/steps/domains/secrets.js";
 import { SECRET_ISSUE, SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
@@ -132,6 +134,28 @@ describe("a secret variable's value", () => {
 			expect(failure?.error.message).toContain(`https://user:${OBSCURED_VALUE}@service.invalid`);
 			expect(holdsSecret(failure?.error), stepper.name).toBe(false);
 		}
+	});
+
+	it("doesn't reach the refusal of a text that a domain doesn't take, in whole or in part, nor its issue", async () => {
+		// Each text places the secret where the parser's reason, or the part of the text that a refusal quotes, would cut it.
+		for (const before of ["", "x".repeat(112)]) {
+			const { ran, events, stepRecords } = await runWithSecrets([`given pair as json:"${before}{${SECRET_ENV}}"`]);
+			expect(ran.ok).toBe(false);
+			expect(ran.failure?.error.message).toContain(secretUnfitRefusal("pair", "json"));
+			for (const part of [SECRET.slice(0, 5), SECRET.slice(-5)]) expect(JSON.stringify([ran.failure, ran.featureResults, events, stepRecords]), part).not.toContain(part);
+		}
+	});
+
+	it.each([
+		["the name of a variable that a line sets", `given x{${SECRET_ENV}} as "1"`],
+		["the name of a variable that a line sets, from a variable that holds the secret", `given x{${HELD}} as "1"`],
+		["the name of a variable that a line reads", `variable x{${SECRET_ENV}} exists`],
+		["a member of a set", `declare set people as "{${SECRET_ENV}}"`],
+	])("doesn't fill %s, which is refused, so no record is stored or shown under it", async (_, line) => {
+		const { ran, events, stepRecords, store } = await runWithSecrets([...SET_SECRETS, line]);
+		expect(ran.ok).toBe(false);
+		expect(ran.failure?.error.message).toContain(SECRET_IN_NAME);
+		expect(holdsSecret([ran.failure, ran.featureResults, events, stepRecords, await store.query({})])).toBe(false);
 	});
 
 	it("show var returns the obscured value", async () => {
