@@ -12,7 +12,7 @@ import type { AccessLevel, TRegisteredDomain } from "../domains/resources.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { resolveOrigin } from "../adapters/source-files.js";
-import { ENGINE_WRITE_ISSUE, LEVEL_BEYOND_ISSUE, runEngineWrite, runWritingAs, runWritingOf, SIGNER_STATED_ISSUE } from "../records/domains/engine-writes.js";
+import { ENGINE_WRITE_ISSUE, LEVEL_BEYOND_ISSUE, runCarrying, runEngineWrite, runWritingAs, runWritingOf, SIGNER_STATED_ISSUE } from "../records/domains/engine-writes.js";
 import { readVersioned } from "../records/pipelines/record-versions.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
 import { referenceTo, WRITE_VERB, type TNode } from "../records/domains/unit.js";
@@ -202,11 +202,14 @@ export function describeEngineFields(
 			await write(() => store.merge(picture("original", Access.private)));
 			await write(() => runWritingOf(PICTURE, () => store.merge(picture("copy", Access.opened, { [PREPARED_FOR]: Access.opened }))));
 
+			const importing = <T>(within: () => T) => runCarrying({ provenance: new Map(), keepsGeneration: true }, within);
 			const refused: [string, () => Promise<unknown>][] = [
 				["a merge that opens the original", () => store.merge(picture("original", Access.public))],
 				["an update that opens it", async () => store.update(picture("original", Access.opened), await store.versionOf({ label: PICTURE, id: "original" }))],
 				["a create above private that states no level", () => store.create(picture("another", Access.public))],
 				["a merge that opens a copy further than it was prepared for", () => store.merge(picture("copy", Access.public))],
+				["a document's record that states no level it was prepared for", () => importing(() => store.create(picture("another", Access.public)))],
+				["a document's record of the original", () => importing(() => store.merge(picture("original", Access.public)))],
 				["the type's own step", () => runWritingOf(PICTURE, () => store.merge(picture("copy", Access.public, { [PREPARED_FOR]: Access.opened })))],
 			];
 			for (const [said, attempt] of refused)

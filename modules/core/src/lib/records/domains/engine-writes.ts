@@ -158,10 +158,10 @@ export function refuseUnprovedSigner(label: string, id: string, field: string, d
 export const levelBeyondRefusal = (label: string, id: string, field: string, level: AccessLevel): string =>
 	`the ${label} "${id}" isn't prepared to be read at ${level}, which its ${field} would state, so it stays at its level. Make a copy of it for ${level} by a step that writes ${field}`;
 
-/** Throws where a write has the `label` record `id` read at `level`, and the property `field`, which states the widest level that the record was prepared for, doesn't reach it. A copy of a record
- *  another store of this instance holds, or that a document's own store held, keeps its level. */
+/** Throws where a write has the `label` record `id` read at `level`, and the property `field`, which states the widest level that the record was prepared for, doesn't reach it. A copy of a record that
+ *  another store of this instance holds keeps its level. A document states what its writer chose, so its records are judged as any other write's are. */
 export function refuseLevelBeyond(label: string, id: string, { field, level }: { readonly field: string; readonly level: AccessLevel }): void {
-	if (!keepsRecords()) throw refusalError(fieldRefusal(field, LEVEL_BEYOND_ISSUE), levelBeyondRefusal(label, id, field, level));
+	if (!copiesRecords()) throw refusalError(fieldRefusal(field, LEVEL_BEYOND_ISSUE), levelBeyondRefusal(label, id, field, level));
 }
 
 /** Why a write or a removal that states what wrote a record is refused. */
