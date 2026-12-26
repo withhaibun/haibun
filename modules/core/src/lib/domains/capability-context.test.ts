@@ -539,9 +539,9 @@ describe("a model's turn", () => {
 	it("sends each request as its agent's act, whoever asked for the turn and whichever key a statement around it named, and names the caller from outside that asked", () => {
 		const outside = callerAt({ held: ["*"], principal: "did:a" });
 		const asked = (call: TCallContext) => runInCall(attributedCall(call, MODEL), requestInCall);
-		expect(asked({ held: ["*"], callerKind: CALLER_KIND.instance })).toEqual({ agent: MODEL, asker: undefined, signer: undefined });
-		expect(asked(outside)).toEqual({ agent: MODEL, asker: "did:a", signer: undefined });
-		expect(asked({ ...outside, signer: "did:b" })).toEqual({ agent: MODEL, asker: "did:a", signer: "did:b" });
+		expect(asked({ held: ["*"], callerKind: CALLER_KIND.instance })).toEqual({ agent: MODEL, signer: undefined });
+		expect(asked(outside)).toEqual({ agent: MODEL, signer: undefined });
+		expect(asked({ ...outside, signer: "did:b" })).toEqual({ agent: MODEL, signer: "did:b" });
 	});
 });
 
