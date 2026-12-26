@@ -5,7 +5,7 @@
  * cryptography, so it doesn't read a proof or sign a request itself.
  */
 import type { TClock } from "../actuality/ports.js";
-import { actingFor, callerAt, callSigner, runReadingAsTheInstance, type TCallContext } from "../domains/capability-context.js";
+import { actingFor, callerAt, runReadingAsTheInstance, type TCallContext, type TRequestFor } from "../domains/capability-context.js";
 import type {
 	IAuthority,
 	IAuthorityInvoker,
@@ -138,9 +138,9 @@ export class SessionAuthority implements IAuthority {
 		return this.invoker ? this.invoker.signers() : [];
 	}
 
-	signRequest(request: TOutgoingRequest, action: string, delegator?: string): Promise<Record<string, string>> {
+	signRequest(request: TOutgoingRequest, action: string, act: TRequestFor): Promise<Record<string, string>> {
 		if (!this.invoker) throw new Error(noSignerRefusal(action, request.url));
-		return this.invoker.sign(request, action, { delegator, signer: callSigner() });
+		return this.invoker.sign(request, action, act);
 	}
 
 	delegatedBy(asked: TPartyAction, delegates: readonly string[]): Promise<TDelegatedBy | undefined> {

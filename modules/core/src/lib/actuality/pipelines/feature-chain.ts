@@ -6,11 +6,14 @@
  */
 import { waypointOutcomeOf } from "../../domains/earl.js";
 import type { TFeatureEntry, TLintFinding } from "../../domains/goal-resolution.js";
-import type { AStepper, TResolvedFeature, TWaypointRule } from "../../steps/domains/stepper.js";
+import type { AStepper, TFeatureStep, TResolvedFeature, TWaypointRule } from "../../steps/domains/stepper.js";
 import type { TWorld } from "../domains/world.js";
 import type { TNode } from "../../records/domains/unit.js";
 import { FEATURE_WAYPOINTS_LABEL, FeatureWaypointsSchema, type TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
-import { featureWaypoints, featureWaypointsNode, holdsRelationsOf, statedSteps, unreachedWaypoints } from "../derivations/feature-waypoints.js";
+import { featureWaypoints, featureWaypointsNode, holdsRelationsOf, reachedSteps, statedSteps, unreachedWaypoints } from "../derivations/feature-waypoints.js";
+import { stepRequirements, widening } from "../../domains/actions.js";
+import { inCall, mayRun } from "../../domains/capability-context.js";
+import { refusalError } from "../../transport/domains/rpc-wire.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
@@ -101,4 +104,13 @@ export async function writeUnheldFeatureWaypoints(store: IQuadStore, nodes: read
 		return record === undefined || !holdsRelationsOf(record, FeatureWaypointsSchema.parse(node));
 	});
 	await mergeAll(store, unheld);
+}
+
+// C-DECISION: a saved line runs with the actions of whoever states its waypoint's outcome, so its writer holds each action that the line requires, and a save doesn't give its writer an action.
+/** Throws the refusal of the first action that the call in force lacks of those that `lines`, the statements they nest and the waypoints they apply require. */
+export function refuseLinesBeyondCaller(lines: readonly TFeatureStep[]): void {
+	for (const { action } of reachedSteps(lines)) {
+		const lacked = mayRun(inCall(), stepRequirements(action.stepperName, action.actionName, action.step));
+		if (lacked !== undefined) throw refusalError(widening(lacked));
+	}
 }

@@ -307,6 +307,7 @@ export const CALL_PRIMITIVES = [
 	"runInvoked",
 	"verifiedCallerAt",
 	"admitNamedConnection",
+	"mountedStore",
 ] as const;
 export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 
@@ -359,8 +360,34 @@ export function verifiedCallerAt(caller: TBoundaryCaller): TCallContext {
  *  arrive as one. */
 export const callSignedRequest = (): TSignedRequest | undefined => inCall()?.signedRequest;
 
-/** The controller of the held key the call in force names to sign its requests to other hosts with, or undefined where it names none. */
-export const callSigner = (): string | undefined => inCall()?.signer;
+const MOUNTED: unique symbol = Symbol("a mounted store");
+/** Whose act a request to another host is, which the code that sends the request states: this instance's own store, where it is mounted from that host and holds the caller to what it may read and write
+ *  (`mountedStore`), a caller from outside, whose delegation to a key of this instance the request presents, or the call in progress itself, which `signer` names a held key for where a statement does. A
+ *  model's turn is the agent's act, whoever asked for the turn: it is signed only with a key whose party delegated that to `agent`, and only under
+ *  a delegation that the other host itself made to the key, since a caller there delegated its own calls alone. */
+export type TRequestFor =
+	| { readonly [MOUNTED]: true }
+	| { readonly delegator: string }
+	| { readonly signer: string | undefined }
+	| { readonly agent: string; readonly signer: string | undefined };
+
+/** The act of a store that this instance mounts from another host. The callPrimitives rule lists the files that mount one, and nothing else makes this value. */
+export const mountedStore = (): TRequestFor => ({ [MOUNTED]: true });
+
+/** The refusal of a step on another host for a call that is unsigned and so proves no caller's key, which says to sign the call. */
+export const UNSIGNED_OUTSIDE_CALL_REFUSAL =
+	"a step on another host can run for a caller only when the caller has delegated to this instance, and this call isn't signed, so no caller's key is proven. Sign the call";
+
+/** The act of the call in progress, for a request that it sends: the agent's whose turn it is, the key that a statement named, whose party the call was found to act as (`runSigningAs`), the caller from
+ *  outside whose call it is, or this instance's own, a statement that holds fewer actions among it, whose steps each require their action here first. Throws for a caller from outside that didn't prove a key, since it can't have delegated to a key of this instance. */
+export function requestInCall(): TRequestFor {
+	const call = inCall();
+	const agent = attributedAgentOf(call);
+	if (agent !== undefined) return { agent, signer: call?.signer };
+	if (call?.signer !== undefined || call?.outside !== true) return { signer: call?.signer };
+	if (call.principal === undefined) throw new RefusedCall({ error: UNSIGNED_OUTSIDE_CALL_REFUSAL, verdict: VERDICT.unknown });
+	return { delegator: call.principal };
+}
 
 /** The record of the caller `caller` a boundary states, made as `callerKind` states. */
 function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallContext {
@@ -484,22 +511,6 @@ export const actsAsItself = (call: TCallContext | undefined): boolean => call?.o
 export const isOwnWork = (call: TCallContext | undefined): boolean =>
 	call === undefined ||
 	(attributedAgentOf(call) === undefined && (actsAsItself(call) || (call.outside !== true && call.startedHolding !== undefined && call.startedHolding === call.held)));
-
-/**
- * Returns the key for whom a request to another host acts within `call`: the principal of a caller outside actuality, whose
- * delegation to this instance's key the request presents. Returns undefined within actuality's own call, whose request presents
- * the instance's own delegation. Throws for a caller outside actuality that didn't prove a key, since such a caller can't
- * have delegated to the instance's key.
- */
-/** The refusal of a step on another host for a call that is unsigned and so proves no caller's key, which says to sign the call. */
-export const UNSIGNED_OUTSIDE_CALL_REFUSAL =
-	"a step on another host can run for a caller only when the caller has delegated to this instance, and this call isn't signed, so no caller's key is proven. Sign the call";
-
-export function delegatorOf(call: TCallContext | undefined): string | undefined {
-	if (call?.outside !== true) return undefined;
-	if (call.principal === undefined) throw new RefusedCall({ error: UNSIGNED_OUTSIDE_CALL_REFUSAL, verdict: VERDICT.unknown });
-	return call.principal;
-}
 
 /**
  * Runs `within` with `capability` as the authorization of every step it dispatches in this process. `capability` is both
@@ -935,6 +946,9 @@ export function servedOrigins(): readonly string[] {
 	return served === undefined ? [] : served;
 }
 
+/** Whether `address` is at an origin that the instance that runs the step in flight serves, such as the address of an ActivityPub actor it hosts. */
+export const isServedHere = (address: string): boolean => URL.canParse(address) && servedOrigins().includes(new URL(address).origin);
+
 /** Whether a model's turn that opened at `turn` reads above what a receiver outside the instance's records receives. */
 export const isAboveOutside = (turn: TReaderLimit): boolean => turnRefusal(outsideReceiver("another host"), turn) !== undefined;
 
@@ -949,7 +963,7 @@ export const refuseTurnOutside = (receiver: string): void => refuseTurnAbove(out
 
 /** Throws as `refuseTurnOutside` does, for what a call sends to `address`, unless this instance serves its origin. The refusal names the address by its host. */
 export function refuseTurnAt(address: string | URL): void {
-	if (!servedOrigins().includes(new URL(address).origin)) refuseTurnOutside(connectionOf(address).host);
+	if (!isServedHere(String(address))) refuseTurnOutside(connectionOf(address).host);
 }
 
 /** Admits a connection to `address`, which a step's argument states and `what` names, as `admitNamedConnection` does, and refuses it in a model's

@@ -61,7 +61,7 @@ const facts = (quads: readonly TQuad[]): TQuad[] => quads.filter((q) => !marksRe
  *  record's write removes the mark. */
 function changeOf({ label, id, fields, edges, iri }: TPart, held: readonly TQuad[]): TDeviceChange {
 	const level = fields.accessLevel;
-	const reference = statesOnlyId({ label, id, fields, edges }) && !facts(held).some((q) => q.objectType === undefined);
+	const reference = statesOnlyId({ fields }) && !facts(held).some((q) => q.objectType === undefined);
 	const marked = held.some(marksReference);
 	const mark = reference && !marked ? [leveledQuad({ subject: id, predicate: REFERENCE_MARK, object: true, namedGraph: label, accessLevel: level })] : [];
 	const stated = reference ? [] : Object.entries(iri === undefined ? fields : { ...fields, [NODE_KEY.id]: iri });
@@ -246,7 +246,7 @@ export class DeviceGraph implements TDeviceGraph {
 	}
 
 	density(query: TDensityQuery): Promise<TDensityResult> {
-		return densityOverQuadStore(this, query);
+		return densityOverQuadStore(this, query, this.declarations().of(query.label)?.rels);
 	}
 
 	async distinctPropertyValues(label: string, property: string): Promise<TDistinctValues> {

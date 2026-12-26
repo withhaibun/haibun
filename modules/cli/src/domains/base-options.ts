@@ -17,7 +17,7 @@ import {
 } from "@haibun/core/lib/domains/protocol.js";
 import type { IHasOptions } from "@haibun/core/lib/astepper.js";
 import type { TStepperOptions } from "@haibun/core/lib/steps/domains/stepper.js";
-import { isSecretName } from "@haibun/core/lib/steps/domains/secrets.js";
+import { isSecretUndeclared } from "@haibun/core/lib/steps/domains/secrets.js";
 import { boolOrError, errorDetail, intOrError, optionOrError, stringOrError } from "@haibun/core/lib/domains/util.js";
 
 /** The name and the value of each variable the ENV option passes, where it states them. */
@@ -59,7 +59,7 @@ export class BaseOptions implements IHasOptions {
 				}
 				return { env };
 			},
-			secrets: (input: string) => passedVariables(input).flatMap(([name, value]) => (name !== undefined && value !== undefined && isSecretName(name) ? [value] : [])),
+			secrets: (input: string) => passedVariables(input).flatMap(([name, value]) => (name !== undefined && value !== undefined && isSecretUndeclared(name, value) ? [value] : [])),
 		},
 		[STEP_DELAY]: { desc: "delay between steps", parse: (input: string) => intOrError(input) },
 		// A process that actuality starts, such as an instance its features launch, opens the port its launcher derives from actuality's

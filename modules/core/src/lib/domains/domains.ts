@@ -114,6 +114,8 @@ export const DOMAIN_DOMAIN_KEY = "domain-key";
 export const TYPE_NAMING_DOMAINS: readonly string[] = [DOMAIN_PERSISTED_TYPE, DOMAIN_DOMAIN_KEY];
 /** The name of a variable, as the line writes it. */
 export const DOMAIN_VARIABLE_NAME = "variable-name";
+/** The name that a quantifier or `for each` binds each member to within its statement, as the line writes it. */
+export const DOMAIN_MEMBER_NAME = "member-name";
 /** A length of time as a line writes it: a number and its unit, seconds or milliseconds, such as `2s` or `30 ms`. */
 export const DURATION_TERM = /^(\d+(?:\.\d+)?)\s*(ms|s)$/;
 /** The name of a domain or of a set, as the line writes it: one a declaration declares, or one a statement ranges over. */
@@ -171,7 +173,7 @@ export const DOMAIN_BINDING_NAME = "binding-name";
  *  name holds. */
 export const DOMAIN_BINDING_VALUE = "binding-value";
 /** The domains whose parameter a step receives as the resolved TStepValue, since the step reads the value's domain. */
-export const STEP_VALUE_DOMAINS: readonly string[] = [DOMAIN_VARIABLE_VALUE, DOMAIN_BINDING_VALUE];
+export const STEP_VALUE_DOMAINS: readonly string[] = [DOMAIN_VARIABLE_VALUE, DOMAIN_BINDING_VALUE, DOMAIN_GLOB];
 /** A declared type's hypermedia declaration, as the line writes it: its JSON-LD @context, or prose naming its fields. */
 export const DOMAIN_HYPERMEDIA_DECLARATION = "hypermedia-declaration";
 /** The members a declaration gives a set, as the line writes them: texts and numbers, or the declared sets whose members it takes. */
@@ -216,8 +218,9 @@ export interface DomainTypes {
 	[DOMAIN_ACCESS_LEVEL]: AccessLevel;
 	[DOMAIN_WRITE_LEVEL]: AccessLevel;
 	[DOMAIN_VARIABLE_NAME]: z.output<typeof NameSchema>;
+	[DOMAIN_MEMBER_NAME]: z.output<typeof NameSchema>;
 	[DOMAIN_DOMAIN_NAME]: z.output<typeof NameSchema>;
-	[DOMAIN_GLOB]: z.output<typeof NameSchema>;
+	[DOMAIN_GLOB]: TStepValue;
 	[DOMAIN_FILE_PATH]: z.output<typeof NameSchema>;
 	[DOMAIN_TITLE]: z.output<typeof NameSchema>;
 	[DOMAIN_WAYPOINT_ARGUMENT]: z.output<typeof NameSchema>;
@@ -286,6 +289,7 @@ const PRIMITIVE_DOMAINS: ReadonlySet<string> = new Set<string>([
 	...BASE_TYPES,
 	DOMAIN_DOMAIN_KEY,
 	DOMAIN_VARIABLE_NAME,
+	DOMAIN_MEMBER_NAME,
 	DOMAIN_BINDING_NAME,
 	DOMAIN_DOMAIN_NAME,
 	DOMAIN_STEPPER_NAME,
@@ -603,6 +607,21 @@ export const hostOnlyRequiredRefusal = (persistedAs: string, fields: readonly st
 export const openAuthorityRefusal = (persistedAs: string, fields: readonly string[]): string =>
 	`${persistedAs} states authority in ${fields.join(", ")}, which any caller could write. Mark each field writtenByEngine, or the type where its whole record is trusted, or use a relation that doesn't state authority`;
 
+/** The refusal of a value that holds a secret, which states neither the value nor the schema's reason, since a reason can quote a part of the value. */
+export const secretUnfitRefusal = (term: string, domain: string): string => `${term} holds a secret, and its value isn't one that ${domain} takes`;
+
+/** Coerces a value as `coerce` does, with a refusal that says nothing of a value that holds a secret. */
+const withoutSecrets =
+	(domain: string, coerce: TRegisteredDomain["coerce"]): TRegisteredDomain["coerce"] =>
+	(proto) => {
+		if (proto.secret !== true) return coerce(proto);
+		try {
+			return coerce(proto);
+		} catch {
+			throw new Error(secretUnfitRefusal(proto.term, domain));
+		}
+	};
+
 /** Registers a definition: checks its description, its source properties and its type's keys, and resolves its origin through `resolve`. */
 export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TResolveOrigin): TRegisteredDomain => {
 	const identityError = isPersisted(definition.topology) ? outsideIdentityError(definition.topology, definition.schema) : undefined;
@@ -637,7 +656,7 @@ export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TReso
 		...definition,
 		origin: resolvedOrigin(definition.origin, resolve),
 		selectors: [...definition.selectors],
-		coerce: definition.coerce ?? ((proto) => definition.schema.parse(proto.value)),
+		coerce: withoutSecrets(asDomainKey([...definition.selectors]), definition.coerce ?? ((proto) => definition.schema.parse(proto.value))),
 		topology: withRecordProperties(definition.topology),
 	};
 };

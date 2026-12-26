@@ -4,17 +4,10 @@
  */
 import { holdsOutside, QUOTED_SPAN } from "./quoted-term.js";
 
-/** The pattern of a name in braces. A JSON object isn't one, since it holds a quote or nothing. */
+/** The pattern of a text in braces. A JSON object isn't one, since it holds a quote or nothing. */
 const IN_BRACES = String.raw`\{([^{}"]+)\}`;
-/** A name in braces, after the backslash that states it as text where it has one. */
+/** A text in braces, after the backslash that states it as text where it has one. */
 const BRACES = new RegExp(String.raw`(\\)?${IN_BRACES}`, "g");
-/** A term that references a variable by its name in braces. The parse can't state which a term is, since a written domain takes the same text as it stands and only
- *  actuality holds the domains. */
-const BRACED_NAME = /^\{([^{}":]+)\}$/;
-
-/** The name of the variable a term references in braces, or undefined where the term is its own text. */
-export const bracedName = (term: string): string | undefined => BRACED_NAME.exec(term)?.[1];
-
 /** The words that name the time a statement is proved at, written bare. */
 export const VERIFICATION_TIME_TERM = "the time of verification";
 /** Those words, after an ISO 8601 duration, or the name in braces of one, where the comparison allows for a period: `P14D before the time of verification`. */
@@ -23,12 +16,16 @@ export const VERIFICATION_TIME = new RegExp(`^(?:(\\S+) before )?${VERIFICATION_
 /** A part of a template: text as it stands, or a name a run fills, with the place of its brace. */
 type TTemplatePart = { readonly text: string } | { readonly name: string; readonly at: number };
 
+/** Whether a text in braces is a name, which a run fills: braces around any other text, such as the count of a regular expression's `\\d{3}`, are text. */
+const isNameInBraces = (text: string): boolean => namesValue(text) && /[\p{L}_]/u.test(text);
+
 /** The parts of a template, in order. */
 export function templateParts(template: string): TTemplatePart[] {
 	const parts: TTemplatePart[] = [];
 	let read = 0;
 	for (const { 0: written, 1: escaped, 2: name, index } of template.matchAll(BRACES)) {
-		parts.push({ text: template.slice(read, index) }, escaped === undefined && name !== undefined ? { name, at: index } : { text: written.slice(1) });
+		if (name === undefined || !isNameInBraces(name)) continue;
+		parts.push({ text: template.slice(read, index) }, escaped === undefined ? { name, at: index } : { text: written.slice(1) });
 		read = index + written.length;
 	}
 	return [...parts, { text: template.slice(read) }];
@@ -37,8 +34,17 @@ export function templateParts(template: string): TTemplatePart[] {
 /** Each name in braces a run fills in a template, in order. */
 export const namesInBraces = (template: string): string[] => templateParts(template).flatMap((part) => ("name" in part ? [part.name] : []));
 
+/** The name of the variable a term references in braces, or undefined where the term isn't one name in braces. */
+export const bracedName = (term: string): string | undefined => namesInBraces(term).find((name) => term === `{${name}}`);
+
 /** The template that states `text` as it stands, with a backslash before each name in braces it holds. */
-export const templateOf = (text: string): string => text.replace(new RegExp(IN_BRACES, "g"), "\\$&");
+export const templateOf = (text: string): string => text.replace(new RegExp(IN_BRACES, "g"), (written, name: string) => (isNameInBraces(name) ? `\\${written}` : written));
+
+/** The text that a template states where no run fills it: each name in braces stays, and a brace after a backslash is text. */
+export const unfilledText = (template: string): string =>
+	templateParts(template)
+		.map((part) => ("text" in part ? part.text : `{${part.name}}`))
+		.join("");
 
 // C-DECISION: a name doesn't hold a word that the grammar reads between two parts of a line, so `variable {what} is {value}` and `given {what} as {value}` end a name at
 // one place.

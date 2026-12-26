@@ -20,7 +20,7 @@ import { planOf } from "./plan-features.js";
 import { ConfigReader, DOTENV, readsDotenv } from "./specl.js";
 import { externalDirectoriesOf } from "../domains/external-directories.js";
 import { obscuredSetting } from "@haibun/core/lib/steps/derivations/setting-secrets.js";
-import { dotenvRedactions } from "../derivations/dotenv-redactions.js";
+import { dotenvAddresses } from "../derivations/dotenv-addresses.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 export const OPTION_CONFIG = "--config";
@@ -63,7 +63,7 @@ export class RunConfig {
 
 	/** Returns the environment of a run of `specl` in the directory `runDir`: a copy of the shell's, so a subprocess doesn't receive what the config
 	 *  states, with each variable of the config's .env file and env that the shell leaves unstated; `environment`, each variable those state, at the value its
-	 *  features read, which a read of its backgrounds' lines loads them with; the values of the .env file its output redacts; and the options it states. */
+	 *  features read, which a read of its backgrounds' lines loads them with; the addresses of the .env file that its record leaves out; and the options it states. */
 	environment(shell: NodeJS.ProcessEnv) {
 		const { fs, specl, runDir } = this;
 		const env: NodeJS.ProcessEnv = { ...shell };
@@ -79,7 +79,7 @@ export class RunConfig {
 		const dotenv = readsDotenv(specl) && fs.existsSync(at) ? parseEnv(String(fs.readFileSync(at))) : {};
 		states(dotenv);
 		if (specl.env !== undefined) states(specl.env);
-		return { env, environment, redactions: dotenvRedactions(dotenv), stated: processBaseEnvToOptionsAndErrors(env, specl) };
+		return { env, environment, addresses: dotenvAddresses(dotenv), stated: processBaseEnvToOptionsAndErrors(env, specl) };
 	}
 
 	/** Returns the policy a run takes, from --run-policy or the RUN_POLICY option, and gives the features the parameters its config
@@ -147,7 +147,7 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 	const reader = new ConfigReader(ports.fs);
 	const bases = direct === undefined ? runBases(first, ports.fs, runDir) : reader.locate(specl.bases === undefined ? DIRECT_BASES : specl.bases, runDir);
 	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
-	const { env, environment, redactions, stated } = config.environment(shell);
+	const { env, environment, addresses, stated } = config.environment(shell);
 	const policyConfig = config.policy(parsed.policyConfig, stated);
 	const featureFilter = filter ? filter.split(",") : undefined;
 	const declared = { ...baseOptionsByName(), ...(withInput ? optionsByName(createSteppers(await ports.steppers([...specl.steppers, ...parsed.withSteppers]))) : {}) };
@@ -172,7 +172,7 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 	// A run of features reads its record to record what it runs. A rehearsal given --once reads it only to list its plan, and writes nothing.
 	const verificationInput = parsed.dryRun ? undefined : input;
 	const rehearsalInput = parsed.dryRun && runsOnce(parsed, stated.options) ? input : undefined;
-	return { bases, featureFilter, env, dotenvRedactions: redactions, stated, policyConfig, verificationInput, rehearsalInput };
+	return { bases, featureFilter, env, addresses, stated, policyConfig, verificationInput, rehearsalInput };
 }
 export type TRunStart = Awaited<ReturnType<typeof runStartOf>>;
 export type TVerificationInput = NonNullable<TRunStart["verificationInput"]>;

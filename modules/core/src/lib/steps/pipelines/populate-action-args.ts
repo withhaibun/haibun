@@ -2,13 +2,15 @@
  * A step's arguments: each parameter resolved from its term and coerced to its domain. A term that doesn't resolve, or a
  * value its domain refuses, is a refusal that names the step, the parameter and the cause.
  */
-import type { TFeatureStep } from "../domains/stepper.js";
+import { READING, type TFeatureStep, type TReading } from "../domains/stepper.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import { Origin, productData, type TStepArgs, type TStepValue, type TStepValueValue } from "../../domains/protocol.js";
 import {
 	DOMAIN_BACKGROUND_NAMES,
+	DOMAIN_BINDING_NAME,
 	DOMAIN_BINDING_VALUE,
 	DOMAIN_FIELD_COMPARISON,
+	DOMAIN_MEMBER_NAME,
 	DOMAIN_READ_STATEMENT,
 	DOMAIN_STRING,
 	DOMAIN_VERIFICATION_TIME,
@@ -20,10 +22,14 @@ import {
 	registeredDomain,
 	takesOneStatement,
 } from "../../domains/domains.js";
-import type { TRegisteredDomain } from "../../domains/resources.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { errorDetail, isRefusal } from "../../domains/util.js";
-import { EXPR, whoseComparison } from "../domains/statement-ast.js";
+import { isJsonTemplate } from "../domains/binding.js";
+import { bracedName, namesInBraces, namesValue, templateOf, templateParts } from "../domains/names.js";
+import { isWithinQuotes } from "../domains/quoted-term.js";
+import { WRITES_VALUE, type TValueWriter } from "../domains/value-text.js";
+import { parseDotPath } from "../../domains/dot-path.js";
+import { EXPR, valueTerm, whoseComparison, type TExpr } from "../domains/statement-ast.js";
 import * as z from "zod";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
@@ -80,10 +86,31 @@ export const unresolvedArgumentRefusal = (inStep: string, reason: string): strin
 export const MISSTATED = "misstated";
 
 /** A value as a line states it literally: a structured value as the JSON of its own data, as an interpolation fills it. Throws the refusal of the parameter `name`
- *  where its value is a text that no line states for the domain `reads`, such as a name in braces, which the host would read as a variable of its own. */
-function literalOf(name: string, value: unknown, takes: string, reads: TRegisteredDomain | undefined): string {
-	if (typeof value === "string" && !statesText(value, reads)) throw refusalError(fieldRefusal(name, MISSTATED));
+ *  where its value is a text that no line states, since it holds a line break. */
+function literalOf(name: string, value: unknown, takes: string): string {
+	if (typeof value === "string" && !statesText(value)) throw refusalError(fieldRefusal(name, MISSTATED));
 	return dataTerm(typeof value === "object" && value !== null && !Array.isArray(value) ? productData(value as Record<string, unknown>) : value, takes);
+}
+
+/** The error of a parameter that doesn't read, with its cause where it has one. */
+const refusedParam = ({ refused, invalid }: TParamRefused): Error => (invalid === undefined ? new Error(refused) : refusalError(invalid, refused));
+
+/** The refusal of a term that computes with a name that a statement binds at another host and with `name`, which only this instance holds. */
+export const mixedNamesRefusal = (name: string): string =>
+	`it computes with a name that the statement binds at the other host, and with ${name}, which only this instance holds. State ${name} in braces, or bind the whole value before the statement`;
+
+/** The readings of a step that holds only where each of its statements does, so a name that one of them binds is set after it. */
+const HOLDS_WITH_ITS_STATEMENTS: readonly TReading[] = [READING.allOf, READING.within, READING.until];
+
+/** Whether `name`, or the name that a path starts with, is one of `bound`. */
+const isBoundIn = (bound: ReadonlySet<string>, name: string): boolean => bound.has(name) || bound.has(parseDotPath(name).baseName);
+
+/** The names that a term without quotes is or computes with. */
+function bareNames(term: string): string[] {
+	const named = (expr: TExpr): string[] =>
+		expr.kind === EXPR.term ? [expr.text] : expr.kind === EXPR.arithmetic ? [expr.left, expr.right].flatMap(named) : expr.kind === EXPR.next ? named(expr.value) : [];
+	const computes = valueTerm(term);
+	return computes !== undefined ? named(computes) : namesValue(term) ? [term] : [];
 }
 
 /** Reads the arguments of one step in the world it runs in, as `BindingValues` reads the values its line binds. */
@@ -106,21 +133,17 @@ export class StepArguments {
 		return { args: Object.fromEntries(read.params.map((param) => [param.name, argument(param)])) };
 	}
 
-	/** The input a transport sends for a call: each parameter's coerced value, a statement as its line with each variable it references
-	 *  stated as its value, since the receiving host holds none of this process's variables. The receiving host resolves each value again
+	/** The input a transport sends for a call: each parameter's coerced value, a statement as its line with each name it holds filled, apart
+	 *  from those that it binds at the receiving host, which holds none of this process's variables. The receiving host resolves each value again
 	 *  against the step's parameter domains, and parses each statement as the call arrives. Throws the refusal of the first parameter that
 	 *  doesn't read. */
 	async sent(): Promise<TStepArgs> {
 		const read = await this.params();
-		if ("refused" in read) throw read.invalid === undefined ? new Error(read.refused) : refusalError(read.invalid, read.refused);
-		const sent = await Promise.all(
-			read.params.map(async ({ name, takes, read: value }): Promise<[string, TStepValueValue]> => {
-				const nested = await this.literalStatements(name, takes);
-				if (nested !== undefined) return [name, nested];
-				return [name, takesOneStatement(takes) ? lineOfStatementValue(StatementValueSchema.parse(value.value)) : value.value];
-			}),
-		);
-		return Object.fromEntries(sent);
+		if ("refused" in read) throw refusedParam(read);
+		const { stated } = await this.literalStatements(new Set());
+		const sent = ({ name, takes, read: value }: TParam): TStepValueValue =>
+			stated.get(name) ?? (takesOneStatement(takes) ? lineOfStatementValue(StatementValueSchema.parse(value.value)) : value.value);
+		return Object.fromEntries(read.params.map((param) => [param.name, sent(param)]));
 	}
 
 	/** Whether the step reads a value that its line doesn't state, such as a variable's. A step that proves its statements as steps of their own reads its own terms alone, and
@@ -139,7 +162,8 @@ export class StepArguments {
 		const takes = paramDomainKey(domain);
 		if (takes === DOMAIN_FIELD_COMPARISON) return whoseComparison(term)?.value.kind === EXPR.term;
 		const reads = this.world.domains[takes];
-		return (origin !== Origin.quoted && reads?.written !== true) || !statesText(term, reads);
+		if (reads?.written === true && reads.filled !== true) return false;
+		return (origin !== Origin.quoted && reads?.written !== true) || namesInBraces(term).length > 0;
 	}
 
 	/** Each parameter's name and the term it is stated by. */
@@ -160,10 +184,6 @@ export class StepArguments {
 			const inStep = this.labelOf(name);
 			const resolved = await this.resolvedOf(inStep, name, actionVal);
 			if ("refused" in resolved) return resolved;
-			if (resolved.value === undefined) {
-				const reason = (await this.world.shared.namesAMissingField(actionVal.term)) ? await this.world.shared.unsetReason(actionVal.term) : namesNothingRefusal(actionVal.term);
-				return { refused: unresolvedArgumentRefusal(inStep, reason) };
-			}
 			const takes = paramDomainKey(actionVal.domain);
 			const coerced = this.inDomain(inStep, name, takes, resolved);
 			if ("refused" in coerced) return coerced;
@@ -178,12 +198,22 @@ export class StepArguments {
 		const binds = paramDomainKey(actionVal.domain) === DOMAIN_BINDING_VALUE;
 		if (actionVal.value !== undefined && !binds) return actionVal;
 		try {
-			if (!binds) return await this.world.shared.resolveVariable(actionVal, this.featureStep, { secure: true });
-			const bound = await new BindingValues(this.world, this.featureStep).of(actionVal);
-			return isRefusal(bound) ? { refused: termRefusal(inStep, actionVal.term, bound.refused) } : bound;
+			const { shared } = this.world;
+			const read = binds ? await new BindingValues(this.world, this.featureStep).of(actionVal) : await shared.resolveVariable(actionVal, this.featureStep, { secure: true });
+			if (isRefusal(read)) return { refused: termRefusal(inStep, actionVal.term, read.refused) };
+			if (read.value !== undefined) return read;
+			const reason = (await shared.namesAMissingField(actionVal.term)) ? await shared.unsetReason(actionVal.term) : namesNothingRefusal(actionVal.term);
+			return { refused: unresolvedArgumentRefusal(inStep, reason) };
 		} catch (e) {
 			return { refused: termRefusal(inStep, actionVal.term, errorDetail(e)), ...invalidOf(name, e) };
 		}
+	}
+
+	/** The value of the parameter `name`, as `stated`. Throws the refusal of one that doesn't resolve. */
+	private async valueOf(name: string, stated: TStepValue): Promise<TStepValue> {
+		const resolved = await this.resolvedOf(this.labelOf(name), name, stated);
+		if ("refused" in resolved) throw refusedParam(resolved);
+		return resolved;
 	}
 
 	/**
@@ -207,48 +237,92 @@ export class StepArguments {
 		}
 	}
 
-	/** A term of a statement a host runs, with the variable it references replaced by its value as a literal. A term that isn't a reference,
-	 *  or that a variable at the host binds, such as a quantifier's member, stays as written, since the host resolves it. The host reads the
-	 *  term by the domain `reads`: the term's own, or the one whose term holds it. */
-	private async literalTermOf(inStep: string, name: string, stated: TStepValue, reads = paramDomainKey(stated.domain)): Promise<string> {
-		const takes = paramDomainKey(stated.domain);
-		if (takes === DOMAIN_FIELD_COMPARISON) return this.literalComparison(inStep, name, stated);
-		const asWritten = stated.origin === Origin.quoted ? literalTerm(stated.term, takes) : stated.term;
-		if ((stated.origin === Origin.quoted && !stated.term.includes("{")) || this.world.domains[takes]?.written === true) return asWritten;
-		const resolved = await this.resolvedOf(inStep, name, stated);
-		// The host that runs the statement verifies it, so it reads the time of verification itself.
-		if ("refused" in resolved || resolved.value === undefined || resolved.value === stated.term || resolved.domain === DOMAIN_VERIFICATION_TIME) return asWritten;
-		return literalOf(name, resolved.value, takes, this.world.domains[reads]);
+	/** The names that the step's terms of `domain` bind, as the host reads them. */
+	private async namesBoundIn(domain: string, bound: ReadonlySet<string>): Promise<string[]> {
+		return await Promise.all(this.terms().flatMap(([, stated]) => (paramDomainKey(stated.domain) === domain ? [this.filledTemplate(stated.term, bound, WRITES_VALUE.name)] : [])));
 	}
 
-	/** A comparison `whose` states, with the variable it compares by replaced by its value, and its phrase as written. */
-	private async literalComparison(inStep: string, name: string, stated: TStepValue): Promise<string> {
-		const compared = whoseComparison(stated.term);
-		if (compared?.value.kind !== EXPR.term) return stated.term;
-		const phrase = stated.term.trim().slice(0, -compared.value.text.length);
-		const value = { term: compared.value.text, domain: DOMAIN_STRING, origin: Origin.defined };
-		return `${phrase}${await this.literalTermOf(inStep, name, value, DOMAIN_FIELD_COMPARISON)}`;
-	}
-
-	/** The line of a step of a statement a host runs, where the launcher states each variable it holds as the value it holds, as the host
-	 *  doesn't hold the launcher's variables. Each statement the step holds is stated the same way, at any depth, and a background as its name. */
-	private async literalLine(): Promise<string> {
-		const { action } = this.featureStep;
-		const terms = await Promise.all(
-			this.terms().map(async ([name, stated]): Promise<[string, string]> => {
-				const nested = await this.literalStatements(name, paramDomainKey(stated.domain));
-				return [name, nested === undefined ? await this.literalTermOf(this.labelOf(name), name, stated) : nested];
+	/** `template` with each name in braces filled here, apart from one of `bound`, which the host binds. A name in braces that a value holds is stated as text. Throws for a name that isn't set. */
+	private async filledTemplate(template: string, bound: ReadonlySet<string>, writes: TValueWriter): Promise<string> {
+		const parts = await Promise.all(
+			templateParts(template).map(async (part): Promise<{ text: string; kept?: string }> => {
+				if ("text" in part) return { text: templateOf(part.text) };
+				if (isBoundIn(bound, part.name)) return { text: `{${part.name}}`, kept: part.name };
+				const { value } = await this.world.shared.interpolate(`{${part.name}}`, this.featureStep, (held, _quoted, secret) =>
+					writes(held, isWithinQuotes(template, part.at), secret),
+				);
+				return { text: templateOf(value) };
 			}),
 		);
-		return lineOfAction(action, Object.fromEntries(terms));
+		const filled = parts.map(({ text }) => text).join("");
+		// A value that ends with a backslash would state the name after it as text.
+		if (namesInBraces(filled).join() !== parts.flatMap(({ kept }) => kept ?? []).join()) throw refusalError(fieldRefusal(template, MISSTATED));
+		return filled;
 	}
 
-	/** The term of the parameter `name`, of the domain `takes`, that states the statement, or the statements a connective joins, that it holds, each line stated by its values. Undefined where the
-	 *  parameter doesn't hold a statement, or names backgrounds. */
-	private async literalStatements(name: string, takes: string): Promise<string | undefined> {
-		const steps = this.featureStep.statements.get(name);
-		if (steps === undefined || takes === DOMAIN_BACKGROUND_NAMES) return undefined;
-		const lines = await Promise.all(steps.map((step) => new StepArguments(this.world, step).literalLine()));
-		return joinedLine(lines, takes);
+	/** A term of a statement that a host runs, as the host reads it: each name is filled here, apart from one that the statement binds there, which `bound` holds. Throws for a name that isn't set, so the
+	 *  host never fills one with a variable of its own. */
+	// C-DECISION: a term whose domain takes a name as written, such as the variable that `variable x is "5"` reads or the set that a quantifier ranges over, names what the host holds, as the line states it.
+	private async literalTermOf(name: string, stated: TStepValue, bound: ReadonlySet<string>): Promise<string> {
+		const takes = paramDomainKey(stated.domain);
+		const reads = this.world.domains[takes];
+		const { term, origin } = stated;
+		const quoted = origin === Origin.quoted;
+		if (takes === DOMAIN_FIELD_COMPARISON) {
+			const compared = whoseComparison(term);
+			if (compared?.value.kind === EXPR.term) {
+				const phrase = term.trim().slice(0, -compared.value.text.length);
+				return `${phrase}${await this.literalTermOf(name, { term: compared.value.text, domain: DOMAIN_STRING, origin: Origin.defined }, bound)}`;
+			}
+		}
+		const asWritten = (text: string): string => (quoted ? literalTerm(text, takes) : text);
+		if (reads?.written === true) return reads.filled === true ? await this.filledTemplate(term, bound, WRITES_VALUE.name) : asWritten(term);
+		const bare = quoted ? [] : bareNames(term);
+		if ([...bare, ...namesInBraces(term)].some((one) => isBoundIn(bound, one))) {
+			const unbound = bare.find((one) => !isBoundIn(bound, one) && bracedName(one) === undefined);
+			if (unbound !== undefined) throw new Error(termRefusal(this.labelOf(name), term, mixedNamesRefusal(unbound)));
+			return asWritten(await this.filledTemplate(term, bound, isJsonTemplate(term) ? WRITES_VALUE.json : quoted ? WRITES_VALUE.text : WRITES_VALUE.name));
+		}
+		if (quoted && !term.includes("{")) return asWritten(term);
+		const { value, domain } = await this.valueOf(name, stated);
+		// The host that runs the statement verifies it, so it reads the time of verification itself. A bare word that is its own value names a member of its domain.
+		return domain === DOMAIN_VERIFICATION_TIME || (!quoted && value === term) ? term : literalOf(name, value, takes);
+	}
+
+	/** Each statement the step holds, by its parameter, as the lines that a host runs, and the names that hold for the statements after the step there. `bound` holds the names that the statement
+	 *  around the step binds. A background is stated by its name alone. */
+	private async literalStatements(bound: ReadonlySet<string>): Promise<{ stated: ReadonlyMap<string, string>; binds: readonly string[] }> {
+		const { action, statements } = this.featureStep;
+		const { reading } = action.step;
+		// A member is bound within the statement about it, which is the step's last.
+		const about = [...statements.keys()].at(-1);
+		const members = await this.namesBoundIn(DOMAIN_MEMBER_NAME, bound);
+		const stated = new Map<string, string>();
+		const within: string[] = [];
+		for (const [name, { domain }] of this.terms()) {
+			const takes = paramDomainKey(domain);
+			const steps = statements.get(name);
+			if (steps === undefined || takes === DOMAIN_BACKGROUND_NAMES) continue;
+			const lines: string[] = [];
+			for (const step of steps) {
+				const { runtimeArgs, boundItems } = this.featureStep;
+				const held = new Set([...bound, ...(reading === READING.anyOf ? [] : within), ...(name === about ? members : [])]);
+				const { line, binds } = await new StepArguments(this.world, { ...step, runtimeArgs, boundItems }).literalLine(held);
+				lines.push(line);
+				within.push(...binds);
+			}
+			stated.set(name, joinedLine(lines, takes));
+		}
+		const own = await this.namesBoundIn(DOMAIN_BINDING_NAME, bound);
+		return { stated, binds: reading !== undefined && HOLDS_WITH_ITS_STATEMENTS.includes(reading) ? [...own, ...within] : own };
+	}
+
+	/** The line of a step of a statement a host runs, and the names it binds there for the statements after it. */
+	private async literalLine(bound: ReadonlySet<string>): Promise<{ line: string; binds: readonly string[] }> {
+		const { stated, binds } = await this.literalStatements(bound);
+		const terms = await Promise.all(
+			this.terms().map(async ([name, value]): Promise<[string, string]> => [name, stated.get(name) ?? (await this.literalTermOf(name, value, bound))]),
+		);
+		return { line: lineOfAction(this.featureStep.action, Object.fromEntries(terms)), binds };
 	}
 }

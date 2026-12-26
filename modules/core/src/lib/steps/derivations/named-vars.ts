@@ -6,9 +6,8 @@
 import { type TStepValue, type TOrigin, Origin } from "../../domains/protocol.js";
 import { DOMAIN_BINDING_VALUE, DOMAIN_DURATION, DURATION_TERM, WHOLE_TEXT_DOMAINS } from "../../domains/domains.js";
 import { itemAt } from "../../domains/item-at.js";
-import type { TRegisteredDomain } from "../../domains/resources.js";
 import { holdsPlaceholder, optionalGroups, optionName, phraseParts, placeholderOf, replacePlaceholders, type TOptionalGroup } from "../domains/phrase.js";
-import { bracedName, namesInBraces, templateOf, VERIFICATION_TIME } from "../domains/names.js";
+import { templateOf, VERIFICATION_TIME } from "../domains/names.js";
 import { isQuotedTerm, onOneLine, QUOTED_CHARACTER, QUOTED_SPAN, quotedTerm, quotedText } from "../domains/quoted-term.js";
 
 const TYPE_QUOTED = "q_";
@@ -246,11 +245,8 @@ export function renderStepLine(gwta: string, terms: Readonly<Record<string, stri
 export const phraseSnippet = (pattern: string): string =>
 	renderStepLine(pattern, Object.fromEntries(phraseParts(pattern).flatMap(({ name, optional }, at) => (optional ? [] : [[name, `\${${at + 1}:${name}}`]]))), []);
 
-/** Whether a run reads the quoted term that states `text`, for a parameter of the domain `takes`, as `text`. A term has no form for a line break, or for a text that a
- *  run reads as a variable's value: a filled domain reads each name in braces within its term, another written domain reads none, and any other domain reads a term that
- *  is one name in braces. */
-export const statesText = (text: string, takes: Pick<TRegisteredDomain, "written" | "filled"> | undefined): boolean =>
-	onOneLine(text) === text && (takes?.filled === true ? namesInBraces(text).length === 0 : takes?.written === true || bracedName(text) === undefined);
+/** Whether a run reads the term that states `text` as data (`dataTerm`) as `text`. A term has no form for a line break. */
+export const statesText = (text: string): boolean => onOneLine(text) === text;
 
 /** A value as a line states it literally for a parameter of `domain`: a statement as its line, a number or a boolean as
  *  written, a composite as JSON, and text quoted, with each line break as its escape, so the term stays on its line. */
@@ -267,10 +263,13 @@ export function writtenValue({ term, domain, origin }: TStepValue): string {
 	return origin === Origin.env ? `$${term}$` : term;
 }
 
-/** A value a call states as data, as a line states it for a parameter of `domain`. A binding's text is a template, so each name in braces the data holds is written as text, and
- *  its bare `true` would be a name, so a boolean is written as its text. */
+/** A value a call states as data, as a line states it for a parameter of `domain`. Each text of a line is a template, so each name in braces the data holds is written as text,
+ *  apart from those of a statement, whose own texts are templates. A binding's bare `true` would be a name, so a boolean is written as its text. */
 export const dataTerm = (value: unknown, domain: string | undefined): string =>
-	domain === DOMAIN_BINDING_VALUE ? templateOf(literalTerm(typeof value === "boolean" ? String(value) : value, domain)) : literalTerm(value, domain);
+	callTerm(literalTerm(domain === DOMAIN_BINDING_VALUE && typeof value === "boolean" ? String(value) : value, domain), domain);
+
+/** The term by which a line states the text `text` of a call's data: its template, or for a statement the text itself. */
+export const callTerm = (text: string, domain: string | undefined): string => (domain !== undefined && WHOLE_TEXT_DOMAINS.includes(domain) ? text : templateOf(text));
 
 /** The line a call renders as: its step's pattern with each value the call states written as a line states it literally for its
  *  part's domain. A part the call doesn't state stays as the pattern names it, so the line doesn't resolve, and dispatch refuses
@@ -282,7 +281,7 @@ export const lineOfCall = (pattern: string, input: Readonly<Record<string, unkno
 export const undeclaredParameterRefusal = (key: string, gwta: string): string =>
 	`"${key}" isn't a parameter of the pattern \`${gwta}\`; state only the parameters its placeholders name`;
 
-/** Each parameter of a call from a transport as a step value: its term the value the call states, and its value the one
+/** Each parameter of a call from a transport as a step value: its term the text that states the call's value on a line, and its value the one
  *  `values` holds. A validated call's values are validated and coerced by validateToolInput, so each value is carried
  *  through and `StepArguments` doesn't resolve it again. Each key keeps the domain its placeholder declares, and a
  *  placeholder inside an optional group that the call doesn't state is left out, as a line that leaves the group out leaves
@@ -297,8 +296,8 @@ export function mapInputToStepValues(stated: Readonly<Record<string, unknown>>, 
 		Object.entries(declared).flatMap(([name, placeholder]): [string, TStepValue][] => {
 			if (!(name in values)) return optional.has(name) ? [] : [[name, placeholder]];
 			const written = stated[name];
-			const term = typeof written === "object" && written !== null ? JSON.stringify(written) : String(written);
-			return [[name, { ...placeholder, term, value: values[name], origin: Origin.quoted }]];
+			const text = typeof written === "object" && written !== null ? JSON.stringify(written) : String(written);
+			return [[name, { ...placeholder, term: callTerm(text, placeholder.domain), value: values[name], origin: Origin.quoted }]];
 		}),
 	);
 }

@@ -48,13 +48,18 @@ export type THeldPropertyDef = { rel: TRel; holds: (typeof PROPERTY_HOLDS)[keyof
 /** The mark of a property or an edge that its type's own steps check and write: who alone writes it, as a type's own `writtenByEngine` states of its whole records. */
 type TEngineWritten = { writtenByEngine: TWrittenByEngine };
 /** The mark of a property or an edge that names the party a signature made later, with no caller, is made as (`actingParty`). A store takes a changed value of it from a party that the call in
- *  progress acts as (`runWritingAs`) and refuses it stated as text. */
-type TSignsAs = { signsAs: true };
+ *  progress acts as (`runWritingAs`) and refuses it stated as text. `served` marks a field that may name anyone, such as a Note's author, and holds a value to the rule where it is an address that
+ *  this instance serves, such as an actor it hosts, since this instance signs what that actor sends. No party is taken from such a field alone. */
+export type TSignsAs = true | "served";
+type TSigner = { signsAs: TSignsAs };
+/** The mark of a property that states the widest level its record was prepared for, such as the level a copy of a photo without its place was made for. A store refuses a write that has a record
+ *  read more widely than the property states, and one without it more widely than private. */
+type TBoundsLevel = { boundsLevel: true };
 
 export type TPropertyDef =
 	| TRel
-	| ((TContentPropertyDef | TTermPropertyDef | TNamePropertyDef | THeldPropertyDef) & Partial<TEngineWritten & TSignsAs>)
-	| ((TEngineWritten | TSignsAs) & Partial<TEngineWritten & TSignsAs> & { rel: TRel });
+	| ((TContentPropertyDef | TTermPropertyDef | TNamePropertyDef | THeldPropertyDef) & Partial<TEngineWritten & TSigner & TBoundsLevel>)
+	| ((TEngineWritten | TSigner | TBoundsLevel) & Partial<TEngineWritten & TSigner & TBoundsLevel> & { rel: TRel; iri?: string });
 
 /** Returns the relation a property declares, written as the relation alone or as a definition that states it. */
 export const relOfProperty = (def: string | { rel: string }): string => (typeof def === "string" ? def : def.rel);
@@ -93,19 +98,26 @@ export function engineFieldsOf({ properties, edges }: Pick<THypermediaTopology, 
 export const recordWriterOf = ({ writtenByEngine, observesActuality }: Pick<THypermediaTopology, "writtenByEngine" | "observesActuality">): TWrittenByEngine | undefined =>
 	writtenByEngine ?? observesActuality;
 
-/** Returns the properties and edges of a type that name the party a later signature is made as (`signsAs`), or undefined where it marks none. */
-export function signerFieldsOf({ properties, edges }: Pick<THypermediaTopology, "properties" | "edges">): readonly string[] | undefined {
-	const marked = Object.entries({ ...properties, ...edges }).flatMap(([field, def]) => (typeof def === "object" && "signsAs" in def && def.signsAs === true ? [field] : []));
-	return marked.length === 0 ? undefined : marked;
+/** Returns the property of a type that bounds the level of its records (`boundsLevel`), or undefined where it marks none. */
+export const levelBoundOf = ({ properties }: Pick<THypermediaTopology, "properties">): string | undefined =>
+	Object.entries(properties).find(([, def]) => typeof def === "object" && "boundsLevel" in def && def.boundsLevel === true)?.[0];
+
+/** Returns each property and edge of a type that names the party a later signature is made as, with its mark (`signsAs`), or undefined where it marks none. */
+export function signerFieldsOf({ properties, edges }: Pick<THypermediaTopology, "properties" | "edges">): Readonly<Record<string, TSignsAs>> | undefined {
+	const marked = Object.entries({ ...properties, ...edges }).flatMap(([field, def]) =>
+		typeof def === "object" && "signsAs" in def && def.signsAs !== undefined ? [[field, def.signsAs] as const] : [],
+	);
+	return marked.length === 0 ? undefined : Object.fromEntries(marked);
 }
 
 /** Returns the properties and edges of a type that state authority, under a relation that does or as the party a later signature is made as, which any caller could write: neither the type nor the
  *  field is marked `writtenByEngine`. */
 export function openAuthorityFieldsOf(topology: Pick<THypermediaTopology, "properties" | "edges" | "writtenByEngine" | "observesActuality">): string[] {
 	if (recordWriterOf(topology) !== undefined) return [];
-	const [marked, signers] = [engineFieldsOf(topology), signerFieldsOf(topology)];
+	const marked = engineFieldsOf(topology);
+	const signers = Object.entries(signerFieldsOf(topology) ?? {}).flatMap(([field, mark]) => (mark === true ? [field] : []));
 	const stating = Object.entries(topology.properties).flatMap(([field, def]) => (statesAuthority(relOfProperty(def)) ? [field] : []));
-	return [...new Set([...stating, ...(signers ?? [])])].filter((field) => marked?.[field] === undefined);
+	return [...new Set([...stating, ...signers])].filter((field) => marked?.[field] === undefined);
 }
 
 /** The refusal of a claim whose key is empty, or names a field or edge the type doesn't declare, which says what the key lists. */
@@ -231,7 +243,7 @@ export type TEdgeDef = {
 	/** Set where the code that checks what the edge states writes it alone, while any caller writes the rest of the record. */
 	writtenByEngine?: TWrittenByEngine;
 	/** Set where the edge reaches the party that a signature made later, with no caller, is made as (`TSignsAs`). */
-	signsAs?: true;
+	signsAs?: TSignsAs;
 	/** Set where a read composes the edge and no write states it, as an assertion set's member is part of its set only under `assuming`:
 	 *  a store refuses a write that states it. */
 	composed?: true;

@@ -26,7 +26,7 @@ const named = (what: string, locator: string): string => `given ${what} as ${typ
 export const features: TKirejiExport = {
 	"Authoring in Shu": [
 		feature({ feature: "Authoring types and rules in Shu" }),
-		"A person declares a type and a waypoint's rule from Shu's step input, without editing TypeScript. The page calls the steps a feature states: `declare type … by …` declares a type and saves it, and `save declaration` saves a waypoint's wayfare lines and its waypoint line as one declaration. Each call passes the capability gate a feature's line and a model's turn pass: this deployment allows the page's calls of the two declaring steps without a delegation.",
+		"A person declares a type and a waypoint's rule from Shu's step input, without editing TypeScript. The page calls the steps a feature states: `declare type … by …` declares a type and saves it, and `save declaration` saves a waypoint's wayfare lines and its waypoint line as one declaration. Each call passes the capability gate a feature's line and a model's turn pass: this deployment allows the page's calls of the two declaring steps without a delegation, and of `given`, since a save requires each action that its lines require.",
 
 		scenario({ scenario: "Serve Shu and open the step input" }),
 		'serve shu app at "/haibun"',

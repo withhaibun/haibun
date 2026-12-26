@@ -128,10 +128,11 @@ const CALLS: TReadCalls = {
 	"VariablesStepper-contains": { ...NAMED, text: UNREAD_RECORD.id },
 	"VariablesStepper-showVar": NAMED,
 	"VariablesStepper-isIn": { value: "1", domain: UNREAD_VARIABLE },
-	"VariablesStepper-matches": { value: `{${UNREAD_VARIABLE}.id}`, pattern: "did:*" },
+	"VariablesStepper-matches": { value: `{${UNREAD_VARIABLE}.id}`, pattern: `{${UNREAD_VARIABLE}.id}` },
 };
 
-/** The reads whose answer comes from records of a type of their own, such as an assertion or a step's record, so neither the record nor the variable changes it. */
+/** The reads whose answer comes from records of a type of their own, such as an assertion or a step's record, so neither the record nor the variable changes it. A call of `matches` states
+ *  its value and its pattern as data, so it reads no variable. */
 const OF_OTHER_TYPES: readonly string[] = [
 	"Haibun-assuming",
 	"Haibun-statesOutcome",
@@ -140,6 +141,7 @@ const OF_OTHER_TYPES: readonly string[] = [
 	"LogicStepper-featureEntails",
 	"ResourcesStepper-annotations",
 	"ResourcesStepper-checkCitations",
+	"VariablesStepper-matches",
 ];
 
 /** What a host adds to the walk: its steppers, the calls of their reads, those of them whose answer comes from records of other types, and the options it runs with. */

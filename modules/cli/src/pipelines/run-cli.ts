@@ -24,12 +24,13 @@ import { activeSitePrincipal, HAIBUN_SITE_KEY_ENV, resolveHostId, resolveSitePri
 import { holdModuleOptions, holdPortOffset } from "@haibun/core/lib/held-module-options.js";
 import { listedSteppers } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { getDefaultOptions, optionsByName, verifyRequiredOptions, verifyExtraOptions, errorDetail, createSteppers } from "@haibun/core/lib/domains/util.js";
-import { BaseOptions, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
+import { BaseOptions, baseOptionsByName, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { declaredPorts, offsetPorts, opensAPort } from "../domains/listening-ports.js";
 import { actualityTag } from "@haibun/core/lib/domains/ttag.js";
 import { Runner } from "@haibun/core/lib/pipelines/runner.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { FeatureVariables, secretsOf } from "@haibun/core/lib/feature-variables.js";
+import { settingSecrets } from "@haibun/core/lib/steps/derivations/setting-secrets.js";
 import { obscuredText } from "@haibun/core/lib/steps/derivations/obscured.js";
 import { Prompter } from "@haibun/core/lib/prompts/pipelines/prompter.js";
 import { getCoreDomains } from "@haibun/core/lib/pipelines/core-domains.js";
@@ -232,12 +233,14 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 
 		if (parsed.dryRun) return dryRun(featuresBackgrounds, evidence === undefined ? undefined : causes, policyConfig, featureFilter);
 
-		const { moduleOptions } = world;
+		const { moduleOptions, options, shared } = world;
 		const inherited = unreadInherited(world.options[INHERITED_OPTIONS], specl.moduleOptions, env, moduleOptions);
 		const csteppers = await pr.tryPhase("Steppers", async () => {
 			const s = await ports.steppers([...specl.steppers, ...parsed.withSteppers]);
 			verifyRequiredOptions(s, moduleOptions);
 			verifyExtraOptions(moduleOptions, s, inherited);
+			const declared = { ...baseOptionsByName(), ...optionsByName(createSteppers(s)) };
+			for (const settings of [env, options.envVariables ?? {}]) shared.stateSecrets(settingSecrets(declared, settings));
 			return s;
 		});
 
@@ -249,7 +252,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// Otherwise the file holds each feature's duration, and the commit holds the file, so its history holds the durations at each commit.
 		if (verification && result.featureResults.length > 0) {
 			// The launcher that handed the verification over reads the dependencies again once this process ends, and removes the record where one changed.
-			const redactions = [...new Set([...world.shared.secretTexts(), ...start.dotenvRedactions])];
+			const redactions = [...new Set([...world.shared.secretTexts(), ...start.addresses])];
 			ports.actualities.recordActuality(verification, result, world.runtime.levels, left, (text) => obscuredText(text, redactions));
 		}
 

@@ -9,13 +9,22 @@ import { DOMAIN_UNION } from "./domains.js";
 /** Name of the derived index key grouping records by WGS84 geographic cell. No record stores it directly. */
 export const SPATIAL_CELL_FIELD = "spatialCell";
 
-/** Returns the field names declared for `schema:latitude` and `schema:longitude`, when a type declares both. */
-export function coordinateFieldsOf(rels: Readonly<Record<string, string>> | undefined): { readonly latField: string; readonly lonField: string } | undefined {
+/** Refusal message for a persisted type declaring only one of `schema:latitude` or `schema:longitude`. */
+export const partialCoordinatesRefusal = (persistedAs: string, declared: string): string =>
+	`${persistedAs} declares ${declared} without its paired WGS84 coordinate. Declare both schema:latitude and schema:longitude, or neither`;
+
+/** Returns the field names declared for `schema:latitude` and `schema:longitude`, when a type declares both.
+ *  When `label` is passed and only one coordinate relation is declared, throws `partialCoordinatesRefusal`. */
+export function coordinateFieldsOf(rels: Readonly<Record<string, string>> | undefined, label?: string): { readonly latField: string; readonly lonField: string } | undefined {
 	if (rels === undefined) return undefined;
 	const entries = Object.entries(rels);
 	const latField = entries.find(([, rel]) => rel === LinkRelations.LATITUDE.rel)?.[0];
 	const lonField = entries.find(([, rel]) => rel === LinkRelations.LONGITUDE.rel)?.[0];
-	return latField !== undefined && lonField !== undefined ? { latField, lonField } : undefined;
+	if (latField !== undefined && lonField !== undefined) return { latField, lonField };
+	if (label !== undefined && (latField !== undefined || lonField !== undefined)) {
+		throw new Error(partialCoordinatesRefusal(label, latField ?? lonField ?? ""));
+	}
+	return undefined;
 }
 
 /** How a reader reaches a property: a filter compares it, or a search reads its text. A property that isn't reached either way is

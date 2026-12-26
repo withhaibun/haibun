@@ -19,6 +19,7 @@ import { attributedCall, callerAt, inCall, inStep, nestedOf, REQUEST_CALL, runAs
 import { mapDefinitionsToDomains } from "./domains.js";
 import { activeSitePrincipal } from "./host-id.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
+import { causeSaid } from "./refusal.js";
 import { REFUSAL_CAUSE } from "./refusal-terms.js";
 import { Access } from "./resources.js";
 import { AUTHORITY_KEY } from "./session-authority.js";
@@ -32,15 +33,21 @@ const [WREN, MALLORY, DELEGATE, MODEL] = ["did:web:wren.test", "did:key:mallory"
 const ISSUE = "Issuer:issue";
 const asked: TPartyAction = { did: WREN, action: ISSUE };
 
+const REVOKED = Symbol("a revoked root");
 const domains = mapDefinitionsToDomains([...WRITER_DEFINITIONS, OUTBOX_DEFINITION], resolveOrigin);
 
-/** A world with an empty store, whose verifier reads `delegated`, the keys that Wren delegated issuing to, as each is now. */
-function worldWhere(delegated: Set<string>) {
+/** A world with an empty store, whose verifier reads `delegated`, the keys that Wren delegated issuing to, as each is now, and `root`, who controls Wren's standing root, or that the root is revoked. */
+function worldWhere(delegated: Set<string>, root?: string | typeof REVOKED) {
 	const authority = new SessionAuthority(actualityClock());
 	authority.registerVerifier(
 		stubVerifier({
 			verify: () => Promise.resolve({ ok: false, error: "this test doesn't present evidence" }),
-			delegatedBy: ({ did, action }, delegates) => Promise.resolve((did === WREN && action === ISSUE && delegates.some((key) => delegated.has(key))) || FAKE_UNDELEGATED),
+			delegatedBy: ({ did, action }, delegates) => {
+				if (did !== WREN) return Promise.resolve(FAKE_UNDELEGATED);
+				const { delegatingStep, ...unrooted } = FAKE_UNDELEGATED;
+				const holds = delegates.some((key) => key === root || (action === ISSUE && delegated.has(key)));
+				return Promise.resolve(holds || { delegatingStep, ...(root === undefined ? unrooted : root === REVOKED ? {} : { controlledBy: root }) });
+			},
 		}),
 	);
 	const store = new QuadStore(newStoreChain(), TEST_LEVELS, () => readDeclarationsOf(domains));
@@ -108,6 +115,34 @@ describe("the party a call acts as", () => {
 		}
 	});
 
+	it("is one that a feature's statement names where no root states who controls it, this instance does, or its controller delegated the action to this instance, and no other", async () => {
+		const mallorys = worldWhere(new Set(), MALLORY);
+		expect(await itself(() => actingParty(worldWhere(new Set(), INSTANCE), asked))).toBe(WREN);
+		const refused = await itself(() => refusedOf(actingParty(mallorys, asked)));
+		expect(refused).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: WREN }, holder: INSTANCE, acting: { action: ISSUE, controlledBy: MALLORY } },
+			remedy: requestRemedy(ISSUE),
+		});
+		expect(refused?.message, "the delegation to make").toContain(`${MALLORY} can delegate ${ISSUE} over ${WREN} to ${INSTANCE}`);
+		expect(refused?.refused && causeSaid(refused.refused), "as a caller at another boundary reads it").toBe(
+			`${INSTANCE} doesn't act for ${WREN}, which ${MALLORY} controls. ${MALLORY} can delegate ${ISSUE} over ${WREN} to ${INSTANCE}`,
+		);
+		expect(await itself(() => refusedOf(actingParty(mallorys, { did: WREN }))), "without an action").toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+		expect(await itself(() => actingParty(worldWhere(new Set([INSTANCE]), MALLORY), asked))).toBe(WREN);
+		expect(await runInCall(personCall(WREN, [ISSUE]), () => actingParty(mallorys, asked)), "the party itself").toBe(WREN);
+		expect(await runInCall(personCall(MALLORY, [ISSUE]), () => actingParty(mallorys, asked)), "its controller").toBe(WREN);
+		const outsider = await runInCall(callerAt({ held: [EVERY_ACTION], principal: DELEGATE }), () => refusedOf(actingParty(mallorys, asked)));
+		expect(outsider, "a caller from outside").toEqual(await runInCall(callerAt({ held: [EVERY_ACTION], principal: DELEGATE }), () => refusedOf(actingParty(NONE, asked))));
+	});
+
+	it("is nobody but the party itself once the party's root is revoked, a feature's statement neither, whether an action is stated or not", async () => {
+		const withdrawn = worldWhere(new Set(), REVOKED);
+		for (const source of [asked, { did: WREN }])
+			expect(await itself(() => refusedOf(actingParty(withdrawn, source)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: WREN }, holder: INSTANCE } });
+		expect(await runInCall(personCall(MALLORY, [ISSUE]), () => refusedOf(actingParty(withdrawn, asked)))).toMatchObject({ refused: { holder: MALLORY } });
+		expect(await itself(() => actingParty(withdrawn, { did: INSTANCE })), "this instance's own identity").toBe(INSTANCE);
+	});
+
 	it.each<[string, TCallContext]>([
 		["a person's key that holds the action", personCall(MALLORY, [ISSUE])],
 		["a key that holds every action", callerAt({ held: [EVERY_ACTION], principal: MALLORY })],
@@ -145,6 +180,24 @@ describe("the party a call acts as", () => {
 		expect(await runInCall(confined, () => refusedOf(actingParty(NONE, { did: instance, action: ISSUE }))), "a chain over one audience").toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.unheld },
 		});
+	});
+
+	it("is an address this instance serves, such as a group's actor, for a caller whose chain from the instance's root covers the address and allows the action", async () => {
+		const [SITE, GROUP] = ["https://wren.test", "https://wren.test/actors/group"];
+		const descends = (call: TCallContext): TCallContext => ({ ...call, restsOn: call.restsOn && { ...call.restsOn, controllers: [INSTANCE, MALLORY] } }) as TCallContext;
+		const named = (call: TCallContext, did: string, action = ISSUE) =>
+			runInCall(inStep(call, { seqPath: "1", reportsAt: undefined, servedAt: [SITE] }), () => refusedOf(actingParty(NONE, { did, action })));
+		const holding = descends(personCall(MALLORY, [ISSUE]));
+		const confinedTo = (audience: string) => ({ ...holding, readScope: { ceiling: undefined, audience } });
+		for (const call of [holding, confinedTo(GROUP)]) expect(await named(call, GROUP)).toBeUndefined();
+		const refused = { refused: { cause: REFUSAL_CAUSE.unheld } };
+		expect(await named(holding, GROUP, "Issuer:revoke"), "an action the chain doesn't allow").toMatchObject(refused);
+		expect(await named(confinedTo(`${SITE}/actors/other`), GROUP), "a chain over another group").toMatchObject(refused);
+		expect(await named(holding, "https://elsewhere.test/actors/group"), "an address of another host").toMatchObject(refused);
+		expect(await named(personCall(MALLORY, [ISSUE]), GROUP), "a chain from another root").toMatchObject(refused);
+		// A turn acts by the delegation to its own key, and not by its asker's.
+		expect(await named(attributedCall(holding, MODEL), GROUP), "a turn without a delegation").toMatchObject(refused);
+		expect(await named({ ...attributedCall(holding, MODEL), delegation: { label: "Capability", id: "urn:turn" } } as TCallContext, GROUP)).toBeUndefined();
 	});
 
 	it("isn't one for a model's turn, in a feature that holds every action or for a caller that acts as the party, unless a delegation names the agent", async () => {

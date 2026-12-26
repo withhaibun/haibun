@@ -85,8 +85,7 @@ export class BindingValues {
 
 	/** A template of `domain` with each name in braces given its value as `writes` writes it. */
 	private async filled(template: string, writes: TValueWriter, domain: string): Promise<TRead> {
-		const filled = await this.world.shared.interpolate(template, this.featureStep, { writes });
-		return "error" in filled ? { refused: filled.error } : { ...filled, domain };
+		return { ...(await this.world.shared.interpolate(template, this.featureStep, writes)), domain };
 	}
 
 	/** The value a name names: a waypoint's or a quantifier's argument, a variable, a path into one, or an environment variable. */

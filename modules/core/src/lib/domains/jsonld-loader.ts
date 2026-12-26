@@ -73,9 +73,12 @@ export function registeredDocument(url: string): LoaderResult | undefined {
 export const unregisteredDocumentRefusal = (url: string): string =>
 	`a JSON-LD document for ${url} isn't registered. Register it with registerContext or registerKeyDocument before loading it`;
 
-/** Returns the document `registeredDocument` returns for a URL. Rejects an unregistered URL. */
+/** What a check reads, such as a context, a key's document or a revocation, that couldn't be read. A check that ends with it established nothing, so its verdict is unknown. */
+export class UnreadEvidence extends Error {}
+
+/** Returns the document `registeredDocument` returns for a URL. Rejects an unregistered URL with `UnreadEvidence`. */
 export function documentLoader(url: string): Promise<LoaderResult> {
 	const held = registeredDocument(url);
-	if (held === undefined) return Promise.reject(new Error(unregisteredDocumentRefusal(url)));
+	if (held === undefined) return Promise.reject(new UnreadEvidence(unregisteredDocumentRefusal(url)));
 	return Promise.resolve(held);
 }

@@ -7,6 +7,7 @@ import { callerAt, RUN_AUTHORITY, runInCall } from "../domains/capability-contex
 import { engineFieldsOf, recordWriterOf, topologyEdges } from "../domains/domain-topology.js";
 import { AccessQuery, edgeRanges, isPersisted, type TRegisteredDomain } from "../domains/resources.js";
 import { ENGINE_WRITE_ISSUE, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
+import { derivedId } from "../records/derivations/unit-parts.js";
 import { NODE_KEY, referenceTo, WRITE_VERB, type TNode, type TWritePort } from "../records/domains/unit.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
@@ -21,14 +22,25 @@ const UNHELD = "unheld";
 type TDomains = Readonly<Record<string, TRegisteredDomain>>;
 
 /** What a declaration marks, of a record the store holds: the record, or the value a write states of one of its properties or edges beside the one it holds. */
-type TMark = { label: string; id: string; accessLevel: unknown; keys?: Readonly<Record<string, unknown>>; field?: { name: string; held: unknown; other: unknown } };
+type TMark = {
+	label: string;
+	id: string;
+	accessLevel: unknown;
+	keys?: Readonly<Record<string, unknown>>;
+	field?: { name: string; held: unknown; other: unknown; names?: boolean };
+};
 
-/** The writes of the port that change what a declaration marks, each by its method. A record of a type that derives its id from its keys is named by the keys it holds. A key names a record, so another
- *  value of a marked key is that of a record the store doesn't hold. */
+/** The writes of the port that change what a declaration marks, each by its method. A record of a type that derives its id from its keys is named by the keys it holds. A field that its id is
+ *  derived from `names` it, so another value of a marked one is that of a record the store doesn't hold. */
 const writesOf = (store: IQuadStore, { label, id, accessLevel, keys, field }: TMark) => {
-	const keyed = field !== undefined && keys !== undefined && field.name in keys;
+	const keyed = field?.names === true;
 	const node = (named: string, value: unknown): TNode =>
-		({ [NODE_KEY.type]: label, ...(keyed ? {} : (keys ?? { [NODE_KEY.id]: named })), accessLevel, ...(field === undefined ? {} : { [field.name]: value }) }) as TNode;
+		({
+			[NODE_KEY.type]: label,
+			...(keys === undefined ? { [NODE_KEY.id]: named } : named === UNHELD ? Object.fromEntries(Object.keys(keys).map((key) => [key, UNHELD])) : keys),
+			accessLevel,
+			...(field === undefined ? {} : { [field.name]: value }),
+		}) as TNode;
 	const changed = node(id, field?.held === undefined || keyed ? field?.other : null);
 	const held = { label, id };
 	return {
@@ -57,7 +69,8 @@ async function unrefusedByMark(store: IQuadStore, domains: TDomains, given: TEve
 		for (const name of Object.keys(engineFieldsOf(topology) ?? {})) {
 			const range = edges[name] === undefined ? undefined : edgeRanges(edges[name]).find((each) => types.has(each));
 			const other = edges[name] === undefined ? UNHELD : referenceTo(range ?? given.anyType, UNHELD);
-			marks.push({ ...mark, field: { name, held: record?.[name], other } });
+			const names = keys.keys !== undefined && derivedId(label, topology.keys, { ...keys.keys, [name]: other }) !== id;
+			marks.push({ ...mark, field: { name, held: record?.[name], other, names } });
 		}
 	}
 	const unrefused: Record<string, string[]> = {};

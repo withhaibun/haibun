@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { AUTHORITY_CAPABILITIES } from "../lib/domains/actions.js";
 import { SIGNER_FIELD } from "../lib/domains/authority-types.js";
-import { callSigner, runAsInstance, runInCall, verifiedCallerAt } from "../lib/domains/capability-context.js";
+import { requestInCall, runAsInstance, runInCall, verifiedCallerAt } from "../lib/domains/capability-context.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { REMEDY } from "../lib/domains/refusal-terms.js";
 import { PRINCIPAL_LABEL } from "../lib/domains/resources.js";
@@ -37,8 +37,8 @@ describe("AuthorityStepper signingAs", () => {
 	it("chooses a held signer stated by the registered invoker's signers()", async () => {
 		const stepper = await steppedWithInvoker(HELD);
 		const within = (await itself(() => opened(stepper, HELD))) as (run: () => unknown) => unknown;
-		expect(callSigner(), "no key is named outside the step").toBeUndefined();
-		expect(await itself(() => within(() => callSigner()))).toBe(HELD);
+		expect(requestInCall(), "no key is named outside the step").toEqual({ signer: undefined });
+		expect(await itself(() => within(() => requestInCall()))).toEqual({ signer: HELD });
 	});
 
 	it("refuses a key signers() doesn't state, with unheld and an edit remedy naming key", async () => {

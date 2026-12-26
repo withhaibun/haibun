@@ -12,7 +12,7 @@ import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { resolveSitePrincipal } from "../lib/domains/host-id.js";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "../lib/steps/domains/stepper.js";
 import { Access, NOTE_LABEL, LinkRelations, AccessQuery } from "../lib/domains/resources.js";
-import { getAuthority } from "../lib/domains/session-authority.js";
+import { getAuthority, heldAuthority } from "../lib/domains/session-authority.js";
 import { EVERY_ACTION, readAction } from "../lib/domains/actions.js";
 import type { TAuthorityEvidence } from "../lib/domains/authority-types.js";
 import { stubVerifier } from "../lib/test/fake-authority.js";
@@ -23,12 +23,12 @@ import AuthorityStepper from "./authority-stepper.js";
 import ResourcesStepper from "./resources-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
-import { admitOpening } from "../lib/domains/capability-context.js";
-import { requestRemedy } from "../lib/transport/domains/rpc-wire.js";
+import { admitOpening, callerAt, runInCall } from "../lib/domains/capability-context.js";
+import { PROVE_KEY, requestRemedy } from "../lib/transport/domains/rpc-wire.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "../lib/domains/caveats.js";
 import { actionOK } from "../lib/domains/util.js";
 import { causeSaid, EXCEEDED_BOUND } from "../lib/domains/refusal.js";
-import { REFUSAL_CAUSE } from "../lib/domains/refusal-terms.js";
+import { REFUSAL_CAUSE, RELOAD, REMEDY } from "../lib/domains/refusal-terms.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 
 const TEST_NODE_LABEL = "TestNode";
@@ -157,6 +157,28 @@ holding capability cap over "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" w
 		const refusals = result.featureResults.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [{ refused: sr.refused, remedy: sr.remedy }])));
 		const refused = { cause: REFUSAL_CAUSE.exceeds, bound: CAVEAT_TYPE.portRange, stated: "9000", held: "8000 to 8099" };
 		expect(refusals).toContainEqual({ refused, remedy: requestRemedy(CAVEATED_ACTION.listen) });
+	});
+
+	it("refuses a document that isn't a capability, a caller that proved no key and a capability over another audience than the call's, each by its cause and its remedy", async () => {
+		const [own, other] = ["https://a.example/actors/own", "https://a.example/actors/other"];
+		const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "none" });
+		const [stepper, logic] = [new AuthorityStepper(), new LogicStepper()];
+		for (const loaded of [stepper, logic]) await loaded.setWorld(world, [stepper, logic]);
+		heldAuthority(world.runtime, "a test's capability").registerVerifier(
+			stubVerifier({ verify: () => Promise.resolve({ ok: true, allowedAction: [EVERY_ACTION], audience: other }) }),
+		);
+		const opened = (caller: Parameters<typeof callerAt>[0], cap: unknown) =>
+			runInCall(callerAt(caller), () => stepper.steps.holdingCapability.context({ cap, target: "urn:res:1", what: undefined } as never, undefined as never));
+		const held = [EVERY_ACTION];
+		expect(await opened({ held, principal: SUBKEY_DID }, {}), "the document").toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: "cap" },
+			remedy: { do: REMEDY.edit, field: "cap" },
+		});
+		expect(await opened({ held, principal: undefined }, CAP_JSON), "the caller").toEqual({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
+		expect(await opened({ held, principal: SUBKEY_DID, audience: own }, CAP_JSON), "the audience").toEqual({
+			refused: { cause: REFUSAL_CAUSE.mismatch, field: "audience", expected: own, stated: other },
+			remedy: RELOAD.authority,
+		});
 	});
 
 	it("fails the step and doesn't write a record when the registered verifier rejects the signed capability", async () => {

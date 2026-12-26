@@ -12,15 +12,16 @@ import VariablesStepper, {
 	variableUnsetEnvRefusal,
 	VALUE_TAKEN_REMEDY,
 } from "./variables-stepper.js";
-import { Origin } from "../lib/domains/protocol.js";
+import { OK, Origin } from "../lib/domains/protocol.js";
+import { TEST_STEP } from "../lib/test/test-step.js";
 import Haibun from "./haibun-stepper.js";
 import WayfareStepper from "./wayfare-stepper.js";
 import { OBSCURED_VALUE } from "../lib/steps/domains/secrets.js";
 import { STORAGE_FILES } from "../lib/domains/storage-port.js";
 import { AStepper, StepperKinds, declareSteps, type IStepperCycles } from "../lib/steps/domains/stepper.js";
-import { fieldMissingSaid, notSetRefusal, SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
+import { fieldMissingSaid, notSetRefusal, placeholderUnsetSaid, SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
 import { invalidFieldLead } from "../lib/domains/refusal.js";
-import { createEnumDomainDefinition, DOMAIN_BINDING_VALUE, registerDomains, registeredDomain, unregisteredDomainUseRefusal } from "../lib/domains/domains.js";
+import { createEnumDomainDefinition, DOMAIN_BINDING_VALUE, DOMAIN_JSON, registerDomains, registeredDomain, unregisteredDomainUseRefusal } from "../lib/domains/domains.js";
 import { notMembersRefusal, RANDOM_CHARACTERS_REFUSED, unquotedTextRefusal } from "../lib/steps/domains/binding.js";
 import { boundAgainRefusal } from "../lib/steps/derivations/block-names.js";
 import { TEST_BASE } from "../lib/test/resolver-features.js";
@@ -35,7 +36,7 @@ import EventCollectorStepper from "../lib/test/EventCollectorStepper.js";
 import { dispatchStep } from "../lib/actuality/pipelines/step-dispatch.js";
 import { DECLARE_FIELD } from "../lib/actuality/pipelines/declared-types.js";
 import { buildFeatureStepForTransport } from "../lib/steps/pipelines/call-step.js";
-import { StepRegistry } from "../lib/steps/pipelines/step-registry.js";
+import { StepRegistry, stepThrewSaid } from "../lib/steps/pipelines/step-registry.js";
 import { addStepperConcerns } from "../lib/actuality/pipelines/executor.js";
 import { typeCollectionRemedy } from "../lib/domains/references.js";
 import { UNREAD_ISSUE } from "../lib/steps/derivations/read-statement.js";
@@ -566,22 +567,84 @@ variable x is "1"`;
 	});
 });
 
-describe("matches with brace-bearing text", () => {
-	it("a value containing a literal {X} matches a brace-free pattern", async () => {
-		const content = `given reply as "the \\{StepperName} echoed"\nmatches reply with "the * echoed"`;
-		expect((await passWithDefaults(content, steppers)).ok).toBe(true);
+describe("a text in quotes", () => {
+	const SET = 'given who as "Ada"\ngiven x as "hello Ada"';
+	/** Each comparison of the variable `x` with a text, which holds for `hello Ada`. */
+	const COMPARISONS = {
+		is: (text: string) => `variable x is "${text}"`,
+		contains: (text: string) => `variable x contains "${text}"`,
+		matches: (text: string) => `matches x with "${text}"`,
+		"matches a text": (text: string) => `matches "${text}" with x`,
+		"is in": (text: string) => `"${text}" is in greetings`,
+	};
+	const GREETINGS = 'declare set greetings as "hello Ada" and "bye"';
+	const lines = (...after: string[]) => [GREETINGS, SET, ...after].join("\n");
+
+	it.each(Object.entries(COMPARISONS))("has each name in braces filled before `%s` compares it", async (_name, comparing) => {
+		expect((await passWithDefaults(lines(comparing("hello {who}")), steppers)).ok).toBe(true);
+		expect((await failWithDefaults(lines(`not that ${comparing("hello {who}")}`), steppers)).ok, "its negation is false").toBe(false);
 	});
-	it("a pattern containing a literal {X} matches the same literal", async () => {
-		const content = `given reply as "the \\{StepperName} echoed"\nmatches reply with "the {StepperName} echoed"`;
-		expect((await passWithDefaults(content, steppers)).ok).toBe(true);
+
+	it.each(Object.entries(COMPARISONS))("that holds a name which isn't set leaves `%s` unknown, and so its negation", async (_name, comparing) => {
+		for (const line of [comparing("hello {nobody}"), `not that ${comparing("hello {nobody}")}`]) {
+			const { failure } = await failWithDefaults(lines(line), steppers);
+			expect(failure?.error.message, line).toContain(placeholderUnsetSaid("nobody"));
+		}
 	});
-	it("a resolvable {var} in the pattern still resolves", async () => {
-		const content = `given who as "Ada"\ngiven reply as "hello Ada"\nmatches reply with "hello {who}"`;
-		expect((await passWithDefaults(content, steppers)).ok).toBe(true);
+
+	it("states a name in braces after a backslash, and holds braces around anything else as text", async () => {
+		const text = "at \\{who} \\d{3}";
+		const after = [`given y as "${text}"`, `variable y is "${text}"`, `variable y contains "\\{who}"`, `matches y with "* \\d{3}"`, `not that variable y contains "{who}"`];
+		expect((await passWithDefaults(lines(...after), steppers)).ok).toBe(true);
 	});
-	it("a wrong match still fails", async () => {
-		const content = `given reply as "the \\{StepperName} echoed"\nmatches reply with "totally different"`;
-		expect((await failWithDefaults(content, steppers)).ok).toBe(false);
+
+	it("that is one name in braces is refused as any other text whose name isn't set", async () => {
+		const said = async (text: string) => String((await failWithDefaults(lines(`matches x with "${text}"`), steppers)).failure?.error.message);
+		expect((await said("{nobody}")).replaceAll('"{nobody}"', "")).toBe((await said("a {nobody}")).replaceAll('"a {nobody}"', "").replaceAll("a {nobody}", "{nobody}"));
+		expect(await said("{nobody}")).toContain(placeholderUnsetSaid("nobody"));
+	});
+
+	it("has a set's members filled as the line that declares the set runs", async () => {
+		const declared = 'declare set people as "{who}" and "Grace"';
+		expect((await passWithDefaults(lines(declared, "who is in people"), steppers)).ok).toBe(true);
+		expect((await failWithDefaults(lines('declare set people as "{nobody}"'), steppers)).ok).toBe(false);
+	});
+
+	it("takes a value's own braces as the value states them, since a value is data", async () => {
+		const after = ['given y as "\\{who}"', 'variable y is "\\{who}"', 'given z as "of {y}"', 'variable z is "of \\{who}"', "matches y with y"];
+		expect((await passWithDefaults(lines(...after), steppers)).ok).toBe(true);
+	});
+});
+
+describe("the JSON that a line states for a parameter", () => {
+	let taken: unknown[] = [];
+	class TakesJson extends AStepper {
+		description = TEST_STEP;
+		steps = declareSteps({ takes: { description: TEST_STEP, gwta: `take {held: ${DOMAIN_JSON}}`, action: ({ held }) => Promise.resolve((taken.push(held), OK)) } });
+	}
+
+	it.each([
+		["a text that states another field", 'given x as "1, \\"b\\": 2"', 'take {"a": {x}}', { a: '1, "b": 2' }],
+		["a text within a string", 'given x as "t\\", \\"b\\": \\"2"', 'take {"a": "{x}"}', { a: 't", "b": "2' }],
+		["a text in a list", 'given x as "2, 3"', "take [{x}]", ["2, 3"]],
+		["a number", "given x as 5", 'take {"a": {x}}', { a: 5 }],
+		["a record", 'given x as {"q": 1}', 'take {"a": {x}}', { a: { q: 1 } }],
+	])("holds the value of a name in braces as the one value of its place, for %s", async (_name, given, takes, held) => {
+		taken = [];
+		const { ok, failure } = await passWithDefaults(`${given}\n${takes}`, [...steppers, TakesJson]);
+		expect(ok, failure?.error.message).toBe(true);
+		expect(taken).toEqual([held]);
+	});
+});
+
+describe("a comparison with a value that the variable's domain rejects", () => {
+	it.each(["is", "is less than", "is more than"])("is unknown for `%s`, with the refusal a binding of the value has", async (compares) => {
+		const declared = 'declare ordered set size as "small" and "large"\ngiven s as size:"small"';
+		for (const line of [`variable s ${compares} "many"`, `not that variable s ${compares} "many"`]) {
+			const { failure } = await failWithDefaults(`${declared}\n${line}`, steppers);
+			expect(failure?.error.message, line).toContain(domainRejectsValueLead("size", "s"));
+			expect(failure?.error.message, line).not.toContain(stepThrewSaid(""));
+		}
 	});
 });
 
@@ -625,6 +688,11 @@ describe("a source property compared at the source", () => {
 	it("checks a property through the domain's evaluator, without copying it", async () => {
 		const res = await passWithDefaults(`given f as file-path:"a.txt"\nvariable f.text contains "ααα"`, withStorage);
 		expect(res.ok).toBe(true);
+	});
+
+	it("matches a text in quotes as the text it is, and not as the path to a property", async () => {
+		const res = await passWithDefaults(`given f as file-path:"a.txt"\nmatches "f.text" with "f.*"\nnot that matches "f.text" with "*α*"`, withStorage);
+		expect(res.ok, JSON.stringify(res.failure)).toBe(true);
 	});
 
 	it("matches a property's text through the evaluator, without copying it", async () => {

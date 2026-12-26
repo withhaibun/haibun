@@ -4,7 +4,7 @@
  */
 import type { TRuntime } from "../actuality/domains/world.js";
 import type { IAuthority, TRequestSigner } from "./authority-types.js";
-import { isNested, type TCallContext } from "./capability-context.js";
+import { isNested, type TCallContext, type TRequestFor } from "./capability-context.js";
 
 export const AUTHORITY_KEY = "authority";
 
@@ -27,8 +27,8 @@ export async function lapseOf(runtime: TRuntime, call: TCallContext | undefined)
 	return await heldAuthority(runtime, "checking the chain a nested call rests on").lapsed(call.restsOn);
 }
 
-/** Returns the signer a client in this process uses for its requests to other hosts. The signer reads actuality's
+/** Returns the signer a client in this process uses for its requests to other hosts, each the act that `actOf` states as it is sent. The signer reads actuality's
  *  authority at each call, so a client created before the invoker's registration still signs with that invoker. */
-export function requestSigner(runtime: TRuntime): TRequestSigner {
-	return (request, action, delegator) => heldAuthority(runtime, `invoking ${action} at ${request.url}`).signRequest(request, action, delegator);
+export function requestSigner(runtime: TRuntime, actOf: () => TRequestFor): TRequestSigner {
+	return async (request, action) => await heldAuthority(runtime, `invoking ${action} at ${request.url}`).signRequest(request, action, actOf());
 }

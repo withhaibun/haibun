@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { build } from "esbuild";
 import { runInNewContext } from "node:vm";
-import { buildInMemory, lazyLoadsStatic, nodeEnvDefine, testsForChangedSources, type TBundle } from "./bundles.ts";
+import { buildInMemory, ensureBuilt, lazyLoadsStatic, nodeEnvDefine, splitBundleRefusal, testsForChangedSources, type TBundle } from "./bundles.ts";
 
 const DEV_MODE = join(import.meta.dirname, "../../../core/src/lib/domains/dev-mode.ts");
 
@@ -90,5 +90,36 @@ describe("the tests that a changed source selects", () => {
 		expect(await testsForChangedSources(dir, [bundle], ["loaded.ts"], dir)).toEqual(["entry.test.ts"]);
 		expect(await testsForChangedSources(dir, [bundle], ["apart.ts"], dir)).toEqual([]);
 		expect(existsSync(join(dir, "build"))).toBe(false);
+	});
+});
+
+describe("a bundle that a test builds where a source changed", () => {
+	const bundle: TBundle = { entryPoints: [{ out: "entry", in: "entry.ts" }], outdir: "build", splitting: false, sourcemap: false };
+	const touched = () => {
+		const later = new Date(Date.now() + 60_000);
+		utimesSync(join(dir, "loaded.ts"), later, later);
+	};
+
+	it("replaces the built file whole, so a process that is reading it reads one build", async () => {
+		dir = mkdtempSync(join(tmpdir(), "ensured-"));
+		for (const [name, text] of Object.entries({ ...SOURCES, "tsconfig.json": "{}" })) writeFileSync(join(dir, name), text);
+		await ensureBuilt(dir, [bundle]);
+		const before = readFileSync(join(dir, "build/entry.js"), "utf8");
+		const reading = openSync(join(dir, "build/entry.js"), "r");
+		try {
+			writeFileSync(join(dir, "loaded.ts"), `${SOURCES["loaded.ts"]}\nglobalThis.later = "the later build";\n`);
+			touched();
+			await ensureBuilt(dir, [bundle]);
+			expect(readFileSync(reading, "utf8")).toBe(before);
+		} finally {
+			closeSync(reading);
+		}
+		expect(readFileSync(join(dir, "build/entry.js"), "utf8")).toContain("the later build");
+		expect(readdirSync(join(dir, "build")).sort()).toEqual(["entry.js", "metafiles"]);
+	});
+
+	it("isn't one that loads chunks, as the page that a server serves does", async () => {
+		dir = mkdtempSync(join(tmpdir(), "ensured-"));
+		await expect(ensureBuilt(dir, [{ ...bundle, splitting: { chunkDir: "chunks" } }])).rejects.toThrow(splitBundleRefusal("build"));
 	});
 });

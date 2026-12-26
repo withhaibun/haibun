@@ -45,6 +45,7 @@ import { callLevelOf } from "@haibun/core/lib/domains/capability-context.js";
 import { recordChange, UNITS_GIVEN } from "@haibun/core/lib/steps/domains/contract.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import { quotedTerm } from "@haibun/core/lib/steps/domains/quoted-term.js";
 import WebServerStepper from "./web-server-stepper.js";
 
 /** The host's id, which `on host` names and its handshake states. */
@@ -150,6 +151,11 @@ class Probe extends AStepper {
 		},
 		a: { description: TEST_STEP, gwta: "probe a", capability: PROBE.a, action: async () => OK },
 		b: { description: TEST_STEP, gwta: "probe b", capability: PROBE.b, action: async () => OK },
+		refuses: {
+			description: TEST_STEP,
+			gwta: `probe refuses {value: ${DOMAIN_TEXT}}`,
+			action: ({ value }: { value: string }) => Promise.resolve(actionNotOK(`the probe doesn't take ${value}`)),
+		},
 		undecided: { description: TEST_STEP, gwta: "probe undecided", action: async () => ({ ...actionNotOK("no assertion"), verdict: VERDICT.unknown }) },
 	});
 }
@@ -200,6 +206,8 @@ describe("a statement on another host", () => {
 		await hostRan;
 	});
 
+	/** The events that the last launcher logged, and its world. */
+	const launcher: { events: THaibunEvent[]; world?: TWorld } = { events: [] };
 	/** The result of each line of a launcher's feature, which signs its calls to the host as `holder`. */
 	const launched = async (holder: THolder, lines: string[]): Promise<TStepResult[]> => {
 		const url = `http://localhost:${port}`;
@@ -212,6 +220,8 @@ describe("a statement on another host", () => {
 			description = "Signs this process's requests as one holder.";
 			async setWorld(world: TWorld, steppers: AStepper[]) {
 				await super.setWorld(world, steppers);
+				Object.assign(launcher, { events: [], world });
+				world.eventLogger.subscribe((event) => void launcher.events.push(event));
 				heldAuthority(world.runtime, "signing the launcher's requests").registerInvoker(new FakeInvoker(holder.name));
 			}
 			steps = declareSteps({});
@@ -289,6 +299,20 @@ describe("a statement on another host", () => {
 		]);
 		expect(last.ok, JSON.stringify(last)).toBe(true);
 		expect(READ).toEqual([SUPPLIED, SUPPLIED]);
+	});
+
+	it.each([
+		["a line that binds it there", "given z as", true],
+		["a line whose refusal quotes it", "probe refuses", false],
+	])("holds no text of a secret that it sends in %s, in the launcher's events, records and results", async (_name, line, ok) => {
+		const secret = `low "tide" at the pier`;
+		const results = await launched(HOLDER.every, [`given password as ${quotedTerm(secret)}`, `on host ${HOST}, ${line} "{password}"`]);
+		expect(results.at(-1)?.ok, JSON.stringify(results.at(-1))).toBe(ok);
+		const { world, events } = launcher;
+		if (world === undefined) throw new Error("the launcher didn't start");
+		const records = await world.shared.getStore().query({});
+		expect([events.length, records.length].every((count) => count > 0)).toBe(true);
+		for (const text of ["tide", "pier"]) expect(JSON.stringify([results, events, records]), text).not.toContain(text);
 	});
 
 	it("sends a modifier's value to the host as a parameter of its step", async () => {

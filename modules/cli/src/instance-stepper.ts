@@ -94,7 +94,7 @@ import type { TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-r
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import type { TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { INSTANCE_LABEL, INSTANCE_LEVEL, instanceRecordDomainDefinition, instanceServes, instanceSubject } from "./domains/instance.js";
-import { inCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
+import { inCall, requestInCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { admitStart, recordedOutcome, serverOf, type TRunServer } from "./pipelines/run-conditions.js";
 import { recordedFailures, verifiedFields, writeWaypointAssertions, RunRecording } from "./pipelines/run-records.js";
 import {
@@ -990,7 +990,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Registers the steps of the host at `url` in this process, under the host id from its handshake. */
 	private async registerHost(url: string): Promise<void> {
 		const world = this.getWorld();
-		const rpc = supervisorPorts.hosts.steps(url, requestSigner(world.runtime));
+		const rpc = supervisorPorts.hosts.steps(url, requestSigner(world.runtime, requestInCall));
 		runRegistry(world).inject(remoteTools(rpc, url, await readRemoteHost(rpc, url)));
 	}
 

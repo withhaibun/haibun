@@ -8,7 +8,7 @@ import {
 	invalidHoldExpiryRefusal,
 	noSignerRefusal,
 } from "./session-authority.js";
-import { readingAt, runAuthorizedWith, runAsInstance, runInCall, runReadingAt } from "../domains/capability-context.js";
+import { readingAt, requestInCall, runAuthorizedWith, runAsInstance, runInCall, runReadingAt } from "../domains/capability-context.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
 import { runSigningAs } from "../domains/acting-party.js";
 import { EVERY_ACTION, readAction } from "../domains/actions.js";
@@ -210,27 +210,26 @@ describe("SessionAuthority", () => {
 		const request: TOutgoingRequest = { method: "POST", url: "http://peer.example/rpc/m", headers: { "content-type": "application/json" }, body: "{}" };
 
 		it("refuses to sign when a signer isn't registered, and names the action and the URL", () => {
-			expect(() => new SessionAuthority(actualityClock()).signRequest(request, "Peer:act")).toThrow(noSignerRefusal("Peer:act", request.url));
+			expect(() => new SessionAuthority(actualityClock()).signRequest(request, "Peer:act", requestInCall())).toThrow(noSignerRefusal("Peer:act", request.url));
 		});
 
 		it("passes the request, the action and the caller it acts for to the registered invoker, and exposes its held signers", async () => {
 			const authority = new SessionAuthority(actualityClock());
 			expect(authority.signers()).toEqual([]);
 			authority.registerInvoker({
-				sign: (signed, action, { delegator, signer }) =>
-					Promise.resolve({ ...signed.headers, "capability-invocation": `signed action="${action}" for ${delegator} as ${String(signer)}` }),
+				sign: (signed, action, act) => Promise.resolve({ ...signed.headers, "capability-invocation": `signed action="${action}" for ${JSON.stringify(act)}` }),
 				signers: () => ["did:key:first", "did:key:second"],
 			});
 			expect(authority.signers()).toEqual(["did:key:first", "did:key:second"]);
-			expect(await authority.signRequest(request, "Peer:act", "did:a")).toEqual({
+			expect(await authority.signRequest(request, "Peer:act", { delegator: "did:a" })).toEqual({
 				"content-type": "application/json",
-				"capability-invocation": 'signed action="Peer:act" for did:a as undefined',
+				"capability-invocation": 'signed action="Peer:act" for {"delegator":"did:a"}',
 			});
 			const world = getDefaultWorld();
 			const itself = activeSitePrincipal(world);
-			expect(await runAsInstance(() => runSigningAs(world, { did: itself }, () => authority.signRequest(request, "Peer:act", "did:a"))), "the key the call names").toEqual({
+			expect(await runAsInstance(() => runSigningAs(world, { did: itself }, () => authority.signRequest(request, "Peer:act", requestInCall()))), "the key the call names").toEqual({
 				"content-type": "application/json",
-				"capability-invocation": `signed action="Peer:act" for did:a as ${itself}`,
+				"capability-invocation": `signed action="Peer:act" for {"signer":"${itself}"}`,
 			});
 		});
 	});

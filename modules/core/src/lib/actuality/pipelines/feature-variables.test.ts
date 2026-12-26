@@ -247,7 +247,7 @@ describe("FeatureVariables", () => {
 			const obj = { foo: "bar", nested: { value: true } };
 			await variables.setJSON("myJson", { ...obj, [TRACE_SEQ_PATH]: [1, 2], [HYPERMEDIA.TYPE]: "test-domain", [HYPERMEDIA.LINKS]: {} }, Origin.var, mockFeatureStep);
 			const filled = await variables.interpolate('{"carried":{myJson},"inner":{myJson.nested}}', mockFeatureStep);
-			expect("value" in filled ? JSON.parse(filled.value) : filled).toEqual({ carried: obj, inner: obj.nested });
+			expect(JSON.parse(filled.value)).toEqual({ carried: obj, inner: obj.nested });
 		});
 
 		it("fills a template in one pass, so a name in braces that a value holds stays as the value states it", async () => {
@@ -448,7 +448,7 @@ describe("FeatureVariables", () => {
 			expect((await read(Access.public)).value, "a call that reads public records alone").toBeUndefined();
 			const confined = callerAt({ held: [readAction(Access.private)], principal: undefined, reads: [NOTE_LABEL] });
 			expect((await runInCall(confined, named)).value, "a call that reads the private records of one type alone").toBeUndefined();
-			await runReadingAt(Access.public, async () => expect(await variables.interpolate("{MAIL_PASSWORD}")).toEqual({ error: placeholderUnsetSaid("MAIL_PASSWORD") }));
+			await runReadingAt(Access.public, async () => await expect(variables.interpolate("{MAIL_PASSWORD}")).rejects.toThrow(placeholderUnsetSaid("MAIL_PASSWORD")));
 		});
 	});
 

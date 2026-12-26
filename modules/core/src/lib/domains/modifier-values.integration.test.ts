@@ -67,6 +67,7 @@ describe("a modifier's value that a variable states", () => {
 	it.each([
 		["a backticked variable", "probe notes because `why`"],
 		["a variable written into a quoted value", 'probe notes because "{why}"'],
+		["a variable written beside the words of a quoted value", 'probe notes because "it is {why}"'],
 	])("states no other modifier, as %s whose value ends a quoted value and names one", async (_form, line) => {
 		received.length = 0;
 		const ran = await failWithDefaults(`given why as ${JSON.stringify(CLOSING)}\n${line}`, STEPPERS);
@@ -74,11 +75,11 @@ describe("a modifier's value that a variable states", () => {
 		expect(received).toEqual([]);
 	});
 
-	it("isn't written into a quoted value that holds words beside the variable's name, so the value's text is never read as a line's", async () => {
+	it("is written beside the words of a quoted value", async () => {
 		received.length = 0;
-		const ran = await passWithDefaults(`given why as ${JSON.stringify(CLOSING)}\nprobe notes because "it is {why}"`, STEPPERS);
+		const ran = await passWithDefaults(`given why as "late"\nprobe notes because "it is {why}"`, STEPPERS);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
-		expect(received).toEqual([{ reason: "it is {why}", instance: undefined }]);
+		expect(received).toEqual([{ reason: "it is late", instance: undefined }]);
 	});
 
 	it.each([

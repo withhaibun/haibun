@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { dotenvAddresses } from "./dotenv-addresses.js";
+
+describe("the addresses of a .env file", () => {
+	it("are those of other hosts, and neither loopback ones nor plain values", () => {
+		const addresses = dotenvAddresses({
+			NC_URL: "https://remote.example",
+			HAIBUN_O_WEBSERVERSTEPPER_ORIGINS: "http://127.0.0.1:8727,http://192.168.0.200:8188,https://remote.example,http://localhost:3000,http://[::1]:4000",
+			HAIBUN_O_LLMSTEPPER_MODEL: "gpt-4",
+			EMPTY_VAL: "   ",
+		});
+
+		expect(addresses).toContain("https://remote.example");
+		expect(addresses).toContain("remote.example");
+		expect(addresses).toContain("http://192.168.0.200:8188");
+		expect(addresses).toContain("192.168.0.200");
+
+		expect(addresses).not.toContain("http://127.0.0.1:8727");
+		expect(addresses).not.toContain("127.0.0.1");
+		expect(addresses).not.toContain("http://localhost:3000");
+		expect(addresses).not.toContain("localhost");
+		expect(addresses).not.toContain("http://[::1]:4000");
+		expect(addresses).not.toContain("gpt-4");
+	});
+});

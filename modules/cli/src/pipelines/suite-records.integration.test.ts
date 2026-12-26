@@ -24,7 +24,8 @@ import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-v
 import { SqliteQuadLayer, storeFullStatement } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
 import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
-import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
+import { actionNotOK } from "@haibun/core/lib/domains/util.js";
+import { AStepper, declareSteps, READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
@@ -50,6 +51,8 @@ import { evidenceAgainst, evidenceFrom, lastResultsAgainst, selectedOf, type TVe
 import { RecordedEvidence } from "@haibun/core/lib/actuality/pipelines/recorded-evidence.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { planOf } from "./plan-features.js";
+import { DOTENV } from "./specl.js";
+import type { TCliPorts } from "../ports.js";
 import { cliPorts, supervisorPorts } from "../root.js";
 import { runCli } from "./run-cli.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
@@ -254,7 +257,7 @@ describe("a direct run's records", { timeout: 30_000 }, () => {
 	/** The verification each direct run's permitted process was handed, in order. */
 	const handed: TVerification[] = [];
 	/** Runs the config from its directory, where a direct run starts, and returns to the directory the test started in. */
-	const runDirect = async (config: string, options: readonly string[] = []) => {
+	const runDirect = async (config: string, options: readonly string[] = [], steppers: TCliPorts["steppers"] = cliPorts().steppers) => {
 		const started = process.cwd();
 		process.chdir(path.dirname(config));
 		try {
@@ -267,13 +270,47 @@ describe("a direct run's records", { timeout: 30_000 }, () => {
 					return v;
 				},
 			};
-			const permitted = { ...cliPorts(), actualities, permission: { ...cliPorts().permission, held: () => true } };
+			const permitted = { ...cliPorts(), actualities, steppers, permission: { ...cliPorts().permission, held: () => true } };
 			const run = (args: readonly string[], _grants: unknown, _cwd: string, env: NodeJS.ProcessEnv) => runCli([...args], env, permitted);
-			return await runCli([config, ...options], {}, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } });
+			return await runCli([config, ...options], {}, { ...cliPorts(), steppers, permission: { ...cliPorts().permission, held: () => false, run } });
 		} finally {
 			process.chdir(started);
 		}
 	};
+
+	it("and its events and its refusal hold no secret of a setting that no option declares, and hold what a declared one, a short one and a list of DIDs state", async () => {
+		const { config, store } = aConfig();
+		const dir = path.dirname(config);
+		const [secrets, shown] = [
+			["amber-7319", "basalt-8420"],
+			["harbour-site", "ab", "did:key:z6MkExample"],
+		];
+		const stated = `states ${[...secrets, ...shown].join(" and ")}, about it`;
+		const settings = ["ENCRYPTION_KEY", "OPENAI_KEY", "HAIBUN_SITE_KEY", "PRESS_KEY", "OWNER_KEYS"].map((name, at) => `${name}=${[...secrets, ...shown][at]}\n`);
+		nodeFS.writeFileSync(path.join(dir, DOTENV), settings.join(""));
+		nodeFS.appendFileSync(path.join(dir, ".gitignore"), `${DOTENV}\n`);
+		nodeFS.writeFileSync(config, JSON.stringify({ steppers: [], bases: ["."], dotenv: true }));
+		nodeFS.writeFileSync(path.join(dir, FEATURE.slice(1)), `given said as "${stated}"\nrefuses\n`);
+		const events: string[] = [];
+		class Refuses extends AStepper {
+			description = "Keeps the events of a run, and refuses a line.";
+			cycles = { startFeature: () => void this.getWorld().eventLogger.subscribe((event: unknown) => events.push(JSON.stringify(event))) };
+			steps = declareSteps({
+				refuses: { gwta: "refuses", description: "Refuses with a text that states the settings.", capability: "Read:public", action: () => actionNotOK(stated) },
+			});
+		}
+		const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		expect(await runDirect(config, [], () => Promise.resolve([VariablesStepper, LogicStepper, Refuses]))).toBe(1);
+		const recorded = nodeFS.readdirSync(path.dirname(store)).map((name) => nodeFS.readFileSync(path.join(path.dirname(store), name), "latin1"));
+		for (const [where, text] of [
+			["its events", events.join("\n")],
+			["its records", recorded.join("\n")],
+			["its refusal", said.mock.calls.flat().join("\n")],
+		] as const) {
+			for (const secret of secrets) expect(text.includes(secret), `${where} hold ${secret}`).toBe(false);
+			for (const readable of [...shown, ", about it"]) expect(text.includes(readable), `${where} hold ${readable}`).toBe(true);
+		}
+	});
 
 	it("are in the repository's store once the config ends, its actuality and its feature with the edge to the level that contains it and the digest of its dependencies", async () => {
 		const { config, store } = aConfig();

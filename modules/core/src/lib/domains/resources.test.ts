@@ -555,7 +555,7 @@ describe("noteDomainDefinition", () => {
 		expect(t.persistedAs).toBe(NOTE_LABEL);
 		expect(t.id).toBe("id");
 		expect((t.properties as Record<string, unknown>).discourse).toBeUndefined();
-		expect(t.properties.author).toEqual({ rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address });
+		expect(t.properties.author).toEqual({ rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, signsAs: "served" });
 	});
 
 	it("passes buildConcernCatalog validation", () => {

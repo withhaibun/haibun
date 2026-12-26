@@ -35,11 +35,16 @@ describe("interactionLines", () => {
 		]);
 	});
 
-	it("writes a comment for a text that no line states, such as the name of a secret a page would have entered, and locates an element by the first text a line states", () => {
+	it("states a name in braces that a page shows or a person enters as text, so a run doesn't enter the value of a secret of that name", () => {
+		expect(interactionLines({ type: "input", value: "{SECRET_KEY}", label: "Name" })).toEqual([`enter "\\{SECRET_KEY}" into ${DOMAIN_PAGE_LABEL}:"Name"`]);
+		expect(interactionLines({ type: "click", tagName: "A", text: " {SECRET_KEY} ", id: "go" })).toEqual(['click "\\{SECRET_KEY}"']);
+	});
+
+	it("writes a comment for a text that no line states, and locates an element by the first text a line states", () => {
 		const comment = [`${LINE_COMMENT_MARK} ${UNSTATED_TEXT}`];
-		for (const value of ["{SECRET_KEY}", "one\ntwo", `one ${LINE_COMMENT_MARK} two`]) expect(interactionLines({ type: "input", value, label: "Name" }), value).toEqual(comment);
+		for (const value of ["one\ntwo", `one ${LINE_COMMENT_MARK} two`]) expect(interactionLines({ type: "input", value, label: "Name" }), value).toEqual(comment);
 		expect(interactionLines({ type: "navigation", url: `https://example.com/?a=1${LINE_COMMENT_MARK}b=2` })).toEqual(comment);
-		expect(interactionLines({ type: "click", tagName: "A", text: " {SECRET_KEY} ", id: "go" })).toEqual([`click ${DOMAIN_PAGE_LOCATOR}:"#go"`]);
+		expect(interactionLines({ type: "click", tagName: "A", text: `one ${LINE_COMMENT_MARK} two`, id: "go" })).toEqual([`click ${DOMAIN_PAGE_LOCATOR}:"#go"`]);
 	});
 
 	it.each([

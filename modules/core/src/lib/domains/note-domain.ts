@@ -110,7 +110,8 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 	properties: {
 		id: LinkRelations.IDENTIFIER.rel,
 		name: LinkRelations.NAME.rel,
-		[NOTE_AUTHOR_FIELD]: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address },
+		// This instance signs what an actor it hosts writes, so a Note names one as its author only in a call that acts as the actor.
+		[NOTE_AUTHOR_FIELD]: { rel: LinkRelations.ATTRIBUTED_TO.rel, holds: PROPERTY_HOLDS.address, signsAs: "served" },
 		startedAtTime: LinkRelations.STARTED_AT_TIME.rel,
 		endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
 		body: { rel: LinkRelations.CONTENT.rel, mediaType: MEDIA_TYPE.markdown },
@@ -132,7 +133,7 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		// and doesn't only name it in a string. The edge reaches any type, since an author is a Principal or a model's
 		// record that responds, as the addressee is. The property with the same rel remains because author is a sort
 		// and filter column. The store may not hold the author's record, as an external principal's isn't written.
-		[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: RESOURCE_LABEL, reference: true },
+		[LinkRelations.ATTRIBUTED_TO.rel]: { rel: LinkRelations.ATTRIBUTED_TO.rel, range: RESOURCE_LABEL, reference: true, signsAs: "served" },
 		// The note's subject: any Resource, such as an entity or another Note in a thread. A note isn't read more widely than its
 		// subject, so a private note on a public record writes, and a public note on a private record is refused.
 		[LinkRelations.TARGET.rel]: { rel: LinkRelations.TARGET.rel, range: RESOURCE_LABEL, boundsLevel: true },

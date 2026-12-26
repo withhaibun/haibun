@@ -37,7 +37,7 @@ import {
 	DOMAIN_TEXT,
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_TITLE,
-	DOMAIN_VARIABLE_NAME,
+	DOMAIN_MEMBER_NAME,
 	createEnumDomainDefinition,
 } from "../lib/domains/domains.js";
 import { provedList, proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
@@ -82,6 +82,7 @@ import {
 	actingFor,
 	ASSUMING_PLACEHOLDER,
 	callAssuming,
+	mountedStore,
 	nestedAssumingRefusal,
 	readCeiling,
 	runAsOf,
@@ -315,7 +316,7 @@ class Haibun extends AStepper implements IHasCycles {
 			action: async ({ where, types: graphs }) => {
 				const store = this.getWorld().shared.getStore();
 				if (!(store instanceof QuadStore)) return actionNotOK("use the store of: the world store does not support backing registration");
-				const remote = remoteQuadStore({ url: where, sign: requestSigner(this.getWorld().runtime), graphs, requiredReferences: store.requiredReferences });
+				const remote = remoteQuadStore({ url: where, sign: requestSigner(this.getWorld().runtime, mountedStore), graphs, requiredReferences: store.requiredReferences });
 				const site = await remote.connect();
 				await store.registerStore(remote, graphs);
 				return actionOKWithProducts({ site, types: graphs });
@@ -471,7 +472,7 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 		forEach: {
 			capability: READS_NOTHING_ITSELF,
-			gwta: `for each {what: ${DOMAIN_VARIABLE_NAME}} of {list: ${DOMAIN_STATEMENT}}: {statement: ${DOMAIN_STATEMENT}}`,
+			gwta: `for each {what: ${DOMAIN_MEMBER_NAME}} of {list: ${DOMAIN_STATEMENT}}: {statement: ${DOMAIN_STATEMENT}}`,
 			description:
 				"Proves the statement after the colon for each item of the list's statement, as its combinators make the list, with the item bound to the variable: its id, and each of its fields as variable.field. Holds where the statement holds for every item, and is refused with the first item's refusal otherwise.",
 			contract: { changes: [] },

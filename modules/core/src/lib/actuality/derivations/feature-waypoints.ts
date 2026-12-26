@@ -37,24 +37,24 @@ export function applied(steps: readonly TFeatureStep[]): TApplied {
 	return { applied: found.flatMap((one) => one.applied), unreached: found.flatMap((one) => one.unreached) };
 }
 
-/** The method of each step `steps` state, with those of the statements they nest and of the proof and the wayfare of each waypoint they
+/** Each step `steps` state, with those of the statements they nest and of the proof and the wayfare of each waypoint they
  *  apply, directly or through others. */
-export function statedSteps(steps: readonly TFeatureStep[]): ReadonlySet<string> {
-	const stated = new Set<string>();
+export function reachedSteps(steps: readonly TFeatureStep[]): TFeatureStep[] {
 	const followed = new Set<string>();
-	const follow = (lines: readonly TFeatureStep[]): void => {
-		for (const { action, statements } of lines) {
-			stated.add(stepMethodName(action.stepperName, action.actionName));
-			for (const nested of statements.values()) follow(nested);
-			const { rule } = action.step;
-			if (rule === undefined || followed.has(rule.outcome)) continue;
+	const follow = (lines: readonly TFeatureStep[]): TFeatureStep[] =>
+		lines.flatMap((line) => {
+			const nested = [line, ...follow([...line.statements.values()].flat())];
+			const { rule } = line.action.step;
+			if (rule === undefined || followed.has(rule.outcome)) return nested;
 			followed.add(rule.outcome);
-			follow([...rule.proof, ...rule.wayfare]);
-		}
-	};
-	follow(steps);
-	return stated;
+			return [...nested, ...follow([...rule.proof, ...rule.wayfare])];
+		});
+	return follow(steps);
 }
+
+/** The method of each step `steps` reach. */
+export const statedSteps = (steps: readonly TFeatureStep[]): ReadonlySet<string> =>
+	new Set(reachedSteps(steps).map(({ action }) => stepMethodName(action.stepperName, action.actionName)));
 
 /** The waypoints a feature at `path` reaches from its resolved `steps`, with `rules` the rules in scope. An outcome followed once ends a
  *  proof that names it again. */
