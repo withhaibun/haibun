@@ -59,6 +59,7 @@ import {
 	chainLint,
 	featureEntries,
 	featuresReach,
+	refuseLinesBeyondCaller,
 	heldFeatureWaypoints,
 	type TFeaturesReach,
 	waypointRelations,
@@ -246,7 +247,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			saveDeclaration: {
 				descriptionMedia: MEDIA_TYPE.markdown,
 				description:
-					"Saves a declaration: its lines as a feature states them, the lines of a waypoint's wayfare and then its waypoint line, with its proof where the line states one. Each line is parsed once, as it is saved, and the waypoint's rule is stated at once and applies in every feature. One list of lines holds every part a feature declares, read through the waypoint line's own pattern, so the step doesn't state a placeholder of its own for the outcome or the proof, and the word `declaration` keeps its pattern apart from other steps whose lines start with `save`. It refuses a line that doesn't resolve to one step, a list whose last line isn't its one waypoint line, an outcome that is already a rule's and a rule that applies itself again. Saving the same lines again returns the existing record.",
+					"Saves a declaration: its lines as a feature states them, the lines of a waypoint's wayfare and then its waypoint line, with its proof where the line states one. Each line is parsed once, as it is saved, and the waypoint's rule is stated at once and applies in every feature. One list of lines holds every part a feature declares, read through the waypoint line's own pattern, so the step doesn't state a placeholder of its own for the outcome or the proof, and the word `declaration` keeps its pattern apart from other steps whose lines start with `save`. It refuses a line that doesn't resolve to one step, a list whose last line isn't its one waypoint line, a line that requires an action its caller doesn't hold, an outcome that is already a rule's and a rule that applies itself again. Saving the same lines again returns the existing record.",
 				gwta: `save declaration {statements: ${DOMAIN_STATEMENT_LINES}}`,
 				capability: WAYFARE_ACTIONS.saveDeclaration,
 				contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
@@ -490,7 +491,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	 * Returns the declaration `lines` states at `origin`, a waypoint's wayfare and then its waypoint line, whose rule applies in every feature
 	 * once dispatch has written its record. Each line is parsed once, here, and the record holds each line's statement, from which a later
 	 * actuality states it again. Throws the refusal of an origin that doesn't parse, a line that doesn't resolve to one step, a list
-	 * whose last line isn't its one waypoint line, an outcome that is already a rule's and a rule that applies itself again.
+	 * whose last line isn't its one waypoint line, a line that requires an action its caller lacks, an outcome that is already a rule's and a
+	 * rule that applies itself again.
 	 */
 	async saveDeclaration(lines: readonly string[], origin: TDeclarationOrigin): Promise<TSavedDeclaration> {
 		const located = DeclarationOriginSchema.safeParse(origin);
@@ -505,6 +507,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			throw statementsRefused(`each line of a saved declaration resolves to one step: ${errorDetail(err)}`);
 		}
 		const parts = this.savedWaypointParts(steps);
+		refuseLinesBeyondCaller([...parts.proof, ...parts.wayfare]);
 		const statements = steps.map((step) => ({ statement: statementOf(step, world.domains), line: step.in }));
 		// Saving the same lines again returns the existing record; every other outcome that is already a rule's is refused before the record is written.
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, parts.outcome, AccessQuery.all);

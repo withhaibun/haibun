@@ -17,6 +17,7 @@ import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import { savedDeclarationDomainDefinition } from "@haibun/core/lib/domains/saved-declaration.js";
 import { ORIGIN_IN } from "@haibun/core/lib/domains/declared-at.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { OUTSIDE_A_WORKSPACE } from "../domains/lsp.js";
 import type { TLspConnection, TLspHandlers, TLspLog, TWorkspace, TWorkspaces } from "../ports.js";
@@ -263,7 +264,9 @@ describe("the language server's completion", () => {
 		world.runtime.steppers = steppers;
 		openRunRegistry(world, steppers);
 		// The waypoint applies once its declaration is written, which dispatch states to the step.
-		stepper.steps.saveDeclaration.onWritten(await stepper.saveDeclaration(['given knocks as "2"', "waypoint Knocked twice"], { in: ORIGIN_IN.call, seqPath: "0" }));
+		stepper.steps.saveDeclaration.onWritten(
+			await runAsInstance(() => stepper.saveDeclaration(['given knocks as "2"', "waypoint Knocked twice"], { in: ORIGIN_IN.call, seqPath: "0" })),
+		);
 		const document = featureDocument("/tmp/features/dinner.feature", `${FEATURE_HEADING.wayfare}: Cook\nwaypoint {m:meal} is ready with given meal as m`);
 		const { server, registered } = serverOver(steppers, { open: [document], world });
 		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint Table is laid`));

@@ -179,6 +179,28 @@ describe("a declaration a step saves", () => {
 		expect(JSON.stringify(withoutLine.featureResults[0]?.stepResults), "a caller that doesn't hold a line's action").toContain(BINDS);
 	});
 
+	it("requires of its writer each action that its lines require, those of a waypoint that a line applies included, since they run with the actions of whoever states the outcome", async () => {
+		const SAVES = WAYFARE_ACTIONS.saveDeclaration;
+		const holding = (actions: string[], line: string) => `holding only "${actions.join(",")}", ${line}`;
+		const applying = saving([OUTCOME, "waypoint Knock through another"]);
+		for (const [held, feature, start] of [
+			[[SAVES, READS_PUBLIC], "", SAVE],
+			[[SAVES, READS_PUBLIC, WAYFARE_ACTIONS.applyWaypoint], `${SAVE}\n`, applying],
+		] as const) {
+			const refused = await failWithDefaults(`${feature}${holding([...held], start)}\n`, STEPPERS);
+			expect(stepOf(refused, "holding only"), start).toMatchObject({
+				ok: false,
+				refused: { cause: REFUSAL_CAUSE.lacksAction, action: BINDS },
+				remedy: { do: "request", action: BINDS },
+			});
+			expect(
+				(await savedIn(refused.world)).map(({ id }) => id),
+				"the refused save doesn't write its record",
+			).toEqual(feature === "" ? [] : [OUTCOME]);
+		}
+		expect((await passWithDefaults(`${holding([SAVES, READS_PUBLIC, BINDS], SAVE)}\n`, STEPPERS)).ok, "a writer that holds the line's action").toBe(true);
+	});
+
 	it("requires the action that saves a declaration, and a type's declaration requires its own, each refused as lacking it with a request remedy (D1)", async () => {
 		/** The refusal of a line whose caller lacks `action`: that action as its cause, and the remedy that requests it. */
 		const lacking = (action: string) => ({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action }, remedy: { do: "request", action } });
