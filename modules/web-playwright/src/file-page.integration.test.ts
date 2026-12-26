@@ -100,6 +100,22 @@ describe.for([chromium, firefox, webkit])("a page of a file of the host", { time
 		expect(await asLine(() => pages.title(session.tab))).toBe("a report");
 	});
 
+	it("states its title and address while another caller's action holds it, such as a wait for what the read's own caller shows", async () => {
+		await openReport("<title>a report</title>");
+		const pages = browserPages(session, world);
+		const [held, ended] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		const holding = asLine(() =>
+			session.withPage(() => {
+				held.resolve();
+				return ended.promise;
+			}),
+		);
+		await held.promise;
+		expect(await asLine(() => Promise.all([pages.title(session.tab), pages.uri(session.tab)]))).toEqual(["a report", expect.stringMatching(/^file:/)]);
+		ended.resolve();
+		await holding;
+	});
+
 	it("shows a file of a stated directory and none outside it, as a frame, an image, a style, a script or the page a link leads to", async () => {
 		const other = written(outside, "other.html", OUTSIDE_TEXT);
 		const image = (dir: string) => `<img src="${written(dir, "pixel.png", PIXEL)}">`;

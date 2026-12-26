@@ -145,21 +145,27 @@ export class BrowserSession implements TLocating {
 		return await this.#inTurn(container === undefined ? await this.page() : container.scope.page(), action, use);
 	}
 
-	/** Runs a read of the page of the tab `tab`, as `withPage` runs one of the current tab's, or returns undefined where that tab is absent: a read never opens one. */
+	/** Reads what the browser states of the page of the tab `tab`, its address or its title, or returns undefined where that tab is absent: a read never opens one. */
+	// C-DECISION: the read doesn't wait for the action that has the page, since it needs no drawing, and that action may wait for what the read's own caller shows. The page may change
+	// during the read, so what it shows is judged before and after.
 	async readTab<TReturn>(tab: number, read: TPageAction<TReturn>): Promise<TReturn | undefined> {
-		return await this.#readable(tab, read, () => true);
+		const page = await this.#pageOf(tab);
+		if (page === undefined) return undefined;
+		this.opening.requireShown(page);
+		const stated = await read(page);
+		this.opening.requireShown(page);
+		return stated;
 	}
 
-	async #readable<TReturn>(tab: number, read: TPageAction<TReturn>, reads: (page: Page, pages: TBrowserPages) => boolean): Promise<TReturn | undefined> {
-		const pages = this.#pages;
-		if (pages === undefined || !this.hasPage(tab)) return undefined;
-		const page = await pages.page(this.#context.world.tag.featureNum, tab);
-		return reads(page, pages) ? await this.#inTurn(page, read, PAGE_USE.read) : undefined;
+	async #pageOf(tab: number): Promise<Page | undefined> {
+		return this.hasPage(tab) ? await this.#pages?.page(this.#context.world.tag.featureNum, tab) : undefined;
 	}
 
 	/** Runs a read that a line's end makes, of the current tab's page, or returns undefined where that page is closed, is its owner's browsing, or shows what the line's caller may not read. */
 	async readAfterLine<TReturn>(read: TPageAction<TReturn>): Promise<TReturn | undefined> {
-		return await this.#readable(this.tab, read, (page, pages) => !page.isClosed() && !pages.isAdopted(page) && this.opening.refusalOf(page) === undefined);
+		const page = await this.#pageOf(this.tab);
+		if (page === undefined || page.isClosed() || this.#pages?.isAdopted(page) === true || this.opening.refusalOf(page) !== undefined) return undefined;
+		return await this.#inTurn(page, read, PAGE_USE.read);
 	}
 
 	/** Runs one action on `page` after any other caller's, or at once where the call chain holds the page. */
