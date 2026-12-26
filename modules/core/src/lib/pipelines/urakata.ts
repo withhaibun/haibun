@@ -31,7 +31,7 @@ import { callConfinement, inCall, inStep, runAsTaken, runInCall, startedCall, tu
 import { capabilityAllows } from "../domains/actions.js";
 import type { TRestsOn } from "../domains/authority-types.js";
 import { getAuthority } from "../domains/session-authority.js";
-import { runEngineWrite } from "../records/domains/engine-writes.js";
+import { runWritingOf } from "../records/domains/engine-writes.js";
 import { actualityFeatureOf, ENDED_BY_FIELD, formatSeqPath } from "../actuality/domains/seq-path.js";
 import { activityInFlight } from "../actuality/domains/step-in-flight.js";
 import { recordTime } from "../actuality/domains/record-time.js";
@@ -167,7 +167,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 
 	/** Writes the record of the work of the ticker `id`, as its registration starts it and as its stop ends it. */
 	private persistWork(id: string, work: TStepRecord): Promise<void> {
-		return runEngineWrite(() => this.write(id, { "@type": SEQ_PATH_LABEL, ...work }));
+		return this.write(id, { "@type": SEQ_PATH_LABEL, ...work });
 	}
 
 	/** Persists a task as its registration starts it. A field it doesn't hold is written as null, which removes what an earlier
@@ -182,7 +182,8 @@ export class UrakataRegistry implements IUrakataRegistry {
 	private write(id: string, node: TNode): Promise<void> {
 		const store = this.world.shared.getStore();
 		const prior = this.persisting.get(id);
-		const written = (prior === undefined ? store.merge(node) : prior.then(() => store.merge(node))).then(
+		const merge = () => runWritingOf(node["@type"], () => store.merge(node));
+		const written = (prior === undefined ? merge() : prior.then(merge)).then(
 			() => undefined,
 			(err: unknown) => this.world.eventLogger.warn(`[urakata] could not persist "${id}": ${errorDetail(err)}`),
 		);

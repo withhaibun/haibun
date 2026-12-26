@@ -85,6 +85,7 @@ export const urakataTaskDomainDefinition: TDomainDefinition = declareDomain({
 		"A background task (ticker) started in a run: what it is, which run instance it ran in, when it started, its tick and error counts, and when it was cleanly stopped.",
 	topology: {
 		persistedAs: URAKATA_LABEL,
+		writtenByEngine: true,
 		accessLevel: URAKATA_LEVEL,
 		id: "id",
 		instrumentation: true,

@@ -18,7 +18,7 @@ import {
 	type TRelRange,
 } from "./resources.js";
 import { locatedAtOf, type TLinkedType, type TLinkVocabulary, type TLocator } from "../mdld/domains/typed-links.js";
-import { hostOnlyFieldsOf, locatingField, propertyIriOf, relOfProperty, statesGenerated } from "./domain-topology.js";
+import { hostOnlyFieldsOf, locatingField, openAuthorityFieldsOf, propertyIriOf, relOfProperty, statesGenerated } from "./domain-topology.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
@@ -599,6 +599,10 @@ export const redeclaredDomainRefusal = (domainKey: string, registeredBy: string 
 export const hostOnlyRequiredRefusal = (persistedAs: string, fields: readonly string[]): string =>
 	`${persistedAs} requires ${fields.join(", ")}, which a read leaves out since a path of this computer has no meaning elsewhere. Make each field optional in the type's schema`;
 
+/** The refusal of a type that states who may do what in a field any caller could write, which says how to mark it. */
+export const openAuthorityRefusal = (persistedAs: string, fields: readonly string[]): string =>
+	`${persistedAs} states authority in ${fields.join(", ")}, which any caller could write. Mark each field writtenByEngine, or the type where its whole record is trusted, or use a relation that doesn't state authority`;
+
 /** Registers a definition: checks its description, its source properties and its type's keys, and resolves its origin through `resolve`. */
 export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TResolveOrigin): TRegisteredDomain => {
 	const identityError = isPersisted(definition.topology) ? outsideIdentityError(definition.topology, definition.schema) : undefined;
@@ -616,6 +620,8 @@ export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TReso
 		if (punned.length > 0) throw new Error(punnedKeysRefusal(topology.persistedAs, punned));
 		const formsError = declaredFormsError({ topology, schema: definition.schema });
 		if (formsError !== undefined) throw new Error(formsError);
+		const open = openAuthorityFieldsOf(topology);
+		if (open.length > 0) throw new Error(openAuthorityRefusal(topology.persistedAs, open));
 		const shape = unwrapToShape(definition.schema);
 		const needed = hostOnlyFieldsOf(topology.properties).filter((field) => shape?.[field]?.safeParse(undefined).success === false);
 		if (needed.length > 0) throw new Error(hostOnlyRequiredRefusal(topology.persistedAs, needed));

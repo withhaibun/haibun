@@ -23,6 +23,7 @@ export const GRANT = {
 	schema: GrantSchema,
 	topology: {
 		persistedAs: "TestGrant",
+		writtenByEngine: true as const,
 		accessLevel: Access.private,
 		id: "id",
 		properties: {

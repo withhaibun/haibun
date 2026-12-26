@@ -16,6 +16,7 @@ import {
 	globWildcardsRefusal,
 	emptyDescriptionRefusal,
 	hostOnlyRequiredRefusal,
+	openAuthorityRefusal,
 	punnedKeysRefusal,
 	redeclaredDomainRefusal,
 	sourceMaxBytesRefusal,
@@ -174,6 +175,21 @@ describe("a persisted type's keys", () => {
 			});
 		expect(() => toRegisteredDomain(placed(z.string()), resolveOrigin)).toThrow(hostOnlyRequiredRefusal("Space", ["directory"]));
 		expect(() => toRegisteredDomain(placed(z.string().optional()), resolveOrigin)).not.toThrow();
+	});
+
+	it("refuses a field that states authority and that any caller could write, and takes it where the field or its type is marked", () => {
+		const permit = (allows: TPropertyDef, writtenByEngine?: true) =>
+			declareDomain({
+				selectors: ["permit"],
+				schema: PersistedVertexSchema.extend({ id: z.string(), allows: z.string() }),
+				description: "A permit.",
+				topology: { persistedAs: "Permit", accessLevel: Access.private, writtenByEngine, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, allows } },
+			});
+		for (const { rel } of [LinkRelations.ALLOWED_ACTION, LinkRelations.REVOKED]) {
+			expect(() => toRegisteredDomain(permit(rel), resolveOrigin), rel).toThrow(openAuthorityRefusal("Permit", ["allows"]));
+			expect(() => toRegisteredDomain(permit({ rel, writtenByEngine: true }), resolveOrigin), rel).not.toThrow();
+			expect(() => toRegisteredDomain(permit(rel, true), resolveOrigin), rel).not.toThrow();
+		}
 	});
 });
 

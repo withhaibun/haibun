@@ -6,7 +6,7 @@ import { itemAt } from "./item-at.js";
 import { ACCESS_BROADEST_FIRST, type AccessLevel } from "./access-levels.js";
 import { HAIBUN_PREFIX, RESOURCE_LABEL } from "./resource-identity.js";
 import { HAS_BODY_EDGE, OWNED_BODY } from "./record-labels.js";
-import { isHostOnly, LinkRelations, REL_CONTEXT, type TRel } from "./link-relations.js";
+import { isHostOnly, LinkRelations, REL_CONTEXT, statesAuthority, type TRel } from "./link-relations.js";
 import type { TIncomingTally, TIndexView, TOfferedCall } from "./index-view.js";
 import type { TRegisteredDomain } from "./domain-definition.js";
 
@@ -80,6 +80,13 @@ export function engineFieldsOf({ properties, edges }: Pick<THypermediaTopology, 
 		typeof def === "object" && "writtenByEngine" in def && def.writtenByEngine !== undefined ? [[field, def.writtenByEngine] as const] : [],
 	);
 	return marked.length === 0 ? undefined : Object.fromEntries(marked);
+}
+
+/** Returns the properties of a type under a relation that states authority, which any caller could write: neither the type nor the property is marked `writtenByEngine`. */
+export function openAuthorityFieldsOf({ properties, writtenByEngine }: Pick<THypermediaTopology, "properties" | "writtenByEngine">): string[] {
+	if (writtenByEngine !== undefined) return [];
+	const marked = engineFieldsOf({ properties });
+	return Object.entries(properties).flatMap(([field, def]) => (statesAuthority(relOfProperty(def)) && marked?.[field] === undefined ? [field] : []));
 }
 
 /** The refusal of a claim whose key is empty, or names a field or edge the type doesn't declare, which says what the key lists. */

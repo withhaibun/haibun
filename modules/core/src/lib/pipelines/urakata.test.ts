@@ -4,6 +4,7 @@ import { undeclaredTickerTypesRefusal } from "../steps/derivations/ticker-declar
 import { RETAINED_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
 import { actualityFeatureOf, ENDED_BY_FIELD, formatRecordName, SEQ_PATH_EDGE, seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
 import { activityInFlight } from "../actuality/domains/step-in-flight.js";
+import { runWritingOf } from "../records/domains/engine-writes.js";
 import { referencedIds } from "../records/domains/unit.js";
 import { influencesOf } from "../records/derivations/stated-influences.js";
 import { inTestStep } from "../test/declared-types.js";
@@ -556,23 +557,25 @@ describe("UrakataRegistry persistence of transitions", () => {
 	it("leaves a prior instance's row unchanged, and registering its id again overwrites it with the current instance", async () => {
 		const world = getDefaultWorld();
 		// Writes a row from another actuality instance whose task didn't stop cleanly.
-		await world.shared
-			.getStore()
-			.merge({
-				accessLevel: Access.private,
-				"@type": URAKATA_LABEL,
-				id: "worker.idle.acct/queue",
-				targetCollection: TICKED,
-				description: "from a prior instance",
-				actuality: "OTHER-INSTANCE",
-				seqPath: [0],
-				startedAt: new Date().toISOString(),
-				tickIndex: 5,
-				errorCount: 0,
-				actionStatus: RECORDED_STATUS.running,
-				holds: [],
-				generatedAtTime: new Date(),
-			});
+		await runWritingOf(URAKATA_LABEL, () =>
+			world.shared
+				.getStore()
+				.merge({
+					accessLevel: Access.private,
+					"@type": URAKATA_LABEL,
+					id: "worker.idle.acct/queue",
+					targetCollection: TICKED,
+					description: "from a prior instance",
+					actuality: "OTHER-INSTANCE",
+					seqPath: [0],
+					startedAt: new Date().toISOString(),
+					tickIndex: 5,
+					errorCount: 0,
+					actionStatus: RECORDED_STATUS.running,
+					holds: [],
+					generatedAtTime: new Date(),
+				}),
+		);
 		const registry = new UrakataRegistry(world, reporting());
 		const fresh = registry.register({ needs: [], id: "different.task", targetCollection: TICKED, description: "new", intervalMs: 1000, tick: () => undefined });
 		await until(async () => expect((await readTask(world, fresh.id))?.actuality).toBe(world.tag.key));
@@ -596,26 +599,28 @@ describe("UrakataRegistry persistence of transitions", () => {
 
 	it("writes a registration over a row a start-up ended as interrupted without the end that row states", async () => {
 		const world = getDefaultWorld();
-		await world.shared
-			.getStore()
-			.merge({
-				accessLevel: Access.private,
-				"@type": URAKATA_LABEL,
-				id: "ended.task",
-				targetCollection: TICKED,
-				description: "ended by a start-up",
-				actuality: "OTHER-INSTANCE",
-				seqPath: [0],
-				startedAt: new Date().toISOString(),
-				lastTickAt: new Date().toISOString(),
-				tickIndex: 5,
-				errorCount: 0,
-				actionStatus: RECORDED_STATUS.interrupted,
-				stoppedAt: new Date().toISOString(),
-				[ENDED_BY_FIELD]: "a-start-up",
-				holds: [],
-				generatedAtTime: new Date(),
-			});
+		await runWritingOf(URAKATA_LABEL, () =>
+			world.shared
+				.getStore()
+				.merge({
+					accessLevel: Access.private,
+					"@type": URAKATA_LABEL,
+					id: "ended.task",
+					targetCollection: TICKED,
+					description: "ended by a start-up",
+					actuality: "OTHER-INSTANCE",
+					seqPath: [0],
+					startedAt: new Date().toISOString(),
+					lastTickAt: new Date().toISOString(),
+					tickIndex: 5,
+					errorCount: 0,
+					actionStatus: RECORDED_STATUS.interrupted,
+					stoppedAt: new Date().toISOString(),
+					[ENDED_BY_FIELD]: "a-start-up",
+					holds: [],
+					generatedAtTime: new Date(),
+				}),
+		);
 		const registry = new UrakataRegistry(world, reporting());
 		registry.register({ needs: [], id: "ended.task", targetCollection: TICKED, description: "started again", intervalMs: 1000, tick: () => undefined });
 		await until(async () => expect((await readTask(world, "ended.task"))?.description).toBe("started again"));

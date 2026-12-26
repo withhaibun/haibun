@@ -172,6 +172,7 @@ type TRelPresentation = "summary" | "body" | "governance";
  *   servedUnder: the path an instance serves the rel's values under. A value is a path below it, which the served context expands
  *                   to the address on the instance that states the record.
  *   hostOnly: the rel's values have a meaning only on the computer that holds the store.
+ *   statesAuthority: the rel's values state who may do what, so only the code that checks a value writes it.
  * and aligned with RDFS:
  *   subPropertyOf: names one parent rel or several (rdfs:subPropertyOf). The rel inherits each parent's semantics
  *                   for ancestry walks.
@@ -437,7 +438,7 @@ export const LinkRelations = {
 	/** An endpoint a principal publishes. A reader reaches the deployment through it. DID Core states a controller's
 	 *  services this way. */
 	SERVICE: { rel: "service", uri: DID_SERVICE, range: REL_RANGE.iri },
-	ALLOWED_ACTION: { rel: "allowedAction", uri: SEC_ALLOWED_ACTION, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
+	ALLOWED_ACTION: { rel: "allowedAction", uri: SEC_ALLOWED_ACTION, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance, statesAuthority: true },
 	/** The address a capability permits its actions at, which ZCAP-LD names its invocation target. */
 	INVOCATION_TARGET: { rel: "invocationTarget", uri: SEC_INVOCATION_TARGET, range: REL_RANGE.address },
 	CAPABILITY_ACTION: { rel: "capabilityAction", uri: SEC_CAPABILITY_ACTION, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
@@ -445,7 +446,7 @@ export const LinkRelations = {
 	CAPABILITY: { rel: "capability", uri: SEC_CAPABILITY_PROPERTY, range: REL_RANGE.iri, presentation: REL_PRESENTATION.governance },
 	PUBLIC_KEY: { rel: "publicKey", uri: SEC_PUBLIC_KEY_MULTIBASE, range: REL_RANGE.literal },
 	EXPIRES: { rel: "expires", uri: SEC_EXPIRATION, range: REL_RANGE.literal },
-	REVOKED: { rel: "revoked", uri: SEC_REVOKED, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
+	REVOKED: { rel: "revoked", uri: SEC_REVOKED, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance, statesAuthority: true },
 	PROOF: { rel: "proof", uri: SEC_PROOF, range: REL_RANGE.iri },
 	// A record's validity window in general haibun-native terms. Any record can carry one, such as a permit, an offer or a
 	// certificate. A consumer whose standard names its own validity terms keeps these rels for behaviour and overrides
@@ -516,6 +517,9 @@ export function servedUnder(rel: string): string | undefined {
 
 /** Whether the values of a rel have a meaning only on the computer that holds the store, so a read leaves them out. */
 export const isHostOnly = (rel: string): boolean => (RELATION_BY_REL.get(rel) as { hostOnly?: boolean } | undefined)?.hostOnly === true;
+
+/** Whether the values of a rel state who may do what, so a type that holds one marks its field `writtenByEngine`. */
+export const statesAuthority = (rel: string): boolean => (RELATION_BY_REL.get(rel) as { statesAuthority?: boolean } | undefined)?.statesAuthority === true;
 
 /** Returns a rel's declared presentation hint. Clients render a rel that declares one outside the default field table. Other rels render as regular field cells. */
 export function getRelPresentation(rel: string): TRelPresentation | undefined {

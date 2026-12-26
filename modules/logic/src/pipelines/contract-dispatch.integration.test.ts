@@ -75,6 +75,7 @@ class Delegating extends AStepper implements IHasCycles {
 					description: "A delegation from a grant",
 					topology: {
 						persistedAs: DELEGATION_LABEL,
+						writtenByEngine: ["Delegating-delegate"],
 						accessLevel: Access.private,
 						id: "id",
 						properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, allowedAction: LinkRelations.ALLOWED_ACTION.rel },
