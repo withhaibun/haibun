@@ -182,6 +182,17 @@ describe("a record query's expression", () => {
 		expect(await among(["n2", "n1"])).toMatchObject({ vertices: [{ id: "n1" }], total: 1 });
 		expect(await read("about only Step")).toMatchObject({ refused: expect.stringMatching(/uses `only`/) });
 	});
+
+	it("states a count of none as a floor where the reasoner's reads stopped at their ceiling", async () => {
+		const store = await storeWith();
+		const entailing = async (truncated: string[]) => {
+			const world = { ...worldOver(store), runtime: { ...worldOver(store).runtime, prover: { entailed: async () => ({ members: [], truncated }) } } } as unknown as TWorld;
+			const query = { accessLevel: AccessQuery.all, label: NOTE, expression: "about some Step", bound: pageBound(PAGE_ROWS) };
+			return await new RecordQueries(world).page(query, (compiled) => store.readRecords(compiled), directStaleRecordsPorts(store, domains));
+		};
+		expect(await entailing([])).toMatchObject({ vertices: [], total: 0, saturated: false });
+		expect(await entailing([NOTE])).toMatchObject({ vertices: [], total: 0, saturated: true });
+	});
 });
 
 describe("a relation that a type states beside a relation beneath it", () => {

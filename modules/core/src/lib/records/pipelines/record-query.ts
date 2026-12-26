@@ -3,7 +3,6 @@
  * needs entailment, the reasoner reads the members it entails and the read narrows to them. The page states where each part ran.
  */
 import { proverOf, type TWorld } from "../../actuality/domains/world.js";
-import { counted } from "../../domains/hypermedia.js";
 import { errorDetail } from "../../domains/util.js";
 import {
 	DensityQuerySchema,
@@ -33,8 +32,8 @@ import { EDGES_FIELD } from "../domains/individual-with-edges.js";
 type TRecordRead = (query: TGraphQuery) => Promise<TGraphQueryResult | { refused: string }>;
 
 /** A caller's query compiled to a store's read: the read, where each part of its expression ran, and whether the members the
- *  reasoner entails are a floor; or that the members the reasoner entails are empty; or why it doesn't compile. */
-type TCompiledRead = { query: TGraphQuery; ran?: TRan; floor: boolean } | { none: TRan } | { refused: string };
+ *  reasoner entails are a floor; or that the reasoner entails no member, which is a floor too where its reads stopped at their ceiling; or why it doesn't compile. */
+type TCompiledRead = { query: TGraphQuery; ran?: TRan; floor: boolean } | { none: TRan; floor: boolean } | { refused: string };
 
 /** The reads a caller's queries state, compiled by the declarations and the reasoner of one world. */
 export class RecordQueries {
@@ -68,7 +67,8 @@ export class RecordQueries {
 		const { members, truncated } = await proverOf(this.world).entailed(this.world, manchesterOf(allOf([{ named: label }, entailed])));
 		const named = membersNamed(new Set(members.filter(({ persistedAs }) => persistedAs === label).map(({ id }) => id)), stated.named);
 		// The reasoner's reads stopped at its ceiling, so the members it entails are a floor and so is the count.
-		return named.length === 0 ? { none: ran } : { query: GraphQuerySchema.parse({ ...narrowed, named }), ran, floor: truncated.length > 0 };
+		const floor = truncated.length > 0;
+		return named.length === 0 ? { none: ran, floor } : { query: GraphQuerySchema.parse({ ...narrowed, named }), ran, floor };
 	}
 
 	/** Returns the page of the records `query` states, read through `read`, with where each part of its expression ran, or why it
@@ -81,7 +81,7 @@ export class RecordQueries {
 	async page(query: TRecordQuery, read: TRecordRead, ports: TTaskStatesPorts): Promise<TGraphQueryResult | { refused: string } | TTaskReadRefusal> {
 		const compiled = await this.compiled(query);
 		if ("refused" in compiled) return compiled;
-		if ("none" in compiled) return { vertices: [], ...counted(0), ran: compiled.none };
+		if ("none" in compiled) return { vertices: [], total: 0, saturated: compiled.floor, ran: compiled.none };
 		const { asked, records } = readStatesAsked(compiled.query);
 		const { withEdges, ...stated } = records;
 		const page = await read(stated);
