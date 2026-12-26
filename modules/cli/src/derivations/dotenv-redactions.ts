@@ -4,7 +4,6 @@
  */
 import { isSecretName } from "@haibun/core/lib/steps/domains/secrets.js";
 
-const SECRET_ENV_NAME = /(_pass$|^pass$|token|key)/i;
 const REDACTED_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "ws:", "wss:", "postgres:", "postgresql:"]);
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 const ADDRESS_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
@@ -16,7 +15,7 @@ export function dotenvRedactions(entries: Readonly<Record<string, string | undef
 		if (raw === undefined) continue;
 		const trimmed = raw.trim();
 		if (trimmed === "") continue;
-		if (isSecretName(name) || SECRET_ENV_NAME.test(name)) found.add(trimmed);
+		if (isSecretName(name)) found.add(trimmed);
 		for (const token of trimmed.split(/[\s,]+/)) {
 			if (!ADDRESS_PREFIX.test(token)) continue;
 			let parsed: URL;

@@ -15,7 +15,6 @@ describe("dotenv redactions", () => {
 
 		expect(redactions).toContain("top-secret-pw");
 		expect(redactions).toContain("tok-123");
-		expect(redactions).toContain("did:key:abc");
 		expect(redactions).toContain("https://remote.example");
 		expect(redactions).toContain("remote.example");
 		expect(redactions).toContain("http://192.168.0.200:8188");
@@ -27,5 +26,6 @@ describe("dotenv redactions", () => {
 		expect(redactions).not.toContain("localhost");
 		expect(redactions).not.toContain("http://[::1]:4000");
 		expect(redactions).not.toContain("gpt-4");
+		expect(redactions, "an owner's did:key is public").not.toContain("did:key:abc");
 	});
 });

@@ -17,6 +17,7 @@ import type { TFound } from "./baseline.js";
 import { constInitializers, lineOf, nodesOf, unwrapped, type TSources } from "./repository-files.js";
 import type { AStepper, IHasOptions } from "../steps/domains/stepper.js";
 import { constructorName } from "../domains/constructor-name.js";
+import { isSecretName } from "../steps/domains/secrets.js";
 
 export const OPTION_FALLBACK = "states a fallback for a value getStepperOption reads, which the option's `default` declares";
 export const DEFAULT_REFUSED = "declares a `default` that its own parse refuses";
@@ -53,8 +54,11 @@ const NOT_READING: ReadonlySet<string> = new Set();
 /** A description that states a default where its option doesn't declare one: `(default …`, `default: …`, `defaults to …` or
  *  `(unset, <number>…`. */
 const STATED_DEFAULT = /\(default\b|\bdefault:|\bdefaults to\b|\(unset, \d/i;
-/** A name or a description of an option whose value is a credential or holds one. */
-const NAMES_A_CREDENTIAL = /password|secret|\bapi[ _]key|connection string/i;
+/** A description of an option whose value holds a credential among other things. */
+const HOLDS_A_CREDENTIAL = /connection string/i;
+/** Whether an option's value is a credential or holds one, by its name or by a name its description states, read up to each of its words. */
+const namesACredential = (name: string, desc: string): boolean =>
+	isSecretName(name) || HOLDS_A_CREDENTIAL.test(desc) || [...desc.matchAll(/\w+/g)].some(({ 0: word, index }) => isSecretName(desc.slice(0, index + word.length)));
 /** A value no option takes, which a parse that states its value back would state in its refusal. */
 const PROBE = "a value that no option takes";
 
@@ -154,7 +158,7 @@ export function optionDeclarationFindings(steppers: readonly { file: string; ste
 		if (options === undefined) return [];
 		return Object.entries(options).flatMap(([name, option]): TFound[] => {
 			const at = `${constructorName(stepper)}.${name}`;
-			if (option.secrets === undefined && NAMES_A_CREDENTIAL.test(`${name} ${option.desc}`)) return [{ file, finding: `${at} ${SECRETS_UNDECLARED}` }];
+			if (option.secrets === undefined && namesACredential(name, option.desc)) return [{ file, finding: `${at} ${SECRETS_UNDECLARED}` }];
 			if (option.secrets !== undefined && option.parse(PROBE).parseError?.includes(PROBE)) return [{ file, finding: `${at} ${SECRET_REFUSED_IN_CLEAR}` }];
 			if (option.default === undefined) return STATED_DEFAULT.test(option.desc) ? [{ file, finding: `${at} ${DEFAULT_UNDECLARED}` }] : [];
 			const restated = new RegExp(`(\\bdefault:?|\\bdefaults to|\\bunset,( it is)?)\\s*"?${RegExp.escape(option.default)}`, "i");
