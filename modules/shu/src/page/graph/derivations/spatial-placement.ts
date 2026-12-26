@@ -11,11 +11,12 @@
 import type { GeoPermissibleObjects } from "d3-geo";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { cellKeyOf, positionFromFields } from "@haibun/core/lib/records/derivations/spatial-cell.js";
+import { SPATIAL_DENSITY_PREFIX_LENGTH } from "../domains/scene-mode.js";
 import { parseGeoBoxGeometry, parseWktGeometry } from "./spatial-geometry.js";
 import { DEFAULT_FLAT_MAP, projectFlatMap, type TFlatMapOptions } from "./spatial-projection.js";
 
 /** Default geohash precision for aggregating visible placed points into summary density cells. */
-export const DEFAULT_SUMMARY_CELL_PRECISION = 3 as const;
+export const DEFAULT_SUMMARY_CELL_PRECISION = SPATIAL_DENSITY_PREFIX_LENGTH;
 
 const LOCATION_EDGE_RELS: readonly string[] = [LinkRelations.LOCATION.rel, LinkRelations.CONTENT_LOCATION.rel, LinkRelations.SPATIAL_COVERAGE.rel];
 const LOCATION_EDGE_REL_SET: ReadonlySet<string> = new Set(LOCATION_EDGE_RELS);
@@ -51,6 +52,9 @@ export type TSpatialShape = {
 
 /** An aggregated density bucket over visible placed records, with sorted member IDs for keyboard-accessible cell links. */
 export type TSpatialDensityBucket = { readonly cell: string; readonly count: number; readonly recordIds: readonly string[] };
+
+/** Returns the buckets from the most records to the fewest, and by cell where two hold as many. */
+export const densestFirst = (buckets: readonly TSpatialDensityBucket[]): TSpatialDensityBucket[] => [...buckets].sort((a, b) => b.count - a.count || a.cell.localeCompare(b.cell));
 
 /** Full placement result consumed by `MapMode`, `MapOverlay`, and `spatialSummary`. */
 export type TSpatialPlacement = {
@@ -213,12 +217,7 @@ export function resolveSpatialPlacement(
 		if (slot !== undefined) places.set(id, { x: slot.x, y: slot.y, unplaced: true });
 	}
 
-	const density = [...cellMembers.entries()]
-		.map(([cell, members]) => {
-			const recordIds = [...members].sort();
-			return { cell, count: recordIds.length, recordIds };
-		})
-		.sort((a, b) => b.count - a.count || a.cell.localeCompare(b.cell));
+	const density = densestFirst([...cellMembers].map(([cell, members]) => ({ cell, count: members.length, recordIds: [...members].sort() })));
 
 	return { map, places, shapes, stationBounds: station.bounds, density };
 }

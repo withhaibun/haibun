@@ -3,6 +3,7 @@ import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/co
 import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
+import { BORDER_CHOICES, DEFAULT_BORDERS } from "../domains/borders.js";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/access.js";
@@ -48,7 +49,7 @@ import { ClaimWitnessSchema, DisjointnessWitnessSchema, DL_SYMBOL, GraphAxiomsSc
 import { isStepEnd } from "@haibun/core/lib/domains/protocol.js";
 import type { TEvent } from "../../ports.js";
 import { LoadController } from "../../controllers/load-controller.js";
-import { callStep } from "../../controllers/read-controller.js";
+import { callStep, densityOf, readOutcome } from "../../controllers/read-controller.js";
 import { reschedule } from "../controllers/reschedule-controller.js";
 import { noteReadAgain, readAgain, type TPageRefusal } from "../../domains/refusal.js";
 import { taskStatesShown } from "../../derivations/task-states.js";
@@ -69,7 +70,10 @@ import "./shu-graph-source.js";
 import type { TGraphSourcePane } from "./shu-graph-source.js";
 import { callRefusalTpl, loadRefusalTpl, refusalTpl } from "../../components/load-renders.js";
 import { StepCallController } from "../../controllers/step-call-controller.js";
-import type { TViewForces } from "../domains/scene-mode.js";
+import { SPATIAL_DENSITY_PREFIX_LENGTH, type TCellCount, type TViewForces } from "../domains/scene-mode.js";
+import { itemAt } from "@haibun/core/lib/util/item-at.js";
+import { TIME_BASIS, WINDOW_BY, type TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
+import { SPATIAL_CELL_FIELD } from "@haibun/core/lib/domains/query-surface.js";
 import "./shu-polymorphic-settings.js";
 import { viewHeadCss, viewActions, rotateControls, SETTINGS_GROUP_NAMES } from "./view-head.js";
 import { iconToggle } from "../../components/styles.js";
@@ -146,6 +150,8 @@ const PolymorphicStateSchema = z.object({
 	edgeLabels: z.boolean(),
 	/** Draw in the theme's foreground and background alone, so labels read in any layout. */
 	monochrome: z.boolean(),
+	/** Whose borders a map or a globe draws, or none. */
+	borders: z.enum(BORDER_CHOICES),
 	/** Positions the user pinned by dragging, id → [x,y]. Persisted so a dragged layout survives a reload (a page-wide layout choice). */
 	pins: z.record(z.string(), z.tuple([z.number(), z.number()])),
 	/** Keep the active (selected) node centred and readable through selection changes and re-layouts. */
@@ -178,6 +184,7 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 	nodeLabels: true,
 	edgeLabels: true,
 	monochrome: false,
+	borders: DEFAULT_BORDERS,
 	pins: {},
 	follow: false,
 	prune: false,
@@ -213,6 +220,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		"nodeLabels",
 		"edgeLabels",
 		"monochrome",
+		"borders",
 		"pins",
 		"follow",
 		"prune",
@@ -227,6 +235,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private groupByAxes: string[] = ["type", "role"];
 	private forces: TViewForces = {};
 	private offersGrouping = true;
+	private offersBorders = false;
 	/** What the graph shows, as the scene last counted it, which the status line states. */
 	private counts: GraphSceneChangedDetail["counts"] | null = null;
 	/** What this browser gives the scene to draw with, read once as the view is made: where it hands no WebGL2 adapter, nothing of the
@@ -242,6 +251,13 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this,
 		(signal) => callStep(AXIOMS_FORMAT.step, { view: this.shownView() }, `the graph as ${AXIOMS_FORMAT.label}`, ViewAxiomsProductsSchema, signal),
 		() => this.mapAxioms(),
+		() => this.takesWindow,
+	);
+	/** The store's count of each cell, which the globe's columns draw. Where the read is refused, the columns count what the page has loaded, as the globe's summary states, beside the refusal. */
+	readonly #cells = new LoadController<TCellCount[]>(
+		this,
+		() => readOutcome(() => this.#countCells()),
+		(outcome) => this.scene?.setCellCounts(outcome.ok ? outcome.value : undefined),
 		() => this.takesWindow,
 	);
 	/** The axioms the DL view maps onto the nodes and edges the scene draws; null outside the DL view. */
@@ -465,6 +481,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	#drawOptions(): void {
 		this.scene?.setUserPins(this.state.pins);
 		this.configureScene();
+		if (this.#readsCells) void this.#cells.refresh();
 		this.readAxioms();
 		this.pushSceneModel();
 		// A scene records what the graph shows, not where the camera stood: what it shows is about to be laid out afresh,
@@ -662,6 +679,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				}
 				<div class="view-refusals">
 					${loadRefusalTpl(this.#axioms)}
+					${this.#readsCells ? loadRefusalTpl(this.#cells) : nothing}
 					${this.readRefusalsTpl()}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
@@ -720,6 +738,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				.groupByAxes=${this.groupByAxes}
 				.forces=${this.forces}
 				.offersGrouping=${this.offersGrouping}
+				.offersBorders=${this.offersBorders}
 				.saved=${this.#scenes.page}
 				.activeScene=${this.activeScene}
 				.onChange=${this.onSettingsChange}
@@ -825,6 +844,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (d.groupByAxes.join("\0") !== this.groupByAxes.join("\0")) this.groupByAxes = d.groupByAxes;
 		this.forces = d.forces;
 		this.offersGrouping = d.offersGrouping;
+		this.offersBorders = d.offersBorders;
 		this.counts = d.counts;
 		// U-DECISION: the graph states its records' access once, on the status line above both of its media, the canvas and the
 		// guide, as the index states it above its records; a record's own level stays in its pane's Details.
@@ -878,6 +898,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			nodeLabels: s.nodeLabels,
 			edgeLabels: s.edgeLabels,
 			monochrome: s.monochrome,
+			borders: s.borders,
 			follow: s.follow,
 			prune: s.prune,
 			readAsDocument: s.readAsDocument,
@@ -890,15 +911,38 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.scene?.setConfig(this.buildSceneConfig());
 	}
 
+	/** Whether the main graph shows a view that draws the store's count of each cell, such as the globe. */
+	get #readsCells(): boolean {
+		return !this.usesExternalData && this.scene?.countsStore === true;
+	}
+
+	/** The window of the records that the graph shows: the page's window, else the records written up to the moment it shows, and undefined at the live edge. */
+	get #shownWindow(): TTimeWindow | undefined {
+		const cursor = this.timeline.cursor;
+		return this.window ?? (cursor === null ? undefined : { by: WINDOW_BY.written, basis: TIME_BASIS.generated, to: new Date(cursor).toISOString() });
+	}
+
+	/** Returns how many of the store's records lie in each cell, over the types the graph shows that state a place, narrowed as the graph's own read is: by the page's level, the reader's query of each type, and the time shown. */
+	async #countCells(): Promise<TCellCount[]> {
+		const placed = Object.entries(this.shownTypes).filter(([type, shown]) => shown && catalog().type(type)?.declared.queryable.includes(SPATIAL_CELL_FIELD) === true);
+		const query = { accessLevel: appAccessLevel(), groupBy: SPATIAL_CELL_FIELD, prefixLength: SPATIAL_DENSITY_PREFIX_LENGTH, window: this.#shownWindow };
+		const counted = await Promise.all(placed.map(([label]) => densityOf({ ...query, label, expression: this.filterQueries[label] })));
+		const totals = new Map<string, number>();
+		for (const { buckets } of counted) for (const [cell, count] of Object.entries(itemAt(buckets, 0))) if (cell !== "") totals.set(cell, (totals.get(cell) ?? 0) + count);
+		return [...totals].map(([cell, count]) => ({ cell, count }));
+	}
+
 	protected override onGraphData(): void {
 		this.pushSceneModel();
+		if (this.#readsCells) this.#cells.reread();
 		this.offerNewScenes();
 		this.rereadAxioms();
 	}
 
-	/** A cursor move changes the axioms of what the graph shows, as a change of the data does. */
+	/** A cursor move changes the axioms and the counts of what the graph shows, as a change of the data does. */
 	protected override onTimeCursorPaint(): void {
 		super.onTimeCursorPaint();
+		if (this.#readsCells) this.#cells.reread();
 		this.rereadAxioms();
 	}
 
@@ -1020,13 +1064,15 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** ONE path for every layout/view option: the settings element's changes and the head toggles alike: the host holds
 	 *  the (persisted) state and pushes the whole config to the scene. */
 	private setOption(change: Partial<z.infer<typeof PolymorphicStateSchema>>): void {
-		const readBefore = this.readsAxioms;
+		const [readBefore, countedBefore] = [this.readsAxioms, this.#readsCells];
 		// A reader who changes an option the scene of its last return states moves the view away from the scene; an option the scene doesn't
 		// state, such as showing the reading beside a built-in scene, keeps the view at the scene, until a return sets the option to its initial value.
 		if (Object.keys(change).some((option) => this.sceneOptions.has(option))) this.leaveScene();
 		if (change.viewType !== undefined && !this.usesExternalData && route()[GRAPH_PARAM.LAYOUT] !== null) this.#restates({ [GRAPH_PARAM.LAYOUT]: change.viewType });
 		this.setState(change);
 		this.configureScene();
+		if (this.#readsCells && !countedBefore) void this.#cells.refresh();
+		if (countedBefore && !this.#readsCells) this.#cells.stop();
 		// The DL view reads its axioms at once as it starts, and again where prune changes what they state; leaving it draws the
 		// scene without them.
 		const readsNow = this.readsAxioms;

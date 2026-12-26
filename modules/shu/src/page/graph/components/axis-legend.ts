@@ -34,7 +34,12 @@ function spatialLegendTpl(legend: TSpatialLegend): TemplateResult {
 	const placedCount = legend.placed.length;
 	const placedWord = placedCount === 1 ? "record" : "records";
 	const unplaced = legend.unplaced.length === 0 ? nothing : html`, ${linked("outOfPicture", `${legend.unplaced.length} ${READ_STATE.outOfPicture}`, legend.unplaced)}`;
-	const cellLinks = legend.cells.map(({ cell, label, records }) => linked(`cell-${cell}`, `${label}: ${records.length}`, records));
+	// A count of the store's records can exceed the records the view holds, so the link states how many it opens.
+	const cellLinks = legend.cells.map(({ cell, label, count, records }) =>
+		records.length === 0 || records.length === count
+			? linked(`cell-${cell}`, `${label}: ${count}`, records)
+			: html`${label}: ${count} (${linked(`cell-${cell}`, `${records.length} loaded`, records)})`,
+	);
 	const omitted = legend.omittedCells > 0 ? html`; and ${legend.omittedCells} more ${legend.omittedCells === 1 ? "area" : "areas"}` : nothing;
 	const areas = cellLinks.length === 0 ? nothing : sentence(html`Areas: ${joined(cellLinks, "; ")}${omitted}`);
 	return html`${sentence(html`${linked("placed", `${placedCount} placed ${placedWord}`, legend.placed)}${unplaced}`)}

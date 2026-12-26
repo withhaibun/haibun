@@ -9,6 +9,7 @@ import { pageConcern, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { describe, expect, it } from "vitest";
 import { html, render } from "lit";
 import { SHU_TAG } from "../../../domains/elements.js";
+import { BORDER_CHOICES, DEFAULT_BORDERS, NO_BORDERS } from "../domains/borders.js";
 import { VIEW, VIEW_TYPES } from "../domains/views.js";
 import { SETTINGS_GROUP_NAMES, viewActions } from "./view-head.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
@@ -27,6 +28,7 @@ const OPTIONS: GraphSceneConfig = {
 	nodeLabels: true,
 	edgeLabels: true,
 	monochrome: false,
+	borders: DEFAULT_BORDERS,
 	follow: false,
 	prune: false,
 	readAsDocument: false,
@@ -51,6 +53,7 @@ type TSettings = HTMLElement & {
 	choices: readonly string[];
 	forces: TViewForces;
 	offersGrouping: boolean;
+	offersBorders: boolean;
 	groupByAxes: string[];
 	onChange: () => void;
 	onApplyScene: () => void;
@@ -89,6 +92,21 @@ describe("the graph view's settings groups", () => {
 	it("offers every view the graph draws in the view control", async () => {
 		const el = await settings("layout");
 		expect([...el.querySelectorAll<HTMLOptionElement>(`${targetSelector(SHU_TARGETS["polymorphic-view-type"])} option`)].map((o) => o.value)).toEqual([...VIEW_TYPES]);
+	});
+
+	it("offers whose borders to draw, or none, only where the view draws them, and reports the choice", async () => {
+		const el = await settings("layout");
+		const control = SHU_TARGETS["polymorphic-borders"];
+		expect(shown(el, [control])).toEqual([]);
+		const changes: Array<Partial<GraphSceneConfig>> = [];
+		(el as unknown as { onChange: (c: Partial<GraphSceneConfig>) => void }).onChange = (c) => changes.push(c);
+		el.offersBorders = true;
+		await el.updateComplete;
+		const select = el.querySelector(targetSelector(control)) as HTMLSelectElement;
+		expect([...select.options].map((option) => option.value)).toEqual([...BORDER_CHOICES]);
+		select.value = NO_BORDERS;
+		select.dispatchEvent(new Event("change"));
+		expect(changes).toEqual([{ borders: NO_BORDERS }]);
 	});
 
 	it("doesn't offer the grouping a lane view settles, whose lifelines are its grouping", async () => {

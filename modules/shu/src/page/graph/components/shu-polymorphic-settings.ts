@@ -17,6 +17,7 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
+import { BORDER_CHOICES, bordersLabel, type TBorderChoice } from "../domains/borders.js";
 import { VIEW_LABELS, type ViewType } from "../domains/views.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
 import type { TViewForces } from "../domains/scene-mode.js";
@@ -53,6 +54,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		groupByAxes: { attribute: false },
 		forces: { attribute: false },
 		offersGrouping: { attribute: false },
+		offersBorders: { attribute: false },
 		saved: { attribute: false },
 		activeScene: { attribute: false },
 		onChange: { attribute: false },
@@ -75,6 +77,8 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	declare forces: TViewForces;
 	/** Whether the active view groups by the reader's choice. */
 	declare offersGrouping: boolean;
+	/** Whether the active view draws borders. */
+	declare offersBorders: boolean;
 	/** Reports the reader's intent. The host defines what it means. */
 	declare onChange: (change: TPolymorphicOptionChange) => void;
 	/** The scenes saved here, for a reader to return to one. Undefined before the host reads them and where the read is refused. */
@@ -93,6 +97,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		this.groupByAxes = ["type", "role"];
 		this.forces = {};
 		this.offersGrouping = true;
+		this.offersBorders = false;
 		this.activeScene = "";
 		this.onChange = () => {
 			throw new Error("<shu-polymorphic-settings> has no onChange handler. Its host must set .onChange.");
@@ -127,6 +132,15 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 					${this.choices.map((v) => optionTpl(v, o.viewType, VIEW_LABELS[v]))}
 				</select>
 			</shu-field>
+			${
+				this.offersBorders
+					? html`<shu-field label="borders">
+							<select data-concern=${SHU_CONCERNS["polymorphic-borders"]} @change=${(e: Event) => this.onChange({ borders: (e.target as HTMLSelectElement).value as TBorderChoice })}>
+								${BORDER_CHOICES.map((choice) => optionTpl(choice, o.borders, bordersLabel(choice)))}
+							</select>
+						</shu-field>`
+					: html``
+			}
 			${
 				!this.offersGrouping
 					? html``

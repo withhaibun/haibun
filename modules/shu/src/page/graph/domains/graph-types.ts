@@ -160,6 +160,12 @@ export const neighboursOf = (nodeId: string, links: Iterable<FGLink>): Set<strin
 	return ids;
 };
 
+/** Unit quaternion (`x, y, z, w`). */
+export type TQuat4 = { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
+
+/** Identity unit quaternion (no rotation). */
+export const IDENTITY_QUAT: TQuat4 = { x: 0, y: 0, z: 0, w: 1 };
+
 /** A position on the three axes. */
 export type XYZ = { x: number; y: number; z: number };
 

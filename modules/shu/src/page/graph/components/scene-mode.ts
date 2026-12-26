@@ -15,8 +15,6 @@ import { linkKey } from "../derivations/model-hash.js";
 import { DEFAULT_SPINE_RELATIONS, spineLayout, spineLinkCurvature, spineLinkWidth, type TSpineModel, type TSpineRelations } from "../derivations/spine-layout.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
 import { calendarOf, lifelinesOf, timelineOf, type TIntervalEdge, type TIntervalInput, type TIntervalModel, type TIntervalNode } from "../derivations/interval-model.js";
-import type { TFlatMapOptions } from "../derivations/spatial-projection.js";
-import type { TStationBounds } from "../derivations/spatial-placement.js";
 import type { TDrawnSummary } from "../derivations/effort-forecast.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { extentCorners, linkEndId, type FGLink, type FGNode, type TAxis, type TEdgeRoute, type TExtent, type XYZ } from "../domains/graph-types.js";
@@ -25,28 +23,28 @@ import type { NodeMark } from "../domains/graph-scene.js";
 import type { PresentContext } from "../derivations/node-presenters.js";
 import type { TScreenAxes } from "../machines/camera.js";
 import type { ISceneMode } from "../ports.js";
-import type { TAxisLegend, TBarDrop, TModePlace, TViewForces } from "../domains/scene-mode.js";
+import type { TAxisLegend, TBarDrop, TModePlace, TSpatialSurfaceKind, TViewForces } from "../domains/scene-mode.js";
 import { VIEW, type ViewType, REFRAME, type ReframeMode, FRAME, type FrameMove, LANE_PLANE_X } from "../domains/views.js";
 import { markHalfExtent } from "./node-shapes.js";
 
 /** Default line width for views that draw uniform edges. */
 export const DEFAULT_LINK_WIDTH = 0.5;
 
-/** Active flat map placement and lazy legend metadata passed into `MapMode`. */
+/** Active flat map or globe placement and lazy legend metadata passed into `MapMode` and `GlobeMode`. */
 export type TMapModeRead = {
-	readonly map: TFlatMapOptions;
-	readonly stationBounds: TStationBounds | undefined;
-	readonly places: ReadonlyMap<string, { readonly x: number; readonly y: number; readonly unplaced?: true }>;
+	/** The corners of the map or the globe, and of the station beside the map, which a fit frames with the records. */
+	readonly backdrop: readonly XYZ[];
+	readonly places: ReadonlyMap<string, { readonly x: number; readonly y: number; readonly z?: number; readonly unplaced?: true }>;
 	readonly legend?: {
-		readonly cells: ReadonlyArray<{ readonly cell: string; readonly label: string; readonly recordIds: readonly string[] }>;
+		readonly cells: ReadonlyArray<{ readonly cell: string; readonly label: string; readonly count: number; readonly recordIds: readonly string[] }>;
 		readonly omittedCells: number;
 		readonly attribution: string;
 	};
 };
 
 /** What the modes read, at call time: the interval model the pipeline placed for the active lane view, what the records the view draws
- *  state together, and the active flat map placement when `VIEW.map` is open. */
-export type TSceneReads = { intervals: () => TIntervalModel | undefined; drawnSummary: () => TDrawnSummary; mapPlacement?: () => TMapModeRead | undefined };
+ *  state together, and the active spatial surface placement when a spatial view is open. */
+export type TSceneReads = { intervals: () => TIntervalModel | undefined; drawnSummary: () => TDrawnSummary; spatialPlacement?: () => TMapModeRead | undefined };
 
 /** What a structural layout reads, at call time: the visible records with their times, the edges between them, and the relations the spine
  *  reads as its trunk and branches. */
@@ -61,9 +59,10 @@ class ForceMode implements ISceneMode {
 	readonly onLanes: boolean = false;
 	readonly lanesAreActors: boolean = false;
 	readonly readsTasksWhole: boolean = false;
+	readonly countsStore: boolean = false;
 	readonly dragReschedules: boolean = false;
 	readonly offersGrouping: boolean = true;
-	readonly usesMapSurface: boolean = false;
+	readonly surface: TSpatialSurfaceKind | undefined = undefined;
 	readonly forces: TViewForces = {};
 	readonly reframe: ReframeMode = REFRAME.front;
 	/** How much of the depth of the recorded time the mode draws. */
@@ -294,29 +293,23 @@ class MapMode extends ForceMode {
 	override readonly placedAxes: readonly TAxis[] = ["x", "y", "z"];
 	override readonly placesByRecord = true;
 	override readonly offersGrouping = false;
-	override readonly usesMapSurface = true;
+	override readonly surface: TSpatialSurfaceKind = "map";
 	override readonly forces: TViewForces = { grouped: false, flatten: false, labelAsZ: false };
 	override readonly reframe = REFRAME.front;
-	/** The corners of the map, and of the station beside it where a record has no place, so a fit shows the whole map whichever records lie on it. */
 	override backdropCorners(): readonly XYZ[] {
-		const active = this.reads.mapPlacement?.();
-		if (active === undefined) return [];
-		const { map, stationBounds: station } = active;
-		const corners = (x: [number, number], y: [number, number]): XYZ[] => extentCorners({ x: 0, y: 0, z: 0 }, { x, y, z: [0, 0] });
-		const ofMap = corners([-map.width / 2, map.width / 2], [-map.height / 2, map.height / 2]);
-		return station === undefined ? ofMap : [...ofMap, ...corners([station.xMin, station.xMax], [station.yMin, station.yMax])];
+		return this.reads.spatialPlacement?.()?.backdrop ?? [];
 	}
 	override placeOf(id: string): TModePlace | undefined {
-		const place = this.reads.mapPlacement?.()?.places.get(id);
+		const place = this.reads.spatialPlacement?.()?.places.get(id);
 		return place === undefined ? undefined : { x: place.x, y: place.y, z: 0 };
 	}
 	/** Every flat-map record sits on z = 0 so perspective never shifts it off its geographic position; leaving restores recorded depth. */
-	override depthOf(): number {
+	override depthOf(_id: string, _recorded: number): number {
 		return 0;
 	}
 	/** Exposes placed records, out-of-picture records, and capped human-readable density areas as keyboard-accessible legend links. */
 	override axisLegend(): TAxisLegend | null {
-		const active = this.reads.mapPlacement?.();
+		const active = this.reads.spatialPlacement?.();
 		if (active?.legend === undefined) return null;
 		const placedIds: string[] = [];
 		const unplacedIds: string[] = [];
@@ -327,10 +320,24 @@ class MapMode extends ForceMode {
 		return {
 			placed: this.recordsOf(placedIds),
 			unplaced: this.recordsOf(unplacedIds),
-			cells: active.legend.cells.map(({ cell, label, recordIds }) => ({ cell, label, records: this.recordsOf(recordIds) })),
+			cells: active.legend.cells.map(({ cell, label, count, recordIds }) => ({ cell, label, count, records: this.recordsOf(recordIds) })),
 			omittedCells: active.legend.omittedCells,
 			attribution: active.legend.attribution,
 		};
+	}
+}
+
+/** globe: a 3D sphere placing every record by its declared position (rotated so the held record faces +z) or at the unplaced station. */
+class GlobeMode extends MapMode {
+	override readonly surface: TSpatialSurfaceKind = "globe";
+	override readonly countsStore = true;
+	override placeOf(id: string): TModePlace | undefined {
+		const place = this.reads.spatialPlacement?.()?.places.get(id);
+		return place === undefined ? undefined : { x: place.x, y: place.y, z: place.z ?? 0 };
+	}
+	override depthOf(id: string, recorded: number): number {
+		const place = this.reads.spatialPlacement?.()?.places.get(id);
+		return place === undefined ? recorded : (place.z ?? 0);
 	}
 }
 
@@ -345,4 +352,5 @@ export const sceneModes = (reads: TSceneReads, structure: TStructureReads): Read
 	[VIEW.sequence]: new LifelinesMode(reads),
 	[VIEW.spine]: new SpineMode(reads, structure),
 	[VIEW.map]: new MapMode(reads),
+	[VIEW.globe]: new GlobeMode(reads),
 });

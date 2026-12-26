@@ -1,0 +1,227 @@
+/**
+ * The globe overlay inside Shu's `<a-scene>`: renders a `super-three` sphere shell (zero `three-globe`, zero remote
+ * tile fetches), `d3-geo` Natural Earth coastlines and 10° graticule, `d3-geo` region outlines (`geosparql:asWKT` and
+ * `schema:box`), antimeridian-safe great-circle arcs strictly between readable placed endpoints, one `InstancedMesh`
+ * (`InstancedMarks`) drawing a radial column per store density cell, and `troika-three-text` WebGL labels that work
+ * inside stereo WebXR headsets (`renderer.xr.isPresenting === true`).
+ *
+ * One rotated child group holds the sphere, borders, graticule, shapes, arcs, and density columns so they share the
+ * exact unit quaternion that turns the held record toward the viewer.
+ */
+import { IDENTITY_QUAT, type LabelVisual, type TQuat4 } from "../domains/graph-types.js";
+import type { TBorderChoice } from "../domains/borders.js";
+import { READ_STATE } from "../domains/views.js";
+import { collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeCellColumnTransform, globeGraticuleSegments } from "../derivations/globe-projection.js";
+import { attributionOf } from "../derivations/world-lines.js";
+import type { TSpatialDensityBucket, TSpatialShape } from "../derivations/spatial-placement.js";
+import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
+import { Basemap, lineSegments } from "./basemap.js";
+import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Obj3D } from "./enclosure.js";
+import type { GanttThree } from "./gantt-overlay.js";
+import { InstancedMarks, type TInstancedMark, type TInstancedMarksThree } from "./instanced-marks.js";
+import type { TScenePalette } from "./scene-theme.js";
+import { makeTroikaText } from "./troika-label.js";
+
+/** Structural slice of the scene's `super-three` used by `GlobeOverlay` (no direct `three` import). */
+export type GlobeThree = GanttThree &
+	TInstancedMarksThree & {
+		SphereGeometry: new (radius: number, widthSegments?: number, heightSegments?: number) => unknown;
+		CylinderGeometry: new (radiusTop: number, radiusBottom: number, height: number, radialSegments?: number) => unknown;
+	};
+
+/** Options for drawing the globe overlay. */
+export type TGlobeOverlayDraw = {
+	readonly palette: TScenePalette;
+	readonly borders: TBorderChoice;
+	readonly radius?: number;
+	readonly rotation?: TQuat4;
+	readonly shapes?: readonly TSpatialShape[];
+	readonly selectedId?: string | null;
+	/** Flattened XYZ line-segment vertices for great-circle arcs between readable placed endpoints. */
+	readonly arcSegments?: readonly number[];
+	/** Store or placement density buckets drawn as radial columns inside one `InstancedMesh`. */
+	readonly density?: readonly TSpatialDensityBucket[];
+	readonly unplacedCount?: number;
+	/** Whether the active renderer is currently presenting WebXR (`renderer.xr.isPresenting`). */
+	readonly xrPresenting?: boolean;
+};
+
+type TGlobeOverlayDeps = { three: () => GlobeThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void };
+
+type TGroupWithQuat = Obj3D & { name: string; quaternion: { set(x: number, y: number, z: number, w: number): void } };
+
+/** Draws and manages the offline `super-three` globe, borders, arcs, density `InstancedMesh`, and XR-safe labels. */
+export class GlobeOverlay {
+	#root: Obj3D | undefined;
+	#body: TGroupWithQuat | undefined;
+	readonly #basemap = new Basemap("shu-globe");
+	#dynamic: Obj3D | undefined;
+	#labelsGroup: Obj3D | undefined;
+	#marks: InstancedMarks | undefined;
+	#labels: LabelVisual[] = [];
+	#drawnCellCount = 0;
+	#drawnRecordCount = 0;
+
+	constructor(private readonly deps: TGlobeOverlayDeps) {}
+
+	/** Labels created by this overlay so the scene billboards them toward the camera (and WebXR headset). */
+	labels(): LabelVisual[] {
+		return this.#labels;
+	}
+
+	/** Number of density-cell columns drawn in the active `InstancedMesh`. */
+	get drawnCellCount(): number {
+		return this.#drawnCellCount;
+	}
+
+	/** Sum of record counts represented by the active density-cell columns. */
+	get drawnRecordCount(): number {
+		return this.#drawnRecordCount;
+	}
+
+	/** Rebuilds dynamic shapes, arcs, and WebGL labels while reusing the cached basemap and `InstancedMarks` batch in place. */
+	draw(options: TGlobeOverlayDraw): void {
+		const T = this.deps.three();
+		const parent = this.deps.parent();
+		if (!T || !parent) return;
+
+		const radius = options.radius ?? DEFAULT_GLOBE_RADIUS;
+		const rotation = options.rotation ?? IDENTITY_QUAT;
+		const { palette } = options;
+
+		if (this.#root === undefined || this.#body === undefined) {
+			const root = new T.Group() as Obj3D & { name: string };
+			root.name = "shu-globe-root";
+			const body = new T.Group() as TGroupWithQuat;
+			body.name = "shu-globe";
+			root.add(body);
+			parent.add(root);
+			this.#root = root;
+			this.#body = body;
+		}
+		const root = this.#root;
+		const body = this.#body;
+		body.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+
+		this.#basemap.draw(T, body, {
+			palette,
+			size: String(radius),
+			borders: options.borders,
+			project: (lines) => collectGlobeGeoJsonSegments(lines, radius * 1.001),
+			graticule: () => globeGraticuleSegments(radius),
+			ground: () => {
+				// Slightly inset, so coastlines and shapes on `radius * 1.001+` never z-fight.
+				const material = new T.MeshBasicMaterial({ color: palette.background, transparent: true, opacity: 0.92, depthWrite: true });
+				const shell = new T.Mesh(new T.SphereGeometry(radius * 0.992, 48, 24), material);
+				shell.raycast = () => undefined;
+				shell.renderOrder = ENCLOSURE_RENDER_ORDER - 1;
+				return [shell];
+			},
+		});
+
+		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);
+		if (this.#labelsGroup !== undefined) disposeGroup(this.#labelsGroup, true);
+		this.#labels = [];
+		this.#drawnCellCount = 0;
+		this.#drawnRecordCount = 0;
+
+		const dynamic = new T.Group() as Obj3D & { name: string };
+		dynamic.name = "shu-globe-dynamic";
+
+		if (options.shapes !== undefined && options.shapes.length > 0) {
+			for (const shape of options.shapes) {
+				const selected = shape.id === options.selectedId;
+				const color = selected ? palette.compass.accent : palette.strokeOf(palette.compass.accent);
+				const outline = collectGlobeGeoJsonSegments(shape.geojson, radius * 1.004);
+				if (outline.length > 0) {
+					dynamic.add(lineSegments(T, outline, color, selected ? 0.95 : 0.75));
+				}
+			}
+		}
+
+		if (options.arcSegments !== undefined && options.arcSegments.length > 0) {
+			dynamic.add(lineSegments(T, options.arcSegments, palette.compass.accent, 0.8));
+		}
+
+		const density = options.density ?? [];
+		if (density.length > 0) {
+			if (this.#marks === undefined) {
+				const colGeo = new T.CylinderGeometry(0.5, 0.5, 1, 6);
+				const colMat = new T.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.82 });
+				this.#marks = new InstancedMarks(T, colGeo, colMat, { name: "shu-globe-density", renderOrder: ENCLOSURE_RENDER_ORDER });
+			}
+			const maxCount = density.reduce((best, b) => Math.max(best, b.count), 0);
+			const accent = palette.compass.accent;
+			const baseStroke = palette.strokeOf(accent);
+			const items: TInstancedMark[] = [];
+			let total = 0;
+			for (const bucket of density) {
+				if (bucket.count <= 0) continue;
+				const xf = globeCellColumnTransform(bucket.cell, bucket.count, maxCount, radius);
+				items.push({ position: xf.position, quaternion: xf.quaternion, scale: xf.scale, color: bucket.count >= maxCount * 0.5 ? accent : baseStroke });
+				total += bucket.count;
+			}
+			const { mesh, replaced } = this.#marks.update(items);
+			if (replaced !== undefined) body.remove(replaced);
+			if (mesh !== undefined && (replaced !== undefined || body.children.includes(mesh) !== true)) {
+				mesh.raycast = () => undefined;
+				body.add(mesh);
+			}
+			this.#drawnCellCount = items.length;
+			this.#drawnRecordCount = total;
+		} else {
+			this.#marks?.update([]);
+		}
+		body.add(dynamic);
+		this.#dynamic = dynamic;
+
+		const labelsGroup = new T.Group() as Obj3D & { name: string };
+		labelsGroup.name = "shu-globe-labels";
+		// WebGL labels via `troika-three-text` render inside stereo WebXR headsets as well as desktop browsers.
+		const labelScale = options.xrPresenting === true ? 1.15 : 1;
+		const attribution = makeTroikaText(attributionOf(options.borders), {
+			fontSize: Math.max(2.6, ENCLOSURE_LABEL_HEIGHT * 0.45) * labelScale,
+			color: palette.edgeLabel,
+			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
+			anchor: { x: "center", y: "top" },
+			emphasis: false,
+			laidOut: this.deps.laidOut,
+		});
+		attribution.object.position.set(0, -radius - 10, 0);
+		labelsGroup.add(attribution.object);
+		this.#labels.push(attribution);
+
+		const unplacedCount = options.unplacedCount ?? 0;
+		if (unplacedCount > 0) {
+			const stationLabel = makeTroikaText(`${READ_STATE.outOfPicture} (${unplacedCount})`, {
+				fontSize: Math.max(3.6, ENCLOSURE_LABEL_HEIGHT * 0.65) * labelScale,
+				color: palette.edgeLabel,
+				renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
+				anchor: { x: "left", y: "bottom" },
+				emphasis: false,
+				laidOut: this.deps.laidOut,
+			});
+			stationLabel.object.position.set(radius + 24, radius * 0.6 + 8, 0);
+			labelsGroup.add(stationLabel.object);
+			this.#labels.push(stationLabel);
+		}
+		root.add(labelsGroup);
+		this.#labelsGroup = labelsGroup;
+	}
+
+	/** Removes and disposes the globe overlay, cached basemap, instanced density batch, and WebGL labels. */
+	clear(): void {
+		if (this.#marks?.mesh !== undefined) this.#body?.remove(this.#marks.mesh);
+		this.#marks?.dispose();
+		this.#marks = undefined;
+		this.#basemap.clear();
+		if (this.#root !== undefined) disposeGroup(this.#root, true);
+		this.#root = undefined;
+		this.#body = undefined;
+		this.#dynamic = undefined;
+		this.#labelsGroup = undefined;
+		this.#labels = [];
+		this.#drawnCellCount = 0;
+		this.#drawnRecordCount = 0;
+	}
+}

@@ -58,6 +58,8 @@ type TCameraControllerDeps = {
 	rested: () => void;
 	/** The camera moved without a reader's gesture. */
 	framed: (cause: TFramingCause, readerControlled: boolean) => void;
+	/** Called when the WebXR session starts (`true`) or ends (`false`) so overlays can resize WebGL labels. */
+	vrChanged?: (presenting: boolean) => void;
 	teardown: (end: () => void) => void;
 };
 
@@ -190,9 +192,11 @@ export class CameraController {
 		});
 		const enterVr = () => {
 			controls.enabled = false;
+			this.deps.vrChanged?.(true);
 		};
 		const exitVr = () => {
 			controls.enabled = true;
+			this.deps.vrChanged?.(false);
 		};
 		scene.addEventListener("enter-vr", enterVr);
 		scene.addEventListener("exit-vr", exitVr);

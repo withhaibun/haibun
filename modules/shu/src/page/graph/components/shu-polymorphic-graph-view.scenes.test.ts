@@ -5,12 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LitElement } from "lit";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { AccessQuery, SCENE_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
+import { SPATIAL_CELL_FIELD } from "@haibun/core/lib/domains/query-surface.js";
 import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../../test/catalog-fixture.js";
 import { setupShuTest, stepsShown, type TShuTestHandle, mounted, nextTask, refusalsIn, arriveAt } from "../../../test/setup.js";
+import { clustersOf } from "../../../test/scene-layout.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { ShuRefusal } from "../../components/shu-refusal.js";
 import { SCENE_PARAM } from "../../domains/route.js";
 import { graphRoute, graphShownBy } from "../../derivations/graph-shown.js";
@@ -19,9 +22,9 @@ import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { entryOf, SCOPE } from "../../domains/current-subject.js";
 import { storedFields } from "../../controllers/setting-controller.js";
 import type { TSceneState } from "../derivations/scenes.js";
-import { pagePreferences } from "../../root.js";
+import { pagePreferences, timeCursor } from "../../root.js";
 import { persistingUnder, provideGraphScope } from "../controllers/graph-scope.js";
-import { VIEW } from "../domains/views.js";
+import { VIEW, type ViewType } from "../domains/views.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
 import { SAVES_A_SCENE, sceneUnoffered } from "../controllers/scenes-controller.js";
 import type { ShuGraphFilter } from "./shu-graph-filter.js";
@@ -29,13 +32,30 @@ import "./shu-polymorphic-graph-view.js";
 import { HISTORY, navigate, route } from "../../controllers/route-controller.js";
 
 // jsdom draws no WebGL, so the scene is an element that takes what the view hands it and draws nothing.
-vi.mock("./scene.js", () => {
+vi.mock("./scene.js", async () => {
+	const { sceneModes } = await vi.importActual<typeof import("./scene-mode.js")>("./scene-mode.js");
+	const modes = sceneModes({ intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }) }, { nodes: () => [], edges: () => [] });
 	const takes = Object.fromEntries(
-		["activeNodeId", "arrangeModel", "fitGraph", "flushRepaint", "setConfig", "setModel", "setPreview", "setSearch", "setSelectedSubject", "setTimeCursorValue", "setUserPins"].map(
-			(name) => [name, () => undefined],
-		),
+		[
+			"activeNodeId",
+			"arrangeModel",
+			"fitGraph",
+			"flushRepaint",
+			"setCellCounts",
+			"setModel",
+			"setPreview",
+			"setSearch",
+			"setSelectedSubject",
+			"setTimeCursorValue",
+			"setUserPins",
+		].map((name) => [name, () => undefined]),
 	);
-	class Scene extends HTMLElement {}
+	class Scene extends HTMLElement {
+		countsStore = false;
+		setConfig({ viewType }: { viewType: ViewType }): void {
+			this.countsStore = modes[viewType].countsStore;
+		}
+	}
 	Object.assign(Scene.prototype, takes);
 	customElements.define(SHU_TAG.GRAPH_SCENE, Scene);
 	return {};
@@ -55,6 +75,10 @@ const NIGHT = "night-shift";
 const DAY = "day-shift";
 const REFUSED = "the store has no room for the read";
 
+const COUNT = stepOf("density").method;
+/** A type whose records state a place, which the globe counts by cell. */
+const PLACE = "Place";
+
 describe("the graph view's saved scenes", () => {
 	let handle: TShuTestHandle;
 	let refused: string | undefined;
@@ -62,23 +86,30 @@ describe("the graph view's saved scenes", () => {
 	let asked: string[];
 	/** The parameters of each read of the graph. */
 	let reads: Record<string, unknown>[];
+	/** The query of each count of the store's records. */
+	let counts: Record<string, unknown>[];
 	/** The options of each saved scene, by its name, where a case states them. */
 	let options: Record<string, TSceneState>;
 	/** What the next read of the saved scenes waits for before it returns, where a case holds it. */
 	let waits: Promise<void> | undefined;
 	let view: LitElement;
+	/** The quads the graph's read returns. */
+	let quads: TQuad[];
 
 	beforeEach(() => {
+		quads = [];
 		refused = undefined;
 		saved = [];
 		asked = [];
 		reads = [];
+		counts = [];
 		options = {};
 		waits = undefined;
 		handle = setupShuTest({
 			dispatch: (method, params) => {
 				asked.push(method);
 				if (method === stepOf(CLUSTERED_READ).method) reads.push(params);
+				if (method === COUNT) counts.push(params.query as Record<string, unknown>);
 				if (refused === method) throw new Error(REFUSED);
 				if (method === QUERY) {
 					const read = { vertices: saved.map((id) => ({ id, state: JSON.stringify(options[id] ?? {}) })), total: saved.length, saturated: false };
@@ -86,23 +117,37 @@ describe("the graph view's saved scenes", () => {
 					waits = undefined;
 					return waited === undefined ? read : waited.then(() => read);
 				}
+				if (method === COUNT) return { buckets: [{ dpz: 50_000, "": 3 }] };
 				if (method === SAVE) saved.push((params.data as { id: string }).id);
-				return { quads: [], clusters: [], taskStates: { tasks: [] } };
+				return { quads, clusters: clustersOf(quads), taskStates: { tasks: [] } };
 			},
 		});
-		declareRegistry(stepsShown([CLUSTERED_READ, "graphQuery", SAVES_A_SCENE].map(stepOf), {}, catalogOf({ types: [SCENE_LABEL] })));
+		const catalog = catalogOf({ types: [SCENE_LABEL, PLACE], queryable: { [PLACE]: [SPATIAL_CELL_FIELD] } });
+		declareRegistry(stepsShown([CLUSTERED_READ, "graphQuery", "density", SAVES_A_SCENE].map(stepOf), {}, catalog));
 		view = document.createElement(SHU_TAG.POLYMORPHIC_GRAPH_VIEW) as LitElement;
 	});
 	afterEach(async () => {
 		// A view stops following the index's type once it has left the page, before the address changes.
 		document.body.replaceChildren();
 		await nextTask();
+		timeCursor.set(null);
 		arriveAt("");
 		handle.teardown();
 	});
 
 	const drawn = <T extends Element>(target: string): T | null => view.querySelector<T>(targetSelector(target));
 	const offered = (): string[] => [...(drawn<HTMLSelectElement>(SHU_TARGETS["polymorphic-scene-picker"])?.options ?? [])].map(({ value }) => value).filter(Boolean);
+	/** Chooses a layout in the graph's settings, as a reader does. */
+	const show = async (viewType: ViewType): Promise<void> => {
+		if (drawn(SHU_TARGETS["polymorphic-view-type"]) === null) drawn<HTMLElement>(SHU_TARGETS["polymorphic-settings"]("layout"))?.click();
+		const layout = await vi.waitFor(() => {
+			const control = drawn<HTMLSelectElement>(SHU_TARGETS["polymorphic-view-type"]);
+			if (control === null) throw new Error("the view draws no layout control");
+			return control;
+		});
+		layout.value = viewType;
+		layout.dispatchEvent(new Event("change", { bubbles: true }));
+	};
 	const pressScenes = (): void => drawn<HTMLElement>(SHU_TARGETS["polymorphic-settings"]("scenes"))?.click();
 	const openScenes = async (): Promise<void> => {
 		await mounted(view);
@@ -135,6 +180,40 @@ describe("the graph view's saved scenes", () => {
 		pressScenes();
 		await vi.waitFor(() => expect(offered()).toContain(NIGHT));
 		expect(refusalsIn(view)).toEqual([]);
+	});
+
+	it("counts the store's places by cell while it shows the globe alone, and draws the refusal of a count, with the areas of the loaded records", async () => {
+		quads = [{ subject: "toronto", predicate: "name", object: "Toronto", namedGraph: PLACE, timestamp: 1, accessLevel: Access.public }];
+		await mounted(view);
+		await vi.waitFor(() => expect(asked).toContain(stepOf(CLUSTERED_READ).method));
+		const handed = vi.fn();
+		const scene = view.querySelector<HTMLElement>(SHU_TAG.GRAPH_SCENE);
+		if (scene === null) throw new Error("the view draws no scene");
+		Object.assign(scene, { setCellCounts: handed });
+		expect(asked).not.toContain(COUNT);
+		refused = COUNT;
+		await show(VIEW.globe);
+		await vi.waitFor(() => expect(refusalsIn(view)).toMatchObject([{ error: expect.stringContaining(REFUSED) }]));
+		expect(handed, "the globe counts the loaded records").toHaveBeenLastCalledWith(undefined);
+		refused = undefined;
+		await show(VIEW.map);
+		await vi.waitFor(() => expect(refusalsIn(view)).toEqual([]));
+		await show(VIEW.globe);
+		await vi.waitFor(() => expect(handed).toHaveBeenLastCalledWith([{ cell: "dpz", count: 50_000 }]));
+	});
+
+	it("counts the places that the graph's own read selects: those of the reader's query of the type, and of the moment shown", async () => {
+		quads = [{ subject: "toronto", predicate: "name", object: "Toronto", namedGraph: PLACE, timestamp: 1, accessLevel: Access.public }];
+		const moment = Date.parse("2025-06-18T10:00:00.000Z");
+		const named = 'Place and name value "Toronto"';
+		await mounted(view);
+		await vi.waitFor(() => expect(asked).toContain(stepOf(CLUSTERED_READ).method));
+		view.querySelector<ShuGraphFilter>(SHU_TAG.GRAPH_FILTER)?.setQueries({ [PLACE]: named });
+		await show(VIEW.globe);
+		await vi.waitFor(() => expect(counts.at(-1)).toMatchObject({ label: PLACE, expression: named }));
+		expect(counts.at(-1)?.window, "every time, at the live edge").toBeUndefined();
+		timeCursor.set(moment);
+		await vi.waitFor(() => expect(counts.at(-1)).toMatchObject({ expression: named, window: { by: "written", basis: "generated", to: new Date(moment).toISOString() } }));
 	});
 
 	it("opens embedded in the layout its host states, without storing it, and in the one its reader chose there where there is one", async () => {

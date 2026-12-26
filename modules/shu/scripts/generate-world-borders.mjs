@@ -1,71 +1,106 @@
 #!/usr/bin/env node
 /**
- * Reproducibly generates `src/page/graph/domains/world-borders.ts` from `world-atlas@2.0.2`
- * (`countries-110m.json`, Natural Earth 1:110m Cultural & Physical Vectors, Public Domain / CC0).
+ * Generates `src/page/graph/domains/world-borders.ts` from Natural Earth's 1:110m coastline and land boundary lines (public domain):
  *
- * Usage:
- *   npm exec --yes --package=world-atlas@2.0.2 --package=topojson-client@3.1.0 -- node modules/shu/scripts/generate-world-borders.mjs
+ *   node modules/shu/scripts/generate-world-borders.mjs
  *
- * Quantizes vertex coordinates to integer tenths of a degree (`SCALE = 10`) so the bundled
- * coastline and country boundary arcs stay small, offline, and free of runtime fetches.
+ * Natural Earth states each boundary line once, with how each viewpoint classes it (`FCLASS_<code>`). The lines that every viewpoint
+ * draws as a border come first, and each viewpoint then states one character for each of the lines after them, so every viewpoint reads the same lines.
+ * Coordinates are integer tenths of a degree.
  */
-import { readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const SOURCE_PACKAGE = "world-atlas@2.0.2";
-const SOURCE_FILE = "countries-110m.json";
+const RELEASE = "v5.1.2";
 const SCALE = 10;
-const ATTRIBUTION = "Natural Earth 1:110m Cultural & Physical Vectors (Public Domain, world-atlas@2.0.2)";
+const MAX_POINTS = 32767;
 const OUT_PATH = join(import.meta.dirname, "..", "src", "page", "graph", "domains", "world-borders.ts");
+const KIND = { border: "b", disputed: "d", absent: "-" };
+const KIND_OF_CLASS = {
+	"International boundary (verify)": KIND.border,
+	"Disputed (please verify)": KIND.disputed,
+	"Line of control (please verify)": KIND.disputed,
+	"Indefinite (please verify)": KIND.disputed,
+	"Indeterminant frontier": KIND.disputed,
+	"Claim boundary": KIND.disputed,
+	Unrecognized: KIND.absent,
+	"Admin-1 boundary": KIND.absent,
+	"Map unit boundary": KIND.absent,
+};
+const CLASS_FIELD = "FCLASS_";
+/** Natural Earth's codes that differ from the region's ISO 3166-1 code. */
+const REGION_OF = { KO: "KR" };
+/** Natural Earth's grouping of dependencies under their sovereign, which is no viewpoint. */
+const NO_VIEWPOINT = "TLC";
 
-function decodeArc(topology, arc) {
-	const [sx, sy] = topology.transform?.scale ?? [1, 1];
-	const [tx, ty] = topology.transform?.translate ?? [0, 0];
-	let x = 0;
-	let y = 0;
-	const out = [];
-	for (const [dx = 0, dy = 0] of arc) {
-		x += dx;
-		y += dy;
-		const lon = Math.round((x * sx + tx) * SCALE);
-		const lat = Math.round((y * sy + ty) * SCALE);
-		out.push(lon, lat);
-	}
-	return out;
+async function features(layer) {
+	const response = await fetch(`https://raw.githubusercontent.com/nvkelso/natural-earth-vector/${RELEASE}/geojson/${layer}.geojson`);
+	if (!response.ok) throw new Error(`${layer} answered ${response.status}`);
+	return (await response.json()).features;
 }
 
-const require = createRequire(import.meta.url);
-const atlasPath = require.resolve(`world-atlas/${SOURCE_FILE}`);
-const topology = JSON.parse(readFileSync(atlasPath, "utf8"));
-const arcs = topology.arcs.map((arc) => decodeArc(topology, arc));
-const totalShorts = arcs.reduce((sum, arc) => sum + 1 + arc.length, 0);
-const packed = new Int16Array(totalShorts);
-let offset = 0;
-for (const arc of arcs) {
-	const count = arc.length / 2;
-	if (count > 32767) throw new Error(`arc has ${count} points, exceeding Int16 max`);
-	packed[offset++] = count;
-	for (const val of arc) {
-		if (val < -32768 || val > 32767) throw new Error(`coordinate ${val} exceeds Int16 range`);
-		packed[offset++] = val;
-	}
+function kindOf(stated) {
+	const kind = KIND_OF_CLASS[stated];
+	if (kind === undefined) throw new Error(`Natural Earth classes a line as "${stated}", which KIND_OF_CLASS doesn't state`);
+	return kind;
 }
-const b64 = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength).toString("base64");
 
-const body = [
-	"/**",
-	" * Bundled Natural Earth 1:110m coastlines and country boundaries (public domain, CC0),",
-	` * generated from \`${SOURCE_PACKAGE}\` (\`${SOURCE_FILE}\`) by \`modules/shu/scripts/generate-world-borders.mjs\`.`,
-	" * Quantized to integer tenths of a degree (`WORLD_BORDERS_SCALE`). Zero runtime network fetches.",
-	" */",
-	"",
-	`export const WORLD_BORDERS_SCALE = ${SCALE} as const;`,
-	`export const WORLD_BORDERS_ATTRIBUTION = "${ATTRIBUTION}" as const;`,
-	"/** Little-endian `Int16Array` records `[pointCount, lon10_0, lat10_0, ...]` encoded as base64. */",
-	`export const WORLD_BORDERS_ARCS_B64 = "${b64}" as const;`,
-	"",
-].join("\n");
+const linesOf = ({ geometry }) => (geometry.type === "LineString" ? [geometry.coordinates] : geometry.coordinates);
 
-writeFileSync(OUT_PATH, body, "utf8");
-console.log(`wrote ${arcs.length} arcs from ${SOURCE_PACKAGE}/${SOURCE_FILE} to ${OUT_PATH}`);
+/** Packs lines as little-endian `Int16` records `[points, lon, lat, ...]`, in base64. */
+function packed(lines) {
+	const values = lines.flatMap((line) => {
+		if (line.length > MAX_POINTS) throw new Error(`a line has ${line.length} points, over ${MAX_POINTS}`);
+		return [line.length, ...line.flatMap(([lon, lat]) => [Math.round(lon * SCALE), Math.round(lat * SCALE)])];
+	});
+	const bytes = Buffer.alloc(values.length * 2);
+	values.forEach((value, at) => bytes.writeInt16LE(value, at * 2));
+	return bytes.toString("base64");
+}
+
+const [coast, boundaries] = await Promise.all([features("ne_110m_coastline"), features("ne_110m_admin_0_boundary_lines_land")]);
+const codes = Object.keys(boundaries[0].properties)
+	.filter((field) => field.startsWith(CLASS_FIELD) && field !== CLASS_FIELD + NO_VIEWPOINT)
+	.map((field) => field.slice(CLASS_FIELD.length))
+	.sort();
+const lines = boundaries.flatMap((feature) => {
+	const { properties } = feature;
+	const kinds = ["FEATURECLA", ...codes.map((code) => CLASS_FIELD + code)].map((field) => kindOf(properties[field] ?? properties.FEATURECLA));
+	return linesOf(feature).map((line) => ({ line, kinds }));
+});
+const isAgreed = ({ kinds }) => kinds.every((kind) => kind === KIND.border);
+const agreed = lines.filter(isAgreed);
+const differing = lines.filter((line) => !isAgreed(line));
+const viewpoints = ["DEFAULT", ...codes].map((code, at) => [REGION_OF[code] ?? code, differing.map(({ kinds }) => kinds[at]).join("")]);
+
+writeFileSync(
+	OUT_PATH,
+	`/**
+ * Natural Earth's 1:110m coastline and land boundary lines (${RELEASE}, public domain), generated by \`modules/shu/scripts/generate-world-borders.mjs\`.
+ * A page reads them from its own bundle and requests nothing.
+ */
+import type { TBorderViewpoint } from "./borders.js";
+
+/** How many parts of a degree one unit of a packed coordinate is. */
+export const WORLD_LINES_SCALE = ${SCALE};
+export const WORLD_LINES_ATTRIBUTION = "Natural Earth 1:110m (public domain)";
+
+/** How a viewpoint draws a line: as a border, as one that is disputed, or not at all. */
+export const LINE_KIND = ${JSON.stringify(KIND)
+		.replaceAll(/"(\w+)":/g, " $1: ")
+		.replaceAll(",", ",")
+		.replace("}", " }")} as const;
+
+/** The boundary lines that not every viewpoint draws as a border follow the ones that every viewpoint does. Each viewpoint states a \`LINE_KIND\` for each of them, in order. */
+export const DIFFERING_LINES: Readonly<Record<TBorderViewpoint, string>> = {
+${viewpoints.map(([code, kinds]) => `\t${code}: "${kinds}",`).join("\n")}
+};
+
+/** Lines packed as little-endian \`Int16\` records \`[points, lon, lat, ...]\`, in base64. */
+export const COASTLINE_B64 =
+	"${packed(coast.flatMap(linesOf))}";
+export const BOUNDARY_LINES_B64 =
+	"${packed([...agreed, ...differing].map(({ line }) => line))}";
+`,
+);
+console.log(`${coast.length} coastlines, ${agreed.length} agreed and ${differing.length} differing boundary lines, viewpoints: ${viewpoints.map(([code]) => code).join(" ")}`);

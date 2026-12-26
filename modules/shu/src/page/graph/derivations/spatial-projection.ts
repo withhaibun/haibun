@@ -1,9 +1,7 @@
 /**
- * Pure `d3-geo` flat map projection (equirectangular), line/polygon streaming collectors, graticule, and
- * bundled Natural Earth border projection.
+ * Pure `d3-geo` flat map projection (equirectangular), line/polygon streaming collectors, and graticule.
  */
 import { geoArea, geoContains, geoEquirectangular, geoGraticule10, geoPath, type GeoContext, type GeoPermissibleObjects, type GeoProjection } from "d3-geo";
-import { WORLD_BORDERS_ARCS_B64, WORLD_BORDERS_SCALE } from "../domains/world-borders.js";
 import { pointInPlanarRing } from "./spatial-geometry.js";
 
 /** Dimensions for the equirectangular flat map plane (in world units centred at `(0, 0, 0)`). */
@@ -104,49 +102,13 @@ export function collectGeoJsonRings(geojson: GeoPermissibleObjects, projection: 
 	return rings;
 }
 
-let cachedWorldBorders: GeoPermissibleObjects | undefined;
-
-/** Decodes bundled Natural Earth arcs (`WORLD_BORDERS_ARCS_B64`) into a cached GeoJSON `MultiLineString`. */
-export function worldBordersGeoJson(): GeoPermissibleObjects {
-	if (cachedWorldBorders !== undefined) return cachedWorldBorders;
-	const binary = globalThis.atob(WORLD_BORDERS_ARCS_B64);
-	const bytes = new Uint8Array(binary.length);
-	for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-	const view = new DataView(bytes.buffer);
-	const coordinates: [number, number][][] = [];
-	let byteOffset = 0;
-	while (byteOffset + 2 <= view.byteLength) {
-		const count = view.getInt16(byteOffset, true);
-		byteOffset += 2;
-		const needed = count * 4;
-		if (count < 0 || byteOffset + needed > view.byteLength) {
-			throw new Error(`corrupt world-borders arc buffer at byte ${byteOffset}`);
-		}
-		const line: [number, number][] = [];
-		for (let p = 0; p < count; p += 1) {
-			const lon = view.getInt16(byteOffset, true) / WORLD_BORDERS_SCALE;
-			const lat = view.getInt16(byteOffset + 2, true) / WORLD_BORDERS_SCALE;
-			byteOffset += 4;
-			line.push([lon, lat]);
-		}
-		coordinates.push(line);
-	}
-	cachedWorldBorders = { type: "MultiLineString", coordinates };
-	return cachedWorldBorders;
-}
-
-/** Projects Natural Earth coastlines/borders into flat `THREE.LineSegments` XYZ vertices via `d3-geo`. */
-export function flatMapBorderSegments(options: TFlatMapOptions = DEFAULT_FLAT_MAP): Float32Array {
-	return new Float32Array(collectGeoJsonSegments(worldBordersGeoJson(), buildFlatMapProjection(options)));
-}
-
 /** Projects a `d3-geo` 10° graticule and map frame into flat `THREE.LineSegments` XYZ vertices. */
-export function flatMapGraticuleSegments(options: TFlatMapOptions = DEFAULT_FLAT_MAP): Float32Array {
+export function flatMapGraticuleSegments(options: TFlatMapOptions = DEFAULT_FLAT_MAP): number[] {
 	const lines = collectGeoJsonSegments(geoGraticule10(), buildFlatMapProjection(options));
 	const hw = options.width / 2;
 	const hh = options.height / 2;
 	lines.push(-hw, -hh, 0, hw, -hh, 0, hw, -hh, 0, hw, hh, 0, hw, hh, 0, -hw, hh, 0, -hw, hh, 0, -hw, -hh, 0);
-	return new Float32Array(lines);
+	return lines;
 }
 
 /** One projected polygon ring group with its holes kept separate from its outer boundary. */
