@@ -35,7 +35,7 @@ describe("a unification resolved over a window of time", () => {
 		handle = setupShuTest({
 			dispatch: (method, params) => {
 				if (method !== RPC_METHOD.SHOW_UNIFICATION) return {};
-				const { window } = (params ?? {}) as { window?: TTimeWindow };
+				const { window } = params as { window?: TTimeWindow };
 				reads.push(window);
 				return offeredSteps("1790000000000-1", { goals: [unknownGoal(GOAL)], ...(window === undefined ? {} : { window }) });
 			},
