@@ -5,8 +5,7 @@
  * `geosparql:asWKT` and `schema:box` geometries via `spatial-geometry.ts`, and follows declared edges to a place
  * (`PLACE_LINK_RELS`) strictly in declaration order over
  * visible nodes alone. A record whose linked `Place` is hidden by access control resolves identically to an
- * unplaced record, and both (plus Web Mercator latitudes beyond `MERCATOR_MAX_LAT`) sit in the
- * `READ_STATE.outOfPicture` margin station beside the map frame.
+ * unplaced record, and both sit in the `READ_STATE.outOfPicture` margin station beside the map frame.
  */
 import type { GeoPermissibleObjects } from "d3-geo";
 import { LinkRelations, PLACE_LINK_RELS } from "@haibun/core/lib/domains/link-relations.js";
