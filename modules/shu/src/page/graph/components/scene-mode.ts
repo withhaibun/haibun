@@ -15,6 +15,8 @@ import { linkKey } from "../derivations/model-hash.js";
 import { DEFAULT_SPINE_RELATIONS, spineLayout, spineLinkCurvature, spineLinkWidth, type TSpineModel, type TSpineRelations } from "../derivations/spine-layout.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
 import { calendarOf, lifelinesOf, timelineOf, type TIntervalEdge, type TIntervalInput, type TIntervalModel, type TIntervalNode } from "../derivations/interval-model.js";
+import type { TFlatMapOptions } from "../derivations/spatial-projection.js";
+import type { TStationBounds } from "../derivations/spatial-placement.js";
 import type { TDrawnSummary } from "../derivations/effort-forecast.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { extentCorners, linkEndId, type FGLink, type FGNode, type TAxis, type TEdgeRoute, type TExtent, type XYZ } from "../domains/graph-types.js";
@@ -32,6 +34,8 @@ export const DEFAULT_LINK_WIDTH = 0.5;
 
 /** Active flat map placement and lazy legend metadata passed into `MapMode`. */
 export type TMapModeRead = {
+	readonly map: TFlatMapOptions;
+	readonly stationBounds: TStationBounds | undefined;
 	readonly places: ReadonlyMap<string, { readonly x: number; readonly y: number; readonly unplaced?: true }>;
 	readonly legend?: {
 		readonly cells: ReadonlyArray<{ readonly cell: string; readonly label: string; readonly recordIds: readonly string[] }>;
@@ -70,6 +74,9 @@ class ForceMode implements ISceneMode {
 	}
 	model(_input: TIntervalInput): TIntervalModel | undefined {
 		return undefined;
+	}
+	backdropCorners(): readonly XYZ[] {
+		return [];
 	}
 	placeOf(_id: string): TModePlace | undefined {
 		return undefined;
@@ -290,6 +297,15 @@ class MapMode extends ForceMode {
 	override readonly usesMapSurface = true;
 	override readonly forces: TViewForces = { grouped: false, flatten: false, labelAsZ: false };
 	override readonly reframe = REFRAME.front;
+	/** The corners of the map, and of the station beside it where a record has no place, so a fit shows the whole map whichever records lie on it. */
+	override backdropCorners(): readonly XYZ[] {
+		const active = this.reads.mapPlacement?.();
+		if (active === undefined) return [];
+		const { map, stationBounds: station } = active;
+		const corners = (x: [number, number], y: [number, number]): XYZ[] => extentCorners({ x: 0, y: 0, z: 0 }, { x, y, z: [0, 0] });
+		const ofMap = corners([-map.width / 2, map.width / 2], [-map.height / 2, map.height / 2]);
+		return station === undefined ? ofMap : [...ofMap, ...corners([station.xMin, station.xMax], [station.yMin, station.yMax])];
+	}
 	override placeOf(id: string): TModePlace | undefined {
 		const place = this.reads.mapPlacement?.()?.places.get(id);
 		return place === undefined ? undefined : { x: place.x, y: place.y, z: 0 };

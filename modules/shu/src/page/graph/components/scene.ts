@@ -321,6 +321,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		reframeMode: () => this.mode.reframe,
 		laneExtent: () => this.pipeline.intervals?.extent ?? null,
 		drawnCorners: (n, axes) => this.mode.cornersOf(n, axes),
+		backdropCorners: () => this.mode.backdropCorners(),
 		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.measuresText(),
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,
@@ -428,7 +429,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		{
 			intervals: () => this.pipeline.intervals,
 			drawnSummary: () => drawnSummaryOf(this.visibleModel().nodes, this.pipeline.renderableQuads(), (predicate, graph) => catalog().relationOf(predicate, graph), Date.now()),
-			mapPlacement: () => (this.#mapPlacement === undefined ? undefined : { places: this.#mapPlacement.places, legend: this.#mapLegend }),
+			mapPlacement: () => (this.#mapPlacement === undefined ? undefined : { ...this.#mapPlacement, legend: this.#mapLegend }),
 		},
 		{
 			nodes: () => this.visible.intervalNodes,

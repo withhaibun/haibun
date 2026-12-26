@@ -1,4 +1,5 @@
 import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { DEFAULT_FLAT_MAP } from "../derivations/spatial-projection.js";
 import { ganttScale } from "../derivations/gantt-layout.js";
 import { describe, it, expect } from "vitest";
 import { LayoutTween } from "../machines/layout-tween.js";
@@ -110,10 +111,28 @@ describe("the axis legend names what the axes mean, and only a calendar's do", (
 		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) expect(all[v].axisLegend()).toBeNull();
 	});
 
+	it("frames the whole map and the station beside it, whichever records lie on it, and nothing but its nodes in a view without a map", () => {
+		const cornersWith = (stationBounds: { xMin: number; xMax: number; yMin: number; yMax: number } | undefined) =>
+			modes({ mapPlacement: () => ({ map: DEFAULT_FLAT_MAP, stationBounds, places: new Map([["a", { x: 100, y: 40 }]]) }) })[VIEW.map].backdropCorners();
+		const reach = (corners: readonly { x: number; y: number }[]) => [corners.map(({ x }) => x), corners.map(({ y }) => y)].map((along) => [Math.min(...along), Math.max(...along)]);
+		expect(reach(cornersWith(undefined))).toEqual([
+			[-180, 180],
+			[-90, 90],
+		]);
+		expect(reach(cornersWith({ xMin: 200, xMax: 300, yMin: 60, yMax: 90 }))).toEqual([
+			[-180, 300],
+			[-90, 90],
+		]);
+		expect(modes()[VIEW.map].backdropCorners(), "a map that hasn't loaded").toEqual([]);
+		expect(modes()[VIEW.force].backdropCorners()).toEqual([]);
+	});
+
 	it("returns placed records, out-of-picture records, and capped density areas for the flat map when legend data is loaded", () => {
 		const map = modes({
 			drawnSummary: () => ({ records: rows, effort: { ms: 0, records: [] } }),
 			mapPlacement: () => ({
+				map: DEFAULT_FLAT_MAP,
+				stationBounds: undefined,
 				places: new Map([
 					["a", { x: 1, y: 2 }],
 					["b", { x: 10, y: 20, unplaced: true }],
@@ -211,7 +230,7 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 
 	it("places the flat map on z = 0 so perspective doesn't shift records off their geographic coordinates, and leaves recorded depth for free views", () => {
 		const placed = new Map([["toronto", { x: -79.4, y: 43.7 }]]);
-		const all = modes({ mapPlacement: () => ({ places: placed }) });
+		const all = modes({ mapPlacement: () => ({ map: DEFAULT_FLAT_MAP, stationBounds: undefined, places: placed }) });
 		expect(all[VIEW.map].placeOf("toronto")).toEqual({ x: -79.4, y: 43.7, z: 0 });
 		expect(all[VIEW.map].depthOf("toronto", 350)).toBe(0);
 		expect(all[VIEW.map].offersGrouping).toBe(false);
@@ -224,7 +243,7 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 			["toronto", { x: -79.4, y: 43.7 }],
 			["paris", { x: 2.35, y: 48.86 }],
 		]);
-		const all = modes({ mapPlacement: () => ({ places }) });
+		const all = modes({ mapPlacement: () => ({ map: DEFAULT_FLAT_MAP, stationBounds: undefined, places }) });
 		const nodes: FGNode[] = [
 			{ id: "toronto", name: "Toronto", type: "Place", isCluster: false, x: 100, y: 20, z: 350 },
 			{ id: "paris", name: "Paris", type: "Place", isCluster: false, x: 200, y: 40, z: 120 },
