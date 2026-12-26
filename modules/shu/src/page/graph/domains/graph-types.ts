@@ -93,6 +93,7 @@ export type FGNode = {
 	__visual?: NodeVisual; // the uniform handle for pick/billboard/focus/opacity: the one place that names the render object's type
 	__baseScale?: { x: number; y: number }; // the visual's object's scale as built; magnify multiplies it
 	__k?: number; // current magnify multiplier
+	__restK?: number; // the multiplier the mark rests at: above 1 where the resting picture enlarges its label. A pick reads the mark at this size, so a focus's pop never widens it
 	properties?: Record<string, unknown>; // carried from the model node, including the merged HypermediaRole that groupKeyOf(n, "role") reads
 };
 

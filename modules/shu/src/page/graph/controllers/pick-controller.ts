@@ -36,6 +36,10 @@ export type TPickObject = {
 };
 /** The node side: the engine's position of the node, and its resting size. */
 type TPickNode = { x: number; y: number; z: number; baseScale?: { x: number; y: number } };
+/** The scale the node's mark rests at: as it was built, or as large as the resting picture draws it for its label to be read. */
+const restingScale = ({ __baseScale: built, __restK: k = 1 }: FGNode): TPickNode["baseScale"] => built && { x: built.x * k, y: built.y * k };
+/** The render order the node's mark is drawn at. */
+const drawnAt = ({ __visual }: FGNode): number => __visual?.object.renderOrder ?? 0;
 /** A scale to put back after the raycast: the live magnify, replaced by the resting size while picking. */
 type TScaleRestore = { x: number; y: number };
 
@@ -251,7 +255,8 @@ export class PickController {
 	}
 
 	/** The node whose pick target is under the pointer, cast at the press so a drag or an orbit never waits on the cursor's
-	 *  hover, against each node's resting footprint, so a focused node's pop never widens its grab zone. */
+	 *  hover, against each node's mark at the size it rests at, so a focused node's pop never widens its grab zone, and an enlarged label is
+	 *  picked where it is drawn. */
 	#pickNodeAt(e: MouseEvent): FGNode | undefined {
 		const ray = this.#pointerRay(e);
 		if (!ray) return undefined;
@@ -261,12 +266,13 @@ export class PickController {
 			const visual = n.__visual;
 			if (!visual || !isPlaced(n)) continue;
 			targetToNode.set(visual.pickTarget, n);
-			const magnified = syncPickTarget(visual.object as TPickObject, { x: n.x, y: n.y, z: n.z, baseScale: n.__baseScale });
+			const magnified = syncPickTarget(visual.object as TPickObject, { x: n.x, y: n.y, z: n.z, baseScale: restingScale(n) });
 			if (magnified) restore.push([visual.object as TPickObject, magnified]);
 		}
-		const hit = ray.intersectObjects([...targetToNode.keys()], false)[0];
+		const under = ray.intersectObjects([...targetToNode.keys()], false).flatMap(({ object }) => targetToNode.get(object) ?? []);
 		for (const [object, scale] of restore) restorePickTarget(object, scale);
-		return hit ? targetToNode.get(hit.object) : undefined;
+		// The scene draws its marks by their render order, whatever their depth, so the mark on top is the one picked: of one order, the nearest.
+		return under.reduce<FGNode | undefined>((top, n) => (top === undefined || drawnAt(n) > drawnAt(top) ? n : top), undefined);
 	}
 
 	/** The camera-facing plane through a node, fixed at the press: the surface a drag slides the node along. Null before the

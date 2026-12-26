@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SEARCH_LINK_PREDICATE, SEARCH_NODE_ID, SEARCH_NODE_TYPE, searchNodeOf, type TChipBox, type TDrawnMark, type TSearchScreen } from "./search-node.js";
+import { SEARCH_LINK_PREDICATE, SEARCH_NODE_ID, SEARCH_NODE_TYPE, searchNodeOf, type TChipBox, type TDrawnMark } from "./search-node.js";
+import type { TScreen } from "./project.js";
 import { centredExtent } from "./grouping.js";
 import type { FGNode, XYZ } from "../domains/graph-types.js";
 
@@ -13,7 +14,7 @@ const CHIP = { width: 20, height: 4 };
 
 /** A camera facing a graph's layout plane: its right and up are the world's x and y. It draws one world unit as one pixel, a point
  *  at its own place about the canvas's centre, so a node's place and the pixels it draws at read straight off each other. */
-const FRONT: TSearchScreen = {
+const FRONT: TScreen = {
 	right: { x: 1, y: 0, z: 0 },
 	up: { x: 0, y: 1, z: 0 },
 	drawsAt: (at) => ({ x: CANVAS.width / 2 + at.x, y: CANVAS.height / 2 - at.y }),
@@ -21,7 +22,7 @@ const FRONT: TSearchScreen = {
 	canvas: CANVAS,
 };
 /** A camera facing a lane view's plane: time is the world's z axis and reads across, the lane axis y reads down. */
-const LANE: TSearchScreen = {
+const LANE: TScreen = {
 	right: { x: 0, y: 0, z: 1 },
 	up: { x: 0, y: 1, z: 0 },
 	drawsAt: (at) => ({ x: CANVAS.width / 2 + at.z, y: CANVAS.height / 2 - at.y }),
@@ -37,11 +38,11 @@ const marksOf = (nodes: readonly FGNode[], half = HALF): TDrawnMark[] =>
 type TBox = { x: readonly [number, number]; y: readonly [number, number] };
 const overlaps = (a: TBox, b: TBox): boolean => a.x[0] < b.x[1] && b.x[0] < a.x[1] && a.y[0] < b.y[1] && b.y[0] < a.y[1];
 /** The box a node's mark draws on `screen`, and the box the search's chip draws for a node standing at `at`. */
-const markBox = (n: FGNode, screen: TSearchScreen, half = HALF): TBox => {
+const markBox = (n: FGNode, screen: TScreen, half = HALF): TBox => {
 	const at = screen.drawsAt({ x: n.x ?? 0, y: n.y ?? 0, z: n.z ?? 0 });
 	return { x: [at.x - half.rx, at.x + half.rx], y: [at.y - half.ry, at.y + half.ry] };
 };
-const chipBox = (at: XYZ, screen: TSearchScreen, chip: TChipBox = CHIP): TBox => {
+const chipBox = (at: XYZ, screen: TScreen, chip: TChipBox = CHIP): TBox => {
 	const here = screen.drawsAt(at);
 	const [hw, hh] = [chip.width / 2, chip.height / 2];
 	return { x: [here.x - hw, here.x + hw], y: [here.y - hh, here.y + hh] };
@@ -125,7 +126,7 @@ describe("the node a search draws", () => {
 	});
 
 	it("draws no node where the camera can't yet measure the screen the node keeps clear of the marks on", () => {
-		const blind: TSearchScreen = { ...FRONT, worldPerPxAt: () => null };
+		const blind: TScreen = { ...FRONT, worldPerPxAt: () => null };
 		expect(searchNodeOf("dock", ["dock-c"], MAP, { marks: marksOf([...MAP.values()]), chip: CHIP, screen: blind })).toBeUndefined();
 	});
 });

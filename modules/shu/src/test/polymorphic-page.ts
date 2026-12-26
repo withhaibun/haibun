@@ -121,6 +121,8 @@ export const modelIn = (quads: readonly TQuadFed[]): GraphSceneModel =>
 export type TPixel = { x: number; y: number };
 /** The pixels a drawn mark covers. */
 export type TPixelBox = { left: number; top: number; right: number; bottom: number };
+/** Which size of a chip a test reads: the one it is drawn at, which a focus and the resting picture enlarge, or its natural one. */
+export type TChipSize = "drawn" | "natural";
 /** Where a node stands in the layout's own units. */
 export type TPlace = { x: number; y: number; z: number };
 /** An entry of the graph's reading: the node it names, and whether the reading states it active, dimmed, or shown at the view's edge. */
@@ -177,26 +179,59 @@ const steadyIn = ({ ids, at }: { ids: readonly string[]; at: TInPage }): Record<
 };
 
 /** In the page: the pixels the chip of each named node covers, from the four corners of its background as the library's camera
- *  projects them. It reads the picture as it stands, so a caller waits for the picture to settle first. */
-const chipsIn = ({ ids, at }: { ids: readonly string[]; at: TInPage }): Record<string, TPixelBox> => {
+ *  projects them, as it is drawn, or at the natural size a fit frames it by. It reads the picture as it stands, so a caller waits for the picture to settle first. */
+const chipsIn = ({ ids, size, at }: { ids: readonly string[]; size: TChipSize; at: TInPage }): Record<string, TPixelBox> => {
 	type TVector = { x: number; y: number; applyMatrix4(matrix: unknown): TVector; project(camera: unknown): TVector };
-	type TNode = { id: string; __visual?: { pickTarget: { matrixWorld: unknown; updateWorldMatrix(parents: boolean, children: boolean): void } } };
+	type TNode = {
+		id: string;
+		x: number;
+		y: number;
+		z: number;
+		__k?: number;
+		__visual?: { pickTarget: { matrixWorld: unknown; updateWorldMatrix(parents: boolean, children: boolean): void } };
+	};
 	const view = document.querySelector(at.view) as Element;
 	const scene = view.querySelector("a-scene") as Element & { camera: unknown };
 	const engine = view.querySelector("[forcegraph]") as Element & { components: { forcegraph: { forceGraph: { graphData(): { nodes: TNode[] } } } } };
 	const THREE = (globalThis as unknown as { AFRAME: { THREE: { Vector3: new (x: number, y: number, z: number) => TVector } } }).AFRAME.THREE;
 	const shown = (view.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
 	const covered: Record<string, TPixelBox> = {};
-	for (const { id, __visual } of engine.components.forcegraph.forceGraph.graphData().nodes) {
+	for (const { id, x: nx, y: ny, z: nz, __k = 1, __visual } of engine.components.forcegraph.forceGraph.graphData().nodes) {
 		if (!ids.includes(id) || __visual === undefined) continue;
 		const { pickTarget } = __visual;
 		pickTarget.updateWorldMatrix(true, false);
 		const corners = [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].map((y) => new THREE.Vector3(x, y, 0).applyMatrix4(pickTarget.matrixWorld).project(scene.camera)));
-		const across = corners.map(({ x }) => shown.left + ((x + 1) / 2) * shown.width);
-		const down = corners.map(({ y }) => shown.top + ((1 - y) / 2) * shown.height);
+		// A mark is scaled about its node's point, so its natural size is its distance from there over the scale it is drawn at.
+		const own = new THREE.Vector3(nx, ny, nz).project(scene.camera);
+		const k = size === "natural" ? __k : 1;
+		const across = corners.map(({ x }) => shown.left + ((own.x + (x - own.x) / k + 1) / 2) * shown.width);
+		const down = corners.map(({ y }) => shown.top + ((1 - (own.y + (y - own.y) / k)) / 2) * shown.height);
 		covered[id] = { left: Math.min(...across), top: Math.min(...down), right: Math.max(...across), bottom: Math.max(...down) };
 	}
 	return covered;
+};
+
+/** In the page: the height in pixels each named node's label is written at: its font size through the library's camera. */
+const textHeightsIn = ({ ids, at }: { ids: readonly string[]; at: TInPage }): Record<string, number> => {
+	type TVector = { y: number; applyMatrix4(matrix: unknown): TVector; project(camera: unknown): TVector };
+	type TPart = { fontSize?: number; matrixWorld: unknown };
+	type TNode = { id: string; __visual?: { object: { updateWorldMatrix(parents: boolean, children: boolean): void; traverse(each: (part: TPart) => void): void } } };
+	const view = document.querySelector(at.view) as Element;
+	const scene = view.querySelector("a-scene") as Element & { camera: unknown };
+	const engine = view.querySelector("[forcegraph]") as Element & { components: { forcegraph: { forceGraph: { graphData(): { nodes: TNode[] } } } } };
+	const THREE = (globalThis as unknown as { AFRAME: { THREE: { Vector3: new (x: number, y: number, z: number) => TVector } } }).AFRAME.THREE;
+	const { height } = (view.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
+	const heights: Record<string, number> = {};
+	for (const { id, __visual } of engine.components.forcegraph.forceGraph.graphData().nodes) {
+		if (!ids.includes(id) || __visual === undefined) continue;
+		__visual.object.updateWorldMatrix(true, true);
+		__visual.object.traverse(({ fontSize, matrixWorld }) => {
+			if (fontSize === undefined) return;
+			const drawnAt = (y: number): number => new THREE.Vector3(0, y, 0).applyMatrix4(matrixWorld).project(scene.camera).y;
+			heights[id] = (Math.abs(drawnAt(fontSize) - drawnAt(0)) / 2) * height;
+		});
+	}
+	return heights;
 };
 
 /** In the page: where each named node stands in the layout's units, once the scene has rested and two frames in a row
@@ -268,8 +303,11 @@ export type TMountedPage = {
 	projection(id: string): Promise<TPixel>;
 	/** Where each named node draws once the scene has rested and two frames draw each at the same pixel. */
 	projections(ids: readonly string[]): Promise<Record<string, TPixel>>;
-	/** The pixels the chip of each named node covers, once the scene has rested and two frames draw each node at the same pixel. */
-	chips(ids: readonly string[]): Promise<Record<string, TPixelBox>>;
+	/** The pixels the chip of each named node covers, once the scene has rested and two frames draw each node at the same pixel: as it is drawn, unless `size` states the
+	 *  natural size a fit frames it by. */
+	chips(ids: readonly string[], size?: TChipSize): Promise<Record<string, TPixelBox>>;
+	/** The height in pixels each named node's label is written at, once the scene has rested and two frames draw each node at the same pixel. */
+	textHeights(ids: readonly string[]): Promise<Record<string, number>>;
 	/** Where each named node stands in the layout's units, once the scene has rested and two frames place each at the same point. */
 	places(ids: readonly string[]): Promise<Record<string, TPlace>>;
 	/** Where the camera stands, once the scene has rested and two frames in a row place it at the same pose. */
@@ -459,9 +497,13 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 		},
 		projection,
 		projections: steady,
-		async chips(ids) {
+		async chips(ids, size = "drawn") {
 			await steady(ids);
-			return page.evaluate(chipsIn, { ids, at: IN_PAGE });
+			return page.evaluate(chipsIn, { ids, size, at: IN_PAGE });
+		},
+		async textHeights(ids) {
+			await steady(ids);
+			return page.evaluate(textHeightsIn, { ids, at: IN_PAGE });
 		},
 		async places(ids) {
 			await atRest();

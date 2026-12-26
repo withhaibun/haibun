@@ -8,6 +8,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PolymorphicFocus, type FocusDeps } from "./focus-controller.js";
 import type { TGraphPreview } from "../derivations/focus-policy.js";
+import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
 import type { FGLink, FGNode, LabelVisual, NodeVisual } from "../domains/graph-types.js";
 
 const TIERS = { full: 1, dimmed: 0.15, resting: 0.6 };
@@ -58,7 +59,9 @@ function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean } = {}) {
 		hovered: null as string | null,
 		preview: null as TGraphPreview | null,
 		edgeLabels: over.edgeLabels === undefined ? true : over.edgeLabels,
+		worldPerPx: over.worldPerPx ?? 1,
 	};
+	const worldPerPx = (): number => state.worldPerPx;
 	const deps = {
 		focusId: () => state.selected ?? state.hovered,
 		selectedId: () => state.selected,
@@ -68,13 +71,17 @@ function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean } = {}) {
 		decorates: () => false,
 		currentLinks: () => links,
 		enclosures: () => new Map(),
-		worldPerPxAt: () => over.worldPerPx ?? 1,
+		worldPerPxAt: () => worldPerPx(),
 		focusEdgeColor: () => "#222222",
 		disjointEdgeColor: () => "#c00000",
 		edgeLineColor: () => "#888888",
 		edgeLabelColor: () => "#555555",
 		edgeLabels: () => state.edgeLabels,
 		focusTextPx: () => 13,
+		drawnLabels: () => ({
+			canvas: { left: -1000, top: -1000, width: 2000, height: 2000 },
+			labels: nodes.map((n) => ({ id: n.id, group: n.type, links: 0, textPx: 3 / worldPerPx(), at: { x: (n.x ?? 0) * 10, y: (n.y ?? 0) * 10 }, reach: { x: [0, 10], y: [0, 3] } })),
+		}),
 		glowRamp: () => ["#ffcc88"],
 		nodeTiers: TIERS,
 		lineTiers: TIERS,
@@ -208,6 +215,36 @@ describe("the hovered chip's pop", () => {
 		state.hovered = null;
 		focus.applyFocus();
 		expect(byId("a").__k).toBe(1);
+	});
+});
+
+describe("the labels a resting picture enlarges", () => {
+	/** The height in px a label is written at: 3 world units, as large as its node is drawn. */
+	const heightPx = ({ __k }: FGNode, worldPerPx: number): number => (3 * (__k ?? Number.NaN)) / worldPerPx;
+
+	it("are written at a readable height, which holds as the camera moves, and take their natural size once that reads", () => {
+		const { focus, state, byId } = mailbox({ worldPerPx: 2 });
+		expect(focus.enlargeReadable(), "sizes change, so the scene draws them").toBe(true);
+		expect(heightPx(byId("a"), 2)).toBeCloseTo(READABLE_LABEL_PX);
+		expect(focus.enlargeReadable(), "the same picture leaves them as they are").toBe(false);
+		state.worldPerPx = 1;
+		focus.retargetMagnify();
+		expect(heightPx(byId("a"), 1), "the camera came closer").toBeCloseTo(READABLE_LABEL_PX);
+		state.worldPerPx = 0.1;
+		focus.retargetMagnify();
+		expect(byId("a").__k, "close enough to read at its natural size").toBe(1);
+	});
+
+	it("keep their size as the focus lands on one and leaves it", () => {
+		const { focus, state, byId } = mailbox({ worldPerPx: 2 });
+		focus.enlargeReadable();
+		const rested = byId("a").__k;
+		state.hovered = "a";
+		focus.applyFocus();
+		expect(byId("a").__k, "a focus never shrinks a label").toBe(rested);
+		state.hovered = null;
+		focus.applyFocus();
+		expect(byId("a").__k).toBe(rested);
 	});
 });
 

@@ -8,7 +8,7 @@
  * node, so both read in one framing, and the overlay brings each found node outside the view in as a chip at the view's edge.
  */
 import { extentCorners, isPlaced, type FGLink, type FGNode, type TExtent, type XYZ } from "../domains/graph-types.js";
-import type { TCanvasRect, TClientPoint } from "./project.js";
+import { boxWithin, showsOnCanvas, type TCanvasRect, type TClientPoint, type TPxBox, type TScreen } from "./project.js";
 
 /** The search node's id: a place in the scene that no record's subject can hold. */
 export const SEARCH_NODE_ID = "~search";
@@ -21,34 +21,21 @@ export const SEARCH_LINK_PREDICATE = "found";
 export type TDrawnMark = { at: XYZ; extent: TExtent };
 /** What the search node draws: its chip's box in world units, at the depth its node stands at. */
 export type TChipBox = { width: number; height: number };
-/** The screen the node keeps clear of the marks on: the camera's right and up in world space, where a world point draws in client
- *  pixels, the world length of one client pixel at a world point, and the canvas that draws them. */
-export type TSearchScreen = { right: XYZ; up: XYZ; drawsAt: (at: XYZ) => TClientPoint; worldPerPxAt: (at: XYZ) => number | null; canvas: TCanvasRect };
 /** What the node keeps clear of, and what it draws: every mark the scene draws, the found nodes among them, and the chip of the
  *  search's words. */
-export type TSearchClearance = { marks: readonly TDrawnMark[]; chip: TChipBox; screen: TSearchScreen };
-
-/** A box in client pixels: how far across and down it reaches, `y` counting down the canvas. */
-type TPxBox = { x: readonly [number, number]; y: readonly [number, number] };
+export type TSearchClearance = { marks: readonly TDrawnMark[]; chip: TChipBox; screen: TScreen };
 
 const reachOf = (values: readonly number[]): readonly [number, number] =>
 	values.reduce<readonly [number, number]>((reach, v) => [Math.min(reach[0], v), Math.max(reach[1], v)], [Infinity, -Infinity]);
 
 /** The box the mark `mark` draws, in client pixels: each corner of what it draws about its place, through the camera. */
-const drawnBoxOf = (mark: TDrawnMark, screen: TSearchScreen): TPxBox => {
+const drawnBoxOf = (mark: TDrawnMark, screen: TScreen): TPxBox => {
 	const corners = extentCorners(mark.at, mark.extent).map((at) => screen.drawsAt(at));
 	return { x: reachOf(corners.map((c) => c.x)), y: reachOf(corners.map((c) => c.y)) };
 };
 
-/** Whether any part of a drawn box shows on the canvas. */
-const showsOnCanvas = ({ x, y }: TPxBox, { left, top, width, height }: TCanvasRect): boolean => x[0] < left + width && left < x[1] && y[0] < top + height && top < y[1];
-
 /** The least box that holds every drawn box. */
 const heldBy = (boxes: readonly TPxBox[]): TPxBox => ({ x: reachOf(boxes.flatMap((b) => [b.x[0], b.x[1]])), y: reachOf(boxes.flatMap((b) => [b.y[0], b.y[1]])) });
-
-/** Whether a chip of half-width `hw` and half-height `hh` centred on `at` stands whole on the canvas. */
-const standsWholeOnCanvas = (at: TClientPoint, hw: number, hh: number, { left, top, width, height }: TCanvasRect): boolean =>
-	at.x - hw >= left && at.x + hw <= left + width && at.y - hh >= top && at.y + hh <= top + height;
 
 /** Where the centre of a chip of half-width `hw` and half-height `hh` stands clear of the marks the box `held` holds: the top-right
  *  corner of that box first, then the reader's way round the rest, each kept half a chip's height beyond those marks. The first
@@ -58,7 +45,10 @@ const clearCornerOf = ({ x, y }: TPxBox, hw: number, hh: number, canvas: TCanvas
 	const [right, left] = [x[1] + hw + hh, x[0] - hw - hh];
 	const [top, bottom] = [y[0] - hh - hh, y[1] + hh + hh];
 	const topRight = { x: right, y: top };
-	return [topRight, { x: left, y: top }, { x: right, y: bottom }, { x: left, y: bottom }].find((c) => standsWholeOnCanvas(c, hw, hh, canvas)) ?? topRight;
+	return (
+		[topRight, { x: left, y: top }, { x: right, y: bottom }, { x: left, y: bottom }].find((c) => boxWithin({ x: [c.x - hw, c.x + hw], y: [c.y - hh, c.y + hh] }, canvas)) ??
+		topRight
+	);
 };
 
 /** The search's virtual node: it states `words`, links to each found node `nodeMap` holds placed, and stands clear of every mark

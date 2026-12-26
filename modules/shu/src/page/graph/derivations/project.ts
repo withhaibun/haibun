@@ -44,3 +44,21 @@ export const cameraBasis = (m: TBasisColumns): { right: TXyz; up: TXyz; back: TX
 
 /** A direction in world space. */
 type TXyz = { x: number; y: number; z: number };
+
+/** A box in client pixels: how far across and down it reaches, `y` counting down the canvas. */
+export type TPxBox = { x: readonly [number, number]; y: readonly [number, number] };
+
+/** Whether two drawn boxes share any part. */
+export const boxesMeet = (a: TPxBox, b: TPxBox): boolean => a.x[0] < b.x[1] && b.x[0] < a.x[1] && a.y[0] < b.y[1] && b.y[0] < a.y[1];
+/** Whether a drawn box covers the pixel `at`. */
+export const boxHolds = ({ x, y }: TPxBox, at: TClientPoint): boolean => x[0] <= at.x && at.x <= x[1] && y[0] <= at.y && at.y <= y[1];
+/** The box a canvas fills. */
+export const canvasBox = ({ left, top, width, height }: TCanvasRect): TPxBox => ({ x: [left, left + width], y: [top, top + height] });
+/** Whether any part of a drawn box shows on the canvas. */
+export const showsOnCanvas = (box: TPxBox, canvas: TCanvasRect): boolean => boxesMeet(box, canvasBox(canvas));
+/** Whether a drawn box stands whole on the canvas. */
+export const boxWithin = ({ x, y }: TPxBox, { left, top, width, height }: TCanvasRect): boolean => x[0] >= left && x[1] <= left + width && y[0] >= top && y[1] <= top + height;
+
+/** The screen a camera draws the world on: its right and up in world space, where a world point draws in client pixels, the world length of
+ *  one client pixel at a world point, which is null where the camera can't measure it, and the canvas it draws on. */
+export type TScreen = { right: TXyz; up: TXyz; drawsAt: (at: TXyz) => TClientPoint; worldPerPxAt: (at: TXyz) => number | null; canvas: TCanvasRect };

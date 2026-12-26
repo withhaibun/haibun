@@ -14,7 +14,7 @@ afterEach(() => page.teardown());
 function gateOf(patch: Partial<TDrawingGateDeps> = {}) {
 	const frames: Array<() => void> = [];
 	let now = 0;
-	const calls = { jobs: 0, focus: 0, busy: [] as boolean[], moving: [] as boolean[] };
+	const calls = { jobs: 0, focus: 0, rests: 0, busy: [] as boolean[], moving: [] as boolean[] };
 	const deps: TDrawingGateDeps = {
 		host: document.createElement("div"),
 		clock: { now: () => now, elapsed: () => now, after: () => () => undefined, frame: (fn) => (frames.push(fn), () => undefined) },
@@ -28,6 +28,7 @@ function gateOf(patch: Partial<TDrawingGateDeps> = {}) {
 		nodes: () => 0,
 		updateHighlight: () => false,
 		applyFocus: () => void calls.focus++,
+		marksRest: () => void calls.rests++,
 		checkCanvasGeometry: () => undefined,
 		runFrameJobs: () => void calls.jobs++,
 		...patch,
@@ -85,6 +86,36 @@ describe("the gate that draws the scene on demand", () => {
 		tick();
 		tick();
 		expect(calls.focus, "applied once").toBe(1);
+	});
+
+	it("states once that the marks rest, after what moved them, and not after a glow or a focus alone", () => {
+		const { gate, calls, tick } = gateOf();
+		tick();
+		expect(calls.rests, "the first rest").toBe(1);
+		gate.markDirty("camera");
+		tick();
+		expect(calls.rests, "the camera still moves").toBe(1);
+		tick();
+		tick();
+		tick();
+		expect(calls.rests, "the camera rests").toBe(2);
+		for (const cause of ["breath", "pointer"] as const) {
+			gate.markDirty(cause);
+			tick();
+			tick();
+			tick();
+		}
+		expect(calls.rests, "the marks stayed where they were").toBe(2);
+	});
+
+	it("keeps the scene busy where the labels it enlarges at rest are still to be drawn", () => {
+		let easing = false;
+		const { calls, tick } = gateOf({ magnifying: () => easing, marksRest: () => void (easing = true) });
+		tick();
+		expect(calls.busy, "a reader who waits for the rest waits for the labels").toEqual([true]);
+		easing = false;
+		tick();
+		expect(calls.busy).toEqual([true, false]);
 	});
 
 	it("wakes for a breath that changes the glow, on wall time", () => {

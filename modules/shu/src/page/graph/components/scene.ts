@@ -52,8 +52,10 @@ import { EgoOverlay, type EgoThree, type TEgoOverlayDeps } from "./ego-overlay.j
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { searchNodeOf, type TDrawnMark } from "../derivations/search-node.js";
+import type { TDrawnLabel } from "../derivations/readable-labels.js";
+import { chipTextHeight } from "../derivations/layout-forces.js";
 import { approximateChipWidth, EGO_CHIP_HEIGHT, EGO_CHIP_PADDING } from "../derivations/ego-layout.js";
-import { cameraBasis, ndcToClient } from "../derivations/project.js";
+import { cameraBasis, ndcToClient, type TCanvasRect, type TPxBox, type TScreen } from "../derivations/project.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -208,6 +210,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		nodes: () => this.nodeMap.size,
 		updateHighlight: () => this.focusCtl.updateHighlight(this.decorates()),
 		applyFocus: () => this.applyFocus(),
+		marksRest: () => {
+			if (this.focusCtl.enlargeReadable()) this.markDirty(WAKE_LABEL);
+		},
 		checkCanvasGeometry: () => this.checkCanvasGeometry(),
 		runFrameJobs: () => this.#parts.frame.tick(),
 	});
@@ -373,6 +378,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		edgeLabelColor: () => this.palette.edgeLabel,
 		edgeLabels: () => this.edgeLabels,
 		focusTextPx: () => this.palette.focusTextPx,
+		drawnLabels: () => this.drawnLabels(),
 		glowRamp: () => this.palette.glowRamp,
 		nodeTiers: NODE_TIERS,
 		lineTiers: LINE_TIERS,
@@ -1593,27 +1599,50 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  without a search, or without a camera and canvas to read those on. */
 	private searchNodeDrawing(): { node: FGNode & XYZ; links: FGLink[] } | undefined {
 		const search = this.#search;
-		const rect = this.fgCanvas?.getBoundingClientRect();
+		const screen = this.screen();
+		if (search === undefined || screen === undefined) return undefined;
+		const chip = { width: approximateChipWidth(search.words) + EGO_CHIP_PADDING, height: EGO_CHIP_HEIGHT };
+		return searchNodeOf(search.words, search.ids, this.nodeMap, { marks: this.drawnMarks(), chip, screen });
+	}
+
+	/** The screen the camera draws on now, or undefined without a camera and canvas to read it on. */
+	private screen(): TScreen | undefined {
+		const canvas = this.fgCanvas?.getBoundingClientRect();
 		const camera = this.fgCamera;
 		const three = aframeThree();
-		if (search === undefined || rect === undefined || camera === undefined || three === undefined || camera.matrixWorld === undefined) return undefined;
+		if (canvas === undefined || camera === undefined || three === undefined || camera.matrixWorld === undefined) return undefined;
 		camera.updateMatrixWorld?.(true);
 		const { right, up } = cameraBasis(camera.matrixWorld.elements);
 		const probe = new three.Vector3();
-		return searchNodeOf(search.words, search.ids, this.nodeMap, {
-			marks: this.drawnMarks(),
-			chip: { width: approximateChipWidth(search.words) + EGO_CHIP_PADDING, height: EGO_CHIP_HEIGHT },
-			screen: {
-				right,
-				up,
-				drawsAt: (at) => {
-					probe.set(at.x, at.y, at.z);
-					return ndcToClient(probe.project(camera), rect);
-				},
-				worldPerPxAt: (at) => this.cameraCtl.camera.worldPerPxAt(at),
-				canvas: rect,
+		return {
+			right,
+			up,
+			drawsAt: (at) => {
+				probe.set(at.x, at.y, at.z);
+				return ndcToClient(probe.project(camera), canvas);
 			},
+			worldPerPxAt: (at) => this.cameraCtl.camera.worldPerPxAt(at),
+			canvas,
+		};
+	}
+
+	/** The label of each placed node as the picture draws it at its natural size, and the canvas. Undefined where the reader hides the labels, and in
+	 *  a lane view, whose lanes keep its marks apart at the size time gives them. */
+	private drawnLabels(): { labels: TDrawnLabel[]; canvas: TCanvasRect } | undefined {
+		// C-DECISION: a lane view's labels keep their natural size, since a bar's size states its time and a scale would state another.
+		const screen = this.nodeLabels && !this.mode.onLanes ? this.screen() : undefined;
+		if (screen === undefined) return undefined;
+		const links = new Map<string, number>();
+		for (const id of this.currentLinks.flatMap((l) => [linkEndId(l.source), linkEndId(l.target)])) links.set(id, (links.get(id) ?? 0) + 1);
+		const labels = [...this.nodeMap.values()].flatMap((n) => {
+			const extent = n.__visual?.drawn();
+			const perPx = isPlaced(n) ? screen.worldPerPxAt(n) : null;
+			if (!isPlaced(n) || extent === undefined || perPx === null) return [];
+			const { right, up } = extent;
+			const reach: TPxBox = { x: [right[0] / perPx, right[1] / perPx], y: [-up[1] / perPx, -up[0] / perPx] };
+			return [{ id: n.id, group: groupKeyOf(n, this.config.groupBy), links: links.get(n.id) ?? 0, textPx: chipTextHeight(n) / perPx, at: screen.drawsAt(n), reach }];
 		});
+		return { labels, canvas: screen.canvas };
 	}
 
 	/** Every mark the scene draws: each placed node's place, and what its mark draws about that place at the size the focus puts

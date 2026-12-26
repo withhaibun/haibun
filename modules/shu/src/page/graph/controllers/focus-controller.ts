@@ -5,6 +5,8 @@
 // it pins still-free nodes first (via the injected pin sink) so the lib's colour re-pool tick cannot jump an
 // under-converged force layout: the engine-settle guard. SELECT/hover-only focus, never a viewType branch.
 //
+// At rest it also enlarges the labels a fit draws too small to read, as many as stand clear of each other (readable-labels.ts).
+//
 // Wired like PolymorphicCamera/DataPipeline: constructor-injected accessor deps read at CALL time, so a late-bound graph
 // instance, a per-repaint-refreshed nodeMap, or a theme-recoloured colour field is always current; the component still
 // OWNS those, this controller only reads them and owns the magnify animation state. (lovely-finding-babbage.)
@@ -13,13 +15,17 @@ import { focusStateFor, opacityFor, isFullContrast, previewLights, previewLights
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { type FGNode, type FGLink, type LabelVisual, type TEdgeColor, type XYZ, isPlaced, linkEndId, neighboursOf } from "../domains/graph-types.js";
 import { chipTextHeight } from "../derivations/layout-forces.js";
+import type { TCanvasRect } from "../derivations/project.js";
+import { labelsToEnlarge, READABLE_LABEL_PX, type TDrawnLabel } from "../derivations/readable-labels.js";
 import { FULL_BURN, NEWCOMER_GLOW_MS, RESTING_INTENSITY, glowColorAt, pulseAt } from "../derivations/highlight.js";
 /** The magnify multiplier of a chip at its natural size. */
 const NATURAL_K = 1;
 
 // three-forcegraph forces link objects to renderOrder 10; draw nodes above that (edges draw behind), labels between.
 export const NODE_RENDER_ORDER = 20;
-export const FOCUS_RENDER_ORDER = 21; // the magnified chip is never occluded by its peers
+/** A label the resting picture enlarges is drawn over the labels too small to read. */
+const READABLE_RENDER_ORDER = 21;
+export const FOCUS_RENDER_ORDER = 22; // the magnified chip is never occluded by its peers
 
 // Focus magnifier: a focused chip pops UP TO a readable on-screen text size, and ONLY when that's a MODEST step.
 // readableK computes `targetPx·worldPerPx/textHeight`: on a zoomed-out graph that's a big multiplier, which would blow the
@@ -28,6 +34,10 @@ export const FOCUS_RENDER_ORDER = 21; // the magnified chip is never occluded by
 // would need MORE than MAX_MAGNIFY to read is LEFT AS-IS (zoom in to read it) rather than enlarged into a huge blob.
 const MAX_MAGNIFY = 1.4; // the focus pop never enlarges a chip beyond this, kept low so that, on a z-deep graph (camera backed off, so readableK computes a large multiplier), the focus set pops only gently rather than dominating the view; a chip needing more is left small (zoom in to read it). Tune here.
 const MAGNIFY_MS = 500;
+/** How near the size a focused chip is aimed at counts as that size, so a chip that reads already is acknowledged with a pulse. */
+const FOCUS_SIZE_NEAR = 0.05;
+/** The same for a label the resting picture enlarges, whose size is the least it is read at. */
+const READABLE_SIZE_NEAR = 0.001;
 const PULSE_AMP = 0.1; // already readable → it doesn't resize, just an acknowledgement pop up and back
 
 /** easeOutBack with a gentle overshoot: the chip eases past its target and settles. */
@@ -58,6 +68,8 @@ export type FocusDeps = {
 	edgeLabelColor: () => string; // resting edge-label colour
 	edgeLabels: () => boolean; // whether edge predicate labels are drawn on screen
 	focusTextPx: () => number; // the on-screen target size the focus chip pops to
+	/** The labels the picture draws, and the canvas it draws them on: undefined where it draws none a reader would enlarge, or can't measure them yet. */
+	drawnLabels: () => { labels: TDrawnLabel[]; canvas: TCanvasRect } | undefined;
 	glowRamp: () => readonly string[]; // the active node's glow colours, cycled per frame (theme-chosen)
 	// Per-kind opacity for each focus tier (see focus-policy). Injected so the enclosure/line/label tier values stay
 	// the component's single source (they reference the enclosure resting opacities the component also paints with).
@@ -74,6 +86,8 @@ export class PolymorphicFocus {
 	private magnifyAnims = new Map<FGNode, { from: number; to: number; start: number; pulse?: boolean }>();
 	private freshGlows = new Map<FGNode, number>(); // freshly-streamed node → when it arrived; it wears the glow until NEWCOMER_GLOW_MS
 	private heldGlows: Set<FGNode> | undefined; // the glows drawn once and held while the breath rests; undefined while it breathes
+
+	private enlarged: ReadonlySet<string> = new Set(); // the nodes whose labels the resting picture enlarges until they read
 
 	constructor(private deps: FocusDeps) {}
 
@@ -143,8 +157,8 @@ export class PolymorphicFocus {
 	/**
 	 * Dim every node/edge/label except the focus node and its immediate neighbours, which stay lit. Sizing is scoped
 	 * tightly: ONLY the focus node's chip pops, to a readable on-screen size, with an attention-getting overshoot:
-	 * while neighbour chips and every edge label keep their natural size. So pointing at a hub dims the rest but never
-	 * rescales the neighbourhood. Everything returns to full opacity and unit scale without a focus.
+	 * while neighbour chips and every edge label keep the size they rest at. So pointing at a hub dims the rest but never
+	 * rescales the neighbourhood. Everything returns to full opacity and its resting scale without a focus.
 	 */
 	applyFocus(): void {
 		const { focus, preview } = this;
@@ -195,42 +209,63 @@ export class PolymorphicFocus {
 		}
 	}
 
-	/** Only the focus node's chip pops, to a readable on-screen size (readableK never shrinks, so an already-readable
-	 *  chip stays put) with the attention overshoot in setMagnifyTarget; every other node resolves to natural size. */
-	private aimMagnify(n: FGNode, isFocus: boolean, freshlyFocused: boolean): void {
-		const to = isFocus && isPlaced(n) ? this.readableK(n, chipTextHeight(n), this.deps.focusTextPx()) : NATURAL_K;
-		this.setMagnifyTarget(n, to, isFocus, freshlyFocused);
+	/** Aims a node's chip at the size it is drawn at now: a label the resting picture enlarges at the height it is read at, the focused node's
+	 *  chip at the readable size it pops to, never below the size it rests at, and every other node's at its natural size. Returns whether its size is to change. */
+	private aimMagnify(n: FGNode, isFocus: boolean, freshlyFocused: boolean): boolean {
+		const readableAt = (targetPx: number): number => (isPlaced(n) ? this.readableK(n, chipTextHeight(n), targetPx) : NATURAL_K);
+		const resting = this.enlarged.has(n.id) ? readableAt(READABLE_LABEL_PX) : NATURAL_K;
+		n.__restK = resting;
+		const to = isFocus ? Math.max(resting, Math.min(readableAt(this.deps.focusTextPx()), MAX_MAGNIFY)) : resting;
+		return this.setMagnifyTarget(n, to, isFocus, freshlyFocused);
 	}
 
 	/** The multiplier that renders text of `baseTextHeight` world units at targetPx on screen, from the camera
 	 * distance at `pos` (via the camera's worldPerPxAt). Never below natural size, so an already-readable chip stays put. */
 	private readableK(pos: XYZ, baseTextHeight: number, targetPx: number): number {
 		const worldPerPx = this.deps.worldPerPxAt(pos);
-		if (worldPerPx === null) return 1; // camera not ready: it doesn't pop (never a blind enlargement)
-		return Math.min(Math.max((targetPx * worldPerPx) / baseTextHeight, 1), MAX_MAGNIFY);
+		if (worldPerPx === null) return NATURAL_K; // camera not ready: it doesn't pop (never a blind enlargement)
+		return Math.max((targetPx * worldPerPx) / baseTextHeight, NATURAL_K);
 	}
 
-	/** Re-aim the focus chip as the camera moves, so "readable" holds while zooming. Sampled from the rAF tick. */
+	/** Selects the labels the picture enlarges now that its marks rest, and aims each one it enlarges or no longer does. Returns whether one's size
+	 *  is to change, which the scene draws. */
+	enlargeReadable(): boolean {
+		const was = this.enlarged;
+		const drawn = this.deps.drawnLabels();
+		this.enlarged = drawn === undefined ? new Set() : labelsToEnlarge(drawn.labels, drawn.canvas);
+		return this.reaim(new Set([...was, ...this.enlarged]));
+	}
+
+	/** Re-aims the enlarged labels and the focus chip as the camera moves, so "readable" holds while zooming. Sampled from the rAF tick. */
 	retargetMagnify(): void {
 		const { focus } = this;
-		if (focus === null) return;
-		const n = this.deps.nodeMap().get(focus);
-		if (n) this.aimMagnify(n, true, false);
+		this.reaim(focus === null ? this.enlarged : new Set([...this.enlarged, focus]));
 	}
 
-	/** Aim a node's magnify multiplier; the rAF tick animates toward it. The text is an SDF, so it stays crisp at any scale. */
-	private setMagnifyTarget(n: FGNode, to: number, focused: boolean, freshlyFocused: boolean): void {
+	/** Aims each node `ids` names that the graph draws, and returns whether the size of one is to change. */
+	private reaim(ids: ReadonlySet<string>): boolean {
+		const { focus } = this;
+		const nodeMap = this.deps.nodeMap();
+		const changes = [...ids].map((id) => {
+			const n = nodeMap.get(id);
+			return n !== undefined && this.aimMagnify(n, id === focus, false);
+		});
+		return changes.includes(true);
+	}
+
+	/** Aims a node's magnify multiplier, which the rAF tick animates toward, and returns whether its size is to change. The text is an SDF, so it stays crisp at any scale. */
+	private setMagnifyTarget(n: FGNode, to: number, focused: boolean, freshlyFocused: boolean): boolean {
 		const sprite = n.__visual?.object;
-		if (!sprite || !n.__baseScale) return;
-		sprite.renderOrder = focused ? FOCUS_RENDER_ORDER : NODE_RENDER_ORDER;
+		if (!sprite || !n.__baseScale) return false;
+		sprite.renderOrder = focused ? FOCUS_RENDER_ORDER : this.enlarged.has(n.id) ? READABLE_RENDER_ORDER : NODE_RENDER_ORDER;
 		const current = n.__k === undefined ? NATURAL_K : n.__k;
 		const pending = this.magnifyAnims.get(n);
 		const aimed = pending === undefined ? current : pending.to;
 		const decorates = this.deps.decorates();
-		if (Math.abs(aimed - to) < 0.05) {
+		if (Math.abs(aimed - to) < (focused ? FOCUS_SIZE_NEAR : READABLE_SIZE_NEAR)) {
 			// Already at readable size: acknowledge focus with a pop up-and-back instead of a resize, where decoration runs.
 			if (freshlyFocused && decorates) this.magnifyAnims.set(n, { from: current, to: current, start: performance.now(), pulse: true });
-			return;
+			return false;
 		}
 		if (!decorates) {
 			// The size is what makes the chip readable; the easing to it is decoration. At rest the chip takes the size at
@@ -238,9 +273,10 @@ export class PolymorphicFocus {
 			this.magnifyAnims.delete(n);
 			n.__k = to;
 			sprite.scale.set(n.__baseScale.x * to, n.__baseScale.y * to, 1);
-			return;
+			return true;
 		}
 		this.magnifyAnims.set(n, { from: current, to, start: performance.now() });
+		return true;
 	}
 
 	/** Breathe every worn glow each beat: the active node's for as long as it is active, each newcomer's until its

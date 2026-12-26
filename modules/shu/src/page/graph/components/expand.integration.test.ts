@@ -107,7 +107,7 @@ test("Fit fits the graph to the whole window, and the graph is fitted to its vie
 	const at = await mounted.projections(NODES);
 	await mounted.page.click(EXPAND);
 	await mounted.page.click(FIT);
-	const fitted = await mounted.chips(NODES);
+	const fitted = await mounted.chips(NODES, "natural");
 	const { x, y, w, h } = await mounted.canvasBox();
 	const [left, right] = [Math.min(...Object.values(fitted).map((c) => c.left)), Math.max(...Object.values(fitted).map((c) => c.right))];
 	const [top, bottom] = [Math.min(...Object.values(fitted).map((c) => c.top)), Math.max(...Object.values(fitted).map((c) => c.bottom))];

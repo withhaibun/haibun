@@ -11,6 +11,8 @@ import { DEFAULT_REGULATION_THRESHOLDS, evaluateRegulation, newRegulationState, 
 import { GRAPH_DRAWING_BLIP, GRAPH_FRAME_BLIP, GRAPH_REGULATION_BLIP, type TDrawingReason, type TWakeCause } from "../../../domains/graph-blips.js";
 import type { TGraphFrameLoop, TGraphFrameTime } from "../ports.js";
 
+/** What changes where the picture's marks are drawn, or how large. The other reasons to draw light, ease or write over marks that stay. */
+const MOVES_MARKS: ReadonlySet<TDrawingReason> = new Set(["drag", "tween", "settle", "data", "camera", "arrange", "resize", "theme", "label"]);
 /** The gate's frames of grace after a discrete change that doesn't name its own. */
 const DIRTY_GRACE_FRAMES = 2;
 /** The cadence of the canvas-geometry check, in frames, which runs even while the scene is idle. */
@@ -35,6 +37,8 @@ export type TDrawingGateDeps = {
 	updateHighlight: () => boolean;
 	/** Applies the focus the scene holds. */
 	applyFocus: () => void;
+	/** The marks stopped moving: selects the labels the resting picture enlarges. */
+	marksRest: () => void;
 	/** Re-asserts the canvas's size and pick bounds. */
 	checkCanvasGeometry: () => void;
 	/** Runs the scene's frame jobs for one frame. */
@@ -55,6 +59,8 @@ export class DrawingGate {
 	#drawingFor: { reason: TDrawingReason; since: number; frame: number; wakes: number } = { reason: "rest", since: 0, frame: 0, wakes: 0 };
 	/** Set when the focus changes or a settle rebuilt the visuals: the gate keeps the scene drawing until the layout rests and the focus is applied. */
 	#focusDirty = false;
+	/** Whether the marks moved since they last came to rest. */
+	#marksMoved = true;
 
 	constructor(private readonly deps: TDrawingGateDeps) {}
 
@@ -66,6 +72,7 @@ export class DrawingGate {
 	/** Wakes the scene for the next `grace` frames, so a discrete change is drawn rather than slept through, and names what woke it. A motion keeps the scene drawing on its own. */
 	markDirty(cause: TWakeCause, grace?: number): void {
 		this.#drawingFor.wakes++;
+		if (MOVES_MARKS.has(cause)) this.#marksMoved = true;
 		this.deps.busy(true); // a reader waiting for the rest after a change waits for the change to be drawn
 		const until = this.#frame + (grace === undefined ? DIRTY_GRACE_FRAMES : grace);
 		if (until < this.#dirtyUntil) return;
@@ -133,6 +140,11 @@ export class DrawingGate {
 				if (this.deps.updateHighlight()) this.markDirty("breath", 1);
 			}
 			// A pending focus keeps the scene awake until the layout is at rest and the node visuals are built.
+			if (MOVES_MARKS.has(this.#reason(this.#frame))) this.#marksMoved = true;
+			else if (this.#marksMoved && this.#reason(this.#frame) === "rest") {
+				this.#marksMoved = false;
+				this.deps.marksRest();
+			}
 			const reason = this.#reason(this.#frame);
 			this.#recordReason(reason, now);
 			this.deps.busy(reason !== "rest" || this.deps.settling());
