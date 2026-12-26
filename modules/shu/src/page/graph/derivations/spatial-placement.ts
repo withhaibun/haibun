@@ -53,6 +53,9 @@ export type TSpatialShape = {
 /** An aggregated density bucket over visible placed records, with sorted member IDs for keyboard-accessible cell links. */
 export type TSpatialDensityBucket = { readonly cell: string; readonly count: number; readonly recordIds: readonly string[] };
 
+/** Returns the buckets from the most records to the fewest, and by cell where two hold as many. */
+export const densestFirst = (buckets: readonly TSpatialDensityBucket[]): TSpatialDensityBucket[] => [...buckets].sort((a, b) => b.count - a.count || a.cell.localeCompare(b.cell));
+
 /** Full placement result consumed by `MapMode`, `MapOverlay`, and `spatialSummary`. */
 export type TSpatialPlacement = {
 	readonly map: TFlatMapOptions;
@@ -214,12 +217,7 @@ export function resolveSpatialPlacement(
 		if (slot !== undefined) places.set(id, { x: slot.x, y: slot.y, unplaced: true });
 	}
 
-	const density = [...cellMembers.entries()]
-		.map(([cell, members]) => {
-			const recordIds = [...members].sort();
-			return { cell, count: recordIds.length, recordIds };
-		})
-		.sort((a, b) => b.count - a.count || a.cell.localeCompare(b.cell));
+	const density = densestFirst([...cellMembers].map(([cell, members]) => ({ cell, count: members.length, recordIds: [...members].sort() })));
 
 	return { map, places, shapes, stationBounds: station.bounds, density };
 }

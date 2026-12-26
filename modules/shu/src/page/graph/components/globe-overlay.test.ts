@@ -240,6 +240,26 @@ describe("globe-overlay and globe-surface", () => {
 		expect(storeBacked.density[0]?.recordIds).toContain("toronto");
 	});
 
+	it("lists the store's cells from the most records to the fewest, each with the loaded records that it counts", () => {
+		const nodes = [
+			{ id: "toronto", type: "Place", properties: { latitude: 43.6532, longitude: -79.3832 } },
+			{ id: "harbour", type: "Event", properties: {} },
+		];
+		const placement = resolveGlobePlacement(nodes, [{ from: "harbour", to: "toronto", predicate: LinkRelations.LOCATION.rel }], CATALOG, {
+			cells: [
+				{ cell: "u09", count: 2 },
+				{ cell: "xn7", count: 9 },
+				{ cell: "dpz", count: 2 },
+			],
+		});
+		expect(placement.places.get("harbour")?.unplaced, "a record that takes the position of its location is placed").toBeUndefined();
+		expect(placement.density).toEqual([
+			{ cell: "xn7", count: 9, recordIds: [] },
+			{ cell: "dpz", count: 2, recordIds: ["toronto"] },
+			{ cell: "u09", count: 2, recordIds: [] },
+		]);
+	});
+
 	it("draws 50,000 density counts in one InstancedMesh and emits WebGL troika labels under renderer.xr.isPresenting", () => {
 		mocks.createdTexts = [];
 		const fakeThree = makeFakeGlobeThree() as GlobeThree & {

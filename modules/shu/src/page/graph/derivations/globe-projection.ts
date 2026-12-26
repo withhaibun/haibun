@@ -20,7 +20,7 @@ export const DEFAULT_GLOBE_RADIUS = 120 as const;
 /** Default arc subdivision count along a great circle. */
 export const DEFAULT_ARC_SEGMENTS = 32 as const;
 
-/** Maximum radial lift (as a fraction of `radius`) at the midpoint of a great-circle arc. */
+/** Radial lift, as a fraction of `radius`, at the midpoint of an arc between opposite sides of the globe. */
 export const DEFAULT_ARC_LIFT = 0.22 as const;
 
 const DEG2RAD = Math.PI / 180;
@@ -102,7 +102,7 @@ export function quaternionFromUpTo(dir: XYZ): TQuat4 {
 	return normalizeQuaternion({ x: cx, y: cy, z: cz, w: 1 + dot });
 }
 
-/** Samples an antimeridian-safe great-circle arc via `d3-geo`'s `geoInterpolate` into `THREE.LineSegments` XYZ pairs. */
+/** Samples an antimeridian-safe great-circle arc via `d3-geo`'s `geoInterpolate` into `THREE.LineSegments` XYZ pairs. Its midpoint rises by `lift` times the chord between its ends over the diameter, so records at one place have no arc above them. */
 export function globeGreatCircleArcSegments(
 	fromLat: number,
 	fromLon: number,
@@ -114,12 +114,13 @@ export function globeGreatCircleArcSegments(
 ): number[] {
 	const interp = geoInterpolate([fromLon, fromLat], [toLon, toLat]);
 	const steps = Math.max(2, Math.floor(segments));
+	const rise = lift * Math.sin(geoDistance([fromLon, fromLat], [toLon, toLat]) / 2);
 	const out: number[] = [];
 	let prev: XYZ | undefined;
 	for (let i = 0; i <= steps; i += 1) {
 		const t = i / steps;
 		const [lon, lat] = interp(t);
-		const r = radius * (1 + lift * Math.sin(Math.PI * t));
+		const r = radius * (1 + rise * Math.sin(Math.PI * t));
 		const pt = latLonToSphere(lat, lon, r);
 		if (prev !== undefined) out.push(prev.x, prev.y, prev.z, pt.x, pt.y, pt.z);
 		prev = pt;

@@ -71,6 +71,7 @@ import { callRefusalTpl, loadRefusalTpl, refusalTpl } from "../../components/loa
 import { StepCallController } from "../../controllers/step-call-controller.js";
 import { SPATIAL_DENSITY_PREFIX_LENGTH, type TCellCount, type TViewForces } from "../domains/scene-mode.js";
 import { itemAt } from "@haibun/core/lib/util/item-at.js";
+import { TIME_BASIS, WINDOW_BY, type TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
 import { SPATIAL_CELL_FIELD } from "@haibun/core/lib/domains/query-surface.js";
 import "./shu-polymorphic-settings.js";
 import { viewHeadCss, viewActions, rotateControls, SETTINGS_GROUP_NAMES } from "./view-head.js";
@@ -906,11 +907,17 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		return !this.usesExternalData && this.scene?.countsStore === true;
 	}
 
-	/** Returns how many of the store's records lie in each cell, over the types the graph shows that state a place, at the page's level and in its window. */
+	/** The window of the records that the graph shows: the page's window, else the records written up to the moment it shows, and undefined at the live edge. */
+	get #shownWindow(): TTimeWindow | undefined {
+		const cursor = this.timeline.cursor;
+		return this.window ?? (cursor === null ? undefined : { by: WINDOW_BY.written, basis: TIME_BASIS.generated, to: new Date(cursor).toISOString() });
+	}
+
+	/** Returns how many of the store's records lie in each cell, over the types the graph shows that state a place, narrowed as the graph's own read is: by the page's level, the reader's query of each type, and the time shown. */
 	async #countCells(): Promise<TCellCount[]> {
 		const placed = Object.entries(this.shownTypes).filter(([type, shown]) => shown && catalog().type(type)?.declared.queryable.includes(SPATIAL_CELL_FIELD) === true);
-		const query = { accessLevel: appAccessLevel(), groupBy: SPATIAL_CELL_FIELD, prefixLength: SPATIAL_DENSITY_PREFIX_LENGTH, window: this.window };
-		const counted = await Promise.all(placed.map(([label]) => densityOf({ ...query, label })));
+		const query = { accessLevel: appAccessLevel(), groupBy: SPATIAL_CELL_FIELD, prefixLength: SPATIAL_DENSITY_PREFIX_LENGTH, window: this.#shownWindow };
+		const counted = await Promise.all(placed.map(([label]) => densityOf({ ...query, label, expression: this.filterQueries[label] })));
 		const totals = new Map<string, number>();
 		for (const { buckets } of counted) for (const [cell, count] of Object.entries(itemAt(buckets, 0))) if (cell !== "") totals.set(cell, (totals.get(cell) ?? 0) + count);
 		return [...totals].map(([cell, count]) => ({ cell, count }));
@@ -923,9 +930,10 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.rereadAxioms();
 	}
 
-	/** A cursor move changes the axioms of what the graph shows, as a change of the data does. */
+	/** A cursor move changes the axioms and the counts of what the graph shows, as a change of the data does. */
 	protected override onTimeCursorPaint(): void {
 		super.onTimeCursorPaint();
+		if (this.#readsCells) this.#cells.reread();
 		this.rereadAxioms();
 	}
 

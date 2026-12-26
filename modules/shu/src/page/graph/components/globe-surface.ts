@@ -6,7 +6,9 @@
 import { applyQuaternion, DEFAULT_GLOBE_RADIUS, globeGreatCircleArcSegments, latLonToSphere, quaternionFacingLatLon } from "../derivations/globe-projection.js";
 import { extentCorners, IDENTITY_QUAT, type TQuat4, type XYZ } from "../domains/graph-types.js";
 import type { TCellCount } from "../domains/scene-mode.js";
+import { positionFromFields } from "@haibun/core/lib/records/derivations/spatial-cell.js";
 import {
+	densestFirst,
 	resolveSpatialPlacement,
 	unplacedIdsOf,
 	type TSpatialCatalog,
@@ -73,6 +75,18 @@ export function buildReadableArcSegments(
 	return segments;
 }
 
+/** Returns the store's cells, each with the loaded records that its count includes: those that state a position of their own, and not those placed by their location or their shape. */
+function storeDensity(
+	cells: readonly TCellCount[],
+	loaded: readonly TSpatialDensityBucket[],
+	nodes: readonly TSpatialNodeInput[],
+	catalog: TSpatialCatalog,
+): TSpatialDensityBucket[] {
+	const counted = new Set(nodes.filter(({ type, properties }) => positionFromFields(properties, catalog.typeMeta(type)?.rels) !== undefined).map(({ id }) => id));
+	const loadedIn = new Map(loaded.map(({ cell, recordIds }) => [cell, recordIds.filter((id) => counted.has(id))]));
+	return densestFirst(cells.map(({ cell, count }) => ({ cell, count, recordIds: loadedIn.get(cell) ?? [] })));
+}
+
 /** Places all visible nodes on the unit-rotated sphere, builds arcs only between readable places, and arranges unplaced records beside the globe. */
 export function resolveGlobePlacement(
 	nodes: readonly TSpatialNodeInput[],
@@ -106,8 +120,7 @@ export function resolveGlobePlacement(
 		places.set(id, { x: radius + STATION_GAP + col * STATION_COL_W, y: radius * 0.6 - row * STATION_ROW_H, z: 0, unplaced: true });
 	}
 
-	const loadedIdsByCell = new Map(base.density.map((bucket) => [bucket.cell, bucket.recordIds]));
-	const density = options.cells?.map(({ cell, count }) => ({ cell, count, recordIds: loadedIdsByCell.get(cell) ?? [] })) ?? base.density;
+	const density = options.cells === undefined ? base.density : storeDensity(options.cells, base.density, nodes, catalog);
 	const arcSegments = buildReadableArcSegments(edges, placedCoords, radius);
 	return { radius, rotation, places, shapes: base.shapes, arcSegments, density, countsStore: options.cells !== undefined };
 }

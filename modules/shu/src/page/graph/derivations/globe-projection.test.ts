@@ -66,17 +66,24 @@ describe("globe-projection", () => {
 		}
 	});
 
-	it("routes great-circle arcs the short way across the 180th meridian and lifts the midpoint", () => {
-		const pts = globeGreatCircleArcSegments(0, 175, 0, -175, 100, 20, 0.25);
+	it("routes great-circle arcs the short way across the 180th meridian", () => {
+		const pts = globeGreatCircleArcSegments(0, 175, 0, -175, 100, 20);
 		expect(pts.length).toBe(20 * 6);
 		for (let i = 0; i < pts.length; i += 3) {
 			const z = pts[i + 2] ?? 0;
 			// Both endpoints lie near (0, 0, -100); the short arc stays in the negative-z hemisphere.
 			expect(z).toBeLessThan(-95);
 		}
-		const midIdx = 10 * 6;
-		const midRadius = Math.hypot(pts[midIdx] ?? 0, pts[midIdx + 1] ?? 0, pts[midIdx + 2] ?? 0);
-		expect(midRadius).toBeCloseTo(125, 1);
+	});
+
+	it("lifts an arc's midpoint by how far apart its ends are, so two records at one place have no arc above it", () => {
+		const highest = (toLon: number): number => {
+			const pts = globeGreatCircleArcSegments(0, 0, 0, toLon, 100, 20, 0.25);
+			return Math.max(...Array.from({ length: pts.length / 3 }, (_, at) => Math.hypot(...pts.slice(at * 3, at * 3 + 3))));
+		};
+		expect(highest(0)).toBeCloseTo(100, 6);
+		expect(highest(60)).toBeCloseTo(112.5, 6);
+		expect(highest(180)).toBeCloseTo(125, 6);
 	});
 
 	it("projects bundled Natural Earth borders and graticule as finite spherical line segments", () => {
