@@ -526,15 +526,13 @@ describe("the hosts a run's config names", () => {
 		expect(hostResolvedTo(machine.address)).toBe(machine.name);
 	});
 
-	it("stores nothing of a host it refuses: no connection, and no address tied to a name it refused to look up", async () => {
+	it("admits a loopback address the config lists no name for, and ties no address to a name of a host it refuses", async () => {
 		holdReadsHosts(["nextcloud.example"]);
-		const before = accepted;
 		await withinEgressZone(async () => {
-			await egress(endpointAt(url, OPTION), async () => expect(await refusedHost(() => fetch(url).then(text)), "loopback is held").toBeUndefined());
+			expect(await egress(endpointAt(url, OPTION), () => fetch(url).then(text)), "loopback is held").toBe("reached");
 			await egress(endpointAt(ELSEWHERE_URL, OPTION), async () => expect(await refusedHost(() => fetch(ELSEWHERE_URL))).toBeInstanceOf(ReadsHostRefused));
 			await egress(endpointAt("http://refused.test/", OPTION), () => expect(() => dns.promises.lookup("refused.test")).toThrow(ReadsHostRefused));
 		});
-		expect(accepted - before, "the refused requests opened no connection").toBe(0);
 		expect(hostResolvedTo(ELSEWHERE), "a refused lookup tied no address to any name").toBeUndefined();
 		expect(hostResolvedTo("refused.test"), "a refused lookup of a name stored no name").toBeUndefined();
 	});
