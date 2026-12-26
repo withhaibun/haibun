@@ -3,7 +3,7 @@ import * as z from "zod";
 import { AccessLevelSchema, PRINCIPAL_LABEL } from "./resources.js";
 import { DelegatorSchema } from "./actions.js";
 import type { TRpcRefusal } from "../transport/domains/rpc-wire.js";
-import type { TCallContext } from "./capability-context.js";
+import type { TCallContext, TRequestFor } from "./capability-context.js";
 import { HOLDER_KIND, type TOpeningCaveat } from "./caveats.js";
 import { REFUSAL_CAUSE } from "./refusal.js";
 import { REMEDY, type TCausedRefusal } from "./refusal-terms.js";
@@ -226,11 +226,8 @@ export type TAuthorityAct = { ok: true; id: string; at: string } | { ok: false; 
 /** A request this process sends, in the form a signature covers. A request such as a GET omits `body`. */
 export type TOutgoingRequest = { method: string; url: string; headers: Record<string, string>; body?: string };
 
-/** Signs a request that invokes `action` at the server that receives it. Returns the headers to send with the request.
- *  `delegator` is the key of a caller outside actuality for whom the request acts: the request presents only a delegation that
- *  key made to this process's key. Without `delegator` the request acts for actuality itself and presents this process's own
- *  delegation. */
-export type TRequestSigner = (request: TOutgoingRequest, action: string, delegator?: string) => Promise<Record<string, string>>;
+/** Signs a request that invokes `action` at the server that receives it. Returns the headers to send with the request. */
+export type TRequestSigner = (request: TOutgoingRequest, action: string) => Promise<Record<string, string>>;
 
 /** The refusal of a request that acts for `delegator` at `target` where that host didn't record a delegation of `action` from
  *  `delegator` to this process's key. A step on another host doesn't run under this process's own delegation for a caller, so the caller
@@ -268,12 +265,8 @@ export interface IAuthorityInvoker {
 	signers(): readonly string[];
 }
 
-/** Whom a request acts for, and which held key signs it: `delegator` as `TRequestSigner` states it, and `signer`, the controller of the
- *  held key a call names to sign with, or undefined where the invoker selects the first held key a delegation allows. */
-export type TSigningFor = { delegator: string | undefined; signer: string | undefined };
-
-/** Signs a request that invokes `action` at the server that receives it, for whom `by` states. Returns the headers to send with it. */
-export type TInvokerSign = (request: TOutgoingRequest, action: string, by: TSigningFor) => Promise<Record<string, string>>;
+/** Signs a request that invokes `action` at the server that receives it, as the act that `act` states. Returns the headers to send with it. */
+export type TInvokerSign = (request: TOutgoingRequest, action: string, act: TRequestFor) => Promise<Record<string, string>>;
 
 /**
  * The authority a process holds. It holds the verifier a consumer registered for evidence from outside the process, and
@@ -290,7 +283,7 @@ export interface IAuthority {
 	/** Returns the registered verifier's delegations to a key. It reads them as the instance, and returns empty delegations
 	 *  where a verifier isn't registered. */
 	delegationsTo(controller: string): Promise<TDelegations>;
-	signRequest: TRequestSigner;
+	signRequest: TInvokerSign;
 	/** Returns whether a verifier is registered, so a boundary that reads a request determines whether to verify it. */
 	hasVerifier(): boolean;
 	verifyEvidence(evidence: TAuthorityEvidence): Promise<TVerdict>;

@@ -20,7 +20,7 @@ import {
 	recordingTheCall,
 	turnBound,
 	writeBound,
-	delegatorOf,
+	requestInCall,
 	inCall,
 	inStep,
 	mayRun,
@@ -524,9 +524,11 @@ describe("actuality acting as itself", () => {
 	});
 
 	it("presents its own delegation elsewhere, and an outside caller presents only its own delegation to the instance's key", () => {
-		expect(delegatorOf({ held: ["*"], callerKind: CALLER_KIND.instance })).toBeUndefined();
-		expect(delegatorOf(callerAt({ held: ["*"], principal: "did:a" }))).toBe("did:a");
-		expect(() => delegatorOf(callerAt({ held: ["*"], principal: undefined })), "a caller that didn't prove a key").toThrow(UNSIGNED_OUTSIDE_CALL_REFUSAL);
+		expect(runInCall({ held: ["*"], callerKind: CALLER_KIND.instance }, requestInCall)).toEqual({ signer: undefined });
+		const outside = callerAt({ held: ["*"], principal: "did:a" });
+		expect(runInCall(outside, requestInCall)).toEqual({ delegator: "did:a" });
+		expect(runInCall({ ...outside, signer: "did:b" }, requestInCall), "a statement of the caller that names a key").toEqual({ signer: "did:b" });
+		expect(() => runInCall(callerAt({ held: ["*"], principal: undefined }), requestInCall), "a caller that didn't prove a key").toThrow(UNSIGNED_OUTSIDE_CALL_REFUSAL);
 	});
 });
 

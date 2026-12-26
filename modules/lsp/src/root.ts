@@ -2,6 +2,7 @@
  *  clock, and the store of the running instance at `instance` a link's completion searches, as this process's authority signs its calls. */
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { getAuthority, requestSigner } from "@haibun/core/lib/domains/session-authority.js";
+import { requestInCall } from "@haibun/core/lib/domains/capability-context.js";
 import { linkVocabularyFor } from "@haibun/core/lib/domains.js";
 import { stdioConnection } from "./adapters/connection.js";
 import { systemClock } from "./adapters/clock.js";
@@ -16,7 +17,7 @@ export const lspPorts = (world: TWorld, instance: { base: string | undefined; re
 	searchLinkTargets: instanceLinkTargets(
 		instance.base,
 		instance.remedy,
-		() => (getAuthority(world.runtime) === undefined ? undefined : requestSigner(world.runtime)),
+		() => (getAuthority(world.runtime) === undefined ? undefined : requestSigner(world.runtime, requestInCall)),
 		() => linkVocabularyFor(world.domains),
 	),
 });

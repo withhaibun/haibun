@@ -20,6 +20,7 @@ import { queriedRecords } from "@haibun/core/lib/records/pipelines/sample-querie
 import { enumerateStandardVocab } from "@haibun/core/lib/records/pipelines/standard-vocabulary.js";
 import { activeSitePrincipal, adoptSitePrincipal, assertAdoptsSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
+import { mountedStore } from "@haibun/core/lib/domains/capability-context.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
@@ -265,7 +266,7 @@ export class GraphSource {
 	 * the peer's, the peer assigns this instance one. An operator-set principal that collides is refused.
 	 */
 	async federate(open: TOpenPeerGraphSource, url: string): Promise<string> {
-		const source = open(url, requestSigner(this.world.runtime), PEER_CALLS);
+		const source = open(url, requestSigner(this.world.runtime, mountedStore), PEER_CALLS);
 		const peer = await source.connect();
 		if (peer === activeSitePrincipal(this.world)) {
 			assertAdoptsSitePrincipal(this.world);

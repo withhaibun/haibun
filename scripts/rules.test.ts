@@ -237,6 +237,8 @@ describeRepositoryRules({
 		],
 		// A proof performs a line's work, and the monitor writes a saved report again as its feature ends, each in the call that began it.
 		resumingCall: ["modules/logic/src/pipelines/prove.ts", "modules/shu/src/monitor-stepper.ts"],
+		// The step that mounts another instance's store, and the one that merges a peer's graph into this instance's, each into a store that bounds its caller.
+		mountedStore: ["modules/core/src/steps/haibun-stepper.ts", "modules/shu/src/pipelines/graph-source.ts"],
 		runAttributedTo: ["modules/cli/src/test-runner-stepper.ts"],
 		runAsOf: ["modules/core/src/steps/haibun-stepper.ts"],
 		// A stated time runs its statements as a reader that holds the actions they read through.

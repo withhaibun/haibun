@@ -31,11 +31,11 @@ import {
 	type TAuthorityEvidence,
 	type TDelegations,
 	type TOutgoingRequest,
-	type TSigningFor,
 	type TRequestSigner,
 	type TRestsOn,
 	type TVerdict,
 } from "../domains/authority-types.js";
+import type { TRequestFor } from "../domains/capability-context.js";
 import { HOLDER_KIND } from "../domains/caveats.js";
 import { RefusedCall } from "../transport/domains/rpc-wire.js";
 import { TEST_STEP } from "./test-step.js";
@@ -77,19 +77,19 @@ const restingOn = (capability: string, controller: string): TRestsOn => ({
 	holder: HOLDER_KIND.agent,
 });
 
-/** Signing for actuality itself, with the key the invoker selects, as a call that names neither a delegator nor a key signs. */
-export const SIGNING_AS_ITSELF: TSigningFor = { delegator: undefined, signer: undefined };
+/** The act of actuality itself, with the key the invoker selects, as a call that names no key makes a request. */
+export const SIGNING_AS_ITSELF: TRequestFor = { signer: undefined };
 
 export class FakeInvoker implements IAuthorityInvoker {
 	constructor(private readonly holder: string) {}
 
 	signers = (): readonly string[] => [this.holder];
 
-	/** Signs as a client's signer signs, for the delegator it names, with the stand-in's one key. */
-	signer: TRequestSigner = (request, action, delegator) => this.sign(request, action, { delegator, signer: undefined });
+	/** Signs as a client's signer signs, with the stand-in's one key. */
+	signer: TRequestSigner = (request, action) => this.sign(request, action, SIGNING_AS_ITSELF);
 
-	sign = (request: TOutgoingRequest, action: string, { delegator }: TSigningFor): Promise<Record<string, string>> => {
-		if (delegator !== undefined) throw new RefusedCall(undelegatedRefusal(delegator, action, new URL(request.url).origin));
+	sign = (request: TOutgoingRequest, action: string, act: TRequestFor): Promise<Record<string, string>> => {
+		if ("delegator" in act) throw new RefusedCall(undelegatedRefusal(act.delegator, action, new URL(request.url).origin));
 		return Promise.resolve({
 			...request.headers,
 			[INVOCATION_HEADER]: `fake action="${action}"`,
