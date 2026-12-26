@@ -385,10 +385,11 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				const store = await make(WRITERS_DOMAINS);
 				const [test, step] = [waypointTestCase("the release is signed").id, "step 1"];
 				const outcomeOf = async (id: string) => (await store.query({ subject: id, predicate: "outcome", namedGraph: EARL_LABEL.testResult })).map(({ object }) => object);
+				// Another write of an assertion is refused for its type, so each call here is on the path that writes one.
 				const asAgentOf =
 					(principal: string) =>
 					<T>(call: () => T): T =>
-						inTestCallOf(callerAt({ held: ["*"], principal }), call);
+						inTestCallOf(callerAt({ held: ["*"], principal }), () => runEngineWrite(call));
 				const asOther = asAgentOf("did:key:zOther");
 				const [ofInstance, ofPerson] = ["urn:test:instance", "urn:test:person"];
 				const asserting = (subject: string) =>
