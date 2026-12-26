@@ -100,6 +100,9 @@ const BOOLEAN_TEXT = { TRUE: "true", FALSE: "false" } as const;
 export const unknownSceneOptionRefusal = (tag: string, option: string): string =>
 	`<${tag}>: a scene sets the option "${option}", which isn't one of this view's persistFields, so the view can't apply it`;
 
+/** The refusal for a scene that sets an option to a value the view's schema doesn't take, as `cause` states it. */
+export const sceneOptionRefusal = (tag: string, cause: string): string => `<${tag}>: a scene sets an option to a value the view doesn't take: ${cause}`;
+
 /** The start of the refusal for products a host gives an element that don't match the schema the element expects, named by the element's tag. */
 export const productsMismatchPrefix = (tag: string): string => `<${tag}> was given products that don't match the schema it expects:`;
 
@@ -343,13 +346,24 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	 * scene naming an option this element doesn't keep is a scene for a different view: it fails rather than half-applying.
 	 */
 	applySceneState(fields: Record<string, unknown>): void {
+		this.setState(this.#sceneFields(fields));
+	}
+
+	/** Throws the refusal of the options a scene recorded where `applySceneState` can't set them, and sets none. */
+	checkSceneState(fields: Record<string, unknown>): void {
+		const parsed = this._schema.safeParse({ ...(this.state as object), ...this.#sceneFields(fields) });
+		if (!parsed.success) throw new Error(sceneOptionRefusal(this.tagName.toLowerCase(), z.prettifyError(parsed.error)));
+	}
+
+	/** Every option the element keeps, as the scene's `fields` state it or as its initial value. */
+	#sceneFields(fields: Record<string, unknown>): Partial<z.infer<T>> {
 		const declared = (this.constructor as typeof ShuElement).persistFields;
 		for (const name of Object.keys(fields)) {
 			if (!declared.includes(name)) throw new Error(unknownSceneOptionRefusal(this.tagName.toLowerCase(), name));
 		}
 		const initial = this.#initial as Record<string, unknown>;
 		const unstated = Object.fromEntries(declared.filter((name) => !(name in fields)).map((name) => [name, initial[name]]));
-		this.setState({ ...unstated, ...fields } as Partial<z.infer<T>>);
+		return { ...unstated, ...fields } as Partial<z.infer<T>>;
 	}
 
 	/** Whether the element stores its `persistFields` as they change. */

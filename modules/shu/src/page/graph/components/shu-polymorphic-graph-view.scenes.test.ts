@@ -284,6 +284,26 @@ describe("the graph view's saved scenes", () => {
 		await vi.waitFor(() => expect(said()).toContain(REFUSED));
 	});
 
+	it("draws why it doesn't show a saved scene whose option its view doesn't take, or whose filter's option the filter doesn't, and keeps every option it shows", async () => {
+		saved = [NIGHT, DAY];
+		options = {
+			[NIGHT]: { [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: "unlisted" } },
+			[DAY]: { [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.td }, [SHU_TAG.GRAPH_FILTER]: { overrides: "unlisted" } },
+		};
+		await mounted(view);
+		const shownOptions = () => (view as unknown as Pick<ShuGraphFilter, "captureSceneState">).captureSceneState();
+		const before = shownOptions();
+		for (const [scene, option] of [
+			[NIGHT, "viewType"],
+			[DAY, "overrides"],
+		] as const) {
+			arriveAt(`#?${SCENE_PARAM}=${scene}`);
+			await vi.waitFor(() => expect(drawn<ShuRefusal>(SHU_TARGETS["polymorphic-scene-error"])?.refusal?.error).toContain(option));
+			expect(view.hasAttribute(SHU_ATTR.SCENE)).toBe(false);
+			expect(shownOptions()).toEqual(before);
+		}
+	});
+
 	describe("of the index's type", () => {
 		const [TASK_TYPE, PLAIN, SCENED] = ["Action", "Email", "Message"];
 		const site: TCatalogSpec = {

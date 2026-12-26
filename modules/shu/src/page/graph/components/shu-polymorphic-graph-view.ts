@@ -22,7 +22,7 @@ import { graphRoute, graphShownBy, NO_GRAPH_HINT, type TGraphShown } from "../..
 import type { TRecord } from "../../domains/current-subject.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TFilterReport } from "./shu-graph-filter.js";
-import { applyScene, captureScene, readScene, savedScenes, SAVES_A_SCENE, sceneSave, shownState, type TSceneView } from "../controllers/scenes-controller.js";
+import { applyScene, captureScene, checkedScene, readScene, savedScenes, SAVES_A_SCENE, sceneSave, shownState, type TSceneView } from "../controllers/scenes-controller.js";
 import { sceneType, type TScene, type TSceneState } from "../derivations/scenes.js";
 
 /** The time a reader is looking at, held in a scene beside the views' own options. It is not an element's option but the shared time signal, so it is recorded under its own key. */
@@ -284,7 +284,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The return to that scene. Naming another scene replaces a return under way, so the view shows the scene named last. */
 	readonly #return = new LoadController<TScene>(
 		this,
-		() => readScene(this.#returnTo.name, "polymorphic: return to a saved scene"),
+		() => readScene(this.#returnTo.name, "polymorphic: return to a saved scene", ({ [TIME_CURSOR_KEY]: _, ...views }) => checkedScene(this.#sceneViews, views)),
 		(read) => {
 			if (!read.ok || !this.#returnStands) return;
 			const { declaredBy } = this.#returnTo;

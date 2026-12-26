@@ -29,7 +29,7 @@ import { typesOfGroups } from "../derivations/graph-filter.js";
 import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
 
 /** An element whose options a scene states. */
-export type TSceneView = Element & Pick<ShuElement<never>, "captureSceneState" | "applySceneState" | "showsChoices" | "returnToChoices" | "savedChoices">;
+export type TSceneView = Element & Pick<ShuElement<never>, "captureSceneState" | "applySceneState" | "checkSceneState" | "showsChoices" | "returnToChoices" | "savedChoices">;
 
 /** Read the durable options of the given views, keyed by tag: what a scene saves. */
 export function captureScene(views: readonly (Element & Pick<TSceneView, "captureSceneState">)[]): TSceneState {
@@ -61,14 +61,22 @@ export function shownState({ layout, types, queries, focus }: TGraphShown, from:
 	};
 }
 
-/** Set each view's options from a scene. A view the scene does not name keeps what it has; a view the scene names but the page lacks is an error, not a silent partial restore. */
-export function applyScene(views: readonly (Element & Pick<TSceneView, "applySceneState">)[], state: TSceneState): void {
+type TAppliedView = Element & Pick<TSceneView, "applySceneState" | "checkSceneState">;
+
+/** Returns each view that a scene names with the options it states of the view, all of which the view takes. Throws where the page lacks a view, or a view doesn't take an option. */
+export function checkedScene<V extends TAppliedView>(views: readonly V[], state: TSceneState): (readonly [V, Record<string, unknown>])[] {
 	const byTag = new Map(views.map((view) => [view.tagName.toLowerCase(), view]));
-	for (const [tag, fields] of Object.entries(state)) {
+	return Object.entries(state).map(([tag, fields]) => {
 		const view = byTag.get(tag);
 		if (!view) throw new Error(viewNotOnPageRefusal(tag));
-		view.applySceneState(fields);
-	}
+		view.checkSceneState(fields);
+		return [view, fields] as const;
+	});
+}
+
+/** Set each view's options from a scene, once every view it names takes them, so a scene is applied whole or not at all. A view the scene does not name keeps what it has. */
+export function applyScene(views: readonly TAppliedView[], state: TSceneState): void {
+	for (const [view, fields] of checkedScene(views, state)) view.applySceneState(fields);
 }
 
 /** The refusal for a scene whose settings name a view that isn't on the page. */
@@ -368,10 +376,13 @@ export function offeredScenes(saved: readonly TScene[]): TScene[] {
 }
 
 /** Reads the scene a reader picks by `name`. Refused where the page doesn't offer one: with the refusal of the saved scenes' read where that read
- *  was refused, since the scene may be among them. */
-export async function readScene(name: string, why: string): Promise<TCallOutcome<TScene>> {
+ *  was refused, since the scene may be among them. Throws what `check` throws where the views don't take the options the scene states. */
+export async function readScene(name: string, why: string, check: (state: TSceneState) => void): Promise<TCallOutcome<TScene>> {
 	const saved = await savedScenes(why);
 	const scene = offeredScenes(saved.ok ? saved.value : []).find(({ id }) => id === name);
-	if (scene !== undefined) return { ok: true, value: scene };
+	if (scene !== undefined) {
+		check(scene.state);
+		return { ok: true, value: scene };
+	}
 	return saved.ok ? { ok: false, refusal: sceneUnoffered(name) } : saved;
 }
