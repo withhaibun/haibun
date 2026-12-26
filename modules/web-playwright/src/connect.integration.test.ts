@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer as createHttpServer, type Server } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { chromium, type BrowserContext, type Page } from "playwright";
 
-import { failWithDefaults, freePort, getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, freePort, getDefaultWorld, passWithDefaults, reachingFiles, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -15,6 +16,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright, { connectAfterPageRefusal } from "./web-playwright-stepper.js";
 import { launchOnlyWithConnectRefusal } from "./pipelines/browser-options.js";
+import { UNHELD_FILE_PAGE } from "./pipelines/page-opening.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 import { browserPorts } from "./root.js";
 import { VISITED_PAGE_LABEL } from "./domains/web-playwright.js";
@@ -81,6 +83,23 @@ describe("connect to the browser endpoint {endpoint}", () => {
 			linked.every((method) => stepNames.includes(method.replace(/^WebPlaywright-/, ""))),
 			"every link names a step the stepper declares",
 		).toBe(true);
+	});
+
+	it("opens and reads no page of a file of the host, since the instance doesn't hold what the owner's pages request", { timeout: 30_000 }, async () => {
+		const held = join(profile, "held.html");
+		writeFileSync(held, "a file of the owner's");
+		const file = pathToFileURL(held).href;
+		const refused = async (line: string) => {
+			const res = await failWithDefaults([{ path: "/features/file.feature", content: `connect to the browser endpoint "${endpoint}"\n${line}\n` }], steppers, {
+				options: reachingFiles({ read: [profile] }),
+				moduleOptions,
+			});
+			return JSON.stringify(res.featureResults[0]?.stepResults.find((step) => !step.ok));
+		};
+		expect(await refused(`go to the "${file}" webpage`)).toContain(UNHELD_FILE_PAGE);
+		await ownersPage.goto(file);
+		expect(await refused("take an accessibility snapshot")).toContain(UNHELD_FILE_PAGE);
+		await ownersPage.goto(siteUrl);
 	});
 
 	it("connects again when the connection ends outside actuality, rather than keeping the ended one", { timeout: 30_000 }, async () => {

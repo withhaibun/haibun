@@ -72,7 +72,7 @@ import {
 	WebPlaywrightDomains,
 } from "./domains/web-playwright.js";
 import { BrowserSession, type TPageAction } from "./pipelines/browser-session.js";
-import { browserPages, pageOfTab } from "./pipelines/browser-pages.js";
+import { browserPages } from "./pipelines/browser-pages.js";
 import { faultConcerns, PageFaults, unreadFaultSaid, type TUnreadFault } from "./pipelines/page-faults.js";
 import { connecting, loadedResult, loadingExtension, type TLoadedExtension } from "./pipelines/browser-options.js";
 import { expectDownload, receiveDownload } from "./pipelines/downloads.js";
@@ -81,7 +81,6 @@ import { endFeature, writeFeatureArtifact } from "./pipelines/feature-end.js";
 import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
 import { goBack, goForward, goTo, reload, settle } from "./pipelines/navigation.js";
 import { PAGE_USE } from "./pipelines/page-hold.js";
-import { PageOpening } from "./pipelines/page-opening.js";
 import { TRACE_MEMBER_DOMAINS } from "./pipelines/trace-members.js";
 import { documentReads, pageObserver } from "./pipelines/page-observer.js";
 import {
@@ -149,13 +148,11 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 	kind = StepperKinds.BROWSER;
 	static readonly PERSISTENT_DIRECTORY = "PERSISTENT_DIRECTORY";
 	description = "Navigate pages, click elements, fill forms, capture screenshots, and make REST API calls";
-	/** Reads the faults the current tab's page draws after `line`, and returns each that no line read and the line judges. A page the
-	 *  session didn't open, as one it adopted, is its owner's browsing, and a call after the features end isn't a line. */
+	/** Reads the faults the current tab's page draws after `line`, and returns each that no line read and the line judges. A call after the features end
+	 *  isn't a line. */
 	async #unreadFaults(line: TFeatureStep): Promise<TUnreadFault[]> {
 		if (!this.#faults.reading) return [];
-		const page = await pageOfTab(this.session, this.getWorld(), this.session.tab);
-		if (page === undefined || page.isClosed() || this.session.pages?.isAdopted(page)) return [];
-		return await this.#faults.afterLine(page, faultConcerns(this.session.targets), this.session.stepLocated(), line);
+		return (await this.session.readAfterLine((page) => this.#faults.afterLine(page, faultConcerns(this.session.targets), this.session.stepLocated(), line))) ?? [];
 	}
 
 	cyclesWhen = { startActuality: CycleWhen.FIRST - 1, startFeature: CycleWhen.FIRST - 1 };
@@ -585,7 +582,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				description: "Opens the address in the current tab, and waits for its document to parse.",
 				contract: { changes: [] },
 				...ANSWERED_BY_THE_PAGE,
-				action: ({ name }) => goTo(this.getWorld(), this.session, name),
+				action: ({ name }) => goTo(this.session, name),
 			},
 			pageHasSettled: {
 				processGrants: LAUNCHES_BROWSER,
@@ -722,7 +719,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				description: "Opens a tab in the browser a person attached through the relay, where actuality's steps may then act as they act in the tab the person attached.",
 				contract: { products: DOMAIN_BROWSER_TAB, changes: [] },
 				action: ({ url }) => {
-					new PageOpening(this.getWorld()).requireInTab(new URL(url));
+					this.session.opening.requireInTab(new URL(url));
 					return this.#withRelay(async (relay) => actionOKWithProducts(await new RelayTabs(relay).open(url)));
 				},
 			},

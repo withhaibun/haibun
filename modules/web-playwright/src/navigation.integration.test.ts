@@ -9,6 +9,7 @@ import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { caveatRefusal, getDefaultWorld, inPrivateTurn, turnRefusalFrom, underCaveat } from "@haibun/core/lib/test/lib.js";
 import { WEB_PLAYWRIGHT_ACTIONS } from "./domains/actions.js";
 import type { BrowserSession } from "./pipelines/browser-session.js";
+import { PageOpening } from "./pipelines/page-opening.js";
 import { goTo } from "./pipelines/navigation.js";
 
 const [WITHIN, AWAY, ARRIVED] = ["/within", "/away", "/arrived"];
@@ -49,8 +50,11 @@ async function twoSites() {
 async function going(address: string) {
 	const page = await browser.newPage();
 	try {
-		const session = { withPage: (act: (shown: typeof page) => unknown) => Promise.resolve(act(page)) } as unknown as BrowserSession;
-		return { result: await goTo(getDefaultWorld(), session, address), shows: page.url() };
+		const session = {
+			withPage: (act: (shown: typeof page) => unknown) => Promise.resolve(act(page)),
+			opening: new PageOpening(getDefaultWorld(), () => false),
+		} as unknown as BrowserSession;
+		return { result: await goTo(session, address), shows: page.url() };
 	} finally {
 		await page.close();
 	}

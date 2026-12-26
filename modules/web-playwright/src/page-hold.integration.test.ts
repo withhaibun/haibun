@@ -131,7 +131,7 @@ async function openedAt(address: string): Promise<Page> {
 		() => undefined,
 	);
 	session = new BrowserSession({ world, openPages, captureVideo: false, relayed: () => false, twin: () => undefined });
-	expect(await asPerson(() => goTo(world, session, address))).toEqual(OK);
+	expect(await asPerson(() => goTo(session, address))).toEqual(OK);
 	received = [];
 	turnsOf = {};
 	return await session.page();
@@ -228,7 +228,7 @@ describe("the requests of a page a model's turn that reads above public acts on"
 		await expect(inTurn(() => reload(session))).rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
 		expect(received).toEqual([]);
 		// The person's next move ends the hold, and with it the history before it.
-		for (const address of [`${own}/`, `${other}/?after`, `${own}/`]) expect(await asPerson(() => goTo(world, session, address))).toEqual(OK);
+		for (const address of [`${own}/`, `${other}/?after`, `${own}/`]) expect(await asPerson(() => goTo(session, address))).toEqual(OK);
 		received = [];
 		await expect(inTurn(() => goBack(session))).rejects.toMatchObject({ ...turnRefusalFrom(LOOPBACK_INTERFACE) });
 		expect(received).toEqual([]);
@@ -237,15 +237,15 @@ describe("the requests of a page a model's turn that reads above public acts on"
 	it("are sent again once a call outside such a turn opens an address in the page", { timeout: 30_000 }, async () => {
 		const page = await openedAt(`${own}/`);
 		expect(await inTurn(() => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
-		expect(await asPerson(() => goTo(world, session, `${other}/`))).toEqual(OK);
+		expect(await asPerson(() => goTo(session, `${other}/`))).toEqual(OK);
 		expect(await asPerson(() => input.press(session, "Tab"))).toEqual(OK);
 		expect(page.url()).toBe(`${other}/`);
 	});
 
 	it.each<{ name: string; before: () => Promise<unknown>; move: () => Promise<unknown> }>([
-		{ name: "to a part of the document", before: () => Promise.resolve(), move: () => goTo(world, session, "#part") },
-		{ name: "back within the document", before: () => goTo(world, session, "#part"), move: () => goBack(session) },
-		{ name: "forward within the document", before: async () => [await goTo(world, session, "#part"), await goBack(session)], move: () => goForward(session) },
+		{ name: "to a part of the document", before: () => Promise.resolve(), move: () => goTo(session, "#part") },
+		{ name: "back within the document", before: () => goTo(session, "#part"), move: () => goBack(session) },
+		{ name: "forward within the document", before: async () => [await goTo(session, "#part"), await goBack(session)], move: () => goForward(session) },
 	])("stay held as a person moves $name, which still holds what the turn put in it", { timeout: 30_000 }, async ({ before, move }) => {
 		const page = await openedAt(`${own}/?way=fetch`);
 		await asPerson(before);
@@ -261,7 +261,7 @@ describe("the requests of a page a model's turn that reads above public acts on"
 	it("stay held where the address a person asks for opens no document in the page", { timeout: 30_000 }, async () => {
 		const page = await openedAt(`${own}/?way=fetch`);
 		expect(await inTurn(() => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
-		expect((await asPerson(() => goTo(world, session, SAVED))).ok).toBe(false);
+		expect((await asPerson(() => goTo(session, SAVED))).ok).toBe(false);
 		expect(await page.locator("#field").inputValue()).toBe(WORDS);
 		const settled = settledRequest(page);
 		expect(await asPerson(() => input.click(session, element("#act")))).toEqual(OK);
@@ -272,7 +272,7 @@ describe("the requests of a page a model's turn that reads above public acts on"
 	it("aren't sent from what the turn put in a page a person left, which the tab's history doesn't open again", { timeout: 30_000 }, async () => {
 		const page = await openedAt(`${own}/`);
 		expect(await inTurn(() => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
-		expect(await asPerson(() => goTo(world, session, `${own}/again`))).toEqual(OK);
+		expect(await asPerson(() => goTo(session, `${own}/again`))).toEqual(OK);
 		expect(await asPerson(() => goBack(session))).toMatchObject({ ok: false, errorMessage: expect.stringContaining(noPageSaid("back")) });
 		expect(page.url()).toBe(`${own}/again`);
 	});
@@ -282,7 +282,7 @@ describe("the requests of a page a model's turn that reads above public acts on"
 		expect(await inTurn(() => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
 		expect(await inTurn(() => input.press(session, "Enter"))).toEqual(OK);
 		await page.waitForURL(`${own}/got?q=${WORDS}`);
-		expect(await asPerson(() => goTo(world, session, `${own}/again`))).toEqual(OK);
+		expect(await asPerson(() => goTo(session, `${own}/again`))).toEqual(OK);
 		expect(turnsOf).toMatchObject({ [`/got?q=${WORDS}`]: aTurn(Access.private), "/again": undefined });
 	});
 
@@ -307,7 +307,7 @@ describe("the requests of a page a model's turn that reads above public acts on"
 		await openedAt(`${own}/`);
 		expect(await inTurn(() => input.enterInto(session, WORDS, element("#field")))).toEqual(OK);
 		session.newTab();
-		expect(await asPerson(() => goTo(world, session, `${other}/`))).toEqual(OK);
+		expect(await asPerson(() => goTo(session, `${other}/`))).toEqual(OK);
 	});
 
 	it("aren't held by a browser without the means, so the turn's act on the page is refused", { timeout: 30_000 }, async () => {

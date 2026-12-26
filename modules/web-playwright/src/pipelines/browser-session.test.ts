@@ -14,6 +14,7 @@ function standInPage(name: string, fronted: string[]) {
 	const listeners = new Map<string, ((...args: unknown[]) => unknown)[]>();
 	const page = {
 		url: () => "about:blank",
+		frames: () => [],
 		bringToFront: () => Promise.resolve(void fronted.push(name)),
 		on: (event: string, listener: (...args: unknown[]) => unknown) => void listeners.set(event, [...(listeners.get(event) ?? []), listener]),
 		waitForLoadState: () => Promise.resolve(),
@@ -34,6 +35,7 @@ function sessionOverStandIns(relayed = false) {
 		return opened;
 	};
 	const pages: TBrowserPages = {
+		connected: false,
 		hasPage: (_featureNum, at) => tabs.has(at),
 		page: (_featureNum, at) => Promise.resolve(tab(at).page),
 		registerPopup: (_featureNum, at, popup) => void tabs.set(at, { page: popup, fire: () => Promise.resolve([]) }),

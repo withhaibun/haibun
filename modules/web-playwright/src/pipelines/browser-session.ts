@@ -50,6 +50,8 @@ export class BrowserSession implements TLocating {
 	expectedDownload: Promise<{ download: Download } | { failed: string }> | undefined;
 	/** The files the feature's downloads were saved to, which its end removes. */
 	downloaded: string[] = [];
+	/** What the session's pages open and show. */
+	readonly opening: PageOpening;
 	readonly #context: TSessionContext;
 	#pages: TBrowserPages | undefined;
 	#videoStartEmitted = false;
@@ -71,6 +73,7 @@ export class BrowserSession implements TLocating {
 
 	constructor(context: TSessionContext) {
 		this.#context = context;
+		this.opening = new PageOpening(context.world, () => this.#pages?.connected === true);
 	}
 
 	/** The page targets the concern catalog declares, by which a step finds the elements of a declared concern. */
@@ -139,7 +142,28 @@ export class BrowserSession implements TLocating {
 	 *  page is an input, the use a model's turn is refused where a read isn't (`PageHold`). */
 	async withPage<TReturn>(action: TPageAction<TReturn>, use: TPageUse = PAGE_USE.input): Promise<TReturn> {
 		const container = this.#container.getStore();
-		const page = container === undefined ? await this.page() : container.scope.page();
+		return await this.#inTurn(container === undefined ? await this.page() : container.scope.page(), action, use);
+	}
+
+	/** Runs a read of the page of the tab `tab`, as `withPage` runs one of the current tab's, or returns undefined where that tab is absent: a read never opens one. */
+	async readTab<TReturn>(tab: number, read: TPageAction<TReturn>): Promise<TReturn | undefined> {
+		return await this.#readable(tab, read, () => true);
+	}
+
+	async #readable<TReturn>(tab: number, read: TPageAction<TReturn>, reads: (page: Page, pages: TBrowserPages) => boolean): Promise<TReturn | undefined> {
+		const pages = this.#pages;
+		if (pages === undefined || !this.hasPage(tab)) return undefined;
+		const page = await pages.page(this.#context.world.tag.featureNum, tab);
+		return reads(page, pages) ? await this.#inTurn(page, read, PAGE_USE.read) : undefined;
+	}
+
+	/** Runs a read that a line's end makes, of the current tab's page, or returns undefined where that page is closed, is its owner's browsing, or shows what the line's caller may not read. */
+	async readAfterLine<TReturn>(read: TPageAction<TReturn>): Promise<TReturn | undefined> {
+		return await this.#readable(this.tab, read, (page, pages) => !page.isClosed() && !pages.isAdopted(page) && this.opening.refusalOf(page) === undefined);
+	}
+
+	/** Runs one action on `page` after any other caller's, or at once where the call chain holds the page. */
+	async #inTurn<TReturn>(page: Page, action: TPageAction<TReturn>, use: TPageUse): Promise<TReturn> {
 		const held = this.#holding.getStore();
 		if (held?.has(page)) return await this.#act(page, action, use);
 		const queued = this.#queues.get(page);
@@ -237,7 +261,7 @@ export class BrowserSession implements TLocating {
 	 *  action such as a click waits for the page to draw. A page another tab took the front from comes back to it first. A page is acted on only where
 	 *  the call may open what it shows (`requireShown`), unless the action opens another document or asks for the address to open one from. */
 	async #act<TReturn>(page: Page, action: TPageAction<TReturn>, use: TPageUse): Promise<TReturn> {
-		if (use !== PAGE_USE.open && use !== PAGE_USE.address) new PageOpening(this.#context.world).requireShown(page.url());
+		if (use !== PAGE_USE.open && use !== PAGE_USE.address) this.opening.requireShown(page);
 		if (this.#front !== page) {
 			await page.bringToFront();
 			this.#front = page;

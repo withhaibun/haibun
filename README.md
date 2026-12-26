@@ -64,7 +64,8 @@ state it runs the same with or without a `.env` file.
 
 A step reads and writes the host's files only in the folders its config states, each by its path from the folder it runs in or by its package's export, such as
 `"options": { "READ_DIRECTORIES": "files", "WRITE_DIRECTORIES": "capture" }`. Without them, a step opens no file by a path its
-line states. The keys, the store and the `.env` files are never opened, whichever folder holds them. As a run starts it makes, empty, each of them that isn't there
+line states. The keys, the store, the artifacts and the `.env` files are never opened, whichever folder holds them. The artifacts are those of the instance's own `DEST`: where two instances
+run in one folder with a `DEST` each and a config states `capture`, each one's steps can open the other's artifacts by path. As a run starts it makes, empty, each of them that isn't there
 and is in the config's own folder or in `WRITE_DIRECTORIES`, and says so. It doesn't start where any other isn't there.
 
 `npx haibun-cli tests` runs the config of the `tests` folder from that folder, with the `bases`, `filter` and `clears` its
