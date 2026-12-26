@@ -56,7 +56,7 @@ afterEach(() => handle.teardown());
 const refTexts = (el: ShuPermissions, kind?: string): string[] =>
 	Array.from(el.shadowRoot?.querySelectorAll(kind ? `${SHU_TAG.REF}[kind="${kind}"]` : SHU_TAG.REF) ?? []).map((r) => r.getAttribute("text") ?? "");
 const groupsOf = (el: ShuPermissions) => Array.from(el.shadowRoot?.querySelectorAll("details") ?? []);
-const headsOf = (el: ShuPermissions) => groupsOf(el).map((group) => group.querySelector("summary")?.textContent?.trim());
+const headsOf = (el: ShuPermissions) => groupsOf(el).map((group) => group.querySelector("summary")?.textContent.trim());
 
 /** The panel of a page that holds `authority`, whose read of its holdings is answered with `shown`, or refused where the page may not call the step. */
 async function panel(authority = held, shown: THoldings | null = HOLDINGS) {
@@ -95,7 +95,7 @@ describe("what a reader may do here", () => {
 	it("leads to what steps reach from there once, in the forward direction of the Unification view", async () => {
 		const el = await panel();
 		const links = Array.from(el.shadowRoot?.querySelectorAll<HTMLAnchorElement>(targetSelector(SHU_TARGETS["permissions-forward"])) ?? []);
-		expect(links.map((link) => link.textContent?.trim())).toEqual([FORWARD_SAID]);
+		expect(links.map((link) => link.textContent.trim())).toEqual([FORWARD_SAID]);
 		expect(statedBy(new URL(links[0]?.href ?? "", window.location.href).hash).patch).toMatchObject({ chaining: CHAINING.forward });
 	});
 
