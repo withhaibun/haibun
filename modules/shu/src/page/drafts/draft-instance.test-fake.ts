@@ -145,9 +145,10 @@ export class DraftInstance {
 		};
 	}
 
-	/** Sets up a page of the instance whose key is `principal`, with the steps and the types the instance serves. */
-	pageOf(principal: string): TShuTestHandle {
-		const handle = setupShuTest({ dispatch: this.dispatchAs(principal), writer: principal });
+	/** Sets up a page of the instance that `writer` paired, or whose writer it reads before each call, with the steps and the types the instance serves. */
+	pageOf(writer: string | (() => Promise<string>)): TShuTestHandle {
+		const writes = typeof writer === "string" ? () => Promise.resolve(writer) : writer;
+		const handle = setupShuTest({ dispatch: async (...call) => await this.dispatchAs(await writes())(...call), writer });
 		// jsdom has no Web Locks, and node's are the same interface.
 		Object.defineProperty(navigator, "locks", { value: locks, configurable: true });
 		const steps = [...GRAPH_READ_STEPS, ...Object.values(METHOD).map((method) => ({ ...stepNames(INSTANCE, method.slice(INSTANCE.length + 1)), pattern: method }))];
@@ -201,10 +202,12 @@ export class KeptInMemory {
 	readonly #words = new Map<object, readonly TKeptWords[]>();
 	readonly #open = new Set<object>();
 
-	session(): TKeptWordsPort {
+	/** Returns the store of a session that `writer` types in. */
+	session(writer: string): TKeptWordsPort {
 		const session = {};
 		this.#open.add(session);
 		return {
+			writer: Promise.resolve(writer),
 			keep: (words) => {
 				if (words === undefined) this.#words.delete(session);
 				else this.#words.set(session, [words]);
@@ -239,7 +242,8 @@ export async function typedElsewhere(
 ): Promise<void> {
 	const session = new DraftSession({
 		records: new DraftRecords(instance.callsOf(principal), text),
-		kept: new KeptInMemory().session(),
+		kept: new KeptInMemory().session(principal),
+		writer: () => Promise.resolve(principal),
 		clock: manualClock(0).clock,
 		newName: namesOf(principal.replace(/[^\w-]/g, "-")),
 	});

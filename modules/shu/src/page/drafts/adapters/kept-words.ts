@@ -12,10 +12,10 @@ import { newName } from "./random-name.js";
 
 // C-DECISION: the words are kept apart from the databases of the actualities a page read. An actuality's id names one process of the instance, and its database
 // is a cache a person may delete, while the words belong to the site and exist nowhere else, so a restart of the instance leaves them to be found.
-/** The name of the database that keeps the words, and its one store. */
+/** The name of the database that keeps the words, and its one store, whose every row names the writer of its words. */
 export const KEPT_DATABASE = "shu-unsent-words";
-const SESSIONS = "sessions";
-export const KEPT_LAYOUT: TDatabaseLayout = { version: 1, create: (store) => void store(SESSIONS), opened: () => Promise.resolve() };
+const SESSIONS = "sessions-by-writer";
+export const KEPT_LAYOUT: TDatabaseLayout = { version: 2, create: (store) => void store(SESSIONS), opened: () => Promise.resolve() };
 
 /** The words one session keeps: the Body whose text they change, the level of its draft, who typed them, and its own words with those it took from ended sessions. */
 type TKeptRow = { readonly body: string; readonly accessLevel: AccessLevel; readonly writer: string; readonly words: readonly TKeptWords[] };
@@ -34,7 +34,7 @@ export class KeptWords implements TKeptWordsPort {
 	constructor(
 		private readonly uses: TKeptWordsUses,
 		private readonly text: Pick<TDraftedText, "body" | "accessLevel">,
-		private readonly writer: Promise<string>,
+		readonly writer: Promise<string>,
 	) {
 		this.#open = new Promise((opened) => {
 			void uses.locks.request(this.#session, () => {

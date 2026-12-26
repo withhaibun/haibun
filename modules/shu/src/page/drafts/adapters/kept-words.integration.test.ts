@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
-import { deviceDatabase } from "../../client-cache/adapters/device-store.js";
+import { deviceDatabase, done, type TDatabaseLayout } from "../../client-cache/adapters/device-store.js";
 import type { TKeptWords } from "../ports.js";
 import { KEPT_DATABASE, KEPT_LAYOUT, KeptWords } from "./kept-words.js";
 
@@ -71,5 +71,18 @@ describe("the words a page keeps on the device", () => {
 		await sent.keep(undefined);
 		sent.end();
 		expect((await sessionOf("sent").takeLeft()).words).toEqual([]);
+	});
+
+	it("removes the stores of a database that an upgrade's layout doesn't create, with what they hold, and keeps the others", async () => {
+		const name = "upgraded";
+		const layoutOf = (version: number, ...stores: string[]): TDatabaseLayout => ({
+			version,
+			create: (store) => stores.forEach((each) => store(each)),
+			opened: () => Promise.resolve(),
+		});
+		const [before, after] = [layoutOf(1, "earlier", "kept"), layoutOf(2, "kept", "added")].map((layout) => deviceDatabase(name, { opened: new Map(), report }, layout));
+		await before?.within("readwrite", ["earlier", "kept"], (tx) => ["earlier", "kept"].forEach((store) => tx.objectStore(store).put(1, "row")));
+		expect(await after?.within("readonly", ["kept"], (tx) => done(tx.objectStore("kept").get("row")))).toBe(1);
+		expect(await after?.within("readonly", ["kept"], (tx) => [...tx.db.objectStoreNames])).toEqual(["added", "kept"]);
 	});
 });

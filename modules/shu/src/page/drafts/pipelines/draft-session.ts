@@ -12,6 +12,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { TEXT_DRAFT_UPDATE_CHANGES, TEXT_DRAFT_UPDATE_OCTETS } from "@haibun/core/lib/domains/text-draft.js";
 import { draftChangeIn, draftClientOf } from "@haibun/core/lib/domains/draft-change.js";
 import { Cell, type ICell } from "@haibun/core/lib/machines/cell.js";
+import type { TPageRefusal } from "../../domains/refusal.js";
 import type { TClock } from "../../ports.js";
 import {
 	carryInto,
@@ -50,8 +51,14 @@ const MOST_CALLS = 5;
 /** The origin of a change that the page read or computed, and that nobody typed in it. */
 const READ = Symbol("read");
 
-/** What a session calls: the draft's records, the device's store of unsent words, the page's clock, and the names of the records it writes. */
-export type TDraftSessionPorts = { readonly records: TDraftRecordsPort; readonly kept: TKeptWordsPort; readonly clock: TClock; readonly newName: () => string };
+/** What a session calls: the draft's records, the device's store of unsent words, who writes at the page now, the page's clock, and the names of the records it writes. */
+export type TDraftSessionPorts = {
+	readonly records: TDraftRecordsPort;
+	readonly kept: TKeptWordsPort;
+	readonly writer: () => Promise<string>;
+	readonly clock: TClock;
+	readonly newName: () => string;
+};
 
 const OPENING: TDraftView = { status: DRAFT_STATUS.opening, held: false, writers: [], unsent: false, unsaved: false, unreadable: [], othersWait: false, incomplete: false };
 
@@ -61,6 +68,10 @@ export const MOST_CHANGES = `this draft holds ${SENT_CHANGES} changes, the most 
 export const MOST_OCTETS = `this change of the draft holds more than ${TEXT_DRAFT_UPDATE_OCTETS} bytes, the most an update may. Copy the text, and write it in parts`;
 /** The refusal of a text whose draft changed with each call the page made. */
 export const CHANGED_EACH_TIME = `the text changed each of the ${MOST_CALLS} times this page wrote to it. Try again`;
+
+/** The refusal of a write of a session that `typed` typed in, on a page that writes as `now`. */
+export const otherWriterRefusal = (typed: string, now: string): string =>
+	`this text was opened by ${typed} and the page now writes as ${now}, so what was typed isn't sent. This device keeps it for ${typed}, who can pair this browser again and open the text`;
 
 /** What the page read of the draft, with the state it computed of it, and that state's octets. */
 type TFollowed = { readonly read: TDraftRead; readonly state: TSharedState; readonly octets: Uint8Array };
@@ -79,6 +90,8 @@ export class DraftSession {
 	#calls: Promise<unknown> = Promise.resolve();
 	#cancelNext: (() => void) | undefined;
 	#ended = false;
+	/** Why the session writes nothing: another person writes at the page than the one that typed in it. Undefined where the same person does. */
+	#stopped: TPageRefusal | undefined;
 
 	constructor(private readonly ports: TDraftSessionPorts) {
 		this.#unsent = new UnsentWords(ports.newName);
@@ -114,6 +127,7 @@ export class DraftSession {
 	 *  stream opens again, and where the person asks for it after a refusal. */
 	again(): Promise<void> {
 		return this.#next(async () => {
+			await this.#compareWriters();
 			if (await this.#readAgain()) await this.#send(SENT_CHANGES);
 		});
 	}
@@ -133,8 +147,8 @@ export class DraftSession {
 				if (digest === source) return { ok: true, value: undefined };
 				const draft = await this.#started();
 				if (!draft.ok) return draft;
-				const stated = await this.ports.records.send(draft.value, { nonce: this.ports.newName(), sourceDigest: source, digest, saved: unsavedIn(state) });
-				return stated.ok ? await this.ports.records.save(text, source) : stated;
+				const stated = await this.#write((records) => records.send(draft.value, { nonce: this.ports.newName(), sourceDigest: source, digest, saved: unsavedIn(state) }));
+				return stated.ok ? await this.#write((records) => records.save(text, source)) : stated;
 			});
 			return saved && (await this.#removeSaved());
 		});
@@ -165,9 +179,27 @@ export class DraftSession {
 			this.#unsent.type(change);
 			void this.#keep();
 			this.#show({});
+			void this.#compareWriters();
 			if (this.view.get().status !== DRAFT_STATUS.refused) this.#sendAfter(this.#unsent.octets < TYPING_OCTETS ? TYPING_PAUSE_MS : 0);
 		});
 		return doc;
+	}
+
+	/** Compares the person that opened the session with the one that writes at the page now, and shows the session as stopped while they differ. Returns why it is stopped. */
+	// C-DECISION: the instance records a write as made by whoever's delegation signs it, and a page can read another person's delegations without a reload. So the session compares the two itself, as
+	// each letter is typed and before each write.
+	async #compareWriters(): Promise<TPageRefusal | undefined> {
+		const [typed, now] = await Promise.all([this.ports.kept.writer, this.ports.writer()]);
+		const was = this.#stopped;
+		this.#stopped = typed === now ? undefined : { error: otherWriterRefusal(typed, now) };
+		if (was?.error !== this.#stopped?.error) this.#show({ status: DRAFT_STATUS.following, refusal: undefined });
+		return this.#stopped;
+	}
+
+	/** Makes `write`, a write of the draft's records or of the text, where the person that opened the session writes at the page. Each write that the session makes goes through here. */
+	async #write(write: (records: TDraftRecordsPort) => Promise<TReached<void>>): Promise<TReached<void>> {
+		const refusal = await this.#compareWriters();
+		return refusal === undefined ? await write(this.ports.records) : { ok: false, reached: true, refusal };
 	}
 
 	/** Sends the unsent words `ms` milliseconds after the last call of this. */
@@ -293,7 +325,7 @@ export class DraftSession {
 		if (followed === undefined) throw new Error("the page starts a draft of a text before it has read it");
 		const { read } = followed;
 		const [id, { digest: sourceDigest }] = [this.ports.newName(), itemAt(read.texts, read.texts.length - 1)];
-		const started = await this.ports.records.start(id, sourceDigest);
+		const started = await this.#write((records) => records.start(id, sourceDigest));
 		if (!started.ok) return started;
 		this.#followed = { ...followed, read: { ...read, drafts: [...read.drafts, { id, sourceDigest }] } };
 		return { ok: true, value: id };
@@ -344,7 +376,8 @@ export class DraftSession {
 		const draft = await this.#started();
 		if (!draft.ok) return draft;
 		const { texts } = followed.read;
-		const written = await this.ports.records.send(draft.value, { nonce: id, sourceDigest: itemAt(texts, texts.length - 1).digest, update: base64url(change) });
+		const sourceDigest = itemAt(texts, texts.length - 1).digest;
+		const written = await this.#write((records) => records.send(draft.value, { nonce: id, sourceDigest, update: base64url(change) }));
 		if (!written.ok) return written;
 		// The page reads the update as every page does, with its time and its writer, which the instance states.
 		return await this.#readNamed(this.#followed ?? followed, [id]);
@@ -359,7 +392,7 @@ export class DraftSession {
 	async #removeSaved(): Promise<boolean> {
 		if (!(await this.#readAgain())) return true;
 		for (const id of this.#drafts().ended) {
-			const removed = await this.ports.records.remove(id);
+			const removed = await this.#write((records) => records.remove(id));
 			if (!removed.ok) {
 				this.#show({ refusal: removed.refusal });
 				return true;
@@ -387,13 +420,14 @@ export class DraftSession {
 		const [texts, clashing] = [this.#followed?.read.texts, this.#followed?.state.clashing];
 		this.view.set({
 			...this.view.get(),
-			held: this.#shared !== undefined,
+			held: this.#shared !== undefined && this.#stopped === undefined,
 			writers: [...new Set(updates.flatMap(({ change, writer }) => (change === undefined ? [] : (writer ?? []))))],
 			unsent: !this.#unsent.none,
 			unsaved: texts !== undefined && wordsOf(doc) !== lineFeeds(itemAt(texts, texts.length - 1).content),
 			unreadable: updates.filter(({ id, change, save }) => (change === undefined && save === undefined) || clashing?.has(id) === true).map(({ id }) => id),
 			incomplete: lacksChange(doc),
 			...changed,
+			...(this.#stopped === undefined ? {} : { status: DRAFT_STATUS.stopped, refusal: this.#stopped }),
 		});
 	}
 }

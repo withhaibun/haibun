@@ -3,16 +3,17 @@
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
-import { TEXT_DRAFT_UPDATE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { DRAFT_SOURCE } from "@haibun/core/lib/domains/text-draft.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { aControllerHost } from "../../components/controller-host.test-fake.js";
 import { movedPageClock, newPage, type TManualClock, type TShuTestHandle } from "../../../test/setup.js";
+import { openPageAuthority, pageWriter } from "../../authority/controllers/page-authority-controller.js";
 import type { TEvent } from "../../ports.js";
 import { draftText } from "../derivations/draft-state.js";
 import { DRAFT_STATUS, type TDraftedText } from "../domains/draft-session.js";
 import { DraftInstance, typedElsewhere } from "../draft-instance.test-fake.js";
-import type { DraftSession } from "../pipelines/draft-session.js";
+import { otherWriterRefusal, type DraftSession } from "../pipelines/draft-session.js";
 import { DraftController, notATextRefusal } from "./draft-controller.js";
 
 const [ADA, BEN] = ["did:example:ada", "did:example:ben"];
@@ -38,7 +39,7 @@ describe("a view's session of a text", () => {
 	});
 
 	/** Closes the page, and opens one that `person` paired in the same browser. */
-	const pageOf = (person: string) => {
+	const pageOf = (person: Parameters<DraftInstance["pageOf"]>[0]) => {
 		handle.teardown();
 		newPage();
 		time = movedPageClock();
@@ -111,6 +112,64 @@ describe("a view's session of a text", () => {
 		const again = draft.open(text);
 		await vi.waitFor(() => expect(shown(again)).toBe("Offline. The cat sat."));
 		expect(again.view.get().othersWait).toBe(false);
+		draft.close();
+	});
+
+	it("sends no words of a person once another pairs the open page, states it, and sends them once the first pairs it again", async () => {
+		pageOf(pageWriter);
+		const pairedBy = (person: string) => {
+			const id = `urn:uuid:${person}`;
+			return openPageAuthority(() => Promise.resolve({ delegations: [{ id }], records: { [id]: { persistedAs: "Capability", accessLevel: Access.private, person } } }), []);
+		};
+		await pairedBy(ADA);
+		const draft = new DraftController(aControllerHost());
+		const session = draft.open(text);
+		await session.heard([]);
+		draftText(session.document.get()).insert(0, "Ada's. ");
+		await pairedBy(BEN);
+		await time.idle();
+		const written = () => Promise.all([TEXT_DRAFT_LABEL, TEXT_DRAFT_UPDATE_LABEL].map((label) => instance.records(label)));
+		expect(await written()).toEqual([[], []]);
+		const stopped = { status: DRAFT_STATUS.stopped, held: false, unsent: true, refusal: { error: otherWriterRefusal(ADA, BEN) } };
+		expect(session.view.get()).toMatchObject(stopped);
+		expect(await session.save(), "a save is a write too").toBe(false);
+		expect(session.view.get()).toMatchObject(stopped);
+		expect([await written(), await instance.textOf(text)]).toEqual([[[], []], "The cat sat."]);
+
+		const ben = new DraftController(aControllerHost());
+		const other = ben.open(text);
+		await other.heard([]);
+		expect(other.view.get()).toMatchObject({ unsent: false, held: true });
+		draft.close();
+		ben.close();
+		const third = ben.open(text);
+		await third.heard([]);
+		expect(third.view.get(), "the device keeps the words as their writer's").toMatchObject({ unsent: false, othersWait: true });
+		ben.close();
+
+		await pairedBy(ADA);
+		const again = draft.open(text);
+		await again.heard([]);
+		await time.idle();
+		expect((await written()).map((records) => records.length)).toEqual([1, 1]);
+		expect(draftText(again.document.get()).toString()).toBe("Ada's. The cat sat.");
+		expect(again.view.get()).toMatchObject({ status: DRAFT_STATUS.following, unsent: false, writers: [ADA] });
+		draft.close();
+	});
+
+	it("goes on with an open draft where the person that typed in it pairs the page again", async () => {
+		let person = ADA;
+		pageOf(() => Promise.resolve(person));
+		const draft = new DraftController(aControllerHost());
+		const session = draft.open(text);
+		await session.heard([]);
+		draftText(session.document.get()).insert(0, "Ada's. ");
+		person = BEN;
+		await time.idle();
+		expect(session.view.get().status).toBe(DRAFT_STATUS.stopped);
+		person = ADA;
+		await session.again();
+		expect(session.view.get()).toMatchObject({ status: DRAFT_STATUS.following, held: true, unsent: false, refusal: undefined });
 		draft.close();
 	});
 

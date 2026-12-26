@@ -27,7 +27,13 @@ class Page {
 	readonly session: DraftSession;
 
 	constructor(instance: DraftInstance, text: TDraftedText, principal: string, kept = new KeptInMemory(), calls = instance.callsOf(principal)) {
-		this.session = new DraftSession({ records: new DraftRecords(calls, text), kept: kept.session(), clock: this.time.clock, newName: namesOf(`page${++pages}`) });
+		this.session = new DraftSession({
+			records: new DraftRecords(calls, text),
+			kept: kept.session(principal),
+			writer: () => Promise.resolve(principal),
+			clock: this.time.clock,
+			newName: namesOf(`page${++pages}`),
+		});
 	}
 
 	get text(): string {
@@ -222,7 +228,7 @@ describe("a page's session of a draft", () => {
 		expect([reloaded.text, ben.text]).toEqual(["sent offline more Text by Ben", "sent offline more Text by Ben"]);
 		expect(reloaded.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false });
 		kept.fail();
-		expect((await kept.session().takeLeft()).words, "the device keeps nothing once the instance holds the words").toEqual([]);
+		expect((await kept.session(ADA).takeLeft()).words, "the device keeps nothing once the instance holds the words").toEqual([]);
 	});
 
 	/** Ada's page of `text`, whose first send of an update reaches the instance and whose reply is lost. */

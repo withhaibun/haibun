@@ -173,7 +173,7 @@ type TShuTestConfig = {
 	/** The key that can delegate an action to the page's key. Default is what the page's own delegations state. */
 	delegator?: string;
 	/** The person that paired the page. Default is what the page's own delegations state. */
-	writer?: string;
+	writer?: string | (() => Promise<string>);
 	/** What actuality returns for a read of one of its artifacts, given the read as the page sent it: an empty image unless a test specifies otherwise. */
 	artifact?: (url: string, init?: RequestInit) => Response;
 };
@@ -583,7 +583,7 @@ export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 		...authorityPort(),
 		...(may === undefined ? {} : { may }),
 		...(delegator === undefined ? {} : { delegator: () => delegator }),
-		...(writer === undefined ? {} : { writer: () => Promise.resolve(writer) }),
+		...(writer === undefined ? {} : { writer: typeof writer === "string" ? () => Promise.resolve(writer) : writer }),
 	});
 	installMemoryDeviceStore();
 	serveThePage();

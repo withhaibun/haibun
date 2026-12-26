@@ -48,7 +48,8 @@ class Page {
 	#opened(): DraftSession {
 		return new DraftSession({
 			records: new DraftRecords(this.instance.callsOf(this.#principal), this.text),
-			kept: this.#kept.session(),
+			kept: this.#kept.session(this.#principal),
+			writer: () => Promise.resolve(this.#principal),
 			clock: this.#time.clock,
 			newName: this.#newName,
 		});

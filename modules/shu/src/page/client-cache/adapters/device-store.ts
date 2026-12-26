@@ -14,7 +14,7 @@ const StoredRegistrySchema = z.object({ savedAt: z.number(), response: z.unknown
 
 /** The device keeps each actuality's records in a database of its own, so a page never reads one actuality's records as another's. */
 const DB_PREFIX = "shu-client-cache/";
-/** Bumped when the shape changes. An upgrade creates what is missing and keeps what is cached, and a page holding an
+/** Bumped when the shape changes. An upgrade creates what is missing, keeps the stores its layout names and removes the others, and a page holding an
  *  earlier version closes its connection as soon as another page upgrades, so a page doesn't wait on another. */
 const VERSION = 7;
 
@@ -48,7 +48,7 @@ export type TDeviceConnections = { opened: Map<string, Promise<IDBDatabase | nul
 /** Returns the store of an upgrade's database that `name` names, created where the database lacks it. */
 type TUpgradedStore = (name: string, options?: IDBObjectStoreParameters) => IDBObjectStore;
 
-/** The stores of a database: its version, what an upgrade to that version creates, and what is done with an opened database before the page uses it. */
+/** The stores of a database: its version, what an upgrade to that version creates or keeps, and what is done with an opened database before the page uses it. */
 export type TDatabaseLayout = {
 	readonly version: number;
 	readonly create: (store: TUpgradedStore) => void;
@@ -79,13 +79,18 @@ function openDb(name: string, connections: TDeviceConnections, layout: TDatabase
 	const opening = new Promise<IDBDatabase | null>((resolve) => {
 		if (typeof indexedDB === "undefined") return resolve(null);
 		const req = indexedDB.open(name, layout.version);
-		// Additive: a version that adds a store or an index creates what is missing and keeps what a reader holds.
+		// A version that adds a store or an index creates what is missing and keeps what a reader holds. A store that the layout doesn't name is one nothing reads, so it is removed with what it holds.
 		req.onupgradeneeded = () => {
 			const db = req.result;
 			const tx = req.transaction;
 			if (tx === null)
 				throw new Error(`the upgrade of the IndexedDB database ${name} has no transaction, though IndexedDB provides one for every upgrade. Open the database again.`);
-			layout.create((storeName, options) => (db.objectStoreNames.contains(storeName) ? tx.objectStore(storeName) : db.createObjectStore(storeName, options)));
+			const named = new Set<string>();
+			layout.create((storeName, options) => {
+				named.add(storeName);
+				return db.objectStoreNames.contains(storeName) ? tx.objectStore(storeName) : db.createObjectStore(storeName, options);
+			});
+			for (const storeName of [...db.objectStoreNames]) if (!named.has(storeName)) db.deleteObjectStore(storeName);
 		};
 		// Another page of this origin is upgrading: this connection closes at once so it isn't the reason that page waits.
 		req.onblocked = () => connections.report.warn("another page of this origin has an earlier version of the device's database open, and this page waits for it to close");
