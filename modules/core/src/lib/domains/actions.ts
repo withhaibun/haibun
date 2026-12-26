@@ -647,5 +647,6 @@ export function narrowing(held: TDelegation[], to: { wanted: string[]; expires: 
 }
 
 /** The actions on actuality's own authority. `delegate` permits stating and delegating the authority. `revoke` permits
- *  revoking a capability the authority delegated. `name` permits naming the sites that connect to this instance. */
-export const AUTHORITY_CAPABILITIES = { delegate: "Authority:delegate", revoke: "Authority:revoke", name: "Authority:name" } as const;
+ *  revoking a capability the authority delegated. `name` permits naming the sites that connect to this instance. `signRequest` permits signing a
+ *  request to another host as the party that delegates it. */
+export const AUTHORITY_CAPABILITIES = { delegate: "Authority:delegate", revoke: "Authority:revoke", name: "Authority:name", signRequest: "Authority:signRequest" } as const;

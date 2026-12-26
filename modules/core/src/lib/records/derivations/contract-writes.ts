@@ -11,10 +11,15 @@ import { LinkRelations } from "../../domains/link-relations.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
 import type { TRecordName } from "../domains/unit.js";
 import type { TPartDeclaration } from "./edge-declarations.js";
+import type { TPart } from "./unit-parts.js";
 
-/** A part's changes, as the store holding it computes them: its record, each field and relation that changes what it holds, and
- *  whether its record's type records what actuality did. */
-export type TPartChanges = TRecordName & { readonly changed: readonly string[]; readonly observesActuality?: true };
+/** A part's changes, as the store holding it computes them: its record, each field and relation that changes what it holds, whether its record's type records what actuality did, and what each
+ *  changed field that names the party a later signature is made as (`signsAs`) names. */
+export type TPartChanges = TRecordName & {
+	readonly changed: readonly string[];
+	readonly observesActuality?: true;
+	readonly signers?: readonly { readonly field: string; readonly did: unknown }[];
+};
 
 /** The fields a record's first write states that a contract doesn't list. */
 const FIRST_WRITE_FIELDS: ReadonlySet<string> = new Set([LinkRelations.GENERATED_AT_TIME.rel, LinkRelations.ACCESS_LEVEL.rel]);
@@ -25,7 +30,7 @@ const FIRST_WRITE_FIELDS: ReadonlySet<string> = new Set([LinkRelations.GENERATED
  *  records it. An edge whose declaration states it doesn't change anything a contract lists either, nor do the `generatedAtTime` and
  *  the level of a record's first write, where `firstWrite` is set. */
 export function contractChangesOf(
-	part: TRecordName & { readonly contentOf?: TPartChanges },
+	part: Pick<TPart, "label" | "id" | "fields" | "edges" | "contentOf">,
 	changed: readonly string[],
 	declarationOf: (label: string) => TPartDeclaration | undefined,
 	firstWrite: boolean,
@@ -38,7 +43,14 @@ export function contractChangesOf(
 		part.contentOf === undefined ? { label: part.label, id: part.id, changed: stated } : { ...part.contentOf, changed: stated.length === 0 ? [] : part.contentOf.changed };
 	const declaration = declarationOf(own.label);
 	if (declaration?.observesActuality === true) return { ...own, changed: [], observesActuality: true };
-	return { ...own, changed: own.changed.filter((field) => declaration?.edges[field]?.observesActuality !== true) };
+	const signers = (declaration?.signerFields ?? []).filter((field) => own.changed.includes(field));
+	return {
+		...own,
+		changed: own.changed.filter((field) => declaration?.edges[field]?.observesActuality !== true),
+		signers: signers.flatMap((field) =>
+			[part.fields[field], ...part.edges.flatMap(({ rel, id }) => (rel === field ? [id] : []))].flatMap((did) => (did == null ? [] : [{ field, did }])),
+		),
+	};
 }
 
 /** Returns each change of a part that `writes` doesn't allow, as `Type.field`. */

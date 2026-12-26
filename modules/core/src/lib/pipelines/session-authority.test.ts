@@ -8,7 +8,9 @@ import {
 	invalidHoldExpiryRefusal,
 	noSignerRefusal,
 } from "./session-authority.js";
-import { readingAt, runAuthorizedWith, runInCall, runReadingAt, runSigningAs } from "../domains/capability-context.js";
+import { readingAt, runAuthorizedWith, runAsInstance, runInCall, runReadingAt } from "../domains/capability-context.js";
+import { activeSitePrincipal } from "../domains/host-id.js";
+import { runSigningAs } from "../domains/acting-party.js";
 import { EVERY_ACTION, readAction } from "../domains/actions.js";
 import { AUTHORITY_CAPABILITIES } from "../domains/actions.js";
 import { Access, LinkRelations } from "../domains/resources.js";
@@ -22,9 +24,9 @@ import {
 	type TOutgoingRequest,
 	type TVerdict,
 } from "../domains/authority-types.js";
-import { stubVerifier } from "../test/fake-authority.js";
+import { FAKE_UNDELEGATED, stubVerifier } from "../test/fake-authority.js";
 import { actualityClock } from "../actuality/root.js";
-import { callOfTest } from "../test/lib.js";
+import { callOfTest, getDefaultWorld } from "../test/lib.js";
 
 describe("SessionAuthority", () => {
 	describe("evidence from outside this process", () => {
@@ -103,6 +105,7 @@ describe("SessionAuthority", () => {
 				),
 				revoke: async (id, by) => (acts.push({ act: `revoke ${id}`, by, readAt: readingAt() ?? "unbounded" }), { ok: true, id, at: AT }),
 				revokedIn: async () => undefined,
+				delegatedBy: async () => FAKE_UNDELEGATED,
 			};
 			const authority = new SessionAuthority(actualityClock());
 			authority.registerVerifier(verifier);
@@ -223,9 +226,11 @@ describe("SessionAuthority", () => {
 				"content-type": "application/json",
 				"capability-invocation": 'signed action="Peer:act" for did:a as undefined',
 			});
-			expect(await runInCall(callOfTest(), () => runSigningAs("did:key:second", () => authority.signRequest(request, "Peer:act", "did:a"))), "the key the call names").toEqual({
+			const world = getDefaultWorld();
+			const itself = activeSitePrincipal(world);
+			expect(await runAsInstance(() => runSigningAs(world, { did: itself }, () => authority.signRequest(request, "Peer:act", "did:a"))), "the key the call names").toEqual({
 				"content-type": "application/json",
-				"capability-invocation": 'signed action="Peer:act" for did:a as did:key:second',
+				"capability-invocation": `signed action="Peer:act" for did:a as ${itself}`,
 			});
 		});
 	});

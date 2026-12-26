@@ -47,8 +47,14 @@ export type THeldPropertyDef = { rel: TRel; holds: (typeof PROPERTY_HOLDS)[keyof
 
 /** The mark of a property or an edge that its type's own steps check and write: who alone writes it, as a type's own `writtenByEngine` states of its whole records. */
 type TEngineWritten = { writtenByEngine: TWrittenByEngine };
+/** The mark of a property or an edge that names the party a signature made later, with no caller, is made as (`actingParty`). A store takes a changed value of it from a party that the call in
+ *  progress acts as (`runWritingAs`) and refuses it stated as text. */
+type TSignsAs = { signsAs: true };
 
-export type TPropertyDef = TRel | ((TContentPropertyDef | TTermPropertyDef | TNamePropertyDef | THeldPropertyDef) & Partial<TEngineWritten>) | (TEngineWritten & { rel: TRel });
+export type TPropertyDef =
+	| TRel
+	| ((TContentPropertyDef | TTermPropertyDef | TNamePropertyDef | THeldPropertyDef) & Partial<TEngineWritten & TSignsAs>)
+	| ((TEngineWritten | TSignsAs) & Partial<TEngineWritten & TSignsAs> & { rel: TRel });
 
 /** Returns the relation a property declares, written as the relation alone or as a definition that states it. */
 export const relOfProperty = (def: string | { rel: string }): string => (typeof def === "string" ? def : def.rel);
@@ -87,11 +93,19 @@ export function engineFieldsOf({ properties, edges }: Pick<THypermediaTopology, 
 export const recordWriterOf = ({ writtenByEngine, observesActuality }: Pick<THypermediaTopology, "writtenByEngine" | "observesActuality">): TWrittenByEngine | undefined =>
 	writtenByEngine ?? observesActuality;
 
-/** Returns the properties of a type under a relation that states authority, which any caller could write: neither the type nor the property is marked `writtenByEngine`. */
-export function openAuthorityFieldsOf({ properties, ...topology }: Pick<THypermediaTopology, "properties" | "writtenByEngine" | "observesActuality">): string[] {
+/** Returns the properties and edges of a type that name the party a later signature is made as (`signsAs`), or undefined where it marks none. */
+export function signerFieldsOf({ properties, edges }: Pick<THypermediaTopology, "properties" | "edges">): readonly string[] | undefined {
+	const marked = Object.entries({ ...properties, ...edges }).flatMap(([field, def]) => (typeof def === "object" && "signsAs" in def && def.signsAs === true ? [field] : []));
+	return marked.length === 0 ? undefined : marked;
+}
+
+/** Returns the properties and edges of a type that state authority, under a relation that does or as the party a later signature is made as, which any caller could write: neither the type nor the
+ *  field is marked `writtenByEngine`. */
+export function openAuthorityFieldsOf(topology: Pick<THypermediaTopology, "properties" | "edges" | "writtenByEngine" | "observesActuality">): string[] {
 	if (recordWriterOf(topology) !== undefined) return [];
-	const marked = engineFieldsOf({ properties });
-	return Object.entries(properties).flatMap(([field, def]) => (statesAuthority(relOfProperty(def)) && marked?.[field] === undefined ? [field] : []));
+	const [marked, signers] = [engineFieldsOf(topology), signerFieldsOf(topology)];
+	const stating = Object.entries(topology.properties).flatMap(([field, def]) => (statesAuthority(relOfProperty(def)) ? [field] : []));
+	return [...new Set([...stating, ...(signers ?? [])])].filter((field) => marked?.[field] === undefined);
 }
 
 /** The refusal of a claim whose key is empty, or names a field or edge the type doesn't declare, which says what the key lists. */
@@ -216,6 +230,8 @@ export type TEdgeDef = {
 	observesActuality?: true;
 	/** Set where the code that checks what the edge states writes it alone, while any caller writes the rest of the record. */
 	writtenByEngine?: TWrittenByEngine;
+	/** Set where the edge reaches the party that a signature made later, with no caller, is made as (`TSignsAs`). */
+	signsAs?: true;
 	/** Set where a read composes the edge and no write states it, as an assertion set's member is part of its set only under `assuming`:
 	 *  a store refuses a write that states it. */
 	composed?: true;

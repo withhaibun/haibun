@@ -53,9 +53,6 @@ import {
 	runUnrecorded,
 	verifiedCallerAt,
 	callSignedRequest,
-	callSigner,
-	runSigningAs,
-	outsideSignerRefusal,
 	REQUEST_CALL,
 	actingOutsideCallRefusal,
 	UNSIGNED_OUTSIDE_CALL_REFUSAL,
@@ -65,9 +62,7 @@ import {
 import { writerOf, writesManually } from "../records/derivations/recall.js";
 import { ASSUMING_MODE, EARL_LABEL, EARL_MODE } from "./earl.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
-import { REFUSAL_CAUSE } from "./refusal.js";
 import { isRefusal } from "./util.js";
-import { CausedRefusal, PROVE_KEY } from "../transport/domains/rpc-wire.js";
 import { callOfTest, aTurn, TURN_MODEL } from "../test/lib.js";
 import { ActionSchema, readAction, writeAction } from "./actions.js";
 import { Access, AccessQuery, NOTE_LABEL, ceilingFor } from "./resources.js";
@@ -469,25 +464,6 @@ describe("how a call was made", () => {
 		expect(verified.signedRequest).toEqual(signedRequest);
 		expect(await runInCall(verified, () => runNested(() => Promise.resolve(callSignedRequest()))), "a step dispatched beneath the call").toEqual(signedRequest);
 		expect(callerAt({ held: ["*"], principal: KEY, signedRequest }).signedRequest, "a boundary that doesn't verify a request").toBeUndefined();
-	});
-
-	it("names the held key a call's requests to other hosts are signed with, within `runSigningAs` alone", () => {
-		expect(runInCall(callOfTest(), () => runSigningAs(KEY, () => callSigner()))).toBe(KEY);
-		expect(runInCall(callOfTest(), () => callSigner())).toBeUndefined();
-	});
-
-	it("refuses a caller outside actuality the selection of a key this process holds, stating the key isn't the caller's or the caller proved none", () => {
-		const outside = verifiedCallerAt({ held: ["*"], principal: KEY, restsOn: chain("urn:cap:keiko") });
-		expect(() => runInCall(outside, () => runSigningAs("did:key:host", () => callSigner()))).toThrow(CausedRefusal);
-		expect(runInCall(outside, () => outsideSignerRefusal("did:key:host"))).toMatchObject({
-			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: "did:key:host" }, holder: KEY },
-			remedy: PROVE_KEY,
-		});
-		expect(runInCall(callerAt({ held: ["*"], principal: undefined }), () => outsideSignerRefusal("did:key:host"))?.refused).toEqual({ cause: REFUSAL_CAUSE.unproven });
-		expect(
-			runInCall(callOfTest(), () => outsideSignerRefusal("did:key:host")),
-			"actuality's own call",
-		).toBeUndefined();
 	});
 
 	it("states a request direct, at the request-verification boundary alone, where its verified chain states a person as its holder", () => {

@@ -1,0 +1,137 @@
+/**
+ * The party a call acts as. Each operation with a private key takes the party's source and reads the party here as it signs, so a caller that names a party
+ * can't sign as it (the confused-deputy problem, which ZCAP-LD's object capabilities avoid, https://w3c-ccg.github.io/zcap-spec/).
+ *
+ * The party comes from what this process verified. Either the call acts as the party: its caller proved the party's own
+ * key, a statement of actuality acting as itself names the party, or a ZCAP-LD chain that the registered verifier verifies allows the caller
+ * the action over it. Or a stored record names the party in a field that its type marks `signsAs`, which a store lets only a call that acts as the party change, for a signature made later with
+ * no caller, as a ticker's tick or a public route makes one.
+ *
+ * It is read again at each use and no result is kept, so a delegation revoked or a record removed between two signatures refuses the second. Each use reads the call that it runs in:
+ * - A nested step (`nestedOf`) is its caller's, and acts as the parties that its caller does.
+ * - A model's turn (`runAttributedTo`) is its agent's, and acts as no party that didn't delegate to that agent, whoever asked it.
+ * - Work resumed in an earlier call (`resumingCall`) is that call's, whose delegation must hold still.
+ * - Work left for later (`startedCall`), such as a ticker's tick, is its starter's, with all that limits the starter: a caller's under the delegation the caller proved, an agent's as the agent's turn
+ *   is, and this instance's own otherwise, whatever actions it needs.
+ *
+ * Which record names the party is the choice of the code that signs. A step reads its arguments from its caller, who could so choose the record and with it the signer, so a step of a caller from outside
+ * actuality, of a model's turn or of a narrowed statement takes its party from its call alone. A record gives one to work of this instance: a tick, a hook, a route that signs what the record itself
+ * states, and a feature's own step.
+ */
+import type * as z from "zod";
+import type { TWorld } from "../actuality/domains/world.js";
+import { CausedRefusal, PROVE_KEY, requestRemedy } from "../transport/domains/rpc-wire.js";
+import { capabilityAllows } from "./actions.js";
+import type { TDelegatedBy, TPartyAction } from "./authority-types.js";
+import { attributedAgentOf, callInForce, inCall, isOwnWork, runInCall, runReadingAsTheInstance, type TCallContext } from "./capability-context.js";
+import { signerFieldsOf } from "./domain-topology.js";
+import { persistedDomainOf } from "./domains.js";
+import { activeSitePrincipal } from "./host-id.js";
+import { PRINCIPAL_LABEL } from "./record-labels.js";
+import { REFUSAL_CAUSE } from "./refusal-terms.js";
+import { AccessQuery } from "./resources.js";
+import { getAuthority, heldAuthority } from "./session-authority.js";
+import type { TMarkedRecordType } from "../steps/domains/quad-types.js";
+
+/** The address of a record's field that names a party. The record is read from the store, and never taken from a caller, and its type is one that the engine or the type's own steps alone write. */
+export type TPartyStated = { readonly of: TMarkedRecordType<z.ZodType>; readonly id: string; readonly field: string };
+/** What a party is taken from: its DID, for an action that it may have delegated, or a stored record. Without the action, a delegation gives nobody the party: the call is the party's own, or this
+ *  instance's own act. */
+export type TPartySource = (Partial<TPartyAction> & Pick<TPartyAction, "did">) | TPartyStated;
+/** What reading a party needs of the world. */
+export type TPartyWorld = Pick<TWorld, "runtime" | "domains" | "shared">;
+
+/** The person whose key's delegation `call` rests on, where its chain rests on one. */
+const personOf = ({ restsOn }: TCallContext): string | undefined => (restsOn !== undefined && "person" in restsOn ? restsOn.person : undefined);
+
+/** The keys that a party delegates to for `call` to act as it. A call attributed to an agent acts under a delegation that names the agent alone, since the agent's
+ *  text names the party. Any other acts under one to the key it proved, the person that key's delegation rests on, or the component whose delegation it is. */
+function delegatesOf(call: TCallContext | undefined): string[] {
+	const agent = attributedAgentOf(call);
+	if (agent !== undefined) return [agent];
+	return call === undefined ? [] : [...new Set([call.principal, personOf(call), call.restsOn?.controllers.at(-1)].filter((key) => key !== undefined))];
+}
+
+/** Returns who controls a party that the call in progress creates: the agent the call is attributed to, the person whose key's delegation it rests on, or the key it proved. Returns undefined where this
+ *  instance creates the party, and controls it as it does its own. Throws for a caller from outside that proved no key, since nobody could act as the party then. */
+export function creatorInCall(): string | undefined {
+	const call = inCall();
+	const creator = attributedAgentOf(call) ?? (call && (personOf(call) ?? call.principal));
+	if (creator === undefined && call?.outside === true)
+		throw new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.unproven },
+			PROVE_KEY,
+			"this call didn't prove a key, so nobody could act as the party that it creates. Sign the call with a key",
+		);
+	return creator;
+}
+
+/** Returns true where `call` acts as the party `did` for `action` now, or what the party's controller does for it to, where a verifier states it. */
+async function actsAs({ runtime }: TPartyWorld, call: TCallContext | undefined, { did, action }: Exclude<TPartySource, TPartyStated>): Promise<TDelegatedBy | undefined> {
+	if (call?.restsOn !== undefined && (await heldAuthority(runtime, `acting as ${did}`).lapsed(call.restsOn)) !== undefined) return undefined;
+	if (attributedAgentOf(call) === undefined) {
+		if (call?.principal === did) return true;
+		// C-DECISION: a feature's author names the party in a statement. In a ticker, a hook or a route the DID comes from data that a caller may have written, so work outside a statement is this
+		// instance's own identity alone, and takes another party from a record.
+		const isStatement = call?.step !== undefined && call.startedHolding === undefined;
+		if (isOwnWork(call) && (isStatement || did === activeSitePrincipal({ runtime }))) return true;
+		// C-DECISION: a chain confined to one audience isn't the party's delegation to act as it, since its target is that audience's path and not the party.
+		// Each delegation of this instance descends from a root that its own identity controls.
+		if (action !== undefined && call?.restsOn?.controllers[0] === did && call.readScope?.audience === undefined && capabilityAllows(call.held, action)) return true;
+	}
+	return action === undefined ? undefined : await getAuthority(runtime)?.delegatedBy({ did, action }, delegatesOf(call));
+}
+
+/** Returns the DID that the record at `stated` names now, or undefined where the store doesn't hold it, or its type doesn't mark the field `signsAs`. */
+async function statedIn({ domains, shared }: TPartyWorld, { of, id, field }: TPartyStated): Promise<string | undefined> {
+	const domain = persistedDomainOf(domains, of.label);
+	if (domain === undefined || signerFieldsOf(domain.topology)?.includes(field) !== true) return undefined;
+	// The instance reads who signs, whatever the caller of a public route may read of the record.
+	const record = await runReadingAsTheInstance(() => shared.getStore().readRecord(of, id, AccessQuery.all));
+	const did = (record as Record<string, unknown> | undefined)?.[field];
+	return typeof did === "string" ? did : undefined;
+}
+
+/** Returns the DID of the party that `source` gives the call in progress, for one use of its key or for a record that names it as the signer of later signatures. Throws the refusal of a call to
+ *  which it gives none. The refusal is the same for a party whose key this instance holds, one whose key it doesn't, and one that doesn't exist, so it says nothing about which keys are held. */
+export async function actingParty(world: TPartyWorld, source: TPartySource): Promise<string> {
+	const call = inCall();
+	if ("of" in source) {
+		const did = call?.step !== undefined && !isOwnWork(call) ? undefined : await statedIn(world, source);
+		if (did !== undefined) return did;
+		const { id, field, of } = source;
+		throw new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: of.label, id } },
+			PROVE_KEY,
+			`the store holds no ${of.label} "${id}" whose ${field}, written by its own steps, names a party that this call may sign as, so nothing is signed`,
+		);
+	}
+	const { did, action } = source;
+	const held = await actsAs(world, call, source);
+	if (held === true) return did;
+	const [caller] = delegatesOf(call);
+	if (caller === undefined && call?.outside === true)
+		throw new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.unproven },
+			PROVE_KEY,
+			`this call didn't prove a key, so nothing is signed as ${did}. Sign the call with the key of ${did}${action === undefined ? "" : `, or with one that ${did} delegated ${action} to`}`,
+		);
+	const who = caller ?? "this work, which isn't a statement of this instance acting as itself,";
+	const by = held === undefined ? "" : ` with the step "${held.delegatingStep}"`;
+	const remedied = action === undefined ? `Only ${did} itself signs this` : `Whoever controls ${did} can delegate ${action} over ${did} to ${caller ?? "a key"}${by}`;
+	throw new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: did }, ...(caller === undefined ? {} : { holder: caller }) },
+		action === undefined ? PROVE_KEY : requestRemedy(action),
+		`${who} doesn't act for ${did}, so nothing is signed as ${did}. ${remedied}`,
+	);
+}
+
+/** Returns the action that the step in progress requires, which code that acts as a party for the step's caller states, or undefined where no step that requires one is in progress. */
+export const stepAction = (): string | undefined => inCall()?.step?.action;
+
+/** Runs `within` with each request it sends to another host signed with the held key of the party that `source` gives the call in progress. It selects among the keys this process holds, and
+ *  doesn't add one, so it grants no authority the process doesn't hold. */
+export async function runSigningAs<T>(world: TPartyWorld, source: TPartySource, within: () => Promise<T>): Promise<T> {
+	const signer = await actingParty(world, source);
+	return await runInCall({ ...callInForce(), signer }, within);
+}

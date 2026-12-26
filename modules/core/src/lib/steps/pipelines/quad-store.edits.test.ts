@@ -15,7 +15,7 @@ import {
 	type THypermediaTopology,
 	AccessQuery,
 } from "../../domains/resources.js";
-import { editFieldUnheldPhrase, mapDefinitionsToDomains, nameFieldUnheldPhrase, nameFromUnheldPhrase, schemaMissingRefusal } from "../../domains/domains.js";
+import { editFieldUnheldPhrase, mapDefinitionsToDomains, nameFieldUnheldPhrase, nameFromUnheldPhrase, openAuthorityRefusal, schemaMissingRefusal } from "../../domains/domains.js";
 import { OPEN_TEST_LEVELS, TEST_LEVELS } from "../../test/declared-types.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { NAMED_INFORMATION_SHA256 } from "../../domains/content-address.js";
@@ -24,7 +24,7 @@ import { ENGINE_WRITE_ISSUE, runWritingOf } from "../../records/domains/engine-w
 import { revisionIdOf, UPDATED } from "../../records/derivations/record-edits.js";
 import { DRAFT, DraftSchema, draftDefinition, EDITED, EDITS_DOMAINS, describeStoreEdits, WRITTEN, type TEditClock } from "../../test/store-edits-conformance.js";
 import { describeStoreWriters } from "../../test/store-writers-conformance.js";
-import { AGENT, describeEngineFields, ENGINE_FIELDS_DOMAINS } from "../../test/engine-fields-conformance.js";
+import { AGENT, describeEngineFields, ENGINE_FIELDS_DOMAINS, OUTBOX, OUTBOX_DEFINITION } from "../../test/engine-fields-conformance.js";
 import type { TStoreLevels } from "../ports.js";
 import { newStoreChain, QuadStore } from "./quad-store.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
@@ -77,6 +77,12 @@ describe("a type that keeps its revisions or names its records from a text", () 
 			schemaMissingRefusal(DRAFT, [nameFieldUnheldPhrase("text")]),
 		);
 		expect(() => mapDefinitionsToDomains([shaped({ name: z.string() }, { nameFrom: "text" })], resolveOrigin)).toThrow(schemaMissingRefusal(DRAFT, [nameFromUnheldPhrase("text")]));
+	});
+	it("refuses a type that lets any caller write the party a later signature is made as", () => {
+		const { properties, edges, ...topology } = OUTBOX_DEFINITION.topology as THypermediaTopology;
+		const open = { ...topology, properties: { ...properties, sender: { rel: LinkRelations.TAG.rel, signsAs: true as const } }, edges };
+		expect(() => mapDefinitionsToDomains([{ ...OUTBOX_DEFINITION, topology: open }], resolveOrigin)).toThrow(openAuthorityRefusal(OUTBOX, ["sender"]));
+		expect(() => mapDefinitionsToDomains([{ ...OUTBOX_DEFINITION, topology: { ...open, writtenByEngine: true } }], resolveOrigin)).not.toThrow();
 	});
 
 	it("states a Revision's id as a content address regardless of the held fields' key order", () => {

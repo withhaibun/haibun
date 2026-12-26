@@ -187,6 +187,11 @@ export type TVerdict =
 /** Returns the audience that a registered scope names for the capability target `target`, or undefined where the scope doesn't name it. */
 export type TAudienceScope = (target: string) => string | undefined;
 
+/** An action to take as a party: the party's DID, and the action of the step that takes it. */
+export type TPartyAction = { readonly did: string; readonly action: string };
+/** Whether a party delegated an action: true, or the line of the step by which its controller delegates it, which a refusal states. */
+export type TDelegatedBy = true | { readonly delegatingStep: string };
+
 /**
  * Verifies whether evidence supports what it claims, and returns what it supports. A request's verdict lists every action
  * the presented delegation allows, and the action the request invokes among them. `delegationsTo` returns what this
@@ -206,6 +211,9 @@ export interface IAuthorityVerifier {
 	/** Returns why a chain doesn't hold where one of its capabilities, or an ancestor of one, was revoked. Returns undefined
 	 *  while each holds. */
 	revokedIn(capabilities: readonly string[]): Promise<string | undefined>;
+	/** Returns whether one of the keys `delegates` controls the party `asked` names, or holds its action over the party by a recorded chain from the root its controller controls, which verifies
+	 *  now, each of its capabilities unexpired and unrevoked. */
+	delegatedBy(asked: TPartyAction, delegates: readonly string[]): Promise<TDelegatedBy>;
 }
 
 /** The principal of an authority act. It is the root where the caller holds every action, or else the key the caller
@@ -290,6 +298,8 @@ export interface IAuthority {
 	recordDelegation(document: Record<string, unknown>): Promise<TAuthorityAct>;
 	/** Revokes a capability for the call in progress. It reads and writes as the instance. */
 	revoke(capabilityId: string): Promise<TAuthorityAct>;
+	/** Returns what the registered verifier's `delegatedBy` returns, which reads as the instance, or undefined without a verifier. */
+	delegatedBy(asked: TPartyAction, delegates: readonly string[]): Promise<TDelegatedBy | undefined>;
 	/** Reports that a capability was revoked, so every call held open on it ends. Each code path that records a revocation calls this. */
 	revoked(capabilityId: string): void;
 	/** Returns a signal that aborts with the reason once a held call's `restsOn` lapses. It lapses where a capability it

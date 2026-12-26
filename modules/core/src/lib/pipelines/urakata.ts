@@ -112,8 +112,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 	register(spec: IUrakataTicker): TUrakata {
 		const registered = this.entries.get(spec.id);
 		if (registered !== undefined && registered.urakata.stoppedAt === undefined) throw new Error(urakataRunningRefusal(spec.id));
-		// A tick runs under the ticker's needs, without the starting call's audience, types or turn, so a confined call or a model's turn
-		// doesn't start a ticker that reads and writes outside its bound.
+		// A ticker outlives the call that starts it, so a confined call or a model's turn doesn't start one. A tick keeps what limits its starter (`startedCall`).
 		const { audience, reads } = callConfinement();
 		if (audience !== undefined || reads !== undefined || turnBound() !== undefined) throw new Error(urakataStartInTurnRefusal(spec.id));
 		// The registry checks the starting step here once, so a missing action fails at the start rather than on every tick.

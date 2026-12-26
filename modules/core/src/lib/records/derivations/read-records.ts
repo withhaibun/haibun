@@ -61,6 +61,7 @@ import {
 	readableBy,
 	contentFieldsOf,
 	engineFieldsOf,
+	signerFieldsOf,
 	hostOnlyFieldsOf,
 	edgeRanges,
 	LinkRelations,
@@ -143,6 +144,8 @@ export type TReadDeclaration = {
 	writtenByEngine?: TWrittenByEngine;
 	/** Who alone writes each property or edge that the type marks (`engineFieldsOf`), where it marks one. */
 	engineFields?: Readonly<Record<string, TWrittenByEngine>>;
+	/** The properties and edges that name the party a later signature is made as (`signerFieldsOf`), where it marks one. */
+	signerFields?: readonly string[];
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
 	keepsRevisions?: true;
 	/** Set where a record isn't changed once it is written. */
@@ -244,6 +247,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 		const contents = contentFieldsOf(domain.topology.properties);
 		const hostOnly = hostOnlyFieldsOf(domain.topology.properties);
 		const engineFields = engineFieldsOf(domain.topology);
+		const signerFields = signerFieldsOf(domain.topology);
 		const rels = withUniversalLabel(Object.fromEntries(Object.entries(domain.topology.properties).map(([field, def]) => [field, relOf(def)])));
 		return {
 			id,
@@ -278,6 +282,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>): 
 			...(observesActuality === undefined ? {} : { observesActuality }),
 			...(writer === undefined ? {} : { writtenByEngine: writer }),
 			...(engineFields === undefined ? {} : { engineFields }),
+			...(signerFields === undefined ? {} : { signerFields }),
 			...(keepsRevisions === undefined ? {} : { keepsRevisions }),
 			...(writtenOnce === undefined ? {} : { writtenOnce }),
 			...(nameFrom === undefined ? {} : { nameFrom }),
