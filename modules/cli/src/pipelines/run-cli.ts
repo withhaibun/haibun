@@ -12,7 +12,7 @@ import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import type { TBase, TBaseOptions, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
-import { BASE_PREFIX, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, READ_DIRECTORIES, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { causesOf, planOf, plannedLine } from "./plan-features.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
@@ -38,6 +38,8 @@ import { EventLogger } from "@haibun/core/lib/EventLogger.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
+import { confinePath } from "@haibun/core/lib/domains/confine-path.js";
+import type { TFileUse } from "@haibun/core/lib/steps/domains/host-files.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ConfigReader } from "./specl.js";
 import { EVENTS_CHANNEL, resolvedSiteKey, SUPERVISOR_STEPPER, unreadInherited } from "../domains/run.js";
@@ -85,6 +87,8 @@ export const startFromOwnDirRefusal = (runDir: string): string =>
 	`a run under Node's permission model must be started from its own directory, ${runDir}. Start it there, or run without --permission.`;
 /** The message for a config that clears a path outside its directory. */
 export const clearsOutsideRefusal = (cleared: string, dir: string): string => `the config clears ${cleared}, which is outside its directory. Use a path inside ${dir}.`;
+/** The message for a run that states a directory to read which isn't there. Node grants a path that isn't there as that path alone, so no step could read a file in it. */
+export const absentDirectoryRefusal = (dir: string): string => `${READ_DIRECTORIES} states ${dir}, which isn't there. Make the directory, or leave it out of ${READ_DIRECTORIES}.`;
 /** The subject of the message for a run whose features weren't started because the process that reads their permissions failed. */
 export const PERMISSIONS_NEEDED_BY = "the process that works out which permissions they need";
 /** The cause a process that reads a run's permissions states where it didn't read them. */
@@ -129,11 +133,18 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const launch = await launchedAfterInformants(command, shell, ports, share);
 		if ("status" in launch) return launch.status;
 		const reader = new ConfigReader(ports.fs);
+		let directories: Record<TFileUse, string[]>;
+		try {
+			directories = statedDirectories(launch.options, runDir, reader, ports.fs, parsed.dryRun);
+		} catch (e) {
+			console.error(`\n${SYMBOLS.failed.glyph} ${errorDetail(e)}`);
+			return 1;
+		}
 		const sources = {
 			configDir: runDir,
 			clears: specl.clears === undefined ? [] : specl.clears,
 			writes: reader.locate(specl.writes === undefined ? [] : specl.writes, runDir),
-			directories: { read: reader.locate(launch.options.READ_DIRECTORIES ?? [], runDir), write: reader.locate(launch.options.WRITE_DIRECTORIES ?? [], runDir) },
+			directories,
 			hosts: specl.readsHosts === undefined ? [] : specl.readsHosts,
 			serves,
 			codeRoots: ports.permission.codeRoots(shell),
@@ -353,6 +364,17 @@ function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean):
 		if (path.isAbsolute(cleared) || path.relative(dir, at).startsWith("..")) throw new Error(clearsOutsideRefusal(cleared, dir));
 		if (!rehearsal) fs.rmSync(at, { recursive: true, force: true });
 	}
+}
+
+/** Returns the directories whose files a config's steps may read and may write, by their paths from the directory it runs in. Node grants a directory only where it is there as the
+ *  process starts, so this makes each that steps may write, except in a rehearsal, and throws for one that steps may only read and that isn't there. */
+function statedDirectories(options: Partial<TBaseOptions>, runDir: string, reader: ConfigReader, fs: TConfigFiles, rehearsal: boolean): Record<TFileUse, string[]> {
+	const located = (stated: readonly string[] = []): string[] => reader.locate(stated, runDir).map((dir) => path.resolve(runDir, dir));
+	const directories = { read: located(options.READ_DIRECTORIES), write: located(options.WRITE_DIRECTORIES) };
+	if (!rehearsal) for (const dir of directories.write) fs.mkdirSync(dir, { recursive: true });
+	const absent = directories.read.find((dir) => !fs.existsSync(dir) && !directories.write.some((written) => confinePath(written, dir) !== null));
+	if (absent !== undefined) throw new Error(absentDirectoryRefusal(absent));
+	return directories;
 }
 
 /** Runs each config `r` is informed by, in full, where a run of `r` given --once reads a directory its steppers keep outside the repository

@@ -2,6 +2,7 @@ import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.j
 import { EVENTS_CHANNEL, KEY_ENV } from "../domains/run.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { vitest, describe, it, expect } from "vitest";
 
@@ -748,7 +749,8 @@ describe("a run's permissions", () => {
 	});
 
 	it("grants the directories its steps' files are in, as its options or its environment state them, so each is stated once", async () => {
-		const dir = testTempDir("permitted-");
+		const dir = join(testTempDir("permitted-"), "group");
+		for (const at of ["", "../seeds"]) mkdirSync(join(dir, at));
 		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], options: { READ_DIRECTORIES: "../seeds", WRITE_DIRECTORIES: "../made" } }));
 		const started: TGrants[] = [];
 		const run = (_args: readonly string[], grants: TGrants) => (started.push(grants), Promise.resolve(0));
@@ -757,6 +759,34 @@ describe("a run's permissions", () => {
 		expect(started[0]?.write).toContain(join(dir, "../made"));
 		expect(started[0]?.write).not.toContain(join(dir, "../seeds"));
 		expect(started[0]?.read).toEqual(expect.arrayContaining([join(dir, "../made"), join(dir, "../seeds")]));
+	});
+
+	it("makes each directory its steps may write before it starts, and refuses a start whose steps may read a directory that isn't there", async () => {
+		const dir = join(testTempDir("permitted-"), "group");
+		mkdirSync(dir);
+		const under = async (options: Record<string, string>, ...args: string[]) => {
+			writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], options }));
+			let started = 0;
+			const permission = { ...cliPorts().permission, held: () => false, run: () => (started++, Promise.resolve(0)) };
+			const said = vitest.spyOn(console, "error").mockImplementation(() => undefined);
+			const status = await lib.runCli([dir, ...args], {}, { ...cliPorts(), permission });
+			const errors = said.mock.calls.flat().join("\n");
+			said.mockRestore();
+			return { status, started: started > 0, errors };
+		};
+		expect(await under({ WRITE_DIRECTORIES: "../made" }, OPTION_DRY_RUN), "a rehearsal writes nothing").toMatchObject({ status: 0 });
+		expect(existsSync(join(dir, "../made"))).toBe(false);
+		expect(await under({ READ_DIRECTORIES: "../made/within", WRITE_DIRECTORIES: "../made" }), "what a feature reads there it writes there first").toMatchObject({ started: true });
+		expect(existsSync(join(dir, "../made"))).toBe(true);
+		const absent = await under({ READ_DIRECTORIES: "../seeds" });
+		expect(absent).toMatchObject({ status: 1, started: false });
+		expect(absent.errors).toContain(lib.absentDirectoryRefusal(join(dir, "../seeds")));
+	});
+
+	it("grants a run the temporary directory TMPDIR states, and no other", () => {
+		const scratch = cliPorts().permission.scratch({});
+		expect(scratch[0]).toBe(tmpdir());
+		expect(scratch.filter((at) => at === "/tmp")).toEqual(tmpdir() === "/tmp" ? ["/tmp"] : []);
 	});
 
 	/** Runs the features of a config in `dir` that state `lines`, each a feature, under a launcher whose permitted processes run in this
