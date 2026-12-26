@@ -9,7 +9,8 @@ import type { Obj3D } from "./enclosure.js";
 import { resolveSpatialPlacement, unplacedIdsOf, type TSpatialDensityBucket, type TSpatialPlacement } from "../derivations/spatial-placement.js";
 import { buildSpatialSummary, describeSpatialCell, MAX_SUMMARY_CELLS } from "../derivations/spatial-summary.js";
 import { DEFAULT_FLAT_MAP, pickFlatMapShape } from "../derivations/spatial-projection.js";
-import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
+import type { TBorderChoice } from "../domains/borders.js";
+import { attributionOf } from "../derivations/world-lines.js";
 import { extentCorners, type XYZ } from "../domains/graph-types.js";
 import type { ISpatialSurface, TSpatialSurfaceFrame } from "./spatial-surface-host.js";
 
@@ -20,10 +21,10 @@ export type TMapLegendCell = { readonly cell: string; readonly label: string; re
 export type TMapLegendData = { readonly cells: readonly TMapLegendCell[]; readonly omittedCells: number; readonly attribution: string };
 
 /** Returns the legend of the density cells of a map or a globe: the first `MAX_SUMMARY_CELLS`, and how many it leaves out. */
-export const mapLegendOf = (density: readonly TSpatialDensityBucket[]): TMapLegendData => ({
+export const mapLegendOf = (density: readonly TSpatialDensityBucket[], borders: TBorderChoice): TMapLegendData => ({
 	cells: density.slice(0, MAX_SUMMARY_CELLS).map(({ cell, count, recordIds }) => ({ cell, label: describeSpatialCell(cell), count, recordIds })),
 	omittedCells: Math.max(0, density.length - MAX_SUMMARY_CELLS),
-	attribution: WORLD_BORDERS_ATTRIBUTION,
+	attribution: attributionOf(borders),
 });
 
 /** Returns the corners of the map, and of the station beside it where a record has no place, so a fit shows the whole map whichever records lie on it. */
@@ -43,6 +44,7 @@ export function createMapSurface(deps: { three: () => MapThree | undefined; pare
 			lastPlacement = placement;
 			overlay.draw({
 				palette: input.palette,
+				borders: input.borders,
 				map: placement.map,
 				shapes: placement.shapes,
 				selectedId: input.selectedId,
@@ -52,8 +54,8 @@ export function createMapSurface(deps: { three: () => MapThree | undefined; pare
 			return {
 				backdrop: mapBackdrop(placement),
 				places: placement.places,
-				legend: mapLegendOf(placement.density),
-				summary: buildSpatialSummary(placement, input.selectedId),
+				legend: mapLegendOf(placement.density, input.borders),
+				summary: buildSpatialSummary(placement, input.selectedId, input.borders),
 				hasPickableShapes: placement.shapes.length > 0,
 			};
 		},

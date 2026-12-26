@@ -749,6 +749,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.graph?.linkWidth((l) => mode.linkWidth(l)); // builds each edge again, at the new view's width, along its route
 		}
 		if (patch.follow !== undefined && patch.follow && !prev.follow && this.activeSubject) this.cameraCtl.follow(this.activeSubject); // turning follow on centres the active node at once
+		if (patch.borders !== undefined && patch.borders !== prev.borders) this.#redrawSpatial();
 		if (patch.readAsDocument !== undefined && patch.readAsDocument !== prev.readAsDocument) this.requestUpdate();
 		const zBasisChanged = patch.zBasis !== undefined && patch.zBasis !== prev.zBasis;
 		if (zBasisChanged && this.labelAsZ) this.nodeRebuildPending = true;
@@ -1395,6 +1396,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			groupByAxes: this.groupByAxes,
 			forces: this.mode.forces,
 			offersGrouping: this.mode.offersGrouping,
+			offersBorders: this.mode.surface !== undefined,
 			paintOptions: availablePaints(this.model.visibleQuads, (predicate, graph) => catalog().relationOf(predicate, graph), this.model.taskStates),
 			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, asGroups: this.pipeline.asGroups.size, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
@@ -1760,6 +1762,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Draws the globe's columns from the store's count of each cell, or, without one, from the records the page has loaded. */
 	setCellCounts(counts: readonly TCellCount[] | undefined): void {
 		this.#cellCounts = counts;
+		this.#redrawSpatial();
+	}
+
+	/** Draws the map or the globe again over the places its records hold, and states it again in the reading. */
+	#redrawSpatial(): void {
 		if (this.#refreshSpatial() !== undefined) this.#reading?.draw({ nodes: [...this.nodeMap.values()], links: this.currentLinks });
 	}
 
@@ -1786,6 +1793,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			...this.visibleModel(),
 			catalog: this.#spatialCatalog(),
 			palette: this.palette,
+			borders: this.config.borders,
 			selectedId: this.selectedSubject,
 			cells: this.#cellCounts,
 			xrPresenting: this.fgRenderer?.xr?.isPresenting === true,

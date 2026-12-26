@@ -2,11 +2,12 @@
  * Human-readable, capped accessible text summary for `VIEW.map`.
  * Formats each density bucket from core's `cellBoundsOf` as degrees north/south and east/west (never raw geohash codes),
  * caps the number of listed areas, reports unlocated and hidden-place records identically under `READ_STATE.outOfPicture`,
- * and includes `WORLD_BORDERS_ATTRIBUTION`.
+ * and states the source of its lines and whose borders it draws (`attributionOf`).
  */
 import { cellBoundsOf } from "@haibun/core/lib/records/derivations/spatial-cell.js";
 import { READ_STATE } from "../domains/views.js";
-import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
+import type { TBorderChoice } from "../domains/borders.js";
+import { attributionOf } from "./world-lines.js";
 import { unplacedIdsOf, type TSpatialPlacement } from "./spatial-placement.js";
 
 /** Maximum number of density areas listed in the accessible summary. */
@@ -26,7 +27,7 @@ export function describeSpatialCell(cell: string): string {
 }
 
 /** Builds the deterministic accessible text summary for a flat map placement and selected record. */
-export function buildSpatialSummary(placement: TSpatialPlacement, selectedId: string | null): string {
+export function buildSpatialSummary(placement: TSpatialPlacement, selectedId: string | null, borders: TBorderChoice): string {
 	const lines: string[] = [];
 	const unplacedCount = unplacedIdsOf(placement.places).length;
 	const placedCount = placement.places.size - unplacedCount;
@@ -54,6 +55,6 @@ export function buildSpatialSummary(placement: TSpatialPlacement, selectedId: st
 		lines.push(`Areas: ${parts.join("; ")}.`);
 	}
 
-	lines.push(WORLD_BORDERS_ATTRIBUTION);
+	lines.push(attributionOf(borders));
 	return lines.join(" ");
 }

@@ -3,6 +3,7 @@ import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/co
 import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
+import { BORDER_CHOICES, DEFAULT_BORDERS } from "../domains/borders.js";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/access.js";
@@ -149,6 +150,8 @@ const PolymorphicStateSchema = z.object({
 	edgeLabels: z.boolean(),
 	/** Draw in the theme's foreground and background alone, so labels read in any layout. */
 	monochrome: z.boolean(),
+	/** Whose borders a map or a globe draws, or none. */
+	borders: z.enum(BORDER_CHOICES),
 	/** Positions the user pinned by dragging, id → [x,y]. Persisted so a dragged layout survives a reload (a page-wide layout choice). */
 	pins: z.record(z.string(), z.tuple([z.number(), z.number()])),
 	/** Keep the active (selected) node centred and readable through selection changes and re-layouts. */
@@ -181,6 +184,7 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 	nodeLabels: true,
 	edgeLabels: true,
 	monochrome: false,
+	borders: DEFAULT_BORDERS,
 	pins: {},
 	follow: false,
 	prune: false,
@@ -216,6 +220,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		"nodeLabels",
 		"edgeLabels",
 		"monochrome",
+		"borders",
 		"pins",
 		"follow",
 		"prune",
@@ -230,6 +235,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private groupByAxes: string[] = ["type", "role"];
 	private forces: TViewForces = {};
 	private offersGrouping = true;
+	private offersBorders = false;
 	/** What the graph shows, as the scene last counted it, which the status line states. */
 	private counts: GraphSceneChangedDetail["counts"] | null = null;
 	/** What this browser gives the scene to draw with, read once as the view is made: where it hands no WebGL2 adapter, nothing of the
@@ -732,6 +738,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				.groupByAxes=${this.groupByAxes}
 				.forces=${this.forces}
 				.offersGrouping=${this.offersGrouping}
+				.offersBorders=${this.offersBorders}
 				.saved=${this.#scenes.page}
 				.activeScene=${this.activeScene}
 				.onChange=${this.onSettingsChange}
@@ -837,6 +844,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (d.groupByAxes.join("\0") !== this.groupByAxes.join("\0")) this.groupByAxes = d.groupByAxes;
 		this.forces = d.forces;
 		this.offersGrouping = d.offersGrouping;
+		this.offersBorders = d.offersBorders;
 		this.counts = d.counts;
 		// U-DECISION: the graph states its records' access once, on the status line above both of its media, the canvas and the
 		// guide, as the index states it above its records; a record's own level stays in its pane's Details.
@@ -890,6 +898,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			nodeLabels: s.nodeLabels,
 			edgeLabels: s.edgeLabels,
 			monochrome: s.monochrome,
+			borders: s.borders,
 			follow: s.follow,
 			prune: s.prune,
 			readAsDocument: s.readAsDocument,

@@ -2,6 +2,7 @@
  * What a host pushes into the graph scene and what the scene reports back: the data slice it renders, the layout choices, the
  * reschedule it requests and the control-bar inputs it emits, with the values each starts from.
  */
+import { DEFAULT_BORDERS, type TBorderChoice } from "./borders.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TUnresolved } from "../../derivations/task-states.js";
@@ -48,6 +49,8 @@ export interface GraphSceneConfig {
 	edgeLabels: boolean;
 	/** Draw in the theme's foreground and background alone, so labels read in any layout; a type is distinguished by its badge and group. */
 	monochrome: boolean;
+	/** Whose borders a map or a globe draws, or none. */
+	borders: TBorderChoice;
 	/** Keep the active (selected) node centred and readable: every selection change and every settle re-frames its
 	 *  local context (the node + its 1-hop neighbours), keeping the user's orbit. */
 	follow: boolean;
@@ -73,6 +76,8 @@ export interface GraphSceneChangedDetail {
 	forces: TViewForces;
 	/** Whether the active view groups by the reader's choice, so a host offers it. */
 	offersGrouping: boolean;
+	/** Whether the active view draws borders, so a host offers whose. */
+	offersBorders: boolean;
 	paintOptions: Array<{ id: string; label: string }>;
 	counts: { nodes: number; references: number; edges: number; relTypes: number; asGroups: number; omitted: TCounted; pruned: number };
 	latestStep: TLatestStep;
@@ -104,6 +109,7 @@ export const DEFAULT_CONFIG: GraphSceneConfig = {
 	nodeLabels: true,
 	edgeLabels: true,
 	monochrome: false,
+	borders: DEFAULT_BORDERS,
 	follow: false,
 	prune: false,
 	readAsDocument: false,

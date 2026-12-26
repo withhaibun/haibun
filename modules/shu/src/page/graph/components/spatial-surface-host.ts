@@ -5,6 +5,7 @@
  * of per-surface fields and branches.
  */
 import { loadedOnFirstUse } from "../../controllers/element-controller.js";
+import type { TBorderChoice } from "../domains/borders.js";
 import type { LabelVisual, TQuat4, XYZ } from "../domains/graph-types.js";
 import type { TCellCount, TSpatialSurfaceKind } from "../domains/scene-mode.js";
 import type { TSpatialCatalog, TSpatialEdgeInput, TSpatialNodeInput } from "../derivations/spatial-placement.js";
@@ -19,6 +20,7 @@ export type TSpatialSurfaceDrawInput = {
 	readonly edges: readonly TSpatialEdgeInput[];
 	readonly catalog: TSpatialCatalog;
 	readonly palette: TScenePalette;
+	readonly borders: TBorderChoice;
 	readonly selectedId: string | null;
 	/** The store's count of each cell. Without it, a surface counts the records the page has loaded. */
 	readonly cells?: readonly TCellCount[];

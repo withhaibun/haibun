@@ -4,7 +4,6 @@ import {
 	applyQuaternion,
 	collectGlobeGeoJsonSegments,
 	DEFAULT_GLOBE_RADIUS,
-	globeBorderSegments,
 	globeCellColumnTransform,
 	globeGraticuleSegments,
 	globeGreatCircleArcSegments,
@@ -12,6 +11,7 @@ import {
 	quaternionFacingLatLon,
 	quaternionFromUpTo,
 } from "./globe-projection.js";
+import { coastline } from "./world-lines.js";
 
 describe("globe-projection", () => {
 	it("places WGS84 points on the sphere radius across hemispheres and the antimeridian", () => {
@@ -86,8 +86,8 @@ describe("globe-projection", () => {
 		expect(highest(180)).toBeCloseTo(125, 6);
 	});
 
-	it("projects bundled Natural Earth borders and graticule as finite spherical line segments", () => {
-		const borders = globeBorderSegments(100);
+	it("projects the coastline and graticule as finite spherical line segments", () => {
+		const borders = collectGlobeGeoJsonSegments(coastline(), 100.1);
 		const grat = globeGraticuleSegments(100);
 		expect(borders.length).toBeGreaterThan(1000);
 		expect(grat.length).toBeGreaterThan(100);

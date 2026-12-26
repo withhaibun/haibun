@@ -1,3 +1,4 @@
+import { DEFAULT_BORDERS } from "../domains/borders.js";
 import { describe, expect, it, vi } from "vitest";
 import { INITIAL_PALETTE } from "./scene-theme.js";
 import { SpatialSurfaceHost, type ISpatialSurface, type TSpatialSurfaceFrame } from "./spatial-surface-host.js";
@@ -42,7 +43,7 @@ describe("SpatialSurfaceHost", () => {
 		expect(host.awaiting).toBe(false);
 		expect(onMapLoaded).toHaveBeenCalledTimes(1);
 
-		const input = { nodes: [], edges: [], catalog: { typeMeta: () => undefined }, palette: INITIAL_PALETTE, selectedId: null, xrPresenting: false };
+		const input = { nodes: [], edges: [], catalog: { typeMeta: () => undefined }, palette: INITIAL_PALETTE, borders: DEFAULT_BORDERS, selectedId: null, xrPresenting: false };
 		expect(host.refresh(() => input)?.summary).toBe("map summary");
 		expect(host.summary).toBe("map summary");
 		expect(host.pickShape(1, 2)).toBe("region-1");

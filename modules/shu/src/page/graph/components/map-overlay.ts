@@ -6,20 +6,21 @@
  * strictly from `TScenePalette` (`scene-theme.ts`) so light, dark, and monochrome themes all contrast properly.
  */
 import type { LabelVisual } from "../domains/graph-types.js";
-import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
+import type { TBorderChoice } from "../domains/borders.js";
 import { READ_STATE } from "../domains/views.js";
 import {
 	buildFlatMapProjection,
 	collectGeoJsonPolygons,
 	collectGeoJsonSegments,
 	DEFAULT_FLAT_MAP,
-	flatMapBorderSegments,
 	flatMapGraticuleSegments,
 	type TFlatMapOptions,
 	type TProjectedPolygon,
 } from "../derivations/spatial-projection.js";
+import { attributionOf } from "../derivations/world-lines.js";
 import type { TSpatialShape, TStationBounds } from "../derivations/spatial-placement.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
+import { Basemap, lineSegments } from "./basemap.js";
 import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Obj3D } from "./enclosure.js";
 import type { GanttThree } from "./gantt-overlay.js";
 import type { TScenePalette } from "./scene-theme.js";
@@ -36,6 +37,7 @@ export type MapThree = GanttThree & TShapeThree;
 /** Options for drawing the flat map overlay. */
 export type TMapOverlayDraw = {
 	readonly palette: TScenePalette;
+	readonly borders: TBorderChoice;
 	readonly map?: TFlatMapOptions;
 	readonly shapes?: readonly TSpatialShape[];
 	readonly selectedId?: string | null;
@@ -44,16 +46,6 @@ export type TMapOverlayDraw = {
 };
 
 type TMapOverlayDeps = { three: () => MapThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void };
-
-function makeLineGroup(T: MapThree, points: Float32Array, color: string, opacity: number, renderOrder: number): Obj3D {
-	const geometry = new T.BufferGeometry();
-	geometry.setAttribute("position", new T.Float32BufferAttribute(Array.from(points), 3));
-	const material = new T.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
-	const lines = new T.LineSegments(geometry, material);
-	lines.raycast = () => undefined;
-	lines.renderOrder = renderOrder;
-	return lines;
-}
 
 function tracePath(path: TPath2D, ring: readonly [number, number][]): void {
 	const [first, ...rest] = ring;
@@ -85,24 +77,16 @@ function makeShapeFill(T: MapThree, polygon: TProjectedPolygon, color: string, o
 	return mesh;
 }
 
-function stationOutlinePoints(b: TStationBounds, z = -0.4): Float32Array {
-	return new Float32Array([b.xMin, b.yMin, z, b.xMax, b.yMin, z, b.xMax, b.yMin, z, b.xMax, b.yMax, z, b.xMax, b.yMax, z, b.xMin, b.yMax, z, b.xMin, b.yMax, z, b.xMin, b.yMin, z]);
+function stationOutlinePoints(b: TStationBounds, z = -0.4): number[] {
+	return [b.xMin, b.yMin, z, b.xMax, b.yMin, z, b.xMax, b.yMin, z, b.xMax, b.yMax, z, b.xMax, b.yMax, z, b.xMin, b.yMax, z, b.xMin, b.yMax, z, b.xMin, b.yMin, z];
 }
 
-function offsetZ(points: number[], z: number): Float32Array {
-	const out = new Float32Array(points.length);
-	for (let i = 0; i < points.length; i += 3) {
-		out[i] = points[i] ?? 0;
-		out[i + 1] = points[i + 1] ?? 0;
-		out[i + 2] = z;
-	}
-	return out;
-}
+/** Returns the points of segments at `z`. */
+const offsetZ = (points: readonly number[], z: number): number[] => points.map((value, at) => (at % 3 === 2 ? z : value));
 
 /** Draws and manages bundled offline flat map geometry, caching borders/graticule per map size and theme palette. */
 export class MapOverlay {
-	#basemap: Obj3D | undefined;
-	#basemapKey: string | undefined;
+	readonly #basemap = new Basemap("shu-flat-map");
 	#dynamic: Obj3D | undefined;
 	#labels: LabelVisual[] = [];
 
@@ -121,17 +105,14 @@ export class MapOverlay {
 		const map = options.map ?? DEFAULT_FLAT_MAP;
 		const { palette } = options;
 
-		const key = `${map.width}x${map.height}|${palette.edgeLine}|${palette.sceneText}`;
-		if (this.#basemap === undefined || this.#basemapKey !== key) {
-			if (this.#basemap !== undefined) disposeGroup(this.#basemap, true);
-			const base = new T.Group();
-			(base as Obj3D & { name: string }).name = "shu-flat-map-base";
-			base.add(makeLineGroup(T, offsetZ(Array.from(flatMapGraticuleSegments(map)), -0.6), palette.edgeLine, 0.22, ENCLOSURE_RENDER_ORDER));
-			base.add(makeLineGroup(T, offsetZ(Array.from(flatMapBorderSegments(map)), -0.5), palette.sceneText, 0.65, ENCLOSURE_RENDER_ORDER));
-			parent.add(base);
-			this.#basemap = base;
-			this.#basemapKey = key;
-		}
+		const projection = buildFlatMapProjection(map);
+		this.#basemap.draw(T, parent, {
+			palette,
+			size: `${map.width}x${map.height}`,
+			borders: options.borders,
+			project: (lines) => offsetZ(collectGeoJsonSegments(lines, projection), -0.5),
+			graticule: () => offsetZ(flatMapGraticuleSegments(map), -0.6),
+		});
 
 		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);
 		this.#labels = [];
@@ -140,13 +121,12 @@ export class MapOverlay {
 		(group as Obj3D & { name: string }).name = "shu-flat-map";
 
 		if (options.shapes !== undefined && options.shapes.length > 0) {
-			const projection = buildFlatMapProjection(map);
 			for (const shape of options.shapes) {
 				const selected = shape.id === options.selectedId;
 				const color = selected ? palette.compass.accent : palette.strokeOf(palette.compass.accent);
 				const outline = collectGeoJsonSegments(shape.geojson, projection);
 				if (outline.length > 0) {
-					group.add(makeLineGroup(T, offsetZ(outline, -0.35), color, selected ? 0.95 : 0.72, ENCLOSURE_RENDER_ORDER));
+					group.add(lineSegments(T, offsetZ(outline, -0.35), color, selected ? 0.95 : 0.72));
 				}
 				const polygons = collectGeoJsonPolygons(shape.geojson, projection);
 				for (const polygon of polygons) {
@@ -156,7 +136,7 @@ export class MapOverlay {
 			}
 		}
 
-		const attribution = makeTroikaText(WORLD_BORDERS_ATTRIBUTION, {
+		const attribution = makeTroikaText(attributionOf(options.borders), {
 			fontSize: Math.max(2.6, ENCLOSURE_LABEL_HEIGHT * 0.45),
 			color: palette.edgeLabel,
 			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
@@ -170,7 +150,7 @@ export class MapOverlay {
 
 		if (options.stationBounds !== undefined) {
 			const b = options.stationBounds;
-			group.add(makeLineGroup(T, stationOutlinePoints(b, -0.4), palette.edgeLine, 0.55, ENCLOSURE_RENDER_ORDER));
+			group.add(lineSegments(T, stationOutlinePoints(b, -0.4), palette.edgeLine, 0.55));
 			const count = options.unplacedCount ?? 0;
 			const title = `${READ_STATE.outOfPicture} (${count})`;
 			const label = makeTroikaText(title, {
@@ -193,10 +173,8 @@ export class MapOverlay {
 	/** Removes and disposes both the cached basemap and dynamic flat map overlays and labels. */
 	clear(): void {
 		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);
-		if (this.#basemap !== undefined) disposeGroup(this.#basemap, true);
+		this.#basemap.clear();
 		this.#dynamic = undefined;
-		this.#basemap = undefined;
-		this.#basemapKey = undefined;
 		this.#labels = [];
 	}
 }

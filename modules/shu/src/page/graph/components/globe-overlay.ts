@@ -9,11 +9,13 @@
  * exact unit quaternion that turns the held record toward the viewer.
  */
 import { IDENTITY_QUAT, type LabelVisual, type TQuat4 } from "../domains/graph-types.js";
-import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
+import type { TBorderChoice } from "../domains/borders.js";
 import { READ_STATE } from "../domains/views.js";
-import { collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeBorderSegments, globeCellColumnTransform, globeGraticuleSegments } from "../derivations/globe-projection.js";
+import { collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeCellColumnTransform, globeGraticuleSegments } from "../derivations/globe-projection.js";
+import { attributionOf } from "../derivations/world-lines.js";
 import type { TSpatialDensityBucket, TSpatialShape } from "../derivations/spatial-placement.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
+import { Basemap, lineSegments } from "./basemap.js";
 import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Obj3D } from "./enclosure.js";
 import type { GanttThree } from "./gantt-overlay.js";
 import { InstancedMarks, type TInstancedMark, type TInstancedMarksThree } from "./instanced-marks.js";
@@ -30,6 +32,7 @@ export type GlobeThree = GanttThree &
 /** Options for drawing the globe overlay. */
 export type TGlobeOverlayDraw = {
 	readonly palette: TScenePalette;
+	readonly borders: TBorderChoice;
 	readonly radius?: number;
 	readonly rotation?: TQuat4;
 	readonly shapes?: readonly TSpatialShape[];
@@ -47,22 +50,11 @@ type TGlobeOverlayDeps = { three: () => GlobeThree | undefined; parent: () => Ob
 
 type TGroupWithQuat = Obj3D & { name: string; quaternion: { set(x: number, y: number, z: number, w: number): void } };
 
-function makeLineSegments(T: GlobeThree, points: Float32Array | readonly number[], color: string, opacity: number, renderOrder: number): Obj3D {
-	const geometry = new T.BufferGeometry();
-	geometry.setAttribute("position", new T.Float32BufferAttribute(Array.isArray(points) ? points : Array.from(points), 3));
-	const material = new T.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
-	const lines = new T.LineSegments(geometry, material);
-	lines.raycast = () => undefined;
-	lines.renderOrder = renderOrder;
-	return lines;
-}
-
 /** Draws and manages the offline `super-three` globe, borders, arcs, density `InstancedMesh`, and XR-safe labels. */
 export class GlobeOverlay {
 	#root: Obj3D | undefined;
 	#body: TGroupWithQuat | undefined;
-	#basemap: Obj3D | undefined;
-	#basemapKey: string | undefined;
+	readonly #basemap = new Basemap("shu-globe");
 	#dynamic: Obj3D | undefined;
 	#labelsGroup: Obj3D | undefined;
 	#marks: InstancedMarks | undefined;
@@ -111,24 +103,21 @@ export class GlobeOverlay {
 		const body = this.#body;
 		body.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
 
-		const key = `${radius}|${palette.background}|${palette.edgeLine}|${palette.sceneText}`;
-		if (this.#basemap === undefined || this.#basemapKey !== key) {
-			if (this.#basemap !== undefined) disposeGroup(this.#basemap, true);
-			const base = new T.Group() as Obj3D & { name: string };
-			base.name = "shu-globe-base";
-			// Slightly inset sphere shell so coastlines and shapes on `radius * 1.001+` never z-fight.
-			const shellGeo = new T.SphereGeometry(radius * 0.992, 48, 24);
-			const shellMat = new T.MeshBasicMaterial({ color: palette.background, transparent: true, opacity: 0.92, depthWrite: true });
-			const shell = new T.Mesh(shellGeo, shellMat);
-			shell.raycast = () => undefined;
-			shell.renderOrder = ENCLOSURE_RENDER_ORDER - 1;
-			base.add(shell);
-			base.add(makeLineSegments(T, globeGraticuleSegments(radius), palette.edgeLine, 0.22, ENCLOSURE_RENDER_ORDER));
-			base.add(makeLineSegments(T, globeBorderSegments(radius), palette.sceneText, 0.72, ENCLOSURE_RENDER_ORDER));
-			body.add(base);
-			this.#basemap = base;
-			this.#basemapKey = key;
-		}
+		this.#basemap.draw(T, body, {
+			palette,
+			size: String(radius),
+			borders: options.borders,
+			project: (lines) => collectGlobeGeoJsonSegments(lines, radius * 1.001),
+			graticule: () => globeGraticuleSegments(radius),
+			ground: () => {
+				// Slightly inset, so coastlines and shapes on `radius * 1.001+` never z-fight.
+				const material = new T.MeshBasicMaterial({ color: palette.background, transparent: true, opacity: 0.92, depthWrite: true });
+				const shell = new T.Mesh(new T.SphereGeometry(radius * 0.992, 48, 24), material);
+				shell.raycast = () => undefined;
+				shell.renderOrder = ENCLOSURE_RENDER_ORDER - 1;
+				return [shell];
+			},
+		});
 
 		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);
 		if (this.#labelsGroup !== undefined) disposeGroup(this.#labelsGroup, true);
@@ -145,13 +134,13 @@ export class GlobeOverlay {
 				const color = selected ? palette.compass.accent : palette.strokeOf(palette.compass.accent);
 				const outline = collectGlobeGeoJsonSegments(shape.geojson, radius * 1.004);
 				if (outline.length > 0) {
-					dynamic.add(makeLineSegments(T, outline, color, selected ? 0.95 : 0.75, ENCLOSURE_RENDER_ORDER));
+					dynamic.add(lineSegments(T, outline, color, selected ? 0.95 : 0.75));
 				}
 			}
 		}
 
 		if (options.arcSegments !== undefined && options.arcSegments.length > 0) {
-			dynamic.add(makeLineSegments(T, options.arcSegments, palette.compass.accent, 0.8, ENCLOSURE_RENDER_ORDER));
+			dynamic.add(lineSegments(T, options.arcSegments, palette.compass.accent, 0.8));
 		}
 
 		const density = options.density ?? [];
@@ -190,7 +179,7 @@ export class GlobeOverlay {
 		labelsGroup.name = "shu-globe-labels";
 		// WebGL labels via `troika-three-text` render inside stereo WebXR headsets as well as desktop browsers.
 		const labelScale = options.xrPresenting === true ? 1.15 : 1;
-		const attribution = makeTroikaText(WORLD_BORDERS_ATTRIBUTION, {
+		const attribution = makeTroikaText(attributionOf(options.borders), {
 			fontSize: Math.max(2.6, ENCLOSURE_LABEL_HEIGHT * 0.45) * labelScale,
 			color: palette.edgeLabel,
 			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
@@ -225,11 +214,10 @@ export class GlobeOverlay {
 		if (this.#marks?.mesh !== undefined) this.#body?.remove(this.#marks.mesh);
 		this.#marks?.dispose();
 		this.#marks = undefined;
+		this.#basemap.clear();
 		if (this.#root !== undefined) disposeGroup(this.#root, true);
 		this.#root = undefined;
 		this.#body = undefined;
-		this.#basemap = undefined;
-		this.#basemapKey = undefined;
 		this.#dynamic = undefined;
 		this.#labelsGroup = undefined;
 		this.#labels = [];

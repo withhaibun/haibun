@@ -12,7 +12,6 @@
 import { geoDistance, geoGraticule10, geoInterpolate, type GeoPermissibleObjects } from "d3-geo";
 import { cellBoundsOf } from "@haibun/core/lib/records/derivations/spatial-cell.js";
 import { IDENTITY_QUAT, type TQuat4, type XYZ } from "../domains/graph-types.js";
-import { worldBordersGeoJson } from "./spatial-projection.js";
 
 /** Default globe radius in scene world units. */
 export const DEFAULT_GLOBE_RADIUS = 120 as const;
@@ -171,14 +170,9 @@ export function collectGlobeGeoJsonSegments(geojson: GeoPermissibleObjects, radi
 	return out;
 }
 
-/** Projects bundled Natural Earth coastlines and borders onto the globe surface. */
-export function globeBorderSegments(radius: number = DEFAULT_GLOBE_RADIUS): Float32Array {
-	return new Float32Array(collectGlobeGeoJsonSegments(worldBordersGeoJson(), radius * 1.001));
-}
-
 /** Projects a `d3-geo` 10° graticule onto the globe surface. */
-export function globeGraticuleSegments(radius: number = DEFAULT_GLOBE_RADIUS): Float32Array {
-	return new Float32Array(collectGlobeGeoJsonSegments(geoGraticule10(), radius * 1.0005));
+export function globeGraticuleSegments(radius: number = DEFAULT_GLOBE_RADIUS): number[] {
+	return collectGlobeGeoJsonSegments(geoGraticule10(), radius * 1.0005);
 }
 
 /** Computes the radial column placement and scale for one store density cell on the globe surface. */

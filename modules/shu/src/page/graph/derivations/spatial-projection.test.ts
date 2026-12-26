@@ -5,11 +5,11 @@ import {
 	collectGeoJsonRings,
 	collectGeoJsonSegments,
 	DEFAULT_FLAT_MAP,
-	flatMapBorderSegments,
 	flatMapGraticuleSegments,
 	pickFlatMapShape,
 	projectFlatMap,
 } from "./spatial-projection.js";
+import { coastline } from "./world-lines.js";
 import { parseGeoBoxGeometry, parseWktGeometry } from "./spatial-geometry.js";
 
 describe("d3-geo flat map projections", () => {
@@ -25,8 +25,8 @@ describe("d3-geo flat map projections", () => {
 		expect(projectFlatMap(0, 181)).toBeUndefined();
 	});
 
-	it("projects bundled Natural Earth borders and graticule via d3-geo with finite XYZ segments", () => {
-		const borders = flatMapBorderSegments();
+	it("projects the coastline and graticule via d3-geo with finite XYZ segments", () => {
+		const borders = collectGeoJsonSegments(coastline(), buildFlatMapProjection());
 		const graticule = flatMapGraticuleSegments();
 		expect(borders.length).toBeGreaterThan(1000);
 		expect(borders.length % 6).toBe(0);

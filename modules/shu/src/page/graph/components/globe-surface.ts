@@ -18,7 +18,8 @@ import {
 	type TSpatialShape,
 } from "../derivations/spatial-placement.js";
 import { describeSpatialCell, formatLatLon, MAX_SUMMARY_CELLS } from "../derivations/spatial-summary.js";
-import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
+import type { TBorderChoice } from "../domains/borders.js";
+import { attributionOf } from "../derivations/world-lines.js";
 import { READ_STATE } from "../domains/views.js";
 import type { Obj3D } from "./enclosure.js";
 import { GlobeOverlay, type GlobeThree } from "./globe-overlay.js";
@@ -126,7 +127,7 @@ export function resolveGlobePlacement(
 }
 
 /** Builds the deterministic accessible text summary for a globe placement and selected record. */
-export function buildGlobeSummary(placement: TGlobePlacement, selectedId: string | null): string {
+export function buildGlobeSummary(placement: TGlobePlacement, selectedId: string | null, borders: TBorderChoice): string {
 	const lines: string[] = [];
 	const unplacedCount = unplacedIdsOf(placement.places).length;
 	const placedCount = placement.places.size - unplacedCount;
@@ -153,7 +154,7 @@ export function buildGlobeSummary(placement: TGlobePlacement, selectedId: string
 		const countLabel = placement.countsStore ? `${total} total` : `${total} of loaded records`;
 		lines.push(`Areas (${countLabel}): ${parts.join("; ")}.`);
 	}
-	lines.push(WORLD_BORDERS_ATTRIBUTION);
+	lines.push(attributionOf(borders));
 	return lines.join(" ");
 }
 
@@ -168,6 +169,7 @@ export function createGlobeSurface(deps: { three: () => GlobeThree | undefined; 
 			const placement = resolveGlobePlacement(input.nodes, input.edges, input.catalog, { anchorId: input.selectedId, cells: input.cells });
 			overlay.draw({
 				palette: input.palette,
+				borders: input.borders,
 				radius: placement.radius,
 				rotation: placement.rotation,
 				shapes: placement.shapes,
@@ -180,8 +182,8 @@ export function createGlobeSurface(deps: { three: () => GlobeThree | undefined; 
 			return {
 				backdrop: globeBackdrop(placement.radius),
 				places: placement.places,
-				legend: mapLegendOf(placement.density),
-				summary: buildGlobeSummary(placement, input.selectedId),
+				legend: mapLegendOf(placement.density, input.borders),
+				summary: buildGlobeSummary(placement, input.selectedId, input.borders),
 				rotation: placement.rotation,
 				hasPickableShapes: false,
 			};
