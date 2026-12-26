@@ -22,7 +22,7 @@ import { CHANGED_PARTS, replacedPart, textChanges } from "./text-changes.js";
 export const DRAFT_CHANGES = 1_600;
 /** The most octets of a draft's updates that a page computes. */
 export const DRAFT_OCTETS = 4_194_304;
-/** The most characters of the texts that other writes replace under a draft, before and after each write, that a page compares. */
+/** The most characters of the texts that a page compares under a draft: those before and after each write that replaces the text, and the text that each save makes it compute again. */
 export const COMPARED_CHARACTERS = 8_388_608;
 /** The parts of the text that other writes replace, word by word, before each further write replaces the text from its first change to its last. */
 const WRITTEN_PARTS = 200;
@@ -32,7 +32,7 @@ export const REPLACED_CHANGES = 3;
 /** The refusal of a draft whose first text the caller may not read. */
 export const UNREAD_START = "this draft starts from an earlier text that your key may not read, so its text can't be shown";
 /** The refusal of a draft that holds more than a page computes. */
-export const PAST_COMPUTED = `this draft holds more than ${DRAFT_CHANGES} changes or ${DRAFT_OCTETS} bytes, or its text was replaced so often that its versions hold more than ${COMPARED_CHARACTERS} characters, more than a page computes. Remove the draft, and start another from the text the record holds`;
+export const PAST_COMPUTED = `this draft holds more than ${DRAFT_CHANGES} changes or ${DRAFT_OCTETS} bytes, or its text was replaced or saved so often that a page would compare more than ${COMPARED_CHARACTERS} characters, more than a page computes. Remove the draft, and start another from the text the record holds`;
 
 /** A text a record holds or held: its digest, its content, and the time an edit replaced it, which the text the record holds now doesn't state. */
 export type THeldText = { readonly digest: string; readonly content: string; readonly replacedAt?: string };
@@ -212,7 +212,7 @@ class DraftReplay {
 			this.from = place;
 			return;
 		}
-		const held = this.#heldBy(saves, after);
+		const held = this.#heldBy(saves, before, after);
 		if (held === undefined) {
 			this.#write(after);
 			return;
@@ -226,11 +226,12 @@ class DraftReplay {
 		this.add([{ id: `carried:${contentHash(canonicalJson(names))}`, change: { octets: change, client, changes: replaced * REPLACED_CHANGES, written: 0 } }]);
 	}
 
-	/** Returns the changes that a save of `saves` states its text `after` holds, with the document they make, where they make that text. A writer states what a
+	/** Returns the changes of the text `before` that a save of `saves` states its text `after` holds, with the document they make, where they make that text. A writer states what a
 	 *  save holds, so the page computes it, and each save that states the truth leaves the same words. */
-	#heldBy(saves: readonly TDraftUpdate[], after: string): { readonly doc: Y.Doc; readonly ids: ReadonlySet<string> } | undefined {
+	#heldBy(saves: readonly TDraftUpdate[], before: string, after: string): { readonly doc: Y.Doc; readonly ids: ReadonlySet<string> } | undefined {
 		for (const { save } of saves) {
 			const held = this.#open.filter(({ id }) => save?.holds.has(id) === true);
+			this.#compared += before.length;
 			this.#count(held);
 			const doc = draftDocument([Y.encodeStateAsUpdate(this.#base), ...held.map(({ change }) => change.octets)]);
 			if (!lacksChange(doc) && wordsOf(doc) === after) return { doc, ids: new Set(held.map(({ id }) => id)) };

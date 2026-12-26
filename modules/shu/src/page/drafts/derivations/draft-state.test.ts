@@ -249,6 +249,17 @@ describe("the changes of a draft", { timeout: 30_000 }, () => {
 		expect(sharedState(texts, []), "a text that nobody typed on").toHaveProperty("from", writes);
 	});
 
+	it("count the text that each save makes a page compute again", () => {
+		const [long, short] = ["Rye is a grass.\n".repeat(10_000), "Rye"];
+		const saves = (count: number) => [
+			updateOf("note", statedChange(draftClientOf("note"), [{ text: "x" }], [], 0), long),
+			...Array.from({ length: count }, (_, at) => saveOf(`s${at}`, long, short, [])),
+		];
+		const most = Math.floor((COMPARED_CHARACTERS - long.length - short.length) / long.length);
+		expect(shared(heldTexts(long, short), saves(most)).from).toBe(0);
+		expect(sharedState(heldTexts(long, short), saves(most + 1))).toEqual({ refused: PAST_COMPUTED });
+	});
+
 	it("count the updates that each save makes a page compute again", () => {
 		const updates = slowest(DRAFT_CHANGES / 4);
 		const saves = Array.from({ length: 4 }, (_, at) =>
