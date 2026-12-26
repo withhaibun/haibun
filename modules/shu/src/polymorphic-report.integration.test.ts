@@ -5,7 +5,7 @@
 // receive, since every read a view makes is served from what the page holds.
 import { BUILT_IN_SCENE, FACT_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { describe, it, expect, beforeAll } from "vitest";
-import { chromium, type Page } from "playwright";
+import type { Page } from "playwright";
 import * as z from "zod";
 import { SETTINGS_GROUP, SHU_ATTR, SHU_TAG } from "./domains/elements.js";
 import type { IStepperCycles, TFeatureStep } from "@haibun/core/lib/astepper.js";
@@ -61,12 +61,14 @@ import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { bundlesTestedBy, ensureBuilt } from "@haibun/tooling/bundles.js";
 import { measureResponse, SHARED_DOCUMENTS, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 import { INLINED_BUNDLES_ATTRIBUTE } from "@haibun/core/lib/domains/digest.js";
+import { inSavedReport } from "./test/saved-report.js";
 import { SHU_BUNDLES, SHU_ROOT } from "../scripts/bundles.ts";
 import { BUNDLE_NAMES, bundleFileName } from "./domains/bundle-files.js";
 import { BUNDLE_DIRS } from "./ports.js";
 import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import ShuStepper from "./shu-stepper.js";
+import ClientCacheStepper from "./client-cache-stepper.js";
 import GraphSourceStepper from "./graph-source-stepper.js";
 import { DOMAIN_LOGIC_VIEW } from "@haibun/core/lib/records/domains/axioms.js";
 import { fileURLToPath } from "node:url";
@@ -298,17 +300,10 @@ describe("a report inlines one bundle, which defines the page and each view it s
 });
 
 describe("a report opened from its file", () => {
-	it("draws the graph view where the graph view isn't the report's last view, and its pane states the view's schema and summary, without a page error", {
-		timeout: 60_000,
-	}, async () => {
+	it("draws the graph view where the graph view isn't the report's last view, and its pane states the view's schema and summary", { timeout: 60_000 }, async () => {
 		const shown = [GRAPH_VIEW, SHU_TAG.CLASS_BROWSER];
 		await generateReport(shown);
-		const browser = await chromium.launch();
-		try {
-			const page = await browser.newPage();
-			const errors: string[] = [];
-			page.on("pageerror", (error) => errors.push(error.message));
-			await page.goto(`file://${reportPath(shown.join("_"))}`);
+		await inSavedReport(reportPath(shown.join("_")), async (page) => {
 			await page.waitForFunction((tag) => (document.querySelector(`${tag} a-scene`) as (Element & { hasLoaded?: boolean }) | null)?.hasLoaded === true, GRAPH_VIEW);
 			const panes = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-column-key]")].map((pane) => pane.dataset.columnKey));
 			expect(panes.indexOf(GRAPH_VIEW), "the graph view opens before the class browser").toBeLessThan(panes.indexOf(SHU_TAG.CLASS_BROWSER));
@@ -318,10 +313,25 @@ describe("a report opened from its file", () => {
 			await pane.locator(concernSelector({ concern: SHU_CONCERNS["pane-declaration-tag"] })).waitFor();
 			for (const stated of ["pane-declaration-schema", "pane-declaration-summary"] as const)
 				expect(await pane.locator(concernSelector({ concern: SHU_CONCERNS[stated] })).count(), stated).toBe(1);
-			expect(errors).toEqual([]);
-		} finally {
-			await browser.close();
-		}
+		});
+	});
+});
+
+describe("a report of a feature's own actuality, opened from its file", () => {
+	it("shows the monitor's rows and the client cache that actuality had open, from the records the report carries", { timeout: 60_000 }, async () => {
+		const path = reportPath("monitor-and-client-cache");
+		const lines = ["show monitor", "show client cache", ...Array.from({ length: 8 }, (_, i) => `given reportedEvent${i} as "r${i}"`), `saves shu to "${path}"`];
+		const world = getTestWorldWithOptions({ ...DEF_PROTO_OPTIONS, options: reachingFiles({ write: [dirname(path)] }) });
+		const steppers = [Haibun, VariablesStepper, ResourcesStepper, WebServerStepper, ShuStepper, GraphSourceStepper, MonitorStepper, ClientCacheStepper, StorageMem];
+		const { ok, failure } = await testWithWorld(world, lines.join("\n"), steppers);
+		expect(ok, JSON.stringify(failure)).toBe(true);
+		await inSavedReport(path, async (page) => {
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["monitor-log-stream"] })).waitFor({ state: "attached" });
+			await page.getByText("reportedEvent7").first().waitFor();
+			const cache = page.locator(concernSelector({ concern: SHU_CONCERNS["client-cache-view"] }));
+			await cache.getByText("Actualities held (1)").waitFor();
+			await cache.getByText("Server has not responded").waitFor();
+		});
 	});
 });
 
@@ -630,12 +640,7 @@ describe("a report opens on the type the reader was looking at", () => {
 	it("draws the gantt scene's tasks as a calendar, each bar on its day in the row of its week, where a reader picks the calendar view", { timeout: 60_000 }, async () => {
 		const fileKey = "offline-tasks-calendar";
 		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${BUILT_IN_SCENE.tasksGantt}`)]);
-		const browser = await chromium.launch();
-		try {
-			const page = await browser.newPage();
-			const errors: string[] = [];
-			page.on("pageerror", (error) => errors.push(error.message));
-			await page.goto(`file://${reportPath(fileKey)}`);
+		await inSavedReport(reportPath(fileKey), async (page) => {
 			expect(await drawnNames(page, 3)).toEqual([BAKE.name, ...RYE_BARS].sort());
 			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: SETTINGS_GROUP.layout })).click();
 			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-view-type"] })).selectOption(VIEW.calendar);
@@ -658,10 +663,7 @@ describe("a report opens on the type the reader was looking at", () => {
 			for (const bar of RYE_BARS) expect(reading).toContain(bar);
 			expect(reading, "the frame holds every bar once the calendar comes to rest").not.toContain(READ_STATE.outOfPicture);
 			await page.screenshot({ path: `${reportPath(fileKey)}.png` });
-			expect(errors).toEqual([]);
-		} finally {
-			await browser.close();
-		}
+		});
 	});
 });
 
@@ -696,12 +698,7 @@ describe("a report's calendar of a weekly event", () => {
 			...common,
 		};
 		await generateReport([GRAPH_VIEW], 1, [], [], meetingDomains, [schedule, meeting], fileKey);
-		const browser = await chromium.launch();
-		try {
-			const page = await browser.newPage();
-			const errors: string[] = [];
-			page.on("pageerror", (error) => errors.push(error.message));
-			await page.goto(`file://${reportPath(fileKey)}`);
+		await inSavedReport(reportPath(fileKey), async (page) => {
 			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: SETTINGS_GROUP.layout })).click();
 			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-view-type"] })).selectOption(VIEW.calendar);
 			const drawn = await page.waitForFunction((meetingId) => {
@@ -728,10 +725,7 @@ describe("a report's calendar of a weekly event", () => {
 			expect(reading).toContain(meeting.name);
 			expect(reading, "the frame holds the event once the calendar comes to rest").not.toContain(READ_STATE.outOfPicture);
 			await page.screenshot({ path: `${reportPath(fileKey)}.png` });
-			expect(errors).toEqual([]);
-		} finally {
-			await browser.close();
-		}
+		});
 	});
 });
 
@@ -746,12 +740,7 @@ const pickGantt = async (page: Page): Promise<void> => {
 async function readsRyeGantt(fileKey: string, goTo: (page: Page) => Promise<void>, proofs = 0): Promise<void> {
 	const tasks = 3 + proofs;
 	const named = [BAKE.name, ...RYE_BARS, ...Array.from({ length: proofs }, (_, batch) => proofName(batch))].sort();
-	const browser = await chromium.launch();
-	try {
-		const page = await browser.newPage();
-		const errors: string[] = [];
-		page.on("pageerror", (error) => errors.push(error.message));
-		await page.goto(`file://${reportPath(fileKey)}`);
+	await inSavedReport(reportPath(fileKey), async (page) => {
 		await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-graph-view-root"] })).waitFor();
 		await goTo(page);
 		await page.waitForFunction(
@@ -776,10 +765,7 @@ async function readsRyeGantt(fileKey: string, goTo: (page: Page) => Promise<void
 		expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-a11y-groups"] })).innerText()).toContain(BAKE.name);
 		const reading = await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-a11y"] })).innerText();
 		for (const bar of RYE_BARS) expect(reading).toContain(bar);
-		expect(errors).toEqual([]);
-	} finally {
-		await browser.close();
-	}
+	});
 }
 
 /** The names of the tasks the graph draws, once it draws `count` of them. A type's records the graph leaves out are drawn as one cluster node,
@@ -799,12 +785,7 @@ describe("a chip narrows the graph in a report opened from its file", () => {
 	it.each([true, false])("draws only the tasks a chip's status selects, with monochrome %s", { timeout: 60_000 }, async (monochrome) => {
 		const fileKey = `offline-tasks-gantt-narrowed-${monochrome}`;
 		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${BUILT_IN_SCENE.tasksGantt}`)]);
-		const browser = await chromium.launch();
-		try {
-			const page = await browser.newPage();
-			const errors: string[] = [];
-			page.on("pageerror", (error) => errors.push(error.message));
-			await page.goto(`file://${reportPath(fileKey)}`);
+		await inSavedReport(reportPath(fileKey), async (page) => {
 			expect(await drawnNames(page, 3)).toEqual([BAKE.name, ...RYE_BARS].sort());
 			const settings = (group: string) => page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: group }));
 			if (!monochrome) {
@@ -836,10 +817,7 @@ describe("a chip narrows the graph in a report opened from its file", () => {
 				SCHEMA_ACTIVE_ACTION_STATUS,
 			]);
 			expect(await page.locator("shu-refusal").count(), "the narrowing isn't refused").toBe(0);
-			expect(errors).toEqual([]);
-		} finally {
-			await browser.close();
-		}
+		});
 	});
 });
 
@@ -855,12 +833,7 @@ describe("the records per class setting a reader sets below a class's size", () 
 		const selected = all.filter((name) => name !== MILL); // MILL is the plan's one active task, which the chosen status leaves out
 		const fileKey = "offline-tasks-setting-below-class";
 		await ryeReport(fileKey, [], proofs);
-		const browser = await chromium.launch();
-		try {
-			const page = await browser.newPage();
-			const errors: string[] = [];
-			page.on("pageerror", (error) => errors.push(error.message));
-			await page.goto(`file://${reportPath(fileKey)}`);
+		await inSavedReport(reportPath(fileKey), async (page) => {
 			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-graph-view-root"] })).waitFor();
 			expect(await drawnNames(page, all.length), "the graph draws every task before the query and the setting narrow it").toEqual([...all].sort());
 			const settings = (group: string) => page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: group }));
@@ -886,9 +859,6 @@ describe("the records per class setting a reader sets below a class's size", () 
 			expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-counts"] })).innerText(), "the counts line states the task the sample leaves out").toContain(
 				"omitted",
 			);
-			expect(errors).toEqual([]);
-		} finally {
-			await browser.close();
-		}
+		});
 	});
 });

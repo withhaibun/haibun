@@ -1,11 +1,11 @@
 /** The attached browser's tabs as the steps return them, each read into its domain. */
 import { BrowserTabSchema, BrowserTabTextSchema, type TBrowserTab, type TBrowserTabText, type TRelayAttachment } from "../domains/relay.js";
 import type { TBrowserRelay } from "../ports.js";
-import { unjudgedPageRefusal } from "./page-opening.js";
+import { unservedPageRefusal } from "./page-opening.js";
 
 /** What is stated of `tab`: its title and its address too, where a step may read its page. */
 const stated = <T extends { title?: string | undefined; url?: string | undefined }>({ title, url, ...tab }: T) =>
-	unjudgedPageRefusal(url) === undefined ? { ...tab, title, url } : tab;
+	unservedPageRefusal(url) === undefined ? { ...tab, title, url } : tab;
 
 /** The tabs of the browser a person attached, through its relay. */
 export class RelayTabs {
@@ -25,7 +25,7 @@ export class RelayTabs {
 	/** Reads what the tab shows. Throws where no web address served it. */
 	async read(tabId: number): Promise<TBrowserTabText> {
 		const read = BrowserTabTextSchema.parse(await this.relay.readTab(tabId));
-		const refusal = unjudgedPageRefusal(read.url);
+		const refusal = unservedPageRefusal(read.url);
 		if (refusal !== undefined) throw new Error(refusal);
 		return read;
 	}

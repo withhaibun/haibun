@@ -16,7 +16,7 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright, { connectAfterPageRefusal } from "./web-playwright-stepper.js";
 import { launchOnlyWithConnectRefusal } from "./pipelines/browser-options.js";
-import { UNHELD_FILE_PAGE } from "./pipelines/page-opening.js";
+import { UNSERVED_PAGE, unopenedSchemeRefusal } from "./pipelines/page-opening.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 import { browserPorts } from "./root.js";
 import { VISITED_PAGE_LABEL } from "./domains/web-playwright.js";
@@ -96,14 +96,14 @@ describe("connect to the browser endpoint {endpoint}", () => {
 			});
 			return JSON.stringify(res.featureResults[0]?.stepResults.find((step) => !step.ok));
 		};
-		expect(await refused(`go to the "${file}" webpage`)).toContain(UNHELD_FILE_PAGE);
+		expect(await refused(`go to the "${file}" webpage`)).toContain(unopenedSchemeRefusal("file:"));
 		await ownersPage.goto(file);
-		expect(await refused("take an accessibility snapshot"), "a file").toContain(UNHELD_FILE_PAGE);
+		expect(await refused("take an accessibility snapshot"), "a file").toContain(UNSERVED_PAGE);
 		await ownersPage.evaluate(() => void (location.href = URL.createObjectURL(new Blob([document.body.innerText], { type: "text/html" }))));
 		await ownersPage.waitForURL("blob:**");
-		expect(await refused("take an accessibility snapshot"), "a document that the page of the file wrote").toContain(UNHELD_FILE_PAGE);
+		expect(await refused("take an accessibility snapshot"), "a document that the page of the file wrote").toContain(UNSERVED_PAGE);
 		await ownersPage.goto("about:blank");
-		expect(await refused("take an accessibility snapshot"), "an empty tab").toContain(UNHELD_FILE_PAGE);
+		expect(await refused("take an accessibility snapshot"), "an empty tab").toContain(UNSERVED_PAGE);
 		const opened = [
 			{ path: "/features/empty-tab.feature", content: `connect to the browser endpoint "${endpoint}"\ngo to the "${siteUrl}" webpage\ntake an accessibility snapshot\n` },
 		];

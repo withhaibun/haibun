@@ -110,6 +110,10 @@ async function ofOneDocument<T>(page: Page, read: () => Promise<T>): Promise<T> 
 	return ofOneDocument(page, read);
 }
 
+/** The title of the document `page` shows. */
+// C-DECISION: Playwright's own `title` returns the address of the document that a page is moving to where the one it shows can't be read, and nothing judged that address.
+export const titleOf = (page: Page): Promise<string> => ofOneDocument(page, () => page.evaluate(() => document.title));
+
 /** The faults of a feature's pages, from the feature's start to its end. */
 export class PageFaults {
 	#open: TOpenFault[] = [];

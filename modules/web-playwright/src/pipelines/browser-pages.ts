@@ -3,6 +3,7 @@
  * Node. Every read runs inside the session's scope, so a statement the `in {container}, {what}` combinator scopes finds
  * its elements within the container, an iframe included. */
 import { locateWith } from "./locate.js";
+import { titleOf } from "./page-faults.js";
 import { PAGE_USE } from "./page-hold.js";
 import type { Locator } from "playwright";
 import { globSource } from "@haibun/core/lib/domains/domains.js";
@@ -80,7 +81,7 @@ export function browserPages(session: BrowserSession, world: TWorld): TBrowserPa
 			}
 		},
 		uri: (tab) => session.readTab(tab, (page) => page.url()),
-		title: (tab) => session.readTab(tab, (page) => page.title()),
+		title: (tab) => session.readTab(tab, titleOf),
 		cookie: async (_tab, name) => {
 			const cookies = await session.pages?.context(featureNum)?.cookies();
 			return cookies?.find((cookie) => cookie.name === name)?.value;

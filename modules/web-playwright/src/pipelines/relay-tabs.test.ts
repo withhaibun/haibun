@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import type { TBrowserRelay } from "../ports.js";
-import { PageOpening, UNHELD_FILE_PAGE } from "./page-opening.js";
+import { PageOpening, UNSERVED_PAGE, unopenedSchemeRefusal } from "./page-opening.js";
 import { RelayTabs } from "./relay-tabs.js";
 
 const FILE = "file:///srv/held.html";
@@ -22,7 +22,7 @@ describe("a tab of the browser a person attached", () => {
 	};
 
 	it.each([FILE, "blob:null/6f9d", "about:blank"])("isn't read at %s, and is listed by its id alone", async (url) => {
-		await expect(showing(url).read(1)).rejects.toThrow(UNHELD_FILE_PAGE);
+		await expect(showing(url).read(1)).rejects.toThrow(UNSERVED_PAGE);
 		expect(await showing(url).list()).toEqual({ tabs: [{ id: 1 }] });
 		expect(showing(url).attachment()).toEqual({ attached: true, tabs: [{ id: 1, attached: true }] });
 	});
@@ -35,6 +35,6 @@ describe("a tab of the browser a person attached", () => {
 
 	it("opens no file for any line, before the session holds a page of that browser either", async () => {
 		const opens = async () => new PageOpening(getDefaultWorld(), () => false).requireInTab(new URL(FILE));
-		await expect(runAuthorizedWith(RUN_AUTHORITY, opens)).rejects.toThrow(UNHELD_FILE_PAGE);
+		await expect(runAuthorizedWith(RUN_AUTHORITY, opens)).rejects.toThrow(unopenedSchemeRefusal("file:"));
 	});
 });

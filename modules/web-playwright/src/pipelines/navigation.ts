@@ -91,7 +91,7 @@ const goThroughHistory = (session: BrowserSession, way: keyof typeof HISTORY_STE
 				page.off("framenavigated", note);
 			}
 			if (!navigated.includes(page.mainFrame())) throw new Error(noPageSaid(way));
-		}, PAGE_USE.read),
+		}, PAGE_USE.address),
 	);
 export const goBack = (session: BrowserSession): Promise<TActionResult> => goThroughHistory(session, "back");
 export const goForward = (session: BrowserSession): Promise<TActionResult> => goThroughHistory(session, "forward");

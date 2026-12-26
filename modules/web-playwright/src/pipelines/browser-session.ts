@@ -146,15 +146,10 @@ export class BrowserSession implements TLocating {
 	}
 
 	/** Reads what the browser states of the page of the tab `tab`, its address or its title, or returns undefined where that tab is absent: a read never opens one. */
-	// C-DECISION: the read doesn't wait for the action that has the page, since it needs no drawing, and that action may wait for what the read's own caller shows. The page may change
-	// during the read, so what it shows is judged before and after.
+	// C-DECISION: the read doesn't wait for the action that has the page, since it needs no drawing, and that action may wait for what the read's own caller shows.
 	async readTab<TReturn>(tab: number, read: TPageAction<TReturn>): Promise<TReturn | undefined> {
 		const page = await this.#pageOf(tab);
-		if (page === undefined) return undefined;
-		this.opening.requireShown(page);
-		const stated = await read(page);
-		this.opening.requireShown(page);
-		return stated;
+		return page === undefined ? undefined : await this.opening.readShown(page, () => read(page));
 	}
 
 	async #pageOf(tab: number): Promise<Page | undefined> {
@@ -264,17 +259,18 @@ export class BrowserSession implements TLocating {
 	}
 
 	/** Runs one action on the page with its tab in front, since a browser doesn't draw a page in a background tab, and an
-	 *  action such as a click waits for the page to draw. A page another tab took the front from comes back to it first. A page is acted on only where
-	 *  the call may open what it shows (`requireShown`), unless the action opens another document or asks for the address to open one from. */
+	 *  action such as a click waits for the page to draw. A page another tab took the front from comes back to it first. A page is acted on and
+	 *  read only where `PageOpening` doesn't refuse what it shows, unless the action opens another document or asks for the address to open one from. */
 	async #act<TReturn>(page: Page, action: TPageAction<TReturn>, use: TPageUse): Promise<TReturn> {
-		if (use !== PAGE_USE.open && use !== PAGE_USE.address) this.opening.requireShown(page);
+		if (use === PAGE_USE.input) this.opening.requireShown(page);
 		if (this.#front !== page) {
 			await page.bringToFront();
 			this.#front = page;
 		}
 		const twin = this.#context.twin();
 		if (this.#container.getStore() === undefined && twin !== undefined) await twin.patchPage(page);
-		return await this.#hold.during(page, use, this.#pages?.isAdopted(page) === true, () => action(page));
+		const acting = () => this.#hold.during(page, use, this.#pages?.isAdopted(page) === true, () => action(page));
+		return use === PAGE_USE.read ? await this.opening.readShown(page, acting) : await acting();
 	}
 
 	#emitVideoStart(): void {
