@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { boxesMeet, boxHolds, type TPxBox } from "./project.js";
 import { labelsToEnlarge, READABLE_LABEL_PX, type TDrawnLabel } from "./readable-labels.js";
 
 const CANVAS = { left: 0, top: 0, width: 1000, height: 600 };
@@ -46,5 +47,17 @@ describe("the labels a resting picture enlarges", () => {
 
 	it("stay whole on the canvas: a label that would leave it isn't enlarged, and one the canvas doesn't show is not considered", () => {
 		expect(enlarged(at("edge", 950, 300), at("outside", 2000, 300), at("inside", 200, 300))).toEqual(["inside"]);
+	});
+
+	it("cover no other enlarged label, and hide a node only to name their group, wherever they stand on a crowded canvas", () => {
+		const crowd = Array.from({ length: 1500 }, (_, i) => at(`n${i}`, (i * 397) % CANVAS.width, (i * 211) % CANVAS.height, { group: `g${i % 12}`, links: i % 7 }));
+		const chosen = labelsToEnlarge(crowd, CANVAS);
+		const boxes = crowd.flatMap(({ id, at: { x, y } }) => (chosen.has(id) ? [{ id, box: { x: [x, x + 110], y: [y, y + 11] } satisfies TPxBox }] : []));
+		expect(boxes.length).toBeGreaterThanOrEqual(12);
+		for (const one of boxes) expect(boxes.filter((other) => other !== one && boxesMeet(one.box, other.box))).toEqual([]);
+		const hiding = boxes.filter(({ id, box }) => crowd.some((other) => other.id !== id && boxHolds(box, { x: other.at.x + 10, y: other.at.y + 1 })));
+		const groupOf = new Map(crowd.map(({ id, group }) => [id, group]));
+		const first = Map.groupBy(boxes, ({ id }) => groupOf.get(id));
+		for (const { id } of hiding) expect(first.get(groupOf.get(id))).toHaveLength(1);
 	});
 });

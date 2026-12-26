@@ -6,6 +6,7 @@
  *
  * C-DECISION: labels are enlarged at rest rather than wrapped over lines, so no layout has to place its nodes again.
  */
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { boxesMeet, boxHolds, boxWithin, canvasBox, type TCanvasRect, type TClientPoint, type TPxBox } from "./project.js";
 
 /** The least height in px a label's text is read at. */
@@ -17,6 +18,43 @@ export type TDrawnLabel = { id: string; group: string; links: number; textPx: nu
 
 /** The box a label covers with its mark drawn `k` times its natural size about its node's pixel. */
 const boxAt = ({ at, reach }: TDrawnLabel, k: number): TPxBox => ({ x: [at.x + reach.x[0] * k, at.x + reach.x[1] * k], y: [at.y + reach.y[0] * k, at.y + reach.y[1] * k] });
+/** The side in px of a cell of the canvas. A label drawn at the readable height covers a few of them. */
+const CELL_PX = 32;
+/** The boxes placed on the canvas, each in every cell it covers, so what stands about a label is found without comparing it with every other. */
+class PlacedBoxes<T> {
+	/** The items of each cell, a row of cells after another. */
+	readonly #cells: T[][];
+	readonly #columns: number;
+	constructor(private readonly canvas: TCanvasRect) {
+		this.#columns = this.#cell(canvas.width, canvas.width) + 1;
+		this.#cells = Array.from({ length: this.#columns * (this.#cell(canvas.height, canvas.height) + 1) }, () => []);
+	}
+
+	/** The cell `px` from the canvas's edge stands in, the nearest one where it's off the canvas. */
+	#cell = (px: number, size: number): number => Math.floor(Math.min(Math.max(px, 0), size) / CELL_PX);
+
+	/** Whether `test` holds of the items of a cell that `box` covers. It stops at the first. */
+	#someCell({ x, y }: TPxBox, test: (items: T[]) => boolean): boolean {
+		const { left, top, width, height } = this.canvas;
+		const [from, to, last] = [this.#cell(x[0] - left, width), this.#cell(x[1] - left, width), this.#cell(y[1] - top, height)];
+		for (let row = this.#cell(y[0] - top, height); row <= last; row++)
+			for (let column = from; column <= to; column++) if (test(itemAt(this.#cells, row * this.#columns + column))) return true;
+		return false;
+	}
+
+	place(box: TPxBox, item: T): void {
+		this.#someCell(box, (items) => {
+			items.push(item);
+			return false;
+		});
+	}
+
+	/** Whether an item placed in a cell that `box` covers answers `test`. */
+	some(box: TPxBox, test: (item: T) => boolean): boolean {
+		return this.#someCell(box, (items) => items.some(test));
+	}
+}
+
 const centreOf = ({ x, y }: TPxBox): TClientPoint => ({ x: (x[0] + x[1]) / 2, y: (y[0] + y[1]) / 2 });
 
 /** Returns the ids of the labels to enlarge until their text is `readablePx` high. A label already that high is left as it is, and stands for its
@@ -27,21 +65,28 @@ export function labelsToEnlarge(labels: readonly TDrawnLabel[], canvas: TCanvasR
 		.filter(({ centre }) => boxHolds(canvasBox(canvas), centre))
 		.sort((a, b) => b.links - a.links || (a.id < b.id ? -1 : 1));
 	type TPlacedLabel = (typeof drawn)[number];
-	const readable = drawn.filter(({ textPx }) => textPx >= readablePx);
+	const [centres, readable] = [new PlacedBoxes<TPlacedLabel>(canvas), new PlacedBoxes<TPxBox>(canvas)];
 	const small = drawn.filter(({ textPx }) => textPx < readablePx);
+	const named = new Set<string>();
+	for (const label of drawn) {
+		const { centre, box, textPx, group } = label;
+		centres.place({ x: [centre.x, centre.x], y: [centre.y, centre.y] }, label);
+		if (textPx < readablePx) continue;
+		readable.place(box, box);
+		named.add(group);
+	}
 	const enlarged = new Set<string>();
-	const fits = ({ box }: TPlacedLabel): boolean => boxWithin(box, canvas) && !readable.some((other) => boxesMeet(box, other.box));
-	const hidesNone = ({ id, box }: TPlacedLabel): boolean => !drawn.some((other) => other.id !== id && boxHolds(box, other.centre));
-	const enlarge = (label: TPlacedLabel): void => {
-		readable.push(label);
-		enlarged.add(label.id);
+	const fits = ({ box }: TPlacedLabel): boolean => boxWithin(box, canvas) && !readable.some(box, (other) => boxesMeet(box, other));
+	const hidesNone = new Set(small.filter((label) => !centres.some(label.box, (other) => other !== label && boxHolds(label.box, other.centre))));
+	const enlarge = ({ id, box }: TPlacedLabel): void => {
+		readable.place(box, box);
+		enlarged.add(id);
 	};
-	const named = new Set(readable.map(({ group }) => group));
 	for (const group of new Set(small.map((label) => label.group).filter((group) => !named.has(group)))) {
 		const fitting = small.filter((label) => label.group === group && fits(label));
-		const chosen = fitting.find(hidesNone) ?? fitting[0];
+		const chosen = fitting.find((label) => hidesNone.has(label)) ?? fitting[0];
 		if (chosen !== undefined) enlarge(chosen);
 	}
-	for (const label of small) if (!enlarged.has(label.id) && fits(label) && hidesNone(label)) enlarge(label);
+	for (const label of hidesNone) if (!enlarged.has(label.id) && fits(label)) enlarge(label);
 	return enlarged;
 }
