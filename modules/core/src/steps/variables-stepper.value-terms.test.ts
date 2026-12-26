@@ -62,8 +62,8 @@ variable bound is 3`),
 		expect(await refusalOf("given stage as the value after stage")).toContain(unsetOperandRefusal("stage isn't set"));
 	});
 
-	it("is refused where a value it adds isn't a number", async () => {
-		expect(await refusalOf(`given word as "many"\ngiven sum as word + 1`)).toContain(`word holds "many", which isn't a number`);
+	it.each(["many", "", " ", "0x10"])("is refused where a value it adds isn't a number: %j", async (word) => {
+		expect(await refusalOf(`given word as "${word}"\ngiven sum as word + 1`)).toContain(`word holds "${word}", which isn't a number`);
 	});
 
 	it("is refused after a value that isn't a member of an ordered set", async () => {

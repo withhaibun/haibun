@@ -23,14 +23,17 @@ describe("a value a line binds", () => {
 		["{who} greeted", { form: VALUE_FORM.named, name: "{who} greeted" }],
 	])("reads %s by its form", (written, form) => expect(valueForm(written)).toEqual(form));
 
-	it.each(["#alerts", '"a" and passes', '"a" "b"', "https://example.com", "x is y", "{open"])("doesn't read %s, and says to state a text in quotes", (written) => {
-		expect(valueForm(written)).toBeUndefined();
-		expect(valueRefusal(written, () => false)).toBe(unquotedTextRefusal(written));
-		expect(
-			valueRefusal(written, () => true),
-			"a domain names the term as its own",
-		).toBeUndefined();
-	});
+	it.each(["#alerts", '"a" and passes', '"a" "b"', "https://example.com", "x is y", "{open", "007", "1.10", "12345678901234567890", '"a" and 007'])(
+		"doesn't read %s, and says to state a text in quotes",
+		(written) => {
+			expect(valueForm(written)).toBeUndefined();
+			expect(valueRefusal(written, () => false)).toBe(unquotedTextRefusal(written));
+			expect(
+				valueRefusal(written, () => true),
+				"a domain names the term as its own",
+			).toBeUndefined();
+		},
+	);
 
 	it("states a domain's text with each quote escaped, and gives each literal text of a value", () => {
 		expect(valueForm(typedTerm("page-locator", '[id="a"]'))).toEqual({ form: VALUE_FORM.typed, label: "page-locator", template: '[id="a"]' });
@@ -41,7 +44,8 @@ describe("a value a line binds", () => {
 describe("a name a line binds", () => {
 	it("is one word or several, and holds neither a quote, a dot nor a word that ends a name", () => {
 		for (const name of ["counter", "Nurse Rached's status", "a-b_2", "{who} greeted"]) expect(nameRefusal(name), name).toBeUndefined();
-		for (const name of ['"counter"', "a.b", "as text", "salt and pepper", "5", "10 random characters"]) expect(nameRefusal(name), name).toBe(notNameRefusal(name));
+		for (const name of ['"counter"', "a.b", "as text", "salt and pepper", "5", "007", "10 random characters", "the time of verification", "P14D before the time of verification"])
+			expect(nameRefusal(name), name).toBe(notNameRefusal(name));
 	});
 });
 
@@ -69,5 +73,6 @@ describe("a set's members", () => {
 	it("are texts and numbers, or the names of sets", () => {
 		expect(SetMembersSchema.parse('"red wine" and 2')).toEqual({ values: ["red wine", "2"] });
 		expect(SetMembersSchema.parse("berries and seasonal")).toEqual({ sets: ["berries", "seasonal"] });
+		expect(SetMembersSchema.safeParse("007 and 010").success, "a number is written as it is read").toBe(false);
 	});
 });

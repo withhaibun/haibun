@@ -6,7 +6,7 @@
 import * as z from "zod";
 import { DOMAIN_BINDING_NAME, DOMAIN_BINDING_VALUE, DOMAIN_CLAUSE } from "../../domains/domains.js";
 import { jsonCarried } from "../../domains/json-text.js";
-import { isName, namesValue, templateParts } from "./names.js";
+import { isName, namesValue, templateParts, VERIFICATION_TIME, VERIFICATION_TIME_TERM } from "./names.js";
 import { isQuotedTerm, isWithinQuotes, partsBetween, QUOTED_SPAN, quotedTerm, quotedText } from "./quoted-term.js";
 import { isNumberText, valueTerm, type TValueTermExpr } from "./statement-ast.js";
 
@@ -43,9 +43,10 @@ export type TValueForm =
 	| { readonly form: typeof VALUE_FORM.computed; readonly computes: TValueTermExpr }
 	| { readonly form: typeof VALUE_FORM.named; readonly name: string };
 
+// C-DECISION: a number is one that reads back as the line writes it, so 007, 1.10 and a number of more digits than a number holds are texts, which a line quotes.
 /** The text or the number `written` states, or undefined where it states neither. */
 function literalForm(written: string): TLiteralForm | undefined {
-	if (isNumberText(written)) return { form: VALUE_FORM.number, number: Number(written) };
+	if (isNumberText(written)) return String(Number(written)) === written ? { form: VALUE_FORM.number, number: Number(written) } : undefined;
 	return isQuotedTerm(written) ? { form: VALUE_FORM.text, template: quotedText(written.slice(1, -1)) } : undefined;
 }
 
@@ -69,7 +70,7 @@ export function valueForm(written: string): TValueForm | undefined {
 	if (random !== undefined) return { form: VALUE_FORM.random, length: Number(random) };
 	const computes = valueTerm(written);
 	if (computes !== undefined) return { form: VALUE_FORM.computed, computes };
-	if (namesValue(written)) return { form: VALUE_FORM.named, name: written };
+	if (namesValue(written) && !isNumberText(written)) return { form: VALUE_FORM.named, name: written };
 	return isJsonTemplate(written) ? { form: VALUE_FORM.json, template: written } : undefined;
 }
 
@@ -82,15 +83,17 @@ export function literalTexts(written: string): string[] {
 
 /** The refusal of a value without quotes that is none of the forms a line writes one in. */
 export const unquotedTextRefusal = (written: string): string =>
-	`isn't a value: ${written} is neither a statement, a name, a number nor JSON. State a text in quotes, as "text", and a list of texts or numbers with ${ITEM_WORDS.trim()} between them`;
+	`isn't a value: ${written} is neither a statement, a name, a number written as it reads nor JSON. State a text in quotes, as "text", and a list of texts or numbers with ${ITEM_WORDS.trim()} between them`;
 /** The refusal of a count of random characters out of range. */
 export const RANDOM_CHARACTERS_REFUSED = `takes 1 to ${MOST_RANDOM_CHARACTERS} random characters`;
 /** The refusal of a term that isn't a variable's name. */
 export const notNameRefusal = (written: string): string =>
-	`isn't a name: ${written}. A name is one word or several, of letters, digits, hyphens and apostrophes, without quotes, and doesn't hold as, is, and, or, or then`;
+	`isn't a name: ${written}. A name is one word or several, of letters, digits, hyphens and apostrophes, without quotes, doesn't hold as, is, and, or, or then, and isn't a number or ${VERIFICATION_TIME_TERM}`;
 
-/** Why a line doesn't bind `written` as a name, or undefined where it does. A number, and the words of another form of a value, aren't a name. */
-export const nameRefusal = (written: string): string | undefined => (isName(written) && valueForm(written)?.form === VALUE_FORM.named ? undefined : notNameRefusal(written));
+/** Whether a line binds `written` as a name. A number, the words of another form of a value and those of the time of verification, which every reader reads first, aren't a name. */
+const isBindingName = (written: string): boolean => isName(written) && valueForm(written)?.form === VALUE_FORM.named && !VERIFICATION_TIME.test(written);
+/** Why a line doesn't bind `written` as a name, or undefined where it does. */
+export const nameRefusal = (written: string): string | undefined => (isBindingName(written) ? undefined : notNameRefusal(written));
 
 /** Why `written`, a value without quotes, isn't one, or undefined where it is. `names` returns whether a domain names the term as its own, as a page's target is. */
 export function valueRefusal(written: string, names: (term: string) => boolean): string | undefined {
@@ -111,7 +114,7 @@ export const SetMembersSchema = z.string().transform((written, ctx): TSetMembers
 	const parts = partsBetween(written, ITEM_WORDS);
 	const values = parts.flatMap((part) => memberText(literalForm(part)));
 	if (values.length === parts.length) return { values };
-	if (parts.every(isName)) return { sets: parts };
+	if (parts.every(isBindingName)) return { sets: parts };
 	ctx.addIssue(notMembersRefusal(written));
 	return z.NEVER;
 });

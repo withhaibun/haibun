@@ -29,7 +29,7 @@ const named = (expr: TExpr): string => (expr.kind === EXPR.literal || expr.kind 
 
 /** An operand's value as a number, or the refusal of a value that isn't one. */
 function numberOf(expr: TExpr, { value }: TValue): number | { refused: string } {
-	const number = typeof value === "number" || typeof value === "string" ? Number(value) : NaN;
+	const number = typeof value === "number" || (typeof value === "string" && isNumberText(value)) ? Number(value) : NaN;
 	return Number.isFinite(number) ? number : { refused: `${named(expr)} holds ${JSON.stringify(value)}, which isn't a number, so it doesn't add or subtract` };
 }
 
