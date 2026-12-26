@@ -2,6 +2,7 @@
  * The domain definitions of the records of a text that several people edit at the same time (`text-draft.ts`). A page reads them from the
  * served concern catalog, so they are apart from the schemas a page reads.
  */
+import { HOLDING } from "./holding.js";
 import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { declareDomain } from "./declared-at.js";
 import type { TDomainDefinition } from "./domain-definition.js";
@@ -25,6 +26,7 @@ export const textDraftDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A draft of a record's text that people edit together. It names the text it changes, and its updates hold the words nobody has saved as the text yet.",
 	topology: {
 		persistedAs: TEXT_DRAFT_LABEL,
+		holding: HOLDING.workspace,
 		plumbing: true,
 		displayLabel: DRAFT_SOURCE,
 		type: PROV_ENTITY,

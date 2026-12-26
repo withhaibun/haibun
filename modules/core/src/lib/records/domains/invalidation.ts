@@ -5,6 +5,7 @@
  * the subscriber's read level whenever a write generates a key its last evaluation read. Both are queued schema.org Actions over core's
  * queue, so a reader of the store reads how each one stands, and a ticker attempts the due ones.
  */
+import { HOLDING } from "../../domains/holding.js";
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST } from "../../domains/access-levels.js";
 import { PersistedVertexSchema, RESOURCE_LABEL } from "../../domains/resource-identity.js";
@@ -118,6 +119,7 @@ export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
 		"A read statement that a subscriber registers at its read level. It is evaluated again whenever a record that its last evaluation read is written, so its verdict stays current with the store.",
 	topology: {
 		persistedAs: STANDING_QUERY_LABEL,
+		holding: HOLDING.fact,
 		plumbing: true,
 		configuration: true,
 		writtenByEngine: true,

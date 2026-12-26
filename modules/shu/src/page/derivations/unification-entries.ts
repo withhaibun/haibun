@@ -130,6 +130,8 @@ export const NOT_EVALUATED_YET = "not evaluated yet";
 export const LAST_EVALUATION_HOLDS = "its last evaluation holds";
 /** Why a waypoint is proved. */
 export const PROOF_HOLDS = "its proof holds now";
+/** Why a goal is proved that no step of this actuality returned and of which the page reads a record. */
+export const RECORD_HELD = "a record of it is held";
 /** Why a test case that no assertion states a verdict of is unknown. */
 export const NOT_ASSERTED = "no assertion states its verdict";
 /** Why a requirement that nothing judges is unknown. */
@@ -351,7 +353,7 @@ function goalEntries(u: TUnification, { typeOf, declaredOf, steps }: TEntrySourc
 	};
 	const ofDomain = (domain: string): TRelated => ({ type: typeOf(domain), name: nameOf(domain) });
 	return u.goals.map(({ domain, description, resolution }) => {
-		const { verdict, unmet, unmetChain = [], factIds } = resolution;
+		const { verdict, unmet, unmetChain = [], factIds, record } = resolution;
 		const lacking = unmetChain.at(-1) ?? domain;
 		// A goal without a plan lacks a domain that no step the page may call returns, or one whose proof needs itself.
 		const cyclic = unmetChain.indexOf(lacking) < unmetChain.length - 1;
@@ -365,7 +367,9 @@ function goalEntries(u: TUnification, { typeOf, declaredOf, steps }: TEntrySourc
 			state: verdict,
 			why:
 				verdict === VERDICT.proved
-					? `${counted(factIds.length, "fact")} ${factIds.length === 1 ? "holds" : "hold"} of it`
+					? record === undefined
+						? `${counted(factIds.length, "fact")} ${factIds.length === 1 ? "holds" : "hold"} of it`
+						: RECORD_HELD
 					: unmet === undefined
 						? `no fact holds of it, and ${counted(plans.length, "plan")} would prove it`
 						: cyclic
@@ -376,7 +380,7 @@ function goalEntries(u: TUnification, { typeOf, declaredOf, steps }: TEntrySourc
 			states: name === description ? [] : [{ text: description, media: declaredOf(domain)?.descriptionMedia }],
 			relations: relating(
 				{ relation: ENTRY_RELATION.type, to: [ofDomain(domain)] },
-				{ relation: ENTRY_RELATION.provedBy, to: factIds.map((fact) => ({ fact })) },
+				{ relation: ENTRY_RELATION.provedBy, to: [...factIds.map((fact) => ({ fact })), ...(record === undefined ? [] : [{ record, name: recordSaid(record) }])] },
 				{ relation: ENTRY_RELATION.lacks, to: unmetChain.filter((unmet) => unmet !== domain).map(ofDomain) },
 			),
 			// A plan's first step asks in its form for what the plan can't state.

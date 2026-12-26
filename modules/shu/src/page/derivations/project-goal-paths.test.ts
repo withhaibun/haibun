@@ -52,6 +52,19 @@ describe("projectGoalPaths", () => {
 		expect(g.nodes.find((n) => n.id === "goal:order")?.kind).toBe("satisfied");
 	});
 
+	it("draws a record the reader holds as what supplies a step or proves a goal, once, and links it to the record", () => {
+		const record = { persistedAs: "T-buyer", id: "b1" };
+		const held: TPlan = { steps: [{ stepperName: "OrderStepper", stepName: "placeOrder", produces: "order" }], bindings: [{ kind: "record", domain: d("buyer"), record }] };
+		const field = { fieldName: "buyer", fieldDomain: d("buyer"), fieldType: "string", optional: false, kind: "record" as const, record };
+		const inField: TPlan = { ...held, bindings: [{ kind: "composite", domain: d("order-form"), fields: [field] }] };
+		const g = projectGoalPaths({ goal: "order", name: "order", verdict: "unknown", factIds: [], plans: [held, inField] }, LINKS);
+		const [node, ...others] = g.nodes.filter(({ kind }) => kind === "satisfied");
+		expect([node?.label, node?.link, others]).toEqual(["buyer: b1", { href: paneHref({ paneType: "entity", ...record }) }, []]);
+		expect(g.edges.filter(({ from }) => from === node?.id).map(({ paths }) => paths)).toEqual([[pathId(0)], [pathId(1)]]);
+		const proved = projectGoalPaths({ goal: "buyer", name: "buyer", verdict: "proved", factIds: [], record, plans: [] }, LINKS);
+		expect(proved.edges.map(({ from, to }) => [from, to])).toEqual([[node?.id, "goal:buyer"]]);
+	});
+
 	it("renders composite bindings as a tree of field nodes connected through the composite to the step", () => {
 		const compositePlan: TPlan = {
 			steps: [{ stepperName: "OrderStepper", stepName: "placeOrder", produces: "order" }],

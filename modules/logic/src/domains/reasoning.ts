@@ -21,13 +21,15 @@ export const REASONER_NAMESPACE = HAIBUN_URN.namespace;
 /** The built-ins a rule calls, by name: `(subject predicate) h:read object` reads the store through a read effect, and
  *  `(kind argument …) h:effect outcome` performs one of haibun's effects of a proof, whose request is the list. */
 export const REASONER_BUILTIN = { read: `${REASONER_NAMESPACE}read`, effect: `${REASONER_NAMESPACE}effect` } as const;
-/** The rule sets the logic module holds as N3 files, each read by its name: goals over producer rules and their query, the step
- *  graph's lint and its query, a permission's containment and its query, the rules of OWL 2 RL a query of members reads, the
+/** The rule sets the logic module holds as N3 files, each read by its name: goals over producer rules and their query, what a
+ *  caller reaches over the same rules and its query, the step graph's lint and its query, a permission's containment and its query, the rules of OWL 2 RL a query of members reads, the
  *  query of the disjoint classes an individual is entailed a member of, waypoints' proofs, the verdicts of test requirements and their
  *  query, and the query of the types whose records are test requirements. */
 export const RULE_SET = {
 	goals: "goals",
 	goalsQuery: "goals-query",
+	reachable: "reachable",
+	reachableQuery: "reachable-query",
 	lint: "lint",
 	lintQuery: "lint-query",
 	containment: "containment",

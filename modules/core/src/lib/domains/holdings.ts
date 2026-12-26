@@ -1,0 +1,69 @@
+/**
+ * What a caller holds, by the categories of the premises a proof starts from, and what follows from it: the domains that steps lead to from there, each labelled reachable and never
+ * proved, since no step is called, and the steps that lead on but for one action the caller lacks. Each count and each record is within what the caller may read, at the level and in
+ * the window of time the read states, so a category with nothing in it doesn't say whether nothing is held or the caller may not read it.
+ */
+import * as z from "zod";
+import { AccessLevelSchema } from "./access-levels.js";
+import { CountedFields } from "./counted-pages.js";
+import { declareDomain } from "./declared-at.js";
+import type { TDomainDefinition } from "./domain-definition.js";
+import { DomainKeySchema } from "./domains.js";
+import { HOLDINGS_IN_ORDER } from "./holding.js";
+import { VERDICT } from "./protocol.js";
+import { IndividualAddressSchema } from "./references.js";
+import { TimeWindowSchema } from "../records/domains/time-window.js";
+import { StepMethodSchema } from "../steps/domains/step-method.js";
+
+/** The one label of a domain that steps lead to. It isn't a verdict: a verdict is of a statement that was checked. */
+export const REACHABLE = "reachable";
+
+/** The step a reader calls next, as every list of steps names it. */
+const calledStep = { method: StepMethodSchema, stepperName: z.string(), stepName: z.string() };
+/** A step that reaches a domain, with the domains it takes from what is held or reached in an earlier round, and those its caller supplies, since no step returns them. */
+const ReachingStepSchema = z.strictObject({ ...calledStep, from: z.array(DomainKeySchema), supplies: z.array(DomainKeySchema) });
+/** A domain that steps lead to from what is held, at the first round of steps that reaches it, with each step that returns it there. */
+const ReachedDomainSchema = z.strictObject({
+	domain: DomainKeySchema,
+	label: z.literal(REACHABLE),
+	round: z.number().int().positive(),
+	by: z.array(ReachingStepSchema).nonempty(),
+});
+/** The domains reached, the nearest first. The count is of every domain reached, also where the read lists only the nearest. */
+export const ReachableSchema = z.strictObject({ ...CountedFields, domains: z.array(ReachedDomainSchema) });
+export type TReachable = z.infer<typeof ReachableSchema>;
+/** A step that leads on to a domain nothing else reaches, but for the one action it requires that the caller lacks, at the round where what it takes is ready. */
+const LackingStepSchema = z.strictObject({ ...calledStep, requires: z.string().min(1), round: z.number().int().positive(), domains: z.array(DomainKeySchema).nonempty() });
+export const LackingSchema = z.strictObject({ ...CountedFields, steps: z.array(LackingStepSchema) });
+export type TLacking = z.infer<typeof LackingSchema>;
+
+/** A record held, by its address, which a page opens, and its title where its type declares one. A record that isn't settled states the verdict it is held at, and why. */
+const HeldRecordSchema = IndividualAddressSchema.extend({
+	title: z.string().optional(),
+	verdict: z.enum([VERDICT.unknown, VERDICT.contradiction, VERDICT.refuted]).optional(),
+	why: z.string().min(1).optional(),
+});
+export type THeldRecord = z.infer<typeof HeldRecordSchema>;
+/** What is held of one domain: how many, the latest of them, and in `values` what has no record of its own, such as an action the caller holds. */
+const HeldDomainSchema = z.strictObject({ domain: DomainKeySchema, ...CountedFields, records: z.array(HeldRecordSchema), values: z.array(z.string()).optional() });
+export type THeldDomain = z.infer<typeof HeldDomainSchema>;
+const HeldCategorySchema = z.strictObject({ category: z.enum(HOLDINGS_IN_ORDER), ...CountedFields, held: z.array(HeldDomainSchema) });
+export type THeldCategory = z.infer<typeof HeldCategorySchema>;
+
+export const DOMAIN_HOLDINGS = "holdings";
+export const HoldingsSchema = z
+	.strictObject({
+		principal: z.string().min(1).nullable().describe("The principal whose key the call proved, or null where it proved none."),
+		level: AccessLevelSchema.describe("The narrowest level the caller reads, which bounds each record and count."),
+		window: TimeWindowSchema.optional(),
+		categories: z.array(HeldCategorySchema).length(HOLDINGS_IN_ORDER.length),
+		reachable: ReachableSchema,
+		lacking: LackingSchema,
+	})
+	.describe("What a caller holds, by category, and the domains that steps lead to from there, each reachable and none proved.");
+export type THoldings = z.infer<typeof HoldingsSchema>;
+export const holdingsDomainDefinition: TDomainDefinition = declareDomain({
+	selectors: [DOMAIN_HOLDINGS],
+	schema: HoldingsSchema,
+	description: "What a caller holds and what it reaches from there",
+});

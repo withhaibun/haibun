@@ -245,8 +245,11 @@ export function actionsRequired(step: TRequirements): TAction[] {
 /** Returns the actions `stated` names: one, several, or an empty list where a call doesn't state any. */
 export const actionsOf = (stated: string | string[] | undefined): string[] => (stated === undefined ? [] : [stated].flat());
 
+/** Returns the actions a caller holding `held` lacks of those a call of `step` requires, in the order a gate checks them. */
+export const lackedActions = (held: string | string[] | undefined, step: TRequirements): TAction[] => actionsRequired(step).filter((action) => !allowsAction(held, action));
+
 /** Returns the first action a caller holding `held` lacks of those a call of `step` requires, or undefined where the caller holds each. */
-export const lackedAction = (held: string | string[] | undefined, step: TRequirements): TAction | undefined => actionsRequired(step).find((action) => !allowsAction(held, action));
+export const lackedAction = (held: string | string[] | undefined, step: TRequirements): TAction | undefined => lackedActions(held, step)[0];
 
 /** Returns whether a caller holding `held` may call `step`. It returns true where `lackedAction` returns undefined. A
  *  listing of a caller's steps calls this function, and so does a gate that reads only what a caller holds. The gate of a
@@ -255,7 +258,7 @@ export function mayCall(held: string | string[] | undefined, step: TRequirements
 	return lackedAction(held, step) === undefined;
 }
 
-/** Internal allowance matcher shared by `capabilityAllows`, `lackedAction`, `readCeilingOf`, and `mayReadAt`. */
+/** Internal allowance matcher shared by `capabilityAllows`, `lackedActions`, `readCeilingOf`, and `mayReadAt`. */
 function allowsAction(delegated: string | string[] | undefined, required: string): boolean {
 	if (!delegated) return false;
 	const asked = readLevelOf(required);

@@ -1,5 +1,6 @@
 /** The saved declaration type: statements a feature can declare, a waypoint with its proof and its wayfare or a type, parsed once as
  *  they are saved, which the instance states again from their statements as each feature starts after a restart. */
+import { HOLDING } from "./holding.js";
 import * as z from "zod";
 import { DECLARED_IN, PROV_PLAN } from "./vocabularies.js";
 import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "./resources.js";
@@ -34,6 +35,7 @@ export const savedDeclarationDomainDefinition: TDomainDefinition = declareDomain
 		"What a saved declaration declares, a waypoint with its proof and its wayfare or a type, as its statements in order. The statements are declared again when each feature starts after a restart.",
 	topology: {
 		persistedAs: SAVED_DECLARATION_LABEL,
+		holding: HOLDING.fact,
 		accessLevel: SAVED_DECLARATION_LEVEL,
 		type: PROV_PLAN,
 		id: "id",

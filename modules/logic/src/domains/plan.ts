@@ -3,6 +3,7 @@
  * principal that began it, and the facts its calls asserted. The step that begins a plan and the step that advances it write
  * the record at the read ceiling of their caller, and list the type as their change.
  */
+import { HOLDING } from "@haibun/core/lib/domains/holding.js";
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, FACT_LABEL, LinkRelations, PRINCIPAL_LABEL, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
@@ -32,6 +33,7 @@ export const planDomainDefinition: TDomainDefinition = declareDomain({
 	description: "A plan toward a goal: the goal, the principal that began it, and the facts its calls asserted",
 	topology: {
 		persistedAs: PLAN_LABEL,
+		holding: HOLDING.workspace,
 		type: PROV_PLAN,
 		id: PLAN_FIELD.id,
 		// A plan is written at the read ceiling of the caller that begins or advances it, which can be any level.

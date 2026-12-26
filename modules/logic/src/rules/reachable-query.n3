@@ -1,0 +1,8 @@
+# Each domain a caller reaches at its first round with the steps that reach it there, and each step that leads on but for its action
+# at each round before which what it takes is ready.
+@prefix h: <urn:haibun:> .
+@prefix log: <http://www.w3.org/2000/10/swap/log#> .
+{ ?D h:within ?M . ?N h:next ?M . ?scope log:notIncludes { ?D h:within ?N } . ?S h:callable true ; h:returns ?D ; h:takes ?Ins . (?Ins ?N) h:ready true }
+  => { ?S h:reaches (?D ?M) } .
+{ ?S h:lacks ?A ; h:returns ?D ; h:takes ?Ins . h:rounds h:last ?L . ?scope log:notIncludes { ?D h:within ?L } . ?N h:next ?M . (?Ins ?N) h:ready true }
+  => { ?S h:lacking (?D ?M) } .

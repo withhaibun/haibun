@@ -12,7 +12,7 @@ import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { RUN_AUTHORITY } from "@haibun/core/lib/domains/capability-context.js";
 import { LINT_FINDING, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
-import { cycleRefusal, goalFactsOf, noProducerRefusal, planOf, stepSignatures, unmetReason } from "../derivations/goals.js";
+import { cycleRefusal, goalFactsOf, noProducerRefusal, planOf, stepSignatures, suppliesOf, unmetReason } from "../derivations/goals.js";
 import { goalFacts } from "../derivations/goal-rules.js";
 import { reasoner } from "../root.js";
 import { goalProofs, lintFindings, planTakesRefusal, WINDOW_AS_OF } from "./goals.js";
@@ -82,13 +82,12 @@ const signatures = stepSignatures([new Shop()]);
 const byMethod = new Map(signatures.map((one) => [one.method, one]));
 /** Proves a goal where a fact holds of each domain given. */
 const prove = async (goal: string, domainsHeld: string[], held: string[]) => {
-	const facts = domainsHeld.map((domain) => ({ id: `fact-${domain}`, domain }));
-	const [proof] = await goalProofs(reasoner(), goalFactsOf(signatures, domains, held, facts, [goal]));
+	const [proof] = await goalProofs(reasoner(), goalFactsOf(signatures, domains, held, domainsHeld, [goal]));
 	if (proof === undefined) throw new Error(`the reasoner didn't return a proof of ${goal}`);
 	return proof;
 };
-const latest = new Map([["order", "o1"]]);
-const stepsOf = (proof: Awaited<ReturnType<typeof prove>>) => proof.plans.map((plan) => planOf(plan, byMethod, latest).steps.map((step) => step.stepName));
+const supplies = suppliesOf({ facts: [{ id: "o1", domain: "order" }], records: [] }, domains);
+const stepsOf = (proof: Awaited<ReturnType<typeof prove>>) => proof.plans.map((plan) => planOf(plan, byMethod, supplies).steps.map((step) => step.stepName));
 
 describe("goals over producer rules", () => {
 	it("generates the producer rules the removed products fields gave, from each form of contract.products", () => {
@@ -122,13 +121,13 @@ describe("goals over producer rules", () => {
 	it("binds a fact that holds and leaves only the steps after it", async () => {
 		const proof = await prove("receipt", ["order"], RUN_AUTHORITY);
 		expect(stepsOf(proof)).toEqual([["printReceipt"]]);
-		expect(planOf(proof.plans[0] ?? { argument: "" }, byMethod, latest).bindings).toEqual([{ kind: "fact", domain: "order", factId: "o1" }]);
+		expect(planOf(proof.plans[0] ?? { argument: "" }, byMethod, supplies).bindings).toEqual([{ kind: "fact", domain: "order", factId: "o1" }]);
 	});
 
 	it("proves a composite that steps don't return by its fields: a field with a range by its domain's plan, and one without by its caller", async () => {
 		const proof = await prove("delivery", [], RUN_AUTHORITY);
 		expect(stepsOf(proof)).toEqual([["fillCart", "placeOrder", "ship"]]);
-		const [binding] = planOf(proof.plans[0] ?? { argument: "" }, byMethod, latest).bindings;
+		const [binding] = planOf(proof.plans[0] ?? { argument: "" }, byMethod, supplies).bindings;
 		expect(binding).toMatchObject({ kind: "composite", domain: "shipment" });
 		expect(binding?.kind === "composite" ? binding.fields.map(({ fieldName, kind }) => [fieldName, kind]) : []).toEqual([
 			["order", "argument"],

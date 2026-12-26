@@ -3,7 +3,7 @@
  * reads the facts that hold a pattern's constants once, and a later read of the same constants returns them again.
  */
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
-import type { TQuadPattern } from "@haibun/core/lib/steps/domains/quad-types.js";
+import type { TQuadPattern, TRecordsPage } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { AccessQuery, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { actualityFeatureOf, calledParts, compareSeqPath, factSeqPath, SEQ_PATH_FIELD, seqPathDomainDefinition } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import type { TDomainMembers } from "@haibun/core/lib/domains/resources.js";
@@ -115,6 +115,17 @@ export class LogicStore {
 					.map((record) => ({ id: String(record[FACT_FIELD.id]), domain: String(record[FACT_FIELD.domain]) }))
 					.filter(({ id }) => heldAt({ subject: id, predicate: FACT_FIELD.domain, object: "", namedGraph: FACT_LABEL })),
 		};
+	}
+
+	/** Returns the latest records of `label` the caller reads, up to `most`, those of `window` where one is stated, with their count unless `skipCount`. */
+	latest(label: string, most: number, window: TTimeWindow | undefined, skipCount = false): Promise<TRecordsPage> {
+		return this.store.readRecords(GraphQuerySchema.parse({ label, bound: pageBound(most), accessLevel: AccessQuery.all, skipCount, ...(window === undefined ? {} : { window }) }));
+	}
+
+	/** Returns those of `names` whose record the caller doesn't read. */
+	async unread(names: readonly TRecordName[]): Promise<TRecordName[]> {
+		const read = await recordsNamed(this.store, names, AccessQuery.all, []);
+		return names.filter((name) => !read.has(curieOf(name)));
 	}
 
 	/** The records of a type whose field holds a value, each as its fields by name, at every level the caller holds. */

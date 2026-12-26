@@ -3,6 +3,7 @@
  * domain D and takes the domains D₁ … states the rule fact(D) ← fact(D₁) ∧ … ∧ do(s). This derivation writes the rules a
  * caller may use and the read of the domains a fact holds of as the engine's terms, reads a goal's proof back as a plan, and renders a failed proof's sub-goals as the statements that state them.
  */
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { AStepper } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { isPersisted } from "@haibun/core/lib/domains/resources.js";
@@ -16,7 +17,15 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { heldPerSteps } from "@haibun/core/lib/steps/derivations/held-per-entries.js";
 import { unwrap, unwrapToShape } from "@haibun/core/lib/domains/zod-unwrap.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
-import { FieldDomainSchema, type TBinding, type TCompositeRanges, type TFieldBinding, type TForwardAffordance, type TPlan } from "@haibun/core/lib/domains/goal-resolution.js";
+import {
+	FieldDomainSchema,
+	type TBinding,
+	type TCompositeRanges,
+	type TFieldBinding,
+	type TForwardAffordance,
+	type TPlan,
+	type TSupply,
+} from "@haibun/core/lib/domains/goal-resolution.js";
 import { DIFFERENT_BUILDS, type TGoalProof, type TProofNode } from "../domains/logic.js";
 import { UNMET_WHY, type TCompositeField, type TGoalFacts } from "./goal-rules.js";
 import type { TLintGraph } from "./lint-rules.js";
@@ -27,7 +36,28 @@ type TDomains = Record<string, TRegisteredDomain>;
 export type THeldFact = Pick<TFact, "id" | "domain">;
 
 /** A step's signature: its method, the domains it takes other than primitives, the domains it returns, and what a call of it requires. */
-type TStepSignature = Omit<TForwardAffordance, "readyToRun">;
+export type TStepSignature = Omit<TForwardAffordance, "readyToRun">;
+
+/** A record the reader holds, which supplies the domain of its type. */
+export type THeldIndividual = { readonly domain: string; readonly record: TIndividualAddress };
+/** What a reader holds, which a goal's proof and the closure of steps both start from: the products of steps, the latest first, and the latest record of each type that declares what
+ *  its reader holds. */
+export type THeld = { readonly facts: readonly THeldFact[]; readonly records: readonly THeldIndividual[] };
+
+/** Returns what supplies each domain `held` supplies: a domain by its latest fact, else by the record held of it, and each reference that names a record of a supplied domain by the
+ *  same. */
+// C-DECISION: a record held doesn't supply an address of any record, since a step that takes one doesn't say which type it needs.
+export function suppliesOf({ facts, records }: THeld, domains: TDomains): ReadonlyMap<string, TSupply> {
+	const own = new Map<string, TSupply>([
+		...records.map(({ domain, record }): [string, TSupply] => [domain, { kind: "record", record }]),
+		...facts.toReversed().map(({ domain, id }): [string, TSupply] => [domain, { kind: "fact", factId: id }]),
+	]);
+	const named = Object.entries(referencesOf(domains)).flatMap(([reference, target]): [string, TSupply][] => {
+		const supply = own.get(target);
+		return supply === undefined ? [] : [[reference, supply]];
+	});
+	return new Map([...named, ...own]);
+}
 
 function signaturesOf(steppers: readonly AStepper[]): TStepSignature[] {
 	return declaredSteps(steppers).map(({ stepperName, actionName: stepName, step }) => {
@@ -60,24 +90,42 @@ function compositeFields(domain: TRegisteredDomain | undefined, domains: TDomain
 	});
 }
 
-/** What a proof of `goals` reads for a caller holding `held`: the producer rules of the steps it may call, each domain a step
- *  returns, each composite's fields, and the domains of which `facts` hold. A proof reads the facts once, so its size follows the
- *  domains, not the facts. */
-export function goalFactsOf(
-	signatures: readonly TStepSignature[],
-	domains: TDomains,
-	held: string | string[] | undefined,
-	facts: readonly THeldFact[],
-	goals: readonly string[],
-): TGoalFacts {
-	const producers = signatures.filter((one) => mayCall(held, one)).flatMap((one) => one.outputDomains.map((output) => ({ method: one.method, output, inputs: one.inputDomains })));
-	const composites = Object.fromEntries(
+/** Returns each domain a step returns that a reader proves as a goal or reaches. A step that returns a reference to a record returns the record's domain too, so the reference isn't one. */
+export function goalDomains(signatures: readonly TStepSignature[], domains: TDomains): string[] {
+	const references = referencesOf(domains);
+	return [...new Set(signatures.flatMap((one) => one.outputDomains))].filter((domain) => references[domain] === undefined);
+}
+
+/** The fields of each domain whose schema is an object with fields. */
+export const compositesOf = (domains: TDomains): Record<string, readonly TCompositeField[]> =>
+	Object.fromEntries(
 		Object.keys(domains).flatMap((key) => {
 			const fields = compositeFields(domains[key], domains);
 			return fields.length === 0 ? [] : [[key, fields]];
 		}),
 	);
-	return { producers, produced: [...new Set(signatures.flatMap((one) => one.outputDomains))], composites, held: [...new Set(facts.map(({ domain }) => domain))], goals };
+
+/** The domain each reference names a record of, by the reference's key. */
+export const referencesOf = (domains: TDomains): Record<string, string> =>
+	Object.fromEntries(
+		Object.entries(domains).flatMap(([key, domain]) => {
+			const target = refTargetOf(domain, domains);
+			return target === undefined ? [] : [[key, target]];
+		}),
+	);
+
+/** What a proof of `goals` reads for a caller that holds the actions `held`: the producer rules of the steps it may call, each domain a step
+ *  returns, each composite's fields, and the domains `supplied` to it. A proof reads the domains and not what supplies them, so its size follows the
+ *  domains. */
+export function goalFactsOf(
+	signatures: readonly TStepSignature[],
+	domains: TDomains,
+	held: string | string[] | undefined,
+	supplied: Iterable<string>,
+	goals: readonly string[],
+): TGoalFacts {
+	const producers = signatures.filter((one) => mayCall(held, one)).flatMap((one) => one.outputDomains.map((output) => ({ method: one.method, output, inputs: one.inputDomains })));
+	return { producers, produced: [...new Set(signatures.flatMap((one) => one.outputDomains))], composites: compositesOf(domains), held: [...supplied], goals };
 }
 
 /** The step graph the lint reads: each step's domains, each domain's place in the graph, each reference, each union's parts, each
@@ -98,10 +146,7 @@ export function stepGraph(signatures: readonly TStepSignature[], domains: TDomai
 				persisted,
 			};
 		}),
-		refs: Object.entries(domains).flatMap(([key, domain]) => {
-			const target = refTargetOf(domain, domains);
-			return target === undefined ? [] : [[key, target] as [string, string]];
-		}),
+		refs: Object.entries(referencesOf(domains)),
 		parts: keys.flatMap((key) => (domainParts(key).length > 1 ? domainParts(key).map((part) => [key, part] as [string, string]) : [])),
 		ranges: Object.entries(domains).flatMap(([key, domain]) => fieldRangesOf(domain, domains).map((range) => [key, range] as [string, string])),
 		address: DOMAIN_INDIVIDUAL_ADDRESS,
@@ -118,8 +163,8 @@ export const compositeRanges = (domains: TDomains): TCompositeRanges =>
 
 /** The steps on offer: each step the caller may call that takes or returns a domain, ready where each domain it takes holds,
  *  is written by its caller, or isn't returned by a step. */
-export function forwardOf(signatures: readonly TStepSignature[], facts: readonly THeldFact[], held: string | string[] | undefined): TForwardAffordance[] {
-	const asserted = new Set(facts.map((fact) => fact.domain));
+export function forwardOf(signatures: readonly TStepSignature[], supplied: Iterable<string>, held: string | string[] | undefined): TForwardAffordance[] {
+	const asserted = new Set(supplied);
 	const produced = new Set(signatures.flatMap((one) => one.outputDomains));
 	return signatures
 		.filter((one) => mayCall(held, one) && one.inputDomains.length + one.outputDomains.length > 0)
@@ -129,21 +174,19 @@ export function forwardOf(signatures: readonly TStepSignature[], facts: readonly
 type TFlat = { steps: TPlan["steps"]; bindings: TBinding[] };
 
 /** A proof that holds as a plan: the steps it leaves to call, in the order their products are taken, and how each input holds,
- *  a domain a fact holds of by the latest fact of that domain. */
-export function planOf(proof: TProofNode, byMethod: ReadonlyMap<string, TStepSignature>, latest: ReadonlyMap<string, string>): TPlan {
+ *  a domain the reader holds by what `supplies` states of it. */
+export function planOf(proof: TProofNode, byMethod: ReadonlyMap<string, TStepSignature>, supplies: ReadonlyMap<string, TSupply>): TPlan {
 	const flat = (node: TProofNode): TFlat => {
 		if ("fact" in node)
-			return {
-				steps: [],
-				bindings: [{ kind: "fact", domain: DomainKeySchema.parse(node.fact), factId: valueAt(latest, node.fact, "the latest fact of a domain the engine read") }],
-			};
+			return { steps: [], bindings: [{ domain: DomainKeySchema.parse(node.fact), ...valueAt(supplies, node.fact, "what supplies a domain the engine read as held") }] };
 		if ("argument" in node) return { steps: [], bindings: [{ kind: "argument", domain: DomainKeySchema.parse(node.argument) }] };
 		if ("composite" in node) {
 			const fields = node.fields.map((field) => ({ field, sub: flat(field.proof) }));
 			const bound = fields.map(({ field, sub }): TFieldBinding => {
 				const base = { fieldName: field.name, fieldDomain: FieldDomainSchema.parse(field.domain), fieldType: field.type, optional: field.optional };
 				const leaf = sub.bindings[0];
-				if (leaf?.kind === "fact") return { ...base, kind: "fact", factId: leaf.factId };
+				if (leaf?.kind === "fact") return { ...base, kind: leaf.kind, factId: leaf.factId };
+				if (leaf?.kind === "record") return { ...base, kind: leaf.kind, record: leaf.record };
 				return leaf?.kind === "composite" ? { ...base, kind: "composite", fields: leaf.fields } : { ...base, kind: "argument" };
 			});
 			return { steps: fields.flatMap(({ sub }) => sub.steps), bindings: [{ kind: "composite", domain: DomainKeySchema.parse(node.composite), fields: bound }] };
@@ -156,15 +199,6 @@ export function planOf(proof: TProofNode, byMethod: ReadonlyMap<string, TStepSig
 	};
 	return flat(proof);
 }
-
-/** A goal proved alone returns its plans and its facts; a goal whose every plan is one step that takes only arguments repeats a
- *  step on offer. */
-export const isTrivial = (plans: readonly TPlan[]): boolean =>
-	plans.every(
-		(plan) =>
-			plan.steps.length <= 1 &&
-			plan.bindings.every((binding) => binding.kind === "argument" || (binding.kind === "composite" && binding.fields.every((field) => field.kind === "argument"))),
-	);
 
 /** The refusal of a sub-goal over `domain` that no step the caller may call returns. */
 export const noProducerRefusal = (domain: string): string =>

@@ -7,6 +7,7 @@ import { ACCESS_BROADEST_FIRST, type AccessLevel } from "./access-levels.js";
 import { HAIBUN_PREFIX, RESOURCE_LABEL } from "./resource-identity.js";
 import { HAS_BODY_EDGE, OWNED_BODY } from "./record-labels.js";
 import { isHostOnly, LinkRelations, REL_CONTEXT, statesAuthority, type TRel } from "./link-relations.js";
+import type { THolding } from "./holding.js";
 import type { TIncomingTally, TIndexView, TOfferedCall } from "./index-view.js";
 import type { TRegisteredDomain } from "./domain-definition.js";
 
@@ -346,6 +347,9 @@ export type THypermediaTopology = {
 	/** Set where the type's records are what a protocol or a store keeps to do its work, which a person doesn't read for itself, as a
 	 *  Body that holds a record's text or a key a session keeps is. A reader doesn't react to or tag them (`annotatableTypes`). */
 	plumbing?: true;
+	/** What a caller that reads the type's records holds by them, as `show holdings` groups what a proof of the caller's starts from (`HOLDING`). Absent means a record of the type isn't
+	 *  something its reader holds, such as a page it visited. */
+	holding?: THolding;
 	/** Set where the type's records are written by the code that keeps them alone: every store refuses a write or a removal of one outside its write path (`refuseEngineWrite`). A type of which
 	 *  only some properties or edges are so marks each of those instead, and a store refuses a write that changes one and a removal of a record that holds one. */
 	writtenByEngine?: TWrittenByEngine;

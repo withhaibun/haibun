@@ -93,6 +93,7 @@
 	"LogicStepper.requirementDerivation": "Read:private",
 	"LogicStepper.resolve": "Read:public",
 	"LogicStepper.showDerivation": "Read:public",
+	"LogicStepper.showHoldings": "Read:public",
 	"LogicStepper.showUnification": "Read:public",
 	"LogicStepper.some": "Read:public",
 	"LogicStepper.someOf": "Read:public",

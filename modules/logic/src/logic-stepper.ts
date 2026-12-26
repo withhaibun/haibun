@@ -50,6 +50,8 @@ import type { TClaimScope } from "./pipelines/reason.js";
 import { claimEntailment, instanceChecked, retrievalChecked, subsumptionChecked } from "./pipelines/claims.js";
 import { featureClaim } from "./pipelines/feature-claims.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
+import { DOMAIN_HOLDINGS, holdingsDomainDefinition } from "@haibun/core/lib/domains/holdings.js";
+import { holdingsOf } from "./pipelines/holdings.js";
 import { DOMAIN_TIME_WINDOW } from "@haibun/core/lib/records/domains/time-window.js";
 import {
 	DOMAIN_CLAIM,
@@ -141,6 +143,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				plan: "plan",
 				advancePlan: "advance plan",
 				showUnification: "show unification",
+				showHoldings: "show holdings",
 				showDerivation: "show derivation of",
 				recordedDerivation: "derivation of step",
 				requirementDerivation: "derivation of requirement",
@@ -157,6 +160,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				...logicDomainDefinitions,
 				...readingDomainDefinitions,
 				...goalDomainDefinitions,
+				holdingsDomainDefinition,
 				...reasoningDomainDefinitions,
 				// The EARL assertions of the claims about the records an assumed step wrote, which dispatch writes.
 				...earlDomainDefinitions,
@@ -331,6 +335,14 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				"Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step, or in a window of time. Actuality records a call of it, and its products open the Unification view. The view reads it again after a step to follow actuality, and a call that requests a read isn't recorded.",
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_UNIFICATION },
 			action: ({ window }, featureStep) => unificationAt(this.goalScope(), featureStep, { asOf: stepAsOf(), window }, taskStatesPorts(this.getWorld())),
+		},
+		showHoldings: {
+			gwta: `show holdings( in window {window: ${DOMAIN_TIME_WINDOW}})?`,
+			readsRecordsAt: Access.public,
+			description:
+				"Returns what the caller holds, by category: who it is, the actions and capabilities it holds, its credentials, the facts it reads, the work that is open, and what of these isn't settled. From the domains held it returns each domain that steps lead to, labelled reachable and not proved, since no step is called, and each step that leads on but for one action the caller lacks. Each record and count is one the caller reads, within the window of time where the line states one.",
+			contract: { products: DOMAIN_HOLDINGS },
+			action: async ({ window }) => actionOKWithProducts(await holdingsOf(this.goalScope(), window, taskStatesPorts(this.getWorld()))),
 		},
 		showDerivation: {
 			capability: READS_NOTHING_ITSELF,

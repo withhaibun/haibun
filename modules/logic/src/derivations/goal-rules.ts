@@ -13,7 +13,7 @@ import { listItems, literalOf, pattern, patternText, termIn, type TN3List, type 
 const { namedNode, literal } = DataFactory;
 const h = termIn(REASONER_NAMESPACE);
 /** The terms of a goal's facts and of what the query selects, as `src/rules/goals.n3` names them. */
-const GOAL_TERM = {
+export const GOAL_TERM = {
 	produced: h("Produced"),
 	producers: h("producers"),
 	takes: h("takes"),

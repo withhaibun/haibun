@@ -265,6 +265,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 	#bindingsTpl(bindings: readonly TBinding[], path: readonly string[]): TemplateResult {
 		const bindingTpl = (binding: TBinding, i: number): TemplateResult => {
 			if (binding.kind === "fact") return html`<span class="binding-fact">${domainRef(binding.domain)}#${safeHTML(factIdRef(binding.factId))}</span>`;
+			if ("record" in binding) return html`<span class="binding-fact">${domainRef(binding.domain)}: ${recordRef(binding.record)}</span>`;
 			if (binding.kind === "composite") return this.#compositeTpl(binding.domain, binding.fields, [...path, String(i)]);
 			return html`<span class="binding-arg">${domainRef(binding.domain)} (you supply)</span>`;
 		};
@@ -277,6 +278,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 		const { closedBindings } = this.state;
 		const valueTpl = (field: TFieldBinding): TemplateResult => {
 			if (field.kind === "fact") return html`${safeHTML(factIdRef(field.factId))}`;
+			if ("record" in field) return recordRef(field.record);
 			if (field.kind === "composite") return this.#compositeTpl(field.fieldDomain || domain, field.fields, [...path, domain, field.fieldName]);
 			return html`<code class="binding-arg">(you supply)</code>`;
 		};

@@ -6,6 +6,7 @@
  * module of their own that page bundles don't include.
  */
 import * as z from "zod";
+import { HOLDING } from "./holding.js";
 import {
 	NAMESPACE,
 	OA_FRAGMENT_SELECTOR,
@@ -78,6 +79,7 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 		"A person or service that acts in this system: the author of records, notes and decisions. Each is identified by a DID. A DID is a decentralized identifier: a stable web address of its own (written did:…) that anyone can look up to find the keys with which it signs. A central directory doesn't assign these identities. A published identity is public, and a key that only a private record names is private.",
 	topology: {
 		persistedAs: PRINCIPAL_LABEL,
+		holding: HOLDING.identity,
 		type: SEC_CONTROLLER,
 		// A Principal is the responsible agent every persisted node is attributed to (prov:wasAttributedTo, range
 		// prov:Agent). Declaring sec:Controller a kind of prov:Agent makes that attribution well-formed against the rel's range.

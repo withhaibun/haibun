@@ -1,0 +1,19 @@
+# What a caller reaches from the domains it holds, over the steps it may call: goals.n3's producer rules read forward, so a domain
+# is reached here exactly where a goal of it has a plan there. A step applies at a round where each domain it takes is within the
+# round before it, or is supplied: a domain steps don't return is its caller's argument. The rounds are a finite list the facts
+# state, a domain within a round is within each later one, and a step's call isn't made, so a cycle of contracts adds nothing and
+# the closure ends. A step the caller may not call, whose inputs are within a round and which returns a domain no round reaches,
+# leads on but for its action, and what it returns isn't followed.
+@prefix h: <urn:haibun:> .
+@prefix list: <http://www.w3.org/2000/10/swap/list#> .
+@prefix log: <http://www.w3.org/2000/10/swap/log#> .
+
+{ ?S h:takes ?Ins . ?Ins list:member ?D . ?scope log:notIncludes { ?D a h:Produced } . ?scope log:notIncludes { ?D h:held true } } => { ?D h:supplied true } .
+{ ?D h:held true . h:rounds h:first ?N } => { ?D h:within ?N } .
+{ ?D h:within ?N . ?N h:next ?M } => { ?D h:within ?M } .
+{ ?S h:callable true ; h:takes ?Ins ; h:returns ?D . ?N h:next ?M . (?Ins ?N) h:ready true } => { ?D h:within ?M } .
+
+# The domains a step takes are ready at a round where each is within it or supplied.
+{ (() ?N) h:ready true } <= {} .
+{ (?Ins ?N) h:ready true } <= { ?Ins list:firstRest (?D ?R) . ?D h:within ?N . (?R ?N) h:ready true } .
+{ (?Ins ?N) h:ready true } <= { ?Ins list:firstRest (?D ?R) . ?D h:supplied true . (?R ?N) h:ready true } .

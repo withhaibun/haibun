@@ -26,8 +26,7 @@ import { TestRequirements } from "./requirements.js";
 import { criteriaLinks } from "@haibun/core/lib/records/pipelines/criteria-links.js";
 import { criteriaOf } from "@haibun/core/lib/records/derivations/criteria.js";
 import { inCall, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
-import { DOMAIN_DOMAIN_KEY, refTargetOf } from "@haibun/core/lib/domains/domains.js";
-import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
+import { DOMAIN_DOMAIN_KEY } from "@haibun/core/lib/domains/domains.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, producingStepRecord, stepRecordOf } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import {
@@ -39,13 +38,14 @@ import {
 	type TGoalResolution,
 	type TLintFinding,
 } from "@haibun/core/lib/domains/goal-resolution.js";
-import { compositeRanges, forwardOf, goalFactsOf, isTrivial, planOf, stepGraph, stepSignatures, unmetReason, type THeldFact } from "../derivations/goals.js";
+import { compositeRanges, forwardOf, goalDomains, goalFactsOf, planOf, stepGraph, stepSignatures, suppliesOf, unmetReason, type THeld } from "../derivations/goals.js";
 import { goalFacts, goalProofsOf, type TGoalFacts } from "../derivations/goal-rules.js";
 import { lintFacts, lintFindingsOf } from "../derivations/lint-rules.js";
 import { RULE_SET } from "../domains/reasoning.js";
 import { derivedOf, heldDerivations, type THeldDerivations } from "./held-derivations.js";
 import type { TGoalProof } from "../domains/logic.js";
 import type { TReasoner } from "../ports.js";
+import { HeldReads, type TFactsRead } from "./held.js";
 import { LogicStore } from "./reads.js";
 import { PLAN_FIELD, PLAN_LABEL, PlanRecordSchema, type TPlanRecord } from "../domains/plan.js";
 
@@ -59,32 +59,30 @@ export const goalProofs = async (reasoner: TReasoner, facts: TGoalFacts, held?: 
 
 const storeOf = ({ ctx }: TGoalScope): IQuadStore => ctx.world.shared.getStore();
 
-/** Proves each goal over the products of steps `facts` holds, and returns its resolution. */
-async function resolutions(scope: TGoalScope, goals: readonly string[], facts: readonly THeldFact[]): Promise<TGoalResolution[]> {
+/** Proves each goal from what the caller holds, `from`, and returns its resolution. */
+async function resolutions(scope: TGoalScope, goals: readonly string[], from: THeld): Promise<TGoalResolution[]> {
 	const { steppers, world } = scope.ctx;
 	const signatures = stepSignatures(steppers);
 	const byMethod = new Map(signatures.map((one) => [one.method, one]));
-	const byDomain = Map.groupBy(facts, (fact) => fact.domain);
-	const latest = new Map(facts.toReversed().map((fact) => [fact.domain, fact.id]));
-	const proofs = await goalProofs(scope.reasoner, goalFactsOf(signatures, world.domains, scope.held, facts, goals), heldDerivations(scope.ctx.registry));
+	const byDomain = Map.groupBy(from.facts, (fact) => fact.domain);
+	const supplies = suppliesOf(from, world.domains);
+	const proofs = await goalProofs(scope.reasoner, goalFactsOf(signatures, world.domains, scope.held, supplies.keys(), goals), heldDerivations(scope.ctx.registry));
 	return proofs.map((proof) => {
-		const plans = proof.plans.map((plan) => planOf(plan, byMethod, latest));
+		const plans = proof.plans.map((plan) => planOf(plan, byMethod, supplies));
 		const verdict = proof.held ? VERDICT.proved : VERDICT.unknown;
 		const unplanned = !proof.held && plans.length === 0;
 		const unmet = unplanned ? { unmet: unmetReason(proof), unmetChain: proof.unmet.map((node) => ("do" in node ? node.domain : node.unmet)) } : {};
-		const factIds = proof.held ? valueAt(byDomain, proof.goal, "the facts of a goal the engine holds").map((fact) => fact.id) : [];
-		return GoalResolutionSchema.parse({ goal: proof.goal, verdict, factIds, plans, ...unmet });
+		const supply = proof.held ? valueAt(supplies, proof.goal, "what supplies a goal the engine holds") : undefined;
+		const factIds = (byDomain.get(proof.goal) ?? []).map((fact) => fact.id);
+		return GoalResolutionSchema.parse({ goal: proof.goal, verdict, factIds, ...(supply?.kind === "record" ? { record: supply.record } : {}), plans, ...unmet });
 	});
 }
 
 /** Why a goal doesn't hold, as its resolution states it: the goal it couldn't prove, or a plan without a step to take. */
 const unmetOf = ({ goal, unmet }: TGoalResolution): string => (unmet === undefined ? `its plan for ${goal} has no step to take` : unmet);
 
-/** Proves a goal over the facts the store holds now. */
-async function resolutionOf(scope: TGoalScope, goal: string): Promise<TGoalResolution> {
-	const reader = new LogicStore(storeOf(scope)).reader();
-	return itemAt(await resolutions(scope, [goal], await reader.products(actualityFeatureOf(scope.ctx.world.tag))), 0);
-}
+/** Proves a goal from what its caller holds now. */
+const resolutionOf = async (scope: TGoalScope, goal: string): Promise<TGoalResolution> => itemAt(await resolutions(scope, [goal], await new HeldReads(scope.ctx.world).by({})), 0);
 
 /** Proves a step of a plan under the step that calls it, through the path every surface proves a step by, with the input its
  *  declaration validates. Returns its result and the id of its products' fact. */
@@ -97,7 +95,7 @@ async function proveUnder(ctx: DispatchContext, parent: TFeatureStep, method: st
 }
 
 /** Proves a goal under the step `pattern` states. A proved goal returns its proof as statements in proof order: the line that
- *  asserted its fact, then the goal's statement. A goal without a fact or a plan is unknown, and its first unproved sub-goal is
+ *  asserted its fact, then the goal's statement. A goal proved by a record the caller holds states the record. A goal without either or a plan is unknown, and its first unproved sub-goal is
  *  proved under the step, so the sub-goal's record states why. */
 export async function resolved(scope: TGoalScope, parent: TFeatureStep, goal: string, pattern: string): Promise<TActionResult> {
 	const resolution = await resolutionOf(scope, goal);
@@ -181,7 +179,7 @@ async function planProducts(scope: TGoalScope, line: string, plan: string, goal:
 /** Begins a plan toward a goal that isn't proved, under the principal that begins it, named by the record of the step. */
 export async function planBegun(scope: TGoalScope, parent: TFeatureStep, goal: string): Promise<TActionResult> {
 	if ((await resolutionOf(scope, goal)).verdict === VERDICT.proved)
-		return actionNotOK(`\`${parent.in}\` doesn't need a plan because a fact of ${goal} already exists. Read it with \`resolve "${goal}"\`.`);
+		return actionNotOK(`\`${parent.in}\` doesn't need a plan because ${goal} already holds. Read it with \`resolve "${goal}"\`.`);
 	const plan = stepRecordOf(scope.ctx.world.tag, parent.seqPath);
 	const owner = inCall()?.principal;
 	await writePlan(scope, plan, { goal, factIds: [], ...(owner === undefined ? {} : { owner }) });
@@ -211,32 +209,27 @@ export async function planAdvanced(scope: TGoalScope, parent: TFeatureStep, plan
 
 /** The issue of a read of the unification that states both a step and a window of time. */
 export const WINDOW_AS_OF = "as of a step reads the facts that held at that step, and a window reads those written within a time, so state one of the two";
-/** What a read of the unification narrows its facts to: those that held at a step, or those within a window of time. */
-export type TFactsRead = { asOf: readonly number[] | undefined; window: TTimeWindow | undefined };
 
-/** The steps on offer and the resolution of each goal a step returns, over the facts that held at `asOf`, or in `window`, where one is stated. A
- *  goal whose every plan is one step on offer is left out, and a fact whose id doesn't name a step holds at every step. */
-async function snapshotOf(scope: TGoalScope, { asOf, window }: TFactsRead) {
+/** The steps on offer and the resolution of each goal a step returns, from what the caller holds, at `asOf` or within `window` where one is stated. A
+ *  fact whose id doesn't name a step holds at every step. */
+async function snapshotOf(scope: TGoalScope, read: TFactsRead) {
 	const { steppers, world } = scope.ctx;
-	const reader = new LogicStore(storeOf(scope)).reader(asOf);
-	const facts = await reader.products(actualityFeatureOf(world.tag), window);
+	const { window } = read;
+	const held = await new HeldReads(world).by(read);
+	const supplied = [...suppliesOf(held, world.domains).keys()];
 	const signatures = stepSignatures(steppers);
-	// A reference names a record of its target, so the goal is the target where a step returns it.
-	const isReference = (domain: string) => world.domains[domain] !== undefined && refTargetOf(world.domains[domain], world.domains) !== undefined;
-	const goals = [...new Set(signatures.flatMap((one) => one.outputDomains))].filter((domain) => !isReference(domain));
-	const goalsOf = (await resolutions(scope, goals, facts)).flatMap((resolution) => {
-		if (resolution.unmet === undefined && isTrivial(resolution.plans)) return [];
+	const goalsOf = (await resolutions(scope, goalDomains(signatures, world.domains), held)).map((resolution) => {
 		const domain = world.domains[resolution.goal];
 		const description = domain?.description ?? domain?.schema.description;
 		if (description === undefined)
 			throw new Error(`The goal ${resolution.goal} has no description. Describe its schema with .describe("…"), or set description on its domain definition.`);
-		return [{ domain: resolution.goal, description, resolution }];
+		return { domain: resolution.goal, description, resolution };
 	});
 	return {
-		forward: forwardOf(signatures, facts, scope.held),
+		forward: forwardOf(signatures, supplied, scope.held),
 		goals: goalsOf,
-		satisfiedDomains: [...new Set(facts.map((fact) => fact.domain))].sort(),
-		satisfiedFacts: Object.fromEntries([...Map.groupBy(facts, (fact) => fact.domain)].map(([domain, held]) => [domain, held.map((fact) => fact.id)])),
+		satisfiedDomains: supplied.sort(),
+		satisfiedFacts: Object.fromEntries([...Map.groupBy(held.facts, (fact) => fact.domain)].map(([domain, facts]) => [domain, facts.map((fact) => fact.id)])),
 		composites: compositeRanges(world.domains),
 		[ACTUALITY_FIELD]: actualityFeatureOf(world.tag),
 		...(window === undefined ? {} : { window }),

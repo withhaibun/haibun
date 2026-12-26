@@ -28,6 +28,7 @@ import {
 	LAST_EVALUATION_HOLDS,
 	NO_CAUSE_RECORDED,
 	NOT_ASSERTED,
+	RECORD_HELD,
 	NOT_EVALUATED_YET,
 	NOTHING_JUDGES,
 	PROOF_HOLDS,
@@ -247,6 +248,9 @@ describe("the entries of the unification", () => {
 			states: [{ text: "Audit report" }],
 		});
 		expect(relation(held, ENTRY_RELATION.provedBy)?.to).toEqual([{ fact: "f-1" }, { fact: "f-2" }]);
+		const record = { persistedAs: "report", id: "r1" };
+		const ofRecord = only({ goals: [goal({ verdict: VERDICT.proved, record })] });
+		expect([ofRecord.why, relation(ofRecord, ENTRY_RELATION.provedBy)?.to]).toEqual([RECORD_HELD, [{ record, name: "r1" }]]);
 		const lacking = only({ goals: [goal({ unmet: "no step makes a key", unmetChain: ["report-vertex", "key-vertex"] })] });
 		expect([lacking.name, lacking.why]).toEqual(["report", "no step this page may call returns key-vertex, which it needs"]);
 		expect(lacking.reach(nodeLinks(new Set(), { typeOf, stepShownAs: () => "Step" }))).toMatchObject({ paths: [], none: noStepReturnsSaid("key-vertex") });

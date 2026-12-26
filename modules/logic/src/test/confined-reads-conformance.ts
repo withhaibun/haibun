@@ -6,8 +6,8 @@
 import { describe, expect, it } from "vitest";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { runSteppers } from "@haibun/core/lib/actuality/domains/world.js";
-import { actionsRequired, requestsRead } from "@haibun/core/lib/domains/actions.js";
-import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { actionsRequired, isRead } from "@haibun/core/lib/domains/actions.js";
+import { callerAt, runInCall, runUnrecorded } from "@haibun/core/lib/domains/capability-context.js";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { principalAddress, SOFTWARE_AGENT_KIND } from "@haibun/core/lib/domains/principal-record.js";
 import { OK, Origin } from "@haibun/core/lib/domains/protocol.js";
@@ -48,21 +48,21 @@ type TConfinedReads = { uncalled: string[]; telling: Record<string, { before: st
 const OF_THE_CALL: ReadonlySet<string> = new Set(["_seqPath", "seqPath"]);
 const said = (answer: unknown): string => JSON.stringify(answer, (key, value) => (OF_THE_CALL.has(key) ? undefined : value));
 
-/** Walks the reads of `world` under the step `walk`, apart from those that also read what the instance itself holds, which the gate refuses to such a caller, and those whose call leaves a
- *  record, which a later read of the walk returns. `calls` states the arguments of a call of each read, by its method, as a caller states them, and a call whose arguments don't
- *  validate throws. */
+/** Walks the reads of `world` under the step `walk`, apart from those that also read what the instance itself holds, which the gate refuses to such a caller. Each call leaves no
+ *  record, as a view that follows actuality reads its step, since a later read of the walk returns what an earlier call records. `calls` states the arguments of a call of each read,
+ *  by its method, as a caller states them, and a call whose arguments don't validate throws. */
 async function confinedReads(world: TWorld, walk: TFeatureStep, calls: TReadCalls): Promise<TConfinedReads> {
 	const store = world.shared.getStore();
 	await store.create(principalAt("did:example:read", Access.public));
 	const reads = runRegistry(world)
 		.list()
-		.filter(({ descriptor, stepDef }) => stepDef !== undefined && requestsRead(stepDef) && descriptor.readsRecordsAt !== undefined && descriptor.readsAt === undefined);
+		.filter(({ descriptor, stepDef }) => stepDef !== undefined && isRead(stepDef) && descriptor.readsRecordsAt !== undefined && descriptor.readsAt === undefined);
 	const answers = async (confined: boolean): Promise<Map<string, string>> => {
 		const found = new Map<string, string>();
 		for (const { descriptor } of reads) {
 			const input = calls[descriptor.method];
 			if (input === undefined) continue;
-			const read = () => StepCalls.of(world, runSteppers(world)).stated(descriptor.method, input);
+			const read = () => runUnrecorded(() => StepCalls.of(world, runSteppers(world)).stated(descriptor.method, input));
 			const made = confined ? () => runInCall(callerAt({ held: actionsRequired(descriptor), principal: MEMBER, audience: AUDIENCE }), read) : read;
 			found.set(descriptor.method, await made().then(({ result }) => said(result.ok ? result.products : result.errorMessage)));
 		}
@@ -112,6 +112,8 @@ const CALLS: TReadCalls = {
 	"LogicStepper-individualIsA": { address: ADDRESS, expression: PRINCIPAL_LABEL },
 	"LogicStepper-everyIsA": { sub: PRINCIPAL_LABEL, sup: "Note" },
 	"LogicStepper-someOf": { expression: `${PRINCIPAL_LABEL} and (id value "${UNREAD_RECORD.id}")` },
+	"LogicStepper-showUnification": {},
+	"LogicStepper-showHoldings": {},
 	"LogicStepper-featureEntails": { feature: "/features/none.feature.ts", claim: "controller(x, y)" },
 	"ResourcesStepper-annotations": UNREAD_RECORD,
 	"ResourcesStepper-checkCitations": {},
@@ -127,12 +129,13 @@ const CALLS: TReadCalls = {
 	"VariablesStepper-matches": { value: `{${UNREAD_VARIABLE}.id}`, pattern: "did:*" },
 };
 
-/** The reads whose answer comes from records of a type of their own, such as an assertion or a step's record, so neither the record nor the variable changes it. */
+/** The reads whose answer comes from records of a type of their own, such as an assertion, a step's record, or a type a step returns, which holds a goal of the unification, so neither the record nor the variable changes it. */
 const OF_OTHER_TYPES: readonly string[] = [
 	"Haibun-assuming",
 	"Haibun-statesOutcome",
 	"LogicStepper-recordedDerivation",
 	"LogicStepper-requirementDerivation",
+	"LogicStepper-showUnification",
 	"LogicStepper-featureEntails",
 	"ResourcesStepper-annotations",
 	"ResourcesStepper-checkCitations",

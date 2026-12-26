@@ -35,20 +35,25 @@ declare module "./domains.js" {
 	}
 }
 
-/** A composite field's binding: a fact, a value a caller supplies, or the bindings of a composite's own fields. */
 /** A composite field's domain, or empty for a primitive field that doesn't state one. */
 export const FieldDomainSchema = DomainKeySchema.or(z.literal(""));
 const fieldBase = { fieldName: z.string(), fieldDomain: FieldDomainSchema, fieldType: z.string(), optional: z.boolean() };
 type TFieldBase = { fieldName: string; fieldDomain: TDomainKey | ""; fieldType: string; optional: boolean };
-export type TFieldBinding = TFieldBase & ({ kind: "fact"; factId: string } | { kind: "argument" } | { kind: "composite"; fields: TFieldBinding[] });
+/** What supplies a domain a step takes: the fact a step's product asserted, or a record the reader holds. */
+const suppliedBy = { fact: { kind: z.literal("fact"), factId: z.string() }, record: { kind: z.literal("record"), record: IndividualAddressSchema } };
+export type TSupply = { kind: "fact"; factId: string } | { kind: "record"; record: TIndividualAddress };
+/** A composite field's binding: what supplies it, a value its caller supplies, or the bindings of a composite's own fields. */
+export type TFieldBinding = TFieldBase & (TSupply | { kind: "argument" } | { kind: "composite"; fields: TFieldBinding[] });
 const FieldBindingSchema: z.ZodType<TFieldBinding> = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal("fact"), ...fieldBase, factId: z.string() }).strict(),
+	z.object({ ...suppliedBy.fact, ...fieldBase }).strict(),
+	z.object({ ...suppliedBy.record, ...fieldBase }).strict(),
 	z.object({ kind: z.literal("argument"), ...fieldBase }).strict(),
 	z.object({ kind: z.literal("composite"), ...fieldBase, fields: z.array(z.lazy(() => FieldBindingSchema)) }).strict(),
 ]);
 
 const BindingSchema = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal("fact"), domain: DomainKeySchema, factId: z.string() }).strict(),
+	z.object({ ...suppliedBy.fact, domain: DomainKeySchema }).strict(),
+	z.object({ ...suppliedBy.record, domain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal("argument"), domain: DomainKeySchema }).strict(),
 	z.object({ kind: z.literal("composite"), domain: DomainKeySchema, fields: z.array(FieldBindingSchema) }).strict(),
 ]);
@@ -63,7 +68,7 @@ const PlanSchema = z
 	.strict();
 export type TPlan = z.infer<typeof PlanSchema>;
 
-/** A goal's resolution: proved where a fact of its domain holds, and else unknown, since a fact the records don't hold may hold
+/** A goal's resolution: proved where a fact of its domain holds or the reader holds a record of it, and else unknown, since a fact the records don't hold may hold
  *  elsewhere. A goal without a plan states the sub-goals from it down to the first it couldn't prove, and why that one isn't
  *  proved and what proves it. */
 export const GoalResolutionSchema = z
@@ -71,6 +76,8 @@ export const GoalResolutionSchema = z
 		goal: z.string(),
 		verdict: z.enum([VERDICT.proved, VERDICT.unknown]),
 		factIds: z.array(z.string()),
+		/** The latest record of the goal's domain the reader holds, where it holds one and no fact of this actuality states the goal. */
+		record: IndividualAddressSchema.optional(),
 		plans: z.array(PlanSchema),
 		unmet: z.string().optional(),
 		unmetChain: z.array(DomainKeySchema).optional(),
@@ -259,6 +266,7 @@ export const providesWaypoints = <T>(s: T): s is T & ProvidesWaypoints => typeof
 const snapshot = {
 	forward: z.array(ForwardSchema),
 	goals: z.array(z.object({ domain: DomainKeySchema, description: z.string(), resolution: GoalResolutionSchema }).strict()),
+	/** The domains the reader holds something of: a fact of this actuality or a record, which a reference to it names. */
 	satisfiedDomains: z.array(DomainKeySchema),
 	satisfiedFacts: z.record(z.string(), z.array(z.string())),
 	composites: CompositeRangesSchema,

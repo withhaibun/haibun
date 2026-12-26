@@ -40,11 +40,12 @@
  * `pathId(i)` is the stable id used in `TGraphEdge.paths`: a consumer
  * emphasises a path by that id.
  */
-import type { TBinding, TFieldBinding, TGoalResolution } from "@haibun/core/lib/domains/goal-resolution.js";
+import type { TBinding, TFieldBinding, TGoalResolution, TSupply } from "@haibun/core/lib/domains/goal-resolution.js";
+import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { EDGE_KIND, NODE_KIND, kindOfEdge, type TGraph, type TGraphEdge, type TGraphNode, type TNodeLink } from "../domains/graph.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { factSaid } from "./record-said.js";
+import { factSaid, recordSaid } from "./record-said.js";
 import { stepLabelOf } from "./steps.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TNodeLinks } from "./project-domain-chain.js";
@@ -108,6 +109,25 @@ type TEmitContext = {
 /** A step's node, as what flows into it names it: its id, and the link that opens its form. */
 type TStepNode = { readonly id: string; readonly form: TNodeLink };
 
+/** Whether a binding states what supplies its domain. */
+const isSupply = <T extends TBinding | TFieldBinding>(binding: T): binding is T & TSupply => binding.kind === "fact" || binding.kind === "record";
+
+/** What proves a goal: each fact of it, or the record held of it. */
+const suppliesOfGoal = ({ factIds, record }: Pick<TGoalResolution, "factIds" | "record">): TSupply[] => [
+	...factIds.map((factId): TSupply => ({ kind: "fact", factId })),
+	...(record === undefined ? [] : [{ kind: "record" as const, record }]),
+];
+
+/** Emits the node of what supplies `domain`, a step's fact or a held record, once, and returns its id. */
+function emitSupply(domain: string, supply: TSupply, nodes: Map<string, TGraphNode>, links: TNodeLinks): string {
+	const [id, said, link] =
+		supply.kind === "fact"
+			? [`fact:${domain}#${supply.factId}`, factSaid(supply.factId), links.fact(supply.factId)]
+			: [`record:${domain}#${curieOf({ label: supply.record.persistedAs, id: supply.record.id })}`, recordSaid(supply.record), links.record(supply.record)];
+	if (!nodes.has(id)) nodes.set(id, { id, label: `${domain}: ${said}`, kind: NODE_KIND.satisfied, link });
+	return id;
+}
+
 /**
  * Emit a top-level binding, an input of the step `taker`. Returns the node id
  * the binding ultimately resolves to, so the caller can connect it to that step.
@@ -119,11 +139,7 @@ function emitBinding(binding: TBinding, taker: TStepNode, ctx: TEmitContext): st
 		if (!ctx.nodes.has(id)) ctx.nodes.set(id, { id, label: binding.domain, kind: NODE_KIND.argument, link: taker.form });
 		return id;
 	}
-	if (binding.kind === "fact") {
-		const id = `fact:${binding.domain}#${binding.factId}`;
-		if (!ctx.nodes.has(id)) ctx.nodes.set(id, { id, label: `${binding.domain}: ${factSaid(binding.factId)}`, kind: NODE_KIND.satisfied, link: ctx.links.fact(binding.factId) });
-		return id;
-	}
+	if (isSupply(binding)) return emitSupply(binding.domain, binding, ctx.nodes, ctx.links);
 	// Composite binding: emit a structural node for the composite, recurse into
 	// each field, draw `field → composite` edges so the assembled composite is
 	// what the consuming step receives.
@@ -158,11 +174,8 @@ function emitField(field: TFieldBinding, parentDomain: string, parentPath: strin
 			if (!ctx.nodes.has(argId)) ctx.nodes.set(argId, { id: argId, label: argDomain, kind: NODE_KIND.argument, link: taker.form });
 			ctx.edges.add({ from: argId, to: fieldId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldName });
 		}
-	} else if (field.kind === "fact") {
-		const factId = `fact:${field.fieldDomain}#${field.factId}`;
-		if (!ctx.nodes.has(factId))
-			ctx.nodes.set(factId, { id: factId, label: `${field.fieldDomain}: ${factSaid(field.factId)}`, kind: NODE_KIND.satisfied, link: ctx.links.fact(field.factId) });
-		ctx.edges.add({ from: factId, to: fieldId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldName });
+	} else if (isSupply(field)) {
+		ctx.edges.add({ from: emitSupply(field.fieldDomain, field, ctx.nodes, ctx.links), to: fieldId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldName });
 	} else {
 		// Composite field. If a step in this plan produces the field's
 		// domain, the field is satisfied by that step, route the sub-fields
@@ -180,9 +193,9 @@ function emitField(field: TFieldBinding, parentDomain: string, parentPath: strin
 	ctx.edges.add({ from: fieldId, to: parentNodeId, kind: EDGE_KIND.ready, paths: [ctx.pid], label: field.fieldName });
 }
 
-/** A goal's name, its verdict, its plans, and the facts that prove it. Each fact renders as a node that points at the goal, so a proved
+/** A goal's name, its verdict, its plans, and the facts or the record that prove it. Each renders as a node that points at the goal, so a proved
  *  goal without plans doesn't project to a lone goal node. */
-type TGoalPathsInput = Pick<TGoalResolution, "goal" | "verdict" | "plans" | "factIds"> & { readonly name: string };
+type TGoalPathsInput = Pick<TGoalResolution, "goal" | "verdict" | "plans" | "factIds" | "record"> & { readonly name: string };
 
 /** The graph of the plans that prove a goal, each node with what `links` gives it. */
 // C-DECISION: the goal leads to its type's view, since its entry of the Unification view is where a reader opens this graph from.
@@ -193,11 +206,7 @@ export function projectGoalPaths(input: TGoalPathsInput, links: TNodeLinks): TGr
 	const goalKind = input.verdict === VERDICT.proved ? NODE_KIND.satisfied : NODE_KIND.reachable;
 	nodes.set(goalId, { id: goalId, label: input.name, kind: goalKind, link: links.type(input.goal) });
 
-	for (const factId of input.factIds) {
-		const id = `fact:${input.goal}#${factId}`;
-		if (!nodes.has(id)) nodes.set(id, { id, label: `${input.goal}: ${factSaid(factId)}`, kind: NODE_KIND.satisfied, link: links.fact(factId) });
-		edges.add({ from: id, to: goalId, kind: EDGE_KIND.ready, label: "satisfies" });
-	}
+	for (const supply of suppliesOfGoal(input)) edges.add({ from: emitSupply(input.goal, supply, nodes, links), to: goalId, kind: EDGE_KIND.ready, label: "satisfies" });
 
 	input.plans.forEach((m, pathIndex) => {
 		const pid = pathId(pathIndex);

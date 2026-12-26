@@ -132,6 +132,17 @@ describe("shu-path-column", () => {
 		expect(chosenBy(() => presenter.openNode("step:Issue.issueReport"))).toEqual([{ method: stepMethodName("Issue", "issueReport") }]);
 	});
 
+	it("draws a path that starts from a record the reader holds, and links the record among the path's inputs", async () => {
+		const record = { persistedAs: "issuer", id: "town" };
+		const view = await opened("report", { goals: [goal([plan("issueReport", [{ kind: "record", domain: "issuer", record }])])] });
+		const presenter = await mountedPresenter(view, GRAPH_SLOT);
+		await vi.waitUntil(() => presenter.quads.length > 0);
+		at(view, SHU_TARGETS["path-card"]("report-0"))?.dispatchEvent(new PointerEvent("pointermove"));
+		expect(presenter.previewed).toEqual(expect.arrayContaining(["record:issuer#issuer:town", "step:Issue.issueReport", "goal:report"]));
+		const refs = [...(view.shadowRoot?.querySelectorAll(`.binding-fact ${SHU_TAG.REF}`) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"));
+		expect(refs).toContainEqual(record);
+	});
+
 	it("ends the preview of a path whose card comes to state another path, and previews that path once the pointer moves", async () => {
 		const view = await opened("report", { goals: [goal([plan("issueReport")])] });
 		const presenter = await mountedPresenter(view, GRAPH_SLOT);

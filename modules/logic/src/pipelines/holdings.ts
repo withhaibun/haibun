@@ -1,0 +1,168 @@
+/**
+ * What the caller of a step holds, by category, and what follows from it: the records it reads of each type that declares what its reader holds, the actions it holds, the products of
+ * the steps of this actuality, and which of these aren't settled, then the domains that steps lead to from there. Each read is one the caller makes, so it states no more than the
+ * caller reads.
+ */
+import { actionsOf } from "@haibun/core/lib/domains/actions.js";
+import { callReadsEveryRecord, inCall, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
+import { DOMAIN_ALLOWED_ACTIONS, DomainKeySchema, persistedDomainOf, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
+import { HOLDING, HOLDINGS_IN_ORDER, UNSETTLED } from "@haibun/core/lib/domains/holding.js";
+import type { THeldDomain, THeldRecord, THoldings } from "@haibun/core/lib/domains/holdings.js";
+import { valueAt } from "@haibun/core/lib/domains/item-at.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { FACT_LABEL } from "@haibun/core/lib/domains/record-labels.js";
+import { unheldRefusal } from "@haibun/core/lib/domains/references.js";
+import { titledByOf } from "@haibun/core/lib/domains/title-sources.js";
+import { topologyEdges } from "@haibun/core/lib/domains/resources.js";
+import { readIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { INVALIDATION_LABEL, InvalidationSchema, STANDING_QUERY_LABEL, StandingQuerySchema } from "@haibun/core/lib/records/domains/invalidation.js";
+import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
+import { curieOf, referencedNames, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "@haibun/core/lib/records/pipelines/stale-reads.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TRecordsPage } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { refusalSaid } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { compositesOf, referencesOf, stepSignatures, suppliesOf, type THeldFact } from "../derivations/goals.js";
+import type { TGoalScope } from "./goals.js";
+import { heldDerivations } from "./held-derivations.js";
+import { HeldReads, individualsOf, persistedKeyOf, type THeldPage } from "./held.js";
+import { reachedFrom } from "./reachable.js";
+import { LogicStore } from "./reads.js";
+
+/** The most records of one domain that the read lists, the latest first. The count states how many there are. */
+export const MOST_HELD = 20;
+
+type TVertex = TRecordsPage["vertices"][number];
+/** What is held of a domain, with the category it is held in. */
+type THeldOf = { category: (typeof HOLDINGS_IN_ORDER)[number]; held: THeldDomain };
+/** A record that isn't settled, by the domain of its type. */
+type TUnsettled = { domain: TDomainKey; record: THeldRecord };
+
+/** Why a record is held as unknown where a record it depends on was written after it. */
+export const staleSaid = ({ label, id }: TRecordName, atTime: string): string =>
+	`the ${label} "${id}" is stale: a record it depends on was written at ${atTime}, and it hasn't been written again since`;
+
+/** Returns a record's address, with its title where its type titles it by a field. */
+function listed({ topology }: THeldPage["persisted"], vertex: TVertex): THeldRecord {
+	const titled = titledByOf(topology);
+	const title = titled === undefined || titled.through ? undefined : vertex[titled.key];
+	return { persistedAs: topology.persistedAs, id: readIdOf(vertex), ...(typeof title === "string" && title !== "" ? { title } : {}) };
+}
+
+/** The reads of what one caller holds, within `window` where the call states one. */
+class Holder {
+	private readonly world;
+	private readonly store: LogicStore;
+	constructor(
+		private readonly scope: TGoalScope,
+		private readonly window: TTimeWindow | undefined,
+		private readonly staleness: TStaleRecordsPorts,
+	) {
+		this.world = scope.ctx.world;
+		this.store = new LogicStore(this.world.shared.getStore());
+	}
+
+	/** Returns, among the records that those `pages` hold name, the ones the store doesn't hold. A caller that doesn't read every record is told of none, since a record that is missing from
+	 *  what it reads can be one it may not read. */
+	private async absent(pages: readonly THeldPage[]): Promise<TUnsettled[]> {
+		if (!callReadsEveryRecord()) return [];
+		const named = pages.flatMap(({ persisted, page }) =>
+			page.vertices.flatMap((vertex) =>
+				Object.entries(topologyEdges(persisted.topology)).flatMap(([edge, { reference }]) => (reference === true ? referencedNames(vertex[edge]) : [])),
+			),
+		);
+		const names = [...new Map(named.map((name) => [curieOf(name), name])).values()].filter(({ label }) => declaresType(this.world.domains, label));
+		return (await this.store.unread(names)).map((name) => {
+			const { refused, remedy } = unheldRefusal(name);
+			return this.unsettled(name, VERDICT.unknown, refusalSaid(refused, remedy));
+		});
+	}
+
+	/** Returns the products of steps by the domain each states, in the category their own type declares. */
+	private ofSteps(facts: readonly THeldFact[]): THeldOf[] {
+		const category = persistedDomainOf(this.world.domains, FACT_LABEL)?.topology.holding;
+		if (category === undefined) throw new Error(`the type ${FACT_LABEL}, which the products of steps persist as, declares no holding. Declare one in its topology.`);
+		return [...Map.groupBy(facts, ({ domain }) => domain)].map(([domain, held]) => ({
+			category,
+			held: { domain: DomainKeySchema.parse(domain), total: held.length, saturated: false, records: held.slice(0, MOST_HELD).map(({ id }) => ({ persistedAs: FACT_LABEL, id })) },
+		}));
+	}
+
+	/** Returns the records that the latest invalidations the caller reads state stale. */
+	private async stale(): Promise<{ unsettled: TUnsettled[]; saturated: boolean }> {
+		if (!declaresType(this.world.domains, INVALIDATION_LABEL)) return { unsettled: [], saturated: false };
+		const page = await this.store.latest(INVALIDATION_LABEL, MAX_PAGE_ROWS, this.window);
+		const named = new Map(
+			page.vertices.flatMap((vertex): [string, TRecordName][] => {
+				const { invalidatedType: label, invalidatedId: id } = InvalidationSchema.parse(vertex);
+				return declaresType(this.world.domains, label) ? [[curieOf({ label, id }), { label, id }]] : [];
+			}),
+		);
+		const stale = await staleOfRecords(this.staleness, [...named.values()]);
+		const unsettled = [...stale].map(([curie, { atTime }]) => {
+			const name = valueAt(named, curie, "the records whose staleness was read");
+			return this.unsettled(name, VERDICT.unknown, staleSaid(name, atTime));
+		});
+		return { unsettled, saturated: page.saturated || page.total > page.vertices.length };
+	}
+
+	/** Returns the standing queries the caller reads whose last evaluation didn't prove their statement, each with the verdict and the cause it states. */
+	private async unproved(): Promise<{ unsettled: TUnsettled[]; saturated: boolean }> {
+		if (!declaresType(this.world.domains, STANDING_QUERY_LABEL)) return { unsettled: [], saturated: false };
+		const page = await this.store.latest(STANDING_QUERY_LABEL, MAX_PAGE_ROWS, this.window);
+		const unsettled = page.vertices.flatMap((vertex) => {
+			const { id, name, verdict, cause } = StandingQuerySchema.parse(vertex);
+			return verdict === undefined || verdict === VERDICT.proved || cause === undefined ? [] : [this.unsettled({ label: STANDING_QUERY_LABEL, id }, verdict, cause, name)];
+		});
+		return { unsettled, saturated: page.saturated || page.total > page.vertices.length };
+	}
+
+	private unsettled({ label, id }: TRecordName, verdict: THeldRecord["verdict"], why: string, title?: string): TUnsettled {
+		const domain = persistedDomainOf(this.world.domains, label);
+		if (domain === undefined) throw new Error(`the store holds a record of ${label}, which none of the loaded steppers declares. Load the stepper that declares it.`);
+		return { domain: persistedKeyOf(domain), record: { persistedAs: label, id, ...(title === undefined ? {} : { title }), verdict, why } };
+	}
+
+	/** Returns what the caller holds and what it reaches from there. */
+	async holdings(): Promise<THoldings> {
+		const reads = new HeldReads(this.world);
+		const [pages, facts, stale, unproved] = await Promise.all([reads.pages(this.window, MOST_HELD), reads.products({ window: this.window }), this.stale(), this.unproved()]);
+		const absent = await this.absent(pages);
+		const records = pages.flatMap(({ persisted, holding: category, page: { vertices, total, saturated } }): THeldOf[] =>
+			total === 0 ? [] : [{ category, held: { domain: persistedKeyOf(persisted), total, saturated, records: vertices.map((vertex) => listed(persisted, vertex)) } }],
+		);
+		const actions = actionsOf(this.scope.held);
+		const authority: THeldOf[] =
+			actions.length === 0
+				? []
+				: [{ category: HOLDING.authority, held: { domain: DomainKeySchema.parse(DOMAIN_ALLOWED_ACTIONS), total: actions.length, saturated: false, records: [], values: actions } }];
+		const saturated = stale.saturated || unproved.saturated;
+		const unsettled = [...Map.groupBy([...stale.unsettled, ...unproved.unsettled, ...absent], ({ domain }) => domain)].map(([domain, of]): THeldOf => {
+			return { category: UNSETTLED, held: { domain, total: of.length, saturated, records: of.slice(0, MOST_HELD).map(({ record }) => record) } };
+		});
+		const every = [...authority, ...records, ...this.ofSteps(facts), ...unsettled];
+		const { steppers, registry } = this.scope.ctx;
+		const from = {
+			signatures: stepSignatures(steppers),
+			actions: this.scope.held,
+			composites: compositesOf(this.world.domains),
+			references: referencesOf(this.world.domains),
+			held: [...suppliesOf({ facts, records: individualsOf(pages) }, this.world.domains).keys()],
+		};
+		const principal = inCall()?.principal;
+		return {
+			principal: principal === undefined ? null : principal,
+			level: readCeiling(),
+			...(this.window === undefined ? {} : { window: this.window }),
+			categories: HOLDINGS_IN_ORDER.map((category) => {
+				const held = every.flatMap((one) => (one.category === category ? [one.held] : []));
+				return { category, total: held.reduce((sum, { total }) => sum + total, 0), saturated: held.some((one) => one.saturated), held };
+			}),
+			...(await reachedFrom(this.scope.reasoner, from, heldDerivations(registry))),
+		};
+	}
+}
+
+/** Returns what the caller of the step in progress holds, within `window` where the step states one, and what it reaches from there. `staleness` reads which records are stale. */
+export const holdingsOf = (scope: TGoalScope, window: TTimeWindow | undefined, staleness: TStaleRecordsPorts): Promise<THoldings> =>
+	new Holder(scope, window, staleness).holdings();
