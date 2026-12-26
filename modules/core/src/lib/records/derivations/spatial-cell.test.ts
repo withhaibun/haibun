@@ -140,6 +140,15 @@ describe("spatial-cell", () => {
 		expect(JSON.stringify(record)).not.toContain("43.65");
 	});
 
+	it("names the fields and not their values where a record's coordinates conflict or aren't numbers, since a reader of its coarser place reads the refusal", () => {
+		const exact = { latitude: 43.6532, longitude: -79.3832 };
+		for (const alias of [43.7, "43.6532N"]) {
+			const refused = () => projectCoarserPlace({ ...exact, [GEO_LAT]: alias }, PLACE_DECL, 4);
+			expect(refused).toThrow(GEO_LAT);
+			expect(refused).not.toThrow("43.");
+		}
+	});
+
 	it("refuses a persisted type declaring only one of latitude or longitude", () => {
 		const halfLat = declareDomain({
 			selectors: ["half-lat"],

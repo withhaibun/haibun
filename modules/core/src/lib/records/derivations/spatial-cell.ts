@@ -293,7 +293,7 @@ function finiteNumber(value: unknown): number | undefined {
 
 /** Normalizes `geo:lat` and `geo:long` aliases (compact or expanded IRIs) into the type's declared `schema:latitude` and `schema:longitude` fields,
  *  and holds longitude `180` as `-180` so the 180th meridian has a single value.
- *  When a type does not declare both canonical coordinate relations, alias fields are left untouched. Conflicting or non-numeric values are refused. */
+ *  When a type does not declare both canonical coordinate relations, alias fields are left untouched. Conflicting or non-numeric values are refused by the names of their fields, without the values, which a reader of the record's coarser place may not read. */
 export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, rels?: Readonly<Record<string, string>>): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
 	const coords = coordinateFieldsOf(rels);
@@ -317,16 +317,13 @@ export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, re
 		}
 		const rawIncoming = finiteNumber(value);
 		if (rawIncoming === undefined) {
-			throw refusalError(fieldRefusal(key, "invalid-coordinate"), `invalid coordinate value for "${key}": ${String(value)}. Supply a finite WGS84 number`);
+			throw refusalError(fieldRefusal(key, "invalid-coordinate"), `the coordinate "${key}" isn't a finite number. Supply a finite WGS84 number`);
 		}
 		const incoming = aliasRel === LinkRelations.LONGITUDE.rel ? canonicalLongitude(rawIncoming) : rawIncoming;
 		const rawExisting = out[target] === undefined ? finiteNumber(fields[target]) : finiteNumber(out[target]);
 		const existing = rawExisting !== undefined && aliasRel === LinkRelations.LONGITUDE.rel ? canonicalLongitude(rawExisting) : rawExisting;
 		if (existing !== undefined && existing !== incoming) {
-			throw refusalError(
-				fieldRefusal(target, "conflicting-coordinate"),
-				`conflicting coordinate values for "${target}" (${existing}) and alias "${key}" (${incoming}). Remove the alias or match the values`,
-			);
+			throw refusalError(fieldRefusal(target, "conflicting-coordinate"), `"${target}" and its alias "${key}" state different coordinates. Remove the alias or match the values`);
 		}
 		out[target] = incoming;
 	}
