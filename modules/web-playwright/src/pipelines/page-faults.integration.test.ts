@@ -11,19 +11,19 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type BrowserContext } from "playwright";
+import { chromium, type BrowserContext, type Locator } from "playwright";
 import { failWithDefaults, freePort, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
-import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { AStepper, declareSteps, type TFeatureStep, type TResolvedFeature } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareTargets } from "@haibun/core/lib/domains/declared-at.js";
 import { SHU_VOCABULARY } from "@haibun/core/lib/domains/vocabularies.js";
 import WebPlaywright from "../web-playwright-stepper.js";
 import { BrowserFactory } from "../adapters/browser-factory.js";
-import { unreadFaultSaid } from "./page-faults.js";
+import { PageFaults, type TUnreadFault, unreadFaultSaid } from "./page-faults.js";
 
 const { targets, concerns, declarations } = declareTargets(SHU_VOCABULARY, {
 	"fault-cause": { keyed: false, fault: true, description: "The cause a panel states where something failed" },
@@ -139,6 +139,40 @@ describe("a fault a page draws as it loads", { timeout: 30_000 }, () => {
 		const last = `wait for ${targets.region}`;
 		const res = await failing([loaded(), "reload page", last]);
 		expect(failures(res)).toEqual([[last, unread(loaded())]]);
+	});
+});
+
+describe("a read of a page that is replaced while it is read", { timeout: 30_000 }, () => {
+	const [drew, moved, last] = ["draws", "moves", "ends"].map((line, at) => ({ in: line, seqPath: [0, 1, 0, at + 1] })) as [TFeatureStep, TFeatureStep, TFeatureStep];
+	/** The fault that the lines state after a line locates a target whose elements are found once the page is at `path`. */
+	const faultsAfterMoveTo = async (path: string): Promise<{ moved: TUnreadFault[]; last: TUnreadFault[] }> => {
+		const browser = await chromium.launch();
+		try {
+			const page = await browser.newPage();
+			await page.goto(new URL(DRAWN_AT_LOAD, site).href);
+			const faults = new PageFaults();
+			await faults.startFeature({
+				featureSteps: [drew, moved, last].map((line) => ({ ...line, seqPath: line.seqPath.slice(-1), action: { actionName: "wait" } })),
+			} as TResolvedFeature);
+			await faults.afterLine(page, [concerns["fault-cause"]], [], drew);
+			let going: Promise<unknown> | undefined;
+			const leaving = { page: () => page, elementHandles: async () => (await (going ??= page.goto(new URL(path, site).href)), []) } as unknown as Locator;
+			return {
+				moved: await faults.afterLine(page, [concerns["fault-cause"]], [{ target: "leaving", locator: leaving }], moved),
+				last: await faults.afterLine(page, [concerns["fault-cause"]], [], last),
+			};
+		} finally {
+			await browser.close();
+		}
+	};
+	const unreadFault = { cause: CAUSE, component: concerns.region, after: drew.in, target: targets["fault-cause"] };
+
+	it("reads the page that replaces it, whose fault of the same cause is the one kept", async () => {
+		expect(await faultsAfterMoveTo(DRAWN_AT_LOAD)).toEqual({ moved: [], last: [unreadFault] });
+	});
+
+	it("reports the fault kept for the page that left, where the page that replaces it draws none", async () => {
+		expect(await faultsAfterMoveTo("/")).toEqual({ moved: [unreadFault], last: [] });
 	});
 });
 
