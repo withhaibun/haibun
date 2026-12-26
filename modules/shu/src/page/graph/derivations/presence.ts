@@ -37,7 +37,7 @@ export const leaving = (presence: TPresence, now: number): TPresence =>
 /** Returns `presence` as it fades out from what it is at `now`, without a shimmer to wait for. */
 export const going = (presence: TPresence, now: number): TPresence => (presence.to === 0 && now >= presence.at ? presence : { from: shareAt(presence, now), to: 0, at: now });
 
-/** Whether `presence` goes without a shimmer, so nothing keeps it. */
+/** Whether `presence` fades out without a shimmer. */
 export const goes = ({ to, shimmersFrom }: TPresence): boolean => to === 0 && shimmersFrom === undefined;
 
 /** Whether `presence` has reached its end at `now`. */

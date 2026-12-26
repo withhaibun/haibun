@@ -88,11 +88,17 @@ export class PolymorphicFocus {
 
 	constructor(private deps: FocusDeps) {}
 
-	/** Lights a node's visual as the scene builds it: one drawn in place of another takes its light, and one the scene didn't draw comes in. */
+	/** Lights a node's visual as the scene builds it: one drawn in place of another takes its light, and one the scene
+	 *  didn't draw comes in where decoration runs, since its glow states its arrival anyway and a stream of them isn't to hold a slow page. */
 	lightBuilt(visual: NodeVisual, was: NodeVisual | undefined): void {
-		if (was === undefined) return this.deps.light.comeIn(visual, this.deps.nodeTiers.resting);
+		const { resting } = this.deps.nodeTiers;
+		if (was === undefined && this.deps.decorates()) return this.deps.light.comeIn(visual, resting);
+		if (was === undefined) {
+			visual.opacity = resting;
+			return;
+		}
 		this.deps.light.replace(was, visual);
-		if (this.deps.focusId() === null && this.deps.preview() === null) this.deps.light.aim(visual, this.deps.nodeTiers.resting);
+		if (this.deps.focusId() === null && this.deps.preview() === null) this.deps.light.aim(visual, resting);
 	}
 
 	/** Which of the drawn marks the reader has put away: a node of a hidden type, and an edge to one or of a hidden predicate. */

@@ -13,11 +13,11 @@ import { isPlaced, linkEndId, type FGLink, type FGNode, type XYZ } from "../doma
 export type TOffscreenObject = { node: FGNode & XYZ; joined?: { link: FGLink; direction: "out" | "in" } };
 type TJoinedObject = Required<TOffscreenObject>;
 
-/** The neighbours of a record, and how many more it has than these. */
-export type TNeighbourhood = { objects: TJoinedObject[]; more: number };
-
 /** An object outside the picture as it is marked: its chip's place and scale, and for a joined one the points of its spoke and the place of its predicate. */
 export type TOffscreenPlaced = { node: FGNode & XYZ; pos: XYZ; scale: number; spoke?: { predicate: string; predicatePos: XYZ; points: XYZ[] } };
+
+/** The objects marked, and how many more are outside the picture. */
+export type TOffscreenLayout = { placed: TOffscreenPlaced[]; more: number };
 
 /** A point in normalized device coordinates, and whether it is in front of the camera. */
 type TNdcPoint = { x: number; y: number; inFront: boolean };
@@ -25,18 +25,20 @@ type TNdcPoint = { x: number; y: number; inFront: boolean };
 /** A box of the picture's plane, in world units: its middle, from the middle of the picture, and its size. */
 type TPlaneBox = { sx: number; sy: number; w: number; h: number };
 
-/** The camera as the layout reads it: its right and up directions, its projection, and, at the point the layout starts from, the picture's half
- *  extents in world units, what covers the picture, and how many world units one unit of the smallest chip is drawn at. */
+/** The picture as the layout reads it: the camera's right and up directions and its projection, whether the picture shows a node, and, at the point
+ *  the layout starts from, the picture's half extents in world units, what covers the picture, and how many world units one unit of the smallest chip
+ *  is drawn at. */
 export type TOffscreenView = {
 	basis: { right: XYZ; up: XYZ };
 	project: (point: XYZ) => TNdcPoint;
+	shows: (id: string) => boolean;
 	half: { width: number; height: number };
 	covers: readonly TPlaneBox[];
 	unit: number;
 };
 
-/** How many neighbours of a record are marked; a count chip states the rest. */
-export const MAX_NEIGHBOURS = 16;
+/** How many objects are marked at once; a count chip states the rest. */
+export const MAX_MARKED = 16;
 /** The curvature of the scene's links, which a spoke follows. */
 export const GRAPH_LINK_CURVATURE = 0.25;
 export const OFFSCREEN_CHIP_HEIGHT = 4.2;
@@ -90,8 +92,8 @@ export const offscreenScale = (distance: number, half: TOffscreenView["half"]): 
 	return 1 + NEAR_ENLARGEMENT * Math.max(0, 1 - doublings / DOUBLINGS_TO_SMALLEST);
 };
 
-/** Returns the placed neighbours of the record `id`, each by its first link, the first `MAX_NEIGHBOURS` of them, and how many more there are. */
-export function neighbourhoodOf(id: string, nodeMap: ReadonlyMap<string, FGNode>, links: Iterable<FGLink>): TNeighbourhood {
+/** Returns the placed neighbours of the record `id`, each by its first link. */
+export function neighbourhoodOf(id: string, nodeMap: ReadonlyMap<string, FGNode>, links: Iterable<FGLink>): TJoinedObject[] {
 	const neighbours = new Map<string, TJoinedObject>();
 	for (const link of links) {
 		const [from, to] = [linkEndId(link.source), linkEndId(link.target)];
@@ -100,7 +102,7 @@ export function neighbourhoodOf(id: string, nodeMap: ReadonlyMap<string, FGNode>
 		const node = nodeMap.get(otherId);
 		if (node && isPlaced(node)) neighbours.set(otherId, { node, joined: { link, direction } });
 	}
-	return { objects: [...neighbours.values()].slice(0, MAX_NEIGHBOURS), more: Math.max(0, neighbours.size - MAX_NEIGHBOURS) };
+	return [...neighbours.values()];
 }
 
 /** Returns the share of a joined object's link at which its curve leaves the margin, by bisection. */
@@ -175,30 +177,30 @@ function relax(placed: TOffscreenPlaced[], centre: XYZ, { basis, half, covers, u
 	}
 }
 
-/** Returns where each of `objects` that is outside the picture is marked. `from` is the place of the record they are joined to, or a point the
+/** Returns where the objects outside the picture are marked, the first `MAX_MARKED` of them. `from` is the place of the record they are joined to, or a point the
  *  camera looks at where they stand alone. */
-export function placeOffscreen(from: XYZ, objects: readonly TOffscreenObject[], view: TOffscreenView): TOffscreenPlaced[] {
+export function placeOffscreen(from: XYZ, objects: readonly TOffscreenObject[], view: TOffscreenView): TOffscreenLayout {
 	const centre = pictureCentre(from, view);
-	const placed = objects.flatMap(({ node, joined }, i): TOffscreenPlaced[] => {
-		if (within(view.project(node), 1)) return [];
+	const outside = objects.filter(({ node }) => !view.shows(node.id));
+	const placed = outside.slice(0, MAX_MARKED).map(({ node, joined }, i): TOffscreenPlaced => {
 		const away = minus(node, centre);
 		const scale = offscreenScale(Math.hypot(away.x, away.y, away.z), view.half);
-		const edge = () => marginPoint(centre, node, i / objects.length, view);
-		if (joined === undefined) return [{ node, pos: edge(), scale }];
+		const edge = () => marginPoint(centre, node, i / outside.length, view);
+		if (joined === undefined) return { node, pos: edge(), scale };
 		const [{ link, direction }, u] = [joined, crossingOf({ node, joined }, from, view)];
 		const leaves = pointAlongLink(from, node, direction, u);
 		const reach = minus(leaves, from);
 		if (Math.hypot(reach.x, reach.y, reach.z) >= offscreenChipWidth(node.name) * view.unit * scale) {
 			const points = spokeOf({ node, joined }, from, u);
-			return [{ node, pos: leaves, scale, spoke: { predicate: link.predicate, predicatePos: pointAlongLink(from, node, direction, u / 2), points } }];
+			return { node, pos: leaves, scale, spoke: { predicate: link.predicate, predicatePos: pointAlongLink(from, node, direction, u / 2), points } };
 		}
 		const pos = edge();
-		return [{ node, pos, scale, spoke: { predicate: link.predicate, predicatePos: add(from, minus(pos, from), 0.5), points: [add(from, minus(pos, from), 0), pos] } }];
+		return { node, pos, scale, spoke: { predicate: link.predicate, predicatePos: add(from, minus(pos, from), 0.5), points: [add(from, minus(pos, from), 0), pos] } };
 	});
 	relax(placed, centre, view);
-	return placed;
+	return { placed, more: outside.length - placed.length };
 }
 
 /** Returns the curve of the link to every joined object inside the picture, which a virtual node that the scene doesn't draw is linked by. */
 export const drawnLinks = (from: XYZ, objects: readonly TOffscreenObject[], view: TOffscreenView): XYZ[][] =>
-	objects.flatMap(({ node, joined }) => (joined !== undefined && within(view.project(node), 1) ? [spokeOf({ node, joined }, from, 1)] : []));
+	objects.flatMap(({ node, joined }) => (joined !== undefined && view.shows(node.id) ? [spokeOf({ node, joined }, from, 1)] : []));

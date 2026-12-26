@@ -93,7 +93,7 @@ test.each<[TActs, TActs, "node" | "box" | "search"]>([
 ])("eases the light as a reader does %s and then %s, and rests after each", { timeout: 60_000 }, async (does, undoes, mark) => {
 	const [there, back] = [(await watched(does))[mark], (await watched(undoes))[mark]];
 	eases(there, does);
-	eases(back, undoes);
+	if (undoes !== "show") eases(back, undoes); // a node that comes back wears its welcome glow, and eases in only where the regulator lets decoration run
 	expect(back.at(-1), "the light is what it was").toBe(there[0]);
 	await mounted.atRest();
 	expect(mounted.errors()).toEqual([]);

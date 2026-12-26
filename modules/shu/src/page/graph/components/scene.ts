@@ -54,6 +54,7 @@ import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { searchNodeOf, type TDrawnMark } from "../derivations/search-node.js";
 import type { TDrawnLabel } from "../derivations/readable-labels.js";
 import { chipTextHeight } from "../derivations/layout-forces.js";
+import type { TRect } from "../machines/camera.js";
 import { neighbourhoodOf, OFFSCREEN_CHIP_HEIGHT, offscreenChipWidth } from "../derivations/offscreen-layout.js";
 import { cameraBasis, clientToNdc, ndcToClient, type TCanvasRect, type TPxBox, type TScreen } from "../derivations/project.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
@@ -337,7 +338,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		rested: () => {
 			this.#reading?.mark();
 			// The view moved and rests: each found node the reader has left outside it comes back to the new edge.
-			if (this.#search !== undefined) this.searchOverlay.restyle();
+			if (this.#search !== undefined) this.searchOverlay.redraw();
 			this.pointer.rest();
 		},
 		framed: (cause, readerControlled) => recordViewBlip(this, GRAPH_FRAMING_BLIP, undefined, { cause, readerControlled }),
@@ -509,16 +510,18 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		laidOut: () => this.markDirty(WAKE_LABEL),
 	});
 
-	/** What the marks of objects outside the picture read of the scene, whichever part of the scene states the objects. */
-	#offscreenDeps: TOffscreenObjectsDeps = {
+	/** What the marks of objects outside the picture read of the scene, whichever part of the scene states the objects. They stand clear of the marks `beside` returns. */
+	#offscreenDeps = (beside: () => readonly TRect[]): TOffscreenObjectsDeps => ({
 		three: () => aframeThree() as OffscreenThree | undefined,
 		parent: () => this.enclosureParent(),
 		camera: () => this.fgCamera,
+		canvasRect: () => this.fgCanvas?.getBoundingClientRect(),
+		picture: () => this.cameraCtl.picture(),
 		worldPerPxAt: (pos) => this.cameraCtl.camera.worldPerPxAt(pos),
 		aim: () => this.cameraCtl.controls?.target,
 		covers: () => {
 			const over = [this.infoEl, this.compassEl, this.querySelector("#polymorphic-axis-legend")].flatMap((el) => (el === null ? [] : [el.getBoundingClientRect()]));
-			return [...this.cameraCtl.covers(), ...over].filter(({ left, right }) => right > left); // a hidden one has no size
+			return [...this.cameraCtl.covers(), ...over, ...beside()].filter(({ left, right }) => right > left); // a hidden one has no size
 		},
 		shownChanged: () => this.markShown(),
 		decorates: () => this.decorates(),
@@ -533,13 +536,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		chipLabelOf: (n, m) => this.chipLabelOf(n, m),
 		markDirty: (cause) => this.markDirty(cause),
 		clock: this.#parts.clock,
-	};
-
-	/** What the hovered and the selected record name outside the picture, in 3D (WebGL / WebXR), as `ScenePointer` states it. */
-	private offscreenObjects = new OffscreenObjects(this.#offscreenDeps);
+	});
 
 	/** A search's virtual node, its links to the nodes the search found, and each found node outside the picture. */
-	private searchOverlay = new OffscreenObjects(this.#offscreenDeps);
+	private searchOverlay = new OffscreenObjects(this.#offscreenDeps(() => []));
+
+	/** What the hovered and the selected record name outside the picture, in 3D (WebGL / WebXR), as `ScenePointer` states it. */
+	private offscreenObjects = new OffscreenObjects(this.#offscreenDeps(() => this.searchOverlay.chips()));
 	readonly #offscreenMarks = [this.offscreenObjects, this.searchOverlay];
 
 	/** Routes the pointer: clicks, hovers, the marks of objects outside the picture and a node's drop. */
@@ -653,6 +656,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			// Re-assert any active focus once the lib has (re)built the sprites for the new data.
 			if (this.hoverSubject || this.selectedSubject) this.reassertFocus();
 			this.frameEmbedScope();
+			for (const marks of this.#offscreenMarks) marks.retain((id) => this.nodeMap.has(id));
 		},
 		beginTween: (from, nodes) => this.layoutTween.begin(from, nodes),
 	});
@@ -1258,7 +1262,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const l of this.currentLinks) if (l.__label) l.__label.color = this.palette.edgeLabel;
 		this.enclosureCtl.clearEnclosures(); // the next geometry pass draws each box and its title in the new palette
 		if (this.focusId) this.applyFocus(); // re-assert focus colours under the new theme
-		for (const marks of this.#offscreenMarks) marks.restyle();
+		for (const marks of this.#offscreenMarks) marks.redraw();
 		// U-DECISION: a theme change rebuilds every node's object with the new palette, since a painted mark's canvas holds its
 		// colours and typeface. The feed holds each placed node where it is, so a rebuild doesn't move the layout.
 		if (this.graph !== undefined && this.nodeMap.size > 0) {
@@ -1648,7 +1652,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			[this.#searchPose, this.#search] = [undefined, undefined];
 			this.searchOverlay.hide();
 			if (pose !== undefined) this.cameraCtl.restorePose(pose);
-			return;
+			return this.pointer.rest();
 		}
 		// The pose is taken once, on the search's first framing: a later keystroke frames the previous search's framing, and
 		// re-capturing then would leave the cleared field restoring that instead of the framing the reader had.
@@ -1659,6 +1663,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.cameraCtl.frameSubjects(search.ids);
 		this.cameraCtl.frameSubjects(search.ids, this.searchPlaces());
 		this.showSearchNode();
+		this.pointer.rest();
 	}
 
 	/** The search's node, to frame with the nodes it found: nothing where the scene can't place it yet. */
@@ -1727,10 +1732,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Draws the search's virtual node clear of the marks the picture draws, where its found nodes stand now. A found node outside
 	 *  the viewport comes into the view as the overlay's chip at the view's edge; one inside it keeps the drawn link to the node. */
 	private showSearchNode(): void {
-		const rect = this.fgCanvas?.getBoundingClientRect();
 		const found = this.searchNodeDrawing();
-		if (found === undefined || rect === undefined) return this.searchOverlay.hide();
-		this.searchOverlay.show({ record: { node: found.node, label: found.node.name }, ...neighbourhoodOf(found.node.id, this.nodeMap, found.links) }, rect);
+		if (found === undefined) return this.searchOverlay.hide();
+		this.searchOverlay.show({ record: { node: found.node, label: found.node.name }, objects: neighbourhoodOf(found.node.id, this.nodeMap, found.links) });
 	}
 
 	/** A mode/dimensionality change (flatten/dag/group): coalesce into one debounced ghost tween (see repaintLayout). */

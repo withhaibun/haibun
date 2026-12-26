@@ -65,6 +65,7 @@ function attached() {
 		linkMap: () => new Map(),
 	});
 	let hoveredNode: FGNode | undefined;
+	let moves = 0;
 	const pick = new PickController({
 		world,
 		three: hittingThree,
@@ -82,6 +83,7 @@ function attached() {
 		clicked: () => undefined,
 		hovered: (n) => {
 			hoveredNode = n;
+			moves++;
 		},
 		left: () => {
 			hoveredNode = undefined;
@@ -91,7 +93,7 @@ function attached() {
 	});
 	pick.attach(canvas);
 	const press = (init: PointerEventInit) => canvas.dispatchEvent(new PointerEvent("pointerdown", { button: 0, clientX: 5, clientY: 5, ...init }));
-	return { pick, node, canvas, press, getHovered: () => hoveredNode };
+	return { pick, node, canvas, press, getHovered: () => hoveredNode, moves: () => moves };
 }
 
 describe("a press on a node", () => {
@@ -115,6 +117,12 @@ describe("a pointer moving over the canvas without a press", () => {
 		expect([node.x, node.y, node.z, node.fx]).toEqual([10, 20, 0, undefined]);
 		expect(pick.drag.dragging).toBe(false);
 		expect(pick.pointerOver).toBe(true);
+	});
+
+	it("states each move, since a mark drawn over a node ends where the node goes on", () => {
+		const { canvas, moves } = attached();
+		for (const clientX of [5, 6, 7]) canvas.dispatchEvent(new PointerEvent("pointermove", { clientX, clientY: 5 }));
+		expect(moves()).toBe(3);
 	});
 
 	it("tracks the hovered node under the pointer", () => {

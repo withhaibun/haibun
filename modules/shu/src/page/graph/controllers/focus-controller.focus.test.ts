@@ -79,7 +79,7 @@ function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean; eases?: bool
 		nodeMap: () => new Map(nodes.map((n) => [n.id, n])),
 		now: () => time.now,
 		light,
-		decorates: () => false,
+		decorates: () => over.eases === true,
 		currentLinks: () => links,
 		enclosures: () => new Map(),
 		worldPerPxAt: () => worldPerPx(),

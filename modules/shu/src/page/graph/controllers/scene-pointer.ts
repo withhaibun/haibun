@@ -18,7 +18,7 @@ import { neighbourhoodOf } from "../derivations/offscreen-layout.js";
 export type TScenePointerDeps = {
 	clock: TClock;
 	/** The marks this pointer states, of the objects outside the picture that the hovered or the selected record names. */
-	offscreen: Pick<OffscreenObjects, "show" | "leave" | "hide" | "pick" | "testPointer">;
+	offscreen: Pick<OffscreenObjects, "show" | "leave" | "keep" | "hide" | "pick" | "testPointer">;
 	/** The marks of the found nodes that a search states. */
 	found: Pick<OffscreenObjects, "pick" | "testPointer">;
 	canvasRect: () => DOMRect | undefined;
@@ -67,18 +67,18 @@ export class ScenePointer {
 
 	/** Marks the objects outside the picture as it is now. The scene calls it as its picture comes to rest. */
 	rest(): void {
-		const { offscreen, selectedId, nodeMap, links, canvasRect, shows, engineSettling } = this.deps;
-		const rect = canvasRect();
-		if (rect === undefined || engineSettling()) return offscreen.hide();
+		const { offscreen, selectedId, nodeMap, links, shows, engineSettling } = this.deps;
+		if (engineSettling()) return offscreen.hide();
 		const named = [...new Set([this.#about, selectedId()])].flatMap((id) => {
 			const node = id === null ? undefined : nodeMap().get(id);
 			return node !== undefined && isPlaced(node) ? [node] : [];
 		});
 		const record = named.find(({ id }) => shows(id));
-		const { objects, more } = record === undefined ? { objects: [], more: 0 } : neighbourhoodOf(record.id, nodeMap(), links());
+		const objects = record === undefined ? [] : neighbourhoodOf(record.id, nodeMap(), links());
 		const alone = named.filter(({ id }) => !shows(id) && !objects.some(({ node }) => node.id === id));
 		if (record === undefined && alone.length === 0) return offscreen.hide();
-		offscreen.show({ ...(record && { record: { node: record } }), objects: [...objects, ...alone.map((node) => ({ node }))], more }, rect);
+		offscreen.show({ ...(record && { record: { node: record } }), objects: [...alone.map((node) => ({ node })), ...objects] });
+		if (this.#marksGo) offscreen.leave();
 	}
 
 	/** Reads the marks under the pointer: this pointer's own, then a search's. A mark is drawn over the scene's nodes, so its chip comes before `node`, the
@@ -88,15 +88,14 @@ export class ScenePointer {
 		e: MouseEvent | undefined,
 		read: (marks: TScenePointerDeps["found"], ...at: Parameters<OffscreenObjects["pick"]>) => T | undefined,
 	): T | undefined {
-		const { offscreen, found, canvasRect, hoverId } = this.deps;
-		const rect = canvasRect();
-		if (rect === undefined || e === undefined) return undefined;
+		const { offscreen, found, hoverId } = this.deps;
+		if (e === undefined) return undefined;
 		const [at, reach] = [{ x: e.clientX, y: e.clientY }, node === undefined ? "chips" : "exact"] as const;
-		return read(offscreen, at, rect, node === undefined && hoverId() !== null ? "corridor" : reach) ?? read(found, at, rect, reach);
+		return read(offscreen, at, node === undefined && hoverId() !== null ? "corridor" : reach) ?? read(found, at, reach);
 	}
 
 	readonly clicked = (node: FGNode | undefined, e: MouseEvent): void => {
-		const { offscreen, canvasRect, open, selectedId } = this.deps;
+		const { canvasRect, open, selectedId } = this.deps;
 		this.clearGrace();
 		const rect = canvasRect();
 		const chosen = this.#marks(node, e, (marks, ...at) => marks.pick(...at)) ?? node ?? (rect && this.deps.pickRegion?.({ x: e.clientX, y: e.clientY }, rect));
@@ -104,7 +103,7 @@ export class ScenePointer {
 			this.#about = null; // the chosen record becomes the selected one, whose marks show from then on
 			return open(chosen, e);
 		}
-		offscreen.hide();
+		this.#endHover();
 		this.deps.groundPressed();
 		if (selectedId()) dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([], appAccessLevel()) });
 	};
@@ -117,19 +116,24 @@ export class ScenePointer {
 			return read.kind === "miss" ? undefined : read;
 		});
 		if (hit !== undefined) {
-			this.clearGrace();
+			this.#stay();
 			// A mark, or the spoke that leads to it, focuses its object through the focus controller, as a hover on the object would.
 			const object = hit.kind === "center" ? undefined : nodeMap().get(hit.objectId);
 			if (object !== undefined && hoverId() !== object.id) this.#focus(object);
 			return;
 		}
 		if (node === undefined || !isPlaced(node)) return this.#scheduleGrace();
+		this.#stay();
 		if (hoverId() === node.id) return;
 		this.#focus(node);
 		this.about(node.id);
 	};
 
-	readonly left = (): void => this.#endHover();
+	/** The pointer left the canvas: the hover ends, and its marks shimmer before they go. */
+	readonly left = (): void => {
+		this.#unfocus();
+		this.#scheduleGrace();
+	};
 
 	/** The reader dropped a node: its data pin ends and its place is recorded, so a reload pins it back here. The place is read from
 	 *  the drag's own pin, where the pointer left the node, since x and y are written on the engine's next tick. */
@@ -150,12 +154,26 @@ export class ScenePointer {
 
 	/** Ends the hover, and returns the marks to the selected record. */
 	#endHover(): void {
-		if (this.deps.hoverId()) {
-			this.deps.setHoverId(null);
-			this.deps.updateHoverInfo(null);
-			this.deps.applyFocus();
-		}
+		this.#unfocus();
 		this.about(null);
+	}
+
+	/** The hover goes on: its end is called off, and the marks that were about to go stay. */
+	#stay(): void {
+		this.clearGrace();
+		this.deps.offscreen.keep();
+	}
+
+	/** Whether the marks shown go as the hover ends. Those of the selected record stay. */
+	get #marksGo(): boolean {
+		return this.#graceTimer !== undefined && this.#about !== null && this.#about !== this.deps.selectedId();
+	}
+
+	#unfocus(): void {
+		if (this.deps.hoverId() === null) return;
+		this.deps.setHoverId(null);
+		this.deps.updateHoverInfo(null);
+		this.deps.applyFocus();
 	}
 
 	#focus(node: FGNode): void {
@@ -165,11 +183,11 @@ export class ScenePointer {
 	}
 
 	#scheduleGrace(): void {
-		if (this.#graceTimer !== undefined || this.deps.hoverId() === null) return;
-		if (this.#about !== this.deps.selectedId()) this.deps.offscreen.leave(); // the selected record's marks stay after a hover on it
+		if (this.#graceTimer !== undefined || (this.deps.hoverId() === null && this.#about === null)) return;
 		this.#graceTimer = this.deps.clock.after(EFFECT_MS.leaves, () => {
 			this.#graceTimer = undefined;
 			this.#endHover();
 		});
+		if (this.#marksGo) this.deps.offscreen.leave();
 	}
 }

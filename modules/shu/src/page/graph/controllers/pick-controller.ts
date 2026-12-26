@@ -80,7 +80,7 @@ type TPickControllerDeps = {
 	tweening: () => boolean;
 	/** A click that didn't move past the drag threshold: on the node the press picked, or on empty space. */
 	clicked: (node: FGNode | undefined, e: MouseEvent) => void;
-	/** The pointer moved over a node, or empty space when undefined. */
+	/** The pointer moved, on a node, or on empty space or during a drag when undefined. */
 	hovered?: (node: FGNode | undefined, e?: PointerEvent) => void;
 	/** The pointer left the canvas, so a hover it caused ends. */
 	left: () => void;
@@ -92,7 +92,6 @@ export class PickController {
 	readonly drag: NodeDrag;
 	/** Whether a pointer is over the canvas: a hover counts only then, since the cursor raycasts its last position. */
 	#pointerOver = false;
-	#hoveredId: string | null = null;
 	#lastCanvasPos: { left: number; top: number; width: number; height: number } | undefined;
 
 	constructor(private readonly deps: TPickControllerDeps) {
@@ -142,19 +141,9 @@ export class PickController {
 		const onMove = (e: PointerEvent) => {
 			this.#pointerOver = true;
 			this.deps.markDirty("pointer");
-			if (!this.drag.dragging && !this.deps.tweening()) {
-				const node = this.#pickNodeAt(e);
-				const id = node?.id ?? null;
-				if (this.#hoveredId !== id) {
-					this.#hoveredId = id;
-					this.deps.hovered?.(node, e);
-				} else if (id === null) {
-					this.deps.hovered?.(undefined, e);
-				}
-			} else if (this.#hoveredId !== null) {
-				this.#hoveredId = null;
-				this.deps.hovered?.(undefined, e);
-			}
+			// A mark at the picture's edge is drawn over the nodes, so what the pointer is on changes while the node under it doesn't.
+			if (this.drag.dragging || this.deps.tweening()) this.deps.hovered?.(undefined);
+			else this.deps.hovered?.(this.#pickNodeAt(e), e);
 			this.drag.move(e);
 		};
 		const onUp = () => this.drag.up();
@@ -164,10 +153,6 @@ export class PickController {
 		};
 		const onLeave = () => {
 			this.#pointerOver = false;
-			if (this.#hoveredId !== null) {
-				this.#hoveredId = null;
-				this.deps.hovered?.(undefined);
-			}
 			this.deps.markDirty("focus"); // draw the hover magnify easing out after the pointer leaves
 			this.deps.left();
 		};
@@ -188,15 +173,16 @@ export class PickController {
 		});
 	}
 
-	/** The pixel a node is drawn at, through the camera with its matrix current, as the pick's ray is. Null before the scene
+	/** The pixel a node is drawn at, through the camera with its matrix current, as the pick's ray is, and whether it is in front of the camera. Null before the scene
 	 *  holds a camera and a canvas, or for an id the graph lacks. */
-	project(id: string): TClientPoint | null {
+	project(id: string): (TClientPoint & { inFront: boolean }) | null {
 		const T = this.deps.three();
 		const { camera, canvas, nodeMap } = this.deps.world;
 		const n = nodeMap.get(id);
 		if (!T || !camera || !canvas || n === undefined || !isPlaced(n)) return null;
 		camera.updateMatrixWorld?.(true);
-		return ndcToClient(new T.Vector3(n.x, n.y, n.z).project(camera), canvas.getBoundingClientRect());
+		const ndc = new T.Vector3(n.x, n.y, n.z).project(camera);
+		return { ...ndcToClient(ndc, canvas.getBoundingClientRect()), inFront: Math.abs(ndc.z) < 1 };
 	}
 
 	/**
