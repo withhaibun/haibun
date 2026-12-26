@@ -38,6 +38,7 @@ import {
 	takesOneStatement,
 	DOMAIN_STRING,
 	DOMAIN_TEXT,
+	DOMAIN_MEMBER_NAME,
 	DOMAIN_VARIABLE_NAME,
 	DOMAIN_DOMAIN_NAME,
 	DOMAIN_FILE_PATH,
@@ -226,6 +227,13 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		written: true,
 		filled: true,
 		description: "The name of a variable, as written in the line. Each {name} in it is replaced by the resolved value of name.",
+	}),
+	declareDomain({
+		selectors: [DOMAIN_MEMBER_NAME],
+		schema: NameSchema,
+		written: true,
+		filled: true,
+		description: "The name that a statement about each member binds the member to, as written in the line. Each {name} in it is replaced by the resolved value of name.",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_IMAGE_REFERENCE],

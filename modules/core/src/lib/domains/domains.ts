@@ -114,6 +114,8 @@ export const DOMAIN_DOMAIN_KEY = "domain-key";
 export const TYPE_NAMING_DOMAINS: readonly string[] = [DOMAIN_PERSISTED_TYPE, DOMAIN_DOMAIN_KEY];
 /** The name of a variable, as the line writes it. */
 export const DOMAIN_VARIABLE_NAME = "variable-name";
+/** The name that a quantifier or `for each` binds each member to within its statement, as the line writes it. */
+export const DOMAIN_MEMBER_NAME = "member-name";
 /** A length of time as a line writes it: a number and its unit, seconds or milliseconds, such as `2s` or `30 ms`. */
 export const DURATION_TERM = /^(\d+(?:\.\d+)?)\s*(ms|s)$/;
 /** The name of a domain or of a set, as the line writes it: one a declaration declares, or one a statement ranges over. */
@@ -216,6 +218,7 @@ export interface DomainTypes {
 	[DOMAIN_ACCESS_LEVEL]: AccessLevel;
 	[DOMAIN_WRITE_LEVEL]: AccessLevel;
 	[DOMAIN_VARIABLE_NAME]: z.output<typeof NameSchema>;
+	[DOMAIN_MEMBER_NAME]: z.output<typeof NameSchema>;
 	[DOMAIN_DOMAIN_NAME]: z.output<typeof NameSchema>;
 	[DOMAIN_GLOB]: TStepValue;
 	[DOMAIN_FILE_PATH]: z.output<typeof NameSchema>;
@@ -286,6 +289,7 @@ const PRIMITIVE_DOMAINS: ReadonlySet<string> = new Set<string>([
 	...BASE_TYPES,
 	DOMAIN_DOMAIN_KEY,
 	DOMAIN_VARIABLE_NAME,
+	DOMAIN_MEMBER_NAME,
 	DOMAIN_BINDING_NAME,
 	DOMAIN_DOMAIN_NAME,
 	DOMAIN_STEPPER_NAME,

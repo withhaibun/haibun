@@ -9,7 +9,7 @@ import {
 	DOMAIN_STEP_ACTION,
 	DOMAIN_REFUSAL_CAUSE,
 	DOMAIN_TEXT,
-	DOMAIN_VARIABLE_NAME,
+	DOMAIN_MEMBER_NAME,
 	DOMAIN_DOMAIN_NAME,
 	DOMAIN_STEP_METHOD,
 	DOMAIN_DOMAIN_KEY,
@@ -87,7 +87,7 @@ const CLAIM_TERMS = "the terms of a claim's line";
 // C-DECISION: a quantifier's check is one clause, so a condition on its members is a filter before it, `whose "relay" is "a", every exchange in …`, or the proof of
 // a waypoint its check names.
 /** The statements of a quantifier, as `some x in D is S` states them. */
-const QUANTIFIED = `{what: ${DOMAIN_VARIABLE_NAME}} in {domain: ${DOMAIN_DOMAIN_NAME}} is {statement: ${DOMAIN_CLAUSE}}`;
+const QUANTIFIED = `{what: ${DOMAIN_MEMBER_NAME}} in {domain: ${DOMAIN_DOMAIN_NAME}} is {statement: ${DOMAIN_CLAUSE}}`;
 
 export default class LogicStepper extends AStepper implements IHasCycles, IHasOptions {
 	/** It starts worker threads: the reasoner's sessions, which prove a waypoint's goal and a permission's containment as any step runs. */

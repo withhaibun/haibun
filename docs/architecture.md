@@ -421,7 +421,18 @@ variable next_state is less than "complete"
 | A value term | `counter + 1`, `the value after phase` |
 | Random characters | `10 random characters` |
 
-Every text in quotes on a line is a template, whichever step takes it: a run fills each name in braces once, before the step reads the text, and a line whose text holds a name that isn't set is unknown. A backslash before the brace states it as text, as `"\{who}"` does, and braces around anything that isn't a name, as in `"\d{3}"`, are text. What a variable holds and what a call states are data, in which nothing is filled.
+A text in quotes on a line is a template, whichever step takes it: a run fills each name in braces once, before the step reads the text, and a line whose text holds a name that isn't set is unknown. The JSON that a line states is a template too, in which a value stays the one value of its place. A backslash before the brace states it as text, as `"\{who}"` does, and braces around anything that isn't a name, as in `"\d{3}"`, are text.
+
+These texts are stated as written, with or without quotes, and nothing in them is filled:
+
+- a title of a feature, a scenario, a wayfare or a waypoint, and a comment
+- a declaration, such as the one `declare type` takes, a class expression, and the name of a domain or a background
+- a record's data, as a step that writes a record takes it
+- what a variable holds and what a call states, which are data
+
+The domain of the step's parameter states which it is: one that is `written` takes the text as the line writes it, and one that is also `filled` fills the names in it, as the name of a variable and the members of a set do.
+
+A statement that `on host` sends states the value of each name in it, apart from a name that the statement binds at the other host, such as a quantifier's member. A name that isn't set is refused before anything is sent, so the other host never fills it with a variable of its own.
 
 A bare word that names no value is refused, so a text without its quotes doesn't pass as one. A name is one word or several, and doesn't hold `as`, `is`, `and`, `or` or `then`.
 
@@ -747,7 +758,7 @@ after years as after a day, and each thing it holds has a bound.
 
 ## Variable Resolution
 
-`FeatureVariables.resolveVariable()` resolves values based on origin. A parameter of a written domain (`statement`, `variable-name`, `domain-name`) takes the term the line writes, whatever its origin: `given x as 1` names the variable x, and never reads a variable called x. A variable's name has each `{name}` in it filled, so `given {who} greeted as "yes"` names a variable after the value of `who`.
+`FeatureVariables.resolveVariable()` resolves values based on origin. A parameter of a written domain (`statement`, `variable-name`, `domain-name`) takes the term the line writes, whatever its origin: `given x as 1` names the variable x, and never reads a variable called x. A domain that is also `filled`, as a variable's name is, has each `{name}` in it filled, so `given {who} greeted as "yes"` names a variable after the value of `who`.
 
 For `Origin.defined` (the common case for unquoted variable references):
 

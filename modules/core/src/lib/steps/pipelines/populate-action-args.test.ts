@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { getDefaultWorld, getTestWorldWithOptions, TEST_BASE_OPTIONS } from "../../test/lib.js";
-import { domainMismatchRefusal, MISSTATED, paramStepLabel, StepArguments, termRefusal } from "./populate-action-args.js";
+import { domainMismatchRefusal, MISSTATED, namesNothingRefusal, paramStepLabel, StepArguments, termRefusal } from "./populate-action-args.js";
 import { Origin, type TOrigin, type TStepArgs } from "../../domains/protocol.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
 import type { TWorld } from "../../actuality/domains/world.js";
@@ -166,10 +166,10 @@ describe("the input a call sends to another host", () => {
 		expect(await sentFor(reads("{held.id}", Origin.quoted))).toBe('within reads "urn:a"');
 	});
 
-	it("states a structured variable as the JSON of its data, and leaves a literal and a name no variable holds as written", async () => {
+	it("states a structured variable as the JSON of its data, leaves a literal as written, and refuses a name that no variable holds", async () => {
 		expect(await sentFor(reads("held", Origin.defined))).toBe('within reads {"id":"urn:a"}');
 		expect(await sentFor(reads("a literal", Origin.quoted))).toBe('within reads "a literal"');
-		expect(await sentFor(reads("member", Origin.defined))).toBe("within reads member");
+		await expect(sentFor(reads("member", Origin.defined))).rejects.toThrow(namesNothingRefusal("member"));
 	});
 
 	const compares = (term: string) => step("whose {comparison: field-comparison}", { comparison: { term, domain: DOMAIN_FIELD_COMPARISON, origin: Origin.defined } });
