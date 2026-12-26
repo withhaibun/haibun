@@ -251,6 +251,25 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 		expect(all[VIEW.gantt].depthOf("task-2", 300)).toBe(0);
 	});
 
+	it("returns each node to its lane and its date in the calendar after the flat map placed it by its position", () => {
+		const { [VIEW.calendar]: calendar, [VIEW.map]: map } = modes({
+			intervals: () => placed,
+			spatialPlacement: () => ({ backdrop: [], places: new Map([["task-1", { x: -79.4, y: 43.7 }]]) }),
+		});
+		const dated = calendar.placeOf("task-1") as XYZ;
+		const task = node("task-1", dated);
+		const tween = new LayoutTween(200, (share) => share);
+		for (const mode of [map, calendar]) {
+			const from = new Map([[task.id, { x: task.x, y: task.y, z: task.z }]]);
+			Object.assign(task, mode.placeOf(task.id));
+			tween.begin(0, from, [task], mode.placedAxes, mode.placesByRecord ? null : task.id);
+			tween.step(200, () => task, false);
+			tween.finish([task], () => false);
+			expect(task).toMatchObject(mode.placeOf(task.id) as XYZ);
+		}
+		expect(task).toMatchObject(dated);
+	});
+
 	it("draws a placed span as a box as long as the span, and a record without one as a chip", () => {
 		expect(all[VIEW.gantt].markOf(node("task-1"))).toMatchObject({ kind: "box", zExtent: 20 });
 		expect(all[VIEW.gantt].markOf(node("person"))).toMatchObject({ kind: "chip" });
