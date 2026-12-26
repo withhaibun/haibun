@@ -11,13 +11,15 @@
 // instance, a per-repaint-refreshed nodeMap, or a theme-recoloured colour field is always current; the component still
 // OWNS those, this controller only reads them and owns the magnify animation state. (lovely-finding-babbage.)
 
+import { EFFECT_MS, easeOutBack } from "../domains/effects.js";
+import type { LightTween } from "../machines/light-tween.js";
 import { focusStateFor, opacityFor, isFullContrast, previewLights, previewLightsLink, type FocusState, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { type FGNode, type FGLink, type LabelVisual, type TEdgeColor, type XYZ, isPlaced, linkEndId, neighboursOf } from "../domains/graph-types.js";
+import { type FGNode, type FGLink, type LabelVisual, type NodeVisual, type TEdgeColor, type XYZ, isPlaced, linkEndId, neighboursOf } from "../domains/graph-types.js";
 import { chipTextHeight } from "../derivations/layout-forces.js";
 import type { TCanvasRect } from "../derivations/project.js";
 import { labelsToEnlarge, READABLE_LABEL_PX, type TDrawnLabel } from "../derivations/readable-labels.js";
-import { FULL_BURN, NEWCOMER_GLOW_MS, RESTING_INTENSITY, glowColorAt, pulseAt } from "../derivations/highlight.js";
+import { FULL_BURN, RESTING_INTENSITY, glowColorAt, pulseAt } from "../derivations/highlight.js";
 /** The magnify multiplier of a chip at its natural size. */
 const NATURAL_K = 1;
 
@@ -33,19 +35,11 @@ export const FOCUS_RENDER_ORDER = 22; // the magnified chip is never occluded by
 // a node already at/above readable is left alone, a node a modest step below pops to readable, and a node so small it
 // would need MORE than MAX_MAGNIFY to read is LEFT AS-IS (zoom in to read it) rather than enlarged into a huge blob.
 const MAX_MAGNIFY = 1.4; // the focus pop never enlarges a chip beyond this, kept low so that, on a z-deep graph (camera backed off, so readableK computes a large multiplier), the focus set pops only gently rather than dominating the view; a chip needing more is left small (zoom in to read it). Tune here.
-const MAGNIFY_MS = 500;
 /** How near the size a focused chip is aimed at counts as that size, so a chip that reads already is acknowledged with a pulse. */
 const FOCUS_SIZE_NEAR = 0.05;
 /** The same for a label the resting picture enlarges, whose size is the least it is read at. */
 const READABLE_SIZE_NEAR = 0.001;
 const PULSE_AMP = 0.1; // already readable → it doesn't resize, just an acknowledgement pop up and back
-
-/** easeOutBack with a gentle overshoot: the chip eases past its target and settles. */
-const easeOutBack = (t: number): number => {
-	const c1 = 1.2;
-	const c3 = c1 + 1;
-	return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
-};
 
 /** A group enclosure's adjustable materials + label: the focus dim touches these exactly as it dims a node. */
 type FocusEnclosure = { boxMat: { opacity: number }; edgeMat: { opacity: number }; label: LabelVisual };
@@ -55,9 +49,12 @@ type FocusEnclosure = { boxMat: { opacity: number }; edgeMat: { opacity: number 
 export type FocusDeps = {
 	focusId: () => string | null; // selected (sticky, column open) else hover (transient)
 	selectedId: () => string | null; // the ACTIVE node alone (never a hover): the one that wears the glow
+	hidden: () => { types: readonly string[]; predicates: readonly string[] }; // what the reader put away, whose marks go dark before the next repaint leaves them out
 	preview: () => TGraphPreview | null; // what a preview lights (a type hovered in the filter legend, a path a host points at): dim the rest
 	groupOf: (n: FGNode) => string; // the group a node is drawn in, under the grouping the view uses
 	nodeMap: () => Map<string, FGNode>;
+	now: () => number; // the scene's clock
+	light: LightTween; // the light of every mark a focus dims
 	decorates: () => boolean; // whether decorative motion may run now: the scene's regulator rests it when a frame takes more than decoration may take
 	currentLinks: () => FGLink[];
 	enclosures: () => Map<string, FocusEnclosure>;
@@ -84,21 +81,51 @@ export type FocusDeps = {
 export class PolymorphicFocus {
 	private lastMagnifiedFocus: string | null = null; // the node whose chip last popped: a re-assert with the same focus must not re-fire the attention pop
 	private magnifyAnims = new Map<FGNode, { from: number; to: number; start: number; pulse?: boolean }>();
-	private freshGlows = new Map<FGNode, number>(); // freshly-streamed node → when it arrived; it wears the glow until NEWCOMER_GLOW_MS
+	private freshGlows = new Map<FGNode, number>(); // freshly-streamed node → when it arrived; it wears the glow until EFFECT_MS.welcome
 	private heldGlows: Set<FGNode> | undefined; // the glows drawn once and held while the breath rests; undefined while it breathes
 
 	private enlarged: ReadonlySet<string> = new Set(); // the nodes whose labels the resting picture enlarges until they read
 
 	constructor(private deps: FocusDeps) {}
 
+	/** Lights a node's visual as the scene builds it: one drawn in place of another takes its light, and one the scene didn't draw comes in. */
+	lightBuilt(visual: NodeVisual, was: NodeVisual | undefined): void {
+		if (was === undefined) return this.deps.light.comeIn(visual, this.deps.nodeTiers.resting);
+		this.deps.light.replace(was, visual);
+		if (this.deps.focusId() === null && this.deps.preview() === null) this.deps.light.aim(visual, this.deps.nodeTiers.resting);
+	}
+
+	/** Which of the drawn marks the reader has put away: a node of a hidden type, and an edge to one or of a hidden predicate. */
+	private putAway(): { node: (n: FGNode) => boolean; link: (l: FGLink) => boolean } {
+		const { types, predicates } = this.deps.hidden();
+		const [hiddenTypes, hiddenPredicates, nodeMap] = [new Set(types), new Set(predicates), this.deps.nodeMap()];
+		const node = (n: FGNode | undefined): boolean => n !== undefined && hiddenTypes.has(n.type);
+		return { node, link: (l) => hiddenPredicates.has(l.predicate) || node(nodeMap.get(linkEndId(l.source))) || node(nodeMap.get(linkEndId(l.target))) };
+	}
+
+	/** Draws a new edge and its label in the light of their focus tier at once: a layout change builds every edge again, and the reader sees the same edges. */
+	lightEdge(l: FGLink): void {
+		const state = this.linkTierOf()(l);
+		const { color, opacity } = this.lineColorFor(l, state);
+		if (l.__edge) {
+			l.__edge.paint(color);
+			l.__edge.opacity = opacity;
+		}
+		if (l.__label) l.__label.opacity = this.labelLight(state);
+	}
+
+	private labelLight(state: FocusState): number {
+		return this.deps.edgeLabels() ? opacityFor(state, this.deps.edgeLabelTiers) : 0;
+	}
+
 	/** Register the arrival of a freshly-streamed node: the glow it wears for its first moments, so the eye finds where
 	 *  the new record landed, and the cartoon grow-in, whose easing the magnify owns. The grow-in is decorative motion and
 	 *  rests with the breath, so a newcomer then lands at its natural size. */
 	seedNewcomerPop(n: FGNode): void {
-		this.freshGlows.set(n, performance.now());
+		this.freshGlows.set(n, this.deps.now());
 		if (!this.deps.decorates()) return;
 		n.__k = 0.25;
-		this.magnifyAnims.set(n, { from: 0.25, to: 1, start: performance.now() });
+		this.magnifyAnims.set(n, { from: 0.25, to: 1, start: this.deps.now() });
 	}
 
 	/** What is focused, while the graph draws it: a focus on a node that left the graph dims nothing. */
@@ -166,12 +193,17 @@ export class PolymorphicFocus {
 		// One pass over links paints each edge's line and arrowhead and dims its label. It writes materials alone, so the layout doesn't move.
 		const showEdgeLabels = this.deps.edgeLabels();
 		const linkTierOf = this.linkTierOf();
+		const away = this.putAway();
 		for (const l of this.deps.currentLinks()) {
 			const state = linkTierOf(l);
-			l.__edge?.paint(this.lineColorFor(l, state));
+			const { color, opacity } = this.lineColorFor(l, state);
+			if (l.__edge) {
+				l.__edge.paint(color);
+				this.deps.light.aim(l.__edge, away.link(l) ? 0 : opacity);
+			}
 			const label = l.__label;
 			if (label) {
-				label.opacity = showEdgeLabels ? opacityFor(state, this.deps.edgeLabelTiers) : 0;
+				this.deps.light.aim(label, away.link(l) ? 0 : this.labelLight(state));
 				if (showEdgeLabels) {
 					const wantColor = isFullContrast(state) ? this.deps.focusEdgeColor() : this.deps.edgeLabelColor();
 					if (label.color !== wantColor) label.color = wantColor;
@@ -184,8 +216,9 @@ export class PolymorphicFocus {
 		const tierOf = this.tierOf();
 		for (const n of nodeMap.values()) {
 			const state = tierOf(n);
-			if (n.__visual) n.__visual.opacity = opacityFor(state, this.deps.nodeTiers); // the visual owns how its concrete object dims (a chip's text fill, a sprite's material)
-			n.__visual?.setHighlighted(n.id === selected || this.freshGlows.has(n) || (preview !== null && previewLights(preview, n)), FULL_BURN); // the glow: the ACTIVE node, a newcomer, and a search's found nodes wear it
+			const gone = away.node(n);
+			if (n.__visual) this.deps.light.aim(n.__visual, gone ? 0 : opacityFor(state, this.deps.nodeTiers)); // the visual owns how its concrete object dims (a chip's text fill, a sprite's material)
+			n.__visual?.setHighlighted(!gone && (n.id === selected || this.freshGlows.has(n) || (preview !== null && previewLights(preview, n))), FULL_BURN); // the glow: the ACTIVE node, a newcomer, and a search's found nodes wear it
 			const isFocus = n.id === focus;
 			this.aimMagnify(n, isFocus, isFocus && freshFocus);
 		}
@@ -203,9 +236,9 @@ export class PolymorphicFocus {
 		const litGroups = new Set(preview === null ? [] : [...nodeMap.values()].filter((n) => previewLights(preview, n)).map((n) => this.deps.groupOf(n)));
 		for (const [key, e] of enclosures) {
 			const state = focusStateFor({ focusActive: focusGroup !== null, isInFocus: key === focusGroup, previewActive: preview !== null, matchesPreview: litGroups.has(key) });
-			e.label.opacity = opacityFor(state, this.deps.enclosureLabelTiers);
-			e.boxMat.opacity = opacityFor(state, this.deps.enclosureFillTiers);
-			e.edgeMat.opacity = opacityFor(state, this.deps.enclosureEdgeTiers);
+			this.deps.light.aim(e.label, opacityFor(state, this.deps.enclosureLabelTiers));
+			this.deps.light.aim(e.boxMat, opacityFor(state, this.deps.enclosureFillTiers));
+			this.deps.light.aim(e.edgeMat, opacityFor(state, this.deps.enclosureEdgeTiers));
 		}
 	}
 
@@ -264,7 +297,7 @@ export class PolymorphicFocus {
 		const decorates = this.deps.decorates();
 		if (Math.abs(aimed - to) < (focused ? FOCUS_SIZE_NEAR : READABLE_SIZE_NEAR)) {
 			// Already at readable size: acknowledge focus with a pop up-and-back instead of a resize, where decoration runs.
-			if (freshlyFocused && decorates) this.magnifyAnims.set(n, { from: current, to: current, start: performance.now(), pulse: true });
+			if (freshlyFocused && decorates) this.magnifyAnims.set(n, { from: current, to: current, start: this.deps.now(), pulse: true });
 			return false;
 		}
 		if (!decorates) {
@@ -275,7 +308,7 @@ export class PolymorphicFocus {
 			sprite.scale.set(n.__baseScale.x * to, n.__baseScale.y * to, 1);
 			return true;
 		}
-		this.magnifyAnims.set(n, { from: current, to, start: performance.now() });
+		this.magnifyAnims.set(n, { from: current, to, start: this.deps.now() });
 		return true;
 	}
 
@@ -285,12 +318,12 @@ export class PolymorphicFocus {
 	 *  ends). With `pulsing` false the breath rests: each glow is drawn once at its fullest and held, and a frame is
 	 *  needed only on the beat the set of worn glows changes. The scene's regulator selects which, from what a frame takes. */
 	updateHighlight(pulsing: boolean): boolean {
-		const now = performance.now();
+		const now = this.deps.now();
 		const id = this.deps.selectedId();
 		const glowing = new Set<FGNode>();
 		let ended = false;
 		for (const [n, born] of this.freshGlows) {
-			if (now - born > NEWCOMER_GLOW_MS) {
+			if (now - born > EFFECT_MS.welcome) {
 				this.freshGlows.delete(n);
 				if (n.id !== id) {
 					n.__visual?.setHighlighted(false, FULL_BURN); // the glow ends with the welcome, unless the reader made it the active node
@@ -331,7 +364,7 @@ export class PolymorphicFocus {
 	/** Animate magnify multipliers each frame: easeOutBack overshoots past the target and settles: the cartoon pop. */
 	updateMagnify(): void {
 		if (this.magnifyAnims.size === 0) return;
-		const now = performance.now();
+		const now = this.deps.now();
 		const decorates = this.deps.decorates();
 		for (const [n, a] of this.magnifyAnims) {
 			const sprite = n.__visual?.object;
@@ -341,7 +374,7 @@ export class PolymorphicFocus {
 				if (now - a.start > 2000) this.magnifyAnims.delete(n);
 				continue;
 			}
-			const t = decorates ? Math.min((now - a.start) / MAGNIFY_MS, 1) : 1;
+			const t = decorates ? Math.min((now - a.start) / EFFECT_MS.magnify, 1) : 1;
 			let k = a.from + (a.to - a.from) * easeOutBack(t);
 			if (a.pulse) k += PULSE_AMP * Math.sin(Math.PI * t); // up and back, acknowledgement without a resize
 			n.__k = k;

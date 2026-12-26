@@ -1,3 +1,4 @@
+import { EFFECT_MS } from "../domains/effects.js";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("troika-three-text", () => ({
@@ -13,11 +14,15 @@ vi.mock("troika-three-text", () => ({
 		sync() {
 			return undefined;
 		}
+		dispose() {
+			return undefined;
+		}
 	},
 }));
 
 import { ENCLOSURE_RENDER_ORDER, EnclosureController, titleCorner, type EnclosureThree } from "./enclosure.js";
 import { MARK_LAYER } from "./node-shapes.js";
+import { LightTween } from "../machines/light-tween.js";
 import type { FGNode } from "../domains/graph-types.js";
 import { centredExtent } from "../derivations/grouping.js";
 
@@ -48,6 +53,9 @@ class Part {
 		child.parent = this;
 		this.children.push(child);
 	}
+	remove(child: Part) {
+		this.children = this.children.filter((held) => held !== child);
+	}
 }
 class Geometry {
 	turnedY = 0;
@@ -63,6 +71,9 @@ class Geometry {
 class Material {
 	opacity = 1;
 	constructor(readonly params: Record<string, unknown>) {}
+	dispose() {
+		return undefined;
+	}
 }
 const three = {
 	Group: Part,
@@ -88,8 +99,14 @@ const three = {
 	DoubleSide: 2,
 } as unknown as EnclosureThree;
 
-/** Draws the group boxes of two placed tasks, in a lane view where `flat`, and returns the first one. */
-function drawn(flat: boolean) {
+/** The group boxes of two placed tasks, in a lane view where `flat`, whose light eases by a clock the test turns. */
+function boxes(flat: boolean) {
+	const time = { now: 0 };
+	const light = new LightTween(
+		() => time.now,
+		() => true,
+	);
+	const root = new Part();
 	const nodes = new Map<string, FGNode>(["a", "b"].map((id, i) => [id, { id, type: "Task", name: id, x: 0, y: i * 10, z: 0 } as FGNode]));
 	const ctl = new EnclosureController({
 		three: () => three,
@@ -103,11 +120,22 @@ function drawn(flat: boolean) {
 		strokeOf: (typeColor) => typeColor,
 		extentOf: () => centredExtent({ rx: 0, ry: 1, rz: 5 }),
 		screenAxes: () => undefined,
-		enclosureParent: () => new Part() as never,
+		enclosureParent: () => root as never,
+		light,
 		applyEnclosureFocus: () => undefined,
 		laidOut: () => undefined,
 	});
 	ctl.updateEnclosureGeometry();
+	const after = (ms: number): void => {
+		time.now += ms;
+		light.update();
+	};
+	return { ctl, light, after, drawnParts: () => (root.children as Part[]).flatMap(({ children }) => children).length };
+}
+
+/** Returns the first group box of two placed tasks. */
+function drawn(flat: boolean) {
+	const { ctl } = boxes(flat);
 	const [enclosure] = ctl.enclosures.values();
 	if (enclosure === undefined) throw new Error("the controller drew no group box");
 	return enclosure as unknown as { box: Part; edges: Part; label: { object: Part & { renderOrder: number } } };
@@ -130,5 +158,20 @@ describe("a group's box", () => {
 		expect(plate?.material?.params.color).toBe("#ffffff");
 		expect(plate?.renderOrder).toBe(label.object.renderOrder - MARK_LAYER.text + MARK_LAYER.plate);
 		expect(plate?.renderOrder, "an edge is drawn at order 0").toBeGreaterThan(Math.max(0, ENCLOSURE_RENDER_ORDER));
+	});
+
+	it("goes dark where it stands as its group leaves, and is released once it is dark", () => {
+		const { ctl, light, after, drawnParts } = boxes(false);
+		const [box] = ctl.enclosures.values();
+		if (box === undefined) throw new Error("the controller drew no group box");
+		for (const mark of [box.boxMat, box.edgeMat, box.label]) light.comeIn(mark, 1);
+		after(EFFECT_MS.light);
+		const parts = drawnParts();
+		ctl.clearEnclosures();
+		expect(ctl.enclosures.size, "it holds no group now").toBe(0);
+		after(EFFECT_MS.light / 2);
+		expect([box.boxMat.opacity > 0, box.boxMat.opacity < 1, drawnParts()]).toEqual([true, true, parts]);
+		after(EFFECT_MS.light / 2);
+		expect([box.boxMat.opacity, light.running, drawnParts()]).toEqual([0, false, 0]);
 	});
 });

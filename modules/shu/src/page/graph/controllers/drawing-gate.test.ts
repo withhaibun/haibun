@@ -23,6 +23,7 @@ function gateOf(patch: Partial<TDrawingGateDeps> = {}) {
 		tweening: () => false,
 		engineFrozen: () => true,
 		magnifying: () => false,
+		lighting: () => false,
 		offscreenMoving: () => false,
 		settling: () => false,
 		nodes: () => 0,

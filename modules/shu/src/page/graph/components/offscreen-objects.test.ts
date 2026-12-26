@@ -1,3 +1,4 @@
+import { EFFECT_MS } from "../domains/effects.js";
 import { describe, expect, it, vi, beforeAll, afterAll } from "vitest";
 
 const originalDocument = globalThis.document;
@@ -37,7 +38,6 @@ vi.mock("troika-three-text", () => ({
 }));
 
 import { OffscreenObjects, type OffscreenThree } from "./offscreen-objects.js";
-import { PRESENCE_MS } from "../derivations/presence.js";
 import { MAX_NEIGHBOURS, NEAR_ENLARGEMENT, neighbourhoodOf } from "../derivations/offscreen-layout.js";
 import { FOCUS_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { SEARCH_NODE_ID, SEARCH_NODE_TYPE, SEARCH_LINK_PREDICATE } from "../derivations/search-node.js";
@@ -207,7 +207,7 @@ describe("OffscreenObjects", () => {
 		expect(marks.shown).toEqual({ record: "c1", objects: new Set(["n1"]) });
 		expect(marks.labels()).toHaveLength(2);
 		expect(marks.moving).toBe(true);
-		advance(PRESENCE_MS.in);
+		advance(EFFECT_MS.comes);
 		expect(marks.moving).toBe(false);
 	});
 
@@ -221,20 +221,32 @@ describe("OffscreenObjects", () => {
 	it("reverses a fade-out where the pointer returns to a chip, and stays shown", () => {
 		const { marks, show, advance } = marksOf([node("n1", 400)]);
 		show();
-		advance(PRESENCE_MS.in);
+		advance(EFFECT_MS.comes);
 		const chip = onFirstChip(marks);
-		marks.hide();
-		advance(PRESENCE_MS.out / 2);
+		marks.leave();
+		advance(EFFECT_MS.leaves + EFFECT_MS.goes / 2);
 		expect(marks.testPointer(chip, RECT, "chips").kind).toBe("chip");
-		advance(PRESENCE_MS.in);
+		advance(EFFECT_MS.comes);
 		expect(marks.isVisible).toBe(true);
 		expect(marks.moving).toBe(false);
+	});
+
+	it("doesn't hit marks that fade out as what they mark is no longer shown, and releases them", () => {
+		const { marks, show, advance } = marksOf([node("n1", 400)]);
+		show();
+		advance(EFFECT_MS.comes);
+		const chip = onFirstChip(marks);
+		marks.hide();
+		advance(EFFECT_MS.goes / 2);
+		expect(marks.testPointer(chip, RECT, "chips").kind).toBe("miss");
+		advance(EFFECT_MS.goes);
+		expect(marks.isVisible).toBe(false);
 	});
 
 	it("reads a pointer on a chip as that chip, and picks its neighbour", () => {
 		const { marks, show, advance } = marksOf([node("n1", 400)]);
 		show();
-		advance(PRESENCE_MS.in);
+		advance(EFFECT_MS.comes);
 		expect(marks.testPointer(onFirstChip(marks), RECT, "chips")).toEqual({ kind: "chip", objectId: "n1" });
 		expect(marks.pick(onFirstChip(marks), RECT, "exact")?.id).toBe("n1");
 	});
@@ -249,7 +261,7 @@ describe("OffscreenObjects", () => {
 		const links: FGLink[] = [inside, outside].map((n) => ({ source: search.id, target: n.id, predicate: SEARCH_LINK_PREDICATE }));
 		const [builtTexts, builtLines] = [texts.length, lines.length];
 		marks.show({ record: { node: search, label: words }, ...neighbourhoodOf(search.id, nodeMap, links) }, RECT);
-		advance(PRESENCE_MS.in); // the chips reach the edge as the fade completes
+		advance(EFFECT_MS.comes); // the chips reach the edge as the fade completes
 		/** How many of the links this search drew start or end at the search node's place. */
 		const linksFrom = (at: XYZ): number =>
 			lines
@@ -304,10 +316,10 @@ describe("OffscreenObjects", () => {
 	it("releases its geometry once a fade-out ends", () => {
 		const { marks, show, advance } = marksOf([node("n1", 400)]);
 		show();
-		advance(PRESENCE_MS.in);
+		advance(EFFECT_MS.comes);
 		const before = disposed.geometries;
 		marks.hide();
-		advance(PRESENCE_MS.out);
+		advance(EFFECT_MS.goes);
 		expect(marks.isVisible).toBe(false);
 		expect(disposed.geometries - before, "the chip's frame and the spokes").toBe(2);
 	});
@@ -315,7 +327,7 @@ describe("OffscreenObjects", () => {
 	it("marks an object that stands alone, without a record it is joined to", () => {
 		const { marks, advance } = marksOver();
 		marks.show({ objects: [{ node: node("followed", 400) }] }, RECT);
-		advance(PRESENCE_MS.in);
+		advance(EFFECT_MS.comes);
 		expect(marks.shown).toEqual({ objects: new Set(["followed"]) });
 		expect(marks.labels(), "a chip, without a predicate").toHaveLength(1);
 		expect(marks.pick(onFirstChip(marks), RECT, "chips")?.id).toBe("followed");
@@ -333,7 +345,7 @@ describe("OffscreenObjects", () => {
 		const { marks, show, advance, zoom } = marksOf([node("n1", 400)]);
 		const scaleOnScreen = (): number => (marks.labels()[0]?.object.scale.x ?? 0) / zoom.perPx;
 		show();
-		advance(PRESENCE_MS.in);
+		advance(EFFECT_MS.comes);
 		const size = scaleOnScreen();
 		expect(size).toBeGreaterThan(0);
 		zoom.perPx /= 64;
@@ -351,7 +363,7 @@ describe("OffscreenObjects", () => {
 	it("reads a pointer on a spoke as its object during a hover alone", () => {
 		const { marks, show, advance } = marksOf([node("n1", 400)]);
 		show();
-		advance(PRESENCE_MS.in);
+		advance(EFFECT_MS.comes);
 		// The record is at the middle of the picture and the object far to its right, so the spoke crosses the right half, a little below the middle as its link curves.
 		const onSpoke = { x: RECT.width * 0.75, y: RECT.height * 0.56 };
 		expect(marks.testPointer(onSpoke, RECT, "corridor").kind).toBe("spoke");
@@ -361,18 +373,18 @@ describe("OffscreenObjects", () => {
 	it("shimmers in place before the marks go, and stays where the pointer returns to a chip", () => {
 		const { marks, show, advance } = marksOf([node("n1", 400)]);
 		show();
-		advance(PRESENCE_MS.in);
+		advance(EFFECT_MS.comes);
 		const chip = marks.labels()[0];
 		const [full, at] = [chip?.opacity ?? 0, { ...chip?.object.position }];
 		marks.leave();
-		advance(PRESENCE_MS.leaving / 6);
+		advance(EFFECT_MS.leaves / 6);
 		expect(chip?.opacity, "dimmed by the shimmer").toBeLessThan(full);
 		expect({ ...chip?.object.position }, "and still in its place").toEqual(at);
 		marks.testPointer(onFirstChip(marks), RECT, "corridor");
-		advance(PRESENCE_MS.leaving + PRESENCE_MS.out);
+		advance(EFFECT_MS.leaves + EFFECT_MS.goes);
 		expect([marks.isVisible, chip?.opacity]).toEqual([true, full]);
 		marks.leave();
-		advance(PRESENCE_MS.leaving + PRESENCE_MS.out);
+		advance(EFFECT_MS.leaves + EFFECT_MS.goes);
 		expect(marks.isVisible).toBe(false);
 	});
 });

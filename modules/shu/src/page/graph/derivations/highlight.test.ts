@@ -3,9 +3,10 @@
  * shape is asserted without a GPU: the breath never goes dark (the active node is always marked) and swells as it
  * brightens; the ramp cycles, wraps without a jump, and starts warm on the light theme where white would not show.
  */
+import { EFFECT_MS } from "../domains/effects.js";
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { GLOW_RAMP, GLOW_SPREAD, PULSE_MS, glowColorAt, pulseAt, swellAt } from "./highlight.js";
+import { GLOW_RAMP, GLOW_SPREAD, glowColorAt, pulseAt, swellAt } from "./highlight.js";
 
 describe("the active-node glow breathes", () => {
 	it("stays lit at its dimmest, so the active node is marked at every moment of the cycle", () => {
@@ -20,11 +21,11 @@ describe("the active-node glow breathes", () => {
 	});
 
 	it("repeats: the same point of a later cycle glows the same", () => {
-		expect(pulseAt(1000)).toBeCloseTo(pulseAt(1000 + PULSE_MS), 6);
+		expect(pulseAt(1000)).toBeCloseTo(pulseAt(1000 + EFFECT_MS.breath), 6);
 	});
 
 	it("turns slowly enough to read as a breath rather than a flicker", () => {
-		expect(PULSE_MS, "a cycle a person can follow, not one that catches the eye").toBeGreaterThanOrEqual(3500);
+		expect(EFFECT_MS.breath, "a cycle a person can follow, not one that catches the eye").toBeGreaterThanOrEqual(3500);
 	});
 
 	it("swells as it brightens, so the glow breathes in size as well as in light", () => {
@@ -41,7 +42,10 @@ describe("the glow burns through a warm ramp", () => {
 
 	it("turns with the breath, so the colour and the size are one rhythm", () => {
 		const channel = (colour: string, i: number) => Number.parseInt(colour.slice(1 + i * 2, 3 + i * 2), 16);
-		const samples = Array.from({ length: 40 }, (_, i) => (i * PULSE_MS) / 40).map((ms) => ({ light: pulseAt(ms), red: channel(glowColorAt(pulseAt(ms), GLOW_RAMP.dark), 0) }));
+		const samples = Array.from({ length: 40 }, (_, i) => (i * EFFECT_MS.breath) / 40).map((ms) => ({
+			light: pulseAt(ms),
+			red: channel(glowColorAt(pulseAt(ms), GLOW_RAMP.dark), 0),
+		}));
 		const dimmest = samples.reduce((low, s) => (s.light < low.light ? s : low));
 		const fullest = samples.reduce((high, s) => (s.light > high.light ? s : high));
 		expect(channel(glowColorAt(pulseAt(0), GLOW_RAMP.dark), 2), "the dim end of the ramp is its warmest").toBeLessThan(255);
@@ -53,7 +57,7 @@ describe("the glow burns through a warm ramp", () => {
 		const channels = (colour: string) => [0, 1, 2].map((i) => Number.parseInt(colour.slice(1 + i * 2, 3 + i * 2), 16));
 		const FRAME_MS = 100; // the highlight is redrawn a few times a second, not every frame
 		let widest = 0;
-		for (let ms = 0; ms < PULSE_MS * 2; ms += FRAME_MS) {
+		for (let ms = 0; ms < EFFECT_MS.breath * 2; ms += FRAME_MS) {
 			const [a, b] = [channels(glowColorAt(pulseAt(ms), GLOW_RAMP.dark)), channels(glowColorAt(pulseAt(ms + FRAME_MS), GLOW_RAMP.dark))];
 			widest = Math.max(widest, ...a.map((v, i) => Math.abs(v - itemAt(b, i))));
 		}

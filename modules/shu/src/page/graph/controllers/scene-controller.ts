@@ -3,25 +3,30 @@
  * tween and the data pipeline, the scene's clock, and the page's frame loop and frame timing. The scene is a view,
  * which reads machines, pipelines and ports through this controller alone (CA3D3, CA3D5).
  */
+import { EFFECT_MS, easeInOutCubic } from "../domains/effects.js";
 import { reportFailure } from "../../controllers/client-log-controller.js";
 import { pageClock } from "../../root.js";
 import { graphEngine, graphFrameLoop, graphFrameTime } from "../root.js";
 import { FrameScheduler } from "../machines/frame-scheduler.js";
+import { LightTween } from "../machines/light-tween.js";
 import { LayoutTween } from "../machines/layout-tween.js";
 import { DataPipeline, type DataPipelineDeps } from "../pipelines/data-pipeline.js";
-import { easeInOutCubic } from "../derivations/grouping.js";
 import type { TClock } from "../../ports.js";
 import type { TGraphEngine, TGraphFrameLoop, TGraphFrameTime } from "../ports.js";
 import type { TAframeScene } from "../adapters/frame-loop.js";
 import type { TFenceGl } from "../adapters/frame-time.js";
 
-/** How long a layout change's tween glides each node from where it was to where it lands. */
-const TWEEN_MS = 700;
-
 export class SceneController {
 	readonly engine: TGraphEngine = graphEngine();
 	readonly frame = new FrameScheduler((name, err) => reportFailure("polymorphic-frame", `the frame job "${name}" failed and is disabled`, err));
-	readonly tween = new LayoutTween(TWEEN_MS, easeInOutCubic);
+	readonly tween = new LayoutTween(EFFECT_MS.move, easeInOutCubic);
+
+	/** The light of the marks: what dims, comes and goes eases by it. It tells the reader what changes, as the glide of a layout does, so it isn't the
+	 *  decoration that the regulator rests. */
+	readonly light = new LightTween(
+		() => this.clock.now(),
+		() => !this.reducedMotion(),
+	);
 
 	#ended = false;
 

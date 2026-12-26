@@ -220,6 +220,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		tweening: () => this.#parts.tween.running,
 		engineFrozen: () => this.#parts.engine.mode === "frozen",
 		magnifying: () => this.focusCtl.magnifying,
+		lighting: () => this.#parts.light.running,
 		offscreenMoving: () => this.#offscreenMarks.some((marks) => marks.moving),
 		settling: () => this.settling(),
 		nodes: () => this.nodeMap.size,
@@ -381,9 +382,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// colour field is always current; it OWNS the magnify animation state, the component delegates and doesn't read state back.
 	// (Named focusCtl, not focus, HTMLElement.focus() is a method on the element.)
 	private focusCtl = new PolymorphicFocus({
+		now: () => this.#parts.clock.now(),
+		light: this.#parts.light,
 		decorates: () => this.decorates(),
 		focusId: () => this.focusId,
 		selectedId: () => this.activeSubject,
+		hidden: () => ({ types: this.model.hiddenGraphs, predicates: this.model.hiddenPredicates }),
 		preview: () => this.preview,
 		groupOf: (n) => groupKeyOf(n, this.config.groupBy),
 		nodeMap: () => this.nodeMap,
@@ -424,6 +428,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		flat: () => this.mode.onLanes,
 		strokeOf: (typeColor) => this.palette.strokeOf(typeColor),
 		enclosureParent: () => this.enclosureParent(),
+		light: this.#parts.light,
 		applyEnclosureFocus: () => this.focusCtl.applyEnclosureFocus(),
 		laidOut: () => this.markDirty(WAKE_LABEL),
 	});
@@ -699,7 +704,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Take the slice a host gives: the data, the actor types its scope needs revealed, and the tasks it reads whole. */
 	private takeModel(model: GraphSceneModel): void {
+		const was = this.model;
 		this.model = model;
+		const hides = (key: "hiddenGraphs" | "hiddenPredicates"): boolean => was[key].join() !== model[key].join();
+		if (hides("hiddenGraphs") || hides("hiddenPredicates")) this.applyFocus(); // what the reader puts away goes dark while the repaint waits
 		this.revealEmbedScope();
 		this.readTasksWhole();
 	}
@@ -930,13 +938,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			laidOut: () => this.nodeLaidOut(),
 		});
 		const obj = visual.object;
+		this.focusCtl.lightBuilt(visual, n.__visual);
 		n.__visual = visual;
 		visual.setHighlighted(n.id === this.activeSubject, FULL_BURN); // a rebuilt object re-wears the glow if it is the active node
 		// A mark drawn at several places keeps its size as it is focused, since a scale would move each repeat from its day.
 		n.__baseScale = mark.repeats === undefined ? { x: obj.scale.x, y: obj.scale.y } : undefined;
 		n.__k = 1;
 		// A visual built after the focus was applied wears it from the next pass at rest, however late the library builds it.
-		if (this.hoverSubject || this.selectedSubject) this.requestFocusAtRest();
+		if (this.hoverSubject || this.selectedSubject || this.preview) this.requestFocusAtRest();
 		return obj;
 	}
 
@@ -1012,11 +1021,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			emphasis: false,
 			laidOut: () => this.markDirty(WAKE_LABEL),
 		});
-		if (!this.edgeLabels) label.opacity = 0;
 		l.__label = label;
 		const edge = makeEdgeVisual(three, label, this.mode.linkWidth(l));
-		edge.paint(this.focusCtl.lineColorFor(l));
 		l.__edge = edge;
+		this.focusCtl.lightEdge(l);
 		return edge.object;
 	}
 
@@ -1244,7 +1252,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private applyTheme(): void {
 		this.palette = scenePalette(this.effective.monochrome);
 		this.graph?.backgroundColor(this.palette.background);
-		for (const l of this.currentLinks) l.__edge?.paint(this.focusCtl.lineColorFor(l)); // each line and arrowhead in the new theme's colours
+		for (const l of this.currentLinks) l.__edge?.paint(this.focusCtl.lineColorFor(l).color); // each line and arrowhead in the new theme's colours
 		// Labels keep their construction-time colour; recolour them in place: a graphData re-feed would
 		// reheat the layout (and the unchanged-model skip would suppress it anyway, leaving labels bg-on-bg).
 		for (const l of this.currentLinks) if (l.__label) l.__label.color = this.palette.edgeLabel;
@@ -1302,6 +1310,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#parts.frame.add("compass", () => this.drawCompass(), 2);
 		this.#parts.frame.add("retarget-magnify", () => this.focusCtl.retargetMagnify(), 15);
 		this.#parts.frame.add("magnify", () => this.focusCtl.updateMagnify(), EVERY_FRAME);
+		this.#parts.frame.add("light", () => this.#parts.light.update(), EVERY_FRAME);
 
 		this.#parts.frame.add(
 			"offscreen",
@@ -1637,7 +1646,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (search === null) {
 			const pose = this.#searchPose;
 			[this.#searchPose, this.#search] = [undefined, undefined];
-			this.searchOverlay.hideImmediate();
+			this.searchOverlay.hide();
 			if (pose !== undefined) this.cameraCtl.restorePose(pose);
 			return;
 		}
@@ -1720,7 +1729,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private showSearchNode(): void {
 		const rect = this.fgCanvas?.getBoundingClientRect();
 		const found = this.searchNodeDrawing();
-		if (found === undefined || rect === undefined) return this.searchOverlay.hideImmediate();
+		if (found === undefined || rect === undefined) return this.searchOverlay.hide();
 		this.searchOverlay.show({ record: { node: found.node, label: found.node.name }, ...neighbourhoodOf(found.node.id, this.nodeMap, found.links) }, rect);
 	}
 

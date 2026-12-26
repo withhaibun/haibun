@@ -29,6 +29,8 @@ export type TDrawingGateDeps = {
 	tweening: () => boolean;
 	engineFrozen: () => boolean;
 	magnifying: () => boolean;
+	/** Whether a mark's light is on its way. */
+	lighting: () => boolean;
 	offscreenMoving: () => boolean;
 	/** Whether a repaint or a relayout is scheduled, the camera hasn't rested, a newcomer's welcome is to end, or a chip's text is to land. */
 	settling: () => boolean;
@@ -107,7 +109,7 @@ export class DrawingGate {
 		if (this.deps.tweening()) return "tween";
 		if (!this.deps.engineFrozen()) return "settle";
 		if (this.deps.magnifying()) return "magnify";
-		if (this.#focusDirty) return "focus";
+		if (this.#focusDirty || this.deps.lighting()) return "focus";
 		if (this.deps.offscreenMoving()) return "offscreen";
 		return frame < this.#dirtyUntil ? this.#dirtyCause : "rest";
 	}

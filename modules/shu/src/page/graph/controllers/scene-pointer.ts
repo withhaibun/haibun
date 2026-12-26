@@ -3,15 +3,15 @@
  * focuses the node or the mark under the pointer, and leaving the canvas ends the hover. It also states which objects outside the picture are marked:
  * the neighbours of the hovered record, or without a hover of the selected one, and the hovered and the selected record themselves where the picture
  * leaves them outside. A pointer that leaves a node for a mark has the time that the marks
- * shimmer (`PRESENCE_MS.leaving`) before the hover ends. It also records where a dropped node rests.
+ * shimmer (`EFFECT_MS.leaves`) before the hover ends. It also records where a dropped node rests.
  */
+import { EFFECT_MS } from "../domains/effects.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE, entryOf } from "../../domains/current-subject.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
 import type { TClock } from "../../ports.js";
 import type { OffscreenObjects } from "../components/offscreen-objects.js";
-import { PRESENCE_MS } from "../derivations/presence.js";
 import { neighbourhoodOf } from "../derivations/offscreen-layout.js";
 
 /** What the pointer's routing reads of the scene and calls on it, each at the call. */
@@ -167,7 +167,7 @@ export class ScenePointer {
 	#scheduleGrace(): void {
 		if (this.#graceTimer !== undefined || this.deps.hoverId() === null) return;
 		if (this.#about !== this.deps.selectedId()) this.deps.offscreen.leave(); // the selected record's marks stay after a hover on it
-		this.#graceTimer = this.deps.clock.after(PRESENCE_MS.leaving, () => {
+		this.#graceTimer = this.deps.clock.after(EFFECT_MS.leaves, () => {
 			this.#graceTimer = undefined;
 			this.#endHover();
 		});

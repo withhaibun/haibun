@@ -3,12 +3,9 @@
  * tells the reader that what they see leaves soon, and that pointing at it keeps it. A change of direction starts from where the presence is at
  * that instant, so it never jumps. A presence is a value, read at a time: what draws it draws while it moves (`presenceEnded`) and rests after.
  */
-import { easeInOutCubic } from "./grouping.js";
+import { EFFECT_MS, easeInOutCubic } from "../domains/effects.js";
 
-/** How long a presence takes to fade in, shimmers before it goes, and takes to fade out. */
-export const PRESENCE_MS = { in: 360, leaving: 1200, out: 220 } as const;
-/** One shimmer, and the share of its light that a presence loses at the shimmer's dimmest. */
-const SHIMMER_MS = 400;
+/** The share of its light that a presence loses at the shimmer's dimmest. */
 export const SHIMMER_DEPTH = 0.55;
 
 /** A move of a presence: the share it starts from, the end it moves toward, when it starts, and from when until then it shimmers. */
@@ -19,7 +16,7 @@ export const ABSENT: TPresence = { from: 0, to: 0, at: 0 };
 
 /** Returns how far `presence` is present at `now`, from 0 to 1. */
 export function shareAt({ from, to, at }: TPresence, now: number): number {
-	const share = Math.min(1, Math.max(0, (now - at) / (to === 1 ? PRESENCE_MS.in : PRESENCE_MS.out)));
+	const share = Math.min(1, Math.max(0, (now - at) / (to === 1 ? EFFECT_MS.comes : EFFECT_MS.goes)));
 	return from + (to - from) * easeInOutCubic(share);
 }
 
@@ -27,18 +24,21 @@ export function shareAt({ from, to, at }: TPresence, now: number): number {
  *  is dimmed and holds still. */
 export function lightAt({ at, shimmersFrom }: TPresence, now: number, moves: boolean): number {
 	if (shimmersFrom === undefined || now >= at) return 1;
-	return 1 - SHIMMER_DEPTH * (moves ? (1 - Math.cos(((now - shimmersFrom) / SHIMMER_MS) * 2 * Math.PI)) / 2 : 1);
+	return 1 - SHIMMER_DEPTH * (moves ? (1 - Math.cos(((now - shimmersFrom) / EFFECT_MS.shimmer) * 2 * Math.PI)) / 2 : 1);
 }
 
 /** Returns `presence` as it fades in from what it is at `now`; one that fades in already is left as it is. */
 export const entering = (presence: TPresence, now: number): TPresence => (presence.to === 1 ? presence : { from: shareAt(presence, now), to: 1, at: now });
 
-/** Returns `presence` as it shimmers for `PRESENCE_MS.leaving` and then fades out; one that is going already is left as it is. */
+/** Returns `presence` as it shimmers for `EFFECT_MS.leaves` and then fades out; one that is going already is left as it is. */
 export const leaving = (presence: TPresence, now: number): TPresence =>
-	presence.to === 0 ? presence : { from: shareAt(presence, now), to: 0, at: now + PRESENCE_MS.leaving, shimmersFrom: now };
+	presence.to === 0 ? presence : { from: shareAt(presence, now), to: 0, at: now + EFFECT_MS.leaves, shimmersFrom: now };
 
 /** Returns `presence` as it fades out from what it is at `now`, without a shimmer to wait for. */
 export const going = (presence: TPresence, now: number): TPresence => (presence.to === 0 && now >= presence.at ? presence : { from: shareAt(presence, now), to: 0, at: now });
+
+/** Whether `presence` goes without a shimmer, so nothing keeps it. */
+export const goes = ({ to, shimmersFrom }: TPresence): boolean => to === 0 && shimmersFrom === undefined;
 
 /** Whether `presence` has reached its end at `now`. */
 export const presenceEnded = (presence: TPresence, now: number): boolean => shareAt(presence, now) === presence.to;

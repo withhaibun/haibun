@@ -6,9 +6,10 @@
  * on wall frames instead, the rAF runs whether or not the scene draws, and each sample requests the one frame it
  * needs, so the cadence is even and the scene still idles between breaths.
  */
+import { EFFECT_MS } from "../domains/effects.js";
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { PULSE_MS, pulseAt } from "../derivations/highlight.js";
+import { pulseAt } from "../derivations/highlight.js";
 
 /** The loop as the scene runs it: rAF frames always advance; the scene draws only while within the dirty grace. */
 function loop(sampleEvery: number, frames: number): { sampledAt: number[]; drawn: number } {
@@ -39,7 +40,7 @@ describe("the breath the loop samples", () => {
 	});
 
 	it("doesn't have corners for an eye to catch, and returns to where it began", () => {
-		expect(pulseAt(0)).toBeCloseTo(pulseAt(PULSE_MS), 6);
-		expect(pulseAt(PULSE_MS / 4) - pulseAt(0), "it swells from the start of a cycle").toBeGreaterThan(0);
+		expect(pulseAt(0)).toBeCloseTo(pulseAt(EFFECT_MS.breath), 6);
+		expect(pulseAt(EFFECT_MS.breath / 4) - pulseAt(0), "it swells from the start of a cycle").toBeGreaterThan(0);
 	});
 });

@@ -124,7 +124,10 @@ export type TEdgeVisual = {
 	object: Obj3D;
 	/** Draws the edge along `route`, and returns the curve it runs on. */
 	place(route: TEdgeRoute): TEdgeCurve;
-	paint(color: TEdgeColor): void;
+	/** Draws the line and its arrowhead in `color`. */
+	paint(color: string): void;
+	/** The light of the line and its arrowhead. */
+	opacity: number;
 };
 
 /** The neutral outputs the scene emits; the host re-dispatches or acts on each. */

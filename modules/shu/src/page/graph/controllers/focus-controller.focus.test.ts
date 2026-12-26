@@ -5,8 +5,10 @@
  * returns to its natural size, and a focus doesn't move a node. Driven through applyFocus, the pass a selection, a hover and a
  * preview each run.
  */
+import { EFFECT_MS } from "../domains/effects.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PolymorphicFocus, type FocusDeps } from "./focus-controller.js";
+import { LightTween } from "../machines/light-tween.js";
 import type { TGraphPreview } from "../derivations/focus-policy.js";
 import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
 import type { FGLink, FGNode, LabelVisual, NodeVisual } from "../domains/graph-types.js";
@@ -46,7 +48,7 @@ const labelVisual = (text: string): LabelVisual => ({
 beforeAll(() => vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null));
 
 /** Messages linked as a mailbox links them: b replies to a, c references a, d references e. */
-function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean } = {}) {
+function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean; eases?: boolean } = {}) {
 	const node = (id: string, type: string, x: number): FGNode => ({ id, name: id, type, x, y: x / 2, z: 0, __k: 1, __baseScale: { x: 1, y: 1 }, __visual: visual() });
 	const nodes = [node("a", "Email", 0), node("b", "Email", 40), node("c", "Email", -40), node("d", "Email", 80), node("e", "Email", -80), node("p", "Person", 120)];
 	const links: FGLink[] = [
@@ -58,16 +60,25 @@ function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean } = {}) {
 		selected: null as string | null,
 		hovered: null as string | null,
 		preview: null as TGraphPreview | null,
+		hidden: [] as string[],
 		edgeLabels: over.edgeLabels === undefined ? true : over.edgeLabels,
 		worldPerPx: over.worldPerPx ?? 1,
 	};
+	const time = { now: 0 };
+	const light = new LightTween(
+		() => time.now,
+		() => over.eases === true,
+	);
 	const worldPerPx = (): number => state.worldPerPx;
 	const deps = {
 		focusId: () => state.selected ?? state.hovered,
 		selectedId: () => state.selected,
+		hidden: () => ({ types: state.hidden, predicates: [] }),
 		preview: () => state.preview,
 		groupOf: (n: FGNode) => n.type,
 		nodeMap: () => new Map(nodes.map((n) => [n.id, n])),
+		now: () => time.now,
+		light,
 		decorates: () => false,
 		currentLinks: () => links,
 		enclosures: () => new Map(),
@@ -99,7 +110,12 @@ function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean } = {}) {
 	const opacity = (id: string): number => byId(id).__visual?.opacity ?? Number.NaN;
 	const lineAlpha = (l: FGLink): number => focus.lineColorFor(l).opacity;
 	const highlighted = (): string[] => nodes.filter((n) => n.__visual?.hasHighlight).map((n) => n.id);
-	return { focus, nodes, links, state, byId, opacity, lineAlpha, highlighted };
+	/** Turns the clock on by `ms`, and draws. */
+	const after = (ms: number): void => {
+		time.now += ms;
+		light.update();
+	};
+	return { after, light, focus, nodes, links, state, byId, opacity, lineAlpha, highlighted };
 }
 
 describe("the active node's glow", () => {
@@ -245,6 +261,51 @@ describe("the labels a resting picture enlarges", () => {
 		state.hovered = null;
 		focus.applyFocus();
 		expect(byId("a").__k).toBe(rested);
+	});
+});
+
+describe("the light of a focus", () => {
+	it("dims what a hover leaves out bit by bit, and turns back from there as the hover ends", () => {
+		const { focus, state, opacity, links, after, light } = mailbox({ eases: true });
+		focus.applyFocus();
+		after(EFFECT_MS.light);
+		state.hovered = "a";
+		focus.applyFocus();
+		after(EFFECT_MS.light / 2);
+		const [node, label] = [opacity("p"), links[2]?.__label?.opacity ?? Number.NaN];
+		for (const between of [node, label]) expect([between > TIERS.dimmed, between < TIERS.resting]).toEqual([true, true]);
+		state.hovered = null;
+		focus.applyFocus();
+		after(0);
+		expect(opacity("p"), "without a jump").toBe(node);
+		after(EFFECT_MS.light);
+		expect([opacity("p"), links[2]?.__label?.opacity, light.running]).toEqual([TIERS.resting, TIERS.resting, false]);
+	});
+
+	it("lets the nodes of a type the reader puts away go dark with their edges, and lights them again as the type returns", () => {
+		const { focus, state, opacity, links, after } = mailbox({ eases: true });
+		state.hidden = ["Email"];
+		focus.applyFocus();
+		after(EFFECT_MS.light / 2);
+		expect([opacity("a") > 0, opacity("a") < TIERS.resting]).toEqual([true, true]);
+		after(EFFECT_MS.light / 2);
+		expect([opacity("a"), links[0]?.__label?.opacity, opacity("p")]).toEqual([0, 0, TIERS.resting]);
+		state.hidden = [];
+		focus.applyFocus();
+		after(EFFECT_MS.light);
+		expect([opacity("a"), links[0]?.__label?.opacity]).toEqual([TIERS.resting, TIERS.resting]);
+	});
+
+	it("draws a node the scene didn't draw before from dark, and one built again in the light it had", () => {
+		const { focus, light, after } = mailbox({ eases: true });
+		const [first, again] = [visual(), visual()];
+		focus.lightBuilt(first, undefined);
+		expect(first.opacity).toBe(0);
+		after(EFFECT_MS.light / 2);
+		focus.lightBuilt(again, first);
+		expect(again.opacity).toBe(first.opacity);
+		after(EFFECT_MS.light / 2);
+		expect([again.opacity, light.running]).toEqual([TIERS.resting, false]);
 	});
 });
 

@@ -29,6 +29,7 @@ import {
 import { type FGNode, type LabelVisual, type TExtent, type XYZ, isPlaced } from "../domains/graph-types.js";
 import { groupCellSize } from "../derivations/group-grid.js";
 import { FOCUS_RENDER_ORDER } from "../controllers/focus-controller.js";
+import type { LightTween } from "../machines/light-tween.js";
 
 // Group enclosures: each group's members cohere toward a ring anchor (pure math in @haibun/shu/graph/grouping.ts), then a
 // translucent type-coloured box with a wire border is drawn around them.
@@ -89,6 +90,8 @@ type EnclosureDeps = {
 	/** The camera's screen axes in the world, right and up, where the camera is placed. */
 	screenAxes: () => { right: XYZ; up: XYZ } | undefined;
 	enclosureParent: () => Obj3D | undefined; // the forcegraph object3D the box group parents into (shared node coordinate space)
+	/** The light the boxes come and go by. */
+	light: LightTween;
 	applyEnclosureFocus: () => void; // re-assert the active dim state on boxes created this pass
 	laidOut: () => void; // a title's measured text arrived, so a resting scene draws it
 };
@@ -107,6 +110,8 @@ export class EnclosureController {
 	private groupAnchorsMap = new Map<string, GroupAnchor>();
 	private groupSizesMap = new Map<string, { w: number; h: number }>(); // per-group footprint RECTANGLE, from recomputeGroupAnchors
 	private enclosuresMap = new Map<string, Enclosure>();
+	/** The boxes that go dark, released once they are. */
+	private readonly goingOut = new Set<Enclosure>();
 	private enclosureGroup?: Obj3D;
 	/** The shared unit box and lane face, each with its outline; each enclosure scales one, so geometry is never rebuilt per frame. */
 	private unit?: Record<"box" | "face", { solid: Disposable; edges: Disposable }>;
@@ -178,9 +183,9 @@ export class EnclosureController {
 		const color = this.deps.strokeOf(colorForType(key));
 		const unit = this.unit?.[this.drawnFlat ? "face" : "box"];
 		if (unit === undefined) throw new Error("enclosure: the shared unit geometry isn't built yet, so a group's box can't be made. Call ensureUnitBox first.");
-		const boxMat = new T.MeshBasicMaterial({ color, transparent: true, opacity: ENCLOSURE_FILL_OPACITY, depthWrite: false, side: T.DoubleSide });
+		const boxMat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide });
 		const box = new T.Mesh(unit.solid, boxMat);
-		const edgeMat = new T.LineBasicMaterial({ color, transparent: true, opacity: ENCLOSURE_EDGE_OPACITY, depthWrite: false });
+		const edgeMat = new T.LineBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false });
 		const edges = new T.LineSegments(unit.edges, edgeMat);
 		// The group title is distinct from node chips by typography alone: larger, heavier text in the theme's label colour,
 		// on the scene's background without a border: an area heading, quiet enough not to compete with the nodes. It stands on the box's
@@ -201,6 +206,7 @@ export class EnclosureController {
 			o.raycast = () => undefined;
 			o.renderOrder = ENCLOSURE_RENDER_ORDER;
 		}
+		label.opacity = 0; // the pass that draws the box lights it by the focus, from dark
 		return { box, boxMat, edges, edgeMat, label };
 	}
 
@@ -211,9 +217,20 @@ export class EnclosureController {
 		e.label.dispose();
 	}
 
+	/** Lets each box go dark where it stands, and releases it. */
 	clearEnclosures(): void {
-		for (const e of this.enclosuresMap.values()) this.disposeEnclosure(e);
-		this.enclosuresMap.clear();
+		for (const key of this.enclosuresMap.keys()) this.letGo(key);
+	}
+
+	private letGo(key: string): void {
+		const e = this.enclosuresMap.get(key);
+		if (e === undefined) return;
+		this.enclosuresMap.delete(key);
+		this.goingOut.add(e);
+		this.deps.light.goOut([e.boxMat, e.edgeMat, e.label], () => {
+			this.goingOut.delete(e);
+			this.disposeEnclosure(e);
+		});
 	}
 
 	/** Box geometry per group (sampled, not every frame): bounds, mesh placement, title at the box's world
@@ -257,22 +274,19 @@ export class EnclosureController {
 			const corner = titleCorner(b, this.deps.screenAxes());
 			e.label.object.position.set(corner.x, corner.y, corner.z);
 		}
-		for (const [key, e] of this.enclosuresMap) {
-			if (byKey.has(key)) continue;
-			this.disposeEnclosure(e);
-			this.enclosuresMap.delete(key);
-		}
+		for (const key of this.enclosuresMap.keys()) if (!byKey.has(key)) this.letGo(key);
 		this.deps.applyEnclosureFocus(); // enclosures created this pass adopt the active dim state
 	}
 
 	/** The area titles, which the scene turns to the camera each frame. */
 	labels(): Iterable<LabelVisual> {
-		return [...this.enclosuresMap.values()].map((e) => e.label);
+		return [...this.enclosuresMap.values(), ...this.goingOut].map((e) => e.label);
 	}
 
 	/** Teardown: drop the boxes + the shared geometries (the component's overlays already disposed their own copies). */
 	dispose(): void {
 		this.clearEnclosures();
+		this.deps.light.end();
 		for (const unit of Object.values(this.unit ?? {})) for (const geometry of [unit.solid, unit.edges]) geometry.dispose();
 		this.unit = undefined;
 	}

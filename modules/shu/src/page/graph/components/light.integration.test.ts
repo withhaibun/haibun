@@ -1,0 +1,109 @@
+/**
+ * What a reader's interactions do to the light of the drawn marks, in a real browser: a hover, a preview, a type put away, the boxes of groups and the
+ * end of a search each change it bit by bit, so the reader sees what changes, and the scene rests once the light is at its aim.
+ */
+import { EFFECT_MS } from "../domains/effects.js";
+import { beforeAll, expect, test } from "vitest";
+import { SHU_TAG } from "../../../domains/elements.js";
+import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
+
+const [LETTER, REPLY, PERSON] = ["letter", "reply", "person"];
+const PERSON_TYPE = "Person";
+const QUADS: TQuadFed[] = [
+	...quadsNamed([LETTER, REPLY]),
+	...quadsNamed([PERSON]).map((quad): TQuadFed => ({ ...quad, namedGraph: PERSON_TYPE })),
+	{ subject: REPLY, namedGraph: "Email", predicate: "inReplyTo", object: LETTER, objectType: "Email", timestamp: 0, accessLevel: "private" },
+];
+/** How long the light is watched: past the wait of a repaint and the glide of a layout. */
+const WATCHED_MS = 2500;
+
+let mounted: TMountedPage;
+
+beforeAll(async () => {
+	mounted = await mountPolymorphicPage();
+	await mounted.feed(QUADS);
+	await mounted.atRest();
+	return () => mounted.close();
+}, 90_000);
+
+type TLit = { opacity: number };
+/** The parts of the scene that the test acts on and reads. */
+type TWatched = {
+	nodeMap: Map<string, { __visual?: TLit }>;
+	model: { hiddenGraphs: string[] };
+	enclosureCtl: { enclosures: Map<string, { boxMat: TLit }>; goingOut: Set<{ boxMat: TLit }> };
+	searchOverlay: { labels(): readonly TLit[] };
+	setHoveredNode(id: string | null): void;
+	setPreview(preview: { type: string } | null): void;
+	setConfig(patch: { grouped: boolean }): void;
+	setSearch(search: { words: string[]; ids: string[] } | null): void;
+	arrangeModel(model: { hiddenGraphs: string[] }): void;
+};
+type TActs = "hover" | "leave" | "preview" | "unpreview" | "hide" | "show" | "group" | "ungroup" | "search" | "clear";
+
+/** Does `act`, and returns the light of the person's node, the brightest group box and the search's mark in every frame from then on, in thousandths. */
+const watched = (act: TActs): Promise<{ node: number[]; box: number[]; search: number[] }> =>
+	mounted.page.evaluate(
+		async ({ tag, act, person, letter, type, ms }) => {
+			const { scene } = document.querySelector(tag) as unknown as { scene: TWatched };
+			const acts: Record<TActs, () => void> = {
+				hover: () => scene.setHoveredNode(letter),
+				leave: () => scene.setHoveredNode(null),
+				preview: () => scene.setPreview({ type: "Email" }),
+				unpreview: () => scene.setPreview(null),
+				hide: () => scene.arrangeModel({ ...scene.model, hiddenGraphs: [type] }),
+				show: () => scene.arrangeModel({ ...scene.model, hiddenGraphs: [] }),
+				group: () => scene.setConfig({ grouped: true }),
+				ungroup: () => scene.setConfig({ grouped: false }),
+				search: () => scene.setSearch({ words: ["letter"], ids: [letter] }),
+				clear: () => scene.setSearch(null),
+			};
+			const seen: { node: number[]; box: number[]; search: number[] } = { node: [], box: [], search: [] };
+			const thousandths = (marks: Array<TLit | undefined>): number => Math.round(1000 * Math.max(0, ...marks.map((mark) => mark?.opacity ?? 0)));
+			const { enclosureCtl, searchOverlay } = scene;
+			const until = performance.now() + ms;
+			acts[act]();
+			while (performance.now() < until) {
+				seen.node.push(thousandths([scene.nodeMap.get(person)?.__visual]));
+				seen.box.push(thousandths([...enclosureCtl.enclosures.values(), ...enclosureCtl.goingOut].map(({ boxMat }) => boxMat)));
+				seen.search.push(thousandths([...searchOverlay.labels()]));
+				await new Promise(requestAnimationFrame);
+			}
+			return seen;
+		},
+		{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, act, person: PERSON, letter: LETTER, type: PERSON_TYPE, ms: WATCHED_MS },
+	);
+
+/** Asserts that `lights` goes from its first value to its last by values between them, each nearer the last than the one before. */
+function eases(lights: readonly number[], what: string): void {
+	const [first, last] = [lights[0] ?? Number.NaN, lights.at(-1) ?? Number.NaN];
+	expect(first, `${what} changes the light`).not.toBe(last);
+	const between = lights.filter((light) => light !== first && light !== last);
+	expect(between.length, `${what} passes between ${first} and ${last}`).toBeGreaterThan(0);
+	const sorted = [...lights].sort((a, b) => (first < last ? a - b : b - a));
+	expect(lights, `${what} doesn't turn back`).toEqual(sorted);
+}
+
+test.each<[TActs, TActs, "node" | "box" | "search"]>([
+	["hover", "leave", "node"],
+	["preview", "unpreview", "node"],
+	["hide", "show", "node"],
+	["group", "ungroup", "box"],
+	["search", "clear", "search"],
+])("eases the light as a reader does %s and then %s, and rests after each", { timeout: 60_000 }, async (does, undoes, mark) => {
+	const [there, back] = [(await watched(does))[mark], (await watched(undoes))[mark]];
+	eases(there, does);
+	eases(back, undoes);
+	expect(back.at(-1), "the light is what it was").toBe(there[0]);
+	await mounted.atRest();
+	expect(mounted.errors()).toEqual([]);
+});
+
+test("draws each change at once for a reader who prefers reduced motion", { timeout: 60_000 }, async () => {
+	await mounted.page.emulateMedia({ reducedMotion: "reduce" });
+	const { node } = await watched("hover");
+	expect(new Set(node.slice(1)).size, `within a frame, not over ${EFFECT_MS.light} ms`).toBe(1);
+	expect(node.at(-1)).toBeLessThan(1000);
+	await watched("leave");
+	await mounted.page.emulateMedia({ reducedMotion: "no-preference" });
+});

@@ -3,12 +3,21 @@
  * moments: unless the reader made the newcomer the active node, whose glow the selection owns for as long as it is
  * active. Driven through updateHighlight, the same per-frame pass the active node's breath rides.
  */
+import { EFFECT_MS } from "../domains/effects.js";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { PolymorphicFocus, type FocusDeps } from "./focus-controller.js";
-import { FULL_BURN, NEWCOMER_GLOW_MS } from "../derivations/highlight.js";
+import { FULL_BURN } from "../derivations/highlight.js";
+import { LightTween } from "../machines/light-tween.js";
 import type { FGNode } from "../domains/graph-types.js";
 import type { NodeVisual } from "../domains/graph-types.js";
 import type { TGraphPreview } from "../derivations/focus-policy.js";
+
+/** The light of marks that take their aim at once. */
+const still = (): LightTween =>
+	new LightTween(
+		() => 0,
+		() => false,
+	);
 
 function stubVisual(): NodeVisual & { burns: number } {
 	const v = {
@@ -31,7 +40,13 @@ function stubVisual(): NodeVisual & { burns: number } {
 function harness(selected: string | null = null, decorates = true) {
 	const visual = stubVisual();
 	const n: FGNode = { id: "n1", name: "n1", type: "Note", __visual: visual };
-	const deps = { selectedId: () => selected, nodeMap: () => new Map([[n.id, n]]), glowRamp: () => ["#ffffff", "#ffcc88"], decorates: () => decorates } as unknown as FocusDeps;
+	const deps = {
+		now: () => performance.now(),
+		selectedId: () => selected,
+		nodeMap: () => new Map([[n.id, n]]),
+		glowRamp: () => ["#ffffff", "#ffcc88"],
+		decorates: () => decorates,
+	} as unknown as FocusDeps;
 	return { focus: new PolymorphicFocus(deps), n, visual };
 }
 
@@ -51,7 +66,7 @@ describe("the glow a newcomer wears", () => {
 		const { focus, n, visual } = harness();
 		focus.seedNewcomerPop(n);
 		focus.updateHighlight(true);
-		vi.advanceTimersByTime(NEWCOMER_GLOW_MS + 100);
+		vi.advanceTimersByTime(EFFECT_MS.welcome + 100);
 		expect(focus.updateHighlight(true), "the beat that ends the welcome draws the glow off").toBe(true);
 		expect(visual.hasHighlight).toBe(false);
 		expect(focus.updateHighlight(true), "an expired welcome doesn't breathe").toBe(false);
@@ -61,7 +76,7 @@ describe("the glow a newcomer wears", () => {
 		const { focus, n, visual } = harness("n1");
 		focus.seedNewcomerPop(n);
 		focus.updateHighlight(true);
-		vi.advanceTimersByTime(NEWCOMER_GLOW_MS + 100);
+		vi.advanceTimersByTime(EFFECT_MS.welcome + 100);
 		expect(focus.updateHighlight(true), "the active node's breath goes on").toBe(true);
 		expect(visual.hasHighlight).toBe(true);
 	});
@@ -99,7 +114,14 @@ describe("the focus magnify", () => {
 			__baseScale: { x: 1, y: 1 },
 			__visual: { object: { renderOrder: 0, scale: { set: (...xyz: number[]) => scaled.push(xyz) } } },
 		} as unknown as FGNode;
-		const deps = { focusId: () => "n1", nodeMap: () => new Map([[n.id, n]]), worldPerPxAt: () => 1, focusTextPx: () => 20, decorates } as unknown as FocusDeps;
+		const deps = {
+			now: () => performance.now(),
+			focusId: () => "n1",
+			nodeMap: () => new Map([[n.id, n]]),
+			worldPerPxAt: () => 1,
+			focusTextPx: () => 20,
+			decorates,
+		} as unknown as FocusDeps;
 		return { focus: new PolymorphicFocus(deps), n, scaled };
 	}
 
@@ -167,9 +189,9 @@ describe("the breath at rest", () => {
 		focus.seedNewcomerPop(n);
 		expect(focus.updateHighlight(false), "the arrival draws the glow").toBe(true);
 		expect(visual.burns).toBe(1);
-		vi.advanceTimersByTime(NEWCOMER_GLOW_MS / 2);
+		vi.advanceTimersByTime(EFFECT_MS.welcome / 2);
 		expect(focus.updateHighlight(false), "held").toBe(false);
-		vi.advanceTimersByTime(NEWCOMER_GLOW_MS);
+		vi.advanceTimersByTime(EFFECT_MS.welcome);
 		expect(focus.updateHighlight(false), "the welcome's end draws the glow off").toBe(true);
 		expect(visual.hasHighlight).toBe(false);
 		expect(focus.updateHighlight(false)).toBe(false);
@@ -196,6 +218,7 @@ describe("the groups a preview lights", () => {
 			groupOf: (n: FGNode) => String(n.properties?.party),
 			nodeMap: () => new Map(nodes.map((n) => [n.id, n])),
 			enclosures: () => enclosures,
+			light: still(),
 			enclosureLabelTiers: tiers,
 			enclosureFillTiers: tiers,
 			enclosureEdgeTiers: tiers,

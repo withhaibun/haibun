@@ -1,3 +1,4 @@
+import { EFFECT_MS } from "../domains/effects.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 
 /**
@@ -35,7 +36,6 @@ const GLOW_ALPHA = 0.85;
 /** The breath: one glow cycle, and how far it dips and swells over it. A steady blob reads as part of the drawing;
  *  a slow breath reads as the one live thing on screen, which is what "this is the node you are reading" means.
  *  One cycle carries the size, the intensity and the colour together, so there is a single slow rhythm to read. */
-export const PULSE_MS = 4200;
 const PULSE_MIN = 0.45; // dimmest point of the breath, as a share of full intensity
 const PULSE_SWELL = 0.14; // how much larger the glow grows at its fullest
 
@@ -48,12 +48,8 @@ export const BREATH_MS = 100;
  *  fullest and never as a dimmed one. */
 export const RESTING_INTENSITY = 1;
 
-/** How long a freshly-streamed node wears the glow: long enough to catch the eye where it landed, short enough that a
- *  busy stream does not read as a field of alarms. After this, only the active node glows. */
-export const NEWCOMER_GLOW_MS = 2000;
-
 /** The breath's intensity (PULSE_MIN..1) at time `nowMs`: a sine, so it doesn't have visible corners. */
-export const pulseAt = (nowMs: number): number => PULSE_MIN + (1 - PULSE_MIN) * (0.5 + 0.5 * Math.sin((nowMs / PULSE_MS) * Math.PI * 2));
+export const pulseAt = (nowMs: number): number => PULSE_MIN + (1 - PULSE_MIN) * (0.5 + 0.5 * Math.sin((nowMs / EFFECT_MS.breath) * Math.PI * 2));
 
 /** How much the glow's size swells at a given intensity: full breath is `PULSE_SWELL` larger than the dimmest. */
 export const swellAt = (intensity: number): number => 1 + PULSE_SWELL * intensity;

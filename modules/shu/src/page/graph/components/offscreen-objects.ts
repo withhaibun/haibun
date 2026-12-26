@@ -25,7 +25,7 @@ import type { TRect } from "../machines/camera.js";
 import type { TSceneCamera } from "../ports.js";
 import { teleportStation } from "../derivations/teleport-transition.js";
 import { typeAvatar } from "../derivations/type-avatar.js";
-import { ABSENT, entering, going, leaving, lightAt, presenceEnded, shareAt, type TPresence } from "../derivations/presence.js";
+import { ABSENT, entering, goes, going, leaving, lightAt, presenceEnded, shareAt, type TPresence } from "../derivations/presence.js";
 import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { NodeMark } from "../domains/graph-scene.js";
@@ -264,17 +264,17 @@ export class OffscreenObjects {
 		this.tick();
 	}
 
-	/** Fades the marks out; they are released once they are gone. */
+	/** Fades the marks out, since what they mark is no longer to be shown; a pointer doesn't hit them now, and they are released once they are gone. */
 	hide(): void {
 		this.#become(going(this.#presence, this.deps.clock.now()));
 	}
 
-	/** The marks are about to go: they shimmer for `PRESENCE_MS.leaving` and then fade out, unless they are kept. */
+	/** The marks are about to go: they shimmer for `EFFECT_MS.leaves` and then fade out, unless they are kept. */
 	leave(): void {
 		this.#become(leaving(this.#presence, this.deps.clock.now()));
 	}
 
-	/** Keeps the marks, which are about to go or fade out, from what they are now. */
+	/** Keeps the marks, which are about to go, from what they are now. */
 	keep(): void {
 		this.#become(entering(this.#presence, this.deps.clock.now()));
 	}
@@ -317,7 +317,7 @@ export class OffscreenObjects {
 	testPointer(pointer: { x: number; y: number }, rect: TCanvasRect, reach: "corridor" | "chips" | "exact"): TOffscreenHit {
 		const active = this.#active;
 		const [T, camera] = [this.deps.three(), this.deps.camera()];
-		if (active === undefined || !T || !camera) return { kind: "miss" };
+		if (active === undefined || goes(this.#presence) || !T || !camera) return { kind: "miss" };
 		const v = new T.Vector3();
 		const client = (p: XYZ) => {
 			v.set(p.x, p.y, p.z);

@@ -72,9 +72,14 @@ export function makeEdgeVisual(three: EdgeThree, label: LabelVisual, width: numb
 			label.object.position.set(middle.x, middle.y, middle.z);
 			return curve;
 		},
-		paint({ color, opacity }) {
+		paint(color) {
 			material.color.set(color);
-			material.opacity = opacity;
+		},
+		get opacity() {
+			return material.opacity;
+		},
+		set opacity(o: number) {
+			material.opacity = o;
 		},
 	};
 }

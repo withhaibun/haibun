@@ -1,3 +1,4 @@
+import { easeInOutCubic } from "../domains/effects.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import {
@@ -11,7 +12,6 @@ import {
 	centredExtent,
 	ENCLOSURE_FLAT,
 	ENCLOSURE_MIN_THICK,
-	easeInOutCubic,
 	UNATTRIBUTED_ROLE,
 } from "./grouping.js";
 import { isPlaced } from "../domains/graph-types.js";

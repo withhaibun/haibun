@@ -218,6 +218,3 @@ export function groupBounds<M extends XYZ>(members: ReadonlyArray<M>, pad: numbe
 	}
 	return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, cz: (minZ + maxZ) / 2, sx: padded(maxX - minX, pad), sy: padded(maxY - minY, pad), sz: padded(maxZ - minZ, pad) };
 }
-
-/** easeInOutCubic: slow-in, slow-out: a calm transition that's easy to follow. */
-export const easeInOutCubic = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
