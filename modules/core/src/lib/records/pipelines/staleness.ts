@@ -456,9 +456,7 @@ async function attemptAtEachLevel<T extends TQueued & { readonly accessLevel: Ac
 	const ticks: [AccessLevel, TQueueTick][] = [];
 	for (const level of ACCESS_BROADEST_FIRST) {
 		const atLevel: TQueue<T> = { ...queue, filters: [{ predicate: "accessLevel", operator: "eq", value: level }] };
-		// The queue's own writes, its holds and its outcomes, are the engine's; an attempt writes off its path, as the steps it runs do.
-		const attempted = (record: T) => runOutsideEngineWrite(() => attempt(record));
-		ticks.push([level, await ports.atLevel(level, () => runEngineWrite(() => attemptDue(ports.store, atLevel, attempted, at)))]);
+		ticks.push([level, await ports.atLevel(level, () => attemptDue(ports.store, atLevel, attempt, at))]);
 	}
 	return Object.fromEntries(ticks) as Record<AccessLevel, TQueueTick>;
 }

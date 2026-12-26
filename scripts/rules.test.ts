@@ -115,6 +115,7 @@ describeRepositoryRules({
 			"modules/core/src/lib/records/derivations/provenance.ts",
 			"modules/core/src/lib/records/pipelines/earl-assertions.ts",
 			"modules/core/src/lib/records/pipelines/facts.ts",
+			"modules/core/src/lib/records/pipelines/queue.ts",
 			"modules/core/src/lib/records/pipelines/staleness.ts",
 			"modules/core/src/lib/records/pipelines/step-writes.ts",
 			"modules/core/src/lib/records/pipelines/updated-layer.ts",

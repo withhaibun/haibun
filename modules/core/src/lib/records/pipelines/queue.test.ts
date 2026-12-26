@@ -2,18 +2,19 @@
  * A queue's tick attempts each due record once an attempt holds it, writes each outcome on its record, and leaves a record another
  * process holds to that process.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as z from "zod";
 import { Access, LinkRelations, PersistedVertexSchema, AccessQuery } from "../../domains/resources.js";
 import { storeOfDomains } from "../../test/declared-types.js";
 import { QUEUE_ORDER, QUEUED_PROPERTIES, QUEUED_REFUSAL_CHECK, QUEUED_SORT_COLUMNS, QueuedFields, type TAttemptOutcome, type TQueue } from "../domains/queue.js";
+import { ENGINE_WRITE_ISSUE, runEngineWrite } from "../domains/engine-writes.js";
 import { NODE_KEY, type TUnitWrite } from "../domains/unit.js";
 import { LONGEST_STATED_WAIT_MS, attemptDue, type TQueueAt } from "./queue.js";
 import { refusedWritesRefusal, unitWriteRefusal } from "./write-many.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/references.js";
-import { CausedRefusal, refusalSaid } from "../../transport/domains/rpc-wire.js";
+import { carriedRefusal, CausedRefusal, refusalSaid } from "../../transport/domains/rpc-wire.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 import { ACTION_STATUS } from "../../domains/action-status.js";
 
@@ -72,6 +73,20 @@ const jobOf = async (store: Awaited<ReturnType<typeof storeOfJobs>>, id: string)
 const answering = (outcome: TAttemptOutcome) => () => Promise.resolve(outcome);
 
 describe("a tick of a queue", () => {
+	it("writes the records of a type its engine alone writes, while an attempt's own write of one is refused", async () => {
+		const store = storeOfDomains([{ ...JOB_DOMAIN, topology: { ...JOB_DOMAIN.topology, writtenByEngine: true } }]);
+		await runEngineWrite(() => store.merge(potentialJob("a")));
+		await expect(store.merge(potentialJob("b")), "a write outside the queue").rejects.toMatchObject({ refused: { issue: ENGINE_WRITE_ISSUE } });
+		const refused = vi.fn();
+		const attempt = async (): Promise<TAttemptOutcome> => {
+			await store.merge(potentialJob("b")).catch((err: unknown) => refused(carriedRefusal(err).refused));
+			return { completed: true };
+		};
+		expect(await attemptDue(store, QUEUE, attempt, at(START))).toMatchObject({ attempted: 1, completed: 1 });
+		expect(refused.mock.calls, "the attempt's own write").toEqual([[expect.objectContaining({ issue: ENGINE_WRITE_ISSUE })]]);
+		expect(await jobOf(store, "a")).toMatchObject({ actionStatus: ACTION_STATUS.completed });
+	});
+
 	it("attempts each due record, reading again past one batch, and completes each attempt that completes", async () => {
 		const store = await storeOfJobs("a", "b", "c");
 		const tick = await attemptDue(store, QUEUE, answering({ completed: true }), at(START));
