@@ -527,6 +527,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		},
 		shownChanged: () => this.markShown(),
 		decorates: () => this.decorates(),
+		moves: () => !this.#parts.reducedMotion(),
 		colors: () => ({
 			text: this.palette.chipText,
 			accent: this.palette.compass.accent,

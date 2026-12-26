@@ -96,6 +96,8 @@ export type TOffscreenObjectsDeps = {
 	clock: { now: () => number };
 	/** Whether decorative motion may run now. */
 	decorates: () => boolean;
+	/** Whether the reader takes motion: without it the marks are there and gone at once. */
+	moves: () => boolean;
 	colors: () => { text: string; highlight: string; highlighted: TMarkColors | undefined; accent: string; badge: { surface: string; text: string } };
 	markFor: (node: FGNode) => NodeMark;
 	chipLabelOf: (node: FGNode, mark: NodeMark) => string;
@@ -155,7 +157,7 @@ export class OffscreenObjects {
 	 *  same objects, stay as present as they are. Without an object outside the picture nothing shows, unless the record is one the scene never draws. */
 	show(content: TOffscreenContent): void {
 		const presence = this.#active !== undefined && subjectOf(this.#active.content) === subjectOf(content) ? this.#presence : ABSENT;
-		this.#draw(content, entering(presence, this.deps.clock.now()));
+		this.#draw(content, entering(presence, this.deps.clock.now(), this.deps.moves()));
 	}
 
 	/** Draws the marks again for the picture and in the colours of the theme as they are now. */
@@ -281,25 +283,25 @@ export class OffscreenObjects {
 
 	/** Fades the marks out; they are released once they are gone. */
 	hide(): void {
-		this.#become(going(this.#presence, this.deps.clock.now()));
+		this.#become(going(this.#presence, this.deps.clock.now(), this.deps.moves()));
 	}
 
 	/** The marks are about to go: they shimmer for `EFFECT_MS.leaves` and then fade out, unless they are kept. */
 	leave(): void {
-		this.#become(leaving(this.#presence, this.deps.clock.now()));
+		this.#become(leaving(this.#presence, this.deps.clock.now(), this.deps.moves()));
 	}
 
 	/** Keeps the marks, which are about to go or fade out, from what they are now. */
 	keep(): void {
-		this.#become(entering(this.#presence, this.deps.clock.now()));
+		this.#become(entering(this.#presence, this.deps.clock.now(), this.deps.moves()));
 	}
 
 	/** Draws each chip and label as present as the marks are now, and releases the marks once they are gone. */
 	tick(): void {
 		const active = this.#active;
 		if (active === undefined) return;
-		const now = this.deps.clock.now();
-		const [share, light] = [shareAt(this.#presence, now), lightAt(this.#presence, now, this.deps.decorates())];
+		const [now, moves] = [this.deps.clock.now(), this.deps.moves()];
+		const [share, light] = [shareAt(this.#presence, now, moves), lightAt(this.#presence, now, this.deps.decorates())];
 		for (const { placed, visual, corner, predicate } of active.marks) {
 			const chip = teleportStation(placed.node, corner, share);
 			visual.object.position.set(chip.pos.x, chip.pos.y, chip.pos.z);
@@ -311,7 +313,7 @@ export class OffscreenObjects {
 		}
 		if (active.recordChip) active.recordChip.opacity = share * light * CHIP_OPACITY;
 		active.spokes.opacity = share * light * SPOKE_OPACITY;
-		this.#moving = !presenceEnded(this.#presence, now);
+		this.#moving = !presenceEnded(this.#presence, now, moves);
 		if (!this.#moving && this.#presence.to === 0) this.hideImmediate();
 	}
 

@@ -155,7 +155,7 @@ const node = (id: string, x: number): FGNode & XYZ => {
 };
 
 /** Returns marks over a scene drawn on `parent`, with a clock the test advances and the world units that a pixel spans. */
-function marksOver(parent = makePart()) {
+function marksOver(parent = makePart(), { moves = true } = {}) {
 	const [clock, zoom] = [{ at: 1000, now: () => clock.at }, { perPx: 0.1 }];
 	const marks = new OffscreenObjects({
 		three: () => mockThree as unknown as OffscreenThree,
@@ -171,7 +171,8 @@ function marksOver(parent = makePart()) {
 		chipLabelOf: (n) => n.name,
 		markDirty: vi.fn(),
 		shownChanged: vi.fn(),
-		decorates: () => true,
+		decorates: () => moves,
+		moves: () => moves,
 		clock,
 	});
 	const advance = (ms: number) => {
@@ -370,6 +371,16 @@ describe("OffscreenObjects", () => {
 		expect(marks.pick({ x: drawn.right - 1, y }, "exact")?.id).toBe("n1");
 		expect(marks.pick({ x: drawn.right + 1, y }, "exact"), "beside the drawn chip the node beneath is hit").toBeUndefined();
 		expect(marks.pick({ x: drawn.right + 1, y }, "chips")?.id, "and without a node there, the chip").toBe("n1");
+	});
+
+	it("draws the marks at their places at once, and takes them away at once, for a reader who prefers reduced motion", () => {
+		const { marks } = marksOver(makePart(), { moves: false });
+		marks.show({ objects: [{ node: node("followed", 400) }] });
+		expect(marks.moving).toBe(false);
+		expect(Math.abs(ndcOf(marks.labels()[0]?.object.position ?? AIM).x), "at the edge, not on the way from its object").toBeLessThanOrEqual(1);
+		marks.hide();
+		marks.tick();
+		expect(marks.isVisible).toBe(false);
 	});
 
 	it("draws a chip over every chip of the scene, whose group the renderer orders first", () => {
