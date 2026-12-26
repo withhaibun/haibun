@@ -268,10 +268,6 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		return Object.fromEntries(SNAPSHOT_ACTIONS.map((step) => [step, { method: stepMethodName(constructorName(this), step) }]));
 	}
 
-	getPage(): Promise<Page> {
-		return this.session.withPage((page) => page, PAGE_USE.read);
-	}
-
 	/** Runs `read` on the page, after any action another caller is running on it, and returns what it reads where the page may be read from its start to its end. */
 	readPage<TReturn>(read: TPageAction<TReturn>): Promise<TReturn> {
 		return this.session.withPage(read, PAGE_USE.read);

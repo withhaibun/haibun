@@ -33,13 +33,13 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 	cycles = {
 		getConcerns: () => ({ phrases: { startRecording: "record interactions", stopRecording: "stop recording" } }),
 		startFeature: async (): Promise<void> => {
-			if (this.recording) await this.recording.instrument(await this.recordedPage());
+			if (this.recording) await this.recording.instrument(this.browser().session);
 		},
 	};
 
-	/** The page a recording captures, web-playwright's. Throws where web-playwright isn't loaded. */
-	private recordedPage() {
-		return findStepper<WebPlaywright>(this.getWorld().runtime.steppers as AStepper[], WEB_PLAYWRIGHT).getPage();
+	/** The browser whose page a recording captures. Throws where web-playwright isn't loaded. */
+	private browser(): WebPlaywright {
+		return findStepper<WebPlaywright>(this.getWorld().runtime.steppers as AStepper[], WEB_PLAYWRIGHT);
 	}
 
 	steps = declareSteps(
@@ -54,9 +54,8 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 					if (this.recording !== undefined) return actionNotOK(RECORDING_RUNS);
 					const title = getStepperOption(this, TITLE_OPTION, this.getWorld().moduleOptions);
 					// The page comes first, so a start without one writes no file, and a recording runs only once it captures the page.
-					const page = await this.recordedPage();
-					const recording = await startRecording(recordingPorts(this.getWorld().eventLogger), String(file), title);
-					await recording.instrument(page);
+					const recording = await this.browser().readPage(() => startRecording(recordingPorts(this.getWorld().eventLogger), String(file), title));
+					await recording.instrument(this.browser().session);
 					this.recording = recording;
 					return OK;
 				},

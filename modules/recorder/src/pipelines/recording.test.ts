@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Page } from "playwright";
 import type { TInteraction } from "../domains/interaction.js";
+import type { TRecordedBrowser } from "../ports.js";
 import { startRecording } from "./recording.js";
 
 const log = { info: () => undefined };
+/** A browser that passes on everything a recording hears of its page. */
+const browser: TRecordedBrowser = { listenToPage: (listen, hear) => listen({} as Page, hear) };
 /** A page recorder that hands its capture to the test. */
 const capturing = () => {
 	const captured: { interact: (interaction: TInteraction) => void } = { interact: () => undefined };
@@ -34,7 +37,7 @@ describe("a recording", () => {
 		};
 		const { pages, captured } = capturing();
 		const recording = await startRecording({ pages, file: heldUntilOpened, log }, "/a.feature", "A");
-		await recording.instrument({} as Page);
+		await recording.instrument(browser);
 		captured.interact({ type: "navigation", url: "https://example.org/" });
 		captured.interact({ type: "navigation", url: "https://example.org/" });
 		captured.interact({ type: "navigation", url: "about:blank" });
@@ -53,7 +56,7 @@ describe("a recording", () => {
 		const full = { start: () => Promise.resolve(), append: () => Promise.reject(new Error("disk full")) };
 		const { pages, captured } = capturing();
 		const recording = await startRecording({ pages, file: full, log }, "/a.feature", "A");
-		await recording.instrument({} as Page);
+		await recording.instrument(browser);
 		captured.interact({ type: "navigation", url: "https://example.org/" });
 		expect((await recording.stop()).unwritten).toEqual([expect.stringContaining("disk full")]);
 	});

@@ -152,6 +152,11 @@ export class BrowserSession implements TLocating {
 		return page === undefined ? undefined : await this.opening.readShown(page, () => read(page));
 	}
 
+	/** Runs `listen` on the page as a read, and passes each thing it hears of the page to `hear`, only where the session holds pages and `PageOpening` doesn't refuse the page at that moment. */
+	async listenToPage<THeard, TReturn>(listen: (page: Page, heard: (said: THeard) => void) => Promise<TReturn>, hear: (said: THeard) => void): Promise<TReturn> {
+		return await this.withPage((page) => listen(page, (said) => (this.#pages === undefined || this.opening.refusalOf(page) !== undefined ? undefined : hear(said))), PAGE_USE.read);
+	}
+
 	async #pageOf(tab: number): Promise<Page | undefined> {
 		return this.hasPage(tab) ? await this.#pages?.page(this.#context.world.tag.featureNum, tab) : undefined;
 	}

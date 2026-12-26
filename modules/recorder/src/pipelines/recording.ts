@@ -3,19 +3,18 @@
  * appended to the file in the order the page made them. A navigation to the address the page is at, or to an `about:` page,
  * isn't recorded.
  */
-import type { Page } from "playwright";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { TInteraction } from "../domains/interaction.js";
 import { interactionLines } from "../derivations/interaction-step.js";
-import type { TRecordingPorts } from "../ports.js";
+import type { TRecordedBrowser, TRecordingPorts } from "../ports.js";
 
 /** The prefix of an address the browser shows without a page. */
 const BLANK_SCHEME = "about:";
 
 /** What a recording captured once its file holds every append: how many interactions, and each line its file didn't take with why. */
 export type TRecorded = { captured: number; unwritten: string[] };
-/** A recording in progress: it captures each page it instruments, and stops capturing, then ends once its file has taken or refused each line. */
-export type TRecording = { instrument(page: Page): Promise<void>; stop(): Promise<TRecorded> };
+/** A recording in progress: it captures the page of each browser it instruments, and stops capturing, then ends once its file has taken or refused each line. */
+export type TRecording = { instrument(browser: TRecordedBrowser): Promise<void>; stop(): Promise<TRecorded> };
 
 /** Starts a recording to the feature file at `path`, titled `title`. Throws where the file isn't created. */
 export async function startRecording(ports: TRecordingPorts, path: string, title: string): Promise<TRecording> {
@@ -38,8 +37,8 @@ export async function startRecording(ports: TRecordingPorts, path: string, title
 		appended = appended.then(() => file.append(path, lines).catch((e: unknown) => void unwritten.push(`${lines.join("; ")}: ${errorDetail(e)}`)));
 	};
 	return {
-		async instrument(page) {
-			captures.push(await pages.instrument(page, record));
+		async instrument(browser) {
+			captures.push(await browser.listenToPage(pages.instrument, record));
 			log.info("RecorderStepper: Page instrumented for recording");
 		},
 		async stop() {
