@@ -133,6 +133,13 @@ export function runSpatialConformance(name: string, make: (domains: Record<strin
 			);
 			expect(torontoPage.vertices.map((vertex) => vertex.id)).toEqual(["toronto"]);
 
+			const drawn = await asCaller([readAction(Access.public)], () =>
+				store.getClusteredQuads({ perTypeLimit: 10, types: [PLACE], accessLevel: AccessQuery.all, records: "drawn" }),
+			);
+			const torontoPreds = drawn.quads.filter((q) => q.subject === "toronto").map((q) => q.predicate);
+			expect(torontoPreds).toContain("latitude");
+			expect(torontoPreds).toContain("longitude");
+
 			expect(() => exactBoxConditions(aroundToronto, {})).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 		});
 

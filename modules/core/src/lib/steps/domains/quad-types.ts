@@ -574,6 +574,10 @@ export const GRAPH_SNAPSHOT_RELS = [
 	LinkRelations.FORECAST_END.rel,
 	LinkRelations.FORECAST_UNPLACED.rel,
 	LinkRelations.ACTION_STATUS.rel,
+	LinkRelations.LATITUDE.rel,
+	LinkRelations.LONGITUDE.rel,
+	LinkRelations.AS_WKT.rel,
+	LinkRelations.BOX.rel,
 ] as const;
 
 /** The most fields a snapshot states of one record. A type whose declaration draws more is refused: a snapshot states every
