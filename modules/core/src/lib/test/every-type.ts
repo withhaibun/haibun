@@ -127,7 +127,7 @@ const statedSchema = (schema: z.ZodType): TJsonSchema =>
 	}) as TJsonSchema;
 
 /** A type whose record is made: its declaration, the edges a write states, the fields that aren't edges, the fields and edges its keys read, the
- *  edges its id or its schema reads, its id field where the store derives the id, which a write leaves out, and whether each edge field, which names
+ *  edges it states as it is created, its id field where the store derives the id, which a write leaves out, and whether each edge field, which names
  *  its target by the target's id, holds a list of ids. */
 type TMade = {
 	label: string;
@@ -182,8 +182,11 @@ function madeOf({ topology, schema }: { topology: THypermediaTopology; schema: z
 		fields,
 		keyed,
 		...(derived === undefined ? {} : { derivedId: derived }),
-		// A record whose key names another record of its own type, as a delegated capability's names its parent, is made by the key of one without it.
-		keyEdges: Object.entries(edges).flatMap(([key, { ranges }]) => (required.includes(key) || (keyed.has(key) && !ranges.includes(label)) ? [key] : [])),
+		// A record whose key names another record of its own type, as a delegated capability's names its parent, is made by the key of one without it. A record
+		// that is written once states each of its edges as it is created.
+		keyEdges: Object.entries(edges).flatMap(([key, { ranges }]) =>
+			topology.writtenOnce === true || required.includes(key) || (keyed.has(key) && !ranges.includes(label)) ? [key] : [],
+		),
 	};
 }
 
