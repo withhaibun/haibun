@@ -104,6 +104,8 @@ export type TPartDeclaration = {
 	readonly classes?: TClassField;
 	/** The fields and edges that state the claim a record of the type makes, where the type declares one. */
 	readonly claim?: { readonly key: readonly string[] };
+	/** Each declared property's vocabulary rel, used to normalize aliases such as `geo:lat` and `geo:long` on write. */
+	readonly rels?: Readonly<Record<string, string>>;
 };
 
 /** Returns the edge declarations of a topology's edges, as a write reads them. A range of `Resource`, the root type, reaches a

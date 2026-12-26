@@ -105,12 +105,29 @@ const FACET_OF: Readonly<Record<TOrderingOperator, TFacet>> = { gte: FACET.atLea
 export function conditionExpression({ predicate, operator, value, value2, values }: TSearchCondition): TClassExpression | undefined {
 	if (operator === "eq") return hasValue(predicate, value);
 	if (operator === "in") return anyOf((values === undefined ? [value] : values).map((each) => hasValue(predicate, each)));
-	if (operator === "contains" || operator === "startsWith") return rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, value))]);
+	if (operator === "contains") return rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, value))]);
+	if (operator === "startsWith") {
+		const prefixes = values === undefined ? [value] : values;
+		return prefixes.length === 1
+			? rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, prefixes[0] ?? value))])
+			: anyOf(prefixes.map((each) => rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, each))])));
+	}
+	if (operator === "outside") {
+		if (value2 === undefined) return undefined;
+		const lowerType = orderedDatatypeOf(value);
+		const upperType = orderedDatatypeOf(value2);
+		if (lowerType === undefined || upperType === undefined) return undefined;
+		return anyOf([
+			rangeOf(predicate, lowerType, [{ facet: FACET.atMost, literal: { lexical: value } }]),
+			rangeOf(predicate, upperType, [{ facet: FACET.atLeast, literal: { lexical: value2 } }]),
+		]);
+	}
+	if (operator === "between" && value2 === undefined) return undefined;
 	const bounds =
 		operator === "between"
 			? [
 					{ facet: FACET.atLeast, lexical: value },
-					{ facet: FACET.atMost, lexical: value2 === undefined ? value : value2 },
+					{ facet: FACET.atMost, lexical: value2 as string },
 				]
 			: [{ facet: FACET_OF[operator], lexical: value }];
 	const datatype = orderedDatatypeOf(value);

@@ -47,6 +47,10 @@ export const NAMESPACE = {
 	untp: "https://vocabulary.uncefact.org/untp/",
 	/** The RDF Calendar vocabulary (W3C Interest Group Note), which names the properties of iCalendar (RFC 5545). */
 	ical: "http://www.w3.org/2002/12/cal/icaltzd#",
+	/** The W3C Basic Geo (WGS84 lat/long) vocabulary, whose `geo:lat` and `geo:long` normalize into `schema:latitude` and `schema:longitude`. */
+	geo: "http://www.w3.org/2003/01/geo/wgs84_pos#",
+	/** OGC GeoSPARQL, whose `geosparql:asWKT` states a geometry in Well-Known Text. */
+	geosparql: "http://www.opengis.net/ont/geosparql#",
 } as const;
 
 /** haibun's own URNs: the principals and assertors it names, and the namespace of each kind of term it coins, which a rule's proof and a
@@ -491,10 +495,12 @@ export const SCHEMA_AGENT = "schema:agent" as const;
 export const SCHEMA_ALTERNATE_NAME = "schema:alternateName" as const;
 export const SCHEMA_ATTENDEE = "schema:attendee" as const;
 export const SCHEMA_AUTHOR = "schema:author" as const;
+export const SCHEMA_BOX = "schema:box" as const;
 export const SCHEMA_BY_DAY = "schema:byDay" as const;
 export const SCHEMA_BY_MONTH = "schema:byMonth" as const;
 export const SCHEMA_BY_MONTH_DAY = "schema:byMonthDay" as const;
 export const SCHEMA_COMPLETED_ACTION_STATUS = "schema:CompletedActionStatus" as const;
+export const SCHEMA_CONTENT_LOCATION = "schema:contentLocation" as const;
 export const SCHEMA_DESCRIPTION = "schema:description" as const;
 /** The days of the week as schema.org names them (https://schema.org/DayOfWeek), Monday first as ISO 8601 orders them. */
 export const SCHEMA_DAYS_OF_WEEK = ["schema:Monday", "schema:Tuesday", "schema:Wednesday", "schema:Thursday", "schema:Friday", "schema:Saturday", "schema:Sunday"] as const;
@@ -518,7 +524,9 @@ export const SCHEMA_IS_PART_OF = "schema:isPartOf" as const;
 /** The inverse of schema:isPartOf: the things that are part of a thing. */
 export const SCHEMA_HAS_PART = "schema:hasPart" as const;
 export const SCHEMA_IS_RELATED_TO = "schema:isRelatedTo" as const;
+export const SCHEMA_LATITUDE = "schema:latitude" as const;
 export const SCHEMA_LOCATION = "schema:location" as const;
+export const SCHEMA_LONGITUDE = "schema:longitude" as const;
 export const SCHEMA_MENTIONS = "schema:mentions" as const;
 export const SCHEMA_NAME = "schema:name" as const;
 export const SCHEMA_OBJECT = "schema:object" as const;
@@ -538,6 +546,7 @@ export const SCHEMA_SCHEDULED_TIME = "schema:scheduledTime" as const;
 export const SCHEMA_SEND_ACTION = "schema:SendAction" as const;
 export const SCHEMA_SHA256 = "schema:sha256" as const;
 export const SCHEMA_SOFTWARE_SOURCE_CODE = "schema:SoftwareSourceCode" as const;
+export const SCHEMA_SPATIAL_COVERAGE = "schema:spatialCoverage" as const;
 export const SCHEMA_START_DATE = "schema:startDate" as const;
 export const SCHEMA_START_TIME = "schema:startTime" as const;
 export const SCHEMA_STEP = "schema:step" as const;
@@ -639,6 +648,9 @@ export const XSD_PATTERN = "xsd:pattern" as const;
 export const DID_SERVICE = "didv:service" as const;
 export const DID_DID_DOCUMENT = "didv:DIDDocument" as const;
 export const DID_VERIFICATION_METHOD = "didv:verificationMethod" as const;
+export const GEO_LAT = "geo:lat" as const;
+export const GEO_LONG = "geo:long" as const;
+export const GEOSPARQL_AS_WKT = "geosparql:asWKT" as const;
 
 // X-DECISION: UNTP is pinned at 0.7.0, the version published when this was written: its tag v0.7.0 (2026-05-04) is the latest release
 // of https://opensource.unicc.org/un/unece/uncefact/spec-untp, and its context document is served at the IRI UNTP_CONTEXT states.

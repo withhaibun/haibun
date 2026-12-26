@@ -153,6 +153,8 @@ const SERVED_PREFIXES = [
 	"rdfs",
 	"owl",
 	"xsd",
+	"geo",
+	"geosparql",
 ] as const;
 /** Each prefix's namespace, as the served context binds it. */
 const namespacesOf = (prefixes: readonly (keyof typeof NAMESPACE)[]): Record<string, string> => Object.fromEntries(prefixes.map((prefix) => [prefix, NAMESPACE[prefix]]));

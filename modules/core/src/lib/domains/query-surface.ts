@@ -3,8 +3,20 @@
  * write holds a record to the edges its type or the shared vocabulary declares.
  */
 import * as z from "zod";
-import { getRelRange } from "./resources.js";
+import { getRelRange, LinkRelations } from "./resources.js";
 import { DOMAIN_UNION } from "./domains.js";
+
+/** Name of the derived index key grouping records by WGS84 geographic cell. No record stores it directly. */
+export const SPATIAL_CELL_FIELD = "spatialCell";
+
+/** Returns the field names declared for `schema:latitude` and `schema:longitude`, when a type declares both. */
+export function coordinateFieldsOf(rels: Readonly<Record<string, string>> | undefined): { readonly latField: string; readonly lonField: string } | undefined {
+	if (rels === undefined) return undefined;
+	const entries = Object.entries(rels);
+	const latField = entries.find(([, rel]) => rel === LinkRelations.LATITUDE.rel)?.[0];
+	const lonField = entries.find(([, rel]) => rel === LinkRelations.LONGITUDE.rel)?.[0];
+	return latField !== undefined && lonField !== undefined ? { latField, lonField } : undefined;
+}
 
 /** How a reader reaches a property: a filter compares it, or a search reads its text. A property that isn't reached either way is
  *  held and shown, and a reader can't query it. */

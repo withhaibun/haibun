@@ -88,6 +88,8 @@ import { threadOrdered } from "./thread-order.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordNode } from "./unit-parts.js";
 import { inWindow, type TAccessed } from "./time-window.js";
+import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
+import { positionFromFields } from "./spatial-cell.js";
 import { relOf } from "../../domains/type-fields.js";
 
 import type { TFilterable } from "./compiled-expression.js";
@@ -844,7 +846,16 @@ function reached(records: readonly THeldRecord[], query: TGraphQuery): TReached[
 
 /** Returns whether a record satisfies a filter of a read of `label`, whose relations reach the ranges `references` states among the types `persisted`: a field by its value, and a
  *  relation, with those the filter states beneath it, by the targets the filter names (`filterTargets`). */
-function filterOf(filter: TSearchCondition, label: string, references: TQuerySurface["references"], persisted: readonly string[]): (record: THeldRecord) => boolean {
+function filterOf(
+	filter: TSearchCondition,
+	label: string,
+	references: TQuerySurface["references"],
+	persisted: readonly string[],
+	rels?: Readonly<Record<string, string>>,
+): (record: THeldRecord) => boolean {
+	if (filter.predicate === SPATIAL_CELL_FIELD && coordinateFieldsOf(rels) !== undefined) {
+		return (record) => satisfies(positionFromFields(record.fields, rels)?.cellKey, filter);
+	}
 	if (!(filter.predicate in references)) return (record) => satisfies(record.fields[filter.predicate], filter);
 	const compared = comparedRelations(references, filter).map(({ relation, ranges }) => ({
 		relation,
@@ -911,7 +922,8 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 	const ceiling = countCeiling(query);
 	const declared = query.label === undefined ? undefined : declarations.of(query.label);
 	const { label } = query;
-	const filters = label === undefined || declared === undefined ? [] : query.filters.map((filter) => filterOf(filter, label, declared.surface.references, declarations.types));
+	const filters =
+		label === undefined || declared === undefined ? [] : query.filters.map((filter) => filterOf(filter, label, declared.surface.references, declarations.types, declared.rels));
 	const within = query.window === undefined ? () => true : inWindow(query.window, declarations, accessed);
 	const order = readOrder(query, declared?.defaultSort);
 	// The caller's bound already applies to `records`, among them the records the read names or follows, so the level the read states selects its page alone.

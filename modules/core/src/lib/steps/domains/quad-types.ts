@@ -20,6 +20,7 @@ import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js
 import { uiOnly } from "../../domains/json-schema-of.js";
 import { ReadPresentationSchema } from "./card-projection.js";
 import { TimeWindowSchema, type TTimeWindow } from "../../records/domains/time-window.js";
+import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import { FILTER_OPERATORS } from "./filter-operators.js";
 
 /**
@@ -31,20 +32,50 @@ export const SHARED_GRAPH = "variables";
 
 export const DOMAIN_GRAPH_QUERY = "graph-query";
 
+/** Maximum geohash cell precision derived for stored positions (sub-centimetre). */
+export const MAX_CELL_PRECISION = 12;
+/** Maximum number of whole-cell prefixes allowed in a single `startsWith` condition. */
+export const MAX_BOX_CELLS = 64;
+
+/** Store filter operators, extending the statement comparison set with `outside` for wrapping geographic longitude ranges. */
+export const STORE_FILTER_OPERATORS = [...FILTER_OPERATORS, "outside"] as const;
+
 export const SearchConditionSchema = z
 	.object({
 		predicate: z.string().min(1),
-		operator: z.enum(FILTER_OPERATORS),
+		operator: z.enum(STORE_FILTER_OPERATORS),
 		value: z.string(),
 		value2: z.string().optional(),
-		/** The values of an `in` condition: the field holds any one of them. A view of three levels sends one condition with
-		 *  three values in place of three conditions. */
+		/** The values of an `in` or multi-prefix `startsWith` condition: the field holds or starts with any one of them. */
 		values: z.array(z.string()).optional(),
 		/** The relations beneath the relation `predicate` (`rdfs:subPropertyOf`) that the condition compares as well: a link of one of them is a link of
 		 *  `predicate`, so a record that states either satisfies it. A condition without them compares the relation `predicate` alone. */
 		beneath: z.array(z.string().min(1)).min(1).optional(),
 	})
-	.strict();
+	.strict()
+	.superRefine((condition, ctx) => {
+		if ((condition.operator === "between" || condition.operator === "outside") && condition.value2 === undefined) {
+			ctx.addIssue({ code: "custom", path: ["value2"], message: `${condition.operator} requires both value and value2` });
+			return;
+		}
+		if (condition.operator !== "startsWith") return;
+		const prefixes = condition.values ?? [condition.value];
+		if (prefixes.length > MAX_BOX_CELLS) {
+			ctx.addIssue({ code: "custom", path: ["values"], message: `startsWith accepts at most ${MAX_BOX_CELLS} prefixes, received ${prefixes.length}` });
+		}
+		if (condition.predicate === SPATIAL_CELL_FIELD) {
+			for (let index = 0; index < prefixes.length; index += 1) {
+				const prefix = prefixes[index];
+				if (prefix !== undefined && (prefix.length === 0 || prefix.length > MAX_CELL_PRECISION)) {
+					ctx.addIssue({
+						code: "custom",
+						path: condition.values === undefined ? ["value"] : ["values", index],
+						message: `${SPATIAL_CELL_FIELD} prefix length must be between 1 and ${MAX_CELL_PRECISION}, received ${prefix.length}`,
+					});
+				}
+			}
+		}
+	});
 export type TSearchCondition = z.infer<typeof SearchConditionSchema>;
 
 /** The condition that the field `predicate` holds one of `values`, each stated once. Throws where `values` is empty. */
@@ -53,6 +84,14 @@ export const holdsOneOf = (predicate: string, values: readonly string[]): TSearc
 	operator: "in",
 	value: itemAt(values, 0),
 	values: [...new Set(values)],
+});
+
+/** The condition that the text field `predicate` starts with any one of `prefixes`, each stated once. Throws where `prefixes` is empty. */
+export const startsWithOneOf = (predicate: string, prefixes: readonly string[]): TSearchCondition => ({
+	predicate,
+	operator: "startsWith",
+	value: itemAt(prefixes, 0),
+	values: [...new Set(prefixes)],
 });
 
 /** How the words of a term combine. `every` reads the records that hold every word of the term, and `any` reads the records
@@ -261,6 +300,8 @@ export const DensityQuerySchema = z
 		/** The field a bucket's counts are grouped by. A record that doesn't state it counts under the empty group, so a
 		 *  bucket's counts always add up to what it holds. */
 		groupBy: z.string().min(1),
+		/** When stated, counts each non-empty `groupBy` value under its first `prefixLength` characters, grouping cell keys into larger cells. */
+		prefixLength: z.number().int().positive().max(MAX_CELL_PRECISION).optional(),
 		/** The conditions each counted record satisfies. A read without conditions counts every record of its type. */
 		filters: z.array(SearchConditionSchema).optional(),
 		/** The window of time each counted record is in, beside the span whose divisions the counts fall in. */
@@ -537,6 +578,10 @@ export const GRAPH_SNAPSHOT_RELS = [
 	LinkRelations.FORECAST_END.rel,
 	LinkRelations.FORECAST_UNPLACED.rel,
 	LinkRelations.ACTION_STATUS.rel,
+	LinkRelations.LATITUDE.rel,
+	LinkRelations.LONGITUDE.rel,
+	LinkRelations.AS_WKT.rel,
+	LinkRelations.BOX.rel,
 ] as const;
 
 /** The most fields a snapshot states of one record. A type whose declaration draws more is refused: a snapshot states every
@@ -587,9 +632,9 @@ export function compareHeld(a: unknown, b: unknown): number {
 	return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/** Returns the values an equality condition names: each value of an `in` that states a list, and otherwise its one value. */
+/** Returns the values an equality or multi-prefix condition names: each value of an `in` or `startsWith` that states a list, and otherwise its one value. */
 export const valuesNamed = ({ operator, value, values }: Pick<TSearchCondition, "operator" | "value" | "values">): string[] =>
-	operator === "in" && values !== undefined ? values : [value];
+	(operator === "in" || operator === "startsWith") && values !== undefined ? values : [value];
 
 /** Returns true where a held value satisfies one condition. Numbers compare as numbers where both sides are numbers, and other
  *  values compare as text, which orders an ISO instant by time. A value the record doesn't hold doesn't satisfy a condition. */
@@ -610,7 +655,7 @@ export function satisfies(held: unknown, condition: TSearchCondition): boolean {
 		case "contains":
 			return String(held).includes(condition.value);
 		case "startsWith":
-			return String(held).startsWith(condition.value);
+			return valuesNamed(condition).some((prefix) => String(held).startsWith(prefix));
 		case "gt":
 			return order(condition.value) > 0;
 		case "gte":
@@ -622,6 +667,9 @@ export function satisfies(held: unknown, condition: TSearchCondition): boolean {
 		case "between":
 			if (condition.value2 === undefined) throw new Error(`a "between" condition on ${condition.predicate} names only one bound`);
 			return order(condition.value) >= 0 && order(condition.value2) <= 0;
+		case "outside":
+			if (condition.value2 === undefined) throw new Error(`an "outside" condition on ${condition.predicate} names only one bound`);
+			return order(condition.value) <= 0 || order(condition.value2) >= 0;
 		default:
 			throw new Error(`a store of quads doesn't compare by the "${String(condition.operator)}" condition on ${condition.predicate}`);
 	}

@@ -52,7 +52,7 @@ import { MEDIA_TYPE } from "./media-types.js";
 import { DEFAULT_SORT_ORDER, mediaTypeOfDef, relOf, SORT_ORDER } from "./type-fields.js";
 import { isSubPropertyOf } from "./link-relations.js";
 import { assertColumnsFree } from "./declared-names.js";
-import { isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, type TQuerySurface, type TReachedBy } from "./query-surface.js";
+import { coordinateFieldsOf, isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, SPATIAL_CELL_FIELD, type TQuerySurface, type TReachedBy } from "./query-surface.js";
 import { assertIndexView, assertTallies } from "./concern-tallies.js";
 import { statedLandings } from "./type-groups.js";
 import {
@@ -200,7 +200,10 @@ export function queryableFields(domain: { schema: z.ZodType | undefined; topolog
 	const validTime = validTimeFieldOf(topology);
 	if (validTime !== undefined) out.add(validTime);
 	for (const [field, zodField] of Object.entries(schemaShape(domain.schema))) if (boundedPrimitiveKind(zodField) !== undefined) out.add(field);
-	for (const field of [topology.id, ...hostOnlyFieldsOf(topology.properties)]) out.delete(field);
+	const hostOnly = new Set(hostOnlyFieldsOf(topology.properties));
+	const coords = coordinateFieldsOf(Object.fromEntries(Object.entries(topology.properties).map(([field, def]) => [field, relOf(def)])));
+	if (coords !== undefined && !hostOnly.has(coords.latField) && !hostOnly.has(coords.lonField)) out.add(SPATIAL_CELL_FIELD);
+	for (const field of [topology.id, ...hostOnly]) out.delete(field);
 	return [...out].sort();
 }
 

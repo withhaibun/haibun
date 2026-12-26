@@ -279,7 +279,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 56
+				"const": 57
 			},
 			"hostId": {
 				"type": "number"
@@ -4088,6 +4088,12 @@
 											"startDate",
 											"endDate",
 											"location",
+											"latitude",
+											"longitude",
+											"asWKT",
+											"box",
+											"contentLocation",
+											"spatialCoverage",
 											"organizer",
 											"attendee",
 											"eventStatus",
@@ -4280,6 +4286,12 @@
 											"startDate",
 											"endDate",
 											"location",
+											"latitude",
+											"longitude",
+											"asWKT",
+											"box",
+											"contentLocation",
+											"spatialCoverage",
 											"organizer",
 											"attendee",
 											"eventStatus",

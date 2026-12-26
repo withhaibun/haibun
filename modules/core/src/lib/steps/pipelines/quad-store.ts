@@ -1038,7 +1038,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		this.observeRead(query.label);
 		const backing = this.storeFor(query.label);
 		if (backing) return await backing.density(query);
-		return await densityOverQuadStore({ readRecords: (read) => this.pageOf(read, false) }, query);
+		return await densityOverQuadStore({ readRecords: (read) => this.pageOf(read, false) }, query, this.declarations?.().of(query.label)?.rels);
 	}
 
 	async distinctPropertyValues(label: string, property: string): Promise<TDistinctValues> {

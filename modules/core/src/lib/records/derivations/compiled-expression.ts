@@ -7,7 +7,7 @@
  * Manchester syntax, so a page and a proof name where it ran.
  */
 import { itemAt } from "../../domains/item-at.js";
-import type { TRan, TSearchCondition } from "../../steps/domains/quad-types.js";
+import { MAX_BOX_CELLS, startsWithOneOf, type TRan, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { allOf, FACET, idOfAddress, manchesterOf, textComparison, type TClassExpression, type TFacet } from "../domains/class-expression.js";
 import { relationsBeneath } from "./filter-targets.js";
 
@@ -37,11 +37,20 @@ function linkedTo(relation: string, address: string, { rels }: TNamed): TSearchC
 function filtersOf(part: TClassExpression, named: TNamed): TSearchCondition[] | undefined {
 	if ("or" in part) {
 		const each = part.or.map((alternative) => filtersOf(alternative, named));
-		const equal = each.flatMap((held) => (held?.length === 1 && held[0]?.operator === "eq" ? held : []));
-		const { predicate, beneath } = equal.length === 0 ? {} : itemAt(equal, 0);
-		if (equal.length !== each.length || predicate === undefined || equal.some((held) => held.predicate !== predicate)) return undefined;
-		const values = equal.map(({ value }) => value);
-		return [{ predicate, operator: "in", value: itemAt(values, 0), values, ...(beneath === undefined ? {} : { beneath }) }];
+		const single = each.flatMap((held) => (held?.length === 1 ? held : []));
+		if (single.length !== each.length || single.length === 0) return undefined;
+		const { predicate, operator, beneath } = itemAt(single, 0);
+		if (single.some((held) => held.predicate !== predicate)) return undefined;
+		if (single.length === 2) {
+			const lower = single.find((held) => held.operator === "lte");
+			const upper = single.find((held) => held.operator === "gte");
+			if (lower !== undefined && upper !== undefined) return [{ predicate, operator: "outside", value: lower.value, value2: upper.value }];
+		}
+		if (single.some((held) => held.operator !== operator)) return undefined;
+		const values = single.map(({ value }) => value);
+		if (operator === "eq") return [{ predicate, operator: "in", value: itemAt(values, 0), values, ...(beneath === undefined ? {} : { beneath }) }];
+		if (operator === "startsWith" && values.length <= MAX_BOX_CELLS) return [startsWithOneOf(predicate, values)];
+		return undefined;
 	}
 	if (!("property" in part) || part.inverse || !named.fields.includes(part.property)) return undefined;
 	if ("literal" in part) return [{ predicate: part.property, operator: "eq", value: part.literal.lexical }];
