@@ -3,8 +3,8 @@
  * A cell key is an index value derived from `schema:latitude` and `schema:longitude`; no record states it directly.
  * Shorter prefixes name larger cells, and a box across the 180th meridian compiles to one multi-prefix `startsWith` condition.
  */
-import { LinkRelations } from "../../domains/link-relations.js";
-import { expandedIri, GEO_LAT, GEO_LONG, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
+import { getRelRange, LinkRelations, REL_RANGE } from "../../domains/link-relations.js";
+import { expandedIri, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
@@ -54,11 +54,11 @@ const statesPlace = (term: string): boolean => SPATIAL_PREDICATE_SET.has(term) |
 
 /** The relation that each alias of a coordinate, as a compact or an expanded IRI, is read into. */
 const GEO_ALIASES: Readonly<Record<string, string>> = Object.fromEntries(
-	[
-		{ alias: GEO_LAT, rel: LinkRelations.LATITUDE.rel },
-		{ alias: GEO_LONG, rel: LinkRelations.LONGITUDE.rel },
-	].flatMap(({ alias, rel }) => [alias, expandedIri(alias) ?? alias].map((term) => [term, rel])),
+	[LinkRelations.LATITUDE, LinkRelations.LONGITUDE].flatMap(({ rel, aliases }) => aliases.flatMap((alias) => [alias, expandedIri(alias) ?? alias]).map((term) => [term, rel])),
 );
+
+/** The most characters of a coarser place's cell: about 0.6 by 1.2 km at the equator, which holds a neighbourhood and not an address. */
+export const MAX_COARSER_PRECISION = 6;
 
 function assertCoordinate(value: number, min: number, max: number, name: string): number {
 	if (!Number.isFinite(value) || value < min || value > max) {
@@ -129,19 +129,21 @@ export function cellKeyOf(latitude: number, longitude: number, precision = MAX_C
 /** Whether `value` is a node, or a list that holds one, which can state a place of its own. */
 const holdsNode = (value: unknown): boolean => [value].flat().some((item) => typeof item === "object" && item !== null);
 
-/** Projects `fields` to the place cell of `precision` characters, fewer than the whole key has. The record keeps each field that its type declares by a relation that states no place, and
- *  that holds no node. It leaves out the id, which can state the place or name the exact record, and each field that its type doesn't declare, since nothing states what it means. */
+/** Projects `fields`, as a read of the caller returned them, to the place cell of `precision` characters. The record keeps each literal that its type declares by a relation that states no place. It leaves
+ *  out the id and each address, which can name the exact record or state the place, each content, whose form can state one, and each field that its type doesn't declare, since nothing states what it means.
+ *  A literal that a person wrote, such as a name, is kept as written, so the caller shows it to the person before sharing it. */
 export function projectCoarserPlace(
 	fields: Readonly<Record<string, unknown>>,
-	declaration: Pick<TReadDeclaration, "rels" | "surface"> | undefined,
+	declaration: Pick<TReadDeclaration, "id" | "rels" | "surface"> | undefined,
 	precision: number,
 ): TCoarserPlace {
-	assertPrecision(precision, MAX_CELL_PRECISION - 1);
+	assertPrecision(precision, MAX_COARSER_PRECISION);
 	const record: Record<string, unknown> = {};
 	const leftOut = new Set<string>();
+	const keeps = (rel: string): boolean => getRelRange(rel) === REL_RANGE.literal && rel !== LinkRelations.IDENTIFIER.rel && rel !== LinkRelations.CONTENT.rel && !statesPlace(rel);
 	for (const [key, value] of Object.entries(fields)) {
 		const rels = [declaration?.rels?.[key], declaration?.surface.rels[key]].filter((rel) => rel !== undefined);
-		if (rels.length > 0 && !holdsNode(value) && !rels.some((rel) => rel === LinkRelations.IDENTIFIER.rel || statesPlace(rel))) record[key] = value;
+		if (rels.length > 0 && key !== declaration?.id && !holdsNode(value) && rels.every(keeps)) record[key] = value;
 		else for (const rel of rels) leftOut.add(rel);
 	}
 	const cellKey = positionFromFields(normalizeGeoFields(fields, declaration?.rels), declaration?.rels)?.cellKey.slice(0, precision);

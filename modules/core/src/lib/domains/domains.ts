@@ -18,6 +18,7 @@ import {
 	type TRelRange,
 } from "./resources.js";
 import { locatedAtOf, type TLinkedType, type TLinkVocabulary, type TLocator } from "../mdld/domains/typed-links.js";
+import { enforcedRelationsOf } from "./link-relations.js";
 import { hostOnlyFieldsOf, locatingField, openAuthorityFieldsOf, propertyIriOf, relOfProperty, statesGenerated } from "./domain-topology.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
@@ -603,6 +604,10 @@ export const redeclaredDomainRefusal = (domainKey: string, registeredBy: string 
 export const hostOnlyRequiredRefusal = (persistedAs: string, fields: readonly string[]): string =>
 	`${persistedAs} requires ${fields.join(", ")}, which a read leaves out since a path of this computer has no meaning elsewhere. Make each field optional in the type's schema`;
 
+/** The refusal of a property that states the IRI of a relation that a store acts on beneath another relation, since a store and a reader act on the relation. */
+export const enforcedIriRefusal = (persistedAs: string, properties: readonly { field: string; stated: readonly string[] }[]): string =>
+	`${persistedAs} declares ${properties.map(({ field, stated }) => `${field} with the IRI of the relation ${stated.join(" or ")}`).join(", ")}. Declare each property by that relation`;
+
 /** The refusal of a type that states who may do what in a field any caller could write, which says how to mark it. */
 export const openAuthorityRefusal = (persistedAs: string, fields: readonly string[]): string =>
 	`${persistedAs} states authority in ${fields.join(", ")}, which any caller could write. Mark each field writtenByEngine, or the type where its whole record is trusted, or use a relation that doesn't state authority`;
@@ -639,6 +644,12 @@ export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TReso
 		if (punned.length > 0) throw new Error(punnedKeysRefusal(topology.persistedAs, punned));
 		const formsError = declaredFormsError({ topology, schema: definition.schema });
 		if (formsError !== undefined) throw new Error(formsError);
+		const misnamed = Object.entries({ ...topology.properties, ...topology.edges }).flatMap(([field, def]) => {
+			if (typeof def === "string" || !("iri" in def) || def.iri === undefined) return [];
+			const stated = enforcedRelationsOf(def.iri);
+			return stated.length === 0 || stated.includes(def.rel ?? field) ? [] : [{ field, stated }];
+		});
+		if (misnamed.length > 0) throw new Error(enforcedIriRefusal(topology.persistedAs, misnamed));
 		const open = openAuthorityFieldsOf(topology);
 		if (open.length > 0) throw new Error(openAuthorityRefusal(topology.persistedAs, open));
 		const shape = unwrapToShape(definition.schema);

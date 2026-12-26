@@ -4,6 +4,10 @@
  * the runtime form a client reads.
  */
 import {
+	expandedIri,
+	GEO_LAT,
+	GEO_LONG,
+	SPATIAL_PREDICATE_TERMS,
 	AS_ATTACHMENT,
 	AS_ATTRIBUTED_TO,
 	AS_AUDIENCE,
@@ -177,6 +181,7 @@ type TRelPresentation = "summary" | "body" | "governance";
  * Optional per-rel metadata:
  *   servedUnder: the path an instance serves the rel's values under. A value is a path below it, which the served context expands
  *                   to the address on the instance that states the record.
+ *   aliases: the terms of other vocabularies that state the same, which a write reads into the rel.
  *   hostOnly: the rel's values have a meaning only on the computer that holds the store.
  *   statesAuthority: the rel's values state who may do what, so only the code that checks a value writes it.
  * and aligned with RDFS:
@@ -357,8 +362,8 @@ export const LinkRelations = {
 	END_DATE: { rel: "endDate", uri: SCHEMA_END_DATE, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.endTime },
 	LOCATION: { rel: "location", uri: SCHEMA_LOCATION, range: REL_RANGE.literal },
 	// Canonical WGS84 position and geometry relations. `geo:lat` and `geo:long` normalize into `latitude` and `longitude` on write.
-	LATITUDE: { rel: "latitude", uri: SCHEMA_LATITUDE, range: REL_RANGE.literal },
-	LONGITUDE: { rel: "longitude", uri: SCHEMA_LONGITUDE, range: REL_RANGE.literal },
+	LATITUDE: { rel: "latitude", uri: SCHEMA_LATITUDE, range: REL_RANGE.literal, aliases: [GEO_LAT] },
+	LONGITUDE: { rel: "longitude", uri: SCHEMA_LONGITUDE, range: REL_RANGE.literal, aliases: [GEO_LONG] },
 	AS_WKT: { rel: "asWKT", uri: GEOSPARQL_AS_WKT, range: REL_RANGE.literal },
 	BOX: { rel: "box", uri: SCHEMA_BOX, range: REL_RANGE.literal },
 	CONTENT_LOCATION: { rel: "contentLocation", uri: SCHEMA_CONTENT_LOCATION, range: REL_RANGE.iri },
@@ -514,6 +519,17 @@ export const LinkRelations = {
 /** Every declared relation, keyed by its rel. It is built once because every projected property of every record looks
  *  up its rel, and a lookup would otherwise scan the whole vocabulary. */
 const RELATION_BY_REL: ReadonlyMap<string, (typeof LinkRelations)[keyof typeof LinkRelations]> = new Map(Object.values(LinkRelations).map((entry) => [entry.rel, entry]));
+
+/** The terms of each relation that a store acts on, expanded: one that states a place, who may do what, or a value of this computer alone. */
+const ENFORCED_RELATIONS = Object.values(LinkRelations)
+	.filter((entry) => "hostOnly" in entry || "statesAuthority" in entry || (SPATIAL_PREDICATE_TERMS as readonly string[]).includes(entry.uri))
+	.map((entry) => ({ rel: entry.rel, iris: [entry.uri, ...("aliases" in entry ? entry.aliases : [])].map((term) => expandedIri(term) ?? term) }));
+
+/** Returns the relations that a store acts on and `term`, a compact or an expanded IRI, is a term of. */
+export function enforcedRelationsOf(term: string): string[] {
+	const iri = expandedIri(term) ?? term;
+	return ENFORCED_RELATIONS.flatMap(({ rel, iris }) => (iris.includes(iri) ? [rel] : []));
+}
 
 /** Returns a rel's RDF range, or undefined for an undeclared rel. */
 export function getRelRange(rel: string): TRelRange | undefined {
