@@ -3,6 +3,8 @@ import { LINE_COMMENT_MARK } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_PAGE_LABEL, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_PLACEHOLDER } from "@haibun/web-playwright/domains.js";
 import { isSecretName } from "@haibun/core/lib/steps/domains/secrets.js";
 import { interactionLines, secretNotRecorded, UNLOCATED_ELEMENT, UNSTATED_TEXT } from "./interaction-step.js";
+import { VALUE_FORM, valueForm } from "@haibun/core/lib/steps/domains/binding.js";
+import { templateParts } from "@haibun/core/lib/steps/domains/names.js";
 import type { TInteraction } from "../domains/interaction.js";
 
 /**
@@ -38,6 +40,16 @@ describe("interactionLines", () => {
 		for (const value of ["{SECRET_KEY}", "one\ntwo", `one ${LINE_COMMENT_MARK} two`]) expect(interactionLines({ type: "input", value, label: "Name" }), value).toEqual(comment);
 		expect(interactionLines({ type: "navigation", url: `https://example.com/?a=1${LINE_COMMENT_MARK}b=2` })).toEqual(comment);
 		expect(interactionLines({ type: "click", tagName: "A", text: " {SECRET_KEY} ", id: "go" })).toEqual([`click ${DOMAIN_PAGE_LOCATOR}:"#go"`]);
+	});
+
+	it.each([
+		["a label", { ariaLabel: "Fill {SECRET_KEY}" }, "Fill {SECRET_KEY}"],
+		["an id", { id: "row{4}" }, "#row\\{4\\}"],
+	])("locates an element by %s that holds braces, which a run reads as text", (_, offered, locator) => {
+		const [line = ""] = interactionLines({ type: "click", tagName: "BUTTON", ...offered });
+		const named = valueForm(line.slice("click ".length));
+		const parts = named?.form === VALUE_FORM.typed ? templateParts(named.template) : [];
+		expect(parts.map((part) => ("text" in part ? part.text : `the value of ${part.name}`)).join("")).toBe(locator);
 	});
 
 	it("writes a comment where an element offers no way to locate it", () => {
