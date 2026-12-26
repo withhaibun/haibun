@@ -13,7 +13,7 @@ import { containerLabelOf, drawnAsGroup, groupKeyOf, type GroupKeyMode, type Gro
 import type { TLaneSection } from "../domains/graph-scene.js";
 import { timeZScale, timeZ, spanZScale, spanZ, subjectValidTimes, type TimeZScale, type TSubjectTimes } from "../derivations/time-axis.js";
 import { quadsToGanttModel, type RelOf, type TGanttTask, type TStatesOf } from "../derivations/gantt-model.js";
-import { TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
+import { IN_READ_FIELD, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { intervalNodesOf, type TActorEdges, type TIntervalModel } from "../derivations/interval-model.js";
 import { hashModel, linkKey } from "../derivations/model-hash.js";
@@ -284,8 +284,8 @@ export class DataPipeline {
 			}
 			// The model node's properties (including the merged HypermediaRole, so groupKeyOf(fgNode, "role") resolves), with the task
 			// states its record holds, which its mark reads.
-			const states = this.deps.taskStates().get(n.id)?.states;
-			fgNode.properties = states === undefined ? n.properties : { ...n.properties, [TASK_STATES_FIELD]: states };
+			const task = this.deps.taskStates().get(n.id);
+			fgNode.properties = task === undefined ? n.properties : { ...n.properties, [TASK_STATES_FIELD]: task.states, [IN_READ_FIELD]: task.inRead };
 			const subjectTime = times.get(n.id); // the node's time, surfaced on hover + the "label as date" toggle, and the depth value under a time basis
 			fgNode.__t = subjectTime?.ms;
 			fgNode.__tField = subjectTime?.field;

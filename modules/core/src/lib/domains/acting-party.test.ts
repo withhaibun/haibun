@@ -1,0 +1,301 @@
+/**
+ * The party a call acts as (`actingParty`), which every operation with a private key takes in place of a DID. A caller that names another
+ * party is refused, whatever actions it holds, unless the party delegated the action to it, and the delegation is read again at each use.
+ */
+import { describe, expect, expectTypeOf, it } from "vitest";
+import type { TWorld } from "../actuality/domains/world.js";
+import { actualityClock } from "../actuality/root.js";
+import { SessionAuthority } from "../pipelines/session-authority.js";
+import { UrakataRegistry } from "../pipelines/urakata.js";
+import { getDefaultWorld, personCall } from "../test/lib.js";
+import { inTestStep, TEST_LEVELS, WRITER_DEFINITIONS } from "../test/declared-types.js";
+import { OUTBOX, OUTBOX_DEFINITION, OutboxRecord } from "../test/engine-fields-conformance.js";
+import { FAKE_UNDELEGATED, stubVerifier } from "../test/fake-authority.js";
+import { CausedRefusal, PROVE_KEY, requestRemedy } from "../transport/domains/rpc-wire.js";
+import { actingParty, creatorInCall, stepAction, type TPartySource, type TPartyStated } from "./acting-party.js";
+import { EVERY_ACTION } from "./actions.js";
+import type { TPartyAction } from "./authority-types.js";
+import { attributedCall, callerAt, inCall, inStep, nestedOf, REQUEST_CALL, runAsInstance, runAuthorizedWith, runInCall, type TCallContext } from "./capability-context.js";
+import { mapDefinitionsToDomains } from "./domains.js";
+import { activeSitePrincipal } from "./host-id.js";
+import { PRINCIPAL_LABEL } from "./record-labels.js";
+import { REFUSAL_CAUSE } from "./refusal-terms.js";
+import { Access } from "./resources.js";
+import { AUTHORITY_KEY } from "./session-authority.js";
+import { resolveOrigin } from "../adapters/source-files.js";
+import { runWritingAs, runWritingOf, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
+import { readDeclarationsOf } from "../records/derivations/read-records.js";
+import { newStoreChain } from "../steps/pipelines/own-layer-store.js";
+import { QuadStore } from "../steps/pipelines/quad-store.js";
+
+const [WREN, MALLORY, DELEGATE, MODEL] = ["did:web:wren.test", "did:key:mallory", "did:key:delegate", "did:web:model.test"];
+const ISSUE = "Issuer:issue";
+const asked: TPartyAction = { did: WREN, action: ISSUE };
+
+const domains = mapDefinitionsToDomains([...WRITER_DEFINITIONS, OUTBOX_DEFINITION], resolveOrigin);
+
+/** A world with an empty store, whose verifier reads `delegated`, the keys that Wren delegated issuing to, as each is now. */
+function worldWhere(delegated: Set<string>) {
+	const authority = new SessionAuthority(actualityClock());
+	authority.registerVerifier(
+		stubVerifier({
+			verify: () => Promise.resolve({ ok: false, error: "this test doesn't present evidence" }),
+			delegatedBy: ({ did, action }, delegates) => Promise.resolve((did === WREN && action === ISSUE && delegates.some((key) => delegated.has(key))) || FAKE_UNDELEGATED),
+		}),
+	);
+	const store = new QuadStore(newStoreChain(), TEST_LEVELS, () => readDeclarationsOf(domains));
+	return { runtime: { keys: { [AUTHORITY_KEY]: authority } }, domains, shared: { getStore: () => store } } as unknown as TWorld & { shared: { getStore(): QuadStore } };
+}
+const NONE = worldWhere(new Set());
+/** Runs `within` as a statement of a feature does: a step in progress, by actuality acting as itself. */
+const itself = <T>(within: () => T): T => runAsInstance(() => inTestStep("1", within));
+/** This instance's own identity. */
+const INSTANCE = activeSitePrincipal(NONE);
+/** Runs `within` in a tick of a ticker that needs issuing alone, which `starting` starts, and returns what it returns. */
+async function inTickStartedBy<T>(world: TWorld, starting: (start: () => unknown) => unknown, within: () => Promise<T>): Promise<T> {
+	const ignored = () => undefined;
+	const own = getDefaultWorld();
+	const registry = new UrakataRegistry({ ...own, ...world, runtime: { ...own.runtime, ...world.runtime } }, { failed: ignored, recovered: ignored, stopped: ignored });
+	const ticked = Promise.withResolvers<T>();
+	const id = "signs-later";
+	const tick = async () => ticked.resolve(await within());
+	starting(() =>
+		inTestStep("0", () => registry.register({ id, needs: [ISSUE], targetCollection: [OUTBOX], description: "signs what a step left for later", intervalMs: 1, tick })),
+	);
+	const returned = await ticked.promise;
+	await registry.stop(id);
+	return returned;
+}
+const refusedOf = (made: Promise<unknown>) =>
+	made.then(
+		() => undefined,
+		(err: unknown) => (err instanceof CausedRefusal ? { refused: err.refused, remedy: err.remedy, message: err.message } : { message: String(err) }),
+	);
+
+describe("the party a call acts as", () => {
+	it("is the principal that the call proved, and any party for actuality acting as itself", async () => {
+		expect(await runInCall(personCall(WREN, [ISSUE]), () => actingParty(NONE, asked))).toBe(WREN);
+		expect(await itself(() => actingParty(NONE, asked))).toBe(WREN);
+	});
+
+	it("is no delegate's where the source states no action: the party itself or this instance in its own act alone", async () => {
+		const world = worldWhere(new Set([DELEGATE, MALLORY, MODEL]));
+		const byKey = inStep(callerAt({ held: [EVERY_ACTION], principal: DELEGATE }), { seqPath: "1", reportsAt: undefined, action: ISSUE });
+		expect(await runInCall(byKey, () => actingParty(world, { did: WREN, action: stepAction() }))).toBe(WREN);
+		const descended = personCall(MALLORY, [EVERY_ACTION]);
+		for (const [call, did] of [
+			[byKey, WREN],
+			[descended, String(descended.restsOn?.controllers[0])],
+			[
+				attributedCall(
+					itself(() => inCall() as TCallContext),
+					MODEL,
+				),
+				WREN,
+			],
+		] as const)
+			expect(await runInCall(call, () => refusedOf(actingParty(world, { did })))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: did } }, remedy: PROVE_KEY });
+		expect(await runInCall(personCall(WREN, [ISSUE]), () => actingParty(world, { did: WREN }))).toBe(WREN);
+		expect(await itself(() => actingParty(world, { did: WREN }))).toBe(WREN);
+		expect(runInCall(personCall(WREN, [ISSUE]), stepAction), "no step in progress").toBeUndefined();
+	});
+
+	it("is this instance alone for its own work outside a statement, such as a tick, a hook or a write a request causes", async () => {
+		const outsideStatements = [<T>(within: () => T) => within(), runAsInstance, <T>(within: () => T) => runInCall(REQUEST_CALL, () => runAsInstance(within))];
+		for (const outside of outsideStatements) {
+			expect(await outside(() => actingParty(NONE, { did: INSTANCE, action: ISSUE }))).toBe(INSTANCE);
+			expect(await outside(() => refusedOf(actingParty(NONE, asked)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: WREN } }, remedy: requestRemedy(ISSUE) });
+		}
+	});
+
+	it.each<[string, TCallContext]>([
+		["a person's key that holds the action", personCall(MALLORY, [ISSUE])],
+		["a key that holds every action", callerAt({ held: [EVERY_ACTION], principal: MALLORY })],
+	])("isn't a party that %s names", async (_, call) => {
+		expect(await runInCall(call, () => refusedOf(actingParty(NONE, asked)))).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: WREN }, holder: MALLORY },
+			remedy: requestRemedy(ISSUE),
+			message: expect.stringContaining(FAKE_UNDELEGATED.delegatingStep),
+		});
+	});
+
+	it("isn't one for a caller that proved no key, nor for a statement of a feature that holds less than every action", async () => {
+		for (const call of [REQUEST_CALL, callerAt({ held: [EVERY_ACTION], principal: undefined })])
+			expect(await runInCall(call, () => refusedOf(actingParty(NONE, asked)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
+		expect(await itself(() => runAuthorizedWith([ISSUE], () => refusedOf(actingParty(NONE, asked))))).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: WREN } },
+		});
+	});
+
+	it("is one that delegated the action to the call's key, or to the person that key's delegation rests on, and to no other action", async () => {
+		const world = worldWhere(new Set([DELEGATE]));
+		const byKey = callerAt({ held: [ISSUE], principal: DELEGATE });
+		const page = personCall("did:key:page", [ISSUE]);
+		const byPerson = { ...page, restsOn: page.restsOn && { ...page.restsOn, person: DELEGATE } } as TCallContext;
+		for (const call of [byKey, byPerson]) expect(await runInCall(call, () => actingParty(world, asked))).toBe(WREN);
+		expect(await runInCall(byKey, () => refusedOf(actingParty(world, { did: WREN, action: "Issuer:revoke" })))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+	});
+
+	it("is the instance for a caller whose own chain descends from the instance's root and allows the action, and not for its other actions", async () => {
+		const call = personCall(MALLORY, [ISSUE]);
+		const instance = String(call.restsOn?.controllers[0]);
+		expect(await runInCall(call, () => actingParty(NONE, { did: instance, action: ISSUE }))).toBe(instance);
+		expect(await runInCall(call, () => refusedOf(actingParty(NONE, { did: instance, action: "Issuer:revoke" })))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+		const confined = { ...call, readScope: { ceiling: undefined, audience: "did:web:group.test" } };
+		expect(await runInCall(confined, () => refusedOf(actingParty(NONE, { did: instance, action: ISSUE }))), "a chain over one audience").toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.unheld },
+		});
+	});
+
+	it("isn't one for a model's turn, in a feature that holds every action or for a caller that acts as the party, unless a delegation names the agent", async () => {
+		const turn = (call: TCallContext) => attributedCall(call, MODEL);
+		const world = worldWhere(new Set([DELEGATE]));
+		const byFeature = itself(() => turn(inCall() as TCallContext));
+		for (const call of [byFeature, turn(personCall(WREN, [ISSUE])), turn(callerAt({ held: [ISSUE], principal: DELEGATE }))])
+			expect(await runInCall(call, () => refusedOf(actingParty(world, asked)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, holder: MODEL } });
+		expect(await runInCall(byFeature, async () => await actingParty(worldWhere(new Set([MODEL])), asked))).toBe(WREN);
+	});
+
+	it("refuses a party that doesn't exist in the words that refuse one whose key is held", async () => {
+		const said = async (did: string) =>
+			(await runInCall(personCall(MALLORY, [ISSUE]), () => refusedOf(actingParty(NONE, { did, action: ISSUE }))))?.message.replaceAll(did, "the party");
+		expect(await said("did:web:nobody.test")).toBe(await said(WREN));
+	});
+});
+
+describe("who controls a party that a call creates", () => {
+	it("is the agent the call is attributed to, the person it rests on or the key it proved, and nobody but this instance for its own work", async () => {
+		const page = personCall("did:key:page", [ISSUE]);
+		const byPerson = { ...page, restsOn: page.restsOn && { ...page.restsOn, person: WREN } } as TCallContext;
+		const byKey = callerAt({ held: [ISSUE], principal: DELEGATE });
+		expect([byKey, byPerson, attributedCall(byPerson, MODEL)].map((call) => runInCall(call, creatorInCall))).toEqual([DELEGATE, WREN, MODEL]);
+		expect([itself(creatorInCall), creatorInCall()]).toEqual([undefined, undefined]);
+		expect(await runInCall(REQUEST_CALL, () => refusedOf((async () => creatorInCall())()))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
+	});
+});
+
+describe("a party read again at each use", () => {
+	it("refuses the second of two signatures of one call where the delegation was revoked between them", async () => {
+		const delegated = new Set([DELEGATE]);
+		const world = worldWhere(delegated);
+		await runInCall(callerAt({ held: [ISSUE], principal: DELEGATE }), async () => {
+			expect(await actingParty(world, asked)).toBe(WREN);
+			delegated.delete(DELEGATE);
+			expect(await refusedOf(actingParty(world, asked))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, holder: DELEGATE } });
+		});
+	});
+
+	it("is the one a nested step and the work a call left for later prove as their own caller, and none for a model's turn in the call", async () => {
+		const call = personCall(WREN, [ISSUE]);
+		expect(await runInCall(call, () => runInCall(nestedOf(inCall()), () => actingParty(NONE, asked)))).toBe(WREN);
+		expect(
+			await inTickStartedBy(
+				NONE,
+				(start) => runInCall(call, start),
+				() => actingParty(NONE, asked),
+			),
+		).toBe(WREN);
+		const turn = attributedCall(call, MODEL);
+		const refusedToModel = { refused: { cause: REFUSAL_CAUSE.unheld, holder: MODEL } };
+		expect(await runInCall(turn, () => refusedOf(actingParty(NONE, asked)))).toMatchObject(refusedToModel);
+		expect(
+			await inTickStartedBy(
+				NONE,
+				(start) => runInCall(turn, start),
+				() => refusedOf(actingParty(NONE, asked)),
+			),
+			"the work that a model's turn left for later",
+		).toMatchObject(refusedToModel);
+	});
+
+	it("isn't taken from text", () => {
+		expectTypeOf<string>().not.toExtend<TPartySource>();
+	});
+});
+
+describe("the party that a record states, for a signature made after the step that wrote it", () => {
+	const stated: TPartyStated = { of: OutboxRecord, id: "message-1", field: "sender" };
+	/** A world whose store holds a message that a step wrote as Wren, and the write of one that names `sender`. */
+	async function worldHolding() {
+		const world = worldWhere(new Set());
+		const store = world.shared.getStore();
+		const naming = (sender: string) =>
+			store.merge({ "@type": OUTBOX, id: stated.id, sender, replyTo: WREN, generatedAtTime: "2026-12-25T00:00:00.000Z", accessLevel: Access.private });
+		const writtenAs = (did: string) => itself(() => runWritingAs(world, { did }, () => runWritingOf(OUTBOX, () => naming(did))));
+		await writtenAs(WREN);
+		return { store, world, naming, writtenAs };
+	}
+	/** Runs `within` in a tick of a ticker that this instance's own feature starts. */
+	const inTick = <T>(world: TWorld, within: () => Promise<T>): Promise<T> => inTickStartedBy(world, itself, within);
+	const unstated = (id: string) => ({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: OUTBOX, id } } });
+
+	it("is the one the record names, in work that can't act as that party by its DID, as a tick or a public route is", async () => {
+		const { world } = await worldHolding();
+		expect(await runInCall(REQUEST_CALL, () => actingParty(world, stated))).toBe(WREN);
+		expect(await inTick(world, () => actingParty(world, stated))).toBe(WREN);
+		expect(await inTick(world, () => refusedOf(actingParty(world, asked)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+	});
+
+	it("isn't read from a record the store doesn't hold, whatever a caller states of it, nor from a field any caller writes", async () => {
+		const { world } = await worldHolding();
+		const shaped = { ...stated, id: "message-2", sender: WREN, record: { id: "message-2", sender: WREN } };
+		expect(await inTick(world, () => refusedOf(actingParty(world, shaped)))).toMatchObject(unstated("message-2"));
+		for (const source of [
+			{ ...stated, field: "replyTo" },
+			{ ...stated, of: { ...OutboxRecord, label: "Undeclared" } },
+		])
+			expect(await inTick(world, () => refusedOf(actingParty(world, source)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: source.of.label } } });
+	});
+
+	it("isn't given to a step of a caller from outside or of a model's turn, whose arguments could choose the record and so the signer", async () => {
+		const { world } = await worldHolding();
+		for (const call of [
+			personCall(MALLORY, [EVERY_ACTION]),
+			callerAt({ held: [EVERY_ACTION], principal: undefined }),
+			attributedCall(personCall(MALLORY, [EVERY_ACTION]), MODEL),
+			attributedCall(
+				itself(() => inCall() as TCallContext),
+				MODEL,
+			),
+		])
+			expect(await runInCall(call, () => inTestStep("3", () => refusedOf(actingParty(world, stated))))).toMatchObject(unstated(stated.id));
+		expect(await itself(() => actingParty(world, stated)), "a feature's step").toBe(WREN);
+	});
+
+	it("isn't given to a tick that a caller from outside, an agent or a narrowed statement started, though a feature's own ticker needs as few actions", async () => {
+		const { world } = await worldHolding();
+		const narrowed = (start: () => unknown) => itself(() => runAuthorizedWith([ISSUE], async () => start()));
+		const agents = (start: () => unknown) => itself(() => runInCall(attributedCall(inCall(), MODEL), start));
+		for (const starting of [(start: () => unknown) => runInCall(personCall(MALLORY, [ISSUE]), start), narrowed, agents])
+			expect(await inTickStartedBy(world, starting, () => refusedOf(actingParty(world, stated)))).toMatchObject(unstated(stated.id));
+		expect(await inTick(world, () => runAuthorizedWith([], () => inTestStep("4", () => refusedOf(actingParty(world, stated))))), "narrowed within the tick").toMatchObject(
+			unstated(stated.id),
+		);
+	});
+
+	it("ends at the next signature once the record is removed or names another party", async () => {
+		for (const change of ["removed", "changed"] as const) {
+			const { store, world, writtenAs } = await worldHolding();
+			await inTick(world, async () => {
+				expect(await actingParty(world, stated)).toBe(WREN);
+				if (change === "removed") {
+					await itself(() => runWritingOf(OUTBOX, () => store.remove({ label: OUTBOX, id: stated.id })));
+					expect(await refusedOf(actingParty(world, stated))).toMatchObject(unstated(stated.id));
+				} else {
+					await writtenAs(MALLORY);
+					expect(await actingParty(world, stated)).toBe(MALLORY);
+				}
+			});
+		}
+	});
+
+	it("is written by a step that acts as the party alone: another caller's write of the field is refused", async () => {
+		const { world, naming } = await worldHolding();
+		await runInCall(personCall(MALLORY, [EVERY_ACTION]), () =>
+			inTestStep("2", async () => {
+				expect(await refusedOf(naming(MALLORY))).toMatchObject({ refused: { field: "sender", issue: STEPS_WRITE_ISSUE } });
+				expect(await refusedOf(actingParty(world, asked))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+			}),
+		);
+	});
+});

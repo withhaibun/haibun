@@ -11,9 +11,10 @@ import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { workFieldsOf } from "@haibun/core/lib/records/derivations/work-fields.js";
 import { eventMarkerStyle } from "../../derivations/event-marker.js";
+import { inReadSaid } from "../../derivations/task-states.js";
 import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, actionStatusWord, taskStateMark, type TEventMarkerStyle } from "../../derivations/status-mark.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
-import { TASK_STATES_FIELD, TaskStatesSchema, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
+import { IN_READ_FIELD, InReadSchema, TASK_STATES_FIELD, TaskStatesSchema, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 import { REFUSAL_CAUSE, UnheldCauseSchema, type TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
 import { REFERENCE_CAUSE_FIELD } from "../../derivations/reference.js";
 import { assertNodeMark, type NodeMark } from "../domains/graph-scene.js";
@@ -34,6 +35,12 @@ export const taskStatesOf = (n: Pick<SceneNode, "properties">): readonly TTaskSt
 	const states = n.properties?.[TASK_STATES_FIELD];
 	return Array.isArray(states) ? TaskStatesSchema.shape.states.parse(states) : [];
 };
+
+/** What the records the reader may read state of a node's record beside its states, in words, or undefined where the reader is told each state. */
+export function inReadOfNode(n: Pick<SceneNode, "properties">): string | undefined {
+	const inRead = InReadSchema.optional().parse(n.properties?.[IN_READ_FIELD]);
+	return inRead === undefined ? undefined : inReadSaid(inRead);
+}
 
 /** Whether the node stands for a record the store doesn't hold, which another record names. */
 export const isReference = (n: Pick<SceneNode, "properties">): boolean => n.properties?.[REFERENCE_MARK] === true;

@@ -25,6 +25,7 @@ import {
 	STORED_REQUEST,
 	type IAuthorityInvoker,
 	type IAuthorityVerifier,
+	type TDelegatedBy,
 	type TActingFor,
 	type TAuthorityAct,
 	type TAuthorityEvidence,
@@ -98,6 +99,9 @@ export class FakeInvoker implements IAuthorityInvoker {
 	};
 }
 
+/** What the stand-in states of a party: it grants to a holder by name, so no party delegates to one. */
+export const FAKE_UNDELEGATED = { delegatingStep: "accept authority from {holder} for {actions}" };
+
 class FakeVerifier implements IAuthorityVerifier {
 	constructor(private readonly grants: Map<string, string[]>) {}
 
@@ -141,6 +145,10 @@ class FakeVerifier implements IAuthorityVerifier {
 		return Promise.resolve({ ok: false, error: "the fake authority doesn't revoke a capability: withdraw a grant with `withdraw authority from {holder}`" });
 	}
 
+	delegatedBy(): Promise<TDelegatedBy> {
+		return Promise.resolve(FAKE_UNDELEGATED);
+	}
+
 	/** Reads a holder's grant as revoked once a test withdrew it. */
 	revokedIn(capabilities: readonly string[]): Promise<string | undefined> {
 		const withdrawn = capabilities.find((capability) => capability.startsWith(fakeGrant("")) && !this.grants.has(capability.slice(fakeGrant("").length)));
@@ -155,6 +163,7 @@ export const stubVerifier = (stated: Pick<IAuthorityVerifier, "verify"> & Partia
 	record: () => Promise.resolve({ ok: false, error: "the stub verifier doesn't record a delegation" }),
 	revoke: () => Promise.resolve({ ok: false, error: "the stub verifier doesn't revoke a capability" }),
 	revokedIn: () => Promise.resolve(undefined),
+	delegatedBy: () => Promise.resolve(FAKE_UNDELEGATED),
 	...stated,
 });
 

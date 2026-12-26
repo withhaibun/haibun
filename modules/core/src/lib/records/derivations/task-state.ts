@@ -12,7 +12,17 @@ import { BELNAP_TOLD, VERDICT, belnapVerdict } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
 import { curieOf } from "../domains/unit.js";
-import { TASK_STATE, type TTaskRead, type TTaskRecord, type TTaskState, type TTaskStatesResult, type TTestVerdict } from "../domains/task-state.js";
+import {
+	REFUTABLE_STATES,
+	TASK_STATE,
+	type TInRead,
+	type TTaskRead,
+	type TTaskRecord,
+	type TTaskState,
+	type TTaskStatesResult,
+	type TTestPart,
+	type TTestVerdict,
+} from "../domains/task-state.js";
 import { stronglyConnected } from "./strongly-connected.js";
 import { isTestCase } from "../../domains/earl.js";
 import { relOfProperty } from "../../domains/domain-topology.js";
@@ -52,6 +62,21 @@ export const testStates = (verdict: Pick<TTestVerdict, "verdict" | "stale">): TT
 	const held: Partial<Record<TTaskState, boolean>> = heldByVerdict(verdict);
 	return Object.values(TASK_STATE).filter((state) => held[state] === true);
 };
+
+const isRefutable = (state: TTaskState): state is TInRead["holds"][number] => (REFUTABLE_STATES as readonly TTaskState[]).includes(state);
+
+/** Returns `states`, derived from the records a caller reads, as the caller is told them: whole where it reads every record, and where its read is `partial`, without those that a record it doesn't
+ *  read could refute, which stand apart under `inRead`. */
+export function toldStates(states: readonly TTaskState[], partial: boolean): { states: TTaskState[]; inRead?: TInRead } {
+	const holds = partial ? states.filter(isRefutable) : [];
+	return { states: states.filter((state) => !partial || !isRefutable(state)), ...(holds.length === 0 ? {} : { inRead: { holds } }) };
+}
+
+/** Returns the verdict of a test case or a requirement, derived from the records a caller reads, as the caller is told it: unknown where the read is `partial` and proves it. */
+export function toldVerdict({ verdict, stale }: Pick<TTestVerdict, "verdict" | "stale">, partial: boolean): Pick<TTestPart, "verdict" | "stale" | "inRead"> {
+	const { inRead } = toldStates(testStates({ verdict, stale }), partial);
+	return inRead === undefined ? { verdict, stale } : { verdict: VERDICT.unknown, stale, inRead };
+}
 
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 const addressOf = ({ persistedAs, id }: TIndividualAddress): TIndividualAddress => ({ persistedAs, id });

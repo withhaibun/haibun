@@ -38,9 +38,8 @@ import { RestsOnChainSchema, RestsOnSchema, SignedRequestSchema, type TActingFor
 import { isRefusal } from "./util.js";
 import { VERDICT, type THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
-import { refusalError, CausedRefusal, PROVE_KEY, RefusedCall, REMEDY, requestRemedy, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { refusalError, CausedRefusal, RefusedCall, REMEDY, requestRemedy, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import { ACTOR_BY_CALLER } from "./index-view.js";
-import { PRINCIPAL_LABEL } from "./record-labels.js";
 import type { TActorResolver } from "../steps/domains/stepper.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { fieldRefusal, REFUSAL_CAUSE } from "./refusal-terms.js";
@@ -67,7 +66,7 @@ export type TInvokedBy = z.infer<typeof InvokedBySchema>;
 export const CALLER_KIND = { direct: "direct", agent: "agent", instance: "instance" } as const;
 export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
 
-/** A step in flight: its path, the level its logs report at, the writes its contract allows, the outermost step of its call, and the
+/** A step in flight: its path, the action it requires, which it acts as another party for (`actingParty`), the level its logs report at, the writes its contract allows, the outermost step of its call, and the
  *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
  *  another step didn't dispatch is its own outermost step. `servedAt` is the origins of the instance that runs the step, where it serves any.
  *  `argumentsAt` returns the level the step read the values its arguments name at, where they name any.
@@ -75,6 +74,7 @@ export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
  *  that the step, or a step beneath it, compared with the time of verification and that hadn't ended, as ISO times, of which its record states the earliest. */
 export type TStepInFlight = {
 	seqPath: string;
+	action?: string;
 	reportsAt: THaibunLogLevel | undefined;
 	writes?: TStepWrites;
 	outermost: string;
@@ -162,6 +162,8 @@ const CallContextSchema = z
 		signedRequest: SignedRequestSchema.optional(),
 		/** The controller of the held key each request the call sends to another host is signed with (`runSigningAs`). */
 		signer: z.string().min(1).optional(),
+		/** The actions with which this instance started the work, as its own and for later (`startedCall`). While the call holds that list, no statement narrowed the work (`isOwnWork`). */
+		startedHolding: ActionsSchema,
 	})
 	.strict();
 export type TCallContext = z.infer<typeof CallContextSchema>;
@@ -360,31 +362,6 @@ export const callSignedRequest = (): TSignedRequest | undefined => inCall()?.sig
 /** The controller of the held key the call in force names to sign its requests to other hosts with, or undefined where it names none. */
 export const callSigner = (): string | undefined => inCall()?.signer;
 
-// X-DECISION: a caller outside actuality, such as another host's forwarded statement or a page, doesn't select a key this process holds:
-// it signs its own call with its own key. The refusal doesn't state which keys this process holds.
-/** The refusal of a call in force that is a caller's outside actuality and names `signer` to sign its requests to other hosts with, or
- *  undefined where actuality's own call names it. The cause states that the key isn't the caller's, or that the caller didn't prove a key. */
-export function outsideSignerRefusal(signer: string): CausedRefusal | undefined {
-	const call = inCall();
-	if (call?.outside !== true) return undefined;
-	const { principal } = call;
-	const refused =
-		principal === undefined ? { cause: REFUSAL_CAUSE.unproven } : { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: signer }, holder: principal };
-	return new CausedRefusal(
-		refused,
-		PROVE_KEY,
-		`a caller outside this instance requested signing as ${signer}, and such a caller can't select one of this instance's keys. Sign the call with the caller's own key`,
-	);
-}
-
-/** Runs `within` with each request it sends to another host signed with the held key whose controller is `signer`. It selects among the
- *  keys this process holds, and doesn't add one, so it grants no authority the process doesn't hold. Throws `outsideSignerRefusal`. */
-export function runSigningAs<T>(signer: string, within: () => T): T {
-	const refused = outsideSignerRefusal(signer);
-	if (refused !== undefined) throw refused;
-	return runInCall({ ...callInForce(), signer }, within);
-}
-
 /** The record of the caller `caller` a boundary states, made as `callerKind` states. */
 function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallContext {
 	const { held, principal, restsOn, audience, reads, turn, repliesTo, caveats } = caller;
@@ -406,14 +383,41 @@ function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallCo
 }
 
 /**
- * Returns the call that work `starter` started runs in later, such as a ticker's tick: it holds `held` alone, reads at the broadest read
- * those actions hold, and acts as `starter` under the delegation `starter`'s proof presented. Work that actuality itself started is
- * actuality's own act, so its caller isn't outside, and work a caller outside actuality started stays that caller's.
+ * Returns the call that work `starter` started runs in later, such as a ticker's tick. It holds `held` alone and everything that limits `starter`: who called and the delegation the call rests on, the
+ * agent it is attributed to, the model's turn, the caveats, and what confines its reads. It is outside where `starter` is, or where a caller proved a key.
  */
+// C-DECISION: the fields left out are named, and every other is kept, so a limit that a call gains later holds the work left for later too. Those left out state one moment of `starter`: the step, its
+// statement and its arguments' scope, the question it replies to, the times it reads at and waits until, and what it chose or was granted for that statement alone.
 export function startedCall(starter: TCallContext | undefined, held: string[]): TCallContext {
-	const { principal, restsOn, outside } = starter ?? ACTUALITY_CALL;
-	const call = callerAt({ held, principal, restsOn });
-	return principal === undefined && outside !== true ? { ...call, outside: undefined, callerKind: CALLER_KIND.instance } : call;
+	const {
+		step: _step,
+		stated: _stated,
+		argumentsScope: _argumentsScope,
+		shown: _shown,
+		ask: _ask,
+		askedIn: _askedIn,
+		repliesTo: _repliesTo,
+		asOf: _asOf,
+		deadline: _deadline,
+		writeLevel: _writeLevel,
+		storeName: _storeName,
+		signer: _signer,
+		signedRequest: _signedRequest,
+		invokedBy: _invokedBy,
+		unrecorded: _unrecorded,
+		hostFields: _hostFields,
+		startedHolding: _startedHolding,
+		...kept
+	} = starter ?? ACTUALITY_CALL;
+	return {
+		...kept,
+		capabilityAction: held,
+		held,
+		callerKind: kept.callerKind === CALLER_KIND.direct ? CALLER_KIND.agent : kept.callerKind,
+		...(kept.principal === undefined ? {} : { outside: true }),
+		...(isOwnWork(starter) ? { startedHolding: held } : {}),
+		readScope: heldScope(kept.readScope, held),
+	};
 }
 
 /** Returns the turns that the step in progress of `call` opened, or none inside one of them, whose own model alone writes there. */
@@ -474,6 +478,12 @@ function unreadIn(scope: TReadScope | undefined, { readsAt, readsRecordsAt }: TR
 
 /** Returns whether `call` is actuality acting as itself: an outside caller isn't present and the call holds every action. */
 export const actsAsItself = (call: TCallContext | undefined): boolean => call?.outside !== true && capabilityAllows(call?.held, EVERY_ACTION);
+
+/** Whether `call` is this instance's own work: no caller from outside, no agent and no narrowed statement started it. Work that the instance left for later holds the actions that it needs alone, and
+ *  is still its own. */
+export const isOwnWork = (call: TCallContext | undefined): boolean =>
+	call === undefined ||
+	(attributedAgentOf(call) === undefined && (actsAsItself(call) || (call.outside !== true && call.startedHolding !== undefined && call.startedHolding === call.held)));
 
 /**
  * Returns the key for whom a request to another host acts within `call`: the principal of a caller outside actuality, whose

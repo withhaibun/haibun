@@ -90,6 +90,8 @@ export type TPartDeclaration = {
 	readonly writtenByEngine?: TWrittenByEngine;
 	/** Who alone writes each property or edge that the type marks, where it marks one. */
 	readonly engineFields?: Readonly<Record<string, TWrittenByEngine>>;
+	/** The properties and edges that name the party a later signature is made as, where the type marks one. */
+	readonly signerFields?: readonly string[];
 	/** Set where an edit of a record is stamped, and keeps the record's earlier state. */
 	readonly keepsRevisions?: true;
 	/** Set where a record isn't changed once it is written. */

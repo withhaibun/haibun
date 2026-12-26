@@ -20,7 +20,7 @@ import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
-import { AStepper, READING, untilWithoutDuration, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { AStepper, READING, untilWithoutDuration, declareSteps, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/steps/domains/stepper.js";
 import { DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
@@ -31,6 +31,31 @@ const STEPPERS = [Haibun, TestSteps, VariablesStepper, WayfareStepper, LogicStep
 class UntilWithoutDuration extends AStepper {
 	description = "Declares a step that reads as until without a duration";
 	steps = declareSteps({ retry: { description: TEST_STEP, gwta: `retry {statements: ${DOMAIN_STATEMENT}}`, reading: READING.until } });
+}
+
+/** A stepper whose step opens a context, refuses the first `refusing` openings, and runs again once after its first result, as a person's retry at the debugger does. */
+class OpensWithRerun extends AStepper implements IHasCycles {
+	description = "Declares a step that opens a context and runs again once";
+	openings = 0;
+	private reran = false;
+	constructor(private readonly refusing: number) {
+		super();
+	}
+	cycles: IStepperCycles = {
+		afterStep: ({ featureStep }) => {
+			const rerunStep = featureStep.action.actionName === "opening" && !this.reran;
+			if (rerunStep) this.reran = true;
+			return Promise.resolve({ rerunStep });
+		},
+	};
+	steps = declareSteps({
+		opening: {
+			description: TEST_STEP,
+			gwta: `opening {statements: ${DOMAIN_STATEMENT}}`,
+			reading: READING.within,
+			context: async () => (++this.openings <= this.refusing ? { refused: "the context isn't ready" } : (run) => run()),
+		},
+	});
 }
 
 /** A waypoint whose wayfare doesn't make its proof hold, so `ensure It is set` is unknown. */
@@ -286,5 +311,27 @@ describe("the readings of the logic engine", () => {
 			[".2.1", "refuted"],
 			[".2.1.1", "proved"],
 		]);
+	});
+});
+
+describe("a step that opens a context and that a cycle runs again", () => {
+	const rerun = async (refusing: number) => {
+		let made: OpensWithRerun | undefined;
+		class Opens extends OpensWithRerun {
+			constructor() {
+				super(refusing);
+				made = this;
+			}
+		}
+		const { ok } = await passWithDefaults("opening passes", [...STEPPERS, Opens]);
+		return { ok, openings: made?.openings };
+	};
+
+	it("stays open where it opened", async () => {
+		expect(await rerun(0)).toEqual({ ok: true, openings: 1 });
+	});
+
+	it("opens where a later opening isn't refused", async () => {
+		expect(await rerun(1)).toEqual({ ok: true, openings: 2 });
 	});
 });

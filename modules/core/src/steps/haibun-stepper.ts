@@ -95,10 +95,10 @@ import {
 import { readAction, READS_NOTHING_ITSELF, requiredAction } from "../lib/domains/actions.js";
 import type { TAsOf } from "../lib/domains/value-schemas.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/references.js";
-import { actionRefused, carriedRefusal, lacksActionRefused } from "../lib/transport/domains/rpc-wire.js";
+import { actionRefused, lacksActionRefused } from "../lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "../lib/domains/refusal.js";
 import { assumedSetOf } from "../lib/records/pipelines/assertion-sets.js";
-import type { TContextRefusal, TStepContext } from "../lib/steps/domains/stepper.js";
+import type { TStepContext } from "../lib/steps/domains/stepper.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { heldOfCall, writingPrincipal } from "../lib/pipelines/principal.js";
 import { conceptComparison } from "../lib/pipelines/concepts.js";
@@ -130,13 +130,6 @@ declare module "../lib/domains/domains.js" {
 	}
 }
 
-/** The refusal a context wasn't opened for. Throws an error that carries none. */
-const refusedContext = (caught: unknown): TContextRefusal => {
-	const { refused, remedy } = carriedRefusal(caught);
-	if (refused === undefined || remedy === undefined) throw caught;
-	return { refused, remedy };
-};
-
 /** The option that states the access level of the source files an instance serves. */
 export const SOURCES_LEVEL = "SOURCES_LEVEL";
 
@@ -159,10 +152,6 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 	};
 
-	/** Opens the context of `assuming {set}, {statements}` at `featureStep`: reads the set at the caller's level, checks that each
-	 *  statement is a read, and runs each call of the statements under the set as a caller that holds the read at the caller's level and
-	 *  the actions of the combinators and the waypoints the statements read through. Returns the refusal of a set the caller doesn't read,
-	 *  of a statement that isn't a read, and of an assuming inside another. */
 	/** The verdict of the statement that the assertions of `subject` against `test` the caller reads state `outcome` (`outcomeVerdict`). */
 	private async statesOutcome(subject: string, outcome: TEarlOutcome, test: string): Promise<TActionResult> {
 		const { verdict, stated } = await outcomeStated(this.getWorld().shared.getStore(), subject, test, outcome);
@@ -171,17 +160,17 @@ class Haibun extends AStepper implements IHasCycles {
 		return actionJudged(verdict, said);
 	}
 
-	private async assumingContext(address: TIndividualAddress, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal> {
-		try {
-			const outer = callAssuming();
-			if (outer !== undefined) throw nestedAssumingRefusal(outer);
-			const readsThrough = this.readsThrough(featureStep, ASSUMING_PLACEHOLDER.statements);
-			const assumed = await assumedSetOf(this.getWorld().shared.getStore(), address);
-			const held = await readsThrough();
-			return <T>(run: () => Promise<T>) => runAssuming(assumed, held, run);
-		} catch (caught) {
-			return refusedContext(caught);
-		}
+	/** Opens the context of `assuming {set}, {statements}` at `featureStep`: reads the set at the caller's level, checks that each
+	 *  statement is a read, and runs each call of the statements under the set as a caller that holds the read at the caller's level and
+	 *  the actions of the combinators and the waypoints the statements read through. Returns the refusal of a set the caller doesn't read,
+	 *  of a statement that isn't a read, and of an assuming inside another. */
+	private async assumingContext(address: TIndividualAddress, featureStep: TFeatureStep): Promise<TStepContext> {
+		const outer = callAssuming();
+		if (outer !== undefined) throw nestedAssumingRefusal(outer);
+		const readsThrough = this.readsThrough(featureStep, ASSUMING_PLACEHOLDER.statements);
+		const assumed = await assumedSetOf(this.getWorld().shared.getStore(), address);
+		const held = await readsThrough();
+		return <T>(run: () => Promise<T>) => runAssuming(assumed, held, run);
 	}
 
 	/** Checks that each statement the placeholder `name` of `featureStep` holds is a read, and returns the read of the actions a call of them holds. Throws the refusal of a
@@ -196,14 +185,10 @@ class Haibun extends AStepper implements IHasCycles {
 
 	/** Opens the context of `as of {asOf}, {statement}`. A stated time is one the caller chooses, so its statements are reads: no caller writes what a rule allows
 	 *  at a later time by stating that time. */
-	private async asOfContext(asOf: TAsOf, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal> {
+	private async asOfContext(asOf: TAsOf, featureStep: TFeatureStep): Promise<TStepContext> {
 		if (typeof asOf !== "string") return <T>(run: () => Promise<T>) => runAsOf(asOf, run);
-		try {
-			const held = await this.readsThrough(featureStep, QUALIFIER.asOf.statement)();
-			return <T>(run: () => Promise<T>) => runAsOfTime(asOf, held, run);
-		} catch (caught) {
-			return refusedContext(caught);
-		}
+		const held = await this.readsThrough(featureStep, QUALIFIER.asOf.statement)();
+		return <T>(run: () => Promise<T>) => runAsOfTime(asOf, held, run);
 	}
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {

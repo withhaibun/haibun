@@ -20,6 +20,7 @@ import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { INFLUENCE_LABEL, SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { LinkRelations, PROVENANCE_RELS } from "../../domains/link-relations.js";
 import type { TWrittenByEngine } from "../../domains/domain-topology.js";
+import { actingParty, type TPartySource, type TPartyWorld } from "../../domains/acting-party.js";
 import { fieldRefusal, REMEDY } from "../../domains/refusal-terms.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
@@ -34,6 +35,8 @@ export type TCarried = { readonly provenance: ReadonlyMap<string, boolean>; read
 type TWritePath = { readonly engine: true; readonly copies?: true } | { readonly only: readonly string[] } | { readonly activity: string } | TCarried | undefined;
 
 const writePath = new AsyncLocalStorage<TWritePath>();
+/** The parties that the write in progress may name in a field marked `signsAs`, each a party its call acts as (`runWritingAs`). */
+const partiesWritten = new AsyncLocalStorage<readonly string[]>();
 
 /** Runs `within` on the engine's write path, where a store writes and removes records of a type the engine alone writes. */
 export const runEngineWrite = <T>(within: () => T): T => writePath.run({ engine: true }, within);
@@ -43,11 +46,17 @@ export const runEngineWrite = <T>(within: () => T): T => writePath.run({ engine:
 export const runEngineCopy = <T>(within: () => T): T => writePath.run({ engine: true, copies: true }, within);
 
 /** Runs `within` off the engine's write path, as a step the engine runs does. */
-export const runOutsideEngineWrite = <T>(within: () => T): T => writePath.run(undefined, within);
+export const runOutsideEngineWrite = <T>(within: () => T): T => partiesWritten.run([], () => writePath.run(undefined, within));
 
 /** Runs `within` where a store writes and removes records of the type `label`, or of each type it lists where one transaction writes several, and no other record of a type the
  *  engine alone writes. */
 export const runWritingOf = <T>(label: string | readonly string[], within: () => T): T => writePath.run({ only: [label].flat() }, within);
+
+/** Runs `within` where a write may name the party that `source` gives the call in progress in a field that names who a later signature is made as (`signsAs`). */
+export async function runWritingAs<T>(world: TPartyWorld, source: TPartySource, within: () => Promise<T>): Promise<T> {
+	const party = await actingParty(world, source);
+	return await partiesWritten.run([...(partiesWritten.getStore() ?? []), party], within);
+}
 
 /** Runs `within` where a store writes the record of the activity `id`, and no other record of a type the engine alone writes. */
 export const runWritingActivity = <T>(id: string, within: () => T): T => writePath.run({ activity: id }, within);
@@ -118,6 +127,19 @@ export function refuseEngineWrite(declaration: TEngineWritten | undefined, label
 		refused(STEPS_WRITE_ISSUE),
 		{ do: REMEDY.call, step: writers[0] },
 		`${refusedOf} is written only by the steps that check what it states, so another write or a removal of it is refused. Call ${writers.join(" or ")} instead`,
+	);
+}
+
+/** Why a write that names a party to sign as is refused unless the call acts as that party. */
+export const SIGNER_STATED_ISSUE = "signer-stated";
+
+/** Throws where a write changes `field` of the `label` record `id`, which names the party a later signature is made as, to `did`, and the write in progress isn't one that a call acting as `did`
+ *  makes (`runWritingAs`) or a copy of a record another store of this instance holds. */
+export function refuseUnprovedSigner(label: string, id: string, field: string, did: unknown): void {
+	if (copiesRecords() || partiesWritten.getStore()?.some((party) => party === did)) return;
+	throw refusalError(
+		fieldRefusal(field, SIGNER_STATED_ISSUE),
+		`the ${field} of a ${label} "${id}" names the party that a later signature is made as, and this write states ${String(did)} without acting as it. Act as that party in the call that writes the record`,
 	);
 }
 

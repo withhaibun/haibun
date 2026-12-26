@@ -185,6 +185,8 @@ describeRepositoryRules({
 	callPrimitives: {
 		runInCall: [
 			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
+			// The call that `signing as` narrows is the caller's own, with the party that signs its requests stated on it.
+			"modules/core/src/lib/domains/acting-party.ts",
 			"modules/core/src/lib/pipelines/urakata.ts",
 			"modules/core/src/lib/records/root.ts",
 			"modules/core/src/lib/steps/pipelines/component-calls.ts",
@@ -201,6 +203,8 @@ describeRepositoryRules({
 		readerAt: ["modules/core/src/lib/records/root.ts", "modules/web-server-hono/src/adapters/server-hono.ts"],
 		runReadingAsTheInstance: [
 			"modules/core/src/lib/actuality/pipelines/feature-variables.ts",
+			// Who signs from a record is read whatever the caller reads, and a refusal states the same words for a record that isn't held.
+			"modules/core/src/lib/domains/acting-party.ts",
 			"modules/core/src/lib/pipelines/session-authority.ts",
 			"modules/core/src/lib/records/pipelines/discourse-writes.ts",
 			// Which records link an influence is read whatever the caller reads, and the caller is given the influences it reads alone.

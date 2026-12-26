@@ -13,11 +13,13 @@ import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resource-identity.js"
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, earlDomainDefinitions, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { EARL_TEST_REQUIREMENT, HAIBUN_URN } from "@haibun/core/lib/domains/vocabularies.js";
-import { runAsInstance } from "@haibun/core/lib/domains/capability-context.js";
+import { readerAt, runAsInstance, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
+import { readTaskStates } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { INVALIDATION_DOMAINS, InvalidationSchema, type TInvalidation } from "@haibun/core/lib/records/domains/invalidation.js";
 import { rootInvalidation } from "@haibun/core/lib/records/derivations/dependencies.js";
 import { NODE_KEY, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
-import type { TCriteriaRead, TLatestAssertion } from "@haibun/core/lib/records/domains/task-state.js";
+import { PARTIAL_READ_SAID, TASK_STATE, type TCriteriaRead, type TLatestAssertion } from "@haibun/core/lib/records/domains/task-state.js";
 import { writeEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
@@ -47,6 +49,19 @@ const requirementType = (persistedAs: string, subClassOf: string | undefined) =>
 			},
 		},
 	});
+const TASK = "Errand";
+const TASK_TYPE = declareDomain({
+	selectors: ["errand"],
+	schema: Identified.extend({ actionStatus: z.enum(ACTION_STATUS) }),
+	description: "A task of a plan, which isn't a requirement.",
+	topology: {
+		persistedAs: TASK,
+		id: "id",
+		accessLevel: [Access.private, Access.public],
+		properties: { id: LinkRelations.IDENTIFIER.rel, actionStatus: LinkRelations.ACTION_STATUS.rel },
+		edges: { [LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: [DOCUMENT], reference: true } },
+	},
+});
 const DEFINITIONS = [
 	requirementType(ROW, EARL_TEST_REQUIREMENT),
 	requirementType(SECTION, ROW),
@@ -127,6 +142,7 @@ describe("verdictsOf", () => {
 		],
 		definedBy: [edge(passed, document("release.feature"))],
 		tests: [passed, failed, flagged, unasserted],
+		partial: false,
 	};
 	const verdicts = async () => {
 		const terms = await recordTermsOf(DOMAINS, UNSERVED_RECORDS);
@@ -184,6 +200,92 @@ describe("verdictsOf", () => {
 		const { requirements, tests } = await verdicts();
 		expect(requirements.get("stale")).toEqual({ verdict: VERDICT.proved, stale: true });
 		expect(Object.fromEntries(tests)).toEqual({ passed: VERDICT.proved, failed: VERDICT.refuted, flagged: VERDICT.proved, unasserted: VERDICT.unknown });
+	});
+});
+
+describe("a requirement whose file declares tests at several levels", () => {
+	const FILE = "release.feature";
+	const LEVELS = { [Access.public]: EARL_OUTCOME.passed, [Access.private]: EARL_OUTCOME.failed } as const;
+	/** Returns the ports of a store that holds a requirement and a task that conform to one file, whose test at each of `levels` has the outcome that `LEVELS` states. */
+	const stored = async (...levels: (keyof typeof LEVELS)[]) => {
+		const store = storeOfDomains([...DEFINITIONS, TASK_TYPE], OPEN_TEST_LEVELS);
+		const domains = mapDefinitionsToDomains([...DEFINITIONS, TASK_TYPE], resolveOrigin);
+		const conforms = { accessLevel: Access.public, generatedAtTime: AT, [LinkRelations.CONFORMS_TO.rel]: referenceTo(DOCUMENT, FILE) };
+		await store.merge({ [NODE_KEY.type]: DOCUMENT, id: FILE, accessLevel: Access.public, generatedAtTime: AT });
+		await store.merge({ [NODE_KEY.type]: ROW, id: "released", name: "released", ...conforms });
+		await store.merge({ [NODE_KEY.type]: TASK, id: "release", actionStatus: ACTION_STATUS.completed, ...conforms });
+		for (const accessLevel of levels)
+			await runAsInstance(() =>
+				writeEarlAssertions(
+					store,
+					{
+						accessLevel,
+						assertor: { id: HAIBUN_URN.actuality, name: "the test's actuality" },
+						subject: { id: `urn:test:config ${accessLevel}` },
+						step: `step ${accessLevel}`,
+						results: [{ test: { id: `urn:test:${accessLevel}`, name: accessLevel, kind: TEST_CASE_KIND.feature, sourcePath: FILE }, result: { outcome: LEVELS[accessLevel] } }],
+					},
+					AT,
+				),
+			);
+		return { ...directStaleRecordsPorts(store, domains), files: { path: (file: string) => file } };
+	};
+	const readsAt = async (level: keyof typeof LEVELS, ports: Awaited<ReturnType<typeof stored>>) =>
+		await runInCall(readerAt(level), async () => ({
+			read: await new TestRequirements(reasoner()).requirementVerdicts(ports, UNSERVED_RECORDS),
+			states: await readTaskStates(ports, [{ persistedAs: TASK, id: "release" }]),
+			derivation: await new TestRequirements(reasoner()).requirementDerivation(ports, UNSERVED_RECORDS, row("released")),
+		}));
+	const readAt = async (level: keyof typeof LEVELS, ports: Awaited<ReturnType<typeof stored>>) => {
+		const { read, states, derivation } = await readsAt(level, ports);
+		if ("refused" in read || "refused" in states) throw new Error(`the read was refused: ${JSON.stringify({ read, states })}`);
+		return {
+			verdict: read.requirements.map(({ verdict }) => verdict),
+			listed: read.requirements.flatMap(({ tests }) => tests.map(({ id }) => id)).sort(),
+			states: states.tasks.flatMap(({ states }) => states),
+			inRead: read.requirements.map(({ inRead }) => inRead),
+			reason: "refused" in derivation ? derivation.refused : derivation.reason,
+		};
+	};
+
+	it("is refuted for a caller that reads the failed test, and unknown for one that doesn't read every record", async () => {
+		const ports = await stored(Access.public, Access.private);
+		expect(await readAt(Access.private, ports)).toEqual({
+			verdict: [VERDICT.refuted],
+			listed: ["urn:test:private", "urn:test:public"],
+			states: [TASK_STATE.refuted],
+			inRead: [undefined],
+			reason: expect.stringContaining("urn:test:private"),
+		});
+		expect(await readAt(Access.public, ports)).toEqual({
+			verdict: [VERDICT.unknown],
+			listed: ["urn:test:public"],
+			states: [],
+			inRead: [{ holds: [TASK_STATE.verified] }],
+			reason: PARTIAL_READ_SAID,
+		});
+	});
+
+	it("is unknown for such a caller where every test passed too, so its verdict doesn't tell that there is another test", async () => {
+		const ports = await stored(Access.public);
+		expect(await readAt(Access.private, ports)).toEqual({
+			verdict: [VERDICT.proved],
+			listed: ["urn:test:public"],
+			states: [TASK_STATE.verified],
+			inRead: [undefined],
+			reason: undefined,
+		});
+		expect(await readAt(Access.public, ports)).toEqual({
+			verdict: [VERDICT.unknown],
+			listed: ["urn:test:public"],
+			states: [],
+			inRead: [{ holds: [TASK_STATE.verified] }],
+			reason: PARTIAL_READ_SAID,
+		});
+	});
+
+	it.each([[], [Access.public]] as const)("answers such a caller alike with and without a failed private test, beside the public tests %j", async (...open) => {
+		expect(await readsAt(Access.public, await stored(...open, Access.private))).toEqual(await readsAt(Access.public, await stored(...open)));
 	});
 });
 

@@ -303,6 +303,7 @@ async function dispatched(ctx: DispatchContext, featureStep: TFeatureStep, perfo
 	const attributed = agent === undefined ? {} : { attributedTo: agent };
 	const step = {
 		seqPath: featureStep.seqPath.join("."),
+		action: tool.descriptor.capability,
 		reportsAt: featureStep.isSubStep ? SUBSTEP_LEVEL : undefined,
 		writes: stepWrites(action.step, method, persistedAsOf),
 		servedAt: world.runtime.servedAt,

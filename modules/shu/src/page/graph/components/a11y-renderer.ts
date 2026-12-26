@@ -27,7 +27,7 @@ import { referenceTpl } from "../../components/reference-statement.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
-import { actionStatusOf, estimatedEffortOf, forecastOf, isReference, referenceOfNode, taskStatesOf } from "../derivations/node-presenters.js";
+import { actionStatusOf, estimatedEffortOf, forecastOf, inReadOfNode, isReference, referenceOfNode, taskStatesOf } from "../derivations/node-presenters.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { graphEdgeKey, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -450,6 +450,7 @@ export class A11yRenderer implements TGraphRenderer {
 			const states: TReadState[] = [
 				...taskStatesOf(n).map((state) => ({ state, mark: TASK_STATE_MARKS[state] })),
 				...[actionStatusOf(n)].flatMap((status) => (status === undefined ? [] : [{ state: status, mark: ACTION_STATUS_MARKS[status] }])),
+				...[inReadOfNode(n)].flatMap((state) => (state === undefined ? [] : [{ state }])),
 				...(isReference(n) ? [{ state: READ_STATE.reference, mark: REFERENCE_MARK_STYLE }] : []),
 				...(pinned(n.id) ? [{ state: READ_STATE.pinned }] : []),
 				...(tierOf(n) === DIMMED ? [{ state: READ_STATE.dimmed }] : []),

@@ -20,6 +20,8 @@ import type {
 	TDelegations,
 	THeldCalls,
 	TOutgoingRequest,
+	TDelegatedBy,
+	TPartyAction,
 	TAudienceScope,
 	TRestsOn,
 	TVerdict,
@@ -139,6 +141,10 @@ export class SessionAuthority implements IAuthority {
 	signRequest(request: TOutgoingRequest, action: string, delegator?: string): Promise<Record<string, string>> {
 		if (!this.invoker) throw new Error(noSignerRefusal(action, request.url));
 		return this.invoker.sign(request, action, { delegator, signer: callSigner() });
+	}
+
+	delegatedBy(asked: TPartyAction, delegates: readonly string[]): Promise<TDelegatedBy | undefined> {
+		return runReadingAsTheInstance(async () => await this.verifier?.delegatedBy(asked, delegates));
 	}
 
 	verifyEvidence(evidence: TAuthorityEvidence): Promise<TVerdict> {

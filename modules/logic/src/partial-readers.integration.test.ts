@@ -2,7 +2,7 @@
  * What a caller that doesn't read every record can prove of the records it reads. A record it can't read could make a statement that none makes true hold, and one that each
  * record holds fail, so for it such a statement is unknown, in the same words whether or not there is such a record. A statement that a record it reads decides has its verdict.
  */
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
@@ -106,6 +106,9 @@ const DECIDED: Record<string, string> = {
 	"a universal a record read makes false": 'not that every m in mark is mark m is named "other"',
 	"a statement refuted by what its step read": "not that the ink is blue",
 };
+
+// The first proof loads the reasoner, which isn't part of what a case times.
+beforeAll(() => prove(SHOWN, "list the marks"));
 
 describe("a caller that doesn't read every record", () => {
 	it.each(Object.entries(UNDECIDED))("leaves unknown %s, and its negation, alike with and without a record it can't read", async (_what, statement) => {

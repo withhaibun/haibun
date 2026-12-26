@@ -2,7 +2,7 @@
  * The task states a view reads beside its records (core `task-state.ts`), as a view takes them: the values stated of each record by its id, and the
  * read's refusal as the page shows it, with its cause and its remedy.
  */
-import { TASK_UNRESOLVED_FIELD, type TTaskStates, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
+import { TASK_UNRESOLVED_FIELD, type TInRead, type TTaskStates, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { UnheldCauseSchema, type TUnheldCause } from "@haibun/core/lib/domains/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -14,6 +14,9 @@ import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { endsFeature, mayArrive } from "./reference.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+
+/** Returns what the records a reader may read state, in the words every view shows beside a verdict or states that the reader isn't told. */
+export const inReadSaid = ({ holds }: TInRead): string => `${holds.join(", ")} in the records you may read`;
 
 /** What a view shows of a read of task states: the values the read states of each record (its states and its prerequisites) by its id,
  *  each prerequisite a task states that the store doesn't hold as a record, and the read's refusal where it was refused. */

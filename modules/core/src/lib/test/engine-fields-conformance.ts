@@ -3,22 +3,52 @@
  * written on the engine's path alone, and every other write changes the rest of the record. Core runs it on its stores in memory and in SQLite, and a graph store runs it on each of its engines.
  */
 import { describe, expect, it } from "vitest";
-import { Access, AccessQuery, PRINCIPAL_LABEL } from "../domains/resources.js";
+import * as z from "zod";
+import type { TPartyWorld } from "../domains/acting-party.js";
+import { runAsInstance } from "../domains/capability-context.js";
+import { declareDomain } from "../domains/declared-at.js";
+import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, PRINCIPAL_LABEL } from "../domains/resources.js";
 import type { TRegisteredDomain } from "../domains/resources.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { resolveOrigin } from "../adapters/source-files.js";
-import { ENGINE_WRITE_ISSUE, runWritingOf } from "../records/domains/engine-writes.js";
+import { ENGINE_WRITE_ISSUE, runEngineWrite, runWritingAs, runWritingOf, SIGNER_STATED_ISSUE } from "../records/domains/engine-writes.js";
 import { readVersioned } from "../records/pipelines/record-versions.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
 import { referenceTo, WRITE_VERB, type TNode } from "../records/domains/unit.js";
 import { PERSON_PROOF_REFUSAL, PRINCIPAL_KIND, PrincipalRecord } from "../domains/principal-record.js";
+import type { TMarkedRecordType } from "../steps/domains/quad-types.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { carriedRefusal } from "../transport/domains/rpc-wire.js";
 import { inTestStep, WRITER_DEFINITIONS } from "./declared-types.js";
 
-/** The declarations every store under the suite holds: the Principal, and the step and the influence a record names as its writers. */
-export const ENGINE_FIELDS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains([...WRITER_DEFINITIONS], resolveOrigin);
+/** A type whose records state who signs later: its steps alone write `sender` and `operator`, which name the party, and any caller writes `replyTo`. */
+export const OUTBOX = "Outbox";
+const OUTBOX_STEPS = ["Mailer-queue"] as const;
+const OutboxSchema = PersistedVertexSchema.extend({ id: z.string(), sender: z.string(), operator: z.string().optional(), replyTo: z.string(), generatedAtTime: z.string() });
+export const OutboxRecord = { label: OUTBOX, schema: OutboxSchema, writtenByEngine: OUTBOX_STEPS } satisfies TMarkedRecordType<z.ZodType>;
+export const OUTBOX_DEFINITION = declareDomain({
+	noun: { singular: "outbox", plural: "outboxes" },
+	selectors: ["test-outbox"],
+	schema: OutboxSchema,
+	description: "A message a later tick signs and sends.",
+	topology: {
+		persistedAs: OUTBOX,
+		accessLevel: Access.private,
+		type: "hbn:Outbox",
+		id: "id",
+		properties: {
+			id: LinkRelations.IDENTIFIER.rel,
+			sender: { rel: LinkRelations.TAG.rel, writtenByEngine: OUTBOX_STEPS, signsAs: true },
+			replyTo: LinkRelations.TAG.rel,
+			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+		},
+		edges: { operator: { range: PRINCIPAL_LABEL, rel: LinkRelations.ATTRIBUTED_TO.rel, reference: true, functional: true, writtenByEngine: OUTBOX_STEPS, signsAs: true } },
+	},
+});
+
+/** The declarations every store under the suite holds: the Principal, the step and the influence a record names as its writers, and the message that names who signs it. */
+export const ENGINE_FIELDS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsToDomains([...WRITER_DEFINITIONS, OUTBOX_DEFINITION], resolveOrigin);
 
 const AT = "2026-12-25T00:00:00.000Z";
 /** The software agent whose key the engine records, and the person it records with the registration that proves them. */
@@ -90,6 +120,46 @@ export function describeEngineFields(
 			await write(() => store.create(keyless));
 			await write(() => store.remove({ label: PRINCIPAL_LABEL, id: keyless.id }));
 			expect(await held(keyless.id), "a record without a marked field is written and removed as any other").toBeUndefined();
+			await done?.();
+		});
+
+		it("takes a party that a later signature is made as from the party the call acts as, and refuses one stated as text on every path", async () => {
+			const store = await make();
+			const world = { runtime: {}, domains: ENGINE_FIELDS_DOMAINS, shared: { getStore: () => store } } as unknown as TPartyWorld;
+			const itself = <T>(within: () => Promise<T>) => runAsInstance(() => inTestStep("1", within));
+			const message = (stated: Record<string, unknown>): TNode => ({
+				"@type": OUTBOX,
+				"@id": "message-1",
+				id: "message-1",
+				replyTo: AGENT.id,
+				generatedAtTime: AT,
+				accessLevel: Access.private,
+				...stated,
+			});
+			const operator = (did: string) => ({ operator: [did, referenceTo(PRINCIPAL_LABEL, did)] });
+			const named = { sender: AGENT.id, ...operator(AGENT.id) };
+			await itself(() => runWritingAs(world, { did: AGENT.id }, () => runWritingOf(OUTBOX, () => store.merge(message(named)))));
+			const held = () => recordOf(store, OUTBOX, "message-1", AccessQuery.all);
+			const before = await held();
+			expect(before).toMatchObject({ sender: AGENT.id, operator: AGENT.id });
+
+			const refused: [string, string, () => Promise<unknown>][] = [
+				["sender", "the type's own steps", () => runWritingOf(OUTBOX, () => store.merge(message({ sender: PERSON.id })))],
+				["operator", "the type's own steps, of an edge", () => runWritingOf(OUTBOX, () => store.merge(message(operator(PERSON.id))))],
+				["sender", "the engine", () => runEngineWrite(() => store.merge(message({ sender: PERSON.id })))],
+				[
+					"sender",
+					"a call that acts as another party",
+					() => runWritingAs(world, { did: AGENT.id }, () => runWritingOf(OUTBOX, () => store.merge(message({ sender: PERSON.id })))),
+				],
+			];
+			for (const [field, by, attempt] of refused)
+				expect(await itself(() => attempt().then(() => "written", carriedRefusal)), by).toMatchObject({
+					refused: { cause: REFUSAL_CAUSE.invalid, field, issue: SIGNER_STATED_ISSUE },
+				});
+			expect(await held(), "no refused write changed the record").toEqual(before);
+			await itself(() => store.merge(message({ ...named, replyTo: PERSON.id })));
+			expect(await held(), "a write that restates the party as the record holds it").toMatchObject({ sender: AGENT.id, replyTo: PERSON.id });
 			await done?.();
 		});
 	});

@@ -6529,6 +6529,27 @@
 														]
 													}
 												},
+												"inRead": {
+													"type": "object",
+													"properties": {
+														"holds": {
+															"minItems": 1,
+															"type": "array",
+															"items": {
+																"type": "string",
+																"enum": [
+																	"unblocked",
+																	"ready",
+																	"verified"
+																]
+															}
+														}
+													},
+													"required": [
+														"holds"
+													],
+													"additionalProperties": false
+												},
 												"prerequisites": {
 													"type": "array",
 													"items": {

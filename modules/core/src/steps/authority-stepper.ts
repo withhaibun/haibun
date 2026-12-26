@@ -22,8 +22,9 @@ import { counted, CountedFields } from "../lib/domains/hypermedia.js";
 import { SessionAuthority } from "../lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, unheldSignerRefusal, type IAuthority } from "../lib/domains/authority-types.js";
+import { actingParty, runSigningAs } from "../lib/domains/acting-party.js";
 import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
-import { actingFor, confinedCall, inCall, outsideSignerRefusal, runAuthorizedWith, runInCall, runSigningAs, runStatementReadingAt } from "../lib/domains/capability-context.js";
+import { actingFor, confinedCall, inCall, runAuthorizedWith, runInCall, runStatementReadingAt } from "../lib/domains/capability-context.js";
 import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, READS_NOTHING_ITSELF, widening, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { RefusedCall, RELOAD } from "../lib/transport/domains/rpc-wire.js";
@@ -211,15 +212,16 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: qualifierPattern(QUALIFIER.signingAs),
 			description:
-				"Proves the statement with each request it sends to another host, such as a step `on host` runs, signed with the key this process holds for the key named, under a delegation that host recorded to it. A process that holds two keys, such as a launcher holding two owners' keys, acts as either. Refused where this process doesn't hold the key, so it grants no authority the process doesn't hold, and refused to a caller outside this instance, such as a page or another host's statement, which signs with its own key.",
+				"Proves the statement with each request it sends to another host, such as a step `on host` runs, signed with the key this process holds for the key named, under a delegation that host recorded to it. A process that holds two keys, such as a launcher holding two owners' keys, acts as either. Refused where this process doesn't hold the key, so it grants no authority the process doesn't hold. A caller outside this instance, such as a page or another host's statement, signs with its own key, or with the key of a party that delegated `Authority:signRequest` to it.",
 			contract: { actionType: OUTSIDE_ACTION.control, products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
-			context: ({ key }) => {
-				const outside = outsideSignerRefusal(key.id);
-				if (outside !== undefined) return Promise.resolve({ refused: outside.refused, remedy: outside.remedy });
+			context: async ({ key }) => {
+				// The caller is checked before the keys, so a refusal doesn't tell a caller which keys this process holds.
+				const signer = { did: key.id, action: AUTHORITY_CAPABILITIES.signRequest };
+				await actingParty(this.getWorld(), signer);
 				const held = this.getAuthority().signers();
 				if (!held.includes(key.id)) throw new RefusedCall(unheldSignerRefusal(key.id, held));
-				return Promise.resolve(<T>(run: () => Promise<T>) => runSigningAs(key.id, run));
+				return <T>(run: () => Promise<T>) => runSigningAs(this.getWorld(), signer, run);
 			},
 		},
 	});
