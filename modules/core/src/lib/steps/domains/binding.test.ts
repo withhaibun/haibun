@@ -38,7 +38,8 @@ describe("a value a line binds", () => {
 	it("states a domain's text with each quote escaped, and gives each literal text of a value", () => {
 		expect(valueForm(typedTerm("page-locator", '[id="a"]'))).toEqual({ form: VALUE_FORM.typed, label: "page-locator", template: '[id="a"]' });
 		expect([literalTexts('"a" and 2'), literalTexts('Levels:"info"'), literalTexts("counter + 1")]).toEqual([["a", "2"], ["info"], []]);
-		expect(literalTexts('{"user": "ann", "keys": ["k-{at}", 2, true], "of": {parent}}'), "each text and number that JSON holds").toEqual(["ann", "k-{at}", "2"]);
+		const json = '{"user": "ann", "keys": ["k-{at}", 27, 2, true, ""], "of": {parent}}';
+		expect(literalTexts(json), "JSON, and each text and number of several characters that it holds").toEqual([json, "ann", "k-{at}", "27"]);
 	});
 });
 

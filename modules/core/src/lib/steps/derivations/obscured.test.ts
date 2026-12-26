@@ -1,7 +1,7 @@
 /** An event's secret values, obscured wherever the event states them. */
 import { describe, expect, it } from "vitest";
 import { EVENT_KIND, EVENT_TYPE, HttpTraceArtifact, LIFECYCLE_STAGE, type THaibunEvent } from "../../domains/protocol.js";
-import { OBSCURED_VALUE } from "../domains/secrets.js";
+import { OBSCURED_VALUE, textsOfSecret } from "../domains/secrets.js";
 import { obscuredEvent, obscuredNode, obscuredText } from "./obscured.js";
 import { onOneLine, quotedTerm } from "../domains/quoted-term.js";
 import { persistedDomainOf, registerDomains } from "../../domains/domains.js";
@@ -14,6 +14,16 @@ import { STORE_READ_LABEL } from "../../domains/record-labels.js";
 import { earlDomainDefinitions, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, EARL_RESULT_EDGE } from "../../domains/earl.js";
 
 const SECRET = "s3cret-value";
+
+describe("an obscured text", () => {
+	it("stays readable where a secret's JSON holds an empty text, a null and a text of one character, and holds none of its longer texts", () => {
+		const json = JSON.stringify({ empty: "", none: null, flag: "e", digit: 1, key: SECRET });
+		const secrets = textsOfSecret(json);
+		expect(obscuredText("the feature reads page 1 of the notes", secrets)).toBe("the feature reads page 1 of the notes");
+		expect(obscuredText(`signs in with ${SECRET}`, secrets)).toBe(`signs in with ${OBSCURED_VALUE}`);
+		expect(obscuredText(`given my password as ${json}`, secrets)).toBe(`given my password as ${OBSCURED_VALUE}`);
+	});
+});
 
 describe("an obscured event", () => {
 	const NAMED = { id: "0.1.1.1", timestamp: 0, source: "haibun", level: "info" };

@@ -5,9 +5,10 @@
  */
 import * as z from "zod";
 import { DOMAIN_BINDING_NAME, DOMAIN_BINDING_VALUE, DOMAIN_CLAUSE } from "../../domains/domains.js";
-import { jsonCarried, textsOfJson } from "../../domains/json-text.js";
+import { jsonCarried } from "../../domains/json-text.js";
 import { isName, namesValue, templateParts, VERIFICATION_TIME, VERIFICATION_TIME_TERM } from "./names.js";
 import { isQuotedTerm, isWithinQuotes, partsBetween, QUOTED_SPAN, quotedTerm, quotedText } from "./quoted-term.js";
+import { textsOfSecretFields } from "./secrets.js";
 import { isNumberText, valueTerm, type TValueTermExpr } from "./statement-ast.js";
 
 /** The pattern of the step that names a value. */
@@ -74,11 +75,11 @@ export function valueForm(written: string): TValueForm | undefined {
 	return jsonOfTemplate(written) !== undefined ? { form: VALUE_FORM.json, template: written } : undefined;
 }
 
-/** The texts and the numbers a value without quotes states literally: a list's items, those JSON holds, or the text of a domain's value. */
+/** The texts a value without quotes states literally, by which a secret is found: a number, a list's items, JSON and its fields, or the text of a domain's value. */
 export function literalTexts(written: string): string[] {
 	const stated = valueForm(written);
 	if (stated?.form === VALUE_FORM.typed) return [stated.template];
-	if (stated?.form === VALUE_FORM.json) return textsOfJson(jsonOfTemplate(stated.template));
+	if (stated?.form === VALUE_FORM.json) return [stated.template, ...textsOfSecretFields(jsonOfTemplate(stated.template))];
 	return stated?.form === VALUE_FORM.list ? stated.items.flatMap(memberText) : stated?.form === VALUE_FORM.number ? memberText(stated) : [];
 }
 

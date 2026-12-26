@@ -46,12 +46,6 @@ export const JsonObjectTextSchema = fromJsonText(JsonObjectSchema);
 export const RecordSchema = z.record(z.string(), z.unknown());
 export const RecordsSchema = z.array(RecordSchema);
 
-/** Each text and number that a JSON value holds, at any depth, as a text. */
-export function textsOfJson(value: unknown): string[] {
-	if (typeof value === "object" && value !== null) return Object.values(value).flatMap(textsOfJson);
-	return typeof value === "string" || typeof value === "number" ? [String(value)] : [];
-}
-
 /** Returns a field's value as a store holds it: a time as its instant's ISO text, which a read returns as every store returns it,
  *  and any other value as it is. */
 export const heldValue = (value: unknown): unknown => (value instanceof Date ? value.toISOString() : value);
