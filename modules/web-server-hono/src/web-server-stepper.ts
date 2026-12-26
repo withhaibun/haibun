@@ -12,7 +12,6 @@ import { ServedWrites } from "@haibun/core/lib/pipelines/served-writes.js";
 import { STORE_METHOD_PREFIX, storeMethods } from "@haibun/core/lib/domains/store-protocol.js";
 import { basicAuthPasswords, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { wholeValue } from "@haibun/core/lib/steps/domains/secrets.js";
-import { hostFilesOf } from "@haibun/core/lib/steps/domains/host-files.js";
 import type { IWebServer, MiddlewareHandler, TRoutePurpose } from "./ports.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
 import {
@@ -197,12 +196,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			// A mount is the server's in-memory state, and the Endpoint recording it is actuality's own
 			// bookkeeping, which a type holding `observesActuality` states, so the contract's list stays empty.
 			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
-			action: ({ where, loc }) => {
-				const files = hostFilesOf(this.getWorld());
-				return this.mounting(`the files of ${loc} at ${where}`, (server) =>
-					server.addFolder({ folder: loc, entry: (name) => files.entry(loc, name) }, where, filesFrom(loc), ...this.servedFolderGates(server)),
-				);
-			},
+			action: ({ where, loc }) => this.mounting(`the files of ${loc} at ${where}`, (server) => server.addFolder(loc, where, filesFrom(loc), ...this.servedFolderGates(server))),
 		},
 	});
 

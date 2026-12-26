@@ -207,8 +207,8 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			capability: READ_FILES_ACTION,
 			contract: { products: DOMAIN_FILE_LIST },
 			action: async ({ where }) => {
-				const host = hostFilesOf(this.getWorld());
-				const files = (await this.files.readdir(where)).filter((name) => host.entry(where, name) !== undefined);
+				const entry = hostFilesOf(this.getWorld()).within(where);
+				const files = (await this.files.readdir(where)).filter((name) => entry(name) !== undefined);
 				return actionOKWithProducts({ files: files.map((name) => ({ name })), ...counted(files.length) });
 			},
 		},

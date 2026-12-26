@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { hostPaths } from "../../adapters/host-paths.js";
@@ -147,8 +147,16 @@ describe("the entries of a directory a step may read", () => {
 	it("are those it may open, each by the path it leads to, and a link leads to an entry below the directory or to nothing", () => {
 		expect(files.entries(at("in"))?.sort()).toEqual([at("in/a.txt"), at("in/deep"), at("in/whole")]);
 		expect(files.entries(at("in/a.txt")), "a file has none").toBeUndefined();
-		expect(files.entry(at("in"), "deep/b.txt")).toBe(at("in/deep/b.txt"));
-		for (const name of ["..", "../beside/c.txt", "link/c.txt", "loop", "kept/key", ".env"]) expect(files.entry(at("in"), name), name).toBeUndefined();
+		expect(files.within(at("in"))("deep/b.txt")).toBe(at("in/deep/b.txt"));
+		for (const name of ["..", "../beside/c.txt", "link/c.txt", "loop", "kept/key", ".env"]) expect(files.within(at("in"))(name), name).toBeUndefined();
+	});
+
+	it("are found through a link to the directory, and stay those of the directory it led to first", () => {
+		const entry = files.within(at("in/loop"));
+		expect(entry("a.txt")).toBe(at("in/a.txt"));
+		rmSync(at("in/loop"));
+		symlinkSync(at("beside"), at("in/loop"));
+		expect(entry("c.txt")).toBeUndefined();
 	});
 });
 

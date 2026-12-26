@@ -123,9 +123,10 @@ export class HostFiles {
 		return above === at ? undefined : this.repositoryTop(above);
 	}
 
-	/** Returns the path to open for each entry of the directory at `dir`, a judged path, that a step may read (`entry`), or undefined where `dir` isn't a directory. */
+	/** Returns the path to open for each entry of the directory at `dir`, a judged path, that `within` finds, or undefined where `dir` isn't a directory. */
 	entries(dir: string): string[] | undefined {
-		return this.host.isDirectory(dir) ? this.host.entries(dir).flatMap((name) => this.entry(dir, name) ?? []) : undefined;
+		const entry = this.within(dir);
+		return this.host.isDirectory(dir) ? this.host.entries(dir).flatMap((name) => entry(name) ?? []) : undefined;
 	}
 
 	/** Returns whether a step may read every entry below the directory at `dir`, a judged path, so a program that reads the directory for itself, such as a browser, reads nothing else. */
@@ -134,11 +135,14 @@ export class HostFiles {
 		return entries !== undefined && entries.length === this.host.entries(dir).length && entries.every((entry) => !this.host.isDirectory(entry) || this.isWhole(entry));
 	}
 
-	/** Returns the path to open for what `name` names in the directory at `dir`, a judged path, or undefined where a step may not read it. A link leads to an entry below `dir` or
-	 *  to nothing, so a walk of the directory ends and stays in it. */
-	entry(dir: string, name: string): string | undefined {
-		const real = this.realOf(join(dir, name));
-		return real !== undefined && isBelow(resolve(dir), real) && this.reaches("read", real) ? shown(real) : undefined;
+	/** Returns what finds the path to open for a name in the directory that `dir` leads to now, a path judged already or one of the instance's own sources, or undefined where the name leads
+	 *  to what the instance keeps or out of the directory. A link leads to an entry below it or to nothing, so a walk of the directory ends and stays in it. */
+	within(dir: string): (name: string) => string | undefined {
+		const top = this.realOf(dir);
+		return (name) => {
+			const real = this.realOf(join(dir, name));
+			return top !== undefined && real !== undefined && isBelow(top, real) && this.holds(top, real) && !this.keeps(real) ? shown(real) : undefined;
+		};
 	}
 
 	/** Returns the path to open for a file the instance alone reads, or undefined where a step may open a file there. */
@@ -155,9 +159,13 @@ export class HostFiles {
 		return this.isStated(use, real) && !this.keeps(real);
 	}
 
-	/** Whether the configuration states a directory that holds `real`. One that holds the directory of the temporary files doesn't state those files. */
 	private isStated(use: TFileUse, real: string): boolean {
-		return this.directories[use].some((directory) => confinePath(directory, real) !== null && !(isBelow(directory, this.temporary) && confinePath(this.temporary, real) !== null));
+		return this.directories[use].some((directory) => this.holds(directory, real));
+	}
+
+	/** Whether `directory` holds `real` for a step. One that holds the directory of the temporary files doesn't hold those files. */
+	private holds(directory: string, real: string): boolean {
+		return confinePath(directory, real) !== null && !(isBelow(directory, this.temporary) && confinePath(this.temporary, real) !== null);
 	}
 
 	private keeps(real: string): boolean {

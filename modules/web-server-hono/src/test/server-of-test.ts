@@ -2,6 +2,8 @@
  *  state is the empty one. */
 import { systemClock } from "@haibun/core/lib/actuality/adapters/system-clock.js";
 import type { TClock } from "@haibun/core/lib/actuality/ports.js";
+import { hostPaths } from "@haibun/core/lib/adapters/host-paths.js";
+import { HostFiles } from "@haibun/core/lib/steps/domains/host-files.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { eventHubOfTest } from "@haibun/core/lib/test/lib.js";
 import { ServerHono } from "../adapters/server-hono.js";
@@ -24,8 +26,18 @@ const UNSTATED_CALLS: TRouteCalls = {
 	},
 };
 
+/** The files of the host as an instance that keeps none of them opens them. */
+const OPENS_ALL = new HostFiles(hostPaths, { read: [], write: [] }, [], new Set());
+
 type TServerOfTest = { clock?: TClock; serving?: Partial<TServing>; calls?: Partial<TRouteCalls> };
 
 /** Returns a server over `store`, with its clock, its settings and its routes' calls as the test states them. */
 export const serverOfTest = (store: IQuadStore, { clock = systemClock, serving, calls }: TServerOfTest = {}): ServerHono =>
-	new ServerHono(eventHubOfTest(), () => store, clock, { ...OPEN_SERVING, ...serving }, { ...UNSTATED_CALLS, ...calls });
+	new ServerHono(
+		eventHubOfTest(),
+		() => store,
+		clock,
+		{ ...OPEN_SERVING, ...serving },
+		{ ...UNSTATED_CALLS, ...calls },
+		(folder) => OPENS_ALL.within(folder),
+	);

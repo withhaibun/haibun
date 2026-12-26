@@ -48,7 +48,7 @@ import {
 	isLoopback,
 } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
-import type { Context, IWebServer, MiddlewareHandler, TRouteCalls, TRouteMap, TRoutePurpose, TRequestHandler, TServedFolder } from "../ports.js";
+import type { Context, IWebServer, MiddlewareHandler, TRouteCalls, TRouteMap, TRoutePurpose, TRequestHandler, TFindsWithin } from "../ports.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 
@@ -120,6 +120,7 @@ export class ServerHono implements IWebServer {
 		private readonly serving: TServing,
 		/** The call of a route of a component, and of a route that serves its reader's own reads. */
 		private readonly calls: TRouteCalls,
+		private readonly within: TFindsWithin,
 	) {
 		this.allowedWithoutDelegation = serving.allowedWithoutDelegation;
 		this.origins = serving.origins;
@@ -345,12 +346,13 @@ export class ServerHono implements IWebServer {
 		this.addRoute(type, path, purpose, handler);
 	}
 
-	addFolder({ folder, entry }: TServedFolder, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void {
+	addFolder(folder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void {
 		if (!mountAt) throw new Error(MOUNT_AT_REQUIRED);
 		this.validatePurpose(purpose);
 		this.validatePath(mountAt);
 		this.ensureNotMounted("get", mountAt);
 		this.validateFolderExists(folder);
+		const entry = this.within(folder);
 		this.eventLogger.debug(`ServerHono: serving static files from ${folder} at ${mountAt}`);
 		// A folder mounted at the root shares its addresses with the server's other routes, so a request for a file it doesn't hold passes its gates by to the routes after it.
 		// A folder mounted elsewhere serves every address under its mount, held or not, so a gate refuses a caller before the folder shows what it holds.
@@ -445,7 +447,7 @@ export class ServerHono implements IWebServer {
 }
 
 /** Returns the file a request for `name` receives of a folder whose entries `entry` finds: the file, or the index of the folder it names, or undefined where the folder has none. */
-function servedFile(entry: TServedFolder["entry"], name: string): string | undefined {
+function servedFile(entry: ReturnType<TFindsWithin>, name: string): string | undefined {
 	const at = entry(name === "" ? INDEX_FILE : name);
 	if (at === undefined || !existsSync(at)) return undefined;
 	return statSync(at).isDirectory() ? servedFile(entry, `${name}/${INDEX_FILE}`) : at;
