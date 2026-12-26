@@ -1,6 +1,6 @@
 import { typedTerm } from "@haibun/core/lib/steps/domains/binding.js";
 import type { TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
-import { CALL_OUTCOME, RUN_LABEL, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
+import { CALL_OUTCOME, SETTINGS_GROUP, SHU_ATTR, SHU_TAG, TIME_SYNC_CLASS, screenshotLabel } from "@haibun/shu/domains/elements.js";
 import { SHU_SYMBOLS } from "@haibun/shu/domains/symbols.js";
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { writtenTargetOf } from "@haibun/core/lib/domains/domain-definition.js";
@@ -279,7 +279,7 @@ const LAST_FORM = "shu last step form";
 const RUN_CONTROL = "shu step form's run";
 const lastStepForm = [
 	`given ${LAST_FORM} as ${typedTerm(DOMAIN_PAGE_LOCATOR, `${TARGET_ORDINAL.last}${SHU_TAG.STEP_CALLER}`)}`,
-	`given ${RUN_CONTROL} as ${typedTerm(DOMAIN_PAGE_ROLE, roleTarget(ROLE.button, RUN_LABEL, { exactly: true }))}`,
+	`given ${RUN_CONTROL} as ${typedTerm(DOMAIN_PAGE_LOCATOR, concernLocator(SHU_CONCERNS["step-run"]))}`,
 ];
 /** The step that runs the last step form. */
 const runsLastStepForm = `in ${PANES.ACTIONS}, in ${LAST_FORM}, click ${RUN_CONTROL}`;
