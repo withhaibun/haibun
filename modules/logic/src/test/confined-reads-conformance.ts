@@ -129,13 +129,12 @@ const CALLS: TReadCalls = {
 	"VariablesStepper-matches": { value: `{${UNREAD_VARIABLE}.id}`, pattern: "did:*" },
 };
 
-/** The reads whose answer comes from records of a type of their own, such as an assertion, a step's record, or a type a step returns, which holds a goal of the unification, so neither the record nor the variable changes it. */
+/** The reads whose answer comes from records of a type of their own, such as an assertion or a step's record, so neither the record nor the variable changes it. */
 const OF_OTHER_TYPES: readonly string[] = [
 	"Haibun-assuming",
 	"Haibun-statesOutcome",
 	"LogicStepper-recordedDerivation",
 	"LogicStepper-requirementDerivation",
-	"LogicStepper-showUnification",
 	"LogicStepper-featureEntails",
 	"ResourcesStepper-annotations",
 	"ResourcesStepper-checkCitations",
@@ -170,7 +169,11 @@ export function describeConfinedReads(name: string, { steppers, calls, ofOtherTy
 			expect(found?.uncalled, "a read this suite is given no call of").toEqual([]);
 			expect(found?.telling, "a read that tells a caller of a record posted outside its audience").toEqual({});
 			// The instance's answer to each of the others changes, so the walk would show one that isn't confined.
-			expect(Object.keys(walked).filter((method) => !found?.reading.includes(method))).toEqual([...OF_OTHER_TYPES, ...ofOtherTypes]);
+			expect(
+				Object.keys(walked)
+					.filter((method) => !found?.reading.includes(method))
+					.sort(),
+			).toEqual([...OF_OTHER_TYPES, ...ofOtherTypes].sort());
 		});
 	});
 }
