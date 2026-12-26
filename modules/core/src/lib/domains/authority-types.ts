@@ -243,13 +243,10 @@ export const undelegatedRefusal = (delegator: string, action: string, target: st
 /** The field of `signing as` that names the key a call signs with. */
 export const SIGNER_FIELD = "key";
 
-/** The refusal of a call that names `signer` as the key it signs with, where this process holds only the keys `held` names. Its remedy
- *  names the field so the caller edits it to a key this process holds. */
-export const unheldSignerRefusal = (signer: string, held: readonly string[]): TRpcRefusal => ({
-	error:
-		held.length === 0
-			? `the call is to be signed as ${signer}, and this process has no signing keys. Give this process ${signer}'s key, or register a signer`
-			: `the call is to be signed as ${signer}, and this process has only the keys of ${held.join(", ")}. Give this process ${signer}'s key, or sign as one of the keys it has`,
+/** The refusal of a call that names `signer` as the key it signs with, where this process doesn't hold that key. It doesn't name the keys that this process holds, since a caller at another host reads it. Its
+ *  remedy names the field so the caller edits it to a key this process holds. */
+export const unheldSignerRefusal = (signer: string): TRpcRefusal => ({
+	error: `the call is to be signed as ${signer}, and this process doesn't have that key. Give this process ${signer}'s key, or sign as a key it has`,
 	refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: signer } },
 	remedy: { do: REMEDY.edit, field: SIGNER_FIELD },
 	verdict: VERDICT.unknown,

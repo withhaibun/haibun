@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { AUTHORITY_CAPABILITIES } from "../lib/domains/actions.js";
-import { SIGNER_FIELD } from "../lib/domains/authority-types.js";
+import { SIGNER_FIELD, unheldSignerRefusal } from "../lib/domains/authority-types.js";
 import { requestInCall, runAsInstance, runInCall, verifiedCallerAt } from "../lib/domains/capability-context.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { REMEDY } from "../lib/domains/refusal-terms.js";
@@ -50,6 +50,13 @@ describe("AuthorityStepper signingAs", () => {
 				remedy: { do: REMEDY.edit, field: SIGNER_FIELD },
 			});
 		}
+	});
+
+	it("doesn't tell a caller that acts as a party whose key isn't held which keys are", async () => {
+		const stepper = await steppedWithInvoker(HELD);
+		const refused = Promise.resolve(runInCall(verifiedCallerAt({ held: ["*"], principal: UNHELD }), () => opened(stepper, UNHELD))).catch(refusalCarried);
+		expect(await refused).toEqual(unheldSignerRefusal(UNHELD));
+		expect(JSON.stringify(unheldSignerRefusal(UNHELD))).not.toContain(HELD);
 	});
 
 	it("refuses a caller outside this instance the key of a party that delegated nothing to it, in the same words whether or not the key is held", async () => {

@@ -218,8 +218,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				// The caller is checked before the keys, so a refusal doesn't tell a caller which keys this process holds.
 				const signer = { did: key.id, action: AUTHORITY_CAPABILITIES.signRequest };
 				await actingParty(this.getWorld(), signer);
-				const held = this.getAuthority().signers();
-				if (!held.includes(key.id)) throw new RefusedCall(unheldSignerRefusal(key.id, held));
+				if (!this.getAuthority().signers().includes(key.id)) throw new RefusedCall(unheldSignerRefusal(key.id));
 				return <T>(run: () => Promise<T>) => runSigningAs(this.getWorld(), signer, run);
 			},
 		},
