@@ -113,6 +113,7 @@ describeRepositoryRules({
 			"modules/core/src/lib/pipelines/served-writes.ts",
 			"modules/core/src/lib/pipelines/urakata.ts",
 			"modules/core/src/lib/records/derivations/provenance.ts",
+			"modules/core/src/lib/records/derivations/record-changes.ts",
 			"modules/core/src/lib/records/pipelines/earl-assertions.ts",
 			"modules/core/src/lib/records/pipelines/facts.ts",
 			"modules/core/src/lib/records/pipelines/queue.ts",
