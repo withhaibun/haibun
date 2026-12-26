@@ -786,9 +786,10 @@ export const stepAttributedTo = (): string | undefined => attributedAgentOf(inCa
 export type TCallAttribution = { readonly callerKind: TCallerKind; readonly agent: string | undefined };
 export const callAttribution = (call: TCallContext | undefined): TCallAttribution => ({ callerKind: (call ?? ACTUALITY_CALL).callerKind, agent: attributedAgentOf(call) });
 
-/** Returns `call` attributed to the agent `agent`, as `agent`, where it doesn't already state an agent: an agent once stated stays. */
+/** Returns `call` attributed to the agent `agent`, as `agent`, where it doesn't already state an agent: an agent once stated stays. It states no grant that `call` carries out, since the quorum approved
+ *  that call's arguments and the agent writes its own. */
 export const attributedCall = (call: TCallContext | undefined, agent: string): TCallContext => {
-	const within = call ?? ACTUALITY_CALL;
+	const { invokedBy: _granted, ...within } = call ?? ACTUALITY_CALL;
 	return { ...within, callerKind: CALLER_KIND.agent, attributedTo: within.attributedTo ?? agent };
 };
 
