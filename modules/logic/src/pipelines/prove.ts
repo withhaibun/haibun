@@ -409,19 +409,20 @@ class Proof {
 		this.judge(path);
 		const node = this.node(request.node);
 		const step = this.instance(node, path, request.bindings);
-		const began = Promise.withResolvers<TContextRefusal | (TOpening & Pick<TOpened, "at" | "readAt">)>();
+		const began = Promise.withResolvers<TOpening & Pick<TOpened, "at" | "readAt">>();
 		const closed = Promise.withResolvers<TActionResult>();
+		let isOpen = false;
 		// A node reads its arguments and opens its context as the work of its own step, inside the contexts that enclose it, so the gate admits the step first, and a statement holds
 		// less than its caller, and never more. It reads the arguments in its author's scope, so `readAt` is that scope's level.
+		// Where a cycle runs the step again, a refused opening is tried again, and an opened one stays open.
 		const dispatched = this.withinContexts(request.bindings, () =>
 			dispatchStep(this.ctx, step, async () => {
 				if (path.length === 0) this.lineWork = resumingCall();
+				if (isOpen) return await closed.promise;
 				const opening = await this.contextOf(node, step).catch(contextThrew);
-				if ("refused" in opening) {
-					began.resolve(opening);
-					return contextRefused(opening);
-				}
+				if ("refused" in opening) return contextRefused(opening);
 				began.resolve({ ...opening, readAt: await readingAsStated(async () => recordLevel()), at: this.ctx.world.clock.now() });
+				isOpen = true;
 				return await closed.promise;
 			}),
 		);
@@ -432,7 +433,7 @@ class Proof {
 			this.threw(path, step, caught);
 			return OPENED.refused;
 		}
-		if (opening === "ended" || "refused" in opening) {
+		if (opening === "ended") {
 			this.hold(path, await dispatched);
 			return OPENED.refused;
 		}
