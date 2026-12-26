@@ -159,6 +159,32 @@ const FRONT_AIM: TAimed = { dir: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 } 
 const LANE_AIM: TAimed = { dir: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 } }; // gantt: look along +x, z (time) reading left to right and y (the task rows) stacked
 const SEQUENCE_AIM: TAimed = { dir: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: -1 } }; // the same plane, quarter-turned: time reads DOWN and the lifelines stand, as a sequence diagram is read
 
+const aimForMode = (mode: ReframeMode): TAimed => (mode === "gantt" ? LANE_AIM : mode === "sequence" ? SEQUENCE_AIM : FRONT_AIM);
+
+/** Pure camera pose placing `worldPt` at exact screen pixel `targetPx` under the given `aim`, `fovDeg`, and `dist` from the camera plane. */
+export function cameraPoseKeepingPointAtPixel(
+	worldPt: XYZ,
+	targetPx: { readonly x: number; readonly y: number },
+	canvasRect: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
+	fovDeg: number,
+	dist: number,
+	mode: ReframeMode,
+): TCameraPose {
+	const { dir, up } = aimForMode(mode);
+	const right = cross(up, dir);
+	const ndcX = ((targetPx.x - canvasRect.left) / canvasRect.width) * 2 - 1;
+	const ndcY = 1 - ((targetPx.y - canvasRect.top) / canvasRect.height) * 2;
+	const halfH = dist * Math.tan((fovDeg * RAD_PER_DEG) / 2);
+	const halfW = halfH * (canvasRect.width / canvasRect.height);
+	const t: XYZ = {
+		x: worldPt.x - right.x * ndcX * halfW - up.x * ndcY * halfH,
+		y: worldPt.y - right.y * ndcX * halfW - up.y * ndcY * halfH,
+		z: worldPt.z - right.z * ndcX * halfW - up.z * ndcY * halfH,
+	};
+	const p: XYZ = { x: t.x + dir.x * dist, y: t.y + dir.y * dist, z: t.z + dir.z * dist };
+	return { p, t };
+}
+
 export class PolymorphicCamera {
 	private lastViewH = 0; // genuine viewport height baseline (onContainerResize only), adjusts fov on a height change to hold the zoom level. Per-instance (resets on reload) so a transient boot height never seeds a wrong fov.
 	private userControlled = false; // a reader's pan, zoom, orbit or node open latches this, from then on only the reader (or the fit button) re-frames; a hover never latches.
@@ -482,6 +508,27 @@ export class PolymorphicCamera {
 	keepFitted(tweenActive: boolean): void {
 		if (!this.deps.hasNodes() || this.userControlled || this.holdsPicture || tweenActive) return;
 		this.reframe(this.deps.reframeMode(), "load");
+	}
+
+	/** Position the camera under `mode`'s aim so `worldPt` projects to exact client pixel `targetPx`, keeping current camera distance. */
+	frameHoldingPointAtPixel(worldPt: XYZ, targetPx: { readonly x: number; readonly y: number }, mode: ReframeMode): boolean {
+		this.syncViewport();
+		const cam = this.deps.camera();
+		const controls = this.deps.controls();
+		const canvas = this.deps.canvas();
+		const refs = this.orbitRefs();
+		if (!cam || !controls || !canvas || !refs || !cam.fov) return false;
+		const rect = canvas.getBoundingClientRect();
+		if (!rect.width || !rect.height) return false;
+		const { up } = aimForMode(mode);
+		const dist = Math.max(LENS_CLEARANCE, Math.hypot(refs.p.x - refs.t.x, refs.p.y - refs.t.y, refs.p.z - refs.t.z));
+		const pose = cameraPoseKeepingPointAtPixel(worldPt, targetPx, rect, cam.fov, dist, mode);
+		finite("hold-anchor", { x: pose.p.x, y: pose.p.y, z: pose.p.z, tx: pose.t.x, ty: pose.t.y, tz: pose.t.z });
+		cam.up.set(up.x, up.y, up.z);
+		refs.t.set(pose.t.x, pose.t.y, pose.t.z);
+		refs.p.set(pose.p.x, pose.p.y, pose.p.z);
+		controls.update();
+		return true;
 	}
 
 	/** Apply a queued framing move (set in queueFrame) once the new layout has settled. A no-op when a move isn't queued,

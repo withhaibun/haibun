@@ -58,7 +58,16 @@ describe("the page's bundles", () => {
 				).toEqual([]);
 			}
 			const report = whole.find(({ metafile }) => Object.keys(metafile.outputs).some((out) => out.endsWith("shu-report-bundle.js")));
-			expect(lazilyLoaded.filter((module) => !(report !== undefined && module in report.metafile.inputs))).toEqual([]);
+			const reportWithGraph = whole.find(({ metafile }) => Object.keys(metafile.outputs).some((out) => out.endsWith("shu-report-graph-bundle.js")));
+			const isGraphChunk = (module: string) => module.includes("/page/graph/");
+			expect(
+				lazilyLoaded.filter((module) => !isGraphChunk(module) && !(report !== undefined && module in report.metafile.inputs)),
+				"each lazy page module is inlined in shu-report-bundle.js",
+			).toEqual([]);
+			expect(
+				lazilyLoaded.filter((module) => isGraphChunk(module) && !(reportWithGraph !== undefined && module in reportWithGraph.metafile.inputs)),
+				"each lazy graph module is inlined in shu-report-graph-bundle.js",
+			).toEqual([]);
 		},
 		BUNDLES_BUILD_TIMEOUT_MS,
 	);

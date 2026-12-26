@@ -2,9 +2,9 @@
 // declare them as bare literals: the scene modes, the camera, the data pipeline, the view, and the controls all
 // reference VIEW.* / REFRAME.*. A rename or a new view is one edit here.
 
-/** The view types the polymorphic view can render. force/td/lr/spine place x/y over recorded depth z; gantt, calendar and sequence are time-on-z views. */
-export const VIEW = { force: "force", td: "td", lr: "lr", gantt: "gantt", calendar: "calendar", sequence: "sequence", spine: "spine" } as const;
-export const VIEW_TYPES = [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.calendar, VIEW.sequence, VIEW.spine] as const;
+/** The view types the polymorphic view can render. force/td/lr/spine place x/y over recorded depth z; gantt, calendar and sequence are time-on-z views; map is the geographic flat map on z = 0. */
+export const VIEW = { force: "force", td: "td", lr: "lr", gantt: "gantt", calendar: "calendar", sequence: "sequence", spine: "spine", map: "map" } as const;
+export const VIEW_TYPES = [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.calendar, VIEW.sequence, VIEW.spine, VIEW.map] as const;
 export type ViewType = (typeof VIEW_TYPES)[number];
 
 /** The x of the one plane a lane view draws on. */
@@ -19,6 +19,7 @@ export const VIEW_LABELS: Record<ViewType, string> = {
 	calendar: VIEW.calendar,
 	sequence: VIEW.sequence,
 	spine: VIEW.spine,
+	map: "flat map",
 };
 
 /** The camera aim a view queues once its layout settles: front is the force-family default; gantt and sequence frame the lane plane:

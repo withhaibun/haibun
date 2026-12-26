@@ -70,6 +70,8 @@ export type TA11yRendererDeps = {
 	reschedulable(n: FGNode): boolean;
 	/** Move task `n`'s start and end by `deltaMs`: the same reschedule a pointer's drag of its bar makes. */
 	onReschedule(n: FGNode, deltaMs: number): void;
+	/** Optional accessible text summary appended for spatial views (`VIEW.map`). */
+	spatialSummary?: () => string | undefined;
 };
 
 /** What the picture shows of the nodes: the active node, each node's focus tier, the nodes the reader dropped, and the node
@@ -307,7 +309,9 @@ export class A11yRenderer implements TGraphRenderer {
 		for (const id of ids) if (!this.lastIds.has(id)) added++;
 		let removed = 0;
 		for (const id of this.lastIds) if (!ids.has(id)) removed++;
-		const summary = `${graphSummary({ nodes, links })}${this.deps.monochrome() ? MONOCHROME_STATED : ""}`;
+		const spatial = this.deps.spatialSummary?.();
+		const baseSummary = `${graphSummary({ nodes, links })}${this.deps.monochrome() ? MONOCHROME_STATED : ""}`;
+		const summary = spatial === undefined ? baseSummary : `${baseSummary} ${spatial}`;
 		status.textContent = this.lastIds.size && (added || removed) ? `${added} added, ${removed} removed, ${summary}` : summary;
 		this.lastIds = ids;
 

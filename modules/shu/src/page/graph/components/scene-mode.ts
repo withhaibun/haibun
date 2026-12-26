@@ -30,9 +30,19 @@ import { markHalfExtent } from "./node-shapes.js";
 /** Default line width for views that draw uniform edges. */
 export const DEFAULT_LINK_WIDTH = 0.5;
 
-/** What the modes read, at call time: the interval model the pipeline placed for the active lane view, and what the records the view draws
- *  state together. */
-export type TSceneReads = { intervals: () => TIntervalModel | undefined; drawnSummary: () => TDrawnSummary };
+/** Active flat map placement and lazy legend metadata passed into `MapMode`. */
+export type TMapModeRead = {
+	readonly places: ReadonlyMap<string, { readonly x: number; readonly y: number; readonly unplaced?: true }>;
+	readonly legend?: {
+		readonly cells: ReadonlyArray<{ readonly cell: string; readonly label: string; readonly recordIds: readonly string[] }>;
+		readonly omittedCells: number;
+		readonly attribution: string;
+	};
+};
+
+/** What the modes read, at call time: the interval model the pipeline placed for the active lane view, what the records the view draws
+ *  state together, and the active flat map placement when `VIEW.map` is open. */
+export type TSceneReads = { intervals: () => TIntervalModel | undefined; drawnSummary: () => TDrawnSummary; mapPlacement?: () => TMapModeRead | undefined };
 
 /** What a structural layout reads, at call time: the visible records with their times, the edges between them, and the relations the spine
  *  reads as its trunk and branches. */
@@ -49,6 +59,7 @@ class ForceMode implements ISceneMode {
 	readonly readsTasksWhole: boolean = false;
 	readonly dragReschedules: boolean = false;
 	readonly offersGrouping: boolean = true;
+	readonly usesMapSurface: boolean = false;
 	readonly forces: TViewForces = {};
 	readonly reframe: ReframeMode = REFRAME.front;
 	/** How much of the depth of the recorded time the mode draws. */
@@ -94,6 +105,11 @@ class ForceMode implements ISceneMode {
 	}
 	axisLegend(): TAxisLegend | null {
 		return null;
+	}
+	/** The records `ids` names among those the view draws. */
+	protected recordsOf(ids: readonly string[]): TRecordName[] {
+		const drawn = new Map(this.reads.drawnSummary().records.map((record) => [record.id, record]));
+		return ids.flatMap((id) => drawn.get(id) ?? []);
 	}
 }
 
@@ -207,11 +223,6 @@ abstract class LaneMode extends ForceMode {
 		};
 		return laneRoute({ ...start, halfLength: halfLengthOf(link.source) }, { ...end, halfLength: halfLengthOf(link.target) });
 	}
-	/** The records `ids` names among those the view draws. */
-	protected recordsOf(ids: readonly string[]): TRecordName[] {
-		const drawn = new Map(this.reads.drawnSummary().records.map((record) => [record.id, record]));
-		return ids.flatMap((id) => drawn.get(id) ?? []);
-	}
 }
 
 /** A lane view that places its records by their dates, so it reads every task of a type, framed looking down +x with time horizontal. */
@@ -271,6 +282,42 @@ class LifelinesMode extends LaneMode {
 	}
 }
 
+/** map: a flat geographic projection on z = 0, placing every record by its declared position or at the unplaced station. */
+class MapMode extends ForceMode {
+	override readonly placedAxes: readonly TAxis[] = ["x", "y", "z"];
+	override readonly placesByRecord = true;
+	override readonly offersGrouping = false;
+	override readonly usesMapSurface = true;
+	override readonly forces: TViewForces = { grouped: false, flatten: false, labelAsZ: false };
+	override readonly reframe = REFRAME.front;
+	override placeOf(id: string): TModePlace | undefined {
+		const place = this.reads.mapPlacement?.()?.places.get(id);
+		return place === undefined ? undefined : { x: place.x, y: place.y, z: 0 };
+	}
+	/** Every flat-map record sits on z = 0 so perspective never shifts it off its geographic position; leaving restores recorded depth. */
+	override depthOf(): number {
+		return 0;
+	}
+	/** Exposes placed records, out-of-picture records, and capped human-readable density areas as keyboard-accessible legend links. */
+	override axisLegend(): TAxisLegend | null {
+		const active = this.reads.mapPlacement?.();
+		if (active?.legend === undefined) return null;
+		const placedIds: string[] = [];
+		const unplacedIds: string[] = [];
+		for (const [id, place] of active.places) {
+			if (place.unplaced === true) unplacedIds.push(id);
+			else placedIds.push(id);
+		}
+		return {
+			placed: this.recordsOf(placedIds),
+			unplaced: this.recordsOf(unplacedIds),
+			cells: active.legend.cells.map(({ cell, label, recordIds }) => ({ cell, label, records: this.recordsOf(recordIds) })),
+			omittedCells: active.legend.omittedCells,
+			attribution: active.legend.attribution,
+		};
+	}
+}
+
 /** A mode for each view type: the record is total, so a view type without a mode doesn't compile. All share `reads`, so the active one always
  *  reads the scene's current interval model and visible records. */
 export const sceneModes = (reads: TSceneReads, structure: TStructureReads): Readonly<Record<ViewType, ISceneMode>> => ({
@@ -281,4 +328,5 @@ export const sceneModes = (reads: TSceneReads, structure: TStructureReads): Read
 	[VIEW.calendar]: new CalendarMode(reads),
 	[VIEW.sequence]: new LifelinesMode(reads),
 	[VIEW.spine]: new SpineMode(reads, structure),
+	[VIEW.map]: new MapMode(reads),
 });

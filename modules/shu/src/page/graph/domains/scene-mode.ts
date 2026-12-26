@@ -18,5 +18,15 @@ type TSpanEnd = { day: string; records: TRecordName[] };
 /** What a timeline's axes mean, for the reader: the span its time axis covers, the rows it draws, those no record dates, which are placed
  *  after their prerequisites, and the finish the rows it holds forecast, each with the records it is read from. */
 export type TTimelineLegend = { from: TSpanEnd; to: TSpanEnd; undated: TRecordName[] } & TDrawnSummary;
-/** What a view states of its axes: a timeline's span, or the day a calendar that leaves repeats out draws them until, with the records that repeat. */
-export type TAxisLegend = TTimelineLegend | { repeatsUntil: TSpanEnd };
+/** One capped density area shown in the flat map legend, linking to the records it counts. */
+export type TSpatialLegendCell = { readonly cell: string; readonly label: string; readonly records: readonly TRecordName[] };
+/** What a flat map states in its legend: placed and out-of-picture records, capped human-readable density areas, and attribution. */
+export type TSpatialLegend = {
+	readonly placed: readonly TRecordName[];
+	readonly unplaced: readonly TRecordName[];
+	readonly cells: readonly TSpatialLegendCell[];
+	readonly omittedCells: number;
+	readonly attribution: string;
+};
+/** What a view states of its axes: a timeline's span, the day a calendar draws repeats until, or a flat map's placed records and density areas. */
+export type TAxisLegend = TTimelineLegend | { repeatsUntil: TSpanEnd } | TSpatialLegend;

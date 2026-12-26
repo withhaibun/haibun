@@ -55,10 +55,10 @@ import { searchNodeOf, type TDrawnMark } from "../derivations/search-node.js";
 import type { TDrawnLabel } from "../derivations/readable-labels.js";
 import { chipTextHeight } from "../derivations/layout-forces.js";
 import { approximateChipWidth, EGO_CHIP_HEIGHT, EGO_CHIP_PADDING } from "../derivations/ego-layout.js";
-import { cameraBasis, ndcToClient, type TCanvasRect, type TPxBox, type TScreen } from "../derivations/project.js";
+import { cameraBasis, clientToNdc, ndcToClient, type TCanvasRect, type TPxBox, type TScreen } from "../derivations/project.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
-import { defineElement } from "../../controllers/element-controller.js";
+import { defineElement, loadedOnFirstUse, refusalShown } from "../../controllers/element-controller.js";
 import { recordViewBlip } from "../../controllers/blip-controller.js";
 import { decorative, labelledAs } from "../../components/accessible-attributes.js";
 import { hoverText, linkText, zFactorOf } from "../derivations/node-info.js";
@@ -75,6 +75,9 @@ import { RenderContext } from "./render-context.js";
 import { SceneController } from "../controllers/scene-controller.js";
 import { sceneModes } from "./scene-mode.js";
 import { FRAME, READ_STATE } from "../domains/views.js";
+import type { TMapLegendData, TMapSurface } from "./map-surface.js";
+import { unplacedIdsOf, type TSpatialCatalog, type TSpatialPlacement } from "../derivations/spatial-placement.js";
+import type { TClientPoint } from "../derivations/project.js";
 import { holdsSchema, schemaTypes } from "../../../derivations/ontology-projection.js";
 import { catalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { compositeRenderer, threeRenderer } from "./renderer.js";
@@ -85,7 +88,7 @@ import { carriedLabelFont, isOffline } from "../../controllers/hydration-control
 import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../domains/serving.js";
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
-import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
+import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, GRAPH_MORPH_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
@@ -119,11 +122,14 @@ const WAKE_LABEL: TWakeCause = "label";
 // The library moves a particle a hundredth of its link each drawn frame, so a particle takes this many frames to cross.
 const PARTICLE_CROSSING_FRAMES = 100;
 
+const loadMapSurface = loadedOnFirstUse(() => import("./map-surface.js"));
+
 // The enclosure subsystem declares the enclosure fill/edge/label render orders + heights (it draws the boxes); they're
 // re-used here by the gantt axis ruler + the gantt drag ghost (same render layer) and the focus tier consts.
 // The slice of A-Frame's bundled THREE that the group enclosures + the gantt overlays drive. Constructed at runtime via the scene's OWN
 // THREE instance (AFRAME.THREE), never a separately imported `three`, which would be a second copy whose objects
 // the scene can't render. Typed structurally so this view doesn't depend on a three .d.ts.
+
 /** The slices of THREE that the enclosures, a chip, a painted shape, the gantt overlays and a pick construct. */
 type ThreeNs = GanttThree & ChipThree & ShapeThree & TPickThree & EdgeThree;
 const aframeThree = (): ThreeNs | undefined => (globalThis as { AFRAME?: { THREE?: ThreeNs } }).AFRAME?.THREE;
@@ -172,6 +178,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	readonly #parts = new SceneController(() => this.#motion.matches);
 	/** The graph as an accessible document, which states what the picture shows of each node. */
 	#reading?: A11yRenderer;
+	/** Lazily-loaded flat map surface (`./map-surface.js`), created only when `VIEW.map` is opened. */
+	#mapSurface?: TMapSurface;
+	#mapLoading?: Promise<void>;
+	#mapPlacement?: TSpatialPlacement;
+	#mapLegend?: TMapLegendData;
+	#mapSummary?: string;
+	/** Screen pixel of the selected record captured before a view switch so hold-to-morph keeps it stationary. */
+	#morphAnchor?: { readonly id: string; readonly px: TClientPoint };
 	/** The host's time-filtered data slice; replaced whole via setModel. */
 	private model: GraphSceneModel = DEFAULT_MODEL;
 	/** The host's layout choices; patched via setConfig. */
@@ -414,6 +428,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		{
 			intervals: () => this.pipeline.intervals,
 			drawnSummary: () => drawnSummaryOf(this.visibleModel().nodes, this.pipeline.renderableQuads(), (predicate, graph) => catalog().relationOf(predicate, graph), Date.now()),
+			mapPlacement: () => (this.#mapPlacement === undefined ? undefined : { places: this.#mapPlacement.places, legend: this.#mapLegend }),
 		},
 		{
 			nodes: () => this.visible.intervalNodes,
@@ -529,6 +544,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		updateHoverInfo: (n) => this.updateHoverInfo(n),
 		applyFocus: () => this.applyFocus(),
 		open: (n, e) => this.onNodeClick(n, e),
+		pickRegion: (point, rect) => this.#pickMapRegion(point, rect),
 		releaseDataPin: (id) => {
 			this.dataPinnedIds = this.dataPinnedIds.filter((x) => x !== id);
 		},
@@ -577,6 +593,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		empty: () => this.nodeMap.size === 0 && this.model.quads.length === 0,
 		toGraphData: (rearrange) => {
 			this.readGroupTitles();
+			if (this.mode.usesMapSurface) {
+				if (this.#mapSurface !== undefined) this.#refreshMap();
+				else this.#ensureMapSurface();
+			}
 			return this.pipeline.toGraphData(rearrange);
 		},
 		hashModel: (nodes, links) => this.pipeline.hashCurrentModel(nodes, links),
@@ -699,6 +719,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (this.forcegraphEl !== undefined && patch.monochrome !== undefined && patch.monochrome !== prev.monochrome) this.applyTheme();
 		// Config seeded before the library laid out its first data: stored only; the first repaint reads it.
 		if (!this.libraryLaidOut) {
+			if (this.mode.usesMapSurface && this.#mapSurface === undefined) this.#ensureMapSurface();
 			this.emitSceneChanged();
 			return;
 		}
@@ -706,6 +727,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const prevMode = this.modes[prev.viewType];
 		const viewChanged = mode !== prevMode;
 		if (viewChanged) {
+			if (this.selectedSubject !== null) {
+				const px = this.pick.project(this.selectedSubject);
+				this.#morphAnchor = px === null ? undefined : { id: this.selectedSubject, px };
+			} else {
+				this.#morphAnchor = undefined;
+			}
 			// A view built on ACTORS needs its actors: a hidden actor type leaves the exchange without a participant, so
 			// choosing the view reveals them, exactly as it settles the layout options it cannot honour.
 			if (mode.lanesAreActors) this.revealActorTypes();
@@ -713,7 +740,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			// The new view may force options the old one honoured (a lane view settles grouping, flatten and label-as-depth),
 			// so the enclosures and the chip text both still show the view being left.
 			if (mode.forces.grouped === false) this.enclosureCtl.clearEnclosures();
-			if (mode.reframe !== prevMode.reframe) this.cameraCtl.camera.queueFrame(mode.reframe);
+			if (mode.usesMapSurface) {
+				if (this.#mapSurface === undefined) this.#ensureMapSurface();
+				else this.#refreshMap();
+			} else if (prevMode.usesMapSurface) {
+				this.#clearMap();
+			}
+			if (this.#morphAnchor === undefined && mode.reframe !== prevMode.reframe) this.cameraCtl.camera.queueFrame(mode.reframe);
 			// The library holds each node's object, so a view that draws its marks another way, flat on the lanes or headed by an actor's name, builds them again.
 			if (mode.onLanes !== prevMode.onLanes || mode.lanesAreActors !== prevMode.lanesAreActors) this.nodeRebuildPending = true;
 			this.graph?.linkWidth((l) => mode.linkWidth(l)); // builds each edge again, at the new view's width, along its route
@@ -840,6 +873,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			onFocus: (id) => this.setHoveredNode(id ?? null),
 			reschedulable: (n) => this.mode.dropOf(n) !== undefined,
 			onReschedule: (n, deltaMs) => this.rescheduleTask(n, deltaMs),
+			spatialSummary: () => this.#mapSummary,
 		});
 		this.renderer = compositeRenderer(
 			threeRenderer(this.graph, (n) => this.nodeObject(n)),
@@ -856,6 +890,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.pointer.clearGrace();
 			this.egoOverlay.hideImmediate();
 			this.searchOverlay.hideImmediate();
+			this.#mapSurface?.clear();
 			this.enclosureCtl.dispose(); // boxes + the shared unit geometries (the gantt ghost reuses unitEdges but never disposes it)
 			// Release the scene's WebGL context deterministically: a context otherwise frees only at GC, and past the
 			// browser's concurrent-context cap the OLDEST context is silently lost, closed views must never be able to
@@ -956,6 +991,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const label of this.ganttOverlay.labels()) label.faceCamera(q);
 		for (const label of this.egoOverlay.labels()) label.faceCamera(q);
 		for (const label of this.searchOverlay.labels()) label.faceCamera(q);
+		for (const label of this.#mapSurface?.labels() ?? []) label.faceCamera(q);
 	}
 
 	/** Builds the object of an edge: its line and arrowhead in the focus's colour, and its predicate at its midpoint, which the scene turns to face the camera. */
@@ -1217,6 +1253,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.repainter.scheduleData();
 		}
 		this.updateLaneAxis(); // the ruler is drawn again in the new palette
+		if (this.mode.usesMapSurface && this.#mapSurface !== undefined) this.#refreshMap();
 		this.markDirty("theme");
 	}
 
@@ -1264,7 +1301,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#parts.frame.add("ego", () => this.egoOverlay.tick(), EVERY_FRAME);
 		this.#parts.frame.add("search-ego", () => this.searchOverlay.tick(), EVERY_FRAME);
 		this.#parts.frame.add("billboard", () => this.billboardLabels(), EVERY_FRAME); // troika labels are meshes, orient them to the camera each frame
-		this.#parts.frame.add("layout-tween", () => this.layoutTween.update(), EVERY_FRAME);
+		this.#parts.frame.add(
+			"layout-tween",
+			() => {
+				this.layoutTween.update();
+				this.#applyMorphAnchor();
+			},
+			EVERY_FRAME,
+		);
 		// Track the group containers on a throttled cadence WHILE the layout is settling, so they form and follow the
 		// nodes instead of popping in only at full stop (a large graph's settle is otherwise a long wait). Nodes are
 		// anchor-seeded with real positions from the first frame, so the frames don't flash at z=0; the final
@@ -1543,6 +1587,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			n.fz = n.z;
 		}
 		if (this.config.follow && subject && subject !== previous) this.cameraCtl.follow(subject); // a NEW active node centres; re-asserting the same one leaves the camera where the reader put it
+		if (this.mode.usesMapSurface && this.#mapSurface !== undefined && subject !== previous) {
+			this.#refreshMap();
+			this.#reading?.draw({ nodes: [...this.nodeMap.values()], links: this.currentLinks });
+		}
 		this.reassertFocus();
 	}
 
@@ -1556,6 +1604,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** The drawn nodes, as the scene holds them. */
 	drawnNodes(): Iterable<FGNode> {
 		return this.nodeMap.values();
+	}
+
+	/** The id of the currently active (selected) node, or null when none is selected. */
+	activeNodeId(): string | null {
+		return this.activeSubject;
 	}
 
 	/** The node a search draws: the words it states and the ids it links, as the scene draws them, undefined without a search.
@@ -1689,9 +1742,104 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  Following does NOT re-centre here: a settle is not a choice the reader made, and re-centring on one would undo
 	 *  a pan or an orbit the moment the layout came to rest. */
 	private onLayoutSettled(): void {
+		if (this.mode.usesMapSurface && this.#mapSurface !== undefined) this.#refreshMap();
+		const awaitingMap = this.mode.usesMapSurface && this.#mapSurface === undefined;
+		if (this.#morphAnchor !== undefined && !awaitingMap) {
+			this.#applyMorphAnchor(true);
+			this.#morphAnchor = undefined;
+		}
 		this.cameraCtl.settled();
 		this.updateLaneAxis();
 		if (this.#search !== undefined) this.showSearchNode(); // the found nodes moved: the node and its links follow where they stop
+	}
+
+	/** Lazily imports `./map-surface.js` once when `VIEW.map` is first selected, then builds placement and runs `relayout`. */
+	#ensureMapSurface(): void {
+		if (this.#mapSurface !== undefined || this.#mapLoading !== undefined) return;
+		this.#mapLoading = loadMapSurface()
+			.then(({ createMapSurface }) => {
+				this.#mapSurface = createMapSurface({ three: () => aframeThree(), parent: () => this.enclosureParent(), laidOut: () => this.markDirty(WAKE_LABEL) });
+				if (this.mode.usesMapSurface) {
+					this.#refreshMap();
+					this.graph?.linkWidth((l) => this.mode.linkWidth(l));
+					this.relayout();
+				}
+			}, refusalShown)
+			.finally(() => {
+				this.#mapLoading = undefined;
+			});
+	}
+
+	/** Catalog adapter exposing each type's declared property relations and edge declarations for spatial placement. */
+	#spatialCatalog(): TSpatialCatalog {
+		return {
+			typeMeta: (type) => {
+				if (!hasCatalog()) return undefined;
+				const info = catalog().type(type);
+				if (info === undefined) return undefined;
+				return { rels: info.properties, edges: info.declared.edges };
+			},
+		};
+	}
+
+	/** Recomputes flat map placement, summary, and overlay geometry from the visible model and active selection. */
+	#refreshMap(): void {
+		const surface = this.#mapSurface;
+		if (surface === undefined) return;
+		const { nodes, edges } = this.visibleModel();
+		const placement = surface.place(nodes, edges, this.#spatialCatalog());
+		this.#mapPlacement = placement;
+		this.#mapLegend = surface.legend(placement);
+		this.#mapSummary = surface.summary(placement, this.selectedSubject);
+		surface.draw({
+			palette: this.palette,
+			map: placement.map,
+			shapes: placement.shapes,
+			selectedId: this.selectedSubject,
+			stationBounds: placement.stationBounds,
+			unplacedCount: unplacedIdsOf(placement.places).length,
+		});
+		this.markDirty(WAKE_LABEL);
+		this.requestUpdate();
+	}
+
+	#clearMap(): void {
+		this.#mapSurface?.clear();
+		this.#mapPlacement = undefined;
+		this.#mapLegend = undefined;
+		this.#mapSummary = undefined;
+	}
+
+	/** Intersects a pointer ray with the `z = 0` flat map plane and returns the containing region's graph node, if any. */
+	#pickMapRegion(point: TClientPoint, rect: DOMRect): FGNode | undefined {
+		if (!this.mode.usesMapSurface || this.#mapSurface === undefined || this.#mapPlacement === undefined || this.#mapPlacement.shapes.length === 0) return undefined;
+		const cam = this.fgCamera;
+		const m = cam?.matrixWorld?.elements;
+		if (cam === undefined || m === undefined) return undefined;
+		const ndc = clientToNdc(point, rect);
+		const { right, up, back } = cameraBasis(m);
+		const tanHalf = Math.tan((cam.fov * Math.PI) / 360);
+		const rx = -back.x + ndc.x * tanHalf * cam.aspect * right.x + ndc.y * tanHalf * up.x;
+		const ry = -back.y + ndc.x * tanHalf * cam.aspect * right.y + ndc.y * tanHalf * up.y;
+		const rz = -back.z + ndc.x * tanHalf * cam.aspect * right.z + ndc.y * tanHalf * up.z;
+		if (Math.abs(rz) < 1e-6) return undefined;
+		const t = -m[14] / rz;
+		if (t <= 0) return undefined;
+		const hitId = this.#mapSurface.pickShape(m[12] + t * rx, m[13] + t * ry, this.#mapPlacement.shapes, this.#mapPlacement.map);
+		return hitId === undefined ? undefined : this.nodeMap.get(hitId);
+	}
+
+	/** Keeps the held record at its pre-transition screen pixel during and at the end of a view switch. */
+	#applyMorphAnchor(record = false): void {
+		const anchor = this.#morphAnchor;
+		if (anchor === undefined) return;
+		const node = this.nodeMap.get(anchor.id);
+		if (node === undefined || !isPlaced(node)) return;
+		this.cameraCtl.holdPointAtPixel(node, anchor.px, this.mode.reframe);
+		if (record) {
+			const now = this.pick.project(anchor.id);
+			if (now !== null) recordViewBlip(this, GRAPH_MORPH_BLIP, Math.hypot(now.x - anchor.px.x, now.y - anchor.px.y), { node: anchor.id, to: this.config.viewType });
+		}
 	}
 
 	/** Draw the ruler of a view that places records by their dates, and take it off screen for one that does not, so a
@@ -1753,6 +1901,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const whole = this.graphJsonLd();
 		return {
 			...whole,
+			...(this.#mapSummary === undefined ? {} : { description: this.#mapSummary }),
 			[PAGE_TERMS.next]: readsEveryStatement({ perTypeLimit: this.model.perTypeLimit, accessLevel: appAccessLevel(), window: this.model.window }),
 			items: statedAboutFirst(whole.items, this.activeSubject),
 		};

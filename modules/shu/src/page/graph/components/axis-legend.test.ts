@@ -81,4 +81,30 @@ describe("the calendar's axis legend", () => {
 		const { lines } = rendered({ ...LEGEND, effort: { ms: 0, records: [] }, forecast: undefined, undated: [] });
 		expect(lines).toEqual(["4 records from 2026-12-09 to 2026-12-14."]);
 	});
+
+	it("renders flat map counts and capped human-readable density areas as links without raw geohash codes", () => {
+		const out = rendered({
+			placed: ["toronto", "paris"].map(action),
+			unplaced: [action("hidden")],
+			cells: [
+				{ cell: "dpz", label: "43.6°N, 79.4°W", records: [action("toronto")] },
+				{ cell: "u09", label: "48.9°N, 2.4°E", records: [action("paris")] },
+			],
+			omittedCells: 2,
+			attribution: "Natural Earth 1:110m Cultural & Physical Vectors (Public Domain, world-atlas@2.0.2)",
+		});
+		expect(out.lines).toEqual([
+			"2 placed records, 1 out of the picture.",
+			"Areas: 43.6°N, 79.4°W: 1; 48.9°N, 2.4°E: 1; and 2 more areas.",
+			"Natural Earth 1:110m Cultural & Physical Vectors (Public Domain, world-atlas@2.0.2).",
+		]);
+		expect(out.links).toEqual([
+			["placed", "2 placed records", ["toronto", "paris"]],
+			["outOfPicture", "1 out of the picture", ["hidden"]],
+			["cell-dpz", "43.6°N, 79.4°W: 1", ["toronto"]],
+			["cell-u09", "48.9°N, 2.4°E: 1", ["paris"]],
+		]);
+		expect(out.lines.join(" ")).not.toContain("dpz");
+		expect(out.lines.join(" ")).not.toContain("u09");
+	});
 });

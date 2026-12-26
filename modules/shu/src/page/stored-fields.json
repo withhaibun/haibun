@@ -353,7 +353,8 @@
 					"gantt",
 					"calendar",
 					"sequence",
-					"spine"
+					"spine",
+					"map"
 				]
 			},
 			"flatten": {

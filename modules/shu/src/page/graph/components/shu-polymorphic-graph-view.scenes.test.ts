@@ -31,10 +31,9 @@ import { HISTORY, navigate, route } from "../../controllers/route-controller.js"
 // jsdom draws no WebGL, so the scene is an element that takes what the view hands it and draws nothing.
 vi.mock("./scene.js", () => {
 	const takes = Object.fromEntries(
-		["arrangeModel", "fitGraph", "flushRepaint", "setConfig", "setModel", "setPreview", "setSearch", "setSelectedSubject", "setTimeCursorValue", "setUserPins"].map((name) => [
-			name,
-			() => undefined,
-		]),
+		["activeNodeId", "arrangeModel", "fitGraph", "flushRepaint", "setConfig", "setModel", "setPreview", "setSearch", "setSelectedSubject", "setTimeCursorValue", "setUserPins"].map(
+			(name) => [name, () => undefined],
+		),
 	);
 	class Scene extends HTMLElement {}
 	Object.assign(Scene.prototype, takes);
