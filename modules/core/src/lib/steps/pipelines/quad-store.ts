@@ -63,7 +63,7 @@ import {
 	type THeldRecord,
 	type TReadDeclarations,
 } from "../../records/derivations/read-records.js";
-import { heldLevels, quadsOfRead, recordsNamed, unreadRecords, withHeldCards, type TRecordReader } from "../../records/pipelines/record-reads.js";
+import { heldLevels, quadsOfRead, readOneOver, recordsNamed, unreadRecords, withHeldCards, type TRecordReader } from "../../records/pipelines/record-reads.js";
 import { readIdOf } from "../../records/derivations/record-iri.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
@@ -86,7 +86,7 @@ import {
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import { comparesHeld, leveledUnit, SERVED_LEVELS, writesHeldRecord, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
-import { EDGE_TARGET, edgesStating, ownedTogether } from "../../records/derivations/edge-declarations.js";
+import { EDGE_TARGET, edgesStating, withTheirParts } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, recordNode, type TPart, type TStatedPart, type TStatedUnit, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { copiesRecords, runEngineCopy } from "../../records/domains/engine-writes.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
@@ -117,9 +117,12 @@ export const heldByStoreLabel = (label: string, backed: boolean): string => `${l
 /** The refusal of a record whose parts more than one store holds, naming the store that holds each type. */
 export const ownedByDifferentStoresRefusal = (record: TRecordName, held: readonly string[]): string =>
 	`${record.label} "${record.id}" owns records that different stores hold: ${held.join(", ")}. Register one store for every type of the unit`;
+/** The refusal of a write whose record's type was routed to a backing store after the write began and before it was applied. */
+export const routedSinceRefusal = (record: TRecordName): string =>
+	`${record.label} records were routed to another store while the write of ${record.label} "${record.id}" was in progress, so nothing is written. Write it again`;
 /** The field of a registration that names the types it routes. */
 const ROUTED_TYPES_FIELD = "types";
-/** The issue of a registration that routes a type without each type that owns it or that it owns. */
+/** The issue of a registration that routes a type without its parts, or without a type whose held records own the routed ones. */
 export const ROUTED_APART_ISSUE = "routed-apart-from-its-parts";
 /** The refusal of a registration that routes `routed` to a store and leaves `apart` in another, whose records own the routed ones or are their parts. */
 export const routedApartRefusal = (routed: readonly string[], apart: readonly string[]): string =>
@@ -232,17 +235,16 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	// C-DECISION: a store another instance serves states itself what writes a record there, so a record moved into one names this instance's work there as its writer, as each record this
 	// instance writes there does. It refuses a record whose key reads the step that generated it, so it isn't registered for that type once this store holds such records.
 	async registerStore(store: IQuadStore, namedGraphs: string[]): Promise<void> {
-		const types = this.declarations?.().types ?? [];
-		const together = ownedTogether(namedGraphs, types, (label) => this.partDeclaration(label)?.edges);
-		const apart = [...together].filter(
-			(label) => types.includes(label) && !namedGraphs.includes(label) && this.storeFor(label) !== store && this.derivedReaderOf(label) === undefined,
-		);
+		const backed = await this.heldInBacking(namedGraphs);
+		// Nothing awaits from this check until the types are routed, so a write in progress is applied before the check reads it, or finds the route.
+		const apart = this.apartFrom(store, namedGraphs, backed);
 		if (apart.length > 0) throw refusalError(fieldRefusal(ROUTED_TYPES_FIELD, ROUTED_APART_ISSUE), routedApartRefusal(namedGraphs, apart));
 		// The store writes a reference with the edge that reaches it, so a reference this one marks isn't moved as a record.
 		const held = targetsFirst(recordsOfQuads(namedGraphs.flatMap((ng) => [...this.quads.ofGraph(ng)].filter((q) => !marksReference(q)))));
+		const earlier = namedGraphs.map((ng) => ({ ng, routed: this.chain.routing.get(ng) }));
 		for (const ng of namedGraphs) this.chain.routing.set(ng, store);
-		// A store that refuses a record this one holds isn't registered: this one keeps every record it holds, so the
-		// next write of one of them reads it here, and the caller receives the store's refusal.
+		// A store that refuses a record this one holds isn't registered: this one keeps every record it holds and each type the route it had, so the
+		// next write of one of them reads it where it is held, and the caller receives the store's refusal.
 		try {
 			for (const { label, id, fields, edges, level } of held) {
 				const stated = store.isRemote ? edges.filter(({ rel }) => !PROVENANCE_RELS.has(rel)) : edges;
@@ -250,10 +252,33 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 				await (store.isRemote ? store.merge(node) : runEngineCopy(() => store.merge(node)));
 			}
 		} catch (err) {
-			this.unregisterStore(store);
+			for (const { ng, routed } of earlier) routed === undefined ? this.chain.routing.delete(ng) : this.chain.routing.set(ng, routed);
 			throw err;
 		}
 		for (const ng of namedGraphs) this.quads.removeWhere(this.quads.ofGraph(ng), () => true);
+	}
+
+	/** Returns those of `labels` whose records a backing store holds. */
+	private async heldInBacking(labels: readonly string[]): Promise<ReadonlySet<string>> {
+		const asInstance = this.levels?.asInstance ?? ((read) => read());
+		const held = new Set<string>();
+		for (const label of labels.filter((routed) => this.storeFor(routed) !== undefined))
+			if ((await asInstance(() => readOneOver(this, { label, accessLevel: AccessQuery.all }, 0))).length > 0) held.add(label);
+		return held;
+	}
+
+	/** Returns the types that a route of `labels` to `store` would hold apart from them: each type of their parts, and each type whose held records own parts of theirs, where a backing store holds
+	 *  records of the types `backed`. A type that could own one and doesn't yet stays where it is, and a write of such a record is refused as one that two stores would hold. */
+	private apartFrom(store: IQuadStore, labels: readonly string[], backed: ReadonlySet<string>): string[] {
+		const types = this.declarations?.().types ?? [];
+		const edgesOf = (label: string) => this.partDeclaration(label)?.edges;
+		// C-DECISION: a backing store reads its quads by a record, so where one holds the owner's type and holds a part, the owner is taken as one that owns it.
+		const owns = (label: string, rel: string, part: string): boolean =>
+			this.storeFor(label) === undefined ? [...this.quads.ofGraph(label)].some(({ predicate }) => predicate === rel) : backed.has(part);
+		const owners = labels.flatMap((part) => edgesStating("owns", part, types, edgesOf).flatMap(({ label, rel }) => (owns(label, rel, part) ? [label] : [])));
+		return [...new Set([...withTheirParts(labels, edgesOf), ...owners])].filter(
+			(label) => types.includes(label) && !labels.includes(label) && this.storeFor(label) !== store && this.derivedReaderOf(label) === undefined,
+		);
 	}
 
 	/**
@@ -486,6 +511,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	/** Checks and applies a unit's changes to this store's own layer, and returns its written record: the part of `applyOwnWhole` that
 	 *  runs in the transaction. */
 	private applyOwn(stated: TStatedUnit, taken: () => ReturnType<typeof takenValues> | undefined, backed: ReadonlyMap<string, AccessLevel>): TWrittenRecord {
+		// A store can be registered while a check of the unit awaits a read, so the route is read again where nothing awaits.
+		if (this.backingOf(stated) !== undefined) throw new Error(routedSinceRefusal(stated.record));
 		const unit = this.writableOwnUnit(stated);
 		this.versions.check([{ name: unit.record, version: unit.version, held: comparesHeld(stated, this.levelRule(), this.recordLevelOf(unit.record)), taken }]);
 		const parts = unit.parts.map((part) => ({ part: this.keepingForms(part), held: this.holds(part) }));

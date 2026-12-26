@@ -9,7 +9,16 @@ import { Access, BODY_LABEL, NOTE_LABEL, LinkRelations, noteDomainDefinition, Ac
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { ChangedSinceRead, referenceTo, WRITE_VERB, type TUnitWrite } from "../../records/domains/unit.js";
-import { heldByStoreLabel, newStoreChain, ownedByDifferentStoresRefusal, QuadStore, ROUTED_APART_ISSUE, routedApartRefusal, unheldTargetRefusal } from "./quad-store.js";
+import {
+	heldByStoreLabel,
+	newStoreChain,
+	ownedByDifferentStoresRefusal,
+	QuadStore,
+	ROUTED_APART_ISSUE,
+	routedApartRefusal,
+	routedSinceRefusal,
+	unheldTargetRefusal,
+} from "./quad-store.js";
 import { EDGE_RANGE_ISSUE, embeddedTypeRefusal, unownedEmbeddingRefusal } from "../../records/derivations/unit-parts.js";
 import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
@@ -18,6 +27,7 @@ import { WIDER_THAN_EDGE_TARGET } from "../../records/derivations/level-bounds.j
 import { declaredTypes, inTestStep, OPEN_TEST_LEVELS, storeDeclaring, storeOfDomains, TEST_LEVELS } from "../../test/declared-types.js";
 import type { IQuadStore } from "../ports.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
+import { errorDetail } from "../../domains/util.js";
 import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
 
 const NOTE = "Note";
@@ -213,23 +223,58 @@ describe("a unit the in-memory store writes", () => {
 		);
 	});
 
-	it("routes a type with each type that owns it and that it owns, and refuses a route that leaves one of them in another store", async () => {
+	it("refuses a write that began before its record's type, or a part's, was routed to another store", async () => {
+		const CASE = "Case";
+		const types = () => declaredTypes({ [CASE]: { edges: edgeDeclarationsOf({ holds: { range: NOTE, owns: true } }) }, ...NOTES });
+		const [store, backing] = [new QuadStore(newStoreChain(), undefined, types), new QuadStore(newStoreChain(), undefined, types)];
+		await store.create({ "@type": NOTE, id: "n1", accessLevel: Access.private });
+		const messageOf = (write: Promise<string>) => write.then(() => undefined, errorDetail);
+		const begun = [
+			store.create({ "@type": CASE, id: "k1", holds: referenceTo(NOTE, "n1"), accessLevel: Access.private }),
+			store.create({ "@type": NOTE, id: "n2", accessLevel: Access.private }),
+		].map(messageOf);
+		await store.registerStore(backing, [NOTE]);
+		const spanning = ownedByDifferentStoresRefusal({ label: CASE, id: "k1" }, [heldByStoreLabel(CASE, false), heldByStoreLabel(NOTE, true)]);
+		expect(await Promise.all(begun)).toEqual([spanning, routedSinceRefusal({ label: NOTE, id: "n2" })]);
+		expect([await store.query({ subject: "k1" }), await store.query({ subject: "n2" })], "neither is held").toEqual([[], []]);
+	});
+
+	it("keeps the route each type had where the store of a later route refuses a record", async () => {
+		const APART = "Apart";
+		const types = () => declaredTypes({ ...NOTES, [APART]: { edges: {} } });
+		const [store, backing, refusing] = [0, 1, 2].map(() => new QuadStore(newStoreChain(), undefined, types)) as [QuadStore, QuadStore, QuadStore];
+		await store.create({ "@type": APART, id: "a1", accessLevel: Access.private });
+		await store.registerStore(backing, [NOTE]);
+		await store.create({ "@type": NOTE, id: "n1", title: "kept", accessLevel: Access.private });
+		refusing.merge = () => Promise.reject(new Error("refused"));
+		await expect(store.registerStore(refusing, [NOTE, APART])).rejects.toThrow("refused");
+		expect(await store.get("n1", "title", NOTE)).toBe("kept");
+		expect(await store.query({ subject: "a1", namedGraph: APART })).not.toEqual([]);
+	});
+
+	it("routes a type with its parts and with each type that owns a held record of it, and refuses a route that leaves one of them in another store", async () => {
 		const [CASE, CARD, APART] = ["Case", "Card", "Apart"];
 		const owning = (range: string) => ({ edges: edgeDeclarationsOf({ holds: { range, owns: true } }) });
 		const types = () => declaredTypes({ [CASE]: owning(CARD), [CARD]: owning(NOTE), ...NOTES, [APART]: { edges: {} } });
 		const [store, backing] = [new QuadStore(newStoreChain(), undefined, types), new QuadStore(newStoreChain(), undefined, types)];
 		await store.create({ "@type": CARD, id: "c1", holds: { id: "n1", title: "part", accessLevel: Access.private }, accessLevel: Access.private });
 		for (const [routed, apart] of [
-			[[NOTE], [CARD, CASE]],
+			[[NOTE], [CARD]],
 			[[CASE], [CARD, NOTE]],
-			[[CARD, NOTE], [CASE]],
 		] as const) {
 			const refused = store.registerStore(backing, [...routed]);
 			await expect(refused, routed.join()).rejects.toMatchObject({ ...fieldRefusal("types", ROUTED_APART_ISSUE), message: routedApartRefusal(routed, apart) });
 		}
 		expect([await store.get("n1", "title", NOTE), await backing.query({})], "a refused route moves nothing").toEqual(["part", []]);
-		await store.registerStore(backing, [CASE, CARD, NOTE]);
+		await store.registerStore(backing, [CARD, NOTE]);
 		await store.registerStore(backing, [NOTE]);
+		const beside = store.create({ "@type": CASE, id: "k1", holds: { id: "c2", accessLevel: Access.private }, accessLevel: Access.private });
+		await expect(beside, "a record that would own one of another store").rejects.toThrow(
+			ownedByDifferentStoresRefusal({ label: CASE, id: "k1" }, [heldByStoreLabel(CARD, true), heldByStoreLabel(CASE, false)]),
+		);
+		await expect(store.registerStore(new QuadStore(newStoreChain(), undefined, types), [NOTE]), "a part whose owner another store holds").rejects.toMatchObject(
+			fieldRefusal("types", ROUTED_APART_ISSUE),
+		);
 		await store.registerStore(new QuadStore(newStoreChain(), undefined, types), [APART]);
 		expect(await backing.get("n1", "title", NOTE)).toBe("part");
 	});

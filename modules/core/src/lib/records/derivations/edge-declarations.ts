@@ -63,18 +63,11 @@ export const edgesStating = (
 		return edges === undefined ? [] : Object.entries(edges).flatMap(([rel, declared]) => (declared[states] && reaches(declared, target) ? [{ label, rel }] : []));
 	});
 
-/** Returns the types `labels` and each of `types` whose records own theirs or are owned by theirs, through any number of types, by the edges that `edgesOf` returns. */
-export function ownedTogether(
-	labels: readonly string[],
-	types: readonly string[],
-	edgesOf: (label: string) => Readonly<Record<string, TEdgeDeclaration>> | undefined,
-): ReadonlySet<string> {
-	const together = new Set(labels);
-	for (const label of together) {
-		for (const owner of edgesStating("owns", label, types, edgesOf)) together.add(owner.label);
-		for (const { owns, ranges } of Object.values(edgesOf(label) ?? {})) if (owns) for (const owned of ranges) together.add(owned);
-	}
-	return together;
+/** Returns the types `labels` and each type whose records are parts of theirs, through any number of types, by the edges that `edgesOf` returns. */
+export function withTheirParts(labels: readonly string[], edgesOf: (label: string) => Readonly<Record<string, TEdgeDeclaration>> | undefined): ReadonlySet<string> {
+	const held = new Set(labels);
+	for (const label of held) for (const { owns, ranges } of Object.values(edgesOf(label) ?? {})) if (owns) for (const part of ranges) held.add(part);
+	return held;
 }
 
 /** What a write reads of a type's declaration: the field that identifies a record, the fields its schema holds, the fields that
