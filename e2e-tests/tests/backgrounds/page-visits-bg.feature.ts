@@ -10,8 +10,8 @@ const { given } = withAction(new VariablesStepper());
 
 /** The web server route that serves the pages. */
 export const PAGES_ROUTE = "/static";
-/** The directory under the test files that holds the pages. */
-export const PAGES_DIRECTORY = "page-visits";
+/** The directory that holds the pages, from the group's own. */
+export const PAGES_DIRECTORY = "files/page-visits";
 export const knowsTheSitePages = "Knows the site pages";
 export const pagesVisited = "pagesVisited";
 export const haibunUrl = "haibunUrl";

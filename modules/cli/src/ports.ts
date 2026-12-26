@@ -6,6 +6,7 @@
  */
 import type { TRunSubject } from "./domains/run-subject.js";
 import type { TTestSubjectKind } from "@haibun/core/lib/domains/earl.js";
+import type { THostPaths } from "@haibun/core/lib/domains/confine-path.js";
 import type { TResolveOrigin } from "@haibun/core/lib/domains/declared-at.js";
 import type { TGrants, TPermittedOutput } from "./domains/permission.js";
 import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -57,9 +58,9 @@ export type TProcesses = {
 	occupant(port: number): Promise<string | undefined>;
 };
 
-/** The file system a run reads its configurations, policies and environment files through, and removes what a config clears
- *  through, and where a package's export is, which a config names as the config it extends and a command line names as a base. */
-export type TConfigFiles = TFileSystem & Pick<typeof nodeFS, "rmSync"> & { packageLocation(name: string, from: string): string };
+/** The file system a run reads its configurations, policies and environment files through, makes the directories a
+ *  config states and removes what a config clears through, and where a package's export is, which a config names as the config it extends and a command line names as a base. */
+export type TConfigFiles = TFileSystem & Pick<typeof nodeFS, "mkdirSync" | "rmSync"> & { packageLocation(name: string, from: string): string };
 
 /** The ports a run of the cli reads and writes. */
 export type TCliPorts = {
@@ -69,6 +70,7 @@ export type TCliPorts = {
 	actualities: TActualities;
 	clock: TClock;
 	resolveOrigin: TResolveOrigin;
+	hostPaths: THostPaths;
 	/** The ports of the read of a record's staleness and held correction to the call in force, which the records' composition root builds. */
 	recordStatesPorts: TRecordStatesPorts;
 	prompter: IPrompter;

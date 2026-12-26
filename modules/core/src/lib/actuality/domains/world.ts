@@ -7,7 +7,7 @@ import type { TCause, TFeatureEffects, TFeatureTrace } from "./feature-trace.js"
 import type { Prompter } from "../../prompts/pipelines/prompter.js";
 import type { IEventLogger } from "../../steps/ports.js";
 import type { TStepResult, TFeatureSteps } from "../../domains/protocol.js";
-import { CONTINUE_AFTER_ERROR, INHERITED_OPTIONS, LOGIC_STEPPER, NDJSON, ShownLogLevelSchema } from "../../domains/protocol.js";
+import { CONTINUE_AFTER_ERROR, INHERITED_OPTIONS, LOGIC_STEPPER, NDJSON, READ_DIRECTORIES, ShownLogLevelSchema, WRITE_DIRECTORIES } from "../../domains/protocol.js";
 import type { Representations } from "../../records/domains/representations.js";
 import type { TRecordNamespace, TRegisteredDomain } from "../../domains/resources.js";
 import type { StepRegistry } from "../../steps/pipelines/step-registry.js";
@@ -18,6 +18,7 @@ import type { StepLevels } from "../machines/step-levels.js";
 import type { TLevelRecords } from "../pipelines/move-actuality.js";
 import type { TDigest } from "../../domains/digest.js";
 import type { TClock, TProver, TRecordStatesPorts } from "../ports.js";
+import type { THostPaths } from "../../domains/confine-path.js";
 import type { TResolveOrigin } from "../../domains/declared-at.js";
 import type { TDeclaredQuorum } from "../../domains/quorum.js";
 
@@ -32,6 +33,8 @@ export type TWorld = {
 	clock: TClock;
 	/** Resolves where declareDomain was called to the module's source, as its package names it, which actuality's composition root builds. */
 	resolveOrigin: TResolveOrigin;
+	/** The host's entries, by which a path a caller states is judged, which actuality's composition root builds. */
+	hostPaths: THostPaths;
 	/** The ports of the read of a record's staleness and held correction to the call in force, which the records' composition root builds.
 	 *  X-DECISION: the world carries them, as it carries the clock, since a variable's path reads them and a pipeline doesn't import a root. */
 	recordStatesPorts: TRecordStatesPorts;
@@ -142,6 +145,9 @@ export const BaseOptionsSchema = z.strictObject({
 	SITE_KEY: z.string().optional(),
 	/** The module options a supervisor's environment passed to this run. */
 	[INHERITED_OPTIONS]: z.array(z.string()).optional(),
+	/** The directories whose files a step may read, and may write, by a path its caller states. Unset, a step opens no such file. */
+	[READ_DIRECTORIES]: z.array(z.string()).optional(),
+	[WRITE_DIRECTORIES]: z.array(z.string()).optional(),
 	/** A policy of runs, as "place dir:access[,dir:access]". */
 	RUN_POLICY: z.string().optional(),
 	/** The directory where a recording's container mounts the project, from which a run writes the paths it reports. */

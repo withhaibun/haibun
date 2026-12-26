@@ -19,7 +19,8 @@ import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
 import { featureTestId } from "@haibun/core/lib/records/domains/suite.js";
 import { taskStatesPorts } from "@haibun/core/lib/records/root.js";
-import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { unheldRepositoryRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
+import { failWithDefaults, passWithDefaults, reachingFiles } from "@haibun/core/lib/test/lib.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { runSubject } from "./adapters/run-subject.js";
 import { BASES_SEPARATOR, noCheckoutRefusal } from "./adapters/actualities.js";
@@ -64,13 +65,11 @@ describe("a repository's test results", () => {
 			{ [PASSED]: passed, [FAILED]: passed, [NOT_RUN]: { ...passed, present: false } },
 			{ [PASSED]: { ...failed, present: false }, [FAILED]: failed },
 		]);
-		const { world } = await passWithDefaults(`at access public, import the test results of repository "${dir}"\ngiven unification as show unification`, [
-			Haibun,
-			VariablesStepper,
-			WayfareStepper,
-			LogicStepper,
-			ResultsStepper,
-		]);
+		const { world } = await passWithDefaults(
+			`at access public, import the test results of repository "${dir}"\ngiven unification as show unification`,
+			[Haibun, VariablesStepper, WayfareStepper, LogicStepper, ResultsStepper],
+			{ options: reachingFiles({ read: [dir] }), moduleOptions: {} },
+		);
 		const runs = await readSuiteRuns(taskStatesPorts(world));
 		if ("refused" in runs) throw new Error("the read of the results was refused");
 		expect(runs.configs).toEqual([runSubject(config, TEST_SUBJECT_KIND.config).id]);
@@ -94,7 +93,10 @@ describe("a repository's test results", () => {
 
 	it("are read where a run named a base this checkout doesn't hold, such as a library linked under the group's directory, which holds no feature here", async () => {
 		const { dir } = aRepository([{ [PASSED]: { status: RECORDED_STATUS.completed, present: true } }], ["tests", "tests/node_modules/@haibun/library/waypoints"]);
-		const { world } = await passWithDefaults(`import the test results of repository "${dir}"`, [Haibun, ResultsStepper]);
+		const { world } = await passWithDefaults(`import the test results of repository "${dir}"`, [Haibun, ResultsStepper], {
+			options: reachingFiles({ read: [dir] }),
+			moduleOptions: {},
+		});
 		const runs = await readSuiteRuns(taskStatesPorts(world));
 		if ("refused" in runs) throw new Error("the read of the results was refused");
 		expect(runs.features.map(({ path: at, outcome }) => ({ at, outcome }))).toEqual([{ at: PASSED, outcome: EARL_OUTCOME.passed }]);
@@ -102,13 +104,22 @@ describe("a repository's test results", () => {
 
 	it("leave out a feature whose file the repository no longer holds", async () => {
 		const { dir } = aRepository([{ [GONE]: { status: RECORDED_STATUS.completed, present: false } }]);
-		const { world } = await passWithDefaults(`import the test results of repository "${dir}"`, [Haibun, ResultsStepper]);
+		const { world } = await passWithDefaults(`import the test results of repository "${dir}"`, [Haibun, ResultsStepper], {
+			options: reachingFiles({ read: [dir] }),
+			moduleOptions: {},
+		});
 		expect(await readSuiteRuns(taskStatesPorts(world))).toEqual({ configs: [], features: [], waypoints: [] });
 	});
 
-	it("aren't read from a directory outside a git checkout", async () => {
-		const dir = testTempDir("haibun-no-checkout-");
-		const result = await failWithDefaults(`import the test results of repository "${dir}"`, [Haibun, ResultsStepper]);
-		expect(JSON.stringify(result.featureResults[0]?.stepResults)).toContain(noCheckoutRefusal(dir));
+	it("aren't read from a directory outside a git checkout, nor from one whose .git holds no repository", async () => {
+		const importedFrom = async (dir: string) => {
+			const importing = `import the test results of repository "${dir}"`;
+			const result = await failWithDefaults(importing, [Haibun, ResultsStepper], { options: reachingFiles({ read: [dir] }), moduleOptions: {} });
+			return result.featureResults[0]?.stepResults.map(({ errorMessage }) => errorMessage).join();
+		};
+		const [outside, empty] = [testTempDir("haibun-no-checkout-"), testTempDir("haibun-empty-git-")];
+		nodeFS.mkdirSync(path.join(empty, ".git"));
+		expect(await importedFrom(outside)).toContain(unheldRepositoryRefusal(outside));
+		expect(await importedFrom(empty)).toContain(noCheckoutRefusal(empty));
 	});
 });

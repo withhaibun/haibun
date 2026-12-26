@@ -6,10 +6,8 @@ import type { Frame, Page, Response } from "playwright";
 import { actionNotOK, jsonArtifact } from "@haibun/core/lib/domains/util.js";
 import { OK, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import type { BrowserSession } from "./browser-session.js";
-import type { TWorld } from "@haibun/core/lib/world.js";
 import { attempted } from "./locate.js";
 import { PAGE_USE, type TPageUse } from "./page-hold.js";
-import { PageOpening } from "./page-opening.js";
 
 const DOM_READY_TIMEOUT_MS = 1900;
 const RENDER_SETTLE_MS = 200;
@@ -43,17 +41,16 @@ const moveUse = (inDocument: boolean): TPageUse => (inDocument ? PAGE_USE.input 
 /** Goes to `name`, resolving a relative link against the page's address, as a page's own links are written. A response that
  *  isn't OK fails the step with its status and headers. A navigation that changes only the fragment stays in the document and
  *  holds, since its response is null, and the page's own script may rewrite the fragment it reads. */
-export const goTo = (world: TWorld, session: BrowserSession, name: string): Promise<TActionResult> =>
+export const goTo = (session: BrowserSession, name: string): Promise<TActionResult> =>
 	attempted(`go to ${name}`, async () => {
 		const { response, inDocument } = await session.withPage(async (page) => {
 			const address = URL.parse(name, page.url());
-			if (!address) throw new Error(`"${name}" isn't an address, and can't be resolved relative to the page's address ${page.url()}`);
-			const opening = new PageOpening(world);
-			opening.require(address);
+			if (!address) throw new Error(`"${name}" isn't an address, and can't be resolved relative to the page's address`);
+			session.opening.require(address);
 			const inDocument = isFragmentNavigation(page.url(), address);
-			const go = () => opening.through(page, address, () => navigate(page, (options) => page.goto(address.href, options)));
+			const go = () => session.opening.through(page, address, () => navigate(page, (options) => page.goto(address.href, options)));
 			return { response: await session.withPage(go, moveUse(inDocument)), inDocument };
-		}, PAGE_USE.read);
+		}, PAGE_USE.address);
 		if (inDocument) return OK;
 		if (response === null) return actionNotOK(`Did not go to ${name}: the navigation returned without a response`);
 		if (response.ok()) return OK;
@@ -94,7 +91,7 @@ const goThroughHistory = (session: BrowserSession, way: keyof typeof HISTORY_STE
 				page.off("framenavigated", note);
 			}
 			if (!navigated.includes(page.mainFrame())) throw new Error(noPageSaid(way));
-		}, PAGE_USE.read),
+		}, PAGE_USE.address),
 	);
 export const goBack = (session: BrowserSession): Promise<TActionResult> => goThroughHistory(session, "back");
 export const goForward = (session: BrowserSession): Promise<TActionResult> => goThroughHistory(session, "forward");

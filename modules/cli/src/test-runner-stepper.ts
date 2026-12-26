@@ -47,9 +47,9 @@ import { bareMethodName, hostOfMethodName, hostScopedMethodName } from "@haibun/
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { isLevelEnd } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { locatedConfig, ownEvidencePorts } from "./root.js";
-import { DOMAIN_FILE_PATH, refDomainKey } from "@haibun/core/lib/domains/domains.js";
+import { refDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { earlDomainDefinitions, TEST_CASE_DOMAIN } from "@haibun/core/lib/domains/earl.js";
-import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareSteps, keepsNothing } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { FORKS_HAIBUN } from "./domains/permission.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -288,6 +288,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		RUN_FROM: {
 			desc: "working directory of a test run, where it differs from the base. Set it to the parent of a base whose config names steppers by paths relative to that parent. The base's own command line starts in that parent too",
 			parse: (input: string) => ({ result: input }),
+			keeps: keepsNothing,
 		},
 		RUN_STANDS: {
 			desc: "keep a test run up after its features finish, with its port still open for askTestRun. RUN_PORT sets a test run's port whether or not it stays up, so RUN_PORT alone moves a test run off a busy port",
@@ -339,7 +340,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		{
 			runTest: {
 				processGrants: FORKS_HAIBUN,
-				gwta: `run the tests in {where: ${DOMAIN_FILE_PATH}} matching {filter: ${RUN_DOMAIN.featureFilter}}`,
+				gwta: `run the tests in {where: ${RUN_DOMAIN.place}} matching {filter: ${RUN_DOMAIN.featureFilter}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
 				description:
 					"Start a test run of the named features. The products give its name and the id of its actuality's record, which the supervisor writes from the test run's events, so later findings can reference it. Only one test run is in flight at a time: starting another while one is in flight is refused with the id of that test run. Features that already ran with their dependencies as they are now don't run again until a dependency changes or a caller notes a change.",
@@ -363,7 +364,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			},
 			runAllTests: {
 				processGrants: FORKS_HAIBUN,
-				gwta: `run all the tests in {where: ${DOMAIN_FILE_PATH}}`,
+				gwta: `run all the tests in {where: ${RUN_DOMAIN.place}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
 				description:
 					"Start a test run of every feature in a directory. The products give its name and the id of its actuality's record. The limits of a filtered test run apply: one at a time, and not again until a dependency of the features changes.",
@@ -488,7 +489,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				},
 			},
 			noteSourceChanged: {
-				gwta: `note that {filter: ${RUN_DOMAIN.featureFilter}} in {where: ${DOMAIN_FILE_PATH}} has changed`,
+				gwta: `note that {filter: ${RUN_DOMAIN.featureFilter}} in {where: ${RUN_DOMAIN.place}} has changed`,
 				description:
 					"Note that a change was applied to the named features, so they run again even when their dependencies look unchanged, together with each feature that depends on what they write. Without this note, the supervisor refuses to run features again while their dependencies are unchanged, because that test run would repeat the last outcome whether it passed or failed.",
 				// The note clears the group's evidence in its repository's store of records, a file the feature's own store doesn't hold.
@@ -499,7 +500,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				},
 			},
 			noteEverythingChanged: {
-				gwta: `note that the tests in {where: ${DOMAIN_FILE_PATH}} have changed`,
+				gwta: `note that the tests in {where: ${RUN_DOMAIN.place}} have changed`,
 				description: "Notes the same change for every feature in a base. It is a separate step because an empty filter argument can't stand for every feature.",
 				contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 				action: async ({ where }) => {

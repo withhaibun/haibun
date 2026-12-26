@@ -1,14 +1,16 @@
 /** A download the page starts: expected before the action that causes it, and saved to a file once it arrives. */
 import { actionNotOK, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { OK, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
+import { PAGE_USE } from "./page-hold.js";
 import type { BrowserSession } from "./browser-session.js";
 
 /** Expects the page's next download. Waiting for an event isn't an action on the page, so it doesn't hold the page from the action that causes it. */
 export function expectDownload(session: BrowserSession): TActionResult {
 	// The wait's outcome is held as data, so the step that receives the download reads its failure.
-	session.expectedDownload = session.page().then(
-		(page) =>
-			page.waitForEvent("download").then(
+	const waiting = session.withPage((page) => ({ arrives: page.waitForEvent("download") }), PAGE_USE.read);
+	session.expectedDownload = waiting.then(
+		({ arrives }) =>
+			arrives.then(
 				(download) => ({ download }),
 				(error: unknown) => ({ failed: errorDetail(error) }),
 			),

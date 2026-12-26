@@ -10,11 +10,9 @@ import { streamSSE } from "hono/streaming";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { POLICY_HEADER, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
 import {
-	CHECK_MOUNT_AT_REQUIRED,
-	CHECK_RELATIVE_FOLDER_REQUIRED,
 	dotDotPathRefusal,
-	folderOutsideRefusal,
 	illegalPathCharactersRefusal,
+	MOUNT_AT_REQUIRED,
 	portNotWholeRefusal,
 	PURPOSE_DESCRIPTION_REQUIRED,
 	reservedPathRefusal,
@@ -36,7 +34,7 @@ import {
 	ROUTE_READS,
 	UNPROVED_BODY_LIMIT_BYTES,
 } from "../domains/web-server.js";
-import type { Context } from "../ports.js";
+import type { Context, TServedFolder } from "../ports.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { actionRefuted, actionUnresponsive } from "@haibun/core/lib/domains/util.js";
@@ -55,6 +53,8 @@ import { callerAt, inCall, inStep, readerAt, readingAt, runAuthorizedWith, runIn
 import { pageBound } from "@haibun/core/lib/quad-types.js";
 import { ACTION_BEGIN, REFUSED_INVOCATION, RPC_ROUTE } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
+/** A folder that serves every file it holds. */
+const whole = (folder: string): TServedFolder => ({ folder, entry: (name) => join(folder, name) });
 const P = { description: "test route" };
 /** The component whose route the suite serves, and the call its delegation holds: a read of private records. */
 const STATUS_LIST = "status-list";
@@ -480,40 +480,45 @@ describe("ServerHono", () => {
 		});
 	});
 
-	describe("checkAddStaticFolder", () => {
-		it("throws if folder missing", () => {
-			expect(() => server.checkAddStaticFolder("", "/static", P)).toThrow(CHECK_RELATIVE_FOLDER_REQUIRED);
-		});
-
-		it("throws if mountAt missing", () => {
-			expect(() => server.checkAddStaticFolder("public", "", P)).toThrow(CHECK_MOUNT_AT_REQUIRED);
+	describe("a folder it serves", () => {
+		it("is refused without the path it mounts at", () => {
+			expect(() => server.addFolder(whole(tmpdir()), "", P)).toThrow(MOUNT_AT_REQUIRED);
 		});
 
 		it("records a folder it serves as an Endpoint with its purpose, as a route is, and refuses one without a purpose", async () => {
-			server.addKnownStaticFolder(tmpdir(), "/files", { description: "files a test serves" });
+			server.addFolder(whole(tmpdir()), "/files", { description: "files a test serves" });
 			await new Promise((r) => setTimeout(r, 0)); // the mount's persist is fire-and-forget
 			expect(await recordOf(store, EndpointLabels.Endpoint, "/files", AccessQuery.all)).toMatchObject({ method: "GET", description: "files a test serves" });
-			expect(() => server.addKnownStaticFolder(tmpdir(), "/unstated", { description: "" })).toThrow(PURPOSE_DESCRIPTION_REQUIRED);
+			expect(() => server.addFolder(whole(tmpdir()), "/unstated", { description: "" })).toThrow(PURPOSE_DESCRIPTION_REQUIRED);
 		});
 
-		it("serves only a folder its base holds", () => {
-			const base = testTempDir("served-");
-			const held = serverOfTest(store, { base });
-			expect(() => held.checkAddStaticFolder("../..", "/out", P)).toThrow(folderOutsideRefusal("../..", base));
+		it("serves the file its entry finds for a name, and none where its entry finds none", async () => {
+			const folder = testTempDir("served-");
+			writeFileSync(join(folder, "a page.html"), "a page");
+			writeFileSync(join(folder, "kept.txt"), "kept");
+			const asked: string[] = [];
+			const entry = (name: string) => {
+				asked.push(name);
+				return name === "kept.txt" ? undefined : join(folder, name);
+			};
+			server.addFolder({ folder, entry }, "/files", P);
+			expect(await (await server.app.request("/files/a%20page.html")).text()).toBe("a page");
+			for (const name of ["kept.txt", "absent.txt"]) expect((await server.app.request(`/files/${name}`)).status, name).toBe(404);
+			expect(asked).toEqual(["a page.html", "kept.txt", "absent.txt"]);
 		});
 
 		it("gates the files a folder at the root holds, and passes a request for a route beside it to that route", async () => {
 			const base = testTempDir("rooted-");
 			writeFileSync(join(base, "page.html"), "a page");
-			const rooted = serverOfTest(store, { base });
-			rooted.checkAddStaticFolder(".", "/", P, (c) => Promise.resolve(c.text("held back", 403)));
+			const rooted = serverOfTest(store);
+			rooted.addFolder(whole(base), "/", P, (c) => Promise.resolve(c.text("held back", 403)));
 			rooted.addRoute("get", "/beside", P, (c) => c.text("beside"));
 			expect((await rooted.app.request("/page.html")).status, "a file the folder holds").toBe(403);
 			expect(await (await rooted.app.request("/beside")).text(), "a route mounted after the folder").toBe("beside");
 		});
 
 		it("serves a request for a folder only once the folder's gates pass it", async () => {
-			server.addKnownStaticFolder(tmpdir(), "/held", { description: "files a gate holds" }, (c) => Promise.resolve(c.text("held back", 403)));
+			server.addFolder(whole(tmpdir()), "/held", { description: "files a gate holds" }, (c) => Promise.resolve(c.text("held back", 403)));
 			for (const path of ["/held", "/held/any.png"]) {
 				const answered = await server.app.request(path);
 				expect(answered.status, path).toBe(403);
@@ -582,23 +587,19 @@ describe("global middleware order across every mounting method", () => {
 	/** Mounts one route through every mounting method on `IWebServer` and returns their request paths and methods. */
 	function mountEveryWay(baseDir: string, serving: Partial<TServing>) {
 		mkdirSync(join(baseDir, "static"), { recursive: true });
-		mkdirSync(join(baseDir, "known"), { recursive: true });
 		writeFileSync(join(baseDir, "static", "page.txt"), "static");
-		writeFileSync(join(baseDir, "known", "page.txt"), "known");
 		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } }, TEST_LEVELS);
-		const server = serverOfTest(store, { base: baseDir, serving });
+		const server = serverOfTest(store, { serving });
 		server.addRoute("post", "/by-route", P, (c) => c.text("ok"));
 		server.addRouteIfAbsent("post", "/by-route-if-absent", P, (c) => c.text("ok"));
 		server.addAll("/by-all", P, (c) => c.text("ok"));
-		server.checkAddStaticFolder("static", "/by-static", P);
-		server.addKnownStaticFolder(join(baseDir, "known"), "/by-known", P);
+		server.addFolder(whole(join(baseDir, "static")), "/by-static", P);
 		const mounted = [
 			{ method: "POST", path: "/by-route" },
 			{ method: "POST", path: "/by-route-if-absent" },
 			{ method: "POST", path: "/by-all" },
 			{ method: "GET", path: "/by-all/sub" },
 			{ method: "GET", path: "/by-static/page.txt" },
-			{ method: "GET", path: "/by-known/page.txt" },
 		] as const;
 		return { server, mounted };
 	}

@@ -14,6 +14,7 @@ import {
 	attributedFor,
 	callTurn,
 	actsAsItself,
+	isOwnWork,
 	callConfinement,
 	callerAt,
 	confinedCall,
@@ -521,6 +522,19 @@ describe("actuality acting as itself", () => {
 		["isn't a statement that holds less than every action", { held: [readAction(Access.public)], callerKind: CALLER_KIND.instance }, false],
 	])("%s", (_, call, itself) => {
 		expect(actsAsItself(call)).toBe(itself);
+		expect(isOwnWork(call)).toBe(itself);
+	});
+
+	it("does its own work outside every call too, and none of its own in a call attributed to an agent, such as a model's turn", () => {
+		expect(isOwnWork(undefined)).toBe(true);
+		expect(isOwnWork({ held: ["*"], callerKind: CALLER_KIND.agent, attributedTo: "did:example:model" })).toBe(false);
+	});
+
+	it("does none of its own work in the call of a granted change request, whose arguments the request's writer stated, nor beneath it", () => {
+		const within = runAuthorizedWith(RUN_AUTHORITY, async () =>
+			runInvoked({ grant: "Note:g1", actions: [ActionSchema.parse("Issuer:issue")] }, () => [isOwnWork(inCall()), isOwnWork(nestedOf(inCall()))]),
+		);
+		return expect(within).resolves.toEqual([false, false]);
 	});
 
 	it("presents its own delegation elsewhere, and an outside caller presents only its own delegation to the instance's key", () => {

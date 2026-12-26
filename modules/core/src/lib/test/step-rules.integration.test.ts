@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
-import { AStepper, type IStepperCycles } from "../steps/domains/stepper.js";
+import { AStepper, keepsNothing, keepsPath, type IHasOptions, type IStepperCycles } from "../steps/domains/stepper.js";
 import { OK } from "../domains/protocol.js";
+import { stringOrError } from "../domains/util.js";
 import { Access, LinkRelations } from "../domains/resources.js";
 import { WRITE_VERB } from "../records/domains/unit.js";
 import type { TList } from "../domains/lists.js";
@@ -54,9 +55,12 @@ import {
 	UNPHRASED_STEP,
 	UNUSED_PHRASE,
 	lexiconGaps,
-	unstatedFiles,
+	misstatedFiles,
+	unstatedPathOptions,
+	PATHLESS_FILES,
 	UNSTATED_FILES,
-	UNUSED_BOUND,
+	UNJUDGED_PATH,
+	UNSTATED_PATH_OPTION,
 } from "./step-rules.js";
 import { CountedFields } from "../domains/counted-pages.js";
 import { OUTSIDE_ACTION } from "../domains/vocabularies.js";
@@ -476,25 +480,38 @@ describe("an access level", () => {
 	});
 });
 
-/** Steps that take a path of the host: each that requires an action of the host's files, by its capability or beside it, and two that require none. */
-class PathStepper extends AStepper {
+/** Steps that take a path of the host or require an action of its files: some take and require both, and the others one alone. Its options name paths. */
+class PathStepper extends AStepper implements IHasOptions {
 	description = "Steps that take a path of the host";
+	options = {
+		KEY_DIRECTORY: { desc: "where the keys are kept", parse: stringOrError, keeps: keepsPath },
+		SEEDS: { desc: "a directory of records", parse: stringOrError, keeps: keepsNothing },
+		CACHE_DIR: { desc: "what is kept between runs", parse: stringOrError },
+		STORE: { desc: "the directory of the store", parse: stringOrError },
+		PORT: { desc: "the port", parse: stringOrError },
+	};
 	steps = declareSteps({
 		list: { gwta: `list {where: ${DOMAIN_FILE_PATH}}`, ...ACTS, capability: READ_FILES_ACTION },
 		copy: { gwta: `copy {what: text} to {where: ${DOMAIN_FILE_PATH}}`, ...ACTS, alsoRequires: [WRITE_FILES_ACTION] },
 		hold: { gwta: `hold the key in {where: ${DOMAIN_FILE_PATH}}`, ...ACTS, capability: EVERY_ACTION },
 		remove: { gwta: `remove( the file at {where: ${DOMAIN_FILE_PATH}})?`, ...ACTS },
-		readSource: { gwta: `read the source {where: ${DOMAIN_FILE_PATH}}`, ...ACTS },
+		open: { gwta: `open {what: ${DOMAIN_FILE_PATH} | text}`, ...ACTS, alsoRequires: [READ_FILES_ACTION] },
+		read: { gwta: "read the log {where: text}", ...ACTS, alsoRequires: [READ_FILES_ACTION] },
 		name: { gwta: "name {what: text}", ...ACTS },
 	});
 }
 
 describe("a path of the host", () => {
-	it("is flagged where the step requires no action of the host's files and isn't stated to bound it, and so is a statement of a step that needs none", () => {
-		const bounded = { "PathStepper.readSource": "reads the project's sources", "PathStepper.copy": "copies below its own directory" };
-		const found = unstatedFiles([{ file: STEPPER_FILE, stepper: new PathStepper() }], bounded);
-		expect(keysOf(found, UNSTATED_FILES)).toEqual(["PathStepper.remove"]);
-		expect(keysOf(found, UNUSED_BOUND)).toEqual(["PathStepper.copy"]);
+	const steppers = [{ file: STEPPER_FILE, stepper: new PathStepper() }];
+	it("is flagged in a step that requires no action of the host's files itself, in one that requires an action and takes no path, and in one that takes it as one of several domains", () => {
+		const found = misstatedFiles(steppers);
+		expect(keysOf(found, UNSTATED_FILES)).toEqual(["PathStepper.hold", "PathStepper.remove"]);
+		expect(keysOf(found, PATHLESS_FILES)).toEqual(["PathStepper.read"]);
+		expect(keysOf(found, UNJUDGED_PATH)).toEqual(["PathStepper.open {what}"]);
+	});
+
+	it("is flagged in an option, by its name or its description, that doesn't state what the instance keeps there", () => {
+		expect(keysOf(unstatedPathOptions(steppers), UNSTATED_PATH_OPTION)).toEqual(["PathStepper.CACHE_DIR", "PathStepper.STORE"]);
 	});
 });
 

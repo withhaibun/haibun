@@ -11,6 +11,7 @@
  * - A nested step (`nestedOf`) is its caller's, and acts as the parties that its caller does.
  * - A model's turn (`runAttributedTo`) is its agent's, and acts as no party that didn't delegate to that agent, whoever asked it.
  * - Work resumed in an earlier call (`resumingCall`) is that call's, whose delegation must hold still.
+ * - A granted change request's call (`runInvoked`) is this instance's own identity's for the actions it was granted, and otherwise its caller's. It isn't this instance's own work.
  * - Work left for later (`startedCall`), such as a ticker's tick, is its starter's, with all that limits the starter: a caller's under the delegation the caller proved, an agent's as the agent's turn
  *   is, and this instance's own otherwise, whatever actions it needs.
  *
@@ -91,6 +92,9 @@ async function actsAs(world: TPartyWorld, call: TCallContext | undefined, { did,
 	const { restsOn, delegation } = { ...call };
 	const rests = restsOn && { ...restsOn, capabilities: [...restsOn.capabilities, ...(delegation === undefined ? [] : [delegation.id])] };
 	if (rests !== undefined && (await heldAuthority(runtime, `acting as ${did}`).lapsed(rests)) !== undefined) return undefined;
+	// C-DECISION: the quorum approved the exact call of a granted change request, so that call acts as this instance's own identity for the actions it was granted, whoever carries it out. A turn that it
+	// opens states no grant (`attributedCall`).
+	if (call?.invokedBy?.actions.some((granted) => granted === action) && did === activeSitePrincipal({ runtime })) return true;
 	if (attributedAgentOf(call) === undefined && (call?.principal === did || (isOwnWork(call) && did === activeSitePrincipal({ runtime })))) return true;
 	if (action !== undefined && call !== undefined && isDelegated(call) && holdsOver(world, call, did, action)) return true;
 	const stated = isStatement(call);

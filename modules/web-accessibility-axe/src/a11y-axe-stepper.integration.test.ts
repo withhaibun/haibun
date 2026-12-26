@@ -1,6 +1,11 @@
-import { describe, it, expect, afterAll } from "vitest";
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { describe, it, expect, afterAll, beforeAll } from "vitest";
 
-import { failWithDefaults, passWithDefaults, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { DEF_PROTO_OPTIONS, failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import A11yAxe from "./a11y-axe-stepper.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
@@ -14,17 +19,23 @@ import WebPlaywright from "@haibun/web-playwright";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 
-const PASSES_URI = new URL("../files/test/passes.html", import.meta.url);
-const FAILS_URI = new URL("../files/test/fails.html", import.meta.url);
+const [PASSES, FAILS] = ["passes.html", "fails.html"];
+/** A site that serves each page of the test's files. */
+const site = createServer((request, response) => response.setHeader("content-type", MEDIA_TYPE.html).end(readFileSync(new URL(`../files/test${request.url}`, import.meta.url))));
+const served = (page: string): string => `http://${LOOPBACK_INTERFACE}:${(site.address() as AddressInfo).port}/${page}`;
 
-const options = TEST_BASE_OPTIONS;
-const moduleOptions = {
-	[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
-	[getStepperOptionName(A11yAxe, "STORAGE")]: "StorageMem",
-	[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",
+const protoOptions = {
+	...DEF_PROTO_OPTIONS,
+	moduleOptions: {
+		[getStepperOptionName(WebPlaywright, "STORAGE")]: "StorageMem",
+		[getStepperOptionName(A11yAxe, "STORAGE")]: "StorageMem",
+		[getStepperOptionName(WebPlaywright, "HEADLESS")]: "true",
+	},
 };
 
+beforeAll(() => new Promise<void>((resolve) => site.listen(0, LOOPBACK_INTERFACE, resolve)));
 afterAll(async () => {
+	site.close();
 	await BrowserFactory.closeBrowsers();
 });
 
@@ -38,13 +49,13 @@ describe("a11y test from uri", () => {
 			{
 				path: "/features/test.feature",
 				content: `
-go to the "${PASSES_URI}" webpage
+go to the "${served(PASSES)}" webpage
 page is accessible accepting serious "99" moderate "90"
 `,
 			},
 		];
 
-		const res = await passWithDefaults(features, [A11yAxe, WebPlaywright, StorageMem, LogicStepper], { options, moduleOptions });
+		const res = await passWithDefaults(features, [A11yAxe, WebPlaywright, StorageMem, LogicStepper], protoOptions);
 		expect(res.ok).toBe(true);
 		expect(res.featureResults[0]?.stepResults[1]?.artifact).toMatchObject({ artifactType: "html" });
 	});
@@ -53,13 +64,13 @@ page is accessible accepting serious "99" moderate "90"
 			{
 				path: "/features/test.feature",
 				content: `
-go to the "${FAILS_URI}" webpage
+go to the "${served(FAILS)}" webpage
 page is accessible accepting serious "0" moderate "0"
 `,
 			},
 		];
 
-		const res = await failWithDefaults(features, [A11yAxe, WebPlaywright, StorageMem, LogicStepper], { options, moduleOptions });
+		const res = await failWithDefaults(features, [A11yAxe, WebPlaywright, StorageMem, LogicStepper], protoOptions);
 		expect(res.ok).toBe(false);
 		expect(res.featureResults[0]?.stepResults[1]?.artifact).toMatchObject({ artifactType: "html" });
 		// Each rule axe applied is an assertion the checking step made, and a violation is a failed result.
@@ -72,5 +83,19 @@ page is accessible accepting serious "0" moderate "0"
 		const step = itemAt(await store.query({ subject: assertion.subject, predicate: EARL_ASSERTION_EDGE.wasStatedBy, namedGraph: EARL_LABEL.assertion }), 0);
 		// The world doesn't declare the step type, so the test reads the step's text as a quad.
 		expect(await store.get(String(step.object), "stepText", SEQ_PATH_LABEL)).toEqual(expect.stringContaining("page is accessible"));
+	});
+
+	it("records nothing of a page that its browser refuses to state what a read of it found", LAUNCHES_A_BROWSER, async () => {
+		const REFUSED = "the page became one that a step may not read";
+		class RefusesReads extends WebPlaywright {
+			override async readPage<T>(read: Parameters<typeof WebPlaywright.prototype.readPage<T>>[0]): Promise<T> {
+				await super.readPage(read);
+				throw new Error(REFUSED);
+			}
+		}
+		const content = [`go to the "${served(FAILS)}" webpage`, 'page is accessible accepting serious "99" moderate "90"'].join("\n");
+		const res = await failWithDefaults([{ path: "/features/test.feature", content }], [A11yAxe, RefusesReads, StorageMem, LogicStepper], protoOptions);
+		expect(JSON.stringify(res.failure)).toContain(REFUSED);
+		expect(await readUpTo(res.world.shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS)).toEqual([]);
 	});
 });

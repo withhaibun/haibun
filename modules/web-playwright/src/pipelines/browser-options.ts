@@ -11,7 +11,8 @@ import type { TBrowserOptions, TFiles } from "../ports.js";
 
 /** The profile Playwright makes for the browser and removes when it closes, where a persistent directory isn't named. */
 const TEMPORARY_PROFILE = "";
-const EXTENSION_SCHEME = "chrome-extension://";
+/** The scheme of the address of a page of a browser extension. */
+export const EXTENSION_SCHEME = "chrome-extension:";
 
 /** What a manifest declares of an extension: the key that pins its id, its worker, and its side panel. */
 const ManifestSchema = z.object({ key: z.string().optional(), background: z.object({ service_worker: z.string().optional() }).optional(), side_panel: z.unknown().optional() });
@@ -63,7 +64,7 @@ export function loadingExtension(files: TFiles, options: TBrowserOptions, where:
 	const persistentDirectory = options.persistentDirectory === undefined ? TEMPORARY_PROFILE : options.persistentDirectory;
 	return {
 		options: { ...options, persistentDirectory, launchOptions },
-		loaded: { id, origin: `${EXTENSION_SCHEME}${id}`, worker: background?.service_worker !== undefined, sidePanel: side_panel !== undefined },
+		loaded: { id, origin: `${EXTENSION_SCHEME}//${id}`, worker: background?.service_worker !== undefined, sidePanel: side_panel !== undefined },
 	};
 }
 

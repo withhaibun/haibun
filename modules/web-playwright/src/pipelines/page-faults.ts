@@ -8,7 +8,7 @@
  * last line, whichever is first, and fails that line where no line read it. A fault drawn and withdrawn within one line isn't read,
  * since the page is read at a line's end.
  */
-import type { ElementHandle, Page } from "playwright";
+import type { ElementHandle, Frame, Page } from "playwright";
 import { CONCERN_ATTRIBUTE, concernSelector, keyedTargetOf, writtenTargetOf, type TWrittenTarget } from "@haibun/core/lib/domains/domain-definition.js";
 import type { TFeatureStep, TResolvedFeature } from "@haibun/core/lib/steps/domains/stepper.js";
 import { placeInFeature } from "@haibun/core/lib/domains/protocol.js";
@@ -90,6 +90,30 @@ async function readElements(page: Page, faults: ElementHandle[], located: readon
 /** A document a page shows: the page, and the time the document's own clock starts, which a reload starts again. */
 type TShownDocument = { page: Page; startedAt: number };
 
+/** One read of a page: the fault elements it draws, the document that shows them where it draws one, and what each states. */
+type TPageRead = { elements: ElementHandle[]; shown: TShownDocument | undefined; read: TReadElement[] };
+
+/** Returns what `read` reads of `page`. Where the page moves to another document during the read, whose elements the read then can't reach, it reads the document that replaces it. */
+async function ofOneDocument<T>(page: Page, read: () => Promise<T>): Promise<T> {
+	const shown: Frame[] = [];
+	const note = (frame: Frame): void => void shown.push(frame);
+	page.on("framenavigated", note);
+	try {
+		return await read();
+	} catch (e) {
+		// The wait runs in the page and starts again in a document that replaces it, so the replacement is reported once it returns.
+		await page.waitForFunction(() => document.readyState !== "loading");
+		if (!shown.includes(page.mainFrame())) throw e;
+	} finally {
+		page.off("framenavigated", note);
+	}
+	return ofOneDocument(page, read);
+}
+
+/** The title of the document `page` shows. */
+// C-DECISION: Playwright's own `title` returns the address of the document that a page is moving to where the one it shows can't be read, and nothing judged that address.
+export const titleOf = (page: Page): Promise<string> => ofOneDocument(page, () => page.evaluate(() => document.title));
+
 /** The faults of a feature's pages, from the feature's start to its end. */
 export class PageFaults {
 	#open: TOpenFault[] = [];
@@ -120,11 +144,7 @@ export class PageFaults {
 	// C-DECISION: a reload or a move to another tab leaves the elements the open faults hold in a document this read can't pass them to. Such a fault stays
 	// open by what it states, so the one the new document draws with the same component and cause is that fault, as one drawn again is.
 	async afterLine(page: Page, concerns: readonly string[], located: readonly TLocatedTarget[], line: TFeatureStep): Promise<TUnreadFault[]> {
-		const elements = concerns.length === 0 ? [] : await page.locator(concerns.map((concern) => concernSelector({ concern })).join(", ")).elementHandles();
-		const shown: TShownDocument | undefined = elements.length === 0 ? undefined : { page, startedAt: await page.evaluate(() => performance.timeOrigin) };
-		const same = shown !== undefined && this.#shown?.page === page && this.#shown.startedAt === shown.startedAt;
-		const held = this.#open.map((fault) => (same ? fault.elements : []));
-		const read = shown === undefined ? [] : await readElements(page, elements, located, held);
+		const { elements, shown, read } = await ofOneDocument(page, () => this.#read(page, concerns, located));
 		const drawn = new Map<string, TOpenFault>();
 		read.forEach(({ held, key, ...element }, at) => {
 			const handle = elements[at];
@@ -151,6 +171,15 @@ export class PageFaults {
 		this.#shown = shown;
 		if (last) await this.#forget([...drawn.values()]);
 		return unread.map(({ cause, component, after, target }) => ({ cause, component, after, target }));
+	}
+
+	/** Reads the elements of `concerns` on `page`, with the document that shows them. */
+	async #read(page: Page, concerns: readonly string[], located: readonly TLocatedTarget[]): Promise<TPageRead> {
+		const elements = concerns.length === 0 ? [] : await page.locator(concerns.map((concern) => concernSelector({ concern })).join(", ")).elementHandles();
+		if (elements.length === 0) return { elements, shown: undefined, read: [] };
+		const shown = { page, startedAt: await page.evaluate(() => performance.timeOrigin) };
+		const same = this.#shown?.page === page && this.#shown.startedAt === shown.startedAt;
+		return { elements, shown, read: await readElements(page, elements, located, same ? this.#open.map((fault) => fault.elements) : []) };
 	}
 
 	/** Lets go of the page's elements that `faults` hold. */

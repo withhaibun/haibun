@@ -4,37 +4,48 @@
  */
 import { shellEnvironment } from "../actuality/domains/held-module-options.js";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join, sep } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
+import { GIT_DIR } from "../domains/protocol.js";
 import { errorDetail } from "../domains/util.js";
-
-/** The directory or file git holds a repository's data in; a linked worktree holds a file of that name. */
-export const GIT_DIR = ".git";
 
 /** A path from the root, as git reads one: the root itself is `.`. */
 const ROOT = ".";
 
+/** What a git command that this process runs is configured with, whatever the repository it reads states. Git runs no file monitor as it lists files, and a directory that holds a
+ *  repository's own files under no `.git` isn't a repository, since a step may write such a directory, and the configuration in it can name a program that git runs. */
+const GIT_SETTINGS = [
+	["core.fsmonitor", "false"],
+	["safe.bareRepository", "explicit"],
+] as const;
+
 /** The environment for a git command that must read the repository of its own working directory: the variables a hook exports make
- *  git read the repository the hook itself runs in, so each git call that reads or builds another repository removes them. A caller may name
- *  any directory, and git runs the file monitor a repository's own configuration names as it lists the files, so the environment states none. */
+ *  git read the repository the hook itself runs in, so each git call that reads or builds another repository removes them. */
 export function gitEnv(): NodeJS.ProcessEnv {
 	const env = { ...shellEnvironment() };
 	for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"]) delete env[name];
 	const stated = env.GIT_CONFIG_COUNT === undefined ? 0 : Number(env.GIT_CONFIG_COUNT);
-	return { ...env, GIT_CONFIG_COUNT: String(stated + 1), [`GIT_CONFIG_KEY_${stated}`]: "core.fsmonitor", [`GIT_CONFIG_VALUE_${stated}`]: "false" };
+	const settings = GIT_SETTINGS.flatMap(([key, value], at) => [
+		[`GIT_CONFIG_KEY_${stated + at}`, key],
+		[`GIT_CONFIG_VALUE_${stated + at}`, value],
+	]);
+	return { ...env, GIT_CONFIG_COUNT: String(stated + GIT_SETTINGS.length), ...Object.fromEntries(settings) };
 }
 
-/** Runs a command in a repository and returns its stdout, trimmed. The environment is gitEnv(), so a command run inside a hook
+/** The environment for a git command that reads the repository whose top is `top`, and none above it where `top` holds no repository. */
+const repositoryEnv = (top: string): NodeJS.ProcessEnv => ({ ...gitEnv(), GIT_CEILING_DIRECTORIES: dirname(realpathSync(top)) });
+
+/** Runs a command in the repository whose top is `cwd` and returns its stdout, trimmed. The environment is repositoryEnv(), so a command run inside a hook
  *  reads the repository the hook runs in, not the hook's own. */
 export function runInRepository(exe: string, cwd: string, args: string[]): string {
-	return execFileSync(exe, args, { cwd, encoding: "utf-8", env: gitEnv() }).trim();
+	return execFileSync(exe, args, { cwd, encoding: "utf-8", env: repositoryEnv(cwd) }).trim();
 }
 
 /** The paths `git ls-files` lists with `flags` under `paths` of the repository at `root`. Throws where git doesn't list them, naming the remedy. */
 function lsFiles(root: string, flags: readonly string[], paths: readonly string[]): string[] {
 	const pathspecs = paths.map((path) => (path === "" ? ROOT : path));
 	try {
-		const listed = execFileSync("git", ["ls-files", ...flags, "-z", "--", ...pathspecs], { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024, env: gitEnv() });
+		const listed = execFileSync("git", ["ls-files", ...flags, "-z", "--", ...pathspecs], { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024, env: repositoryEnv(root) });
 		return listed.split("\0").filter((file) => file !== "");
 	} catch (e) {
 		throw new Error(`git couldn't list the files of ${root}: ${errorDetail(e)}. The directory must be inside a git checkout.`);
@@ -52,7 +63,7 @@ export function listedFiles(root: string, paths: readonly string[]): string[] {
  *  which a file system may name in another case. Throws where git can't tell. */
 export function listsNewFile(root: string, path: string): boolean {
 	if (path.split(sep).some((segment) => segment.toLowerCase() === GIT_DIR)) return false;
-	const { status, stderr, error } = spawnSync("git", ["check-ignore", "--quiet", "--", `${ROOT}${sep}${path}`], { cwd: root, encoding: "utf-8", env: gitEnv() });
+	const { status, stderr, error } = spawnSync("git", ["check-ignore", "--quiet", "--", `${ROOT}${sep}${path}`], { cwd: root, encoding: "utf-8", env: repositoryEnv(root) });
 	if (status !== 0 && status !== 1) throw new Error(`git couldn't tell whether it ignores ${path} of ${root}: ${error === undefined ? stderr.trim() : errorDetail(error)}`);
 	return status === 1;
 }

@@ -16,10 +16,14 @@
  *  process under --permission alone, and so is never a widening of that check. */
 export const NET_NARROWS_BY_HOST: boolean = false;
 
+/** The name of this machine's loopback, and the names below it, each of which is this machine's loopback too (RFC 6761, §6.3). */
+export const LOCALHOST = "localhost";
+const LOCALHOST_NAMES = `*.${LOCALHOST}`;
+
 /** The addresses of this machine alone: where a run reaches the instance it started, the store it keeps and the browser it drives. The
  *  rule the config states is about another host, so the egress gate admits these whatever the config names, and where Node scopes the
  *  grant these ride the flag, so the grant and the check state one list. */
-export const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.0/8", "[::1]", "localhost"];
+export const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.0/8", "[::1]", LOCALHOST, LOCALHOST_NAMES];
 
 /** A label of a host name: letters, digits and inner hyphens, to 63 characters (RFC 1035). */
 const LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
@@ -167,3 +171,8 @@ export function namesHost(entries: readonly string[], host: string, port?: numbe
 		}
 	});
 }
+
+/** The name a lookup of `host` asks the resolver for: `localhost` for a name below it, and otherwise the name itself. */
+// C-DECISION: RFC 6761 (§6.3) has a name resolution API return the loopback address for each name below `localhost` without a query. The C library that Node looks a name up through leaves
+// that to the host's configuration, so an instance reached at such a name works on every host only where the lookup itself states the rule.
+export const lookedUpAs = (host: string): string => (namesHost([LOCALHOST_NAMES], host) ? LOCALHOST : host);

@@ -51,7 +51,7 @@ import {
 	type TDestination,
 } from "../domains/egress.js";
 import { siblingModule } from "../workers/domains/worker-task.js";
-import { LOOPBACK_HOSTS, namesHost, readHost } from "../domains/read-hosts.js";
+import { LOCALHOST, LOOPBACK_HOSTS, lookedUpAs, namesHost, readHost } from "../domains/read-hosts.js";
 import { EGRESS_BLOCK, REFUSAL_CAUSE } from "../domains/refusal.js";
 import { CausedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 
@@ -328,8 +328,6 @@ const throwing = (refusal: TGateRefusal): never => {
 	throw refusal;
 };
 
-/** The host Node connects to where a connection states a port alone. */
-const NODE_HOST = "localhost";
 /** What a socket's or a request's options state of where it connects. A socket's `path` or a request's `socketPath` names a socket
  *  file, which doesn't state a host and port. */
 const ConnectOptionsSchema = z.object({
@@ -348,7 +346,7 @@ function connectionIn(options: unknown, port: number | undefined): TConnection |
 	const to = stated.data.port === undefined ? port : stated.data.port;
 	if (to === undefined) return undefined;
 	const named = hostname === undefined ? host : hostname;
-	return { host: connectedHost(named === undefined ? NODE_HOST : named), port: to };
+	return { host: connectedHost(named === undefined ? LOCALHOST : named), port: to };
 }
 
 /** The connection a socket's `connect` states: its options, or a port and a host. Node passes the arguments of `net.connect` as one
@@ -433,7 +431,8 @@ const RESOLVER_QUERY = /^(?:resolve[A-Za-z0-9]*|reverse)$/;
  *  query whose resolver holds a server these don't name, both before the query leaves. Where the call states no servers, as a lookup and a
  *  service lookup don't, only the name or address it states is held. Of the result, only the addresses of the name the query names are
  *  recorded, as `resultOf` reads which of them those are, so the connect that states one of them reads as that name and a name or free text
- *  the result holds ties nothing. Node's own sockets, client and `fetch` resolve a name through `dns.lookup`, so their lookups are held here too. */
+ *  the result holds ties nothing. Node's own sockets, client and `fetch` resolve a name through `dns.lookup`, so their lookups are held here too, and a name
+ *  below `localhost` is this machine's loopback for each of them. */
 function heldDnsQuery<T extends (...args: never[]) => unknown>(query: T, through: string, call: string, serversOf?: (caller: unknown) => readonly string[]): T {
 	return new Proxy(query, {
 		apply: (target, self, args) => {
@@ -443,6 +442,7 @@ function heldDnsQuery<T extends (...args: never[]) => unknown>(query: T, through
 			if (asked !== undefined) {
 				const refusal = hostRefusal(asked, undefined, through);
 				if (refusal !== undefined) throw refusal;
+				if (call === LOOKUP) args[0] = lookedUpAs(asked);
 			}
 			if (serversOf !== undefined)
 				for (const server of serversOf(self)) {

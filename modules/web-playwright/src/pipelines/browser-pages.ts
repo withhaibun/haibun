@@ -3,8 +3,9 @@
  * Node. Every read runs inside the session's scope, so a statement the `in {container}, {what}` combinator scopes finds
  * its elements within the container, an iframe included. */
 import { locateWith } from "./locate.js";
+import { titleOf } from "./page-faults.js";
 import { PAGE_USE } from "./page-hold.js";
-import type { Locator, Page } from "playwright";
+import type { Locator } from "playwright";
 import { globSource } from "@haibun/core/lib/domains/domains.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { ELEMENT_STATES, type TBrowserPages, type TLocatorMode, type TTextVerdict } from "../domains/web-playwright.js";
@@ -15,13 +16,6 @@ const TIMEOUT_ERROR = "TimeoutError";
 
 /** Returns whether the error is a wait that reached its bound, which reads of absent elements treat as an absent element. */
 export const timedOut = (error: unknown): boolean => error instanceof Error && error.name === TIMEOUT_ERROR;
-
-/** The page of the tab the subject numbers, or undefined where that tab is absent: a read never opens one. */
-export async function pageOfTab(session: BrowserSession, world: TWorld, tab: number): Promise<Page | undefined> {
-	const pages = session.pages;
-	if (pages === undefined || !pages.hasPage(world.tag.featureNum, tab)) return undefined;
-	return await pages.page(world.tag.featureNum, tab);
-}
 
 /** Builds the port the web stepper publishes on the world's runtime as each feature starts. */
 export function browserPages(session: BrowserSession, world: TWorld): TBrowserPages {
@@ -86,17 +80,14 @@ export function browserPages(session: BrowserSession, world: TWorld): TBrowserPa
 				throw error;
 			}
 		},
-		uri: async (tab) => (await pageOfTab(session, world, tab))?.url(),
-		title: async (tab) => {
-			const page = await pageOfTab(session, world, tab);
-			return await page?.title();
-		},
+		uri: (tab) => session.readTab(tab, (page) => page.url()),
+		title: (tab) => session.readTab(tab, titleOf),
 		cookie: async (_tab, name) => {
 			const cookies = await session.pages?.context(featureNum)?.cookies();
 			return cookies?.find((cookie) => cookie.name === name)?.value;
 		},
 		query: async (tab, name) => {
-			const uri = (await pageOfTab(session, world, tab))?.url();
+			const uri = await session.readTab(tab, (page) => page.url());
 			return uri === undefined ? undefined : (new URL(uri).searchParams.get(name) ?? undefined);
 		},
 	};

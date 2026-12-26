@@ -11,6 +11,9 @@ import {
 	DOMAIN_BINDING_VALUE,
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_MEMBER_NAME,
+	DOMAIN_FILE_TREE,
+	DOMAIN_REPOSITORY,
+	HOST_PATH_DOMAINS,
 	DOMAIN_READ_STATEMENT,
 	DOMAIN_STRING,
 	DOMAIN_VERIFICATION_TIME,
@@ -32,6 +35,8 @@ import { parseDotPath } from "../../domains/dot-path.js";
 import { EXPR, valueTerm, whoseComparison, type TExpr } from "../domains/statement-ast.js";
 import * as z from "zod";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { actionsRequired, stepRequirements } from "../../domains/actions.js";
+import { FILE_USE_NAMES, FILE_USES, hostFilesOf } from "../domains/host-files.js";
 import { fieldRefusal, type TFieldRefusal } from "../../domains/refusal-terms.js";
 import { carriedRefusal, parseRefused, refusalError } from "../../transport/domains/rpc-wire.js";
 import { BindingValues } from "./binding-values.js";
@@ -128,9 +133,30 @@ export class StepArguments {
 	async read(): Promise<TArgumentsRead> {
 		const read = await this.params();
 		if ("refused" in read) return read;
+		const judged = this.judged(read.params);
+		if ("refused" in judged) return judged;
 		const argument = ({ name, takes, read: value }: TParam): unknown =>
 			STATEMENT_STEPS_DOMAINS.includes(takes) ? parsedStatement(this.featureStep, name) : domainParts(takes).length > 1 || STEP_VALUE_DOMAINS.includes(takes) ? value : value.value;
-		return { args: Object.fromEntries(read.params.map((param) => [param.name, argument(param)])) };
+		return { args: Object.fromEntries(judged.params.map((param) => [param.name, argument(param)])) };
+	}
+
+	/** Each parameter, with a path of the host as the path to open, where a step that requires what this one does of the host's files may open it. */
+	private judged(params: TParam[]): TParamsRead {
+		const paths = params.filter(({ takes }) => HOST_PATH_DOMAINS.includes(takes));
+		if (paths.length === 0) return { params };
+		const { stepperName, actionName, step } = this.featureStep.action;
+		const required = actionsRequired(stepRequirements(stepperName, actionName, step));
+		const uses = FILE_USE_NAMES.filter((use) => required.includes(FILE_USES[use].action));
+		const files = hostFilesOf(this.world);
+		const opened = new Map<TParam, string>();
+		for (const param of paths) {
+			const stated = String(param.read.value);
+			const judgedAs = param.takes === DOMAIN_FILE_TREE ? "judgedTree" : "judged";
+			const path = param.takes === DOMAIN_REPOSITORY ? files.repository(param.name, stated) : files[judgedAs](uses, param.name, stated);
+			if (typeof path !== "string") return { refused: termRefusal(this.labelOf(param.name), param.read.term, errorDetail(refusalError(path))), invalid: path };
+			opened.set(param, path);
+		}
+		return { params: params.map((param) => (opened.has(param) ? { ...param, read: { ...param.read, value: opened.get(param) } } : param)) };
 	}
 
 	/** The input a transport sends for a call: each parameter's coerced value, a statement as its line with each name it holds filled, apart

@@ -212,8 +212,7 @@ describe("the rules over a repository's text", () => {
 			"src/add-route-if-absent.ts": "webserver.addRouteIfAbsent('get', '/bad', P, fn);",
 			"src/add-all.ts": "webserver.addAll('/bad', P, fn);",
 			"src/add-rpc.ts": "webserver.addRpcMethods('bad.', P, methods);",
-			"src/static.ts": "webserver.checkAddStaticFolder('a', '/a', P);",
-			"src/known-folder.ts": "webserver.addKnownStaticFolder('/tmp', '/a', P);",
+			"src/static.ts": "webserver.addFolder(a, '/a', P);",
 			"src/use.ts": "router.use('/x', mw);",
 			"src/app-access.ts": "const x = webserver.app; const y = webserver['app'];",
 			"src/new-hono.ts": "const h = new Hono(); const h2 = new mod.Hono();",
@@ -222,17 +221,7 @@ describe("the rules over a repository's text", () => {
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
 		const findings = routeSurfaceFindings(sources, ["src/allowed.ts"]);
 		expect(new Set(findings.map(({ file }) => file))).toEqual(
-			new Set([
-				"src/add-route.ts",
-				"src/add-route-if-absent.ts",
-				"src/add-all.ts",
-				"src/add-rpc.ts",
-				"src/static.ts",
-				"src/known-folder.ts",
-				"src/use.ts",
-				"src/app-access.ts",
-				"src/new-hono.ts",
-			]),
+			new Set(["src/add-route.ts", "src/add-route-if-absent.ts", "src/add-all.ts", "src/add-rpc.ts", "src/static.ts", "src/use.ts", "src/app-access.ts", "src/new-hono.ts"]),
 		);
 		expect(new Set(findings.map(({ finding }) => finding))).toEqual(new Set([MOUNTS_ROUTE_OUTSIDE_SURFACE]));
 	});

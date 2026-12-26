@@ -32,7 +32,7 @@ import { LABEL_FONT, LABEL_FONT_FALLBACK_ROUTES, LABEL_FONT_FALLBACKS, PAGE_ASSE
 import { GraphSource } from "./pipelines/graph-source.js";
 import { deploymentBundles, servedBundles, servedVersion } from "./root.js";
 import type { TBundleFile } from "./ports.js";
-import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareSteps, keepsNothing } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
@@ -193,6 +193,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		PAGE_BUNDLES: {
 			desc: "The page's bundle in a deployment's own build, as a module path a package exports, resolved from the working directory, such as @scope/app/assets/page/shu-bundle.js. Its folder serves the page, for a deployment that builds shu's page with its own views in one build, so that they load one copy of core. Unset, the page is shu's own build",
 			parse: (input: string) => ({ result: input }),
+			keeps: keepsNothing,
 		},
 		EMBEDDER_ORIGIN: {
 			desc: "The origin of a page that embeds shu in a frame and posts it the page the reader is on, such as a browser extension's panel (`chrome-extension://<id>`). Unset, only this site frames shu",

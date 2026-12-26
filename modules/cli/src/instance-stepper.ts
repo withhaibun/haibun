@@ -37,8 +37,7 @@ import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module
 import { ACTION_BEGIN, actionRefused, REMEDY, refusalError, refusalSaid, refusedResult, type THandshake, refutedResult } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { boundRefusal, fieldRefusal, REFUSAL_CAUSE, RefusalError, type TCausedRefusal, type TFieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
 import { EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
-import { WRITE_FILES_ACTION } from "@haibun/core/lib/domains/storage-port.js";
-import { requireHeld } from "@haibun/core/lib/steps/pipelines/gate.js";
+import { hostFilesOf } from "@haibun/core/lib/steps/domains/host-files.js";
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
 import os from "node:os";
@@ -65,7 +64,7 @@ import { readRemoteHost, remoteTools } from "@haibun/core/lib/transport/pipeline
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { field } from "@haibun/core/lib/steps/domains/contract.js";
-import { OK, ACTUALITY_LEVELS, EVENT_TYPE, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { OK, ACTUALITY_LEVELS, EVENT_TYPE, VERDICT, WRITE_DIRECTORIES } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -94,7 +93,7 @@ import type { TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-r
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName, formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import type { TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { INSTANCE_LABEL, INSTANCE_LEVEL, instanceRecordDomainDefinition, instanceServes, instanceSubject } from "./domains/instance.js";
-import { inCall, requestInCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
+import { inCall, isOwnWork, requestInCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { admitStart, recordedOutcome, serverOf, type TRunServer } from "./pipelines/run-conditions.js";
 import { recordedFailures, verifiedFields, writeWaypointAssertions, RunRecording } from "./pipelines/run-records.js";
 import {
@@ -117,10 +116,10 @@ import {
 } from "./domains/run.js";
 import { RUN_DOMAIN } from "@haibun/core/lib/records/domains/suite.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
-import { DOMAIN_FILE_PATH, DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
-import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareSteps, keepsPath } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_SUBJECT_KIND, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import type { TActionResult } from "@haibun/core/lib/domains/protocol.js";
@@ -238,7 +237,7 @@ type TLaunch = TBases & { port: number; hostId: number; own: NodeJS.ProcessEnv }
 type TSpaceHeld = { space: TPeerSpace; launch: TLaunch; feature: AbortSignal; servingSince: number; listener: TWakeListener | null; moving: Promise<unknown> | null };
 
 /** The fields of a start or a call of a run or an instance, which its refusals name. */
-const RUN_FIELD = { where: "where", from: "from", port: "port", run: "run" } as const;
+const RUN_FIELD = { where: "where", from: "from", port: "port", run: "run", statements: "statements" } as const;
 /** The step that reads a run, which the refusal of a wait for a run that hasn't ended names as its remedy. */
 const READ_RUN = "InstanceStepper-readRun";
 
@@ -324,27 +323,29 @@ function stoppedBeforeServing(dir: string, child: ChildProcess, { actuality, unr
 const runStopped = (held: TRun): string | undefined =>
 	held.ended !== null ? `it exited with code ${held.ended}` : actualityEnded(held.outcome.actuality) ? "its features ended" : undefined;
 
-/** Why a call doesn't start what `place` holds: git doesn't track it, and a file that steps can write, such as a kept file or a mail's attachment,
- *  names steppers whose code a start would run. */
+/** Why a call doesn't start what `named` holds: git doesn't track it or a step may write it, so a file that a step wrote, such as a kept file or a mail's attachment, may name steppers
+ *  whose code a start would run with all of the instance's authority. */
 export const untrackedPlaceRefusal = (doing: string, named: string): string =>
-	`${doing}: git doesn't track every file a run reads from ${named}, and starting from it runs the code its config names, which requires ${WRITE_FILES_ACTION}. Add them to its repository`;
+	`${doing}: git doesn't track every file a run reads from ${named}, or a step may write there, and starting from it runs the code its config names with all of this instance's authority. Add them to its repository outside the directories that ${WRITE_DIRECTORIES} states, or state its directory there and start it from a feature of this instance`;
 
-/** Returns the place `named` names, which `locate` finds. Throws where git doesn't track what a run would read there, and the call in progress has a
- *  caller that may not write the host's files, since that caller could have had another step write it there. The refusal states `named` alone, and is
- *  the one a place that isn't found gives that caller too, so it doesn't learn whether the host has the place or a package, or where. The export of an
- *  installed package is taken as it is; one of a workspace's own package is judged as a path is. */
-// C-DECISION: the action that writes the host's files admits a place git doesn't track, since its holder can change a config that git tracks. A
-// feature of this process holds the action, so a run from a temporary directory needs nothing more.
+/** Why a caller other than the instance itself doesn't start a run of statements. */
+export const STATEMENTS_OF_CALLER_REFUSAL =
+	"a run executes its statements with all of this instance's authority, so only a feature of this instance states them. Call the steps themselves, which run with the caller's own";
+
+/** Returns the place `named` names, which `locate` finds. In a directory that WRITE_DIRECTORIES states, it is started for the instance's own work alone (`isOwnWork`), since a step can have
+ *  written what a run would read there. Anywhere else, git tracks what a run would read there. The refusal states `named` alone, and is the one a place that isn't found gives any other caller, so it doesn't learn whether the
+ *  host has the place or a package, or where. The export of an installed package is taken as it is; one of a workspace's own package is judged as a path is. */
 function admittedPlace(world: TWorld, doing: string, named: string, locate: () => string): string {
-	const refused = () => requireHeld(world, WRITE_FILES_ACTION, untrackedPlaceRefusal(doing, named));
+	const refusal = refusalError(fieldRefusal(RUN_FIELD.where, untrackedPlaceRefusal(doing, named)));
 	let place: string;
 	try {
 		place = locate();
 	} catch (e) {
-		refused();
-		throw e;
+		throw isOwnWork(inCall()) ? e : refusal;
 	}
-	if (!(namesPackage(named) && supervisorPorts.isInstalledPlace(place)) && !supervisorPorts.isTrackedPlace(place)) refused();
+	const written = hostFilesOf(world).judgedTree(["write"], RUN_FIELD.where, place);
+	if (typeof written === "string" && isOwnWork(inCall())) return path.resolve(written);
+	if (typeof written === "string" || !((namesPackage(named) && supervisorPorts.isInstalledPlace(place)) || supervisorPorts.isTrackedPlace(place))) throw refusal;
 	return place;
 }
 
@@ -398,6 +399,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		[SPACES_DIR]: {
 			desc: "the directory, relative to this process's directory, in which `provision the space` creates a directory for each space, named after the space. The config must list it in its writes. When it is set, the spaces ticker stops each idle space, which needs urakata-stepper",
 			parse: stringOrError,
+			keeps: keepsPath,
 		},
 		IDLE_STOP_SECONDS: {
 			desc: "how long, in seconds, a serving space may go without a request from outside before the spaces ticker stops it. A space that is still serving a request, such as a live stream, isn't idle, however long ago that request began",
@@ -527,7 +529,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			startInstance: {
 				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: FORKS_HAIBUN,
-				gwta: `start a haibun instance from {where: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as host {hostId: ${DOMAIN_NUMBER}}`,
+				gwta: `start a haibun instance from {where: ${RUN_DOMAIN.place}} on port {port: ${DOMAIN_NUMBER}} as host {hostId: ${DOMAIN_NUMBER}}`,
 				description:
 					"Starts an instance that serves, in a child of this process: it forks the CLI from a config `where` names, on the given port as the given host id, and waits until the instance responds to the action.begin handshake as serving. The products carry the instance's url, its site principal and its host id; the step fails when the config doesn't exist, the child exits, a step of the child's actuality fails, its features end before the instance serves, or the instance reports a different host id.",
 				capability: SUPERVISOR_CAPABILITIES.launch,
@@ -558,7 +560,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			provisionSpace: {
 				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: FORKS_HAIBUN,
-				gwta: `provision the space {space: ${PEER_SPACE_DOMAIN.request}} from {template: ${DOMAIN_FILE_PATH}}`,
+				gwta: `provision the space {space: ${PEER_SPACE_DOMAIN.request}} from {template: ${RUN_DOMAIN.place}}`,
 				capability: SUPERVISOR_CAPABILITIES.launch,
 				description:
 					"Provisions a space for its owners from a template, a config file that spaces extend and that isn't run itself, such as space.base.json, beside the features each space runs, and starts it: it writes the space's directory under SPACES_DIR by its name, with a config that extends the template's and states the space's owners, origins, port and quorum, and starts an instance there, which writes its data in that directory alone. The products carry the space's instance as `start a haibun instance` returns it, and this process's store records the space with the status serving. The step is refused when SPACES_DIR isn't set, when the template isn't a config file, can't be read or its steppers can't be loaded, when the space's quorum is larger than its number of distinct owners, when the quorum is above one and the template's steppers don't declare QUORUM, or when this process already has the space and it isn't stopped. The space stops after it has served no request for IDLE_STOP_SECONDS, and a request to its port starts it again.",
@@ -612,7 +614,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			startRun: {
 				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: FORKS_HAIBUN,
-				gwta: `start a haibun run of {where: ${DOMAIN_FILE_PATH}} matching {filter: ${RUN_DOMAIN.featureFilter}} from {from: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as run {run: ${RUN_DOMAIN.name}} host {hostId: ${DOMAIN_NUMBER}}`,
+				gwta: `start a haibun run of {where: ${RUN_DOMAIN.place}} matching {filter: ${RUN_DOMAIN.featureFilter}} from {from: ${RUN_DOMAIN.place}} on port {port: ${DOMAIN_NUMBER}} as run {run: ${RUN_DOMAIN.name}} host {hostId: ${DOMAIN_NUMBER}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
 				description:
 					"Run features from a directory in a child of this process. The filter selects the features. The step doesn't await the child, so the caller can watch it while it executes (see `read the haibun run`). The child starts in the `from` directory, because a config's relative stepper paths and a base's served files resolve against the directory in which a run starts. That directory is usually the base itself. For a base whose runs start in its parent directory, it is that parent. The child's web server takes the given port, so two runs can execute at once without both taking a default port. Port zero leaves a run on the ports its features declare. With host zero, a run ends when its features finish. With a host above zero, a run stays up and takes that host id, and this process registers its steps. A caller then calls one of those steps as `on host {id}, <step>`, without a second calling mechanism. A run that stays up needs a port of its own, since a caller can't reach a run that doesn't have an address.",
@@ -624,8 +626,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					const { dir, config, bases } = configIn(this.getWorld(), "start run", where);
 					const runHost = standing ? hostId : DEFAULT_HOST_ID;
 					// A run's starting directory determines how its relative paths resolve, so the caller passes it, or the config whose directory it
-					// is. An empty `from` uses this process's directory.
-					const cwd = from ? admittedPlace(this.getWorld(), "start run", from, () => path.dirname(locatedConfig(from, process.cwd()))) : process.cwd();
+					// is. An empty `from` uses this process's directory, which one that names it is admitted as.
+					const own = process.cwd();
+					const cwd = path.resolve(from) !== own ? admittedPlace(this.getWorld(), "start run", from, () => path.dirname(locatedConfig(from, own))) : own;
 					// A port above zero makes a run addressable. A standing run also gets STAY, so its endpoint stays up after its features finish.
 					// Port 0 leaves a run on the ports its features declare. A feature that asserts a default port needs port 0. A run that isn't
 					// standing ends when its features end.
@@ -655,14 +658,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			},
 			startRunStating: {
 				processGrants: FORKS_HAIBUN,
-				gwta: `start a haibun run stating {statements: ${RUN_STATEMENTS_DOMAIN}} over {where: ${DOMAIN_FILE_PATH}} as run {run: ${RUN_DOMAIN.name}}`,
+				gwta: `start a haibun run stating {statements: ${RUN_STATEMENTS_DOMAIN}} over {where: ${RUN_DOMAIN.place}} as run {run: ${RUN_DOMAIN.name}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
-				// The statements are code git doesn't track, which the child executes with every action it holds.
-				alsoRequires: [WRITE_FILES_ACTION],
 				description:
-					"Runs statements in a child of this process, without a feature file, as haibun-cli runs each --statement. The child reads the config and the backgrounds of the named directory, starts in that directory, executes the statements in order and ends. Its features don't run. A caller reads its output and waits for its end by the name given. The statements can do whatever the child may do, writing files of the host included.",
+					"Runs statements in a child of this process, without a feature file, as haibun-cli runs each --statement. The child reads the config and the backgrounds of the named directory, starts in that directory, executes the statements in order and ends. Its features don't run. A caller reads its output and waits for its end by the name given. The statements can do whatever the child may do, so a feature of this instance alone states them, and any other call is refused.",
 				contract: { products: RUN_DOMAIN.started, changes: [] },
 				action: async ({ statements, where, run }) => {
+					if (!isOwnWork(inCall())) return refusedResult(fieldRefusal(RUN_FIELD.statements, STATEMENTS_OF_CALLER_REFUSAL));
 					const { dir, config, bases } = configIn(this.getWorld(), "start run", where);
 					const env = runEnvironment(shellEnvironment(), 0, false, DEFAULT_HOST_ID, this.inheritedOptions());
 					const args = ["-c", config, ...statements.map((statement) => `${OPTION_STATEMENT}=${statement}`), OPTIONS_END, bases.join(",")];

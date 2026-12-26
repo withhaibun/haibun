@@ -27,7 +27,7 @@ Feature: Auth-bearer Authentication
     given Unauthorized as 401
     given Bad Request as 400
 
-    serve files at "/static" from "rest"
+    serve files at "/static" from "files/rest"
     webserver is listening for "auth-bearer"
     make auth scheme "bearer"
     API user agent is "curl/8.5.0"

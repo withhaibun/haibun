@@ -2,6 +2,7 @@ import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.j
 import { EVENTS_CHANNEL, KEY_ENV } from "../domains/run.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { vitest, describe, it, expect } from "vitest";
 
@@ -745,6 +746,51 @@ describe("a run's permissions", () => {
 		const named = path.relative(process.cwd(), dir);
 		await expect(lib.runCli([named, named, OPTION_DRY_RUN], {}, ports)).resolves.toBe(0);
 		expect(started, "a filter that spells the config's name stays a filter").toEqual([{ args: [join(dir, "config.json"), named, OPTION_DRY_RUN], cwd: dir }]);
+	});
+
+	it("grants the directories its steps' files are in, as its options or its environment state them, so each is stated once", async () => {
+		const dir = join(testTempDir("permitted-"), "group");
+		for (const at of ["", "../seeds"]) mkdirSync(join(dir, at));
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], options: { READ_DIRECTORIES: "../seeds", WRITE_DIRECTORIES: "../made" } }));
+		const started: TGrants[] = [];
+		const run = (_args: readonly string[], grants: TGrants) => (started.push(grants), Promise.resolve(0));
+		const ports = { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } };
+		await expect(lib.runCli([dir, OPTION_DRY_RUN], {}, ports)).resolves.toBe(0);
+		expect(started[0]?.write).toContain(join(dir, "../made"));
+		expect(started[0]?.write).not.toContain(join(dir, "../seeds"));
+		expect(started[0]?.read).toEqual(expect.arrayContaining([join(dir, "../made"), join(dir, "../seeds")]));
+	});
+
+	it("makes each directory of its own and each its steps may write before it starts, and refuses a start whose steps may read one elsewhere that isn't there", async () => {
+		const dir = join(testTempDir("permitted-"), "group");
+		mkdirSync(dir);
+		const under = async (options: Record<string, string>, ...args: string[]) => {
+			writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], options }));
+			let started = 0;
+			const permission = { ...cliPorts().permission, held: () => false, run: () => (started++, Promise.resolve(0)) };
+			const [said, refused] = (["info", "error"] as const).map((to) => vitest.spyOn(console, to).mockImplementation(() => undefined));
+			const status = await lib.runCli([dir, ...args], {}, { ...cliPorts(), permission });
+			const [notices, errors] = [said, refused].map((spy) => spy?.mock.calls.flat().join("\n"));
+			vitest.restoreAllMocks();
+			return { status, started: started > 0, notices, errors };
+		};
+		expect(await under({ WRITE_DIRECTORIES: "../made" }, OPTION_DRY_RUN), "a rehearsal writes nothing").toMatchObject({ status: 0 });
+		expect(existsSync(join(dir, "../made"))).toBe(false);
+		const made = ["library", "../made/within", "../made"].map((stated) => join(dir, stated));
+		const first = await under({ READ_DIRECTORIES: "library,../made/within", WRITE_DIRECTORIES: "../made" });
+		expect(first).toMatchObject({ started: true });
+		expect(first.notices).toContain(lib.madeDirectoriesNotice(made));
+		expect(made.filter((at) => !existsSync(at))).toEqual([]);
+		expect((await under({ READ_DIRECTORIES: "library", WRITE_DIRECTORIES: "../made" })).notices, "a directory that is there isn't made again").not.toContain("Made ");
+		const absent = await under({ READ_DIRECTORIES: "../seeds" });
+		expect(absent).toMatchObject({ status: 1, started: false });
+		expect(absent.errors).toContain(lib.absentDirectoryRefusal(join(dir, "../seeds")));
+	});
+
+	it("grants a run the temporary directory TMPDIR states, and no other", () => {
+		const scratch = cliPorts().permission.scratch({});
+		expect(scratch[0]).toBe(tmpdir());
+		expect(scratch.filter((at) => at === "/tmp")).toEqual(tmpdir() === "/tmp" ? ["/tmp"] : []);
 	});
 
 	/** Runs the features of a config in `dir` that state `lines`, each a feature, under a launcher whose permitted processes run in this

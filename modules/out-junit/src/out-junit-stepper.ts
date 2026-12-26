@@ -9,7 +9,7 @@ import { type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { type TFeatureState } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { AStepper, IHasCycles, IHasOptions, StepperKinds, IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { declareSteps, keepsNothing } from "@haibun/core/lib/steps/domains/stepper.js";
 
 type TFailResult = { "@message": string; "@type": string };
 
@@ -50,7 +50,7 @@ export default class OutJUnit extends AStepper implements IHasOptions, IHasCycle
 		},
 	};
 	options = {
-		OUTPUT_FILE: { desc: "output file", default: JUNIT_OUTPUT_FILE, parse: stringOrError },
+		OUTPUT_FILE: { desc: "output file", default: JUNIT_OUTPUT_FILE, parse: stringOrError, keeps: keepsNothing },
 		[StepperKinds.STORAGE]: { desc: "Storage for output. Unset, the one loaded stepper of kind storage", parse: stringOrError },
 	};
 

@@ -54,13 +54,13 @@ export type TRouteCalls = {
 	largeBody: (c: Context) => Promise<Response | undefined>;
 };
 
+/** A folder a server serves: its absolute path, and the file to open for a name in it, or undefined where the server doesn't serve one by that name. */
+export type TServedFolder = { folder: string; entry: (name: string) => string | undefined };
+
 export interface IWebServer extends IRouteRegistry {
-	/** Serve the folder `relativeFolder` names under the server's base at `mountAt`, each request for a file it holds passing
-	 *  `before` first, such as a middleware that requires an action. */
-	checkAddStaticFolder(relativeFolder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void;
-	/** Serve a folder at `mountAt`, each request for a file it holds passing `before` first, such as a middleware that
+	/** Serve the entries of a folder at `mountAt`, each request for a file it holds passing `before` first, such as a middleware that
 	 *  requires an action. */
-	addKnownStaticFolder(folder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void;
+	addFolder(folder: TServedFolder, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void;
 	/** Listens on `port` at the interface `hostname`. */
 	listen(why: string, port: number, hostname: string): Promise<void>;
 	close(): Promise<void>;

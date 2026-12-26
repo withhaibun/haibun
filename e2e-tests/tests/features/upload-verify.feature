@@ -4,7 +4,7 @@ Feature: Upload-verify
 Scenario: Upload a file, then download it and verify it's the same file
 
 Backgrounds: int/web-server, int/upload-form
-    serve files at "/static" from "upload"
+    serve files at "/static" from "files/upload"
     webserver is listening for "upload-verify"
     start the "upload" route at "/upload"
     start the "download" route at "/download"

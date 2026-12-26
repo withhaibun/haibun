@@ -72,9 +72,6 @@ function linkedPackages(nodeModules: string): string[] {
 	});
 }
 
-/** The host's shared temporary directory. */
-const SHARED_TMP = "/tmp";
-
 /** The directory of the browsers Playwright launches, which a run reads where it holds one. */
 const playwrightBrowsers = (env: NodeJS.ProcessEnv): string => env.PLAYWRIGHT_BROWSERS_PATH ?? path.join(os.homedir(), ".cache", "ms-playwright");
 
@@ -89,8 +86,7 @@ export const permission: TPermission = {
 		const browsers = playwrightBrowsers(env);
 		return [...new Set([...repositories, ...(nodeFS.existsSync(browsers) ? [browsers] : [])])];
 	},
-	// The host's shared temporary directory, where a tool or a feature writes by its name, beside the one TMPDIR names.
-	scratch: (env) => [...new Set([os.tmpdir(), SHARED_TMP])].concat(compileCacheDir(env, os.homedir())),
+	scratch: (env) => [os.tmpdir(), compileCacheDir(env, os.homedir())],
 	run: (args, grants, cwd, given, output) => {
 		// The permitted process ends with this one, as every child this process starts does, so a launcher that ends it leaves its ports free.
 		const env = output === PERMITTED_OUTPUT.supervised ? withEventsChannel(given) : given;

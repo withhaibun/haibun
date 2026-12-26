@@ -11,8 +11,8 @@ import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actualit
 import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
-import type { TBase, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
-import { BASE_PREFIX, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import type { TBase, TBaseOptions, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
+import { BASE_PREFIX, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, READ_DIRECTORIES, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { causesOf, planOf, plannedLine } from "./plan-features.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
@@ -38,6 +38,8 @@ import { EventLogger } from "@haibun/core/lib/EventLogger.js";
 import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
+import { confinePath } from "@haibun/core/lib/domains/confine-path.js";
+import type { TFileUse } from "@haibun/core/lib/steps/domains/host-files.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ConfigReader } from "./specl.js";
 import { EVENTS_CHANNEL, resolvedSiteKey, SUPERVISOR_STEPPER, unreadInherited } from "../domains/run.js";
@@ -85,6 +87,11 @@ export const startFromOwnDirRefusal = (runDir: string): string =>
 	`a run under Node's permission model must be started from its own directory, ${runDir}. Start it there, or run without --permission.`;
 /** The message for a config that clears a path outside its directory. */
 export const clearsOutsideRefusal = (cleared: string, dir: string): string => `the config clears ${cleared}, which is outside its directory. Use a path inside ${dir}.`;
+/** The message for a run that states a directory to read outside its own, which isn't there. */
+export const absentDirectoryRefusal = (dir: string): string => `${READ_DIRECTORIES} states ${dir}, which isn't there. Make the directory, or leave it out of ${READ_DIRECTORIES}.`;
+/** What a launch states of the directories it made. */
+export const madeDirectoriesNotice = (made: readonly string[]): string =>
+	`Made ${made.join(", ")}, empty, since the config states ${made.length === 1 ? "it" : "them"} and nothing was there.`;
 /** The subject of the message for a run whose features weren't started because the process that reads their permissions failed. */
 export const PERMISSIONS_NEEDED_BY = "the process that works out which permissions they need";
 /** The cause a process that reads a run's permissions states where it didn't read them. */
@@ -128,10 +135,19 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const share = { handed: handoff === undefined ? undefined : ports.actualities.handedOver(handoff) };
 		const launch = await launchedAfterInformants(command, shell, ports, share);
 		if ("status" in launch) return launch.status;
+		const reader = new ConfigReader(ports.fs);
+		let directories: Record<TFileUse, string[]>;
+		try {
+			directories = statedDirectories(launch.options, runDir, reader, ports.fs, parsed.dryRun);
+		} catch (e) {
+			console.error(`\n${SYMBOLS.failed.glyph} ${errorDetail(e)}`);
+			return 1;
+		}
 		const sources = {
 			configDir: runDir,
 			clears: specl.clears === undefined ? [] : specl.clears,
-			writes: new ConfigReader(ports.fs).locate(specl.writes === undefined ? [] : specl.writes, runDir),
+			writes: reader.locate(specl.writes === undefined ? [] : specl.writes, runDir),
+			directories,
 			hosts: specl.readsHosts === undefined ? [] : specl.readsHosts,
 			serves,
 			codeRoots: ports.permission.codeRoots(shell),
@@ -353,6 +369,22 @@ function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean):
 	}
 }
 
+/** Returns the directories whose files a config's steps may read and may write, by their paths from the directory it runs in. Node grants a directory only where it is there as the
+ *  process starts, so each is there first: one in the config's own directory, or that steps may write, is made, which a rehearsal leaves out, and any other that isn't there throws. */
+// C-DECISION: a command needs nothing prepared, so what a config keeps beside itself is made where a checkout doesn't hold it. A directory elsewhere that steps may only read belongs to
+// something else, so where it isn't there its path is a mistake, and an empty directory in its place would hide that.
+function statedDirectories(options: Partial<TBaseOptions>, runDir: string, reader: ConfigReader, fs: TConfigFiles, rehearsal: boolean): Record<TFileUse, string[]> {
+	const located = (stated: readonly string[] = []): string[] => reader.locate(stated, runDir).map((dir) => path.resolve(runDir, dir));
+	const directories = { read: located(options.READ_DIRECTORIES), write: located(options.WRITE_DIRECTORIES) };
+	const absent = [...new Set([...directories.read, ...directories.write])].filter((dir) => !fs.existsSync(dir));
+	const elsewhere = absent.find((dir) => ![runDir, ...directories.write].some((own) => confinePath(own, dir) !== null));
+	if (elsewhere !== undefined) throw new Error(absentDirectoryRefusal(elsewhere));
+	if (rehearsal || absent.length === 0) return directories;
+	for (const dir of absent) fs.mkdirSync(dir, { recursive: true });
+	console.info(madeDirectoriesNotice(absent));
+	return directories;
+}
+
 /** Runs each config `r` is informed by, in full, where a run of `r` given --once reads a directory its steppers keep outside the repository
  *  that holds other than the state that config left, so `r` reads what that config leaves. Returns the exit status of the first of them
  *  that fails, 0 where each that ran passed, and undefined where none ran. A run that holds as it was, or that isn't given --once, runs none. */
@@ -417,31 +449,34 @@ async function launchRead(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliP
 
 /** The launcher's part of a run under its permissions: it reads the dependencies, which takes git and so a child process, and the
  *  permitted process reads them from the file the handoff variable names. It returns the exit status where --once finds each feature
- *  current or where its read fails, so that process doesn't start, and otherwise the environment it starts with and the verification
- *  handed over. */
+ *  current or where its read fails, so that process doesn't start, and otherwise the environment it starts with, the base
+ *  options its configuration states and the verification handed over. */
 type TLaunch =
 	| { status: number }
-	| { env: NodeJS.ProcessEnv; verification?: undefined }
-	| { env: NodeJS.ProcessEnv; verification: NonNullable<TVerified>; verificationInput: TVerificationInput };
+	| { env: NodeJS.ProcessEnv; options: Partial<TBaseOptions>; verification?: undefined }
+	| { env: NodeJS.ProcessEnv; options: Partial<TBaseOptions>; verification: NonNullable<TVerified>; verificationInput: TVerificationInput };
 async function launched(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<TLaunch> {
-	if (r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return { env: shell };
+	if (r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return { env: shell, options: {} };
 	const read = await launchRead(r, shell, ports, share);
 	if ("status" in read) return read;
 	const {
 		held,
 		verification,
 		planning,
-		start: { verificationInput },
+		start: {
+			verificationInput,
+			stated: { options },
+		},
 	} = read;
 	if (held !== undefined) return { status: held };
 	// A rehearsal's process plans against the verification it is handed, and its launcher records nothing after it ends.
 	if (r.parsed.dryRun)
 		return planning === undefined
-			? { env: shell }
-			: { env: { ...shell, [VERIFICATION_HANDOFF]: ports.actualities.handOver(planning, itemAt(ports.permission.scratch(shell), 0)) } };
-	if (verification === undefined || verificationInput === undefined) return { env: shell };
+			? { env: shell, options }
+			: { env: { ...shell, [VERIFICATION_HANDOFF]: ports.actualities.handOver(planning, itemAt(ports.permission.scratch(shell), 0)) }, options };
+	if (verification === undefined || verificationInput === undefined) return { env: shell, options };
 	const handoff = ports.actualities.handOver(verification, itemAt(ports.permission.scratch(shell), 0));
-	return { env: { ...shell, [VERIFICATION_HANDOFF]: handoff }, verification, verificationInput };
+	return { env: { ...shell, [VERIFICATION_HANDOFF]: handoff }, options, verification, verificationInput };
 }
 
 /** Holds the options of a run's start for its steppers and features to read, with its ports moved by its offset and its site key resolved,
@@ -597,6 +632,7 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 		...protoOptions,
 		clock: ports.clock,
 		resolveOrigin: ports.resolveOrigin,
+		hostPaths: ports.hostPaths,
 		recordStatesPorts: ports.recordStatesPorts,
 		bases,
 	};

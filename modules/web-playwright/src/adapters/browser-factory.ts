@@ -49,6 +49,10 @@ export class BrowserFactory implements TBrowserPages {
 		this.#makes = makes;
 	}
 
+	get connected(): boolean {
+		return this.#options.cdp !== undefined;
+	}
+
 	/** Closes every browser any factory obtained. */
 	static async closeBrowsers(): Promise<void> {
 		for (const [name, browser] of BrowserFactory.#browsers) {

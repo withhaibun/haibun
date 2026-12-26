@@ -2,8 +2,9 @@
  * Where actuality's captures are: the instance's artifact directory, a feature's directory in it, and the path that names an artifact's file
  * in it, which the artifact's record states and its address holds.
  */
-import { isAbsolute, join, relative, resolve, sep } from "path";
+import { join, relative, resolve, sep } from "path";
 import type { TBaseOptions } from "../actuality/domains/world.js";
+import { isBelow } from "./confine-path.js";
 import { CAPTURE } from "./protocol.js";
 import { TTag } from "./ttag.js";
 import { slugify } from "./util.js";
@@ -17,16 +18,16 @@ type TDestination = Pick<TBaseOptions, "DEST">;
 /** Returns the instance's artifact directory, which holds the directory of each actuality's artifacts. */
 export const artifactRootOf = ({ DEST }: TDestination): string => `${CAPTURE_ROOT}/${DEST}`;
 
+/** The directory of the narration that speech rendered, from which a later narration of the same words is read. */
+export const SAID_DIR = `${CAPTURE_ROOT}/.said`;
+
+/** The directories the instance itself writes below its captures. What they hold is read by an address, at its record's level. */
+export const ownCaptures = (options: TDestination): readonly string[] => [artifactRootOf(options), SAID_DIR];
+
 export const captureLocator = (options: TBaseOptions, tag: TTag, ...where: (string | undefined)[]) => {
 	const featn = `featn-${tag.featureNum}${tag.featureName ? `-${slugify(tag.featureName)}` : ""}`;
 	return [artifactRootOf(options), join(...[tag.key, featn].concat(where.filter((w) => w !== undefined)))].join("/");
 };
-
-/** Returns whether `path` is below the directory `dir`, both absolute. A directory isn't below itself. */
-export function isBelow(dir: string, path: string): boolean {
-	const below = relative(dir, path);
-	return below !== "" && below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
-}
 
 /** The refusal of a file that isn't in the instance's artifact directory `root`, so no artifact path names it. */
 export const notAnArtifactFileRefusal = (file: string, root: string): string =>

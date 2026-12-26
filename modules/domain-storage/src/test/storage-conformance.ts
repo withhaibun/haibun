@@ -9,8 +9,8 @@
  * `describeStorage` with its own factory and a writable directory.
  */
 import { describe, it, expect } from "vitest";
-import { CAPTURE, DEFAULT_DEST } from "@haibun/core/lib/domains/protocol.js";
-import { getDefaultWorld, getTestWorldWithOptions, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import { CAPTURE, DEFAULT_DEST, DOTENV } from "@haibun/core/lib/domains/protocol.js";
+import { getDefaultWorld, getTestWorldWithOptions, reachingFiles, TEST_BASE_OPTIONS } from "@haibun/core/lib/test/lib.js";
 import { dirname, relative, resolve } from "path";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { artifactOutsideRefusal, notAnArtifactPathRefusal, type AStorage } from "../domains/storage.js";
@@ -74,28 +74,24 @@ export function describeStorage(name: string, make: () => AStorage, root: string
 		});
 
 		it("lists the files a directory holds and states the whole text of a file, and refuses a text that differs", async () => {
-			const storage = make();
+			const storage = withWorld(make(), getTestWorldWithOptions({ options: reachingFiles({ read: [root] }), moduleOptions: {} }));
 			storage.mkdirp(at("counted"));
 			storage.writeFileBuffer(at("counted/one.txt"), Buffer.from("the whole text"));
-			expect(await storage.steps.listFiles.action({ where: at("counted") })).toEqual({ ok: true, products: { files: [{ name: "one.txt" }], total: 1, saturated: false } });
+			storage.writeFileBuffer(at(`counted/${DOTENV}`), Buffer.from("made for a test"));
+			expect(await storage.steps.listFiles.action({ where: at("counted") }), "a settings file isn't a step's to read, so it isn't named").toEqual({
+				ok: true,
+				products: { files: [{ name: "one.txt" }], total: 1, saturated: false },
+			});
 			expect(await storage.steps.readFile.action({ where: at("counted/one.txt") })).toEqual({ ok: true, products: { contents: "the whole text" } });
 		});
 
-		it("lists what a directory holds", async () => {
-			const storage = make();
-			storage.mkdirp(at("listed/within"));
-			expect(await storage.readdir(at("listed"))).toEqual(["within"]);
-		});
-
-		it("reports whether a path is a directory or a file through lstatToIFile and readdirStat", async () => {
+		it("reports whether a path is a directory or a file through lstatToIFile", async () => {
 			const storage = make();
 			storage.mkdirp(at("walked/within"));
 			storage.writeFileBuffer(at("walked/one.txt"), Buffer.from("a file"));
 			const directory = await storage.lstatToIFile(at("walked/within"));
 			expect(directory.isDirectory).toBe(true);
-			const listed = await storage.readdirStat(at("walked"));
-			expect(listed.find((f) => f.name.endsWith("within"))?.isDirectory, "readdirStat reports the directory").toBe(true);
-			expect(listed.find((f) => f.name.endsWith("one.txt"))?.isFile, "readdirStat reports the file").toBe(true);
+			expect((await storage.lstatToIFile(at("walked/one.txt"))).isFile).toBe(true);
 		});
 
 		it("reads and removes the file an artifact path names, and finds a file already gone", async () => {

@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import * as fs from "fs";
-import * as path from "path";
+import { afterAll, describe, it, expect, vi } from "vitest";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-import { passWithDefaults, DEF_PROTO_OPTIONS, freePort } from "@haibun/core/lib/test/lib.js";
+import { passWithDefaults, DEF_PROTO_OPTIONS, freePort, reachingFiles } from "@haibun/core/lib/test/lib.js";
+import { heldTempDir, removeTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
@@ -35,23 +36,11 @@ import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
-// WebServerStepper expects a 'files' directory in cwd
-const FILES_DIR = path.join(process.cwd(), "files");
-const TEST_CONTENT_DIR = path.join(FILES_DIR, "test-content");
-
-beforeAll(() => {
-	if (!fs.existsSync(TEST_CONTENT_DIR)) {
-		fs.mkdirSync(TEST_CONTENT_DIR, { recursive: true });
-	}
-	fs.writeFileSync(path.join(TEST_CONTENT_DIR, "hello.txt"), "Hello World");
-});
-
-afterAll(() => {
-	// Clean up created files
-	if (fs.existsSync(FILES_DIR)) {
-		fs.rmSync(FILES_DIR, { recursive: true, force: true });
-	}
-});
+/** The folder the features serve, and the options that let a step read it. */
+const SERVED = heldTempDir("served-files-");
+afterAll(() => removeTempDir(SERVED));
+writeFileSync(join(SERVED, "hello.txt"), "Hello World");
+const reaching = { options: reachingFiles({ read: [SERVED] }) };
 
 /** A stepper whose one step keeps the origins its own call states. */
 class OriginsStepper extends AStepper {
@@ -203,12 +192,12 @@ describe("WebServerStepper Integration", () => {
 			path: "/features/refused.feature",
 			content: `
 webserver is listening for "webserverstepper refuses a served file"
-serve files at "/pub" from "test-content"
+serve files at "/pub" from "${SERVED}"
 fetch from "http://localhost:${port}/pub/hello.txt" is refused with the read it requires as its remedy
 `,
 		};
 		const moduleOptions = { [getStepperOptionName(WebServerStepper, "PORT")]: String(port) };
-		const result = await passWithDefaults([feature], [WebServerStepper, VerifyStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
+		const result = await passWithDefaults([feature], [WebServerStepper, VerifyStepper, LogicStepper], { ...reaching, moduleOptions });
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
 	});
 
@@ -219,17 +208,17 @@ fetch from "http://localhost:${port}/pub/hello.txt" is refused with the read it 
 			path: "/features/policy.feature",
 			content: `
 webserver is listening for "webserverstepper serves under the artifact policy"
-serve files at "/pub" from "test-content"
+serve files at "/pub" from "${SERVED}"
 fetch from "${hello}" includes "Hello World"
 fetch from "${hello}" carries the policy "${policy}"
 `,
 		});
 		const moduleOptions = { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), ...SERVES_A_SITE };
-		const plain = await passWithDefaults([served(reachPolicy([]))], [WebServerStepper, VerifyStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
+		const plain = await passWithDefaults([served(reachPolicy([]))], [WebServerStepper, VerifyStepper, LogicStepper], { ...reaching, moduleOptions });
 		expect(plain.ok, JSON.stringify(plain.failure)).toBe(true);
 		const rpc = { ...moduleOptions, [getStepperOptionName(WebServerStepper, "RPC")]: "true" };
 		const sandboxed = await passWithDefaults([served([ARTIFACT_POLICY, reachPolicy([])].join(", "))], [WebServerStepper, VerifyStepper, LogicStepper], {
-			...DEF_PROTO_OPTIONS,
+			...reaching,
 			moduleOptions: rpc,
 		});
 		expect(sandboxed.ok, JSON.stringify(sandboxed.failure)).toBe(true);
@@ -237,19 +226,18 @@ fetch from "${hello}" carries the policy "${policy}"
 
 	it("serves files from a directory", async () => {
 		const port = await freePort();
-		// Serve 'test-content' which is inside 'files'
 		const feature = {
 			path: "/features/test.feature",
 			content: `
 webserver is listening for "webserverstepper serves files"
-serve files at "/pub" from "test-content"
+serve files at "/pub" from "${SERVED}"
 fetch from "http://localhost:${port}/pub/hello.txt" includes "Hello World"
 `,
 		};
 
 		const moduleOptions = { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), ...SERVES_A_SITE };
 
-		const result = await passWithDefaults([feature], [WebServerStepper, VerifyStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
+		const result = await passWithDefaults([feature], [WebServerStepper, VerifyStepper, LogicStepper], { ...reaching, moduleOptions });
 		if (!result.ok) {
 			console.error(JSON.stringify(result.featureResults[0]?.stepResults, null, 2));
 		}

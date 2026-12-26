@@ -3,7 +3,7 @@ Scenario: Check against URI xss exploit
 
     Backgrounds: int/web-server, service/xss
 
-    serve files from "xss"
+    serve files from "files/xss"
     webserver is listening for "xss"
     accept next dialog to "clicked"
     go to the xss webpage

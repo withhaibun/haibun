@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { producersOf, testsRunsOf } from "./unification-plan.js";
-import { DOMAIN_FILE_PATH, DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
+import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { EARL_LABEL, TEST_CASE_KIND } from "@haibun/core/lib/domains/earl.js";
 import { RUN_DOMAIN, featureTestId, runOfFeatures } from "@haibun/core/lib/records/domains/suite.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -27,11 +27,11 @@ describe("testsRunsOf", () => {
 	const feature = (path: string) => ({ address: path, kind: TEST_CASE_KIND.feature, record: { persistedAs: EARL_LABEL.testCase, id: featureTestId(CONFIG, path) } });
 	const step = (method: string, paramDomains: Record<string, string>) =>
 		({ method, paramDomains, contract: { read: false, products: RUN_DOMAIN.started } }) as unknown as TStepDefinition;
-	const RUNNER = step(stepMethodName("TestRunnerStepper", "runTest"), { where: DOMAIN_FILE_PATH, filter: RUN_DOMAIN.featureFilter });
+	const RUNNER = step(stepMethodName("TestRunnerStepper", "runTest"), { where: RUN_DOMAIN.place, filter: RUN_DOMAIN.featureFilter });
 
 	it("runs a requirement's feature tests in each config through the step that starts a run of its features matching a filter", () => {
 		const waypoint = { address: "Opened", kind: TEST_CASE_KIND.waypoint, record: { persistedAs: EARL_LABEL.testCase, id: "urn:waypoint:Opened" } };
-		const started = step(stepMethodName("InstanceStepper", "startRun"), { where: DOMAIN_FILE_PATH, filter: RUN_DOMAIN.featureFilter, run: RUN_DOMAIN.name });
+		const started = step(stepMethodName("InstanceStepper", "startRun"), { where: RUN_DOMAIN.place, filter: RUN_DOMAIN.featureFilter, run: RUN_DOMAIN.name });
 		expect(testsRunsOf([feature("/features/a.feature"), waypoint, feature("/features/b.feature")], [started, RUNNER])).toEqual([
 			{
 				config: CONFIG,

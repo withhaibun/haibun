@@ -235,7 +235,7 @@ export function absenceCheckFindings(repository: string, roots: readonly string[
 }
 
 export const MOUNTS_ROUTE_OUTSIDE_SURFACE = "mounts a route or touches the server app outside the allowed route surface";
-const ROUTE_MOUNT_METHODS = new Set(["addRoute", "addRouteIfAbsent", "addAll", "addRpcMethods", "checkAddStaticFolder", "addKnownStaticFolder", "use"]);
+const ROUTE_MOUNT_METHODS = new Set(["addRoute", "addRouteIfAbsent", "addAll", "addRpcMethods", "addFolder", "use"]);
 
 /** Strips parentheses and type assertions from `expr`. */
 function unwrap(expr: ts.Expression): ts.Expression {

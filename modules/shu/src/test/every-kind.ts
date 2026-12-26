@@ -1,6 +1,5 @@
 /** A unification that lists one entry of each kind, for a test of what every kind of entry has in common. A section that joins the unification has no entry
  *  here until one is stated, which `ENTRY_OF` requires. */
-import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { EARL_LABEL, EARL_OUTCOME, TEST_CASE_KIND, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { CRITERION_CLASS, recordCriterionAddress } from "@haibun/core/lib/domains/goal-resolution.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -22,7 +21,7 @@ const ENSURE = stepMethodName("Acts", "ensure");
 export const RUN_TESTS = {
 	...stepNames("TestRunnerStepper", "runTests"),
 	pattern: "run tests {where} matching {filter}",
-	paramDomains: { where: DOMAIN_FILE_PATH, filter: RUN_DOMAIN.featureFilter },
+	paramDomains: { where: RUN_DOMAIN.place, filter: RUN_DOMAIN.featureFilter },
 	contract: { read: false as const, products: RUN_DOMAIN.started },
 };
 

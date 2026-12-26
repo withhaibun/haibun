@@ -19,7 +19,6 @@ import { serve, type ServerType } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { existsSync, statSync } from "fs";
-import { resolve, sep } from "path";
 import type { IEventLogger, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TClock } from "@haibun/core/lib/actuality/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -49,7 +48,7 @@ import {
 	isLoopback,
 } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
-import type { Context, IWebServer, MiddlewareHandler, TRouteCalls, TRouteMap, TRoutePurpose, TRequestHandler } from "../ports.js";
+import type { Context, IWebServer, MiddlewareHandler, TRouteCalls, TRouteMap, TRoutePurpose, TRequestHandler, TServedFolder } from "../ports.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 
@@ -70,13 +69,8 @@ export const rpcPrefixRefusal = (prefix: string): string => `ServerHono.addRpcMe
 export const rpcFamilyRegisteredRefusal = (prefix: string): string => `ServerHono.addRpcMethods: RPC methods are already registered under the prefix ${prefix}`;
 /** The refusal for a listen port that isn't a whole number above 0. */
 export const portNotWholeRefusal = (port: number): string => `ServerHono.listen needs a port that is a whole number above 0, and was given "${port}"`;
-/** The refusal for a static folder added without the folder's path relative to the package. */
-export const CHECK_RELATIVE_FOLDER_REQUIRED = "ServerHono.checkAddStaticFolder: relativeFolder is required";
-/** The refusal for a static folder added without the path it mounts at. */
-export const CHECK_MOUNT_AT_REQUIRED = "ServerHono.checkAddStaticFolder: mountAt is required";
-/** The refusal for a folder that resolves outside the base folder a server serves from. */
-export const folderOutsideRefusal = (relative: string, base: string): string =>
-	`ServerHono: the folder ${relative} is outside ${base}, and only a folder inside ${base} can be served`;
+/** The refusal for a folder added without the path it mounts at. */
+export const MOUNT_AT_REQUIRED = "ServerHono: a folder is served at a path. State mountAt";
 
 /** The refusal for routes whose Endpoint the web server couldn't record, naming how many and which. */
 export const unrecordedRoutesRefusal = (count: number, routes: string): string => `the web server couldn't record an Endpoint for ${count} of the routes it served: ${routes}`;
@@ -118,7 +112,6 @@ export class ServerHono implements IWebServer {
 
 	constructor(
 		private readonly eventLogger: IEventLogger,
-		private readonly base: string,
 		private readonly getStore: () => IQuadStore,
 		/** The clock that dates each record the server writes. */
 		private readonly clock: TClock,
@@ -352,36 +345,23 @@ export class ServerHono implements IWebServer {
 		this.addRoute(type, path, purpose, handler);
 	}
 
-	checkAddStaticFolder(relativeFolder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void {
-		if (!relativeFolder) throw new Error(CHECK_RELATIVE_FOLDER_REQUIRED);
-		if (!mountAt) throw new Error(CHECK_MOUNT_AT_REQUIRED);
-		this.addStaticFolderInternal(withinFolder(this.base, relativeFolder), mountAt, purpose, before);
-	}
-
-	addKnownStaticFolder(folder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void {
-		if (!folder) throw new Error("ServerHono.addKnownStaticFolder: folder is required");
-		if (!mountAt) throw new Error("ServerHono.addKnownStaticFolder: mountAt is required");
-		this.addStaticFolderInternal(folder, mountAt, purpose, before);
-	}
-
-	private addStaticFolderInternal(folder: string, mountAt: string, purpose: TRoutePurpose, before: MiddlewareHandler[]): void {
+	addFolder({ folder, entry }: TServedFolder, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void {
+		if (!mountAt) throw new Error(MOUNT_AT_REQUIRED);
 		this.validatePurpose(purpose);
 		this.validatePath(mountAt);
 		this.ensureNotMounted("get", mountAt);
 		this.validateFolderExists(folder);
 		this.eventLogger.debug(`ServerHono: serving static files from ${folder} at ${mountAt}`);
-		const staticPath = mountAt.endsWith("/") ? `${mountAt}*` : `${mountAt}/*`;
-		const relativeOf = (path: string) => path.replace(mountAt, "");
-		this._app.get(
-			staticPath,
-			forHeld(mountAt, (c) => holds(folder, relativeOf(c.req.path), INDEX_FILE), before),
-			serveStatic({ root: folder, rewriteRequestPath: relativeOf }),
-		);
-		this._app.get(
-			mountAt,
-			forHeld(mountAt, () => holds(folder, INDEX_FILE, INDEX_FILE), before),
-			serveStatic({ root: folder, rewriteRequestPath: () => `/${INDEX_FILE}` }),
-		);
+		// A folder mounted at the root shares its addresses with the server's other routes, so a request for a file it doesn't hold passes its gates by to the routes after it.
+		// A folder mounted elsewhere serves every address under its mount, held or not, so a gate refuses a caller before the folder shows what it holds.
+		const serving: MiddlewareHandler = (c, next) => {
+			const file = servedFile(entry, c.req.path.slice(mountAt.length).replace(/^\/+/, ""));
+			if (file === undefined && mountAt === ROOT) return next();
+			const sent: MiddlewareHandler = file === undefined ? (_c, after) => after() : serveStatic({ path: file });
+			return every(...before, sent)(c, next);
+		};
+		this._app.get(mountAt.endsWith("/") ? `${mountAt}*` : `${mountAt}/*`, serving);
+		this._app.get(mountAt, serving);
 		this.mount("get", mountAt, folder, purpose);
 	}
 
@@ -464,28 +444,9 @@ export class ServerHono implements IWebServer {
 	}
 }
 
-/** Whether `path` is `folder` or under it. */
-const isWithin = (folder: string, path: string): boolean => path === resolve(folder) || path.startsWith(`${resolve(folder)}${sep}`);
-
-/** Whether `folder` holds what `relative` names: a file, or a folder, which holds `index` where one is named. */
-function holds(folder: string, relative: string, index: string | undefined): boolean {
-	const target = resolve(folder, `./${relative}`);
-	if (!isWithin(folder, target) || !existsSync(target)) return false;
-	return index === undefined || !statSync(target).isDirectory() || existsSync(resolve(target, index));
-}
-
-/** `gates` in turn, for each request a folder mounted at `mountAt` serves. A folder mounted elsewhere than the root serves
- *  every address under its mount, held or not, so a gate refuses a caller before the folder shows what it holds. A folder
- *  mounted at the root shares its addresses with the server's other routes, so its gates take only a request for a file
- *  that `held` states it holds, and another request passes them by to the routes after the folder's. */
-const forHeld = (mountAt: string, held: (c: Context) => boolean, gates: MiddlewareHandler[]): MiddlewareHandler => {
-	const gated = every(...gates);
-	return (c, next) => (mountAt !== ROOT || held(c) ? gated(c, next) : next());
-};
-
-/** The folder `relative` names under `base`, refused where it leads out of `base`: a feature serves what its base holds. */
-export function withinFolder(base: string, relative: string): string {
-	const folder = resolve(base, relative);
-	if (!isWithin(base, folder)) throw new Error(folderOutsideRefusal(relative, base));
-	return folder;
+/** Returns the file a request for `name` receives of a folder whose entries `entry` finds: the file, or the index of the folder it names, or undefined where the folder has none. */
+function servedFile(entry: TServedFolder["entry"], name: string): string | undefined {
+	const at = entry(name === "" ? INDEX_FILE : name);
+	if (at === undefined || !existsSync(at)) return undefined;
+	return statSync(at).isDirectory() ? servedFile(entry, `${name}/${INDEX_FILE}`) : at;
 }

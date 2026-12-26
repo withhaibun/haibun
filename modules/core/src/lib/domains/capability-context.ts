@@ -506,11 +506,13 @@ function unreadIn(scope: TReadScope | undefined, { readsAt, readsRecordsAt }: TR
 /** Returns whether `call` is actuality acting as itself: an outside caller isn't present and the call holds every action. */
 export const actsAsItself = (call: TCallContext | undefined): boolean => call?.outside !== true && capabilityAllows(call?.held, EVERY_ACTION);
 
-/** Whether `call` is this instance's own work: no caller from outside, no agent and no narrowed statement started it. Work that the instance left for later holds the actions that it needs alone, and
+/** Whether `call` is this instance's own work: no caller from outside, no agent, no change request and no narrowed statement started it. A granted request's arguments are its writer's. Work that the instance left for later holds the actions that it needs alone, and
  *  is still its own. */
 export const isOwnWork = (call: TCallContext | undefined): boolean =>
 	call === undefined ||
-	(attributedAgentOf(call) === undefined && (actsAsItself(call) || (call.outside !== true && call.startedHolding !== undefined && call.startedHolding === call.held)));
+	(attributedAgentOf(call) === undefined &&
+		call.invokedBy === undefined &&
+		(actsAsItself(call) || (call.outside !== true && call.startedHolding !== undefined && call.startedHolding === call.held)));
 
 /**
  * Runs `within` with `capability` as the authorization of every step it dispatches in this process. `capability` is both
@@ -784,9 +786,10 @@ export const stepAttributedTo = (): string | undefined => attributedAgentOf(inCa
 export type TCallAttribution = { readonly callerKind: TCallerKind; readonly agent: string | undefined };
 export const callAttribution = (call: TCallContext | undefined): TCallAttribution => ({ callerKind: (call ?? ACTUALITY_CALL).callerKind, agent: attributedAgentOf(call) });
 
-/** Returns `call` attributed to the agent `agent`, as `agent`, where it doesn't already state an agent: an agent once stated stays. */
+/** Returns `call` attributed to the agent `agent`, as `agent`, where it doesn't already state an agent: an agent once stated stays. It states no grant that `call` carries out, since the quorum approved
+ *  that call's arguments and the agent writes its own. */
 export const attributedCall = (call: TCallContext | undefined, agent: string): TCallContext => {
-	const within = call ?? ACTUALITY_CALL;
+	const { invokedBy: _granted, ...within } = call ?? ACTUALITY_CALL;
 	return { ...within, callerKind: CALLER_KIND.agent, attributedTo: within.attributedTo ?? agent };
 };
 

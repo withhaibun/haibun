@@ -36,6 +36,8 @@ export type THolding = { opened(): void; adopted(): void; closed(): void; owned(
 
 /** The pages of a feature, by tab: the browser it launches or connects to, its context, and each tab's page. */
 export type TBrowserPages = {
+	/** Whether the browser is one actuality connects to, whose context is its owner's. */
+	readonly connected: boolean;
 	hasPage(featureNum: number, tab: number): boolean;
 	page(featureNum: number, tab: number): Promise<Page>;
 	/** A page another page opened, held as the tab it became. */

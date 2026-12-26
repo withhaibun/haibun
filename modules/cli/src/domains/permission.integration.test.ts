@@ -2,6 +2,11 @@ import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { LOOPBACK_HOSTS, NET_NARROWS_BY_HOST } from "@haibun/core/lib/domains/read-hosts.js";
 import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fieldRefusal } from "@haibun/core/lib/domains/refusal-terms.js";
+import { unreachedPathRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
+import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { exitCaller, forkedFlags, grantFlags, grantsOf, HOST_FACTS, NET_FLAG, NET_GRANT_NOTE, PERMISSION_FLAG } from "./permission.js";
 
 describe("the grants of a run", () => {
@@ -9,6 +14,7 @@ describe("the grants of a run", () => {
 		configDir: "/repo/tests",
 		clears: ["capture"],
 		writes: ["../once"],
+		directories: { read: ["../../seeds"], write: ["../made"] },
 		hosts: ["nextcloud.example"],
 		serves: false,
 		codeRoots: ["/repo"],
@@ -17,9 +23,9 @@ describe("the grants of a run", () => {
 	};
 	const grants = grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons, PROCESS_GRANT.worker] });
 
-	it("write the config's directory, the paths it clears and writes, the scratch directories and the store's directory, and read those and the code", () => {
-		expect(grants.write).toEqual(["/repo/tests", "/repo/tests/capture", "/repo/once", "/tmp", "/repo/capture"]);
-		expect(grants.read).toEqual(["/repo", "/repo/tests", "/repo/tests/capture", "/repo/once", "/tmp", "/repo/capture", ...HOST_FACTS]);
+	it("write the config's directory, the paths it clears and writes, the directories its steps may write, the scratch directories and the store's directory, and read those, the directories its steps may read and the code", () => {
+		expect(grants.write).toEqual(["/repo/tests", "/repo/tests/capture", "/repo/once", "/repo/made", "/tmp", "/repo/capture"]);
+		expect(grants.read).toEqual(["/repo", "/repo/tests", "/repo/tests/capture", "/repo/once", "/repo/made", "/tmp", "/repo/capture", "/seeds", ...HOST_FACTS]);
 	});
 
 	it("are Node's flags of its permission model", () => {
@@ -29,12 +35,15 @@ describe("the grants of a run", () => {
 			"--allow-fs-read=/repo/tests",
 			"--allow-fs-read=/repo/tests/capture",
 			"--allow-fs-read=/repo/once",
+			"--allow-fs-read=/repo/made",
 			"--allow-fs-read=/tmp",
 			"--allow-fs-read=/repo/capture",
+			"--allow-fs-read=/seeds",
 			...HOST_FACTS.map((at) => `--allow-fs-read=${at}`),
 			"--allow-fs-write=/repo/tests",
 			"--allow-fs-write=/repo/tests/capture",
 			"--allow-fs-write=/repo/once",
+			"--allow-fs-write=/repo/made",
 			"--allow-fs-write=/tmp",
 			"--allow-fs-write=/repo/capture",
 			// The network the hosts its config names, held as this Node reads its flag.
@@ -46,6 +55,41 @@ describe("the grants of a run", () => {
 			"--allow-addons",
 			"--disable-warning=PERM0001",
 		]);
+	});
+
+	it("open to a step what the directories stated hold and nothing beside them, and a refusal under the permission model is the one any other place gives", () => {
+		const host = realpathSync(testTempDir("granted-files-"));
+		for (const dir of ["own", "seeds", "beside", "scratch"]) mkdirSync(join(host, dir));
+		for (const file of ["seeds/a.txt", "beside/b.txt"]) writeFileSync(join(host, file), "made for a test");
+		symlinkSync(join(host, "beside"), join(host, "seeds/link"));
+		const code = resolve(import.meta.dirname, "../../../..");
+		const module = (path: string) => JSON.stringify(`file://${resolve(code, "modules/core/build/lib", path)}`);
+		const stated = [join(host, "seeds")];
+		const places = ["seeds/a.txt", "beside/b.txt", "beside/absent.txt", "beside/b.txt/below", "seeds/link/b.txt"].map((place) => join(host, place));
+		const script = `const { HostFiles } = await import(${module("steps/domains/host-files.js")}); const { hostPaths } = await import(${module("adapters/host-paths.js")});
+const { readFileSync } = await import("node:fs");
+const files = new HostFiles(hostPaths, { read: ${JSON.stringify(stated)}, write: [] }, [], new Set());
+const said = ${JSON.stringify(places)}.map((place) => [place, files.judged(["read"], "where", place)]);
+console.log(JSON.stringify(said.map(([, judged]) => typeof judged === "string" ? readFileSync(judged, "utf-8") : judged)));`;
+		const held = grantsOf({
+			...sources,
+			configDir: join(host, "own"),
+			clears: [],
+			writes: [],
+			directories: { read: stated, write: [] },
+			codeRoots: [code],
+			scratch: [join(host, "scratch")],
+			stores: [],
+			declared: [],
+		});
+		const { stdout, stderr } = spawnSync(process.execPath, [...grantFlags(held), "--input-type=module", "-e", script], {
+			encoding: "utf-8",
+			cwd: code,
+			env: { ...process.env, TMPDIR: join(host, "scratch") },
+		});
+		const [opened, ...refused] = JSON.parse(stdout || JSON.stringify(stderr));
+		expect(opened, stderr).toBe("made for a test");
+		expect(refused).toEqual(places.slice(1).map((place) => fieldRefusal("where", unreachedPathRefusal("read", place))));
 	});
 
 	it("print no warning of a process grant in a process a permitted process forks with its own flags", () => {

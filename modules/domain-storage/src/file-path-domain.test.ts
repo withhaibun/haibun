@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { AStorage, noFileRefusal } from "./domains/storage.js";
@@ -11,7 +12,9 @@ import { READ_FILES_ACTION, STORAGE_FILES, storageMissingRefusal } from "@haibun
 import { getCoreDomains } from "@haibun/core/lib/pipelines/core-domains.js";
 import type { TRegisteredDomain, TSourceProperty } from "@haibun/core/lib/domains/resources.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
+import { getTestWorldWithOptions, reachingFiles } from "@haibun/core/lib/test/lib.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { unreachedPathRefusal } from "@haibun/core/lib/steps/domains/host-files.js";
 import { VERDICT, verdictOf } from "@haibun/core/lib/domains/protocol.js";
 
 /** The files port over one in-memory file. */
@@ -28,6 +31,7 @@ function filesWith(content: string, at = "a.md"): TStorageFiles {
 		readdir: async () => [],
 		writeFileBuffer: () => undefined,
 		writePrivateFile: () => undefined,
+		requirePrivate: () => undefined,
 		mkdir: () => undefined,
 		mkdirp: () => undefined,
 		realpath: (p) => p,
@@ -36,7 +40,8 @@ function filesWith(content: string, at = "a.md"): TStorageFiles {
 
 /** A world whose runtime holds the storage's files, as the storage publishes them at each feature's start. */
 async function worldWithStorage(content: string): Promise<TWorld> {
-	const world = { runtime: {}, domains: {}, resolveOrigin } as unknown as TWorld;
+	const world = getTestWorldWithOptions({ options: reachingFiles({ read: [resolve()] }), moduleOptions: {} });
+	world.runtime.steppers = [];
 	const stepper = new (class extends AStorage {})(filesWith(content));
 	await stepper.setWorld(world, []);
 	await stepper.cycles.startFeature?.({ resolvedFeature: undefined as never, index: 0 });
@@ -76,6 +81,12 @@ describe("the FilePath domain's readable properties", () => {
 		const world = await worldWithStorage("hello");
 		const evaluate = property(filePathProperties(world), "text").evaluate as NonNullable<TSourceProperty["evaluate"]>;
 		expect(await evaluate("a.md", "matches", "h*", world)).toMatchObject({ matches: true, byteLength: 5 });
+	});
+
+	it("refuses each read of a file outside the directories a step may read, and of one the instance keeps, in the words a step's argument is refused in", async () => {
+		const world = await worldWithStorage("hello");
+		for (const [name, { read }] of Object.entries(filePathProperties(world)).filter(([name]) => name !== "mediaType"))
+			for (const path of ["../beside/a.md", ".env"]) await expect((async () => read(path, world))(), `${name} of ${path}`).rejects.toThrow(unreachedPathRefusal("read", path));
 	});
 
 	it("refuses a property read before any storage loaded, naming what to run", () => {

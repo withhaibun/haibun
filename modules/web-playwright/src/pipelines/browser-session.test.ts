@@ -8,13 +8,17 @@ import { inCall, inStep, runInCall } from "@haibun/core/lib/domains/capability-c
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import type { TBrowserPages } from "../ports.js";
 import { BrowserSession } from "./browser-session.js";
+import { PAGE_USE } from "./page-hold.js";
+import { unopenedSchemeRefusal } from "./page-opening.js";
 
 /** A stand-in page: it records each time it comes to the front, and runs the listeners a test fires on it. */
 function standInPage(name: string, fronted: string[]) {
 	const listeners = new Map<string, ((...args: unknown[]) => unknown)[]>();
 	const page = {
+		url: () => "about:blank",
 		bringToFront: () => Promise.resolve(void fronted.push(name)),
 		on: (event: string, listener: (...args: unknown[]) => unknown) => void listeners.set(event, [...(listeners.get(event) ?? []), listener]),
+		off: () => undefined,
 		waitForLoadState: () => Promise.resolve(),
 	};
 	const fire = (event: string, ...args: unknown[]) => Promise.all((listeners.get(event) ?? []).map((listener) => listener(...args)));
@@ -33,6 +37,7 @@ function sessionOverStandIns(relayed = false) {
 		return opened;
 	};
 	const pages: TBrowserPages = {
+		connected: false,
 		hasPage: (_featureNum, at) => tabs.has(at),
 		page: (_featureNum, at) => Promise.resolve(tab(at).page),
 		registerPopup: (_featureNum, at, popup) => void tabs.set(at, { page: popup, fire: () => Promise.resolve([]) }),
@@ -61,6 +66,40 @@ describe("a session's actions on a page", () => {
 			});
 		await Promise.all([act("first"), act("second")]);
 		expect(order).toEqual(["first starts", "first ends", "second starts", "second ends"]);
+	});
+
+	it("don't hold back a read of the page's address or title, which the action that has the page may wait for", async () => {
+		const { session, tab } = sessionOverStandIns();
+		tab(0);
+		const ended = Promise.withResolvers<void>();
+		const holding = session.withPage(() => ended.promise);
+		expect(await session.readTab(0, (page) => page.url())).toBe("about:blank");
+		ended.resolve();
+		await holding;
+	});
+
+	it("refuse a read during which the page became a file of the host", async () => {
+		const { session } = sessionOverStandIns();
+		const becomes = (page: Page) => void Object.assign(page, { url: () => "file:///srv/held.html" });
+		await expect(session.withPage(becomes, PAGE_USE.read)).rejects.toThrow(unopenedSchemeRefusal("file:"));
+		await expect(session.withPage(() => "an input")).rejects.toThrow(unopenedSchemeRefusal("file:"));
+		await expect(session.readTab(0, (page) => page.url())).rejects.toThrow(unopenedSchemeRefusal("file:"));
+	});
+
+	it("refuse what an input states of a page that became a file of the host, and hold for an input that led there and states nothing", async () => {
+		const FILE_TEXT = "the text of the file";
+		const becoming = (ends: () => unknown) => {
+			const { session } = sessionOverStandIns();
+			return session.withPage((page) => {
+				Object.assign(page, { url: () => "file:///srv/held.html" });
+				return ends();
+			});
+		};
+		const failing = () => {
+			throw new Error(FILE_TEXT);
+		};
+		for (const ends of [() => FILE_TEXT, failing]) await expect(becoming(ends)).rejects.toThrow(unopenedSchemeRefusal("file:"));
+		expect(await becoming(() => undefined)).toBeUndefined();
 	});
 
 	it("run an action nested in another at once, rather than behind it", async () => {

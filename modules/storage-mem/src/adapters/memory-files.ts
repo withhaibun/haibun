@@ -39,6 +39,8 @@ export function memoryFiles(base: DirectoryJSON): TStorageFiles & { volume: IFs 
 			mkdirp(dirname(file));
 			volume.writeFileSync(file, contents, { flag: CREATE_ONLY });
 		},
+		// A volume in this process's memory has no other user.
+		requirePrivate: () => undefined,
 		rm: (file) => volume.unlinkSync(file),
 		rmEmptyDirectory(dir) {
 			if (volume.readdirSync(dir).length > 0) return false;

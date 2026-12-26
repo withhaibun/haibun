@@ -96,6 +96,8 @@ describe("the grammar of a host a config names", () => {
 		expect(namesHost(LOOPBACK_HOSTS, "127.0.0.1")).toBe(true);
 		expect(namesHost(LOOPBACK_HOSTS, "127.4.5.6"), "the whole loopback range is this machine").toBe(true);
 		expect(namesHost(LOOPBACK_HOSTS, "::1")).toBe(true);
+		expect(namesHost(LOOPBACK_HOSTS, "reader.localhost", 8727), "a name below localhost is this machine").toBe(true);
+		expect(namesHost(LOOPBACK_HOSTS, "localhost.example.com")).toBe(false);
 		expect(namesHost(LOOPBACK_HOSTS, "192.168.4.20"), "another machine on the network isn't this one").toBe(false);
 		expect(namesHost(LOOPBACK_HOSTS, "c2.zooid.org")).toBe(false);
 	});

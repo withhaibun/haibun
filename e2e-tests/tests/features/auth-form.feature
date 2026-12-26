@@ -9,7 +9,7 @@ Feature: Form-based Authentication
     given OK as 200
     given Unauthorized as 401
 
-    serve files at "/static" from "rest"
+    serve files at "/static" from "files/rest"
     webserver is listening for "auth-form"
     make auth scheme "basic"
     using timeout of 1500ms

@@ -7,5 +7,8 @@ import type { TClock } from "@haibun/core/lib/actuality/ports.js";
 /** axe run in a page: its results over the page's document. */
 export type TAxe = { results(page: Page): Promise<AxeResults> };
 
+/** A read of the browser's page, which returns nothing of a page that may not be read. */
+export type TReadsPage = <T>(read: (page: Page) => Promise<T>) => Promise<T>;
+
 /** The store an assertion is written to, and the clock that dates it. */
 export type TEarlPorts = { store: Pick<IQuadStore, "writeMany" | "versionOf" | "readRecords">; clock: TClock };

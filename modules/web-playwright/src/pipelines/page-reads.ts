@@ -5,6 +5,7 @@ import { HYPERMEDIA, OK, type TActionResult, type TStepValue } from "@haibun/cor
 import { actionNotOK, actionRefuted, errorDetail } from "@haibun/core/lib/domains/util.js";
 import type { BrowserSession } from "./browser-session.js";
 import { locateByDomain, locateWith } from "./locate.js";
+import { titleOf } from "./page-faults.js";
 import { PAGE_USE } from "./page-hold.js";
 import { pickLocator } from "../derivations/locators.js";
 import { DOMAIN_PAGE_LOCATOR } from "../domains/web-playwright.js";
@@ -21,7 +22,7 @@ const CANVAS_LOCATOR = pickLocator([DOMAIN_PAGE_LOCATOR]);
 export async function readThePage(session: BrowserSession, links: Record<string, { method: string }>) {
 	const read = await session.withScope(async (scope) => {
 		const page = "page" in scope ? scope.page() : scope;
-		return { url: page.url(), title: await page.title(), snapshot: await scope.ariaSnapshot({ mode: "ai" }) };
+		return { url: page.url(), title: await titleOf(page), snapshot: await scope.ariaSnapshot({ mode: "ai" }) };
 	}, PAGE_USE.read);
 	return { ...read, [HYPERMEDIA.LINKS]: links };
 }

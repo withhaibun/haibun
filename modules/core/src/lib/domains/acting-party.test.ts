@@ -13,9 +13,21 @@ import { OUTBOX, OUTBOX_DEFINITION, OutboxRecord } from "../test/engine-fields-c
 import { FAKE_UNDELEGATED, stubVerifier } from "../test/fake-authority.js";
 import { CausedRefusal, PROVE_KEY, requestRemedy } from "../transport/domains/rpc-wire.js";
 import { actingParty, creatorInCall, stepAction, type TPartySource, type TPartyStated } from "./acting-party.js";
-import { EVERY_ACTION } from "./actions.js";
+import { ActionSchema, EVERY_ACTION } from "./actions.js";
 import type { TPartyAction } from "./authority-types.js";
-import { attributedCall, callerAt, inCall, inStep, nestedOf, REQUEST_CALL, runAsInstance, runAuthorizedWith, runInCall, type TCallContext } from "./capability-context.js";
+import {
+	attributedCall,
+	callerAt,
+	inCall,
+	inStep,
+	nestedOf,
+	REQUEST_CALL,
+	runAsInstance,
+	runAuthorizedWith,
+	runInCall,
+	runInvoked,
+	type TCallContext,
+} from "./capability-context.js";
 import { mapDefinitionsToDomains } from "./domains.js";
 import { activeSitePrincipal } from "./host-id.js";
 import { PRINCIPAL_LABEL } from "./record-labels.js";
@@ -113,6 +125,26 @@ describe("the party a call acts as", () => {
 			expect(await outside(() => actingParty(NONE, { did: INSTANCE, action: ISSUE }))).toBe(INSTANCE);
 			expect(await outside(() => refusedOf(actingParty(NONE, asked)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: WREN } }, remedy: requestRemedy(ISSUE) });
 		}
+	});
+
+	it("is this instance's own identity in the call of a granted change request, for the actions it was granted alone, and no other party without its delegation", async () => {
+		const [granted, world] = [{ grant: "Note:g1", actions: [ActionSchema.parse(ISSUE)] }, worldWhere(new Set([DELEGATE]))];
+		const beneath = <T>(within: () => T): T => within();
+		const starters = [itself, <T>(within: () => T) => runInCall(personCall(DELEGATE, [EVERY_ACTION]), () => inTestStep("1", within))];
+		const turn = <T>(within: () => T) => itself(() => runInCall(attributedCall(inCall() as TCallContext, MODEL), within));
+		expect(await turn(() => runInvoked(granted, () => actingParty(NONE, { did: INSTANCE, action: ISSUE }))), "a turn that carries the request out").toBe(INSTANCE);
+		const opened = itself(() =>
+			runInvoked(granted, () => runInCall(attributedCall(inCall() as TCallContext, MODEL), () => refusedOf(actingParty(NONE, { did: INSTANCE, action: ISSUE })))),
+		);
+		expect(await opened, "a turn that the request opens").toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: INSTANCE } } });
+		for (const starting of starters)
+			for (const nested of [beneath, <T>(within: () => T) => inTestStep("1.1", within)]) {
+				const acting = <T>(made: () => Promise<T>) => starting(() => runInvoked(granted, () => nested(made)));
+				expect(await acting(() => actingParty(NONE, { did: INSTANCE, action: ISSUE }))).toBe(INSTANCE);
+				for (const source of [{ did: INSTANCE, action: "Issuer:notify" }, { did: INSTANCE }, asked])
+					expect(await acting(() => refusedOf(actingParty(NONE, source)))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: source.did } } });
+			}
+		expect(await runInCall(personCall(DELEGATE, [ISSUE]), () => runInvoked(granted, () => actingParty(world, asked))), "a party that delegated to the caller").toBe(WREN);
 	});
 
 	it("is one that a feature's statement names where no root states who controls it, this instance does, or its controller delegated the action to this instance, and no other", async () => {

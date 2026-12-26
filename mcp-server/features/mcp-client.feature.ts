@@ -11,7 +11,7 @@ export const features: TKirejiExport = {
 		feature({ feature: "The MCP server responds to an MCP client" }),
 		"This feature serves the steps over MCP, as serve-mcp does, and initializes with the endpoint as an MCP client does: a JSON-RPC initialize request in the body of a POST, whose result states the server's name. The request is sent from a page the server serves, since the endpoint allows a cross-origin call only from an origin the server names.",
 		'serve mcp tools at "/mcp"',
-		'serve files at "/client" from "mcp-client"',
+		'serve files at "/client" from "files/mcp-client"',
 		'webserver is listening for "an MCP client"',
 		`go to the "${host}/client/index.html" webpage`,
 		`given initialized as make an HTTP POST to "${host}/mcp" with ${JSON.stringify(initialize)}`,

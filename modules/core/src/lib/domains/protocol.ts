@@ -140,6 +140,13 @@ export const ONCE = "ONCE";
  *  the process doesn't load, which the process leaves unread without a warning, since the option is the supervisor's. */
 export const INHERITED_OPTIONS = "INHERITED_OPTIONS";
 
+/** The file of a run's starting directory that holds the values of the external services its features use. A file whose name starts with it holds settings too. */
+export const DOTENV = ".env";
+/** The directory or file git holds a repository's data in; a linked worktree holds a file of that name. */
+export const GIT_DIR = ".git";
+/** The options that state the directories whose files a step may read, and may write, by a path its caller states. */
+export const READ_DIRECTORIES = "READ_DIRECTORIES";
+export const WRITE_DIRECTORIES = "WRITE_DIRECTORIES";
 export const STEP_DELAY = "STEP_DELAY";
 /** The option that moves each port a run's steppers open by a number, so two runs of one config on one host open different ports. */
 export const PORT_OFFSET = "PORT_OFFSET";

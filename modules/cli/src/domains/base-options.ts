@@ -10,10 +10,12 @@ import {
 	ONCE,
 	LOG_LEVEL_INFO,
 	PORT_OFFSET,
+	READ_DIRECTORIES,
 	SHOWN_LOG_LEVELS,
 	STAY_ALWAYS,
 	STAY_FAILURE,
 	STEP_DELAY,
+	WRITE_DIRECTORIES,
 } from "@haibun/core/lib/domains/protocol.js";
 import type { IHasOptions } from "@haibun/core/lib/astepper.js";
 import type { TStepperOptions } from "@haibun/core/lib/steps/domains/stepper.js";
@@ -22,6 +24,17 @@ import { boolOrError, errorDetail, intOrError, optionOrError, stringOrError } fr
 
 /** The name and the value of each variable the ENV option passes, where it states them. */
 const passedVariables = (input: string): (string | undefined)[][] => input.split(",").map((pair) => pair.split("=").map((part) => part.trim()));
+
+/** The option that states the directories whose files a step may `use` by a path its caller states. */
+const directoriesOption = (use: string) => ({
+	desc: `the directories, separated by commas, each by its path from the directory a run starts in or by its package's export, whose files a step may ${use} by a path its caller states. Unset, a step may not ${use} a file that way. The files an instance keeps for itself, such as its keys, its store and its settings files, are never among them`,
+	parse: (input: string) => {
+		const directories = input.split(",").map((directory) => directory.trim());
+		return directories.includes("")
+			? { parseError: `${JSON.stringify(input)} doesn't state a list of directories: write each one, separated by a comma` }
+			: { result: directories };
+	},
+});
 
 /** What is stated of the value of the setting `name`, which a digest reads. */
 export type TSettingText = (name: string, value: string) => string;
@@ -79,6 +92,8 @@ export class BaseOptions implements IHasOptions {
 				}
 			},
 		},
+		[READ_DIRECTORIES]: directoriesOption("read"),
+		[WRITE_DIRECTORIES]: directoriesOption("write"),
 		HOST_ID: { desc: "integer id of this haibun instance. It prefixes every seqPath, so two hosts' seqPaths don't collide", parse: (input: string) => intOrError(input) },
 		SITE_KEY: {
 			desc: "the DID of this instance, such as a did:web whose document the instance serves. A value that isn't a DID becomes did:site:<value>. When unset, the instance is did:site:<HOST_ID>",

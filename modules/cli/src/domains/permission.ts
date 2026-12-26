@@ -1,11 +1,12 @@
 /**
  * The permissions a run holds under Node's permission model (review C1): the files it reads and writes, the hosts it reaches over the
  * network, whether it binds a port of its own, and whether it starts child processes and worker threads. A run's grants come from its
- * config, which states its directory, the paths it clears, the paths outside its directory it writes, the hosts its features read and the
- * steppers that open its ports, so the config stays the one source of what a run touches.
+ * config, which states its directory, the paths it clears, the paths outside its directory it writes, the directories whose files its steps
+ * open, the hosts its features read and the steppers that open its ports, so the config stays the one source of what a run touches.
  */
 import path from "node:path";
 import { LOOPBACK_HOSTS, NET_NARROWS_BY_HOST } from "@haibun/core/lib/domains/read-hosts.js";
+import type { TFileUse } from "@haibun/core/lib/steps/domains/host-files.js";
 import { PROCESS_GRANT, type TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
 
 /** What a run holds: the paths it reads, the paths it writes, the hosts its features reach, whether it serves on a port of its own, and
@@ -47,13 +48,14 @@ export const HOST_FACTS = [
 ];
 
 /** What a run's grants come from: its config's directory, the paths its config clears and writes outside that directory, by their
- *  paths from it, the hosts its features reach, whether its steppers state a server it opens a port for, the directories every run reads
+ *  paths from it, the directories whose files its steps may read and may write (`HostFiles`), the hosts its features reach, whether its steppers state a server it opens a port for, the directories every run reads
  *  (the code it loads), the directories every run reads and writes (the temporary directory and the compile cache), the directory of the
  *  store of records it writes, which holds the store's write-ahead log beside the store, and the process grants it needs. */
 export type TGrantSources = {
 	configDir: string;
 	clears: readonly string[];
 	writes: readonly string[];
+	directories: Record<TFileUse, readonly string[]>;
 	hosts: readonly string[];
 	serves: boolean;
 	codeRoots: readonly string[];
@@ -62,15 +64,16 @@ export type TGrantSources = {
 	declared: readonly TProcessGrant[];
 };
 
-/** Returns the grants of a run. A run writes its config's directory, the paths it clears or writes and its scratch directories, and reads
- *  those and its code. It holds the network where its config names a host for it to reach, and where `serves` states that its steppers
+/** Returns the grants of a run. A run writes its config's directory, the paths it clears or writes, the directories its steps may write
+ *  and its scratch directories, and reads those, the directories its steps may read and its code. It holds the network where its config names a host for it to reach, and where `serves` states that its steppers
  *  open a port, since binding one is a call the model holds. It starts child processes and worker threads and loads native addons only
  *  where `declared` states the need: the grants of the steppers its config loads and of the steps its features reach, since a child
  *  process, a worker and an addon run outside the model. */
-export function grantsOf({ configDir, clears, writes, hosts, serves, codeRoots, scratch, stores, declared }: TGrantSources): TGrants {
-	const written = [configDir, ...[...clears, ...writes].map((stated) => path.resolve(configDir, stated)), ...scratch, ...stores];
+export function grantsOf({ configDir, clears, writes, directories, hosts, serves, codeRoots, scratch, stores, declared }: TGrantSources): TGrants {
+	const placed = (stated: readonly string[]) => stated.map((dir) => path.resolve(configDir, dir));
+	const written = [configDir, ...placed([...clears, ...writes, ...directories.write]), ...scratch, ...stores];
 	return {
-		read: unique([...codeRoots, ...written, ...HOST_FACTS]),
+		read: unique([...codeRoots, ...written, ...placed(directories.read), ...HOST_FACTS]),
 		write: unique(written),
 		net: unique(hosts),
 		serves,

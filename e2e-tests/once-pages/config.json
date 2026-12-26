@@ -3,5 +3,6 @@
 	"extends": "@haibun/cli/config.base.json",
 	"description": "A page whose bundle holds a view in a chunk of its own, opened by one feature and left closed by another. tests/features/once-pages.feature.ts runs each.",
 	"steppers": ["@haibun/web-playwright/web-playwright", "@haibun/web-server-hono/web-server-stepper", "@haibun/storage-mem/storage-mem"],
+	"options": { "READ_DIRECTORIES": "files/site" },
 	"moduleOptions": { "HAIBUN_O_WEBSERVERSTEPPER_PORT": "8253", "HAIBUN_O_WEBSERVERSTEPPER_ALLOW_WITHOUT_DELEGATION": "Read:public", "HAIBUN_O_WEBPLAYWRIGHT_STORAGE": "StorageMem" }
 }
