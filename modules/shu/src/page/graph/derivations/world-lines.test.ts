@@ -1,31 +1,22 @@
-/** The bundled coast and borders: each viewpoint draws its own borders from the same lines, a disputed one is dashed, and a choice of none draws none. */
+/** The bundled coast and borders: the ISO borders are drawn, with a disputed one dashed, and a choice of none draws none. */
 import { describe, expect, it } from "vitest";
-import { BORDER_CHOICES, bordersLabel, DEFAULT_BORDERS, NO_BORDERS, type TBorderChoice } from "../domains/borders.js";
-import { DIFFERING_LINES, LINE_KIND } from "../domains/world-borders.js";
-import { attributionOf, bordersOf, dashesOf } from "./world-lines.js";
+import { ISO_BORDERS, NO_BORDERS } from "../domains/borders.js";
+import { BORDERS_B64, DISPUTED_BORDERS_B64 } from "../domains/world-borders.js";
+import { attributionOf, bordersOf, dashesOf, decodedLines } from "./world-lines.js";
 
 type TPoint = [number, number];
-const linesOf = (choice: TBorderChoice): TPoint[][] => (bordersOf(choice) as { coordinates: TPoint[][] } | undefined)?.coordinates ?? [];
 const lengthOf = (lines: readonly TPoint[][]): number =>
 	lines.reduce((sum, line) => sum + line.slice(1).reduce((of, [x, y], at) => of + Math.hypot(x - (line[at]?.[0] ?? 0), y - (line[at]?.[1] ?? 0)), 0), 0);
 
-describe("the borders of a viewpoint", () => {
-	it("states a kind for the same lines in every viewpoint", () => {
-		const kinds = Object.values(DIFFERING_LINES);
-		expect(new Set(kinds.map((stated) => stated.length)).size).toBe(1);
-		expect(new Set(kinds.join(""))).toEqual(new Set(Object.values(LINE_KIND)));
+describe("the borders of a map", () => {
+	it("draws each border whole and each disputed one in dashes", () => {
+		const [borders, disputed] = [decodedLines(BORDERS_B64), decodedLines(DISPUTED_BORDERS_B64)];
+		expect(disputed.length).toBeGreaterThan(0);
+		expect(bordersOf(ISO_BORDERS)).toEqual({ type: "MultiLineString", coordinates: [...borders, ...disputed.flatMap(dashesOf)] });
 	});
 
 	it("draws no line for the choice of none", () => {
 		expect(bordersOf(NO_BORDERS)).toBeUndefined();
-	});
-
-	it("draws a different set of lines where viewpoints differ, over the lines they agree on", () => {
-		const [ofIndia, ofPakistan] = [linesOf("IN"), linesOf("PK")];
-		expect(ofIndia).not.toEqual(ofPakistan);
-		const agreed = linesOf(DEFAULT_BORDERS).slice(0, 300);
-		expect(ofIndia.slice(0, 300)).toEqual(agreed);
-		expect(ofPakistan.slice(0, 300)).toEqual(agreed);
 	});
 
 	it("cuts a line into dashes that begin and end on it, with gaps between them", () => {
@@ -42,9 +33,8 @@ describe("the borders of a viewpoint", () => {
 		expect(lengthOf(dashes)).toBeLessThan(7);
 	});
 
-	it("names each choice apart, and states the choice with the source of the lines", () => {
-		expect(new Set(BORDER_CHOICES.map(bordersLabel)).size).toBe(BORDER_CHOICES.length);
-		expect(attributionOf("IN")).toContain("Borders: India");
+	it("states the choice with the source of the lines", () => {
+		expect(attributionOf(ISO_BORDERS)).toContain("Borders: ISO");
 		expect(attributionOf(NO_BORDERS)).toContain("Borders: none");
 	});
 });

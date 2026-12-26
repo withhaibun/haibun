@@ -2,7 +2,7 @@
  * What a host pushes into the graph scene and what the scene reports back: the data slice it renders, the layout choices, the
  * reschedule it requests and the control-bar inputs it emits, with the values each starts from.
  */
-import { DEFAULT_BORDERS, type TBorderChoice } from "./borders.js";
+import { ISO_BORDERS, type TBorderChoice } from "./borders.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TUnresolved } from "../../derivations/task-states.js";
@@ -109,7 +109,7 @@ export const DEFAULT_CONFIG: GraphSceneConfig = {
 	nodeLabels: true,
 	edgeLabels: true,
 	monochrome: false,
-	borders: DEFAULT_BORDERS,
+	borders: ISO_BORDERS,
 	follow: false,
 	prune: false,
 	readAsDocument: false,

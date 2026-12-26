@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { READ_STATE } from "../domains/views.js";
-import { DEFAULT_BORDERS, NO_BORDERS } from "../domains/borders.js";
+import { ISO_BORDERS, NO_BORDERS } from "../domains/borders.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import { parseWktGeometry } from "../derivations/spatial-geometry.js";
 import { INITIAL_PALETTE } from "./scene-theme.js";
@@ -117,7 +117,7 @@ describe("MapOverlay", () => {
 		const overlay = new MapOverlay({ three: () => three, parent: () => root as unknown as Obj3D, laidOut: () => undefined });
 		overlay.draw({
 			palette: INITIAL_PALETTE,
-			borders: DEFAULT_BORDERS,
+			borders: ISO_BORDERS,
 			shapes: [
 				{
 					id: "downtown",
@@ -145,11 +145,11 @@ describe("MapOverlay", () => {
 			unplacedCount: 2,
 		});
 		const labels = overlay.labels().map((l) => (l.object as unknown as { text: string }).text);
-		expect(labels.some((t) => t.includes(attributionOf(DEFAULT_BORDERS)))).toBe(true);
+		expect(labels.some((t) => t.includes(attributionOf(ISO_BORDERS)))).toBe(true);
 		expect(labels.some((t) => t.includes(READ_STATE.outOfPicture) && t.includes("2"))).toBe(true);
 		const named = (name: string) => root.children.find((child) => (child as { name: string }).name === name) as { children: unknown[] };
 		const [base, borders] = [named("shu-flat-map-base"), named("shu-flat-map-borders")];
-		overlay.draw({ palette: INITIAL_PALETTE, borders: DEFAULT_BORDERS, shapes: [], selectedId: null });
+		overlay.draw({ palette: INITIAL_PALETTE, borders: ISO_BORDERS, shapes: [], selectedId: null });
 		expect(root.children).toHaveLength(3);
 		expect(named("shu-flat-map-borders"), "a selection doesn't build the borders again").toBe(borders);
 		overlay.draw({ palette: INITIAL_PALETTE, borders: NO_BORDERS, shapes: [], selectedId: null });
@@ -169,7 +169,7 @@ describe("MapOverlay", () => {
 		if (donut === undefined) throw new Error("expected valid donut polygon");
 		overlay.draw({
 			palette: INITIAL_PALETTE,
-			borders: DEFAULT_BORDERS,
+			borders: ISO_BORDERS,
 			shapes: [{ id: "donut", label: "Donut", geojson: donut.geojson, latitude: donut.centroid.latitude, longitude: donut.centroid.longitude, x: 4, y: 20 }],
 		});
 		const dynamic = root.children.at(-1) as { children: Array<{ geometry?: { shapes?: Array<{ holes: unknown[] }> } }> };

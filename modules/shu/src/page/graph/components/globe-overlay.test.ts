@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { cellKeyOf } from "@haibun/core/lib/records/derivations/spatial-cell.js";
-import { DEFAULT_BORDERS } from "../domains/borders.js";
+import { ISO_BORDERS } from "../domains/borders.js";
 import { attributionOf } from "../derivations/world-lines.js";
 import { READ_STATE } from "../domains/views.js";
 import type { TSpatialCatalog } from "../derivations/spatial-placement.js";
@@ -229,14 +229,14 @@ describe("globe-overlay and globe-surface", () => {
 		expect(placement.arcSegments).toEqual(onlyTorontoParis);
 		expect(placement.arcSegments.length).toBeGreaterThan(0);
 
-		const summary = buildGlobeSummary(placement, "unplaced", DEFAULT_BORDERS);
+		const summary = buildGlobeSummary(placement, "unplaced", ISO_BORDERS);
 		expect(summary).toContain(READ_STATE.outOfPicture);
-		expect(summary).toContain(attributionOf(DEFAULT_BORDERS));
+		expect(summary).toContain(attributionOf(ISO_BORDERS));
 		expect(summary).toContain("of loaded records");
 		expect(summary).not.toContain("hidden-private");
 
 		const storeBacked = resolveGlobePlacement(nodes, edges, CATALOG, { anchorId: "toronto", cells: [{ cell: cellKeyOf(43.6532, -79.3832).slice(0, 3), count: 50_000 }] });
-		const storeSummary = buildGlobeSummary(storeBacked, "toronto", DEFAULT_BORDERS);
+		const storeSummary = buildGlobeSummary(storeBacked, "toronto", ISO_BORDERS);
 		expect(storeSummary).toContain("Areas (50000 total):");
 		expect(storeBacked.density[0]?.recordIds).toContain("toronto");
 	});
@@ -280,7 +280,7 @@ describe("globe-overlay and globe-surface", () => {
 			{ cell: c3, count: 10_000, recordIds: [] },
 		];
 		const rotation = { x: 0.1, y: 0.2, z: 0.3, w: 0.92 };
-		overlay.draw({ palette: INITIAL_PALETTE, borders: DEFAULT_BORDERS, radius: 120, rotation, density, unplacedCount: 2, xrPresenting: true });
+		overlay.draw({ palette: INITIAL_PALETTE, borders: ISO_BORDERS, radius: 120, rotation, density, unplacedCount: 2, xrPresenting: true });
 
 		expect(overlay.drawnCellCount).toBe(3);
 		expect(overlay.drawnRecordCount).toBe(50_000);
@@ -289,11 +289,11 @@ describe("globe-overlay and globe-surface", () => {
 		expect(body?.quaternion).toMatchObject(rotation);
 		expect(firstBase).toBeDefined();
 		expect(overlay.labels().length).toBe(2);
-		expect(mocks.createdTexts).toContain(attributionOf(DEFAULT_BORDERS));
+		expect(mocks.createdTexts).toContain(attributionOf(ISO_BORDERS));
 		expect(mocks.createdTexts).toContain(`${READ_STATE.outOfPicture} (2)`);
 
 		const nextRotation = { x: 0, y: 0.5, z: 0, w: 0.866 };
-		overlay.draw({ palette: INITIAL_PALETTE, borders: DEFAULT_BORDERS, radius: 120, rotation: nextRotation, density, unplacedCount: 1, xrPresenting: false });
+		overlay.draw({ palette: INITIAL_PALETTE, borders: ISO_BORDERS, radius: 120, rotation: nextRotation, density, unplacedCount: 1, xrPresenting: false });
 		const basesAfterRedraw = fakeThree._groups.filter((g) => g.name === "shu-globe-base");
 		expect(basesAfterRedraw).toHaveLength(1);
 		expect(fakeThree._instancedMeshes).toHaveLength(1);

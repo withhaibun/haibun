@@ -1,5 +1,5 @@
 /**
- * What a map and a globe draw beneath their records: the ground, the coast and the borders of the reader's choice. Each surface projects
+ * What a map and a globe draw beneath their records: the ground, the coast and the borders where the reader draws them. Each surface projects
  * the lines its own way. The ground with the coast, and the borders, are kept apart, so a change of borders builds the borders alone.
  */
 import type { GeoPermissibleObjects } from "d3-geo";

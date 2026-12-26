@@ -9,7 +9,7 @@ import { pageConcern, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { describe, expect, it } from "vitest";
 import { html, render } from "lit";
 import { SHU_TAG } from "../../../domains/elements.js";
-import { BORDER_CHOICES, DEFAULT_BORDERS, NO_BORDERS } from "../domains/borders.js";
+import { BORDER_CHOICES, ISO_BORDERS, NO_BORDERS } from "../domains/borders.js";
 import { VIEW, VIEW_TYPES } from "../domains/views.js";
 import { SETTINGS_GROUP_NAMES, viewActions } from "./view-head.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
@@ -28,7 +28,7 @@ const OPTIONS: GraphSceneConfig = {
 	nodeLabels: true,
 	edgeLabels: true,
 	monochrome: false,
-	borders: DEFAULT_BORDERS,
+	borders: ISO_BORDERS,
 	follow: false,
 	prune: false,
 	readAsDocument: false,
@@ -94,7 +94,7 @@ describe("the graph view's settings groups", () => {
 		expect([...el.querySelectorAll<HTMLOptionElement>(`${targetSelector(SHU_TARGETS["polymorphic-view-type"])} option`)].map((o) => o.value)).toEqual([...VIEW_TYPES]);
 	});
 
-	it("offers whose borders to draw, or none, only where the view draws them, and reports the choice", async () => {
+	it("offers the ISO borders or none only where the view draws them, and reports the choice", async () => {
 		const el = await settings("layout");
 		const control = SHU_TARGETS["polymorphic-borders"];
 		expect(shown(el, [control])).toEqual([]);

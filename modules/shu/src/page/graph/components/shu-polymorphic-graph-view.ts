@@ -3,7 +3,7 @@ import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/co
 import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
-import { BORDER_CHOICES, DEFAULT_BORDERS } from "../domains/borders.js";
+import { BORDER_CHOICES, ISO_BORDERS } from "../domains/borders.js";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/access.js";
@@ -150,7 +150,7 @@ const PolymorphicStateSchema = z.object({
 	edgeLabels: z.boolean(),
 	/** Draw in the theme's foreground and background alone, so labels read in any layout. */
 	monochrome: z.boolean(),
-	/** Whose borders a map or a globe draws, or none. */
+	/** Whether a map or a globe draws the ISO borders, or none. */
 	borders: z.enum(BORDER_CHOICES),
 	/** Positions the user pinned by dragging, id → [x,y]. Persisted so a dragged layout survives a reload (a page-wide layout choice). */
 	pins: z.record(z.string(), z.tuple([z.number(), z.number()])),
@@ -184,7 +184,7 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 	nodeLabels: true,
 	edgeLabels: true,
 	monochrome: false,
-	borders: DEFAULT_BORDERS,
+	borders: ISO_BORDERS,
 	pins: {},
 	follow: false,
 	prune: false,

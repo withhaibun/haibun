@@ -1,7 +1,7 @@
-/** The coast and the borders of one viewpoint, as the GeoJSON lines that a map and a globe project. */
+/** The coast and the borders, as the GeoJSON lines that a map and a globe project. */
 import type { GeoPermissibleObjects } from "d3-geo";
-import { bordersLabel, NO_BORDERS, type TBorderChoice } from "../domains/borders.js";
-import { BOUNDARY_LINES_B64, COASTLINE_B64, DIFFERING_LINES, LINE_KIND, WORLD_LINES_ATTRIBUTION, WORLD_LINES_SCALE } from "../domains/world-borders.js";
+import { BORDER_LABELS, NO_BORDERS, type TBorderChoice } from "../domains/borders.js";
+import { BORDERS_B64, COASTLINE_B64, DISPUTED_BORDERS_B64, WORLD_LINES_ATTRIBUTION, WORLD_LINES_SCALE } from "../domains/world-borders.js";
 
 type TLine = [number, number][];
 
@@ -57,22 +57,11 @@ export function dashesOf(line: Readonly<TLine>): TLine[] {
 }
 
 export const coastline = once(() => multiLine(decodedLines(COASTLINE_B64)));
-const boundaryLines = once(() => decodedLines(BOUNDARY_LINES_B64));
+const isoBorders = once(() => multiLine([...decodedLines(BORDERS_B64), ...decodedLines(DISPUTED_BORDERS_B64).flatMap(dashesOf)]));
 
-/** Returns the borders as `choice` draws them, with each one it states as disputed cut into dashes, and undefined for the choice that draws none. */
-export function bordersOf(choice: TBorderChoice): GeoPermissibleObjects | undefined {
-	if (choice === NO_BORDERS) return undefined;
-	const lines = boundaryLines();
-	const kinds = DIFFERING_LINES[choice];
-	const agreed = lines.length - kinds.length;
-	return multiLine(
-		lines.flatMap((line, at) => {
-			const kind = at < agreed ? LINE_KIND.border : kinds[at - agreed];
-			return kind === LINE_KIND.border ? [line] : kind === LINE_KIND.disputed ? dashesOf(line) : [];
-		}),
-	);
-}
+/** Returns the borders that `choice` draws, each disputed one cut into dashes, and undefined for the choice that draws none. */
+export const bordersOf = (choice: TBorderChoice): GeoPermissibleObjects | undefined => (choice === NO_BORDERS ? undefined : isoBorders());
 
-/** Returns what a map states of its lines: their source, and whose borders it draws. */
+/** Returns what a map states of its lines: their source, and the borders it draws. */
 export const attributionOf = (choice: TBorderChoice): string =>
-	`${WORLD_LINES_ATTRIBUTION}. Borders: ${bordersLabel(choice)}${choice === NO_BORDERS ? "" : ", disputed ones dashed"}`;
+	`${WORLD_LINES_ATTRIBUTION}. Borders: ${BORDER_LABELS[choice]}${choice === NO_BORDERS ? "" : ", disputed ones dashed"}`;

@@ -17,7 +17,7 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
-import { BORDER_CHOICES, bordersLabel, type TBorderChoice } from "../domains/borders.js";
+import { BORDER_CHOICES, BORDER_LABELS, type TBorderChoice } from "../domains/borders.js";
 import { VIEW_LABELS, type ViewType } from "../domains/views.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
 import type { TViewForces } from "../domains/scene-mode.js";
@@ -136,7 +136,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 				this.offersBorders
 					? html`<shu-field label="borders">
 							<select data-concern=${SHU_CONCERNS["polymorphic-borders"]} @change=${(e: Event) => this.onChange({ borders: (e.target as HTMLSelectElement).value as TBorderChoice })}>
-								${BORDER_CHOICES.map((choice) => optionTpl(choice, o.borders, bordersLabel(choice)))}
+								${BORDER_CHOICES.map((choice) => optionTpl(choice, o.borders, BORDER_LABELS[choice]))}
 							</select>
 						</shu-field>`
 					: html``
