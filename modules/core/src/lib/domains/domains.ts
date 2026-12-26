@@ -646,7 +646,7 @@ export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TReso
 		if (formsError !== undefined) throw new Error(formsError);
 		const misnamed = Object.entries({ ...topology.properties, ...topology.edges }).flatMap(([field, def]) => {
 			if (typeof def === "string" || !("iri" in def) || def.iri === undefined) return [];
-			const stated = enforcedRelationsOf(def.iri);
+			const stated = enforcedRelationsOf(def.iri, topology.namespaces);
 			return stated.length === 0 || stated.includes(def.rel ?? field) ? [] : [{ field, stated }];
 		});
 		if (misnamed.length > 0) throw new Error(enforcedIriRefusal(topology.persistedAs, misnamed));

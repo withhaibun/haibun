@@ -34,7 +34,7 @@ export type TPosition = { readonly latitude: number; readonly longitude: number;
 /** A record with a coarser place: the fields it shares, and the cell that stands for its place. */
 export type TCoarserPlace = { readonly record: Record<string, unknown>; readonly cellKey: string | undefined; readonly bounds: TGeoBox | undefined };
 
-const SPATIAL_IRIS: ReadonlySet<string> = new Set(SPATIAL_PREDICATE_TERMS.map(comparableIri));
+const SPATIAL_IRIS: ReadonlySet<string> = new Set(SPATIAL_PREDICATE_TERMS.map((term) => comparableIri(term)));
 
 /** The relations whose value a coarser place never shares: one that states a place, names the record or a file of this computer, or states or is derived from its content. */
 const WITHHELD_RELATIONS: ReadonlySet<string> = new Set([

@@ -77,19 +77,19 @@ export const COINED_IRI_ROOTS: readonly string[] = [...Object.values(NAMESPACE),
 /** A compact IRI: a prefix, then a local name, and not an absolute IRI's scheme and authority. */
 const COMPACT_IRI = /^([A-Za-z][\w-]*):(?!\/\/)(.+)$/;
 
-/** The IRI the compact IRI `compact` stands for where `NAMESPACE` binds its prefix, else undefined. */
-export function expandedIri(compact: string): string | undefined {
+/** The IRI the compact IRI `compact` stands for where `namespaces` binds its prefix, else undefined. */
+export function expandedIri(compact: string, namespaces: Readonly<Record<string, string>> = NAMESPACE): string | undefined {
 	const [, prefix, local] = COMPACT_IRI.exec(compact) ?? [];
-	const namespace = prefix === undefined ? undefined : (NAMESPACE as Record<string, string>)[prefix];
+	const namespace = prefix === undefined ? undefined : namespaces[prefix];
 	return namespace === undefined || local === undefined ? undefined : `${namespace}${local}`;
 }
 
 /** The namespace that schema.org's terms also have by the `http` scheme, which names the same terms (https://schema.org/docs/faq.html#19). */
 const SCHEMA_HTTP = NAMESPACE.schema.replace("https:", "http:");
 
-/** Returns the one IRI that compares `term` with another: a compact IRI expanded, and a schema.org term by its `https` namespace. */
-export function comparableIri(term: string): string {
-	const iri = expandedIri(term) ?? term;
+/** Returns the one IRI that compares `term` with another: a compact IRI expanded through `namespaces`, and a schema.org term by its `https` namespace. */
+export function comparableIri(term: string, namespaces: Readonly<Record<string, string>> = NAMESPACE): string {
+	const iri = expandedIri(term, namespaces) ?? term;
 	return iri.startsWith(SCHEMA_HTTP) ? `${NAMESPACE.schema}${iri.slice(SCHEMA_HTTP.length)}` : iri;
 }
 

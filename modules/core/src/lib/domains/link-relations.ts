@@ -7,6 +7,7 @@ import {
 	comparableIri,
 	GEO_LAT,
 	GEO_LONG,
+	NAMESPACE,
 	SPATIAL_PREDICATE_TERMS,
 	AS_ATTACHMENT,
 	AS_ATTRIBUTED_TO,
@@ -136,6 +137,7 @@ import {
 	WAS_REVISED_BY,
 	WAS_STATED_BY,
 } from "./vocabularies.js";
+import { HAIBUN_NS, HAIBUN_PREFIX } from "./resource-identity.js";
 import { ARTIFACTS_PATH, SOURCES_PATH } from "./served-paths.js";
 import { SYMBOLS } from "./symbols.js";
 
@@ -520,14 +522,17 @@ export const LinkRelations = {
  *  up its rel, and a lookup would otherwise scan the whole vocabulary. */
 const RELATION_BY_REL: ReadonlyMap<string, (typeof LinkRelations)[keyof typeof LinkRelations]> = new Map(Object.values(LinkRelations).map((entry) => [entry.rel, entry]));
 
+/** The namespaces of the standards and of haibun's own terms, by prefix. */
+const TERM_NAMESPACES: Readonly<Record<string, string>> = { ...NAMESPACE, [HAIBUN_PREFIX]: HAIBUN_NS };
+
 /** The terms of each relation that a store acts on, expanded: one that states a place, who may do what, or a value of this computer alone. */
 const ENFORCED_RELATIONS = Object.values(LinkRelations)
 	.filter((entry) => "hostOnly" in entry || "statesAuthority" in entry || (SPATIAL_PREDICATE_TERMS as readonly string[]).includes(entry.uri))
-	.map((entry) => ({ rel: entry.rel, iris: [entry.uri, ...("aliases" in entry ? entry.aliases : [])].map(comparableIri) }));
+	.map((entry) => ({ rel: entry.rel, iris: [entry.uri, ...("aliases" in entry ? entry.aliases : [])].map((term) => comparableIri(term, TERM_NAMESPACES)) }));
 
-/** Returns the relations that a store acts on and `term`, a compact or an expanded IRI, is a term of. */
-export function enforcedRelationsOf(term: string): string[] {
-	const iri = comparableIri(term);
+/** Returns the relations that a store acts on and `term`, a compact or an expanded IRI, is a term of. `declared` holds the prefixes that the type of the term binds itself. */
+export function enforcedRelationsOf(term: string, declared: Readonly<Record<string, string>> = {}): string[] {
+	const iri = comparableIri(term, { ...TERM_NAMESPACES, ...declared });
 	return ENFORCED_RELATIONS.flatMap(({ rel, iris }) => (iris.includes(iri) ? [rel] : []));
 }
 

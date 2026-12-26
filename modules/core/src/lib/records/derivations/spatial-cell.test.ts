@@ -1,9 +1,10 @@
 import { enforcedRelationsOf } from "../../domains/link-relations.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { comparableIri, expandedIri, GEO_LAT, GEO_LONG, NAMESPACE, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
+import { expandedIri, GEO_LAT, GEO_LONG, NAMESPACE, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
 import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
+import { iriIn, namespacesOfType } from "../../domains/context-terms.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { CAUSED_REFUSAL } from "../../domains/refusal-terms.js";
@@ -123,7 +124,7 @@ describe("spatial-cell", () => {
 
 	it("refuses a type that declares a coordinate by its IRI beneath another relation, which every reader of the relation would take for a plain value", () => {
 		const declares =
-			(north: TPropertyDef, edges: Record<string, TEdgeDef> = {}) =>
+			(north: TPropertyDef, edges: Record<string, TEdgeDef> = {}, namespaces: Record<string, string> = {}) =>
 			() =>
 				mapDefinitionsToDomains(
 					[
@@ -137,6 +138,7 @@ describe("spatial-cell", () => {
 								accessLevel: ACCESS_BROADEST_FIRST,
 								properties: { id: LinkRelations.IDENTIFIER.rel, north, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
 								edges,
+								namespaces,
 							},
 						}),
 					],
@@ -145,13 +147,16 @@ describe("spatial-cell", () => {
 		const stated = [{ field: "north", stated: [LinkRelations.LATITUDE.rel] }];
 		for (const iri of [GEO_LAT, LinkRelations.LATITUDE.uri, "http://schema.org/latitude"])
 			expect(declares({ rel: LinkRelations.VALUE.rel, iri })).toThrow(enforcedIriRefusal("HiddenPlace", stated));
+		expect(declares({ rel: LinkRelations.VALUE.rel, iri: "place:latitude" }, {}, { place: NAMESPACE.schema }), "a prefix the type binds to a standard's namespace").toThrow(
+			enforcedIriRefusal("HiddenPlace", stated),
+		);
 		const site = { rel: LinkRelations.IS_RELATED_TO.rel, iri: LinkRelations.LOCATION.uri, range: "HiddenPlace" };
 		expect(declares(LinkRelations.LATITUDE.rel, { site })).toThrow(enforcedIriRefusal("HiddenPlace", [{ field: "site", stated: [LinkRelations.LOCATION.rel] }]));
 	});
 
-	it("finds each relation that a store acts on by its compact IRI, and by its expanded one where its namespace is fixed", () => {
+	it("finds each relation that a store acts on by its compact IRI, and by the IRI that the served context expands it to", () => {
 		for (const { rel, uri } of [LinkRelations.REVOKED, LinkRelations.ALLOWED_ACTION, LinkRelations.HOST_PATH, LinkRelations.LOCATION])
-			for (const term of [uri, comparableIri(uri)]) expect(enforcedRelationsOf(term), term).toContain(rel);
+			for (const term of [uri, iriIn(namespacesOfType({}), uri)]) expect(enforcedRelationsOf(term), term).toContain(rel);
 		expect(enforcedRelationsOf(LinkRelations.NAME.uri)).toEqual([]);
 	});
 
