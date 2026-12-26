@@ -23,15 +23,17 @@ type TDomains = Readonly<Record<string, TRegisteredDomain>>;
 /** What a declaration marks, of a record the store holds: the record, or the value a write states of one of its properties or edges beside the one it holds. */
 type TMark = { label: string; id: string; accessLevel: unknown; keys?: Readonly<Record<string, unknown>>; field?: { name: string; held: unknown; other: unknown } };
 
-/** The writes of the port that change what a declaration marks, each by its method. A record of a type that derives its id from its keys is named by the keys it holds. */
+/** The writes of the port that change what a declaration marks, each by its method. A record of a type that derives its id from its keys is named by the keys it holds. A key names a record, so another
+ *  value of a marked key is that of a record the store doesn't hold. */
 const writesOf = (store: IQuadStore, { label, id, accessLevel, keys, field }: TMark) => {
+	const keyed = field !== undefined && keys !== undefined && field.name in keys;
 	const node = (named: string, value: unknown): TNode =>
-		({ [NODE_KEY.type]: label, ...(keys ?? { [NODE_KEY.id]: named }), accessLevel, ...(field === undefined ? {} : { [field.name]: value }) }) as TNode;
-	const changed = node(id, field?.held === undefined ? field?.other : null);
+		({ [NODE_KEY.type]: label, ...(keyed ? {} : (keys ?? { [NODE_KEY.id]: named })), accessLevel, ...(field === undefined ? {} : { [field.name]: value }) }) as TNode;
+	const changed = node(id, field?.held === undefined || keyed ? field?.other : null);
 	const held = { label, id };
 	return {
 		create: () => store.create(node(UNHELD, field?.other)),
-		update: async () => store.update(changed, await store.versionOf(held)),
+		update: async () => store.update(changed, keyed ? null : await store.versionOf(held)),
 		merge: () => store.merge(changed),
 		remove: () => store.remove(held),
 		writeMany: () => store.writeMany([{ verb: WRITE_VERB.merge, node: changed }]),
