@@ -18,7 +18,7 @@ import { labelFontResponse } from "../pipelines/served-page.js";
 import { bundleFile } from "../adapters/bundle-file.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { buildInMemory, HAIBUN_SOURCE } from "@haibun/tooling/bundles.js";
-import { openTestPage } from "./test-page.js";
+import { openTestPage, type TTestPage } from "./test-page.js";
 import { BUNDLE_DIRS } from "../ports.js";
 import { SHU_TARGETS } from "../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -278,7 +278,7 @@ const readingIn = (at: TInPage): TReadEntry[] =>
 		atEdge: entry.querySelector(at.atEdge) !== null,
 	}));
 
-export type TMountedPage = {
+export type TMountedPage = Pick<TTestPage, "requested"> & {
 	page: Page;
 	/** The page's errors. */
 	errors(): string[];
@@ -349,7 +349,7 @@ const LAYOUT_TIMEOUT_MS = 45_000;
 const CLEAR_OF_NODES_PX = 48;
 
 /** The page as a test opens it: the page's entry started, the view mounted in a box of `box`, at `deviceScaleFactor`. */
-export type TOpenedPage = { page: Page; errors(): string[]; close(): Promise<void> };
+export type TOpenedPage = Pick<TTestPage, "requested"> & { page: Page; errors(): string[]; close(): Promise<void> };
 
 /** Opens the page with the view mounted, and waits for its scene to hold a camera and a sized canvas. Where `adapter` is false, the
  *  browser gives the page no WebGL adapter, so no scene is built to wait for: the wait is for the view's own status line. */
@@ -373,12 +373,12 @@ export async function openPolymorphicPage(opts: { external: boolean; box: TBox; 
 		},
 		{ viewport: { width: 1400, height: 900 }, deviceScaleFactor: opts.deviceScaleFactor, initScript: hasAdapter ? undefined : WITHOUT_WEBGL },
 	);
-	const { url, page, pageErrors, failures, close } = opened;
+	const { url, page, requested, pageErrors, failures, close } = opened;
 	try {
 		await page.goto(url);
 		await page.waitForFunction(() => document.querySelector("shu-polymorphic-graph-view .view-status") !== null, undefined, { timeout: PAGE_OPEN_TIMEOUT_MS });
 		// Without an adapter the page builds no scene, so the scene's camera and canvas are never there to wait for.
-		if (!hasAdapter) return { page, errors: () => pageErrors, close };
+		if (!hasAdapter) return { page, requested, errors: () => pageErrors, close };
 		await page.waitForFunction(
 			() => {
 				const fe = document.querySelector("shu-polymorphic-graph-view");
@@ -397,11 +397,11 @@ export async function openPolymorphicPage(opts: { external: boolean; box: TBox; 
 			{ cause },
 		);
 	}
-	return { page, errors: () => pageErrors, close };
+	return { page, requested, errors: () => pageErrors, close };
 }
 
 export async function mountPolymorphicPage({ external = false, column = false, box = BOX }: { external?: boolean; column?: boolean; box?: TBox } = {}): Promise<TMountedPage> {
-	const { page, errors, close } = await openPolymorphicPage({ external, column, box, deviceScaleFactor: 1 });
+	const { page, requested, errors, close } = await openPolymorphicPage({ external, column, box, deviceScaleFactor: 1 });
 
 	const atRest = async (): Promise<void> => {
 		await page.waitForFunction((at) => document.querySelector(`${at.view} ${at.reading}`)?.getAttribute("aria-busy") === "false", IN_PAGE, { timeout: LAYOUT_TIMEOUT_MS });
@@ -458,6 +458,7 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 
 	return {
 		page,
+		requested,
 		errors,
 		atRest,
 		draws,

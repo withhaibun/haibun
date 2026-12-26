@@ -32,8 +32,8 @@ export async function builtEntry(path: string): Promise<string> {
 /** Writes the response to a request for `url`, and returns whether the page serves it. A request it doesn't serve is a 404. */
 export type TRespond = (url: string, res: ServerResponse) => boolean;
 
-/** An opened test page: its address, the page, what failed on it as a list for a failure message, and its close. */
-export type TTestPage = { url: string; page: Page; pageErrors: string[]; failures(): string; close(): Promise<void> };
+/** An opened test page: its address, the page, each address it requested since it was opened, in order, what failed on it as a list for a failure message, and its close. */
+export type TTestPage = { url: string; page: Page; requested: readonly string[]; pageErrors: string[]; failures(): string; close(): Promise<void> };
 
 /** Serves `respond` at a local origin and opens a headless browser's page there, at `viewport` and `deviceScaleFactor`. `initScript` runs in
  *  the page before any of its own code, so a test states what the browser it opens gives the page, such as no WebGL adapter. */
@@ -50,6 +50,8 @@ export async function openTestPage(
 	const browser: Browser = await launchHeld("chromium", [], { headless, args: opts.args ?? [] }, (held) => chromium.launch(held));
 	const page = await browser.newPage({ viewport: opts.viewport, deviceScaleFactor: opts.deviceScaleFactor });
 	if (opts.initScript !== undefined) await page.addInitScript(opts.initScript);
+	const requested: string[] = [];
+	page.on("request", (request) => requested.push(request.url()));
 	const pageErrors: string[] = [];
 	const consoleErrors: string[] = [];
 	const failedRequests: string[] = [];
@@ -65,6 +67,7 @@ export async function openTestPage(
 	return {
 		url: `http://${LOOPBACK_INTERFACE}:${(server.address() as AddressInfo).port}/`,
 		page,
+		requested,
 		pageErrors,
 		failures: () => `Page errors: ${listed(pageErrors)}. Console errors: ${listed(consoleErrors)}. Failed requests: ${listed(failedRequests)}.`,
 		close: async () => {
