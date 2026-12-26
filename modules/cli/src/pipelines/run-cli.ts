@@ -87,8 +87,11 @@ export const startFromOwnDirRefusal = (runDir: string): string =>
 	`a run under Node's permission model must be started from its own directory, ${runDir}. Start it there, or run without --permission.`;
 /** The message for a config that clears a path outside its directory. */
 export const clearsOutsideRefusal = (cleared: string, dir: string): string => `the config clears ${cleared}, which is outside its directory. Use a path inside ${dir}.`;
-/** The message for a run that states a directory to read which isn't there. Node grants a path that isn't there as that path alone, so no step could read a file in it. */
+/** The message for a run that states a directory to read outside its own, which isn't there. */
 export const absentDirectoryRefusal = (dir: string): string => `${READ_DIRECTORIES} states ${dir}, which isn't there. Make the directory, or leave it out of ${READ_DIRECTORIES}.`;
+/** What a launch states of the directories it made. */
+export const madeDirectoriesNotice = (made: readonly string[]): string =>
+	`Made ${made.join(", ")}, empty, since the config states ${made.length === 1 ? "it" : "them"} and nothing was there.`;
 /** The subject of the message for a run whose features weren't started because the process that reads their permissions failed. */
 export const PERMISSIONS_NEEDED_BY = "the process that works out which permissions they need";
 /** The cause a process that reads a run's permissions states where it didn't read them. */
@@ -367,13 +370,18 @@ function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean):
 }
 
 /** Returns the directories whose files a config's steps may read and may write, by their paths from the directory it runs in. Node grants a directory only where it is there as the
- *  process starts, so this makes each that steps may write, except in a rehearsal, and throws for one that steps may only read and that isn't there. */
+ *  process starts, so each is there first: one in the config's own directory, or that steps may write, is made, which a rehearsal leaves out, and any other that isn't there throws. */
+// C-DECISION: a command needs nothing prepared, so what a config keeps beside itself is made where a checkout doesn't hold it. A directory elsewhere that steps may only read belongs to
+// something else, so where it isn't there its path is a mistake, and an empty directory in its place would hide that.
 function statedDirectories(options: Partial<TBaseOptions>, runDir: string, reader: ConfigReader, fs: TConfigFiles, rehearsal: boolean): Record<TFileUse, string[]> {
 	const located = (stated: readonly string[] = []): string[] => reader.locate(stated, runDir).map((dir) => path.resolve(runDir, dir));
 	const directories = { read: located(options.READ_DIRECTORIES), write: located(options.WRITE_DIRECTORIES) };
-	if (!rehearsal) for (const dir of directories.write) fs.mkdirSync(dir, { recursive: true });
-	const absent = directories.read.find((dir) => !fs.existsSync(dir) && !directories.write.some((written) => confinePath(written, dir) !== null));
-	if (absent !== undefined) throw new Error(absentDirectoryRefusal(absent));
+	const absent = [...new Set([...directories.read, ...directories.write])].filter((dir) => !fs.existsSync(dir));
+	const elsewhere = absent.find((dir) => ![runDir, ...directories.write].some((own) => confinePath(own, dir) !== null));
+	if (elsewhere !== undefined) throw new Error(absentDirectoryRefusal(elsewhere));
+	if (rehearsal || absent.length === 0) return directories;
+	for (const dir of absent) fs.mkdirSync(dir, { recursive: true });
+	console.info(madeDirectoriesNotice(absent));
 	return directories;
 }
 

@@ -64,8 +64,8 @@ state it runs the same with or without a `.env` file.
 
 A step reads and writes the host's files only in the folders its config states, each by its path from the folder it runs in or by its package's export, such as
 `"options": { "READ_DIRECTORIES": "files", "WRITE_DIRECTORIES": "capture" }`. Without them, a step opens no file by a path its
-line states. The keys, the store and the `.env` files are never opened, whichever folder holds them. A run makes each folder of `WRITE_DIRECTORIES` as it starts,
-and doesn't start where one that only `READ_DIRECTORIES` states isn't there.
+line states. The keys, the store and the `.env` files are never opened, whichever folder holds them. As a run starts it makes, empty, each of them that isn't there
+and is in the config's own folder or in `WRITE_DIRECTORIES`, and says so. It doesn't start where any other isn't there.
 
 `npx haibun-cli tests` runs the config of the `tests` folder from that folder, with the `bases`, `filter` and `clears` its
 `config.json` states, and a word after it, such as `npx haibun-cli tests login`, runs only the features whose path holds it. A

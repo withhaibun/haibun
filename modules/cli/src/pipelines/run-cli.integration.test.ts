@@ -761,23 +761,27 @@ describe("a run's permissions", () => {
 		expect(started[0]?.read).toEqual(expect.arrayContaining([join(dir, "../made"), join(dir, "../seeds")]));
 	});
 
-	it("makes each directory its steps may write before it starts, and refuses a start whose steps may read a directory that isn't there", async () => {
+	it("makes each directory of its own and each its steps may write before it starts, and refuses a start whose steps may read one elsewhere that isn't there", async () => {
 		const dir = join(testTempDir("permitted-"), "group");
 		mkdirSync(dir);
 		const under = async (options: Record<string, string>, ...args: string[]) => {
 			writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [], options }));
 			let started = 0;
 			const permission = { ...cliPorts().permission, held: () => false, run: () => (started++, Promise.resolve(0)) };
-			const said = vitest.spyOn(console, "error").mockImplementation(() => undefined);
+			const [said, refused] = (["info", "error"] as const).map((to) => vitest.spyOn(console, to).mockImplementation(() => undefined));
 			const status = await lib.runCli([dir, ...args], {}, { ...cliPorts(), permission });
-			const errors = said.mock.calls.flat().join("\n");
-			said.mockRestore();
-			return { status, started: started > 0, errors };
+			const [notices, errors] = [said, refused].map((spy) => spy?.mock.calls.flat().join("\n"));
+			vitest.restoreAllMocks();
+			return { status, started: started > 0, notices, errors };
 		};
 		expect(await under({ WRITE_DIRECTORIES: "../made" }, OPTION_DRY_RUN), "a rehearsal writes nothing").toMatchObject({ status: 0 });
 		expect(existsSync(join(dir, "../made"))).toBe(false);
-		expect(await under({ READ_DIRECTORIES: "../made/within", WRITE_DIRECTORIES: "../made" }), "what a feature reads there it writes there first").toMatchObject({ started: true });
-		expect(existsSync(join(dir, "../made"))).toBe(true);
+		const made = ["library", "../made/within", "../made"].map((stated) => join(dir, stated));
+		const first = await under({ READ_DIRECTORIES: "library,../made/within", WRITE_DIRECTORIES: "../made" });
+		expect(first).toMatchObject({ started: true });
+		expect(first.notices).toContain(lib.madeDirectoriesNotice(made));
+		expect(made.filter((at) => !existsSync(at))).toEqual([]);
+		expect((await under({ READ_DIRECTORIES: "library", WRITE_DIRECTORIES: "../made" })).notices, "a directory that is there isn't made again").not.toContain("Made ");
 		const absent = await under({ READ_DIRECTORIES: "../seeds" });
 		expect(absent).toMatchObject({ status: 1, started: false });
 		expect(absent.errors).toContain(lib.absentDirectoryRefusal(join(dir, "../seeds")));

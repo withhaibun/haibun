@@ -58,8 +58,8 @@ export type TProcesses = {
 	occupant(port: number): Promise<string | undefined>;
 };
 
-/** The file system a run reads its configurations, policies and environment files through, makes the directories its
- *  steps may write and removes what a config clears through, and where a package's export is, which a config names as the config it extends and a command line names as a base. */
+/** The file system a run reads its configurations, policies and environment files through, makes the directories a
+ *  config states and removes what a config clears through, and where a package's export is, which a config names as the config it extends and a command line names as a base. */
 export type TConfigFiles = TFileSystem & Pick<typeof nodeFS, "mkdirSync" | "rmSync"> & { packageLocation(name: string, from: string): string };
 
 /** The ports a run of the cli reads and writes. */
