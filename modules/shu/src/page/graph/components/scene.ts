@@ -1743,7 +1743,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  a pan or an orbit the moment the layout came to rest. */
 	private onLayoutSettled(): void {
 		if (this.mode.usesMapSurface && this.#mapSurface !== undefined) this.#refreshMap();
-		if (this.#morphAnchor !== undefined) {
+		const awaitingMap = this.mode.usesMapSurface && this.#mapSurface === undefined;
+		if (this.#morphAnchor !== undefined && !awaitingMap) {
 			this.#applyMorphAnchor(true);
 			this.#morphAnchor = undefined;
 		}

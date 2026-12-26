@@ -19,6 +19,9 @@ const LON_MIN = -180;
 const LON_MAX = 180;
 const MAX_EDGE_DEG = 2;
 
+/** Maximum evenly spaced latitude scanlines inspected when finding a polygon's interior point. */
+export const MAX_INTERIOR_SCAN_LINES = 16;
+
 /** A parsed WGS84 geometry ready for `d3-geo` clipping and projection. */
 export type TParsedGeometry = {
 	readonly geojson: GeoPermissibleObjects;
@@ -198,40 +201,25 @@ function planarRingCentroid(ring: readonly [number, number][]): [number, number]
 	return [cx / (3 * twiceArea), cy / (3 * twiceArea)];
 }
 
-/** Finds a guaranteed interior `[lon, lat]` point for straight-edge polygon `rings` by widest scanline span. */
+/** Finds a guaranteed interior `[lon, lat]` point for straight-edge polygon `rings` by scanning at most `MAX_INTERIOR_SCAN_LINES` evenly spaced latitudes. */
 function interiorPointOfPolygon(rings: readonly [number, number][][]): [number, number] | undefined {
 	const [outer] = rings;
 	if (outer === undefined || outer.length === 0) return undefined;
 	const areaCenter = planarRingCentroid(outer);
 	if (areaCenter !== undefined && pointInPlanarPolygon(areaCenter, rings)) return areaCenter;
 
-	let minX = Number.POSITIVE_INFINITY;
-	let maxX = Number.NEGATIVE_INFINITY;
 	let minY = Number.POSITIVE_INFINITY;
 	let maxY = Number.NEGATIVE_INFINITY;
-	const ys = new Set<number>();
-	for (const ring of rings) {
-		for (const [x, y] of ring) {
-			if (x < minX) minX = x;
-			if (x > maxX) maxX = x;
-			if (y < minY) minY = y;
-			if (y > maxY) maxY = y;
-			ys.add(y);
-		}
+	for (const [, y] of outer) {
+		if (y < minY) minY = y;
+		if (y > maxY) maxY = y;
 	}
-	const mid: [number, number] = [(minX + maxX) / 2, (minY + maxY) / 2];
-	if (pointInPlanarPolygon(mid, rings)) return mid;
+	if (!Number.isFinite(minY) || !Number.isFinite(maxY) || maxY <= minY) return outer[0];
 
-	const sortedY = [...ys].sort((a, b) => a - b);
-	const candidateYs: number[] = [];
-	for (let i = 1; i < sortedY.length; i += 1) {
-		const y0 = sortedY[i - 1];
-		const y1 = sortedY[i];
-		if (y0 !== undefined && y1 !== undefined && y1 - y0 > 1e-9) candidateYs.push((y0 + y1) / 2);
-	}
 	let bestPoint: [number, number] | undefined;
 	let bestSpan = -1;
-	for (const y of candidateYs) {
+	for (let s = 0; s < MAX_INTERIOR_SCAN_LINES; s += 1) {
+		const y = minY + ((s + 0.5) / MAX_INTERIOR_SCAN_LINES) * (maxY - minY);
 		const xs: number[] = [];
 		for (const ring of rings) {
 			for (let i = 1; i < ring.length; i += 1) {

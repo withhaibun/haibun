@@ -95,6 +95,24 @@ describe("spatial geometry parsing", () => {
 		} else {
 			throw new Error("expected C-shaped polygon");
 		}
+
+		// Detailed concave polygon (200+ vertices) whose area centroid falls outside its spine.
+		const segs = 100;
+		const outer: string[] = [];
+		for (let i = 0; i <= segs; i += 1) outer.push(`${(i / segs) * 30} 0`);
+		outer.push("30 8");
+		for (let i = 0; i <= segs; i += 1) outer.push(`${8 + (1 - i / segs) * 22} 8`);
+		outer.push("8 22");
+		for (let i = 0; i <= segs; i += 1) outer.push(`${8 + (i / segs) * 22} 22`);
+		outer.push("30 30", "0 30", "0 0");
+		const detailed = parseWktGeometry(`POLYGON((${outer.join(", ")}))`);
+		if (detailed?.geojson.type === "Polygon" && "coordinates" in detailed.geojson) {
+			const rings = detailed.geojson.coordinates as [number, number][][];
+			const pt: [number, number] = [detailed.centroid.longitude, detailed.centroid.latitude];
+			expect(pointInPlanarRing(pt, rings[0] ?? [])).toBe(true);
+		} else {
+			throw new Error("expected detailed concave polygon");
+		}
 	});
 
 	it("returns undefined for malformed or out-of-range WGS84 values", () => {

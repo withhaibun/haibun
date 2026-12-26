@@ -512,6 +512,7 @@ export class PolymorphicCamera {
 
 	/** Position the camera under `mode`'s aim so `worldPt` projects to exact client pixel `targetPx`, keeping current camera distance. */
 	frameHoldingPointAtPixel(worldPt: XYZ, targetPx: { readonly x: number; readonly y: number }, mode: ReframeMode): boolean {
+		this.syncViewport();
 		const cam = this.deps.camera();
 		const controls = this.deps.controls();
 		const canvas = this.deps.canvas();
