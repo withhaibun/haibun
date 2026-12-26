@@ -11,8 +11,7 @@
  */
 import { geoDistance, geoGraticule10, geoInterpolate, type GeoPermissibleObjects } from "d3-geo";
 import { cellBoundsOf } from "@haibun/core/lib/records/derivations/spatial-cell.js";
-import type { TQuat4 } from "../components/instanced-marks.js";
-import type { XYZ } from "../domains/graph-types.js";
+import { IDENTITY_QUAT, type TQuat4, type XYZ } from "../domains/graph-types.js";
 import { worldBordersGeoJson } from "./spatial-projection.js";
 
 /** Default globe radius in scene world units. */
@@ -25,10 +24,6 @@ export const DEFAULT_ARC_SEGMENTS = 32 as const;
 export const DEFAULT_ARC_LIFT = 0.22 as const;
 
 const DEG2RAD = Math.PI / 180;
-const RAD2DEG = 180 / Math.PI;
-
-/** Identity unit quaternion (no rotation). */
-export const IDENTITY_QUAT: TQuat4 = { x: 0, y: 0, z: 0, w: 1 };
 
 /** Converts valid WGS84 `(latitude, longitude)` degrees to a 3D point on a sphere of `radius`. */
 export function latLonToSphere(latitude: number, longitude: number, radius: number = DEFAULT_GLOBE_RADIUS): XYZ {
@@ -39,15 +34,6 @@ export function latLonToSphere(latitude: number, longitude: number, radius: numb
 	const y = radius * Math.cos(phi);
 	const z = radius * sinPhi * Math.cos(theta);
 	return { x: x === 0 ? 0 : x, y: y === 0 ? 0 : y, z: z === 0 ? 0 : z };
-}
-
-/** Inverse of `latLonToSphere`, returning WGS84 `(latitude, longitude)` in degrees. */
-export function sphereToLatLon(point: XYZ): { readonly latitude: number; readonly longitude: number } {
-	const len = Math.hypot(point.x, point.y, point.z);
-	if (len === 0) return { latitude: 0, longitude: 0 };
-	const lat = Math.asin(Math.max(-1, Math.min(1, point.y / len))) * RAD2DEG;
-	const lon = Math.atan2(point.x, point.z) * RAD2DEG;
-	return { latitude: lat === 0 ? 0 : lat, longitude: lon === 0 ? 0 : lon };
 }
 
 /** Hamilton product `a * b` of two quaternions. */

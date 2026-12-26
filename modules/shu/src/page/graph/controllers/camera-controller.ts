@@ -38,6 +38,8 @@ type TCameraControllerDeps = {
 	laneExtent: () => GanttExtent | null;
 	/** The corners of what a placed node draws, on a screen with the given axes. */
 	drawnCorners: (n: FGNode & XYZ, axes: TScreenAxes) => readonly XYZ[];
+	/** The corners of what the active view draws apart from its nodes, such as a map, which a fit frames with them. */
+	backdropCorners: () => readonly XYZ[];
 	/** Whether the layout rests and every chip's text is measured, so a framing now frames the marks where they stop, at the size they are drawn. */
 	layoutRests: () => boolean;
 	/** The selected node where the graph shows it, else null. */
@@ -56,6 +58,8 @@ type TCameraControllerDeps = {
 	rested: () => void;
 	/** The camera moved without a reader's gesture. */
 	framed: (cause: TFramingCause, readerControlled: boolean) => void;
+	/** Called when the WebXR session starts (`true`) or ends (`false`) so overlays can resize WebGL labels. */
+	vrChanged?: (presenting: boolean) => void;
 	teardown: (end: () => void) => void;
 };
 
@@ -114,7 +118,7 @@ export class CameraController {
 			container: () => world.container,
 			renderer: () => world.renderer,
 			canvas: () => world.canvas,
-			drawnPoints: (axes) => [...world.nodeMap.values()].filter(isPlaced).flatMap((n) => deps.drawnCorners(n, axes)),
+			drawnPoints: (axes) => [...[...world.nodeMap.values()].filter(isPlaced).flatMap((n) => deps.drawnCorners(n, axes)), ...deps.backdropCorners()],
 			hasNodes: () => world.nodeMap.size > 0,
 			reframeMode: deps.reframeMode,
 			laneExtent: deps.laneExtent,
@@ -188,9 +192,11 @@ export class CameraController {
 		});
 		const enterVr = () => {
 			controls.enabled = false;
+			this.deps.vrChanged?.(true);
 		};
 		const exitVr = () => {
 			controls.enabled = true;
+			this.deps.vrChanged?.(false);
 		};
 		scene.addEventListener("enter-vr", enterVr);
 		scene.addEventListener("exit-vr", exitVr);

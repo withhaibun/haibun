@@ -3,7 +3,9 @@
  * `globe-projection.ts`, `instanced-marks.ts`, `globe-overlay.ts`, `d3-geo`, and `world-borders.ts` out of
  * `shu-bundle.js` (0 bytes added to pages without a globe) and out of the initial `shu-polymorphic-graph-view.js` chunk.
  */
-import { applyQuaternion, DEFAULT_GLOBE_RADIUS, globeGreatCircleArcSegments, IDENTITY_QUAT, latLonToSphere, quaternionFacingLatLon } from "../derivations/globe-projection.js";
+import { applyQuaternion, DEFAULT_GLOBE_RADIUS, globeGreatCircleArcSegments, latLonToSphere, quaternionFacingLatLon } from "../derivations/globe-projection.js";
+import { extentCorners, IDENTITY_QUAT, type TQuat4, type XYZ } from "../domains/graph-types.js";
+import type { TCellCount } from "../domains/scene-mode.js";
 import {
 	resolveSpatialPlacement,
 	unplacedIdsOf,
@@ -17,9 +19,9 @@ import { describeSpatialCell, formatLatLon, MAX_SUMMARY_CELLS } from "../derivat
 import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
 import { READ_STATE } from "../domains/views.js";
 import type { Obj3D } from "./enclosure.js";
-import { GlobeOverlay, type GlobeThree, type TGlobeOverlayDraw } from "./globe-overlay.js";
-import type { TQuat4 } from "./instanced-marks.js";
-import type { TMapLegendData } from "./map-surface.js";
+import { GlobeOverlay, type GlobeThree } from "./globe-overlay.js";
+import { mapLegendOf } from "./map-surface.js";
+import type { ISpatialSurface, TSpatialSurfaceFrame } from "./spatial-surface-host.js";
 
 /** One placed or unplaced node on the 3D globe (after applying `rotation` so `anchorId` faces `+z`). */
 export type TGlobeNodePlace =
@@ -34,25 +36,15 @@ export type TGlobePlacement = {
 	readonly shapes: readonly TSpatialShape[];
 	readonly arcSegments: readonly number[];
 	readonly density: readonly TSpatialDensityBucket[];
+	/** Whether `density` counts the store's records, or those the page has loaded. */
+	readonly countsStore: boolean;
 };
 
 export type TGlobePlaceOptions = {
 	readonly anchorId?: string | null;
 	readonly radius?: number;
-	/** Optional pre-aggregated density buckets from the store (for tens of thousands of records). */
-	readonly densityBuckets?: readonly TSpatialDensityBucket[];
-};
-
-export type TGlobeSurface = {
-	place(nodes: readonly TSpatialNodeInput[], edges: readonly TSpatialEdgeInput[], catalog: TSpatialCatalog, options?: TGlobePlaceOptions): TGlobePlacement;
-	summary(placement: TGlobePlacement, selectedId: string | null): string;
-	legend(placement: TGlobePlacement): TMapLegendData;
-	draw(options: TGlobeOverlayDraw): void;
-	setRotation(rotation: TQuat4): void;
-	labels(): ReturnType<GlobeOverlay["labels"]>;
-	readonly drawnCellCount: number;
-	readonly drawnRecordCount: number;
-	clear(): void;
+	/** The store's count of each cell. Without it, the columns count the records the page has loaded. */
+	readonly cells?: readonly TCellCount[] | undefined;
 };
 
 const STATION_GAP = 24;
@@ -114,9 +106,10 @@ export function resolveGlobePlacement(
 		places.set(id, { x: radius + STATION_GAP + col * STATION_COL_W, y: radius * 0.6 - row * STATION_ROW_H, z: 0, unplaced: true });
 	}
 
-	const density = options.densityBuckets ?? base.density;
+	const loadedIdsByCell = new Map(base.density.map((bucket) => [bucket.cell, bucket.recordIds]));
+	const density = options.cells?.map(({ cell, count }) => ({ cell, count, recordIds: loadedIdsByCell.get(cell) ?? [] })) ?? base.density;
 	const arcSegments = buildReadableArcSegments(edges, placedCoords, radius);
-	return { radius, rotation, places, shapes: base.shapes, arcSegments, density };
+	return { radius, rotation, places, shapes: base.shapes, arcSegments, density, countsStore: options.cells !== undefined };
 }
 
 /** Builds the deterministic accessible text summary for a globe placement and selected record. */
@@ -144,35 +137,43 @@ export function buildGlobeSummary(placement: TGlobePlacement, selectedId: string
 		const parts = shown.map(({ cell, count }) => `${describeSpatialCell(cell)}: ${count}`);
 		const omitted = placement.density.length - shown.length;
 		if (omitted > 0) parts.push(`and ${omitted} more ${omitted === 1 ? "area" : "areas"}`);
-		lines.push(`Areas (${total} total): ${parts.join("; ")}.`);
+		const countLabel = placement.countsStore ? `${total} total` : `${total} of loaded records`;
+		lines.push(`Areas (${countLabel}): ${parts.join("; ")}.`);
 	}
 	lines.push(WORLD_BORDERS_ATTRIBUTION);
 	return lines.join(" ");
 }
 
-/** Constructs the globe surface bound to the scene's `super-three` and parent container. */
-export function createGlobeSurface(deps: { three: () => GlobeThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void }): TGlobeSurface {
+/** Returns the corners of the box around the globe, so a fit shows the whole globe whichever records lie on it. */
+export const globeBackdrop = (radius: number): XYZ[] => extentCorners({ x: 0, y: 0, z: 0 }, { x: [-radius, radius], y: [-radius, radius], z: [-radius, radius] });
+
+/** Constructs the globe surface implementing `ISpatialSurface`. */
+export function createGlobeSurface(deps: { three: () => GlobeThree | undefined; parent: () => Obj3D | undefined; laidOut: () => void }): ISpatialSurface {
 	const overlay = new GlobeOverlay(deps);
 	return {
-		place: (nodes, edges, catalog, options) => resolveGlobePlacement(nodes, edges, catalog, options),
-		summary: (placement, selectedId) => buildGlobeSummary(placement, selectedId),
-		legend: (placement) => {
-			const shown = placement.density.slice(0, MAX_SUMMARY_CELLS);
+		refresh(input): TSpatialSurfaceFrame {
+			const placement = resolveGlobePlacement(input.nodes, input.edges, input.catalog, { anchorId: input.selectedId, cells: input.cells });
+			overlay.draw({
+				palette: input.palette,
+				radius: placement.radius,
+				rotation: placement.rotation,
+				shapes: placement.shapes,
+				selectedId: input.selectedId,
+				arcSegments: placement.arcSegments,
+				density: placement.density,
+				unplacedCount: unplacedIdsOf(placement.places).length,
+				xrPresenting: input.xrPresenting,
+			});
 			return {
-				cells: shown.map(({ cell, recordIds }) => ({ cell, label: describeSpatialCell(cell), recordIds })),
-				omittedCells: Math.max(0, placement.density.length - shown.length),
-				attribution: WORLD_BORDERS_ATTRIBUTION,
+				backdrop: globeBackdrop(placement.radius),
+				places: placement.places,
+				legend: mapLegendOf(placement.density),
+				summary: buildGlobeSummary(placement, input.selectedId),
+				rotation: placement.rotation,
+				hasPickableShapes: false,
 			};
 		},
-		draw: (options) => overlay.draw(options),
-		setRotation: (rotation) => overlay.setRotation(rotation),
 		labels: () => overlay.labels(),
-		get drawnCellCount() {
-			return overlay.drawnCellCount;
-		},
-		get drawnRecordCount() {
-			return overlay.drawnRecordCount;
-		},
 		clear: () => overlay.clear(),
 	};
 }

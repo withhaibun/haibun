@@ -11,11 +11,10 @@ import {
 	latLonToSphere,
 	quaternionFacingLatLon,
 	quaternionFromUpTo,
-	sphereToLatLon,
 } from "./globe-projection.js";
 
 describe("globe-projection", () => {
-	it("round-trips WGS84 points across hemispheres and the antimeridian", () => {
+	it("places WGS84 points on the sphere radius across hemispheres and the antimeridian", () => {
 		for (const [lat, lon] of [
 			[0, 0],
 			[43.6532, -79.3832],
@@ -27,10 +26,10 @@ describe("globe-projection", () => {
 		] as const) {
 			const p = latLonToSphere(lat, lon, DEFAULT_GLOBE_RADIUS);
 			expect(Math.hypot(p.x, p.y, p.z)).toBeCloseTo(DEFAULT_GLOBE_RADIUS, 6);
-			const back = sphereToLatLon(p);
-			expect(back.latitude).toBeCloseTo(lat, 5);
-			expect(back.longitude).toBeCloseTo(lon, 5);
 		}
+		expect(latLonToSphere(90, 0, DEFAULT_GLOBE_RADIUS).y).toBeCloseTo(DEFAULT_GLOBE_RADIUS, 6);
+		expect(latLonToSphere(-90, 0, DEFAULT_GLOBE_RADIUS).y).toBeCloseTo(-DEFAULT_GLOBE_RADIUS, 6);
+		expect(latLonToSphere(0, 0, DEFAULT_GLOBE_RADIUS).z).toBeCloseTo(DEFAULT_GLOBE_RADIUS, 6);
 	});
 
 	it("rotates any held record to face +z with north upright", () => {

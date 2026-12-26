@@ -11,11 +11,12 @@
 import type { GeoPermissibleObjects } from "d3-geo";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
 import { cellKeyOf, positionFromFields } from "@haibun/core/lib/records/derivations/spatial-cell.js";
+import { SPATIAL_DENSITY_PREFIX_LENGTH } from "../domains/scene-mode.js";
 import { parseGeoBoxGeometry, parseWktGeometry } from "./spatial-geometry.js";
 import { DEFAULT_FLAT_MAP, projectFlatMap, type TFlatMapOptions } from "./spatial-projection.js";
 
 /** Default geohash precision for aggregating visible placed points into summary density cells. */
-export const DEFAULT_SUMMARY_CELL_PRECISION = 3 as const;
+export const DEFAULT_SUMMARY_CELL_PRECISION = SPATIAL_DENSITY_PREFIX_LENGTH;
 
 const LOCATION_EDGE_RELS: readonly string[] = [LinkRelations.LOCATION.rel, LinkRelations.CONTENT_LOCATION.rel, LinkRelations.SPATIAL_COVERAGE.rel];
 const LOCATION_EDGE_REL_SET: ReadonlySet<string> = new Set(LOCATION_EDGE_RELS);

@@ -5,10 +5,8 @@
  * markers in a single draw call (`Action:graph-of-tens-of-thousands`). Reuses scratch math objects across updates so
  * re-batching allocates nothing per instance, and disposes its owned geometry/material cleanly on teardown.
  */
+import { IDENTITY_QUAT, type TQuat4 } from "../domains/graph-types.js";
 import type { Obj3D } from "./enclosure.js";
-
-/** Unit quaternion (`x, y, z, w`). */
-export type TQuat4 = { readonly x: number; readonly y: number; readonly z: number; readonly w: number };
 
 /** One batched instance transform and colour. */
 export type TInstancedMark = {
@@ -34,6 +32,7 @@ export type TInstancedMeshLike = Obj3D & {
 	computeBoundingSphere?(): void;
 	geometry?: { dispose?(): void };
 	material?: { dispose?(): void };
+	dispose?(): void;
 };
 
 /** Structural slice of the scene's `super-three` needed to construct an `InstancedMarks` batch. */
@@ -53,8 +52,6 @@ export type TInstancedMarksOptions = {
 	/** Initial capacity allocated before growing. Defaults to `16`. */
 	readonly initialCapacity?: number;
 };
-
-const IDENTITY_QUAT: TQuat4 = { x: 0, y: 0, z: 0, w: 1 };
 
 /**
  * Manages one `InstancedMesh` of homogeneous marks, growing capacity geometrically when needed and updating transforms
@@ -103,6 +100,7 @@ export class InstancedMarks {
 		if (this.#mesh !== undefined && needed <= this.#capacity) return { mesh: this.#mesh, replaced: undefined };
 		const nextCap = Math.max(needed, this.#capacity === 0 ? (this.options.initialCapacity ?? 16) : this.#capacity * 2);
 		const replaced = this.#mesh;
+		replaced?.dispose?.();
 		const mesh = new this.three.InstancedMesh(this.geometry, this.material, nextCap);
 		if (this.options.name !== undefined) (mesh as TInstancedMeshLike & { name: string }).name = this.options.name;
 		if (this.options.renderOrder !== undefined) mesh.renderOrder = this.options.renderOrder;
@@ -139,9 +137,10 @@ export class InstancedMarks {
 		return { mesh, replaced };
 	}
 
-	/** Releases the backing mesh's geometry and material resources and resets live count/capacity. */
+	/** Releases the backing mesh GPU buffers plus its geometry and material resources and resets live count/capacity. */
 	dispose(): void {
 		if (this.#mesh !== undefined) {
+			this.#mesh.dispose?.();
 			this.#mesh.geometry?.dispose?.();
 			this.#mesh.material?.dispose?.();
 		}

@@ -9,7 +9,7 @@ import type { Vec3 } from "./components/enclosure.js";
 import type { TIntervalInput, TIntervalModel } from "./derivations/interval-model.js";
 import type { NodeMark } from "./domains/graph-scene.js";
 import type { FGLink, FGNode, TAxis, TEdgeRoute, TExtent, XYZ } from "./domains/graph-types.js";
-import type { TAxisLegend, TBarDrop, TModePlace, TViewForces } from "./domains/scene-mode.js";
+import type { TAxisLegend, TBarDrop, TModePlace, TSpatialSurfaceKind, TViewForces } from "./domains/scene-mode.js";
 import type { FrameMove, ReframeMode } from "./domains/views.js";
 import type { TScreenAxes } from "./machines/camera.js";
 
@@ -39,14 +39,14 @@ export interface ISceneMode {
 	readonly lanesAreActors: boolean;
 	/** Whether the view places records by their dates, so it reads every task of a type rather than a sample. */
 	readonly readsTasksWhole: boolean;
+	/** Whether the view draws how many of the store's records lie in each cell, so the page counts them there. */
+	readonly countsStore: boolean;
 	/** Whether a drag slides a bar along time, in place of moving a node to where the reader drops it. */
 	readonly dragReschedules: boolean;
 	/** Whether the view groups by the reader's choice, in group cells or in sections of its lanes, so the controls offer it. */
 	readonly offersGrouping: boolean;
-	/** Whether the view draws over the lazily-loaded geographic map surface. */
-	readonly usesMapSurface: boolean;
-	/** Whether the view draws over the lazily-loaded 3D globe surface. */
-	readonly usesGlobeSurface: boolean;
+	/** Kind of lazily loaded spatial overlay surface this mode draws over, if any. */
+	readonly surface: TSpatialSurfaceKind | undefined;
 	/** The layout options the mode settles over the reader's, stated once so every reader of the options agrees. */
 	readonly forces: TViewForces;
 	/** The camera's aim as the reader enters the view. */
@@ -55,6 +55,8 @@ export interface ISceneMode {
 	readonly fitMove: FrameMove;
 	/** Returns where a lane view places the records of `input` along time, and undefined where the mode has no lanes. */
 	model(input: TIntervalInput): TIntervalModel | undefined;
+	/** Returns the corners of what the view draws apart from its nodes, such as a map, which a fit frames with them. */
+	backdropCorners(): readonly XYZ[];
 	/** Returns the place the mode gives node `id`, which the force holds it at, and undefined where the force places it. */
 	placeOf(id: string): TModePlace | undefined;
 	/** Returns the z of node `id`, whose depth by the reader's basis is `recorded`. */

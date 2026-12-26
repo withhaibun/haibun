@@ -122,6 +122,8 @@ function makeFakeGlobeThree(): GlobeThree {
 	class FakeMat {
 		dispose = vi.fn();
 	}
+	const instancedMeshes: FakeInstancedMesh[] = [];
+	let cylinderCount = 0;
 	class FakeInstancedMesh extends FakeObj {
 		count = 0;
 		instanceMatrix = { needsUpdate: false };
@@ -129,12 +131,20 @@ function makeFakeGlobeThree(): GlobeThree {
 		setMatrixAt = vi.fn();
 		setColorAt = vi.fn();
 		computeBoundingSphere = vi.fn();
+		dispose = vi.fn();
 		constructor(
 			public geometry: FakeGeo,
 			public material: FakeMat,
 			public capacity: number,
 		) {
 			super();
+			instancedMeshes.push(this);
+		}
+	}
+	class FakeCylinderGeo extends FakeGeo {
+		constructor() {
+			super();
+			cylinderCount += 1;
 		}
 	}
 	const makeRoot = () => new FakeObj();
@@ -167,14 +177,14 @@ function makeFakeGlobeThree(): GlobeThree {
 			LineBasicMaterial: FakeMat,
 			MeshBasicMaterial: FakeMat,
 			SphereGeometry: FakeGeo,
-			CylinderGeometry: FakeGeo,
+			CylinderGeometry: FakeCylinderGeo,
 			InstancedMesh: FakeInstancedMesh,
 			Matrix4: FakeMatrix,
 			Vector3: FakeVec,
 			Quaternion: FakeQuat,
 			Color: FakeColor,
 		},
-		{ _groups: groups, _makeRoot: makeRoot },
+		{ _groups: groups, _makeRoot: makeRoot, _instancedMeshes: instancedMeshes, _cylinderCount: () => cylinderCount },
 	) as unknown as GlobeThree;
 }
 
@@ -221,7 +231,13 @@ describe("globe-overlay and globe-surface", () => {
 		const summary = buildGlobeSummary(placement, "unplaced");
 		expect(summary).toContain(READ_STATE.outOfPicture);
 		expect(summary).toContain(WORLD_BORDERS_ATTRIBUTION);
+		expect(summary).toContain("of loaded records");
 		expect(summary).not.toContain("hidden-private");
+
+		const storeBacked = resolveGlobePlacement(nodes, edges, CATALOG, { anchorId: "toronto", cells: [{ cell: cellKeyOf(43.6532, -79.3832).slice(0, 3), count: 50_000 }] });
+		const storeSummary = buildGlobeSummary(storeBacked, "toronto");
+		expect(storeSummary).toContain("Areas (50000 total):");
+		expect(storeBacked.density[0]?.recordIds).toContain("toronto");
 	});
 
 	it("draws 50,000 density counts in one InstancedMesh and emits WebGL troika labels under renderer.xr.isPresenting", () => {
@@ -229,6 +245,8 @@ describe("globe-overlay and globe-surface", () => {
 		const fakeThree = makeFakeGlobeThree() as GlobeThree & {
 			_groups: Array<{ name: string; quaternion: { x: number; y: number; z: number; w: number } }>;
 			_makeRoot: () => Obj3D & { children: unknown[] };
+			_instancedMeshes: Array<{ dispose: ReturnType<typeof vi.fn> }>;
+			_cylinderCount: () => number;
 		};
 		const parent = fakeThree._makeRoot();
 		const overlay = new GlobeOverlay({ three: () => fakeThree, parent: () => parent, laidOut: () => undefined });
@@ -257,9 +275,12 @@ describe("globe-overlay and globe-surface", () => {
 		overlay.draw({ palette: INITIAL_PALETTE, radius: 120, rotation: nextRotation, density, unplacedCount: 1, xrPresenting: false });
 		const basesAfterRedraw = fakeThree._groups.filter((g) => g.name === "shu-globe-base");
 		expect(basesAfterRedraw).toHaveLength(1);
+		expect(fakeThree._instancedMeshes).toHaveLength(1);
+		expect(fakeThree._cylinderCount()).toBe(1);
 		expect(body?.quaternion).toMatchObject(nextRotation);
 
 		overlay.clear();
+		expect(fakeThree._instancedMeshes[0]?.dispose).toHaveBeenCalledTimes(1);
 		expect(overlay.drawnCellCount).toBe(0);
 		expect(overlay.drawnRecordCount).toBe(0);
 	});

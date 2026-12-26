@@ -3,6 +3,15 @@
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TDrawnSummary } from "../derivations/effort-forecast.js";
 
+/** Kind of lazily loaded spatial overlay surface a scene mode uses. */
+export type TSpatialSurfaceKind = "map" | "globe";
+
+/** Base32 geohash prefix length used when aggregating spatial cell density counts across store and overlay. */
+export const SPATIAL_DENSITY_PREFIX_LENGTH = 3 as const;
+
+/** How many of the store's records lie in a cell, by the first characters of the cell's key. */
+export type TCellCount = { readonly cell: string; readonly count: number };
+
 /** The layout options a mode settles while it is active, over the reader's own choices. */
 export type TViewForces = { grouped?: boolean; flatten?: boolean; labelAsZ?: boolean };
 
@@ -18,8 +27,8 @@ type TSpanEnd = { day: string; records: TRecordName[] };
 /** What a timeline's axes mean, for the reader: the span its time axis covers, the rows it draws, those no record dates, which are placed
  *  after their prerequisites, and the finish the rows it holds forecast, each with the records it is read from. */
 export type TTimelineLegend = { from: TSpanEnd; to: TSpanEnd; undated: TRecordName[] } & TDrawnSummary;
-/** One capped density area shown in the flat map legend, linking to the records it counts. */
-export type TSpatialLegendCell = { readonly cell: string; readonly label: string; readonly records: readonly TRecordName[] };
+/** One capped density area in the legend of a map or a globe: its count of records, and those of them the view holds, which it links. */
+export type TSpatialLegendCell = { readonly cell: string; readonly label: string; readonly count: number; readonly records: readonly TRecordName[] };
 /** What a flat map states in its legend: placed and out-of-picture records, capped human-readable density areas, and attribution. */
 export type TSpatialLegend = {
 	readonly placed: readonly TRecordName[];

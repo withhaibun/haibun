@@ -5,12 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LitElement } from "lit";
 import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { AccessQuery, SCENE_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
+import { SPATIAL_CELL_FIELD } from "@haibun/core/lib/domains/query-surface.js";
 import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { catalogOf, declareRegistry, type TCatalogSpec } from "../../../test/catalog-fixture.js";
 import { setupShuTest, stepsShown, type TShuTestHandle, mounted, nextTask, refusalsIn, arriveAt } from "../../../test/setup.js";
+import { clustersOf } from "../../../test/scene-layout.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { ShuRefusal } from "../../components/shu-refusal.js";
 import { SCENE_PARAM } from "../../domains/route.js";
 import { graphRoute, graphShownBy } from "../../derivations/graph-shown.js";
@@ -21,7 +24,7 @@ import { storedFields } from "../../controllers/setting-controller.js";
 import type { TSceneState } from "../derivations/scenes.js";
 import { pagePreferences } from "../../root.js";
 import { persistingUnder, provideGraphScope } from "../controllers/graph-scope.js";
-import { VIEW } from "../domains/views.js";
+import { VIEW, type ViewType } from "../domains/views.js";
 import { CLUSTERED_READ } from "../domains/snapshot.js";
 import { SAVES_A_SCENE, sceneUnoffered } from "../controllers/scenes-controller.js";
 import type { ShuGraphFilter } from "./shu-graph-filter.js";
@@ -29,13 +32,30 @@ import "./shu-polymorphic-graph-view.js";
 import { HISTORY, navigate, route } from "../../controllers/route-controller.js";
 
 // jsdom draws no WebGL, so the scene is an element that takes what the view hands it and draws nothing.
-vi.mock("./scene.js", () => {
+vi.mock("./scene.js", async () => {
+	const { sceneModes } = await vi.importActual<typeof import("./scene-mode.js")>("./scene-mode.js");
+	const modes = sceneModes({ intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }) }, { nodes: () => [], edges: () => [] });
 	const takes = Object.fromEntries(
-		["activeNodeId", "arrangeModel", "fitGraph", "flushRepaint", "setConfig", "setModel", "setPreview", "setSearch", "setSelectedSubject", "setTimeCursorValue", "setUserPins"].map(
-			(name) => [name, () => undefined],
-		),
+		[
+			"activeNodeId",
+			"arrangeModel",
+			"fitGraph",
+			"flushRepaint",
+			"setCellCounts",
+			"setModel",
+			"setPreview",
+			"setSearch",
+			"setSelectedSubject",
+			"setTimeCursorValue",
+			"setUserPins",
+		].map((name) => [name, () => undefined]),
 	);
-	class Scene extends HTMLElement {}
+	class Scene extends HTMLElement {
+		countsStore = false;
+		setConfig({ viewType }: { viewType: ViewType }): void {
+			this.countsStore = modes[viewType].countsStore;
+		}
+	}
 	Object.assign(Scene.prototype, takes);
 	customElements.define(SHU_TAG.GRAPH_SCENE, Scene);
 	return {};
@@ -55,6 +75,10 @@ const NIGHT = "night-shift";
 const DAY = "day-shift";
 const REFUSED = "the store has no room for the read";
 
+const COUNT = stepOf("density").method;
+/** A type whose records state a place, which the globe counts by cell. */
+const PLACE = "Place";
+
 describe("the graph view's saved scenes", () => {
 	let handle: TShuTestHandle;
 	let refused: string | undefined;
@@ -67,8 +91,11 @@ describe("the graph view's saved scenes", () => {
 	/** What the next read of the saved scenes waits for before it returns, where a case holds it. */
 	let waits: Promise<void> | undefined;
 	let view: LitElement;
+	/** The quads the graph's read returns. */
+	let quads: TQuad[];
 
 	beforeEach(() => {
+		quads = [];
 		refused = undefined;
 		saved = [];
 		asked = [];
@@ -86,11 +113,13 @@ describe("the graph view's saved scenes", () => {
 					waits = undefined;
 					return waited === undefined ? read : waited.then(() => read);
 				}
+				if (method === COUNT) return { buckets: [{ dpz: 50_000, "": 3 }] };
 				if (method === SAVE) saved.push((params.data as { id: string }).id);
-				return { quads: [], clusters: [], taskStates: { tasks: [] } };
+				return { quads, clusters: clustersOf(quads), taskStates: { tasks: [] } };
 			},
 		});
-		declareRegistry(stepsShown([CLUSTERED_READ, "graphQuery", SAVES_A_SCENE].map(stepOf), {}, catalogOf({ types: [SCENE_LABEL] })));
+		const catalog = catalogOf({ types: [SCENE_LABEL, PLACE], queryable: { [PLACE]: [SPATIAL_CELL_FIELD] } });
+		declareRegistry(stepsShown([CLUSTERED_READ, "graphQuery", "density", SAVES_A_SCENE].map(stepOf), {}, catalog));
 		view = document.createElement(SHU_TAG.POLYMORPHIC_GRAPH_VIEW) as LitElement;
 	});
 	afterEach(async () => {
@@ -135,6 +164,34 @@ describe("the graph view's saved scenes", () => {
 		pressScenes();
 		await vi.waitFor(() => expect(offered()).toContain(NIGHT));
 		expect(refusalsIn(view)).toEqual([]);
+	});
+
+	it("counts the store's places by cell while it shows the globe alone, and draws the refusal of a count, with the areas of the loaded records", async () => {
+		quads = [{ subject: "toronto", predicate: "name", object: "Toronto", namedGraph: PLACE, timestamp: 1, accessLevel: Access.public }];
+		await mounted(view);
+		await vi.waitFor(() => expect(asked).toContain(stepOf(CLUSTERED_READ).method));
+		const handed = vi.fn();
+		const scene = view.querySelector<HTMLElement>(SHU_TAG.GRAPH_SCENE);
+		if (scene === null) throw new Error("the view draws no scene");
+		Object.assign(scene, { setCellCounts: handed });
+		drawn<HTMLElement>(SHU_TARGETS["polymorphic-settings"]("layout"))?.click();
+		await vi.waitFor(() => expect(drawn(SHU_TARGETS["polymorphic-view-type"])).not.toBeNull());
+		const show = (viewType: string): void => {
+			const layout = drawn<HTMLSelectElement>(SHU_TARGETS["polymorphic-view-type"]);
+			if (layout === null) throw new Error("the view draws no layout control");
+			layout.value = viewType;
+			layout.dispatchEvent(new Event("change", { bubbles: true }));
+		};
+		expect(asked).not.toContain(COUNT);
+		refused = COUNT;
+		show(VIEW.globe);
+		await vi.waitFor(() => expect(refusalsIn(view)).toMatchObject([{ error: expect.stringContaining(REFUSED) }]));
+		expect(handed, "the globe counts the loaded records").toHaveBeenLastCalledWith(undefined);
+		refused = undefined;
+		show(VIEW.map);
+		await vi.waitFor(() => expect(refusalsIn(view)).toEqual([]));
+		show(VIEW.globe);
+		await vi.waitFor(() => expect(handed).toHaveBeenLastCalledWith([{ cell: "dpz", count: 50_000 }]));
 	});
 
 	it("opens embedded in the layout its host states, without storing it, and in the one its reader chose there where there is one", async () => {

@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 /** The reader's controls zoom toward the point under the cursor, so a reader zooms into any part of the graph, not only the frame's centre. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PerspectiveCamera } from "three";
-import { readerControls } from "./camera-controller.js";
+import { CameraController, readerControls } from "./camera-controller.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { FRAME, REFRAME } from "../domains/views.js";
+import { RenderContext } from "../components/render-context.js";
+import type { FGLink, FGNode } from "../domains/graph-types.js";
 
 /** The canvas the controls drive, as wide and high as `SIZE` pixels. */
 const SIZE = 600;
@@ -50,5 +53,63 @@ describe("the reader's controls", () => {
 		});
 		for (const [at, held] of distances.slice(1).entries()) expect(held, `wheel step ${at + 2}`).toBeLessThan(itemAt(distances, at));
 		expect(distances.at(-1), "nearer the point than its distance from the centre, where a zoom toward the centre stops").toBeLessThan(Math.hypot(OFF_CENTRE.x, OFF_CENTRE.y) / 2);
+	});
+
+	it("invokes vrChanged when the scene enters and exits VR so overlays redraw labels for renderer.xr.isPresenting", () => {
+		const canvas = document.createElement("canvas");
+		canvas.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: SIZE, height: SIZE });
+		const camera = new PerspectiveCamera(60, 1, 0.1, 10_000);
+		camera.position.set(0, 0, 300);
+		const scene = Object.assign(document.createElement("div"), { camera, renderer: { domElement: canvas, xr: { isPresenting: false } } });
+		const vrEvents: boolean[] = [];
+		const teardowns: Array<() => void> = [];
+		const world = new RenderContext<FGNode, FGLink>({
+			camera: () => camera,
+			controls: () => undefined,
+			container: () => scene,
+			renderer: () => undefined,
+			canvas: () => canvas,
+			sceneEl: () => undefined,
+			nodeMap: () => new Map<string, FGNode>(),
+			currentLinks: () => [] as FGLink[],
+			linkMap: () => new Map<string, FGLink>(),
+		});
+		const ctl = new CameraController({
+			world,
+			fitMove: () => FRAME.fit,
+			reframeMode: () => REFRAME.front,
+			laneExtent: () => null,
+			drawnCorners: () => [],
+			backdropCorners: () => [],
+			layoutRests: () => true,
+			activeId: () => null,
+			follows: () => false,
+			reducedMotion: () => true,
+			project: () => null,
+			guide: () => null,
+			refreshPickBounds: vi.fn(),
+			draw: vi.fn(),
+			markDirty: vi.fn(),
+			rested: vi.fn(),
+			framed: vi.fn(),
+			vrChanged: (presenting) => vrEvents.push(presenting),
+			teardown: (end) => teardowns.push(end),
+		});
+		const cameraEl = document.createElement("div");
+		cameraEl.setAttribute("camera", "");
+		scene.append(cameraEl);
+		const controls = ctl.attach(scene);
+		expect(controls).toBeDefined();
+		scene.renderer.xr.isPresenting = true;
+		scene.dispatchEvent(new Event("enter-vr"));
+		expect(controls.enabled).toBe(false);
+		expect(vrEvents).toEqual([true]);
+
+		scene.renderer.xr.isPresenting = false;
+		scene.dispatchEvent(new Event("exit-vr"));
+		expect(controls.enabled).toBe(true);
+		expect(vrEvents).toEqual([true, false]);
+
+		for (const end of teardowns) end();
 	});
 });

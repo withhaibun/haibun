@@ -1,8 +1,13 @@
 import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { DEFAULT_FLAT_MAP } from "../derivations/spatial-projection.js";
+import { mapBackdrop } from "./map-surface.js";
 import { ganttScale } from "../derivations/gantt-layout.js";
 import { describe, it, expect } from "vitest";
 import { LayoutTween } from "../machines/layout-tween.js";
-import { awaitingSpatialSurface, sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads } from "./scene-mode.js";
+import { sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads } from "./scene-mode.js";
+import { applyQuaternion, DEFAULT_GLOBE_RADIUS, latLonToSphere } from "../derivations/globe-projection.js";
+import { globeBackdrop, resolveGlobePlacement } from "./globe-surface.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
 import type { TIntervalModel } from "../derivations/interval-model.js";
 import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
@@ -110,46 +115,73 @@ describe("the axis legend names what the axes mean, and only a calendar's do", (
 		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) expect(all[v].axisLegend()).toBeNull();
 	});
 
+	it("frames the whole map and the station beside it, and the whole globe, whichever records lie on them, and nothing but its nodes in a view without either", () => {
+		const reach = (corners: readonly XYZ[]) =>
+			(["x", "y", "z"] as const).map((axis) => corners.map((corner) => corner[axis])).map((along) => [Math.min(...along), Math.max(...along)]);
+		const framedBy = (view: ViewType, backdrop: readonly XYZ[]) =>
+			reach(modes({ spatialPlacement: () => ({ backdrop, places: new Map([["a", { x: 100, y: 40 }]]) }) })[view].backdropCorners());
+		const flat = { map: DEFAULT_FLAT_MAP, stationBounds: undefined };
+		expect(framedBy(VIEW.map, mapBackdrop(flat))).toEqual([
+			[-180, 180],
+			[-90, 90],
+			[0, 0],
+		]);
+		expect(framedBy(VIEW.map, mapBackdrop({ ...flat, stationBounds: { xMin: 200, xMax: 300, yMin: 60, yMax: 90 } }))).toEqual([
+			[-180, 300],
+			[-90, 90],
+			[0, 0],
+		]);
+		expect(framedBy(VIEW.globe, globeBackdrop(100))).toEqual([
+			[-100, 100],
+			[-100, 100],
+			[-100, 100],
+		]);
+		expect(modes()[VIEW.map].backdropCorners(), "a map that hasn't loaded").toEqual([]);
+		expect(modes()[VIEW.force].backdropCorners()).toEqual([]);
+	});
+
 	it("returns placed records, out-of-picture records, and capped density areas for the flat map when legend data is loaded", () => {
 		const map = modes({
 			drawnSummary: () => ({ records: rows, effort: { ms: 0, records: [] } }),
-			mapPlacement: () => ({
+			spatialPlacement: () => ({
+				backdrop: [],
 				places: new Map([
 					["a", { x: 1, y: 2 }],
 					["b", { x: 10, y: 20, unplaced: true }],
 				]),
-				legend: { cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", recordIds: ["a"] }], omittedCells: 0, attribution: "Natural Earth" },
+				legend: { cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", count: 1, recordIds: ["a"] }], omittedCells: 0, attribution: "Natural Earth" },
 			}),
 		})[VIEW.map];
+		expect(map.surface).toBe("map");
 		expect(map.axisLegend()).toEqual({
 			placed: [rows[0]],
 			unplaced: [rows[1]],
-			cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", records: [rows[0]] }],
+			cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", count: 1, records: [rows[0]] }],
 			omittedCells: 0,
 			attribution: "Natural Earth",
 		});
 		expect(modes()[VIEW.map].axisLegend()).toBeNull();
 	});
 
-	it("returns placed coordinates, depth, and legend from GlobeMode when globePlacement is supplied", () => {
+	it("returns placed coordinates, depth, and legend from GlobeMode when spatialPlacement is supplied", () => {
 		const globe = modes({
 			drawnSummary: () => ({ records: rows, effort: { ms: 0, records: [] } }),
-			globePlacement: () => ({
+			spatialPlacement: () => ({
+				backdrop: [],
 				places: new Map([
 					["a", { x: 0, y: 0, z: 120 }],
 					["b", { x: 144, y: 72, z: 0, unplaced: true }],
 				]),
-				legend: { cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", recordIds: ["a"] }], omittedCells: 0, attribution: "Natural Earth" },
+				legend: { cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", count: 1, recordIds: ["a"] }], omittedCells: 0, attribution: "Natural Earth" },
 			}),
 		})[VIEW.globe];
-		expect(globe.usesGlobeSurface).toBe(true);
-		expect(globe.usesMapSurface).toBe(false);
+		expect(globe.surface).toBe("globe");
 		expect(globe.placeOf("a")).toEqual({ x: 0, y: 0, z: 120 });
 		expect(globe.depthOf("a", 350)).toBe(120);
 		expect(globe.axisLegend()).toEqual({
 			placed: [rows[0]],
 			unplaced: [rows[1]],
-			cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", records: [rows[0]] }],
+			cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", count: 1, records: [rows[0]] }],
 			omittedCells: 0,
 			attribution: "Natural Earth",
 		});
@@ -236,7 +268,7 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 
 	it("places the flat map on z = 0 so perspective doesn't shift records off their geographic coordinates, and leaves recorded depth for free views", () => {
 		const placed = new Map([["toronto", { x: -79.4, y: 43.7 }]]);
-		const all = modes({ mapPlacement: () => ({ places: placed }) });
+		const all = modes({ spatialPlacement: () => ({ backdrop: [], places: placed }) });
 		expect(all[VIEW.map].placeOf("toronto")).toEqual({ x: -79.4, y: 43.7, z: 0 });
 		expect(all[VIEW.map].depthOf("toronto", 350)).toBe(0);
 		expect(all[VIEW.map].offersGrouping).toBe(false);
@@ -249,7 +281,7 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 			["toronto", { x: -79.4, y: 43.7 }],
 			["paris", { x: 2.35, y: 48.86 }],
 		]);
-		const all = modes({ mapPlacement: () => ({ places }) });
+		const all = modes({ spatialPlacement: () => ({ backdrop: [], places }) });
 		const nodes: FGNode[] = [
 			{ id: "toronto", name: "Toronto", type: "Place", isCluster: false, x: 100, y: 20, z: 350 },
 			{ id: "paris", name: "Paris", type: "Place", isCluster: false, x: 200, y: 40, z: 120 },
@@ -287,15 +319,50 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 		for (const v of VIEW_TYPES.filter((view) => view !== VIEW.gantt)) expect([all[v].dragReschedules, all[v].dropOf(node("task-1"))]).toEqual([false, undefined]);
 	});
 
-	it("holds a pending morph anchor until a lazy map or globe surface finishes loading, and never waits on non-spatial modes", () => {
-		expect(awaitingSpatialSurface(all[VIEW.map], { mapLoaded: false, globeLoaded: false })).toBe(true);
-		expect(awaitingSpatialSurface(all[VIEW.map], { mapLoaded: false, globeLoaded: true })).toBe(true);
-		expect(awaitingSpatialSurface(all[VIEW.map], { mapLoaded: true, globeLoaded: false })).toBe(false);
-		expect(awaitingSpatialSurface(all[VIEW.globe], { mapLoaded: false, globeLoaded: false })).toBe(true);
-		expect(awaitingSpatialSurface(all[VIEW.globe], { mapLoaded: true, globeLoaded: false })).toBe(true);
-		expect(awaitingSpatialSurface(all[VIEW.globe], { mapLoaded: false, globeLoaded: true })).toBe(false);
-		for (const v of VIEW_TYPES.filter((view) => view !== VIEW.map && view !== VIEW.globe)) {
-			expect(awaitingSpatialSurface(all[v], { mapLoaded: false, globeLoaded: false })).toBe(false);
+	it("moves every mark with the turned globe body when selecting Toronto then Tokyo", () => {
+		const catalog = { typeMeta: (type: string) => (type === "Place" ? { rels: { latitude: LinkRelations.LATITUDE.rel, longitude: LinkRelations.LONGITUDE.rel } } : undefined) };
+		const rawNodes = [
+			{ id: "toronto", type: "Place", properties: { latitude: 43.6532, longitude: -79.3832 } },
+			{ id: "tokyo", type: "Place", properties: { latitude: 35.6762, longitude: 139.6503 } },
+		];
+		const nodes: FGNode[] = [node("toronto", { x: 0, y: 0, z: 0 }), node("tokyo", { x: 10, y: 10, z: 0 })];
+
+		const p1 = resolveGlobePlacement(rawNodes, [], catalog, { anchorId: "toronto", radius: DEFAULT_GLOBE_RADIUS });
+		const globe1 = modes({ spatialPlacement: () => ({ backdrop: [], places: p1.places }) })[VIEW.globe];
+		const from1 = new Map(nodes.map((n) => [n.id, { x: n.x ?? 0, y: n.y ?? 0, z: n.z ?? 0 }]));
+		for (const n of nodes) {
+			const next = globe1.placeOf(n.id);
+			if (next) Object.assign(n, next);
 		}
+		const tween = new LayoutTween(200, (t) => t);
+		tween.begin(0, from1, nodes, globe1.placedAxes, null);
+		tween.step(200, (id) => nodes.find((n) => n.id === id), false);
+		tween.finish(nodes, () => false);
+		expect(nodes.find((n) => n.id === "toronto")?.z).toBeCloseTo(DEFAULT_GLOBE_RADIUS, 4);
+		const tokyoTurn1 = applyQuaternion(p1.rotation, latLonToSphere(35.6762, 139.6503, DEFAULT_GLOBE_RADIUS));
+		expect(nodes.find((n) => n.id === "tokyo")).toMatchObject({
+			x: expect.closeTo(p1.places.get("tokyo")?.x ?? 0, 4),
+			y: expect.closeTo(p1.places.get("tokyo")?.y ?? 0, 4),
+			z: expect.closeTo(p1.places.get("tokyo")?.z ?? 0, 4),
+		});
+		expect(nodes.find((n) => n.id === "tokyo")?.x).toBeCloseTo(tokyoTurn1.x, 4);
+
+		// Selecting Tokyo turns the globe body and moves both marks to match placement2 and the rotated sphere.
+		const p2 = resolveGlobePlacement(rawNodes, [], catalog, { anchorId: "tokyo", radius: DEFAULT_GLOBE_RADIUS });
+		const globe2 = modes({ spatialPlacement: () => ({ backdrop: [], places: p2.places }) })[VIEW.globe];
+		const from2 = new Map(nodes.map((n) => [n.id, { x: n.x ?? 0, y: n.y ?? 0, z: n.z ?? 0 }]));
+		for (const n of nodes) {
+			const next = globe2.placeOf(n.id);
+			if (next) Object.assign(n, next);
+		}
+		tween.begin(200, from2, nodes, globe2.placedAxes, null);
+		tween.step(400, (id) => nodes.find((n) => n.id === id), false);
+		tween.finish(nodes, () => false);
+		expect(nodes.find((n) => n.id === "tokyo")?.z).toBeCloseTo(DEFAULT_GLOBE_RADIUS, 4);
+		const torontoTurn2 = applyQuaternion(p2.rotation, latLonToSphere(43.6532, -79.3832, DEFAULT_GLOBE_RADIUS));
+		expect(nodes.find((n) => n.id === "toronto")?.x).toBeCloseTo(torontoTurn2.x, 4);
+		expect(nodes.find((n) => n.id === "toronto")?.y).toBeCloseTo(torontoTurn2.y, 4);
+		expect(nodes.find((n) => n.id === "toronto")?.z).toBeCloseTo(torontoTurn2.z, 4);
+		expect(nodes.find((n) => n.id === "toronto")?.x).toBeCloseTo(p2.places.get("toronto")?.x ?? 0, 4);
 	});
 });

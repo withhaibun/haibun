@@ -57,6 +57,7 @@ function makeFakeThree() {
 		geometry: { dispose: ReturnType<typeof vi.fn> };
 		material: { dispose: ReturnType<typeof vi.fn> };
 		computeBoundingSphere = vi.fn();
+		dispose = vi.fn();
 		constructor(
 			geometry: unknown,
 			material: unknown,
@@ -114,6 +115,7 @@ describe("InstancedMarks", () => {
 		]);
 		expect(created).toHaveLength(2);
 		expect(grown.replaced).toBe(first.mesh);
+		expect((first.mesh as TInstancedMeshLike & { dispose: ReturnType<typeof vi.fn> }).dispose).toHaveBeenCalledTimes(1);
 		expect(marks.capacity).toBe(4);
 		expect(marks.count).toBe(3);
 
@@ -122,6 +124,7 @@ describe("InstancedMarks", () => {
 		expect(grown.mesh?.count).toBe(0);
 
 		marks.dispose();
+		expect((grown.mesh as TInstancedMeshLike & { dispose: ReturnType<typeof vi.fn> }).dispose).toHaveBeenCalledTimes(1);
 		expect(geo.dispose).toHaveBeenCalledTimes(1);
 		expect(mat.dispose).toHaveBeenCalledTimes(1);
 		expect(marks.mesh).toBeUndefined();

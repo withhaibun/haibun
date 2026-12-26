@@ -8,22 +8,15 @@
  * One rotated child group holds the sphere, borders, graticule, shapes, arcs, and density columns so they share the
  * exact unit quaternion that turns the held record toward the viewer.
  */
-import type { LabelVisual } from "../domains/graph-types.js";
+import { IDENTITY_QUAT, type LabelVisual, type TQuat4 } from "../domains/graph-types.js";
 import { WORLD_BORDERS_ATTRIBUTION } from "../domains/world-borders.js";
 import { READ_STATE } from "../domains/views.js";
-import {
-	collectGlobeGeoJsonSegments,
-	DEFAULT_GLOBE_RADIUS,
-	globeBorderSegments,
-	globeCellColumnTransform,
-	globeGraticuleSegments,
-	IDENTITY_QUAT,
-} from "../derivations/globe-projection.js";
+import { collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeBorderSegments, globeCellColumnTransform, globeGraticuleSegments } from "../derivations/globe-projection.js";
 import type { TSpatialDensityBucket, TSpatialShape } from "../derivations/spatial-placement.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
 import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Obj3D } from "./enclosure.js";
 import type { GanttThree } from "./gantt-overlay.js";
-import { InstancedMarks, type TInstancedMark, type TInstancedMarksThree, type TQuat4 } from "./instanced-marks.js";
+import { InstancedMarks, type TInstancedMark, type TInstancedMarksThree } from "./instanced-marks.js";
 import type { TScenePalette } from "./scene-theme.js";
 import { makeTroikaText } from "./troika-label.js";
 
@@ -94,12 +87,7 @@ export class GlobeOverlay {
 		return this.#drawnRecordCount;
 	}
 
-	/** Applies `rotation` to the rigid globe body group in place without rebuilding geometry. */
-	setRotation(rotation: TQuat4): void {
-		this.#body?.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
-	}
-
-	/** Rebuilds dynamic shapes, arcs, density columns, and WebGL labels while reusing the cached sphere, graticule, and borders when unchanged. */
+	/** Rebuilds dynamic shapes, arcs, and WebGL labels while reusing the cached basemap and `InstancedMarks` batch in place. */
 	draw(options: TGlobeOverlayDraw): void {
 		const T = this.deps.three();
 		const parent = this.deps.parent();
@@ -142,8 +130,6 @@ export class GlobeOverlay {
 			this.#basemapKey = key;
 		}
 
-		this.#marks?.dispose();
-		this.#marks = undefined;
 		if (this.#dynamic !== undefined) disposeGroup(this.#dynamic, true);
 		if (this.#labelsGroup !== undefined) disposeGroup(this.#labelsGroup, true);
 		this.#labels = [];
@@ -170,10 +156,12 @@ export class GlobeOverlay {
 
 		const density = options.density ?? [];
 		if (density.length > 0) {
+			if (this.#marks === undefined) {
+				const colGeo = new T.CylinderGeometry(0.5, 0.5, 1, 6);
+				const colMat = new T.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.82 });
+				this.#marks = new InstancedMarks(T, colGeo, colMat, { name: "shu-globe-density", renderOrder: ENCLOSURE_RENDER_ORDER });
+			}
 			const maxCount = density.reduce((best, b) => Math.max(best, b.count), 0);
-			const colGeo = new T.CylinderGeometry(0.5, 0.5, 1, 6);
-			const colMat = new T.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.82 });
-			const marks = new InstancedMarks(T, colGeo, colMat, { name: "shu-globe-density", renderOrder: ENCLOSURE_RENDER_ORDER });
 			const accent = palette.compass.accent;
 			const baseStroke = palette.strokeOf(accent);
 			const items: TInstancedMark[] = [];
@@ -184,14 +172,16 @@ export class GlobeOverlay {
 				items.push({ position: xf.position, quaternion: xf.quaternion, scale: xf.scale, color: bucket.count >= maxCount * 0.5 ? accent : baseStroke });
 				total += bucket.count;
 			}
-			const { mesh } = marks.update(items);
-			if (mesh !== undefined) {
+			const { mesh, replaced } = this.#marks.update(items);
+			if (replaced !== undefined) body.remove(replaced);
+			if (mesh !== undefined && (replaced !== undefined || body.children.includes(mesh) !== true)) {
 				mesh.raycast = () => undefined;
-				dynamic.add(mesh);
+				body.add(mesh);
 			}
-			this.#marks = marks;
 			this.#drawnCellCount = items.length;
 			this.#drawnRecordCount = total;
+		} else {
+			this.#marks?.update([]);
 		}
 		body.add(dynamic);
 		this.#dynamic = dynamic;
@@ -232,6 +222,7 @@ export class GlobeOverlay {
 
 	/** Removes and disposes the globe overlay, cached basemap, instanced density batch, and WebGL labels. */
 	clear(): void {
+		if (this.#marks?.mesh !== undefined) this.#body?.remove(this.#marks.mesh);
 		this.#marks?.dispose();
 		this.#marks = undefined;
 		if (this.#root !== undefined) disposeGroup(this.#root, true);

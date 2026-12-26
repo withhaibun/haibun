@@ -87,8 +87,8 @@ describe("the calendar's axis legend", () => {
 			placed: ["toronto", "paris"].map(action),
 			unplaced: [action("hidden")],
 			cells: [
-				{ cell: "dpz", label: "43.6°N, 79.4°W", records: [action("toronto")] },
-				{ cell: "u09", label: "48.9°N, 2.4°E", records: [action("paris")] },
+				{ cell: "dpz", label: "43.6°N, 79.4°W", count: 1, records: [action("toronto")] },
+				{ cell: "u09", label: "48.9°N, 2.4°E", count: 1, records: [action("paris")] },
 			],
 			omittedCells: 2,
 			attribution: "Natural Earth 1:110m Cultural & Physical Vectors (Public Domain, world-atlas@2.0.2)",
@@ -106,5 +106,23 @@ describe("the calendar's axis legend", () => {
 		]);
 		expect(out.lines.join(" ")).not.toContain("dpz");
 		expect(out.lines.join(" ")).not.toContain("u09");
+	});
+
+	it("states the count of the store's records in an area, and links those of them that the view holds", () => {
+		const out = rendered({
+			placed: [action("toronto")],
+			unplaced: [],
+			cells: [
+				{ cell: "dpz", label: "43.6°N, 79.4°W", count: 50_000, records: [action("toronto")] },
+				{ cell: "u09", label: "48.9°N, 2.4°E", count: 30, records: [] },
+			],
+			omittedCells: 0,
+			attribution: "Natural Earth",
+		});
+		expect(out.lines).toContain("Areas: 43.6°N, 79.4°W: 50000 (1 loaded); 48.9°N, 2.4°E: 30.");
+		expect(out.links).toEqual([
+			["placed", "1 placed record", ["toronto"]],
+			["cell-dpz", "1 loaded", ["toronto"]],
+		]);
 	});
 });
