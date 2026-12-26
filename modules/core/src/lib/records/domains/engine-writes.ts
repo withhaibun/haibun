@@ -7,7 +7,7 @@
  * runs, as an evaluation's statement, writes outside it (`runOutsideEngineWrite`).
  *
  * The type can also be one whose records a check of authority or identity trusts, as a capability or a passkey is. The steps its declaration names then write its
- * records, each once it has checked what the record states, on a path that is open for that type alone (`runWritingOf`).
+ * records, each once it has checked what the record states, on a path that is open for the types it names alone (`runWritingOf`).
  *
  * A type that any caller writes can hold a property or an edge that such a check trusts, as a principal's public key is. Its declaration marks that one, and every store refuses a write that
  * changes it and a removal of a record that holds it, on the same paths. A write that states the value the record holds changes nothing, so a caller that sends the whole record can change the rest.
@@ -29,9 +29,9 @@ import { curieOf, NODE_KEY, type TRecordName, type TRemoval } from "./unit.js";
  *  records the write carries keep what their own store states generated them, as the records of a document do. */
 export type TCarried = { readonly provenance: ReadonlyMap<string, boolean>; readonly keepsGeneration: boolean };
 
-/** What the write in progress may write of the types the engine alone writes: every record, copied from another of its stores where `copies` is set, the records of one type, the record
+/** What the write in progress may write of the types the engine alone writes: every record, copied from another of its stores where `copies` is set, the records of the types it names, the record
  *  of one activity, or the activities and influences it carries. */
-type TWritePath = { readonly engine: true; readonly copies?: true } | { readonly only: string } | { readonly activity: string } | TCarried | undefined;
+type TWritePath = { readonly engine: true; readonly copies?: true } | { readonly only: readonly string[] } | { readonly activity: string } | TCarried | undefined;
 
 const writePath = new AsyncLocalStorage<TWritePath>();
 
@@ -45,8 +45,9 @@ export const runEngineCopy = <T>(within: () => T): T => writePath.run({ engine: 
 /** Runs `within` off the engine's write path, as a step the engine runs does. */
 export const runOutsideEngineWrite = <T>(within: () => T): T => writePath.run(undefined, within);
 
-/** Runs `within` where a store writes and removes records of the type `label`, and no other record of a type the engine alone writes. */
-export const runWritingOf = <T>(label: string, within: () => T): T => writePath.run({ only: label }, within);
+/** Runs `within` where a store writes and removes records of the type `label`, or of each type it lists where one transaction writes several, and no other record of a type the
+ *  engine alone writes. */
+export const runWritingOf = <T>(label: string | readonly string[], within: () => T): T => writePath.run({ only: [label].flat() }, within);
 
 /** Runs `within` where a store writes the record of the activity `id`, and no other record of a type the engine alone writes. */
 export const runWritingActivity = <T>(id: string, within: () => T): T => writePath.run({ activity: id }, within);
@@ -81,7 +82,7 @@ function writesHere(label: string, id: string | undefined): boolean {
 	const path = writePath.getStore();
 	if (path === undefined) return false;
 	if ("engine" in path) return true;
-	if ("only" in path) return path.only === label;
+	if ("only" in path) return path.only.includes(label);
 	if (id === undefined) return false;
 	return "activity" in path ? label === SEQ_PATH_LABEL && path.activity === id : path.provenance.has(curieOf({ label, id }));
 }

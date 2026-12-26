@@ -41,8 +41,12 @@ import {
 	recordTexts,
 	RECORD_TEXT,
 	UNUSED_SELECTION,
+	misnamedWriters,
 	OWN_PRODUCTS,
 	ownProducts,
+	UNDECLARED_WRITER,
+	UNNAMED_WRITER,
+	UNWRITING_WRITER,
 	UNEXERCISED,
 	unexercised,
 	ungrammaticalPatterns,
@@ -271,6 +275,47 @@ class StoringStepper extends AStepper {
 		draft: { gwta: "draft {id: string}", contract: { products: "draft" }, ...ACTS },
 	});
 }
+
+/** A stepper of a stored type whose declaration names three steps as its writers, one of which it has under another name. */
+class NamedWritersStepper extends AStepper {
+	description = "A stepper of a type that names its writers";
+	cycles: IStepperCycles = {
+		getConcerns: () => ({
+			domains: [
+				declareDomain({
+					selectors: ["grant"],
+					schema: z.object({ id: z.string() }),
+					description: "A stored grant",
+					topology: {
+						persistedAs: "Grant",
+						writtenByEngine: ["NamedWritersStepper-make", "NamedWritersStepper-describe", "NamedWritersStepper-renamed"],
+						accessLevel: Access.private,
+						id: "id",
+						properties: { id: LinkRelations.IDENTIFIER.rel },
+					},
+				}),
+			],
+		}),
+	};
+	steps = declareSteps({
+		make: { gwta: "grant {id: string}", contract: { products: "grant", written: WRITE_VERB.create }, ...ACTS },
+		describe: { gwta: "describe grant {id: string}", contract: { products: "grant", changes: [] }, ...ACTS },
+		withdraw: { gwta: "withdraw grant {id: string}", contract: { changes: [{ persistedAs: "Grant", key: "revoked" }] }, ...ACTS },
+		note: { gwta: "note {id: string}", contract: { changes: [recordChange("Note")] }, ...ACTS },
+	});
+}
+
+describe("the steps that a type names as its writers", () => {
+	it("are the steps whose contracts state that they write it", () => {
+		const stepper = new NamedWritersStepper();
+		const found = misnamedWriters([{ stepper }], declaredSteps([{ file: STEPPER_FILE, stepper }]));
+		expect(found.map(({ finding }) => finding)).toEqual([
+			`${UNWRITING_WRITER}: NamedWritersStepper-describe of Grant`,
+			`${UNNAMED_WRITER}: NamedWritersStepper-withdraw of Grant`,
+			`${UNDECLARED_WRITER}: NamedWritersStepper-renamed of Grant`,
+		]);
+	});
+});
 
 describe("the products a step writes", () => {
 	it("flag a step that returns records of a stored type without contract.written, apart from a read of stored records and a type that isn't stored", () => {

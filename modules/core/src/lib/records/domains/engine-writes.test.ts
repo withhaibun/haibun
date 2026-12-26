@@ -66,5 +66,9 @@ describe("the engine's write path", () => {
 		expect(await refusalOf(() => runWritingOf(topology.persistedAs, () => store.merge(forged))), "a record of another type on that path").toMatchObject({
 			refused: { issue: ENGINE_WRITE_ISSUE },
 		});
+		const merged = await runWritingOf([topology.persistedAs, STANDING_QUERY_LABEL], () =>
+			mergeAll(store, [registeredWaypointQuery(OUTCOME, STATEMENT, Access.private, AT), concept]),
+		);
+		expect(merged, "a write of the two types that its path names").toEqual([ID, concept.id]);
 	});
 });

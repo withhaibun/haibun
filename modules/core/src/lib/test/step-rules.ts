@@ -13,6 +13,7 @@
  * what it found without a boolean that restates it (check answer). A waypoint about a record takes a reference to it, so a record that isn't held
  * leaves it unknown (record text).
  */
+import { stepMethodName } from "../steps/domains/step-method.js";
 import { STATEMENT_BINDING_PATTERN, VALUE_BINDING_PATTERN } from "../steps/domains/binding.js";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -45,6 +46,9 @@ export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a 
 export const DECLARED_STEPS = "declares steps";
 export const UNLISTED_CHANGES = "writes without listing its writes beyond its products in contract.changes";
 export const OWN_PRODUCTS = "returns records of a stored type without contract.written or readsRecordsAt, so it writes them itself";
+export const UNNAMED_WRITER = "writes records of a type whose declaration names the steps that write it, and isn't one of them";
+export const UNWRITING_WRITER = "is named as a step that writes a type, and doesn't state in its contract that it writes the type";
+export const UNDECLARED_WRITER = "is named as a step that writes a type, and no stepper declares it";
 export const LIST_OPERATION = "filters, bounds, pages, orders or counts its own list";
 export const UNDECLARED_LIST = "returns a list of records or a count its domain doesn't declare as a list";
 export const UNINDEXED_FILTER = "filters or orders a quantifier's members by a field its domain doesn't index";
@@ -357,6 +361,34 @@ export function ownProducts(steppers: readonly { stepper: AStepper }[], steps: r
 	return steps
 		.filter(({ readsRecords, written, productDomains }) => !readsRecords && !written && productDomains.some((domain) => isPersisted(definitions.get(domain)?.topology)))
 		.map(({ file, stepper, key }) => ({ file, finding: `${OWN_PRODUCTS}: ${stepper}.${key}` }));
+}
+
+/** Each step whose contract states that it writes a type, where the type's declaration names the steps that write it (`writtenByEngine`) and leaves the step out, and each step such a
+ *  declaration names whose contract doesn't state the type or which no stepper declares. A refusal of another write names the declared steps as its remedy, and a reader of the declaration reads from it who can write
+ *  the records, so the declaration names every such step and no other. */
+export function misnamedWriters(steppers: readonly { stepper: AStepper }[], steps: readonly TDeclaredStep[]): TFound[] {
+	const definitions = definitionsOf(steppers);
+	const labelOf = (domain: string) => {
+		const topology = definitions.get(domain)?.topology;
+		return isPersisted(topology) ? topology.persistedAs : undefined;
+	};
+	const named = new Map(
+		[...definitions.values()].flatMap(({ topology }) =>
+			isPersisted(topology) && Array.isArray(topology.writtenByEngine) ? [[topology.persistedAs, new Set<string>(topology.writtenByEngine)] as const] : [],
+		),
+	);
+	const writing = steps.map((step) => ({
+		file: step.file,
+		method: stepMethodName(step.stepper, step.key),
+		writes: new Set([...step.changedTypes, ...(step.written ? step.productDomains.map(labelOf) : [])]),
+	}));
+	const declared = new Set<string>(writing.map(({ method }) => method));
+	return [...named].flatMap(([label, writers]) => [
+		...writing
+			.filter(({ method, writes }) => writes.has(label) !== writers.has(method))
+			.map(({ file, method }) => ({ file, finding: `${writers.has(method) ? UNWRITING_WRITER : UNNAMED_WRITER}: ${method} of ${label}` })),
+		...[...writers].filter((method) => !declared.has(method)).map((method) => ({ file: REPOSITORY_FILE, finding: `${UNDECLARED_WRITER}: ${method} of ${label}` })),
+	]);
 }
 
 /** A module a step reaches outside the store through: a process, the network, a browser or mail. */
