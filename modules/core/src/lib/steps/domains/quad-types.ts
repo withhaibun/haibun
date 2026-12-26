@@ -3,6 +3,7 @@
  * and the pages and samples a store returns. A quad carries properties, as a property-graph store's vertex carries them,
  * so a store with an engine writes a quad's properties as they are.
  */
+import type { TWrittenByEngine } from "../../domains/domain-topology.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
 import type { TListQuery } from "../../domains/lists.js";
@@ -197,6 +198,10 @@ export type TRan = z.infer<typeof RanSchema>;
 
 /** A type a typed read names: its label, and the schema its domain registers, whose output the read returns. */
 export type TRecordType<S extends z.ZodType> = { label: string; schema: S };
+/** The mark of a type whose records an engine or the type's own steps alone write, which its constant states for its declaration too. */
+export type TEngineMark = { readonly writtenByEngine: TWrittenByEngine };
+/** A type a check of authority or identity reads by: no other write states what its records hold. */
+export type TMarkedRecordType<S extends z.ZodType> = TRecordType<S> & TEngineMark;
 /** A graph query as a caller states it, before the schema parses it. */
 export type TGraphQueryFieldsInput = z.input<typeof GraphQueryFieldsSchema>;
 export type TGraphQueryInput = TGraphQueryFieldsInput & { bound: TPageBound };
