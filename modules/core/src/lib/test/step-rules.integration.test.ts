@@ -59,9 +59,9 @@ import {
 	unstatedPathOptions,
 	PATHLESS_FILES,
 	UNSTATED_FILES,
+	UNJUDGED_PATH,
 	UNSTATED_PATH_OPTION,
 } from "./step-rules.js";
-import { MISJUDGED_PATH, misjudgedPaths } from "./path-conformance.js";
 import { CountedFields } from "../domains/counted-pages.js";
 import { OUTSIDE_ACTION } from "../domains/vocabularies.js";
 import { gitEnv } from "../adapters/listed-files.js";
@@ -495,6 +495,7 @@ class PathStepper extends AStepper implements IHasOptions {
 		copy: { gwta: `copy {what: text} to {where: ${DOMAIN_FILE_PATH}}`, ...ACTS, alsoRequires: [WRITE_FILES_ACTION] },
 		hold: { gwta: `hold the key in {where: ${DOMAIN_FILE_PATH}}`, ...ACTS, capability: EVERY_ACTION },
 		remove: { gwta: `remove( the file at {where: ${DOMAIN_FILE_PATH}})?`, ...ACTS },
+		open: { gwta: `open {what: ${DOMAIN_FILE_PATH} | text}`, ...ACTS, alsoRequires: [READ_FILES_ACTION] },
 		read: { gwta: "read the log {where: text}", ...ACTS, alsoRequires: [READ_FILES_ACTION] },
 		name: { gwta: "name {what: text}", ...ACTS },
 	});
@@ -502,22 +503,11 @@ class PathStepper extends AStepper implements IHasOptions {
 
 describe("a path of the host", () => {
 	const steppers = [{ file: STEPPER_FILE, stepper: new PathStepper() }];
-	it("is flagged in a step that requires no action of the host's files itself, and so is a step that requires one and takes no path", () => {
+	it("is flagged in a step that requires no action of the host's files itself, in one that requires an action and takes no path, and in one that takes it as one of several domains", () => {
 		const found = misstatedFiles(steppers);
 		expect(keysOf(found, UNSTATED_FILES)).toEqual(["PathStepper.hold", "PathStepper.remove"]);
 		expect(keysOf(found, PATHLESS_FILES)).toEqual(["PathStepper.read"]);
-	});
-
-	it("reaches a step as the path it leads to where a stated directory holds it, and a step that takes it as one of several domains is flagged, since its path isn't judged", async () => {
-		class JudgedStepper extends AStepper {
-			description = "Takes a path of the host";
-			steps = declareSteps({
-				copy: { gwta: `copy {what: text} to {where: ${DOMAIN_FILE_PATH}}`, ...ACTS, alsoRequires: [WRITE_FILES_ACTION] },
-				open: { gwta: `open {what: ${DOMAIN_FILE_PATH} | text}`, ...ACTS, alsoRequires: [READ_FILES_ACTION] },
-			});
-		}
-		const found = keysOf(await misjudgedPaths([{ file: STEPPER_FILE, stepper: new JudgedStepper() }]), MISJUDGED_PATH).map((finding) => finding.split(",")[0]);
-		expect([...new Set(found)]).toEqual(["JudgedStepper.open {what}"]);
+		expect(keysOf(found, UNJUDGED_PATH)).toEqual(["PathStepper.open {what}"]);
 	});
 
 	it("is flagged in an option, by its name or its description, that doesn't state what the instance keeps there", () => {

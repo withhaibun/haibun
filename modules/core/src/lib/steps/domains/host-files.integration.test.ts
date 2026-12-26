@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { hostPaths } from "../../adapters/host-paths.js";
 import { artifactRootOf } from "../../domains/capture-locator.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
-import { getDefaultWorld } from "../../test/lib.js";
+import type { TAction } from "../../domains/actions.js";
+import { DOMAIN_FILE_PATH, DOMAIN_REPOSITORY, HOST_PATH_DOMAINS } from "../../domains/domains.js";
+import { OK, Origin } from "../../domains/protocol.js";
+import { READ_FILES_ACTION, WRITE_FILES_ACTION } from "../../domains/storage-port.js";
+import { getDefaultWorld, getTestWorldWithOptions, reachingFiles } from "../../test/lib.js";
+import { TEST_STEP } from "../../test/test-step.js";
+import { StepArguments } from "../pipelines/populate-action-args.js";
 import { testTempDir } from "../../test/temp-dir.js";
 import {
 	directoryRefusal,
@@ -159,5 +165,22 @@ describe("a file the instance alone reads", () => {
 	it("has a path only outside every stated directory, so no step opens it", () => {
 		expect(files.apart(at("beside/key"))).toBe(at("beside/key"));
 		for (const path of ["in/key", "in/kept/key", "out/key", "beside/../in/key"]) expect(files.apart(at(path)), path).toBeUndefined();
+	});
+});
+
+describe("a path of the host, as a step's argument", () => {
+	it("is the path it leads to in a directory the configuration states for what the step requires of it, or the refusal of another, in each domain of such a path", async () => {
+		const world = getTestWorldWithOptions({ options: reachingFiles({ read: [at("in")] }), moduleOptions: {} });
+		const received = async (domain: string, path: string, requires: TAction) => {
+			const step = { description: TEST_STEP, alsoRequires: [requires], action: () => OK };
+			const action = { actionName: "test", stepperName: "test", step, stepValuesMap: { [NAME]: { term: at(path), domain, origin: Origin.quoted } } };
+			const read = await new StepArguments(world, { source: { path: "test" }, in: "", seqPath: [0], action, statements: new Map() }).read();
+			return "refused" in read ? read.refused : read.args[NAME];
+		};
+		for (const domain of HOST_PATH_DOMAINS) {
+			expect(await received(domain, "beside/to-a.txt", READ_FILES_ACTION), domain).toBe(at(domain === DOMAIN_REPOSITORY ? "in" : "in/a.txt"));
+			expect(await received(domain, "beside/c.txt", READ_FILES_ACTION), domain).toContain(unreachedPathRefusal("read", at("beside/c.txt")));
+		}
+		expect(await received(DOMAIN_FILE_PATH, "in/a.txt", WRITE_FILES_ACTION)).toContain(unreachedPathRefusal("write", at("in/a.txt")));
 	});
 });

@@ -8,7 +8,7 @@
  * grammar reserves, no comma that separates none of its arguments, and none of the comparison names it evaluates itself. The
  * lexicon of a repository's concerns states the common noun, singular and plural, of each persisted domain and the action
  * phrase of each step, so a line's noun and a surface's label come from a declaration (unnamed domain, unphrased step). A step
- * that takes a path of the host requires the read or the write of the host's files, and no other step requires either (misstated files). An option that
+ * that takes a path of the host requires the read or the write of the host's files, in a parameter of that domain alone, and no other step requires either (misstated files). An option that
  * names a path states what the instance keeps there (unstated path option). A
  * step that takes an address and may send a request to it isn't a read (address read). A check answers with its verdict, so its products state
  * what it found without a boolean that restates it (check answer). A waypoint about a record takes a reference to it, so a record that isn't held
@@ -72,6 +72,7 @@ export const UNPHRASED_STEP = "states no action phrase in its stepper's concerns
 export const UNUSED_PHRASE = "states an action phrase for no step the stepper declares";
 export const UNSTATED_FILES = "takes a path of the host and requires no action of the host's files";
 export const PATHLESS_FILES = "requires an action of the host's files and takes no path of the host, so the stated directories don't bound what it opens";
+export const UNJUDGED_PATH = "takes a path of the host as one of several domains, so the path isn't judged";
 export const UNSTATED_PATH_OPTION = "names a path and doesn't state what the instance keeps there";
 export const UNDECLARED_MEDIA = "holds markdown in its description without declaring descriptionMedia as markdown";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
@@ -475,8 +476,8 @@ export function listOperations(steps: readonly TDeclaredStep[], selections: Read
 	];
 }
 
-/** Each step that takes a path of the host (`HOST_PATH_DOMAINS`) and requires neither the read nor the write of the host's files, and each that requires one and takes no such path. A
- *  path is judged by the action its step requires (`HostFiles`), so either step would open a file that the stated directories don't bound. A step that takes another kind of place,
+/** Each step that takes a path of the host (`HOST_PATH_DOMAINS`) and requires neither the read nor the write of the host's files, each that requires one and takes no such path, and each
+ *  that takes one in a parameter of several domains. A path is judged by its parameter's domain and the action its step requires (`StepArguments`), so each such step would open a file that the stated directories don't bound. A step that takes another kind of place,
  *  such as a config git tracks or a source of the project, declares a domain of its own. */
 export function misstatedFiles(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
 	return steppers.flatMap(({ file, stepper }) =>
@@ -484,8 +485,15 @@ export function misstatedFiles(steppers: readonly { file: string; stepper: AStep
 			const name = constructorName(stepper);
 			const takesPath = step.gwta !== undefined && domainsOfPattern(step.gwta).some((domain) => HOST_PATH_DOMAINS.includes(domain));
 			const required = actionsRequired(stepRequirements(name, key, step));
-			if (takesPath === FILE_USE_NAMES.some((use) => required.includes(FILE_USES[use].action))) return [];
-			return [{ file, finding: `${takesPath ? UNSTATED_FILES : PATHLESS_FILES}: ${name}.${key}` }];
+			const requiresFiles = FILE_USE_NAMES.some((use) => required.includes(FILE_USES[use].action));
+			const params = Object.entries((step.gwta === undefined ? undefined : namedInterpolation(step.gwta).stepValuesMap) ?? {});
+			const unjudged = params.filter(
+				([, { domain }]) => !HOST_PATH_DOMAINS.includes(String(domain)) && domainParts(String(domain)).some((part) => HOST_PATH_DOMAINS.includes(part)),
+			);
+			return [
+				...(takesPath === requiresFiles ? [] : [{ file, finding: `${takesPath ? UNSTATED_FILES : PATHLESS_FILES}: ${name}.${key}` }]),
+				...unjudged.map(([param]) => ({ file, finding: `${UNJUDGED_PATH}: ${name}.${key} {${param}}` })),
+			];
 		}),
 	);
 }
