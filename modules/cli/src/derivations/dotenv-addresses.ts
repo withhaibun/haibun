@@ -1,22 +1,17 @@
 /**
- * Secret values and non-loopback deployment addresses stated by a run's `.env` file, which are obscured before persisted outcomes or
- * diagnostics write them. Loopback addresses stay readable so local test failures preserve their cause.
+ * The addresses of other hosts that a `.env` file states, which a persisted outcome leaves out beside the secrets of the settings (`settingSecrets`). A loopback address stays readable, so the record of a local failure
+ * preserves its cause.
  */
-import { isSecretName } from "@haibun/core/lib/steps/domains/secrets.js";
-
 const REDACTED_SCHEMES: ReadonlySet<string> = new Set(["http:", "https:", "ws:", "wss:", "postgres:", "postgresql:"]);
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 const ADDRESS_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
 
-/** Returns each secret credential and non-loopback address (token, origin, and hostname) held in `entries`. */
-export function dotenvRedactions(entries: Readonly<Record<string, string | undefined>>): string[] {
+/** Returns each non-loopback address held in `entries`, with its origin and its host name. */
+export function dotenvAddresses(entries: Readonly<Record<string, string | undefined>>): string[] {
 	const found = new Set<string>();
-	for (const [name, raw] of Object.entries(entries)) {
+	for (const raw of Object.values(entries)) {
 		if (raw === undefined) continue;
-		const trimmed = raw.trim();
-		if (trimmed === "") continue;
-		if (isSecretName(name)) found.add(trimmed);
-		for (const token of trimmed.split(/[\s,]+/)) {
+		for (const token of raw.trim().split(/[\s,]+/)) {
 			if (!ADDRESS_PREFIX.test(token)) continue;
 			let parsed: URL;
 			try {

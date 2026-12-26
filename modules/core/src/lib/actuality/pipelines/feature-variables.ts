@@ -28,7 +28,7 @@ import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { declaredRecordsReader } from "../../records/pipelines/declared-records.js";
 import { VARIABLE_FIELD, VARIABLE_LEVELS, VariableSchema, type TVariable } from "../../records/domains/variables.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
-import { OBSCURED_VALUE, isSecretName, textsOfSecret } from "../../steps/domains/secrets.js";
+import { OBSCURED_VALUE, isSecretName, soughtTexts, textsOfSecret } from "../../steps/domains/secrets.js";
 import { isWithinQuotes, textOfQuotedTerm } from "../../steps/domains/quoted-term.js";
 import type { TSecrets } from "../../steps/ports.js";
 import { bracedName, namesInBraces, templateParts } from "../../steps/domains/names.js";
@@ -703,7 +703,7 @@ export class FeatureVariables {
 	/** The value of each secret: each environment variable whose name marks it secret, and each value a set stated as a secret. */
 	secretTexts(): string[] {
 		const fromEnvironment = runEnvEntries(this.world).flatMap(([name, value]) => (isSecretName(name) ? [String(value)] : []));
-		return [...fromEnvironment, ...this.secretsStated];
+		return [...soughtTexts(fromEnvironment), ...this.secretsStated];
 	}
 
 	/** States `texts` as secrets, which are obscured from now on. */
