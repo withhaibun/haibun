@@ -200,10 +200,9 @@ export function queryableFields(domain: { schema: z.ZodType | undefined; topolog
 	const validTime = validTimeFieldOf(topology);
 	if (validTime !== undefined) out.add(validTime);
 	for (const [field, zodField] of Object.entries(schemaShape(domain.schema))) if (boundedPrimitiveKind(zodField) !== undefined) out.add(field);
-	const hostOnly = new Set(hostOnlyFieldsOf(topology.properties));
 	const coords = coordinateFieldsOf(Object.fromEntries(Object.entries(topology.properties).map(([field, def]) => [field, relOf(def)])), topology.persistedAs);
-	if (coords !== undefined && !hostOnly.has(coords.latField) && !hostOnly.has(coords.lonField)) out.add(SPATIAL_CELL_FIELD);
-	for (const field of [topology.id, ...hostOnly]) out.delete(field);
+	if (coords !== undefined) out.add(SPATIAL_CELL_FIELD);
+	for (const field of [topology.id, ...hostOnlyFieldsOf(topology.properties)]) out.delete(field);
 	return [...out].sort();
 }
 
