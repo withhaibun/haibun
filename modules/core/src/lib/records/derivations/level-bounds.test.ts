@@ -19,7 +19,6 @@ const targetAt = (level: AccessLevel | undefined): TBoundReads => ({
 	heldBounds: () => {
 		throw new Error("a new record's held edges aren't read");
 	},
-	heldOwners: () => [],
 	copies: false,
 });
 

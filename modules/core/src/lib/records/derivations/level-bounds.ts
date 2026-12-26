@@ -5,7 +5,7 @@
  * content, so it isn't read more widely than its owner.
  */
 import { readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
-import type { TRecordName } from "../domains/unit.js";
+import { curieOf, type TRecordName } from "../domains/unit.js";
 import type { TPart, TStatedPart, TUnitEdge } from "./unit-parts.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { EDGE_TARGET } from "./edge-declarations.js";
@@ -18,13 +18,11 @@ export type THeldBound = TRecordName & { readonly rel: string; readonly level: A
 
 /** What the bound of a write's levels reads of its store: `levelOf`, the level of a record the writer reads, or the level the write gives it,
  *  and undefined for any other record; `heldLevelOf`, the level the store holds a part's record at; `heldBounds`, the bounding edges it holds;
- *  `heldOwners`, the owning edges it holds that reach a record, each by the record that holds the edge; and `copies`, whether the write copies
- *  records of another store of the instance. */
+ *  and `copies`, whether the write copies records of another store of the instance. */
 export type TBoundReads = {
 	readonly levelOf: (name: TRecordName) => AccessLevel | undefined;
 	readonly heldLevelOf: (name: TRecordName) => AccessLevel | undefined;
 	readonly heldBounds: (name: TRecordName) => readonly THeldBound[];
-	readonly heldOwners: (name: TRecordName) => readonly THeldBound[];
 	readonly copies: boolean;
 };
 
@@ -46,37 +44,16 @@ export const restrictsHeld = (part: TPart, held: AccessLevel | undefined): boole
 export const restrictedPart = ({ label, id }: TRecordName, held: AccessLevel, level: AccessLevel): TPart[] =>
 	readMoreWidely(held, level) ? [{ label, id, fields: { [LEVEL]: level }, edges: [] }] : [];
 
-/** Whether a store reads the owner it holds of `part`, one of the parts `written`, for the bound: where the write opens its record and doesn't state it with its owner. */
-export const opensOwned = (part: TPart, held: AccessLevel | undefined, written: readonly TPart[]): boolean =>
-	opensHeld(part, held) && !written.some(({ edges }) => edges.some(({ owns, label, id }) => owns === true && label === part.label && id === part.id));
-
 /** Returns the edges of `parts` that bound a level and reach a record none of the parts writes, whose levels a store reads for the bound: each declared `boundsLevel` or `owns`. */
-export const boundingEdgesOf = (parts: readonly TStatedPart[]): TUnitEdge[] =>
-	parts.flatMap(({ edges }) => edges.filter((edge) => (edge.boundsLevel === true || edge.owns === true) && !parts.some(({ label, id }) => label === edge.label && id === edge.id)));
+export const boundingEdgesOf = (parts: readonly TStatedPart[]): TUnitEdge[] => {
+	const written = new Set(parts.map(curieOf));
+	return parts.flatMap(({ edges }) => edges.filter((edge) => (edge.boundsLevel === true || edge.owns === true) && !written.has(curieOf(edge))));
+};
 
-/** Returns the breach of a record that `part` owns, or of `part` by the record that owns it: one that the write leaves read more widely than its owner. */
-// C-DECISION: a store that holds an owned record more widely than its owner, as a write of it alone could leave it before this bound, keeps it so until a write states its level beside its
-// owner's or opens it. A write that restricts the owner restricts it too.
-function ownerBreach(
-	parts: readonly TPart[],
-	part: TPart,
-	writtenLevel: (name: TRecordName) => AccessLevel | undefined,
-	{ levelOf, heldLevelOf, heldOwners }: TBoundReads,
-): TLevelBreach | undefined {
-	const level = part.fields[LEVEL];
-	for (const { rel, label, id } of part.edges.filter(({ owns }) => owns === true)) {
-		const owned = writtenLevel({ label, id }) ?? levelOf({ label, id });
-		if (owned !== undefined && readMoreWidely(owned, level))
-			return { part: { label, id }, level: owned, edge: { rel, label: part.label, id: part.id }, target: level, read: true, owner: true };
-	}
-	if (!opensOwned(part, heldLevelOf(part), parts)) return undefined;
-	const breached = heldOwners(part).find((owner) => readMoreWidely(level, writtenLevel(owner) ?? owner.level));
-	return breached && { part: { label: part.label, id: part.id }, level, edge: breached, target: writtenLevel(breached) ?? breached.level, read: breached.read, owner: true };
-}
-
-/** Returns the first part of `parts` that a bounding edge's target or its owner doesn't bound: one written at a level read more widely than its
+/** Returns the first part of `parts` that a bounding edge's target or an owner of `parts` doesn't bound: one written at a level read more widely than its
  *  target's, or whose reference's level the writer doesn't read, which fails closed. A part written at a level read more widely than the one its
- *  record is held at is compared with the targets of the bounding edges the store holds of it as well, apart from those the part replaces. */
+ *  record is held at is compared with the targets of the bounding edges the store holds of it as well, apart from those the part replaces. An owner that `parts` doesn't state bounds what
+ *  it owns as the write's changes find it (`RecordChanges`). */
 // C-DECISION: a record is narrowed whatever reaches it, since a read leaves an edge to a record its caller doesn't read out, and the records that
 // depend on it are narrowed with it (`restrictedPart`).
 // C-DECISION: a copy isn't bounded again. The store its record comes from bounded it by records that the store that takes the copy may not hold, so a bound read here would refuse
@@ -84,7 +61,8 @@ function ownerBreach(
 export function levelBoundBreach(parts: readonly TPart[], reads: TBoundReads): TLevelBreach | undefined {
 	const { levelOf, heldLevelOf, heldBounds, copies } = reads;
 	if (copies) return undefined;
-	const writtenLevel = (name: TRecordName) => parts.find(({ label, id }) => label === name.label && id === name.id)?.fields[LEVEL];
+	const written = new Map(parts.map((part) => [curieOf(part), part.fields[LEVEL]]));
+	const writtenLevel = (name: TRecordName) => written.get(curieOf(name));
 	for (const part of parts) {
 		const { label, id, edges } = part;
 		const level = part.fields[LEVEL];
@@ -94,8 +72,11 @@ export function levelBoundBreach(parts: readonly TPart[], reads: TBoundReads): T
 			const unread = target === undefined && edge.target === EDGE_TARGET.reference;
 			if (unread || (target !== undefined && readMoreWidely(level, target))) return { part: { label, id }, level, edge, target, read: true };
 		}
-		const ofOwner = ownerBreach(parts, part, writtenLevel, reads);
-		if (ofOwner !== undefined) return ofOwner;
+		for (const { rel, ...owned } of edges.filter(({ owns }) => owns === true)) {
+			const held = writtenLevel(owned) ?? levelOf(owned);
+			if (held !== undefined && readMoreWidely(held, level))
+				return { part: { label: owned.label, id: owned.id }, level: held, edge: { rel, label, id }, target: level, read: true, owner: true };
+		}
 		if (!opensHeld(part, heldLevelOf(part))) continue;
 		const replaced = new Set([...(part.removes ?? []), ...edges.filter(({ replaces }) => replaces).map(({ rel }) => rel)]);
 		const bounds = heldBounds(part)

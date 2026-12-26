@@ -290,6 +290,8 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				expect(await refusedAs(() => store.create(both)), "twice in one write").toMatchObject({ refused: second.refused });
 				const unread = await refusedAs(() => store.merge(stating(FOLDER, "inner", { ...CLOSED, [HOLDS]: referenceTo(LETTER, "a") })), [LETTER, BODY_LABEL]);
 				expect(String(unread)).not.toContain("outer");
+				const [opened, titled] = [{}, { ...CLOSED, title: "another's" }].map((fields) => refusedAs(() => store.merge(stating(LETTER, "a", fields)), [LETTER, BODY_LABEL]));
+				expect(await opened, "a write that opens the letter is refused as any other write of it is").toEqual(await titled);
 				await inTestStep("3", () => store.merge(stating(FOLDER, "outer", { ...CLOSED, [HOLDS]: referenceTo(LETTER, "a") })));
 				expect(await latestOf(store, [INNER, OUTER]), "a write that restates the owner").toEqual([[], []]);
 				await done?.();

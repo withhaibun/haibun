@@ -14,7 +14,7 @@
  * retention as a citation does. The record of an activity that another instance recorded takes the link, so a reader tells the two apart (`isOwnActivity`).
  */
 import { type TWriteBound, writtenAt } from "../../domains/actions.js";
-import { BODY_LABEL, INFLUENCE_LABEL, type AccessLevel, LinkRelations, moreRestricted, PROVENANCE_RELS, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { BODY_LABEL, INFLUENCE_LABEL, type AccessLevel, LinkRelations, moreRestricted, readMoreWidely, PROVENANCE_RELS, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { typeCollectionRemedy } from "../../domains/references.js";
 import { EXCEEDED_BOUND } from "../../domains/refusal.js";
 import { boundRefusal, fieldRefusal } from "../../domains/refusal-terms.js";
@@ -27,6 +27,7 @@ import { activityLink, influenceLinks, keepsItsGeneration } from "./provenance.j
 import { ownerAttribution, type TWritingCall } from "./recall.js";
 import { revisionOf, UNEDITED_FIELDS, UPDATED, WRITTEN_ONCE_ISSUE, writtenOnceRefusal } from "./record-edits.js";
 import { changedFieldsIn, changedKeys, statesOnlyId, UNDECLARED_ID_FIELD, type TEdgeName, type THeldContent, type TPart } from "./unit-parts.js";
+import { levelBreachRefused } from "./level-bounds.js";
 import { unreadOwnerRefused } from "./write-levels.js";
 
 const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
@@ -77,8 +78,12 @@ type TChange<T> = { readonly written: T; readonly held: THeldContent | undefined
 // C-DECISION: the removal of a record whole isn't a change of the records that hold an edge to it, other than its owners: they state what they stated, of a record that is gone.
 export class RecordChanges<T extends { readonly part: TPart }> {
 	private readonly changes: TChange<T>[] = [];
+	/** The first change of each record, by its typed CURIE. */
+	private readonly changeOf = new Map<string, TChange<T>>();
 	/** The records above each record, by the typed CURIEs of both: those that own it. */
 	private readonly above = new Map<string, Set<string>>();
+	/** The typed CURIEs `upFrom` returned for each record, which are read once every owner is stated. */
+	private readonly up = new Map<string, ReadonlySet<string>>();
 	/** The record the write states through which each record above it is reached, by the typed CURIE of the one above. */
 	private readonly reachedFrom = new Map<string, TRecordName>();
 	private unread: TRecordName[];
@@ -106,7 +111,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 			part.edges.flatMap((edge) => {
 				if (edge.owns !== true || held?.holds(edge) === true) return [];
 				const [owned, owner] = [curieOf(edge), curieOf(part)];
-				const target = this.changes.find(({ written }) => curieOf(written.part) === owned);
+				const target = this.changeOf.get(owned);
 				const other = this.adopted.get(owned);
 				if (other !== undefined && other.owner !== owner) throw secondOwnerRefused(edge, edge.rel);
 				this.adopted.set(owned, { owner, rel: edge.rel });
@@ -130,7 +135,13 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 			const adopting = this.adopted.get(curieOf(owned));
 			if (adopting !== undefined && adopting.owner !== curie) throw read ? secondOwnerRefused(owned, adopting.rel) : unreadOwnerRefused(owned);
 			this.own(owned, held.part);
-			if (this.changes.some(({ written }) => curieOf(written.part) === curie)) continue;
+			const [change, stated] = [this.changeOf.get(curieOf(owned)), this.changeOf.get(curie)];
+			// C-DECISION: a store that holds an owned record more widely than its owner, as a write of it alone could leave it before this bound, keeps it so until a write states its level beside
+			// its owner's or opens it. A write that restricts the owner restricts it too.
+			const [level, target] = [change?.written.part.fields[LEVEL], (stated?.written ?? held).part.fields[LEVEL]];
+			const breaches = change?.opened === true && level !== undefined && readMoreWidely(level, target);
+			if (breaches && (read || stated !== undefined)) throw levelBreachRefused({ part: owned, level, edge: { rel, ...held.part }, target, read: true, owner: true });
+			if (stated !== undefined) continue;
 			const from = this.reachedFrom.get(curieOf(owned)) ?? owned;
 			this.reachedFrom.set(curie, from);
 			if (!read) throw unreadOwnerRefused(from);
@@ -180,7 +191,9 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 		const changed = changedKeys(part, held, idField).filter((key) => !PROVENANCE_RELS.has(key) && !(isReference && key === LEVEL));
 		const edited = held !== undefined && changedFieldsIn(part, held, idField).some((field) => !UNEDITED_FIELDS.has(field));
 		const { accessLevel } = part.fields;
-		this.changes.push({ written, held, changed, edited, opened: held !== undefined && moreRestricted(accessLevel, held.level) !== accessLevel });
+		const change = { written, held, changed, edited, opened: held !== undefined && moreRestricted(accessLevel, held.level) !== accessLevel };
+		this.changes.push(change);
+		if (!this.changeOf.has(curieOf(part))) this.changeOf.set(curieOf(part), change);
 		for (const edge of part.edges.filter(({ owns }) => owns === true)) {
 			this.own(edge, part);
 			if (held?.holds(edge) === true) this.placed.add(curieOf(edge));
@@ -189,32 +202,39 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 
 	/** Returns the typed CURIEs of a record and of each record above it. */
 	private upFrom(name: TRecordName): ReadonlySet<string> {
-		const up = new Set([curieOf(name)]);
+		const from = curieOf(name);
+		const known = this.up.get(from);
+		if (known !== undefined) return known;
+		const up = new Set([from]);
 		for (const curie of up) for (const owner of this.above.get(curie) ?? []) up.add(owner);
+		this.up.set(from, up);
 		return up;
 	}
 
-	/** Returns the changes of the record of `of`: its own, and those of what it owns. */
-	private within(of: TChange<T>): TChange<T>[] {
-		const curie = curieOf(of.written.part);
-		return this.changes.filter(({ written }) => this.upFrom(written.part).has(curie));
-	}
-
 	/** Refuses a write that changes a held record of a type whose records are written once, or what it owns, or that opens one of them to more readers. */
-	private refuseWrittenOnce(change: TChange<T>): void {
-		if (change.held === undefined || this.reads.declarationOf(change.written.part.label)?.writtenOnce !== true) return;
-		const keys = this.within(change).flatMap(({ written: { part }, held, changed, opened }) => {
+	private refuseWrittenOnce(): void {
+		const refused = new Map<string, string[]>();
+		for (const { written, held, changed, opened } of this.changes) {
+			const { part } = written;
 			const stated = held === undefined ? [] : changed.filter((key) => !UNEDITED_FIELDS.has(key));
-			return [...(part.contentOf !== undefined && stated.length > 0 ? part.contentOf.changed : stated), ...(opened ? [LEVEL] : [])];
-		});
-		const [first] = keys;
-		if (first !== undefined) throw refusalError(fieldRefusal(first, WRITTEN_ONCE_ISSUE), writtenOnceRefusal(change.written.part, [...new Set(keys)]));
+			const keys = [...(part.contentOf !== undefined && stated.length > 0 ? part.contentOf.changed : stated), ...(opened ? [LEVEL] : [])];
+			if (keys.length === 0) continue;
+			for (const curie of this.upFrom(part)) {
+				const above = this.changeOf.get(curie);
+				if (above?.held === undefined || this.reads.declarationOf(above.written.part.label)?.writtenOnce !== true) continue;
+				refused.set(curie, [...(refused.get(curie) ?? []), ...keys]);
+			}
+		}
+		for (const [curie, keys] of refused) {
+			const [first, name] = [keys[0], this.changeOf.get(curie)?.written.part];
+			if (first !== undefined && name !== undefined) throw refusalError(fieldRefusal(first, WRITTEN_ONCE_ISSUE), writtenOnceRefusal(name, [...new Set(keys)]));
+		}
 	}
 
 	/** Returns the parts as the store writes them: each stated part and each owner a change reaches, stamped and linked, and then the Revisions the write leaves. `activity` returns the
 	 *  record name of the activity in progress. */
 	written(activity: () => string): T[] {
-		for (const change of this.changes) this.refuseWrittenOnce(change);
+		this.refuseWrittenOnce();
 		const keeping = new Set(
 			this.changes.map(({ written: { part } }) => part).flatMap((part) => (this.reads.declarationOf(part.label)?.keepsRevisions === true ? [curieOf(part)] : [])),
 		);
@@ -245,8 +265,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 
 	/** Whether a part takes a link to the activity that writes it, which the record of an activity of this instance and what it owns don't. */
 	private linksActivity(part: TPart, held: boolean): boolean {
-		const up = this.upFrom(part);
-		if (!this.changes.some(({ written: { part: each } }) => each.label === SEQ_PATH_LABEL && up.has(curieOf(each)))) return true;
+		if (![...this.upFrom(part)].some((curie) => this.changeOf.get(curie)?.written.part.label === SEQ_PATH_LABEL)) return true;
 		const heldBefore = part.label === SEQ_PATH_LABEL ? heldWhenCarried(part) : undefined;
 		// The write was allowed as one of an activity the store didn't hold, and another caller wrote that activity since.
 		if (held && heldBefore === false) throw new ChangedSinceRead(part, { read: null });

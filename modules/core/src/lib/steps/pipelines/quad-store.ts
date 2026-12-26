@@ -340,7 +340,6 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			levelOf: (name) => (this.holdsRead(name) ? this.heldLevelOf(name) : backed.get(curieOf(name))),
 			heldLevelOf: (name) => this.recordLevelOf(name),
 			heldBounds: (name) => this.heldBounds(name, backed),
-			heldOwners: (name) => this.ownersOf(name).map(({ rel, owner: { part }, read }) => ({ rel, label: part.label, id: part.id, level: part.fields.accessLevel, read })),
 			copies: copiesRecords(),
 		});
 		if (breach !== undefined) throw levelBreachRefused(breach);
