@@ -35,13 +35,17 @@ const asked: TPartyAction = { did: WREN, action: ISSUE };
 
 const domains = mapDefinitionsToDomains([...WRITER_DEFINITIONS, OUTBOX_DEFINITION], resolveOrigin);
 
-/** A world with an empty store, whose verifier reads `delegated`, the keys that Wren delegated issuing to, as each is now. */
-function worldWhere(delegated: Set<string>) {
+/** A world with an empty store, whose verifier reads `delegated`, the keys that Wren delegated issuing to, as each is now, and `controlledBy`, the controller of Wren's standing root. */
+function worldWhere(delegated: Set<string>, controlledBy?: string) {
 	const authority = new SessionAuthority(actualityClock());
 	authority.registerVerifier(
 		stubVerifier({
 			verify: () => Promise.resolve({ ok: false, error: "this test doesn't present evidence" }),
-			delegatedBy: ({ did, action }, delegates) => Promise.resolve((did === WREN && action === ISSUE && delegates.some((key) => delegated.has(key))) || FAKE_UNDELEGATED),
+			delegatedBy: ({ did, action }, delegates) => {
+				if (did !== WREN) return Promise.resolve(FAKE_UNDELEGATED);
+				const holds = delegates.some((key) => key === controlledBy || (action === ISSUE && delegated.has(key)));
+				return Promise.resolve(holds || { ...FAKE_UNDELEGATED, ...(controlledBy === undefined ? {} : { controlledBy }) });
+			},
 		}),
 	);
 	const store = new QuadStore(newStoreChain(), TEST_LEVELS, () => readDeclarationsOf(domains));
@@ -109,10 +113,10 @@ describe("the party a call acts as", () => {
 		}
 	});
 
-	it("is this instance's own identity for a feature's statement for a party whose controller is read from its root, where this instance is that controller or the action was delegated to it", async () => {
-		const root: TPartySource = { ...asked, controlledBy: MALLORY };
-		expect(await itself(() => actingParty(NONE, { ...root, controlledBy: INSTANCE }))).toBe(WREN);
-		const refused = await itself(() => refusedOf(actingParty(NONE, root)));
+	it("is one that a feature's statement names where no root states who controls it, this instance does, or its controller delegated the action to this instance, and no other", async () => {
+		const mallorys = worldWhere(new Set(), MALLORY);
+		expect(await itself(() => actingParty(worldWhere(new Set(), INSTANCE), asked))).toBe(WREN);
+		const refused = await itself(() => refusedOf(actingParty(mallorys, asked)));
 		expect(refused).toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: WREN }, holder: INSTANCE, acting: { action: ISSUE, controlledBy: MALLORY } },
 			remedy: requestRemedy(ISSUE),
@@ -121,9 +125,12 @@ describe("the party a call acts as", () => {
 		expect(refused?.refused && causeSaid(refused.refused), "as a caller at another boundary reads it").toBe(
 			`${INSTANCE} doesn't act for ${WREN}, which ${MALLORY} controls. ${MALLORY} can delegate ${ISSUE} over ${WREN} to ${INSTANCE}`,
 		);
-		expect(await itself(() => actingParty(worldWhere(new Set([INSTANCE])), root))).toBe(WREN);
-		expect(await runInCall(personCall(WREN, [ISSUE]), () => actingParty(NONE, root)), "the party itself").toBe(WREN);
-		expect(await runInCall(personCall(MALLORY, []), () => actingParty(NONE, root)), "its controller").toBe(WREN);
+		expect(await itself(() => refusedOf(actingParty(mallorys, { did: WREN }))), "without an action").toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+		expect(await itself(() => actingParty(worldWhere(new Set([INSTANCE]), MALLORY), asked))).toBe(WREN);
+		expect(await runInCall(personCall(WREN, [ISSUE]), () => actingParty(mallorys, asked)), "the party itself").toBe(WREN);
+		expect(await runInCall(personCall(MALLORY, [ISSUE]), () => actingParty(mallorys, asked)), "its controller").toBe(WREN);
+		const outsider = await runInCall(callerAt({ held: [EVERY_ACTION], principal: DELEGATE }), () => refusedOf(actingParty(mallorys, asked)));
+		expect(outsider, "a caller from outside").toEqual(await runInCall(callerAt({ held: [EVERY_ACTION], principal: DELEGATE }), () => refusedOf(actingParty(NONE, asked))));
 	});
 
 	it.each<[string, TCallContext]>([

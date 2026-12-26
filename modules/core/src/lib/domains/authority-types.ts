@@ -187,10 +187,10 @@ export type TVerdict =
 /** Returns the audience that a registered scope names for the capability target `target`, or undefined where the scope doesn't name it. */
 export type TAudienceScope = (target: string) => string | undefined;
 
-/** An action to take as a party: the party's DID, and the action of the step that takes it. */
-export type TPartyAction = { readonly did: string; readonly action: string };
-/** Whether a party delegated an action: true, or the line of the step by which its controller delegates it, which a refusal states. */
-export type TDelegatedBy = true | { readonly delegatingStep: string };
+/** A party to act as: its DID, and the action of the step that acts as it, where the asker states one. */
+export type TPartyAction = { readonly did: string; readonly action?: string | undefined };
+/** Whether a party delegated an action: true, or the line of the step by which its controller delegates it, which a refusal states, and that controller where the party has a standing root. */
+export type TDelegatedBy = true | { readonly delegatingStep: string; readonly controlledBy?: string };
 
 /**
  * Verifies whether evidence supports what it claims, and returns what it supports. A request's verdict lists every action
@@ -212,7 +212,7 @@ export interface IAuthorityVerifier {
 	 *  while each holds. */
 	revokedIn(capabilities: readonly string[]): Promise<string | undefined>;
 	/** Returns whether one of the keys `delegates` controls the party `asked` names, or holds its action over the party by a recorded chain from the root its controller controls, which verifies
-	 *  now, each of its capabilities unexpired and unrevoked. */
+	 *  now, each of its capabilities unexpired and unrevoked. Without an action, only the controller does. */
 	delegatedBy(asked: TPartyAction, delegates: readonly string[]): Promise<TDelegatedBy>;
 }
 

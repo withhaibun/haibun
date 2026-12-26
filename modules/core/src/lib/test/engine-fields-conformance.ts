@@ -149,7 +149,7 @@ export function describeEngineFields(
 
 		it("takes a party that a later signature is made as from the party the call acts as, and refuses one stated as text on every path", async () => {
 			const store = await make();
-			const world = { runtime: {}, domains: ENGINE_FIELDS_DOMAINS, shared: { getStore: () => store } } as unknown as TPartyWorld;
+			const world = { runtime: { keys: {} }, domains: ENGINE_FIELDS_DOMAINS, shared: { getStore: () => store } } as unknown as TPartyWorld;
 			const itself = <T>(within: () => Promise<T>) => runAsInstance(() => inTestStep("1", within));
 			const message = (stated: Record<string, unknown>): TNode => ({
 				"@type": OUTBOX,
@@ -228,7 +228,7 @@ export function describeEngineFields(
 
 		it("takes an address this instance serves from a call that acts as the party there, in a field that may name anyone", async () => {
 			const store = await make();
-			const world = { runtime: {}, domains: ENGINE_FIELDS_DOMAINS, shared: { getStore: () => store } } as unknown as TPartyWorld;
+			const world = { runtime: { keys: {} }, domains: ENGINE_FIELDS_DOMAINS, shared: { getStore: () => store } } as unknown as TPartyWorld;
 			const [SITE, HOSTED] = ["https://site.example", "https://site.example/actors/group"];
 			const inStatement = <T>(within: () => Promise<T>) => runAsInstance(() => runInCall(inStep(inCall(), { seqPath: "1", reportsAt: undefined, servedAt: [SITE] }), within));
 			const write = (id: string, replyTo: string) => store.create({ "@type": OUTBOX, "@id": id, id, replyTo, generatedAtTime: AT, accessLevel: Access.private, sender: AGENT.id });
