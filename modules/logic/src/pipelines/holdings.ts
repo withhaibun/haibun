@@ -26,12 +26,9 @@ import { refusalSaid } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { compositesOf, referencesOf, stepSignatures, suppliesOf, type THeldFact } from "../derivations/goals.js";
 import type { TGoalScope } from "./goals.js";
 import { heldDerivations } from "./held-derivations.js";
-import { HeldReads, individualsOf, persistedKeyOf, type THeldPage } from "./held.js";
+import { HeldReads, individualsOf, MOST_HELD, persistedKeyOf, type THeldPage } from "./held.js";
 import { reachedFrom } from "./reachable.js";
 import { LogicStore } from "./reads.js";
-
-/** The most records of one domain that the read lists, the latest first. The count states how many there are. */
-export const MOST_HELD = 20;
 
 type TVertex = TRecordsPage["vertices"][number];
 /** What is held of a domain, with the category it is held in. */
@@ -132,6 +129,9 @@ class Holder {
 		const reads = new HeldReads(this.world);
 		const [pages, facts, stale, unproved] = await Promise.all([reads.pages(this.window, MOST_HELD), reads.products({ window: this.window }), this.stale(), this.unproved()]);
 		const absent = await this.absent(pages);
+		const ended = pages.flatMap(({ persisted, ended: of }) =>
+			of.map(({ vertex, why }): TUnsettled => ({ domain: persistedKeyOf(persisted), record: { ...listed(persisted, vertex), verdict: VERDICT.refuted, why } })),
+		);
 		const records = pages.flatMap(({ persisted, category, page: { vertices, total, saturated } }): THeldOf[] =>
 			total === 0 ? [] : [{ category, held: { domain: persistedKeyOf(persisted), total, saturated, records: vertices.map((vertex) => listed(persisted, vertex)) } }],
 		);
@@ -141,7 +141,7 @@ class Holder {
 				? []
 				: [{ category: HOLDING.authority, held: { domain: DomainKeySchema.parse(DOMAIN_ALLOWED_ACTIONS), total: actions.length, saturated: false, records: [], values: actions } }];
 		const saturated = stale.saturated || unproved.saturated;
-		const unsettled = [...Map.groupBy([...stale.unsettled, ...unproved.unsettled, ...absent], ({ domain }) => domain)].map(([domain, of]): THeldOf => {
+		const unsettled = [...Map.groupBy([...stale.unsettled, ...unproved.unsettled, ...absent, ...ended], ({ domain }) => domain)].map(([domain, of]): THeldOf => {
 			return { category: UNSETTLED, held: { domain, total: of.length, saturated, records: of.slice(0, MOST_HELD).map(({ record }) => record) } };
 		});
 		const every = [...authority, ...records, ...this.ofSteps(facts), ...unsettled];

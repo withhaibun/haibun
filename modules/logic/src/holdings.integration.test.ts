@@ -16,11 +16,11 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { actingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
-import { runEngineWrite } from "@haibun/core/lib/records/domains/engine-writes.js";
+import { runEngineWrite, runWritingOf } from "@haibun/core/lib/records/domains/engine-writes.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { rootInvalidation } from "@haibun/core/lib/records/derivations/dependencies.js";
 import { OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { Access, LinkRelations, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, PRINCIPAL_LABEL, type THypermediaTopology } from "@haibun/core/lib/domains/resources.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { StalenessStepper } from "@haibun/core/lib/records/staleness-stepper.js";
@@ -32,30 +32,41 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import UrakataStepper from "@haibun/core/steps/urakata-stepper.js";
+import { endedSaid } from "./pipelines/held.js";
 import LogicStepper from "./logic-stepper.js";
 
 const AT = "2026-12-25T00:00:00.000Z";
 const LABEL = { pass: "Pass", badge: "Badge", errand: "Errand", duty: "Duty" } as const;
 /** The edge that names who holds a record. */
 const KEEPER = "keeper";
-/** A type whose records a caller holds as `holding` states, each with a name, its keeper and an errand's place. */
-const held = (selector: keyof typeof LABEL, holding: THolding) =>
-	declareDomain({
+/** A type whose records a caller holds as `holding` states, each with a name, its keeper and an errand's place, and the fields it ends by, in `ending`. */
+const held = (selector: keyof typeof LABEL, holding: THolding, ending: THypermediaTopology["properties"] = {}) => {
+	const stated = Object.fromEntries(Object.keys(ending).map((field) => [field, z.string().optional()]));
+	return declareDomain({
 		selectors: [selector],
-		schema: z.object({ id: z.string(), name: z.string(), generatedAtTime: z.string(), accessLevel: z.string(), after: z.string().optional(), [KEEPER]: z.string().optional() }),
+		schema: z.object({
+			id: z.string(),
+			name: z.string(),
+			generatedAtTime: z.string(),
+			accessLevel: z.string(),
+			after: z.string().optional(),
+			...stated,
+			[KEEPER]: z.string().optional(),
+		}),
 		description: selector,
 		topology: {
 			persistedAs: LABEL[selector],
 			id: "id",
 			accessLevel: [Access.private, Access.public],
 			holding,
-			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.PUBLISHED.rel },
+			properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, generatedAtTime: LinkRelations.PUBLISHED.rel, ...ending },
 			edges: {
 				after: { rel: LinkRelations.REQUIRES.rel, range: LABEL[selector], reference: true },
 				[KEEPER]: { rel: LinkRelations.CONTROLLER.rel, range: PRINCIPAL_LABEL, reference: true },
 			},
 		},
 	});
+};
 const value = (selector: string) => declareDomain({ selectors: [selector], schema: z.object({ id: z.string() }), description: selector });
 /** The domains a proof starts from here, one of each category a type or a product can declare, and what two steps in a row reach from each. */
 const FROM = {
@@ -81,6 +92,14 @@ const recordsAt = (town: string) => [
 	{ "@type": LABEL.duty, id: "d2", name: "sign the book", accessLevel: Access.public, ...keptBy(GUEST) },
 	{ "@type": LABEL.errand, id: "e1", name: "fetch water", accessLevel: Access.public, after: { "@id": `${LABEL.errand}:lost` }, ...keptBy(GUEST) },
 ];
+
+/** The time two badges of `town` ended at, one by its term and one withdrawn. Each was written after the badge that holds, so a read of the latest reads it first. */
+const ENDED = "2020-01-01T00:00:00.000Z";
+const endedAt = (town: string) =>
+	[
+		{ id: "b3", until: ENDED },
+		{ id: "b4", until: "2999-01-01T00:00:00.000Z", withdrawn: ENDED },
+	].map((badge) => ({ "@type": LABEL.badge, name: badge.id, accessLevel: Access.private, generatedAtTime: "2026-12-25T00:00:01.000Z", ...badge, ...keptBy(town) }));
 
 /** The domains of who asks, by their key, and of how many errands a step flags. */
 const ASKER = "town-asker";
@@ -110,7 +129,7 @@ class TownStepper extends AStepper implements IHasCycles {
 		getConcerns: () => ({
 			domains: [
 				held("pass", { category: HOLDING.authority, by: KEEPER }),
-				held("badge", { category: HOLDING.credential, by: KEEPER }),
+				held("badge", { category: HOLDING.credential, by: KEEPER }, { until: LinkRelations.VALID_UNTIL.rel, withdrawn: { rel: LinkRelations.REVOKED.rel, writtenByEngine: true } }),
 				held("duty", { category: HOLDING.workspace, by: KEEPER }),
 				held("errand", { category: HOLDING.workspace }),
 				value("tally"),
@@ -168,6 +187,14 @@ class TownStepper extends AStepper implements IHasCycles {
 				action: async () => {
 					const store = this.getWorld().shared.getStore();
 					for (const record of recordsAt(actingPrincipal(this.getWorld()))) await store.create({ ...record, generatedAtTime: AT });
+					return OK;
+				},
+			},
+			end: {
+				description: TEST_STEP,
+				gwta: "keep two badges that ended",
+				action: async () => {
+					for (const record of endedAt(actingPrincipal(this.getWorld()))) await runWritingOf(LABEL.badge, () => this.getWorld().shared.getStore().create(record));
 					return OK;
 				},
 			},
@@ -247,6 +274,22 @@ describe("what a caller holds", { timeout: 60_000 }, () => {
 		expect([town, guest, stranger].map(badges)).toEqual([['"id":"b1"'], ['"id":"b2"'], []]);
 		const [reached] = await shown(`what "${STRANGER}" holds`);
 		const door = reached?.reachable.domains.find(({ domain }) => domain === doorOf(FROM.credential));
+		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], supplies: [FROM.credential] })]);
+	});
+
+	it("holds no record that ended: it is listed as unsettled with why, and nothing is planned or reached from it", async () => {
+		const both = ["keep what is held", "keep two badges that ended"];
+		const [read] = await productsOf<THoldings>(both, ["show holdings"]);
+		expect(category(read, HOLDING.credential)?.held).toEqual([expect.objectContaining({ total: 1, saturated: false, records: [expect.objectContaining({ id: "b1" })] })]);
+		const ended = (category(read, UNSETTLED)?.held ?? []).flatMap(({ records }) => records).filter(({ persistedAs }) => persistedAs === LABEL.badge);
+		expect(ended.map(({ id, verdict, why }) => [id, verdict, why]).toSorted()).toEqual([
+			["b3", VERDICT.refuted, endedSaid("until", false, ENDED)],
+			["b4", VERDICT.refuted, endedSaid("withdrawn", true, ENDED)],
+		]);
+		const [planned] = await productsOf<TUnification>(both, ["show unification"]);
+		expect([...new Set(JSON.stringify(planned?.goals).match(/"id":"b\d"/g))]).toEqual(['"id":"b1"']);
+		const [alone] = await productsOf<THoldings>(["keep two badges that ended"], ["show holdings"]);
+		const door = alone?.reachable.domains.find(({ domain }) => domain === doorOf(FROM.credential));
 		expect(door?.by, "a badge is what the caller would supply").toEqual([expect.objectContaining({ from: [], supplies: [FROM.credential] })]);
 	});
 
