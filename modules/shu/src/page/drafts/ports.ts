@@ -55,13 +55,16 @@ export type TTypedWords = { readonly id: string; readonly change: Uint8Array };
  *  and those typed since. */
 export type TKeptWords = { readonly base: Uint8Array; readonly sent: readonly TTypedWords[]; readonly typed?: TTypedWords };
 
-/** The device's store of the words of one text's draft at one level. The browser empties it where a person clears the site's data. */
+/** What ended sessions left of a draft: the words of this session's writer, and whether words that another typed at this browser wait there for them. */
+export type TLeftWords = { readonly words: readonly TKeptWords[]; readonly othersWait: boolean };
+
+/** The device's store of the words that one writer typed in one text's draft at one level. The browser empties it where a person clears the site's data. */
 export type TKeptWordsPort = {
 	/** Keeps `words` as this session's, in place of what it kept before and of the words it took, in one transaction, or keeps none where they are undefined. */
 	keep(words: TKeptWords | undefined): Promise<void>;
-	/** Returns the words that ended sessions kept at the draft's level or a wider one, as a page that was closed before it reached the instance. The device keeps them until this
-	 *  session next keeps its own. */
-	takeLeft(): Promise<readonly TKeptWords[]>;
+	/** Returns the words that ended sessions of the same writer kept at the draft's level or a wider one, as a page that was closed before it reached the instance. The device
+	 *  keeps them until this session next keeps its own. */
+	takeLeft(): Promise<TLeftWords>;
 	/** Ends the session, whose kept words the next session of the text takes. */
 	end(): void;
 };

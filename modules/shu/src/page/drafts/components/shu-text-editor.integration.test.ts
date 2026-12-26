@@ -17,7 +17,7 @@ import type { TEvent } from "../../ports.js";
 import { DRAFT_SAID, NOTHING_UNSAVED, type TDraftedText } from "../domains/draft-session.js";
 import { DraftInstance, typedElsewhere } from "../draft-instance.test-fake.js";
 import { QUOTED_PASSAGE } from "./draft-text-view.js";
-import { ShuTextEditor } from "./shu-text-editor.js";
+import { OTHERS_WAIT, ShuTextEditor } from "./shu-text-editor.js";
 
 /** jsdom names Safari's vendor, by which CodeMirror reads a selection through a command that jsdom doesn't have. */
 vi.hoisted(() => Object.defineProperty(navigator, "vendor", { value: "", configurable: true }));
@@ -44,6 +44,13 @@ describe("the editor of a text", () => {
 		vi.unstubAllGlobals();
 	});
 
+	/** Closes the page, and opens one that `person` paired in the same browser. */
+	const pageOf = (person: string) => {
+		handle.teardown();
+		newPage();
+		time = movedPageClock();
+		handle = instance.pageOf(person);
+	};
 	/** Shows the editor of the text, with `quotes` on it, once it holds the text. */
 	const shown = async (quotes: readonly TAnnotationView[] = []) => {
 		const editor = Object.assign(new ShuTextEditor(), { drafted: text, quotes });
@@ -126,6 +133,22 @@ describe("the editor of a text", () => {
 		expect(marked()).toEqual(["cat"]);
 		surface(editor).dispatch({ changes: { from: 0, insert: "Look: " } });
 		expect(marked()).toEqual(["cat"]);
+	});
+
+	it("states that words another person typed in this browser wait for them", async () => {
+		const typed = await shown();
+		instance.offline.add(ADA);
+		surface(typed).dispatch({ changes: { from: 0, insert: "Offline. " } });
+		await time.turn();
+		await vi.waitFor(() => expect(part(typed, SHU_TARGETS["draft-status"])?.textContent).toBe(DRAFT_SAID.unreachable));
+		typed.remove();
+		// The editor that closed sends its words once more, while the site doesn't respond.
+		await time.idle();
+		instance.offline.delete(ADA);
+		pageOf(BEN);
+		const editor = await shown();
+		await vi.waitFor(() => expect(editor.renderRoot.querySelector(".draft-notes")?.textContent).toContain(OTHERS_WAIT));
+		expect(surface(editor).state.doc.toString()).toBe("The cat sat.");
 	});
 
 	it("keeps the text shown where the instance refuses it, and states why with the remedy", async () => {

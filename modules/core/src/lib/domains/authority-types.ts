@@ -46,9 +46,9 @@ export const STORED_REQUEST = "stored";
 export const SignedRequestSchema = z.object({ method: z.string().min(1), url: z.string().min(1), headers: z.record(z.string(), z.string()), body: z.string().optional() }).strict();
 export type TSignedRequest = z.infer<typeof SignedRequestSchema>;
 
-/** How a deployment records a delegation: the record's type and its access level. A view opens the record only for a
- *  reader who may read that level. */
-const DelegationRecordSchema = z.object({ persistedAs: z.string(), accessLevel: AccessLevelSchema });
+/** How a deployment records a delegation: the record's type and its access level, and the person whose passkey paired the key the delegation
+ *  names, where that proof holds now. A view opens the record only for a reader who may read that level. */
+const DelegationRecordSchema = z.object({ persistedAs: z.string(), accessLevel: AccessLevelSchema, person: z.string().optional() });
 export type TDelegationRecord = z.infer<typeof DelegationRecordSchema>;
 
 /**

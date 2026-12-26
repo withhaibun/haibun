@@ -172,6 +172,8 @@ type TShuTestConfig = {
 	may?: (action: string) => boolean;
 	/** The key that can delegate an action to the page's key. Default is what the page's own delegations state. */
 	delegator?: string;
+	/** The person that paired the page. Default is what the page's own delegations state. */
+	writer?: string;
 	/** What actuality returns for a read of one of its artifacts, given the read as the page sent it: an empty image unless a test specifies otherwise. */
 	artifact?: (url: string, init?: RequestInit) => Response;
 };
@@ -559,7 +561,7 @@ export const unconfiguredDispatchRefusal = (method: string): string =>
 
 export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 	clearEveryStoredField();
-	const { may, delegator, artifact = () => new Response(new Uint8Array(), { headers: { "content-type": MEDIA_TYPE.png } }) } = config;
+	const { may, delegator, writer, artifact = () => new Response(new Uint8Array(), { headers: { "content-type": MEDIA_TYPE.png } }) } = config;
 	const eventStream = installCarriedEventStream();
 	let site: TSite | undefined;
 	const stopServing = servingThePage(artifact, () => site);
@@ -577,7 +579,12 @@ export function setupShuTest(config: TShuTestConfig = {}): TShuTestHandle {
 				}),
 		);
 	holdPageAuthority();
-	installAuthority({ ...authorityPort(), ...(may === undefined ? {} : { may }), ...(delegator === undefined ? {} : { delegator: () => delegator }) });
+	installAuthority({
+		...authorityPort(),
+		...(may === undefined ? {} : { may }),
+		...(delegator === undefined ? {} : { delegator: () => delegator }),
+		...(writer === undefined ? {} : { writer: () => Promise.resolve(writer) }),
+	});
 	installMemoryDeviceStore();
 	serveThePage();
 	return {

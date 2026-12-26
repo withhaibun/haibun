@@ -222,7 +222,7 @@ describe("a page's session of a draft", () => {
 		expect([reloaded.text, ben.text]).toEqual(["sent offline more Text by Ben", "sent offline more Text by Ben"]);
 		expect(reloaded.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false });
 		kept.fail();
-		expect(await kept.session().takeLeft(), "the device keeps nothing once the instance holds the words").toEqual([]);
+		expect((await kept.session().takeLeft()).words, "the device keeps nothing once the instance holds the words").toEqual([]);
 	});
 
 	/** Ada's page of `text`, whose first send of an update reaches the instance and whose reply is lost. */

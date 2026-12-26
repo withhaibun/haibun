@@ -34,6 +34,9 @@ export const pageProvesDelegation = (): boolean => Authority.pageProvesDelegatio
 /** Returns the key that can delegate `action` to the page's key, or undefined where the page's delegations state none. */
 export const pageDelegator = (action: string): string | undefined => Authority.pageDelegator(authorityScope(), action);
 
+/** Returns who writes at the page: the person that paired it, or the page's key where no person did. */
+export const pageWriter = (): Promise<string> => Authority.pageWriter(authorityScope());
+
 /** Holds a delegation the embedding page gave the page's key, in place of `replacing`. */
 export const holdGiven = (delegation: TDelegation, replacing: TDelegation | undefined): void => Authority.holdGiven(authorityScope(), delegation, replacing);
 
@@ -56,6 +59,7 @@ export const authorityPort = (): TAuthority => ({
 	provesDelegation: pageProvesDelegation,
 	delegator: pageDelegator,
 	ready: pageAuthorityReady,
+	writer: pageWriter,
 	hold: holdGiven,
 	forget: forgetPageAuthority,
 	prove: (required, ownRoot): TProveRequest => Authority.callProof(authorityScope(), required, ownRoot),

@@ -53,7 +53,7 @@ const READ = Symbol("read");
 /** What a session calls: the draft's records, the device's store of unsent words, the page's clock, and the names of the records it writes. */
 export type TDraftSessionPorts = { readonly records: TDraftRecordsPort; readonly kept: TKeptWordsPort; readonly clock: TClock; readonly newName: () => string };
 
-const OPENING: TDraftView = { status: DRAFT_STATUS.opening, held: false, writers: [], unsent: false, unsaved: false, unreadable: [], incomplete: false };
+const OPENING: TDraftView = { status: DRAFT_STATUS.opening, held: false, writers: [], unsent: false, unsaved: false, unreadable: [], othersWait: false, incomplete: false };
 
 /** The refusal of a draft that holds the most changes a page adds to. The words stay on the device until a person saves the text. */
 export const MOST_CHANGES = `this draft holds ${SENT_CHANGES} changes, the most before its text is saved. Save the text, and the words you typed are sent`;
@@ -85,12 +85,13 @@ export class DraftSession {
 		this.document = new Cell(this.#held(new Y.Doc()));
 	}
 
-	/** Reads the draft, and adds the words that ended sessions of this text left on the device. Where the instance doesn't respond, the page edits the
+	/** Reads the draft, and adds the words that ended sessions of this text and writer left on the device. Where the instance doesn't respond, the page edits the
 	 *  words the last session left. */
 	open(): Promise<void> {
 		return this.#next(async () => {
-			const left = await this.ports.kept.takeLeft();
+			const { words: left, othersWait } = await this.ports.kept.takeLeft();
 			const read = await this.#readAgain();
+			this.#show({ othersWait });
 			if (left.length === 0) return;
 			for (const words of left) this.#carry(words);
 			await this.#keep();

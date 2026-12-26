@@ -45,6 +45,8 @@ export type TDraftView = {
 	readonly unsaved: boolean;
 	/** The ids of the updates that the page left out: those that aren't a change of the text by the client their id names, and those whose ids name one client. */
 	readonly unreadable: readonly string[];
+	/** Whether the device keeps words of this text that another person typed at this browser, which this page neither shows nor sends. */
+	readonly othersWait: boolean;
 	/** Whether the draft lacks a change that another was made on, so some of its words aren't shown. */
 	readonly incomplete: boolean;
 };

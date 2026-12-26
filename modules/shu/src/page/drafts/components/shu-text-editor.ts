@@ -32,6 +32,8 @@ const SAVE_TITLE = "Write this text to the record, with the changes of everyone 
 
 /** What the editor states where some changes of the draft aren't shown. */
 export const INCOMPLETE = "A change of this draft was made on one that the page can't read, so some words aren't shown.";
+export const OTHERS_WAIT =
+	"This device keeps words that another person typed in this text and the site doesn't hold. The page shows and sends them once that person pairs this browser again and opens the text.";
 const unreadableSaid = (ids: readonly string[]): string =>
 	`The page left out ${ids.length} of the draft's updates, since they aren't changes of this text that one writer made: ${ids.join(", ")}.`;
 
@@ -162,6 +164,7 @@ export class ShuTextEditor extends ShuElement<typeof TextEditorSchema> {
 			<div class="draft-notes">
 				<p>A save keeps the text it replaces as a ${typeRef(REPLACED_TEXT_LABEL)}.</p>
 				${view.incomplete ? html`<p>${INCOMPLETE}</p>` : nothing}
+				${view.othersWait ? html`<p>${OTHERS_WAIT}</p>` : nothing}
 				${view.unreadable.length > 0 ? html`<p>${unreadableSaid(view.unreadable)}</p>` : nothing}
 			</div>`;
 	}

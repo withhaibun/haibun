@@ -156,6 +156,8 @@ export type TAuthority = {
 	delegator(action: string): string | undefined;
 	/** Returns what the page holds once the read the page started ends, or undefined where the page didn't start one. */
 	ready(): Promise<TPageAuthority | undefined>;
+	/** Returns who writes at the page: the person that paired it, or the page's key where no person did. */
+	writer(): Promise<string>;
 	/** Holds a delegation the embedding page gave the page's key, in place of `replacing`. */
 	hold(delegation: TDelegation, replacing: TDelegation | undefined): void;
 	/** Lets go of what the page holds, so it reads it again. */

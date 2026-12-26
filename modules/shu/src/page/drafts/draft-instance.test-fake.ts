@@ -147,7 +147,7 @@ export class DraftInstance {
 
 	/** Sets up a page of the instance whose key is `principal`, with the steps and the types the instance serves. */
 	pageOf(principal: string): TShuTestHandle {
-		const handle = setupShuTest({ dispatch: this.dispatchAs(principal) });
+		const handle = setupShuTest({ dispatch: this.dispatchAs(principal), writer: principal });
 		// jsdom has no Web Locks, and node's are the same interface.
 		Object.defineProperty(navigator, "locks", { value: locks, configurable: true });
 		const steps = [...GRAPH_READ_STEPS, ...Object.values(METHOD).map((method) => ({ ...stepNames(INSTANCE, method.slice(INSTANCE.length + 1)), pattern: method }))];
@@ -215,7 +215,7 @@ export class KeptInMemory {
 				const words = left.flatMap(([, kept]) => kept);
 				for (const [of] of left) this.#words.delete(of);
 				if (words.length > 0) this.#words.set(session, words);
-				return Promise.resolve(words);
+				return Promise.resolve({ words, othersWait: false });
 			},
 			end: () => {
 				this.#open.delete(session);

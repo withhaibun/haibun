@@ -32,9 +32,9 @@ export type TPageAuthority = {
 	withoutDelegation: string[];
 };
 
-/** What the page holds of its authority, across its bundles: what it holds once it read its delegations, and the read under way.
- *  A bundle that signs a request waits on the read the page started. */
-export type TAuthorityHeld = { held: { authority: TPageAuthority; key: TSigningKey } | undefined; opening: Promise<TPageAuthority> | undefined };
+/** What the page holds of its authority, across its bundles: what it holds once it read its delegations, the read under way, and who
+ *  writes at the page, as that read stated. A bundle that signs a request waits on the read the page started. */
+export type TAuthorityHeld = { held: { authority: TPageAuthority; key: TSigningKey } | undefined; opening: Promise<TPageAuthority> | undefined; writer: string | undefined };
 
 /** What the page's authority reads and writes: its key store, its invocation signer, and what it holds. */
 export type TAuthorityScope = { keys: TKeyStore; invocations: TInvocationSigner; held: TAuthorityHeld };
@@ -54,6 +54,7 @@ export function openPageAuthority({ keys, held }: TAuthorityScope, read: (() => 
 		const delegated: TDelegations = read === undefined ? { delegations: [] } : await read();
 		const authority: TPageAuthority = { controller: key.controller, delegations: delegated.delegations, records: delegated.records, withoutDelegation };
 		held.held = { authority, key };
+		held.writer = writerOf(authority);
 		return authority;
 	})();
 	held.opening = opening;
@@ -63,6 +64,18 @@ export function openPageAuthority({ keys, held }: TAuthorityScope, read: (() => 
 /** Returns what the page holds once the read the page started ends, or undefined where the page didn't start one. A read that
  *  failed fails here, at the call that needs it. */
 export const pageAuthorityReady = ({ held }: TAuthorityScope): Promise<TPageAuthority | undefined> => (held.opening === undefined ? Promise.resolve(undefined) : held.opening);
+
+/** Returns the person that the record of the latest delegation to a person names, or the page's key where no record names one. */
+const writerOf = ({ controller, delegations, records }: TPageAuthority): string =>
+	delegations.flatMap(({ id }) => (typeof id === "string" ? (records?.[id]?.person ?? []) : []))[0] ?? controller;
+
+/** Returns who writes at the page: the person that paired it, or the page's key where no person did, once the read the page started ends. */
+// C-DECISION: what a page writes on the device outlasts its pairing, so it names the person where the instance proves one, since one key serves each
+// person that pairs this browser. A page whose authority was refused goes on writing as who it was paired by, until it reads its delegations again.
+export async function pageWriter({ keys, held }: TAuthorityScope): Promise<string> {
+	await held.opening;
+	return held.writer ?? (await signingKey(keys)).controller;
+}
 
 /** Returns what the page holds, or undefined until it read it. */
 export const pageAuthority = ({ held }: TAuthorityScope): TPageAuthority | undefined => held.held?.authority;
@@ -113,7 +126,7 @@ export function holdGiven({ held }: TAuthorityScope, delegation: TDelegation, re
 	held.opening = Promise.resolve(holding);
 }
 
-/** Lets go of what the page holds, so it reads it again. The key stays in the key store. */
+/** Lets go of what the page holds, so it reads it again. The key stays in the key store, and the page keeps who writes at it. */
 export function forgetPageAuthority({ held }: TAuthorityScope): void {
 	held.held = undefined;
 	held.opening = undefined;

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A view's session of a text, over the page's own calls, its event stream and its device: what another page sends is shown once the stream announces it.
-import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { TEXT_DRAFT_UPDATE_LABEL } from "@haibun/core/lib/domains/record-labels.js";
@@ -25,12 +25,25 @@ describe("a view's session of a text", () => {
 
 	beforeEach(async () => {
 		newPage();
+		// Each case is a device of its own.
+		vi.stubGlobal("indexedDB", new IDBFactory());
 		time = movedPageClock();
 		instance = new DraftInstance();
 		text = await instance.note("The cat sat.", Access.private);
 		handle = instance.pageOf(ADA);
 	});
-	afterEach(() => handle.teardown());
+	afterEach(() => {
+		handle.teardown();
+		vi.unstubAllGlobals();
+	});
+
+	/** Closes the page, and opens one that `person` paired in the same browser. */
+	const pageOf = (person: string) => {
+		handle.teardown();
+		newPage();
+		time = movedPageClock();
+		handle = instance.pageOf(person);
+	};
 
 	it("shows the text, and what another page sends once the stream announces it", async () => {
 		const host = aControllerHost();
@@ -74,6 +87,30 @@ describe("a view's session of a text", () => {
 		draft.close();
 		const again = draft.open(text);
 		await vi.waitFor(() => expect(draftText(again.document.get()).toString()).toBe("Offline. The cat sat."));
+		draft.close();
+	});
+
+	it("neither shows nor sends the words that another person typed in this browser, and gives them to that person", async () => {
+		const [draft, shown] = [new DraftController(aControllerHost()), (session: DraftSession) => draftText(session.document.get()).toString()];
+		const ada = draft.open(text);
+		await ada.heard([]);
+		instance.offline.add(ADA);
+		draftText(ada.document.get()).insert(0, "Offline. ");
+		draft.close();
+		await ada.heard([]);
+		instance.offline.delete(ADA);
+		pageOf(BEN);
+		const ben = draft.open(text);
+		await ben.heard([]);
+		await time.idle();
+		expect(shown(ben)).toBe("The cat sat.");
+		expect(ben.view.get()).toMatchObject({ unsent: false, othersWait: true });
+		expect(await instance.records(TEXT_DRAFT_UPDATE_LABEL)).toEqual([]);
+		draft.close();
+		pageOf(ADA);
+		const again = draft.open(text);
+		await vi.waitFor(() => expect(shown(again)).toBe("Offline. The cat sat."));
+		expect(again.view.get().othersWait).toBe(false);
 		draft.close();
 	});
 

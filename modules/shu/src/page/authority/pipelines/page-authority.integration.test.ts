@@ -17,6 +17,7 @@ import {
 	pageAuthorityReady,
 	pageHolds,
 	pageMay,
+	pageWriter,
 	signedHeaders,
 	authorityPort,
 	pageDelegator,
@@ -62,6 +63,23 @@ describe("the key a page controls", () => {
 		forgetPageAuthority();
 		const { controller: after } = await opened([]);
 		expect(after).toBe(before);
+	});
+
+	it("writes as the person that the record of its latest delegation to a person names, and otherwise as its key", async () => {
+		const [ada, ben] = ["did:key:zDnaeAda", "did:key:zDnaeBen"];
+		const pairedBy = (person: string) => ({ persistedAs: "Capability", accessLevel: "private" as const, person });
+		const given = { ...delegatedReading, id: "urn:uuid:agent" };
+		const { controller } = await opened([delegatedReading]);
+		expect(await pageWriter(), "a delegation whose record names no person").toBe(controller);
+		await openPageAuthority(
+			() => Promise.resolve({ delegations: [given, delegatedReading, delegatedAll], records: { [delegatedReading.id]: pairedBy(ben), [delegatedAll.id]: pairedBy(ada) } }),
+			[],
+		);
+		expect(await pageWriter()).toBe(ben);
+		forgetPageAuthority();
+		expect(await pageWriter(), "a page whose authority was refused goes on writing as the person that paired it").toBe(ben);
+		await opened([]);
+		expect(await pageWriter()).toBe(controller);
 	});
 
 	it("isn't exported by a script of the page that reads every store the browser keeps", async () => {
