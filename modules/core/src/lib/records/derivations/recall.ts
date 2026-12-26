@@ -11,13 +11,24 @@
 import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import type { TEdgeDeclaration } from "./edge-declarations.js";
 import type { TActingFor } from "../../domains/authority-types.js";
-import { curieOf, NODE_KEY, referencedIds, referencedNames, referenceTo, WRITE_VERB, type TMergeNode, type TRecordName, type TWriteVerb } from "../domains/unit.js";
+import {
+	curieOf,
+	NODE_KEY,
+	referencedIds,
+	referencedNames,
+	referenceTo,
+	WRITE_VERB,
+	type TLeveledFields,
+	type TMergeNode,
+	type TRecordName,
+	type TWriteVerb,
+} from "../domains/unit.js";
 import { ASSERTION_SET_EDGE, ASSERTION_SET_FIELD, attestationId, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, isQuorumTest } from "../../domains/earl.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { refusalError, CausedRefusal, PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
-import { CALLER_KIND, type TCallAttribution } from "../../domains/capability-context.js";
+import { actingFor, attributedFor, CALLER_KIND, callAttribution, inCall, type TCallAttribution } from "../../domains/capability-context.js";
 
 /** Why the store refuses an attribution a write states: an edge declared `recallBy` that the write leaves out and the store doesn't state
  *  for the writer, and an assertion that states the assertion set whose member it is, which a stored assertion never is. */
@@ -296,4 +307,34 @@ export function attributedWrite(node: TMergeNode, verb: TWriteVerb, declaration:
 				? attributedEarl(node, verb, writer, call, ASSERTION_SET_ATTRIBUTED)
 				: node;
 	return attributedNode(asserted, verb, declaration, writer);
+}
+
+/** A call that writes: whom it acts for, its writer, and how it attributes what it writes. */
+export type TWritingCall = { readonly acting: TActingFor | undefined; readonly writer: TWriter; readonly attribution: TCallAttribution };
+
+/** Returns the call in progress as a store reads who writes, where the instance acting as itself is attributed to the principal `instancePrincipal` returns. */
+export const writingCall = (instancePrincipal: () => string | undefined): TWritingCall => ({
+	acting: actingFor(),
+	writer: writerOf(attributedFor(), instancePrincipal),
+	attribution: callAttribution(inCall()),
+});
+
+/**
+ * Returns the fields that a write of what the held record `owner` owns states of the owner: its level, and what a merge of the owner itself states of its maker (`attributedWrite`), such as an
+ * assertion's mode. Refuses the write as that merge is refused, where the owner names a maker other than the writer: `held` are the principals it names. The instance acting as itself states
+ * its level alone.
+ */
+export function ownerAttribution(
+	{ label, id, fields }: TRecordName & { readonly fields: TLeveledFields },
+	declaration: TAttributingDeclaration | undefined,
+	held: readonly string[],
+	{ acting, writer, attribution }: TWritingCall,
+): TLeveledFields {
+	if (writer.asItself || declaration === undefined) return fields;
+	const merged = attributedWrite({ [NODE_KEY.type]: label, [NODE_KEY.id]: id, ...fields }, WRITE_VERB.merge, declaration, writer, attribution);
+	const { [NODE_KEY.type]: _type, [NODE_KEY.id]: _id, accessLevel: _level, ...stated } = merged;
+	const names = Object.entries(stated).flatMap(([rel, value]) => (rel in declaration.edges ? referencedIds(value).map((to) => ({ rel, id: to })) : []));
+	const refusal = misattributionRefusal({ label, id }, declaration.edges, names, held, { acting, writer });
+	if (refusal !== undefined) throw refusal;
+	return { ...Object.fromEntries(Object.entries(stated).filter(([key]) => !(key in declaration.edges))), ...fields };
 }

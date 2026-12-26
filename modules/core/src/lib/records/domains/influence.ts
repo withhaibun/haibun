@@ -1,6 +1,6 @@
 /**
  * The part a model has in what an instance holds. The instance keeps one record for each model and each level that turns of the model read at, and a store links each record that a turn
- * writes to it through `prov:qualifiedInfluence` (`writtenParts`). The link states that a model took part in the record, and which, for as long as the record is held: a later writer
+ * writes to it through `prov:qualifiedInfluence` (`RecordChanges`). The link states that a model took part in the record, and which, for as long as the record is held: a later writer
  * doesn't replace it, and it doesn't name the turn's step, whose record retention removes.
  *
  * The record is read at the level its turns read at, so a reader who may not read that far doesn't learn which model took part, or at which level.

@@ -29,7 +29,18 @@ import { fieldsRead, namedByEdges, requiredReferencesOf, typesNamedBy } from "..
 import { ownedEdges, recordsOfQuads, returnedFields, type THeldRecord, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { curieOf, NotUnique, recordKey, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
-import { changedFields, partDeclarationIn, restatesHeld, statesEdge, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
+import {
+	changedKeys,
+	heldContentOf,
+	partDeclarationIn,
+	restatesHeld,
+	statesEdge,
+	statesOnlyId,
+	wholeFields,
+	UNDECLARED_ID_FIELD,
+	type THeldContent,
+	type TPart,
+} from "../../records/derivations/unit-parts.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { callAssuming, readsHostFields } from "../../domains/capability-context.js";
 import type { TBatchCommits } from "../../records/pipelines/write-many.js";
@@ -123,13 +134,15 @@ export abstract class OwnLayerStore extends RecordStore {
 	/** Returns the fields that name records and that a type's schema requires, which a read leaves out where its caller doesn't read the record they name. */
 	readonly requiredReferences = (label: string): readonly string[] => requiredReferencesOf(this.partDeclaration(label));
 
-	/** Returns the fields and relations a part changes in this store's own layer: each field whose value differs from the held
-	 *  value, and each relation of an edge the layer doesn't hold. */
+	/** What this store's own layer holds of a part's record, or undefined where it holds neither the record nor a reference to it. */
+	protected heldContent(part: TPart): THeldContent | undefined {
+		return heldContentOf(part, [...this.quads.ofSubject(part.label, part.id)]);
+	}
+
+	/** Returns the fields and relations a part changes in this store's own layer (`changedKeys`), as a step's contract states them. */
 	protected partChanges(part: TPart): TPartChanges {
-		const held = [...this.quads.ofSubject(part.label, part.id)];
-		const fields = { ...this.heldFields(part), [LinkRelations.ACCESS_LEVEL.rel]: this.heldLevelOf(part) };
-		const edges = part.edges.filter(({ rel, id }) => !held.some((q) => q.objectType !== undefined && q.predicate === rel && q.object === id)).map(({ rel }) => rel);
-		return contractChangesOf(part, [...changedFields(part, held.length === 0 ? undefined : fields, this.idField(part.label)), ...edges], this.partDeclaration, held.length === 0);
+		const held = this.heldContent(part);
+		return contractChangesOf(part, changedKeys(part, held, this.idField(part.label)), this.partDeclaration, held === undefined);
 	}
 
 	/** Whether a part states nothing this store's own layer doesn't hold of its record. */
@@ -177,11 +190,6 @@ export abstract class OwnLayerStore extends RecordStore {
 	/** Returns the quad of a property of the record `name` names in this store's own layer, or undefined where it doesn't hold one. */
 	protected propertyQuad({ label, id }: TRecordName, field: string): TQuad | undefined {
 		return [...this.quads.ofSubject(label, id)].find((q) => q.predicate === field && !q.objectType);
-	}
-
-	/** The fields this store's own layer holds of a part's record. */
-	protected heldFields({ label, id }: TRecordName): Record<string, unknown> {
-		return Object.fromEntries([...this.quads.ofSubject(label, id)].filter((q) => !q.objectType).map((q) => [q.predicate, q.object]));
 	}
 
 	/** Returns whether this store's own layer holds the record `name` names: a field of it that `seen` accepts, other than the mark of a
@@ -251,7 +259,8 @@ export abstract class OwnLayerStore extends RecordStore {
 			return holding(quad, (q) => q.objectType !== undefined && q.predicate === rel && (q.object === toId || (replaces && !statesEdge(part, q))));
 		});
 		const removed = (part.removes ?? []).map((rel): TChange => ({ namedGraph: label, subject: id, replaces: (q) => q.objectType !== undefined && q.predicate === rel }));
-		return [...moved, ...records, ...removed, ...edges];
+		const dropped = (part.drops ?? []).map((edge): TChange => ({ namedGraph: label, subject: id, replaces: (q) => statesEdge({ edges: [edge] }, q) }));
+		return [...moved, ...records, ...removed, ...dropped, ...edges];
 	}
 
 	/** Returns the change that writes a reference in place of a record this store's own layer doesn't hold: the reference's mark at the
@@ -296,7 +305,7 @@ export abstract class OwnLayerStore extends RecordStore {
 			const ofType = (field: string) => !field.startsWith(JSON_LD_KEYWORD);
 			const undeclared = stated.map(([field]) => field).find((field) => ofType(field) && declared?.has(field) !== true && !(field in declaration.surface.references));
 			if (undeclared !== undefined) throw new Error(undeclaredFieldRefusal(label, undeclared));
-			const left = Object.entries({ ...this.heldFields(part), ...Object.fromEntries(stated) }).filter(([field, value]) => ofType(field) && value !== null);
+			const left = Object.entries({ ...this.heldContent(part)?.fields, ...Object.fromEntries(stated) }).filter(([field, value]) => ofType(field) && value !== null);
 			declaredRecord(declaration.schema, declaration, label, Object.fromEntries(left));
 		}
 		return stated.map(([predicate, object]): TChange => {

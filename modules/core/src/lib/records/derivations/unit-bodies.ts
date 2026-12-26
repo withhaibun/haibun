@@ -37,7 +37,7 @@ function withBodiesOf(part: TStatedPart, declaration: TPartDeclaration | undefin
 		return [{ label: BODY_LABEL, id: bodyIdOf(part.id, kind, declared), fields: body, edges: [], contentOf }];
 	});
 	if (bodies.length === 0) return [part];
-	const edges = bodies.map(({ id }) => ({ rel: HAS_BODY_EDGE, label: BODY_LABEL, id, ...edgeWriteOf({ reference: false, functional: false }) }));
+	const edges = bodies.map(({ id }) => ({ rel: HAS_BODY_EDGE, label: BODY_LABEL, id, ...edgeWriteOf({ reference: false, functional: false, owns: true }) }));
 	return [...bodies, { ...part, fields, edges: [...part.edges, ...edges] }];
 }
 

@@ -16,13 +16,14 @@ import {
 	AccessQuery,
 } from "../../domains/resources.js";
 import { editFieldUnheldPhrase, mapDefinitionsToDomains, nameFieldUnheldPhrase, nameFromUnheldPhrase, schemaMissingRefusal } from "../../domains/domains.js";
-import { TEST_LEVELS } from "../../test/declared-types.js";
+import { OPEN_TEST_LEVELS, TEST_LEVELS } from "../../test/declared-types.js";
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { NAMED_INFORMATION_SHA256 } from "../../domains/content-address.js";
 import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
 import { ENGINE_WRITE_ISSUE, runWritingOf } from "../../records/domains/engine-writes.js";
 import { revisionIdOf, UPDATED } from "../../records/derivations/record-edits.js";
 import { DRAFT, DraftSchema, draftDefinition, EDITED, EDITS_DOMAINS, describeStoreEdits, WRITTEN, type TEditClock } from "../../test/store-edits-conformance.js";
+import { describeStoreWriters } from "../../test/store-writers-conformance.js";
 import { AGENT, describeEngineFields, ENGINE_FIELDS_DOMAINS } from "../../test/engine-fields-conformance.js";
 import type { TStoreLevels } from "../ports.js";
 import { newStoreChain, QuadStore } from "./quad-store.js";
@@ -35,6 +36,7 @@ const declared = (type: string) => ({ type, levels: ACCESS_BROADEST_FIRST });
 const levelsAt = (clock: TEditClock): TStoreLevels => ({ ...TEST_LEVELS, declared, recordTime: () => clock.now });
 
 describeStoreEdits("in memory, with levels", (domains, clock) => new QuadStore(newStoreChain(), levelsAt(clock), () => readDeclarationsOf(domains)));
+describeStoreWriters("in memory, with levels", (domains) => new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(domains)));
 const engineFieldsStore = () => new QuadStore(newStoreChain(), levelsAt({ now: WRITTEN }), () => readDeclarationsOf(ENGINE_FIELDS_DOMAINS));
 describeEngineFields("in memory", engineFieldsStore);
 

@@ -10,7 +10,8 @@ import { mapDefinitionsToDomains, persistedDomainOf } from "../../domains/domain
 import { readDeclarationsOf } from "../derivations/read-records.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { CONFORMANCE_DOMAINS, CONFORMANCE_TYPES, describeQuadStore } from "../../test/quad-store-conformance.js";
-import { TEST_LEVELS } from "../../test/declared-types.js";
+import { describeStoreWriters } from "../../test/store-writers-conformance.js";
+import { OPEN_TEST_LEVELS, TEST_LEVELS } from "../../test/declared-types.js";
 import { describeEngineFields, ENGINE_FIELDS_DOMAINS } from "../../test/engine-fields-conformance.js";
 import { SqliteQuadLayer, storeFullStatement, storeLimitRefusal, storeLayoutRefusal, storeShapeRefusal } from "./sqlite-quad-layer.js";
 import { UNITS_PER_TRANSACTION } from "../pipelines/write-many.js";
@@ -29,6 +30,10 @@ const storeOf = (path: string, opts: { wal: boolean; disposable: boolean; bound:
 
 describeQuadStore("SqliteQuadLayer (:memory:)", () => storeOf(":memory:", { wal: false, disposable: false, bound: BOUND }), {
 	nature: { discards: true, searches: false, bounds: true },
+});
+describeStoreWriters("SqliteQuadLayer (:memory:)", (domains) => {
+	const layer = new SqliteQuadLayer({ path: ":memory:", wal: false, disposable: false, bound: BOUND, shapes: {} });
+	return new QuadStore(newStoreChain(), OPEN_TEST_LEVELS, () => readDeclarationsOf(domains), undefined, layer);
 });
 
 describeEngineFields("SQLite", () => storeOver(new SqliteQuadLayer({ path: ":memory:", wal: false, disposable: false, bound: BOUND, shapes: {} }), ENGINE_FIELDS_DOMAINS));

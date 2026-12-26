@@ -12,7 +12,7 @@ import {
 	NODE_KEY,
 	unitRefusal,
 	WRITE_VERB,
-	type TNode,
+	type TMergeNode,
 	type TRemoval,
 	type TUnitRefused,
 	type TUnitRemoved,
@@ -190,7 +190,7 @@ export async function writeAll(store: Pick<TWritePort, "writeMany">, units: read
 }
 
 /** Merges `nodes` through `store.writeMany` as `writeAll` writes its units, and returns the id of each node's record, in their order. */
-export const mergeAll = (store: Pick<TWritePort, "writeMany">, nodes: readonly TNode[]): Promise<string[]> =>
+export const mergeAll = (store: Pick<TWritePort, "writeMany">, nodes: readonly TMergeNode[]): Promise<string[]> =>
 	writeAll(
 		store,
 		nodes.map((node) => ({ verb: WRITE_VERB.merge, node })),

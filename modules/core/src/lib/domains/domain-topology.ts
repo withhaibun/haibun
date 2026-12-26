@@ -423,7 +423,7 @@ export type THypermediaTopology = {
 	keepsRevisions?: true;
 	/**
 	 * Set where a record of the type isn't changed once it is written, since what others wrote depends on what it states: a store refuses a write
-	 * that states another value of a field than the record holds (`editedParts`). A write leaves the record's time as it was first written, and
+	 * that changes a field or an edge of the record, or what it owns (`RecordChanges`). A write leaves the record's time as it was first written, and
 	 * restricts its level and never opens it, so a reader of a wider level writes another record. Absent means a write changes the fields it states.
 	 */
 	writtenOnce?: true;

@@ -17,7 +17,7 @@ describe("the owned parts whose text is their owner's", () => {
 		expect(isRepresentation({ id: "identifier", content: "content", mediaType: "mediaType" })).toBe(true);
 	});
 
-	it("doesn't hold a type with a name of its own, as a File an Email owns", () => {
+	it("doesn't hold a type with a name of its own, as a File", () => {
 		expect(isRepresentation({ id: "identifier", name: "name", mimeType: "mediaType", bodyMarkdown: "content" })).toBe(false);
 	});
 

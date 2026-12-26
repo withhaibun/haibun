@@ -1,5 +1,5 @@
 /**
- * Reads which models took part in a record from the influences its store links it to (`writtenParts`). A store states each link itself and keeps it as other writers change the record, so a
+ * Reads which models took part in a record from the influences its store links it to (`RecordChanges`). A store states each link itself and keeps it as other writers change the record, so a
  * record that links none is one no model took part in.
  */
 import { isAboveOutside, runReadingAsTheInstance } from "../../domains/capability-context.js";

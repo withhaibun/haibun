@@ -37,7 +37,7 @@ import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { textDigestOf } from "../../domains/body-digest.js";
 import { AccessLevelSchema, LinkRelations, SEQ_PATH_LABEL, textName, type AccessLevel, type TRecordKey } from "../../domains/resources.js";
-import { ACCESS_BROADEST_FIRST } from "../../domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, statedLevel } from "../../domains/access-levels.js";
 
 /** The field that names a record, which a type that names its records from a text states from it. */
 const NAME = LinkRelations.NAME.rel;
@@ -76,6 +76,9 @@ export function leveledNode(node: Readonly<Record<string, unknown>> & { readonly
  *  or a reference, and whether the edge replaces the record's earlier edges of the relation. */
 export type TUnitEdge = TEdgeWrite & { readonly rel: string; readonly label: string; readonly id: string };
 
+/** An edge of a record: its relation, and the type and the id of the record it reaches. */
+export type TEdgeName = Pick<TUnitEdge, "rel" | "label" | "id">;
+
 /** One record a unit writes: its type, its id, the fields the node states with its level, and its edges. A part whose node names its
  *  record by `@id` and its level alone writes its edges, and a store that doesn't hold the record holds a reference in its place
  *  until a write of the record replaces it. `iri` is the `@id` the node states, which a page holds with the record it served. */
@@ -84,6 +87,8 @@ export type TPart = TRecordName & {
 	readonly edges: readonly TUnitEdge[];
 	/** Each relation the part removes every edge of, since the node states its edge field as null or as an empty list. */
 	readonly removes?: readonly string[];
+	/** Each held edge the part removes alone, as a removal of one edge states it. */
+	readonly drops?: readonly TEdgeName[];
 	readonly iri?: string;
 	/** The record and the content fields a Body holds, for a Body the unit writes from a record's content fields. */
 	readonly contentOf?: TPartChanges;
@@ -406,7 +411,7 @@ function partsOf(
 			if (!reaches(declared, toLabel)) throw refusalError(fieldRefusal(key, EDGE_RANGE_ISSUE), embeddedTypeRefusal(label, key, ranges, toLabel));
 			const embedded = partsOf(target, toLabel, declarationOf, verb, provenance);
 			owned.push(...embedded.owned, embedded.part);
-			addEdge(part, { rel: key, label: toLabel, id: embedded.part.id, ...edgeWriteOf({ reference: false, functional }) });
+			addEdge(part, { rel: key, label: toLabel, id: embedded.part.id, ...edgeWriteOf({ reference: false, functional, owns: true }) });
 		}
 	}
 	// A text the type indexes by its digest is written with its digest.
@@ -471,21 +476,49 @@ export function changedFields({ fields }: TPart, held: Readonly<Record<string, u
 }
 
 /** Whether a part writes the edge a held quad states. A write that replaces a relation's edges keeps those it states itself. */
-export const statesEdge = ({ edges }: Pick<TPart, "edges">, { predicate, objectType, object }: Pick<TQuad, "predicate" | "objectType" | "object">): boolean =>
+export const statesEdge = ({ edges }: { readonly edges: readonly TEdgeName[] }, { predicate, objectType, object }: Pick<TQuad, "predicate" | "objectType" | "object">): boolean =>
 	edges.some(({ rel, label, id }) => rel === predicate && label === objectType && id === object);
 
-/** Whether a part states nothing a store doesn't hold of its record, as the quads `held` are what the store holds of it: each field it
- *  states equals the held field, the level included, and each edge it states is held, a replacing edge beside no other held edge of its
- *  relation. A store writes nothing for such a part and leaves its record's version, so a writer that read the record isn't refused. */
-export function restatesHeld(part: TPart, held: readonly TQuad[], idField: string): boolean {
+/** What a store holds of a part's record, as a write of the part compares it: its fields, its level, whether it holds an edge, and whether it holds an edge of a relation that
+ *  the part doesn't state. */
+export type THeldContent = {
+	readonly fields: Readonly<Record<string, unknown>>;
+	readonly level: AccessLevel;
+	readonly holds: (edge: TEdgeName) => boolean;
+	readonly holdsOther: (rel: string) => boolean;
+};
+
+/** Returns the fields of a part whose value differs from what a store holds of its record, the level included. */
+export const changedFieldsIn = (part: TPart, held: Pick<THeldContent, "fields" | "level"> | undefined, idField: string): string[] =>
+	changedFields(part, held === undefined ? undefined : { ...held.fields, [LEVEL]: held.level }, idField);
+
+/** Returns the fields and the relations of its record that a write of a part changes: each field whose value differs, and each relation of which the part states an edge the store doesn't
+ *  hold, or removes one it holds. A write that restates what the store holds changes none, so the store writes nothing for it and leaves its record's version. Every comparison of a write
+ *  with what a store holds is this one. */
+export function changedKeys(part: TPart, held: THeldContent | undefined, idField: string): string[] {
+	const others = (rel: string): boolean => held?.holdsOther(rel) === true;
+	const stated = part.edges.filter((edge) => held?.holds(edge) !== true || (edge.replaces && others(edge.rel))).map(({ rel }) => rel);
+	const dropped = (part.drops ?? []).map(({ rel }) => rel);
+	return [...new Set([...changedFieldsIn(part, held, idField), ...stated, ...dropped, ...(part.removes ?? []).filter(others)])];
+}
+
+/** Returns what the quads `held` state of a part's record, or undefined where there are none. */
+export function heldContentOf(part: TPart, held: readonly TQuad[]): THeldContent | undefined {
 	const [first] = held;
-	if (first === undefined) return false;
-	const fields = { ...Object.fromEntries(held.filter((q) => !q.objectType).map((q) => [q.predicate, q.object])), [LEVEL]: first.accessLevel };
+	if (first === undefined) return undefined;
 	const edges = held.filter((q) => q.objectType !== undefined);
-	const edgeHeld = ({ rel, id }: TUnitEdge) => edges.some((q) => q.predicate === rel && q.object === id);
-	const otherEdge = ({ rel }: TUnitEdge) => edges.some((q) => q.predicate === rel && !statesEdge(part, q));
-	const removesHeld = part.removes?.some((rel) => edges.some((q) => q.predicate === rel)) === true;
-	return !removesHeld && changedFields(part, fields, idField).length === 0 && part.edges.every((edge) => edgeHeld(edge) && !(edge.replaces && otherEdge(edge)));
+	return {
+		fields: Object.fromEntries(held.filter((q) => q.objectType === undefined).map((q) => [q.predicate, q.object])),
+		level: statedLevel(first.accessLevel),
+		holds: ({ rel, label, id }) => edges.some((q) => q.predicate === rel && q.objectType === label && q.object === id),
+		holdsOther: (rel) => edges.some((q) => q.predicate === rel && !statesEdge(part, q)),
+	};
+}
+
+/** Whether a part changes nothing of its record, as the quads `held` are what the store holds of it. */
+export function restatesHeld(part: TPart, held: readonly TQuad[], idField: string): boolean {
+	const content = heldContentOf(part, held);
+	return content !== undefined && changedKeys(part, content, idField).length === 0;
 }
 
 /** Returns the node of a record a store holds: its type and its fields, as a write of it states them. */

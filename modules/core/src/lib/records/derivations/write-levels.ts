@@ -39,6 +39,14 @@ export const unreadLevelRefusal = (name: TRecordName): string =>
 const unreadLevelRefused = (name: TRecordName): CausedRefusal =>
 	new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: name.label, id: name.id } }, typeCollectionRemedy(name.label), unreadLevelRefusal(name));
 
+/** The message of `unreadOwnerRefused`. */
+export const unreadOwnerRefusal = (name: TRecordName): string =>
+	`${curieOf(name)} isn't a record this call changes by itself. Make the call with an action that reads the record and each record it is part of`;
+
+/** The refusal of a change of an owned record whose owner the caller doesn't read. It states the cause that a record the store doesn't hold states, and doesn't name the owner. */
+export const unreadOwnerRefused = (name: TRecordName): CausedRefusal =>
+	new CausedRefusal({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: name.label, id: name.id } }, typeCollectionRemedy(name.label), unreadOwnerRefusal(name));
+
 /**
  * Returns `unit` with the level each part is written at: the one it states, or the one its store holds the record at where a merge keeps
  * it. `heldLevelOf` reads the held level in the transaction that writes the unit, so a write between the caller's read and the merge keeps

@@ -915,7 +915,7 @@ export const ownedEdgesOf = (edges: Readonly<Record<string, { owns?: boolean }>>
 /**
  * Whether a type with the relations `rels` is a representation: it declares a `content` and a media type and no name of its own.
  * X-DECISION: the text of an owned part that is a representation is its owner's, searched and read with the owner. An owned type with
- * a name of its own keeps its own search rows, and File, which an Email owns as an attachment, is the case it keeps.
+ * a name of its own keeps its own search rows.
  */
 export const isRepresentation = (rels: Readonly<Record<string, string>>): boolean => {
 	const held = new Set(Object.values(rels));

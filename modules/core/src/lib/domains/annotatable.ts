@@ -8,7 +8,7 @@
 // U-DECISION: annotatability is derived from the declarations, replacing the topology's opt-in `annotatable` trait, so every type a
 // person reads, an Action, a Person, a Proposal, a credential or an EARL assertion of a test among them, offers its reactions and
 // tags without a list to keep. A record of what actuality did is read and discussed, so `observesActuality` alone doesn't exclude it,
-// and a record another owns, as an email owns its attachments, is read for itself where it is a File, so owning alone doesn't either.
+// and a record another owns can have a name of its own and be read for itself, so owning alone doesn't either.
 import type { TDomainDefinition } from "./domain-definition.js";
 import { contentFieldsOf, relOfProperty, type THypermediaTopology } from "./domain-topology.js";
 import { isPersisted, isSubPropertyOf, LinkRelations } from "./resources.js";

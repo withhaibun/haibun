@@ -10,15 +10,21 @@ type TEdgeTarget = (typeof EDGE_TARGET)[keyof typeof EDGE_TARGET];
 
 /** How a write states an edge it reaches through a declaration: whether its target is held or a reference, and whether the edge
  *  replaces the record's earlier edges of its relation. Every store reads it from the edge's declaration. */
-export type TEdgeWrite = { readonly target: TEdgeTarget; readonly replaces: boolean; readonly boundsLevel?: true };
+export type TEdgeWrite = { readonly target: TEdgeTarget; readonly replaces: boolean; readonly boundsLevel?: true; readonly owns?: true };
 
 /** Returns how a write states an edge its type declares: an edge declared `reference` reaches a record the store may not hold,
- *  another reaches a held record, an edge declared `functional` replaces the record's edge to any other, and an edge declared
- *  `boundsLevel` bounds the record's level by its target's. */
-export const edgeWriteOf = ({ reference, functional, boundsLevel }: Pick<TEdgeDeclaration, "reference" | "functional"> & { boundsLevel?: boolean }): TEdgeWrite => ({
+ *  another reaches a held record, an edge declared `functional` replaces the record's edge to any other, an edge declared
+ *  `boundsLevel` bounds the record's level by its target's, and an edge declared `owns` reaches a part of the record. */
+export const edgeWriteOf = ({
+	reference,
+	functional,
+	boundsLevel,
+	owns,
+}: Pick<TEdgeDeclaration, "reference" | "functional"> & Partial<Pick<TEdgeDeclaration, "boundsLevel" | "owns">>): TEdgeWrite => ({
 	target: reference ? EDGE_TARGET.reference : EDGE_TARGET.held,
 	replaces: functional,
 	...(boundsLevel === true ? { boundsLevel: true } : {}),
+	...(owns === true ? { owns: true } : {}),
 });
 
 /** What a write reads of an edge's declaration: the types it reaches, whether it owns its target, reaches a record the store may
@@ -44,16 +50,17 @@ export type TEdgeDeclaration = {
 /** Whether an edge reaches a record of the type `label`: one of its ranges, or any type where its range is open. */
 export const reaches = ({ ranges }: Pick<TEdgeDeclaration, "ranges">, label: string): boolean => ranges.length === 0 || ranges.includes(label);
 
-/** Returns the edges whose records depend on a record of the type `target` (`dependent`), each as the type that declares it and its relation, among
- *  the types `labels`, whose declared edges `edgesOf` returns. */
-export const dependentEdges = (
+/** Returns the edges that reach a record of the type `target` and whose declarations state `states`, each as the type that declares it and its relation, among the types `labels`, whose
+ *  declared edges `edgesOf` returns: the records that depend on the target (`dependent`), or those that own it (`owns`). */
+export const edgesStating = (
+	states: "dependent" | "owns",
 	target: string,
 	labels: readonly string[],
 	edgesOf: (label: string) => Readonly<Record<string, TEdgeDeclaration>> | undefined,
 ): { readonly label: string; readonly rel: string }[] =>
 	labels.flatMap((label) => {
 		const edges = edgesOf(label);
-		return edges === undefined ? [] : Object.entries(edges).flatMap(([rel, declared]) => (declared.dependent && reaches(declared, target) ? [{ label, rel }] : []));
+		return edges === undefined ? [] : Object.entries(edges).flatMap(([rel, declared]) => (declared[states] && reaches(declared, target) ? [{ label, rel }] : []));
 	});
 
 /** What a write reads of a type's declaration: the field that identifies a record, the fields its schema holds, the fields that
