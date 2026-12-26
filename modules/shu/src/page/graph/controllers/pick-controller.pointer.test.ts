@@ -4,9 +4,11 @@
  * the camera and never grabs the node, and a pointer moving over the canvas without a press doesn't move a node. The ray is cast
  * through a stand-in for the scene's THREE that hits every pick target, so each case is the event handling alone.
  */
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { PickController, type TPickThree } from "./pick-controller.js";
 import { RenderContext } from "../components/render-context.js";
+import { ndcToClient } from "../derivations/project.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 import type { TSceneCamera } from "../ports.js";
 
@@ -47,12 +49,13 @@ const hittingThree = (): TPickThree => {
 	} as unknown as TPickThree;
 };
 
-function attached() {
+const FACING = { updateMatrixWorld: () => undefined, getWorldDirection: () => ({ x: 0, y: 0, z: -1 }) } as unknown as TSceneCamera;
+
+function attached({ three, camera } = { three: hittingThree, camera: FACING }) {
 	const target = { position: { x: 0, y: 0, z: 0, set: () => undefined }, scale: { x: 1, y: 1, set: () => undefined } };
 	const node: FGNode = { id: "a", name: "a", type: "Email", x: 10, y: 20, z: 0, __visual: { object: target, pickTarget: target } as unknown as FGNode["__visual"] };
 	const nodeMap = new Map([[node.id, node]]);
 	const canvas = document.createElement("canvas");
-	const camera = { updateMatrixWorld: () => undefined, getWorldDirection: () => ({ x: 0, y: 0, z: -1 }) } as unknown as TSceneCamera;
 	const world = new RenderContext<FGNode, FGLink>({
 		camera: () => camera,
 		controls: () => undefined,
@@ -68,7 +71,7 @@ function attached() {
 	let moves = 0;
 	const pick = new PickController({
 		world,
-		three: hittingThree,
+		three,
 		drag: {
 			hold: () => undefined,
 			freeze: () => undefined,
@@ -131,5 +134,28 @@ describe("a pointer moving over the canvas without a press", () => {
 		expect(getHovered()).toBe(node);
 		canvas.dispatchEvent(new PointerEvent("pointerleave"));
 		expect(getHovered()).toBeUndefined();
+	});
+});
+
+describe("the place on a flat map under the pointer", () => {
+	const RECT = { left: 0, top: 0, width: 1280, height: 720 };
+	const ON_MAP = { x: 60, y: -25, z: 0 };
+	const over = (aspect: number): THREE.PerspectiveCamera => {
+		const camera = new THREE.PerspectiveCamera(50, aspect, 0.1, 10_000);
+		camera.position.set(20, 10, 300);
+		return camera;
+	};
+	const expanded = over(620 / 340);
+	expanded.setViewOffset(620, 340, -310, -240, RECT.width, RECT.height);
+	it.each([
+		["the picture fills the canvas", over(RECT.width / RECT.height)],
+		["the map is expanded in place, so its camera draws more of the same picture", expanded],
+	])("is the place the camera draws at that pixel where %s", (_name, camera) => {
+		const { pick, canvas } = attached({ three: () => THREE as unknown as TPickThree, camera: camera as unknown as TSceneCamera });
+		canvas.getBoundingClientRect = () => RECT as DOMRect;
+		camera.updateMatrixWorld(true);
+		const { x, y } = ndcToClient(new THREE.Vector3(ON_MAP.x, ON_MAP.y, ON_MAP.z).project(camera), RECT);
+		const at = pick.groundAt({ clientX: x, clientY: y } as MouseEvent);
+		expect(Math.hypot((at?.x ?? Number.NaN) - ON_MAP.x, (at?.y ?? Number.NaN) - ON_MAP.y)).toBeLessThan(1e-6);
 	});
 });

@@ -56,7 +56,7 @@ import type { TDrawnLabel } from "../derivations/readable-labels.js";
 import { chipTextHeight } from "../derivations/layout-forces.js";
 import type { TRect } from "../machines/camera.js";
 import { neighbourhoodOf, OFFSCREEN_CHIP_HEIGHT, offscreenChipWidth } from "../derivations/offscreen-layout.js";
-import { cameraBasis, clientToNdc, ndcToClient, type TCanvasRect, type TPxBox, type TScreen } from "../derivations/project.js";
+import { cameraBasis, ndcToClient, type TCanvasRect, type TPxBox, type TScreen } from "../derivations/project.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement, refusalShown } from "../../controllers/element-controller.js";
@@ -553,7 +553,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		clock: this.#parts.clock,
 		offscreen: this.offscreenObjects,
 		found: this.searchOverlay,
-		canvasRect: () => this.fgCanvas?.getBoundingClientRect(),
 		groundPressed: () => this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.GROUND_PRESSED, { bubbles: true, composed: true })),
 		nodeMap: () => this.nodeMap,
 		links: () => this.currentLinks,
@@ -567,7 +566,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		updateHoverInfo: (n) => this.updateHoverInfo(n),
 		applyFocus: () => this.applyFocus(),
 		open: (n, e) => this.onNodeClick(n, e),
-		pickRegion: (point, rect) => this.#pickMapRegion(point, rect),
+		pickRegion: (e): FGNode | undefined => {
+			const at = this.pick.groundAt(e);
+			const id = at === null ? undefined : this.#spatial.pickShape(at.x, at.y);
+			return id === undefined ? undefined : this.nodeMap.get(id);
+		},
 		releaseDataPin: (id) => {
 			this.dataPinnedIds = this.dataPinnedIds.filter((x) => x !== id);
 		},
@@ -1837,25 +1840,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.requestUpdate();
 		}
 		return frame;
-	}
-
-	/** Intersects a pointer ray with the `z = 0` plane and returns the containing region's graph node, if supported. */
-	#pickMapRegion(point: TClientPoint, rect: DOMRect): FGNode | undefined {
-		if (this.#spatial.frame?.hasPickableShapes !== true) return undefined;
-		const cam = this.fgCamera;
-		const m = cam?.matrixWorld?.elements;
-		if (cam === undefined || m === undefined) return undefined;
-		const ndc = clientToNdc(point, rect);
-		const { right, up, back } = cameraBasis(m);
-		const tanHalf = Math.tan((cam.fov * Math.PI) / 360);
-		const rx = -back.x + ndc.x * tanHalf * cam.aspect * right.x + ndc.y * tanHalf * up.x;
-		const ry = -back.y + ndc.x * tanHalf * cam.aspect * right.y + ndc.y * tanHalf * up.y;
-		const rz = -back.z + ndc.x * tanHalf * cam.aspect * right.z + ndc.y * tanHalf * up.z;
-		if (Math.abs(rz) < 1e-6) return undefined;
-		const t = -m[14] / rz;
-		if (t <= 0) return undefined;
-		const hitId = this.#spatial.pickShape(m[12] + t * rx, m[13] + t * ry);
-		return hitId === undefined ? undefined : this.nodeMap.get(hitId);
 	}
 
 	/** Keeps the held record at its pre-transition screen pixel during and at the end of a view switch. */

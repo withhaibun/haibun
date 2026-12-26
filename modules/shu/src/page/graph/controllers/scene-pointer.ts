@@ -21,7 +21,6 @@ export type TScenePointerDeps = {
 	offscreen: Pick<OffscreenObjects, "show" | "leave" | "keep" | "hide" | "pick" | "testPointer">;
 	/** The marks of the found nodes that a search states. */
 	found: Pick<OffscreenObjects, "pick" | "testPointer">;
-	canvasRect: () => DOMRect | undefined;
 	nodeMap: () => Map<string, FGNode>;
 	links: () => readonly FGLink[];
 	hoverId: () => string | null;
@@ -35,7 +34,7 @@ export type TScenePointerDeps = {
 	/** The click opens the node's column. */
 	open: (node: FGNode, e: MouseEvent) => void;
 	/** Optional hit test for region polygons drawn behind nodes on the flat map plane. */
-	pickRegion?: (point: { x: number; y: number }, rect: DOMRect) => FGNode | undefined;
+	pickRegion?: (e: MouseEvent) => FGNode | undefined;
 	/** The click was on empty space. */
 	groundPressed: () => void;
 	/** A node the reader dropped no longer follows the data pin. */
@@ -95,10 +94,9 @@ export class ScenePointer {
 	}
 
 	readonly clicked = (node: FGNode | undefined, e: MouseEvent): void => {
-		const { canvasRect, open, selectedId } = this.deps;
+		const { open, selectedId } = this.deps;
 		this.clearGrace();
-		const rect = canvasRect();
-		const chosen = this.#marks(node, e, (marks, ...at) => marks.pick(...at)) ?? node ?? (rect && this.deps.pickRegion?.({ x: e.clientX, y: e.clientY }, rect));
+		const chosen = this.#marks(node, e, (marks, ...at) => marks.pick(...at)) ?? node ?? this.deps.pickRegion?.(e);
 		if (chosen) {
 			this.#about = null; // the chosen record becomes the selected one, whose marks show from then on
 			return open(chosen, e);

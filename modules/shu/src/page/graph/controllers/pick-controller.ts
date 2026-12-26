@@ -234,10 +234,19 @@ export class PickController {
 	}
 
 	/** Where the pointer ray crosses the plane, in graph coordinates, or null when the ray misses it at a grazing angle. */
-	#pointerPlaneHit(e: PointerEvent, plane: TPlane): Vec3 | null {
+	#pointerPlaneHit(e: MouseEvent, plane: TPlane): Vec3 | null {
 		const T = this.deps.three();
 		const ray = this.#pointerRay(e);
 		return T && ray ? ray.ray.intersectPlane(plane, new T.Vector3()) : null;
+	}
+
+	/** Where the pointer is on the plane a flat map is drawn on, `z = 0`, or null when its ray misses the plane. */
+	groundAt(e: MouseEvent): Vec3 | null {
+		const T = this.deps.three();
+		if (!T) return null;
+		const ground = new T.Plane();
+		ground.setFromNormalAndCoplanarPoint(new T.Vector3(0, 0, 1), new T.Vector3());
+		return this.#pointerPlaneHit(e, ground);
 	}
 
 	/** The node whose pick target is under the pointer, cast at the press so a drag or an orbit never waits on the cursor's

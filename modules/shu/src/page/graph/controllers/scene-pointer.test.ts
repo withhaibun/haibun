@@ -11,7 +11,6 @@ beforeEach(() => {
 afterEach(() => page.teardown());
 
 const placed = (id: string) => ({ id, x: 1, y: 2, z: 3 }) as unknown as FGNode;
-const rect = {} as DOMRect;
 const AT = { clientX: 0, clientY: 0 } as PointerEvent;
 /** Marks that no pointer hits, and marks whose chip of `id` every pointer hits. */
 const noMark: TScenePointerDeps["found"] = { pick: () => undefined, testPointer: () => ({ kind: "miss" }) };
@@ -46,7 +45,6 @@ function pointerOf(patch: Partial<TScenePointerDeps> = {}) {
 			hide: () => void calls.hidden++,
 		},
 		found: noMark,
-		canvasRect: () => rect,
 		nodeMap: () => nodes,
 		links: () => [{ source: "a", target: "b", predicate: "knows" }],
 		hoverId: () => hover,
