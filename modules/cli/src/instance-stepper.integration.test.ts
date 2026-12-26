@@ -390,7 +390,7 @@ describe("restarting an instance", () => {
 		nodeFS.writeFileSync(config, JSON.stringify({ steppers: [] }));
 		const starting = (where: string) =>
 			runInCall(callerAt({ principal: "did:key:zCaller", held: RUN_AUTHORITY }), () =>
-				(stepper().steps.startInstance.action as (a: { where: string; port: number; hostId: number }) => Promise<TResult>)({ where, port: 8298, hostId: 9 }),
+				(stepper([]).steps.startInstance.action as (a: { where: string; port: number; hostId: number }) => Promise<TResult>)({ where, port: 8298, hostId: 9 }),
 			);
 		await expect(starting(unlisted)).rejects.toThrow(untrackedPlaceRefusal("start instance", unlisted));
 		await expect(starting(`${listed.dir},${unlisted}`)).rejects.toThrow(untrackedPlaceRefusal("start instance", unlisted));
@@ -403,6 +403,18 @@ describe("restarting an instance", () => {
 		const added = path.join(listed.dir, "features", "added.feature");
 		nodeFS.writeFileSync(added, "Feature: added\n");
 		await expect(starting(listed.dir), "a feature written beside the ones git tracks").rejects.toThrow(untrackedPlaceRefusal("start instance", listed.dir));
+		expect(forked).not.toHaveBeenCalled();
+		forked.mockRestore();
+	});
+
+	it("refuses a caller other than the instance itself a group that git tracks in a directory a step may write, since a step can have changed its config", async () => {
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
+		const { dir } = aGroup();
+		execFileSync("git", ["add", "."], { cwd: dir, env: gitEnv() });
+		const starting = runInCall(callerAt({ principal: "did:key:zCaller", held: RUN_AUTHORITY }), () =>
+			(stepper([dir]).steps.startInstance.action as (a: { where: string; port: number; hostId: number }) => Promise<TResult>)({ where: dir, port: 8298, hostId: 9 }),
+		);
+		await expect(starting).rejects.toThrow(untrackedPlaceRefusal("start instance", dir));
 		expect(forked).not.toHaveBeenCalled();
 		forked.mockRestore();
 	});
@@ -686,7 +698,7 @@ describe("a start the recorded outcome refuses", () => {
 	it("doesn't fork a run whose features have a recorded failure against their present dependencies, and records the skip as a fact of the store", async () => {
 		const { dir, config } = aGroup();
 		execFileSync("git", ["add", "."], { cwd: dir, env: gitEnv() });
-		const supervisor = stepper();
+		const supervisor = stepper([]);
 		const own = ownEvidencePorts(supervisor.getWorld().shared.getStore());
 		const read = await launchReadOf(runCommandOf(["-c", config, dir, ""], dir, fileSystem), runEnvironment({}, 0, false, DEFAULT_HOST_ID, []), own);
 		await recordOutcome(read.verification as never, config, STATUS.failed, own.ownEvidence);
@@ -872,7 +884,7 @@ describe("the records of a run's levels", () => {
 		const performerOf = async (called: (start: () => Promise<TResult>) => Promise<TResult>) => {
 			const child = aChild({});
 			const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => child);
-			const s = stepper();
+			const s = stepper([]);
 			const start = () => (s.steps.startRun.action as (a: Record<string, unknown>) => Promise<TResult>)({ where: dir, filter: "", from: "", port: 0, run: "a-run", hostId: 0 });
 			expect(await called(start)).toMatchObject({ ok: true });
 			forked.mockRestore();
@@ -1144,7 +1156,7 @@ describe("a start under a capability's caveats", () => {
 	const refusedBy = (caveat: TOpeningCaveat, stated: string) => caveatRefusal(CAVEATED_ACTION.spawn, caveat, stated);
 	/** A supervisor whose children serve once they are forked, the calls of its processes, and a directory whose config states `moduleOptions`. */
 	const supervising = (moduleOptions: Record<string, string> = {}) => {
-		const supervisor = stepper();
+		const supervisor = stepper([]);
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild());
 		const probed = vi.spyOn(supervisorPorts.processes, "occupant").mockResolvedValue(undefined);
 		const terminated = vi.spyOn(supervisorPorts.processes, "terminate").mockResolvedValue();
@@ -1207,7 +1219,7 @@ describe("a start in a model's turn that reads above public", () => {
 	afterEach(() => vi.restoreAllMocks());
 
 	it("is refused for each step that starts a haibun process, before one is forked or ended", async () => {
-		const supervisor: AStepper = stepper();
+		const supervisor: AStepper = stepper([]);
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild());
 		const terminated = vi.spyOn(supervisorPorts.processes, "terminate").mockResolvedValue();
 		vi.spyOn(supervisorPorts.processes, "occupant").mockResolvedValue(undefined);
@@ -1350,7 +1362,8 @@ describe("provisioning a peer space", () => {
 	});
 
 	it("refuses a space outside a caveat of its call before it writes the space's directory, so a provision without that caveat starts the space", async () => {
-		const { spacesDir, forked, provision } = supervising(8466);
+		const { world, spacesDir, forked, provision } = supervising(8466);
+		world.options = reachingFiles({ write: [] });
 		const held = [...Object.values(SUPERVISOR_CAPABILITIES), CAVEATED_ACTION.spawn];
 		vi.spyOn(supervisorPorts, "isTrackedPlace").mockReturnValue(true);
 		const ports: TOpeningCaveat = { type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 };
@@ -1361,7 +1374,8 @@ describe("provisioning a peer space", () => {
 
 	it("refuses a space in a model's turn that reads above public, before it writes the space's directory", async () => {
 		vi.spyOn(supervisorPorts, "isTrackedPlace").mockReturnValue(true);
-		const { spacesDir, forked, provision } = supervising(8467);
+		const { world, spacesDir, forked, provision } = supervising(8467);
+		world.options = reachingFiles({ write: [] });
 		await expect(inHeldTurn(() => provision())).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.sendsAbove } });
 		expect([nodeFS.existsSync(spacesDir), forked.mock.calls.length]).toEqual([false, 0]);
 	});

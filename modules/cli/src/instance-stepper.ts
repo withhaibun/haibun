@@ -323,17 +323,17 @@ function stoppedBeforeServing(dir: string, child: ChildProcess, { actuality, unr
 const runStopped = (held: TRun): string | undefined =>
 	held.ended !== null ? `it exited with code ${held.ended}` : actualityEnded(held.outcome.actuality) ? "its features ended" : undefined;
 
-/** Why a call doesn't start what `named` holds: git doesn't track it, so a file that steps can write, such as a kept file or a mail's attachment, may name steppers whose code a
- *  start would run with all of the instance's authority. */
+/** Why a call doesn't start what `named` holds: git doesn't track it or a step may write it, so a file that a step wrote, such as a kept file or a mail's attachment, may name steppers
+ *  whose code a start would run with all of the instance's authority. */
 export const untrackedPlaceRefusal = (doing: string, named: string): string =>
-	`${doing}: git doesn't track every file a run reads from ${named}, and starting from it runs the code its config names with all of this instance's authority. Add them to its repository, or state its directory as ${WRITE_DIRECTORIES} and start it from a feature of this instance`;
+	`${doing}: git doesn't track every file a run reads from ${named}, or a step may write there, and starting from it runs the code its config names with all of this instance's authority. Add them to its repository outside the directories that ${WRITE_DIRECTORIES} states, or state its directory there and start it from a feature of this instance`;
 
 /** Why a caller other than the instance itself doesn't start a run of statements. */
 export const STATEMENTS_OF_CALLER_REFUSAL =
 	"a run executes its statements with all of this instance's authority, so only a feature of this instance states them. Call the steps themselves, which run with the caller's own";
 
-/** Returns the place `named` names, which `locate` finds. Where git doesn't track what a run would read there, it is started for the instance's own work alone (`isOwnWork`), from a
- *  directory that WRITE_DIRECTORIES states. The refusal states `named` alone, and is the one a place that isn't found gives any other caller, so it doesn't learn whether the
+/** Returns the place `named` names, which `locate` finds. In a directory that WRITE_DIRECTORIES states, it is started for the instance's own work alone (`isOwnWork`), since a step can have
+ *  written what a run would read there. Anywhere else, git tracks what a run would read there. The refusal states `named` alone, and is the one a place that isn't found gives any other caller, so it doesn't learn whether the
  *  host has the place or a package, or where. The export of an installed package is taken as it is; one of a workspace's own package is judged as a path is. */
 function admittedPlace(world: TWorld, doing: string, named: string, locate: () => string): string {
 	const refusal = refusalError(fieldRefusal(RUN_FIELD.where, untrackedPlaceRefusal(doing, named)));
@@ -343,10 +343,10 @@ function admittedPlace(world: TWorld, doing: string, named: string, locate: () =
 	} catch (e) {
 		throw isOwnWork(inCall()) ? e : refusal;
 	}
-	if ((namesPackage(named) && supervisorPorts.isInstalledPlace(place)) || supervisorPorts.isTrackedPlace(place)) return place;
-	const judged = isOwnWork(inCall()) ? hostFilesOf(world).judgedTree(["write"], RUN_FIELD.where, place) : undefined;
-	if (typeof judged !== "string") throw refusal;
-	return path.resolve(judged);
+	const written = hostFilesOf(world).judgedTree(["write"], RUN_FIELD.where, place);
+	if (typeof written === "string" && isOwnWork(inCall())) return path.resolve(written);
+	if (typeof written === "string" || !((namesPackage(named) && supervisorPorts.isInstalledPlace(place)) || supervisorPorts.isTrackedPlace(place))) throw refusal;
+	return place;
 }
 
 /** Returns the bases `where` names, comma-separated as a command line names them: the first a config the child reads, or a directory
