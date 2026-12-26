@@ -4,7 +4,7 @@
  * Shorter prefixes name larger cells, and a box across the 180th meridian compiles to one multi-prefix `startsWith` condition.
  */
 import { LinkRelations } from "../../domains/link-relations.js";
-import { expandedIri, GEO_LAT, GEO_LONG, NAMESPACE, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
+import { expandedIri, GEO_LAT, GEO_LONG, SPATIAL_PREDICATE_TERMS } from "../../domains/vocabularies.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
@@ -31,8 +31,13 @@ export type TGeoBox = { readonly south: number; readonly north: number; readonly
 /** A decoded WGS84 position and its derived cell key. */
 export type TPosition = { readonly latitude: number; readonly longitude: number; readonly cellKey: string };
 
-/** Result of projecting a record to a coarser place cell with every declared and vocabulary spatial field removed. */
-export type TCoarserPlace = { readonly record: Record<string, unknown>; readonly cellKey: string | undefined; readonly bounds: TGeoBox | undefined };
+/** A record with a coarser place: the fields it keeps, the declared relations it leaves out, and the cell that stands for its place. */
+export type TCoarserPlace = {
+	readonly record: Record<string, unknown>;
+	readonly leftOut: readonly string[];
+	readonly cellKey: string | undefined;
+	readonly bounds: TGeoBox | undefined;
+};
 
 /** Compact IRIs, expanded IRIs, and canonical `LinkRelations` names for every term in `SPATIAL_PREDICATE_TERMS`,
  *  so adding a term there strips all spellings and any mapped field. */
@@ -44,13 +49,16 @@ const SPATIAL_PREDICATE_SET: ReadonlySet<string> = (() => {
 	return set;
 })();
 
-/** Alias predicates normalized into canonical `schema:latitude` and `schema:longitude`. */
-const GEO_ALIASES: Readonly<Record<string, string>> = {
-	[GEO_LAT]: LinkRelations.LATITUDE.rel,
-	[`${NAMESPACE.geo}lat`]: LinkRelations.LATITUDE.rel,
-	[GEO_LONG]: LinkRelations.LONGITUDE.rel,
-	[`${NAMESPACE.geo}long`]: LinkRelations.LONGITUDE.rel,
-};
+/** Whether `term`, a relation's name or an IRI in either form, states a place. */
+const statesPlace = (term: string): boolean => SPATIAL_PREDICATE_SET.has(term) || SPATIAL_PREDICATE_SET.has(expandedIri(term) ?? term);
+
+/** The relation that each alias of a coordinate, as a compact or an expanded IRI, is read into. */
+const GEO_ALIASES: Readonly<Record<string, string>> = Object.fromEntries(
+	[
+		{ alias: GEO_LAT, rel: LinkRelations.LATITUDE.rel },
+		{ alias: GEO_LONG, rel: LinkRelations.LONGITUDE.rel },
+	].flatMap(({ alias, rel }) => [alias, expandedIri(alias) ?? alias].map((term) => [term, rel])),
+);
 
 function assertCoordinate(value: number, min: number, max: number, name: string): number {
 	if (!Number.isFinite(value) || value < min || value > max) {
@@ -118,34 +126,26 @@ export function cellKeyOf(latitude: number, longitude: number, precision = MAX_C
 	return key;
 }
 
-/** Truncates `cellKey` to `precision` characters to name its enclosing coarser cell. */
-function coarserCellOf(cellKey: string, precision: number): string {
-	assertPrecision(precision, cellKey.length);
-	return cellKey.slice(0, precision);
-}
+/** Whether `value` is a node, or a list that holds one, which can state a place of its own. */
+const holdsNode = (value: unknown): boolean => [value].flat().some((item) => typeof item === "object" && item !== null);
 
-/** Projects `fields` to a coarser place cell at `precision`, removing every field matching `SPATIAL_PREDICATE_TERMS`
- *  (compact IRI, expanded IRI, canonical `LinkRelations` name, or a declared property or edge relation) and any `spatialCell` index key. */
+/** Projects `fields` to the place cell of `precision` characters, fewer than the whole key has. The record keeps each field that its type declares by a relation that states no place, and
+ *  that holds no node. It leaves out the id, which can state the place or name the exact record, and each field that its type doesn't declare, since nothing states what it means. */
 export function projectCoarserPlace(
 	fields: Readonly<Record<string, unknown>>,
 	declaration: Pick<TReadDeclaration, "rels" | "surface"> | undefined,
 	precision: number,
 ): TCoarserPlace {
-	assertPrecision(precision, MAX_CELL_PRECISION);
-	const propRels = declaration?.rels;
-	const edgeRels = declaration?.surface.rels;
-	const position = positionFromFields(normalizeGeoFields(fields, propRels), propRels);
+	assertPrecision(precision, MAX_CELL_PRECISION - 1);
 	const record: Record<string, unknown> = {};
+	const leftOut = new Set<string>();
 	for (const [key, value] of Object.entries(fields)) {
-		if (key === SPATIAL_CELL_FIELD) continue;
-		if (SPATIAL_PREDICATE_SET.has(key) || SPATIAL_PREDICATE_SET.has(expandedIri(key) ?? key)) continue;
-		const declaredRels = [propRels?.[key], edgeRels?.[key]];
-		if (declaredRels.some((rel) => rel !== undefined && (SPATIAL_PREDICATE_SET.has(rel) || SPATIAL_PREDICATE_SET.has(expandedIri(rel) ?? rel)))) continue;
-		record[key] = value;
+		const rels = [declaration?.rels?.[key], declaration?.surface.rels[key]].filter((rel) => rel !== undefined);
+		if (rels.length > 0 && !holdsNode(value) && !rels.some((rel) => rel === LinkRelations.IDENTIFIER.rel || statesPlace(rel))) record[key] = value;
+		else for (const rel of rels) leftOut.add(rel);
 	}
-	if (position === undefined) return { record, cellKey: undefined, bounds: undefined };
-	const cellKey = coarserCellOf(position.cellKey, precision);
-	return { record, cellKey, bounds: cellBoundsOf(cellKey) };
+	const cellKey = positionFromFields(normalizeGeoFields(fields, declaration?.rels), declaration?.rels)?.cellKey.slice(0, precision);
+	return { record, leftOut: [...leftOut].sort(), cellKey, bounds: cellKey === undefined ? undefined : cellBoundsOf(cellKey) };
 }
 
 /** Decodes a base32 geohash cell key back into its WGS84 bounding box. */

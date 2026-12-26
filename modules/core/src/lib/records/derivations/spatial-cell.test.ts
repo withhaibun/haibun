@@ -88,7 +88,8 @@ describe("spatial-cell", () => {
 		const projected = projectCoarserPlace(fullRecord, eventDecl, 4);
 		expect(projected.cellKey).toBe(cellKeyOf(43.6532, -79.3832).slice(0, 4));
 		expect(projected.bounds).toEqual(cellBoundsOf(projected.cellKey ?? ""));
-		expect(projected.record).toEqual({ id: "p1", name: "Harbourfront" });
+		expect(projected.record).toEqual({ name: "Harbourfront" });
+		expect(projected.leftOut).toEqual([LinkRelations.IDENTIFIER.rel, LinkRelations.LATITUDE.rel, LinkRelations.LONGITUDE.rel, LinkRelations.LOCATION.rel].sort());
 		for (const term of SPATIAL_PREDICATE_TERMS) {
 			expect(term in projected.record, `expected ${term} to be removed`).toBe(false);
 			const expanded = expandedIri(term);
@@ -103,19 +104,40 @@ describe("spatial-cell", () => {
 		// (Real domain registrations already reject punned keys via `punnedKeysRefusal`.)
 		const dualProjected = projectCoarserPlace(
 			{ id: "p3", name: "Dual", dualVenue: "Place:secret-dual" },
-			{ rels: { dualVenue: LinkRelations.TAG.rel }, surface: { label: "EventVenue", properties: {}, references: {}, rels: { dualVenue: LinkRelations.LOCATION.rel } } },
+			{
+				rels: { name: LinkRelations.NAME.rel, dualVenue: LinkRelations.TAG.rel },
+				surface: { label: "EventVenue", properties: {}, references: {}, rels: { dualVenue: LinkRelations.LOCATION.rel } },
+			},
 			4,
 		);
 		expect("dualVenue" in dualProjected.record).toBe(false);
-		expect(dualProjected.record).toEqual({ id: "p3", name: "Dual" });
+		expect(dualProjected.record).toEqual({ name: "Dual" });
 
 		const unplaced = projectCoarserPlace({ id: "p2", name: "Unplaced", ...Object.fromEntries(SPATIAL_PREDICATE_TERMS.map((term) => [term, "secret"])) }, undefined, 4);
 		expect(unplaced.cellKey).toBeUndefined();
 		expect(unplaced.bounds).toBeUndefined();
-		expect(unplaced.record).toEqual({ id: "p2", name: "Unplaced" });
+		expect(unplaced.record, "a record of a type that isn't declared keeps no field").toEqual({});
 
 		expect(() => projectCoarserPlace({ id: "p1" }, PLACE_DECL, 0)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
 		expect(() => projectCoarserPlace({ id: "p1" }, PLACE_DECL, MAX_CELL_PRECISION + 1)).toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+		expect(() => projectCoarserPlace({ id: "p1" }, PLACE_DECL, MAX_CELL_PRECISION), "the whole key is the exact place").toThrow(expect.objectContaining({ name: CAUSED_REFUSAL }));
+	});
+
+	it("keeps of a record with a coarser place only the declared fields that state no place, and no node within one", () => {
+		const declaration = {
+			rels: { ...DECLARED_COORDS, id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, tags: LinkRelations.TAG.rel, content: LinkRelations.CONTENT.rel },
+			surface: PLACE_DECL.surface,
+		};
+		const exact = { latitude: 43.6532, longitude: -79.3832 };
+		const { record, leftOut } = projectCoarserPlace(
+			{ id: "43.6532,-79.3832", name: "Harbour", tags: ["quay"], content: { "@type": "Place", ...exact }, position: "43.6532 -79.3832", "@id": "geo:43.6532,-79.3832", ...exact },
+			declaration,
+			4,
+		);
+		expect(record).toEqual({ name: "Harbour", tags: ["quay"] });
+		expect(leftOut).toEqual([LinkRelations.IDENTIFIER.rel, LinkRelations.CONTENT.rel, LinkRelations.LATITUDE.rel, LinkRelations.LONGITUDE.rel].sort());
+		expect(projectCoarserPlace({ tags: ["quay", { ...exact }] }, declaration, 4).record, "a list that holds a node").toEqual({});
+		expect(JSON.stringify(record)).not.toContain("43.65");
 	});
 
 	it("refuses a persisted type declaring only one of latitude or longitude", () => {
