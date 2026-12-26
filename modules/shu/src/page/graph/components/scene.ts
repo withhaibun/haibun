@@ -520,8 +520,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		worldPerPxAt: (pos) => this.cameraCtl.camera.worldPerPxAt(pos),
 		aim: () => this.cameraCtl.controls?.target,
 		covers: () => {
-			const over = [this.infoEl, this.compassEl, this.querySelector("#polymorphic-axis-legend")].flatMap((el) => (el === null ? [] : [el.getBoundingClientRect()]));
-			return [...this.cameraCtl.covers(), ...over, ...beside()].filter(({ left, right }) => right > left); // a hidden one has no size
+			const over = [this.infoEl, this.compassEl, this.querySelector<HTMLElement>("#polymorphic-axis-legend")].flatMap((el) =>
+				el === null || el.hidden ? [] : [el.getBoundingClientRect()],
+			);
+			return [...this.cameraCtl.covers(), ...over, ...beside()].filter(({ left, right }) => right > left); // one that has no size covers nothing, and a hidden one fades out
 		},
 		shownChanged: () => this.markShown(),
 		decorates: () => this.decorates(),
@@ -649,6 +651,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		markDirty: (cause) => this.markDirty(cause),
 		fed: (links) => {
 			this.currentLinks = links;
+			this.#dropGone();
 			this.emitSceneChanged();
 		},
 		afterFeed: (fresh) => {
@@ -656,7 +659,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			// Re-assert any active focus once the lib has (re)built the sprites for the new data.
 			if (this.hoverSubject || this.selectedSubject) this.reassertFocus();
 			this.frameEmbedScope();
-			for (const marks of this.#offscreenMarks) marks.retain((id) => this.nodeMap.has(id));
 		},
 		beginTween: (from, nodes) => this.layoutTween.begin(from, nodes),
 	});
@@ -942,7 +944,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			laidOut: () => this.nodeLaidOut(),
 		});
 		const obj = visual.object;
-		this.focusCtl.lightBuilt(visual, n.__visual);
+		this.focusCtl.lightBuilt(n, visual);
 		n.__visual = visual;
 		visual.setHighlighted(n.id === this.activeSubject, FULL_BURN); // a rebuilt object re-wears the glow if it is the active node
 		// A mark drawn at several places keeps its size as it is focused, since a scale would move each repeat from its day.
@@ -1285,6 +1287,15 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** States what the picture shows of the nodes in both media: the reading's marks. */
 	private markShown(): void {
 		this.#reading?.mark();
+	}
+
+	/** Ends what the picture shows of a record that left the graph: its marks at the edge, and the hover on it with its panel. */
+	#dropGone(): void {
+		for (const marks of this.#offscreenMarks) marks.retain((id) => this.nodeMap.has(id));
+		if (this.hoverSubject === null || this.nodeMap.has(this.hoverSubject)) return;
+		this.hoverSubject = null;
+		this.updateHoverInfo(null);
+		this.requestFocusAtRest(); // what the hover dimmed lights again
 	}
 
 	/** What the reading states of the objects outside the picture that are marked at its edge. */

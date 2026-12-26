@@ -11,7 +11,7 @@ import { PolymorphicFocus, type FocusDeps } from "./focus-controller.js";
 import { LightTween } from "../machines/light-tween.js";
 import type { TGraphPreview } from "../derivations/focus-policy.js";
 import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
-import type { FGLink, FGNode, LabelVisual, NodeVisual } from "../domains/graph-types.js";
+import type { FGLink, FGNode, LabelVisual, NodeVisual, TEdgeVisual } from "../domains/graph-types.js";
 
 const TIERS = { full: 1, dimmed: 0.15, resting: 0.6 };
 /** A hover pop past this reads as huge rather than readable. */
@@ -93,7 +93,7 @@ function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean; eases?: bool
 			canvas: { left: -1000, top: -1000, width: 2000, height: 2000 },
 			labels: nodes.map((n) => ({ id: n.id, group: n.type, links: 0, textPx: 3 / worldPerPx(), at: { x: (n.x ?? 0) * 10, y: (n.y ?? 0) * 10 }, reach: { x: [0, 10], y: [0, 3] } })),
 		}),
-		glowRamp: () => ["#ffcc88"],
+		glowRamp: () => ["#ffcc88", "#ffdd99"],
 		nodeTiers: TIERS,
 		lineTiers: TIERS,
 		edgeLabelTiers: TIERS,
@@ -296,13 +296,34 @@ describe("the light of a focus", () => {
 		expect([opacity("a"), links[0]?.__label?.opacity]).toEqual([TIERS.resting, TIERS.resting]);
 	});
 
+	it("keeps what the reader put away on its way to dark where the scene builds it again, and lets a newcomer's glow go with it", () => {
+		const { focus, state, byId, links, after, highlighted } = mailbox({ eases: true });
+		focus.seedNewcomerPop(byId("a"));
+		focus.updateHighlight(true);
+		expect(highlighted()).toEqual(["a"]);
+		state.hidden = ["Email"];
+		focus.applyFocus();
+		after(EFFECT_MS.light / 2);
+		const [node, again] = [byId("a"), visual()];
+		focus.lightBuilt(node, again);
+		node.__visual = again;
+		const [link] = links;
+		if (link === undefined) throw new Error("the mailbox holds no link");
+		const edge = { opacity: 1, paint: () => undefined } as unknown as TEdgeVisual;
+		link.__edge = edge;
+		focus.lightEdge(link);
+		focus.updateHighlight(true);
+		after(EFFECT_MS.light);
+		expect([again.opacity, edge.opacity, link.__label?.opacity, highlighted()]).toEqual([0, 0, 0, []]);
+	});
+
 	it("draws a node the scene didn't draw before from dark, and one built again in the light it had", () => {
-		const { focus, light, after } = mailbox({ eases: true });
+		const { byId, focus, light, after } = mailbox({ eases: true });
 		const [first, again] = [visual(), visual()];
-		focus.lightBuilt(first, undefined);
+		focus.lightBuilt({ ...byId("a"), __visual: undefined }, first);
 		expect(first.opacity).toBe(0);
 		after(EFFECT_MS.light / 2);
-		focus.lightBuilt(again, first);
+		focus.lightBuilt({ ...byId("a"), __visual: first }, again);
 		expect(again.opacity).toBe(first.opacity);
 		after(EFFECT_MS.light / 2);
 		expect([again.opacity, light.running]).toEqual([TIERS.resting, false]);

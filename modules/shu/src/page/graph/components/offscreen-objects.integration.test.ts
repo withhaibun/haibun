@@ -198,23 +198,35 @@ test("marks the selected record while something covers its place in the picture"
 	await expect.poll(async () => (await atEdge()).sort()).toEqual(LINKED);
 });
 
-test("takes away the mark of a record as the record leaves the graph, before the layout rests", { timeout: 90_000 }, async () => {
-	await closeToSelected();
-	const [gone, ...kept] = LINKED;
-	if (gone === undefined) throw new Error("no record is linked");
-	const marked = mounted.page.evaluate(
-		({ tag, gone }) =>
-			new Promise<string[]>((resolve) => {
-				const { scene } = document.querySelector(tag) as unknown as { scene: { nodeMap: Map<string, unknown>; offscreenObjects: { shown?: { objects: ReadonlySet<string> } } } };
-				const look = (): void => (scene.nodeMap.has(gone) ? void requestAnimationFrame(look) : resolve([...(scene.offscreenObjects.shown?.objects ?? [])]));
-				look();
-			}),
-		{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, gone },
-	);
-	await mounted.feed(QUADS.filter(({ subject, object }) => subject !== gone && object !== gone));
-	expect((await marked).sort()).toEqual(kept);
-	await mounted.feed(QUADS);
-});
+test.each(["setModel", "arrangeModel"] as const)(
+	"takes away the mark of a record as %s takes the record out of the graph, before the layout rests",
+	{ timeout: 90_000 },
+	async (takes) => {
+		await closeToSelected();
+		const [gone, ...kept] = LINKED;
+		if (gone === undefined) throw new Error("no record is linked");
+		const marked = mounted.page.evaluate(
+			({ tag, gone }) =>
+				new Promise<string[]>((resolve) => {
+					const { scene } = document.querySelector(tag) as unknown as { scene: { nodeMap: Map<string, unknown>; offscreenObjects: { shown?: { objects: ReadonlySet<string> } } } };
+					const look = (): void => (scene.nodeMap.has(gone) ? void requestAnimationFrame(look) : resolve([...(scene.offscreenObjects.shown?.objects ?? [])]));
+					look();
+				}),
+			{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, gone },
+		);
+		await mounted.page.evaluate(
+			({ tag, gone, takes }) => {
+				type TModel = { quads: TQuadFed[]; visibleQuads: TQuadFed[] };
+				const { scene } = document.querySelector(tag) as unknown as { scene: { model: TModel } & Record<typeof takes, (model: TModel) => void> };
+				const quads = scene.model.quads.filter(({ subject, object }) => subject !== gone && object !== gone);
+				scene[takes]({ ...scene.model, quads, visibleQuads: quads });
+			},
+			{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, gone, takes },
+		);
+		expect((await marked).sort()).toEqual(kept);
+		await mounted.feed(QUADS);
+	},
+);
 
 test("draws a search's marks and the selected record's clear of each other", { timeout: 90_000 }, async () => {
 	await closeToSelected();

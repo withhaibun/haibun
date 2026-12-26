@@ -99,6 +99,36 @@ test.each<[TActs, TActs, "node" | "box" | "search"]>([
 	expect(mounted.errors()).toEqual([]);
 });
 
+test("ends the hover on a record that leaves the graph, with what the picture reads of it", { timeout: 60_000 }, async () => {
+	/** What the picture reads of the hovered record, and whether its panel takes a place that the marks at the edge stand clear of. */
+	const read = () =>
+		mounted.page.evaluate((tag) => {
+			const { scene } = document.querySelector(tag) as unknown as { scene: Element & { hoverSubject: string | null } };
+			const info = scene.querySelector("#polymorphic-info") as HTMLElement;
+			return { hovered: scene.hoverSubject, info: info.hidden ? null : info.textContent };
+		}, SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
+	await mounted.scene((scene, id) => (scene as unknown as TWatched).setHoveredNode(id), PERSON);
+	expect(await read()).toMatchObject({ hovered: PERSON, info: expect.stringContaining(PERSON) });
+	await watched("hide");
+	expect(await read()).toEqual({ hovered: null, info: null });
+	await watched("show");
+	await mounted.atRest();
+});
+
+test("counts the panel of a hover as no cover from when the hover ends, while it fades", { timeout: 60_000 }, async () => {
+	const covers = await mounted.scene((scene, id) => {
+		const { offscreenObjects, setHoveredNode } = scene as unknown as TWatched & { offscreenObjects: { deps: { covers(): unknown[] } } };
+		const count = (): number => offscreenObjects.deps.covers().length;
+		const before = count();
+		setHoveredNode.call(scene, id);
+		const during = count();
+		setHoveredNode.call(scene, null);
+		return [during - before, count() - before];
+	}, LETTER);
+	expect(covers).toEqual([1, 0]);
+	await mounted.atRest();
+});
+
 test("draws each change at once for a reader who prefers reduced motion", { timeout: 60_000 }, async () => {
 	await mounted.page.emulateMedia({ reducedMotion: "reduce" });
 	const { node } = await watched("hover");

@@ -88,17 +88,16 @@ export class PolymorphicFocus {
 
 	constructor(private deps: FocusDeps) {}
 
-	/** Lights a node's visual as the scene builds it: one drawn in place of another takes its light, and one the scene
+	/** Lights the visual the scene builds for the node `n`, before the node holds it: one drawn in place of another takes its light, and one the scene
 	 *  didn't draw comes in where decoration runs, since its glow states its arrival anyway and a stream of them isn't to hold a slow page. */
-	lightBuilt(visual: NodeVisual, was: NodeVisual | undefined): void {
-		const { resting } = this.deps.nodeTiers;
-		if (was === undefined && this.deps.decorates()) return this.deps.light.comeIn(visual, resting);
-		if (was === undefined) {
-			visual.opacity = resting;
-			return;
-		}
-		this.deps.light.replace(was, visual);
-		if (this.deps.focusId() === null && this.deps.preview() === null) this.deps.light.aim(visual, resting);
+	lightBuilt(n: FGNode, visual: NodeVisual): void {
+		const { light, decorates, focusId, preview, nodeTiers } = this.deps;
+		const to = this.putAway().node(n) ? 0 : nodeTiers.resting;
+		if (n.__visual !== undefined) {
+			light.replace(n.__visual, visual);
+			if (focusId() === null && preview() === null) light.aim(visual, to);
+		} else if (decorates()) light.comeIn(visual, to);
+		else visual.opacity = to;
 	}
 
 	/** Which of the drawn marks the reader has put away: a node of a hidden type, and an edge to one or of a hidden predicate. */
@@ -112,12 +111,13 @@ export class PolymorphicFocus {
 	/** Draws a new edge and its label in the light of their focus tier at once: a layout change builds every edge again, and the reader sees the same edges. */
 	lightEdge(l: FGLink): void {
 		const state = this.linkTierOf()(l);
+		const gone = this.putAway().link(l);
 		const { color, opacity } = this.lineColorFor(l, state);
 		if (l.__edge) {
 			l.__edge.paint(color);
-			l.__edge.opacity = opacity;
+			l.__edge.opacity = gone ? 0 : opacity;
 		}
-		if (l.__label) l.__label.opacity = this.labelLight(state);
+		if (l.__label) l.__label.opacity = gone ? 0 : this.labelLight(state);
 	}
 
 	private labelLight(state: FocusState): number {
@@ -144,7 +144,8 @@ export class PolymorphicFocus {
 	 *  leaves the graph as it is rather than dimming the whole of it. */
 	private get preview(): TGraphPreview | null {
 		const preview = this.deps.preview();
-		return preview !== null && [...this.deps.nodeMap().values()].some((n) => previewLights(preview, n)) ? preview : null;
+		if (preview !== null) for (const n of this.deps.nodeMap().values()) if (previewLights(preview, n)) return preview;
+		return null;
 	}
 
 	/** Each link's focus tier: incident edges go full, everything else dims; preview overrides (see focus-policy.ts). */
@@ -201,15 +202,15 @@ export class PolymorphicFocus {
 		const linkTierOf = this.linkTierOf();
 		const away = this.putAway();
 		for (const l of this.deps.currentLinks()) {
-			const state = linkTierOf(l);
+			const [state, gone] = [linkTierOf(l), away.link(l)];
 			const { color, opacity } = this.lineColorFor(l, state);
 			if (l.__edge) {
 				l.__edge.paint(color);
-				this.deps.light.aim(l.__edge, away.link(l) ? 0 : opacity);
+				this.deps.light.aim(l.__edge, gone ? 0 : opacity);
 			}
 			const label = l.__label;
 			if (label) {
-				this.deps.light.aim(label, away.link(l) ? 0 : this.labelLight(state));
+				this.deps.light.aim(label, gone ? 0 : this.labelLight(state));
 				if (showEdgeLabels) {
 					const wantColor = isFullContrast(state) ? this.deps.focusEdgeColor() : this.deps.edgeLabelColor();
 					if (label.color !== wantColor) label.color = wantColor;
@@ -223,6 +224,7 @@ export class PolymorphicFocus {
 		for (const n of nodeMap.values()) {
 			const state = tierOf(n);
 			const gone = away.node(n);
+			if (gone) this.freshGlows.delete(n); // its welcome ends with its light
 			if (n.__visual) this.deps.light.aim(n.__visual, gone ? 0 : opacityFor(state, this.deps.nodeTiers)); // the visual owns how its concrete object dims (a chip's text fill, a sprite's material)
 			n.__visual?.setHighlighted(!gone && (n.id === selected || this.freshGlows.has(n) || (preview !== null && previewLights(preview, n))), FULL_BURN); // the glow: the ACTIVE node, a newcomer, and a search's found nodes wear it
 			const isFocus = n.id === focus;
