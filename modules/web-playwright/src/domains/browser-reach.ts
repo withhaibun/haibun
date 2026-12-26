@@ -30,7 +30,10 @@ const reachedHosts = (origins: readonly string[]): string[] => [...THIS_MACHINE,
 
 /** Chromium's switch for the rules of its resolver, which Chromium asks for each host it connects to, a literal address too. */
 export const RESOLVER_RULES = "--host-resolver-rules=";
-/** Chromium's switch that sends a peer connection's packets through a proxy alone. They don't ask the resolver for a literal address, and no launch states a proxy. */
+/** Chromium's switch that reaches each host directly. The environment or the desktop's settings may name a proxy on this machine, which the resolver's rules let Chromium reach, and which would then look up
+ *  each host itself. */
+const NO_PROXY = "--proxy-server=direct://";
+/** Chromium's switch that sends a peer connection's packets through a proxy alone. They don't ask the resolver for a literal address, and the launch uses no proxy. */
 const PEERS_THROUGH_A_PROXY = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp";
 /** An address nothing listens on, since a port below 1024 is a system's to give: a proxy no connection goes through. */
 const NO_PROXY_LISTENS = "http://127.0.0.1:1";
@@ -41,14 +44,14 @@ export type THeldLaunch = { args?: string[]; proxy?: { server: string; bypass?: 
 // C-DECISION: the browser is held at its launch and not page by page. The hold then covers what no page's route is asked about, a redirect, a socket, a
 // service worker, a peer connection and a page's first request in a window it opens, a server that starts later on this machine is reached, and
 // the browser keeps its cache. `PageHold` holds one page further, for a model's turn.
-// C-DECISION: Chromium is held by its resolver, since it takes no proxy for an address of this machine and asks for a name before a proxy does. Firefox and
+// C-DECISION: Chromium is held by its resolver and reaches each host directly, since a proxy would look up the name instead of it. Firefox and
 // WebKit have no such rule, and are given a proxy that nothing listens on for every other host. A peer connection of WebKit to a literal address isn't held.
 /** `options` with what holds a browser of `browserType` to this machine and `origins`. */
 export function heldTo<O extends THeldLaunch>(browserType: TBrowserTypes, origins: readonly string[], options: O): O {
 	const hosts = reachedHosts(origins);
 	if (browserType !== "chromium") return { ...options, proxy: { server: NO_PROXY_LISTENS, bypass: hosts.join(",") } };
 	const rules = ["MAP * ~NOTFOUND", ...hosts.map((host) => `EXCLUDE ${host}`)].join(", ");
-	return { ...options, args: [...(options.args ?? []), `${RESOLVER_RULES}${rules}`, PEERS_THROUGH_A_PROXY] };
+	return { ...options, args: [...(options.args ?? []), `${RESOLVER_RULES}${rules}`, NO_PROXY, PEERS_THROUGH_A_PROXY] };
 }
 
 const REQUESTS = new Set(["http:", "https:", "ws:", "wss:"]);

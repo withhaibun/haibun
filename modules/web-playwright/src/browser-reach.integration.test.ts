@@ -6,7 +6,7 @@
 import { existsSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { firefox, webkit } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { PAGE_ORIGINS_OPTION, POLICY_HEADER, reachPolicy } from "@haibun/core/lib/domains/page-reach.js";
@@ -15,6 +15,7 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { WEB_SERVER_ORIGINS_OPTION } from "@haibun/web-server-hono/domains/web-server.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
+import { launchHeld } from "./adapters/launching.js";
 import { BrowserFactory } from "./adapters/browser-factory.js";
 
 const [HERE, ELSEWHERE] = ["127.0.0.1", "127.0.0.2"];
@@ -106,6 +107,23 @@ describe("the pages of a launched browser", () => {
 		for (const way of Object.keys(WAYS))
 			await failWithDefaults(features([`using ${browser.name()} browser`, opening(`${home}/${way}`), TRIED]), steppers, { options: TEST_BASE_OPTIONS, moduleOptions: STATED });
 		expect(reached).toEqual([]);
+	});
+
+	it("ask no proxy that the environment names on this machine for another host's file", { timeout: 30_000 }, async () => {
+		const asked: string[] = [];
+		const proxy = createServer((request, response) => {
+			asked.push(String(request.url));
+			response.writeHead(200, { "content-type": MEDIA_TYPE.html }).end("<p>there</p>");
+		});
+		const env = { ...process.env, http_proxy: await listening(proxy, HERE) };
+		const browser = await launchHeld("chromium", [], { env }, (held) => chromium.launch(held));
+		try {
+			await expect((await browser.newPage()).goto("http://elsewhere.example/page")).rejects.toThrow();
+			expect(asked).toEqual([]);
+		} finally {
+			await browser.close();
+			proxy.close();
+		}
 	});
 
 	it.each([
