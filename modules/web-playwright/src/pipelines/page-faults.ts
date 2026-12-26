@@ -95,15 +95,15 @@ type TPageRead = { elements: ElementHandle[]; shown: TShownDocument | undefined;
 
 /** Returns what `read` reads of `page`. Where the page moves to another document during the read, whose elements the read then can't reach, it reads the document that replaces it. */
 async function ofOneDocument<T>(page: Page, read: () => Promise<T>): Promise<T> {
-	let replaced = false;
-	const note = (frame: Frame): void => void (replaced ||= frame === page.mainFrame());
+	const shown: Frame[] = [];
+	const note = (frame: Frame): void => void shown.push(frame);
 	page.on("framenavigated", note);
 	try {
 		return await read();
 	} catch (e) {
 		// The wait runs in the page and starts again in a document that replaces it, so the replacement is reported once it returns.
 		await page.waitForFunction(() => document.readyState !== "loading");
-		if (!replaced) throw e;
+		if (!shown.includes(page.mainFrame())) throw e;
 	} finally {
 		page.off("framenavigated", note);
 	}
