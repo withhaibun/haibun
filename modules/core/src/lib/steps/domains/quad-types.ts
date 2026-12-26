@@ -54,6 +54,10 @@ export const SearchConditionSchema = z
 	})
 	.strict()
 	.superRefine((condition, ctx) => {
+		if ((condition.operator === "between" || condition.operator === "outside") && condition.value2 === undefined) {
+			ctx.addIssue({ code: "custom", path: ["value2"], message: `${condition.operator} requires both value and value2` });
+			return;
+		}
 		if (condition.operator !== "startsWith") return;
 		const prefixes = condition.values ?? [condition.value];
 		if (prefixes.length > MAX_BOX_CELLS) {

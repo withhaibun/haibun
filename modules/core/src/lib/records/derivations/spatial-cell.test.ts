@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 import { GEO_LAT, GEO_LONG, NAMESPACE } from "../../domains/vocabularies.js";
 import { LinkRelations } from "../../domains/resources.js";
 import { CAUSED_REFUSAL } from "../../domains/refusal-terms.js";
-import { satisfies } from "../../steps/domains/quad-types.js";
+import { MAX_BOX_CELLS, SearchConditionSchema, satisfies } from "../../steps/domains/quad-types.js";
 import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import {
-	MAX_BOX_CELLS,
 	boxCoveringCondition,
 	cellBoundsOf,
 	cellKeyOf,
@@ -131,6 +130,13 @@ describe("spatial-cell", () => {
 
 		// Undeclared types are left untouched instead of guessing `latitude` / `longitude`.
 		expect(normalizeGeoFields({ [GEO_LAT]: 43.65, [GEO_LONG]: -79.38 })).toEqual({ [GEO_LAT]: 43.65, [GEO_LONG]: -79.38 });
+	});
+
+	it("refuses between and outside conditions that omit value2", () => {
+		expect(SearchConditionSchema.safeParse({ predicate: "longitude", operator: "between", value: "0" }).success).toBe(false);
+		expect(SearchConditionSchema.safeParse({ predicate: "longitude", operator: "outside", value: "0" }).success).toBe(false);
+		expect(SearchConditionSchema.safeParse({ predicate: "longitude", operator: "between", value: "0", value2: "10" }).success).toBe(true);
+		expect(SearchConditionSchema.safeParse({ predicate: "longitude", operator: "outside", value: "-175", value2: "175" }).success).toBe(true);
 	});
 
 	it("derives position only from declared schema:latitude and schema:longitude fields", () => {

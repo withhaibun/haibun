@@ -10,8 +10,6 @@ import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { coordinateFieldsOf, SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
 import { MAX_BOX_CELLS, MAX_CELL_PRECISION, startsWithOneOf, type TSearchCondition } from "../../steps/domains/quad-types.js";
 
-export { MAX_BOX_CELLS, MAX_CELL_PRECISION };
-
 /** Default maximum number of whole-cell prefixes covering a geographic box. */
 const DEFAULT_MAX_BOX_CELLS = 32;
 
