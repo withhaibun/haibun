@@ -45,6 +45,8 @@ export interface ISceneMode {
 	readonly offersGrouping: boolean;
 	/** Whether the view draws over the lazily-loaded geographic map surface. */
 	readonly usesMapSurface: boolean;
+	/** Whether the view draws over the lazily-loaded 3D globe surface. */
+	readonly usesGlobeSurface: boolean;
 	/** The layout options the mode settles over the reader's, stated once so every reader of the options agrees. */
 	readonly forces: TViewForces;
 	/** The camera's aim as the reader enters the view. */

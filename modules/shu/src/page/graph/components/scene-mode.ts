@@ -30,9 +30,9 @@ import { markHalfExtent } from "./node-shapes.js";
 /** Default line width for views that draw uniform edges. */
 export const DEFAULT_LINK_WIDTH = 0.5;
 
-/** Active flat map placement and lazy legend metadata passed into `MapMode`. */
+/** Active flat map or globe placement and lazy legend metadata passed into `MapMode` and `GlobeMode`. */
 export type TMapModeRead = {
-	readonly places: ReadonlyMap<string, { readonly x: number; readonly y: number; readonly unplaced?: true }>;
+	readonly places: ReadonlyMap<string, { readonly x: number; readonly y: number; readonly z?: number; readonly unplaced?: true }>;
 	readonly legend?: {
 		readonly cells: ReadonlyArray<{ readonly cell: string; readonly label: string; readonly recordIds: readonly string[] }>;
 		readonly omittedCells: number;
@@ -41,8 +41,13 @@ export type TMapModeRead = {
 };
 
 /** What the modes read, at call time: the interval model the pipeline placed for the active lane view, what the records the view draws
- *  state together, and the active flat map placement when `VIEW.map` is open. */
-export type TSceneReads = { intervals: () => TIntervalModel | undefined; drawnSummary: () => TDrawnSummary; mapPlacement?: () => TMapModeRead | undefined };
+ *  state together, and the active flat map or globe placement when a spatial view is open. */
+export type TSceneReads = {
+	intervals: () => TIntervalModel | undefined;
+	drawnSummary: () => TDrawnSummary;
+	mapPlacement?: () => TMapModeRead | undefined;
+	globePlacement?: () => TMapModeRead | undefined;
+};
 
 /** What a structural layout reads, at call time: the visible records with their times, the edges between them, and the relations the spine
  *  reads as its trunk and branches. */
@@ -60,6 +65,7 @@ class ForceMode implements ISceneMode {
 	readonly dragReschedules: boolean = false;
 	readonly offersGrouping: boolean = true;
 	readonly usesMapSurface: boolean = false;
+	readonly usesGlobeSurface: boolean = false;
 	readonly forces: TViewForces = {};
 	readonly reframe: ReframeMode = REFRAME.front;
 	/** How much of the depth of the recorded time the mode draws. */
@@ -287,20 +293,23 @@ class MapMode extends ForceMode {
 	override readonly placedAxes: readonly TAxis[] = ["x", "y", "z"];
 	override readonly placesByRecord = true;
 	override readonly offersGrouping = false;
-	override readonly usesMapSurface = true;
+	override readonly usesMapSurface: boolean = true;
 	override readonly forces: TViewForces = { grouped: false, flatten: false, labelAsZ: false };
 	override readonly reframe = REFRAME.front;
+	protected activeRead(): TMapModeRead | undefined {
+		return this.reads.mapPlacement?.();
+	}
 	override placeOf(id: string): TModePlace | undefined {
-		const place = this.reads.mapPlacement?.()?.places.get(id);
+		const place = this.activeRead()?.places.get(id);
 		return place === undefined ? undefined : { x: place.x, y: place.y, z: 0 };
 	}
 	/** Every flat-map record sits on z = 0 so perspective never shifts it off its geographic position; leaving restores recorded depth. */
-	override depthOf(): number {
+	override depthOf(_id: string, _recorded: number): number {
 		return 0;
 	}
 	/** Exposes placed records, out-of-picture records, and capped human-readable density areas as keyboard-accessible legend links. */
 	override axisLegend(): TAxisLegend | null {
-		const active = this.reads.mapPlacement?.();
+		const active = this.activeRead();
 		if (active?.legend === undefined) return null;
 		const placedIds: string[] = [];
 		const unplacedIds: string[] = [];
@@ -318,6 +327,31 @@ class MapMode extends ForceMode {
 	}
 }
 
+/** globe: a 3D sphere placing every record by its declared position (rotated so the held record faces +z) or at the unplaced station. */
+class GlobeMode extends MapMode {
+	override readonly usesMapSurface = false;
+	override readonly usesGlobeSurface = true;
+	protected override activeRead(): TMapModeRead | undefined {
+		return this.reads.globePlacement?.();
+	}
+	override placeOf(id: string): TModePlace | undefined {
+		const place = this.activeRead()?.places.get(id);
+		return place === undefined ? undefined : { x: place.x, y: place.y, z: place.z ?? 0 };
+	}
+	override depthOf(id: string, recorded: number): number {
+		const place = this.activeRead()?.places.get(id);
+		return place === undefined ? recorded : (place.z ?? 0);
+	}
+}
+
+/** Returns whether a pending morph anchor must wait for a lazy map or globe surface to finish loading. */
+export function awaitingSpatialSurface(
+	mode: Pick<ISceneMode, "usesMapSurface" | "usesGlobeSurface">,
+	surfaces: { readonly mapLoaded: boolean; readonly globeLoaded: boolean },
+): boolean {
+	return (mode.usesMapSurface && !surfaces.mapLoaded) || (mode.usesGlobeSurface && !surfaces.globeLoaded);
+}
+
 /** A mode for each view type: the record is total, so a view type without a mode doesn't compile. All share `reads`, so the active one always
  *  reads the scene's current interval model and visible records. */
 export const sceneModes = (reads: TSceneReads, structure: TStructureReads): Readonly<Record<ViewType, ISceneMode>> => ({
@@ -329,4 +363,5 @@ export const sceneModes = (reads: TSceneReads, structure: TStructureReads): Read
 	[VIEW.sequence]: new LifelinesMode(reads),
 	[VIEW.spine]: new SpineMode(reads, structure),
 	[VIEW.map]: new MapMode(reads),
+	[VIEW.globe]: new GlobeMode(reads),
 });

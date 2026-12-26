@@ -354,7 +354,8 @@
 					"calendar",
 					"sequence",
 					"spine",
-					"map"
+					"map",
+					"globe"
 				]
 			},
 			"flatten": {

@@ -2,7 +2,7 @@ import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js
 import { ganttScale } from "../derivations/gantt-layout.js";
 import { describe, it, expect } from "vitest";
 import { LayoutTween } from "../machines/layout-tween.js";
-import { sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads } from "./scene-mode.js";
+import { awaitingSpatialSurface, sceneModes, DEFAULT_LINK_WIDTH, type TSceneReads, type TStructureReads } from "./scene-mode.js";
 import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
 import type { TIntervalModel } from "../derivations/interval-model.js";
 import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
@@ -34,7 +34,7 @@ const model = (over: Partial<TIntervalModel> = {}): TIntervalModel => ({
 
 const FREE: ViewType[] = [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine];
 const LANES: ViewType[] = [VIEW.gantt, VIEW.calendar, VIEW.sequence];
-const RECORD_PLACED: ViewType[] = [...LANES, VIEW.map];
+const RECORD_PLACED: ViewType[] = [...LANES, VIEW.map, VIEW.globe];
 
 const modes = (reads: Partial<TSceneReads> = {}, structure: Partial<TStructureReads> = {}) =>
 	sceneModes({ intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }), ...reads }, { nodes: () => [], edges: () => [], ...structure });
@@ -45,9 +45,9 @@ describe("what each view type declares about its own drawing", () => {
 		expect(VIEW_TYPES.filter((v) => all[v].onLanes)).toEqual(LANES);
 	});
 
-	it("places x and y in every mode, and also z in the flat map so nodes glide onto z = 0", () => {
+	it("places x and y in every mode, and also z in the flat map and globe so nodes glide onto their surface", () => {
 		const all = modes();
-		for (const v of VIEW_TYPES) expect(all[v].placedAxes).toEqual(v === VIEW.map ? ["x", "y", "z"] : ["x", "y"]);
+		for (const v of VIEW_TYPES) expect(all[v].placedAxes).toEqual(v === VIEW.map || v === VIEW.globe ? ["x", "y", "z"] : ["x", "y"]);
 	});
 
 	it("computes each place from the node's record in lane views and the flat map, where neither a drop nor a chosen node moves it", () => {
@@ -129,6 +129,31 @@ describe("the axis legend names what the axes mean, and only a calendar's do", (
 			attribution: "Natural Earth",
 		});
 		expect(modes()[VIEW.map].axisLegend()).toBeNull();
+	});
+
+	it("returns placed coordinates, depth, and legend from GlobeMode when globePlacement is supplied", () => {
+		const globe = modes({
+			drawnSummary: () => ({ records: rows, effort: { ms: 0, records: [] } }),
+			globePlacement: () => ({
+				places: new Map([
+					["a", { x: 0, y: 0, z: 120 }],
+					["b", { x: 144, y: 72, z: 0, unplaced: true }],
+				]),
+				legend: { cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", recordIds: ["a"] }], omittedCells: 0, attribution: "Natural Earth" },
+			}),
+		})[VIEW.globe];
+		expect(globe.usesGlobeSurface).toBe(true);
+		expect(globe.usesMapSurface).toBe(false);
+		expect(globe.placeOf("a")).toEqual({ x: 0, y: 0, z: 120 });
+		expect(globe.depthOf("a", 350)).toBe(120);
+		expect(globe.axisLegend()).toEqual({
+			placed: [rows[0]],
+			unplaced: [rows[1]],
+			cells: [{ cell: "dpz", label: "43.6°N, 79.4°W", records: [rows[0]] }],
+			omittedCells: 0,
+			attribution: "Natural Earth",
+		});
+		expect(modes()[VIEW.globe].axisLegend()).toBeNull();
 	});
 });
 
@@ -260,5 +285,17 @@ describe("a lane view's placement, marks, edges and drags come from the one inte
 		expect(drop?.movedMs).toBe((drop?.start ?? 0) - Date.UTC(2026, 0, 6));
 		expect(all[VIEW.gantt].dropOf(node("person"))).toBeUndefined();
 		for (const v of VIEW_TYPES.filter((view) => view !== VIEW.gantt)) expect([all[v].dragReschedules, all[v].dropOf(node("task-1"))]).toEqual([false, undefined]);
+	});
+
+	it("holds a pending morph anchor until a lazy map or globe surface finishes loading, and never waits on non-spatial modes", () => {
+		expect(awaitingSpatialSurface(all[VIEW.map], { mapLoaded: false, globeLoaded: false })).toBe(true);
+		expect(awaitingSpatialSurface(all[VIEW.map], { mapLoaded: false, globeLoaded: true })).toBe(true);
+		expect(awaitingSpatialSurface(all[VIEW.map], { mapLoaded: true, globeLoaded: false })).toBe(false);
+		expect(awaitingSpatialSurface(all[VIEW.globe], { mapLoaded: false, globeLoaded: false })).toBe(true);
+		expect(awaitingSpatialSurface(all[VIEW.globe], { mapLoaded: true, globeLoaded: false })).toBe(true);
+		expect(awaitingSpatialSurface(all[VIEW.globe], { mapLoaded: false, globeLoaded: true })).toBe(false);
+		for (const v of VIEW_TYPES.filter((view) => view !== VIEW.map && view !== VIEW.globe)) {
+			expect(awaitingSpatialSurface(all[v], { mapLoaded: false, globeLoaded: false })).toBe(false);
+		}
 	});
 });

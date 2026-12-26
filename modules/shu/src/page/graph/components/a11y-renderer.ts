@@ -70,7 +70,7 @@ export type TA11yRendererDeps = {
 	reschedulable(n: FGNode): boolean;
 	/** Move task `n`'s start and end by `deltaMs`: the same reschedule a pointer's drag of its bar makes. */
 	onReschedule(n: FGNode, deltaMs: number): void;
-	/** Optional accessible text summary appended for spatial views (`VIEW.map`). */
+	/** Optional accessible text summary appended for spatial views (`VIEW.map`, `VIEW.globe`). */
 	spatialSummary?: () => string | undefined;
 };
 
