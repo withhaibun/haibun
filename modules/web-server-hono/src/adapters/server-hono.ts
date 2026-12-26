@@ -96,7 +96,7 @@ const MISDIRECTED = 421;
 const hasConnection = (c: Context): boolean => "incoming" in Object(c.env);
 
 /** The remedy a refused port's message states: free the port, or state another for this server. */
-const PORT_REMEDY = `. Stop the process that is using the port, or given ${WEB_SERVER_PORT_OPTION} as another port`;
+const PORT_REMEDY = `. Stop the process that is using the port, or set ${WEB_SERVER_PORT_OPTION} to another port`;
 
 export class ServerHono implements IWebServer {
 	static listeningPorts: Map<number, string> = new Map();
