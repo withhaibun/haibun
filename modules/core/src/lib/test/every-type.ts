@@ -5,15 +5,17 @@
  * given those fields by the test.
  */
 import * as z from "zod";
-import { engineFieldsOf, recordWriterOf, relOfProperty } from "../domains/domain-topology.js";
+import type { TPartyWorld } from "../domains/acting-party.js";
+import { callInForce, runInCall } from "../domains/capability-context.js";
+import { engineFieldsOf, recordWriterOf, relOfProperty, signerFieldsOf } from "../domains/domain-topology.js";
 import { getRelRange, isPersisted, levelsOf, LinkRelations, REL_RANGE, type TRegisteredDomain, type THypermediaTopology } from "../domains/resources.js";
 import { PROVENANCE_RELS } from "../domains/link-relations.js";
 import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
 import { itemAt } from "../domains/item-at.js";
-import { runEngineWrite } from "../records/domains/engine-writes.js";
+import { runEngineWrite, runWritingAs } from "../records/domains/engine-writes.js";
 import { edgeDeclarationsOf, type TEdgeDeclaration } from "../records/derivations/edge-declarations.js";
 import { keyFieldsOf } from "../records/derivations/unit-parts.js";
-import { NODE_KEY, referenceTo, type TNode } from "../records/domains/unit.js";
+import { NODE_KEY, referencedIds, referenceTo, type TNode } from "../records/domains/unit.js";
 import { zodTypeLabel } from "../domains/zod-unwrap.js";
 
 /** The time each record states where a field is a time. */
@@ -196,6 +198,16 @@ const withoutDerivedId = ({ fields, derivedId }: TMade): Record<string, unknown>
 /** Whether a type's declaration marks its records, or one of their properties or edges, as written by the engine alone, so a test writes a record of it on the engine's path. */
 export const statesEngineWriter = (topology: THypermediaTopology): boolean => recordWriterOf(topology) !== undefined || engineFieldsOf(topology) !== undefined;
 
+/** Runs `write`, of `node`, as a call that acts as each party the node names as a later signer does, since a store takes such a name from the party's own call alone. */
+function asItsSigners<T>(topology: THypermediaTopology, node: Record<string, unknown>, write: () => Promise<T>): Promise<T> {
+	const call = callInForce();
+	const named = (signerFieldsOf(topology) ?? []).flatMap((field) => referencedIds(node[field]));
+	return named.reduce(
+		(within, did) => () => runInCall({ ...call, principal: did, restsOn: undefined }, () => runWritingAs({} as TPartyWorld, { did }, () => runInCall(call, within))),
+		write,
+	)();
+}
+
 /**
  * Writes a record of every type of `domains` that a store holds, and returns the id of each, by type. A record is written after each record its
  * edges reach, apart from an edge of a cycle, which is written once every record is. An edge to any type reaches a record of the type `anyType`.
@@ -214,7 +226,7 @@ export async function writeEveryType(store: TWrittenStore, domains: Readonly<Rec
 	const ids = new Map<string, string>();
 	const write = (type: TMade, node: Record<string, unknown>): Promise<string> => {
 		const merged = () => store.merge({ [NODE_KEY.type]: type.label, ...node } as TNode);
-		return statesEngineWriter(type.topology) ? runEngineWrite(merged) : merged();
+		return statesEngineWriter(type.topology) ? asItsSigners(type.topology, node, () => runEngineWrite(merged)) : merged();
 	};
 	const targetOf = ({ ranges }: TEdgeDeclaration): string => ranges[0] ?? anyType;
 	const referencesOf = ({ edges, listing }: TMade, keys: readonly string[]): Record<string, unknown> =>
