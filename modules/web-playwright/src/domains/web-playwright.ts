@@ -138,7 +138,7 @@ export type TBrowserPages = {
 	isVisible(mode: TLocatorMode, target: string): Promise<boolean>;
 	/** Whether the first element the target locates is in `state`, one of `ELEMENT_STATES`, right now: false where it isn't there. */
 	holdsState(mode: TLocatorMode, target: string, state: TElementState): Promise<boolean>;
-	/** The first element's text, or undefined where the element isn't there or its text is empty. */
+	/** The first element's text as the page composes it, open shadow trees included, or undefined where the element isn't there. */
 	textOf(mode: TLocatorMode, target: string): Promise<string | undefined>;
 	/** Checks the first element's text against the expected value at the page: `operator` is one of is, contains,
 	 *  matches, the pattern given as its glob. Returns undefined where the element isn't there. */
