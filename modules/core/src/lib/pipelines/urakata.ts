@@ -13,7 +13,7 @@
  *     there as an activity of its starter's, in which each tick runs, so a record a tick writes names who wrote it.
  *   - reports a task's failing ticks once as they start failing, with the first error, and once as a tick succeeds again,
  *     with how many failed. UrakataStepper's reporter logs the start as a step.failure warning.
- *   - ends a ticker's ticks at the first one that a closing store refuses, which isn't a failure of the ticker.
+ *   - stops a ticker at the first tick that a closing store refuses, which isn't a failure of the ticker, and states why it stopped.
  *
  * UrakataStepper calls stopAll() on endFeature(shouldClose). A ticker's timer doesn't hold the
  * process open unless the ticker sets keepAlive.
@@ -27,7 +27,7 @@
  */
 
 import { allocateSyntheticSeqPath } from "../domains/host-id.js";
-import { isStoreClosing } from "../domains/store-closing.js";
+import { isStoreClosing, STORE_CLOSED } from "../domains/store-closing.js";
 import { releaseSeqPaths } from "../actuality/pipelines/step-dispatch.js";
 import { callConfinement, inCall, inStep, runAsTaken, runInCall, startedCall, turnBound, turnTaken, type TCallContext } from "../domains/capability-context.js";
 import { capabilityAllows } from "../domains/actions.js";
@@ -179,14 +179,16 @@ export class UrakataRegistry implements IUrakataRegistry {
 	}
 
 	/** Writes `node`, the record of the task `id`, after the task's write before it, so a stop isn't written over by its
-	 *  registration. A failed write is logged as a warning. Returns the write, which settles without an error. */
+	 *  registration. A failed write is logged as a warning, other than one that a closing store refuses, which can't record the warning either. Returns the write, which settles without an error. */
 	private write(id: string, node: TNode): Promise<void> {
 		const store = this.world.shared.getStore();
 		const prior = this.persisting.get(id);
 		const merge = () => runWritingOf(node["@type"], () => store.merge(node));
 		const written = (prior === undefined ? merge() : prior.then(merge)).then(
 			() => undefined,
-			(err: unknown) => this.world.eventLogger.warn(`[urakata] could not persist "${id}": ${errorDetail(err)}`),
+			(err: unknown) => {
+				if (!isStoreClosing(err)) this.world.eventLogger.warn(`[urakata] could not persist "${id}": ${errorDetail(err)}`);
+			},
 		);
 		this.persisting.set(id, written);
 		void written.then(() => {
@@ -239,9 +241,10 @@ export class UrakataRegistry implements IUrakataRegistry {
 					if (!controller.signal.aborted) this.tickHeld(urakata, tickSeqPath);
 				} catch (err) {
 					if (stopped && controller.signal.aborted) return;
-					// A store closes as its instance or its feature ends, so a tick that it refuses ends the ticks and isn't a failure of the ticker.
+					// A store closes as its instance or its feature ends, so a tick that it refuses stops the ticker and isn't a failure of it. The stop waits for this tick to settle.
 					if (isStoreClosing(err)) {
-						stopped = true;
+						urakata.stopReason = STORE_CLOSED;
+						void this.stop(urakata.id);
 						return;
 					}
 					this.tickFailed(urakata, tickSeqPath, err instanceof Error ? err : new Error(String(err)));

@@ -10,6 +10,9 @@ export class StoreClosingError extends Error {
 	}
 }
 
+/** Why work that a closing store refuses ends. */
+export const STORE_CLOSED = "the store it reads and writes closed";
+
 /** Whether `err`, or an error it states as its cause, is a closing store's refusal. */
 export function isStoreClosing(err: unknown): boolean {
 	if (err instanceof StoreClosingError) return true;
