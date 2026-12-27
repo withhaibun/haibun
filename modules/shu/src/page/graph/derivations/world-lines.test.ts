@@ -1,7 +1,7 @@
 /** The bundled coast and borders: the ISO borders are drawn, with a disputed one dashed, and a choice of none draws none. */
 import { describe, expect, it } from "vitest";
 import { ISO_BORDERS, NO_BORDERS } from "../domains/borders.js";
-import { BORDERS_B64, DISPUTED_BORDERS_B64 } from "../domains/world-borders.js";
+import { BORDERS_B64, COASTLINE_B64, DISPUTED_BORDERS_B64 } from "../domains/world-borders.js";
 import { attributionOf, bordersOf, dashesOf, decodedLines, landRings, ringsOf } from "./world-lines.js";
 
 type TPoint = [number, number];
@@ -13,6 +13,11 @@ describe("the borders of a map", () => {
 		const [borders, disputed] = [decodedLines(BORDERS_B64), decodedLines(DISPUTED_BORDERS_B64)];
 		expect(disputed.length).toBeGreaterThan(0);
 		expect(bordersOf(ISO_BORDERS)).toEqual({ type: "MultiLineString", coordinates: [...borders, ...disputed.flatMap(dashesOf)] });
+	});
+
+	it("ends each line at the 180th meridian, so none of its segments goes around the globe on a flat map", () => {
+		const lines = [COASTLINE_B64, BORDERS_B64, DISPUTED_BORDERS_B64].flatMap(decodedLines);
+		expect(lines.filter((line) => line.slice(1).some(([longitude], at) => Math.abs(longitude - (line[at]?.[0] ?? longitude)) > 180))).toEqual([]);
 	});
 
 	it("draws no line for the choice of none", () => {
