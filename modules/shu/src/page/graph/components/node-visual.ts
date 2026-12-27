@@ -6,6 +6,7 @@
 import type { NodeMark } from "../domains/graph-scene.js";
 import type { LabelVisual, NodeVisual, Obj3D, TPlaneExtent, TQuat4, TReach, XYZ } from "../domains/graph-types.js";
 import { GANTT_BAR_H, GANTT_LABEL_INSET, GANTT_MIN_BAR_W } from "../derivations/gantt-layout.js";
+import { depthAlong, groupOf } from "../derivations/draw-order.js";
 import { type TBurn, swellAt } from "../derivations/highlight.js";
 import { chipTextHeight } from "../derivations/layout-forces.js";
 import { typeAvatar } from "../derivations/type-avatar.js";
@@ -25,8 +26,8 @@ export const LANE_PLANE: TQuat4 = { x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_
 
 /** Where a mark's glow stands over its render order, behind the mark. */
 const GLOW_LAYER = -1;
-/** How a chip's parts layer over its render order: its edge behind its body and its badge, then its text and a lozenge's outline, then its initials. */
-const CHIP_LAYER = { edge: 0, body: 1, text: 2, initials: 3 } as const;
+/** How a chip's parts layer over its render order: its shape, which is drawn whole before the next chip's, so a chip on top hides all of one beneath it, then its text, then its initials. */
+const CHIP_LAYER = { shape: 1, text: 2, initials: 3 } as const;
 
 /** A flat part of a mark, whose look its visual changes. */
 type TPart = Omit<TInstancedPart, "mark"> & {
@@ -171,7 +172,7 @@ abstract class MarkVisual extends InstancedVisual implements NodeVisual {
 			[this.#k.x, this.#k.y] = [this.onLanes ? scale.z : scale.x, scale.y];
 			this.#drawnAt = { at: { x: at.x, y: at.y, z: at.z }, scale: { x: scale.x, y: scale.y, z: scale.z }, turn: { x: turn.x, y: turn.y, z: turn.z, w: turn.w }, order };
 		}
-		return at.x * forward.x + at.y * forward.y + at.z * forward.z;
+		return depthAlong(at, forward);
 	}
 }
 
@@ -253,18 +254,16 @@ export class ChipVisual extends MarkVisual {
 		const share = lozenge?.faint ? FAINT_FILL : 1;
 		this.faces = [body];
 		this.#border = border;
-		// A chip's edge is one part behind its body, which draws over its middle, leaving the hairline; a lozenge's is a line on it.
-		const edge = this.part(
-			border,
-			lozenge === undefined ? { color: colors.outline, layer: CHIP_LAYER.edge } : { color: colors.outline, layer: CHIP_LAYER.text, share, cap, line: LOZENGE_LINE },
-		);
-		const fill = this.part(body, { color: colors.fill, layer: CHIP_LAYER.body, share, cap });
+		const layer = CHIP_LAYER.shape;
+		const edge = this.part(border, { color: colors.outline, layer, share, cap, ...(lozenge && { line: LOZENGE_LINE }) });
+		const fill = this.part(body, { color: colors.fill, layer, share, cap });
 		this.#body = { fill, edge };
-		this.shapes = [edge, fill, ...(badge === undefined ? [] : [this.part(badge, { color: badged.surface, layer: CHIP_LAYER.body })])];
+		// A chip's edge is one part behind its body, which draws over its middle, leaving the hairline; a lozenge's is a line on it.
+		this.shapes = lozenge ? [fill, edge] : [edge, fill, ...(badge === undefined ? [] : [this.part(badge, { color: badged.surface, layer })])];
 	}
 
 	protected override orderOf(layer: number, order: number): TDrawOrder {
-		return { group: order, within: this.d.renderOrder + layer };
+		return { group: groupOf(this.onLanes, order), within: this.d.renderOrder + layer };
 	}
 
 	protected override paint({ fill, outline, text }: TMarkColors): void {
@@ -343,7 +342,7 @@ export class BarVisual extends MarkVisual {
 
 	/** A bar's parts are drawn among the scene's objects by their own orders, under a group's title, and a focused bar's fill by the order the focus gives the bar. */
 	protected override orderOf(layer: number, order: number): TDrawOrder {
-		return { group: 0, within: layer === MARK_LAYER.fill ? order : NODE_RENDER_ORDER + layer };
+		return { group: groupOf(this.onLanes, order), within: layer === MARK_LAYER.fill ? order : NODE_RENDER_ORDER + layer };
 	}
 
 	protected override paint({ fill, outline, text }: TMarkColors): void {

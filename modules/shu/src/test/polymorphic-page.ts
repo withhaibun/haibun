@@ -92,6 +92,34 @@ export type TQuadFed = { subject: string; namedGraph: string; predicate: string;
 export const quadsNamed = (ids: readonly string[]): TQuadFed[] =>
 	ids.map((id) => ({ subject: id, namedGraph: "Email", predicate: "name", object: id, timestamp: 0, accessLevel: Access.private }));
 
+/** Each place by its id, with its latitude and longitude, as the features of the map hold them. */
+export const PLACES: Record<string, readonly [number, number]> = {
+	toronto: [43.6532, -79.3832],
+	paris: [48.8566, 2.3522],
+	nairobi: [-1.2921, 36.8219],
+	tokyo: [35.6762, 139.6503],
+	sydney: [-33.8688, 151.2093],
+};
+/** A region over the Atlantic, which a press on the map picks where no mark stands. */
+export const REGION = "atlantic-box";
+const located = (subject: string, namedGraph: string, stated: Record<string, unknown>): TQuadFed[] =>
+	Object.entries({ name: subject, ...stated }).map(([predicate, object]) => ({
+		subject,
+		namedGraph,
+		predicate,
+		object: object as string,
+		timestamp: 0,
+		accessLevel: Access.private,
+	}));
+/** The locations a map draws: the places, a region, a venue at the place that contains it, and a venue without one. */
+export const LOCATION_QUADS: TQuadFed[] = [
+	...Object.entries(PLACES).flatMap(([id, [latitude, longitude]]) => located(id, "Place", { latitude, longitude })),
+	...located(REGION, "GeoArea", { wkt: "POLYGON((-100 40, 40 40, 40 50, -100 50, -100 40))" }),
+	...located("harbour", "Venue", {}),
+	{ subject: "harbour", namedGraph: "Venue", predicate: "containedInPlace", object: "toronto", objectType: "Place", timestamp: 0, accessLevel: Access.private },
+	...located("uncharted", "Venue", {}),
+];
+
 /** The scene as a test drives it: what its host calls on it. */
 export type TSceneApi = Pick<ShuGraphScene, "setSelectedSubject" | "fitGraph" | "cameraPose" | "searchNode" | "setSearch"> & { setConfig(patch: Partial<GraphSceneConfig>): void };
 /** A view on the page, as a test reaches its scene, which the view makes after its first update. */

@@ -45,16 +45,13 @@ export abstract class InstancedVisual {
 	/** Brings the visual up to now, and returns what the scene draws again of it: its parts in their batches, or each batch with the parts it holds. */
 	changes(forward: XYZ): "none" | "parts" | "batches" {
 		const depth = this.settle(forward);
-		const reordered = Math.abs(depth - this.depth) > DEPTH_NEAR;
-		if (reordered) this.depth = depth;
+		const reordered = depth !== this.depth;
+		this.depth = depth;
 		const change = reordered || this.regroups ? "batches" : this.looksNew ? "parts" : "none";
 		this.looksNew = this.regroups = false;
 		return change;
 	}
 }
-
-/** The least difference of two depths that states an order. */
-const DEPTH_NEAR = 1e-4;
 
 export type TSceneMarksThree = TMarkThree & { Group: new () => Obj3D };
 
@@ -98,7 +95,7 @@ export class SceneMarks {
 		else for (const { parts } of changed) for (const { held } of parts) held?.batch.marks.write(held.at);
 	}
 
-	/** Gives each batch its parts again. A part isn't tested against the depth of the scene, so the farther of two is drawn first, under the nearer. */
+	/** Gives each batch its parts again, in the order `draw-order.ts` states: a part isn't tested against the depth of the scene, so what is drawn first lies under what follows. */
 	#regroup(three: TSceneMarksThree, parent: Obj3D): void {
 		this.#ordered.sort((a, b) => b.depth - a.depth);
 		for (const batch of this.#batches.values()) batch.items = [];

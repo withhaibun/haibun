@@ -10,7 +10,7 @@ const vector = ({ x, y, z }: XYZ) => new THREE.Vector3(x, y, z);
 const near = (a: XYZ, b: XYZ, within: number) => expect(vector(a).distanceTo(vector(b))).toBeLessThan(within);
 
 describe("an edge's curve", () => {
-	it("runs where three.js's own curves of the same points run: a bend, a loop and an elbow", () => {
+	it("runs where three.js's own curves of the same points run: a bend and a loop", () => {
 		const [start, end] = [at(0, 0), at(40, 30, 12)];
 		const bend = edgeShape(start, end, 0.25);
 		if (bend.kind !== "bend") throw new Error("a curvature bends the edge");
@@ -22,8 +22,16 @@ describe("an edge's curve", () => {
 		if (loop.kind !== "loop") throw new Error("an edge to its own node is a loop");
 		const around = new THREE.CubicBezierCurve3(vector(start), vector(loop.controls[0]), vector(loop.controls[1]), vector(start));
 		for (const u of [0, 0.5, 1]) near(curve(start, start, loop).getPoint(u), around.getPointAt(u), 0.1);
+	});
+
+	it("runs along each run of an elbow and turns round at its corners, inside them, never past the middle of a short run", () => {
 		const elbow = curve(at(0, 0), at(10, 10), { kind: "elbow", corners: [at(10, 0)] });
-		expect([elbow.getLength(), elbow.getPoint(0.25), elbow.getPoint(0.75)]).toEqual([20, at(5, 0), at(10, 5)]);
+		near(elbow.getPoint(0.25), at(4.8, 0), 0.1);
+		const middle = elbow.getPoint(0.5);
+		expect([middle.x < 10, middle.y > 0, middle.x > 9, middle.y < 1], "the turn cuts the corner a little").toEqual([true, true, true, true]);
+		expect(elbow.getLength()).toBeLessThan(20);
+		const short = new EdgeCurve({ start: at(0, 0), end: at(9, 1), shape: { kind: "elbow", corners: [at(9, 0)] }, arrowAt: 1 });
+		expect(short.cubics.at(-1)?.[0], "the turn ends half way up a run one unit long").toEqual(at(9, 0.5));
 	});
 
 	it("has a length of nothing, and its point, where its ends are one", () => {

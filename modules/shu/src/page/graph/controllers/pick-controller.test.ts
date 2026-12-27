@@ -89,10 +89,12 @@ describe("a pointer on a node", () => {
 		expect([picked(at(6, 0)), picked(at(66, 0))]).toEqual([undefined, "enlarged"]);
 	});
 
-	it("picks the mark drawn on top: the one of the higher order, and of one order the nearest", () => {
+	it("picks the mark drawn on top: the one of the higher order, of one order the nearest, and of one depth the last the graph holds, with a bar beneath every chip", () => {
 		expect(picks([node("near", 0, 0, 20), node("far", 0, 0, -20)])(at(0, 0))).toBe("near");
 		expect(picks([node("far", 0, 0, -20), node("near", 0, 0, 20)])(at(0, 0))).toBe("near");
 		expect(picks([node("near", 0, 0, 20), node("focused", 0, 0, -20, { order: 22 })])(at(0, 0))).toBe("focused");
+		expect(picks([node("first", 0, 0), node("last", 0, 0)])(at(0, 0))).toBe("last");
+		expect(picks([node("chip", 0, 0), node("bar", 0, 0, 0, { onLanes: true, order: 22 })], { from: [-300, 0, 0] })(at(0, 0))).toBe("chip");
 	});
 
 	it("passes over a node behind the camera, and one the layout hasn't placed", () => {

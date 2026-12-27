@@ -7,6 +7,7 @@
  */
 import { NodeDrag, type NodeDragDeps } from "../machines/node-drag.js";
 import { DRAG_THRESHOLD_PX } from "../../../domains/elements.js";
+import { drawnOver, rankOf, type TDrawnRank } from "../derivations/draw-order.js";
 import type { TReachingRay } from "../derivations/edge-curve.js";
 import { cameraBasis, clientToNdc, ndcToClient, type TClientPoint } from "../derivations/project.js";
 import { drawnK, isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
@@ -30,8 +31,6 @@ export type TPickThree = {
 
 /** The multiplier the node's mark rests at: as large as the resting picture draws it for its label to be read. */
 const restingK = (n: FGNode): number => (n.__baseScale === undefined ? 1 : drawnK(n, n.__restK ?? 1));
-/** The render order the node's mark is drawn at. */
-const drawnAt = ({ __visual }: FGNode): number => __visual?.object.renderOrder ?? 0;
 /** The plane of the lanes, whose right is later time (z) and whose up is y. */
 const LANES = { right: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 } } as const;
 /** How far from an edge's line, in client pixels, a pointer still picks it, since a line is often thinner than a pixel. */
@@ -213,15 +212,17 @@ export class PickController {
 	}
 
 	/** The node whose mark the ray crosses at the size the mark rests at, so a focused node's pop never widens its grab zone, and an enlarged label is
-	 *  picked where it is drawn. The scene draws its marks by their render order, whatever their depth, so the mark on top is the one picked: of one order, the nearest. */
+	 *  picked where it is drawn. Of marks that lie over each other, it is the one drawn on top. */
 	#nodeOn(origin: Vec3, along: Vec3): FGNode | undefined {
 		const matrix = this.deps.world.camera?.matrixWorld;
 		if (matrix === undefined) return undefined;
-		const planes = [cameraBasis(matrix.elements), LANES].map(({ right, up }) => {
+		const facing = cameraBasis(matrix.elements);
+		const forward = { x: -facing.back.x, y: -facing.back.y, z: -facing.back.z };
+		const planes = [facing, LANES].map(({ right, up }) => {
 			const normal = cross(right, up);
 			return { right, up, normal, closing: dot(normal, along) };
 		});
-		let top: { node: FGNode; order: number; at: number } | undefined;
+		let top: { node: FGNode; rank: TDrawnRank } | undefined;
 		for (const node of this.deps.world.nodeMap.values()) {
 			const { __visual: visual } = node;
 			const plane = planes[visual?.onLanes ? 1 : 0];
@@ -229,10 +230,10 @@ export class PickController {
 			const { right, up, normal, closing } = plane;
 			const [x, y, z] = [origin.x - node.x, origin.y - node.y, origin.z - node.z];
 			const at = -(x * normal.x + y * normal.y + z * normal.z) / closing;
-			const order = drawnAt(node);
-			if (at <= 0 || (top !== undefined && (order < top.order || (order === top.order && at >= top.at)))) continue;
+			const rank = rankOf(visual, node, forward);
+			if (at <= 0 || (top !== undefined && !drawnOver(rank, top.rank))) continue;
 			const [hx, hy, hz] = [x + along.x * at, y + along.y * at, z + along.z * at];
-			if (visual.covers(hx * right.x + hy * right.y + hz * right.z, hx * up.x + hy * up.y + hz * up.z, restingK(node))) top = { node, order, at };
+			if (visual.covers(hx * right.x + hy * right.y + hz * right.z, hx * up.x + hy * up.y + hz * up.z, restingK(node))) top = { node, rank };
 		}
 		return top?.node;
 	}

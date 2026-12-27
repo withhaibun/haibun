@@ -1,5 +1,5 @@
 /**
- * The curve an edge runs along, as the cubics its route is drawn from: one for a line, a bend or a loop, and one for each run of an elbow. The scene draws a band along each,
+ * The curve an edge runs along, as the cubics its route is drawn from: one for a line, a bend or a loop, and one for each run and each turn of an elbow. The scene draws a band along each,
  * stands the edge's arrowhead and its label on it, and picks the edge by how near the pointer's ray passes it, and the library's particles follow it.
  */
 import type { TEdgeCurve, TEdgeRoute, XYZ } from "../domains/graph-types.js";
@@ -14,13 +14,25 @@ const between = (a: XYZ, b: XYZ, t: number): XYZ => ({ x: a.x + (b.x - a.x) * t,
 /** Returns the straight cubic from `a` to `b`. */
 export const straight = (a: XYZ, b: XYZ): TCubic => [a, between(a, b, 1 / 3), between(a, b, 2 / 3), b];
 
-/** Returns the cubics of the route's line. */
+/** Returns the cubic that is the quadratic curve from `a` to `b` by `control`. */
+const bent = (a: XYZ, control: XYZ, b: XYZ): TCubic => [a, between(a, control, 2 / 3), between(b, control, 2 / 3), b];
+
+/** How far from its corner an elbow leaves its run, to turn into the next. */
+const CORNER_RADIUS = 1.5;
+
+/** Returns the cubics of the route's line: an elbow's are its runs, with a round turn between each two. */
 export function cubicsOf({ start, end, shape }: TEdgeRoute): TCubic[] {
 	if (shape.kind === "line") return [straight(start, end)];
 	if (shape.kind === "loop") return [[start, ...shape.controls, end]];
-	if (shape.kind === "bend") return [[start, between(start, shape.control, 2 / 3), between(end, shape.control, 2 / 3), end]];
-	const points = [...shape.corners, end];
-	return points.map((to, i) => straight(i === 0 ? start : (points[i - 1] ?? start), to));
+	if (shape.kind === "bend") return [bent(start, shape.control, end)];
+	const points = [start, ...shape.corners, end];
+	const turns = shape.corners.map((corner, i) => {
+		const near = (other: XYZ): XYZ =>
+			between(corner, other, Math.min(CORNER_RADIUS / Math.max(Math.hypot(other.x - corner.x, other.y - corner.y, other.z - corner.z), CORNER_RADIUS), 0.5));
+		return { from: near(points[i] as XYZ), corner, to: near(points[i + 2] as XYZ) };
+	});
+	const left = (i: number): XYZ => turns[i - 1]?.to ?? start;
+	return [...turns.flatMap(({ from, corner, to }, i) => [straight(left(i), from), bent(from, corner, to)]), straight(left(turns.length), end)];
 }
 
 /** A ray from `origin` along the unit vector `along`, and how far from it, for each unit along it, still counts as on it. */
@@ -34,20 +46,20 @@ const pointOf = ([a, b, c, d]: TCubic, t: number): XYZ => {
 
 export class EdgeCurve implements TEdgeCurve {
 	readonly cubics: readonly TCubic[];
-	/** Whether each cubic is a straight run. */
-	readonly #straight: boolean;
+	/** The straight runs each cubic is measured in. */
+	readonly #steps: (i: number) => number;
 
 	constructor(route: TEdgeRoute) {
 		this.cubics = cubicsOf(route);
-		this.#straight = route.shape.kind === "line" || route.shape.kind === "elbow";
+		const { kind } = route.shape;
+		this.#steps = (i) => (kind === "line" || (kind === "elbow" && i % 2 === 0) ? 1 : CURVE_STEPS);
 	}
 
 	/** The points the curve is drawn through. It is measured where it is read, since a graph holds many edges and reads few of them again. */
 	#points(): XYZ[] {
 		const first = this.cubics[0]?.[0];
 		if (first === undefined) return [];
-		if (this.#straight) return [first, ...this.cubics.map(([, , , end]) => end)];
-		return this.cubics.flatMap((cubic) => Array.from({ length: CURVE_STEPS + 1 }, (_, i) => pointOf(cubic, i / CURVE_STEPS)));
+		return [first, ...this.cubics.flatMap((cubic, i) => Array.from({ length: this.#steps(i) }, (_, step) => pointOf(cubic, (step + 1) / this.#steps(i))))];
 	}
 
 	/** Returns the curve's length, and the point at each length along it that `at` states, from the length. */

@@ -66,7 +66,7 @@ const FRONT = { x: 0, y: 0, z: -1 };
 beforeEach(() => void landings.splice(0));
 
 describe("a chip", () => {
-	it("is drawn once its text is measured: its edge behind its body and its badge, under its texts, and all in the order the focus gives the chip", () => {
+	it("is drawn once its text is measured: its edge, then its body, then its badge, under its texts, and all in the order the focus gives the chip", () => {
 		const chip = visualOf(chipMark());
 		expect(partsOf(chip), "nothing is known of its size yet").toEqual([]);
 		land();
@@ -74,7 +74,7 @@ describe("a chip", () => {
 		expect([edge?.color, body?.color, badge?.color]).toEqual([COLORS.outline, COLORS.fill, PALETTE.badge.surface]);
 		chip.object.renderOrder = 22;
 		expect(chip.changes(FRONT)).toBe("batches");
-		expect(partsOf(chip).map(({ order }) => order)).toEqual([20, 21, 21].map((within) => ({ group: 22, within })));
+		expect(partsOf(chip).map(({ order }) => order)).toEqual([21, 21, 21].map((within) => ({ group: 22, within })));
 		expect(labelsOf(chip).map(({ text, renderOrder }) => [text, renderOrder])).toEqual([
 			["T", 23],
 			["Alice", 22],
@@ -133,7 +133,7 @@ describe("a lozenge", () => {
 		for (const faint of [false, true]) {
 			const lozenge = visualOf(chipMark({ kind: "lozenge", faint }));
 			land();
-			const [edge, body] = partsOf(lozenge);
+			const [body, edge] = partsOf(lozenge);
 			expect([body?.offset, body?.cap, edge?.cap]).toEqual([{ x: 0, y: 0 }, edge?.cap, body?.cap]);
 			expect(body?.cap).toBeGreaterThan(0);
 			expect(edge?.line).toBeGreaterThan(0);

@@ -7,7 +7,7 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { Access, annotationListOf } from "@haibun/core/lib/domains/resources.js";
+import { Access, annotationListOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { declaringSteps, setupShuTest, stepNames, stepsShown } from "./setup.js";
 import { namedStepAction } from "@haibun/core/lib/domains/actions.js";
@@ -24,10 +24,16 @@ installShuTokens();
 
 /** The step that writes a record of `LOCKED_TASK`, which the page may not call. */
 const EDITS_TASK = { ...stepNames("ErrandStepper", "editErrand"), pattern: "edit errand {id}" };
-/** The types the test's quads name (`quadsNamed`), each titled by its name, and a type whose records offer their edit. */
+/** The types the test's quads name (`quadsNamed`, `LOCATION_QUADS`), each titled by its name, and a type whose records offer their edit. */
 const SPEC: TCatalogSpec = {
-	types: ["Email", LOCKED_TASK],
-	rels: { Email: { name: "name" } },
+	types: ["Email", LOCKED_TASK, "Place", "GeoArea", "Venue"],
+	rels: {
+		Email: { name: "name" },
+		Place: { name: LinkRelations.NAME.rel, latitude: LinkRelations.LATITUDE.rel, longitude: LinkRelations.LONGITUDE.rel },
+		GeoArea: { name: LinkRelations.NAME.rel, wkt: LinkRelations.AS_WKT.rel },
+		Venue: { name: LinkRelations.NAME.rel, containedInPlace: LinkRelations.CONTAINED_IN_PLACE.rel },
+	},
+	edgeRanges: { Venue: { containedInPlace: ["Place"] } },
 	links: { [LOCKED_TASK]: { [RECORD_REL.edit]: { method: EDITS_TASK.method, param: "id", summary: "Edit the errand" } } },
 };
 /** A page whose markup holds a column host shows a record's column beside its graph, so a test reads the steps the record's
