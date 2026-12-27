@@ -32,6 +32,8 @@ export const readsOutputOf = (generator: TEndedTrace | undefined, path: string, 
  *  that isn't listed is left out, so what that feature generated is an input to its readers. */
 class FeatureReads {
 	readonly #traces: ReadonlyMap<string, TFeatureTrace>;
+	/** The keys each feature read as it last ran, with what each writer had written under them. */
+	readonly #used: ReadonlyMap<string, readonly (readonly [string, Readonly<Record<string, string>>])[]>;
 	readonly #ran: ReadonlyMap<string, TRan>;
 	readonly #place: ReadonlyMap<string, number>;
 
@@ -45,6 +47,7 @@ class FeatureReads {
 		const last = new Map(traces.filter(({ path }) => this.#place.has(path)).map((one) => [one.path, one]));
 		for (const { path, used } of tried) last.set(path, { sources: {}, generated: {}, ...last.get(path), path, passed: true, used });
 		this.#traces = last;
+		this.#used = new Map([...last].map(([path, { used }]) => [path, Object.entries(used)]));
 		this.#ran = new Map(ran.map((one) => [one.path, one]));
 	}
 
@@ -57,9 +60,9 @@ class FeatureReads {
 	 *  reader without a trace of a run that passed may read every key that a generator listed before it writes. */
 	readOf = (generator: string, reader: string): readonly string[] => {
 		if (generator === reader) return [];
-		const [generated, trace] = [this.#generatedBy(generator), this.traceOf(reader)];
-		if (trace?.passed !== true) return this.#before(generator, reader) ? Object.keys(generated) : [];
-		return Object.entries(trace.used).flatMap(([key, written]) => (generator in written || (key in generated && this.#before(generator, reader)) ? [key] : []));
+		const [generated, before] = [this.#generatedBy(generator), this.#before(generator, reader)];
+		if (this.traceOf(reader)?.passed !== true) return before ? Object.keys(generated) : [];
+		return (this.#used.get(reader) ?? []).filter(([key, written]) => generator in written || (before && key in generated)).map(([key]) => key);
 	};
 	informs = (generator: string, reader: string): boolean => this.readOf(generator, reader).length > 0;
 	differsFor = (generator: string, reader: string): boolean =>
@@ -70,8 +73,8 @@ class FeatureReads {
 	order = (): TPlaced[] => orderByReads(this.listed, this.readOf);
 }
 
-/** The order of the features `listed` that what each read and wrote as it left `traces` gives, with why each stands where it does (`orderByReads`). */
-export const featureOrder = (listed: readonly string[], traces: readonly TFeatureTrace[]): TPlaced[] => new FeatureReads(listed, traces).order();
+/** The order of the features `listed` that what each read and wrote as it left `traces` gives, with why each stands where it does (`orderByReads`). `ran` and `tried` are those of `featuresToRun`. */
+export const featureOrder = (...of: ConstructorParameters<typeof FeatureReads>): TPlaced[] => new FeatureReads(...of).order();
 
 /** The features whose writes the feature `ended` read before any of them ran again, where `ran` holds those that did: what it read then isn't what the actuality gives it, so its result isn't a verdict. */
 export const lackedBy = (listed: readonly string[], traces: readonly TFeatureTrace[], ran: readonly TRan[], ended: Pick<TFeatureTrace, "path" | "used">): string[] =>
@@ -139,7 +142,7 @@ export function featuresToRun(
  *  its listed place. Those that read each other's writes in a cycle stand together, in their listed order, where the first of them may stand. The order depends on the reads and the listed order alone. */
 export function orderByReads(paths: readonly string[], readOf: (writer: string, reader: string) => readonly string[]): TPlaced[] {
 	const read = new Map(
-		paths.map((reader) => [reader, new Map(paths.flatMap((writer) => (writer === reader || readOf(writer, reader).length === 0 ? [] : [[writer, readOf(writer, reader)]])))]),
+		paths.map((reader) => [reader, new Map(paths.map((writer) => [writer, writer === reader ? [] : readOf(writer, reader)] as const).filter(([, keys]) => keys.length > 0))]),
 	);
 	const reaching = new Map(
 		paths.map((path) => {

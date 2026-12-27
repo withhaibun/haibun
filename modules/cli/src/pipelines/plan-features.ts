@@ -33,7 +33,7 @@ function rerunsOf(
 	if (changed === undefined) return featuresToRun(listed, traces, present, age, ran, tried);
 	const [key, now] = changed;
 	const cause = { kind: CAUSE.input, of: key, was: external.recorded[key] ?? null, now, age } as const;
-	return listed.filter((path) => !ran.some((one) => one.path === path)).map((path) => ({ path, cause }));
+	return featureOrder(listed, traces, ran, tried).flatMap(({ path }) => (ran.some((one) => one.path === path) ? [] : [{ path, cause }]));
 }
 
 /** The features that run again, in order, each with why: of `collected` where a run collected its features, in the collector's order,
