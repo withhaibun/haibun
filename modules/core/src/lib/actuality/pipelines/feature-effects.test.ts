@@ -78,7 +78,7 @@ describe("a feature's trace", () => {
 		const reader = new FeatureEffects(getDefaultWorld(), "/reader", writers);
 		for (let at = 0; at < 1000; at++) for (const label of [LABEL, "Email"]) reader.read(`${label}:${at}`);
 		reader.read(`${LABEL}:made`);
-		expect(reader.trace([], {}).used).toEqual({ [LABEL]: {}, Email: {}, [`${LABEL}:made`]: BY_FIRST, ...NOTHING_OUTSIDE });
+		expect(reader.trace([], {}).used).toEqual({ [LABEL]: BY_FIRST, Email: {}, [`${LABEL}:made`]: BY_FIRST, ...NOTHING_OUTSIDE });
 		reader.read(LABEL);
 		expect(reader.trace([], {}).used, "the read of the type itself states the type's writer").toEqual({
 			[LABEL]: BY_FIRST,
@@ -86,6 +86,18 @@ describe("a feature's trace", () => {
 			[`${LABEL}:made`]: BY_FIRST,
 			...NOTHING_OUTSIDE,
 		});
+	});
+
+	it("states, for a record that no feature wrote, what each earlier feature had written of its type, and leaves out what it wrote itself", () => {
+		const writers = new Map<string, Map<string, string>>();
+		new FeatureEffects(getDefaultWorld(), "/first", writers).wrote(aWrite(LABEL, "n1"));
+		const reader = new FeatureEffects(getDefaultWorld(), "/reader", writers);
+		reader.read(`${LABEL}:n2`);
+		expect(reader.trace([], {}).used).toEqual({ [LABEL]: BY_FIRST, ...NOTHING_OUTSIDE });
+		const both = new FeatureEffects(getDefaultWorld(), "/both", writers);
+		both.wrote(aWrite(LABEL, "n3"));
+		both.read(`${LABEL}:n2`);
+		expect(both.trace([], {}).used).toEqual({ [LABEL]: BY_FIRST, ...NOTHING_OUTSIDE });
 	});
 
 	it("records a write a stepper's start cycle makes as the starting feature's own", async () => {

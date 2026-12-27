@@ -50,11 +50,14 @@ export class FeatureEffects implements TFeatureEffects {
 	/** Whether no feature reads another's records of the type `key` names: the type records the actuality, or its store opened empty for this feature, as it does for each. */
 	#endsWithFeature = (key: string): boolean => this.#instrumentation.has(labelOf(key)) || this.#emptied.has(labelOf(key));
 
-	/** A read of `key`, which a trace states once, with what each feature before its first read had written under it. A feature that reads a key after it
+	// C-DECISION: a read of a record that no feature had written states the record's type, which each later write of the type reaches. A feature that reads a store of thousands of
+	// earlier records then states a read for each type, not for each record.
+	/** A read of `key`, which a trace states once, with what each other feature before its first read had written under it. A feature that reads a key after it
 	 *  wrote it reads its own write, which its trace leaves out. */
 	read(key: string): void {
 		if (this.#endsWithFeature(key) || this.#used.has(key) || this.#generated.has(key)) return;
-		this.#used.set(key, Object.fromEntries(this.writers.get(key) ?? []));
+		const read = this.writers.has(key) ? key : labelOf(key);
+		if (!this.#used.has(read)) this.#used.set(read, Object.fromEntries([...(this.writers.get(read) ?? [])].filter(([writer]) => writer !== this.path)));
 	}
 
 	/** A write: each record it writes generates the record, its type, which a read of the type reads, and the store, which a read that doesn't name a
@@ -102,18 +105,6 @@ export class FeatureEffects implements TFeatureEffects {
 		this.#unseen = true;
 	}
 
-	// C-DECISION: a read of a record that no feature had written states the record's type, which each later write of the type reaches. A feature that reads a store of thousands of
-	// earlier records then states a read for each type, not for each record.
-	/** The store keys the feature read, each with what earlier features had written under it, and the type of each record that none had written. */
-	#usedKeys(): Record<string, TWritten> {
-		const used = new Map<string, TWritten>();
-		for (const [key, written] of this.#used) {
-			const read = Object.keys(written).length > 0 ? key : labelOf(key);
-			if (!used.has(read) || read === key) used.set(read, written);
-		}
-		return Object.fromEntries(used);
-	}
-
 	/** Which run of the feature did what it left outside the store: this one, or, where the feature runs only to provide what the store lost, the one whose trace it repeats. */
 	#outsideContent(): string {
 		const { featureCauses, featureTraces } = this.world.runtime;
@@ -132,7 +123,7 @@ export class FeatureEffects implements TFeatureEffects {
 			return !named.has(key) || this.#reached.has(key);
 		};
 		const sources = Object.fromEntries(Object.entries(digest).filter(([key]) => reads(key)));
-		const used = this.#usedKeys();
+		const used = Object.fromEntries(this.#used);
 		if (this.#outlived) {
 			this.#generated.add(OUTSIDE_STORE);
 			this.writers.set(OUTSIDE_STORE, new Map(this.writers.get(OUTSIDE_STORE)).set(this.path, this.#outsideContent()));
