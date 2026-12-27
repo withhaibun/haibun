@@ -39,7 +39,7 @@ import {
 } from "./concern-tallies.js";
 import { ACTOR_BY_NEEDS_ACTOR_EDGE, ACTOR_EDGE_NEEDS_ACTOR_BY, IncomingTallySchema } from "./index-view.js";
 import { inlineInputRefusal, runsImmediatelyRefusal } from "./call-links.js";
-import { fieldsUnnamedRefusal, prefixUnboundRefusal, tagUnclaimedRefusal } from "./context-terms.js";
+import { declaredFieldIri, fieldsUnnamedRefusal, prefixUnboundRefusal, tagUnclaimedRefusal, termSharedRefusal } from "./context-terms.js";
 import { HOLDING, type THolding } from "./holding.js";
 import { itemAt } from "./item-at.js";
 import { contentHash } from "./content-address.js";
@@ -57,7 +57,7 @@ import {
 	PRINCIPAL_LABEL,
 } from "./resources.js";
 import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, principalDomainDefinition } from "./resource-domains.js";
-import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT } from "./vocabularies.js";
+import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT, PROV_USED } from "./vocabularies.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
 import { classDomainDefinition } from "../records/domains/ontology.js";
@@ -455,6 +455,19 @@ describe("buildConcernCatalog vocabulary binding", () => {
 		expect(() => buildConcernCatalog(domain({ edges: { e: { rel: LinkRelations.HAS_BODY.rel, range: "Thing", iri: "zzz:e" } } }), [])).toThrow(
 			prefixUnboundRefusal("Thing", "thing", 'edge "e"', "zzz:e", "zzz"),
 		);
+	});
+
+	it("rejects two fields of one IRI, since a statement names its field by the IRI alone, and accepts two that share a relation, each of its own term", () => {
+		const held = { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel };
+		const using = { rel: LinkRelations.USED.rel, range: "Thing" };
+		const iri = declaredFieldIri({ properties: held, edges: { used: using } } as unknown as THypermediaTopology, "used");
+		expect(() => buildConcernCatalog(domain({ properties: held, edges: { used: using, read: { ...using, iri: PROV_USED } } }), [])).toThrow(
+			termSharedRefusal("Thing", "thing", iri, ["used", "read"]),
+		);
+		expect(() => buildConcernCatalog(domain({ properties: { ...held, reading: { rel: LinkRelations.TAG.rel, iri: PROV_USED } }, edges: { used: using } }), [])).toThrow(
+			termSharedRefusal("Thing", "thing", iri, ["reading", "used"]),
+		);
+		expect(() => buildConcernCatalog(domain({ properties: held, edges: { used: using, read: using } }), [])).not.toThrow();
 	});
 
 	it("accepts an absolute IRI and a bare local name, since these don't name a vocabulary to bind", () => {

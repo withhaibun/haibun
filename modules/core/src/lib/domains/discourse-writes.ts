@@ -51,7 +51,7 @@ const selectorOf = (part: TPart): { label: string; fields: Record<string, string
 /** Anchors a part inside `source`, the Body whose text the part quotes, in one unit: a SpecificResource that names the Body and the
  *  digest of its forms as the writer read them, and owns the selector that locates the part. The store refuses an anchor whose
  *  digest differs from the Body it holds. A quote's optional prefix and suffix let a short or repeated quote resolve
- *  to one occurrence. Returns the ids it wrote and the selector's type. A Note's oa:hasTarget (anchor) or oa:hasBody linksTo
+ *  to one occurrence. Returns the ids it wrote and the selector's type. A Note's oa:hasTarget (anchor) or dcterms:references linksTo
  *  (cross-reference) points at the SpecificResource. The selector id lets a caller that owns the anchor retract the pair. `label`
  *  is the name a reader gave this part where it was referenced, so it reads as more than its selector, and `statedBy` names the
  *  reading of a text that states the anchor. Both ids are content addresses of what the anchor states, its source's

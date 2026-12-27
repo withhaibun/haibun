@@ -31,6 +31,7 @@ import {
 	DCTERMS_CONFORMS_TO,
 	hbnTerm,
 	DCTERMS_IDENTIFIER,
+	DCTERMS_REFERENCES,
 	DCTERMS_REPLACES,
 	DCTERMS_IS_VERSION_OF,
 	DCTERMS_REQUIRES,
@@ -280,8 +281,9 @@ export const LinkRelations = {
 	CONFORMS_TO: { rel: "conformsTo", uri: DCTERMS_CONFORMS_TO, range: REL_RANGE.iri },
 	// A linking annotation (oa:motivation oa:linking) is a cross-reference. The note anchored at one passage points at
 	// another passage in the same source. It is an edge from the annotating Note to the linked SpecificResource, so a
-	// reader who follows the note reaches the section it references.
-	LINKS_TO: { rel: "linksTo", uri: OA_HAS_BODY, range: REL_RANGE.iri },
+	// reader who follows the note reaches the section it references. The note's text is its body (oa:hasBody), and the
+	// passage is what the text refers to, which Dublin Core names.
+	LINKS_TO: { rel: "linksTo", uri: DCTERMS_REFERENCES, range: REL_RANGE.iri },
 	// PROV-O: provenance and lineage
 	// Entity → the responsible Agent: the party a node is attributed to, or the instance that produced it. It is the
 	// provenance attribution edge, and the super-property of each relation that names whom a record is attributed to under a

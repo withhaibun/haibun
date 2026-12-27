@@ -59,6 +59,7 @@ import {
 	assertBoundPrefixes,
 	assertFieldsNamed,
 	assertTagUnclaimed,
+	assertTermsDistinct,
 	classFieldOf,
 	ClassFieldSchema,
 	fieldTermOf,
@@ -547,6 +548,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		}
 
 		assertBoundPrefixes(label, domainKey, topology);
+		assertTermsDistinct(label, domainKey, topology);
 		const classes = classFieldOf(topology);
 
 		if (topology.instrumentation === true && topology.configuration === true) throw new Error(instrumentationAndConfigurationRefusal(label, domainKey));

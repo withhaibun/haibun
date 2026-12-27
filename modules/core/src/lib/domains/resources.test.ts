@@ -107,15 +107,14 @@ describe("LinkRelations extensions", () => {
 		}
 	});
 
-	it("two rels don't use the same name, and two rels don't share a uri except where the standard has one term for both", () => {
+	it("two rels don't use the same name, and two rels don't share a uri", () => {
 		const rels = Object.values(LinkRelations).map((e) => e.rel);
 		expect(new Set(rels).size).toBe(rels.length);
-		// Web Annotation uses `oa:hasBody` both for a note's body and for a linking annotation's target, so `hasBody` and
-		// `linksTo` map to one term. Any other shared uri would be two names for one thing.
+		// A shared uri would be two names for one thing.
 		const byUri = new Map<string, string[]>();
 		for (const e of Object.values(LinkRelations)) byUri.set(e.uri, [...(byUri.get(e.uri) ?? []), e.rel]);
 		const shared = [...byUri.entries()].filter(([, names]) => names.length > 1).map(([uri, names]) => `${uri}: ${names.join(", ")}`);
-		expect(shared).toEqual(["oa:hasBody: hasBody, linksTo"]);
+		expect(shared).toEqual([]);
 	});
 
 	it("REL_CONTEXT publishes every rel at its declared uri", () => {

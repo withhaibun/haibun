@@ -454,7 +454,7 @@ async function anchorPassages(
 }
 
 /** Writes a W3C Web Annotation anchored in (label, id): the anchor passage (oa:hasTarget), the note and, for a linking
- *  annotation, each further anchored passage the note cross-references (oa:hasBody linksTo). The quote carries optional
+ *  annotation, each further anchored passage the note cross-references (dcterms:references linksTo). The quote carries optional
  *  prefix and suffix context so the annotated passage resolves to one occurrence. `statements` is what the note's text states, where
  *  its writer didn't write the text itself. Every annotate variant calls it. */
 export async function writeAnnotation(

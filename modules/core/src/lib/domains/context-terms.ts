@@ -20,6 +20,17 @@ import {
 import { relOf } from "./type-fields.js";
 import { segmentText } from "./web-address.js";
 
+/** The refusal of a type whose fields `fields` have one IRI. */
+export const termSharedRefusal = (label: string, domainKey: string, iri: string, fields: readonly string[]): string =>
+	`${persistedDomainNamed(label, domainKey)} declares ${fields.map((field) => `"${field}"`).join(" and ")} by one IRI, ${iri}, so a reader of its statements can't tell which field one is of. Leave the IRI to the field that means what its vocabulary states, and declare each other field by its relation alone, which gives it a term of its own beneath the relation's`;
+
+/** Throws where two of the fields and edges of a type have one IRI. A statement in RDF names its field by the IRI alone. */
+export function assertTermsDistinct(label: string, domainKey: string, topology: THypermediaTopology): void {
+	const fields = new Set([...Object.keys(topology.properties), ...Object.keys(topologyEdges(topology))]);
+	for (const [iri, sharing] of Map.groupBy(fields, (field) => declaredFieldIri(topology, field)))
+		if (sharing.length > 1) throw new Error(termSharedRefusal(label, domainKey, iri, sharing));
+}
+
 /** The character every JSON-LD keyword begins with, such as `@id` and `@type` (JSON-LD 1.1 §1.7). */
 export const JSON_LD_KEYWORD = "@";
 
