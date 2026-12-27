@@ -6,7 +6,7 @@
  * A source a feature read, such as a stepper whose steps it ran, is checked by its digest. A store key a feature read states what each
  * earlier feature had written under it, by the digest of its content apart from the actuality (`RunContent`). The feature holds while each of them still
  * writes that, and no other feature listed before it writes the key: a read of a type returns what every writer of the type wrote. A key whose
- * writer isn't listed any longer is an input that changed. A trace's `used` holds only what the feature read before writing it, which its
+ * writer isn't listed any longer is an input that changed. A trace's `used` leaves out what the feature wrote itself, which its
  * recorder ensures. What a feature did outside the store that outlives it is a key too, which every feature reads (`OUTSIDE_STORE`).
  *
  * Whether a feature that runs again writes the same content is known once it ran, so a plan made before it runs holds each of its readers as running

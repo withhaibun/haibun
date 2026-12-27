@@ -29,15 +29,15 @@ class Notes extends AStepper {
 }
 
 const [WRITER, READER, OTHER] = ["/features/writer.feature", "/features/reader.feature", "/features/other.feature"];
-const featuresOf = (text: string) => [
+const featuresOf = (text: string, other: string) => [
 	{ path: WRITER, content: `write note "${text}"` },
 	{ path: READER, content: "read notes" },
-	{ path: OTHER, content: "passes" },
+	{ path: OTHER, content: other },
 ];
 const LISTED = [WRITER, READER, OTHER];
 
 /** Runs the features where the writer writes `text`, and the last run's `traces`, where stated, plan them for the sources `changed` states. */
-async function ran(text: string, traces?: readonly TFeatureTrace[], changed: readonly string[] = []) {
+async function ran(text: string, traces?: readonly TFeatureTrace[], changed: readonly string[] = [], other = "passes") {
 	const world = getDefaultWorld();
 	world.runtime.digest = {};
 	if (traces !== undefined) {
@@ -46,7 +46,7 @@ async function ran(text: string, traces?: readonly TFeatureTrace[], changed: rea
 		world.runtime.featureTraces = traces;
 		world.runtime.featureCauses = Object.fromEntries(LISTED.map((path) => [path, { kind: CAUSE.unchanged, age: 0 }]));
 	}
-	const { featureResults } = await testWithWorld(world, featuresOf(text), [TestSteps, Notes]);
+	const { featureResults } = await testWithWorld(world, featuresOf(text, other), [TestSteps, Notes]);
 	const left = featureResults.map(
 		({ path, ok, trace }): TFeatureTrace => ({ path, passed: ok, source: "source", sources: {}, used: trace?.used ?? {}, generated: trace?.generated ?? {} }),
 	);
@@ -86,5 +86,12 @@ describe("the features an actuality executes", () => {
 		const again = await ran("b", left, [WRITER]);
 		expect(again.paths).toEqual([WRITER, READER]);
 		expect(again.causes?.[READER]).toMatchObject({ kind: CAUSE.informed, of: WRITER });
+	});
+
+	it("runs a feature that wrote a note of its own before it read the notes, where an earlier writer wrote other content", async () => {
+		const both = `write note "its own"\nread notes`;
+		const { left } = await ran("a", undefined, [], both);
+		expect((await ran("a", left, [WRITER], both)).paths).toEqual([WRITER]);
+		expect((await ran("b", left, [WRITER], both)).paths).toEqual([WRITER, READER, OTHER]);
 	});
 });

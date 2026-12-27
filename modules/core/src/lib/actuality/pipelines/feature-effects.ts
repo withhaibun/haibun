@@ -52,10 +52,10 @@ export class FeatureEffects implements TFeatureEffects {
 
 	// C-DECISION: a read of a record that no feature had written states the record's type, which each later write of the type reaches. A feature that reads a store of thousands of
 	// earlier records then states a read for each type, not for each record.
-	/** A read of `key`, which a trace states once, with what each other feature before its first read had written under it. A feature that reads a key after it
-	 *  wrote it reads its own write, which its trace leaves out. */
+	/** A read of `key`, which a trace states once, with what each other feature before its first read had written under it. A read after the feature's own write is stated too, since a type or a
+	 *  record that several features write holds what each of them wrote. What the feature wrote itself is left out. */
 	read(key: string): void {
-		if (this.#endsWithFeature(key) || this.#used.has(key) || this.#generated.has(key)) return;
+		if (this.#endsWithFeature(key) || this.#used.has(key)) return;
 		const read = this.writers.has(key) ? key : labelOf(key);
 		if (!this.#used.has(read)) this.#used.set(read, Object.fromEntries([...(this.writers.get(read) ?? [])].filter(([writer]) => writer !== this.path)));
 	}
