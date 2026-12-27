@@ -3,7 +3,8 @@
  * private record that isn't posted there. A read whose answer changes tells that caller of the record: by its content, a count, or a refusal that names it. The instance's own calls show which of
  * the reads would tell of it. A read that isn't given a call fails the suite, so a new step is walked too.
  */
-import { describe, expect, it } from "vitest";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { runSteppers } from "@haibun/core/lib/actuality/domains/world.js";
 import { actionsRequired, isRead } from "@haibun/core/lib/domains/actions.js";
@@ -16,7 +17,7 @@ import { NODE_KEY } from "@haibun/core/lib/records/domains/unit.js";
 import { pageBound } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { AStepper, type CStepper, declareSteps, type TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { StepCalls } from "@haibun/core/lib/steps/pipelines/call-step.js";
-import { runRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
+import { runRegistry, type StepTool } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import { performingPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import { DEF_PROTO_OPTIONS, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
@@ -42,45 +43,65 @@ const UNREAD_VARIABLE = "unread";
 
 export type TReadCalls = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
-/** What a walk found: the reads it isn't given a call of, the calls whose answer to the confined caller changes, each with both answers, and the calls whose answer to the instance does. */
-type TConfinedReads = { uncalled: string[]; telling: Record<string, { before: string; after: string }>; reading: string[] };
-
 /** What a call's answer states of the call itself, which differs from one call to the next. */
 const OF_THE_CALL: ReadonlySet<string> = new Set(["_seqPath", "seqPath"]);
 const said = (answer: unknown): string => JSON.stringify(answer, (key, value) => (OF_THE_CALL.has(key) ? undefined : value));
 
-/** Walks the reads of `world` under the step `walk`, apart from those that also read what the instance itself holds, which the gate refuses to such a caller. Each call leaves no
- *  record, as a view that follows actuality reads its step, since a later read of the walk returns what an earlier call records. `calls` states the arguments of a call of each read,
- *  by its method, as a caller states them, and a call whose arguments don't validate throws. */
-async function confinedReads(world: TWorld, walk: TFeatureStep, calls: TReadCalls): Promise<TConfinedReads> {
-	const store = world.shared.getStore();
-	await store.create(principalAt("did:example:read", Access.public));
-	const reads = runRegistry(world)
-		.list()
-		.filter(({ descriptor, stepDef }) => stepDef !== undefined && isRead(stepDef) && descriptor.readsRecordsAt !== undefined && descriptor.readsAt === undefined);
-	const answers = async (confined: boolean): Promise<Map<string, string>> => {
-		const found = new Map<string, string>();
-		for (const { descriptor } of reads) {
-			const input = calls[descriptor.method];
-			if (input === undefined) continue;
-			const read = () => runUnrecorded(() => StepCalls.of(world, runSteppers(world)).stated(descriptor.method, input));
-			const made = confined ? () => runInCall(callerAt({ held: actionsRequired(descriptor), principal: MEMBER, audience: AUDIENCE }), read) : read;
-			found.set(descriptor.method, await made().then(({ result }) => said(result.ok ? result.products : result.errorMessage)));
-		}
-		return found;
-	};
-	const [confined, instance] = [await answers(true), await answers(false)];
-	// A caller holds the record of itself alone, so the walk also stores one of each of the two callers, which the member may not read and the instance reads.
-	for (const id of [UNREAD_RECORD.id, MEMBER, performingPrincipal(world)]) await store.create(principalAt(id, Access.private));
-	await world.shared.setJSON(UNREAD_VARIABLE, UNREAD_RECORD, Origin.var, walk);
-	const [confinedAfter, instanceAfter] = [await answers(true), await answers(false)];
-	return {
-		uncalled: reads.map(({ descriptor }) => descriptor.method).filter((method) => calls[method] === undefined),
-		telling: Object.fromEntries(
-			[...confined].flatMap(([method, before]) => (confinedAfter.get(method) === before ? [] : [[method, { before, after: String(confinedAfter.get(method)) }]])),
-		),
-		reading: [...instance].filter(([method, before]) => instanceAfter.get(method) !== before).map(([method]) => method),
-	};
+/** A call's answer to the confined caller and to the instance itself. */
+type TAnswers = { confined: string; instance: string };
+
+/** The reads of `world`, called under the step `walk`, apart from those that also read what the instance itself holds, which the gate refuses to such a caller. Each call leaves no
+ *  record, as a view that follows actuality reads its step, since a later read returns what an earlier call records. Each act runs within the step, whichever test makes it. */
+class ConfinedReadsWalk {
+	private readonly within = AsyncLocalStorage.snapshot();
+	private readonly reads: ReadonlyMap<string, StepTool>;
+
+	constructor(
+		private readonly world: TWorld,
+		private readonly walk: TFeatureStep,
+	) {
+		const reads = runRegistry(world)
+			.list()
+			.filter(({ descriptor, stepDef }) => stepDef !== undefined && isRead(stepDef) && descriptor.readsRecordsAt !== undefined && descriptor.readsAt === undefined);
+		this.reads = new Map(reads.map((read) => [read.descriptor.method, read]));
+	}
+
+	get methods(): string[] {
+		return [...this.reads.keys()];
+	}
+
+	/** Calls the read `method` with `input`, its arguments as a caller states them, as the confined caller and then as the instance. A call whose arguments don't validate throws. */
+	answers(method: string, input: Readonly<Record<string, unknown>>): Promise<TAnswers> {
+		const read = this.reads.get(method);
+		if (read === undefined) throw new Error(`${method} isn't a registered read of records that a caller confined to an audience may call`);
+		const answer = async (): Promise<string> => {
+			const { result } = await runUnrecorded(() => StepCalls.of(this.world, runSteppers(this.world)).stated(method, input));
+			return said(result.ok ? result.products : result.errorMessage);
+		};
+		return this.within(async () => {
+			const confined = await runInCall(callerAt({ held: actionsRequired(read.descriptor), principal: MEMBER, audience: AUDIENCE }), answer);
+			return { confined, instance: await answer() };
+		});
+	}
+
+	/** Stores a record of each of `ids` at `accessLevel`. */
+	store(accessLevel: AccessLevel, ...ids: string[]): Promise<void> {
+		return this.within(async () => {
+			for (const id of ids) await this.world.shared.getStore().create(principalAt(id, accessLevel));
+		});
+	}
+
+	/** Stores the record and the variable the caller doesn't read. A caller holds the record of itself alone, so this also stores one of each of the two callers, which the member may
+	 *  not read and the instance reads. */
+	async storeUnread(): Promise<void> {
+		await this.store(
+			Access.private,
+			UNREAD_RECORD.id,
+			MEMBER,
+			this.within(() => performingPrincipal(this.world)),
+		);
+		await this.within(() => this.world.shared.setJSON(UNREAD_VARIABLE, UNREAD_RECORD, Origin.var, this.walk));
+	}
 }
 
 /** The records of the type of the record the caller doesn't read. */
@@ -150,34 +171,58 @@ type TWalked = { steppers: readonly CStepper[]; calls: TReadCalls; ofOtherTypes:
 /** The steppers each host's walk loads, whose graph a host that stores one holds. */
 export const CONFINED_READS_STEPPERS: readonly CStepper[] = [Haibun, ResourcesStepper, VariablesStepper, LogicStepper];
 
+/** Calls each read in a test of its own before the store holds the private record, and in another after, over one instance, whose step stays open until the last test ends. */
 export function describeConfinedReads(name: string, { steppers, calls, ofOtherTypes, options = DEF_PROTO_OPTIONS }: TWalked): void {
-	const walked = { ...CALLS, ...calls };
-	let found: TConfinedReads | undefined;
+	const walked = Object.entries({ ...CALLS, ...calls });
+	const unchanged = new Set([...OF_OTHER_TYPES, ...ofOtherTypes]);
+	const opened = Promise.withResolvers<ConfinedReadsWalk>();
+	const ended = Promise.withResolvers<void>();
 	class WalkStepper extends AStepper {
-		description = "Walks the reads of records as a caller confined to an audience.";
+		description = "Holds an instance open while its reads of records are called as a caller confined to an audience.";
 		steps = declareSteps({
 			walk: {
 				description: TEST_STEP,
 				gwta: "walk the reads of records",
 				action: async (_args, featureStep) => {
-					found = await confinedReads(this.getWorld(), featureStep, walked);
+					opened.resolve(new ConfinedReadsWalk(this.getWorld(), featureStep));
+					await ended.promise;
 					return OK;
 				},
 			},
 		});
 	}
 	describe(`${name}: a read of records, called by a caller confined to an audience`, () => {
-		it("answers the same whether or not the store holds a private record posted outside that audience", { timeout: 60_000 }, async () => {
-			const result = await passWithDefaults("walk the reads of records", [...CONFINED_READS_STEPPERS, ...steppers, WalkStepper], options);
-			expect(result.ok, JSON.stringify(result.failure)).toBe(true);
-			expect(found?.uncalled, "a read this suite is given no call of").toEqual([]);
-			expect(found?.telling, "a read that tells a caller of a record posted outside its audience").toEqual({});
-			// The instance's answer to each of the others changes, so the walk would show one that isn't confined.
-			expect(
-				Object.keys(walked)
-					.filter((method) => !found?.reading.includes(method))
-					.sort(),
-			).toEqual([...OF_OTHER_TYPES, ...ofOtherTypes].sort());
+		let walk: ConfinedReadsWalk;
+		let run: ReturnType<typeof passWithDefaults>;
+		const before = new Map<string, TAnswers>();
+		beforeAll(async () => {
+			run = passWithDefaults("walk the reads of records", [...CONFINED_READS_STEPPERS, ...steppers, WalkStepper], options);
+			const refused = run.then(({ failure }) => Promise.reject(new Error(`the feature ended before its step was open: ${JSON.stringify(failure)}`)));
+			walk = await Promise.race([opened.promise, refused]);
+			await walk.store(Access.public, "did:example:read");
+		});
+		afterAll(async () => {
+			ended.resolve();
+			const { ok, failure } = await run;
+			expect(ok, JSON.stringify(failure)).toBe(true);
+		});
+		it("is given a call by this suite", () => {
+			const given = new Set(walked.map(([method]) => method));
+			expect(walk.methods.filter((method) => !given.has(method))).toEqual([]);
+		});
+		describe("before the store holds a private record posted outside that audience", () => {
+			it.each(walked)("%s answers", async (method, input) => {
+				before.set(method, await walk.answers(method, input));
+			});
+		});
+		describe("once the store holds that record", () => {
+			beforeAll(() => walk.storeUnread());
+			it.each(walked)("%s answers the same", async (method, input) => {
+				const [was, is] = [before.get(method), await walk.answers(method, input)];
+				expect(is.confined, "a changed answer tells the caller of the record").toBe(was?.confined);
+				// The instance's answer to each read of records of that type changes, so the walk would show one that isn't confined.
+				expect(is.instance !== was?.instance, "the instance's own answer changes").toBe(!unchanged.has(method));
+			});
 		});
 	});
 }
