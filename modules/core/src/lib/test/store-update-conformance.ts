@@ -445,13 +445,13 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 		...(answers === undefined ? {} : { [REPLY]: referenceTo(LETTER, answers) }),
 	});
 	/** Runs `within` over a store that held `nodes` under the ids they state, once the update named them. */
-	const renamed = async (nodes: readonly TNode[], within: (store: IQuadStore) => Promise<void>): Promise<void> => {
+	const renamed = async (nodes: readonly TNode[], within: (store: IQuadStore) => Promise<void>, applied = updates): Promise<void> => {
 		const { opens } = await kept();
 		const quiet = () => undefined;
 		const before = await opens([...WRITER_DEFINITIONS, ...earlier], updateContext([], quiet));
 		for (const node of nodes) await before.store.create(node);
 		await before.close();
-		const { store, close } = await opens([...WRITER_DEFINITIONS, ...declared], updateContext(updates, quiet));
+		const { store, close } = await opens([...WRITER_DEFINITIONS, ...declared], updateContext(applied, quiet));
 		await within(store).finally(close);
 	};
 
@@ -478,6 +478,24 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 					read.vertices.map(({ id }) => id),
 					"the letter imported later is the one the link names",
 				).toEqual([letterId("north", "c")]);
+			}));
+
+		it("keep a link that the update leaves as it reads it, whichever of the two linked records is named first", () =>
+			renamed(
+				[written("a", "north", Access.private, "b"), written("b", "north", Access.private, "a")],
+				async (store) => {
+					for (const [id, to] of [
+						["a", "b"],
+						["b", "a"],
+					] as const)
+						expect(referencedIds((await recordOf(store, LETTER, letterId("north", id), AccessQuery.all))?.[REPLY])).toEqual([letterId("north", to)]);
+				},
+				updates.map((update) => ({ ...update, next: (held) => ({ ...held, number: String(held.id) }) })),
+			));
+
+		it("are named where a letter that comes later had the id that one of them takes, and that letter is named by its own", () =>
+			renamed([written("a", "north", Access.private), written(letterId("north", "a"), "north", Access.private)], async (store) => {
+				for (const number of ["a", letterId("north", "a")]) expect(await recordOf(store, LETTER, letterId("north", number), AccessQuery.all)).toMatchObject({ number });
 			}));
 
 		it("name a record that is identified by one of them by its new id, and state it in a field that holds the id", () =>

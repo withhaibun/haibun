@@ -76,7 +76,8 @@ class UpdatedQuadStore extends QuadStore implements IUpdatedStore {
 		return Promise.resolve();
 	}
 
-	/** Rewrites one record, and returns what it became, or nothing where it is left as it is: a subject that isn't a held record, such as a reference, or a record this update made so already. */
+	/** Rewrites one record, and returns what it became, or nothing where it is left as it is: a subject that isn't a held record, such as a reference, or a record this update made so already.
+	 *  A record of the type that still has the id this one takes is rewritten first, and takes its own. */
 	private rewritten(name: TRecordName, rewrite: TRewrite): TRewritten[] {
 		const { label, id } = name;
 		const quads = [...this.quads.ofSubject(label, id)];
@@ -91,10 +92,12 @@ class UpdatedQuadStore extends QuadStore implements IUpdatedStore {
 			this.removeQuads(quads);
 			this.applyOwnWhole(this.rewrittenUnitOf(next.node), new Map());
 			if (next.leaves !== undefined) for (const owner of next.leaves.owners) this.leave(owner, name, next.leaves.by);
-			if (next.id !== id) this.rename(name, next.id);
-			return [next];
+			if (next.id === id) return [next];
+			const before = this.rewritten({ label, id: next.id }, rewrite);
+			this.rename(name, next.id);
+			return [...before, next];
 		} catch (cause) {
-			throw new RecordNotUpdated(name, cause);
+			throw cause instanceof RecordNotUpdated ? cause : new RecordNotUpdated(name, cause);
 		}
 	}
 
