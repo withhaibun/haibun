@@ -25,7 +25,7 @@ describe("the update of the saved declarations to the actions that their lines r
 			generatedAtTime: "2026-12-06T00:00:00.000Z",
 			accessLevel: SAVED_DECLARATION_LEVEL,
 		};
-		const updated = update.next(held);
+		const updated = update.next(held, [], () => false);
 		expect(updated).toEqual(held);
 		expect(actionsOfSaved(SavedDeclarationSchema.parse(updated))).toEqual([]);
 	});

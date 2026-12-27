@@ -15,7 +15,7 @@ import { itemAt } from "../domains/item-at.js";
 import { runEngineWrite, runWritingAs, signersNamed } from "../records/domains/engine-writes.js";
 import { edgeDeclarationsOf, type TEdgeDeclaration } from "../records/derivations/edge-declarations.js";
 import { derivingForms, fieldsOfForm } from "../domains/record-identity.js";
-import { NODE_KEY, referencedIds, referenceTo, type TNode } from "../records/domains/unit.js";
+import { NODE_KEY, referenceTo, type TNode } from "../records/domains/unit.js";
 import { zodTypeLabel } from "../domains/zod-unwrap.js";
 
 /** The time each record states where a field is a time. */
