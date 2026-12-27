@@ -11,7 +11,7 @@ import { PolymorphicFocus, type FocusDeps } from "./focus-controller.js";
 import { LightTween } from "../machines/light-tween.js";
 import type { TGraphPreview } from "../derivations/focus-policy.js";
 import { LARGEST_LABEL_PX, READABLE_LABEL_PX } from "../derivations/readable-labels.js";
-import type { FGLink, FGNode, LabelVisual, NodeVisual, TEdgeVisual } from "../domains/graph-types.js";
+import type { FGLink, FGNode, MarkLabel, NodeVisual, TEdgeVisual } from "../domains/graph-types.js";
 
 const TIERS = { full: 1, dimmed: 0.15, resting: 0.6 };
 /** A hover pop past this reads as huge rather than readable. */
@@ -28,24 +28,28 @@ const visual = (): NodeVisual => {
 		onLanes: false,
 		covers: () => false,
 		hasHighlight: false,
-		layingOut: false,
+		labels: [],
 		opacity: 1,
 		setHighlighted(on: boolean) {
 			v.hasHighlight = on;
 		},
 		faceCamera: () => undefined,
-		drawn: () => undefined,
+		drawn: () => ({ right: [0, 0] as const, up: [0, 0] as const }),
 	};
 	return v;
 };
 
-const labelVisual = (text: string): LabelVisual => ({
-	object: { position: { x: 0, y: 0, z: 0, set: () => undefined }, scale: { x: 1, y: 1, z: 1, set: () => undefined }, renderOrder: 0 },
+const labelVisual = (text: string): MarkLabel => ({
 	text,
 	color: "#555555",
 	halo: undefined,
 	opacity: 1,
-	bounds: undefined,
+	bounds: [0, 0, 0, 0],
+	at: { x: 0, y: 0, z: 0 },
+	turns: true,
+	laying: false,
+	place: () => undefined,
+	show: () => undefined,
 	faceCamera: () => undefined,
 	dispose: () => undefined,
 });
@@ -89,7 +93,7 @@ function mailbox(over: { limitsLabels?: boolean; worldPerPx?: number; edgeLabels
 		decorates: () => over.eases === true,
 		currentLinks: () => links,
 		enclosures: () => new Map(),
-		worldPerPxAt: () => worldPerPx(),
+		worldPerPx: () => worldPerPx,
 		focusEdgeColor: () => "#222222",
 		disjointEdgeColor: () => "#c00000",
 		edgeLineColor: () => "#888888",

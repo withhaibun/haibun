@@ -20,8 +20,8 @@ export type TRepaintDeps = {
 	clock: TClock;
 	reducedMotion: () => boolean;
 	busy: (changing: boolean) => void;
-	/** Whether the library laid out its first data. */
-	libraryLaidOut: () => boolean;
+	/** Whether the scene can draw data yet. */
+	canFeed: () => boolean;
 	/** Whether a tween or a drag owns the layout. */
 	layoutHeld: () => boolean;
 	/** The fingerprint of the scene's inputs. */
@@ -112,9 +112,9 @@ export class RepaintController {
 
 	repaint(): void {
 		const d = this.deps;
-		// The scene boots asynchronously; a model set before the library laid out its first data retries here until it has.
+		// The scene boots asynchronously; a model set before it can draw data retries here until it can.
 		// A tween or an active drag owns the layout, so a merge waits: it would re-place under the drag and overwrite the dragged bar's z.
-		if (!d.libraryLaidOut() || d.layoutHeld()) return this.scheduleData();
+		if (!d.canFeed() || d.layoutHeld()) return this.scheduleData();
 		// A batch that leaves the scene's inputs as they were doesn't build a model; a pending shape rebuild still feeds.
 		const inputHash = d.inputHash();
 		if (inputHash === this.#inputHash && !d.rebuildPending()) return;
@@ -147,7 +147,7 @@ export class RepaintController {
 	 *  where it lands over one eased tween, without physics moving the nodes. A new node appears at its target. */
 	repaintLayout(): void {
 		const d = this.deps;
-		if (!d.libraryLaidOut()) return;
+		if (!d.canFeed()) return;
 		d.resetForLayout(); // a layout change moves everything: the parked positions and the link objects are stale
 		// A model without a node to lay out, such as a persisted grouping restored before any data, doesn't run an empty solve,
 		// whose engine stop would consume the one-time initial warmup on which the first real feed relies.

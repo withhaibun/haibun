@@ -25,7 +25,7 @@ function stubVisual(): NodeVisual & { burns: number } {
 		onLanes: false,
 		covers: () => false,
 		hasHighlight: false,
-		layingOut: false,
+		labels: [],
 		burns: 0,
 		opacity: 1,
 		setHighlighted(on: boolean, glow?: unknown) {
@@ -33,7 +33,7 @@ function stubVisual(): NodeVisual & { burns: number } {
 			if (on && glow) v.burns++;
 		},
 		faceCamera: () => undefined,
-		drawn: () => undefined,
+		drawn: () => ({ right: [0, 0] as const, up: [0, 0] as const }),
 	};
 	return v as NodeVisual & { burns: number };
 }
@@ -119,7 +119,7 @@ describe("the focus magnify", () => {
 			now: () => performance.now(),
 			focusId: () => "n1",
 			nodeMap: () => new Map([[n.id, n]]),
-			worldPerPxAt: () => 1,
+			worldPerPx: () => () => 1,
 			focusTextPx: () => 20,
 			decorates,
 		} as unknown as FocusDeps;

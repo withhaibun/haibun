@@ -540,12 +540,17 @@ export class PolymorphicCamera {
 	 *  viewport height. A perspective camera draws every point at one depth at one scale, so a point away from the picture's centre is
 	 *  drawn as large as one at its centre; null where `pos` is behind the camera. */
 	worldPerPxAt(pos: XYZ): number | null {
-		const cam = this.deps.camera();
-		const container = this.deps.container();
-		if (!cam?.position || container === undefined || !container.clientHeight) return null;
-		const view = this.viewDir();
-		const depth = (cam.position.x - pos.x) * view.x + (cam.position.y - pos.y) * view.y + (cam.position.z - pos.z) * view.z;
-		if (depth <= 0) return null;
-		return (2 * depth * Math.tan((cam.fov * RAD_PER_DEG) / 2)) / (this.held?.zoomHeight ?? container.clientHeight);
+		return this.worldPerPx()(pos);
+	}
+
+	/** Returns `worldPerPxAt` for the camera as it stands now, which reads the camera and the page once for however many points it is asked. */
+	worldPerPx(): (pos: XYZ) => number | null {
+		const [cam, height] = [this.deps.camera(), this.deps.container()?.clientHeight];
+		if (!cam?.position || !height) return () => null;
+		const [{ x, y, z }, view, perDepth] = [cam.position, this.viewDir(), (2 * Math.tan((cam.fov * RAD_PER_DEG) / 2)) / (this.held?.zoomHeight ?? height)];
+		return (pos) => {
+			const depth = (x - pos.x) * view.x + (y - pos.y) * view.y + (z - pos.z) * view.z;
+			return depth <= 0 ? null : depth * perDepth;
+		};
 	}
 }

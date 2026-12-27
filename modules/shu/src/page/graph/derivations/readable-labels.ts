@@ -23,7 +23,7 @@ const boxAt = ({ at, reach }: TDrawnLabel, k: number): TPxBox => ({ x: [at.x + r
 /** The side in px of a cell of the canvas. A label drawn at the readable height covers a few of them. */
 const CELL_PX = 32;
 /** The boxes placed on the canvas, each in every cell it covers, so what stands about a label is found without comparing it with every other. */
-class PlacedBoxes<T> {
+export class PlacedBoxes<T> {
 	/** The items of each cell, a row of cells after another. */
 	readonly #cells: T[][];
 	readonly #columns: number;
@@ -57,7 +57,8 @@ class PlacedBoxes<T> {
 	}
 }
 
-const centreOf = ({ x, y }: TPxBox): TClientPoint => ({ x: (x[0] + x[1]) / 2, y: (y[0] + y[1]) / 2 });
+/** The pixel in the middle of a box. */
+export const centreOf = ({ x, y }: TPxBox): TClientPoint => ({ x: (x[0] + x[1]) / 2, y: (y[0] + y[1]) / 2 });
 
 /** Returns the ids of the labels to enlarge until their text is `readablePx` high. A label already that high is left as it is, and stands for its
  *  group. A group whose every label would leave the canvas or cover a readable one gets none, since a label over another can't be read. */

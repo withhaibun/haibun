@@ -4,7 +4,7 @@
  * and is sized by its measured text. A bar stands on the plane of the lanes, as long as its time.
  */
 import type { NodeMark } from "../domains/graph-scene.js";
-import type { LabelVisual, NodeVisual, Obj3D, TPlaneExtent, TQuat4, TReach, XYZ } from "../domains/graph-types.js";
+import type { NodeVisual, Obj3D, TPlaneExtent, TQuat4, TReach, XYZ } from "../domains/graph-types.js";
 import { GANTT_BAR_H, GANTT_LABEL_INSET, GANTT_MIN_BAR_W } from "../derivations/gantt-layout.js";
 import { depthAlong, groupOf } from "../derivations/draw-order.js";
 import { type TBurn, swellAt } from "../derivations/highlight.js";
@@ -15,7 +15,8 @@ import { AVATAR_PAD_X, avatarLeadX, chipGeometry, compactChipGeometry, glowOf, l
 import { MARK_LAYER } from "./node-shapes.js";
 import { InstancedVisual, SHAPE, type TDrawOrder, type TInstancedPart } from "./scene-marks.js";
 import { highlightRecolor, markColors, type TMarkColors, type TScenePalette } from "./scene-theme.js";
-import { CHIP_ANCHOR, LANE_CHIP_ANCHOR, makeTroikaText, type TTextAnchor } from "./troika-label.js";
+import type { SceneLabel, SceneLabels } from "./scene-labels.js";
+import { CHIP_ANCHOR, LANE_CHIP_ANCHOR, type TTextAnchor } from "./troika-label.js";
 
 type NodeObject = Obj3D & { quaternion: TQuat4 & { copy(q: TQuat4): unknown } };
 /** The slice of THREE a node's object is built from: three.js draws what a Group holds together, by the Group's order, and what a plain object holds among the whole scene. */
@@ -62,8 +63,7 @@ abstract class MarkVisual extends InstancedVisual implements NodeVisual {
 	#shapes: readonly TPart[] = [];
 	#drawnAt: TDrawnAt | undefined;
 	/** The labels that stand on the mark, which its light also draws. */
-	protected readonly labels: LabelVisual[] = [];
-	abstract readonly layingOut: boolean;
+	readonly labels: SceneLabel[] = [];
 	/** The rectangles a pointer picks the mark by. */
 	protected abstract readonly faces: readonly TQuad[];
 	readonly #recolor: (on: boolean) => void;
@@ -87,7 +87,7 @@ abstract class MarkVisual extends InstancedVisual implements NodeVisual {
 	protected abstract paint(colors: TMarkColors): void;
 
 	abstract faceCamera(q: TQuat4): void;
-	abstract drawn(): TPlaneExtent | undefined;
+	abstract drawn(): TPlaneExtent;
 
 	protected part({ x, y, w, h }: TQuad, { color, layer, share = 1, ...form }: TPartLook): TPart {
 		const { position, quaternion } = this.object;
@@ -191,7 +191,7 @@ type TChipDeps = {
 	/** A chip with pointed ends, centred on its point: a relation reads as a distinct SHAPE. A faint one fades its shape alone and writes its name in `text`, the scene's own text
 	 *  colour, so the name holds its contrast against the scene in either theme where dark text on a faded fill would sink into a dark scene. */
 	lozenge?: { faint: false } | { faint: true; text: string };
-	laidOut: () => void; // called each time the chip is laid out from measured text, which arrives off the main thread, so a resting scene draws it
+	labels: SceneLabels; // the scene's labels, which hold the chip's
 };
 
 /** The outline that gives a chip's text a crisp medium weight without clogging counters at small sizes. */
@@ -202,14 +202,14 @@ const FAINT_FILL = 0.35;
 const LOZENGE_LINE = 0.022;
 
 /** A chip: a solid type-coloured body behind an avatar badge and an SDF text label, the node's exact point at the chip's TOP-LEFT corner (content flows right + down, so the
- *  point stays eyeball-able against the axes). troika measures the text on its worker, and the chip is drawn around what is measured. */
+ *  point stays eyeball-able against the axes). The chip is drawn around what its text measures. */
 export class ChipVisual extends MarkVisual {
-	protected faces: readonly TQuad[] = [];
-	#border: TQuad | undefined;
-	#measuring = 0;
-	readonly #text: LabelVisual | undefined;
-	readonly #initials: LabelVisual | undefined;
-	#body: { fill: TPart; edge: TPart } | undefined;
+	protected readonly faces: readonly TQuad[];
+	/** The chip's body and its outer edge, as they are drawn. */
+	readonly body: TQuad;
+	readonly #border: TQuad;
+	readonly #text: SceneLabel | undefined;
+	readonly #parts: { fill: TPart; edge: TPart };
 
 	constructor(
 		label: string,
@@ -218,48 +218,41 @@ export class ChipVisual extends MarkVisual {
 	) {
 		super(new three.Group(), false, { glow: d.highlightColor, colors: d.colors, highlighted: d.highlighted });
 		this.object.renderOrder = d.renderOrder;
-		if (!d.showLabel) {
-			this.#draw(d.lozenge === undefined ? compactChipGeometry(d.fontSize) : lozengeGeometry(undefined, d.fontSize));
-			return;
-		}
-		// The badge sets itself apart by its surface alone, a plain block beside the type-coloured body, so the initials keep
-		// the label's own dark colour and don't need a second colour per type.
-		if (d.avatar) this.#initials = this.#write(d.avatar, d.badge.text, CHIP_LAYER.initials);
-		this.#initials?.object.position.set(d.fontSize * AVATAR_PAD_X, 0, 0);
-		this.#text = this.#write(label, d.lozenge?.faint ? d.lozenge.text : d.colors.text, CHIP_LAYER.text);
-	}
-
-	#write(content: string, color: string, layer: number): LabelVisual {
-		this.#measuring++;
-		const { fontSize, anchor, renderOrder } = this.d;
-		const label = makeTroikaText(content, { fontSize, color, renderOrder: renderOrder + layer, anchor, emphasis: CHIP_OUTLINE, laidOut: () => this.#landed() });
-		this.labels.push(label);
-		this.object.add?.(label.object);
-		return label;
-	}
-
-	/** Lays the chip out from whatever is measured so far: a chip whose badge is slow, or never measures, still draws its whole body. */
-	#landed(): void {
-		this.#measuring--;
-		const [text, initials, { fontSize, lozenge }] = [this.#text?.bounds, this.#initials?.bounds, this.d];
-		if (this.#text === undefined || text === undefined) return;
-		const leadX = initials === undefined ? 0 : avatarLeadX(initials[2] - initials[0], fontSize);
-		this.#text.object.position.x = leadX;
-		this.#draw(lozenge === undefined ? chipGeometry(text, leadX, fontSize) : lozengeGeometry(text[2] - text[0], fontSize));
-		this.d.laidOut();
-	}
-
-	#draw({ body, border, badge, cap }: ReturnType<typeof chipGeometry>): void {
-		const { colors, lozenge, badge: badged } = this.d;
-		const share = lozenge?.faint ? FAINT_FILL : 1;
-		this.faces = [body];
-		this.#border = border;
-		const layer = CHIP_LAYER.shape;
+		const { fontSize, lozenge, colors, badge: badged } = d;
+		let geometry: ReturnType<typeof chipGeometry>;
+		if (d.showLabel) {
+			// The badge sets itself apart by its surface alone, a plain block beside the type-coloured body, so the initials keep
+			// the label's own dark colour and don't need a second colour per type.
+			const initials = d.avatar ? this.#write(d.avatar, badged.text, CHIP_LAYER.initials, fontSize * AVATAR_PAD_X).bounds : undefined;
+			const leadX = initials === undefined ? 0 : avatarLeadX(initials[2] - initials[0], fontSize);
+			this.#text = this.#write(label, lozenge?.faint ? lozenge.text : colors.text, CHIP_LAYER.text, leadX);
+			const { bounds } = this.#text;
+			geometry = lozenge === undefined ? chipGeometry(bounds, leadX, fontSize) : lozengeGeometry(bounds[2] - bounds[0], fontSize);
+		} else geometry = lozenge === undefined ? compactChipGeometry(fontSize) : lozengeGeometry(undefined, fontSize);
+		const { body, border, badge, cap } = geometry;
+		[this.faces, this.body, this.#border] = [[body], body, border];
+		const [share, layer] = [lozenge?.faint ? FAINT_FILL : 1, CHIP_LAYER.shape];
 		const edge = this.part(border, { color: colors.outline, layer, share, cap, ...(lozenge && { line: LOZENGE_LINE }) });
 		const fill = this.part(body, { color: colors.fill, layer, share, cap });
-		this.#body = { fill, edge };
+		this.#parts = { fill, edge };
 		// A chip's edge is one part behind its body, which draws over its middle, leaving the hairline; a lozenge's is a line on it.
 		this.shapes = lozenge ? [fill, edge] : [edge, fill, ...(badge === undefined ? [] : [this.part(badge, { color: badged.surface, layer })])];
+	}
+
+	#write(text: string, color: string, layer: number, x: number): SceneLabel {
+		const { fontSize, anchor, renderOrder, labels } = this.d;
+		const label = labels.label(text, {
+			parent: this.object,
+			at: { x, y: 0, z: 0 },
+			fontSize,
+			color,
+			renderOrder: renderOrder + layer,
+			anchor,
+			emphasis: CHIP_OUTLINE,
+			turns: false,
+		});
+		this.labels.push(label);
+		return label;
 	}
 
 	protected override orderOf(layer: number, order: number): TDrawOrder {
@@ -267,12 +260,8 @@ export class ChipVisual extends MarkVisual {
 	}
 
 	protected override paint({ fill, outline, text }: TMarkColors): void {
-		if (this.#body !== undefined) [this.#body.fill.mark.color, this.#body.edge.mark.color] = [fill, outline];
+		[this.#parts.fill.mark.color, this.#parts.edge.mark.color] = [fill, outline];
 		if (this.#text !== undefined && !this.d.lozenge?.faint) this.#text.color = text;
-	}
-
-	get layingOut(): boolean {
-		return this.#measuring > 0;
 	}
 
 	/** Turns the chip, and its text with it, to the camera. */
@@ -280,13 +269,8 @@ export class ChipVisual extends MarkVisual {
 		this.object.quaternion.copy(q);
 	}
 
-	drawn(): TPlaneExtent | undefined {
-		return this.#border && extentOf(this.#border);
-	}
-
-	/** The chip's body as it is drawn, undefined until its text is measured. */
-	get body(): TQuad | undefined {
-		return this.faces[0];
+	drawn(): TPlaneExtent {
+		return extentOf(this.#border);
 	}
 }
 
@@ -294,12 +278,11 @@ const extentOf = ({ x, y, w, h }: TQuad): TPlaneExtent => ({ right: [x - w / 2, 
 const reach = (a: TReach, b: TReach): TReach => [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
 const joined = (a: TPlaneExtent, b: TPlaneExtent): TPlaneExtent => ({ right: reach(a.right, b.right), up: reach(a.up, b.up) });
 
-type TBarDeps = { palette: TScenePalette; highlightColor: string; showLabel: boolean; headerLabel: boolean; laidOut: () => void };
+type TBarDeps = { palette: TScenePalette; highlightColor: string; showLabel: boolean; headerLabel: boolean; labels: SceneLabels };
 
 /** A type-coloured duration bar as long as its mark's time, with one outline a pixel wide. Its name runs from its start, cut to its length, or to its first words in a shorter bar.
  *  A mark that repeats is drawn as a bar at each place. */
 export class BarVisual extends MarkVisual {
-	readonly layingOut = false; // drawn when built
 	protected readonly faces: readonly TQuad[];
 	readonly #bars: ReadonlyArray<{ fill: TPart; edge: TPart }>;
 
@@ -324,18 +307,18 @@ export class BarVisual extends MarkVisual {
 		const anchor: TTextAnchor = d.headerLabel ? { x: "center", y: "bottom" } : { x: "left", y: "middle" };
 		for (const { x, y, w } of this.faces) {
 			const name = d.headerLabel ? { inset: 0, fit: undefined } : { inset: GANTT_LABEL_INSET, fit: Math.max(w - 2 * GANTT_LABEL_INSET, 0) };
-			const label = makeTroikaText(mark.label, {
+			const label = d.labels.label(mark.label, {
+				parent: this.object,
+				at: { x: 0, y, z: x - w / 2 + name.inset },
+				turns: true,
 				fontSize: chipTextHeight(mark),
 				color: colors.text,
 				renderOrder: NODE_RENDER_ORDER + MARK_LAYER.text,
 				anchor,
 				emphasis: false,
-				laidOut: d.laidOut,
-				fit: name.fit,
+				...(name.fit !== undefined && { fit: name.fit }),
 				halo: colors.fill, // the fill it stands on, so the text reads where it runs past the bar
 			});
-			label.object.position.set(0, y, x - w / 2 + name.inset);
-			this.object.add?.(label.object);
 			this.labels.push(label);
 		}
 	}
@@ -350,23 +333,20 @@ export class BarVisual extends MarkVisual {
 		for (const label of this.labels) [label.color, label.halo] = [text, fill];
 	}
 
-	/** Turns the bar's names to the camera; the bar stays on its lane. */
-	faceCamera(q: TQuat4): void {
-		for (const label of this.labels) label.faceCamera(q);
+	faceCamera(): void {
+		// The bar stays on its lane, and the scene turns its names with every label that stands on its own.
 	}
 
-	/** What the bar and its names draw. A name reaches its measured bounds from where it stands on the plane of the lanes, whose right is z and whose up is y. */
+	/** What the bar and its names draw. A name reaches its bounds from where it stands on the plane of the lanes, whose right is z and whose up is y. */
 	drawn(): TPlaneExtent {
-		const names = this.labels.flatMap(({ bounds, object: { position: at } }) =>
-			bounds === undefined ? [] : [{ right: [at.z + bounds[0], at.z + bounds[2]] as const, up: [at.y + bounds[1], at.y + bounds[3]] as const }],
-		);
+		const names = this.labels.map(({ bounds, at }): TPlaneExtent => ({ right: [at.z + bounds[0], at.z + bounds[2]], up: [at.y + bounds[1], at.y + bounds[3]] }));
 		return [...this.faces.map(extentOf), ...names].reduce(joined);
 	}
 }
 
 /** What a node's visual reads of the scene. `highlightColor` is the glow's colour before the frame cycle reaches it, `headerLabel` stands a bar's name upright over its start,
- *  `flat` states that the view's marks stand on lanes, and `laidOut` is called when a label's text has laid out. */
-export type TNodeLook = { palette: TScenePalette; highlightColor: string; showLabel: boolean; headerLabel: boolean; flat: boolean; laidOut: () => void };
+ *  `flat` states that the view's marks stand on lanes, and `labels` are the scene's. */
+export type TNodeLook = { palette: TScenePalette; highlightColor: string; showLabel: boolean; headerLabel: boolean; flat: boolean; labels: SceneLabels };
 
 /** The refusal for a mark kind the scene doesn't draw yet. */
 export const unimplementedMarkRefusal = (kind: string): string => `the graph's scene doesn't draw a mark of the kind "${kind}" yet`;
@@ -374,8 +354,8 @@ export const unimplementedMarkRefusal = (kind: string): string => `the graph's s
 /** Builds the visual of `mark`, labelled `chipLabel` where it is a chip. Every visual is built highlight-capable, and the focus pass glows the active node, so the highlight
  *  follows the selection without rebuilding an object. A drag-pin doesn't carry a highlight: a pin is a position the reader chose, and it persists across queries. */
 export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: NodeThree, look: TNodeLook): NodeVisual & InstancedVisual {
-	const { palette, highlightColor, showLabel, headerLabel, flat, laidOut } = look;
-	if (mark.kind === "box") return new BarVisual(mark, three, { palette, highlightColor, showLabel, headerLabel, laidOut });
+	const { palette, highlightColor, showLabel, headerLabel, flat, labels } = look;
+	if (mark.kind === "box") return new BarVisual(mark, three, { palette, highlightColor, showLabel, headerLabel, labels });
 	const lozenge = mark.kind === "lozenge";
 	if (!lozenge && mark.kind !== "chip" && mark.kind !== "square") throw new Error(unimplementedMarkRefusal(mark.kind));
 	return new ChipVisual(lozenge ? mark.label : chipLabel, three, {
@@ -386,7 +366,7 @@ export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: NodeThree
 		highlightColor,
 		highlighted: palette.highlighted,
 		showLabel,
-		laidOut,
+		labels,
 		...(lozenge
 			? { anchor: { x: "center", y: "middle" }, lozenge: mark.faint ? { faint: true, text: palette.sceneText } : { faint: false } }
 			: { anchor: flat ? LANE_CHIP_ANCHOR : CHIP_ANCHOR, avatar: typeAvatar(mark.type) }),

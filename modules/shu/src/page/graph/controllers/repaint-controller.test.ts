@@ -16,7 +16,7 @@ function repaintOf(patch: Partial<TRepaintDeps> = {}) {
 		clock: { now: () => 0, elapsed: () => 0, after: (_ms, fn) => (timers.push(fn), () => void cancelled.push(timers.length)), frame: () => () => undefined },
 		reducedMotion: () => false,
 		busy: (changing) => void log.push(`busy:${changing}`),
-		libraryLaidOut: () => true,
+		canFeed: () => true,
 		layoutHeld: () => false,
 		inputHash: () => input,
 		rebuildPending: () => rebuild,
@@ -80,7 +80,7 @@ describe("RepaintController", () => {
 	});
 
 	it("waits while the library hasn't laid out its data or a tween owns the layout", () => {
-		const waiting = repaintOf({ libraryLaidOut: () => false });
+		const waiting = repaintOf({ canFeed: () => false });
 		waiting.ctl.repaint();
 		const held = repaintOf({ layoutHeld: () => true });
 		held.ctl.repaint();

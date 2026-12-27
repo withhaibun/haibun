@@ -4,7 +4,7 @@
  * Reuses the scene's own `super-three` instance via structural types (no direct `three` import) and styles
  * strictly from `TScenePalette` (`scene-theme.ts`) so light, dark, and monochrome themes all contrast properly.
  */
-import type { LabelVisual } from "../domains/graph-types.js";
+import type { DrawnLabel } from "../domains/graph-types.js";
 import type { TBorderChoice } from "../domains/borders.js";
 import { READ_STATE } from "../domains/views.js";
 import { buildFlatMapProjection, collectGeoJsonPolygons, collectGeoJsonSegments, type TFlatMap, type TProjectedPolygon } from "../derivations/spatial-projection.js";
@@ -84,7 +84,7 @@ export class MapOverlay {
 	}
 
 	/** Labels created by this overlay so the scene billboards them toward the camera. */
-	labels(): readonly LabelVisual[] {
+	labels(): readonly DrawnLabel[] {
 		return this.#marks.labels;
 	}
 
@@ -100,7 +100,7 @@ export class MapOverlay {
 		if (basemap.unrolling) return this.#marks.leave();
 
 		const projection = buildFlatMapProjection(map);
-		const labels: LabelVisual[] = [];
+		const labels: DrawnLabel[] = [];
 		const group = new T.Group();
 		(group as Obj3D & { name: string }).name = "shu-flat-map";
 

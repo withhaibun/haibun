@@ -27,7 +27,7 @@ export interface NodeVisual {
 	readonly object: Obj3D; // the scene object that holds the mark's labels, which the lib places + the magnifier scales
 	readonly onLanes: boolean; // whether it stands on the plane of the lanes, rather than facing the camera
 	readonly hasHighlight: boolean; // wearing the active-node glow right now: the one observable tests read
-	readonly layingOut: boolean; // measured text still to land, which is drawn when it lands
+	readonly labels: readonly MarkLabel[]; // the texts that stand on the mark, which its light also draws
 	/** Wear or drop the glow that marks the ACTIVE node, `glow` carrying how it burns right now (strength and colour,
 	 *  driven per frame). `hasHighlight` tracks `on` alone, so it stays true through the dimmest part of the breath. */
 	setHighlighted(on: boolean, glow: TBurn): void;
@@ -35,8 +35,8 @@ export interface NodeVisual {
 	faceCamera(q: TQuat4): void; // orient to the camera (a chip turns, and a bar on the lanes turns its labels alone)
 	/** Whether the mark, drawn `k` times its size, covers the point `right` and `up` of its own on the plane it stands on. */
 	covers(right: number, up: number, k: number): boolean;
-	/** What the visual draws on the plane it faces, about its point, its labels' measured text included; undefined until a chip's text is measured. */
-	drawn(): TPlaneExtent | undefined;
+	/** What the visual draws on the plane it faces, about its point, its labels included. */
+	drawn(): TPlaneExtent;
 }
 
 /** A reach along one axis about a point, from the lower side to the upper. */
@@ -54,7 +54,6 @@ export type TPlaneExtent = { right: TReach; up: TReach };
 /** A text label's render object behind one handle: the label text the scene writes, its colour and opacity, its measured
  *  bounds, and how it faces the camera. troika draws every label (SH28), so a label is a mesh the scene turns each frame. */
 export interface LabelVisual {
-	readonly object: Obj3D; // the scene object a group parents and positions
 	text: string;
 	color: string;
 	/** The colour of the outline that sets the text apart from what it stands on, where the label was drawn with one; undefined otherwise.
@@ -67,6 +66,19 @@ export interface LabelVisual {
 	/** Release what the label's text holds on the GPU. */
 	dispose(): void;
 }
+
+/** A label of a mark or an edge, which the scene draws only while the picture has room for it, and whose size is known whether or not it is drawn. */
+export interface MarkLabel extends LabelVisual {
+	readonly bounds: readonly [number, number, number, number];
+	readonly at: XYZ; // where it stands on what holds it
+	readonly turns: boolean; // it faces the camera itself, rather than lying on a mark that does
+	readonly laying: boolean; // its text is still to be laid out
+	place(at: XYZ): void;
+	show(on: boolean): void; // takes it off the picture with its text kept for its return
+}
+
+/** A label that is drawn for as long as it is there, whose object a group parents and positions. */
+export type DrawnLabel = LabelVisual & { readonly object: Obj3D };
 
 export type FGNode = {
 	id: string;
@@ -98,7 +110,7 @@ export type FGLink = {
 	source: string | FGNode;
 	target: string | FGNode;
 	predicate: string;
-	__label?: LabelVisual; // the edge's predicate, drawn at its midpoint
+	__label?: MarkLabel; // the edge's predicate, drawn at its midpoint
 	__edge?: TEdgeVisual; // the edge's drawn line and arrowhead
 	__curve?: TEdgeCurve; // the route the edge was last drawn along, which the library's particles follow
 };

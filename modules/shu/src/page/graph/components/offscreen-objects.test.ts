@@ -4,23 +4,17 @@ import { stubUndrawnCanvas, UndrawnTexture } from "../../../test/undrawn-canvas.
 
 stubUndrawnCanvas();
 
-const landings: (() => void)[] = [];
-/** Every chip and label the marks have built, which states what its text reads. */
-const texts: Array<{ text?: string }> = [];
 /** Each line's points the marks have drawn, as one flat list of world coordinates. */
 const lines: number[][] = [];
 vi.mock("troika-three-text", () => ({
 	configureTextBuilder: () => undefined,
 	Text: class {
-		constructor() {
-			texts.push(this as { text?: string });
-		}
 		material = {};
 		position = { x: 0, y: 0, z: 0, set: (x: number, y: number, z: number) => undefined };
 		scale = { x: 1, y: 1, z: 1, set: () => undefined };
 		textRenderInfo = { blockBounds: [0, -1, 4, 0] };
-		sync(landed: () => void) {
-			landings.push(landed);
+		sync() {
+			/* noop */
 		}
 		dispose() {
 			/* noop */
@@ -29,6 +23,7 @@ vi.mock("troika-three-text", () => ({
 }));
 
 import { OffscreenObjects, type OffscreenThree } from "./offscreen-objects.js";
+import { SceneLabels } from "./scene-labels.js";
 import { MAX_MARKED, NEAR_ENLARGEMENT, neighbourhoodOf } from "../derivations/offscreen-layout.js";
 import { FOCUS_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { SEARCH_NODE_ID, SEARCH_NODE_TYPE, SEARCH_LINK_PREDICATE } from "../derivations/search-node.js";
@@ -160,6 +155,10 @@ function marksOver(parent = makePart(), { moves = true } = {}) {
 		colors: () => ({ text: "#000", accent: "#00f", highlight: "#fc0", highlighted: undefined, badge: { surface: "#fff", text: "#000" } }),
 		markFor: (n) => ({ color: "#eee", type: n.type, kind: "chip", id: n.id, label: n.name }),
 		chipLabelOf: (n) => n.name,
+		labels: new SceneLabels(
+			(text) => ({ w: text.length / 2, h: 1 }),
+			() => undefined,
+		),
 		markDirty: vi.fn(),
 		shownChanged: vi.fn(),
 		decorates: () => moves,
@@ -183,7 +182,7 @@ function marksOf(neighbours: Array<FGNode & XYZ>) {
 
 /** The client point just inside the chip that `marks` shows first. */
 function onFirstChip(marks: OffscreenObjects) {
-	const chip = marks.labels()[0];
+	const chip = marks.visuals()[0];
 	if (chip === undefined) throw new Error("no chip is shown");
 	const ndc = ndcOf(chip.object.position);
 	return { x: ((ndc.x + 1) / 2) * RECT.width + 5, y: ((1 - ndc.y) / 2) * RECT.height + 5 };
@@ -273,7 +272,7 @@ describe("OffscreenObjects", () => {
 		const [inside, outside, unfound] = [node("in-1", 30), node("far-1", 400), node("other-1", 500)];
 		const nodeMap = new Map<string, FGNode>([search, inside, outside, unfound].map((n) => [n.id, n]));
 		const links: FGLink[] = [inside, outside].map((n) => ({ source: search.id, target: n.id, predicate: SEARCH_LINK_PREDICATE }));
-		const [builtTexts, builtLines] = [texts.length, lines.length];
+		const builtLines = lines.length;
 		marks.show({ record: { node: search, label: words }, objects: neighbourhoodOf(search.id, nodeMap, links) });
 		advance(EFFECT_MS.comes); // the chips reach the edge as the fade completes
 		/** How many of the links this search drew start or end at the search node's place. */
@@ -282,7 +281,7 @@ describe("OffscreenObjects", () => {
 				.slice(builtLines)
 				.flatMap((a) => Array.from({ length: Math.floor(a.length / 6) }, (_, i) => [a.slice(i * 6, i * 6 + 3), a.slice(i * 6 + 3, i * 6 + 6)] as const))
 				.filter(([from, to]) => standsAt(from, at) || standsAt(to, at)).length;
-		return { marks, search, parent, outside, linksFrom, stated: texts.slice(builtTexts) };
+		return { marks, search, parent, outside, linksFrom, stated: marks.visuals().flatMap(({ labels }) => labels.map(({ text }) => text)) };
 	}
 
 	/** Whether the drawn point `p` stands at `at`. */
@@ -292,7 +291,7 @@ describe("OffscreenObjects", () => {
 		const { marks, search, linksFrom, stated } = searchShown("trail map");
 		expect(marks.isVisible, "a search draws its node even where every found node is in view").toBe(true);
 		expect(
-			stated.filter((t) => t.text === "trail map"),
+			stated.filter((text) => text === "trail map"),
 			"one node, stating the search's words",
 		).toHaveLength(1);
 		expect(linksFrom(search), "one link to each found node").toBe(2);
@@ -301,7 +300,7 @@ describe("OffscreenObjects", () => {
 
 	it("brings a found node outside the view in as a chip at the view's edge", () => {
 		const { marks, outside } = searchShown("trail map");
-		const chip = marks.labels()[0];
+		const chip = marks.visuals()[0];
 		if (chip === undefined) throw new Error("the search shows no chip");
 		expect(Math.abs(ndcOf(outside).x), "the found node itself lies outside the view").toBeGreaterThan(1);
 		expect(Math.abs(ndcOf(chip.object.position).x), "its chip lies inside the view, at its edge").toBeLessThanOrEqual(1);
@@ -310,10 +309,7 @@ describe("OffscreenObjects", () => {
 	it("links and shows no node the search didn't find, though it lies among the ones it did", () => {
 		const { marks, search, linksFrom, stated } = searchShown("trail map");
 		expect(linksFrom(search), "only the two found nodes are linked").toBe(2);
-		expect(
-			stated.some((t) => t.text === "Node other-1"),
-			"the unfound node holds no chip",
-		).toBe(false);
+		expect(stated.includes("Node other-1"), "the unfound node holds no chip").toBe(false);
 		expect(marks.shown?.objects.has("other-1")).toBe(false);
 	});
 
@@ -353,11 +349,8 @@ describe("OffscreenObjects", () => {
 		const { marks, show, advance } = marksOf([node("n1", 400)]);
 		show();
 		advance(EFFECT_MS.comes);
-		const estimated = marks.chips()[0];
-		for (const measured of landings.splice(0)) measured();
 		const drawn = marks.chips()[0];
-		if (estimated === undefined || drawn === undefined) throw new Error("no chip is measured");
-		expect(drawn.right - drawn.left, "the text is narrower than its estimate").toBeLessThan(estimated.right - estimated.left);
+		if (drawn === undefined) throw new Error("no chip is drawn");
 		const y = (drawn.top + drawn.bottom) / 2;
 		expect(marks.pick({ x: drawn.right - 1, y }, "exact")?.id).toBe("n1");
 		expect(marks.pick({ x: drawn.right + 1, y }, "exact"), "beside the drawn chip the node beneath is hit").toBeUndefined();
@@ -368,7 +361,7 @@ describe("OffscreenObjects", () => {
 		const { marks } = marksOver(makePart(), { moves: false });
 		marks.show({ objects: [{ node: node("followed", 400) }] });
 		expect(marks.moving).toBe(false);
-		expect(Math.abs(ndcOf(marks.labels()[0]?.object.position ?? AIM).x), "at the edge, not on the way from its object").toBeLessThanOrEqual(1);
+		expect(Math.abs(ndcOf(marks.visuals()[0]?.object.position ?? AIM).x), "at the edge, not on the way from its object").toBeLessThanOrEqual(1);
 		marks.hide();
 		marks.tick();
 		expect(marks.isVisible).toBe(false);
@@ -377,12 +370,12 @@ describe("OffscreenObjects", () => {
 	it("draws a chip over every chip of the scene, whose group the renderer orders first", () => {
 		const { marks, show } = marksOf([node("n1", 400)]);
 		show();
-		expect(marks.labels()[0]?.object.renderOrder).toBeGreaterThan(FOCUS_RENDER_ORDER);
+		expect(marks.visuals()[0]?.object.renderOrder).toBeGreaterThan(FOCUS_RENDER_ORDER);
 	});
 
 	it("draws a chip smaller as a zoom leaves its object farther outside, and at one size once it is far, and keeps its opacity as the picture changes", () => {
 		const { marks, show, advance, zoom } = marksOf([node("n1", 400)]);
-		const scaleOnScreen = (): number => (marks.labels()[0]?.object.scale.x ?? 0) / zoom.perPx;
+		const scaleOnScreen = (): number => (marks.visuals()[0]?.object.scale.x ?? 0) / zoom.perPx;
 		show();
 		advance(EFFECT_MS.comes);
 		const size = scaleOnScreen();
@@ -413,7 +406,7 @@ describe("OffscreenObjects", () => {
 		const { marks, show, advance } = marksOf([node("n1", 400)]);
 		show();
 		advance(EFFECT_MS.comes);
-		const chip = marks.labels()[0];
+		const chip = marks.visuals()[0];
 		const [full, at] = [chip?.opacity ?? 0, { ...chip?.object.position }];
 		marks.leave();
 		advance(EFFECT_MS.leaves / 6);

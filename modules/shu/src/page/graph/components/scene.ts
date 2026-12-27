@@ -34,7 +34,10 @@ import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd, type
 import { DEFAULT_CONFIG, DEFAULT_MODEL, type GraphSceneChangedDetail, type GraphSceneConfig, type GraphSceneModel, type RescheduleUpdate } from "../domains/scene-model.js";
 import type { ISceneMode, TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
 import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } from "../adapters/force-graph.js";
-import { configureLabelFonts, makeTroikaText } from "./troika-label.js";
+import { LabelController } from "../controllers/label-controller.js";
+import { labelMeasure, type TLabelMeasure } from "./label-measure.js";
+import { SceneLabels } from "./scene-labels.js";
+import { configureLabelFonts, drawnMeasure } from "./troika-label.js";
 import { FULL_BURN, glowColorAt, RESTING_INTENSITY } from "../derivations/highlight.js";
 import { PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
 import { type GroupKeyMode, groupKeyOf, groupRecords, groupTitles } from "../derivations/grouping.js";
@@ -54,10 +57,10 @@ import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { searchNodeOf, type TDrawnMark } from "../derivations/search-node.js";
 import type { TDrawnLabel } from "../derivations/readable-labels.js";
-import { chipTextHeight } from "../derivations/layout-forces.js";
+import { EDGE_LABEL_TEXT_HEIGHT } from "../derivations/layout-forces.js";
 import type { TRect } from "../machines/camera.js";
 import { neighbourhoodOf, OFFSCREEN_CHIP_HEIGHT, offscreenChipWidth } from "../derivations/offscreen-layout.js";
-import { cameraBasis, ndcToClient, type TCanvasRect, type TPxBox, type TScreen } from "../derivations/project.js";
+import { cameraBasis, ndcToClient, type TCanvasRect, type TScreen } from "../derivations/project.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement, refusalShown } from "../../controllers/element-controller.js";
@@ -114,7 +117,6 @@ const SceneStateSchema = z.object({});
 // The glow the ACTIVE node carries: the node whose column is open, the one being read. Drawn behind the mark, so it
 // surrounds a chip and a lane bar alike; its colour cycles through the theme's warm ramp (see polymorphic-highlight).
 
-const EDGE_LABEL_TEXT_HEIGHT = 2; // edge labels' world text height
 const LINK_OPACITY = 0.55; // resting edge opacity; focus raises incident edges to full and dims the rest (the focus subsystem reads it via the injected line tiers)
 
 // Two debounce tiers, by intent. A data arrival (new/removed nodes streaming in) coalesces into ~half-second clumps:
@@ -221,9 +223,32 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  then makes the library's next frame read a layout that doesn't exist. */
 	private forcegraphEl?: TForcegraphElement;
 
-	/** Whether the library laid out its first data. */
-	private get libraryLaidOut(): boolean {
-		return this.forcegraphEl?.getObject3D(FORCEGRAPH_OBJECT) !== undefined;
+	/** What a text takes in the label font, undefined until the font is loaded. */
+	#measure: TLabelMeasure | undefined;
+	/** The labels of the marks and the edges, and the texts of those the picture draws. */
+	private readonly labels = new SceneLabels(
+		(text) => {
+			if (this.#measure === undefined) throw new Error("shu-graph-scene: the label font isn't loaded, so a mark can't be sized by its text");
+			return this.#measure(text);
+		},
+		() => this.markDirty(WAKE_LABEL),
+	);
+	private readonly labelCtl = new LabelController({
+		nodes: () => this.nodeMap.values(),
+		links: () => this.currentLinks,
+		draws: (l) => this.pipeline.drawsLink(l),
+		atEdge: () => this.#offscreenMarks.flatMap((marks) => marks.visuals().flatMap(({ labels }) => labels)),
+		needs: () => this.focusCtl.labelNeeds(),
+		groupOf: (n) => groupKeyOf(n, this.config.groupBy),
+		screen: () => this.screen(),
+		now: () => this.#parts.clock.now(),
+		draw: (labels) => this.labels.draw(labels),
+		changed: () => this.markDirty(WAKE_LABEL),
+	});
+
+	/** Whether the scene can draw data: the library laid out its first, and the label font is loaded, by which a mark is sized. */
+	private get canFeed(): boolean {
+		return this.#measure !== undefined && this.forcegraphEl?.getObject3D(FORCEGRAPH_OBJECT) !== undefined;
 	}
 	/** The gate that selects, each frame, whether the scene draws, and records why. */
 	private gate = new DrawingGate({
@@ -242,6 +267,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		applyFocus: () => this.applyFocus(),
 		marksRest: () => {
 			if (this.focusCtl.enlargeReadable()) this.markDirty(WAKE_LABEL);
+			this.labelCtl.select();
 		},
 		checkCanvasGeometry: () => this.checkCanvasGeometry(),
 		runFrameJobs: () => this.#parts.frame.tick(),
@@ -252,14 +278,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private requestFocusAtRest(): void {
 		this.gate.requestFocusAtRest();
 	}
-	/** Whether a repaint or a relayout is scheduled, the world of a map is on its way, the camera hasn't rested, a newcomer's welcome is to end, or a chip's text is to land. */
+	/** Whether a repaint or a relayout is scheduled, the world of a map is on its way, the camera hasn't rested, a newcomer's welcome is to end, or a label's text is to land. */
 	private settling(): boolean {
-		return this.repainter.pending || this.#viewChange.worldMoves || this.cameraCtl.pending || this.focusCtl.welcoming > 0 || this.measuresText();
-	}
-	/** Whether a chip's text is still to be measured, before which the scene can't tell what the chip draws. */
-	private measuresText(): boolean {
-		for (const n of this.nodeMap.values()) if (n.__visual?.layingOut) return true;
-		return false;
+		return this.repainter.pending || this.#viewChange.worldMoves || this.cameraCtl.pending || this.focusCtl.welcoming > 0 || this.labels.laying;
 	}
 	/** THE layout options in force: the reader's choices with the active view's own settled values over them. Every
 	 *  consumer reads this rather than `config`, so a view that forces a value settles it once for all of them. */
@@ -338,7 +359,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		laneExtent: () => this.pipeline.intervals?.extent ?? null,
 		drawnCorners: (n, axes) => this.mode.cornersOf(n, axes),
 		backdropCorners: () => this.mode.backdropCorners(),
-		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.#viewChange.arranging && !this.measuresText(),
+		layoutRests: () => this.#parts.engine.mode === "frozen" && !this.#viewChange.arranging,
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,
 		reducedMotion: this.#parts.reducedMotion,
@@ -406,7 +427,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		nodeMap: () => this.nodeMap,
 		currentLinks: () => this.currentLinks,
 		enclosures: () => this.enclosureCtl.enclosures,
-		worldPerPxAt: (pos) => this.cameraCtl.camera.worldPerPxAt(pos),
+		worldPerPx: () => this.cameraCtl.camera.worldPerPx(),
 		focusEdgeColor: () => this.palette.focusEdge,
 		disjointEdgeColor: () => this.palette.disjointEdge,
 		edgeLineColor: () => this.palette.edgeLine,
@@ -552,6 +573,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		}),
 		markFor: (n) => this.mode.markOf(n),
 		chipLabelOf: (n, m) => this.chipLabelOf(n, m),
+		labels: this.labels,
 		markDirty: (cause) => this.markDirty(cause),
 		clock: this.#parts.clock,
 	});
@@ -649,7 +671,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		clock: this.#parts.clock,
 		reducedMotion: this.#parts.reducedMotion,
 		busy: (changing) => this.#reading?.busy(changing),
-		libraryLaidOut: () => this.libraryLaidOut,
+		canFeed: () => this.canFeed,
 		layoutHeld: () => this.#parts.tween.running || this.pick.drag.dragging,
 		inputHash: () => sceneDataHash(this.sceneData()),
 		rebuildPending: () => this.nodeRebuildPending,
@@ -790,7 +812,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// A loaded scene draws every mark again in the palette of the mode; one that hasn't loaded reads the mode as it loads.
 		if (this.forcegraphEl !== undefined && patch.monochrome !== undefined && patch.monochrome !== prev.monochrome) this.applyTheme();
 		// Config seeded before the library laid out its first data: stored only; the first repaint reads it.
-		if (!this.libraryLaidOut) {
+		if (!this.canFeed) {
 			this.#ensureSpatial();
 			this.emitSceneChanged();
 			return;
@@ -888,7 +910,16 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// A served page reads the label font, and troika's fallback lookup, beside its own bundle, so both carry whatever prefix
 		// serves the page and a gateway reaches them on the app. A page that carries a record of actuality, which a site doesn't
 		// serve, reads the font it carries.
-		configureLabelFonts(isOffline() ? carriedLabelFont() : { font: resolvePageAsset(LABEL_FONT_RELATIVE), fallbacks: resolvePageAsset(LABEL_FONT_FALLBACKS_RELATIVE) });
+		const fonts = isOffline() ? carriedLabelFont() : { font: resolvePageAsset(LABEL_FONT_RELATIVE), fallbacks: resolvePageAsset(LABEL_FONT_FALLBACKS_RELATIVE) };
+		configureLabelFonts(fonts);
+		void drawnMeasure(fonts)
+			.catch((cause: unknown) => {
+				reportError(cause); // the page states what it couldn't read, and draws its graph sized by a font it has
+				return labelMeasure([]);
+			})
+			.then((measure) => {
+				this.#measure = measure;
+			});
 		const VR = ForceGraphVR as unknown as new (el: HTMLElement) => FGInstance;
 		// The library builds its scene while the canvas holder is out of the page, so A-Frame reads the attributes set here as
 		// it attaches the scene.
@@ -968,6 +999,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			for (const marks of this.#offscreenMarks) marks.hideImmediate();
 			this.#spatial.clear();
 			this.marks.dispose();
+			this.labels.dispose();
 			this.enclosureCtl.dispose(); // boxes + the shared unit geometries (the gantt ghost reuses unitEdges but never disposes it)
 			// Release the scene's WebGL context deterministically: a context otherwise frees only at GC, and past the
 			// browser's concurrent-context cap the OLDEST context is silently lost, closed views must never be able to
@@ -997,8 +1029,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			showLabel: this.nodeLabels,
 			headerLabel: this.mode.lanesAreActors,
 			flat: this.mode.onLanes,
-			laidOut: () => this.nodeLaidOut(),
+			labels: this.labels,
 		});
+		this.labelCtl.stale();
 		this.focusCtl.lightBuilt(n, visual);
 		n.__visual = visual;
 		visual.setHighlighted(n.id === this.activeSubject, FULL_BURN); // a rebuilt object re-wears the glow if it is the active node
@@ -1010,24 +1043,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (this.hoverSubject || this.selectedSubject || this.preview) this.requestFocusAtRest();
 		return visual.object;
 	}
-
-	/** A node's measured text arrived: draw it, and once for the labels of one frame, draw the group boxes around them again, and frame the
-	 *  marks at the size they are now drawn. */
-	private nodeLaidOut(): void {
-		this.markDirty(WAKE_LABEL);
-		if (this.labelsLanded) return;
-		this.labelsLanded = true;
-		this.#parts.clock.frame(() => {
-			this.labelsLanded = false;
-			if (this.drawsGroups()) this.enclosureCtl.updateEnclosureGeometry();
-			if (this.#parts.engine.mode === "frozen") {
-				this.keepFitted();
-				this.cameraCtl.settled();
-			}
-			this.markDirty(WAKE_LABEL);
-		});
-	}
-	private labelsLanded = false;
 
 	/** Keeps the load-time fit, which holds until the reader takes the camera, and stands down while a held filter change keeps the view where
 	 *  it is. */
@@ -1063,27 +1078,32 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const q = this.fgCamera?.quaternion;
 		if (!q) return;
 		for (const n of this.nodeMap.values()) n.__visual?.faceCamera(q);
-		for (const l of this.currentLinks) l.__label?.faceCamera(q);
+		this.labels.faceCamera(q);
 		for (const label of this.enclosureCtl.labels()) label.faceCamera(q);
 		for (const label of this.ganttOverlay.labels()) label.faceCamera(q);
 		for (const label of this.#offscreenMarks.flatMap((marks) => marks.labels())) label.faceCamera(q);
 		for (const label of this.#spatial.labels()) label.faceCamera(q);
 	}
 
-	/** Builds an edge: its line and arrowhead in the focus's colour, and its predicate at its midpoint, which the scene turns to face the camera. The library holds the predicate's object. */
+	/** Builds an edge: its line and arrowhead in the focus's colour, and its predicate at its midpoint, which the scene turns to face the camera. The library holds the object that holds the predicate. */
 	private edgeObject(l: FGLink): unknown {
-		const label = makeTroikaText(this.edgeLabelOf(l), {
+		const three = aframeThree();
+		if (!three) throw new Error("shu-graph-scene: A-Frame's THREE isn't loaded on this page, so an edge's object can't be built");
+		const object = new three.Object3D();
+		const label = this.labels.label(this.edgeLabelOf(l), {
+			parent: object,
 			fontSize: EDGE_LABEL_TEXT_HEIGHT,
 			color: this.palette.edgeLabel,
 			renderOrder: EDGE_LABEL_RENDER_ORDER,
 			anchor: { x: "center", y: "middle" },
 			emphasis: false,
-			laidOut: () => this.markDirty(WAKE_LABEL),
+			turns: true,
 		});
 		l.__label = label;
 		l.__edge = new EdgeVisual(label, this.mode.linkWidth(l));
 		this.focusCtl.lightEdge(l);
-		return label.object;
+		this.labelCtl.stale();
+		return object;
 	}
 
 	/** Draws the edge `l` between its marks, whose centres are `start` and `end`, along the route the mode gives it, which the library's particles follow. */
@@ -1350,6 +1370,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** States what the picture shows of the nodes in both media: the reading's marks. */
 	private markShown(): void {
+		this.labelCtl.stale();
 		this.#reading?.mark();
 	}
 
@@ -1401,6 +1422,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			},
 			EVERY_FRAME,
 		);
+		this.#parts.frame.add("labels", () => this.labelCtl.frame(), EVERY_FRAME);
 		this.#parts.frame.add("billboard", () => this.billboardLabels(), EVERY_FRAME); // troika labels are meshes, orient them to the camera each frame
 		this.#parts.frame.add(
 			"layout-tween",
@@ -1775,7 +1797,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				probe.set(at.x, at.y, at.z);
 				return ndcToClient(probe.project(camera), canvas);
 			},
-			worldPerPxAt: (at) => this.cameraCtl.camera.worldPerPxAt(at),
+			worldPerPxAt: this.cameraCtl.camera.worldPerPx(),
 			canvas,
 		};
 	}
@@ -1786,17 +1808,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// C-DECISION: a lane view's labels keep their natural size, since a bar's size states its time and a scale would state another.
 		const screen = this.nodeLabels && !this.mode.onLanes ? this.screen() : undefined;
 		if (screen === undefined) return undefined;
-		const links = new Map<string, number>();
-		for (const id of this.currentLinks.flatMap((l) => [linkEndId(l.source), linkEndId(l.target)])) links.set(id, (links.get(id) ?? 0) + 1);
-		const labels = [...this.nodeMap.values()].flatMap((n) => {
-			const extent = n.__visual?.drawn();
-			const perPx = isPlaced(n) ? screen.worldPerPxAt(n) : null;
-			if (!isPlaced(n) || extent === undefined || perPx === null) return [];
-			const { right, up } = extent;
-			const reach: TPxBox = { x: [right[0] / perPx, right[1] / perPx], y: [-up[1] / perPx, -up[0] / perPx] };
-			return [{ id: n.id, group: groupKeyOf(n, this.config.groupBy), links: links.get(n.id) ?? 0, textPx: chipTextHeight(n) / perPx, at: screen.drawsAt(n), reach }];
-		});
-		return { labels, canvas: screen.canvas };
+		return { labels: this.labelCtl.natural(screen), canvas: screen.canvas };
 	}
 
 	/** Every mark the scene draws: each placed node's place, and what its mark draws about that place at the size the focus puts

@@ -17,6 +17,7 @@ import { focusStateFor, opacityFor, isFullContrast, previewLights, previewLights
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { type FGNode, type FGLink, type LabelVisual, type NodeVisual, type TEdgeColor, type XYZ, drawnK, isPlaced, linkEndId, neighboursOf } from "../domains/graph-types.js";
 import { chipTextHeight } from "../derivations/layout-forces.js";
+import { LABEL_NEED, type TLabelNeed } from "../derivations/drawn-labels.js";
 import type { TCanvasRect } from "../derivations/project.js";
 import { LARGEST_LABEL_PX, labelsToEnlarge, READABLE_LABEL_PX, type TDrawnLabel } from "../derivations/readable-labels.js";
 import { FULL_BURN, RESTING_INTENSITY, glowColorAt, pulseAt } from "../derivations/highlight.js";
@@ -58,7 +59,7 @@ export type FocusDeps = {
 	decorates: () => boolean; // whether decorative motion may run now: the scene's regulator rests it when a frame takes more than decoration may take
 	currentLinks: () => FGLink[];
 	enclosures: () => Map<string, FocusEnclosure>;
-	worldPerPxAt: (pos: XYZ) => number | null; // the zoom signal readableK scales from
+	worldPerPx: () => (pos: XYZ) => number | null; // as the camera stands at the call: the zoom signal readableK scales from
 	focusEdgeColor: () => string; // full-contrast foreground a focused edge/label brightens to
 	disjointEdgeColor: () => string; // a disjointness a vocabulary states between two classes, in the theme's error colour
 	edgeLineColor: () => string; // resting line colour
@@ -66,7 +67,7 @@ export type FocusDeps = {
 	edgeLabels: () => boolean; // whether edge predicate labels are drawn on screen
 	limitsLabels: () => boolean; // whether the view draws its labels no larger than LARGEST_LABEL_PX, since they stand over a map
 	focusTextPx: () => number; // the on-screen target size the focus chip pops to
-	/** The labels the picture draws, and the canvas it draws them on: undefined where it draws none a reader would enlarge, or can't measure them yet. */
+	/** The labels of the marks at their natural size, and the canvas they are drawn on: undefined where it draws none a reader would enlarge. */
 	drawnLabels: () => { labels: TDrawnLabel[]; canvas: TCanvasRect } | undefined;
 	glowRamp: () => readonly string[]; // the active node's glow colours, cycled per frame (theme-chosen)
 	// Per-kind opacity for each focus tier (see focus-policy). Injected so the enclosure/line/label tier values stay
@@ -147,6 +148,15 @@ export class PolymorphicFocus {
 		const preview = this.deps.preview();
 		if (preview !== null) for (const n of this.deps.nodeMap().values()) if (previewLights(preview, n)) return preview;
 		return null;
+	}
+
+	/** How much a person needs each label now: of what is selected or hovered the most, and of what a preview, a search or a focus lights, or of an edge of what is chosen, more than of any other. */
+	labelNeeds(): { node: (n: FGNode) => TLabelNeed; link: (l: FGLink) => TLabelNeed } {
+		const [chosen, tierOf] = [new Set([this.deps.focusId(), this.deps.selectedId()]), this.tierOf()];
+		return {
+			node: (n) => (chosen.has(n.id) ? LABEL_NEED.chosen : isFullContrast(tierOf(n)) ? LABEL_NEED.lit : LABEL_NEED.none),
+			link: (l) => (chosen.has(linkEndId(l.source)) || chosen.has(linkEndId(l.target)) ? LABEL_NEED.lit : LABEL_NEED.none),
+		};
 	}
 
 	/** Each link's focus tier: incident edges go full, everything else dims; preview overrides (see focus-policy.ts). */
@@ -262,9 +272,9 @@ export class PolymorphicFocus {
 	}
 
 	/** The multiplier that renders text of `baseTextHeight` world units at targetPx on screen, from the camera
-	 * distance at `pos` (via the camera's worldPerPxAt). Never below natural size, so an already-readable chip stays put. */
+	 * distance at `pos` (via the camera's worldPerPx). Never below natural size, so an already-readable chip stays put. */
 	private readableK(pos: XYZ, baseTextHeight: number, targetPx: number): number {
-		const worldPerPx = this.deps.worldPerPxAt(pos);
+		const worldPerPx = this.deps.worldPerPx()(pos);
 		if (worldPerPx === null) return NATURAL_K; // camera not ready: it doesn't pop (never a blind enlargement)
 		return Math.max((targetPx * worldPerPx) / baseTextHeight, NATURAL_K);
 	}
@@ -280,9 +290,9 @@ export class PolymorphicFocus {
 
 	/** Holds each mark to the size at which its label's text is LARGEST_LABEL_PX high, from where the camera stands now, where the view limits its labels. */
 	limitLabels(): void {
-		const limits = this.deps.limitsLabels();
+		const [limits, worldPerPxAt] = [this.deps.limitsLabels(), this.deps.worldPerPx()];
 		for (const n of this.deps.nodeMap().values()) {
-			const worldPerPx = limits && isPlaced(n) ? this.deps.worldPerPxAt(n) : null;
+			const worldPerPx = limits && isPlaced(n) ? worldPerPxAt(n) : null;
 			const most = worldPerPx === null ? undefined : (LARGEST_LABEL_PX * worldPerPx) / chipTextHeight(n);
 			if (most === n.__mostK) continue;
 			n.__mostK = most;

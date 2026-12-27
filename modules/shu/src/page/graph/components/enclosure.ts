@@ -26,7 +26,7 @@ import {
 	ENCLOSURE_LABEL_HEIGHT,
 	ENCLOSURE_LABEL_LINE_HEIGHT,
 } from "../derivations/grouping.js";
-import { type FGNode, type LabelVisual, type TExtent, type XYZ, isPlaced } from "../domains/graph-types.js";
+import { type FGNode, type DrawnLabel, type TExtent, type XYZ, isPlaced } from "../domains/graph-types.js";
 import { groupCellSize } from "../derivations/group-grid.js";
 import { FOCUS_RENDER_ORDER } from "../controllers/focus-controller.js";
 import type { LightTween } from "../machines/light-tween.js";
@@ -66,7 +66,7 @@ export interface EnclosureThree {
 	DoubleSide: number;
 }
 
-export type Enclosure = { box: Obj3D; boxMat: EnclMaterial; edges: Obj3D; edgeMat: EnclMaterial; label: LabelVisual };
+export type Enclosure = { box: Obj3D; boxMat: EnclMaterial; edges: Obj3D; edgeMat: EnclMaterial; label: DrawnLabel };
 
 /** Live refs + queries the component exposes; every getter is read at CALL time so a per-repaint nodeMap or a
  *  theme-recoloured colour is always current, never copied. */
@@ -277,7 +277,7 @@ export class EnclosureController {
 	}
 
 	/** The area titles, which the scene turns to the camera each frame. */
-	labels(): Iterable<LabelVisual> {
+	labels(): Iterable<DrawnLabel> {
 		return [...this.enclosuresMap.values(), ...this.goingOut].map((e) => e.label);
 	}
 

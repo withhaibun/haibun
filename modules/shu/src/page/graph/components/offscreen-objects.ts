@@ -28,10 +28,11 @@ import { ABSENT, entering, goes, going, leaving, lightAt, presenceEnded, shareAt
 import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { NodeMark } from "../domains/graph-scene.js";
-import type { FGNode, LabelVisual, Obj3D, XYZ } from "../domains/graph-types.js";
+import type { DrawnLabel, FGNode, LabelVisual, Obj3D, XYZ } from "../domains/graph-types.js";
 import { disposeGroup } from "./enclosure.js";
 import { NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { ChipVisual, type NodeThree } from "./node-visual.js";
+import type { SceneLabels } from "./scene-labels.js";
 import { CHIP_ANCHOR, makeTroikaText } from "./troika-label.js";
 import type { TMarkColors } from "./scene-theme.js";
 
@@ -102,12 +103,14 @@ export type TOffscreenObjectsDeps = {
 	colors: () => { text: string; highlight: string; highlighted: TMarkColors | undefined; accent: string; badge: { surface: string; text: string } };
 	markFor: (node: FGNode) => NodeMark;
 	chipLabelOf: (node: FGNode, mark: NodeMark) => string;
+	/** The scene's labels, which hold those of the chips. */
+	labels: SceneLabels;
 	markDirty: (cause: TWakeCause) => void;
 	/** Called where the marks change, so the graph's reading states them. */
 	shownChanged: () => void;
 };
 
-type TMark = { placed: TOffscreenPlaced; visual: ChipVisual; corner: XYZ; size: { width: number; height: number }; predicate?: LabelVisual };
+type TMark = { placed: TOffscreenPlaced; visual: ChipVisual; corner: XYZ; predicate?: DrawnLabel };
 
 /** The shown marks: what they were drawn for, their group, the chip of a record the scene never draws, the labels to turn, and what to release. */
 type TActive = {
@@ -207,25 +210,20 @@ export class OffscreenObjects {
 		const lines = (points: number[], material: unknown, renderOrder: number) => {
 			const geometry = new T.BufferGeometry();
 			geometries.push(geometry);
+			geometry.setAttribute("position", new T.Float32BufferAttribute(points, 3));
 			const line = new T.LineSegments(geometry, material);
-			const draw = (at: number[]): void => {
-				geometry.setAttribute("position", new T.Float32BufferAttribute(at, 3));
-				line.computeLineDistances();
-			};
-			draw(points);
+			line.computeLineDistances();
 			line.renderOrder = renderOrder;
-			return { line, draw };
+			return line;
 		};
-		// A chip's frame surrounds its box: the estimate of its text's width until the measured text lands, then its
-		// background's measured box.
-		const frame = (w: number, h: number, cx: number, cy: number): number[] => {
-			const [x1, x2, y1, y2, z] = [cx - w / 2 - FRAME_PAD, cx + w / 2 + FRAME_PAD, cy - h / 2 - FRAME_PAD, cy + h / 2 + FRAME_PAD, FRAME_DEPTH];
+		// A chip's frame surrounds its body.
+		const frame = ({ x, y, w, h }: ChipVisual["body"]): number[] => {
+			const [x1, x2, y1, y2, z] = [x - w / 2 - FRAME_PAD, x + w / 2 + FRAME_PAD, y - h / 2 - FRAME_PAD, y + h / 2 + FRAME_PAD, FRAME_DEPTH];
 			return [x1, y2, z, x2, y2, z, x2, y2, z, x2, y1, z, x2, y1, z, x1, y1, z, x1, y1, z, x1, y2, z];
 		};
 		/** Draws a chip that reads `text`, `scale` world units to one of its own, with its middle at `at`. */
 		const chip = (text: string, color: string, avatar: string, at: XYZ, scale: number) => {
 			const [w, h] = [offscreenChipWidth(text), OFFSCREEN_CHIP_HEIGHT];
-			const outline = lines(frame(w, h, w / 2 - CHIP_MARGIN, CHIP_MARGIN - h / 2), frames, OFFSCREEN_RENDER_ORDER + 1);
 			const visual = new ChipVisual(text, T, {
 				fontSize: CHIP_TEXT_HEIGHT,
 				renderOrder: OFFSCREEN_RENDER_ORDER + 1,
@@ -236,20 +234,15 @@ export class OffscreenObjects {
 				avatar,
 				anchor: CHIP_ANCHOR,
 				showLabel: true,
-				laidOut: () => {
-					const { body } = visual;
-					if (body !== undefined) outline.draw(frame(body.w, body.h, body.x, body.y));
-					this.deps.markDirty("label");
-				},
+				labels: this.deps.labels,
 			});
-			visual.object.add?.(outline.line);
+			visual.object.add?.(lines(frame(visual.body), frames, OFFSCREEN_RENDER_ORDER + 1));
 			visual.object.scale.set(scale, scale, scale);
 			visual.object.renderOrder = OFFSCREEN_RENDER_ORDER; // the renderer orders a group before what it holds, so without it the chip is drawn beneath the scene's own
-			const size = { width: w * scale, height: h * scale };
 			const corner = textPointOf(at, w, h, scale, basis);
 			visual.object.position.set(corner.x, corner.y, corner.z);
 			group.add?.(visual.object);
-			return { visual, corner, size };
+			return { visual, corner };
 		};
 		const marks = placed.map((p): TMark => {
 			const mark = this.deps.markFor(p.node);
@@ -271,7 +264,7 @@ export class OffscreenObjects {
 		const runOf = (s: XYZ[]): number[] => s.slice(1).flatMap((b, i) => [s[i], b].flatMap((p) => (p === undefined ? [] : [p.x, p.y, p.z])));
 		const runs = [...placed.flatMap(({ spoke }) => (spoke ? [spoke.points] : [])), ...(record?.label === undefined ? [] : drawnLinks(from, objects, view))];
 		// A spoke is drawn behind the marks, as an edge is, so it doesn't cross a bar's text.
-		if (runs.length > 0) group.add?.(lines(runs.flatMap(runOf), spokes, NODE_RENDER_ORDER - 1).line);
+		if (runs.length > 0) group.add?.(lines(runs.flatMap(runOf), spokes, NODE_RENDER_ORDER - 1));
 		const recordChip = record?.label === undefined ? undefined : chip(record.label, colors.accent, VIRTUAL_BADGE, from, 1).visual;
 		const rise = OFFSCREEN_CHIP_HEIGHT * COUNT_RISE * unit;
 		const above = { x: from.x + basis.up.x * rise, y: from.y + basis.up.y * rise, z: from.z + basis.up.z * rise };
@@ -341,10 +334,9 @@ export class OffscreenObjects {
 		});
 	}
 
-	/** Returns the middle and the size of the chip of a mark: as drawn once its text is measured, and as estimated before. */
-	#drawn({ basis: { right, up }, unit: smallest }: TOffscreenView, { placed, visual, corner, size }: TMark): [XYZ, { width: number; height: number }] {
+	/** Returns the middle and the size of the chip of a mark, as drawn. */
+	#drawn({ basis: { right, up }, unit: smallest }: TOffscreenView, { placed, visual, corner }: TMark): [XYZ, { width: number; height: number }] {
 		const drawn = visual.drawn();
-		if (drawn === undefined) return [placed.pos, size];
 		const unit = smallest * placed.scale;
 		const [x, y] = [((drawn.right[0] + drawn.right[1]) / 2) * unit, ((drawn.up[0] + drawn.up[1]) / 2) * unit];
 		const middle = { x: corner.x + right.x * x + up.x * y, y: corner.y + right.y * x + up.y * y, z: corner.z + right.z * x + up.z * y };

@@ -1,11 +1,11 @@
 /** A group of marks that comes in as a view first draws it and goes out as the reader leaves the view. */
-import type { LabelVisual, TLitMark } from "../domains/graph-types.js";
+import type { DrawnLabel, TLitMark } from "../domains/graph-types.js";
 import { disposeGroup, type Obj3D } from "./enclosure.js";
 
 /** The scene's light, as marks that come and go take it. */
 export type TMarkLight = { comeIn(mark: TLitMark, to: number): void; goOut(marks: readonly TLitMark[], release: () => void): void };
 
-type TShown = { readonly group: Obj3D; readonly labels: readonly LabelVisual[] };
+type TShown = { readonly group: Obj3D; readonly labels: readonly DrawnLabel[] };
 
 /** Returns what lights the marks of `group`: the materials of its objects, and the labels, whose text lights itself. */
 function marksOf({ group, labels }: TShown): TLitMark[] {
@@ -25,12 +25,12 @@ export class FadingMarks {
 
 	constructor(private readonly light: TMarkLight) {}
 
-	get labels(): readonly LabelVisual[] {
+	get labels(): readonly DrawnLabel[] {
 		return this.#shown?.labels ?? [];
 	}
 
 	/** Draws `group` in `parent`, in place of the group drawn before. The first one comes in. */
-	show(parent: Obj3D, group: Obj3D, labels: readonly LabelVisual[] = []): void {
+	show(parent: Obj3D, group: Obj3D, labels: readonly DrawnLabel[] = []): void {
 		const was = this.#shown;
 		if (was?.group === group) return;
 		if (was !== undefined) disposeGroup(was.group, true);

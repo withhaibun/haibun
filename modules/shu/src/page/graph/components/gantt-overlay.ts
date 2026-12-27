@@ -6,7 +6,7 @@
 import { formatInstant, readerZone } from "../../derivations/time-format.js";
 import { GANTT_BAR_D, GANTT_BAR_H, GANTT_DAY_W, GANTT_GHOST_PAD, GANTT_MIN_BAR_W, GANTT_ROW_H, GANTT_RULER_LABEL_Y } from "../derivations/gantt-layout.js";
 import type { TRuler } from "../derivations/interval-model.js";
-import { isPlaced, type FGNode, type LabelVisual } from "../domains/graph-types.js";
+import { isPlaced, type FGNode, type DrawnLabel } from "../domains/graph-types.js";
 import type { TBarDrop } from "../domains/scene-mode.js";
 import { makeTroikaText, type TTextAnchor } from "./troika-label.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
@@ -30,17 +30,17 @@ type TGanttOverlayDeps = {
 	laidOut: () => void;
 };
 
-type TGhost = { group: Obj3D; edges: Obj3D; label: LabelVisual };
+type TGhost = { group: Obj3D; edges: Obj3D; label: DrawnLabel };
 
 export class GanttOverlay {
 	#axis: Obj3D | undefined;
-	#axisLabels: LabelVisual[] = [];
+	#axisLabels: DrawnLabel[] = [];
 	#ghost: TGhost | undefined;
 
 	constructor(private readonly deps: TGanttOverlayDeps) {}
 
 	/** The overlays' labels, which the scene turns to the camera. */
-	labels(): LabelVisual[] {
+	labels(): DrawnLabel[] {
 		return this.#ghost === undefined ? this.#axisLabels : [...this.#axisLabels, this.#ghost.label];
 	}
 
@@ -120,7 +120,7 @@ export class GanttOverlay {
 	}
 
 	/** An overlay label: drawn on top, never hidden by depth, never picked. */
-	#label(text: string, anchor: TTextAnchor = { x: "center", y: "middle" }): LabelVisual {
+	#label(text: string, anchor: TTextAnchor = { x: "center", y: "middle" }): DrawnLabel {
 		return makeTroikaText(text, {
 			fontSize: ENCLOSURE_LABEL_HEIGHT,
 			color: this.deps.colors().text,

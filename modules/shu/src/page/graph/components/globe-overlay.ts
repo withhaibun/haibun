@@ -6,7 +6,7 @@
  *
  * The regions, the arcs and the columns are turned as the basemap is, by the unit quaternion that turns the held record toward the viewer.
  */
-import { IDENTITY_QUAT, type LabelVisual, type TQuat4 } from "../domains/graph-types.js";
+import { IDENTITY_QUAT, type DrawnLabel, type TQuat4 } from "../domains/graph-types.js";
 import type { TBorderChoice } from "../domains/borders.js";
 import { READ_STATE } from "../domains/views.js";
 import { collectGlobeGeoJsonSegments, DEFAULT_GLOBE_RADIUS, globeCellColumnTransform } from "../derivations/globe-projection.js";
@@ -60,7 +60,7 @@ export class GlobeOverlay {
 	}
 
 	/** Labels created by this overlay so the scene billboards them toward the camera (and WebXR headset). */
-	labels(): readonly LabelVisual[] {
+	labels(): readonly DrawnLabel[] {
 		return this.#marks.labels.labels;
 	}
 
@@ -139,7 +139,7 @@ export class GlobeOverlay {
 			this.#columns?.update([]);
 		}
 
-		const labels: LabelVisual[] = [];
+		const labels: DrawnLabel[] = [];
 		const labelsGroup = new T.Group() as Obj3D & { name: string };
 		labelsGroup.name = "shu-globe-labels";
 		// WebGL labels via `troika-three-text` render inside stereo WebXR headsets as well as desktop browsers.

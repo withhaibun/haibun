@@ -5,7 +5,7 @@
  */
 import { beforeAll, expect, test } from "vitest";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { LABEL_ELLIPSIS, LABEL_MIN_WORDS } from "./troika-label.js";
+import { LABEL_ELLIPSIS, LABEL_MIN_WORDS } from "../derivations/label-cut.js";
 import { VIEW } from "../domains/views.js";
 import { mountPolymorphicPage, type TMountedPage, type TQuadFed, type TDrawnCorners } from "../../../test/polymorphic-page.js";
 

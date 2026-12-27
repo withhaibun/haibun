@@ -3,7 +3,8 @@
  * arrowhead, and the library's particles follow the curve the edge returns.
  */
 import { EdgeCurve, straight, type TReachingRay } from "../derivations/edge-curve.js";
-import type { LabelVisual, TEdgeCurve, TEdgeRoute, TEdgeVisual, XYZ } from "../domains/graph-types.js";
+import type { TEdgeCurve, TEdgeRoute, TEdgeVisual, XYZ } from "../domains/graph-types.js";
+import type { SceneLabel } from "./scene-labels.js";
 import { InstancedVisual, SHAPE, type TInstancedPart } from "./scene-marks.js";
 import type { TInstancedBand } from "./instanced-marks.js";
 
@@ -19,7 +20,7 @@ export class EdgeVisual extends InstancedVisual implements TEdgeVisual {
 
 	/** An edge `width` world units thick that carries `label`. */
 	constructor(
-		readonly label: LabelVisual,
+		readonly label: SceneLabel,
 		private readonly width: number,
 	) {
 		super();
@@ -38,7 +39,7 @@ export class EdgeVisual extends InstancedVisual implements TEdgeVisual {
 			this.#bands = curves.map((run, i) => ({ curve: run, width: i === last ? ARROW.width : this.width, pointed: i === last, ...this.#look }));
 			this.parts = this.#bands.map((mark, i): TInstancedPart => ({ mark, shape: i === last ? SHAPE.head : SHAPE.band, order: EDGE_ORDER }));
 		}
-		this.label.object.position.set(middle.x, middle.y, middle.z);
+		this.label.place(middle);
 		this.#curve = curve;
 		return curve;
 	}

@@ -18,7 +18,7 @@ export type TLibraryGraphDeps = {
 	particleColor: () => string;
 	/** Whether the picture draws the edge `l` as a line, which an edge a group's box draws isn't. */
 	linkDrawn: (l: FGLink) => boolean;
-	/** Builds the object the library holds for an edge: its label. The scene's batches draw its line and its arrowhead. */
+	/** Builds the object the library holds for an edge, which holds its label. The scene's batches draw its line and its arrowhead. */
 	edgeObject: (l: FGLink) => unknown;
 	/** Draws the edge `l` between its source's position `start` and its target's `end`. */
 	placeEdge: (l: FGLink, ends: { start: { x: number; y: number; z: number }; end: { x: number; y: number; z: number } }) => void;
@@ -36,9 +36,7 @@ export function configureLibraryGraph(g: FGInstance, deps: TLibraryGraphDeps): v
 		// The library writes its own line after this call unless the object replaces it and the call returns true.
 		.linkThreeObjectExtend(false)
 		.linkThreeObject(deps.edgeObject)
-		.linkPositionUpdate((obj, ends, link) => {
-			const label = obj as { renderOrder: number };
-			label.renderOrder = EDGE_LABEL_RENDER_ORDER; // the library sets its own
+		.linkPositionUpdate((_obj, ends, link) => {
 			deps.placeEdge(link, ends);
 			return true;
 		})

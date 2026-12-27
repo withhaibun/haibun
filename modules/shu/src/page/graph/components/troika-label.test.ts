@@ -25,9 +25,8 @@ vi.mock("troika-three-text", () => ({
 	},
 }));
 
-import { configureLabelFonts, fittedLength, LABEL_ELLIPSIS, leastLength, makeTroikaText, plateGeometry, type PlateThree } from "./troika-label.js";
+import { configureLabelFonts, makeTroikaText, plateGeometry, type PlateThree } from "./troika-label.js";
 import { carriedLabelFont } from "../../../derivations/carried-label-font.js";
-import { slowOver } from "@haibun/core/lib/test/linear-time.js";
 import { TASK_STATE_MARKS } from "../../derivations/status-mark.js";
 
 /** A scene object as the plate builds one; a constructor returning an object makes `new` return it. */
@@ -82,61 +81,6 @@ describe("a plain text label", () => {
 		expect(() => {
 			plain.halo = "#000";
 		}).toThrow(/without a halo/);
-	});
-});
-
-/** Lays out the text `t` as troika would in a font where each character is 1 unit wide and the ellipsis is 2. */
-const laidOutByCharacter = (t: { text: string }) => {
-	const widths = Array.from(t.text, (c) => (c === LABEL_ELLIPSIS ? 2 : 1));
-	const ends = widths.map((_, i) => widths.slice(0, i + 1).reduce((a, b) => a + b, 0));
-	return { blockBounds: [0, -1, ends.at(-1) ?? 0, 0], caretPositions: Float32Array.from(ends.flatMap((end, i) => [end - (widths[i] ?? 0), end, -1, 0])) };
-};
-const cutLabel = (content: string, fit: number) => {
-	landings.length = 0;
-	const label = makeTroikaText(content, { fontSize: 1, color: "#fff", renderOrder: 15, anchor: { x: "left", y: "middle" }, emphasis: false, laidOut: () => undefined, fit });
-	Object.defineProperty(label.object, "textRenderInfo", {
-		get: function (this: { text: string }) {
-			return laidOutByCharacter(this);
-		},
-	});
-	for (const landed of landings) landed();
-	return { label, drawn: (label.object as unknown as { text: string }).text };
-};
-
-describe("a label cut to its mark's width", () => {
-	it("keeps the characters whose end, with the ellipsis after them, is within the width", () => {
-		expect(fittedLength([1, 2, 3, 4, 5], 4, 1)).toBe(3);
-		expect(fittedLength([1, 2, 3], 10, 1)).toBe(3);
-		expect(fittedLength([1, 2, 3], 0.5, 1)).toBe(0);
-	});
-
-	it("is drawn whole where it fits", () => {
-		expect(cutLabel("abcdef", 6).drawn).toBe("abcdef");
-	});
-
-	it("ends with an ellipsis within the width, measured again until it fits, and still holds its whole text", () => {
-		const { label, drawn } = cutLabel("ab cd ef ghij", 12);
-		expect(drawn).toBe(`ab cd ef g${LABEL_ELLIPSIS}`);
-		expect(label.bounds?.[2]).toBe(12);
-		expect(label.text).toBe("ab cd ef ghij");
-	});
-
-	it("keeps its first words past a width too narrow for them", () => {
-		expect(cutLabel("Write the plan row for labels", 4).drawn).toBe(`Write the plan${LABEL_ELLIPSIS}`);
-		expect(cutLabel("Write the plan row for labels", 0).drawn).toBe(`Write the plan${LABEL_ELLIPSIS}`);
-	});
-
-	it("reads a long name in linear time, whatever marks it holds", () => {
-		expect(slowOver(leastLength, ["=", "- ", "a", " "])).toEqual([]);
-	});
-
-	it("doesn't count a mark before the name as a word", () => {
-		expect(cutLabel("\u25B6 Write the plan row", 1).drawn).toBe(`\u25B6 Write the plan${LABEL_ELLIPSIS}`);
-	});
-
-	it("draws a name of no more words than that whole, however narrow the width", () => {
-		expect(cutLabel("abcdefghij", 1).drawn).toBe("abcdefghij");
-		expect(cutLabel("Stage one", 2).drawn).toBe("Stage one");
 	});
 });
 

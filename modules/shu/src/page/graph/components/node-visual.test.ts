@@ -1,44 +1,16 @@
-/** What a node's visual states for the scene to draw: its flat parts, as numbers, and its labels, whose text a stand-in for troika lays out when the test says. */
+/** What a node's visual states for the scene to draw: its flat parts, as numbers, and its labels. */
 import * as THREE from "three";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-/** The measurements requested of troika's worker, landed by the test in the order it chooses. */
-const landings: (() => void)[] = [];
-vi.mock("troika-three-text", async () => {
-	const { Object3D } = await import("three");
-	return {
-		configureTextBuilder: () => undefined,
-		Text: class extends Object3D {
-			material = {};
-			textRenderInfo: unknown;
-			sync(landed?: () => void) {
-				landings.push(() => {
-					this.textRenderInfo = { blockBounds: [0, -3, 12, 0], caretPositions: new Float32Array() };
-					landed?.();
-				});
-			}
-		},
-	};
-});
+import { describe, expect, it } from "vitest";
 
 import type { NodeMark } from "../domains/graph-scene.js";
+import type { MarkLabel } from "../domains/graph-types.js";
 import { GANTT_BAR_H, GANTT_LABEL_INSET, GANTT_MIN_BAR_W } from "../derivations/gantt-layout.js";
 import { FULL_BURN } from "../derivations/highlight.js";
 import type { TInstancedMark } from "./instanced-marks.js";
 import { LANE_PLANE, nodeVisualOf, type NodeThree, type TNodeLook, unimplementedMarkRefusal } from "./node-visual.js";
+import { type SceneLabel, SceneLabels } from "./scene-labels.js";
 import type { InstancedVisual } from "./scene-marks.js";
 import { INITIAL_PALETTE, markColors } from "./scene-theme.js";
-
-type TLabel = {
-	text: string;
-	color: string;
-	outlineColor: string;
-	anchorX: string;
-	anchorY: string;
-	renderOrder: number;
-	fillOpacity: number;
-	position: { x: number; y: number; z: number };
-};
 
 const PALETTE = { ...INITIAL_PALETTE, chipText: "#111", sceneText: "#eee", nodeBorder: "#ccc" };
 const HIGHLIGHTED = { fill: "#000", text: "#fff", outline: "#f00" };
@@ -52,49 +24,45 @@ const visualOf = (mark: NodeMark, over: Partial<TNodeLook> = {}) =>
 		showLabel: true,
 		headerLabel: false,
 		flat: false,
-		laidOut: () => undefined,
+		labels: new SceneLabels(
+			(text) => ({ w: text.length / 2, h: 1 }),
+			() => undefined,
+		),
 		...over,
 	});
-const land = () => {
-	for (const landed of landings.splice(0)) landed();
-};
 /** The parts of a visual, each with its order in the scene. */
 const partsOf = ({ parts }: InstancedVisual) => parts.map(({ mark, order }) => ({ ...(mark as Required<TInstancedMark>), order }));
-const labelsOf = (visual: { object: unknown }) => (visual.object as THREE.Object3D).children as unknown as TLabel[];
+const labelsOf = ({ labels }: { labels: readonly MarkLabel[] }) => labels as readonly SceneLabel[];
 const FRONT = { x: 0, y: 0, z: -1 };
 
-beforeEach(() => void landings.splice(0));
-
 describe("a chip", () => {
-	it("is drawn once its text is measured: its edge, then its body, then its badge, under its texts, and all in the order the focus gives the chip", () => {
+	it("draws its edge, then its body, then its badge, under its texts, and all in the order the focus gives the chip", () => {
 		const chip = visualOf(chipMark());
-		expect(partsOf(chip), "nothing is known of its size yet").toEqual([]);
-		land();
 		const [edge, body, badge] = partsOf(chip);
 		expect([edge?.color, body?.color, badge?.color]).toEqual([COLORS.outline, COLORS.fill, PALETTE.badge.surface]);
 		chip.object.renderOrder = 22;
 		expect(chip.changes(FRONT)).toBe("batches");
 		expect(partsOf(chip).map(({ order }) => order)).toEqual([21, 21, 21].map((within) => ({ group: 22, within })));
-		expect(labelsOf(chip).map(({ text, renderOrder }) => [text, renderOrder])).toEqual([
+		expect(labelsOf(chip).map(({ text, look }) => [text, look.renderOrder])).toEqual([
 			["T", 23],
 			["Alice", 22],
 		]);
 		expect(edge?.scale.x, "the edge shows past the body").toBeGreaterThan(body?.scale.x ?? Number.NaN);
 	});
 
-	it("is laying out until its label and its badge have both landed, and each landing draws what is measured", () => {
-		const laidOut = vi.fn();
-		const chip = visualOf(chipMark(), { laidOut });
-		expect([landings.length, chip.layingOut]).toEqual([2, true]);
-		landings.shift()?.();
-		expect(chip.layingOut, "the label is still to land").toBe(true);
-		land();
-		expect([chip.layingOut, laidOut.mock.calls.length]).toEqual([false, 1]);
+	it("is sized by what its text takes, whether or not the picture draws the text", () => {
+		const reach = (label: string) => {
+			const chip = visualOf(chipMark({ label }));
+			return [chip.drawn().right[1], labelsOf(chip).at(-1)?.bounds[2] ?? Number.NaN] as const;
+		};
+		const [short, long] = [reach("Al"), reach("Alice of the long name")];
+		expect(long[0] - short[0]).toBeCloseTo(long[1] - short[1]);
+		expect(long[0]).toBeGreaterThan(short[0]);
 	});
 
-	it("without labels is a compact marker centred on its point at once, without a text to measure", () => {
+	it("without labels is a compact marker centred on its point", () => {
 		const chip = visualOf(chipMark(), { showLabel: false });
-		expect([landings.length, chip.layingOut, partsOf(chip).length]).toEqual([0, false, 2]);
+		expect([labelsOf(chip).length, partsOf(chip).length]).toEqual([0, 2]);
 		expect(partsOf(chip).every(({ offset }) => offset.x === 0 && offset.y === 0)).toBe(true);
 	});
 
@@ -122,9 +90,8 @@ describe("a chip", () => {
 
 	it("dims every part and text together", () => {
 		const chip = visualOf(chipMark());
-		land();
 		chip.opacity = 0.25;
-		expect([...partsOf(chip).map(({ light }) => light), ...labelsOf(chip).map(({ fillOpacity }) => fillOpacity)]).toEqual([0.25, 0.25, 0.25, 0.25, 0.25]);
+		expect([...partsOf(chip).map(({ light }) => light), ...labelsOf(chip).map(({ opacity }) => opacity)]).toEqual([0.25, 0.25, 0.25, 0.25, 0.25]);
 	});
 });
 
@@ -132,14 +99,13 @@ describe("a lozenge", () => {
 	it("is centred on its point with pointed ends, outlined by a line on it, and faded alone where it is faint, its name whole in the scene's text colour", () => {
 		for (const faint of [false, true]) {
 			const lozenge = visualOf(chipMark({ kind: "lozenge", faint }));
-			land();
 			const [body, edge] = partsOf(lozenge);
 			expect([body?.offset, body?.cap, edge?.cap]).toEqual([{ x: 0, y: 0 }, edge?.cap, body?.cap]);
 			expect(body?.cap).toBeGreaterThan(0);
 			expect(edge?.line).toBeGreaterThan(0);
 			expect((body?.light ?? 1) < 1).toBe(faint);
 			const [name] = labelsOf(lozenge);
-			expect([labelsOf(lozenge).length, name?.text, name?.color, name?.fillOpacity ?? 1]).toEqual([1, "Alice", faint ? PALETTE.sceneText : COLORS.text, 1]);
+			expect([labelsOf(lozenge).length, name?.text, name?.color, name?.opacity ?? 1]).toEqual([1, "Alice", faint ? PALETTE.sceneText : COLORS.text, 1]);
 		}
 	});
 });
@@ -153,8 +119,8 @@ describe("a bar", () => {
 		const right = new THREE.Vector3(1, 0, 0).applyQuaternion(new THREE.Quaternion(LANE_PLANE.x, LANE_PLANE.y, LANE_PLANE.z, LANE_PLANE.w));
 		expect(right.z, "the plane's right is later time").toBeCloseTo(1);
 		const [name] = labelsOf(bar);
-		expect([name?.position.z, name?.anchorX, name?.color, name?.outlineColor]).toEqual([-20 + GANTT_LABEL_INSET, "left", COLORS.text, COLORS.fill]);
-		expect(name?.renderOrder).toBeGreaterThan(edge?.order.within ?? Number.NaN);
+		expect([name?.at.z, name?.look.anchor.x, name?.color, name?.halo]).toEqual([-20 + GANTT_LABEL_INSET, "left", COLORS.text, COLORS.fill]);
+		expect(name?.look.renderOrder).toBeGreaterThan(edge?.order.within ?? Number.NaN);
 	});
 
 	it("is drawn at each place its mark repeats, each with its name, and is covered at each", () => {
@@ -165,7 +131,7 @@ describe("a bar", () => {
 			[80, -14, 20],
 			[80, -14, 20],
 		]);
-		expect(labelsOf(bar).map(({ position }) => [position.y, position.z])).toEqual([
+		expect(labelsOf(bar).map(({ at }) => [at.y, at.z])).toEqual([
 			[0, -20 + GANTT_LABEL_INSET],
 			[-14, 70 + GANTT_LABEL_INSET],
 		]);
@@ -180,7 +146,7 @@ describe("a bar", () => {
 
 	it("heads a lifeline with an upright name centred over its start", () => {
 		const [name] = labelsOf(visualOf(barMark(40), { headerLabel: true }));
-		expect([name?.anchorX, name?.anchorY, name?.position.z]).toEqual(["center", "bottom", -20]);
+		expect([name?.look.anchor, name?.at.z]).toEqual([{ x: "center", y: "bottom" }, -20]);
 	});
 
 	it("stands on its lane whichever way the camera looks, and grows with its focus across its lane, never along its time", () => {
@@ -203,8 +169,7 @@ describe("a highlighted mark", () => {
 		["a lozenge", chipMark({ kind: "lozenge" })],
 	])("%s wears a glow behind it that reaches past it on every side alike, burns in the colour stated, and goes", (_kind, mark) => {
 		const visual = visualOf(mark);
-		visual.setHighlighted(true, FULL_BURN); // a chip whose text isn't measured yet wears it once it is
-		land();
+		visual.setHighlighted(true, FULL_BURN);
 		const [glow, face] = partsOf(visual);
 		expect(glow).toMatchObject({ soft: true, color: "#fc0", light: 1, order: { within: 19 } });
 		expect(glow?.scale.x).toBeGreaterThan(face?.scale.x ?? Number.NaN);
@@ -219,7 +184,6 @@ describe("a highlighted mark", () => {
 	it("is drawn in the colours the palette states for it, and in its own again after", () => {
 		for (const mark of [chipMark(), barMark(40)]) {
 			const visual = visualOf(mark, { palette: { ...PALETTE, highlighted: HIGHLIGHTED } });
-			land();
 			const colors = () => [new Set(partsOf(visual).flatMap(({ color, soft }) => (soft ? [] : [color]))), labelsOf(visual).at(-1)?.color];
 			const own = colors();
 			visual.setHighlighted(true, FULL_BURN);

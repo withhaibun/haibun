@@ -5,13 +5,14 @@
  * Mesh (not a billboard) and its glyph alpha rides fillOpacity (a shared material.opacity doesn't affect it), so a label carries its own faceCamera and opacity.
  *
  * troika imports its own `three`; esbuild dedupes it to the scene's single super-three instance, so a label is an object in the A-Frame scene. The text builds async on troika's
- * worker (off the main thread): sync() kicks it off and its callback reports the measured text bounds.
+ * worker (off the main thread): sync() kicks it off and its callback reports the measured text bounds. A mark that is sized by its text measures it itself (`label-measure.ts`).
  */
 import { Text, configureTextBuilder } from "troika-three-text";
 import type { TCarriedLabelFont } from "../../../domains/hydration.js";
 import { UNCOVERED_FLAGS, coveredText, symbolFonts } from "../../../derivations/carried-label-font.js";
-import type { LabelVisual, Obj3D } from "../domains/graph-types.js";
+import type { DrawnLabel, Obj3D } from "../domains/graph-types.js";
 import { LABEL_PLATE_PAD } from "../derivations/layout-forces.js";
+import { labelMeasure, type TLabelMeasure } from "./label-measure.js";
 
 /** The font of a page's labels. A served page reads the font shu serves beside its bundle, and troika looks up a character
  *  that font lacks at `fallbacks`, an absolute address, since troika reads it in a worker. A page that carries a record of
@@ -31,6 +32,12 @@ export function configureLabelFonts(fonts: TLabelFonts): void {
 		? undefined
 		: { uncovered: new RegExp(fonts.uncovered, UNCOVERED_FLAGS), symbols: { font: fonts.symbols.font, drawn: new RegExp(fonts.symbols.drawn, UNCOVERED_FLAGS) } };
 	configureTextBuilder(served ? { defaultFontURL: fonts.font, unicodeFontsURL: fonts.fallbacks } : { defaultFontURL: fonts.font });
+}
+
+/** Returns what a text takes as a label draws it in `fonts`, once they are loaded. */
+export async function drawnMeasure(fonts: TLabelFonts): Promise<TLabelMeasure> {
+	const measure = await labelMeasure("symbols" in fonts ? [fonts.font, fonts.symbols.font] : [fonts.font]);
+	return (text) => measure(drawnText(text));
 }
 
 /** Returns `content` as troika draws it: on a page that carries its fonts, with each character they don't draw replaced. */
@@ -91,44 +98,12 @@ export function plateGeometry(textBounds: readonly [number, number, number, numb
 	return { w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
 }
 
-/** The words of a name a label cut to its mark's width always keeps. */
-export const LABEL_MIN_WORDS = 3;
-
-/** The character a label that is cut to its mark's width ends with. */
-export const LABEL_ELLIPSIS = "\u2026";
-
-/** Returns how many leading characters of a laid-out text end within `fit` with an ellipsis `ellipsisWidth` wide after them: 0 where not
- *  even the ellipsis fits. `ends` holds each character's end, measured from the text's start. */
-export const fittedLength = (ends: readonly number[], fit: number, ellipsisWidth: number): number => {
-	const over = ends.findIndex((end) => end + ellipsisWidth > fit);
-	return over === -1 ? ends.length : over;
-};
-
-/** Returns the end of each character of troika's laid-out text, measured from the text's start, from its caret positions (start, end,
- *  bottom and top of each character). */
-const caretEnds = (carets: Float32Array): number[] => Array.from({ length: carets.length / 4 }, (_, i) => (carets[i * 4 + 1] ?? 0) - (carets[0] ?? 0));
-
-/** Returns `drawn` cut to `length` characters, without a trailing space or half of a surrogate pair, followed by the ellipsis. */
-const cutText = (drawn: string, length: number): string => {
-	const kept = drawn.slice(0, /[\uD800-\uDBFF]/.test(drawn.charAt(length - 1)) ? length - 1 : length).trimEnd();
-	return length <= 0 ? "" : `${kept}${drawnText(LABEL_ELLIPSIS)}`;
-};
-
-/** Returns how many characters of `text` its first `LABEL_MIN_WORDS` words end within: all of them where it holds no more words than that.
- *  A word holds a letter or a digit, so a mark before a name, such as a task's state, doesn't count as one. */
-export const leastLength = (text: string): number => {
-	const last = [...text.matchAll(/\S+/g)].filter(([word]) => /[\p{L}\p{N}]/u.test(word))[LABEL_MIN_WORDS - 1];
-	return last === undefined ? text.length : last.index + last[0].length;
-};
-
 /** The width of the outline drawn around a label's glyphs in its `halo` colour, as a share of its font size. */
 const HALO_OUTLINE = "15%";
 
 /** A plain text label: troika's SDF text in `color`, `fontSize` world units tall, standing at `anchor` against its position,
  *  drawn over the scene without depth and not picked. `emphasis` draws it heavier, as a heading, or by the outline it states. A `plate` is drawn behind the text,
- *  sized to its measured bounds. A label given a `fit` stands on a mark that wide: where its measured text is wider, it is cut and ends
- *  with an ellipsis, measured again, and cut further until it is within `fit`, while `text` still returns the whole text. It keeps its first
- *  `LABEL_MIN_WORDS` words whatever the width, so on a narrow mark it runs past the mark. A `halo` outlines its glyphs in that colour, so
+ *  sized to its measured bounds. A `halo` outlines its glyphs in that colour, so
  *  the text reads where it runs past its mark onto the scene. The scene turns
  *  it to the camera each frame through `faceCamera`. `laidOut` runs once its measured text arrives, off the main thread, so a resting
  *  scene draws it. */
@@ -142,12 +117,11 @@ export function makeTroikaText(
 		emphasis: boolean | string;
 		laidOut: () => void;
 		plate?: TLabelPlate;
-		fit?: number | undefined;
 		halo?: string;
 		/** The height of a line in font size units, where the room the label takes is reserved for it. */
 		lineHeight?: number;
 	},
-): LabelVisual {
+): DrawnLabel {
 	let shown = content;
 	const t = depthlessText(content, d);
 	if (d.lineHeight !== undefined) t.lineHeight = d.lineHeight;
@@ -163,18 +137,6 @@ export function makeTroikaText(
 	const plate = d.plate === undefined ? undefined : platedBehind(t, d.plate);
 	const measured = () => {
 		const info = t.textRenderInfo;
-		const ellipsis = drawnText(LABEL_ELLIPSIS);
-		const cut = t.text.endsWith(ellipsis) ? t.text.length - ellipsis.length : undefined;
-		const least = leastLength(drawnText(shown));
-		if (d.fit !== undefined && info !== undefined && (cut ?? t.text.length) > least && info.blockBounds[2] - info.blockBounds[0] > d.fit) {
-			// A text cut before ends with its ellipsis, whose measured width the next cut uses, and loses at least one more character.
-			const ends = caretEnds(info.caretPositions);
-			const ellipsisWidth = cut === undefined ? d.fontSize : (ends.at(-1) ?? 0) - (ends[cut - 1] ?? 0);
-			const fitted = cut === undefined ? fittedLength(ends, d.fit, ellipsisWidth) : Math.min(fittedLength(ends.slice(0, cut), d.fit, ellipsisWidth), cut - 1);
-			drawInto(t, cutText(t.text, Math.max(fitted, least)));
-			t.sync(measured);
-			return;
-		}
 		if (plate && info) {
 			const g = t.text === "" ? { w: 0, h: 0, cx: 0, cy: 0 } : plateGeometry(info.blockBounds, d.fontSize);
 			plate.mesh.scale.set(g.w, g.h, 1);
