@@ -14,6 +14,7 @@ import { noteDomainDefinition } from "../domains/note-domain.js";
 import { principalDomainDefinition } from "../domains/resource-domains.js";
 import { influenceDomainDefinition } from "../records/domains/influence.js";
 import { updates as foreignActivities } from "../records/updates/outside-activities.js";
+import { updates as stepRequests } from "../records/updates/step-request.js";
 import { aStepRecord } from "./actuality-records.js";
 import { OK, Origin, RECORDED_STATUS } from "../domains/protocol.js";
 import { deriveNamingDomains, mapDefinitionsToDomains, refDomainKey } from "../domains/domains.js";
@@ -625,7 +626,7 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 				return await before.store.create({ "@type": NOTE_LABEL, author: "did:example:a", body: "a note", ...at, accessLevel: Access.private, ...written });
 			});
 			await before.close();
-			const { store, close } = await opens([seqPathDomainDefinition, ...others], updateContext(foreignActivities, quiet));
+			const { store, close } = await opens([seqPathDomainDefinition, ...others], updateContext([...foreignActivities, ...stepRequests], quiet));
 			const all = { accessLevel: AccessQuery.all };
 			const steps = (await readUpTo(store, { label: SEQ_PATH_LABEL, ...all }, PAGE_ROWS)).filter(({ stepText }) => !String(stepText).startsWith(outcome)).map(({ id }) => id);
 			expect(steps).toEqual([own]);
@@ -640,6 +641,28 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 			const read = await held(NOTE_LABEL, note);
 			expect(referencedNames(read[LinkRelations.WAS_GENERATED_BY.rel])).toEqual([{ label: OUTSIDE_ACTIVITY_LABEL, id: step }]);
 			expect(read.seqPath, "a link that reaches steps alone keeps the name, which opens the activity").toBe(feature);
+			await close();
+		});
+
+		it("leave out a step recorded before a step could state a request, which keeps its id and what it states", async () => {
+			const { opens } = await kept();
+			const [{ from }] = stepRequests as [TRecordUpdate];
+			const types = [bodyDomainDefinition, principalDomainDefinition, influenceDomainDefinition, ...TRACE_RECORD_DOMAINS, outsideActivityDomainDefinition];
+			const id = testStepRecord("1");
+			const read = (store: IQuadStore) => recordOf(store, SEQ_PATH_LABEL, id, AccessQuery.all);
+			const before = await opens(
+				[{ ...seqPathDomainDefinition, ...from } as TDomainDefinition, ...types],
+				updateContext([], () => undefined),
+			);
+			await runEngineCopy(() => before.store.create({ ...aStepRecord(id, 0) }));
+			const written = await read(before.store);
+			await before.close();
+			const { store, close } = await opens(
+				[seqPathDomainDefinition, ...types],
+				updateContext([...foreignActivities, ...stepRequests], () => undefined),
+			);
+			expect(written).toBeDefined();
+			expect(await read(store)).toEqual(written);
 			await close();
 		});
 
