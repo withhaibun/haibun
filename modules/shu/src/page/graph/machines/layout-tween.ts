@@ -3,19 +3,15 @@
  * from where it was to where it lands, in depth as in the plane, while links follow. The physics doesn't move the nodes during the glide: the
  * tween writes their places and their pins each frame, since the simulation takes a pin in the plane alone.
  */
-import { type FGNode, isPlaced, type TAxis, type XYZ } from "../domains/graph-types.js";
+import { type FGNode, isPlaced, type XYZ } from "../domains/graph-types.js";
 
 /** The path along which a surface that turns takes a place on it, from `at` at the start of its turn. */
 export type TTurnPath = (at: XYZ, share: number) => XYZ;
 type TActive = { start: number; share: number; turning: TTurnPath | undefined; from: ReadonlyMap<string, XYZ>; to: ReadonlyMap<string, XYZ> };
 
-/** The field that pins a node along each axis. */
-const PIN = { x: "fx", y: "fy", z: "fz" } as const satisfies Record<TAxis, keyof FGNode>;
-const AXES = Object.keys(PIN) as TAxis[];
-
-/** Places a node at `at` and pins it there. */
-const moveTo = (n: FGNode, at: XYZ): void => {
-	for (const axis of AXES) n[axis] = n[PIN[axis]] = at[axis];
+/** Places a node at `at` and pins it there in the plane. */
+const moveTo = (n: FGNode, { x, y, z }: XYZ): void => {
+	Object.assign(n, { x, y, z, fx: x, fy: y });
 };
 
 /** The refusal of a node the layout left without a position, which the layout must place before the tween begins. */
@@ -66,7 +62,7 @@ export class LayoutTween {
 		for (const [id, start] of active.from) {
 			const [target, n] = [active.to.get(id), nodeOf(id)];
 			if (target === undefined || n === undefined) continue;
-			const moves = AXES.some((axis) => start[axis] !== target[axis]); // a node beside the surface doesn't turn with it
+			const moves = start.x !== target.x || start.y !== target.y || start.z !== target.z; // a node beside the surface doesn't turn with it
 			const [at, end] = moves && active.turning !== undefined ? [active.turning(start, e), active.turning(start, 1)] : [start, start];
 			moveTo(n, { x: at.x + (target.x - end.x) * e, y: at.y + (target.y - end.y) * e, z: at.z + (target.z - end.z) * e });
 		}
@@ -80,8 +76,7 @@ export class LayoutTween {
 		if (active === undefined) throw new Error("LayoutTween: finish was called while no tween is running. Call begin first.");
 		for (const n of nodes) {
 			Object.assign(n, active.to.get(n.id));
-			const kept = keepsPin(n.id);
-			for (const axis of AXES) n[PIN[axis]] = kept ? n[axis] : undefined;
+			[n.fx, n.fy] = keepsPin(n.id) ? [n.x, n.y] : [];
 		}
 		this.#active = undefined;
 	}

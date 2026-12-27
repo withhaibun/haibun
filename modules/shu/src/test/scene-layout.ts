@@ -264,7 +264,6 @@ export class SceneLayout {
 		for (const n of this.pipeline.nodeMap.values()) {
 			n.fx = undefined;
 			n.fy = undefined;
-			n.fz = undefined;
 		}
 		this.#recomputeGroupAnchors([...this.pipeline.nodeMap.values()]);
 		const { nodes, links } = this.pipeline.toGraphData(true);

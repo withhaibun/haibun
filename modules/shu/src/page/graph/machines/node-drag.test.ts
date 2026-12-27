@@ -1,3 +1,4 @@
+import { forceSimulation } from "d3-force-3d";
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { NodeDrag, type NodeDragDeps } from "./node-drag.js";
@@ -97,6 +98,17 @@ describe("NodeDrag", () => {
 		drag.up();
 		expect(calls.committed).toBe("X"); // the new schedule is committed
 		expect(calls.cleared).toBe(1);
+	});
+
+	it("a dropped bar is drawn at the time its record then states, and stays in its lane", () => {
+		const { nodes, drag } = setup({ dragReschedules: () => true, selectedId: () => "X", planeHit: (e) => ({ x: e.clientX, y: e.clientY, z: e.clientY }) });
+		drag.down(evt(0, 0));
+		drag.move(evt(20, 30));
+		drag.up();
+		const bar = itemAt(nodes, 0);
+		bar.z = 24; // the feed after the write, which rounds the bar to a whole day
+		forceSimulation().numDimensions(2).nodes(nodes); // the library places each node at its pins as it takes a feed
+		expect([bar.x, bar.y, bar.z]).toEqual([10, 20, 24]);
 	});
 
 	it("a press on a bar the reader hasn't opened, in a view whose drag reschedules, leaves the camera's controls to pan", () => {

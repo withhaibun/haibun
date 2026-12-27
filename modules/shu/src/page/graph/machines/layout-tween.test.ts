@@ -10,13 +10,13 @@ describe("a layout tween", () => {
 	it("rewinds each node to its start and eases its place and its pin toward its target, in depth as in the plane", () => {
 		const nodes = [node("a", 10, 20)];
 		const tween = new LayoutTween(100, linear);
-		const placed = () => nodes.map(({ x, y, z, fx, fy, fz }) => [x, y, z, fx, fy, fz])[0];
+		const placed = () => nodes.map(({ x, y, z, fx, fy }) => [x, y, z, fx, fy])[0];
 		tween.begin(0, new Map<string, XYZ>([["a", { x: 0, y: 0, z: 1 }]]), nodes, null);
-		expect(placed()).toEqual([0, 0, 1, 0, 0, 1]);
+		expect(placed()).toEqual([0, 0, 1, 0, 0]);
 		expect(tween.step(50, byId(nodes), false)).toBe(false);
-		expect(placed()).toEqual([5, 10, 4, 5, 10, 4]);
+		expect(placed()).toEqual([5, 10, 4, 5, 10]);
 		expect(tween.step(100, byId(nodes), false)).toBe(true);
-		expect(placed()).toEqual([10, 20, 7, 10, 20, 7]);
+		expect(placed()).toEqual([10, 20, 7, 10, 20]);
 	});
 
 	it("translates the solved layout in the plane so the anchor node comes to rest where it was, at the depth its data states", () => {
@@ -24,7 +24,7 @@ describe("a layout tween", () => {
 		const tween = new LayoutTween(100, linear);
 		tween.begin(0, new Map<string, XYZ>([["a", { x: 0, y: 0, z: 1 }]]), nodes, "a");
 		tween.step(100, byId(nodes), false);
-		expect(nodes.map((n) => [n.fx, n.fy, n.fz])).toEqual([
+		expect(nodes.map((n) => [n.fx, n.fy, n.z])).toEqual([
 			[0, 0, 7],
 			[20, 0, 7],
 		]);
@@ -75,10 +75,10 @@ describe("a layout tween", () => {
 		);
 		tween.step(50, byId(nodes), false);
 		expect(
-			[nodes[0]?.fx, nodes[0]?.fz].map((at) => Math.round(at ?? Number.NaN) + 0),
+			[nodes[0]?.fx, nodes[0]?.z].map((at) => Math.round(at ?? Number.NaN) + 0),
 			"on the surface, and not at its centre",
 		).toEqual([0, -10]);
-		expect([nodes[1]?.fx, nodes[1]?.fy, nodes[1]?.fz]).toEqual([40, 5, 0]);
+		expect([nodes[1]?.fx, nodes[1]?.fy, nodes[1]?.z]).toEqual([40, 5, 0]);
 		expect(tween.share).toBe(0.5);
 		tween.step(100, byId(nodes), false);
 		expect(nodes[0]?.fx).toBeCloseTo(-10, 9);

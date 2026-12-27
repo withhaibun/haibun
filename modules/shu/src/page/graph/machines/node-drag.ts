@@ -67,7 +67,6 @@ export class NodeDrag {
 			for (const n of this.d.nodes()) {
 				n.fx = n.x;
 				n.fy = n.y;
-				n.fz = n.z;
 			}
 			this.d.hold();
 			this.activeState = { node: p.node, plane: p.plane, off: p.off };
@@ -77,7 +76,7 @@ export class NodeDrag {
 		if (!hit) return;
 		const n = this.activeState.node;
 		if (this.d.dragReschedules()) {
-			n.z = hit.z + this.activeState.off.z; // gantt: z IS time, set z directly so the bar follows live (the 2D sim ignores fz)
+			n.z = hit.z + this.activeState.off.z; // gantt: z IS time, set z directly so the bar follows live (the 2D simulation leaves z alone)
 			this.d.updateGhost(n);
 		} else {
 			n.fx = hit.x + this.activeState.off.x;
@@ -98,7 +97,6 @@ export class NodeDrag {
 			if (n === dragged || n.id === this.d.selectedId()) continue; // the dragged pin persists; the selected node stays pinned while selected
 			n.fx = undefined;
 			n.fy = undefined;
-			n.fz = undefined;
 		}
 		this.d.dropDataPin(dragged.id); // the dragged node is now a persistent pin: the next engine-stop release can't clobber it
 		this.d.freeze();

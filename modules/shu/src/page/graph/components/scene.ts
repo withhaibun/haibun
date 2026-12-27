@@ -640,7 +640,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			for (const n of this.nodeMap.values()) {
 				n.fx = undefined;
 				n.fy = undefined;
-				n.fz = undefined;
 			}
 		},
 		groupAnchors: (nodes) => this.enclosureCtl.recomputeGroupAnchors(nodes),
@@ -1578,7 +1577,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			if (n.x !== undefined && n.y !== undefined) {
 				n.fx = n.x;
 				n.fy = n.y;
-				n.fz = n.z;
 			}
 			// Follow moves at CLICK time: the selection only returns after the column's async load, and does not re-fire for
 			// an already-selected subject: the camera must not wait on either. Choosing a node is what moves a following
@@ -1628,7 +1626,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			if (prev) {
 				prev.fx = undefined;
 				prev.fy = undefined;
-				prev.fz = undefined;
 			}
 		}
 		this.selectedSubject = subject;
@@ -1639,7 +1636,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			const at = turned?.places.get(n.id) ?? n;
 			n.fx = at.x;
 			n.fy = at.y;
-			n.fz = at.z ?? n.z;
 		}
 		if (this.config.follow && subject && subject !== previous) this.cameraCtl.follow(subject); // a NEW active node centres; re-asserting the same one leaves the camera where the reader put it
 		if (turned !== undefined) {

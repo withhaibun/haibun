@@ -40,9 +40,6 @@ export interface NodeVisual {
 	drawn(): TPlaneExtent | undefined;
 }
 
-/** An axis of the scene. */
-export type TAxis = keyof XYZ;
-
 /** A reach along one axis about a point, from the lower side to the upper. */
 export type TReach = readonly [number, number];
 
@@ -83,9 +80,9 @@ export type FGNode = {
 	vx?: number;
 	vy?: number;
 	vz?: number;
-	fx?: number; // d3 fixed-position pins, set during a layout tween to drive each node along its eased path
+	// The pins that hold a node in the plane through the simulation. Its depth has none: the data states it, and a pin would draw the node at the depth it had before a change.
+	fx?: number;
 	fy?: number;
-	fz?: number;
 	__t?: number; // the z-basis time (epoch ms; see __tField for its source), depth is the time axis: z maps to when the object happened
 	/** The field __t came from (the valid-time field, or generatedAtTime on fallback/indexed basis): the hover's unit label. */
 	__tField?: string;
