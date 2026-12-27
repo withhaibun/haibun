@@ -28,7 +28,7 @@ const aWrite = (label: string, id: string): TObservedWrite => ({ verb: WRITE_VER
 beforeAll(warmPipeline);
 
 describe("a feature's trace", () => {
-	it("states each key read once, with the feature that wrote it, leaves out a read of its own write, and states each record written", async () => {
+	it("states each key read once, with the feature that wrote it, leaves out what it wrote itself, and states each record written", async () => {
 		const writers = new Map<string, Map<string, string>>();
 		const store = storeDeclaring({ [LABEL]: {} });
 		const first = new FeatureEffects(getDefaultWorld(), "/first", writers);
@@ -98,6 +98,15 @@ describe("a feature's trace", () => {
 		both.wrote(aWrite(LABEL, "n3"));
 		both.read(`${LABEL}:n2`);
 		expect(both.trace([], {}).used).toEqual({ [LABEL]: BY_FIRST, ...NOTHING_OUTSIDE });
+	});
+
+	it("states what each earlier feature had written of a type that the feature read after it wrote a record of the type itself", () => {
+		const writers = new Map<string, Map<string, string>>();
+		new FeatureEffects(getDefaultWorld(), "/first", writers).wrote(aWrite(LABEL, "n1"));
+		const both = new FeatureEffects(getDefaultWorld(), "/both", writers);
+		both.wrote(aWrite(LABEL, "n2"));
+		for (const key of [LABEL, STORE_WIDE]) both.read(key);
+		expect(both.trace([], {}).used).toEqual({ [LABEL]: BY_FIRST, [STORE_WIDE]: BY_FIRST, ...NOTHING_OUTSIDE });
 	});
 
 	it("records a write a stepper's start cycle makes as the starting feature's own", async () => {
