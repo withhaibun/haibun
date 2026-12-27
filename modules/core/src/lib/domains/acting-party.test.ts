@@ -141,6 +141,8 @@ describe("the party a call acts as", () => {
 			runInvoked(granted, () => runInCall(attributedCall(inCall() as TCallContext, MODEL), () => refusedOf(actingParty(NONE, { did: INSTANCE, action: ISSUE })))),
 		);
 		expect(await opened, "a turn that the request opens").toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: INSTANCE } } });
+		const narrowed = itself(() => runInvoked(granted, () => runAuthorizedWith(["Issuer:notify"], () => refusedOf(actingParty(NONE, { did: INSTANCE, action: ISSUE })))));
+		expect(await narrowed, "a statement within it that holds less").toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { id: INSTANCE } } });
 		for (const starting of starters)
 			for (const nested of [beneath, <T>(within: () => T) => inTestStep("1.1", within)]) {
 				const acting = <T>(made: () => Promise<T>) => starting(() => runInvoked(granted, () => nested(made)));

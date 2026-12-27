@@ -97,11 +97,11 @@ async function actsAs(world: TPartyWorld, call: TCallContext | undefined, { did,
 	const { restsOn, delegation } = { ...call };
 	const rests = restsOn && { ...restsOn, capabilities: [...restsOn.capabilities, ...(delegation === undefined ? [] : [delegation.id])] };
 	if (rests !== undefined && (await heldAuthority(runtime, `acting as ${did}`).lapsed(rests)) !== undefined) return undefined;
-	// C-DECISION: the quorum approved the exact call of a granted change request, so that call acts as this instance's own identity for the actions it was granted, whoever carries it out. A turn that it
+	// C-DECISION: the quorum approved the exact call of a granted change request, so that call acts as this instance's own identity for the actions it was granted, whoever carries it out, as far as a statement within it holds them. A turn that it
 	// opens states no grant (`attributedCall`), and the saved lines that it runs act as the instance under none, since their writer stated them.
 	const signedAround = isSignedAround(call, { did, action });
 	const isInstance = did === activeSitePrincipal({ runtime });
-	const isGranted = call?.anothersText !== true && call?.invokedBy?.actions.some((granted) => granted === action) === true;
+	const isGranted = call?.anothersText !== true && call?.invokedBy?.actions.some((granted) => granted === action && capabilityAllows(call.held, granted)) === true;
 	if (isInstance && (signedAround || isGranted)) return true;
 	// The call acts as itself where the text is its own. Another's text, a model's or a saved line's, acts as a party only under a delegation of the action.
 	if (!isAnothersText(call) && (call?.principal === did || (isOwnWork(call) && isInstance))) return true;
