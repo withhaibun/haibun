@@ -46,7 +46,7 @@ export const HAIBUN_STATED: TStatedFields = {
 	Reading: { seqPath: EVERY_TYPE_STEP },
 	[SAVED_DECLARATION_LABEL]: { origin: { in: ORIGIN_IN.feature, path: FEATURE_PATH, seqPath: EVERY_TYPE_STEP, sourcePath: EVERY_TYPE_SOURCE }, allowedAction: ["Note:write"] },
 	SeqPath: { id: EVERY_TYPE_STEP, path: FEATURE_PATH, sourcePath: EVERY_TYPE_SOURCE, endedBy: EVERY_TYPE_STEP },
-	TestCase: { id: featureTestId(CONFIG, FEATURE_PATH), url: undefined, kind: TEST_CASE_KIND.feature, sourcePath: EVERY_TYPE_SOURCE },
+	TestCase: { id: featureTestId({ config: CONFIG, path: FEATURE_PATH, name: "A feature" }), url: undefined, kind: TEST_CASE_KIND.feature, sourcePath: EVERY_TYPE_SOURCE },
 	TestSubject: { id: CONFIG, kind: TEST_SUBJECT_KIND.config, url: undefined, sourcePath: EVERY_TYPE_SOURCE },
 	[FACT_LABEL]: { domain: "note" },
 	Urakata: { targetCollection: [NOTE_LABEL], seqPath: [1, 1], endedBy: EVERY_TYPE_STEP, startedBy: EVERY_TYPE_WRITER },

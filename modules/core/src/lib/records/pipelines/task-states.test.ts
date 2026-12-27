@@ -30,6 +30,7 @@ import { RECORDED_STATUS } from "../../domains/protocol.js";
 import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/references.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL } from "../domains/invalidation.js";
 import { NODE_KEY, referenceTo } from "../domains/unit.js";
+import { featureTestId } from "../domains/suite.js";
 import { TASK_STATE, TASK_STATES_FIELD, TASK_WAITS_FOR_FIELD } from "../domains/task-state.js";
 import { pageRecordGoneRefusal, RecordQueries } from "./record-query.js";
 import { getDefaultWorld } from "../../test/lib.js";
@@ -150,7 +151,7 @@ function storeWithPorts() {
 const RELEASE_PATH = "p/suite/features/release.feature";
 const RELEASE_FROM_WORKING = "features/release.feature";
 const releaseDocument = referenceTo(DOCUMENT, RELEASE_FROM_WORKING);
-const FEATURE_AT_PATH = { id: "p/suite/config.json#/features/release.feature", name: "Release", kind: TEST_CASE_KIND.feature, sourcePath: RELEASE_PATH };
+const FEATURE_AT_PATH = { id: "p/suite/config.json#/features/release.feature#Release", name: "Release", kind: TEST_CASE_KIND.feature, sourcePath: RELEASE_PATH };
 const WAYPOINT_AT_PATH = { id: waypointTestCase("the release is signed").id, name: "the release is signed", kind: TEST_CASE_KIND.waypoint, sourcePath: RELEASE_PATH };
 /** The node of the task `id` at `actionStatus`, with `edges`. */
 const taskNode = (id: string, actionStatus: TActionStatus, edges: Record<string, unknown> = {}) => ({
@@ -161,7 +162,7 @@ const taskNode = (id: string, actionStatus: TActionStatus, edges: Record<string,
 	...edges,
 });
 /** A feature's test case, as a supervised run names it: its config's id with the feature's path as its fragment. */
-const FEATURE_TEST = "p/suite/config.json#/features/release.feature";
+const FEATURE_TEST = "p/suite/config.json#/features/release.feature#Release";
 /** The EARL assertion of the `outcome` of the test `test`, the waypoint's where none is stated, made by the step `step`. */
 const asserted = (
 	step: string,
@@ -593,7 +594,12 @@ describe("readCriteria", () => {
 	/** The row `id`, named `id`, with `edges`. */
 	const row = (id: string, edges: Record<string, unknown> = {}) => ({ [NODE_KEY.type]: ROW, id, name: id, accessLevel: Access.public, ...edges });
 	/** The feature `path` of the config `config`, by its source, as a supervised run names its test case. */
-	const featureOf = (config: string, path: string): TNamedTest => ({ id: `${config}#${path}`, name: path, kind: TEST_CASE_KIND.feature, sourcePath: `p/suite${path}` });
+	const featureOf = (config: string, path: string): TNamedTest => ({
+		id: featureTestId({ config, path, name: path }),
+		name: path,
+		kind: TEST_CASE_KIND.feature,
+		sourcePath: `p/suite${path}`,
+	});
 	/** The assertion of the feature `test` of the config `config`, whose subject states the config's source and the suite it is part of. */
 	const ofConfig = async (
 		store: ReturnType<typeof storeWithPorts>["store"],

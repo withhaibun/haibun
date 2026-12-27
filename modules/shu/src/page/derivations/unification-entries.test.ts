@@ -172,7 +172,7 @@ describe("the entries of the unification", () => {
 	it("tells two entries of one name apart by what they are of, in each place that names one", () => {
 		const other = "other/tests/other.json";
 		const twins = [feature("/a.feature", EARL_OUTCOME.passed), feature("/a.feature", EARL_OUTCOME.passed, { config: other })];
-		const tests = twins.map(({ config, path }) => ({ persistedAs: EARL_LABEL.testCase, id: featureTestId(config, path) }));
+		const tests = twins.map((twin) => ({ persistedAs: EARL_LABEL.testCase, id: featureTestId(twin) }));
 		const entries = entriesIn(suite(...twins), { requirements: [requirement("hang", { tests })], tests: [] });
 		const names = ["/a.feature (tests/config.json)", "/a.feature (tests/other.json)"];
 		expect(new Set(entries.map(({ name }) => name)).size).toBe(entries.length);

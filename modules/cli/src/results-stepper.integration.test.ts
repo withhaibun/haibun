@@ -84,7 +84,9 @@ describe("a repository's test results", () => {
 		const { criteria } = (await world.shared.get("unification")) as TUnification;
 		const verdictOf = (at: string) =>
 			criteria.find(
-				({ address }) => address === recordCriterionAddress({ persistedAs: EARL_LABEL.testCase, id: featureTestId(runSubject(config, TEST_SUBJECT_KIND.config).id, at) }),
+				({ address }) =>
+					address ===
+					recordCriterionAddress({ persistedAs: EARL_LABEL.testCase, id: featureTestId({ config: runSubject(config, TEST_SUBJECT_KIND.config).id, path: at, name: at }) }),
 			)?.verdict;
 		expect([PASSED, FAILED, NOT_RUN].map(verdictOf), "each feature is a criterion of the unification by its verdict").toEqual([VERDICT.proved, VERDICT.refuted, VERDICT.unknown]);
 		const assertions = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.assertion }, MAX_PAGE_ROWS);

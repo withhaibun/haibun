@@ -179,7 +179,10 @@ describe("a suite's records", () => {
 			"each suite's run holds its actuality",
 		).toHaveLength(2);
 		expect(performersIn(records[SEQ_PATH_LABEL]), "each run a terminal starts is performed by the instance that runs it").toEqual([INSTANCE, INSTANCE]);
-		expect(records[EARL_LABEL.testCase]?.map(({ id }) => id).sort()).toEqual([`${configId}#${FEATURE}`, "urn:haibun:waypoint:Runs%20are%20counted"]);
+		expect(records[EARL_LABEL.testCase]?.map(({ id }) => id).sort()).toEqual([
+			featureTestId({ config: configId, path: FEATURE, name: "/features/a" }),
+			"urn:haibun:waypoint:Runs%20are%20counted",
+		]);
 		expect(records[EARL_LABEL.assertion], "each suite's run asserts its feature and its waypoint").toHaveLength(4);
 		const results = records[EARL_LABEL.testResult]?.map(({ outcome, info }) => ({ outcome, info }));
 		expect(results).toContainEqual({
@@ -359,6 +362,22 @@ describe("a direct run's records", { timeout: 30_000 }, () => {
 		expect(latest?.age, "the second run's actuality is the latest").toBeGreaterThan(evidence.age);
 	});
 
+	it("state each feature of a file that holds several by its own name, with one test case each, and one result of the file", async () => {
+		const { config, store } = aConfig();
+		const both = "/features/both.feature.ts";
+		// Each feature of a kireji file opens with the line that names it, which the haibun stepper takes.
+		nodeFS.writeFileSync(config, JSON.stringify({ steppers: ["haibun-stepper", "variables-stepper", "@haibun/logic/logic-stepper"], bases: ["."] }));
+		nodeFS.rmSync(path.join(path.dirname(config), FEATURE.slice(1)));
+		nodeFS.writeFileSync(path.join(path.dirname(config), both.slice(1)), `export const features = { First: ['given runs as "1"'], Second: ['given runs as "2"'] };\n`);
+		expect(await runDirect(config)).toBe(0);
+		expect(await runDirect(config)).toBe(0);
+		const { [EARL_LABEL.testCase]: tests } = await recordsIn(store, [EARL_LABEL.testCase]);
+		const configId = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config).id;
+		const names = ["First", "Second"];
+		expect(tests?.map(({ id }) => id).sort()).toEqual(names.map((name) => featureTestId({ config: configId, path: both, name })));
+		expect(lastResultsAgainst(itemAt(handed, handed.length - 1)).map(({ path: at, names: held }) => ({ at, held }))).toEqual([{ at: both, held: names }]);
+	});
+
 	it("state the trace of a feature a --once run left from the actuality that last ran it", async () => {
 		const { config } = aConfig();
 		const other = path.join(path.dirname(config), "features", "b.feature");
@@ -448,7 +467,7 @@ describe("a suite's records read by the unification", () => {
 	it("state on a feature's test case the path of its file", async () => {
 		const { suite, config, store } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);
-		const featureTest = featureTestId(supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config).id, FEATURE);
+		const featureTest = featureTestId({ config: supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config).id, path: FEATURE, name: "/features/a" });
 		const { [EARL_LABEL.testCase]: tests } = await recordsIn(store, [EARL_LABEL.testCase]);
 		expect(tests?.find(({ id }) => id === featureTest)).toMatchObject({ name: "/features/a", sourcePath: FEATURE_SOURCE });
 	});
@@ -491,14 +510,21 @@ describe("a suite's records read by the unification", () => {
 				generatedAtTime: at,
 				[EARL_ASSERTION_EDGE.assertedBy]: referenceTo(EARL_LABEL.assertor, ACTUALITY_ASSERTOR.id),
 				[EARL_ASSERTION_EDGE.subject]: referenceTo(EARL_LABEL.testSubject, config),
-				[EARL_ASSERTION_EDGE.test]: referenceTo(EARL_LABEL.testCase, `${config}#/f.feature`),
+				[EARL_ASSERTION_EDGE.test]: referenceTo(EARL_LABEL.testCase, featureTestId({ config, path: "/f.feature", name: "f" })),
 			},
 		});
 		await runAsInstance(() =>
 			runEngineWrite(async () => {
 				await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.assertor, ...ACTUALITY_ASSERTOR, generatedAtTime: at });
 				await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: config, url: config, generatedAtTime: at });
-				await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testCase, id: `${config}#/f.feature`, name: "f", kind: TEST_CASE_KIND.feature, generatedAtTime: at });
+				await store.merge({
+					accessLevel: Access.private,
+					"@type": EARL_LABEL.testCase,
+					id: featureTestId({ config, path: "/f.feature", name: "f" }),
+					name: "f",
+					kind: TEST_CASE_KIND.feature,
+					generatedAtTime: at,
+				});
 				await writeAll(
 					store,
 					Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, n) => assertion(n)),

@@ -94,7 +94,7 @@ describe("how a group last ran against its state", () => {
 		await ranFeatures(before, config, STATUS.completed, { "/features/a.feature": 1000 });
 		expect(outcomeAgainst(await verifiedIn(dir, config, twoRoots)), "every dependency holds the digest it held, so --once skips the group").toBe(RECORDED_STATUS.completed);
 		expect(lastResultsAgainst(await verifiedIn(dir, config, twoRoots)), "the skip states each feature's last result").toEqual([
-			{ path: "/features/a.feature", status: RECORDED_STATUS.completed, steps: 2, tookMs: 1000 },
+			{ path: "/features/a.feature", names: ["/features/a.feature"], status: RECORDED_STATUS.completed, steps: 2, tookMs: 1000 },
 		]);
 		nodeFS.appendFileSync(path.join(dir, "lib/a.ts"), "// changed\n");
 		const now = await verifiedIn(dir, config, twoRoots);

@@ -24,7 +24,11 @@ describe("producersOf", () => {
 
 describe("testsRunsOf", () => {
 	const CONFIG = "suite/tests/config.json";
-	const feature = (path: string) => ({ address: path, kind: TEST_CASE_KIND.feature, record: { persistedAs: EARL_LABEL.testCase, id: featureTestId(CONFIG, path) } });
+	const feature = (path: string) => ({
+		address: path,
+		kind: TEST_CASE_KIND.feature,
+		record: { persistedAs: EARL_LABEL.testCase, id: featureTestId({ config: CONFIG, path, name: path }) },
+	});
 	const step = (method: string, paramDomains: Record<string, string>) =>
 		({ method, paramDomains, contract: { read: false, products: RUN_DOMAIN.started } }) as unknown as TStepDefinition;
 	const RUNNER = step(stepMethodName("TestRunnerStepper", "runTest"), { where: RUN_DOMAIN.place, filter: RUN_DOMAIN.featureFilter });

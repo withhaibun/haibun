@@ -28,29 +28,32 @@ export const SuiteSchema = z.object({ $schema: z.string().optional(), descriptio
  *  return, by which a page finds the step that runs a test case's feature. */
 export const RUN_DOMAIN = { started: "run-started", read: "run-read", stopped: "run-stopped", name: "run-name", featureFilter: "feature-filter", place: "run-place" } as const;
 
-/** The separator between a config's id and a feature's path in the id of the feature's test case. A config's id holds none, since its segments are encoded. */
+/** The separator between a config's id, a feature's path and the feature's name in the id of the feature's test case. A config's id and a name hold none, since they are encoded. */
 export const FEATURE_TEST_SEPARATOR = "#";
 
-/** The id of the test case of the feature at `path` in a run of the config whose test subject's id is `config`: one path names a feature in each config. */
-export const featureTestId = (config: string, path: string): string => `${config}${FEATURE_TEST_SEPARATOR}${path}`;
+/** What a feature's test case is named by: the config whose run it is tested in, by its test subject's id, the path of its file and its name. One path names a file in each config, and a file holds several features. */
+export type TFeatureTest = { readonly config: string; readonly path: string; readonly name: string };
+
+/** The id of the test case of a feature. */
+export const featureTestId = ({ config, path, name }: TFeatureTest): string => [config, path, encodeURIComponent(name)].join(FEATURE_TEST_SEPARATOR);
 
 /** Why `id` doesn't name a feature's test case. */
 export const notFeatureTestIdSaid = (id: string): string =>
-	`${id} isn't the id of a feature's test case: it holds no ${FEATURE_TEST_SEPARATOR} between a config's id and a feature's path`;
+	`${id} isn't the id of a feature's test case: it doesn't hold a config's id, a feature's path and the feature's name, with ${FEATURE_TEST_SEPARATOR} between them`;
 
-/** The config's id and the feature's path `id` names, as `featureTestId` states them. Refuses an id of another kind of test case, such as a waypoint's,
+/** The feature `id` names, as `featureTestId` states them. Refuses an id of another kind of test case, such as a waypoint's,
  *  with the remedy that opens the test cases. */
-export function featureOfTestId(id: string): { readonly config: string; readonly path: string } {
-	const at = id.indexOf(FEATURE_TEST_SEPARATOR);
-	if (at < 0) throw new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field: "id", issue: notFeatureTestIdSaid(id) }, typeCollectionRemedy(EARL_LABEL.testCase));
-	return { config: id.slice(0, at), path: id.slice(at + FEATURE_TEST_SEPARATOR.length) };
+export function featureOfTestId(id: string): TFeatureTest {
+	const [at, end] = [id.indexOf(FEATURE_TEST_SEPARATOR), id.lastIndexOf(FEATURE_TEST_SEPARATOR)];
+	if (at === end) throw new CausedRefusal({ cause: REFUSAL_CAUSE.invalid, field: "id", issue: notFeatureTestIdSaid(id) }, typeCollectionRemedy(EARL_LABEL.testCase));
+	return { config: id.slice(0, at), path: id.slice(at + FEATURE_TEST_SEPARATOR.length, end), name: decodeURIComponent(id.slice(end + FEATURE_TEST_SEPARATOR.length)) };
 }
 
 /** What names a run of the features at `paths` of the config whose test subject's id is `config`: the config by its source address, and the
  *  filter that selects those features and no other: a pattern of each whole path, whose own comma is escaped, since a comma separates patterns. */
 export const runOfFeatures = (config: string, paths: readonly string[]): { readonly where: string; readonly filter: string } => ({
 	where: `${SOURCES_PATH}${config}`,
-	filter: paths.map((path) => `^${RegExp.escape(path)}$`).join(","),
+	filter: [...new Set(paths)].map((path) => `^${RegExp.escape(path)}$`).join(","),
 });
 
 /** A feature of a config's run: the config by the id of its test subject, the feature's path and name, the source of its file where a package

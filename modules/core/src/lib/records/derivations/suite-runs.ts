@@ -7,7 +7,7 @@ import { CauseSchema, type TCause } from "../../actuality/domains/feature-trace.
 import { EARL_ASSERTION_EDGE, EarlOutcomeSchema } from "../../domains/earl.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { referencedIds } from "../domains/unit.js";
-import { FEATURE_TEST_SEPARATOR, featureTestId, type TSuiteFeature, type TSuiteRuns } from "../domains/suite.js";
+import { FEATURE_TEST_SEPARATOR, featureOfTestId, featureTestId, type TSuiteFeature, type TSuiteRuns } from "../domains/suite.js";
 
 /** The refusal of an assertion that links to a result the read didn't return. */
 export const assertionResultMissingRefusal = (assertionId: string): string => `the assertion ${assertionId} links to a result that isn't among the results that were read`;
@@ -50,7 +50,7 @@ export function suiteRunsOf(
 		else if (test.startsWith(`${config}${FEATURE_TEST_SEPARATOR}`)) {
 			features.push({
 				config,
-				path: test.slice(config.length + FEATURE_TEST_SEPARATOR.length),
+				path: featureOfTestId(test).path,
 				...held,
 				outcome: EarlOutcomeSchema.parse(outcome),
 				at,
@@ -66,7 +66,7 @@ export function suiteRunsOf(
 export const latestFeatures = (features: readonly TSuiteFeature[]): TSuiteFeature[] => [
 	...features
 		.reduce((latest, feature) => {
-			const id = featureTestId(feature.config, feature.path);
+			const id = featureTestId(feature);
 			const held = latest.get(id);
 			return held !== undefined && held.at >= feature.at ? latest : latest.set(id, feature);
 		}, new Map<string, TSuiteFeature>())

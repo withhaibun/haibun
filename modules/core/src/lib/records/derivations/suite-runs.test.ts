@@ -26,7 +26,7 @@ const assertion = (id: string, config: string, test: string) => ({
 });
 
 describe("suiteRunsOf", () => {
-	const assertions = [assertion("1", A, `${A}#/f.feature`), assertion("2", B, `${B}#/f.feature`), assertion("3", A, WAYPOINT), assertion("4", "claim:x", `${A}#/f.feature`)];
+	const assertions = [assertion("1", A, `${A}#/f.feature#f`), assertion("2", B, `${B}#/f.feature#f`), assertion("3", A, WAYPOINT), assertion("4", "claim:x", `${A}#/f.feature#f`)];
 	const results = new Map<string, Record<string, unknown>>([
 		["1 result", { outcome: EARL_OUTCOME.passed, info: causeInfo(CHANGED) }],
 		["2 result", { outcome: EARL_OUTCOME.untested, info: causeInfo(SKIPPED) }],
@@ -35,8 +35,8 @@ describe("suiteRunsOf", () => {
 	]);
 	const SOURCE = "suite/a/f.feature";
 	const names = new Map<string, { name: string; sourcePath?: string }>([
-		[`${A}#/f.feature`, { name: "f", sourcePath: SOURCE }],
-		[`${B}#/f.feature`, { name: "f" }],
+		[`${A}#/f.feature#f`, { name: "f", sourcePath: SOURCE }],
+		[`${B}#/f.feature#f`, { name: "f" }],
 		[WAYPOINT, { name: "Opened" }],
 	]);
 
@@ -52,7 +52,7 @@ describe("suiteRunsOf", () => {
 	});
 
 	it("states a feature without the step of its assertion where the caller doesn't read that step's record, whose edge the read leaves out", () => {
-		const { [EARL_ASSERTION_EDGE.wasStatedBy]: _unread, ...stepless } = assertion("1", A, `${A}#/f.feature`);
+		const { [EARL_ASSERTION_EDGE.wasStatedBy]: _unread, ...stepless } = assertion("1", A, `${A}#/f.feature#f`);
 		expect(suiteRunsOf([A], [stepless], results, names).features).toEqual([
 			{ config: A, path: "/f.feature", name: "f", sourcePath: SOURCE, outcome: EARL_OUTCOME.passed, at: "t", cause: CHANGED },
 		]);
@@ -86,8 +86,14 @@ describe("latestFeatures", () => {
 });
 
 describe("featureOfTestId", () => {
-	it("returns the config and path a feature's test case id names", () => {
-		expect(featureOfTestId(featureTestId(A, "/features/a.feature.ts"))).toEqual({ config: A, path: "/features/a.feature.ts" });
+	it.each([
+		{ config: A, path: "/features/a.feature.ts", name: "a" },
+		{ config: A, path: "/features/a.feature.ts", name: "50% of #1, stated twice" },
+	])("returns the config, the path and the name a feature's test case id states: $name", (feature) => {
+		expect(featureOfTestId(featureTestId(feature))).toEqual(feature);
+	});
+	it("throws for an id that names a file and none of its features", () => {
+		expect(() => featureOfTestId(`${A}#/features/a.feature.ts`)).toThrow(notFeatureTestIdSaid(`${A}#/features/a.feature.ts`));
 	});
 	it("throws for an id that names no feature", () => {
 		expect(() => featureOfTestId("waypoint")).toThrow(

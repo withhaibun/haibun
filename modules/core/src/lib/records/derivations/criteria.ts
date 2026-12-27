@@ -93,8 +93,14 @@ export function criteriaOf({ waypoints, watched, features, calls }: TCriteriaSou
 		...watched.map(({ standingQuery, name, evaluatedBy, verdict }) =>
 			testCase(watchedTestCase(standingQuery.id).id, TEST_CASE_KIND.watchedStatement, name, verdict ?? VERDICT.unknown, evaluatedBy === null ? {} : { generatedBy: evaluatedBy }),
 		),
-		...latestFeatures(features).map(({ config, path, sourcePath, outcome, generatedBy }) =>
-			testCase(featureTestId(config, path), TEST_CASE_KIND.feature, path, TEST_VERDICT_OF_OUTCOME[outcome], { ...featureLinks(config, sourcePath), generatedBy }),
+		...latestFeatures(features).map(({ config, path, name, sourcePath, outcome, generatedBy }, _, latest) =>
+			testCase(
+				featureTestId({ config, path, name }),
+				TEST_CASE_KIND.feature,
+				latest.some((one) => one.config === config && one.path === path && one.name !== name) ? `${path}: ${name}` : path,
+				TEST_VERDICT_OF_OUTCOME[outcome],
+				{ ...featureLinks(config, sourcePath), generatedBy },
+			),
 		),
 		...read.tests.map(({ id, kind, name, sourcePath, verdict, inRead }) =>
 			testCase(id, kind, name, verdict, {

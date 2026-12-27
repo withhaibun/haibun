@@ -97,7 +97,7 @@ describe("a supervised run's assertions", () => {
 			step: "17-1.0",
 			results: [
 				{
-					test: { id: "suite/tests/config.json#/features/a.feature", name: "/features/a", kind: TEST_CASE_KIND.feature, accessLevel: Access.public },
+					test: { id: "suite/tests/config.json#/features/a.feature#%2Ffeatures%2Fa", name: "/features/a", kind: TEST_CASE_KIND.feature, accessLevel: Access.public },
 					result: { outcome: EARL_OUTCOME.untested },
 				},
 			],
@@ -108,7 +108,7 @@ describe("a supervised run's assertions", () => {
 	it("state the source of the feature's file on the feature's test case, where the feature's end states it", () => {
 		const ended = { record: "17-1.0", path: "/features/a.feature", name: "/features/a", status: STATUS.completed, sourcePath: "suite/tests/features/a.feature" };
 		expect(featureAssertions(SUBJECT, ended, Access.public, Access.public).results[0]?.test).toEqual({
-			id: "suite/tests/config.json#/features/a.feature",
+			id: "suite/tests/config.json#/features/a.feature#%2Ffeatures%2Fa",
 			name: "/features/a",
 			kind: TEST_CASE_KIND.feature,
 			sourcePath: "suite/tests/features/a.feature",

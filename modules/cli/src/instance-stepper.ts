@@ -908,13 +908,16 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const subject = supervisorPorts.runSubject(config, TEST_SUBJECT_KIND.config);
 		const recording = this.newRecording(naming, {}, subject);
 		recording.writeSubject(this.suite?.subject);
-		const ids = supervisorPorts.actualities.lastResultsAgainst(verification).map(({ path: featurePath }, i) => ({ id: `feature ${i + 1}`, featurePath }));
+		const ids = supervisorPorts.actualities
+			.lastResultsAgainst(verification)
+			.flatMap(({ path: featurePath, names }) => names.map((featureName) => ({ featurePath, featureName })))
+			.map((feature, i) => ({ id: `feature ${i + 1}`, ...feature }));
 		const ended = { status: LEVEL_STATUS.untested };
 		const cause: TCause = { kind: CAUSE.unchanged, age: evidence.age };
 		const moves: TActualityMove[] = [
 			{ type: EVENT_TYPE.actuality, stage: "start", id: "actuality", in: verification.bases },
-			...ids.flatMap(({ id, featurePath }): TActualityMove[] => [
-				{ type: EVENT_TYPE.feature, stage: "start", id, featurePath, featureName: featurePath },
+			...ids.flatMap(({ id, featurePath, featureName }): TActualityMove[] => [
+				{ type: EVENT_TYPE.feature, stage: "start", id, featurePath, featureName },
 				{ type: EVENT_TYPE.feature, stage: "end", id, ...ended, cause },
 			]),
 			{ type: EVENT_TYPE.actuality, stage: "end", id: "actuality", ...ended },
