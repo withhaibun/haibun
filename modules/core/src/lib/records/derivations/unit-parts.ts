@@ -34,6 +34,7 @@ import {
 import { contentAddress } from "../../domains/content-address.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { refusalError, CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { typeCollectionRemedy } from "../../domains/references.js";
 import { fieldRefusal } from "../../domains/refusal-terms.js";
 import { textDigestOf } from "../../domains/body-digest.js";
 import { SPATIAL_CELL_FIELD } from "../../domains/query-surface.js";
@@ -226,6 +227,9 @@ export const edgeNamedAsTextRefusal = (label: string, key: string, ranges: reado
 /** The refusal of a record that is a reference under an edge the type doesn't declare. */
 export const undeclaredEdgeRefusal = (label: string, key: string): string =>
 	`the type ${label} declares no edge named ${key}, and this record has a reference under ${key}. Declare the edge in the type's topology, or use an edge the type declares.`;
+/** The refusal of a key that the type `label` declares neither as a field nor as an edge, with the type to read as its remedy. */
+export const undeclaredKeyRefusal = (label: string, key: string): CausedRefusal =>
+	refusalError({ ...fieldRefusal(key, `a ${label} record doesn't hold it, since the type ${label} declares no field or edge named ${key}`), remedy: typeCollectionRemedy(label) });
 /** The refusal of a record embedded under an edge the type doesn't declare owns its targets. */
 export const unownedEmbeddingRefusal = (toLabel: string, label: string, key: string): string =>
 	`a ${toLabel} record is embedded under ${label}'s edge ${key}, but the type ${label} doesn't declare that this edge owns its targets, so the embedded record can't be written through it. Write the ${toLabel} on its own, and reference it with referenceTo.`;
@@ -290,10 +294,14 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 	throw new Error(keys === undefined ? idSourceMissingRefusal(label, idField) : keyFieldsMissingWriteRefusal(label, keysNamed(keys), verb));
 }
 
+/** Returns the edge the type itself declares under `key`. A key such as `constructor`, which every object inherits, names none. */
+const ownEdge = (declaration: TPartDeclaration | undefined, key: string): TEdgeDeclaration | undefined =>
+	declaration !== undefined && Object.hasOwn(declaration.edges, key) ? declaration.edges[key] : undefined;
+
 /** Returns the edge a node's key states: the edge the type declares under it, or a vocabulary edge where the vocabulary holds the key
  *  and each of its values is a reference, else undefined for a field. */
 function edgeOf(declaration: TPartDeclaration | undefined, key: string, value: unknown): TEdgeDeclaration | undefined {
-	return declaration?.edges[key] ?? (isVocabularyEdge(key) && [value].flat().every(isReference) ? VOCABULARY_EDGE : undefined);
+	return ownEdge(declaration, key) ?? (isVocabularyEdge(key) && [value].flat().every(isReference) ? VOCABULARY_EDGE : undefined);
 }
 
 /** Returns whether a value is a JSON object. */
@@ -317,7 +325,7 @@ function referencedBy(label: string, rel: string, declared: TEdgeDeclaration, re
 // X-DECISION: a literal under a declared field of an open-range edge (no single target type) is an IRI the field keeps as its value, a
 // string or a list as the schema declares it, and isn't the id of a record. Only a closed edge resolves each literal to its range's record.
 export function edgeFieldOf(declaration: TPartDeclaration | undefined, key: string): TEdgeDeclaration | undefined {
-	const declared = declaration?.edges[key];
+	const declared = ownEdge(declaration, key);
 	return declared !== undefined && declared.ranges.length > 0 && declaration?.fields?.has(key) === true ? declared : undefined;
 }
 
@@ -342,6 +350,10 @@ export const COMPOSED_EDGE_ISSUE = "composed";
 const composedEdgeRefusal = (label: string, rel: string): CausedRefusal =>
 	refusalError(fieldRefusal(rel, COMPOSED_EDGE_ISSUE), `a ${label} states ${rel}, which a read composes and no write states. Leave ${rel} out`);
 
+/** The refusal of a text-named record whose stated name differs from the name its text gives it, naming the field the text is read from. */
+export const nameMismatchRefusal = (label: string, nameFrom: string): string =>
+	`a ${label}'s ${NAME} is taken from its ${nameFrom}, and this record gives a different ${NAME}. Leave ${NAME} out of the record.`;
+
 /**
  * Derives a node's own part and the parts of the records it owns, transitively. A key is an edge where the type declares it, or
  * the vocabulary holds it and each value is a reference, and it holds a record; else it is a field. A key that names both a field
@@ -350,11 +362,9 @@ const composedEdgeRefusal = (label: string, rel: string): CausedRefusal =>
  * those edges replace the record's earlier edges of the relation, and a null or an empty list removes them. The field holds its
  * literals beside the edge's records, as a JSON-LD property holds literals and nodes: as a list where the schema's field is a
  * list, and its one literal otherwise. An empty list under an edge that isn't a list field of the schema doesn't state a target,
- * so it doesn't write a field or an edge.
+ * so it doesn't write a field or an edge. A key the type declares neither as a field of its schema nor as an edge is refused, in
+ * every verb.
  */
-/** The refusal of a text-named record whose stated name differs from the name its text gives it, naming the field the text is read from. */
-export const nameMismatchRefusal = (label: string, nameFrom: string): string =>
-	`a ${label}'s ${NAME} is taken from its ${nameFrom}, and this record gives a different ${NAME}. Leave ${NAME} out of the record.`;
 function partsOf(
 	node: Readonly<Record<string, unknown>>,
 	label: string,
@@ -400,9 +410,11 @@ function partsOf(
 		const functional = declared?.functional === true || named.length > 0;
 		if (declared === undefined || records.length === 0) {
 			if (targets.some(isReference)) throw new Error(undeclaredEdgeRefusal(label, key));
-			// A type whose schema doesn't hold the key has the edge alone, so a target named by text would be stored as a field no reader follows.
-			if (declared !== undefined && value !== null && declaration?.fields !== undefined && !declaration.fields.has(key))
-				throw new Error(edgeNamedAsTextRefusal(label, key, declared.ranges, value));
+			if (declaration?.fields?.has(key) === false) {
+				if (declared === undefined) throw undeclaredKeyRefusal(label, key);
+				// The type has the edge alone, so a target named by text would be stored as a field no reader follows.
+				if (value !== null) throw new Error(edgeNamedAsTextRefusal(label, key, declared.ranges, value));
+			}
 			part.fields[key] = value;
 			continue;
 		}

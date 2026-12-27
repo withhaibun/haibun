@@ -4,6 +4,7 @@
  * other lines, and a refused save doesn't write its record. A later actuality over the same store states each saved declaration again
  * from its statements, a waypoint's rule and a type that `declare type … by …` declared.
  */
+import { itemAt } from "../lib/domains/item-at.js";
 import { AccessQuery } from "../lib/domains/resources.js";
 import { describe, it, expect, vi } from "vitest";
 import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
@@ -20,6 +21,7 @@ import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step
 import WayfareStepper, { savedUnappliedWarning } from "./wayfare-stepper.js";
 import { EventLogger } from "../lib/steps/pipelines/event-logger.js";
 import { SAVED_DECLARATION_LABEL, SavedDeclarationSchema } from "../lib/domains/saved-declaration.js";
+import { recordFieldsOf } from "../lib/steps/domains/quad-types.js";
 import AuthorityStepper from "./authority-stepper.js";
 import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
@@ -389,10 +391,10 @@ describe("the bound of a saved waypoint's lines", () => {
 
 	it("is written by the steps that save a declaration alone", async () => {
 		const { world } = await passWithDefaults(savesNote, STEPPERS);
-		const [record] = await saved(world);
-		expect(record?.allowedAction).toEqual(expect.arrayContaining([NOTES]));
+		const record = itemAt(await saved(world), 0);
+		expect(record.allowedAction).toEqual(expect.arrayContaining([NOTES]));
 		await expect(
-			world.shared.getStore().merge({ ...record, accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, allowedAction: ["Other:action"] }),
+			world.shared.getStore().merge({ ...recordFieldsOf(record), accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, allowedAction: ["Other:action"] }),
 		).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "allowedAction", issue: STEPS_WRITE_ISSUE } });
 	});
 
@@ -441,7 +443,7 @@ const holdingSaved = (records: readonly Record<string, unknown>[]) =>
 				if (!(store instanceof QuadStore)) throw new Error("the world's store isn't a QuadStore, which routes a graph to a backing store");
 				const { domains } = this.getWorld();
 				await store.registerStore(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains)), [SAVED_DECLARATION_LABEL]);
-				for (const record of records) await runEngineCopy(() => store.merge({ accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, ...record }));
+				for (const record of records) await runEngineCopy(() => store.merge({ accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, ...recordFieldsOf(record) }));
 			},
 		};
 	};

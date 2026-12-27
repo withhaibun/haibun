@@ -4,7 +4,6 @@
  * named. A record that isn't a Note, a Note that reads as current, or a prose Note offers neither. A step cell that states the assertion
  * set it was proved under is proved again under that set.
  */
-import * as z from "zod";
 import { LinkRelations, NOTE_LABEL, NoteSchema } from "@haibun/core/lib/domains/resources.js";
 import { NOTE_EDGE } from "@haibun/core/lib/domains/note-domain.js";
 import { referencedNames } from "@haibun/core/lib/records/domains/unit.js";
@@ -24,7 +23,7 @@ export type TStepCell = { readonly cell: TIndividualAddress; readonly statement:
 export type TCellAgain = ({ readonly kind: typeof CELL_KIND.step } & TStepCell) | ({ readonly kind: typeof CELL_KIND.question } & TQuestionAgain);
 
 /** A Note's fields a control reads: the statement a step cell holds, and the session a question of a later turn is grouped to. */
-const CellFieldsSchema = NoteSchema.pick({ statement: true }).extend({ [LinkRelations.CONTEXT.rel]: z.string().optional() });
+const CellFieldsSchema = NoteSchema.pick({ statement: true, [LinkRelations.CONTEXT.rel]: true });
 
 /**
  * The control the record `record`, held as `vertex` with the records `addressees` its `addressedTo` edges name, offers where `stale`

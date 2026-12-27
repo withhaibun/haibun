@@ -21,6 +21,7 @@ import {
 	partDeclarationOf,
 	referenceNotTypedRefusal,
 	undeclaredEdgeRefusal,
+	undeclaredKeyRefusal,
 	unownedEmbeddingRefusal,
 	unitParts,
 	type TStatedUnit,
@@ -190,6 +191,25 @@ describe("the parts of a unit", () => {
 		).toThrow(undeclaredEdgeRefusal(MESSAGE, "wroteBy"));
 	});
 
+	it.each([WRITE_VERB.create, WRITE_VERB.merge, WRITE_VERB.update])(
+		"refuses in a %s a key that the type declares neither as a field nor as an edge, in a record and in one it owns",
+		(verb) => {
+			const stating = (node: Record<string, unknown>) => () =>
+				unitParts(verb, { accessLevel: Access.private, "@type": MESSAGE, id: "m4", ...node }, verb === WRITE_VERB.update ? "1" : undefined, declarationOf, undefined);
+			for (const [key, value] of [
+				["subjct", "rye"],
+				["_subject", "rye"],
+				["subjct", null],
+				["constructor", "rye"],
+				["@context", "https://example.org/context"],
+			] as const)
+				expect(stating({ subject: "rye", [key]: value }), key).toThrow(undeclaredKeyRefusal(MESSAGE, key).message);
+			expect(stating({ hasBody: { id: "b1", content: "rye", contnt: "rye", accessLevel: Access.private } }), "a record it owns").toThrow(
+				undeclaredKeyRefusal(BODY, "contnt").message,
+			);
+		},
+	);
+
 	it("refuses a record embedded under an edge that doesn't reach its type, and writes one whose type the edge reaches or whose edge reaches any type", () => {
 		const embedding = (hasBody: Record<string, unknown>) =>
 			unitParts(
@@ -243,7 +263,12 @@ describe("the parts of a unit", () => {
 
 describe("a text a type indexes by its digest", () => {
 	it("is written with its digest, and a part that doesn't state the text doesn't state a digest", () => {
-		const declared = partDeclarationOf({ id: "id", schema: z.object({ id: z.string(), line: z.string() }), edges: {}, digests: { line: "lineDigest" } });
+		const declared = partDeclarationOf({
+			id: "id",
+			schema: z.object({ id: z.string(), line: z.string(), other: z.number().optional() }),
+			edges: {},
+			digests: { line: "lineDigest" },
+		});
 		const written = unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": "Step", id: "s1", line: "passes" }, undefined, () => declared, undefined);
 		expect(written.parts[0]?.fields).toEqual({ accessLevel: Access.private, id: "s1", line: "passes", lineDigest: contentHash("passes") });
 		expect(unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": "Step", id: "s1", other: 1 }, undefined, () => declared, undefined).parts[0]?.fields).toEqual({
@@ -255,7 +280,8 @@ describe("a text a type indexes by its digest", () => {
 });
 
 describe("a record of a type that declares a key", () => {
-	const keyed = (...keys: TRecordKey[]) => partDeclarationOf({ id: "id", keys, schema: z.object({ id: z.string(), email: z.string(), name: z.string() }), edges: {} });
+	const keyed = (...keys: TRecordKey[]) =>
+		partDeclarationOf({ id: "id", keys, schema: z.object({ id: z.string(), email: z.string(), name: z.string(), updated: z.string().optional() }), edges: {} });
 	const byMailbox = keyed({ inverseFunctional: "email" });
 	const byContent = keyed({ address: ["name", "email"] });
 	const byMailboxOrName = keyed({ inverseFunctional: "email" }, { address: ["name"] });
@@ -393,7 +419,8 @@ describe("a record of a type that declares a key", () => {
 
 describe("a part's changed fields", () => {
 	it("are the fields whose values differ from what the store holds, and a null where the store holds a value", () => {
-		const stated = unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": BODY, id: "b2", content: "new", stale: null, kept: 1 }, undefined, declarationOf, undefined);
+		const kept = partDeclarationOf({ id: "id", schema: z.object({ id: z.string(), content: z.string(), stale: z.string().optional(), kept: z.number() }), edges: {} });
+		const stated = unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": BODY, id: "b2", content: "new", stale: null, kept: 1 }, undefined, () => kept, undefined);
 		const [part] = leveledUnit(stated, SERVED_LEVELS, () => undefined).parts;
 		if (part === undefined) throw new Error("the unit holds its record's part");
 		expect(changedFields(part, { id: "b2", accessLevel: Access.private, content: "old", stale: "x", kept: 1 }, "id")).toEqual(["content", "stale"]);

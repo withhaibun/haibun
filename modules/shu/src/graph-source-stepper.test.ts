@@ -1,6 +1,6 @@
 // The graph a page reads, over the store this instance holds: the values a filter offers for a type, one individual with the
 // edges its quads name, and the axioms of what a graph view shows.
-import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
+import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS, textFieldsOf } from "@haibun/core/lib/test/declared-types.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	caveatRefusal,
@@ -153,7 +153,7 @@ describe("the values a filter offers", () => {
 			withResolvedOrigin(
 				declareDomain({
 					selectors: [`test-${persistedAs.toLowerCase()}`],
-					schema: z.looseObject({ id: z.string() }),
+					schema: z.looseObject({ ...textFieldsOf(properties), id: z.string() }),
 					description: `A ${persistedAs} a test reads`,
 					topology: { persistedAs, id: "id", accessLevel: Access.private, properties, edges },
 				}),
@@ -184,7 +184,7 @@ describe("one individual with its edges, from the store this instance holds", ()
 	const declared = (persistedAs: string, edges = {}) =>
 		declareDomain({
 			selectors: [`test-${persistedAs.toLowerCase()}`],
-			schema: z.looseObject({ id: z.string() }),
+			schema: z.looseObject({ id: z.string(), address: z.string().optional() }),
 			description: `A ${persistedAs} a test reads`,
 			topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel }, edges },
 		});
@@ -327,7 +327,7 @@ describe("the axioms of what a graph view shows", () => {
 	/** The emails' type, which declares the property and the edge their quads state, so the registry holds their predicates. */
 	const EMAIL_TYPE = declareDomain({
 		selectors: ["test-email"],
-		schema: z.looseObject({ id: z.string(), generatedAtTime: z.string() }),
+		schema: z.looseObject({ id: z.string(), subject: z.string().optional(), generatedAtTime: z.string() }),
 		description: "An email a test reads",
 		topology: {
 			persistedAs: EMAIL,

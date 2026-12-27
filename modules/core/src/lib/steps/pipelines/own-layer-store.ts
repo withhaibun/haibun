@@ -71,14 +71,10 @@ export type TStoreChain = {
 /** A chain of stores without a backing store or a federated peer. The first store of actuality starts one. */
 export const newStoreChain = (): TStoreChain => ({ routing: new Map(), federated: new Set(), accessRing: new AccessRing(ACCESS_RING_CAPACITY), named: new Map() });
 
-/** The refusal of a write of a field that the type `label` doesn't declare. */
-export const undeclaredFieldRefusal = (label: string, field: string): string =>
-	`${label} doesn't declare the field ${field}, so a ${label} record doesn't hold it. Declare the field in the type's schema.`;
-
 /** Returns a record of a declared type as a store writes it: the stored fields its schema parsed, apart from the content fields its
  *  Bodies hold, and the edges its topology declares, which the schema doesn't state. */
 function declaredRecord(schema: z.ZodType, { surface, contents }: TReadDeclaration, label: string, data: unknown): Record<string, unknown> {
-	const edges = Object.entries(recordOf(data, `a ${label} record`)).filter(([field]) => field in surface.references);
+	const edges = Object.entries(recordOf(data, `a ${label} record`)).filter(([field]) => Object.hasOwn(surface.references, field));
 	return { ...schemaRecord(storedFieldsOf(schema, contents, label), label, data, true), ...Object.fromEntries(edges) };
 }
 
@@ -302,10 +298,9 @@ export abstract class OwnLayerStore extends RecordStore {
 		const stated = Object.entries(fields).filter(([field, value]) => value !== undefined && (field !== LinkRelations.ACCESS_LEVEL.rel || declared?.has(field) !== false));
 		if (declaration?.schema !== undefined) {
 			// A JSON-LD keyword, such as the `@id` a page holds a served record by, isn't a field of the type.
-			const ofType = (field: string) => !field.startsWith(JSON_LD_KEYWORD);
-			const undeclared = stated.map(([field]) => field).find((field) => ofType(field) && declared?.has(field) !== true && !(field in declaration.surface.references));
-			if (undeclared !== undefined) throw new Error(undeclaredFieldRefusal(label, undeclared));
-			const left = Object.entries({ ...this.heldContent(part)?.fields, ...Object.fromEntries(stated) }).filter(([field, value]) => ofType(field) && value !== null);
+			const left = Object.entries({ ...this.heldContent(part)?.fields, ...Object.fromEntries(stated) }).filter(
+				([field, value]) => !field.startsWith(JSON_LD_KEYWORD) && value !== null,
+			);
 			declaredRecord(declaration.schema, declaration, label, Object.fromEntries(left));
 		}
 		return stated.map(([predicate, object]): TChange => {

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { resolveOrigin } from "../adapters/source-files.js";
+import { textFieldsOf } from "../test/declared-types.js";
 import { getDefaultWorld } from "../test/lib.js";
 import { declareDomain } from "./declared-at.js";
 import { longNamesRefusal, MAX_NAME_LENGTH, prefixClashRefusal, prefixNamedRefusal, sharedAddressRefusal, unplainNamesRefusal } from "./declared-names.js";
@@ -18,7 +19,7 @@ const VOCABULARY = "https://vocabulary.example/ns#";
 const typeOf = (persistedAs: string, declares: Partial<Pick<THypermediaTopology, "properties" | "edges" | "namespaces">> = {}, key = persistedAs.toLowerCase()) =>
 	declareDomain({
 		selectors: [key],
-		schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
+		schema: z.object({ ...textFieldsOf(declares.properties), id: z.string(), generatedAtTime: z.string() }),
 		description: persistedAs,
 		topology: { persistedAs, id: "id", accessLevel: Access.private, ...declares, properties: { id: LinkRelations.IDENTIFIER.rel, ...declares.properties } },
 	});

@@ -111,6 +111,10 @@ export const strayIdentifierRefusal = (persistedAs: string, fields: readonly str
 export const unlinkedUrlRefusal = (persistedAs: string, fields: readonly string[]): string =>
 	`the type ${persistedAs} declares ${fields.join(", ")} as text, and its schema takes URLs alone there, so a reader couldn't open one. Declare each by a relation that holds an address, such as ${LinkRelations.URL.rel}`;
 
+/** The refusal of properties that the type's schema has no field for, so no record could hold a value of one. */
+export const unheldPropertyRefusal = (persistedAs: string, fields: readonly string[]): string =>
+	`the type ${persistedAs} declares ${fields.join(", ")} as a property, and its schema has no field of that name, so no record holds it. Add the field to the schema, or remove the property`;
+
 /** The refusal of a call a type offers that names fields the type doesn't declare, so no record would offer it. */
 export const offeredCallFieldRefusal = (persistedAs: string, call: string, fields: readonly string[]): string =>
 	`the type ${persistedAs} offers the call ${call} by the fields ${fields.join(", ")}, which it doesn't declare, so no record of it would offer the call. Name fields the type declares`;
@@ -123,6 +127,8 @@ export function declaredFormsError(declared: TDeclared): string | undefined {
 	const { persistedAs, properties, links } = topology;
 	const [shape, identifies] = [unwrapToShape(schema), identifying(topology)];
 	const fieldsWhere = (test: (field: string, def: TPropertyDef) => boolean): string[] => Object.entries(properties).flatMap(([field, def]) => (test(field, def) ? [field] : []));
+	const unheld = shape === null ? [] : fieldsWhere((field) => !Object.hasOwn(shape, field));
+	if (unheld.length > 0) return unheldPropertyRefusal(persistedAs, unheld);
 	const undecided = fieldsWhere((field, def) => propertyFormOf(declared, field, def) === undefined);
 	if (undecided.length > 0) return undecidedFormRefusal(persistedAs, undecided);
 	const stray = fieldsWhere((field, def) => relOfProperty(def) === LinkRelations.IDENTIFIER.rel && !identifies.has(field) && !isNamedIdentifier(def));

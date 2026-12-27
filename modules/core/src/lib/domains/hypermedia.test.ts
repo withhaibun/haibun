@@ -62,6 +62,8 @@ import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
 import { classDomainDefinition } from "../records/domains/ontology.js";
 import { MEDIA_TYPE } from "./media-types.js";
+import { textFieldsOf } from "../test/declared-types.js";
+import { unwrapToShape } from "./zod-unwrap.js";
 
 const props = (o: Record<string, unknown>) => (f: string) => o[f];
 
@@ -346,7 +348,8 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 		const { topology, ...definition } = classDomainDefinition;
 		if (!isPersisted(topology)) throw new Error("the Class type is persisted");
 		const timed = { ...topology, properties: { ...topology.properties, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } };
-		expect(() => buildConcernCatalog(mapDefinitionsToDomains([{ ...definition, topology: timed }], resolveOrigin), [])).toThrow(
+		const schema = z.object({ ...unwrapToShape(definition.schema), ...textFieldsOf(timed.properties) });
+		expect(() => buildConcernCatalog(mapDefinitionsToDomains([{ ...definition, schema, topology: timed }], resolveOrigin), [])).toThrow(
 			generatedAtDerivedRefusal(CLASS_LABEL, "ontology-class", "generatedAtTime"),
 		);
 	});
@@ -418,7 +421,7 @@ describe("buildConcernCatalog vocabulary binding", () => {
 				declareDomain({
 					selectors: ["thing"],
 					description: "d",
-					schema: z.object({ id: z.string(), generatedAtTime: z.string() }),
+					schema: z.object({ ...textFieldsOf(topology.properties), id: z.string(), generatedAtTime: z.string() }),
 					topology: {
 						persistedAs: "Thing",
 						accessLevel: Access.private,

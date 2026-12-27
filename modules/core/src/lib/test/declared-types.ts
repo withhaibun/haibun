@@ -2,7 +2,7 @@
  * Read declarations for a test store's own types. A store of quads reads a type's records only where it holds the type's
  * declaration, so a test that writes records of a type it names declares that type here.
  */
-import type { z } from "zod";
+import * as z from "zod";
 import { querySurface, REACHED_BY, type TCardConcern } from "../domains/hypermedia.js";
 import { QuadStore, newStoreChain } from "../steps/pipelines/quad-store.js";
 import type { IQuadStore, TStoreLevels } from "../steps/ports.js";
@@ -18,6 +18,7 @@ import {
 	type THeldBy,
 	type TOfferedCall,
 	type TRecordKey,
+	type THypermediaTopology,
 } from "../domains/resources.js";
 import type { TServedWrite } from "../domains/store-protocol.js";
 import {
@@ -194,6 +195,9 @@ export const TEST_LEVELS: TStoreLevels = {
 
 /** A test store's levels where each type is written at any level, as a type that declares every level is. */
 export const OPEN_TEST_LEVELS: TStoreLevels = { ...TEST_LEVELS, declared: (type) => ({ type, levels: ACCESS_BROADEST_FIRST }) };
+
+/** Returns a text field for each property that a test's type declares, as the type's schema holds it. */
+export const textFieldsOf = (properties: THypermediaTopology["properties"] = {}) => Object.fromEntries(Object.keys(properties).map((field) => [field, z.string().optional()]));
 
 /** Returns an in-memory store that reads the records of the types `types` names. */
 export function storeDeclaring(types: Record<string, TDeclaredType>, levels?: TStoreLevels): QuadStore {

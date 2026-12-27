@@ -27,7 +27,7 @@ import { RECORD_REL } from "@haibun/core/lib/domains/call-links.js";
 import { recordAddress, recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { quadsOfJsonLd } from "@haibun/core/lib/records/pipelines/rdf-projection.js";
-import { OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
+import { OPEN_TEST_LEVELS, storeOfDomains, TEST_LEVELS, textFieldsOf } from "@haibun/core/lib/test/declared-types.js";
 import { PAGE_ROWS } from "@haibun/core/lib/quad-types.js";
 import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 import { directStaleRecordsPorts } from "@haibun/core/lib/test/stale-records-ports.js";
@@ -44,19 +44,20 @@ const RECORDS = recordsAt("https://example.org");
 const CALLS: TRecordCalls = { record: stepMethodName("Reader", "read"), query: stepMethodName("Reader", "query") };
 const LEVEL = { accessLevel: Access.private } as const;
 
-const typed = (persistedAs: string, topology: Partial<THypermediaTopology> = {}): TDomainDefinition =>
+const NAMED = { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel };
+const typed = (persistedAs: string, { properties = NAMED, ...topology }: Partial<THypermediaTopology> = {}): TDomainDefinition =>
 	declareDomain({
 		selectors: [`test-${persistedAs.toLowerCase()}`],
-		schema: z.looseObject({ id: z.string() }),
+		schema: z.looseObject({ ...textFieldsOf(properties), id: z.string() }),
 		description: `A ${persistedAs} a test reads`,
-		topology: { persistedAs, id: "id", accessLevel: Access.private, properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel }, ...topology },
+		topology: { persistedAs, id: "id", accessLevel: Access.private, properties, ...topology },
 	});
 const DELIVER = "deliver";
 const DEFINITIONS = [
 	typed(LETTER, { edges: { [REPLY]: { rel: REPLY, range: LETTER, reference: true } } }),
 	typed(ITEM, {
 		edges: { [LinkRelations.PART_OF.rel]: { rel: LinkRelations.PART_OF.rel, range: ITEM } },
-		properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, inbox: LinkRelations.URL.rel },
+		properties: { ...NAMED, inbox: LinkRelations.URL.rel },
 		links: { [DELIVER]: { method: stepMethodName("Post", "deliver"), params: ["name", "inbox"], template: "deliver {name} to {inbox}", summary: "Send this item" } },
 	} as unknown as Partial<THypermediaTopology>),
 	typed(PASSING, { heldBy: HELD_BY.inMemoryStore }),

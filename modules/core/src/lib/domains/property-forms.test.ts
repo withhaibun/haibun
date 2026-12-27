@@ -12,6 +12,7 @@ import {
 	strayIdentifierRefusal,
 	undecidedFormRefusal,
 	undeclaredTargets,
+	unheldPropertyRefusal,
 	unlinkedUrlRefusal,
 } from "./property-forms.js";
 import { Access, LinkRelations, PersistedVertexSchema, PROPERTY_HOLDS, type THypermediaTopology } from "./resources.js";
@@ -84,6 +85,11 @@ describe("the form of each field a type declares", () => {
 		for (const field of [z.url(), z.url().optional(), z.array(z.url())])
 			expect(() => registered({ tracked: field }, { properties: { tracked } })).toThrow(unlinkedUrlRefusal(LABEL, ["tracked"]));
 		expect(() => registered({ tracked: z.url() }, { properties: { tracked: LinkRelations.URL.rel } })).not.toThrow();
+	});
+
+	it("is refused as a property where the schema has no field of its name, inherited names included", () => {
+		for (const field of ["route", "constructor"])
+			expect(() => registered({}, { properties: { [field]: LinkRelations.CONTEXT.rel } })).toThrow(unheldPropertyRefusal(LABEL, [field]));
 	});
 
 	it("is refused where a call the type offers names a field it doesn't declare", () => {

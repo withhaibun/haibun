@@ -133,7 +133,7 @@ describe("a person's correction of a claim", () => {
 				step: `${STEP}.1`,
 				assertor: { id: TAGGER, name: TAGGER, accessLevel: Access.public },
 			};
-			const passed = { test: { ...test, name: "the tagging's claim", kind: TEST_CASE_KIND.claim, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } };
+			const passed = { test: { id: test.id, name: "the tagging's claim", kind: TEST_CASE_KIND.claim, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } };
 			await runInCall(callOf(TAGGER), () => writeEarlAssertions(at.store, { ...stated, results: [passed] }, AT));
 			const correction = await within(() => writeCorrection(at.ports, { claim, reason: REASON, at: LATER, step: STEP }));
 			expect(await recordOf(at.store, EARL_LABEL.assertion, correction.id, AccessQuery.all), name).toMatchObject({ mode: EARL_MODE.automatic });
