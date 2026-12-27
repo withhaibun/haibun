@@ -36,29 +36,20 @@ export function mapBackdrop({ map, stationBounds: station }: Pick<TSpatialPlacem
 /** Constructs the flat map surface implementing `ISpatialSurface`. */
 export function createMapSurface(deps: TSurfaceParts): ISpatialSurface {
 	const overlay = new MapOverlay(deps);
-	let lastPlacement: TSpatialPlacement | undefined;
 	return {
-		refresh(input): TSpatialSurfaceFrame {
+		place(input): TSpatialSurfaceFrame {
 			const placement = resolveSpatialPlacement(input.nodes, input.edges, input.catalog, { map: flatMapOf(input.projection) });
-			lastPlacement = placement;
-			overlay.draw({
-				palette: input.palette,
-				borders: input.borders,
-				map: placement.map,
-				shapes: placement.shapes,
-				selectedId: input.selectedId,
-				stationBounds: placement.stationBounds,
-				unplacedCount: unplacedIdsOf(placement.places).length,
-			});
+			const { map, shapes, places, stationBounds } = placement;
+			const { palette, borders, selectedId } = input;
 			return {
+				draw: () => overlay.draw({ palette, borders, map, shapes, selectedId, stationBounds, unplacedCount: unplacedIdsOf(places).length }),
 				backdrop: mapBackdrop(placement),
-				places: placement.places,
-				legend: mapLegendOf(placement.density, input.borders),
-				summary: buildSpatialSummary(placement, input.selectedId, input.borders),
-				hasPickableShapes: placement.shapes.length > 0,
+				places,
+				legend: mapLegendOf(placement.density, borders),
+				summary: buildSpatialSummary(placement, selectedId, borders),
+				shapeAt: (worldX, worldY) => pickFlatMapShape(worldX, worldY, shapes, map),
 			};
 		},
-		pickShape: (worldX, worldY) => (lastPlacement === undefined ? undefined : pickFlatMapShape(worldX, worldY, lastPlacement.shapes, lastPlacement.map)),
 		labels: () => overlay.labels(),
 		leave: () => overlay.leave(),
 		clear: () => overlay.clear(),

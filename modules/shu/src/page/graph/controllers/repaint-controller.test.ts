@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RepaintController, type TFailedWork, type TRepaintDeps } from "./repaint-controller.js";
-import type { FGLink, FGNode } from "../domains/graph-types.js";
+import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
 
 const node = (id: string) => ({ id }) as FGNode;
 
@@ -37,7 +37,11 @@ function repaintOf(patch: Partial<TRepaintDeps> = {}) {
 		releasePins: () => void log.push("release"),
 		groupAnchors: () => void log.push("anchors"),
 		pinPlaced: (existing) => void log.push(`pin:${[...existing].join(",")}`),
-		place: async (_n, _l, damped) => void log.push(`place:${damped}`),
+		place: (_n, _l, damped) => {
+			log.push(`place:${damped}`);
+			return Promise.resolve(() => void log.push("placed"));
+		},
+		begins: () => void log.push("begins"),
 		settle: () => void log.push("settle"),
 		draw: () => void log.push("draw"),
 		markDirty: (cause) => void log.push(`dirty:${cause}`),
@@ -71,7 +75,7 @@ describe("RepaintController", () => {
 		setInput(2);
 		ctl.repaint();
 		await placed();
-		expect(log.filter((l) => l.startsWith("place"))).toEqual(["place:false", "place:true"]);
+		expect(log.filter((l) => l.startsWith("place:"))).toEqual(["place:false", "place:true"]);
 		expect(log).toContain("pin:old");
 	});
 
@@ -121,11 +125,56 @@ describe("RepaintController", () => {
 		expect(log.indexOf("tween")).toBeLessThan(log.indexOf("draw"));
 	});
 
+	it("leaves the picture as it is until a layout change is placed, and then begins the view, the places and the glide from where the nodes are by then", async () => {
+		const at = { x: 1, y: 2, z: 3 };
+		const [glides, stood]: [ReadonlyMap<string, XYZ>[], unknown[]] = [[], []];
+		let answer = (_settle: () => void): void => undefined;
+		const { ctl, log } = repaintOf({
+			capturePositions: () => new Map([["a", { ...at }]]),
+			place: (_n, _l, _damped, stands) => (stood.push(stands?.get("a")), new Promise((resolve) => (answer = resolve))),
+			beginTween: (from) => void glides.push(from),
+		});
+		ctl.repaintLayout();
+		await placed();
+		expect([ctl.arranging, stood, ["begins", "fed", "draw"].filter((step) => log.includes(step))]).toEqual([true, [{ x: 1, y: 2, z: 3 }], []]);
+		at.x = 5; // a glide under way goes on
+		answer(() => void log.push("placed"));
+		await placed();
+		expect([ctl.arranging, glides, log.slice(log.indexOf("laid out"))]).toEqual([false, [new Map([["a", { x: 5, y: 2, z: 3 }]])], ["laid out", "begins", "placed", "fed", "draw"]]);
+	});
+
+	it("doesn't draw a layout change that a later one overtook while it was placed", async () => {
+		const { ctl, log, timers } = repaintOf();
+		ctl.repaintLayout();
+		ctl.scheduleLayout();
+		await placed();
+		expect([ctl.arranging, log.includes("placed"), log.includes("draw")]).toEqual([true, false, false]);
+		timers.at(-1)?.();
+		await placed();
+		expect([ctl.arranging, log.filter((l) => l === "begins"), log.filter((l) => l === "draw")]).toEqual([false, ["begins"], ["draw"]]);
+	});
+
+	it("draws data that arrives during a layout change with it, and lays the graph out again for data that arrives after it failed", async () => {
+		let fails = true;
+		const { ctl, log, timers } = repaintOf({ place: () => (fails ? Promise.reject(new Error("out of memory")) : Promise.resolve(() => undefined)) });
+		ctl.scheduleLayout();
+		ctl.repaint();
+		await placed();
+		expect(log).not.toContain("fed");
+		timers.at(-1)?.();
+		await placed();
+		expect([ctl.arranging, ctl.pending, log.includes("begins")]).toEqual([true, false, false]);
+		fails = false;
+		ctl.repaint();
+		await placed();
+		expect([ctl.arranging, log.includes("begins"), log.includes("tween")]).toEqual([false, true, true]);
+	});
+
 	it("doesn't solve a layout for an empty model, and the repaint after it still feeds", async () => {
 		const { ctl, log } = repaintOf({ empty: () => true });
 		ctl.repaintLayout();
 		await placed();
-		expect(log).toEqual(["reset"]);
+		expect(log).toEqual(["reset", "begins"]);
 		ctl.repaint();
 		await placed();
 		expect(log).toContain("draw");
@@ -144,7 +193,7 @@ describe("RepaintController", () => {
 	it("leaves the graph as it was drawn where a layout fails, states why with what lays the graph out again, and that it is laid out once it is", async () => {
 		const failed: TFailedWork[] = [];
 		const { ctl, log } = repaintOf({
-			place: () => (failed.length < 2 ? Promise.reject(new Error("out of memory")) : Promise.resolve()),
+			place: () => (failed.length < 2 ? Promise.reject(new Error("out of memory")) : Promise.resolve(() => undefined)),
 			laidOut: (work) => void (work === undefined ? log.push("laid out") : failed.push(work)),
 		});
 		ctl.repaint();
@@ -165,7 +214,7 @@ describe("RepaintController", () => {
 		setInput(2);
 		ctl.repaint();
 		ctl.repaintLayout();
-		expect([timers.length, log.filter((l) => l.startsWith("place")).length]).toEqual([2, 1]);
+		expect([timers.length, log.filter((l) => l.startsWith("place:")).length]).toEqual([2, 1]);
 		await placed();
 		expect(log.filter((l) => l === "draw")).toHaveLength(1);
 	});

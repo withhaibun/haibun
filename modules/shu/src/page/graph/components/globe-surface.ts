@@ -165,28 +165,18 @@ export const globeBackdrop = (radius: number): XYZ[] => extentCorners({ x: 0, y:
 export function createGlobeSurface(deps: TSurfaceParts): ISpatialSurface {
 	const overlay = new GlobeOverlay(deps);
 	return {
-		refresh(input): TSpatialSurfaceFrame {
-			const placement = resolveGlobePlacement(input.nodes, input.edges, input.catalog, { anchorId: input.selectedId, cells: input.cells });
-			overlay.draw({
-				palette: input.palette,
-				borders: input.borders,
-				radius: placement.radius,
-				rotation: placement.rotation,
-				shapes: placement.shapes,
-				selectedId: input.selectedId,
-				arcSegments: placement.arcSegments,
-				density: placement.density,
-				unplacedCount: unplacedIdsOf(placement.places).length,
-				xrPresenting: input.xrPresenting,
-			});
+		place(input): TSpatialSurfaceFrame {
+			const { palette, borders, selectedId, xrPresenting } = input;
+			const placement = resolveGlobePlacement(input.nodes, input.edges, input.catalog, { anchorId: selectedId, cells: input.cells });
+			const { radius, rotation, shapes, arcSegments, density, places } = placement;
 			return {
-				backdrop: globeBackdrop(placement.radius),
-				places: placement.places,
-				legend: mapLegendOf(placement.density, input.borders),
-				summary: buildGlobeSummary(placement, input.selectedId, input.borders),
-				rotation: placement.rotation,
-				hasPickableShapes: false,
-				groundRadius: placement.radius * (1 + LIFT.ground),
+				draw: () => overlay.draw({ palette, borders, radius, rotation, shapes, selectedId, arcSegments, density, unplacedCount: unplacedIdsOf(places).length, xrPresenting }),
+				backdrop: globeBackdrop(radius),
+				places,
+				legend: mapLegendOf(density, borders),
+				summary: buildGlobeSummary(placement, selectedId, borders),
+				rotation,
+				groundRadius: radius * (1 + LIFT.ground),
 			};
 		},
 		labels: () => overlay.labels(),

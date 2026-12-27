@@ -4,7 +4,7 @@
  */
 import { groupKeyOf, type GroupKeyMode, type GroupAnchor, COHESION_STRENGTH } from "./grouping.js";
 import { CHARGE, GROUPED_CHARGE, CONTAIN_STRENGTH, GROUPED_LINK_STRENGTH, PINNED_STRENGTH, collideRadius, LINK_DISTANCE_PAD } from "./layout-forces.js";
-import { type FGNode, type FGLink, linkEndId } from "../domains/graph-types.js";
+import { type FGNode, type FGLink, linkEndId, type XYZ } from "../domains/graph-types.js";
 import type { TLayoutInput, TPlaces } from "../domains/layout.js";
 import { LANE_PLANE_X } from "../domains/views.js";
 
@@ -69,4 +69,14 @@ type TEnd = { at: number; node: FGNode; room: number; laid: boolean };
 /** Puts each of `nodes` where a layout placed it, apart from one that is held elsewhere by now, as by a reader's drag. */
 export function placeAt(nodes: readonly FGNode[], places: TPlaces): void {
 	for (const [i, n] of nodes.entries()) [n.x, n.y] = [n.fx ?? places[2 * i], n.fy ?? places[2 * i + 1]];
+}
+
+/** Has each node of `stands` stay at its place there, and returns what gives every node back the place and the pin it has now. */
+export function standAt(nodes: readonly FGNode[], stands: ReadonlyMap<string, XYZ>): () => void {
+	const arranged = nodes.map(({ x, y, z, fx, fy }) => ({ x, y, z, fx, fy }));
+	for (const n of nodes) {
+		const at = stands.get(n.id);
+		if (at !== undefined) Object.assign(n, { ...at, fx: at.x, fy: at.y });
+	}
+	return () => nodes.forEach((n, i) => void Object.assign(n, arranged[i]));
 }

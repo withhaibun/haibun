@@ -1,7 +1,7 @@
 /**
  * Repaints the graph scene: it coalesces data changes and layout changes into a trailing timer, builds the nodes and links
  * of the visible model, places them and gives them to the renderer. A model or inputs that the last repaint saw again aren't fed,
- * since a feed reheats the layout.
+ * since a feed reheats the layout. A change of the layout leaves the picture as it is until every node has its place, and draws the change from then on.
  */
 import type { TClock } from "../../ports.js";
 import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
@@ -48,8 +48,8 @@ export type TRepaintDeps = {
 	groupAnchors: (nodes: FGNode[]) => void;
 	/** Pins the nodes already placed across a data feed; the pins release at the next engine stop. */
 	pinPlaced: (existing: ReadonlySet<string>, nodes: FGNode[]) => void;
-	/** Places the nodes, which stay where they are until it has. */
-	place: (nodes: FGNode[], links: FGLink[], damped: boolean) => Promise<void>;
+	/** Computes the nodes' places from where they are, and returns what takes them there. With `stands`, a node that has a place there stays at it until then. */
+	place: (nodes: FGNode[], links: FGLink[], damped: boolean, stands?: ReadonlyMap<string, XYZ>) => Promise<() => void>;
 	settle: () => void;
 	draw: (nodes: FGNode[], links: FGLink[]) => void;
 	markDirty: (cause: TWakeCause) => void;
@@ -57,6 +57,8 @@ export type TRepaintDeps = {
 	fed: (links: FGLink[]) => void;
 	/** What follows a data feed: the selection, the fresh links' welcome, the focus and the embed scope. */
 	afterFeed: (freshLinks: FGLink[]) => void;
+	/** The picture leaves the view before the change, and draws the chosen one from now on. */
+	begins: () => void;
 	beginTween: (from: Map<string, XYZ>, nodes: FGNode[]) => void;
 	/** States that a layout failed, and what lays the graph out again, or that the last one didn't. */
 	laidOut: (failed?: TFailedWork) => void;
@@ -68,6 +70,7 @@ export type TFailedWork = { cause: unknown; again: () => void };
 export class RepaintController {
 	#dataTimer?: () => void;
 	#layoutTimer?: () => void;
+	#arranging = false;
 	#modelHash?: number;
 	#inputHash?: number;
 	/** Whether the nodes are being placed. The scene repaints for a later change once they are. */
@@ -80,9 +83,9 @@ export class RepaintController {
 		return this.#placing || this.#dataTimer !== undefined || this.#layoutTimer !== undefined;
 	}
 
-	/** Whether a layout change is scheduled, whose way the nodes then take. */
+	/** Whether a layout change is chosen and not drawn yet, so the picture is still the one before it. A change whose placement failed stays so until the graph is laid out again. */
 	get arranging(): boolean {
-		return this.#layoutTimer !== undefined;
+		return this.#arranging;
 	}
 
 	/** The hash of the model the last repaint fed. */
@@ -103,6 +106,7 @@ export class RepaintController {
 
 	/** A layout change (flatten, dag, group, type filter): a longer trailing coalesce so a burst of toggles collapses into one tween. */
 	scheduleLayout(): void {
+		this.#arranging = true;
 		this.deps.markDirty("arrange");
 		this.#layoutTimer?.();
 		this.#layoutTimer = this.deps.clock.after(LAYOUT_DEBOUNCE_MS, () => {
@@ -123,6 +127,8 @@ export class RepaintController {
 		// The scene boots asynchronously; a model set before it can draw data retries here until it can.
 		// A tween or an active drag owns the layout, so a merge waits: it would re-place under the drag and overwrite the dragged bar's z.
 		if (!d.canFeed() || d.layoutHeld() || this.#placing) return this.scheduleData();
+		// A layout change draws the data as it is by then.
+		if (this.#arranging) return this.#layoutTimer === undefined ? this.repaintLayout() : undefined;
 		// A batch that leaves the scene's inputs as they were doesn't build a model; a pending shape rebuild still feeds.
 		const inputHash = d.inputHash();
 		if (inputHash === this.#inputHash && !d.rebuildPending()) return;
@@ -148,7 +154,8 @@ export class RepaintController {
 			nodes,
 			links,
 			!firstFeed && !d.reducedMotion(),
-			() => {
+			(settle) => {
+				settle();
 				d.markDirty("data");
 				d.settle();
 				if (d.rebuildPending()) d.rebuildNodes();
@@ -159,11 +166,13 @@ export class RepaintController {
 		);
 	}
 
-	/** Places the nodes, and then draws them by `draw`. A layout that fails leaves the graph as it was drawn, and the next repaint, or `again`, which the refusal offers, feeds it whole. */
-	async #place(nodes: FGNode[], links: FGLink[], damped: boolean, draw: () => void, again: () => void): Promise<void> {
+	/** Places the nodes, and then draws them by `draw`, which is given what takes them to their places. The nodes of `stands`, those a layout change moves, stay where they are until then, and one that a
+	 *  later change overtook isn't drawn. A layout that fails leaves the graph as it was drawn, and the next repaint, or `again`, which the refusal offers, feeds it whole. */
+	async #place(nodes: FGNode[], links: FGLink[], damped: boolean, draw: (settle: () => void) => void, again: () => void, stands?: ReadonlyMap<string, XYZ>): Promise<void> {
 		this.#placing = true;
+		let settle: () => void;
 		try {
-			await this.deps.place(nodes, links, damped);
+			settle = await this.deps.place(nodes, links, damped, stands);
 		} catch (cause) {
 			[this.#inputHash, this.#modelHash] = [undefined, undefined];
 			return this.deps.laidOut({ cause, again });
@@ -171,21 +180,23 @@ export class RepaintController {
 			this.#placing = false;
 		}
 		this.deps.laidOut();
-		draw();
+		if (stands === undefined || this.#layoutTimer === undefined) draw(settle);
 	}
 
 	/** A layout change: rebuild the model, solve the final layout apart from the page, then glide every surviving node from where it is to
-	 *  where it lands over one eased tween, without physics moving the nodes. A new node appears at its target. */
+	 *  where it lands over one eased tween, without physics moving the nodes. A new node appears at its target. Until the places are there the picture is the one before the change, and a glide under way goes on. */
 	repaintLayout(): void {
 		const d = this.deps;
-		if (!d.canFeed()) return;
 		if (this.#placing) return this.scheduleLayout();
+		this.#arranging = false;
+		if (!d.canFeed()) return;
 		d.resetForLayout(); // a layout change moves everything: the parked positions and the link objects are stale
 		// A model without a node to lay out, such as a persisted grouping restored before any data, doesn't run an empty solve,
 		// whose engine stop would consume the one-time initial warmup on which the first real feed relies.
-		if (d.empty()) return;
+		if (d.empty()) return d.begins();
+		this.#arranging = true;
 		d.invalidateModel();
-		const from = d.capturePositions(); // the old set, before toGraphData rebuilds the map
+		const stands = d.capturePositions(); // the old set, before toGraphData rebuilds the map
 		d.releasePins(); // a drag-pin's lifetime ends at a major redraw
 		// The anchors come from the current group-by before the feed, since a grouping toggle changes the keys and the pins
 		// against the previous anchors would miss and leave the members to the force.
@@ -193,17 +204,22 @@ export class RepaintController {
 		const { nodes, links } = d.toGraphData(true); // a deliberate re-place re-fits the depth scale to the new layout
 		this.#modelHash = d.hashModel(nodes, links);
 		this.#inputHash = d.inputHash();
-		d.fed(links);
 		void this.#place(
 			nodes,
 			links,
 			false,
-			() => {
+			(settle) => {
+				const from = new Map([...d.capturePositions()].filter(([id]) => stands.has(id))); // where a glide under way has taken them by now
+				this.#arranging = false;
+				d.begins(); // while each node stands where the picture draws it
+				settle();
+				d.fed(links);
 				d.beginTween(from, nodes);
 				if (d.rebuildPending()) d.rebuildNodes(); // chip and box on a view switch, or resized gantt bars
 				d.draw(nodes, links);
 			},
 			() => this.repaintLayout(),
+			stands,
 		);
 	}
 }

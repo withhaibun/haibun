@@ -2,17 +2,21 @@ import { ISO_BORDERS } from "../domains/borders.js";
 import { EQUIRECTANGULAR } from "../domains/projections.js";
 import { describe, expect, it, vi } from "vitest";
 import { INITIAL_PALETTE } from "./scene-theme.js";
-import { SpatialSurfaceHost, type ISpatialSurface, type TGround, type TSpatialSurfaceFrame } from "./spatial-surface-host.js";
+import { SpatialSurfaceHost, type ISpatialSurface, type TGround, type TSpatialSurfaceDrawInput, type TSpatialSurfaceFrame } from "./spatial-surface-host.js";
 
-function makeFakeSurface(tag: string): ISpatialSurface & { leave: ReturnType<typeof vi.fn>; clear: ReturnType<typeof vi.fn>; refresh: ReturnType<typeof vi.fn> } {
+function makeFakeSurface(
+	tag: string,
+): ISpatialSurface & { leave: ReturnType<typeof vi.fn>; clear: ReturnType<typeof vi.fn>; place: ReturnType<typeof vi.fn>; drawn: ReturnType<typeof vi.fn> } {
+	const drawn = vi.fn<() => void>();
 	const frame: TSpatialSurfaceFrame = {
+		draw: drawn,
 		places: new Map([["n1", { x: 1, y: 2, z: tag === "globe" ? 120 : 0 }]]),
 		legend: { cells: [], omittedCells: 0, attribution: "Natural Earth" },
 		summary: `${tag} summary`,
 		backdrop: [],
-		hasPickableShapes: tag === "map",
+		...(tag === "map" && { shapeAt: () => "region-1" }),
 	};
-	return { refresh: vi.fn(() => frame), pickShape: tag === "map" ? vi.fn(() => "region-1") : undefined, labels: () => [], leave: vi.fn<() => void>(), clear: vi.fn<() => void>() };
+	return { place: vi.fn(() => frame), drawn, labels: () => [], leave: vi.fn<() => void>(), clear: vi.fn<() => void>() };
 }
 
 const fakeGround = () => ({ move: vi.fn((share: number) => share >= 1), share: 1, turning: undefined, leave: vi.fn<() => void>(), clear: vi.fn<() => void>() });
@@ -58,15 +62,17 @@ describe("SpatialSurfaceHost", () => {
 			selectedId: null,
 			xrPresenting: false,
 		};
-		expect(host.refresh(() => input)?.summary).toBe("map summary");
+		expect(host.place(() => input)?.summary).toBe("map summary");
 		expect(host.summary).toBe("map summary");
+		expect([mapSurface.drawn.mock.calls.length, host.pickShape(1, 2)], "a reader points at what is drawn").toEqual([0, undefined]);
+		host.draw();
+		expect(mapSurface.drawn).toHaveBeenCalledTimes(1);
 		expect(host.pickShape(1, 2)).toBe("region-1");
 
 		const onGlobeLoaded = vi.fn<() => void>();
 		host.activate("globe", onGlobeLoaded);
-		expect(mapSurface.leave).toHaveBeenCalledTimes(1);
-		expect(ground.leave, "the basemap stays for the globe").not.toHaveBeenCalled();
 		expect(host.awaiting).toBe(true);
+		host.draw();
 		expect(host.summary).toBeUndefined();
 
 		resolveGlobe({ surface: globeSurface, ground });
@@ -74,10 +80,14 @@ describe("SpatialSurfaceHost", () => {
 		await Promise.resolve();
 		expect(host.awaiting).toBe(false);
 		expect(onGlobeLoaded).toHaveBeenCalledTimes(1);
-		expect(host.refresh(() => input)?.summary).toBe("globe summary");
+		expect(host.place(() => input)?.summary).toBe("globe summary");
+		expect([mapSurface.leave.mock.calls.length, host.pickShape(1, 2)], "the picture keeps the map until the globe is drawn").toEqual([0, "region-1"]);
+		host.draw();
+		expect([mapSurface.leave.mock.calls.length, ground.leave.mock.calls.length, globeSurface.drawn.mock.calls.length], "the basemap stays for the globe").toEqual([1, 0, 1]);
 		expect(host.pickShape(1, 2)).toBeUndefined();
 
 		host.activate(undefined, vi.fn<() => void>());
+		host.draw();
 		expect([globeSurface.leave, ground.leave].map((leave) => leave.mock.calls.length)).toEqual([1, 1]);
 		expect(host.awaiting).toBe(false);
 
@@ -110,11 +120,14 @@ describe("SpatialSurfaceHost", () => {
 		const host = new SpatialSurfaceHost({ map: () => Promise.resolve({ surface: makeFakeSurface("map"), ground }), globe }, onError);
 		host.activate("map", vi.fn<() => void>());
 		await vi.waitFor(() => expect(host.awaiting).toBe(false));
+		host.place(() => ({}) as TSpatialSurfaceDrawInput);
+		host.draw();
 		host.activate("globe", onEnded);
 		expect(host.awaiting).toBe(true);
 		await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
 		await vi.waitFor(() => expect(onEnded, "the scene lays its records out without the surface").toHaveBeenCalledTimes(1));
 		expect(host.awaiting).toBe(false);
+		host.draw();
 		expect(ground.leave).toHaveBeenCalledTimes(1);
 		host.activate("globe", onEnded);
 		expect([globe.mock.calls.length, host.awaiting]).toEqual([1, false]);

@@ -102,7 +102,7 @@ import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, GRAPH_MORPH_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, drawnK, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
-import { type ForceContext, layoutInput, placeAt } from "../derivations/force-layout.js";
+import { type ForceContext, layoutInput, placeAt, standAt } from "../derivations/force-layout.js";
 import { markHalfExtent } from "./node-shapes.js";
 import { scaledExtent } from "../derivations/grouping.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
@@ -202,9 +202,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		selectedId: () => this.selectedSubject,
 		nodeOf: (id) => this.nodeMap.get(id),
 		project: (id) => this.pick.project(id),
-		aim: () => this.mode.reframe,
-		arrived: () => void this.#refreshSpatial(),
-		held: ({ node, distance, apart }) => recordViewBlip(this, GRAPH_MORPH_BLIP, distance, { node, to: this.config.viewType, projection: this.config.projection, apart }),
+		view: () => ({ to: this.config.viewType, projection: this.config.projection, aim: this.mode.reframe }),
+		arrived: () => {
+			this.#spatial.redraw();
+			this.markDirty(WAKE_LABEL);
+		},
+		held: ({ distance, ...change }) => recordViewBlip(this, GRAPH_MORPH_BLIP, distance, change),
 	});
 	/** The host's time-filtered data slice; replaced whole via setModel. */
 	private model: GraphSceneModel = DEFAULT_MODEL;
@@ -281,9 +284,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private requestFocusAtRest(): void {
 		this.gate.requestFocusAtRest();
 	}
-	/** Whether a repaint or a relayout is scheduled, the world of a map is on its way, the camera hasn't rested, a newcomer's welcome is to end, or a label's text is to land. */
+	/** Whether a repaint or a relayout is scheduled, the code or the world of a map is on its way, the camera hasn't rested, a newcomer's welcome is to end, or a label's text is to land. */
 	private settling(): boolean {
-		return this.repainter.pending || this.#viewChange.worldMoves || this.cameraCtl.pending || this.focusCtl.welcoming > 0 || this.labels.laying;
+		return this.repainter.pending || this.#spatial.awaiting || this.#viewChange.worldMoves || this.cameraCtl.pending || this.focusCtl.welcoming > 0 || this.labels.laying;
 	}
 	/** THE layout options in force: the reader's choices with the active view's own settled values over them. Every
 	 *  consumer reads this rather than `config`, so a view that forces a value settles it once for all of them. */
@@ -713,7 +716,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				}
 			}
 		},
-		place: (nodes, links, damped) => this.placeNodes(nodes, links, damped),
+		place: (nodes, links, damped, stands) => this.placeNodes(nodes, links, damped, stands),
 		settle: () => this.#parts.engine.settle(),
 		draw: (nodes, links) => this.renderer?.draw({ nodes, links }),
 		markDirty: (cause) => this.markDirty(cause),
@@ -729,10 +732,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			if (this.hoverSubject || this.selectedSubject) this.reassertFocus();
 			this.frameEmbedScope();
 		},
-		beginTween: (from, nodes) => {
-			this.#viewChange.glides();
-			this.layoutTween.begin(from, nodes);
-		},
+		begins: () => this.#beginView(),
+		beginTween: (from, nodes) => this.layoutTween.begin(from, nodes),
 		laidOut: (failed) => this.#states("layout", failed),
 	});
 	/** The refusals that stand of what the graph's drawing needs. */
@@ -827,27 +828,23 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const prevMode = this.modes[prev.viewType];
 		const viewChanged = mode !== prevMode;
 		if (viewChanged) {
-			this.#viewChange.begin(mode.reframe !== prevMode.reframe || mode.surface !== prevMode.surface ? mode.reframe : null);
+			this.#viewChange.choose(mode.reframe !== prevMode.reframe || mode.surface !== prevMode.surface ? mode.reframe : null);
+			this.#leavesView = true;
 			// A view built on ACTORS needs its actors: a hidden actor type leaves the exchange without a participant, so
 			// choosing the view reveals them, exactly as it settles the layout options it cannot honour.
 			if (mode.lanesAreActors) this.revealActorTypes();
 			this.readTasksWhole();
-			// The new view may force options the old one honoured (a lane view settles grouping, flatten and label-as-depth),
-			// so the enclosures and the chip text both still show the view being left.
-			if (mode.forces.grouped === false) this.enclosureCtl.clearEnclosures();
-			this.offscreenObjects.hide(); // its marks are at the edge of the picture being left, and the new layout's rest shows them again
 			this.#ensureSpatial();
-			this.#refreshSpatial();
+			this.#placeSpatial();
 			// The library holds each node's object, so a view that draws its marks another way, flat on the lanes or headed by an actor's name, builds them again.
 			if (mode.onLanes !== prevMode.onLanes || mode.lanesAreActors !== prevMode.lanesAreActors) this.nodeRebuildPending = true;
-			this.graph?.linkWidth((l) => mode.linkWidth(l)); // builds each edge again, at the new view's width, along its route
 		}
 		if (patch.follow !== undefined && patch.follow && !prev.follow && this.activeSubject) this.cameraCtl.follow(this.activeSubject); // turning follow on centres the active node at once
 		if (patch.borders !== undefined && patch.borders !== prev.borders) this.#redrawSpatial();
 		const projectionChanged = mode.offersProjection && patch.projection !== undefined && patch.projection !== prev.projection;
 		if (projectionChanged && !viewChanged) {
-			this.#viewChange.begin(mode.fitMove);
-			this.#refreshSpatial();
+			this.#viewChange.choose(mode.fitMove);
+			this.#placeSpatial();
 		}
 		if (patch.readAsDocument !== undefined && patch.readAsDocument !== prev.readAsDocument) this.requestUpdate();
 		const zBasisChanged = patch.zBasis !== undefined && patch.zBasis !== prev.zBasis;
@@ -1034,6 +1031,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.labelCtl.stale();
 		this.focusCtl.lightBuilt(n, visual);
 		n.__visual = visual;
+		if (isPlaced(n)) Object.assign(visual.object.position, { x: n.x, y: n.y, z: n.z }); // the library moves it there in its next tick, before which it would be drawn at the origin
 		visual.setHighlighted(n.id === this.activeSubject, FULL_BURN); // a rebuilt object re-wears the glow if it is the active node
 		// A mark drawn at several places keeps its size as it is focused, since a scale would move each repeat from its day.
 		n.__baseScale = mark.repeats === undefined ? { x: 1, y: 1 } : undefined;
@@ -1047,7 +1045,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Keeps the load-time fit, which holds until the reader takes the camera, and stands down while a held filter change keeps the view where
 	 *  it is. */
 	private keepFitted(): void {
-		if (!this.holdsPlacesThroughChange) this.cameraCtl.keepFitted(this.#parts.tween.running);
+		if (!this.holdsPlacesThroughChange && !this.#viewChange.arranging) this.cameraCtl.keepFitted(this.#parts.tween.running);
 	}
 
 	/** What a node's chip reads: the value that places its depth where chips are labelled by it, else its mark's label. */
@@ -1174,9 +1172,15 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Places the nodes in the scene's own layout, by the group anchors and the lane targets as they are now. z is assigned from data in
 	 *  toGraphData: the time axis in gantt, the recorded-time depth otherwise. */
-	private async placeNodes(nodes: FGNode[], links: FGLink[], damped: boolean): Promise<void> {
+	private async placeNodes(nodes: FGNode[], links: FGLink[], damped: boolean, stands?: ReadonlyMap<string, XYZ>): Promise<() => void> {
 		const context: ForceContext = { grouped: this.groupingActive(), groupBy: this.groupBy, anchors: this.enclosureCtl.anchors, lanePlacement: (id) => this.mode.placeOf(id) };
-		placeAt(nodes, await this.#parts.layout.place(layoutInput(nodes, links, context, damped)));
+		const placing = this.#parts.layout.place(layoutInput(nodes, links, context, damped));
+		const arranged = stands && standAt(nodes, stands);
+		const places = await placing;
+		return () => {
+			arranged?.();
+			placeAt(nodes, places);
+		};
 	}
 
 	/**
@@ -1714,19 +1718,17 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			}
 		}
 		this.selectedSubject = subject;
-		// The globe turns to the record, so its place and every other mark's change: the record is pinned where the turn puts it.
-		const turned = subject === previous ? undefined : this.#refreshSpatial();
+		// The globe turns to the record, so its place and every other mark's change.
+		const placed = subject === previous ? undefined : this.#placeSpatial();
+		if (placed?.rotation !== undefined) this.relayout();
+		this.#drawSpatial();
 		const n = subject ? this.nodeMap.get(subject) : undefined;
 		if (n) {
-			const at = turned?.places.get(n.id) ?? n;
-			n.fx = at.x;
-			n.fy = at.y;
+			n.fx = n.x;
+			n.fy = n.y;
 		}
 		if (this.config.follow && subject && subject !== previous) this.cameraCtl.follow(subject); // a NEW active node centres; re-asserting the same one leaves the camera where the reader put it
-		if (turned !== undefined) {
-			this.#drawReading();
-			if (turned.rotation !== undefined) this.relayout();
-		}
+		if (placed !== undefined) this.#drawReading();
 		this.reassertFocus();
 		this.pointer.rest();
 	}
@@ -1870,6 +1872,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private onLayoutSettled(): void {
 		this.#refreshSpatial();
 		this.#viewChange.rests();
+		if (this.#viewChange.arranging) return; // the view that rests is about to be left
 		this.cameraCtl.settled();
 		this.updateLaneAxis();
 		if (this.#search !== undefined) this.showSearchNode(); // the found nodes moved: the node and its links follow where they stop
@@ -1894,10 +1897,24 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	#ensureSpatial(): void {
 		this.#spatial.activate(this.mode.surface, () => {
-			this.#refreshSpatial();
-			this.graph?.linkWidth((l) => this.mode.linkWidth(l));
+			this.#placeSpatial();
+			this.#leavesView = true;
 			this.relayout();
 		});
+	}
+
+	/** Whether the picture still shows a view other than the chosen one. */
+	#leavesView = false;
+	/** Has the picture leave the view before a change and draw the chosen one, as its records set out for their places. */
+	#beginView(): void {
+		if (this.#leavesView) {
+			// The chosen view may force options the one before it honoured, such as a lane view, which settles grouping.
+			if (this.mode.forces.grouped === false) this.enclosureCtl.clearEnclosures();
+			this.offscreenObjects.hide(); // its marks are at the edge of the picture being left, and the new layout's rest shows them again
+			this.graph?.linkWidth((l) => this.mode.linkWidth(l)); // builds each edge again, at the new view's width, along its route
+		}
+		this.#leavesView = false;
+		this.#viewChange.begin();
 	}
 
 	#spatialCatalog(): TSpatialCatalog {
@@ -1910,8 +1927,23 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		};
 	}
 
+	/** Places the records on the map or the globe again and draws it. */
 	#refreshSpatial(): TSpatialSurfaceFrame | undefined {
-		const frame = this.#spatial.refresh(() => ({
+		const frame = this.#placeSpatial();
+		this.#drawSpatial();
+		return frame;
+	}
+
+	/** Draws the map or the globe as it was placed last. While a change is arranged the picture keeps the view before it. */
+	#drawSpatial(): void {
+		if (this.mode.surface === undefined || this.#viewChange.arranging) return;
+		this.#spatial.draw();
+		this.#drawLinks();
+	}
+
+	/** Places the records on the map or the globe, which the picture shows once they set out for it. */
+	#placeSpatial(): TSpatialSurfaceFrame | undefined {
+		const frame = this.#spatial.place(() => ({
 			...this.visibleModel(),
 			catalog: this.#spatialCatalog(),
 			palette: this.palette,
@@ -1922,7 +1954,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			xrPresenting: this.fgRenderer?.xr?.isPresenting === true,
 		}));
 		if (frame !== undefined) {
-			this.#drawLinks();
 			this.markDirty(WAKE_LABEL);
 			this.requestUpdate();
 		}

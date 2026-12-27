@@ -18,7 +18,7 @@ import type { TMapLegendData } from "./map-surface.js";
 import type { GlobeThree } from "./globe-overlay.js";
 import type { TScenePalette } from "./scene-theme.js";
 
-/** Uniform input handed to whichever spatial surface is active on each refresh. */
+/** What a spatial surface places and draws. */
 export type TSpatialSurfaceDrawInput = {
 	readonly nodes: readonly TSpatialNodeInput[];
 	readonly edges: readonly TSpatialEdgeInput[];
@@ -35,23 +35,26 @@ export type TSpatialSurfaceDrawInput = {
 /** One placed or unplaced node position returned by a spatial surface. */
 export type TSpatialNodePlace = { readonly x: number; readonly y: number; readonly z?: number; readonly unplaced?: true };
 
-/** Uniform placement/legend/summary result returned by any spatial surface. */
+/** What a spatial surface placed: where each record stands, what the page states of it, and how it is drawn. */
 export type TSpatialSurfaceFrame = {
+	/** Draws it, once the records set out for their places. */
+	readonly draw: () => void;
 	/** The corners of what the surface draws apart from the records, which a fit frames with them. */
 	readonly backdrop: readonly XYZ[];
 	readonly places: ReadonlyMap<string, TSpatialNodePlace>;
 	readonly legend: TMapLegendData;
 	readonly summary: string;
 	readonly rotation?: TQuat4;
-	readonly hasPickableShapes: boolean;
+	/** The id of the region drawn at a point of the plane of a map. */
+	readonly shapeAt?: (worldX: number, worldY: number) => string | undefined;
 	/** The radius of the ground of a globe about the scene's origin, which covers what lies behind it. A map has none. */
 	readonly groundRadius?: number;
 };
 
 /** Uniform surface contract implemented by both `map-surface.ts` and `globe-surface.ts`. */
 export interface ISpatialSurface {
-	refresh(input: TSpatialSurfaceDrawInput): TSpatialSurfaceFrame;
-	pickShape?(worldX: number, worldY: number): string | undefined;
+	/** Places the records, and draws nothing until the frame it returns is drawn. */
+	place(input: TSpatialSurfaceDrawInput): TSpatialSurfaceFrame;
 	labels(): readonly LabelVisual[];
 	/** Turns the surface's marks as its basemap is turned. */
 	turn?(): void;
@@ -95,11 +98,14 @@ export function defaultSurfaceLoaders(deps: TSpatialSurfaceDeps): Readonly<Recor
 }
 
 /**
- * Owns the active spatial surface kind, lazy chunk loading, cached surface instances, and latest frame state.
+ * Owns the spatial surface of the chosen view, lazy chunk loading, cached surface instances, the frame placed last and the one the picture shows. A surface that is chosen and placed isn't drawn until
+ * `draw`, so the picture keeps the surface before it while the records' places are computed, and what a reader points at is read from the surface that is drawn.
  * Adding another spatial surface only adds one loader entry without adding fields or branches to `scene.ts`.
  */
 export class SpatialSurfaceHost {
 	#activeKind: TSpatialSurfaceKind | undefined;
+	/** What the picture shows, and the surface that drew it. */
+	#drawn: { readonly surface: ISpatialSurface; readonly frame: TSpatialSurfaceFrame } | undefined;
 	#surfaces: Partial<Record<TSpatialSurfaceKind, ISpatialSurface>> = {};
 	/** The load of each surface's code that was asked for. One that ended without a surface isn't asked for again, since the page holds its refusal until a reload. */
 	#loads: Partial<Record<TSpatialSurfaceKind, "under way" | "ended">> = {};
@@ -111,7 +117,7 @@ export class SpatialSurfaceHost {
 		private readonly onError: (cause: unknown) => void = () => undefined,
 	) {}
 
-	/** Active spatial surface kind, or `undefined` for non-spatial views. */
+	/** The spatial surface kind of the chosen view, or `undefined` for non-spatial views. */
 	get activeKind(): TSpatialSurfaceKind | undefined {
 		return this.#activeKind;
 	}
@@ -121,7 +127,7 @@ export class SpatialSurfaceHost {
 		return this.#activeKind !== undefined && this.#loads[this.#activeKind] === "under way";
 	}
 
-	/** Latest placement/legend/summary frame produced by the active surface. */
+	/** What the surface of the chosen view placed last. */
 	get frame(): TSpatialSurfaceFrame | undefined {
 		return this.#frame;
 	}
@@ -131,15 +137,9 @@ export class SpatialSurfaceHost {
 		return this.#frame?.summary;
 	}
 
-	/** Activates `kind`, or no surface when it's `undefined`. The marks of the surface before go out. The basemap stays for the next surface, and goes out where there is none.
-	 *  `onEnded` runs once the load of the active surface's code has ended. Where it failed, the scene has no surface to draw and lays its records out without one. */
+	/** Chooses the surface `kind`, or none when it's `undefined`. `onEnded` runs once the load of the active surface's code has ended. Where it failed, the scene has no surface to draw and lays its records out without one. */
 	activate(kind: TSpatialSurfaceKind | undefined, onEnded: () => void): void {
-		const prev = this.#activeKind;
-		if (prev !== undefined && prev !== kind) {
-			this.#surfaces[prev]?.leave();
-			if (kind === undefined) this.#ground?.leave();
-			this.#frame = undefined;
-		}
+		if (kind !== this.#activeKind) this.#frame = undefined;
 		this.#activeKind = kind;
 		if (kind === undefined) return;
 		if (this.#loads[kind] !== undefined) return;
@@ -150,10 +150,7 @@ export class SpatialSurfaceHost {
 					this.#surfaces[kind] = surface;
 					this.#ground = ground;
 				},
-				(cause: unknown) => {
-					this.onError(cause);
-					if (this.#activeKind === kind) this.#ground?.leave();
-				},
+				(cause: unknown) => this.onError(cause),
 			)
 			.then(() => {
 				this.#loads[kind] = "ended";
@@ -161,48 +158,61 @@ export class SpatialSurfaceHost {
 			});
 	}
 
-	/** Recomputes and redraws the active loaded surface from what `read` returns; returns `undefined`, without a read, while inactive or still loading. */
-	refresh(read: () => TSpatialSurfaceDrawInput): TSpatialSurfaceFrame | undefined {
+	/** Places the records of what `read` returns on the surface of the chosen view; returns `undefined`, without a read, where it has none or its code is still loading. */
+	place(read: () => TSpatialSurfaceDrawInput): TSpatialSurfaceFrame | undefined {
 		const kind = this.#activeKind;
 		if (kind === undefined) return undefined;
 		const surface = this.#surfaces[kind];
 		if (surface === undefined) return undefined;
-		const frame = surface.refresh(read());
+		const frame = surface.place(read());
 		this.#frame = frame;
 		return frame;
 	}
 
-	/** Picks a region shape on the active surface if supported. */
+	/** Draws what was placed last. The marks of the surface drawn before go out, and the basemap sets out for the next surface, or goes out where there is none. */
+	draw(): void {
+		if (this.awaiting) return;
+		const [kind, frame, was] = [this.#activeKind, this.#frame, this.#drawn];
+		const surface = kind === undefined ? undefined : this.#surfaces[kind];
+		this.#drawn = surface === undefined || frame === undefined ? undefined : { surface, frame };
+		if (was !== undefined && was.surface !== surface) was.surface.leave();
+		if (was !== undefined && this.#drawn === undefined) this.#ground?.leave();
+		frame?.draw();
+	}
+
+	/** Draws again what the picture shows. */
+	redraw(): void {
+		this.#drawn?.frame.draw();
+	}
+
+	/** Returns the region drawn at a point of the plane of a map. */
 	pickShape(worldX: number, worldY: number): string | undefined {
-		const kind = this.#activeKind;
-		if (kind === undefined || this.#frame?.hasPickableShapes !== true) return undefined;
-		return this.#surfaces[kind]?.pickShape?.(worldX, worldY);
+		return this.#drawn?.frame.shapeAt?.(worldX, worldY);
 	}
 
 	/** Returns how far along the ray it meets the ground of a globe, undefined off a globe and where it misses the globe. */
 	groundAlong(origin: XYZ, along: XYZ): number | undefined {
-		const radius = this.#frame?.groundRadius;
+		const radius = this.#drawn?.frame.groundRadius;
 		return radius === undefined ? undefined : sphereAlong(radius, origin, along);
 	}
 
 	/** Whether a globe draws the arc of a link between the records `from` and `to`, which it does between two places apart from each other. */
 	drawsArc(from: string, to: string): boolean {
-		const { groundRadius, places } = this.#frame ?? {};
+		const { groundRadius, places } = this.#drawn?.frame ?? {};
 		const [a, b] = [places?.get(from), places?.get(to)];
 		if (groundRadius === undefined || a === undefined || b === undefined || a.unplaced || b.unplaced) return false;
 		return a.x !== b.x || a.y !== b.y || a.z !== b.z;
 	}
 
-	/** Returns WebGL labels from the active surface so the scene billboards them toward the camera/headset. */
+	/** Returns WebGL labels from the drawn surface so the scene billboards them toward the camera/headset. */
 	labels(): readonly LabelVisual[] {
-		const kind = this.#activeKind;
-		return kind === undefined ? [] : (this.#surfaces[kind]?.labels() ?? []);
+		return this.#drawn?.surface.labels() ?? [];
 	}
 
-	/** Draws the basemap at `share` of its way from the surface it was drawn on. Returns whether it arrives, after which the active surface's marks have their places. */
+	/** Draws the basemap at `share` of its way from the surface it was drawn on. Returns whether it arrives, after which the marks of the surface have their places. */
 	move(share: number): boolean {
 		const arrives = this.#ground?.move(share) ?? false;
-		if (this.#activeKind !== undefined) this.#surfaces[this.#activeKind]?.turn?.();
+		this.#drawn?.surface.turn?.();
 		return arrives;
 	}
 
@@ -221,6 +231,6 @@ export class SpatialSurfaceHost {
 		this.#activeKind = undefined;
 		for (const surface of Object.values(this.#surfaces)) surface.clear();
 		this.#ground?.clear();
-		this.#frame = undefined;
+		this.#frame = this.#drawn = undefined;
 	}
 }
