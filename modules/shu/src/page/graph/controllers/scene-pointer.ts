@@ -12,6 +12,7 @@ import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
 import type { TClock } from "../../ports.js";
 import type { OffscreenObjects } from "../components/offscreen-objects.js";
+import type { TPicked } from "./pick-controller.js";
 import { neighbourhoodOf } from "../derivations/offscreen-layout.js";
 
 /** What the pointer's routing reads of the scene and calls on it, each at the call. */
@@ -33,6 +34,8 @@ export type TScenePointerDeps = {
 	applyFocus: () => void;
 	/** The click opens the node's column. */
 	open: (node: FGNode, e: MouseEvent) => void;
+	/** The click opens what the edge states. */
+	openEdge: (edge: FGLink) => void;
 	/** Optional hit test for region polygons drawn behind nodes on the flat map plane. */
 	pickRegion?: (e: MouseEvent) => FGNode | undefined;
 	/** The click was on empty space. */
@@ -93,14 +96,15 @@ export class ScenePointer {
 		return read(offscreen, at, node === undefined && hoverId() !== null ? "corridor" : reach) ?? read(found, at, reach);
 	}
 
-	readonly clicked = (node: FGNode | undefined, e: MouseEvent): void => {
-		const { open, selectedId } = this.deps;
+	readonly clicked = ({ node, edge }: TPicked, e: MouseEvent): void => {
+		const { open, openEdge, selectedId } = this.deps;
 		this.clearGrace();
-		const chosen = this.#marks(node, e, (marks, ...at) => marks.pick(...at)) ?? node ?? this.deps.pickRegion?.(e);
+		const chosen = this.#marks(node, e, (marks, ...at) => marks.pick(...at)) ?? node ?? (edge === undefined ? this.deps.pickRegion?.(e) : undefined);
 		if (chosen) {
 			this.#about = null; // the chosen record becomes the selected one, whose marks show from then on
 			return open(chosen, e);
 		}
+		if (edge !== undefined) openEdge(edge);
 		this.#endHover();
 		this.deps.groundPressed();
 		if (selectedId()) dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([], appAccessLevel()) });

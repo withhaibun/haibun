@@ -49,7 +49,6 @@ export type Obj3D = {
 	visible: boolean;
 	parent: Obj3D | null;
 	children: Obj3D[];
-	raycast: () => void;
 	/** A group holds meshes and the labels drawn beside them. */
 	add(o: unknown): void;
 	remove(o: unknown): void;
@@ -203,7 +202,6 @@ export class EnclosureController {
 		});
 		// Box + border draw behind the graph.
 		for (const o of [box, edges]) {
-			o.raycast = () => undefined;
 			o.renderOrder = ENCLOSURE_RENDER_ORDER;
 		}
 		label.opacity = 0; // the pass that draws the box lights it by the focus, from dark

@@ -80,7 +80,6 @@ function frontCamera(nodes: () => XYZ[]) {
 		reframeMode: () => REFRAME.front,
 		ganttExtent: () => null,
 		sequenceExtent: () => null,
-		refreshPickBounds: () => undefined,
 	} as unknown as CameraDeps;
 	const tanV = Math.tan((camera.fov * Math.PI) / 360);
 	const project = (p: XYZ): TProjected => {

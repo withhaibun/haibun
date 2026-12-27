@@ -44,7 +44,6 @@ function harness(nodes: Array<{ x: number; y: number; z: number }>) {
 		hasNodes: () => nodes.length > 0,
 		reframeMode: () => REFRAME.front,
 		laneExtent: () => null,
-		refreshPickBounds: () => undefined,
 		draw: () => undefined,
 		devicePixelRatio: () => 1,
 		framed: () => undefined,
@@ -106,7 +105,6 @@ function orbitedHarness(
 		hasNodes: () => nodes.length > 0,
 		reframeMode: () => view?.mode ?? REFRAME.front,
 		laneExtent: () => view?.extent ?? null,
-		refreshPickBounds: () => undefined,
 		devicePixelRatio: () => 1,
 		framed: () => undefined,
 	} as unknown as CameraDeps;
@@ -302,7 +300,6 @@ describe("PolymorphicCamera.centerOn with an aim offset: the followed node lands
 			hasNodes: () => true,
 			reframeMode: () => REFRAME.front,
 			laneExtent: () => null,
-			refreshPickBounds: () => undefined,
 			devicePixelRatio: () => 1,
 			framed: () => undefined,
 		} as unknown as CameraDeps;
@@ -397,7 +394,6 @@ function liveHarness(nodes: XYZ[], view?: { mode: ReframeMode; extent: GanttExte
 		hasNodes: () => nodes.length > 0,
 		reframeMode: () => view?.mode ?? REFRAME.front,
 		laneExtent: () => view?.extent ?? null,
-		refreshPickBounds: () => undefined,
 		devicePixelRatio: () => 1,
 		framed: (cause: TFramingCause, readerControlled: boolean) => framings.push({ cause, readerControlled }),
 	} as unknown as CameraDeps;
@@ -555,7 +551,6 @@ describe("PolymorphicCamera.syncViewport", () => {
 			hasNodes: () => false,
 			reframeMode: () => REFRAME.front,
 			laneExtent: () => null,
-			refreshPickBounds: () => undefined,
 			draw: () => undefined,
 			devicePixelRatio: () => device,
 			framed: () => undefined,
@@ -594,7 +589,6 @@ describe("a view expanded in place", () => {
 			hasNodes: () => true,
 			reframeMode: () => REFRAME.front,
 			laneExtent: () => null,
-			refreshPickBounds: () => undefined,
 			draw: () => void drawn++,
 			devicePixelRatio: () => 1,
 			framed: () => undefined,

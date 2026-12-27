@@ -22,7 +22,8 @@ const still = (): LightTween =>
 function stubVisual(): NodeVisual & { burns: number } {
 	const v = {
 		object: {} as never,
-		pickTarget: {} as never,
+		onLanes: false,
+		covers: () => false,
 		hasHighlight: false,
 		layingOut: false,
 		burns: 0,

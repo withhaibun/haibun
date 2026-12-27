@@ -28,10 +28,11 @@ import { ABSENT, entering, goes, going, leaving, lightAt, presenceEnded, shareAt
 import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { NodeMark } from "../domains/graph-scene.js";
-import type { FGNode, LabelVisual, NodeVisual, Obj3D, XYZ } from "../domains/graph-types.js";
+import type { FGNode, LabelVisual, Obj3D, XYZ } from "../domains/graph-types.js";
 import { disposeGroup } from "./enclosure.js";
 import { NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
-import { CHIP_ANCHOR, makeTroikaChip, makeTroikaText, type ChipThree } from "./troika-label.js";
+import { ChipVisual, type NodeThree } from "./node-visual.js";
+import { CHIP_ANCHOR, makeTroikaText } from "./troika-label.js";
 import type { TMarkColors } from "./scene-theme.js";
 
 const OFFSCREEN_RENDER_ORDER = 800;
@@ -64,7 +65,7 @@ const textPointOf = (at: XYZ, w: number, h: number, scale: number, { right, up }
 	return { x: at.x - right.x * across + up.x * rise, y: at.y - right.y * across + up.y * rise, z: at.z - right.z * across + up.z * rise };
 };
 
-export type OffscreenThree = ChipThree & {
+export type OffscreenThree = NodeThree & {
 	Vector3: new () => { set(x: number, y: number, z: number): void; project(camera: unknown): { x: number; y: number; z: number } };
 	BufferGeometry: new () => { setAttribute(name: string, attr: unknown): void; dispose(): void };
 	Float32BufferAttribute: new (array: number[], itemSize: number) => unknown;
@@ -106,7 +107,7 @@ export type TOffscreenObjectsDeps = {
 	shownChanged: () => void;
 };
 
-type TMark = { placed: TOffscreenPlaced; visual: NodeVisual; corner: XYZ; size: { width: number; height: number }; predicate?: LabelVisual };
+type TMark = { placed: TOffscreenPlaced; visual: ChipVisual; corner: XYZ; size: { width: number; height: number }; predicate?: LabelVisual };
 
 /** The shown marks: what they were drawn for, their group, the chip of a record the scene never draws, the labels to turn, and what to release. */
 type TActive = {
@@ -114,8 +115,8 @@ type TActive = {
 	view: TOffscreenView;
 	group: Obj3D;
 	marks: TMark[];
-	recordChip: NodeVisual | undefined;
-	faced: Array<NodeVisual | LabelVisual>;
+	recordChip: ChipVisual | undefined;
+	faced: Array<ChipVisual | LabelVisual>;
 	geometries: Array<{ dispose(): void }>;
 	spokes: { opacity: number };
 };
@@ -149,8 +150,13 @@ export class OffscreenObjects {
 	}
 
 	/** The chips and labels to turn toward the camera. */
-	labels(): ReadonlyArray<NodeVisual | LabelVisual> {
+	labels(): ReadonlyArray<ChipVisual | LabelVisual> {
 		return this.#active === undefined ? [] : this.#active.faced;
+	}
+
+	/** The chips, which the scene draws from instances. */
+	visuals(): readonly ChipVisual[] {
+		return this.labels().flatMap((label) => (label instanceof ChipVisual ? [label] : []));
 	}
 
 	/** Marks the objects of `content` that the picture leaves outside, and fades the marks in. Marks of the same record, or of the
@@ -207,7 +213,6 @@ export class OffscreenObjects {
 				line.computeLineDistances();
 			};
 			draw(points);
-			line.raycast = () => undefined;
 			line.renderOrder = renderOrder;
 			return { line, draw };
 		};
@@ -221,11 +226,10 @@ export class OffscreenObjects {
 		const chip = (text: string, color: string, avatar: string, at: XYZ, scale: number) => {
 			const [w, h] = [offscreenChipWidth(text), OFFSCREEN_CHIP_HEIGHT];
 			const outline = lines(frame(w, h, w / 2 - CHIP_MARGIN, CHIP_MARGIN - h / 2), frames, OFFSCREEN_RENDER_ORDER + 1);
-			const visual: NodeVisual = makeTroikaChip(text, color, T, {
+			const visual = new ChipVisual(text, T, {
 				fontSize: CHIP_TEXT_HEIGHT,
 				renderOrder: OFFSCREEN_RENDER_ORDER + 1,
-				textColor: colors.text,
-				borderColor: colors.accent,
+				colors: { fill: color, text: colors.text, outline: colors.accent },
 				badge: colors.badge,
 				highlightColor: colors.highlight,
 				highlighted: colors.highlighted,
@@ -233,12 +237,11 @@ export class OffscreenObjects {
 				anchor: CHIP_ANCHOR,
 				showLabel: true,
 				laidOut: () => {
-					const { scale: box, position } = visual.pickTarget;
-					outline.draw(frame(box.x, box.y, position.x, position.y));
+					const { body } = visual;
+					if (body !== undefined) outline.draw(frame(body.w, body.h, body.x, body.y));
 					this.deps.markDirty("label");
 				},
 			});
-			visual.pickTarget.raycast = () => undefined;
 			visual.object.add?.(outline.line);
 			visual.object.scale.set(scale, scale, scale);
 			visual.object.renderOrder = OFFSCREEN_RENDER_ORDER; // the renderer orders a group before what it holds, so without it the chip is drawn beneath the scene's own

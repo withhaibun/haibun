@@ -1,34 +1,16 @@
-import { EFFECT_MS } from "../domains/effects.js";
-import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { type PaintedThree, paintedTexture } from "./painted-texture.js";
-
 /**
  * The active node's highlight: a soft glow behind the mark.
  *
- * One mechanism for every kind of mark: chip, sprite, and the marks whose own border is part of their texture and so
- * cannot be recoloured. A glow is a billboarded sprite carrying a radial-alpha texture, added as a child of the mark's
- * own object, so it draws behind the mark, follows it as the layout moves, and grows with it when the focus magnifier
- * scales it.
- *
- * The picture is shared: one canvas, painted once, tinted per node through the material's colour. Blending is normal,
- * not additive: an additive glow disappears against the light theme's background.
+ * One mechanism for every kind of mark. A glow is one more of a mark's parts, drawn behind the others, so it follows the mark as the layout moves and
+ * grows with it when the focus magnifier scales it. Blending is normal, not additive: an additive glow disappears against the light theme's background.
  */
-type GlowObj = {
-	position: { set(x: number, y: number, z: number): void };
-	scale: { x: number; y: number; set(x: number, y: number, z: number): void };
-	renderOrder: number;
-	material: { opacity: number; transparent: boolean; color?: { set(css: string): void } };
-	visible: boolean;
-};
-
-/** The slice of the scene's THREE a glow needs, passed in, never separately imported. */
-export type GlowThree = PaintedThree & { Sprite: new (material: unknown) => GlowObj; SpriteMaterial: new (params: Record<string, unknown>) => unknown };
+import { EFFECT_MS } from "../domains/effects.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 
 /** How far the glow reaches past the mark, as a fraction of the mark's own size. */
 export const GLOW_SPREAD = 1.0;
-const TEXTURE_PX = 128;
-/** Alpha at the centre; it falls to zero at the edge, so the glow doesn't have a boundary of its own. */
-const GLOW_ALPHA = 0.85;
+/** A glow's alpha: in its middle, at the share `at` of the way out to its edge, and none at its edge, so the glow doesn't have a boundary of its own. */
+export const GLOW_FALL = { middle: 0.85, at: 0.45, there: 0.4675 } as const;
 
 /** The breath: one glow cycle, and how far it dips and swells over it. A steady blob reads as part of the drawing;
  *  a slow breath reads as the one live thing on screen, which is what "this is the node you are reading" means.
@@ -101,65 +83,8 @@ export const glowColorAt = (intensity: number, ramp: readonly string[]): string 
 	return color;
 };
 
-/** The radial-alpha picture of every glow: white (so the material's colour tints it), fading to fully transparent. */
-const glowTexture = paintedTexture("a mark's glow", [TEXTURE_PX, TEXTURE_PX], (context) => {
-	const r = TEXTURE_PX / 2;
-	const g = context.createRadialGradient(r, r, 0, r, r, r);
-	g.addColorStop(0, `rgba(255,255,255,${GLOW_ALPHA})`);
-	g.addColorStop(0.45, `rgba(255,255,255,${GLOW_ALPHA * 0.55})`);
-	g.addColorStop(1, "rgba(255,255,255,0)");
-	context.fillStyle = g;
-	context.fillRect(0, 0, TEXTURE_PX, TEXTURE_PX);
-});
-
 /** How a mark's glow burns right now: its strength (0..1) and its colour, both driven per frame by the focus pass. */
 export type TBurn = { intensity: number; color?: string };
 
 /** A glow at its full strength, in the colour it already wears. */
 export const FULL_BURN: TBurn = { intensity: 1 };
-
-/** The glow a mark carries, built on FIRST activation and kept: one node is active at a time, so a graph builds the
- *  few marks ever opened rather than a sprite per node. `size` is the mark's own sizing rule: a chip sizes its glow to
- *  its measured box, a sprite to a share of its own scale (a child's scale multiplies its parent's). */
-export class MarkGlow {
-	private glow?: GlowObj;
-	private lastColor?: string;
-	private lit = false;
-
-	constructor(
-		private readonly build: () => GlowObj,
-		private readonly size: (glow: GlowObj, swell: number) => void,
-	) {}
-
-	get isLit(): boolean {
-		return this.lit;
-	}
-
-	/** Show or hide the glow, at the given strength and colour. */
-	set(on: boolean, burn: TBurn): void {
-		this.lit = on;
-		if (on && !this.glow) this.glow = this.build();
-		const glow = this.glow;
-		if (!glow) return;
-		glow.visible = on;
-		const { intensity } = burn;
-		glow.material.opacity = intensity;
-		// The ramp holds a few dozen colours, so most frames request the colour already set; a CSS-colour parse per
-		// frame where the colour didn't change is the one avoidable frame in the breath.
-		if (burn.color !== undefined && burn.color !== this.lastColor) {
-			glow.material.color?.set(burn.color);
-			this.lastColor = burn.color;
-		}
-		this.size(glow, swellAt(intensity));
-	}
-}
-
-/** A glow sprite in `color`, drawn under `renderOrder`. Hidden until shown, so a mark can build one lazily and keep it. */
-export function makeGlow(three: GlowThree, color: string, renderOrder: number): GlowObj {
-	const sprite = new three.Sprite(new three.SpriteMaterial({ map: glowTexture(three), color, transparent: true, depthTest: false, depthWrite: false }));
-	sprite.renderOrder = renderOrder;
-	sprite.visible = false;
-	return sprite;
-}
-
-export type { GlowObj };

@@ -7,7 +7,7 @@ import { beforeAll, expect, test } from "vitest";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { NEAR_ENLARGEMENT } from "../derivations/offscreen-layout.js";
 import { VIEW } from "../domains/views.js";
-import { BOX, mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
+import { BOX, mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed, type TDrawnCorners } from "../../../test/polymorphic-page.js";
 
 const [SELECTED, UNLINKED] = ["selected", "unlinked"];
 const LINKED = Array.from({ length: 6 }, (_, i) => `linked-${i}`);
@@ -41,22 +41,20 @@ async function markBoxes(of: "offscreenObjects" | "searchOverlay" = "offscreenOb
 	await mounted.atRest();
 	return mounted.page.evaluate(
 		({ tag, of }) => {
-			type TVector = { x: number; y: number; applyMatrix4(m: unknown): TVector; project(camera: unknown): TVector };
-			type TChip = { pickTarget?: { updateWorldMatrix(parents: boolean, children: boolean): void; matrixWorld: unknown } };
-			const view = document.querySelector(tag) as unknown as Element & { scene: Record<string, { shown?: { objects: ReadonlySet<string> }; labels(): readonly TChip[] }> };
+			type TVector = { x: number; y: number; project(camera: unknown): TVector };
+			const view = document.querySelector(tag) as unknown as Element & { scene: Record<string, { shown?: { objects: ReadonlySet<string> }; visuals(): readonly unknown[] }> };
 			const { camera } = view.querySelector("a-scene") as Element & { camera: unknown };
 			const { THREE } = (globalThis as unknown as { AFRAME: { THREE: { Vector3: new (x: number, y: number, z: number) => TVector } } }).AFRAME;
 			const canvas = (view.querySelector("canvas") as HTMLCanvasElement).getBoundingClientRect();
 			const marks = view.scene[of];
 			if (marks === undefined) throw new Error(`the scene has no ${of}`);
 			// The chips stand in the order of their objects, before a count chip.
-			const chips = marks.labels().flatMap(({ pickTarget }) => (pickTarget === undefined ? [] : [pickTarget]));
+			const chips = marks.visuals();
 			return Object.fromEntries(
 				[...(marks.shown?.objects ?? [])].map((id, i) => {
 					const chip = chips[i];
 					if (chip === undefined) throw new Error(`the mark of ${id} has no chip`);
-					chip.updateWorldMatrix(true, false);
-					const corners = [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].map((y) => new THREE.Vector3(x, y, 0).applyMatrix4(chip.matrixWorld).project(camera)));
+					const corners = (globalThis as unknown as TDrawnCorners).drawnCorners(chip).map(({ x, y, z }) => new THREE.Vector3(x, y, z).project(camera));
 					const xs = corners.map(({ x }) => canvas.left + ((x + 1) / 2) * canvas.width);
 					const ys = corners.map(({ y }) => canvas.top + ((1 - y) / 2) * canvas.height);
 					const hundredth = (px: number): number => Math.round(px * 100) / 100;
@@ -67,6 +65,8 @@ async function markBoxes(of: "offscreenObjects" | "searchOverlay" = "offscreenOb
 		{ tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, of },
 	);
 }
+/** How far a chip's edge is drawn beyond its body, which is what is placed within the picture. */
+const HAIRLINE_PX = 1;
 /** The pairs of `boxes` that overlap. */
 const overlaps = (boxes: readonly TPixelBox[]): TPixelBox[][] =>
 	boxes.flatMap((a, i) => boxes.slice(i + 1).flatMap((b) => (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom ? [[a, b]] : [])));
@@ -125,7 +125,8 @@ test("draws each mark whole inside the picture, clear of the others and of what 
 		const byId = await markBoxes();
 		const boxes = Object.values(byId);
 		expect(boxes).toHaveLength(LINKED.length);
-		for (const box of boxes) expect([box.left >= x, box.right <= x + w, box.top >= y, box.bottom <= y + h], JSON.stringify(box)).toEqual([true, true, true, true]);
+		for (const box of boxes)
+			expect([box.left >= x - HAIRLINE_PX, box.right <= x + w + HAIRLINE_PX, box.top >= y, box.bottom <= y + h], JSON.stringify(box)).toEqual([true, true, true, true]);
 		const over = await mounted.page.evaluate(
 			(tag) =>
 				["#polymorphic-info:not([hidden])", "#polymorphic-compass"].map((part) => {
@@ -165,7 +166,7 @@ test("draws the marks at the edge of a view that takes another size", { timeout:
 		await mounted.atRest();
 		const [{ x, w }, boxes] = [await mounted.canvasBox(), Object.values(await markBoxes())];
 		expect(boxes).toHaveLength(LINKED.length);
-		for (const { left, right } of boxes) expect([left >= x, right <= x + w], `${left} to ${right} in ${x} to ${x + w}`).toEqual([true, true]);
+		for (const { left, right } of boxes) expect([left >= x - HAIRLINE_PX, right <= x + w + HAIRLINE_PX], `${left} to ${right} in ${x} to ${x + w}`).toEqual([true, true]);
 	} finally {
 		await mounted.takeWidth(BOX.width);
 		await mounted.atRest();

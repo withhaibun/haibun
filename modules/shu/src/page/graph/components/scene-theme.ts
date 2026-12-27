@@ -13,7 +13,6 @@ export type TScenePalette = {
 	sceneText: string;
 	nodeBorder: string;
 	badge: { surface: string; text: string };
-	fontFamily: string;
 	glowRamp: readonly string[];
 	focusEdge: string;
 	disjointEdge: string;
@@ -42,7 +41,6 @@ export const INITIAL_PALETTE: TScenePalette = {
 	sceneText: "#e6e6e6",
 	nodeBorder: "#cccccc",
 	badge: { surface: "#ffffff", text: NODE_TEXT_COLOR },
-	fontFamily: "sans-serif",
 	glowRamp: GLOW_RAMP.dark,
 	focusEdge: "#222222",
 	disjointEdge: "#c00000",
@@ -96,7 +94,6 @@ export const paletteOf = (token: TThemeToken, focusTextPx: number, monochrome: b
 		nodeBorder: monochrome ? foreground : border,
 		// A type badge is a surface of the page beside the chip, with the page's own text on it, so the pair contrasts in either theme.
 		badge: { surface: token("--shu-bg-elevated", INITIAL_PALETTE.badge.surface), text: foreground },
-		fontFamily: token("--shu-font-family", INITIAL_PALETTE.fontFamily),
 		glowRamp: monochrome ? [faded, foreground] : token("--shu-invert", "0") === "1" ? GLOW_RAMP.dark : GLOW_RAMP.light,
 		focusEdge: foreground,
 		disjointEdge: token("--shu-error", INITIAL_PALETTE.disjointEdge),

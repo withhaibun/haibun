@@ -7,7 +7,7 @@ import { beforeAll, expect, test } from "vitest";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { LABEL_ELLIPSIS, LABEL_MIN_WORDS } from "./troika-label.js";
 import { VIEW } from "../domains/views.js";
-import { mountPolymorphicPage, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
+import { mountPolymorphicPage, type TMountedPage, type TQuadFed, type TDrawnCorners } from "../../../test/polymorphic-page.js";
 
 const [TASK, UNTIMED] = ["Email", "Person"];
 // A record without a name is labelled by its id.
@@ -59,11 +59,13 @@ beforeAll(async () => {
 			type TNode = { id: string; type: string; __visual: { object: { children: { text?: string; textRenderInfo?: unknown }[] } } };
 			type TEnclosure = { box: unknown; label: { text: string; object: unknown } };
 			type TScene = { nodeMap: Map<string, TNode>; enclosureCtl: { enclosures: Map<string, TEnclosure> } };
-			const { THREE } = (globalThis as unknown as { AFRAME: { THREE: { Box3: new () => { setFromObject(o: unknown): TBox3 } } } }).AFRAME;
+			const { THREE } = (globalThis as unknown as { AFRAME: { THREE: { Box3: new () => { setFromObject(o: unknown): TBox3 & { expandByPoint(p: unknown): unknown } } } } }).AFRAME;
 			const { scene } = document.querySelector(view) as unknown as { scene: TScene };
 			// What an object draws, measured by the library from the object and everything it holds.
-			const covered = (object: unknown): TRect => {
-				const { min, max } = new THREE.Box3().setFromObject(object);
+			const covered = (object: unknown, corners: readonly unknown[] = []): TRect => {
+				const box = new THREE.Box3().setFromObject(object);
+				for (const corner of corners) box.expandByPoint(corner);
+				const { min, max } = box;
 				return { z: [min.z, max.z], y: [min.y, max.y] };
 			};
 			const onScreen = (selector: string): TRect => {
@@ -77,7 +79,7 @@ beforeAll(async () => {
 			const enclosures = [...scene.enclosureCtl.enclosures.entries()];
 			return {
 				drawn: label?.text ?? "",
-				marks: nodes.map((n) => ({ name: n.id, ...covered(n.__visual.object) })),
+				marks: nodes.map((n) => ({ name: n.id, ...covered(n.__visual.object, (globalThis as unknown as TDrawnCorners).drawnCorners(n.__visual)) })),
 				titles: enclosures.map(([, { label: heading }]) => ({ name: heading.text, ...covered(heading.object) })),
 				groups: enclosures.map(([key, { box }]) => ({ name: key, ...covered(box), members: nodes.filter((n) => n.type === key).map((n) => n.id) })),
 				screen: {

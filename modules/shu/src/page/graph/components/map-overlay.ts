@@ -64,7 +64,6 @@ function makeShapeFill(T: MapThree, polygon: TProjectedPolygon, color: string, o
 	const material = new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: T.DoubleSide });
 	const mesh = new T.Mesh(geometry, material);
 	mesh.position.set(0, 0, z);
-	mesh.raycast = () => undefined;
 	mesh.renderOrder = ENCLOSURE_RENDER_ORDER;
 	return mesh;
 }

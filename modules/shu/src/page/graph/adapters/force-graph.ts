@@ -7,15 +7,12 @@ import type { FGLink, FGNode } from "../domains/graph-types.js";
 import type { TGraphEnginePacing, TSceneCamera } from "../ports.js";
 import type { TAframeScene } from "./frame-loop.js";
 
-export type Bbox = { x: [number, number]; y: [number, number]; z: [number, number] };
-
 /** The subset of the ForceGraphVR API the scene drives; exported so the host can type its delegated `graph` accessor. */
 export interface FGInstance {
 	graphData(data: { nodes: FGNode[]; links: FGLink[] }): FGInstance;
 	width(w: number): FGInstance;
 	height(h: number): FGInstance;
 	backgroundColor(color: string): FGInstance;
-	nodeLabel(fn: (n: FGNode) => string): FGInstance;
 	nodeThreeObject(fn: (n: FGNode) => unknown): FGInstance;
 	linkWidth(w: number | ((l: FGLink) => number)): FGInstance;
 	linkVisibility(fn: (l: FGLink) => boolean): FGInstance;
@@ -28,16 +25,11 @@ export interface FGInstance {
 	cooldownTime(ms: number): FGInstance;
 	onEngineStop(fn: () => void): FGInstance;
 	showNavInfo(v: boolean): FGInstance;
-	onNodeClick(fn: (n: FGNode, e?: MouseEvent) => void): FGInstance;
-	onNodeHover(fn: (n: FGNode | null, prev: FGNode | null) => void): FGInstance;
-	onLinkHover(fn: (l: FGLink | null, prev: FGLink | null) => void): FGInstance;
-	onLinkClick(fn: (l: FGLink) => void): FGInstance;
 	linkDirectionalParticleWidth(w: number): FGInstance;
 	linkDirectionalParticleColor(fn: (l: FGLink) => string): FGInstance;
 	emitParticle(l: FGLink): FGInstance;
 	d3Force(name: string, force?: unknown): { strength(s: number | (() => number)): unknown } | undefined | FGInstance;
 	d3ReheatSimulation(): FGInstance;
-	getGraphBbox(): Bbox | null;
 }
 
 /** The slice of the renderer this scene drives: its size, its pixel ratio, its canvas, and whether it is presenting in VR. */

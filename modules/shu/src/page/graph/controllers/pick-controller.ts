@@ -1,12 +1,14 @@
 /**
- * The pick controller of a graph scene: which node a press, a click or a projection names, and a node's drag. A pick casts
- * a ray from the pointer through the camera against each node's pick target at its resting size; a projection runs the
+ * The pick controller of a graph scene: which node or edge a press, a click, a hover or a projection names, and a node's drag. A pick casts
+ * a ray from the pointer through the camera, and reads where it crosses each node's mark, from the place and the size the graph holds for the node rather than from
+ * what was drawn last, so it is right between two frames; a projection runs the
  * same camera the other way, so a pick lands on the node a projection names. The drag machine holds a drag's states and
  * pins; this controller owns the pointer's events and the ray geometry it hands that machine (SH21, CA3D5).
  */
 import { NodeDrag, type NodeDragDeps } from "../machines/node-drag.js";
 import { DRAG_THRESHOLD_PX } from "../../../domains/elements.js";
-import { clientToNdc, ndcToClient, type TClientPoint } from "../derivations/project.js";
+import type { TReachingRay } from "../derivations/edge-curve.js";
+import { cameraBasis, clientToNdc, ndcToClient, type TClientPoint } from "../derivations/project.js";
 import { drawnK, isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { RenderContext } from "../components/render-context.js";
@@ -14,10 +16,8 @@ import type { RenderContext } from "../components/render-context.js";
 type Vec3 = { x: number; y: number; z: number };
 type TPlane = { setFromNormalAndCoplanarPoint(normal: Vec3, point: Vec3): unknown };
 type TRay = {
-	camera: unknown;
 	setFromCamera(coords: { x: number; y: number }, camera: unknown): void;
-	ray: { intersectPlane(plane: TPlane, target: Vec3): Vec3 | null };
-	intersectObjects(objects: unknown[], recursive?: boolean): Array<{ object: unknown }>;
+	ray: { origin: Vec3; direction: Vec3; intersectPlane(plane: TPlane, target: Vec3): Vec3 | null };
 };
 /** The slice of A-Frame's THREE a pick constructs: a ray from the pointer, the plane a drag slides along, and the points
  *  a projection carries through the camera. */
@@ -28,51 +28,19 @@ export type TPickThree = {
 	Vector3: new (x?: number, y?: number, z?: number) => Vec3 & { set(x: number, y: number, z: number): void; project(camera: unknown): Vec3 };
 };
 
-/** The pick-target side: the fields a pick writes, and the matrix it must re-derive. */
-export type TPickObject = {
-	position?: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
-	scale: { x: number; y: number; set(x: number, y: number, z: number): void };
-	updateMatrixWorld?: (force?: boolean) => void;
-};
-/** The node side: the engine's position of the node, and its resting size. */
-type TPickNode = { x: number; y: number; z: number; baseScale?: { x: number; y: number } };
-/** The scale the node's mark rests at: as it was built, or as large as the resting picture draws it for its label to be read. */
-const restingScale = (n: FGNode): TPickNode["baseScale"] => {
-	const k = drawnK(n, n.__restK ?? 1);
-	return n.__baseScale && { x: n.__baseScale.x * k, y: n.__baseScale.y * k };
-};
+/** The multiplier the node's mark rests at: as large as the resting picture draws it for its label to be read. */
+const restingK = (n: FGNode): number => (n.__baseScale === undefined ? 1 : drawnK(n, n.__restK ?? 1));
 /** The render order the node's mark is drawn at. */
 const drawnAt = ({ __visual }: FGNode): number => __visual?.object.renderOrder ?? 0;
-/** A scale to put back after the raycast: the live magnify, replaced by the resting size while picking. */
-type TScaleRestore = { x: number; y: number };
+/** The plane of the lanes, whose right is later time (z) and whose up is y. */
+const LANES = { right: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 } } as const;
+/** How far from an edge's line, in client pixels, a pointer still picks it, since a line is often thinner than a pixel. */
+const EDGE_REACH_PX = 3;
+const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
+const cross = (a: Vec3, b: Vec3): Vec3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
 
-/**
- * Point `object` at the node's engine coordinates and its resting size, then re-derive its matrix. Returns the scale the
- * caller restores after the raycast (the live magnify), or null when the object kept its size.
- *
- * A raycast reads an object's matrix, which the next render derives from the fields the layout and the magnify write, so
- * between a write and the next frame the matrix is one frame behind and a pick misses every node. The matrix is
- * re-derived on every pick, whether or not anything moved. Picking at the resting size keeps a magnified node's hittable
- * area from growing with its pop, which would capture presses aimed around it.
- */
-export function syncPickTarget(object: TPickObject, node: TPickNode): TScaleRestore | null {
-	const { x, y, z } = node;
-	if (object.position && (object.position.x !== x || object.position.y !== y || object.position.z !== z)) object.position.set(x, y, z);
-	let restore: TScaleRestore | null = null;
-	const base = node.baseScale;
-	if (base && (object.scale.x !== base.x || object.scale.y !== base.y)) {
-		restore = { x: object.scale.x, y: object.scale.y };
-		object.scale.set(base.x, base.y, 1);
-	}
-	object.updateMatrixWorld?.(true);
-	return restore;
-}
-
-/** Put a magnified scale back after the raycast, re-deriving the matrix so the next frame draws the pop unchanged. */
-export function restorePickTarget(object: TPickObject, scale: TScaleRestore): void {
-	object.scale.set(scale.x, scale.y, 1);
-	object.updateMatrixWorld?.(true);
-}
+/** What the pointer is on: a node, or an edge where it is on no node. */
+export type TPicked = { node?: FGNode; edge?: FGLink };
 
 type TPickControllerDeps = {
 	world: RenderContext<FGNode, FGLink>;
@@ -81,10 +49,12 @@ type TPickControllerDeps = {
 	drag: Omit<NodeDragDeps, "pick" | "makePlane" | "planeHit" | "nodes" | "setControlsEnabled">;
 	/** Whether a layout tween owns the nodes, so a press doesn't start a drag. */
 	tweening: () => boolean;
-	/** A click that didn't move past the drag threshold: on the node the press picked, or on empty space. */
-	clicked: (node: FGNode | undefined, e: MouseEvent) => void;
+	/** A click that didn't move past the drag threshold: on the node or the edge the press picked, or on empty space. */
+	clicked: (picked: TPicked, e: MouseEvent) => void;
 	/** The pointer moved, on a node, or on empty space or during a drag when undefined. */
 	hovered?: (node: FGNode | undefined, e?: PointerEvent) => void;
+	/** The pointer came onto an edge, or left it for none. */
+	edgeHovered: (edge: FGLink | undefined) => void;
 	/** The pointer left the canvas, so a hover it caused ends. */
 	left: () => void;
 	markDirty: (cause: TWakeCause) => void;
@@ -93,14 +63,13 @@ type TPickControllerDeps = {
 
 export class PickController {
 	readonly drag: NodeDrag;
-	/** Whether a pointer is over the canvas: a hover counts only then, since the cursor raycasts its last position. */
-	#pointerOver = false;
-	#lastCanvasPos: { left: number; top: number; width: number; height: number } | undefined;
+	#hoveredEdge: FGLink | undefined;
+	#lastCanvasSize: { width: number; height: number } | undefined;
 
 	constructor(private readonly deps: TPickControllerDeps) {
 		this.drag = new NodeDrag({
 			...deps.drag,
-			pick: (e) => this.#pickNodeAt(e),
+			pick: (e) => this.pickAt(e).node,
 			makePlane: (n) => this.#dragPlaneFor(n),
 			planeHit: (e, plane) => (plane ? this.#pointerPlaneHit(e, plane as TPlane) : null),
 			nodes: () => deps.world.nodeMap.values(),
@@ -111,22 +80,18 @@ export class PickController {
 		});
 	}
 
-	get pointerOver(): boolean {
-		return this.#pointerOver;
-	}
-
 	/** Attach the pointer's events to the canvas: a click opens the node its press picked, and a press on a node drags it. */
 	attach(canvas: HTMLCanvasElement): void {
-		let pressed: { x: number; y: number; node: FGNode | undefined } | null = null;
+		let pressed: { x: number; y: number; picked: TPicked } | null = null;
 		// The pick runs at the press, because document click listeners run before this one and can move the camera.
 		const onPress = (e: PointerEvent) => {
-			pressed = { x: e.clientX, y: e.clientY, node: this.#pickNodeAt(e) };
+			pressed = { x: e.clientX, y: e.clientY, picked: this.pickAt(e) };
 		};
 		const onClick = (e: MouseEvent) => {
 			const press = pressed;
 			pressed = null;
 			if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) > DRAG_THRESHOLD_PX) return;
-			this.deps.clicked(press.node, e);
+			this.deps.clicked(press.picked, e);
 		};
 		// Ctrl/meta is the camera's modifier: a modified press orbits, even over a chip, so a dense graph leaves a pixel from
 		// which the camera rotates. A press during a tween or a drag is ignored.
@@ -140,22 +105,19 @@ export class PickController {
 				// A synthetic pointer lacks a capturable id; the drag then stays within the canvas.
 			}
 		};
-		// Any move over the canvas shows the pointer is there: an enter misses a page that loads under the pointer.
 		const onMove = (e: PointerEvent) => {
-			this.#pointerOver = true;
 			this.deps.markDirty("pointer");
 			// A mark at the picture's edge is drawn over the nodes, so what the pointer is on changes while the node under it doesn't.
-			if (this.drag.dragging || this.deps.tweening()) this.deps.hovered?.(undefined);
-			else this.deps.hovered?.(this.#pickNodeAt(e), e);
+			const held = this.drag.dragging || this.deps.tweening();
+			const { node, edge } = held ? {} : this.pickAt(e);
+			this.#hoverEdge(edge);
+			this.deps.hovered?.(node, held ? undefined : e);
 			this.drag.move(e);
 		};
 		const onUp = () => this.drag.up();
-		const onEnter = () => {
-			this.#pointerOver = true;
-			this.deps.markDirty("pointer");
-		};
+		const onEnter = () => this.deps.markDirty("pointer");
 		const onLeave = () => {
-			this.#pointerOver = false;
+			this.#hoverEdge(undefined);
 			this.deps.markDirty("focus"); // draw the hover magnify easing out after the pointer leaves
 			this.deps.left();
 		};
@@ -189,57 +151,37 @@ export class PickController {
 	}
 
 	/**
-	 * A-Frame's cursor caches the canvas bounds and refreshes them on a window resize or scroll, or a debounced renderer
-	 * resize, all of which miss a column's change of layout, so picks would land offset. Write the fresh bounds into the
-	 * cursors, and emit the renderer resize for anything else listening.
-	 */
-	refreshBounds(): void {
-		const { sceneEl, canvas } = this.deps.world;
-		if (!sceneEl || !canvas) return;
-		const bounds = canvas.getBoundingClientRect();
-		type CursorEl = HTMLElement & { components?: { cursor?: { canvasBounds: DOMRect } } };
-		for (const el of Array.from(sceneEl.querySelectorAll<CursorEl>("[cursor]"))) {
-			const cursor = el.components?.cursor;
-			if (cursor) cursor.canvasBounds = bounds;
-		}
-		sceneEl.emit("rendererresize", null, false);
-	}
-
-	/**
 	 * Compare the canvas's place with the last sample, in whole pixels so subpixel jitter doesn't refresh in a loop. A move
-	 * (a strip scrolled, a column opened) refreshes the pick bounds, and returns whether the size changed too, which the
+	 * (a strip scrolled, a column opened) needs nothing, since a pick reads the canvas's place itself. Returns whether the size changed, which the
 	 * scene draws again at its new aspect.
 	 */
 	canvasResized(): boolean {
 		const canvas = this.deps.world.canvas;
 		if (!canvas) return false;
 		const b = canvas.getBoundingClientRect();
-		const r = { left: Math.round(b.left), top: Math.round(b.top), width: Math.round(b.width), height: Math.round(b.height) };
-		const prev = this.#lastCanvasPos;
-		this.#lastCanvasPos = r;
-		if (!prev || (prev.left === r.left && prev.top === r.top && prev.width === r.width && prev.height === r.height)) return false;
-		this.refreshBounds();
-		return prev.width !== r.width || prev.height !== r.height;
+		const r = { width: Math.round(b.width), height: Math.round(b.height) };
+		const prev = this.#lastCanvasSize;
+		this.#lastCanvasSize = r;
+		return prev !== undefined && (prev.width !== r.width || prev.height !== r.height);
 	}
 
 	/** A ray from the pointer through the camera, built from a current camera matrix: a pick can run between frames, after
 	 *  a reframe the render hasn't drawn, and a stale matrix misses every node. */
-	#pointerRay(e: MouseEvent): TRay | null {
+	#pointerRay(e: TClientPoint): TRay | null {
 		const T = this.deps.three();
 		const { canvas, camera } = this.deps.world;
 		if (!T || !canvas || !camera) return null;
 		camera.updateMatrixWorld?.(true);
-		const n = clientToNdc({ x: e.clientX, y: e.clientY }, canvas.getBoundingClientRect());
+		const n = clientToNdc(e, canvas.getBoundingClientRect());
 		const ray = new T.Raycaster();
 		ray.setFromCamera(new T.Vector2(n.x, n.y), camera);
-		ray.camera = camera; // Sprite.raycast needs the camera reference (billboard math)
 		return ray;
 	}
 
 	/** Where the pointer ray crosses the plane, in graph coordinates, or null when the ray misses it at a grazing angle. */
 	#pointerPlaneHit(e: MouseEvent, plane: TPlane): Vec3 | null {
 		const T = this.deps.three();
-		const ray = this.#pointerRay(e);
+		const ray = this.#pointerRay({ x: e.clientX, y: e.clientY });
 		return T && ray ? ray.ray.intersectPlane(plane, new T.Vector3()) : null;
 	}
 
@@ -252,25 +194,57 @@ export class PickController {
 		return this.#pointerPlaneHit(e, ground);
 	}
 
-	/** The node whose pick target is under the pointer, cast at the press so a drag or an orbit never waits on the cursor's
-	 *  hover, against each node's mark at the size it rests at, so a focused node's pop never widens its grab zone, and an enlarged label is
-	 *  picked where it is drawn. */
-	#pickNodeAt(e: MouseEvent): FGNode | undefined {
-		const ray = this.#pointerRay(e);
-		if (!ray) return undefined;
-		const targetToNode = new Map<unknown, FGNode>();
-		const restore: Array<[TPickObject, TScaleRestore]> = [];
-		for (const n of this.deps.world.nodeMap.values()) {
-			const visual = n.__visual;
-			if (!visual || !isPlaced(n)) continue;
-			targetToNode.set(visual.pickTarget, n);
-			const magnified = syncPickTarget(visual.object as TPickObject, { x: n.x, y: n.y, z: n.z, baseScale: restingScale(n) });
-			if (magnified) restore.push([visual.object as TPickObject, magnified]);
+	#hoverEdge(edge: FGLink | undefined): void {
+		if (edge === this.#hoveredEdge) return;
+		this.#hoveredEdge = edge;
+		this.deps.edgeHovered(edge);
+	}
+
+	/** What the pointer is on, read at the press so a drag or an orbit never waits on a hover: the node whose mark is under it, or else the edge whose line it is on. */
+	pickAt(e: MouseEvent): TPicked {
+		const at = { x: e.clientX, y: e.clientY };
+		const [ray, beside] = [this.#pointerRay(at)?.ray, this.#pointerRay({ ...at, x: at.x + EDGE_REACH_PX })?.ray];
+		if (ray === undefined || beside === undefined) return {};
+		const node = this.#nodeOn(ray.origin, ray.direction);
+		if (node !== undefined) return { node };
+		const share = dot(beside.direction, ray.direction);
+		const edge = this.#edgeOn({ origin: ray.origin, along: ray.direction, reach: Math.sqrt(Math.max(0, 1 - share * share)) / share });
+		return edge === undefined ? {} : { edge };
+	}
+
+	/** The node whose mark the ray crosses at the size the mark rests at, so a focused node's pop never widens its grab zone, and an enlarged label is
+	 *  picked where it is drawn. The scene draws its marks by their render order, whatever their depth, so the mark on top is the one picked: of one order, the nearest. */
+	#nodeOn(origin: Vec3, along: Vec3): FGNode | undefined {
+		const matrix = this.deps.world.camera?.matrixWorld;
+		if (matrix === undefined) return undefined;
+		const planes = [cameraBasis(matrix.elements), LANES].map(({ right, up }) => {
+			const normal = cross(right, up);
+			return { right, up, normal, closing: dot(normal, along) };
+		});
+		let top: { node: FGNode; order: number; at: number } | undefined;
+		for (const node of this.deps.world.nodeMap.values()) {
+			const { __visual: visual } = node;
+			const plane = planes[visual?.onLanes ? 1 : 0];
+			if (visual === undefined || !isPlaced(node) || plane === undefined || plane.closing === 0) continue;
+			const { right, up, normal, closing } = plane;
+			const [x, y, z] = [origin.x - node.x, origin.y - node.y, origin.z - node.z];
+			const at = -(x * normal.x + y * normal.y + z * normal.z) / closing;
+			const order = drawnAt(node);
+			if (at <= 0 || (top !== undefined && (order < top.order || (order === top.order && at >= top.at)))) continue;
+			const [hx, hy, hz] = [x + along.x * at, y + along.y * at, z + along.z * at];
+			if (visual.covers(hx * right.x + hy * right.y + hz * right.z, hx * up.x + hy * up.y + hz * up.z, restingK(node))) top = { node, order, at };
 		}
-		const under = ray.intersectObjects([...targetToNode.keys()], false).flatMap(({ object }) => targetToNode.get(object) ?? []);
-		for (const [object, scale] of restore) restorePickTarget(object, scale);
-		// The scene draws its marks by their render order, whatever their depth, so the mark on top is the one picked: of one order, the nearest.
-		return under.reduce<FGNode | undefined>((top, n) => (top === undefined || drawnAt(n) > drawnAt(top) ? n : top), undefined);
+		return top?.node;
+	}
+
+	/** The nearest edge whose line the ray is on. */
+	#edgeOn(ray: TReachingRay): FGLink | undefined {
+		let nearest: { edge: FGLink; at: number } | undefined;
+		for (const edge of this.deps.world.currentLinks) {
+			const at = edge.__edge?.passedAt(ray);
+			if (at !== undefined && (nearest === undefined || at < nearest.at)) nearest = { edge, at };
+		}
+		return nearest?.edge;
 	}
 
 	/** The camera-facing plane through a node, fixed at the press: the surface a drag slides the node along. Null before the

@@ -12,14 +12,18 @@
  */
 import { beforeAll, expect, test } from "vitest";
 import { SHU_EVENT } from "../../../domains/elements.js";
+import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
 import type { TPaneOpen } from "../../derivations/pane-kinds.js";
-import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
+import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
 
 const IDS = ["n-a", "n-b", "n-c", "n-d"];
 /** How far the engine moves every node, in world units, before a frame draws it there. */
 const MOVED = { x: 25, y: 15 };
 
 type TPicked = { id: string; x: number; y: number; opened: string | null };
+
+/** The edges the scene draws, each with the curve it runs on. */
+type TDrawnView = { scene: { currentLinks: Array<{ __curve?: { getPoint(u: number): { x: number; y: number; z: number } } }> } };
 
 let mounted: TMountedPage;
 
@@ -84,4 +88,52 @@ test("between frames: after the engine moves nodes and before any render, a pres
 	const picked = await mounted.page.evaluate(pressEach, { moved: MOVED, opening: SHU_EVENT.PANE_OPEN });
 	expect(mounted.errors(), `page errors: ${mounted.errors().join("; ")}`).toEqual([]);
 	for (const p of picked) expect(p.opened, `${p.id} at (${p.x.toFixed(0)},${p.y.toFixed(0)}), stale sprite transform?`).toBe(p.id);
+});
+
+test("a press where each node draws still opens it after the canvas moves on the page without a change of size", { timeout: 30_000 }, async () => {
+	await mounted.page.evaluate(() => {
+		(document.querySelector("#box") as HTMLElement).style.left = "150px";
+	});
+	const picked = await mounted.page.evaluate(pressEach, { moved: { x: 0, y: 0 }, opening: SHU_EVENT.PANE_OPEN });
+	for (const p of picked) expect(p.opened, `${p.id} at (${p.x.toFixed(0)},${p.y.toFixed(0)})`).toBe(p.id);
+});
+
+test("no raycaster of A-Frame's intersects the graph: the scene picks from what it holds, when the pointer moves or presses", { timeout: 30_000 }, async () => {
+	const cast = await mounted.page.evaluate(() => {
+		type TRaycaster = { components: { raycaster: { objects: unknown[]; refreshObjects(): void } } };
+		const casters = [...document.querySelectorAll("shu-polymorphic-graph-view [raycaster]")] as unknown as TRaycaster[];
+		return casters.map(({ components: { raycaster } }) => {
+			raycaster.refreshObjects();
+			return raycaster.objects.length;
+		});
+	});
+	expect(cast.length, "the scene has A-Frame's pointer").toBeGreaterThan(0);
+	expect(new Set(cast)).toEqual(new Set([0]));
+});
+
+test("a pointer on an edge's line states the edge, and a click there opens what it states", { timeout: 60_000 }, async () => {
+	const [from, to] = ["n-a", "n-b"];
+	await mounted.feed([...quadsNamed(IDS), { ...quadsNamed([from])[0], predicate: "inReplyTo", object: to, objectType: "Email" } as TQuadFed]);
+	await mounted.scene((scene) => scene.fitGraph());
+	await mounted.atRest();
+	await mounted.page.waitForFunction(() => (document.querySelector("shu-polymorphic-graph-view") as unknown as TDrawnView).scene.currentLinks[0]?.__curve !== undefined);
+	const on = await mounted.page.evaluate((chosen) => {
+		type TVector = { x: number; y: number; project(camera: unknown): TVector };
+		const view = document.querySelector("shu-polymorphic-graph-view") as unknown as Element & TDrawnView;
+		const canvas = view.querySelector("canvas") as HTMLCanvasElement;
+		const { camera } = view.querySelector("a-scene") as Element & { camera: unknown };
+		const THREE = (globalThis as unknown as { AFRAME: { THREE: { Vector3: new (x: number, y: number, z: number) => TVector } } }).AFRAME.THREE;
+		const { x, y, z } = view.scene.currentLinks[0]?.__curve?.getPoint(0.5) ?? { x: Number.NaN, y: 0, z: 0 };
+		const ndc = new THREE.Vector3(x, y, z).project(camera);
+		const shown = canvas.getBoundingClientRect();
+		document.addEventListener(chosen, (e) => Object.assign(globalThis, { chosenEdge: (e as CustomEvent<{ predicate: string }>).detail.predicate }));
+		return { x: shown.left + ((ndc.x + 1) / 2) * shown.width, y: shown.top + ((1 - ndc.y) / 2) * shown.height };
+	}, GRAPH_SCENE_EVENT.EDGE_CHOSEN);
+	await mounted.page.mouse.move(on.x, on.y);
+	await expect
+		.poll(() => mounted.page.evaluate(() => (document.querySelector("shu-polymorphic-graph-view #polymorphic-info:not([hidden])") as HTMLElement | null)?.textContent ?? ""))
+		.toContain("inReplyTo");
+	await mounted.page.mouse.click(on.x, on.y);
+	await expect.poll(() => mounted.page.evaluate("globalThis.chosenEdge")).toBe("inReplyTo");
+	expect(mounted.errors()).toEqual([]);
 });

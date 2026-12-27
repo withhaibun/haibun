@@ -23,6 +23,7 @@ const unseen: TScenePointerDeps["offscreen"] = { show: () => undefined, leave: (
 function pointerOf(patch: Partial<TScenePointerDeps> = {}) {
 	const calls = {
 		opened: [] as string[],
+		edges: [] as string[],
 		focus: 0,
 		info: [] as Array<string | null>,
 		hidden: 0,
@@ -57,6 +58,7 @@ function pointerOf(patch: Partial<TScenePointerDeps> = {}) {
 		updateHoverInfo: (n) => void calls.info.push(n?.id ?? null),
 		applyFocus: () => void calls.focus++,
 		open: (n) => void calls.opened.push(n.id),
+		openEdge: ({ predicate }) => void calls.edges.push(predicate),
 		groundPressed: () => void calls.ground++,
 		releaseDataPin: (id) => void calls.dataPins.push(id),
 		pinByUser: (id) => void calls.userPins.push(id),
@@ -105,20 +107,30 @@ describe("ScenePointer", () => {
 			const { pointer, hover, calls } = pointerOf(patch);
 			pointer.hovered(undefined, AT);
 			expect(hover()).toBe("b");
-			pointer.clicked(placed("a"), AT);
+			pointer.clicked({ node: placed("a") }, AT);
 			expect(calls.opened, "a mark is drawn over the node under the pointer").toEqual(["b"]);
 		}
 	});
 
 	it("opens the node a click names", () => {
 		const { pointer, calls } = pointerOf();
-		pointer.clicked(placed("a"), AT);
+		pointer.clicked({ node: placed("a") }, AT);
 		expect(calls.opened).toEqual(["a"]);
+	});
+
+	it("opens what an edge states on a click on its line, rather than the region behind it, and nothing of it where a mark covers the line", () => {
+		const edge = { source: "a", target: "b", predicate: "knows" };
+		const { pointer, calls } = pointerOf({ pickRegion: () => placed("b") });
+		pointer.clicked({ edge }, AT);
+		expect([calls.edges, calls.opened]).toEqual([["knows"], []]);
+		const covered = pointerOf({ found: markOf("b") });
+		covered.pointer.clicked({ edge }, AT);
+		expect([covered.calls.edges, covered.calls.opened]).toEqual([[], ["b"]]);
 	});
 
 	it("hides the marks on a click that names no node, and reports a press on the ground", () => {
 		const { pointer, calls } = pointerOf();
-		pointer.clicked(undefined, {} as MouseEvent);
+		pointer.clicked({}, {} as MouseEvent);
 		expect([calls.hidden, calls.opened, calls.ground]).toEqual([1, [], 1]);
 	});
 

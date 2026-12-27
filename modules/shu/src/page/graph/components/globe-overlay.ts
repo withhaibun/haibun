@@ -131,7 +131,6 @@ export class GlobeOverlay {
 			const { mesh, replaced } = this.#columns.update(items);
 			if (replaced !== undefined) columns.remove(replaced);
 			if (mesh !== undefined && !columns.children.includes(mesh)) {
-				mesh.raycast = () => undefined;
 				columns.add(mesh);
 			}
 			this.#drawnCellCount = items.length;

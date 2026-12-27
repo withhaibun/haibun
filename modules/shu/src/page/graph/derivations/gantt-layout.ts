@@ -21,7 +21,7 @@ export const GANTT_BAR_H = 8; // duration-bar height (< GANTT_ROW_H so rows stay
 export const GANTT_SECTION_REACH = GANTT_BAR_H / 2 + ENCLOSURE_PAD;
 /** The world-units from the last row of a section to the first of the next, which hold both boxes' reach and the next one's title. */
 export const GANTT_SECTION_GAP = GANTT_SECTION_REACH * 2 + ENCLOSURE_TITLE_BAND;
-export const GANTT_BAR_D = 6; // duration-bar depth: a genuine 3D box (orbits to real volume), not a flat slab
+export const GANTT_BAR_D = 6; // depth of the ghost box around a dragged bar
 export const GANTT_MIN_BAR_W = 4; // floor so a zero/short-duration task still shows a clickable bar
 export const GANTT_LABEL_INSET = 2; // nudge the label in from the bar's start edge so the text stays inside the box
 export const GANTT_GHOST_PAD = 1.5; // drag-outline grows the bar dims by this so the wireframe reads around (not on) the bar

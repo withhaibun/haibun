@@ -25,7 +25,8 @@ function scaleSet(this: { x: number; y: number }, x: number, y: number): void {
 const visual = (): NodeVisual => {
 	const v = {
 		object: { renderOrder: 0, scale: { x: 1, y: 1, set: scaleSet } } as never,
-		pickTarget: {} as never,
+		onLanes: false,
+		covers: () => false,
 		hasHighlight: false,
 		layingOut: false,
 		opacity: 1,

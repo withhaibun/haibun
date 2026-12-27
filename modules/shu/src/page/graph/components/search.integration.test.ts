@@ -8,7 +8,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "playwright";
-import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
+import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TDrawnCorners } from "../../../test/polymorphic-page.js";
 import { beforeAll, expect, test } from "vitest";
 
 const IDS = ["trail-a", "trail-b", "dock-c"] as const;
@@ -73,27 +73,28 @@ const drawnBoxes = (mounted: TMountedPage, words: string, ids: readonly string[]
 		({ view, words, ids }) => {
 			type TVec3 = { project(camera: unknown): { x: number; y: number; z: number } };
 			type TPoint = { x: number; y: number; z: number };
-			type TBox3 = { min: TPoint; max: TPoint; setFromObject(object: unknown): TBox3; union(other: TBox3): TBox3; isEmpty(): boolean };
+			type TBox3 = { min: TPoint; max: TPoint; setFromObject(object: unknown): TBox3; setFromPoints(points: TPoint[]): TBox3; union(other: TBox3): TBox3; isEmpty(): boolean };
 			type TObject = { isMesh?: boolean; text?: string; parent?: TObject; traverse(fn: (o: TObject) => void): void };
-			type TNode = { id: string; __visual?: { object: unknown } };
+			type TVisual = { object: unknown };
+			type TNode = { id: string; __visual?: TVisual };
 			const { THREE } = (globalThis as unknown as { AFRAME: { THREE: { Box3: new () => TBox3; Vector3: new (x: number, y: number, z: number) => TVec3 } } }).AFRAME;
-			const viewEl = document.querySelector(view) as (HTMLElement & { scene?: { nodeMap: Map<string, TNode> } }) | null;
+			const viewEl = document.querySelector(view) as (HTMLElement & { scene?: { nodeMap: Map<string, TNode>; searchOverlay: { visuals(): readonly TVisual[] } } }) | null;
 			const frame = viewEl?.querySelector("a-scene") as (Element & { object3D: TObject; camera: unknown }) | null;
 			const surface = viewEl?.querySelector("canvas")?.getBoundingClientRect();
 			if (viewEl?.scene === undefined || frame === null || surface === undefined) throw new Error(`${view} draws no scene and canvas to measure`);
-			const meshesOf = (object: unknown): TBox3 | null => {
-				let held: TBox3 | null = null;
-				(object as TObject | undefined)?.traverse((o) => {
+			const meshesOf = (visual: TVisual): TBox3 => {
+				let held = new THREE.Box3().setFromPoints((globalThis as unknown as TDrawnCorners).drawnCorners(visual));
+				(visual.object as TObject).traverse((o) => {
 					if (o.isMesh !== true) return;
 					const box = new THREE.Box3().setFromObject(o);
-					if (!box.isEmpty()) held = held === null ? box : held.union(box);
+					if (!box.isEmpty()) held = held.union(box);
 				});
 				return held;
 			};
 			// The box of what an object draws: every corner of it through the camera, so the box is the picture's, not the layout's.
-			const drawnBy = (object: unknown): TPixelBox | null => {
-				const held = meshesOf(object);
-				if (held === null) return null;
+			const drawnBy = (visual: TVisual | undefined): TPixelBox | null => {
+				if (visual === undefined) return null;
+				const held = meshesOf(visual);
 				const [lo, hi] = [
 					{ x: Infinity, y: Infinity },
 					{ x: -Infinity, y: -Infinity },
@@ -110,17 +111,17 @@ const drawnBoxes = (mounted: TMountedPage, words: string, ids: readonly string[]
 						}
 				return { left: lo.x, top: lo.y, right: hi.x, bottom: hi.y };
 			};
-			/** The chip that reads `label`: the object that holds its text, which holds the chip's frame and background. */
-			const chipReading = (label: string): TObject | undefined => {
+			/** The chip that reads `label`: the one whose object holds its text and the chip's frame. */
+			const chipReading = (label: string): TVisual | undefined => {
 				let found: TObject | undefined;
 				frame.object3D.traverse((o) => {
 					if (found === undefined && o.text === label) found = o.parent;
 				});
-				return found;
+				return viewEl.scene?.searchOverlay.visuals().find(({ object }) => object === found);
 			};
 			const marks: Record<string, TPixelBox> = {};
 			for (const id of ids) {
-				const box = drawnBy(viewEl.scene.nodeMap.get(id)?.__visual?.object);
+				const box = drawnBy(viewEl.scene.nodeMap.get(id)?.__visual);
 				if (box !== null) marks[id] = box;
 			}
 			return {

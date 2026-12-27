@@ -61,7 +61,6 @@ export class GanttOverlay {
 		const geometry = new T.BufferGeometry();
 		geometry.setAttribute("position", new T.Float32BufferAttribute(points, 3));
 		const lines = new T.LineSegments(geometry, new T.LineBasicMaterial({ color: this.deps.colors().accent, transparent: true, opacity: 0.7, depthWrite: false }));
-		lines.raycast = () => undefined;
 		lines.renderOrder = ENCLOSURE_RENDER_ORDER;
 		group.add(lines);
 		const place = (text: string, y: number, z: number): void => {
@@ -94,7 +93,6 @@ export class GanttOverlay {
 				unitEdges,
 				new T.LineBasicMaterial({ color: this.deps.colors().accent, transparent: true, opacity: 0.9, depthWrite: false, depthTest: false }),
 			);
-			edges.raycast = () => undefined;
 			edges.renderOrder = ENCLOSURE_LABEL_RENDER_ORDER;
 			const label = this.#label("");
 			const group = new T.Group();

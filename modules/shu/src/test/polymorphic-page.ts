@@ -178,18 +178,25 @@ const steadyIn = ({ ids, at }: { ids: readonly string[]; at: TInPage }): Record<
 	return same ? drawn : false;
 };
 
-/** In the page: the pixels the chip of each named node covers, from the four corners of its background as the library's camera
+/** In the page: the corners of the quads the scene draws for a mark, but for its glow, in world space, read from the arrays the graphics card draws them from. */
+const drawnCorners = (visual: unknown): TPlace[] => {
+	type TBatch = { group: { children: Array<{ instanceMatrix: { array: Float32Array } }> } };
+	const { parts } = visual as { parts: ReadonlyArray<{ mark: { soft?: boolean }; held?: { batch: TBatch; at: number } }> };
+	return parts.flatMap(({ mark, held }) => {
+		if (mark.soft || held === undefined) return [];
+		const m = held.batch.group.children[0]?.instanceMatrix.array.subarray(held.at * 16, held.at * 16 + 16) ?? new Float32Array(16);
+		const on = (row: number, x: number, y: number): number => (m[row] ?? 0) * x + (m[4 + row] ?? 0) * y + (m[12 + row] ?? 0);
+		return [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].map((y) => ({ x: on(0, x, y), y: on(1, x, y), z: on(2, x, y) })));
+	});
+};
+/** The name a page holds `drawnCorners` by, for what a test evaluates there. */
+export type TDrawnCorners = { drawnCorners: (visual: unknown) => TPlace[] };
+
+/** In the page: the pixels the chip of each named node covers, from the corners of its quads as the library's camera
  *  projects them, as it is drawn, or at the natural size a fit frames it by. It reads the picture as it stands, so a caller waits for the picture to settle first. */
 const chipsIn = ({ ids, size, at }: { ids: readonly string[]; size: TChipSize; at: TInPage }): Record<string, TPixelBox> => {
-	type TVector = { x: number; y: number; applyMatrix4(matrix: unknown): TVector; project(camera: unknown): TVector };
-	type TNode = {
-		id: string;
-		x: number;
-		y: number;
-		z: number;
-		__k?: number;
-		__visual?: { pickTarget: { matrixWorld: unknown; updateWorldMatrix(parents: boolean, children: boolean): void } };
-	};
+	type TVector = { x: number; y: number; project(camera: unknown): TVector };
+	type TNode = { id: string; x: number; y: number; z: number; __k?: number; __visual?: unknown };
 	const view = document.querySelector(at.view) as Element;
 	const scene = view.querySelector("a-scene") as Element & { camera: unknown };
 	const engine = view.querySelector("[forcegraph]") as Element & { components: { forcegraph: { forceGraph: { graphData(): { nodes: TNode[] } } } } };
@@ -198,9 +205,7 @@ const chipsIn = ({ ids, size, at }: { ids: readonly string[]; size: TChipSize; a
 	const covered: Record<string, TPixelBox> = {};
 	for (const { id, x: nx, y: ny, z: nz, __k = 1, __visual } of engine.components.forcegraph.forceGraph.graphData().nodes) {
 		if (!ids.includes(id) || __visual === undefined) continue;
-		const { pickTarget } = __visual;
-		pickTarget.updateWorldMatrix(true, false);
-		const corners = [-0.5, 0.5].flatMap((x) => [-0.5, 0.5].map((y) => new THREE.Vector3(x, y, 0).applyMatrix4(pickTarget.matrixWorld).project(scene.camera)));
+		const corners = (globalThis as unknown as TDrawnCorners).drawnCorners(__visual).map(({ x, y, z }) => new THREE.Vector3(x, y, z).project(scene.camera));
 		// A mark is scaled about its node's point, so its natural size is its distance from there over the scale it is drawn at.
 		const own = new THREE.Vector3(nx, ny, nz).project(scene.camera);
 		const k = size === "natural" ? __k : 1;
@@ -378,6 +383,7 @@ export async function openPolymorphicPage(opts: { external: boolean; box: TBox; 
 	const { url, page, requested, pageErrors, failures, close } = opened;
 	try {
 		await page.goto(url);
+		await page.evaluate(`globalThis.drawnCorners = ${String(drawnCorners)}`);
 		await page.waitForFunction(() => document.querySelector("shu-polymorphic-graph-view .view-status") !== null, undefined, { timeout: PAGE_OPEN_TIMEOUT_MS });
 		// Without an adapter the page builds no scene, so the scene's camera and canvas are never there to wait for.
 		if (!hasAdapter) return { page, requested, errors: () => pageErrors, close };

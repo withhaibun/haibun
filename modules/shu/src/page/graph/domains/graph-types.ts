@@ -1,11 +1,12 @@
 // The polymorphic graph's node/link shapes and the minimal three.js object slices they carry. Shared by the view and the
 // DataPipeline subsystem so both speak the same FGNode/FGLink without a circular import through the component.
 
+import type { TReachingRay } from "../derivations/edge-curve.js";
 import type { TBurn } from "../derivations/highlight.js";
 
 /** A scene object as this view drives it: position, scale, draw order and (where the mark has one) a material that
  *  dims it. Declared structurally so the layout, focus and pick subsystems never import a 3D library: the concrete
- *  chip and sprite implementations satisfy it. */
+ *  implementations satisfy it. */
 type V3 = { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
 export type Obj3D = {
 	position: V3;
@@ -14,28 +15,26 @@ export type Obj3D = {
 	quaternion?: { copy(q: unknown): void };
 	material?: { opacity: number; transparent: boolean };
 	children?: unknown[];
-	raycast?: () => unknown;
 	/** Parent another object to this one, as a group does its parts. */
 	add?(child: unknown): void;
 	remove?(child: unknown): void;
 };
-/** A quaternion as read for billboard orientation. */
-type QLike = { x: number; y: number; z: number; w: number };
-
 /**
  * A node's render object behind ONE uniform handle, so pick, billboard, focus dimming and the opacity readback never
- * branch on the object's concrete type. A glyph-atlas chip and a plain sprite each present this same face.
+ * branch on the kind of mark. A chip and a bar each present this same face.
  */
 export interface NodeVisual {
-	readonly object: Obj3D; // the scene object the lib renders + the magnifier scales
-	readonly pickTarget: Obj3D; // the raycast target (a chip's background quad; a sprite is itself)
+	readonly object: Obj3D; // the scene object that holds the mark's labels, which the lib places + the magnifier scales
+	readonly onLanes: boolean; // whether it stands on the plane of the lanes, rather than facing the camera
 	readonly hasHighlight: boolean; // wearing the active-node glow right now: the one observable tests read
 	readonly layingOut: boolean; // measured text still to land, which is drawn when it lands
 	/** Wear or drop the glow that marks the ACTIVE node, `glow` carrying how it burns right now (strength and colour,
 	 *  driven per frame). `hasHighlight` tracks `on` alone, so it stays true through the dimmest part of the breath. */
 	setHighlighted(on: boolean, glow: TBurn): void;
 	opacity: number; // effective opacity, get for the readback, set for the focus dim
-	faceCamera(q: QLike): void; // orient to the camera (a chip group; a native-billboard sprite / fixed bar is a no-op)
+	faceCamera(q: TQuat4): void; // orient to the camera (a chip turns, and a bar on the lanes turns its labels alone)
+	/** Whether the mark, drawn `k` times its size, covers the point `right` and `up` of its own on the plane it stands on. */
+	covers(right: number, up: number, k: number): boolean;
 	/** What the visual draws on the plane it faces, about its point, its labels' measured text included; undefined until a chip's text is measured. */
 	drawn(): TPlaneExtent | undefined;
 }
@@ -64,7 +63,7 @@ export interface LabelVisual {
 	opacity: number;
 	/** The measured bounds of the drawn text about its position, left, bottom, right and top, undefined until its layout has landed. */
 	readonly bounds: readonly [number, number, number, number] | undefined;
-	faceCamera(q: QLike): void;
+	faceCamera(q: TQuat4): void;
 	/** Release what the label's text holds on the GPU. */
 	dispose(): void;
 }
@@ -100,7 +99,7 @@ export type FGLink = {
 	target: string | FGNode;
 	predicate: string;
 	__label?: LabelVisual; // the edge's predicate, drawn at its midpoint
-	__edge?: TEdgeVisual; // the edge's drawn line, arrowhead and label
+	__edge?: TEdgeVisual; // the edge's drawn line and arrowhead
 	__curve?: TEdgeCurve; // the route the edge was last drawn along, which the library's particles follow
 };
 
@@ -114,18 +113,19 @@ export type TEdgeRoute = { start: XYZ; end: XYZ; shape: TEdgeShape; arrowAt: num
 /** An edge's colour and opacity under the focus. */
 export type TEdgeColor = { color: string; opacity: number };
 
-/** An edge's route, as THREE's curves state one: a point at a share of its parameter or of its length, and its length. */
-export type TEdgeCurve = { getPoint(t: number): XYZ; getPointAt(u: number): XYZ; getLength(): number };
+/** An edge's route, as THREE's curves state one: a point at a share of its length, and its length. */
+export type TEdgeCurve = { getPoint(u: number): XYZ; getLength(): number };
 
 /** The handle the scene holds for an edge's drawn parts. */
 export type TEdgeVisual = {
-	object: Obj3D;
 	/** Draws the edge along `route`, and returns the curve it runs on. */
 	place(route: TEdgeRoute): TEdgeCurve;
 	/** Draws the line and its arrowhead in `color`. */
 	paint(color: string): void;
 	/** The light of the line and its arrowhead. */
 	opacity: number;
+	/** Returns how far along `ray` it passes the edge's line, or undefined where it doesn't, or the edge is dark. */
+	passedAt(ray: TReachingRay): number | undefined;
 };
 
 /** Returns the multiplier the mark of `n` is drawn at, which is `k` within the greatest that its view draws it at. */

@@ -34,7 +34,7 @@ import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd, type
 import { DEFAULT_CONFIG, DEFAULT_MODEL, type GraphSceneChangedDetail, type GraphSceneConfig, type GraphSceneModel, type RescheduleUpdate } from "../domains/scene-model.js";
 import type { ISceneMode, TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
 import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } from "../adapters/force-graph.js";
-import { configureLabelFonts, makeTroikaText, type ChipThree } from "./troika-label.js";
+import { configureLabelFonts, makeTroikaText } from "./troika-label.js";
 import { FULL_BURN, glowColorAt, RESTING_INTENSITY } from "../derivations/highlight.js";
 import { PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
 import { type GroupKeyMode, groupKeyOf, groupRecords, groupTitles } from "../derivations/grouping.js";
@@ -65,10 +65,11 @@ import { recordViewBlip } from "../../controllers/blip-controller.js";
 import { decorative, labelledAs, setAccessible } from "../../components/accessible-attributes.js";
 import { hoverText, linkText, zFactorOf } from "../derivations/node-info.js";
 import { SCENE_STYLES } from "./scene-styles.js";
-import { configureLibraryGraph } from "../controllers/library-config.js";
-import { makeEdgeVisual, type EdgeThree } from "./edge-visual.js";
+import { configureLibraryGraph, EDGE_LABEL_RENDER_ORDER } from "../controllers/library-config.js";
+import { EdgeVisual } from "./edge-visual.js";
+import { InstancedVisual, SceneMarks, type TSceneMarksThree } from "./scene-marks.js";
 import { VisibleModel } from "../controllers/visible-model.js";
-import { nodeVisualOf } from "./node-visual.js";
+import { nodeVisualOf, type NodeThree } from "./node-visual.js";
 import { DrawingGate } from "../controllers/drawing-gate.js";
 import { RepaintController } from "../controllers/repaint-controller.js";
 import { LayoutTweenDriver } from "../controllers/layout-tween-driver.js";
@@ -95,7 +96,7 @@ import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { GRAPH_EXPANSION_BLIP, GRAPH_FRAMING_BLIP, GRAPH_MORPH_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, drawnK, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
-import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
+import { markHalfExtent } from "./node-shapes.js";
 import { scaledExtent } from "../derivations/grouping.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
@@ -112,9 +113,6 @@ const SceneStateSchema = z.object({});
 // The glow the ACTIVE node carries: the node whose column is open, the one being read. Drawn behind the mark, so it
 // surrounds a chip and a lane bar alike; its colour cycles through the theme's warm ramp (see polymorphic-highlight).
 
-// three-forcegraph forces link objects to renderOrder 10; draw nodes above that (edges draw behind), labels between.
-// The focus subsystem declares NODE_RENDER_ORDER / FOCUS_RENDER_ORDER (it drives the chip pop).
-const EDGE_LABEL_RENDER_ORDER = 15;
 const EDGE_LABEL_TEXT_HEIGHT = 2; // edge labels' world text height
 const LINK_OPACITY = 0.55; // resting edge opacity; focus raises incident edges to full and dims the rest (the focus subsystem reads it via the injected line tiers)
 
@@ -132,8 +130,8 @@ const PARTICLE_CROSSING_FRAMES = 100;
 // THREE instance (AFRAME.THREE), never a separately imported `three`, which would be a second copy whose objects
 // the scene can't render. Typed structurally so this view doesn't depend on a three .d.ts.
 
-/** The slices of THREE that the enclosures, a chip, a painted shape, the gantt overlays and a pick construct. */
-type ThreeNs = GanttThree & ChipThree & ShapeThree & TPickThree & EdgeThree & GlobeThree;
+/** The slices of THREE that the enclosures, the marks, the gantt overlays and a pick construct. */
+type ThreeNs = GanttThree & NodeThree & TSceneMarksThree & TPickThree & GlobeThree;
 const aframeThree = (): ThreeNs | undefined => (globalThis as { AFRAME?: { THREE?: ThreeNs } }).AFRAME?.THREE;
 
 /** The slice of A-Frame's component registry where the scene replaces a component. */
@@ -345,7 +343,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		reducedMotion: this.#parts.reducedMotion,
 		project: (id) => this.pick.project(id),
 		guide: () => this.querySelector<HTMLElement>("#polymorphic-a11y"),
-		refreshPickBounds: () => this.pick.refreshBounds(),
 		draw: () => this.draw(),
 		markDirty: (cause, grace) => this.markDirty(cause, grace),
 		vrChanged: () => void this.#refreshSpatial(), // the labels take the size a headset or a desktop reads
@@ -487,6 +484,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private compassEl: HTMLCanvasElement | null = null;
 	private infoEl: HTMLElement | null = null; // hover overlay above the controls: label · type · its time with units
 	private currentLinks: FGLink[] = [];
+	/** The links the picture draws as lines, which one that a group's box draws isn't. */
+	private drawnLinks: FGLink[] = [];
 	/** The visible model and its sequence nodes, built once for each repaint. */
 	private visible = new VisibleModel({ data: () => this.sceneData(), times: () => this.pipeline.extractTimes() });
 	// Picking and dragging: which node a press, a click or a projection names, and a node's drag, whose machine holds the
@@ -581,6 +580,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		updateHoverInfo: (n) => this.updateHoverInfo(n),
 		applyFocus: () => this.applyFocus(),
 		open: (n, e) => this.onNodeClick(n, e),
+		openEdge: (l) => this.onEdgeChosen(linkEndId(l.source), l.predicate, linkEndId(l.target)),
 		pickRegion: (e): FGNode | undefined => {
 			const at = this.pick.groundAt(e);
 			const id = at === null ? undefined : this.#spatial.pickShape(at.x, at.y);
@@ -596,6 +596,20 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		markShown: () => this.markShown(),
 		emitChanged: () => this.emitSceneChanged(),
 	});
+	/** The marks, the edges and the chips at the picture's edge, which the scene draws from instances. */
+	private readonly marks = new SceneMarks({ three: () => aframeThree(), parent: () => this.enclosureParent(), drawn: () => this.instanced(), forward: () => this.lookingAlong() });
+	private *instanced(): Iterable<InstancedVisual> {
+		for (const { __visual } of this.nodeMap.values()) if (__visual instanceof InstancedVisual) yield __visual;
+		for (const { __edge } of this.drawnLinks) if (__edge instanceof InstancedVisual) yield __edge;
+		for (const marks of this.#offscreenMarks) yield* marks.visuals();
+	}
+	/** The unit vector the camera looks along. */
+	private lookingAlong(): XYZ | undefined {
+		const matrix = this.fgCamera?.matrixWorld;
+		if (matrix === undefined) return undefined;
+		const { x, y, z } = cameraBasis(matrix.elements).back;
+		return { x: -x, y: -y, z: -z };
+	}
 	private pick = new PickController({
 		world: this.ctx,
 		three: () => aframeThree(),
@@ -615,6 +629,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		tweening: () => this.#parts.tween.running,
 		clicked: this.pointer.clicked,
 		hovered: this.pointer.hovered,
+		edgeHovered: (l) => {
+			if (this.#parts.engine.mode === "settling") return;
+			if (this.fgCanvas) this.fgCanvas.style.cursor = l === undefined ? "" : "pointer";
+			this.showInfo(l === undefined ? null : linkText(l, (id) => this.nodeMap.get(id)?.name));
+		},
 		left: this.pointer.left,
 		markDirty: (cause) => this.markDirty(cause),
 		teardown: (end) => this.autoTeardown(end),
@@ -669,6 +688,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		markDirty: (cause) => this.markDirty(cause),
 		fed: (links) => {
 			this.currentLinks = links;
+			this.drawnLinks = links.filter((l) => this.pipeline.drawsLink(l));
 			this.#dropGone();
 			this.emitSceneChanged();
 		},
@@ -938,6 +958,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.pointer.clearGrace();
 			for (const marks of this.#offscreenMarks) marks.hideImmediate();
 			this.#spatial.clear();
+			this.marks.dispose();
 			this.enclosureCtl.dispose(); // boxes + the shared unit geometries (the gantt ghost reuses unitEdges but never disposes it)
 			// Release the scene's WebGL context deterministically: a context otherwise frees only at GC, and past the
 			// browser's concurrent-context cap the OLDEST context is silently lost, closed views must never be able to
@@ -969,17 +990,16 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			flat: this.mode.onLanes,
 			laidOut: () => this.nodeLaidOut(),
 		});
-		const obj = visual.object;
 		this.focusCtl.lightBuilt(n, visual);
 		n.__visual = visual;
 		visual.setHighlighted(n.id === this.activeSubject, FULL_BURN); // a rebuilt object re-wears the glow if it is the active node
 		// A mark drawn at several places keeps its size as it is focused, since a scale would move each repeat from its day.
-		n.__baseScale = mark.repeats === undefined ? { x: obj.scale.x, y: obj.scale.y } : undefined;
+		n.__baseScale = mark.repeats === undefined ? { x: 1, y: 1 } : undefined;
 		n.__k = 1;
 		n.__mostK = undefined; // the next frame limits it, where the view does
 		// A visual built after the focus was applied wears it from the next pass at rest, however late the library builds it.
 		if (this.hoverSubject || this.selectedSubject || this.preview) this.requestFocusAtRest();
-		return obj;
+		return visual.object;
 	}
 
 	/** A node's measured text arrived: draw it, and once for the labels of one frame, draw the group boxes around them again, and frame the
@@ -1026,8 +1046,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.repainter.scheduleData();
 	}
 
-	/** Orient the node visuals to face the camera (each visual billboards itself: a troika chip group turns, a native
-	 *  sprite is a no-op). Runs every frame (without a camera-turn guard): troika builds a chip's geometry on a LATER frame than
+	/** Orient the node visuals to face the camera (each visual turns itself: a chip whole, a bar its names). Runs every frame (without a camera-turn guard): troika builds a chip's geometry on a LATER frame than
 	 *  its graphData feed, so a guarded pass would leave a just-built chip in its default orientation until the next camera
 	 *  turn: the tilted-label bug. The work is one in-place quaternion copy per chip (without an allocation: the earlier drag lag
 	 *  was a per-frame ALLOCATION here, since removed); nodeMap is the live set, so a separate registry doesn't leak. */
@@ -1042,10 +1061,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const label of this.#spatial.labels()) label.faceCamera(q);
 	}
 
-	/** Builds the object of an edge: its line and arrowhead in the focus's colour, and its predicate at its midpoint, which the scene turns to face the camera. */
+	/** Builds an edge: its line and arrowhead in the focus's colour, and its predicate at its midpoint, which the scene turns to face the camera. The library holds the predicate's object. */
 	private edgeObject(l: FGLink): unknown {
-		const three = aframeThree();
-		if (!three) throw new Error("shu-graph-scene: A-Frame's THREE isn't loaded on this page, so an edge's object can't be built");
 		const label = makeTroikaText(this.edgeLabelOf(l), {
 			fontSize: EDGE_LABEL_TEXT_HEIGHT,
 			color: this.palette.edgeLabel,
@@ -1055,10 +1072,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			laidOut: () => this.markDirty(WAKE_LABEL),
 		});
 		l.__label = label;
-		const edge = makeEdgeVisual(three, label, this.mode.linkWidth(l));
-		l.__edge = edge;
+		l.__edge = new EdgeVisual(label, this.mode.linkWidth(l));
 		this.focusCtl.lightEdge(l);
-		return edge.object;
+		return label.object;
 	}
 
 	/** Draws the edge `l` between its marks, whose centres are `start` and `end`, along the route the mode gives it, which the library's particles follow. */
@@ -1117,11 +1133,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			edgeObject: (l) => this.edgeObject(l),
 			placeEdge: (l, { start, end }) => this.placeEdge(l, start, end),
 			engineStopped: () => this.onEngineStop(),
-			linkHovered: (l) => {
-				if (this.#parts.tween.running || this.pick.drag.dragging || !this.pick.pointerOver || this.#parts.engine.mode === "settling") return;
-				this.showInfo(l === null ? null : linkText(l, (id) => this.nodeMap.get(id)?.name));
-			},
-			linkChosen: (l) => this.onEdgeChosen(linkEndId(l.source), l.predicate, linkEndId(l.target)),
 		});
 	}
 
@@ -1238,6 +1249,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.fgCanvas = container.querySelector("canvas") ?? undefined;
 		this.fgContainer = container;
 		this.fgSceneEl = scene;
+		// three.js calls this as it starts to draw the scene, so every draw shows the marks as they are then.
+		(scene.object3D as { onBeforeRender: () => void }).onBeforeRender = () => this.marks.update();
 		if (this.fgCanvas === undefined) throw new Error("shu-graph-scene: the scene has no canvas, so a node can't be picked with the pointer");
 		this.pick.attach(this.fgCanvas);
 		this.cameraCtl.fitFrame();
@@ -1621,7 +1634,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Open a node's column programmatically, exactly the path a click takes (onNodeClick → PANE_OPEN). The
 	 * production "reveal this node" entry point (also lets a test drive the open without a flaky WebGL pixel click,
-	 * which synthetic pointer events can't reliably deliver to the lib's raycaster headless). Returns false if absent. */
+	 * which depends on where the camera stands). Returns false if absent. */
 	openNode(id: string): boolean {
 		const n = this.nodeMap.get(id);
 		if (!n) return false;
@@ -1630,7 +1643,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	/** Set or clear the hovered node as a keyboard reader's focus on an entry of the reading does: the real focus pass, the
-	 *  same effect a pointer hover has, minus the library's raycaster. */
+	 *  same effect a pointer hover has. */
 	setHoveredNode(id: string | null): void {
 		const n = id ? (this.nodeMap.get(id) ?? null) : null;
 		this.hoverSubject = n?.id ?? null;

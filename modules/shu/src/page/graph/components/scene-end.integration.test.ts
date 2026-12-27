@@ -5,8 +5,8 @@
  * doesn't draw a frame: the scene doesn't show A-Frame's loading screen, which draws on a loop of its own. A model set
  * as a scene is made is fed once the library laid out its first data, so the library's engine doesn't tick before it holds
  * a layout. A scene scoped to the schema emits the request that its host reveal the schema as soon as its model holds the
- * schema's clusters, though that model hides every type it holds, so it doesn't change what the scene draws. The painted pictures
- * that scenes share, a globe's water and a glow, hold nothing of a scene that ended, and a scene still open draws them as before.
+ * schema's clusters, though that model hides every type it holds, so it doesn't change what the scene draws. A painted picture
+ * that scenes share, a globe's water, holds nothing of a scene that ended, and a scene still open draws it as before.
  */
 import { beforeAll, expect, test } from "vitest";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
@@ -206,7 +206,7 @@ const openGlobe = (quads: TQuadFed[], model: typeof modelIn, viewType: string, s
 			view.scene.setModel(model(quads));
 			(view.scene as unknown as { setConfig(patch: object): void }).setConfig({ viewType });
 			view.scene.setSelectedSubject(selected);
-			const drawn = () => (painted().length === 2 && held.renderers().every((count) => count > 0) ? done(held) : requestAnimationFrame(drawn));
+			const drawn = () => (painted().length === 1 && held.renderers().every((count) => count > 0) ? done(held) : requestAnimationFrame(drawn));
 			drawn();
 		};
 		start();
@@ -235,6 +235,6 @@ test("a painted texture holds the renderer of an open scene alone, and that scen
 	const before = await pictureAtRest();
 	await mounted.page.evaluate("globalThis.ended.view.remove()");
 	expect(await pictureAtRest(), "the picture of the scene that stays").toBe(before);
-	expect(await mounted.page.evaluate("globalThis.stays.renderers()"), "the renderers that the water and the glow hold").toEqual([1, 1]);
+	expect(await mounted.page.evaluate("globalThis.stays.renderers()"), "the renderers that the water holds").toEqual([1]);
 	expect(mounted.errors(), "page errors").toEqual([]);
 });

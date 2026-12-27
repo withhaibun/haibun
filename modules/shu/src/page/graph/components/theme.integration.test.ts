@@ -21,7 +21,7 @@ const partOf = (id: string, whole: string): TQuadFed => ({ ...quad(id, LinkRelat
 const QUADS = [...task(BREAD, "06:00", "14:00"), ...task(MILL, "06:00", "08:00"), ...task(DOUGH, "09:00", "12:00"), partOf(MILL, BREAD), partOf(DOUGH, BREAD)];
 
 /** In the page: each colour the scene's objects draw in, a text's with the text, a surface's and a line's with what kind of object it is,
- *  and each painted mark's picture. */
+ *  each painted mark's picture, and the colour of each mark drawn from instances. */
 const coloursIn = (view: string): string[] => {
 	type TColour = { getHexString(): string };
 	type TPainted = { toDataURL?(): string };
@@ -31,6 +31,8 @@ const coloursIn = (view: string): string[] => {
 		text?: string;
 		color?: unknown;
 		outlineColor?: unknown;
+		count?: number;
+		instanceColor?: { array: Float32Array } | null;
 		material?: { color?: TColour; map?: { image?: TPainted } | null } | unknown[];
 		traverseVisible(visit: (o: TObject) => void): void;
 	};
@@ -38,6 +40,8 @@ const coloursIn = (view: string): string[] => {
 	const drawn: string[] = [];
 	scene?.object3D.traverseVisible((o) => {
 		if (o.text !== undefined) drawn.push(`text ${o.text}: ${String(o.color)} on ${String(o.outlineColor)}`);
+		else if (o.instanceColor)
+			for (let i = 0; i < (o.count ?? 0); i++) drawn.push(`mark: ${[...o.instanceColor.array.subarray(i * 3, i * 3 + 3)].map((part) => part.toFixed(3)).join(" ")}`);
 		else if (o.material !== undefined && !Array.isArray(o.material))
 			drawn.push(`${o.type}: ${o.material.color?.getHexString() ?? "none"} ${o.material.map?.image?.toDataURL?.() ?? ""}`);
 	});

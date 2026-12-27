@@ -56,7 +56,6 @@ describe("cameraPoseKeepingPointAtPixel", () => {
 			hasNodes: () => true,
 			reframeMode: () => "front",
 			laneExtent: () => null,
-			refreshPickBounds: vi.fn(),
 			draw: vi.fn(),
 			devicePixelRatio: () => 1,
 			framed: vi.fn(),

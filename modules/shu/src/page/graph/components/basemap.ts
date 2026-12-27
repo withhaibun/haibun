@@ -55,7 +55,6 @@ export function lineSegments(three: GanttThree, points: readonly number[], color
 	const geometry = new three.BufferGeometry();
 	geometry.setAttribute("position", new three.Float32BufferAttribute([...points], 3));
 	const lines = new three.LineSegments(geometry, new three.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
-	lines.raycast = () => undefined;
 	lines.renderOrder = ENCLOSURE_RENDER_ORDER;
 	return lines;
 }
@@ -186,7 +185,6 @@ export class Basemap {
 	#sheet(three: WaterThree, material: Record<string, unknown>, lift: number, surface: TWorldSurface): WorldSheet {
 		// A plane of 360 by 180 has a vertex's longitude and latitude as its x and y.
 		const object = new three.Mesh(new three.PlaneGeometry(360, 180, ...SHEET_PARTS), new three.MeshBasicMaterial({ ...material, transparent: true })) as TPlacedObject;
-		object.raycast = () => undefined;
 		object.renderOrder = ENCLOSURE_RENDER_ORDER - 1;
 		const { array } = object.geometry.attributes.position;
 		return new WorldSheet(

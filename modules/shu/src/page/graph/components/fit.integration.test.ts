@@ -58,36 +58,11 @@ const fitViolations = (fit: Fit, w: number, h: number): string[] =>
 		fit.scrollH > 900 && `page height ${fit.scrollH} overflows vertically (scrollbars)`,
 	].filter((violation): violation is string => violation !== false);
 
-/** How long the view has to fit a new container: its ResizeObserver, the frame that resizes the renderer, and the debounced
- *  refresh of the cursor's bounds. */
+/** How long the view has to fit a new container: its ResizeObserver, and the frame that resizes the renderer. */
 const REFIT_TIMEOUT_MS = 10_000;
 
 /** Waits until the canvas fits a container of `w` × `h`, and fails with each invariant it still breaks at the timeout. */
 const expectFitted = (w: number, h: number) => expect.poll(async () => fitViolations(await measureFit(), w, h), { timeout: REFIT_TIMEOUT_MS }).toEqual([]);
-
-/** The cursor's cached bounds of the canvas and the canvas's own bounds, each rounded to a pixel. */
-const cursorBounds = () =>
-	page.evaluate(() => {
-		const fe = document.querySelector("shu-polymorphic-graph-view") as HTMLElement;
-		const canvas = fe.querySelector("canvas") as HTMLCanvasElement;
-		const cursorEl = fe.querySelector("[cursor]") as HTMLElement & { components: { cursor: { canvasBounds: DOMRect } } };
-		const box = (r: DOMRect) => ({ left: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height) });
-		return { cached: box(cursorEl.components.cursor.canvasBounds), fresh: box(canvas.getBoundingClientRect()) };
-	});
-
-/** Waits until the cursor's cached bounds match the canvas's, and fails with both at the timeout. */
-const expectCursorBoundsFresh = () =>
-	expect
-		.poll(
-			async () => {
-				const { cached, fresh } = await cursorBounds();
-				return JSON.stringify(cached) === JSON.stringify(fresh)
-					? []
-					: [`cursor's cached canvas bounds ${JSON.stringify(cached)} don't match the canvas's ${JSON.stringify(fresh)}`];
-			},
-			{ timeout: REFIT_TIMEOUT_MS },
-		)
-		.toEqual([]);
 
 beforeAll(async () => {
 	opened = await openPolymorphicPage({ external: false, box: { width: 700, height: 500 }, deviceScaleFactor: 2 });
@@ -109,17 +84,6 @@ test("canvas refits after the container resizes", { timeout: 30_000 }, async () 
 		box.style.height = "400px";
 	});
 	await expectFitted(900, 400);
-});
-
-test("mouse-pick bounds refresh after the container resizes (hover/click translation)", { timeout: 30_000 }, async () => {
-	await expectCursorBoundsFresh();
-});
-
-test("mouse-pick bounds refresh after the canvas MOVES without resizing (strip scroll / column shifts)", { timeout: 30_000 }, async () => {
-	await page.evaluate(() => {
-		(document.querySelector("#box") as HTMLElement).style.left = "150px";
-	});
-	await expectCursorBoundsFresh();
 });
 
 test("the view boots and runs without page errors", () => {

@@ -5,6 +5,8 @@
 import type { FGLink } from "../domains/graph-types.js";
 import type { FGInstance } from "../adapters/force-graph.js";
 
+/** An edge's label is drawn over the edges and under the marks. */
+export const EDGE_LABEL_RENDER_ORDER = 15;
 const PARTICLE_WIDTH = 1.8;
 /** The cooldown ticks the library runs after a feed. */
 const COOLDOWN_TICKS = 120;
@@ -16,21 +18,17 @@ export type TLibraryGraphDeps = {
 	particleColor: () => string;
 	/** Whether the picture draws the edge `l` as a line, which an edge a group's box draws isn't. */
 	linkDrawn: (l: FGLink) => boolean;
-	/** Builds the object of an edge: its line, its arrowhead and its label. */
+	/** Builds the object the library holds for an edge: its label. The scene's batches draw its line and its arrowhead. */
 	edgeObject: (l: FGLink) => unknown;
 	/** Draws the edge `l` between its source's position `start` and its target's `end`. */
 	placeEdge: (l: FGLink, ends: { start: { x: number; y: number; z: number }; end: { x: number; y: number; z: number } }) => void;
 	/** The library's engine came to rest. */
 	engineStopped: () => void;
-	/** The pointer is over the edge `l`, or left the edge for none. */
-	linkHovered: (l: FGLink | null) => void;
-	linkChosen: (l: FGLink) => void;
 };
 
 /** Sets the library instance `g` up to draw the scene's nodes and edges. */
 export function configureLibraryGraph(g: FGInstance, deps: TLibraryGraphDeps): void {
-	g.nodeLabel((n) => n.name)
-		.linkWidth(deps.linkWidth)
+	g.linkWidth(deps.linkWidth)
 		.linkVisibility(deps.linkDrawn)
 		.linkDirectionalParticleWidth(PARTICLE_WIDTH)
 		.linkDirectionalParticleColor(deps.particleColor)
@@ -39,10 +37,8 @@ export function configureLibraryGraph(g: FGInstance, deps: TLibraryGraphDeps): v
 		.linkThreeObjectExtend(false)
 		.linkThreeObject(deps.edgeObject)
 		.linkPositionUpdate((obj, ends, link) => {
-			// The library sets a link object's renderOrder to 10, and three.js uses a group's renderOrder as its children's groupOrder, the primary sort key,
-			// so edges would paint over the marks whatever their own orders state. Zeroing it lets the secondary renderOrder layer line (0), edge label (15) and mark (20).
-			const edge = obj as { renderOrder: number };
-			edge.renderOrder = 0;
+			const label = obj as { renderOrder: number };
+			label.renderOrder = EDGE_LABEL_RENDER_ORDER; // the library sets its own
 			deps.placeEdge(link, ends);
 			return true;
 		})
@@ -50,8 +46,7 @@ export function configureLibraryGraph(g: FGInstance, deps: TLibraryGraphDeps): v
 		.showNavInfo(false) // its "Mouse drag: look" text describes the controls this replaced
 		.numDimensions(2) // matches the scene's own 2D placement; the library's simulation doesn't have forces, so it never sets positions
 		.warmupTicks(0) // the digest doesn't block the main thread synchronously, placement already ran
-		.cooldownTicks(COOLDOWN_TICKS)
-		// The scene picks a node on a click and a hover through its canvas listeners, the same press-time and move-time pick the drag uses, as the library's raycaster fires unreliably and doesn't sync the world matrices of custom chips.
-		.onLinkHover(deps.linkHovered)
-		.onLinkClick(deps.linkChosen);
+		// The scene picks nodes and edges through its canvas listeners (`PickController`). Without a hover, a click or a label of its own set here, the library points
+		// A-Frame's raycasters at nothing, so no frame intersects the scene's objects.
+		.cooldownTicks(COOLDOWN_TICKS);
 }

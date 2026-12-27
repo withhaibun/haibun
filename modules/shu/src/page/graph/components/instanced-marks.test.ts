@@ -1,133 +1,72 @@
+/** The arrays a batch hands the graphics card, read back as three.js reads them: numbers alone, without a GPU. */
+import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
-import { InstancedMarks, type TInstancedMarksThree, type TInstancedMeshLike } from "./instanced-marks.js";
+import { straight } from "../derivations/edge-curve.js";
+import { absentMarkRefusal, InstancedMarks, type TInstancedMark, type TInstancedMarksThree } from "./instanced-marks.js";
 
-function makeFakeThree() {
-	const created: Array<{ geometry: unknown; material: unknown; capacity: number; matrices: unknown[]; colors: unknown[]; mesh: TInstancedMeshLike }> = [];
-	class FakeVec {
-		constructor(
-			public x = 0,
-			public y = 0,
-			public z = 0,
-		) {}
-		set(x: number, y: number, z: number) {
-			this.x = x;
-			this.y = y;
-			this.z = z;
-			return this;
-		}
-	}
-	class FakeQuat {
-		constructor(
-			public x = 0,
-			public y = 0,
-			public z = 0,
-			public w = 1,
-		) {}
-		set(x: number, y: number, z: number, w: number) {
-			this.x = x;
-			this.y = y;
-			this.z = z;
-			this.w = w;
-			return this;
-		}
-	}
-	class FakeMatrix {
-		last: { p: [number, number, number]; q: [number, number, number, number]; s: [number, number, number] } | undefined;
-		compose(p: FakeVec, q: FakeQuat, s: FakeVec) {
-			this.last = { p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w], s: [s.x, s.y, s.z] };
-			return this;
-		}
-	}
-	class FakeColor {
-		css = "";
-		set(css: string) {
-			this.css = css;
-			return this;
-		}
-	}
-	class FakeInstancedMesh {
-		count = 0;
-		instanceMatrix = { needsUpdate: false };
-		instanceColor = { needsUpdate: false };
-		position = new FakeVec();
-		scale = new FakeVec(1, 1, 1);
-		renderOrder = 0;
-		matrices: unknown[] = [];
-		colors: unknown[] = [];
-		geometry: { dispose: ReturnType<typeof vi.fn> };
-		material: { dispose: ReturnType<typeof vi.fn> };
-		computeBoundingSphere = vi.fn();
-		dispose = vi.fn();
-		constructor(
-			geometry: unknown,
-			material: unknown,
-			public capacity: number,
-		) {
-			this.geometry = geometry as { dispose: ReturnType<typeof vi.fn> };
-			this.material = material as { dispose: ReturnType<typeof vi.fn> };
-			created.push({ geometry, material, capacity, matrices: this.matrices, colors: this.colors, mesh: this as unknown as TInstancedMeshLike });
-		}
-		setMatrixAt(index: number, matrix: FakeMatrix) {
-			this.matrices[index] = matrix.last;
-		}
-		setColorAt(index: number, color: FakeColor) {
-			this.colors[index] = color.css;
-		}
-	}
-	const three: TInstancedMarksThree = {
-		InstancedMesh: FakeInstancedMesh as unknown as TInstancedMarksThree["InstancedMesh"],
-		Matrix4: FakeMatrix as unknown as TInstancedMarksThree["Matrix4"],
-		Vector3: FakeVec as unknown as TInstancedMarksThree["Vector3"],
-		Quaternion: FakeQuat as unknown as TInstancedMarksThree["Quaternion"],
-		Color: FakeColor as unknown as TInstancedMarksThree["Color"],
-	};
-	return { three, created };
-}
+const three = THREE as unknown as TInstancedMarksThree;
+const mark = (over: Partial<TInstancedMark> = {}): TInstancedMark => ({ position: { x: 1, y: 2, z: 3 }, scale: { x: 2, y: 4, z: 1 }, color: "#ff0000", ...over });
+const batch = () => {
+	const [geometry, material] = [new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial()];
+	return { geometry, material, marks: new InstancedMarks(three, geometry, material, { name: "batch", renderOrder: 7 }) };
+};
+const matrixAt = (mesh: unknown, i: number): number[] => {
+	const matrix = new THREE.Matrix4();
+	(mesh as THREE.InstancedMesh).getMatrixAt(i, matrix);
+	return matrix.elements.map((n) => Math.round(n * 1e4) / 1e4 + 0);
+};
 
-describe("InstancedMarks", () => {
-	it("batches marks in one InstancedMesh, grows capacity geometrically, hides on empty update, and disposes cleanly", () => {
-		const { three, created } = makeFakeThree();
-		const geo = { dispose: vi.fn() };
-		const mat = { dispose: vi.fn() };
-		const marks = new InstancedMarks(three, geo, mat, { name: "batch", renderOrder: 7, initialCapacity: 2 });
+describe("a batch of marks", () => {
+	it("places a mark as three.js composes its position, its turn and its size, magnified about its position with its offset on its own plane", () => {
+		const { marks } = batch();
+		const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, -1.1, 0.7));
+		const [position, scale, k] = [new THREE.Vector3(1, 2, 3), { x: 2, y: 4, z: 1 }, { x: 1.5, y: 3 }];
+		const { mesh } = marks.update([mark({ quaternion: turn, scale, offset: { x: 5, y: -6 }, k })]);
+		const middle = new THREE.Vector3(5 * k.x, -6 * k.y, 0).applyQuaternion(turn).add(position);
+		const composed = new THREE.Matrix4().compose(middle, turn, new THREE.Vector3(scale.x * k.x, scale.y * k.y, 1));
+		expect(matrixAt(mesh, 0)).toEqual(composed.elements.map((n) => Math.round(n * 1e4) / 1e4 + 0));
+	});
 
-		expect(marks.mesh).toBeUndefined();
-		const first = marks.update([
-			{ position: { x: 1, y: 2, z: 3 }, scale: { x: 2, y: 4, z: 2 }, color: "#112233" },
-			{ position: { x: 4, y: 5, z: 6 }, quaternion: { x: 0, y: 1, z: 0, w: 0 }, scale: { x: 1, y: 3, z: 1 }, color: "#445566" },
-		]);
-		expect(created).toHaveLength(1);
-		expect(first.replaced).toBeUndefined();
-		expect(marks.count).toBe(2);
-		expect(marks.capacity).toBe(2);
-		expect(created[0]?.matrices).toEqual([
-			{ p: [1, 2, 3], q: [0, 0, 0, 1], s: [2, 4, 2] },
-			{ p: [4, 5, 6], q: [0, 1, 0, 0], s: [1, 3, 1] },
-		]);
-		expect(created[0]?.colors).toEqual(["#112233", "#445566"]);
-		expect(first.mesh?.instanceMatrix.needsUpdate).toBe(true);
-		expect(first.mesh?.instanceColor?.needsUpdate).toBe(true);
+	it("states each mark's colour as three.js reads it, and its light and its form beside it", () => {
+		const { marks, geometry } = batch();
+		const { mesh } = marks.update([mark(), mark({ color: "#808080", light: 0.25, cap: 0.5, line: -1, soft: true })]);
+		const colors = (mesh as unknown as THREE.InstancedMesh).instanceColor;
+		const grey = new THREE.Color("#808080");
+		expect([...(colors?.array ?? [])].slice(0, 6).map((n) => n.toFixed(4))).toEqual([1, 0, 0, grey.r, grey.g, grey.b].map((n) => n.toFixed(4)));
+		expect([...geometry.getAttribute("instanceForm").array].slice(0, 8), "a mark that states no light is fully lit").toEqual([1, 0, 0, 0, 0.25, 0.5, -1, 1]);
+	});
 
-		const grown = marks.update([
-			{ position: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 }, color: "#aaa" },
-			{ position: { x: 1, y: 0, z: 0 }, scale: { x: 1, y: 2, z: 1 }, color: "#bbb" },
-			{ position: { x: 2, y: 0, z: 0 }, scale: { x: 1, y: 3, z: 1 }, color: "#ccc" },
-		]);
-		expect(created).toHaveLength(2);
-		expect(grown.replaced).toBe(first.mesh);
-		expect((first.mesh as TInstancedMeshLike & { dispose: ReturnType<typeof vi.fn> }).dispose).toHaveBeenCalledTimes(1);
-		expect(marks.capacity).toBe(4);
-		expect(marks.count).toBe(3);
+	it("holds a band's curve in the columns of its matrix, with its width and whether it narrows to a point", () => {
+		const { marks, geometry } = batch();
+		const { mesh } = marks.update([{ curve: straight({ x: 0, y: 0, z: 0 }, { x: 3, y: 6, z: 9 }), width: 0.5, pointed: true, color: "#000", light: 0.5 }]);
+		expect(matrixAt(mesh, 0)).toEqual([0, 0, 0, 0, 1, 2, 3, 0, 2, 4, 6, 0, 3, 6, 9, 1]);
+		expect([...geometry.getAttribute("instanceForm").array].slice(0, 4)).toEqual([0.5, 0.5, 1, 0]);
+	});
 
-		marks.update([]);
-		expect(marks.count).toBe(0);
-		expect(grown.mesh?.count).toBe(0);
-
+	it("draws marks of any number in one mesh, makes a larger one where they outgrow it, and releases what it held", () => {
+		const { marks, geometry, material } = batch();
+		const first = marks.update(Array.from({ length: 10 }, () => mark())).mesh as unknown as THREE.InstancedMesh;
+		expect([first.count, first.name, first.renderOrder, first.frustumCulled]).toEqual([10, "batch", 7, false]);
+		const released = vi.spyOn(first, "dispose");
+		const grown = marks.update(Array.from({ length: marks.capacity + 1 }, () => mark()));
+		expect(grown.replaced).toBe(first);
+		expect(released).toHaveBeenCalledTimes(1);
+		expect(marks.update([]).mesh?.count).toBe(0);
+		const released2 = [vi.spyOn(geometry, "dispose"), vi.spyOn(material, "dispose")];
 		marks.dispose();
-		expect((grown.mesh as TInstancedMeshLike & { dispose: ReturnType<typeof vi.fn> }).dispose).toHaveBeenCalledTimes(1);
-		expect(geo.dispose).toHaveBeenCalledTimes(1);
-		expect(mat.dispose).toHaveBeenCalledTimes(1);
-		expect(marks.mesh).toBeUndefined();
-		expect(marks.capacity).toBe(0);
+		expect(released2.map((spy) => spy.mock.calls.length)).toEqual([1, 1]);
+		expect([marks.count, marks.capacity]).toEqual([0, 0]);
+	});
+
+	it("writes one mark again where it stands among the others, and refuses a place that holds none", () => {
+		const { marks } = batch();
+		const moving = { ...mark(), position: { x: 0, y: 0, z: 0 } };
+		const { mesh } = marks.update([mark(), moving, mark()]);
+		const before = [matrixAt(mesh, 0), matrixAt(mesh, 2)];
+		moving.position.x = 9;
+		marks.write(1);
+		expect([matrixAt(mesh, 0), matrixAt(mesh, 2)]).toEqual(before);
+		expect(matrixAt(mesh, 1)[12]).toBe(9);
+		expect(() => marks.write(3)).toThrow(absentMarkRefusal(3, 3));
 	});
 });

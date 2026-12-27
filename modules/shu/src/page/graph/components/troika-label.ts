@@ -1,32 +1,17 @@
 /// <reference path="./troika-three-text.d.ts" />
 /**
- * troika draws every label of the graph (SH28). A node's render object is behind ONE uniform handle, NodeVisual, so pick,
- * billboard, focus dimming and the opacity readback never branch on the object's concrete type. Two implementations:
+ * troika draws every label of the graph (SH28): a chip's text and its type's initials, a bar's name, an edge's predicate, a group's title and a gantt date. Every label
+ * shares ONE glyph atlas texture, so a label takes a bit of glyph geometry instead of a canvas raster and GPU texture upload of its own. troika's Text is a
+ * Mesh (not a billboard) and its glyph alpha rides fillOpacity (a shared material.opacity doesn't affect it), so a label carries its own faceCamera and opacity.
  *
- *  - makeTroikaChip: an SDF glyph-atlas chip (troika-three-text): a small group of a solid type-coloured background
- *    quad, an SDF text label, and a leading
- *    avatar badge carrying the type's initials. Every label shares ONE glyph
- *    atlas texture and every background shares ONE unit plane,
- *    so a chip takes a couple of small objects (a per-node material, a bit of glyph geometry against the shared atlas)
- *    instead of a per-node canvas raster and GPU texture upload. troika's Text is a Mesh (not a billboard) and its glyph alpha rides fillOpacity (a
- *    shared material.opacity doesn't affect it), so the chip carries its own faceCamera + opacity; the geometry-less group
- *    can't be raycast, so pickTarget is the background quad.
- *  - spriteVisual: the plain sprite/mesh the other marks paint to (box, lozenge). It billboards natively (or is a fixed
- *    3D bar), raycasts as itself, and dims through its material, so faceCamera turns only its labels and opacity is the
- *    material's.
- *
- * makeTroikaText draws a plain label (an edge's predicate, a group's title, a gantt date) the same way.
- *
- * troika imports its own `three`; esbuild dedupes it to the scene's single super-three instance, so a chip is an object in the A-Frame scene. The text builds async on troika's
- * worker (off the main thread), sync() kicks it off and its callback sizes the background to the measured text bounds.
+ * troika imports its own `three`; esbuild dedupes it to the scene's single super-three instance, so a label is an object in the A-Frame scene. The text builds async on troika's
+ * worker (off the main thread): sync() kicks it off and its callback reports the measured text bounds.
  */
 import { Text, configureTextBuilder } from "troika-three-text";
 import type { TCarriedLabelFont } from "../../../domains/hydration.js";
 import { UNCOVERED_FLAGS, coveredText, symbolFonts } from "../../../derivations/carried-label-font.js";
-import { FULL_BURN, GLOW_SPREAD, type GlowThree, MarkGlow, makeGlow } from "../derivations/highlight.js";
-import type { LabelVisual, NodeVisual, Obj3D, TLitMark, TPlaneExtent, TReach } from "../domains/graph-types.js";
+import type { LabelVisual, Obj3D } from "../domains/graph-types.js";
 import { LABEL_PLATE_PAD } from "../derivations/layout-forces.js";
-import { highlightRecolor, type TMarkColors } from "./scene-theme.js";
 
 /** The font of a page's labels. A served page reads the font shu serves beside its bundle, and troika looks up a character
  *  that font lacks at `fallbacks`, an absolute address, since troika reads it in a worker. A page that carries a record of
@@ -82,313 +67,12 @@ function depthlessText(content: string, d: { fontSize: number; color: string; re
 	return t;
 }
 
-/** A scene object this module CONSTRUCTS or parents onto: the structural handle leaves `add` optional because a
- *  mark that doesn't parent a child never needs it. */
-type Group3D = Obj3D & { add(child: unknown): void };
-
-/** The slice of the scene's THREE a chip's background + highlight need, passed in (never a separately imported three). */
-export type ChipThree = GlowThree & {
-	Group: new () => Obj3D;
-	Mesh: new (geometry: unknown, material: unknown) => Obj3D;
-	PlaneGeometry: new (w: number, h: number) => unknown;
-	MeshBasicMaterial: new (params: Record<string, unknown>) => { opacity: number; transparent: boolean; color: { set(css: string): void } };
-};
-
-type ChipDeps = {
-	fontSize: number; // world height of the glyphs
-	renderOrder: number;
-	textColor: string; // the chip's text, on its background: dark on a light type colour, or the foreground in monochrome
-	borderColor: string; // the chip's own edge, so a pale type colour still has a shape against a light page
-	badge: { surface: string; text: string }; // the avatar badge's surface and its initials, a contrasting pair of the theme's
-	highlightColor: string; // the colour the active-node glow is drawn in when the chip wears one (setHighlighted)
-	highlighted: TMarkColors | undefined; // the colours the chip takes while highlighted, where the palette states them (highlightRecolor)
-	avatar?: string; // the type's initials, badged at the chip's leading edge; absent for a chip without a type to show
-	showLabel: boolean; // false collapses the chip to a compact coloured marker centred on its point
-	anchor: TTextAnchor; // where the chip's text stands against its point
-	laidOut: () => void; // called each time the chip is laid out from measured text, which arrives off the main thread, so a resting scene draws it
-};
-/** Side length (in fontSize units) of the square marker drawn when labels are hidden. */
-const COMPACT_SIZE = 1.35;
-/** Background padding around the measured text, in fontSize units. */
-const PAD_X = 0.55;
-const PAD_Y = 0.32;
-/** Avatar badge: padding either side of the initials, and the gap between the badge and the label, in fontSize units. */
-const AVATAR_PAD_X = 0.3;
-const AVATAR_GAP = 0.22;
-/** The chip's edge, in fontSize units, drawn beyond the background on every side. */
-const BORDER_WIDTH = 0.045;
-/** A hair of background beyond the node's point on the top-left, so a raycast AT the exact anchor point lands just inside
- *  the quad (a ray at the precise corner is numerically unstable → misses). Imperceptible; the text still starts on the point. */
-const PICK_MARGIN = 0.12;
-
-/** One unit plane shared by every chip background (each chip scales it; the geometry is never rebuilt). */
-let sharedPlane: unknown;
-
-/** Where the label starts, given the measured width of the avatar's initials: the badge plus the gap after it. */
-export const avatarLeadX = (initialsWidth: number, fontSize: number): number => initialsWidth + fontSize * (AVATAR_PAD_X * 2 + AVATAR_GAP);
-
-/** A chip's quads, in the group's own space where the node's point is the origin. Sizes and positions are just numbers,
- *  so the layout is unit-tested without a GPU. `leadX` is 0 for a chip without an avatar; the badge spans the chip's left
- *  edge up to the gap before the label. */
-type ChipGeometry = { w: number; h: number; cx: number; cy: number; badge?: { w: number; cx: number }; border: { w: number; h: number }; glow: { w: number; h: number } };
-
-export function chipGeometry(textBounds: readonly [number, number, number, number], leadX: number, fontSize: number): ChipGeometry {
-	const [minX, minY, maxX, maxY] = textBounds; // anchorX left, anchorY top → minX ≈ 0, maxY ≈ 0 (the text's own origin)
-	const margin = fontSize * PICK_MARGIN;
-	const w = leadX + (maxX - minX) + fontSize * PAD_X + margin; // avatar + text width + right pad + left margin
-	const h = maxY - minY + fontSize * PAD_Y + margin; // text height + bottom pad + top margin
-	const cy = maxY + margin - h / 2; // the margin above the text's top
-	const badgeW = leadX > 0 ? leadX - fontSize * AVATAR_GAP + margin : undefined;
-	return {
-		w,
-		h,
-		cx: -margin + w / 2,
-		cy,
-		...(badgeW !== undefined ? { badge: { w: badgeW, cx: -margin + badgeW / 2 } } : {}),
-		// The chip's edge: a hairline beyond the background on every side. A type colour is a light pastel, so on the
-		// light theme a chip and the page are near the same value, without an edge the chip doesn't have a shape at all.
-		border: { w: w + fontSize * BORDER_WIDTH * 2, h: h + fontSize * BORDER_WIDTH * 2 },
-		// The glow reaches past the chip by a share of its HEIGHT on every side (not its width), so a long label glows
-		// as thickly as a short one: a width-proportional reach would smear a wide chip and pinch a narrow one.
-		glow: { w: w + h * GLOW_SPREAD, h: h * (1 + GLOW_SPREAD) },
-	};
-}
-
-/** A compact chip without its label text or badge: a square marker centred on the node's point. */
-export function compactChipGeometry(fontSize: number): ChipGeometry {
-	const side = fontSize * COMPACT_SIZE;
-	return {
-		w: side,
-		h: side,
-		cx: 0,
-		cy: 0,
-		border: { w: side + fontSize * BORDER_WIDTH * 2, h: side + fontSize * BORDER_WIDTH * 2 },
-		glow: { w: side + side * GLOW_SPREAD, h: side * (1 + GLOW_SPREAD) },
-	};
-}
-
-/** The outline that gives a chip's text a crisp medium weight without clogging counters at small sizes. */
-const CHIP_OUTLINE = "1%";
-
-/** Build a chip visual: a solid type-coloured background quad behind an avatar badge and an SDF text label, the node's
- *  exact point at the chip's TOP-LEFT corner (content flows right + down, so the point stays eyeball-able against the
- *  axes). sync() builds the SDF on troika's worker and, when done, sizes the background to the measured content. */
-export function makeTroikaChip(label: string, bgColor: string, three: ChipThree, d: ChipDeps): NodeVisual {
-	if (!sharedPlane) sharedPlane = new three.PlaneGeometry(1, 1);
-	const group = new three.Group() as Group3D;
-
-	// A chip's edge is one plane behind the background, which draws over its middle, leaving the hairline.
-	const borderMaterial = new three.MeshBasicMaterial({ color: d.borderColor, transparent: true, depthTest: false, depthWrite: false });
-	const border = new three.Mesh(sharedPlane, borderMaterial);
-	border.renderOrder = d.renderOrder;
-	const bgMaterial = new three.MeshBasicMaterial({ color: bgColor, transparent: true, depthTest: false, depthWrite: false });
-	const bg = new three.Mesh(sharedPlane, bgMaterial);
-	bg.renderOrder = d.renderOrder + 1;
-
-	// The chip's glow sizes to its measured box, which the async text layout supplies (or compact geometry when unlabelled);
-	// a glow built before that sizes itself on the next layout.
-	let box: { w: number; h: number; cx: number; cy: number } | undefined;
-	let drawn: TPlaneExtent | undefined;
-	const glow = new MarkGlow(
-		() => {
-			const g = makeGlow(three, d.highlightColor, d.renderOrder - 1); // behind the chip body
-			group.add(g);
-			return g;
-		},
-		(g, swell) => {
-			if (!box) return;
-			g.scale.set(box.w * swell, box.h * swell, 1);
-			g.position.set(box.cx, box.cy, 0);
-		},
-	);
-
-	const applyGeometry = (g: ChipGeometry) => {
-		bg.scale.set(g.w, g.h, 1);
-		bg.position.set(g.cx, g.cy, 0);
-		border.scale.set(g.border.w, g.border.h, 1);
-		border.position.set(g.cx, g.cy, 0);
-		box = { w: g.glow.w, h: g.glow.h, cx: g.cx, cy: g.cy };
-		drawn = { right: [g.cx - g.border.w / 2, g.cx + g.border.w / 2], up: [g.cy - g.border.h / 2, g.cy + g.border.h / 2] };
-		if (glow.isLit) glow.set(true, FULL_BURN);
-	};
-
-	const makeText = (content: string, color: string, renderOrder: number) => {
-		const t = depthlessText(content, { fontSize: d.fontSize, color, renderOrder, anchor: d.anchor });
-		t.outlineWidth = CHIP_OUTLINE;
-		t.outlineColor = color;
-		return t;
-	};
-
-	const text = d.showLabel ? makeText(label, d.textColor, d.renderOrder + 2) : undefined;
-
-	// The badge sets itself apart by its surface alone, a plain block beside the type-coloured body, so the initials keep
-	// the label's own dark colour and don't need a second colour per type.
-	const avatarText = d.showLabel && d.avatar ? makeText(d.avatar, d.badge.text, d.renderOrder + 3) : undefined;
-	let avatarBg: Obj3D | undefined;
-	let avatarMaterial: { opacity: number } | undefined;
-	if (avatarText) {
-		avatarMaterial = new three.MeshBasicMaterial({ color: d.badge.surface, transparent: true, depthTest: false, depthWrite: false });
-		avatarBg = new three.Mesh(sharedPlane, avatarMaterial);
-		avatarBg.renderOrder = d.renderOrder + 1; // over the chip background, under both texts
-	}
-
-	const recolor = highlightRecolor({ fill: bgColor, text: d.textColor, outline: d.borderColor }, d.highlighted, (colors) => {
-		bgMaterial.color.set(colors.fill);
-		borderMaterial.color.set(colors.outline);
-		if (text) {
-			text.color = colors.text;
-			text.outlineColor = colors.text;
-		}
-	});
-
-	group.add(border);
-	group.add(bg);
-	if (avatarBg) group.add(avatarBg);
-	if (text) group.add(text);
-	if (avatarText) group.add(avatarText);
-
-	const boundsOf = (t: Text): [number, number, number, number] | undefined => t.textRenderInfo?.blockBounds;
-
-	// The chip's TOP-LEFT corner lies (all but exactly) at the node's point: a hair of pick margin up-and-left so the
-	// anchor point is pickable, real padding on the right and bottom. The chip extends right + down, never straddling
-	// the point; its leading content starts exactly on it, so the visible date is the top-left.
-	//
-	// Runs on EVERY measurement that lands, laying out from whatever is measured so far: the label's own build is never
-	// gated on the avatar's, so a chip whose badge is slow (or never measures) still draws its whole body. The badge is
-	// held at zero size until its own measurement arrives, so it never flashes at the unit plane's size.
-	let measuring = 0;
-	if (text) {
-		const layout = () => {
-			const labelBounds = boundsOf(text);
-			if (!labelBounds) return;
-			const initials = avatarText ? boundsOf(avatarText) : undefined;
-			const leadX = initials ? avatarLeadX(initials[2] - initials[0], d.fontSize) : 0;
-			text.position.x = leadX;
-			const g = chipGeometry(labelBounds, leadX, d.fontSize);
-			applyGeometry(g);
-			if (avatarBg && g.badge) {
-				avatarBg.scale.set(g.badge.w, g.h, 1);
-				avatarBg.position.set(g.badge.cx, g.cy, 0);
-			}
-			d.laidOut();
-		};
-		measuring = avatarText ? 2 : 1;
-		const landed = () => {
-			measuring--;
-			layout();
-		};
-		if (avatarText) {
-			avatarText.position.x = d.fontSize * AVATAR_PAD_X;
-			avatarBg?.scale.set(0, 0, 1);
-			avatarText.sync(landed);
-		}
-		text.sync(landed);
-	} else {
-		applyGeometry(compactChipGeometry(d.fontSize));
-	}
-
-	return {
-		object: group,
-		pickTarget: bg,
-		get hasHighlight() {
-			return glow.isLit;
-		},
-		get layingOut() {
-			return measuring > 0;
-		},
-		setHighlighted: (on, burn) => {
-			glow.set(on, burn);
-			recolor(on);
-		},
-		get opacity() {
-			return bgMaterial.opacity;
-		},
-		set opacity(o: number) {
-			borderMaterial.opacity = o;
-			bgMaterial.opacity = o;
-			if (avatarMaterial) avatarMaterial.opacity = o;
-			if (text) {
-				text.fillOpacity = o;
-				text.outlineOpacity = o; // troika drives the glyph alpha from fill/outline, not the material
-			}
-			if (avatarText) {
-				avatarText.fillOpacity = o;
-				avatarText.outlineOpacity = o;
-			}
-		},
-		faceCamera(q) {
-			group.quaternion?.copy(q); // a Mesh group does not billboard on its own, orient it each frame
-		},
-		drawn: () => drawn,
-	};
-}
-
-/** Returns what a painted shape and its labels draw together. A label stands on the plane the mark faces at its position, whose z is
- *  the plane's right and whose y is its up, and reaches its measured bounds from there. */
-function drawnWithLabels(shape: TPlaneExtent, labels: readonly LabelVisual[]): TPlaneExtent {
-	const reach = (held: TReach, at: number, from: number, to: number): TReach => [Math.min(held[0], at + from), Math.max(held[1], at + to)];
-	return labels.reduce<TPlaneExtent>(({ right, up }, { bounds, object }) => {
-		if (bounds === undefined) return { right, up };
-		return { right: reach(right, object.position.z, bounds[0], bounds[2]), up: reach(up, object.position.y, bounds[1], bounds[3]) };
-	}, shape);
-}
-
-/** Wrap a painted mark (a sprite or a mesh, the non-chip marks) as a NodeVisual: it raycasts as itself, dims through
- *  the parts that draw it (`lit`), and billboards natively (a sprite) or is a fixed 3D bar, so facing the camera turns only its `labels`.
- *  `highlight` supplies the THREE slice and colour the active-node glow is built from; the glow rides as a child of the
- *  mark, so it sizes with it (the focus magnifier scales the parent) and works for a painted mark exactly as for a chip. */
-export function spriteVisual(
-	painted: { object: Obj3D; labels: LabelVisual[]; lit: readonly TLitMark[]; shape: TPlaneExtent },
-	highlight: { three: GlowThree; color: string; renderOrder: number; recolor: (on: boolean) => void },
-): NodeVisual {
-	const obj = painted.object;
-	const [fill] = painted.lit;
-	if (fill === undefined) throw new Error("spriteVisual: the painted mark states no part that its light is drawn by, so it can't be dimmed. paintMarkScene must state each.");
-	const glow = new MarkGlow(
-		() => {
-			const g = makeGlow(highlight.three, highlight.color, highlight.renderOrder);
-			(obj as Group3D).add(g);
-			return g;
-		},
-		// The reach is a share of the mark's SMALLER side, the same rule a chip's glow follows, and each axis divides out
-		// the parent's own size, since a child's scale multiplies its parent's. The halo is then the same thickness on
-		// all four sides whatever shape the mark is, and stays so while the magnifier scales it.
-		(g, swell) => {
-			const sx = Math.abs(obj.scale.x);
-			const sy = Math.abs(obj.scale.y);
-			// A mark with a zero side is invisible, and so is the halo it carries; a later set sizes the halo once the mark has a size.
-			if (sx === 0 || sy === 0) return;
-			const reach = Math.min(sx, sy) * GLOW_SPREAD * swell;
-			g.scale.set((sx + 2 * reach) / sx, (sy + 2 * reach) / sy, 1);
-		},
-	);
-	return {
-		object: obj,
-		pickTarget: obj,
-		get hasHighlight() {
-			return glow.isLit;
-		},
-		layingOut: false, // painted when built
-		setHighlighted: (on, burn) => {
-			glow.set(on, burn);
-			highlight.recolor(on);
-		},
-		get opacity() {
-			return fill.opacity;
-		},
-		set opacity(o: number) {
-			for (const part of painted.lit) part.opacity = o;
-		},
-		faceCamera(q) {
-			for (const label of painted.labels) label.faceCamera(q);
-		},
-		drawn: () => drawnWithLabels(painted.shape, painted.labels),
-	};
-}
-
 /** The outline that emphasises a label, in the label's own colour, as a share of its font size: troika reads one font, so
  *  weight is drawn rather than read from a bold face. */
 const EMPHASIS_OUTLINE = "3%";
+
+/** One unit plane shared by every plate, which scales it. */
+let sharedPlane: unknown;
 
 /** The slice of THREE a label's plate is built from. */
 export type PlateThree = {
@@ -441,7 +125,7 @@ export const leastLength = (text: string): number => {
 const HALO_OUTLINE = "15%";
 
 /** A plain text label: troika's SDF text in `color`, `fontSize` world units tall, standing at `anchor` against its position,
- *  drawn over the scene without depth and not picked. `emphasis` draws it heavier, as a heading. A `plate` is drawn behind the text,
+ *  drawn over the scene without depth and not picked. `emphasis` draws it heavier, as a heading, or by the outline it states. A `plate` is drawn behind the text,
  *  sized to its measured bounds. A label given a `fit` stands on a mark that wide: where its measured text is wider, it is cut and ends
  *  with an ellipsis, measured again, and cut further until it is within `fit`, while `text` still returns the whole text. It keeps its first
  *  `LABEL_MIN_WORDS` words whatever the width, so on a narrow mark it runs past the mark. A `halo` outlines its glyphs in that colour, so
@@ -455,7 +139,7 @@ export function makeTroikaText(
 		color: string;
 		renderOrder: number;
 		anchor: TTextAnchor;
-		emphasis: boolean;
+		emphasis: boolean | string;
 		laidOut: () => void;
 		plate?: TLabelPlate;
 		fit?: number | undefined;
@@ -467,8 +151,8 @@ export function makeTroikaText(
 	let shown = content;
 	const t = depthlessText(content, d);
 	if (d.lineHeight !== undefined) t.lineHeight = d.lineHeight;
-	if (d.emphasis) {
-		t.outlineWidth = EMPHASIS_OUTLINE;
+	if (d.emphasis !== false) {
+		t.outlineWidth = d.emphasis === true ? EMPHASIS_OUTLINE : d.emphasis;
 		t.outlineColor = d.color;
 	}
 	let halo = d.halo;
@@ -476,7 +160,6 @@ export function makeTroikaText(
 		t.outlineWidth = HALO_OUTLINE;
 		t.outlineColor = halo;
 	}
-	t.raycast = () => undefined;
 	const plate = d.plate === undefined ? undefined : platedBehind(t, d.plate);
 	const measured = () => {
 		const info = t.textRenderInfo;
@@ -516,7 +199,7 @@ export function makeTroikaText(
 		},
 		set color(color: string) {
 			t.color = color;
-			if (d.emphasis) t.outlineColor = color;
+			if (d.emphasis !== false) t.outlineColor = color;
 		},
 		get halo() {
 			return halo;
@@ -552,7 +235,6 @@ function platedBehind(t: Text, plate: TLabelPlate): { mesh: Obj3D; material: { o
 	const material = new plate.three.MeshBasicMaterial({ color: plate.color, transparent: true, depthTest: false, depthWrite: false });
 	const mesh = new plate.three.Mesh(sharedPlane, material);
 	mesh.renderOrder = plate.renderOrder;
-	mesh.raycast = () => undefined;
 	mesh.scale.set(0, 0, 1);
 	t.add(mesh);
 	return { mesh, material };

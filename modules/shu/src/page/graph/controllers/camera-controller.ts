@@ -52,7 +52,6 @@ type TCameraControllerDeps = {
 	project: (id: string) => (TClientPoint & { inFront: boolean }) | null;
 	/** The scene's reading guide, which covers the canvas while it shows. */
 	guide: () => HTMLElement | null;
-	refreshPickBounds: () => void;
 	/** Draws the scene now, as its drawing buffer takes a size. */
 	draw: () => void;
 	markDirty: (cause: TWakeCause, grace?: number) => void;
@@ -128,7 +127,6 @@ export class CameraController {
 			hasNodes: () => world.nodeMap.size > 0,
 			reframeMode: deps.reframeMode,
 			laneExtent: deps.laneExtent,
-			refreshPickBounds: deps.refreshPickBounds,
 			draw: deps.draw,
 			devicePixelRatio: () => window.devicePixelRatio,
 			framed: deps.framed,

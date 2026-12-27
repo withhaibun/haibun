@@ -25,23 +25,12 @@ vi.mock("troika-three-text", () => ({
 	},
 }));
 
-import {
-	compactChipGeometry,
-	configureLabelFonts,
-	fittedLength,
-	LABEL_ELLIPSIS,
-	leastLength,
-	makeTroikaChip,
-	makeTroikaText,
-	plateGeometry,
-	type ChipThree,
-	CHIP_ANCHOR,
-} from "./troika-label.js";
+import { configureLabelFonts, fittedLength, LABEL_ELLIPSIS, leastLength, makeTroikaText, plateGeometry, type PlateThree } from "./troika-label.js";
 import { carriedLabelFont } from "../../../derivations/carried-label-font.js";
 import { slowOver } from "@haibun/core/lib/test/linear-time.js";
 import { TASK_STATE_MARKS } from "../../derivations/status-mark.js";
 
-/** A scene object as the chip builds one; a constructor returning an object makes `new` return it. */
+/** A scene object as the plate builds one; a constructor returning an object makes `new` return it. */
 function part() {
 	const scaled: number[][] = [];
 	const positioned: number[][] = [];
@@ -57,54 +46,7 @@ function part() {
 function material() {
 	return { opacity: 1, transparent: true };
 }
-const three = { Group: part, Mesh: part, PlaneGeometry: part, MeshBasicMaterial: material } as unknown as ChipThree;
-const deps = {
-	fontSize: 10,
-	renderOrder: 0,
-	textColor: "#000",
-	borderColor: "#000",
-	badge: { surface: "#fff", text: "#000" },
-	highlightColor: "#fc0",
-	highlighted: undefined,
-	showLabel: true,
-	anchor: CHIP_ANCHOR,
-};
-
-describe("a chip's measured text", () => {
-	it("is laying out until its label and its badge have both landed, and each landing requests a frame", () => {
-		landings.length = 0;
-		const laidOut = vi.fn();
-		const chip = makeTroikaChip("label", "#fff", three, { ...deps, avatar: "AB", laidOut });
-		expect(landings, "the badge and the label are measured").toHaveLength(2);
-		expect(chip.layingOut).toBe(true);
-		landings.shift()?.();
-		expect(chip.layingOut, "the label is still to land").toBe(true);
-		landings.shift()?.();
-		expect(chip.layingOut).toBe(false);
-		expect(laidOut).toHaveBeenCalledTimes(2);
-	});
-
-	it("without a badge, is laid out once its label lands", () => {
-		landings.length = 0;
-		const chip = makeTroikaChip("label", "#fff", three, { ...deps, laidOut: () => undefined });
-		expect(chip.layingOut).toBe(true);
-		landings.shift()?.();
-		expect(chip.layingOut).toBe(false);
-	});
-
-	it("without labels, sizes a compact marker synchronously without queuing troika work", () => {
-		landings.length = 0;
-		const chip = makeTroikaChip("label", "#fff", three, { ...deps, avatar: "AB", showLabel: false, laidOut: () => undefined });
-		expect(landings).toHaveLength(0);
-		expect(chip.layingOut).toBe(false);
-		const expected = compactChipGeometry(deps.fontSize);
-		const pick = chip.pickTarget as unknown as { scaled: number[][]; positioned: number[][] };
-		expect(pick.scaled.at(-1)).toEqual([expected.w, expected.h, 1]);
-		expect(pick.positioned.at(-1)).toEqual([0, 0, 0]);
-		chip.opacity = 0.25;
-		expect(chip.opacity).toBe(0.25);
-	});
-});
+const three = { Mesh: part, PlaneGeometry: part, MeshBasicMaterial: material } as unknown as PlateThree;
 
 describe("a plain text label", () => {
 	it("is drawn once its measured text arrives, so a resting scene, as a calendar's headings and ruler, shows it", () => {
@@ -218,7 +160,7 @@ describe("a label's plate", () => {
 					Mesh: function (_geometry: unknown, material: unknown) {
 						return { ...part(), material };
 					},
-				} as unknown as ChipThree,
+				} as unknown as PlateThree,
 				color: "#000",
 				renderOrder: 22,
 			},

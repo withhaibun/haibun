@@ -60,7 +60,6 @@ export type CameraDeps = {
 	reframeMode: () => ReframeMode; // the active mode's camera aim, gantt looks down +x (time flat), front the default
 	/** The extent of the active lane view's plane, which its interval model states; null off a lane view or with nothing placed. */
 	laneExtent: () => GanttExtent | null;
-	refreshPickBounds: () => void;
 	/** Draws the scene now: a drawing buffer that takes a size is cleared, so the page would show an empty canvas until the next frame. */
 	draw: () => void;
 	/** The device's pixels per CSS pixel, which a browser zoom and a move to another screen change. */
@@ -235,7 +234,6 @@ export class PolymorphicCamera {
 		const sized = canvas?.width === Math.round(w * pr) && canvas.height === Math.round(h * pr);
 		if (!sized) r.setSize(w, h, false);
 		if (!this.setFrustum(cam, c) && sized) return;
-		this.deps.refreshPickBounds();
 		this.deps.draw();
 	}
 
