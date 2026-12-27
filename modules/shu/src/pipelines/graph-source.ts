@@ -8,7 +8,7 @@ import { actionNotOK, actionOKWithProducts, actionRefuted } from "@haibun/core/l
 import { AUTHORITY_STEPPER } from "@haibun/core/lib/steps/domains/stepper-names.js";
 import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
 import { hypermediaDomainMap, linkVocabularyFor, persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
-import { AccessQuery, LinkRelations, PRINCIPAL_LABEL, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, LinkRelations, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { topologyEdges, type THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
 import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -18,9 +18,9 @@ import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js
 import { QuadStore } from "@haibun/core/lib/quad-store.js";
 import { queriedRecords } from "@haibun/core/lib/records/pipelines/sample-queries.js";
 import { enumerateStandardVocab } from "@haibun/core/lib/records/pipelines/standard-vocabulary.js";
-import { activeSitePrincipal, adoptSitePrincipal, assertAdoptsSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
-import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
-import { mountedStore, runReadingAsTheInstance } from "@haibun/core/lib/domains/capability-context.js";
+import { activeSitePrincipal, adoptSitePrincipal, assertAdoptsAssigned, assertAdoptsSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
+import { createPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
+import { mountedStore } from "@haibun/core/lib/domains/capability-context.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import type { TTimeWindow } from "@haibun/core/lib/records/domains/time-window.js";
@@ -28,7 +28,7 @@ import { readTaskStates, taskTypes, type TTaskStatesPorts } from "@haibun/core/l
 import type { TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import { withOntologySchema } from "../derivations/ontology-projection.js";
 import { buildGraphModelFromQuads } from "../derivations/graph-model.js";
-import { recordOf, recordsWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { recordsWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { readIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
 import type { GraphEdge, GraphNode } from "../domains/graph-model.js";
 import type { TOpenPeerGraphSource, TPeerCalls } from "../ports.js";
@@ -271,9 +271,9 @@ export class GraphSource {
 		if (peer === activeSitePrincipal(this.world)) {
 			assertAdoptsSitePrincipal(this.world);
 			const assigned = await source.requestName();
-			const held = await runReadingAsTheInstance(() => recordOf(this.world.shared.getStore(), PRINCIPAL_LABEL, assigned, AccessQuery.all));
-			adoptSitePrincipal(this.world, assigned, held !== undefined);
-			await persistPrincipalIndividual(this.world, { id: assigned, controller: assigned, generatedAtTime: recordTime(this.world) });
+			assertAdoptsAssigned(this.world, assigned);
+			await createPrincipalIndividual(this.world, { id: assigned, controller: assigned, generatedAtTime: recordTime(this.world) });
+			adoptSitePrincipal(this.world, assigned);
 		}
 		const store = this.world.shared.getStore();
 		if (!(store instanceof QuadStore)) throw new Error("federate: the world's store doesn't federate");

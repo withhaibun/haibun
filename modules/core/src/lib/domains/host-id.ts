@@ -82,10 +82,6 @@ export const namedSiteIssue = (principal: string): string =>
 export const unassignedPrincipalIssue = (stated: string, own: string): string =>
 	`a peer assigned ${JSON.stringify(stated)}, and a site that carries ${own} assigns only ${own} followed by a dot and a number. Name this site, so it needs no name from a peer`;
 
-/** Why a site doesn't adopt `principal`, which its store holds a Principal of: what that party wrote would read as this site's. */
-export const heldPrincipalIssue = (principal: string): string =>
-	`a peer assigned ${principal}, and this site's store already holds a Principal of that name. Name this site, so it needs no name from a peer`;
-
 /** Throws where this instance doesn't take a name from a peer: its operator named it, or it adopted a name. */
 export function assertAdoptsSitePrincipal(world: TSitePrincipalWorld, env: Record<string, string | undefined> = heldEnvironment()): void {
 	if (!hasDefaultSitePrincipal(world, env)) throw refusalError(fieldRefusal(HAIBUN_SITE_KEY_ENV, namedSiteIssue(activeSitePrincipal(world, env))));
@@ -93,15 +89,20 @@ export function assertAdoptsSitePrincipal(world: TSitePrincipalWorld, env: Recor
 
 // C-DECISION: an instance asks for a name only where the peer carries the same default principal, so the names it takes are those that principal assigns. A peer states its answer, so any other
 // answer, such as another party's DID, is refused here, whichever caller passes it.
-/**
- * Stores the site principal a peer assigned, one that a site carrying this instance's default principal assigns (`assignedSitePrincipal`). Site principals must be unique within a federation, and
- * the default `did:site:0` is valid only for an isolated instance. `isHeld` states whether this instance's store holds a Principal of the name already. `federate graph reads from {where}` requests a name from the peer when this instance's default principal matches the peer's.
- */
-export function adoptSitePrincipal(world: TSitePrincipalWorld, principal: string, isHeld: boolean, env: Record<string, string | undefined> = heldEnvironment()): void {
+/** Throws where this instance doesn't take the name `principal` from a peer: it takes none, or its default principal doesn't assign that one. */
+export function assertAdoptsAssigned(world: TSitePrincipalWorld, principal: string, env: Record<string, string | undefined> = heldEnvironment()): void {
 	assertAdoptsSitePrincipal(world, env);
 	const own = activeSitePrincipal(world, env);
 	if (assignedSiteNumber(own, principal) === undefined) throw refusalError(fieldRefusal(HAIBUN_SITE_KEY_ENV, unassignedPrincipalIssue(principal, own)));
-	if (isHeld) throw refusalError(fieldRefusal(HAIBUN_SITE_KEY_ENV, heldPrincipalIssue(principal)));
+}
+
+/**
+ * Stores the site principal a peer assigned, one that a site carrying this instance's default principal assigns (`assignedSitePrincipal`). Site principals must be unique within a federation, and
+ * the default `did:site:0` is valid only for an isolated instance. `federate graph reads from {where}` requests a name from the peer when this instance's default principal matches the peer's, and
+ * creates the Principal of the name before it adopts the name, so it adopts none whose Principal its store holds.
+ */
+export function adoptSitePrincipal(world: TSitePrincipalWorld, principal: string, env: Record<string, string | undefined> = heldEnvironment()): void {
+	assertAdoptsAssigned(world, principal, env);
 	world.runtime.keys[ADOPTED_SITE_PRINCIPAL] = principal;
 }
 

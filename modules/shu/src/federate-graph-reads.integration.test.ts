@@ -24,11 +24,9 @@ import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
 /**
- * Tests live federation over real RPC, as web-server-hono's rpc-dispatch.integration.test.ts does. The first case's world serves the
- * web server and federates to its own endpoint. That case has one instance and runs the complete mechanism. The
- * handshake, the site-principal collision, the naming call over RPC, the adoption, the registration and the merged stamped
- * read all run against a real HTTP server. Scope "own" keeps the cycle from recursing. The second case federates a
- * separate instance that a haibun step starts.
+ * Tests live federation over real RPC, as web-server-hono's rpc-dispatch.integration.test.ts does. One case's world serves the
+ * web server and requests a name from its own endpoint, whose store already holds the Principal of that name. The others federate a separate instance that a haibun step starts, over a real
+ * HTTP server: the handshake, the site-principal collision, the naming call, the adoption, the registration and the merged stamped read.
  */
 let captured: TClusteredQuads | undefined;
 let adoptedDuringRun: string | undefined;
@@ -54,56 +52,55 @@ class FederationVerifyStepper extends AStepper {
 }
 
 describe("federate graph reads over live RPC", () => {
-	it("handshakes with the peer, requests a name from it on a site-principal collision and merges the peer's own reads with every subject site-stamped", async () => {
-		const port = await freePort();
-		const world = getTestWorldWithOptions({
+	const STEPPERS = [WebServerStepper, ShuStepper, MonitorStepper, GraphSourceStepper, AuthorityStepper, FakeAuthorityStepper, ResourcesStepper, StorageFS, LogicStepper];
+	const servingWorld = (port: number) =>
+		getTestWorldWithOptions({
 			...DEF_PROTO_OPTIONS,
 			moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },
 		});
+
+	/** Runs a feature that starts a separate instance as `hostId`, federates it, and captures the merged read. Returns the captured cluster of Principals. */
+	async function federatedWith(hostId: number) {
+		resetCaptures();
+		const [port, peerPort] = [await freePort(), await freePort()];
 		const feature = {
-			path: "/features/federate-graph-reads.feature",
+			path: "/features/federate-two-instances.feature",
 			content: `
-webserver is listening for "federate-reads"
+webserver is listening for "federate-two"
 present authority as "reader"
-accept authority from "reader" for "Authority:name,Read:private,Write:public"
-federate graph reads from "http://localhost:${port}"
+start a haibun instance from "modules/shu/tests/federate-peer" on port ${peerPort} as host ${hostId}
+federate graph reads from "http://localhost:${peerPort}"
 capture the federated clustered read
 `,
 		};
-		const result = await testWithWorld(
-			world,
-			[feature],
-			[
-				WebServerStepper,
-				ShuStepper,
-				MonitorStepper,
-				GraphSourceStepper,
-				AuthorityStepper,
-				FakeAuthorityStepper,
-				ResourcesStepper,
-				StorageFS,
-				FederationVerifyStepper,
-				LogicStepper,
-			],
-		);
+		const result = await testWithWorld(servingWorld(port), [feature], [...STEPPERS, InstanceStepper, FederationVerifyStepper]);
 		if (!result.ok) throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults.map((f) => f.stepResults.map((s) => [s.in, s.ok])) }, null, 2));
+		return captured?.clusters.find((c) => c.type === PRINCIPAL_LABEL);
+	}
 
-		// Both ends booted as did:site:0. The connecting side requested a name from the peer over RPC and adopted the returned name.
-		expect(adoptedDuringRun).toBe("did:site:0.1");
-		// The naming side persisted the assignment as a Principal individual.
-		const store = world.shared.getStore();
-		expect((await recordOf(store, PRINCIPAL_LABEL, "did:site:0.1", AccessQuery.all))?.controller).toBe("did:site:0.1");
-		// The merged read returned without recursion. It holds the peer's subjects. Each subject is stamped with its serving site.
-		const principals = captured?.clusters.find((c) => c.type === PRINCIPAL_LABEL);
-		expect(principals?.sampledSubjects.length).toBeGreaterThan(0);
-		for (const s of principals?.sampledSubjects ?? []) expect(principals?.sites?.[s]).toBe("did:site:0.1");
+	// The peer's serve feature runs `name a connecting site`, so it holds its own Principal and that of the first name it assigns.
+	it("requests a name from a peer of the same site principal, and stamps each of the peer's subjects with the peer's site", { timeout: 60_000 }, async () => {
+		const principals = await federatedWith(0);
+		expect(adoptedDuringRun, "the second name that the peer assigns").toBe("did:site:0.2");
+		expect(principals?.sampledSubjects).toEqual(expect.arrayContaining(["did:site:0", "did:site:0.1", "did:site:0.2"]));
+		expect(principals?.sites?.["did:site:0.1"]).toBe("did:site:0");
+	});
+
+	it("takes no name whose Principal its own store holds, such as one that it assigned itself", async () => {
+		const port = await freePort();
+		const world = servingWorld(port);
+		const feature = {
+			path: "/features/federate-held-name.feature",
+			content: `webserver is listening for "federate-held"\npresent authority as "reader"\naccept authority from "reader" for "Authority:name,Read:private,Write:public"\nfederate graph reads from "http://localhost:${port}"\n`,
+		};
+		const result = await testWithWorld(world, [feature], STEPPERS);
+		expect(result.ok).toBe(false);
+		expect(JSON.stringify(result.failure)).toContain("did:site:0.1");
+		expect(activeSitePrincipal(world)).toBe("did:site:0");
 	});
 
 	it.each(["did:web:victim.example", "did:site:0"])("takes no name but one its default principal assigns from a peer that answers %s", async (stated) => {
-		const world = getTestWorldWithOptions({
-			...DEF_PROTO_OPTIONS,
-			moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(await freePort()), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },
-		});
+		const world = servingWorld(await freePort());
 		const own = activeSitePrincipal(world);
 		const peer = createServer((request, response) => {
 			response.setHeader("Content-Type", MEDIA_TYPE.json);
@@ -116,8 +113,7 @@ capture the federated clustered read
 				path: "/features/federate-stated-name.feature",
 				content: `webserver is listening for "federate-stated"\npresent authority as "reader"\nfederate graph reads from "http://127.0.0.1:${port}"\n`,
 			};
-			const steppers = [WebServerStepper, ShuStepper, MonitorStepper, GraphSourceStepper, AuthorityStepper, FakeAuthorityStepper, ResourcesStepper, StorageFS, LogicStepper];
-			const result = await testWithWorld(world, [feature], steppers);
+			const result = await testWithWorld(world, [feature], STEPPERS);
 			expect(activeSitePrincipal(world)).toBe(own);
 			expect(result.ok).toBe(false);
 			expect(JSON.stringify(result.failure)).toContain(HAIBUN_SITE_KEY_ENV);
@@ -127,50 +123,10 @@ capture the federated clustered read
 		}
 	});
 
-	it("federates a separate instance that a haibun step starts without a site collision and stamps each peer subject with the peer's site", { timeout: 60_000 }, async () => {
-		resetCaptures();
-		const port = await freePort();
-		const peerPort = await freePort();
-		const world = getTestWorldWithOptions({
-			...DEF_PROTO_OPTIONS,
-			moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },
-		});
-		const feature = {
-			path: "/features/federate-two-instances.feature",
-			content: `
-webserver is listening for "federate-two"
-present authority as "reader"
-start a haibun instance from "modules/shu/tests/federate-peer" on port ${peerPort} as host 7
-federate graph reads from "http://localhost:${peerPort}"
-capture the federated clustered read
-`,
-		};
-		const result = await testWithWorld(
-			world,
-			[feature],
-			[
-				WebServerStepper,
-				ShuStepper,
-				MonitorStepper,
-				GraphSourceStepper,
-				AuthorityStepper,
-				FakeAuthorityStepper,
-				ResourcesStepper,
-				StorageFS,
-				InstanceStepper,
-				FederationVerifyStepper,
-				LogicStepper,
-			],
-		);
-		if (!result.ok) throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults.map((f) => f.stepResults.map((s) => [s.in, s.ok])) }, null, 2));
-
-		// Distinct hostIds give distinct site principals, so the sites don't collide. This instance doesn't adopt an identity and stays did:site:0.
+	it("federates a separate instance without a site collision, keeps its own name, and stamps each peer subject with the peer's site", { timeout: 60_000 }, async () => {
+		const principals = await federatedWith(7);
 		expect(adoptedDuringRun).toBe("did:site:0");
-		// The peer's serve feature runs `name a connecting site`. That step persists did:site:7 and did:site:7.1. The merged view
-		// holds those Principals. Each subject is stamped with the serving site. Group-by-site separates subjects by that stamp.
-		const principals = captured?.clusters.find((c) => c.type === PRINCIPAL_LABEL);
-		expect(principals?.sampledSubjects).toContain("did:site:7");
-		expect(principals?.sampledSubjects).toContain("did:site:7.1");
+		expect(principals?.sampledSubjects).toEqual(expect.arrayContaining(["did:site:7", "did:site:7.1"]));
 		for (const s of principals?.sampledSubjects ?? []) expect(principals?.sites?.[s]).toBe("did:site:7");
 	});
 });
