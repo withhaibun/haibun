@@ -219,6 +219,16 @@ describe("a graph snapshot read in parts", () => {
 		expect([count(store), (await overtaken).quads.length], "the later read's records alone").toEqual([20, 20]);
 	});
 
+	it("reads every part for a view that stays, where the view whose later read overtook its own left the page before that read ended", async () => {
+		const [{ scope }, store, leaving] = [inParts(), new SnapshotStore(), new AbortController()];
+		const leaves = { ...ASK, perTypeLimit: 4_500, signal: leaving.signal, drawn: () => new Promise<void>(() => leaving.abort()) };
+		let later: Promise<unknown> | undefined;
+		const stays = readSnapshot(scope, store, { ...ASK, perTypeLimit: 3_000, drawn: async () => void (later ??= readSnapshot(scope, store, leaves)) });
+		expect((await stays).quads).toHaveLength(3_000);
+		await later;
+		expect(count(store)).toBe(3_000);
+	});
+
 	it("extends what the scope holds while it is read again, and replaces it at the first part of a read that selects other records", async () => {
 		const [{ scope }, store, drawn] = [inParts(), new SnapshotStore(), [] as number[]];
 		const ask = { ...ASK, perTypeLimit: 3_000, drawn: async () => void drawn.push(count(store)) };

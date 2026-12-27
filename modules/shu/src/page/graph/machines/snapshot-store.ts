@@ -10,9 +10,9 @@ import type { TGraphSnapshot, TMergeRule, TNarrowing, TReadSnapshot } from "../d
 
 /** What a read selects a scope's records by: what narrows them, and the level it reads at. */
 type TReadNarrowing = TNarrowing & { accessLevel: AccessQueryLevel };
-/** A read of a scope's snapshot that has started, with what it narrows the records by and the quads that arrived since, which the read may not have
- *  found, until it ends. */
-export type TStartedRead = { narrowing: TReadNarrowing; received: TQuad[] | undefined };
+/** A read of a scope's snapshot that has started, with what it narrows the records by, what ends it as its view leaves, and the quads that arrived since, which the
+ *  read may not have found, until it ends. */
+export type TStartedRead = { narrowing: TReadNarrowing; signal: AbortSignal; received: TQuad[] | undefined };
 /** What a scope holds with what its read narrowed the records by, and its newest read: what it returns, and its record while it runs. */
 type TScope = { held: QuadGraphModel | undefined; narrowing: TReadNarrowing; newest: { started: TStartedRead; result: Promise<TReadSnapshot> } | undefined };
 
@@ -32,20 +32,23 @@ export class SnapshotStore {
 
 	/**
 	 * Runs `read`, which narrows the records by `narrowing`, as the scope's newest read, and returns what the scope's newest read returns once it ends: a read that a later one overtook
-	 * returns the later one's snapshot, or its failure, whichever reply arrives first. The scope holds its snapshot while the read runs. C-DECISION: the reader's
+	 * returns the later one's snapshot, or its failure, whichever reply arrives first, and reads again where the view of the later one left, which ends that read before its last part. The scope holds its snapshot while the read runs. C-DECISION: the reader's
 	 * newest act decides what is drawn, so a query stated for a type ends the pins of the type's records revealed before it, a window of time ends every pin, and a record revealed since stays.
 	 */
-	reading(scope: string, narrowing: TReadNarrowing, read: (started: TStartedRead) => Promise<TReadSnapshot>): Promise<TReadSnapshot> {
+	reading(scope: string, narrowing: TReadNarrowing, signal: AbortSignal, read: (started: TStartedRead) => Promise<TReadSnapshot>): Promise<TReadSnapshot> {
 		const st = this.#scope(scope);
-		const started: TStartedRead = { narrowing, received: [] };
+		const started: TStartedRead = { narrowing, signal, received: [] };
 		const before = st.newest === undefined ? st.narrowing : st.newest.started.narrowing;
 		const { queries, pageWindow } = narrowing;
 		if (JSON.stringify(pageWindow) !== JSON.stringify(before.pageWindow)) this.release(scope);
 		const stated = Object.keys(queries).filter((type) => queries[type] !== before.queries[type]);
 		st.held?.unpin([...st.held.pinnedSubjects].filter((key) => stated.some((type) => key.startsWith(subjectKey({ namedGraph: type, subject: "" })))));
-		const newestResult = (own: () => TReadSnapshot): TReadSnapshot | Promise<TReadSnapshot> => {
+		const newestResult = async (own: () => TReadSnapshot): Promise<TReadSnapshot> => {
 			started.received = undefined;
-			return st.newest === undefined || st.newest.started === started ? own() : st.newest.result;
+			const { newest } = st;
+			if (newest === undefined || newest.started === started) return own();
+			await Promise.allSettled([newest.result]);
+			return newest.started.signal.aborted && !signal.aborted ? this.reading(scope, narrowing, signal, read) : newest.result;
 		};
 		const result = read(started).then(
 			(snapshot) => newestResult(() => snapshot),

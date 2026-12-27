@@ -60,7 +60,7 @@ type TPartReads = (part: TSnapshotPart) => Promise<TPartRead>;
 /** Reads the snapshot `ask` names, in parts. The scope holds what it held until the first part returns. */
 export function readSnapshot(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotAsk): Promise<TReadSnapshot> {
 	const narrowing = { queries: ask.queries, pageWindow: ask.pageWindow, accessLevel: scope.accessLevel };
-	return store.reading(ask.scope, narrowing, (started) => read(scope, store, ask, started));
+	return store.reading(ask.scope, narrowing, ask.signal, (started) => read(scope, store, ask, started));
 }
 
 /** The site's read of parts of its clustered sample, by the step's method. Throws where actuality's steps don't hold the read. */
@@ -110,6 +110,8 @@ async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotA
 	const named = readsNamed(scope.accessLevel);
 	let at: TSnapshotPart = { perTypeLimit: Math.min(ask.perTypeLimit, DEFAULT_PER_TYPE_LIMIT), offset: 0, types: ask.types };
 	let taskStates: TTaskStatesRead | undefined;
+	// A view that left draws no part, so the read doesn't wait for it.
+	const left = new Promise<void>((resolve) => ask.signal.addEventListener("abort", () => resolve(), { once: true }));
 	let { part, reads } = await opened(scope, ask, at);
 	for (;;) {
 		model.extend(part);
@@ -118,6 +120,6 @@ async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotA
 		const adopted = store.adopt(ask.scope, model, started, part, next === undefined, named);
 		if (next === undefined || !adopted.newest || ask.signal.aborted) return taskStates === undefined ? model.snapshot : { ...model.snapshot, taskStates };
 		at = next;
-		[part] = await Promise.all([reads(next), adopted.grew ? ask.drawn(taskStates) : undefined]);
+		[part] = await Promise.all([reads(next), adopted.grew ? Promise.race([ask.drawn(taskStates), left]) : undefined]);
 	}
 }
