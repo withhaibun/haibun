@@ -31,7 +31,7 @@ import {
 	type TDomainDefinition,
 	type THypermediaTopology,
 } from "../domains/resources.js";
-import { actionsToReadAndWrite, heldOutsideAudience, readAction } from "../domains/actions.js";
+import { actionsToReadAndWrite, heldOutsideAudience, readAction, writeAction } from "../domains/actions.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { WIDER_THAN_EDGE_TARGET } from "../records/derivations/level-bounds.js";
 import { OWNERS_BOUND, SECOND_OWNER_ISSUE } from "../records/derivations/record-changes.js";
@@ -559,6 +559,23 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				const creating = (place: string) => answerOf(() => store.create(held(JAR, { id: "j", shelf: "top", place })));
 				expect(await creating("2"), "a create of a held record").toEqual(await creating("1"));
 				expect(await store.merge({ ...recipe, servings: "11" } as TMergeNode), "a merge by the instance").toEqual(expect.any(String));
+				await done?.();
+			});
+
+			it("is compared with the fields of a public record, which everyone may read, and never with what a public record owns", async () => {
+				const open = { accessLevel: Access.public };
+				const store = await written(held(TIMER, { ...open, id: "t", ends: "noon" }), held(FOLDER, { ...open, id: "one" }), held(FOLDER, { ...open, id: "two" }));
+				const writing = callerAt({ held: [writeAction(Access.public)], principal: MAKER_DID });
+				const merging = (id: string, stated: Record<string, unknown>) => runInCall(writing, () => inTestStep("3", () => store.merge(stating(TIMER, id, { ...open, ...stated }))));
+				expect(await merging("t", { ends: "midnight" })).toBe("t");
+				expect((await store.query({ subject: "t", predicate: "ends", namedGraph: TIMER })).map(({ object }) => object)).toEqual(["midnight"]);
+				for (const owner of ["one", "two"]) {
+					const owning = () => store.merge(stating(FOLDER, owner, { ...open, [HOLDS]: [letter(LETTER, "a", open)] }));
+					await expect(
+						runInCall(writing, () => inTestStep("4", owning)),
+						owner,
+					).rejects.toMatchObject(unheld(FOLDER));
+				}
 				await done?.();
 			});
 

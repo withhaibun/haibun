@@ -119,7 +119,7 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 	) {
 		for (const part of stated) this.add(part);
 		const isContent = (owned: TRecordName) => this.changeOf.get(curieOf(owned))?.written.part.contentOf !== undefined;
-		this.refuseUnread((part) => answeredByHeld(part, reads.declarationOf(part.label), isContent));
+		this.refuseUnread((part, held) => answeredByHeld(part, held.level, reads.declarationOf(part.label), isContent));
 		// The owners of a record that the writer doesn't read are asked whether or not the write changes it, so the answer is the same.
 		const changed = this.changes.filter(({ written: { part }, held, read, changed: keys }) => held !== undefined && (!read || keys.length > 0) && !this.placed.has(curieOf(part)));
 		this.unread = copiesRecords() ? [] : [...changed.map(({ written }) => written.part), ...this.adoptions(), ...(removed === undefined ? [] : [removed])];
@@ -234,8 +234,8 @@ export class RecordChanges<T extends { readonly part: TPart }> {
 	}
 
 	/** Refuses a write into a held record that the writer doesn't read, where `needsHeld` states that the answer needs what the record holds, whether or not the values match. */
-	private refuseUnread(needsHeld: (part: TPart) => boolean): void {
-		const unread = this.changes.find(({ written: { part }, held, read }) => held !== undefined && !read && needsHeld(part));
+	private refuseUnread(needsHeld: (part: TPart, held: THeldContent) => boolean): void {
+		const unread = this.changes.find(({ written: { part }, held, read }) => held !== undefined && !read && needsHeld(part, held));
 		if (unread !== undefined) throw unreadLevelRefused(unread.written.part);
 	}
 

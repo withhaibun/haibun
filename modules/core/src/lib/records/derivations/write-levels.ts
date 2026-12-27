@@ -6,7 +6,7 @@
  * record does.
  */
 import { writtenAt, type TWriteBound } from "../../domains/actions.js";
-import { AccessQuery, type AccessLevel } from "../../domains/access-levels.js";
+import { Access, AccessQuery, readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
 import { isReadable, readableBy } from "../../domains/readable.js";
 import type { TTypeLevels } from "../../domains/domain-topology.js";
 import { LinkRelations } from "../../domains/resources.js";
@@ -109,11 +109,15 @@ export const answeredRecord = (written: TStoredRecord, label: string, bound: TWr
 	version: readsHeld(bound, label, written.accessLevel) ? written.version : null,
 });
 
-/** Whether the answer of a write of `part` needs what its store holds of the part's record, by what the part states: it names the record by its fields, it states a record that its record owns, other
- *  than the Bodies its content fields give (`isContent`), or it states a field where the type checks its fields together, or some of a set of properties that no two records share. */
-export function answeredByHeld(part: TPart, declaration: TPartDeclaration | undefined, isContent: (owned: TRecordName) => boolean): boolean {
+/** Whether the answer of a write of `part` tells a writer that doesn't read the part's record what its store holds of it at `level`, by what the part states: a record that its record owns, other than
+ *  the Bodies its content fields give (`isContent`), or a comparison with the fields of a record that isn't public. A write is compared with the fields where it names the record by them, or states a
+ *  field where the type checks its fields together, or some of a set of properties that no two records share. */
+// C-DECISION: everyone may read the fields of a public record, so a write is compared with them whatever its writer holds, as a step that names a shared Principal does. A record that a public one
+// owns can be private, so an owned record is never compared for a writer that doesn't read its owner.
+export function answeredByHeld(part: TPart, level: AccessLevel, declaration: TPartDeclaration | undefined, isContent: (owned: TRecordName) => boolean): boolean {
 	const { unique = [], checkedTogether } = declaration ?? {};
 	const states = (field: string) => part.fields[field] !== undefined;
 	const together = !statesOnlyId(part) && (checkedTogether === true || unique.some((set) => set.some(states) && !set.every(states)));
-	return part.givenBy !== undefined || together || part.edges.some((edge) => edge.owns === true && !isContent(edge));
+	const compared = readMoreWidely(Access.public, level) && (part.givenBy !== undefined || together);
+	return compared || part.edges.some((edge) => edge.owns === true && !isContent(edge));
 }
