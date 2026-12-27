@@ -12,10 +12,10 @@ import { getRelRange, isPersisted, levelsOf, LinkRelations, REL_RANGE, type TReg
 import { PROVENANCE_RELS } from "../domains/link-relations.js";
 import { ACCESS_BROADEST_FIRST } from "../domains/access-levels.js";
 import { itemAt } from "../domains/item-at.js";
-import { runEngineWrite, runWritingAs } from "../records/domains/engine-writes.js";
+import { runEngineWrite, runWritingAs, signersNamed } from "../records/domains/engine-writes.js";
 import { edgeDeclarationsOf, type TEdgeDeclaration } from "../records/derivations/edge-declarations.js";
 import { keyFieldsOf } from "../records/derivations/unit-parts.js";
-import { NODE_KEY, referencedIds, referenceTo, type TNode } from "../records/domains/unit.js";
+import { NODE_KEY, referenceTo, type TNode } from "../records/domains/unit.js";
 import { zodTypeLabel } from "../domains/zod-unwrap.js";
 
 /** The time each record states where a field is a time. */
@@ -201,7 +201,7 @@ export const statesEngineWriter = (topology: THypermediaTopology): boolean => re
 /** Runs `write`, of `node`, as a call that acts as each party the node names as a later signer does, since a store takes such a name from the party's own call alone. */
 export function asItsSigners<T>(topology: THypermediaTopology, node: Record<string, unknown>, write: () => Promise<T>): Promise<T> {
 	const call = callInForce();
-	const named = Object.keys(signerFieldsOf(topology) ?? {}).flatMap((field) => referencedIds(node[field]));
+	const named = signersNamed(signerFieldsOf(topology), (field) => node[field]).map(({ did }) => did);
 	return named.reduce(
 		(within, did) => () =>
 			runInCall({ ...call, principal: did, restsOn: undefined }, () => runWritingAs({ runtime: { keys: {} } } as unknown as TPartyWorld, { did }, () => runInCall(call, within))),
@@ -227,7 +227,7 @@ export async function writeEveryType(store: TWrittenStore, domains: Readonly<Rec
 	const ids = new Map<string, string>();
 	const write = (type: TMade, node: Record<string, unknown>): Promise<string> => {
 		const merged = () => store.merge({ [NODE_KEY.type]: type.label, ...node } as TNode);
-		return statesEngineWriter(type.topology) ? asItsSigners(type.topology, node, () => runEngineWrite(merged)) : merged();
+		return asItsSigners(type.topology, node, () => (statesEngineWriter(type.topology) ? runEngineWrite(merged) : merged()));
 	};
 	const targetOf = ({ ranges }: TEdgeDeclaration): string => ranges[0] ?? anyType;
 	const referencesOf = ({ edges, listing }: TMade, keys: readonly string[]): Record<string, unknown> =>

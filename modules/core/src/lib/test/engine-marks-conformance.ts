@@ -3,15 +3,17 @@
  * way to write or remove what it marks outside the engine's path. The types are the ones the store is over and the writes are the write port's, so a type or a write added later is held to it.
  */
 import { describe, expect, it } from "vitest";
-import { callerAt, RUN_AUTHORITY, runInCall } from "../domains/capability-context.js";
+import { callerAt, RUN_AUTHORITY } from "../domains/capability-context.js";
 import { engineFieldsOf, recordWriterOf, topologyEdges } from "../domains/domain-topology.js";
 import { AccessQuery, edgeRanges, isPersisted, type TRegisteredDomain } from "../domains/resources.js";
+import { PROVENANCE_RELS } from "../domains/link-relations.js";
 import { ENGINE_WRITE_ISSUE, STEPS_WRITE_ISSUE } from "../records/domains/engine-writes.js";
 import { derivedId } from "../records/derivations/unit-parts.js";
 import { NODE_KEY, referenceTo, WRITE_VERB, type TNode, type TWritePort } from "../records/domains/unit.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
 import type { IQuadStore } from "../steps/ports.js";
 import { carriedRefusal } from "../transport/domains/rpc-wire.js";
+import { inTestCallOf } from "./declared-types.js";
 import { derivesId, keyedFieldsOf, statesEngineWriter, writeEveryType, type TEveryType } from "./every-type.js";
 import { EVERY_TYPE_WRITER } from "./every-type-stated.js";
 
@@ -26,7 +28,7 @@ type TMark = {
 	label: string;
 	id: string;
 	accessLevel: unknown;
-	keys?: Readonly<Record<string, unknown>>;
+	keys?: Readonly<Record<"held" | "unheld", Readonly<Record<string, unknown>>>>;
 	field?: { name: string; held: unknown; other: unknown; names?: boolean };
 };
 
@@ -37,7 +39,7 @@ const writesOf = (store: IQuadStore, { label, id, accessLevel, keys, field }: TM
 	const node = (named: string, value: unknown): TNode =>
 		({
 			[NODE_KEY.type]: label,
-			...(keys === undefined ? { [NODE_KEY.id]: named } : named === UNHELD ? Object.fromEntries(Object.keys(keys).map((key) => [key, UNHELD])) : keys),
+			...(keys === undefined ? { [NODE_KEY.id]: named } : named === UNHELD ? keys.unheld : keys.held),
 			accessLevel,
 			...(field === undefined ? {} : { [field.name]: value }),
 		}) as TNode;
@@ -62,14 +64,19 @@ async function unrefusedByMark(store: IQuadStore, domains: TDomains, given: TEve
 		const id = ids.get(label);
 		if (id === undefined || !statesEngineWriter(topology)) continue;
 		const record = await recordOf(store, label, id, AccessQuery.all);
-		const keys = derivesId(topology) ? { keys: Object.fromEntries([...keyedFieldsOf(topology)].map((name) => [name, record?.[name]])) } : {};
+		const edges = topologyEdges(topology);
+		/** The value of a field that the record doesn't hold: a reference to a record that the store doesn't hold, where the field is an edge. */
+		const unheldOf = (name: string): unknown =>
+			edges[name] === undefined ? UNHELD : referenceTo(edgeRanges(edges[name]).find((each) => types.has(each)) ?? given.anyType, UNHELD);
+		// A store states what wrote a record itself, so a write names the record by its other keys.
+		const keyed = [...keyedFieldsOf(topology)].filter((name) => !PROVENANCE_RELS.has(name));
+		const keysOf = (stated: (name: string) => unknown) => Object.fromEntries(keyed.map((name) => [name, stated(name)]));
+		const keys = derivesId(topology) ? { keys: { held: keysOf((name) => record?.[name]), unheld: keysOf(unheldOf) } } : {};
 		const mark = { label, id, accessLevel: record?.accessLevel, ...keys };
 		if (recordWriterOf(topology) !== undefined) marks.push(mark);
-		const edges = topologyEdges(topology);
 		for (const name of Object.keys(engineFieldsOf(topology) ?? {})) {
-			const range = edges[name] === undefined ? undefined : edgeRanges(edges[name]).find((each) => types.has(each));
-			const other = edges[name] === undefined ? UNHELD : referenceTo(range ?? given.anyType, UNHELD);
-			const names = keys.keys !== undefined && derivedId(label, topology.keys, { ...keys.keys, [name]: other }) !== id;
+			const other = unheldOf(name);
+			const names = keys.keys !== undefined && derivedId(label, topology.keys, { ...keys.keys.held, [name]: other }) !== id;
 			marks.push({ ...mark, field: { name, held: record?.[name], other, names } });
 		}
 	}
@@ -97,7 +104,7 @@ export function describeEngineMarks(
 	run(`every type, property and edge the engine alone writes (${name})`, () => {
 		it("is refused through each write of the port", { timeout: 120_000 }, async () => {
 			const store = await make();
-			const unrefused = await runInCall(callerAt({ held: RUN_AUTHORITY, principal: EVERY_TYPE_WRITER }), () => unrefusedByMark(store, domains, given));
+			const unrefused = await inTestCallOf(callerAt({ held: RUN_AUTHORITY, principal: EVERY_TYPE_WRITER }), () => unrefusedByMark(store, domains, given));
 			await done?.();
 			expect(Object.keys(unrefused).length, "the marks the declarations state").toBeGreaterThan(0);
 			expect(unrefused, "the writes of each that aren't refused for its mark").toEqual(Object.fromEntries(Object.keys(unrefused).map((mark) => [mark, []])));
