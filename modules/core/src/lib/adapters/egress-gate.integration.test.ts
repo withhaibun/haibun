@@ -21,7 +21,6 @@ import {
 	NOT_OPENED_IN_EGRESS_SAID,
 	OPEN_INSIDE_EGRESS_SAID,
 	READS_HOSTS_MARK,
-	readsHostsListSaid,
 	ReadsHostRefused,
 	RESOLVED_MARK,
 	UNSTATED_CONNECTION_SAID,
@@ -271,10 +270,9 @@ describe("the hosts a run's config names", () => {
 		expect(refusal).toBeInstanceOf(ReadsHostRefused);
 		expect(refusal?.host, "the refused host").toBe(ELSEWHERE);
 		expect(refusal?.port, "the refused port").toBe(9999);
-		expect(refusal?.readsHosts, "the list the config states").toEqual(["nextcloud.example"]);
 		expect(refusal?.refused).toEqual({ cause: "egress", destination: `${ELSEWHERE}:9999`, block: "unlisted" });
 		expect(refusal?.remedy).toEqual({ do: "edit", field: "readsHosts" });
-		expect(refusal?.message).toContain(readsHostsListSaid(["nextcloud.example"]));
+		expect(refusal?.message, "names the host it refused, and no host that the list allows, since a caller reads the refusal").not.toContain("nextcloud.example");
 		expect(accepted - before, "the refused request opened no connection").toBe(0);
 		expect(await egress(endpointOn({ host: ELSEWHERE, port: 9999 }, OPTION), () => attempted(() => net.connect(9999, ELSEWHERE)))).toBeInstanceOf(ReadsHostRefused);
 	});
@@ -289,7 +287,6 @@ describe("the hosts a run's config names", () => {
 		const refusal = await egress(endpointAt(ELSEWHERE_URL, OPTION), () => refusedHost(() => fetch(ELSEWHERE_URL)));
 		expect(refusal, `the gate holds to the config's entries whatever NET_NARROWS_BY_HOST (${NET_NARROWS_BY_HOST}) states`).toBeInstanceOf(ReadsHostRefused);
 		expect(refusal?.host).toBe(ELSEWHERE);
-		expect(refusal?.readsHosts, "the list to correct is the config's, never a grant this process doesn't hold").toEqual(["nextcloud.example"]);
 		expect(accepted - before, "the refused request opened no connection").toBe(0);
 	});
 

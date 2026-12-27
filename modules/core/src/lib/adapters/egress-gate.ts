@@ -78,9 +78,6 @@ export const connectionToSaid = (destination: string): string => `a connection t
 /** The statement of a connection that doesn't state a host and port, as one to a socket file doesn't. */
 export const UNSTATED_CONNECTION_SAID = "a connection that doesn't state a host and port";
 
-/** The statement that the config's readsHosts lists the hosts a connection may reach. */
-export const readsHostsListSaid = (named: readonly string[]): string => `the config's ${READS_HOSTS_FIELD} lists ${named.length === 0 ? "no hosts" : named.join(", ")}`;
-
 /** The statement that a connection was opened outside every egress(destination, act). */
 export const NOT_OPENED_IN_EGRESS_SAID = "it was opened outside egress(destination, act)";
 
@@ -103,14 +100,13 @@ const holdsNamedHosts = (held: unknown): held is z.output<typeof NamedHostsSchem
 /** Whether `held` is the mark of the names behind this process's resolved addresses. */
 const holdsResolvedNames = (held: unknown): held is { names: Record<string, string> } => ResolvedNamesSchema.safeParse(held).success;
 
-/** A connection to a host the actuality's config doesn't name in its `readsHosts`. Its fields name the host, the port and the hosts the
- *  config states; its remedy names the list. X-DECISION: the Node grant is the limit and this check is the check: code that reaches a
- *  host outside the layers the gate holds isn't stopped here. */
+/** A connection to a host the actuality's config doesn't name in its `readsHosts`. Its fields name the host and the port it refuses, and
+ *  its remedy the list to correct. A caller reads the refusal and a run records it, so it states no host that the list allows. X-DECISION:
+ *  the Node grant is the limit and this check is the check: code that reaches a host outside the layers the gate holds isn't stopped here. */
 export class ReadsHostRefused extends CausedRefusal {
 	constructor(
 		readonly host: string,
 		readonly port: number | undefined,
-		readonly readsHosts: readonly string[],
 		detail: string,
 	) {
 		super(
@@ -195,11 +191,9 @@ function hostRefusal(host: string, port: number | undefined, through: string): R
 	return new ReadsHostRefused(
 		stated,
 		port,
-		named,
 		[
-			`${connectionToSaid(port === undefined ? stated : `${stated}:${port}`)} through ${through} ${BLOCKED_SAID}: ${readsHostsListSaid(named)},`,
-			`and connections and lookups are allowed only to those hosts and to this machine's loopback.`,
-			`Add ${stated} to the config's ${READS_HOSTS_FIELD}, or to ${BASE_PREFIX}${READS_HOSTS} in the environment or the .env file the config reads, or connect to a host it lists.`,
+			`${connectionToSaid(port === undefined ? stated : `${stated}:${port}`)} through ${through} ${BLOCKED_SAID}: connections and lookups are allowed only to the hosts that the config and the environment state and to this machine's loopback.`,
+			`Add ${stated} to the config's ${READS_HOSTS_FIELD}, or to ${BASE_PREFIX}${READS_HOSTS} in the environment or the .env file the config reads.`,
 		].join(" "),
 	);
 }

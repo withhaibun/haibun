@@ -236,7 +236,7 @@ export async function withReadsHosts<T>(hosts: readonly string[], act: () => Pro
 /** The fields of the gate's refusal of a connection to `address`, whose host the config's readsHosts doesn't name. */
 export const unlistedHostRefusal = (address: string) => {
 	const { host, port } = connectionOf(address);
-	const { refused, remedy } = new ReadsHostRefused(host, port, [], "");
+	const { refused, remedy } = new ReadsHostRefused(host, port, "");
 	return { refused, remedy };
 };
 
