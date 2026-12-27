@@ -102,8 +102,10 @@ export class DraftSession {
 	 *  words the last session left. */
 	open(): Promise<void> {
 		return this.#next(async () => {
-			const { words: left, othersWait } = await this.ports.kept.takeLeft();
 			const read = await this.#readAgain();
+			// The words are their writer's own, so a page that writes as another person by now leaves them where they are.
+			if ((await this.#compareWriters()) !== undefined) return;
+			const { words: left, othersWait } = await this.ports.kept.takeLeft();
 			this.#show({ othersWait });
 			if (left.length === 0) return;
 			for (const words of left) this.#carry(words);

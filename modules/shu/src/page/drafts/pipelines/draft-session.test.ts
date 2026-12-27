@@ -16,7 +16,7 @@ import { DraftInstance, KeptInMemory, namesOf } from "../draft-instance.test-fak
 import { draftText } from "../derivations/draft-state.js";
 import { DRAFT_STATUS, type TDraftedText } from "../domains/draft-session.js";
 import { DraftRecords } from "./draft-records.js";
-import { DraftSession, MOST_CHANGES, SENT_CHANGES } from "./draft-session.js";
+import { DraftSession, MOST_CHANGES, otherWriterRefusal, SENT_CHANGES } from "./draft-session.js";
 
 const [ADA, BEN] = ["did:example:ada", "did:example:ben"];
 
@@ -26,14 +26,15 @@ class Page {
 	readonly time = manualClock(0);
 	readonly session: DraftSession;
 
-	constructor(instance: DraftInstance, text: TDraftedText, principal: string, kept = new KeptInMemory(), calls = instance.callsOf(principal)) {
-		this.session = new DraftSession({
-			records: new DraftRecords(calls, text),
-			kept: kept.session(principal),
-			writer: () => Promise.resolve(principal),
-			clock: this.time.clock,
-			newName: namesOf(`page${++pages}`),
-		});
+	constructor(
+		instance: DraftInstance,
+		text: TDraftedText,
+		principal: string,
+		kept = new KeptInMemory(),
+		calls = instance.callsOf(principal),
+		writer = () => Promise.resolve(principal),
+	) {
+		this.session = new DraftSession({ records: new DraftRecords(calls, text), kept: kept.session(principal), writer, clock: this.time.clock, newName: namesOf(`page${++pages}`) });
 	}
 
 	get text(): string {
@@ -229,6 +230,29 @@ describe("a page's session of a draft", () => {
 		expect(reloaded.view).toMatchObject({ status: DRAFT_STATUS.following, unsent: false });
 		kept.fail();
 		expect((await kept.session(ADA).takeLeft()).words, "the device keeps nothing once the instance holds the words").toEqual([]);
+	});
+
+	it("leaves the words of its writer on the device where the page writes as another person once it has read the text", async () => {
+		const { instance, text } = await noteOf("Text");
+		const kept = new KeptInMemory();
+		const ada = new Page(instance, text, ADA, kept);
+		await ada.session.open();
+		instance.offline.add(ADA);
+		ada.type("hers ");
+		await ada.pause();
+		kept.fail();
+		instance.offline.delete(ADA);
+		let writer = ADA;
+		const calls = instance.callsOf(ADA);
+		const record: typeof calls.record = async (name) => {
+			writer = BEN;
+			return await calls.record(name);
+		};
+		const paired = new Page(instance, text, ADA, kept, { ...calls, record }, () => Promise.resolve(writer));
+		await paired.session.open();
+		expect(paired.text).toBe("Text");
+		expect(paired.view).toMatchObject({ status: DRAFT_STATUS.stopped, refusal: { error: otherWriterRefusal(ADA, BEN) } });
+		expect(await reopened(instance, text, kept), "her next session of the text").toBe("hers Text");
 	});
 
 	/** Ada's page of `text`, whose first send of an update reaches the instance and whose reply is lost. */
