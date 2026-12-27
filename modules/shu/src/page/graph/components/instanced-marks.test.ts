@@ -58,6 +58,15 @@ describe("a batch of marks", () => {
 		expect([marks.count, marks.capacity]).toEqual([0, 0]);
 	});
 
+	it("releases the arrays it replaces as it grows, which three.js does as the geometry that holds them is disposed", () => {
+		const { marks, geometry } = batch();
+		marks.update([mark()]);
+		const [first, released] = [geometry.getAttribute("instanceForm"), [] as unknown[]];
+		geometry.addEventListener("dispose", () => released.push(geometry.getAttribute("instanceForm")));
+		marks.update(Array.from({ length: marks.capacity + 1 }, () => mark()));
+		expect(released).toEqual([first]);
+	});
+
 	it("writes one mark again where it stands among the others, and refuses a place that holds none", () => {
 		const { marks } = batch();
 		const moving = { ...mark(), position: { x: 0, y: 0, z: 0 } };

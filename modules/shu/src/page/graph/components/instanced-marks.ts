@@ -181,6 +181,7 @@ export class InstancedMarks {
 	#grow(needed: number): TInstancedMeshLike | undefined {
 		const { InstancedMesh, InstancedBufferAttribute } = this.three;
 		const replaced = this.#mesh;
+		replaced?.geometry.dispose(); // three.js releases the buffers of the attributes a geometry holds as it is disposed, and makes them again as the next mesh is drawn
 		replaced?.dispose();
 		this.#capacity = Math.max(needed, LEAST_CAPACITY, this.#capacity * 2);
 		const mesh = new InstancedMesh(this.geometry, this.material, this.#capacity);
