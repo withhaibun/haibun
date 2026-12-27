@@ -75,12 +75,17 @@ export function targetOnPlane(was: { position: XYZ; target: XYZ }, position: XYZ
 	return share > 0 ? { x: position.x + forward.x * share, y: position.y + forward.y * share, z: position.z + forward.z * share } : target;
 }
 
+// C-DECISION: 4, so that what stands three times as far behind the point the camera looks at as the camera stands before it is drawn, which holds a picture that was fitted from the front as a reader orbits it.
+/** How far the camera's depths reach, as a share of its distance to the point it looks at. */
+const DEPTHS_REACH = 4;
+
 /** The reader's controls of `camera` over `canvas`, the same in every view: a drag pans in the screen's plane, a modified drag
  *  orbits, and a wheel zooms toward the point under the cursor. A zoom toward the orbit's target stalls at that point, so a reader
  *  couldn't zoom into a part of the graph away from the frame's centre; toward the cursor, the target moves with the zoom. The
  *  controls place the target in front of the camera at the distance the zoom scales, which falls short of the plane the camera looked
  *  at where the cursor is off the centre, so a series of zooms stalled short of it; each update places the target back on that plane,
- *  so every zoom scales the camera's distance to what it shows, without a limit. */
+ *  so every zoom scales the camera's distance to what it shows, without a limit. The camera draws what lies between two depths, so an update keeps those
+ *  about the point it looks at: with depths of one size, a picture of tens of thousands of records was framed from beyond the farther one and drawn empty. */
 export function readerControls(camera: TSceneCamera, canvas: HTMLCanvasElement, reducedMotion: boolean): OrbitControls {
 	const controls = new OrbitControls(camera, canvas);
 	controls.enableDamping = !reducedMotion;
@@ -90,12 +95,19 @@ export function readerControls(camera: TSceneCamera, canvas: HTMLCanvasElement, 
 	// Ctrl/meta/shift-to-orbit is OrbitControls' own behaviour: with LEFT mapped to PAN, a modified press rotates.
 	controls.mouseButtons = { LEFT: ORBIT_PAN, MIDDLE: ORBIT_DOLLY, RIGHT: ORBIT_ROTATE };
 	const update = controls.update.bind(controls);
+	const { near, far } = camera;
 	controls.update = () => {
 		const { position, target } = { position: controls.object.position, target: controls.target };
 		const was = { position: { x: position.x, y: position.y, z: position.z }, target: { x: target.x, y: target.y, z: target.z } };
 		const changed = update();
 		const on = targetOnPlane(was, position, target);
 		target.set(on.x, on.y, on.z);
+		// The depths double as the camera leaves, both ends alike, since the share of one end in the other is what tells two depths apart.
+		const doubled = 2 ** Math.max(0, Math.ceil(Math.log2((DEPTHS_REACH * Math.hypot(position.x - on.x, position.y - on.y, position.z - on.z)) / far)));
+		if (camera.far !== far * doubled) {
+			[camera.near, camera.far] = [near * doubled, far * doubled];
+			camera.updateProjectionMatrix();
+		}
 		return changed;
 	};
 	return controls;

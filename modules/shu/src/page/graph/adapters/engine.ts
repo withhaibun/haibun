@@ -5,7 +5,8 @@
  * their placed positions), hold for a tween or drag (tick continuously; pins move each frame), freeze at rest. "Who
  * controls the engine" names one place, and the mode is observable.
  */
-import type { TGraphEngine, TGraphEngineMode, TGraphEnginePacing } from "../ports.js";
+import type { TGraphEngine, TGraphEngineMode, TGraphEnginePacing, TParent } from "../ports.js";
+import { indexChildren } from "./indexed-children.js";
 
 const DATA_SETTLE_TICKS = 1; // the feed is placed before it lands, so one tick moves every sprite to its position
 const HOLD_TICKS = 1_000_000; // effectively "keep ticking until `freeze`" (tween/drag drive pins each frame)
@@ -21,8 +22,9 @@ export class EngineGovernor implements TGraphEngine {
 	 * late and the engine re-stops on the stale value). The library also stops the engine on a 15s wall-clock
 	 * cooldown independent of tick limits; disable it so these tick limits are the only stop.
 	 */
-	attach(paced: TGraphEnginePacing): void {
+	attach(paced: TGraphEnginePacing & TParent): void {
 		this.graph = paced;
+		indexChildren(paced);
 		paced.cooldownTime(Number.POSITIVE_INFINITY);
 	}
 

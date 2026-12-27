@@ -55,6 +55,20 @@ describe("the reader's controls", () => {
 		expect(distances.at(-1), "nearer the point than its distance from the centre, where a zoom toward the centre stops").toBeLessThan(Math.hypot(OFF_CENTRE.x, OFF_CENTRE.y) / 2);
 	});
 
+	it("keep what the camera looks at within its depths however far away it stands, and as fine a share of them", () => {
+		const { camera, controls } = controlled();
+		const [near, far] = [camera.near, camera.far];
+		for (const distance of [9_000, 47_000, 300_000]) {
+			camera.position.set(0, 0, distance);
+			controls.update();
+			for (const depth of [-distance / 2, distance]) expect(Math.abs(new Vector3(0, 0, -depth).project(camera).z), `${depth} behind the plane, from ${distance}`).toBeLessThan(1);
+			expect(camera.far / camera.near).toBeCloseTo(far / near, 6);
+		}
+		camera.position.set(0, 0, 300);
+		controls.update();
+		expect([camera.near, camera.far]).toEqual([near, far]);
+	});
+
 	it("invokes vrChanged when the scene enters and exits VR so overlays redraw labels for renderer.xr.isPresenting", () => {
 		const canvas = document.createElement("canvas");
 		canvas.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: SIZE, height: SIZE });

@@ -47,7 +47,12 @@ declare module "three" {
 	export class Object3D {
 		name: string;
 		renderOrder: number;
-		readonly children: Object3D[];
+		children: Object3D[];
+		readonly parent: Object3D | null;
+		add(...objects: Object3D[]): Object3D;
+		remove(...objects: Object3D[]): Object3D;
+		addEventListener(type: "removed", heard: () => void): void;
+		addEventListener(type: "childremoved", heard: (removed: { child: Object3D }) => void): void;
 		readonly quaternion: { toArray(): number[] };
 		readonly matrixWorld: unknown;
 		getObjectByName(name: string): Object3D | undefined;
@@ -84,6 +89,8 @@ declare module "three" {
 		constructor(fov: number, aspect: number, near: number, far: number);
 		fov: number;
 		aspect: number;
+		near: number;
+		far: number;
 		up: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
 		position: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
 		/** The part of a larger picture the camera draws. */

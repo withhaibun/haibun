@@ -4,7 +4,7 @@
  * declarations.
  */
 import type { FGLink, FGNode } from "../domains/graph-types.js";
-import type { TGraphEnginePacing, TSceneCamera } from "../ports.js";
+import type { TGraphEnginePacing, TParent, TSceneCamera } from "../ports.js";
 import type { TAframeScene } from "./frame-loop.js";
 
 /** The subset of the ForceGraphVR API the scene drives; exported so the host can type its delegated `graph` accessor. */
@@ -49,8 +49,8 @@ export type TSceneRenderer = {
 	forceContextLoss?(): void;
 };
 
-/** The library's A-Frame entity: its component, which holds the inner three-forcegraph instance, and its objects. */
-export type TForcegraphElement = Element & { components?: { forcegraph?: { forceGraph?: TGraphEnginePacing } }; getObject3D(type: string): unknown };
+/** The library's A-Frame entity: its component, which holds the inner three-forcegraph instance, itself the parent of the nodes' and links' objects, and its objects. */
+export type TForcegraphElement = Element & { components?: { forcegraph?: { forceGraph?: TGraphEnginePacing & TParent<object> } }; getObject3D(type: string): unknown };
 /** The a-scene element as A-Frame extends it: the renderer and camera it holds once loaded, and the events it emits. */
 export type TSceneElement = HTMLElement &
 	TAframeScene & { object3D: unknown; renderer?: TSceneRenderer; camera?: TSceneCamera; emit(name: string, detail?: unknown, bubbles?: boolean): void };

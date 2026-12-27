@@ -93,6 +93,9 @@ export type TPictureView = { enabled: boolean; fullWidth: number; fullHeight: nu
 export type TSceneCamera = {
 	aspect: number;
 	fov: number;
+	/** The nearest and the farthest depth the camera draws. */
+	near: number;
+	far: number;
 	position?: Vec3;
 	/** The view's up vector, which a framing sets. */
 	up: Vec3;
@@ -140,6 +143,9 @@ export type TGraphRenderWorld<TNode, TLink> = {
 /** The library engine's pacing, which the governor applies synchronously. */
 export type TGraphEnginePacing = { cooldownTicks(n: number): unknown; cooldownTime(ms: number): unknown; d3ReheatSimulation(): unknown };
 
+/** The part of a three.js object that holds children, as the library's engine holds the objects of its nodes and links. */
+export type TParent<T extends object = object> = { children: T[]; add(...objects: T[]): unknown; remove(...objects: T[]): unknown };
+
 /** The engine's modes: what it is doing, observable. */
 export type TGraphEngineMode = "idle" | "settling" | "holding" | "frozen";
 
@@ -147,7 +153,7 @@ export type TGraphEngineMode = "idle" | "settling" | "holding" | "frozen";
  *  hold for a tween or drag, freeze at rest. The engine has one controller, and the mode is observable. */
 export type TGraphEngine = {
 	readonly mode: TGraphEngineMode;
-	attach(graph: TGraphEnginePacing): void;
+	attach(graph: TGraphEnginePacing & TParent): void;
 	/** A placed feed landed: tick briefly so the sprites reach their positions, then rest. */
 	settle(): void;
 	/** A tween or drag needs the engine ticking continuously (pins are applied per tick); `freeze` ends it. */
