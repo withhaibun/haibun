@@ -46,7 +46,7 @@ export type TWaypointReached = { seqPath: string; outcome: string; verdict: TVer
 export type TApplying = ReadonlyMap<string, TWaypointReached["lines"]>;
 
 /** Returns the assertion of how a feature of the config `subject` ran, made by the record of the feature's level. U-DECISION: the
- *  feature's test case is named by the config's id with the feature's path as its fragment, since one path names a feature in each config. */
+ *  feature's test case is named by the config's id, the path of the feature's file and the feature's name, since one path names a file in each config and a file holds several features. */
 export const featureAssertions = (subject: TEarlAssertions["subject"], feature: TFeatureEnded, accessLevel: AccessLevel, testCaseLevel: AccessLevel): TEarlAssertions => ({
 	accessLevel,
 	assertor: ACTUALITY_ASSERTOR,
@@ -55,7 +55,7 @@ export const featureAssertions = (subject: TEarlAssertions["subject"], feature: 
 	results: [
 		{
 			test: {
-				id: featureTestId(subject.id, feature.path),
+				id: featureTestId({ config: subject.id, path: feature.path, name: feature.name }),
 				name: feature.name,
 				kind: TEST_CASE_KIND.feature,
 				...(feature.sourcePath === undefined ? {} : { sourcePath: feature.sourcePath }),

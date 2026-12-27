@@ -14,7 +14,7 @@ import { offeredSteps, type TOffered } from "./unification-fixture.js";
 const CONFIG = "suite/tests/config.json";
 const FEATURE = "/features/hang.feature";
 const REQUIREMENT = { persistedAs: "Action", id: "hang" };
-const FEATURE_CASE = { persistedAs: EARL_LABEL.testCase, id: featureTestId(CONFIG, FEATURE) };
+const FEATURE_CASE = { persistedAs: EARL_LABEL.testCase, id: featureTestId({ config: CONFIG, path: FEATURE, name: "/features/hang" }) };
 const ENSURE = stepMethodName("Acts", "ensure");
 
 /** The step that starts a run of a config's features, which is a path to each entry a feature judges. */

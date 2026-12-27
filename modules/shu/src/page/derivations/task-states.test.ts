@@ -119,7 +119,7 @@ describe("the Index's derived column", () => {
 });
 
 describe("withTestEdges", () => {
-	const TEST = { persistedAs: EARL_LABEL.testCase, id: "config.json#/features/release.feature" };
+	const TEST = { persistedAs: EARL_LABEL.testCase, id: "config.json#/features/release.feature#Release" };
 	const named = (subject: string, namedGraph: string) => ({ accessLevel: Access.public, subject, predicate: "name", object: subject, namedGraph, timestamp: 7 });
 	const [row, other, testCase] = [named("a1", "Action"), named("a2", "Action"), named(TEST.id, TEST.persistedAs)];
 	const edge = {

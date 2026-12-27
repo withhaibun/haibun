@@ -5010,7 +5010,8 @@
 				"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 			},
 			"id": {
-				"type": "string"
+				"type": "string",
+				"pattern": "^(?![^#]*#\\/[^#]*$)"
 			},
 			"name": {
 				"type": "string"

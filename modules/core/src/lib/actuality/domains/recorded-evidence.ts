@@ -21,15 +21,15 @@ export type TTraceKey = { machine: string; config: string };
 /** A feature's level record as a later record of the feature names it: its id and the feature's path. */
 export type TTracedLevel = { id: string; path: string };
 
-/** A feature as the actuality that last ran it recorded it: its trace, how it ended, how many steps ended within it, and how long it took. */
-export type TRecordedFeature = { trace: TFeatureTrace; status: string; steps: number; tookMs: number };
+/** A file's features as the actuality that last ran them recorded them: their trace, the name of each, how it ended, how many steps ended within it, and how long it took. */
+export type TRecordedFeature = { trace: TFeatureTrace; names: readonly string[]; status: string; steps: number; tookMs: number };
 
 /** A config's evidence as the store holds it, as a handoff carries it between processes: each feature's record from the actuality that last
  *  ran it, the latest actuality's first, each in the order its actuality ran them; the latest actuality's outcome, the instant it ended, its
  *  digests, and the digest of each directory outside the repository that it left, where its launcher stated them. */
 export const RecordedEvidenceSchema = z
 	.object({
-		features: z.array(z.object({ trace: FeatureTraceSchema, status: z.string(), steps: z.number().int(), tookMs: z.number() }).strict()),
+		features: z.array(z.object({ trace: FeatureTraceSchema, names: z.array(z.string()), status: z.string(), steps: z.number().int(), tookMs: z.number() }).strict()),
 		outcome: z.string(),
 		age: z.number(),
 		digest: z.string(),

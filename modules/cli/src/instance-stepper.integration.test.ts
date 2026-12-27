@@ -691,6 +691,8 @@ describe("a suite's run of a config to its end", () => {
 			results.filter(({ outcome }) => outcome !== EARL_OUTCOME.passed).map(({ outcome, info }) => [outcome, info]),
 			"beside the recorded pass, each feature is untested, and states the cause unchanged with the instant of the actuality compared against",
 		).toEqual([[EARL_OUTCOME.untested, causeInfo({ kind: CAUSE.unchanged, age })]]);
+		const tests = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testCase }, MAX_PAGE_ROWS);
+		expect(tests, "the skip states the feature by the name its run recorded, so both are results of one test case").toHaveLength(1);
 	});
 });
 

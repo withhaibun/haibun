@@ -39,6 +39,7 @@ const FeatureLevelSchema = z.object({
 	[SEQ_PATH_FIELD.id]: z.string(),
 	[SEQ_PATH_FIELD.actuality]: z.string(),
 	[SEQ_PATH_FIELD.path]: z.string(),
+	[SEQ_PATH_FIELD.stepText]: z.string(),
 	[SEQ_PATH_FIELD.actionStatus]: z.string(),
 	[SEQ_PATH_FIELD.generatedAtTime]: z.string(),
 	[SEQ_PATH_FIELD.endedAtTime]: z.string(),
@@ -87,6 +88,7 @@ function ofOneFile(earlier: TRecordedFeature, later: TRecordedFeature): TRecorde
 			generated: { ...earlier.trace.generated, ...later.trace.generated },
 			untested: earlier.trace.untested ?? later.trace.untested,
 		},
+		names: [...earlier.names, ...later.names],
 		status: earlier.status === RECORDED_STATUS.completed ? later.status : earlier.status,
 		steps: earlier.steps + later.steps,
 		tookMs: earlier.tookMs + later.tookMs,
@@ -177,7 +179,7 @@ export class RecordedEvidence {
 					untested: line === undefined || why === undefined ? undefined : { line, why },
 				};
 				const tookMs = Date.parse(record[SEQ_PATH_FIELD.endedAtTime]) - Date.parse(record[SEQ_PATH_FIELD.generatedAtTime]);
-				return { trace, status, steps: record[SEQ_PATH_FIELD.steps], tookMs };
+				return { trace, names: [record[SEQ_PATH_FIELD.stepText]], status, steps: record[SEQ_PATH_FIELD.steps], tookMs };
 			});
 	}
 

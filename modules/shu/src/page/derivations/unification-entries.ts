@@ -200,7 +200,7 @@ type TOwnEntries = {
 const ownEntriesOf = (u: TUnification, { waypoints }: TRunSources): TOwnEntries => ({
 	waypoints,
 	watched: new Map(u.watched.map((w) => [recordCriterionAddress(watchedTestCase(w.standingQuery.id)), w])),
-	features: new Map(latestFeatures(u.suite.features).map((f) => [recordCriterionAddress({ persistedAs: EARL_LABEL.testCase, id: featureTestId(f.config, f.path) }), f])),
+	features: new Map(latestFeatures(u.suite.features).map((f) => [recordCriterionAddress({ persistedAs: EARL_LABEL.testCase, id: featureTestId(f) }), f])),
 });
 
 /** What each kind of entry states beyond what every criterion does. */

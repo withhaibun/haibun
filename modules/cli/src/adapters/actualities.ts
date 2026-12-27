@@ -367,8 +367,8 @@ export function evidenceFrom(v: TVerification, recorded: Pick<TRecordedEvidence,
 
 /** Returns each feature of that last actuality as the store held it: its path, its status, its step count and its duration in
  *  milliseconds, so a run that skips the group can state the results that justify the skip. */
-export const lastResultsAgainst = (v: TVerification): { path: string; status: string; steps: number; tookMs: number }[] =>
-	(v.recorded?.features ?? []).map(({ trace, status, steps, tookMs }) => ({ path: trace.path, status, steps, tookMs }));
+export const lastResultsAgainst = (v: TVerification): { path: string; names: readonly string[]; status: string; steps: number; tookMs: number }[] =>
+	(v.recorded?.features ?? []).map(({ trace, names, status, steps, tookMs }) => ({ path: trace.path, names, status, steps, tookMs }));
 
 /** Returns a level record's line as the file holds it, with `obscure` applied to any error text. Throws for a level that didn't end,
  *  since an actuality's levels have all ended when it records itself. */

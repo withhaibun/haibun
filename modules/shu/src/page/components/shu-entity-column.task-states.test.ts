@@ -21,7 +21,7 @@ import { SHU_TARGETS } from "../../domains/concern-targets.js";
 const ACTION = "Action";
 const TASK = { persistedAs: ACTION, id: "next" };
 const FIRST = { persistedAs: ACTION, id: "first" };
-const TEST = { persistedAs: EARL_LABEL.testCase, id: "config.json#/features/release.feature" };
+const TEST = { persistedAs: EARL_LABEL.testCase, id: "config.json#/features/release.feature#Release" };
 
 describe("a task's states in its view", () => {
 	let handle: TShuTestHandle;
