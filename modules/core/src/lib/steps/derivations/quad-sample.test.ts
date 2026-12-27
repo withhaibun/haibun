@@ -123,4 +123,11 @@ describe("the edges a sample states of each record", () => {
 		expect([stated("over").length, stated("at").length]).toEqual([OUTGOING_EDGE_LIMIT, OUTGOING_EDGE_LIMIT]);
 		expect(clusters[0]?.omittedEdges).toEqual({ over: 3 });
 	});
+
+	it("are each stated and counted once, where the record also holds the edge as a field", () => {
+		const field = { accessLevel: Access.private, subject: "part", predicate: "within", object: "whole", namedGraph: TYPE, timestamp: 1 };
+		const surface = { label: TYPE, properties: {}, references: { within: [TYPE] }, rels: { within: LinkRelations.PART_OF.rel } };
+		const { quads } = sliceQuadsPerType([field, { ...field, objectType: TYPE }], { perTypeLimit: 10 }, [], () => ({ defaultSort: SORT, surface }));
+		expect(quads).toEqual([{ ...field, objectType: TYPE }]);
+	});
 });

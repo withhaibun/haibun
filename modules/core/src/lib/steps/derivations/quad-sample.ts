@@ -180,8 +180,12 @@ export function sliceQuadsPerType(
 	const contentBySubject = new Map<string, string>();
 	const ownedSubjects = new Set<string>();
 	const parentOf = new Map<string, string>();
+	const edgeOf = ({ namedGraph, subject, predicate, object }: TQuad): string => JSON.stringify([namedGraph, subject, predicate, object]);
+	const edges = new Set(quads.flatMap((q) => (q.objectType === undefined ? [] : [edgeOf(q)])));
 	for (const held of quads) {
 		const q = asDeclared(held, declared);
+		// A record that holds an edge as a field too states it once.
+		if (q !== held && edges.has(edgeOf(q))) continue;
 		heldSet(subjectsByType, q.namedGraph).add(q.subject);
 		heldList(quadsByType, q.namedGraph).push(q);
 		heldList(quadsBySubject, q.subject).push(q);
