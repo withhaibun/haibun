@@ -173,6 +173,9 @@ export function collectGeoJsonPolygons(geojson: GeoPermissibleObjects, projectio
 	return result;
 }
 
+/** How far apart, in world units, two places on the map are the same one, since a projection and its inverse are rounded. */
+const SAME_PLACE = 1e-3;
+
 /** Returns the ID of the smallest shape containing world point `(worldX, worldY)` on the flat map plane, or `undefined`. */
 export function pickFlatMapShape(
 	worldX: number,
@@ -184,7 +187,9 @@ export function pickFlatMapShape(
 	const inverted = buildFlatMapProjection(map).invert?.([worldX, -worldY]);
 	if (inverted === null || inverted === undefined) return undefined;
 	const [lon, lat] = inverted;
-	if (!Number.isFinite(lon) || !Number.isFinite(lat) || lat < -90 || lat > 90 || lon < -180 || lon > 180) return undefined;
+	// Beyond the outline of the world, the inverse names a position that the map draws elsewhere.
+	const drawn = projectFlatMap(lat, lon, map);
+	if (drawn === undefined || Math.hypot(drawn.x - worldX, drawn.y - worldY) > SAME_PLACE) return undefined;
 	let bestId: string | undefined;
 	let bestArea = Number.POSITIVE_INFINITY;
 	for (const shape of shapes) {

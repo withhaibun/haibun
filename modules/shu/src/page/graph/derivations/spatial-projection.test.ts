@@ -99,4 +99,36 @@ describe("d3-geo flat map projections", () => {
 		expect(polygons).toHaveLength(1);
 		expect(polygons[0]?.holes).toHaveLength(1);
 	});
+
+	it("hits no region beyond the outline of the world in any projection", () => {
+		const world = [
+			{
+				id: "band",
+				geojson: {
+					type: "Polygon" as const,
+					coordinates: [
+						[
+							[-180, 60],
+							[-180, 89],
+							[-60, 89],
+							[60, 89],
+							[180, 89],
+							[180, 60],
+							[60, 60],
+							[-60, 60],
+							[-180, 60],
+						],
+					],
+				},
+			},
+		];
+		for (const projection of MAP_PROJECTIONS) {
+			const map = flatMapOf(projection);
+			const edge = projectFlatMap(75, 179, map);
+			if (edge === undefined) throw new Error("expected a projected point");
+			expect(pickFlatMapShape(edge.x, edge.y, world, map), projection).toBe("band");
+			expect(pickFlatMapShape(edge.x + 5, edge.y, world, map), `east of ${projection}`).toBeUndefined();
+			expect(pickFlatMapShape(0, map.height / 2 + 5, world, map), `north of ${projection}`).toBeUndefined();
+		}
+	});
 });
