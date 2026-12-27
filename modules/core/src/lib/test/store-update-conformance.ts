@@ -14,6 +14,7 @@ import { noteDomainDefinition } from "../domains/note-domain.js";
 import { principalDomainDefinition } from "../domains/resource-domains.js";
 import { influenceDomainDefinition } from "../records/domains/influence.js";
 import { updates as foreignActivities } from "../records/updates/outside-activities.js";
+import { updates as featureTraces } from "../records/updates/feature-traces.js";
 import { updates as stepRequests } from "../records/updates/step-request.js";
 import { aStepRecord } from "./actuality-records.js";
 import { OK, Origin, RECORDED_STATUS } from "../domains/protocol.js";
@@ -626,7 +627,7 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 				return await before.store.create({ "@type": NOTE_LABEL, author: "did:example:a", body: "a note", ...at, accessLevel: Access.private, ...written });
 			});
 			await before.close();
-			const { store, close } = await opens([seqPathDomainDefinition, ...others], updateContext([...foreignActivities, ...stepRequests], quiet));
+			const { store, close } = await opens([seqPathDomainDefinition, ...others], updateContext([...foreignActivities, ...stepRequests, ...featureTraces], quiet));
 			const all = { accessLevel: AccessQuery.all };
 			const steps = (await readUpTo(store, { label: SEQ_PATH_LABEL, ...all }, PAGE_ROWS)).filter(({ stepText }) => !String(stepText).startsWith(outcome)).map(({ id }) => id);
 			expect(steps).toEqual([own]);
@@ -659,7 +660,7 @@ export function describeRenames(name: string, kept: () => Promise<Pick<TKeptForU
 			await before.close();
 			const { store, close } = await opens(
 				[seqPathDomainDefinition, ...types],
-				updateContext([...foreignActivities, ...stepRequests], () => undefined),
+				updateContext([...foreignActivities, ...stepRequests, ...featureTraces], () => undefined),
 			);
 			expect(written).toBeDefined();
 			expect(await read(store)).toEqual(written);
