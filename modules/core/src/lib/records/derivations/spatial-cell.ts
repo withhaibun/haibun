@@ -316,7 +316,7 @@ export function normalizeGeoFields(fields: Readonly<Record<string, unknown>>, re
 			throw refusalError(fieldRefusal(key, "invalid-coordinate"), `the coordinate "${key}" isn't a finite number. Supply a finite WGS84 number`);
 		}
 		const incoming = aliasRel === LinkRelations.LONGITUDE.rel ? canonicalLongitude(rawIncoming) : rawIncoming;
-		const stated = fields[target] ?? out[target];
+		const stated = fields[target] === undefined ? out[target] : fields[target];
 		const rawExisting = finiteNumber(stated);
 		const existing = rawExisting !== undefined && aliasRel === LinkRelations.LONGITUDE.rel ? canonicalLongitude(rawExisting) : rawExisting;
 		if (stated !== undefined && existing !== incoming) {
