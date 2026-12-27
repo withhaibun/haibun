@@ -659,7 +659,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			const derived = await store.merge(about("written and opened"));
 			await store.remove({ label: NOTE_LABEL, id: derived });
 			const ended = await runInCall(reader, () => store.writeMany([about("written and opened"), opened(derived)].map((node) => ({ verb: WRITE_VERB.merge, node }))));
-			expect(ended).toMatchObject([{ accessLevel: Access.private }, { refused: expect.stringContaining(WIDER_THAN_EDGE_TARGET) }]);
+			expect(ended).toMatchObject([{ id: derived }, { refused: expect.stringContaining(WIDER_THAN_EDGE_TARGET) }]);
 			const ofNotes = callerAt({ held: actionsToReadAndWrite(Access.private, [...ACCESS_BROADEST_FIRST]), principal: BOB, reads: [NOTE_LABEL] });
 			const refused = runInCall(ofNotes, () => store.merge(opened(id)));
 			await expect(refused).rejects.toThrow(AN_UNREAD_RECORD);

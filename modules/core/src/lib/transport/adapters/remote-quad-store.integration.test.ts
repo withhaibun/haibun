@@ -211,9 +211,8 @@ describe("RemoteQuadStore", () => {
 			{ verb: WRITE_VERB.merge, node: { accessLevel: Access.private, "@type": "Widget", id: "w-3", name: "Three" } },
 		];
 		const ended = await inTestStep("0.1", () => runWritingIn(writes, () => remote.writeMany(units)));
-		expect(ended[0], "the unit within the contract, at the level and the version the serving store wrote it at").toEqual({
+		expect(ended[0], "the unit within the contract, at the version the serving store holds it at").toEqual({
 			id: "w-2",
-			accessLevel: Access.private,
 			version: await backing.versionOf({ label: "Widget", id: "w-2" }),
 		});
 		expect(ended[1], "the unit outside the contract").toHaveProperty("refused");

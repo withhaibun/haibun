@@ -145,8 +145,8 @@ export type TUnitRefused = { refused: string; changedSinceRead?: true; caused?: 
 /** A record a store wrote: its id, the level the store wrote it at, and the version the store holds it at once the unit is written, which a
  *  later update of the record states as an `If-Match` request states an `ETag`. */
 export type TStoredRecord = { id: string; accessLevel: AccessLevel; version: TReadVersion };
-/** A record a store wrote, as its writer is answered: the level and the version are null where the writer doesn't read the record (`answeredRecord`). */
-export type TWrittenRecord = { id: string; accessLevel: AccessLevel | null; version: TReadVersion };
+/** A record a store wrote, as its writer is answered: the version is null where the writer doesn't read the record (`answeredRecord`). */
+export type TWrittenRecord = { id: string; version: TReadVersion };
 /** How one unit of a batch ended: the record the store wrote, or why the store didn't write it. */
 export type TUnitWritten = TWrittenRecord | TUnitRefused;
 

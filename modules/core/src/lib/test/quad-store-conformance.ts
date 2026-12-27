@@ -369,14 +369,12 @@ export function describeQuadStore(
 			await store.merge({ "@type": GRAPH, id: name.id, generatedAtTime: CREATED_AT, content: "first", accessLevel: Access.public });
 			await store.merge({ "@type": GRAPH, "@id": name.id, accessLevel: Access.private });
 			await store.merge({ "@type": GRAPH, "@id": name.id, accessLevel: keptLevel(), author: "did:example:a" });
-			const wrote = await store.writeMany([
+			await store.writeMany([
 				{ verb: WRITE_VERB.merge, node: { "@type": GRAPH, "@id": name.id, accessLevel: keptLevel(Access.public), content: "second" } },
 				{ verb: WRITE_VERB.merge, node: { "@type": GRAPH, id: "unheld", generatedAtTime: CREATED_AT, content: "new", accessLevel: keptLevel(Access.opened) } },
 			]);
-			expect(wrote, "the held level is kept, and a record the store didn't hold takes the level the merge states for one").toEqual([
-				expect.objectContaining({ id: name.id, accessLevel: Access.private }),
-				expect.objectContaining({ id: "unheld", accessLevel: Access.opened }),
-			]);
+			const unheld = await store.query({ subject: "unheld", namedGraph: GRAPH });
+			expect(new Set(unheld.map(({ accessLevel }) => accessLevel)), "a record the store didn't hold takes the level the merge states for one").toEqual(new Set([Access.opened]));
 			const narrowed = await store.query({ subject: name.id, namedGraph: GRAPH });
 			expect(
 				narrowed.filter(({ accessLevel }) => accessLevel !== Access.private),
@@ -439,10 +437,10 @@ export function describeQuadStore(
 				return outcome;
 			};
 			const first = await written("first");
-			expect(first).toEqual({ id: "returned", accessLevel: Access.public, version: await store.versionOf(name) });
+			expect(first).toEqual({ id: "returned", version: await store.versionOf(name) });
 			expect(await written("first"), "a unit that restates the held fields").toEqual(first);
 			const second = await written("second");
-			expect(second).toEqual({ id: "returned", accessLevel: Access.public, version: await store.versionOf(name) });
+			expect(second).toEqual({ id: "returned", version: await store.versionOf(name) });
 			expect(second, "a write that changes a field").not.toEqual(first);
 		});
 

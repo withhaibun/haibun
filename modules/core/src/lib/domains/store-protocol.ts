@@ -77,12 +77,9 @@ const UnitRefusedSchema: z.ZodType<TUnitRefused> = z.object({
 	caused: z.object({ refused: RefusalCauseSchema, remedy: RemedySchema }).optional(),
 });
 
-/** How a unit of a batch ended, as a transport carries it: the record written with the level the serving store wrote it at and the
- *  version it holds it at, each null where the caller doesn't read the record, or why it wasn't written. */
-const UnitWrittenSchema: z.ZodType<TUnitWritten> = z.union([
-	z.object({ id: z.string(), accessLevel: AccessLevelSchema.nullable(), version: ReadVersionSchema }),
-	UnitRefusedSchema,
-]);
+/** How a unit of a batch ended, as a transport carries it: the record written with the version the serving
+ *  store holds it at, null where the caller doesn't read the record, or why it wasn't written. */
+const UnitWrittenSchema: z.ZodType<TUnitWritten> = z.union([z.object({ id: z.string(), version: ReadVersionSchema }), UnitRefusedSchema]);
 
 /** The value a write of one unit returns: the id of the unit's record. */
 export const WrittenIdSchema = z.string();

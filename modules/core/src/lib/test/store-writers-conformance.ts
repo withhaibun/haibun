@@ -562,10 +562,10 @@ export function describeStoreWriters(name: string, make: (domains: Record<string
 				await done?.();
 			});
 
-			it("is written at the held level where its answer states nothing of what the record holds, and states no level and no version", async () => {
+			it("is written at the held level where its answer states nothing of what the record holds, and states no version", async () => {
 				const store = await written(letter(LETTER, "a", CLOSED), letter(KEPT, "k", CLOSED), held(TIMER, { id: "t", ends: "noon" }));
 				const titled = (title: string) => answerOf(() => store.writeMany([{ verb: WRITE_VERB.merge, node: stating(LETTER, "a", { ...CLOSED, title }) }]));
-				const answer = { written: [{ id: "a", accessLevel: null, version: null }] };
+				const answer = { written: [{ id: "a", version: null }] };
 				expect([await titled("a"), await titled("another")]).toEqual([answer, answer]);
 				expect((await store.query({ subject: "a", predicate: "title", namedGraph: LETTER })).map(({ object }) => object)).toEqual(["another"]);
 				await inTestStep("1", () => store.create(letter(LETTER, "b", { accessLevel: Access.opened })));

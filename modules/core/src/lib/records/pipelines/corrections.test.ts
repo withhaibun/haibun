@@ -74,9 +74,9 @@ const tagged = async ({ store, note }: THeld, tagger: string, accessLevel: Acces
 /** Writes `principal`'s correction of `claim`. */
 const corrected = (ports: THeld["ports"], principal: string | undefined, claim: TRecordName) =>
 	runInCall(callOf(principal), () => writeCorrection(ports, { claim, reason: REASON, at: LATER, step: STEP }));
-/** The refusal `write` rejects with. */
 /** The id of the claim that a refusal of a corrected claim names. */
 const refusedClaimOf = (refusal: unknown): string => z.object({ refused: z.object({ claim: z.object({ id: z.string() }) }) }).parse(refusal).refused.claim.id;
+/** The refusal `write` rejects with. */
 const refusalOf = async (write: Promise<unknown>): Promise<unknown> => {
 	try {
 		await write;

@@ -60,7 +60,7 @@ export const unreadOwnerRefused = (name: TRecordName): CausedRefusal =>
 // C-DECISION: a writer that doesn't read a record may write into it at the level it is held at, as a caller limited to public records writes
 // a private one, and never changes its level: a change of level is what could open the record to its writer.
 // It writes into one only where the answer states nothing of what the record holds: a write whose answer needs a comparison with the record is refused before it, whether or not the values match
-// (`answeredByHeld`, `RecordChanges`, `misattributionRefusal`), a step's contract covers every field the write states, and the answer leaves out the version and the level (`answeredRecord`). That a caller who states every naming field of a
+// (`answeredByHeld`, `RecordChanges`, `misattributionRefusal`), a step's contract covers every field the write states, and the answer leaves out the level and the version (`answeredRecord`). That a caller who states every naming field of a
 // record learns that it is held is accepted, since the fields give its id.
 export function leveledUnit(unit: TStatedUnit, { declared, bound }: TLevelRule, heldLevelOf: (name: TRecordName) => AccessLevel | undefined): TUnitParts {
 	const keptLevelOf = ({ of, unheld }: TKeptLevelOf): AccessLevel => {
@@ -103,9 +103,11 @@ export function writtenRecordOf(record: TRecordName, parts: readonly TPart[], ve
 	return { id: record.id, accessLevel: written.fields[LEVEL], version };
 }
 
-/** Returns what the writer `bound` states is told of the record of the type `label` its unit wrote: neither the level nor the version where it doesn't read the record. */
-export const answeredRecord = (written: TStoredRecord, label: string, bound: TWriteBound): TWrittenRecord =>
-	readsHeld(bound, label, written.accessLevel) ? written : { id: written.id, accessLevel: null, version: null };
+/** Returns what the writer `bound` states is told of the record of the type `label` its unit wrote: never the level, and no version where it doesn't read the record. */
+export const answeredRecord = (written: TStoredRecord, label: string, bound: TWriteBound): TWrittenRecord => ({
+	id: written.id,
+	version: readsHeld(bound, label, written.accessLevel) ? written.version : null,
+});
 
 /** Whether the answer of a write of `part` needs what its store holds of the part's record, by what the part states: it names the record by its fields, it states a record that its record owns, other
  *  than the Bodies its content fields give (`isContent`), or it states a field where the type checks its fields together, or some of a set of properties that no two records share. */

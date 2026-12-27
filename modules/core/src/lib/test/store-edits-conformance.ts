@@ -313,10 +313,7 @@ export function describeStoreEdits(
 				{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, id: "d1", title: "Second", accessLevel: Access.public } },
 				{ verb: WRITE_VERB.merge, node: { "@type": DRAFT, id: "d1", accessLevel: Access.private } },
 			]);
-			expect(wrote).toMatchObject([
-				{ id: "d1", accessLevel: Access.public },
-				{ id: "d1", accessLevel: Access.private },
-			]);
+			expect(wrote).toMatchObject([{ id: "d1" }, { id: "d1" }]);
 			expect((await revisionsIn(store)).map(({ accessLevel }) => accessLevel)).toEqual([Access.private]);
 			await done?.();
 		});
