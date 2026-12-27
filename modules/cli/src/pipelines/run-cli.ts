@@ -13,8 +13,8 @@ import { UNSERVED_RECORDS } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import type { TBase, TBaseOptions, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
 import { BASE_PREFIX, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, READ_DIRECTORIES, STAY, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
-import { causesOf, planOf, plannedLine } from "./plan-features.js";
-import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { causesOf, movedLines, orderOf, planOf, plannedLine } from "./plan-features.js";
+import { CAUSE, type TCause, type TPlaced } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { StepLevels } from "@haibun/core/lib/actuality/machines/step-levels.js";
@@ -248,13 +248,14 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const collected = [...new Set(featuresBackgrounds.features.map(({ path: at }) => at))];
 		const reruns = evidence === undefined ? undefined : planOf(evidence, collected);
 		if (evidence !== undefined) {
-			world.runtime.featuresToRun = (ran) => planOf(evidence, collected, ran);
+			world.runtime.featuresToRun = (ran, tried) => planOf(evidence, collected, ran, tried);
 			world.runtime.featureTraces = evidence.traces;
+			if (!parsed.dryRun) for (const line of movedLines(collected, orderOf(evidence, collected))) world.eventLogger.info(line);
 		}
 		const causes = causesOf(collected, reruns, evidence);
 		world.runtime.featureCauses = causes;
 
-		if (parsed.dryRun) return dryRun(featuresBackgrounds, evidence === undefined ? undefined : causes, policyConfig, featureFilter);
+		if (parsed.dryRun) return dryRun(featuresBackgrounds, evidence === undefined ? undefined : { causes, order: orderOf(evidence, collected) }, policyConfig, featureFilter);
 
 		const { moduleOptions, options, shared } = world;
 		const inherited = unreadInherited(world.options[INHERITED_OPTIONS], specl.moduleOptions, env, moduleOptions);
@@ -563,10 +564,10 @@ async function reportedGrants(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: T
 	}
 }
 
-/** Lists the features a run collected, each with whether it runs and why where `causes` states the plan of a run given --once, and returns the exit status 0. */
+/** Lists the features a run collected, each with whether it runs, why, and why it stands where it does, in that order, where `plan` states the plan of a run given --once, and returns the exit status 0. */
 function dryRun(
 	featuresBackgrounds: TFeaturesBackgrounds,
-	causes: Readonly<Record<string, TCause>> | undefined,
+	plan: { causes: Readonly<Record<string, TCause>>; order: readonly TPlaced[] } | undefined,
 	policyConfig?: TRunPolicyConfig,
 	featureFilter?: string[],
 ): number {
@@ -574,8 +575,10 @@ function dryRun(
 	if (policyConfig) parts.push(`place="${policyConfig.place}" policy=${policyConfig.dirFilters.map((f) => `${f.dir}:${f.access}`).join(",")}`);
 	if (featureFilter?.length) parts.push(`filter=${featureFilter.join(",")}`);
 	console.info(`\nDry-run: ${parts.length ? parts.join(" ") : "all features"}\n`);
-	for (const f of featuresBackgrounds.features) console.info(causes === undefined ? `  ${SYMBOLS.feature.glyph} ${f.path}` : plannedLine(f.path, causes));
-	console.info(`\n${featuresBackgrounds.features.length} features\n`);
+	const { features } = featuresBackgrounds;
+	const lines = plan === undefined ? features.map(({ path: at }) => `  ${SYMBOLS.feature.glyph} ${at}`) : plan.order.map((placed) => plannedLine(placed, plan.causes));
+	for (const line of lines) console.info(line);
+	console.info(`\n${features.length} features\n`);
 	return 0;
 }
 

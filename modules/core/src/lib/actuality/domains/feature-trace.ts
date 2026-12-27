@@ -100,8 +100,27 @@ export type TRerunCause = Exclude<TCause, { kind: typeof CAUSE.unchanged | typeo
 /** A feature that ran again in the actuality in progress, with what it wrote. */
 export type TRan = Pick<TFeatureTrace, "path" | "generated">;
 
+/** A feature that ran before `lacked`, whose writes it reads, with what it read: it runs again after `lacked`. */
+export type TTried = Pick<TFeatureTrace, "path" | "used"> & { readonly lacked: string };
+
 /** A feature that runs again, and why. */
 export type TRerun = { path: string; cause: TRerunCause };
+
+/** Where a feature, or a config of a suite, stands in the order that what each reads and writes gives, and why: each one whose writes it reads, with the keys it reads them by (`after`), and those it
+ *  forms a cycle with, where each reads what another wrote (`among`). It stands where it is listed where both are empty. */
+export type TPlaced = { readonly path: string; readonly after: Readonly<Record<string, readonly string[]>>; readonly among: readonly string[] };
+/** How many a placement names of what it follows, before it states how many more there are. */
+const NAMED = 3;
+const named = (all: readonly string[]): string => (all.length > NAMED ? `${all.slice(0, NAMED).join(", ")} and ${all.length - NAMED} more` : all.join(", "));
+/** Returns why a feature or a config stands where it does in its order. */
+export function placedSaid({ after, among }: TPlaced): string {
+	const follows = Object.entries(after).flatMap(([writer, keys]) => (among.includes(writer) ? [] : [`${writer} (${named(keys)})`]));
+	const said = [
+		...(follows.length === 0 ? [] : [`after ${named(follows)}, whose writes it reads`]),
+		...(among.length === 0 ? [] : [`with ${named(among)}, since each reads what another wrote`]),
+	];
+	return said.length === 0 ? "where it is listed" : said.join(", and ");
+}
 
 /** The digest of each directory outside the repository that a config's steppers keep, by its path from the repository's top. */
 export const ExternalSchema = z.record(z.string(), z.string());

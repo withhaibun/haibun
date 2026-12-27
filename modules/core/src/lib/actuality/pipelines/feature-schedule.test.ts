@@ -6,7 +6,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { getDefaultWorld, testWithWorld, warmPipeline } from "../../test/lib.js";
 import { WRITE_VERB } from "../../records/domains/unit.js";
 import { AStepper, declareSteps } from "../../steps/domains/stepper.js";
-import { OK } from "../../domains/protocol.js";
+import { actionNotOK } from "../../domains/util.js";
+import { OK, STATUS } from "../../domains/protocol.js";
 import { DOMAIN_STRING } from "../../domains/domains.js";
 import { featuresToRun } from "../derivations/feature-currency.js";
 import { CAUSE, type TFeatureTrace } from "../domains/feature-trace.js";
@@ -20,13 +21,26 @@ class Notes extends AStepper {
 			gwta: `write note {text: ${DOMAIN_STRING}}`,
 			description: "Writes a note.",
 			action: ({ text }: { text: string }) => {
+				held += 1;
 				this.getWorld().runtime.featureEffects?.wrote({ verb: WRITE_VERB.merge, parts: [{ label: "Note", id: "n1", ...{ fields: { text } } }] });
 				return OK;
+			},
+		},
+		finds: {
+			gwta: `find {count: ${DOMAIN_STRING}} notes`,
+			description: "Reads the notes, and fails where the features wrote another count of them.",
+			action: ({ count }: { count: string }) => {
+				const effects = this.getWorld().runtime.featureEffects;
+				effects?.read("Note");
+				return Number(count) === held ? OK : actionNotOK(`${held} notes`);
 			},
 		},
 		reads: { exact: "read notes", description: "Reads the notes.", action: () => (this.getWorld().runtime.featureEffects?.read("Note"), OK) },
 	});
 }
+
+/** The notes that features wrote in the actuality in progress. */
+let held = 0;
 
 const [WRITER, READER, OTHER] = ["/features/writer.feature", "/features/reader.feature", "/features/other.feature"];
 const featuresOf = (text: string, other: string) => [
@@ -38,20 +52,34 @@ const LISTED = [WRITER, READER, OTHER];
 
 /** Runs the features where the writer writes `text`, and the last run's `traces`, where stated, plan them for the sources `changed` states. */
 async function ran(text: string, traces?: readonly TFeatureTrace[], changed: readonly string[] = [], other = "passes") {
+	held = 0;
 	const world = getDefaultWorld();
 	world.runtime.digest = {};
 	if (traces !== undefined) {
 		const sources = Object.fromEntries(LISTED.map((path) => [path, changed.includes(path) ? "changed" : "source"]));
-		world.runtime.featuresToRun = (ended) => featuresToRun(LISTED, traces, { sources, fingerprints: {} }, 0, ended);
+		world.runtime.featuresToRun = (ended, tried) => featuresToRun(LISTED, traces, { sources, fingerprints: {} }, 0, ended, tried);
 		world.runtime.featureTraces = traces;
 		world.runtime.featureCauses = Object.fromEntries(LISTED.map((path) => [path, { kind: CAUSE.unchanged, age: 0 }]));
 	}
+	const [starts, ends]: [string[], string[]] = [[], []];
+	world.eventLogger.subscribe((event) => {
+		if (event.kind !== "lifecycle" || event.type !== "feature") return;
+		if (event.stage === "start") starts.push(String(event.featurePath));
+		else ends.push(String(event.status));
+	});
 	const { featureResults } = await testWithWorld(world, featuresOf(text, other), [TestSteps, Notes]);
 	const left = featureResults.map(
 		({ path, ok, trace }): TFeatureTrace => ({ path, passed: ok, source: "source", sources: {}, used: trace?.used ?? {}, generated: trace?.generated ?? {} }),
 	);
 	const latest = LISTED.flatMap((path) => left.find((one) => one.path === path) ?? traces?.find((one) => one.path === path) ?? []);
-	return { paths: featureResults.map(({ path }) => path), left: latest, causes: world.runtime.featureCauses };
+	return {
+		starts,
+		ends,
+		results: featureResults.map(({ path, ok }) => [path, ok]),
+		paths: featureResults.map(({ path }) => path),
+		left: latest,
+		causes: world.runtime.featureCauses,
+	};
 }
 
 beforeAll(warmPipeline);
@@ -93,5 +121,31 @@ describe("the features an actuality executes", () => {
 		const { left } = await ran("a", undefined, [], both);
 		expect((await ran("a", left, [WRITER], both)).paths).toEqual([WRITER]);
 		expect((await ran("b", left, [WRITER], both)).paths).toEqual([WRITER, READER, OTHER]);
+	});
+
+	it("runs what a changed feature reads for the first time, and the feature again after it, whose last result alone is its verdict", async () => {
+		const { left } = await ran("a");
+		const again = await ran("a", left, [OTHER], 'find "1" notes');
+		expect(again.starts, "the writer stayed unrun until the changed feature read the notes").toEqual([OTHER, WRITER, OTHER]);
+		expect(again.results).toEqual([
+			[WRITER, true],
+			[OTHER, true],
+		]);
+		expect(again.ends, "the first run states neither a pass nor a failure").toEqual([STATUS.untested, STATUS.completed, STATUS.completed]);
+		expect((await ran("a", again.left, [], 'find "1" notes')).paths).toEqual([]);
+	});
+
+	it("fails a changed feature by its result once what it reads was written", async () => {
+		const { left } = await ran("a");
+		const again = await ran("a", left, [OTHER], 'find "0" notes');
+		expect(again.results).toEqual([
+			[WRITER, true],
+			[OTHER, false],
+		]);
+	});
+
+	it("runs a changed feature once where its reads need nothing that stayed unrun", async () => {
+		const { left } = await ran("a");
+		expect((await ran("a", left, [OTHER], 'write note "b"')).starts).toEqual([OTHER]);
 	});
 });

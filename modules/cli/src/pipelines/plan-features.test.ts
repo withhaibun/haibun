@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { CAUSE, type TEvidence, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
-import { causesOf, outcomeOf, planEntryMissingRefusal, planOf, plannedLine } from "./plan-features.js";
+import { causesOf, movedLines, orderOf, outcomeOf, planEntryMissingRefusal, planOf, plannedLine } from "./plan-features.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 const AGE = 1000;
@@ -94,6 +94,9 @@ describe("the plan of a config against its last actuality", () => {
 		expect(causeKinds(["index", "lone"], e)).toEqual({ index: CAUSE.unchanged, lone: CAUSE.source });
 	});
 
+	/** A feature that stands where it is listed. */
+	const listed = (path: string) => ({ path, after: {}, among: [] });
+
 	it("states each feature as requested where the process read no evidence", () => {
 		expect(causesOf(LISTED, undefined, undefined)).toEqual(Object.fromEntries(LISTED.map((path) => [path, { kind: CAUSE.requested }])));
 	});
@@ -101,20 +104,28 @@ describe("the plan of a config against its last actuality", () => {
 	it("lists a rehearsal's plan: a feature that holds doesn't run, and a feature that runs states its cause and what changed", () => {
 		const e = evidence(withPresent({ fingerprints: { mailbox: "m1", clock: "c2" } }));
 		const causes = causesOf(LISTED, planOf(e), e);
-		expect(LISTED.map((path) => plannedLine(path, causes))).toEqual([
-			`  ${SYMBOLS.feature.glyph} index is current: it holds as it was, so it doesn't run`,
-			`  ${SYMBOLS.feature.glyph} search is current: it holds as it was, so it doesn't run`,
-			`  ${SYMBOLS.running.glyph} lone is stale: ${CAUSE.input} clock`,
+		expect(orderOf(e, LISTED).map((placed) => plannedLine(placed, causes))).toEqual([
+			`  ${SYMBOLS.feature.glyph} index is current: it holds as it was, so it doesn't run, and stands where it is listed`,
+			`  ${SYMBOLS.feature.glyph} search is current: it holds as it was, so it doesn't run, and stands after index (Email), whose writes it reads`,
+			`  ${SYMBOLS.running.glyph} lone is stale: ${CAUSE.input} clock, and stands where it is listed`,
 		]);
-		expect(() => plannedLine("other", causes)).toThrow(planEntryMissingRefusal("other"));
+		expect(() => plannedLine(listed("other"), causes)).toThrow(planEntryMissingRefusal("other"));
 	});
 
 	it("states a feature its last actuality left untested as skipped with the line and why, and a feature that failed as refuted", () => {
 		const untested = { line: "ensure the llm provider is reachable", why: "the provider doesn't respond" };
 		const e = evidence({ traces: [{ ...(TRACES[0] as TFeatureTrace), untested }, trace("search", {}, {}, [], false), TRACES[2] as TFeatureTrace] });
 		const causes = causesOf(LISTED, planOf(e), e);
-		expect(plannedLine("index", causes)).toBe(`  ${SYMBOLS.running.glyph} index is skipped: it stopped at \`${untested.line}\` since ${untested.why}, so it runs again`);
-		expect(plannedLine("search", causes)).toBe(`  ${SYMBOLS.running.glyph} search is refuted: it failed, so it runs again`);
+		expect(plannedLine(listed("index"), causes)).toBe(
+			`  ${SYMBOLS.running.glyph} index is skipped: it stopped at \`${untested.line}\` since ${untested.why}, so it runs again, and stands where it is listed`,
+		);
+		expect(plannedLine(listed("search"), causes)).toBe(`  ${SYMBOLS.running.glyph} search is refuted: it failed, so it runs again, and stands where it is listed`);
+	});
+
+	it("states each feature that runs after one listed later, before the first starts", () => {
+		const later = ["search", "index", "lone"];
+		expect(movedLines(later, orderOf(evidence(), later))).toEqual(["search runs after index (Email), whose writes it reads"]);
+		expect(movedLines(LISTED, orderOf(evidence(), LISTED))).toEqual([]);
 	});
 
 	it("leaves no outcome where the actuality left a feature untested or ended with another status", () => {
