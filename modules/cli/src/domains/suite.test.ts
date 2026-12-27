@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { laneStartCost, PROCESSORS_PER_INSTANCE, startOrder, type TLane } from "./suite.js";
 
 /** The lane of a suite that starts `instances` instances and listens on one port, `port`, which no other lane's port lies within. */
-const lane = (name: string, instances: number, port: number): TLane => ({ configs: [name], ports: [port], writes: [], instances });
+const lane = (name: string, instances: number, port: number): TLane => ({ configs: [name], files: [name], informedBy: [], ports: [port], writes: [], instances });
 
 describe("the processors a lane's instances hold", () => {
 	it("holds those of every instance its configs declare, and none for a lane that starts none", () => {

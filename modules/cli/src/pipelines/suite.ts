@@ -13,10 +13,12 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CLI } from "../domains/help.js";
 import { SUITE_KEY, SuiteSchema } from "@haibun/core/lib/records/domains/suite.js";
 import { laneStartCost, lanesCollide, OPTION_LIST, rehearses, startOrder, type TLane } from "../domains/suite.js";
+import { lanesInOrder } from "../derivations/lane-order.js";
 import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
 import { ConfigReader } from "./specl.js";
 import { STAY_ENV } from "../domains/run.js";
 import { offsetPorts } from "../domains/listening-ports.js";
+import { placedSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** A suite as a run reads it: each config it lists, by its path from the working directory. */
@@ -60,7 +62,7 @@ export function suiteOf(file: string, fs: TConfigFiles): TSuiteRead | undefined 
 
 /** Returns each config of a rehearsal as a lane of its own. A rehearsal opens no port, writes no file and starts no instance, so no config
  *  waits for another, and loading the steppers to read their ports is left out. */
-const rehearsalLanes = (configs: readonly string[]): TLane[] => configs.map((config) => ({ configs: [config], ports: [], writes: [], instances: 0 }));
+const rehearsalLanes = (configs: readonly string[]): TLane[] => configs.map((config) => ({ configs: [config], files: [], informedBy: [], ports: [], writes: [], instances: 0 }));
 
 /** Returns each directory's configs as a lane, in the order the suite lists them, with the ports they listen on and the instances its configs
  *  start: each port option that the steppers of a config, or of a config under its directory such as an instance its features launch, declare,
@@ -107,7 +109,12 @@ function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite
 				const stated = reader.ofBases([file]).writes;
 				return stated === undefined ? [] : reader.locate(stated, directory).map((written) => path.resolve(directory, written));
 			});
-			return { configs: laneConfigs, ports: ports.flat(), writes, instances: laneConfigs.length + declared.length + beside.length };
+			// The configs of the lane itself run in the order the suite lists them, so only a config of another directory gives the lane its place.
+			const files = listed.map((file) => path.resolve(file));
+			const informedBy = listed
+				.flatMap((file) => reader.ofBases([file]).informedBy?.map((informant) => path.resolve(directory, informant)) ?? [])
+				.filter((file) => !files.includes(file));
+			return { configs: laneConfigs, files, informedBy, ports: ports.flat(), writes, instances: laneConfigs.length + declared.length + beside.length };
 		}),
 	);
 }
@@ -167,7 +174,7 @@ async function runLane(suite: string, lane: TLane, rest: readonly string[], cwd:
 
 /** Runs each config of the suite `suite` names as `haibun-cli config` with the other words and options of `args`, from `cwd`, the
  *  starting directory of the command, each through `run`. The suite's lanes run at once, as many as the host's processors hold, where their ports differ
- *  by more than the derived span, and each lane runs its configs in the order the suite lists them. A lane waits while the instances of the
+ *  by more than the derived span and neither reads what the other leaves (`informedBy`), and each lane runs its configs in the order the suite lists them. A lane waits while the instances of the
  *  lanes running hold more of the host's processors than it leaves, so a config that launches several instances at once never shares the host
  *  with every other config's instances, and the lane that declares most instances starts first. After a config fails, the other lanes
  *  still run, and the suite returns the code of the first that failed once every lane ends. Returns 0 where each passes. With `--list`, it
@@ -194,7 +201,14 @@ export async function runSuite(
 		console.error(`\n${SYMBOLS.failed.glyph} ${suiteStaysRefusal(suite, stay)}`);
 		return 1;
 	}
-	const waiting = rehearsal ? rehearsalLanes(configs) : await lanesOf(configs, env, ports);
+	const ordered = lanesInOrder(rehearsal ? rehearsalLanes(configs) : await lanesOf(configs, env, ports));
+	for (const { placed, waitsFor } of ordered) if (waitsFor.length > 0) console.info(`${suite}: ${placed.path} runs ${placedSaid(placed)}`);
+	const waiting = ordered.map(({ lane }) => lane);
+	const waitsFor = new Map(ordered.map((one) => [one.lane, one.waitsFor]));
+	/** The lanes that ended with each config passed. */
+	const passed = new Set<TLane>();
+	/** Each lane that doesn't run, with the config that failed and leaves what it reads. */
+	const heldBack = new Map<TLane, string>();
 	const concurrency = rehearsal ? ports.suite.rehearsalConcurrency : ports.suite.concurrency;
 	const capacity = ports.suite.instanceCapacity;
 	const running = new Map<TLane, Promise<void>>();
@@ -203,7 +217,18 @@ export async function runSuite(
 	 *  back when its last config ends, which is where its instances stop. */
 	let held = 0;
 	while (running.size > 0 || waiting.length > 0) {
-		for (const lane of startOrder(waiting, held, capacity)) {
+		for (const lane of [...waiting]) {
+			const failing = waitsFor
+				.get(lane)
+				?.map((other) => heldBack.get(other))
+				.find((config) => config !== undefined);
+			if (failing === undefined) continue;
+			waiting.splice(waiting.indexOf(lane), 1);
+			heldBack.set(lane, failing);
+			for (const config of lane.configs) console.error(`\n${suite}: ${sharesFilesRefusal(config, failing)}`);
+		}
+		const ready = waiting.filter((lane) => waitsFor.get(lane)?.every((other) => passed.has(other)));
+		for (const lane of startOrder(ready, held, capacity)) {
 			if (running.size >= concurrency || [...running.keys()].some((other) => lanesCollide(lane, other))) continue;
 			waiting.splice(waiting.indexOf(lane), 1);
 			const holding = laneStartCost(lane);
@@ -212,12 +237,16 @@ export async function runSuite(
 				lane,
 				runLane(suite, lane, rest, cwd, run).then((ended) => {
 					held -= holding;
-					if (ended !== undefined) failed.push(ended);
+					if (ended === undefined) passed.add(lane);
+					else {
+						failed.push(ended);
+						heldBack.set(lane, ended.config);
+					}
 					running.delete(lane);
 				}),
 			);
 		}
-		await Promise.race(running.values());
+		if (running.size > 0) await Promise.race(running.values());
 	}
 	for (const { config, code } of failed) console.error(`\n${suite}: ${configEndedRefusal(config, code)}`);
 	const [first] = failed;
