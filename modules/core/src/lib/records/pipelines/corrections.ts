@@ -10,7 +10,8 @@ import { EARL_ASSERTION_EDGE, EARL_LABEL, type TEarlOutcome } from "../../domain
 import type { TVerdict } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/references.js";
-import { CausedRefusal, refusalError } from "../../transport/domains/rpc-wire.js";
+import { CausedRefusal, refusalError, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { itemAt } from "../../domains/item-at.js";
 import { runReadingEveryTypeAt, type TCallAttribution } from "../../domains/capability-context.js";
 import { holdsOneOf, pageBound, type TGraphQueryFields, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { ClaimAssertionSchema, type TClaimAssertion, type THeldCorrection } from "../domains/correction.js";
@@ -128,6 +129,10 @@ export async function correctionsOfRecords(ports: TStaleRecordsPorts, records: r
 	);
 }
 
+/** The message of the refusal of a claim whose correction the caller doesn't read. */
+export const unreadCorrectionRefusal = ({ label, id }: TRecordName): string =>
+	`${label} "${id}" states a claim that a correction this call can't read stands against, so an automatic writer doesn't state it again. State another claim, or have a person who reads the correction review it`;
+
 /**
  * Returns the refusal of an automatic write of the claim `part` states at `level`, where a person corrected the claim at that level or a
  * broader one (`heldCorrection`, which a person's correction alone is), or undefined where the part doesn't state every field of its
@@ -143,9 +148,13 @@ export async function correctedClaimRefusal(store: TRecordReader, declaration: T
 		(field) => part.edges.filter(({ rel }) => rel === field),
 	);
 	if (testCase === undefined) return undefined;
-	const held = heldCorrection((await runReadingEveryTypeAt(level, () => claimAssertionsOf(store, [testCase.id]))).get(testCase.id) ?? []);
+	const assertions = async () => (await claimAssertionsOf(store, [testCase.id])).get(testCase.id) ?? [];
+	const held = heldCorrection(await runReadingEveryTypeAt(level, assertions));
 	if (held === undefined) return undefined;
 	const claim = { persistedAs: part.label, id: part.id };
+	// C-DECISION: a correction refuses the write whatever types its caller reads, and only a caller who reads the correction is told which it is, who made it, when and why.
+	if (!(await assertions()).some(({ assertion }) => assertion === held.assertion))
+		return new CausedRefusal({ cause: REFUSAL_CAUSE.corrected, claim }, { do: REMEDY.edit, field: itemAt(declaration.claim.key, 0) }, unreadCorrectionRefusal(part));
 	const correction = { persistedAs: EARL_LABEL.assertion, id: held.assertion };
 	return new CausedRefusal(
 		{ cause: REFUSAL_CAUSE.corrected, claim, correction },

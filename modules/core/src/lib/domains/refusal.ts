@@ -81,6 +81,10 @@ export const UnheldCauseSchema = z
 	})
 	.strict();
 export type TUnheldCause = z.infer<typeof UnheldCauseSchema>;
+/** An automatic writer states a claim a person corrected at the claim's level or a broader one: the claim, and the correction where the caller reads it. */
+export const CorrectedCauseSchema = z
+	.object({ cause: z.literal(REFUSAL_CAUSE.corrected), claim: IndividualAddressSchema, correction: IndividualAddressSchema.optional() })
+	.strict();
 
 /** Why a step or a call was refused. */
 export const RefusalCauseSchema = z.discriminatedUnion("cause", [
@@ -119,8 +123,7 @@ export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	/** Records reach one another through a relation whose reading requires an order, such as a task's prerequisites: the relation and
 	 *  the records of the cycle in the order the read states them. */
 	z.object({ cause: z.literal(REFUSAL_CAUSE.cycle), rel: z.string().min(1), records: z.array(IndividualAddressSchema).min(1) }).strict(),
-	/** An automatic writer states a claim a person corrected at the claim's level or a broader one: the claim and the correction. */
-	z.object({ cause: z.literal(REFUSAL_CAUSE.corrected), claim: IndividualAddressSchema, correction: IndividualAddressSchema }).strict(),
+	CorrectedCauseSchema,
 	/** A record's quorum doesn't hold: the record, the count of distinct principals its quorum requires, and the principals whose
 	 *  attestation counts toward it. */
 	// X-DECISION: `required` is at least 1, not 2, since a quorum of 1 is refused too where no principal that holds the grant action attests.
@@ -211,7 +214,7 @@ export function causeSaid(refused: TRefusalCause): string {
 		case REFUSAL_CAUSE.cycle:
 			return `${refused.records.map(addressSaid).join(", ")} form a cycle through ${refused.rel}, so they can't be put in order`;
 		case REFUSAL_CAUSE.corrected:
-			return `a person corrected ${addressSaid(refused.claim)} in ${addressSaid(refused.correction)}, so an automatic writer can't write that claim again`;
+			return `a person corrected ${addressSaid(refused.claim)} in ${refused.correction === undefined ? "an assertion that this call can't read" : addressSaid(refused.correction)}, so an automatic writer can't write that claim again`;
 		case REFUSAL_CAUSE.quorum:
 			return `${addressSaid(refused.record)} needs a quorum of ${refused.required}, and ${refused.attested.length === 0 ? "no principal that is allowed the grant action has attested" : `only ${refused.attested.join(", ")} attested`}`;
 		case REFUSAL_CAUSE.sendsAbove:

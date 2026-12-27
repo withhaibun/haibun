@@ -297,7 +297,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 59
+				"const": 60
 			},
 			"hostId": {
 				"type": "number"
@@ -1111,8 +1111,7 @@
 								},
 								"required": [
 									"cause",
-									"claim",
-									"correction"
+									"claim"
 								],
 								"additionalProperties": false
 							},
@@ -5942,8 +5941,7 @@
 														},
 														"required": [
 															"cause",
-															"claim",
-															"correction"
+															"claim"
 														],
 														"additionalProperties": false
 													},
@@ -7719,8 +7717,7 @@
 												},
 												"required": [
 													"cause",
-													"claim",
-													"correction"
+													"claim"
 												],
 												"additionalProperties": false
 											},

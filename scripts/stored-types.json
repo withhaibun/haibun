@@ -1538,8 +1538,7 @@
 						},
 						"required": [
 							"cause",
-							"claim",
-							"correction"
+							"claim"
 						],
 						"additionalProperties": false
 					},
@@ -4114,8 +4113,7 @@
 						},
 						"required": [
 							"cause",
-							"claim",
-							"correction"
+							"claim"
 						],
 						"additionalProperties": false
 					},

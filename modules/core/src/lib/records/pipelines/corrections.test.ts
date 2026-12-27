@@ -3,6 +3,7 @@
  * the store's refusal of an automatic write of a claim a person corrected, and the recall of a claim.
  */
 import { describe, expect, it } from "vitest";
+import * as z from "zod";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { Access, AccessQuery, LinkRelations, NOTE_LABEL, noteDomainDefinition, CONCEPT_LABEL, TAGGING_LABEL, PRINCIPAL_LABEL } from "../../domains/resources.js";
@@ -20,7 +21,7 @@ import { curieOf, NODE_KEY, referenceTo, type TRecordName } from "../domains/uni
 import { recordClaimTestCase } from "../derivations/corrections.js";
 import { readUpTo, recordOf } from "./record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
-import { claimDeclarationOf, correctionsOfRecords } from "./corrections.js";
+import { claimDeclarationOf, correctionsOfRecords, unreadCorrectionRefusal } from "./corrections.js";
 import { recallClaim, sharedTestCaseLevel, writeCorrection, writeEarlAssertions } from "./earl-assertions.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
 import { personCall } from "../../test/lib.js";
@@ -74,6 +75,8 @@ const tagged = async ({ store, note }: THeld, tagger: string, accessLevel: Acces
 const corrected = (ports: THeld["ports"], principal: string | undefined, claim: TRecordName) =>
 	runInCall(callOf(principal), () => writeCorrection(ports, { claim, reason: REASON, at: LATER, step: STEP }));
 /** The refusal `write` rejects with. */
+/** The id of the claim that a refusal of a corrected claim names. */
+const refusedClaimOf = (refusal: unknown): string => z.object({ refused: z.object({ claim: z.object({ id: z.string() }) }) }).parse(refusal).refused.claim.id;
 const refusalOf = async (write: Promise<unknown>): Promise<unknown> => {
 	try {
 		await write;
@@ -196,7 +199,7 @@ describe("a person's correction of a claim", () => {
 });
 
 describe("an automatic write of a claim a person corrected", () => {
-	it("is refused for the instance acting as itself and for a call attributed to a model, naming the claim and the correction", async () => {
+	it("is refused for the instance acting as itself and for a call attributed to a model, naming the claim and the correction to a caller who reads it", async () => {
 		const at = await held();
 		const claim = await tagged(at, TAGGER, Access.public);
 		const correction = await corrected(at.ports, CORRECTOR, claim);
@@ -210,10 +213,15 @@ describe("an automatic write of a claim a person corrected", () => {
 	it("is refused for a component whose delegation confines its reads to other types, which reads no correction itself", async () => {
 		const at = await held();
 		const claim = await tagged(at, TAGGER, Access.private);
-		const correction = await corrected(at.ports, CORRECTOR, claim);
+		await corrected(at.ports, CORRECTOR, claim);
 		const component = callerAt({ held: [EVERY_ACTION], principal: MODEL, reads: [NOTE_LABEL] });
 		const write = runInCall(component, () => at.store.create(tagging(at.note, MODEL, Access.private)));
-		expect(await refusalOf(write)).toMatchObject({ refused: { cause: REFUSAL_CAUSE.corrected, correction: { persistedAs: EARL_LABEL.assertion, id: correction.id } } });
+		const refusal = await refusalOf(write);
+		const refused = { cause: REFUSAL_CAUSE.corrected, claim: { persistedAs: TAGGING_LABEL, id: expect.any(String) } };
+		expect(refusal).toMatchObject({ refused, message: unreadCorrectionRefusal({ label: TAGGING_LABEL, id: refusedClaimOf(refusal) }) });
+		expect(JSON.stringify([refusal, String(refusal)]), "names no correction, nor who made it, when or why").not.toMatch(
+			new RegExp([EARL_LABEL.assertion, CORRECTOR, LATER, REASON].join("|")),
+		);
 	});
 
 	it("is written where the claim is broader than the correction, and a person's write of a corrected claim is written", async () => {
