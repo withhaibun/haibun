@@ -4,7 +4,7 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { lacksActionCallRefused, RefusedCall, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { actionsRequired, capabilityAllows, delegatedActions, recordReadAction } from "@haibun/core/lib/domains/actions.js";
-import { declaredStep, getAvailableSteps } from "./registry-controller.js";
+import { declaredStep, getAvailableSteps, onStepsHeld } from "./registry-controller.js";
 import { pageAuthorityPort } from "../root.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageAuthority } from "../authority/pipelines/page-authority.js";
@@ -68,12 +68,26 @@ function delegationsOf(authority: TPageAuthority | undefined): Record<string, TI
  *  delegation whose record it may read. `delegator` is the key that can delegate an action the page's key doesn't hold. */
 export type THolder = { holds: boolean; delegation?: TIndividualAddress; delegator?: string };
 
-/** Who holds `action` here: whether this page's key does, and the delegation of the action to it. */
-export async function holderOf(action: TAction): Promise<THolder> {
-	const delegation = Object.entries(delegationsOf(await pageAuthorityReady())).find(([listed]) => capabilityAllows(listed, action))?.[1];
+/** Who holds `action` here, by what the page holds now: whether this page's key does, and the delegation of the action to it. */
+export function holderNow(action: TAction): THolder {
+	const delegation = Object.entries(delegationsOf(pageAuthorityPort().held())).find(([listed]) => capabilityAllows(listed, action))?.[1];
 	const holds = pageMay(action);
 	const delegator = holds ? undefined : pageAuthorityPort().delegator(action);
 	return { holds, ...(delegation === undefined ? {} : { delegation }), ...(delegator === undefined ? {} : { delegator }) };
+}
+
+/** Who holds `action` here, once the page has read what it holds. */
+export async function holderOf(action: TAction): Promise<THolder> {
+	await pageAuthorityReady();
+	return holderNow(action);
+}
+
+/** Calls `listener` each time what the page may do changes: what it holds, and actuality's steps as it reads them. Returns the call that stops it. */
+export function onAccessChanged(listener: () => void): () => void {
+	const stops = [pageAuthorityPort().changed(listener), onStepsHeld(listener)];
+	return () => {
+		for (const stop of stops) stop();
+	};
 }
 
 /**

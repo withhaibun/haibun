@@ -56,6 +56,8 @@ export const keep = (name: string, value: unknown): Promise<void> => pageKeyStor
 export const authorityPort = (): TAuthority => ({
 	may: pageMay,
 	holds: pageHolds,
+	held: pageAuthority,
+	changed: (listener) => Authority.onAuthorityChanged(authorityScope(), listener),
 	provesDelegation: pageProvesDelegation,
 	delegator: pageDelegator,
 	ready: pageAuthorityReady,

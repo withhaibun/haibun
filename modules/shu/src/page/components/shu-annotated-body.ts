@@ -69,10 +69,9 @@ import { consumeRecord } from "../controllers/record-context.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { findStep } from "../controllers/registry-controller.js";
-import { pageLacks } from "../controllers/authority-controller.js";
+import { OfferedSteps, type TRequiringStep } from "../controllers/pane-access-controller.js";
 import { refreshAnnotations } from "../controllers/entity-controller.js";
 import { filledCall, lockedStepTitle } from "../derivations/record-steps.js";
-import { requirementsOf, type TRequirements } from "@haibun/core/lib/domains/actions.js";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
 import { offeredCallForm } from "./offered-call.js";
 import { callRefusalTpl } from "./load-renders.js";
@@ -174,12 +173,12 @@ const ANNOTATED_BODY_STYLE = `
 `;
 
 /** A link of the record the view offers as a control: the link, what following it does, and what a call of its step requires. */
-type TOfferedControl = { link: TCallLink; summary: string; requires: TRequirements };
+type TOfferedControl = { link: TCallLink; summary: string; requires: TRequiringStep };
 
 /** Returns `link` as a control, where it states what it does and the page may call its step. */
 function controlOf(link: TCallLink): TOfferedControl | undefined {
 	const step = findStep(link.method);
-	return step?.callable !== true || link.summary === undefined ? undefined : { link, summary: link.summary, requires: requirementsOf(step) };
+	return step?.callable !== true || link.summary === undefined ? undefined : { link, summary: link.summary, requires: step };
 }
 
 /** A note card ready to place: the annotation, the top its passage requires (aligned to the highlight), and the top at
@@ -271,6 +270,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		if (ok) this.#readNotesAgain();
 	});
 	readonly #clock = new ClockController(this);
+	readonly #offered = new OfferedSteps(this, () => this.pane);
 	/** Optimistic annotations just authored here, shown immediately while the write and reload are in flight. Cleared when
 	 *  the reloaded `annotations` property arrives (which then carries the real ones). */
 	@state() private accessor pending: TAnnotationView[] = [];
@@ -882,7 +882,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		return html`<div class="annotation-affordances" style="${pos}">
 			<button type="button" class="annotation-add" @mousedown=${keepSelection} @click=${compose(undefined)}>${SHU_SYMBOLS.add.glyph} Annotate</button>
 			${this.#passageCalls().map(([rel, { summary, requires }]) => {
-				const lacks = pageLacks(requires);
+				const lacks = this.#offered.lacks(requires);
 				return html`<button
 					type="button" class="annotation-add" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
 					data-rel=${rel}
@@ -938,7 +938,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	#tagChip(tagging: TAnnotationView, concept: string): TemplateResult {
 		const link = callsAmongLinksOf(tagging.record)[RECORD_REL.recall];
 		const recall = link === undefined ? undefined : controlOf(link);
-		const lacks = recall === undefined ? undefined : pageLacks(recall.requires);
+		const lacks = recall === undefined ? undefined : this.#offered.lacks(recall.requires);
 		const open = recall !== undefined && this.recalling === tagging.id;
 		return html`<div class="annotation-tag" data-concern=${SHU_CONCERNS["annotation-tag"]}>
 			${recordRef({ persistedAs: CONCEPT_LABEL, id: concept }, concept)}

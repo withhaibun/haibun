@@ -119,3 +119,12 @@ describe("pane kinds' views", () => {
 		expect(bypasses(source).map(({ line }) => line)).toEqual([1, 2]);
 	});
 });
+
+describe("a view's lock", () => {
+	it("is read through the steps the view states to its pane, so a view doesn't lock a control for an action its pane doesn't state", () => {
+		const reading = sourceFiles(REPOSITORY, ["modules/shu/src/page"]).filter(
+			(file) => !TEST_MODULE.test(file) && /import \{[^}]*\bpageLacks\b[^}]*\}/.test(readFileSync(join(REPOSITORY, file), "utf-8")),
+		);
+		expect(reading).toEqual(["modules/shu/src/page/controllers/pane-access-controller.ts"]);
+	});
+});

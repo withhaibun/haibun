@@ -53,9 +53,15 @@ import { paneTypeOf } from "../derivations/pane-kinds.js";
 import type { TPanePlace, TScrolledPart } from "../domains/entry-places.js";
 import { queryComposed } from "../domains/element-shapes.js";
 import { provideColumnPane } from "../controllers/column-pane-context.js";
+import { PaneAccess } from "../controllers/pane-access-controller.js";
+import { stepsOpening } from "../controllers/registry-controller.js";
+import { paneAccessTpl, paneLacksSaid } from "./pane-access.js";
+import { revealInDocument } from "./reveal.js";
 import { ShuSelectionOffers } from "./shu-selection-offers.js";
 import type * as z from "zod";
 import { jsonTpl } from "./json-disclosure.js";
+import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_SYMBOLS } from "../../domains/symbols.js";
 
 const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-content", SPINE: "pane-spine", RESIZE: "resize-handle", DRAGGING: "dragging" } as const;
@@ -326,6 +332,35 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		return () => {
 			if (this.#parts.get(name) === part) this.#parts.delete(name);
 		};
+	}
+
+	/** What the pane requires of the page's authority. */
+	readonly access = new PaneAccess(this, () => {
+		const concern = this.#declarationOf(this.columnView)?.domainKey;
+		return concern === undefined ? [] : stepsOpening(concern);
+	});
+
+	/** The declaration that names the element of `view`, where the catalog holds one. */
+	#declarationOf(view: Element | undefined): ReturnType<ReturnType<typeof catalog>["uiOfComponent"]> {
+		return view !== undefined && hasCatalog() ? catalog().uiOfComponent(view.localName) : undefined;
+	}
+
+	/** Opens the pane's details at what they state of its access, and moves the focus there. */
+	private onAccess = (): void => {
+		this.openWith(() => this.setState({ details: true }));
+		void this.updateComplete.then(() => {
+			const stated = this.renderRoot.querySelector<HTMLElement>(concernSelector({ concern: SHU_CONCERNS["pane-access"] }));
+			if (stated === null) return;
+			revealInDocument(stated, { behavior: "smooth", block: "nearest", inline: "nearest" });
+			stated.focus({ preventScroll: true });
+		});
+	};
+
+	/** The control that states how many of the pane's actions the page lacks, where it lacks one. */
+	// U-DECISION: a collapsed pane keeps the mark, since its strip is one control wide, and a press on it opens the pane at its access.
+	#lacksTpl(): TemplateResult | typeof nothing {
+		const lacks = this.access.lacks();
+		return lacks === 0 ? nothing : iconToggle({ concern: pageConcern("pane-access-lacks"), symbol: SYMBOLS.locked, title: paneLacksSaid(lacks), press: this.onAccess });
 	}
 
 	/** Whether the pane, or its view at any depth, holds the focus. */
@@ -643,7 +678,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 	/** What the pane shows of its view's declaration while it shows its details. */
 	private declarationDetails(view: Element | undefined): TemplateResult | typeof nothing {
 		if (view === undefined || !this.state.details) return nothing;
-		const declaration = hasCatalog() ? catalog().uiOfComponent(view.localName) : undefined;
+		const declaration = this.#declarationOf(view);
 		const ui = declaration?.ui;
 		const subjects = view instanceof ShuElement ? view.paneSubject() : undefined;
 		const typeNames = subjects?.map(({ persistedAs }) => persistedAs);
@@ -659,6 +694,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				${declaration?.source ? html`<dt>Declaration</dt><dd>${sourceRef(declaration.source, pageConcern("pane-declaration-source"))}</dd>` : nothing}
 				${view instanceof ShuElement ? this.viewInspection(view) : nothing}
 				${view instanceof ShuElement ? this.statesRow(view) : nothing}
+				${paneAccessTpl(this.access)}
 			</dl>
 		</section>`;
 	}
@@ -854,6 +890,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				<button type="button" class=${CLASS.LABEL} data-concern=${SHU_CONCERNS["pane-label"]} ${controlState(ARIA_PARTS.expanded, !collapsed)}
 					title=${stateTitle} @click=${this.onTitlePress}>${paneTitleTpl(label, columnType)}</button>
 				${type === undefined || type === label ? nothing : typeRef(type)}
+				${this.#lacksTpl()}
 				${this.state.active ? this.renderTapUndoButtons() : nothing}
 			</div>
 			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}${this.recordStepsTpl(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}

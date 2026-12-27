@@ -37,7 +37,7 @@ import {
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import type { TPaneOpen } from "../derivations/pane-kinds.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
-import { clearStoredFields, reportedErrors, setupShuTest, storeFields, mounted } from "../../test/setup.js";
+import { clearStoredFields, newPage, reportedErrors, setupShuTest, storeFields, mounted } from "../../test/setup.js";
 import { pagePreferences } from "../root.js";
 import { shuBaseStyles } from "./styles.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
@@ -585,6 +585,8 @@ describe("reading whether the hosting column is collapsed", () => {
 		if (!customElements.get("shu-deep-probe")) customElements.define("shu-deep-probe", Deep);
 		if (!customElements.get("shu-wrapper-probe")) customElements.define("shu-wrapper-probe", Wrapper);
 	});
+
+	beforeEach(() => newPage());
 
 	const deepInPane = async (): Promise<{ pane: ShuColumnPane; deep: Deep }> => {
 		const pane = new ShuColumnPane();

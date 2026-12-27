@@ -9,7 +9,7 @@
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { BadgeDerivationSchema, stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
 import { FORGET_CACHED, needsSite, OPEN_ADDRESS, READ_AGAIN_DO, readAgainOf, type TPageRefusal, type TPageRemedy, type TReadAgainRemedy } from "../domains/refusal.js";
@@ -90,6 +90,12 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 
 	constructor() {
 		super(EmptyStateSchema);
+	}
+
+	/** The pane that shows the refusal states the action it names. */
+	protected override updated(changed: PropertyValues): void {
+		super.updated(changed);
+		if (this.refusal !== undefined) this.pane?.access.refused(this.refusal);
 	}
 
 	/** Returns the control that performs `remedy`. Throws for a reference whose kind isn't a reference's. */

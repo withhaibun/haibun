@@ -35,11 +35,15 @@ const structureOf = (root: Element | null | undefined): unknown =>
 describe("the unification's one workflow", () => {
 	let handle: TShuTestHandle;
 	let proved = false;
+	/** Whether the page holds the actions of the paths' steps. */
+	let held = true;
 	const kinds = Object.entries(ENTRY_OF);
 
 	beforeEach(() => {
 		proved = false;
+		held = true;
 		handle = setupShuTest({
+			may: () => held,
 			dispatch: (method) => {
 				if (method === SHOW_STEP_DEFINITIONS_METHOD) return stepsShown([SHOW_UNIFICATION, ...PATH_STEPS]);
 				return method === RPC_METHOD.SHOW_UNIFICATION ? everyKind(ACTUALITY, proved) : {};
@@ -135,6 +139,7 @@ describe("the unification's one workflow", () => {
 	});
 
 	it("names the action the page lacks in place of a path's control, where the page may not call the path's step", async () => {
+		held = false;
 		declareRegistry(stepsShown([SHOW_UNIFICATION, ...PATH_STEPS.map((step) => ({ ...step, callable: false }))]));
 		declareFakeGraphPresenter({ [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } }, [SEQ_PATH_LABEL]);
 		for (const [kind, { address, starts }] of kinds) {

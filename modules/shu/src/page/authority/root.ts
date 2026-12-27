@@ -6,6 +6,7 @@
  * worker, which signs each request it relays, holds the signer at once. The worker loads this area alone, so it doesn't
  * import the page's root, whose views a worker doesn't load.
  */
+import { Cell } from "@haibun/core/lib/machines/cell.js";
 import { pagePinned } from "../adapters/page-held.js";
 import { browserKeyStore } from "./adapters/key-store.js";
 import type { TInvocationSigner, TKeyStore } from "./ports.js";
@@ -40,5 +41,5 @@ const heldSigner = (): TInvocationSigner =>
 export const authorityScope = (): TAuthorityScope => ({
 	keys: pageKeyStore(),
 	invocations: { headers: (request, capability, action, key) => heldSigner().headers(request, capability, action, key) },
-	held: pagePinned(AUTHORITY_KEY, () => ({ held: undefined, opening: undefined, writer: undefined })),
+	held: pagePinned(AUTHORITY_KEY, () => ({ held: new Cell(undefined), opening: undefined, writer: undefined })),
 });

@@ -77,6 +77,12 @@ export const persistedTypeOf = (domain: string): string => findDomain(domain)?.p
 /** Returns the steps that take a domain and the steps that return it. */
 export const stepsJoining = (name: string): ReturnType<typeof Steps.stepsJoining> => Steps.stepsJoining(readList(`the steps joining ${name}`), name);
 
+/** Returns the steps that open the pane of the concern `domain`, or an empty list before the page's first read of actuality's steps. */
+export function stepsOpening(domain: string): TStepDefinition[] {
+	const list = heldList();
+	return list === undefined ? [] : Steps.stepsOpening(list, domain);
+}
+
 /** Returns the type a step's products persist as, or undefined where they aren't a persisted type or the page hasn't read the steps. */
 export function typeProducedBy(method: string): string | undefined {
 	const list = heldList();

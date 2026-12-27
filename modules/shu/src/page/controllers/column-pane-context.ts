@@ -7,6 +7,7 @@ import { ContextConsumer, ContextProvider, createContext } from "@lit/context";
 import type { ReactiveControllerHost } from "lit";
 import { SHU_EVENT } from "../../domains/elements.js";
 import type { TScrolledPart } from "../domains/entry-places.js";
+import type { TStatesAccess } from "./pane-access-controller.js";
 
 /** What a view reads of the pane that hosts it: its column's own view, whether it shows that view's controls, its rendering, and
  *  the calls that open it, title it and give it a part of a view that scrolls. */
@@ -15,6 +16,8 @@ export type TColumnPane = HTMLElement & {
 	readonly showsViewControls: boolean;
 	readonly updateComplete: Promise<boolean>;
 	readonly renderRoot: HTMLElement | DocumentFragment;
+	/** Takes the steps its views offer and the refusals they draw, by which the pane states what it requires. */
+	readonly access: TStatesAccess;
 	open(): void;
 	/** Takes `part`, which the element of the concern `name` scrolls, and returns the reader to where they were in it. Returns the call that lets it go. */
 	scrolls(name: string, part: TScrolledPart): () => void;

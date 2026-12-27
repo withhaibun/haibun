@@ -58,6 +58,11 @@ export function stepsJoining(list: TStepList, name: string): { taking: TStepDefi
 	};
 }
 
+/** Returns every step `list` declares that returns the concern `domain`, whose pane it opens, whether or not the page may call it. A type whose records
+ *  are persisted has none: a step that returns one reads or writes a record, and doesn't open its pane. */
+export const stepsOpening = (list: TStepList, domain: string): TStepDefinition[] =>
+	list.domains[domain]?.persistedAs === undefined ? list.declared.filter((step) => contractProducts(step).domain === domain) : [];
+
 /** Returns the type a step's products persist as, or undefined where `list` doesn't declare the step or its products aren't a persisted type. */
 export function typeProducedBy(list: TStepList, method: string): string | undefined {
 	const step = stepNamed(list, method);

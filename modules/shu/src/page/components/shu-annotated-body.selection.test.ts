@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
+import { newPage } from "../../test/setup.js";
 import { holdAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -19,6 +20,7 @@ describe("shu-annotated-body selected passage", () => {
 	let el: ShuAnnotatedBody | undefined;
 	holdAnnotatorRedraws({ advancing: true });
 	beforeEach(() => {
+		newPage();
 		el = new ShuAnnotatedBody();
 		el.content = CONTENT;
 		el.mediaType = "text/plain";

@@ -93,6 +93,7 @@ import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { findDomain, findStep } from "../controllers/registry-controller.js";
 import { followLink } from "../controllers/read-controller.js";
 import { ClockController } from "../controllers/clock-controller.js";
+import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import { reads } from "../domains/links.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { filledCall, oneOpenInput } from "../derivations/record-steps.js";
@@ -218,6 +219,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	readonly #call = new StepCallController(this, (outcome) => void this.#ended(outcome));
 	readonly #clock = new ClockController(this);
+	readonly #offered = new OfferedSteps(this, () => this.pane);
 	@state() private accessor definition: TStepDefinition | undefined = undefined;
 	/** Why the form doesn't show, where the page refused its step or its fixed parameters. */
 	@state() private accessor unshown: TPageRefusal | undefined = undefined;
@@ -802,6 +804,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		if (this.unshown !== undefined) return html`<div class="step-caller">${refusalTpl(this.unshown)}</div>`;
 		const desc = this.definition;
 		if (desc === undefined) return html`<div class="step-caller"></div>`;
+		this.#offered.lacks(desc);
 		const call = this.#call;
 		const returned = call.returned;
 		// The host carries its call's page target, and states the call's state, so a reader finds the form and reads how its call stands.

@@ -21,8 +21,7 @@ import { statedCount, type TCardCount } from "../derivations/card-model.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { findStep } from "../controllers/registry-controller.js";
 import { filledCall, lockedStepTitle, openInputsOf } from "../derivations/record-steps.js";
-import { requirementsOf, type TRequirements } from "@haibun/core/lib/domains/actions.js";
-import { pageLacks } from "../controllers/authority-controller.js";
+import { OfferedSteps, type TRequiringStep } from "../controllers/pane-access-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { callRefusalTpl } from "./load-renders.js";
@@ -32,7 +31,7 @@ import { SYMBOLS } from "@haibun/core/lib/domains/symbols.js";
 
 /** What a press on a count does: the call it makes, or the link whose form it opens for the one input a reader states, what that does, and the action the
  *  call requires. */
-type TToggle = { summary: string; requires: TRequirements } & ({ call: { method: string; params: Record<string, unknown> } } | { form: TCallLink; verb: string });
+type TToggle = { summary: string; requires: TRequiringStep } & ({ call: { method: string; params: Record<string, unknown> } } | { form: TCallLink; verb: string });
 
 /** The class of a count, marked held where the caller holds a record it counts. */
 const countClass = (held: boolean): string => (held ? "count held" : "count");
@@ -78,6 +77,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	/** The caller's record whose undo's form is open, by its id, or undefined while none is. */
 	@state() private accessor undoing: string | undefined = undefined;
 
+	readonly #offered = new OfferedSteps(this, () => this.pane);
 	/** The record the card shows, whose links a press follows. */
 	readonly #record = consumeRecord(this);
 	/** The call a press makes: under way, which disables the counts so a press doesn't make it twice, returned, or refused, which the
@@ -101,7 +101,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 		const step = link === undefined ? undefined : findStep(link.method);
 		if (link === undefined || step?.callable !== true) return undefined;
 		const { label } = count;
-		const does = { summary: link.summary === undefined ? label : `${label}: ${link.summary}`, requires: requirementsOf(step) };
+		const does = { summary: link.summary === undefined ? label : `${label}: ${link.summary}`, requires: step };
 		const opens = openInputsOf(step, link).length > 0;
 		if (mineId !== undefined) return opens ? { ...does, form: link, verb: link.summary ?? label } : { ...does, call: callOf(step, link, undefined) };
 		// A count without a value, as a grouped tally at 0 is while its groups are empty, is a control only where its call leaves its
@@ -135,7 +135,7 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	#count(count: TCardCount, text: string, mineId: string | undefined, value: string | undefined, ids: TCountIds): TemplateResult {
 		const toggle = this.selected ? this.#toggleFor(count, mineId, value) : undefined;
 		if (toggle === undefined) return countTpl(text, mineId !== undefined, ids);
-		const lacks = pageLacks(toggle.requires);
+		const lacks = this.#offered.lacks(toggle.requires);
 		const { summary } = toggle;
 		const busy = this.#call.calling;
 		const press =

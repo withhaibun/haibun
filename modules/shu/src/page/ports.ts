@@ -150,6 +150,10 @@ export type TAuthority = {
 	may(action: string): boolean;
 	/** Returns each action the page holds. */
 	holds(): TAction[];
+	/** Returns what the page holds, or undefined until it read it. */
+	held(): TPageAuthority | undefined;
+	/** Calls `listener` each time what the page holds changes. Returns the call that stops it. */
+	changed(listener: () => void): () => void;
 	/** Whether the page's key proves a delegation of this instance. */
 	provesDelegation(): boolean;
 	/** Returns the key that can delegate `action` to the page's key, as the page's own delegations state it, or undefined where they state none. */

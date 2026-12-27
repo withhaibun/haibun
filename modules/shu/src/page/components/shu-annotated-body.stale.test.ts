@@ -1,4 +1,4 @@
-import { mounted } from "../../test/setup.js";
+import { mounted, newPage } from "../../test/setup.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { LinkRelations, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
@@ -26,6 +26,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 	let el: ShuAnnotatedBody | undefined;
 	holdAnnotatorRedraws();
 	beforeEach(() => {
+		newPage();
 		declareSpec({
 			types: ["Person", "EntityRelation"],
 			rels: { Person: { name: LinkRelations.NAME.rel }, EntityRelation: { predicate: LinkRelations.RDF_PREDICATE.rel, confidence: LinkRelations.TAG.rel } },

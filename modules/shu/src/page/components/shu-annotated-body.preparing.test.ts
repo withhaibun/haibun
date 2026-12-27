@@ -7,8 +7,9 @@
  * jsdom doesn't do layout, so this covers the lifecycle (what is shown, what is deferred, what is cancelled), not the
  * placement of highlights or cards: those need a real browser and are covered by the e2e suites.
  */
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
+import { newPage } from "../../test/setup.js";
 import { holdAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -35,6 +36,7 @@ const mount = (content: string): ShuAnnotatedBody => {
 describe("shu-annotated-body preparing indicator", () => {
 	let el: ShuAnnotatedBody | undefined;
 	holdAnnotatorRedraws();
+	beforeEach(() => newPage());
 
 	it("scrolls its content in a region of its own whose native scrollbar is hidden, so its rail is the one scroll control", async () => {
 		el = mount("Anyone up for hiking this weekend?");

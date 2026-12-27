@@ -17,7 +17,7 @@ import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { DISMISS_LABEL, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
-import { pageLacks, pageLacksRefused } from "../controllers/authority-controller.js";
+import { pageLacksRefused } from "../controllers/authority-controller.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
@@ -35,7 +35,7 @@ import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-obj
 import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
 import { saveFile, showFile } from "../controllers/file-controller.js";
 import { STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
-import { onStepsChanged } from "../controllers/registry-controller.js";
+import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
 import { offeredCallForm } from "./offered-call.js";
 import { callRefusalTpl, refusalTpl } from "./load-renders.js";
@@ -104,7 +104,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		`,
 	];
 
-	#unfollowRegistry?: () => void;
+	readonly #offered = new OfferedSteps(this, () => this.pane);
 	#links?: Record<string, TCallLink>;
 	/** The part of the record a reference named. A link the record offers states that it opens the file there. */
 	@property({ attribute: false }) accessor fragment: TFragment | null = null;
@@ -137,15 +137,6 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		super(RecordStepsStateSchema, { compact: false, moreOpen: false });
 	}
 
-	protected override onConnected(): void {
-		this.#unfollowRegistry = onStepsChanged(() => this.requestUpdate());
-	}
-
-	protected override onDisconnected(): void {
-		this.#unfollowRegistry?.();
-		this.#unfollowRegistry = undefined;
-	}
-
 	summarizeForContext(): TLinkedData | null {
 		return null;
 	}
@@ -175,7 +166,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	/** The record's steps as its column offers them: each by the link it follows where it follows one, else by its step. */
 	offers(): TColumnAction[] {
 		return this.#steps().map((step) => {
-			const lacks = pageLacks(step);
+			const lacks = this.#offered.lacks(step);
 			const stepKey = normalizeStepKey(step.method);
 			const concern = step.rel === undefined ? pageConcern("record-step", stepKey) : pageConcern("entity-offer", step.rel);
 			return { concern, label: this.#labelOf(step), title: this.#titleOf(step, lacks), asks: step.asks, locked: lacks !== undefined, press: () => this.#choose(step) };
@@ -187,6 +178,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		if (unaddressed !== undefined) return refusalTpl(unaddressed);
 		const steps = this.#steps();
 		if (steps.length === 0) return html``;
+		// A column lists the steps in its actions drawer, so the element states them here, where no control of its own does.
+		for (const step of steps) this.#offered.lacks(step);
 		if (!this.state.compact) return html`${this.#renderCaller(steps)}${this.#renderOutcome()}`;
 
 		const primary = steps.slice(0, MAX_PRIMARY);
@@ -216,7 +209,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	}
 
 	#renderStepButton(step: TRecordStep): TemplateResult {
-		const lacks = pageLacks(step);
+		const lacks = this.#offered.lacks(step);
 		const key = stepKeyOf(step);
 		const active = this.#shown.activeStep === key;
 		const tooltip = this.#titleOf(step, lacks);
@@ -297,7 +290,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		}
 
 		// A step the page may not call takes no form: its press states the action it lacks, with the request of that action as its remedy.
-		if (pageLacks(step) !== undefined) {
+		if (this.#offered.lacks(step) !== undefined) {
 			this.#hold({ activeStep: undefined, outcome: { step, refusal: pageLacksRefused(step.method, step) } });
 			return;
 		}

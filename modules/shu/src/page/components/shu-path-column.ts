@@ -12,7 +12,7 @@ import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { pageLacksFor } from "../controllers/authority-controller.js";
+import { OfferedSteps } from "../controllers/pane-access-controller.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { findStep, persistedTypeOf } from "../controllers/registry-controller.js";
@@ -71,12 +71,6 @@ const FILLED = "data-graph-fills";
 
 const StateSchema = z.object({ plan: z.string(), closedBindings: z.array(z.string()).describe("The inputs of a path whose fields a reader closed") });
 
-/** The action the page lacks to call a path's first step, or undefined where it may call the step or doesn't hold its declaration. */
-function lacksToStart({ start }: TEntryPath): TAction | undefined {
-	const step = findStep(start.method);
-	return step === undefined || step.callable ? undefined : pageLacksFor(step);
-}
-
 /** Whether a graph draws more than its entry alone, which the column already states. */
 const drawsPaths = ({ edges }: TGraph): boolean => edges.length > 0;
 
@@ -90,6 +84,13 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 	static override persistFields = ["closedBindings"];
 
 	readonly #unification = new UnificationController(this, () => undefined);
+	readonly #offered = new OfferedSteps(this, () => this.pane);
+
+	/** The action the page lacks to call a path's first step, or undefined where it may call the step or doesn't hold its declaration. */
+	#lacksToStart({ start }: TEntryPath): TAction | undefined {
+		const step = findStep(start.method);
+		return step === undefined ? undefined : this.#offered.lacks(step);
+	}
 
 	/** What the column drew last, so a read that leaves the paths as they were leaves the graph. */
 	#drawn: { readonly graph: TGraph; readonly stated: string } | undefined;
@@ -192,7 +193,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 
 	/** What a reader does with `paths`: `next` where the page may start one, and each action it lacks to start the others, once, with the link that requests it. */
 	#startsSaid(paths: readonly TEntryPath[], next: string): TemplateResult {
-		const lacked = paths.map(lacksToStart);
+		const lacked = paths.map((path) => this.#lacksToStart(path));
 		const needs = [...new Set(lacked.filter((action) => action !== undefined))].map((action) => {
 			const indexes = lacked.flatMap((one, index) => (one === action ? [index] : []));
 			return html` ${needsSaid(indexes, paths.length)} ${requestRef(action, pageConcern("path-lacks", action))}.`;
@@ -244,7 +245,7 @@ export class ShuPathColumn extends ShuElement<typeof StateSchema> {
 		const key = `${plan}-${index}`;
 		const press = (): void => chooseStep(this, start);
 		const subject =
-			lacksToStart(path) !== undefined
+			this.#lacksToStart(path) !== undefined
 				? pathSaid(index)
 				: html`<button type="button" class="start-path" data-concern=${SHU_CONCERNS["start-path"]} data-concern-key=${key} title=${`Open ${start.method} in the actions bar`} @click=${press}>${startPathSaid(index)}</button>`;
 		return statedEntryTpl({

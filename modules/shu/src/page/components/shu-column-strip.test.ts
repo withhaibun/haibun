@@ -14,11 +14,13 @@ import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuColumnStrip } from "./shu-column-strip.js";
 import { SHU_EVENT, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { activePane, stripPanes } from "../controllers/page-cell-controller.js";
-import { clearStoredFields, storeFields, nextTask } from "../../test/setup.js";
+import { clearStoredFields, newPage, storeFields, nextTask } from "../../test/setup.js";
 import { pageObservers, pagePaneStrip, pagePreferences } from "../root.js";
 import { PANE_MARKS } from "../controllers/pane-controller.js";
 import { html, type TemplateResult } from "lit";
 import { EmptyStateSchema, ShuElement, type TLinkedData } from "./shu-element.js";
+
+beforeEach(() => newPage());
 
 function makePane(label: string): ShuColumnPane {
 	const pane = new ShuColumnPane();
