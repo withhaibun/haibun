@@ -7,7 +7,6 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { base64url } from "./base64.js";
 
-/** The scheme and the hash algorithm of a content address (RFC 6920 §3). */
 /** The prefix of a content address, a named information URI over SHA-256 (RFC 6920). */
 export const NAMED_INFORMATION_SHA256 = "ni:///sha-256;";
 

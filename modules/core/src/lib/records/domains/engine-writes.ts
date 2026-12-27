@@ -119,8 +119,8 @@ type TEngineWritten = {
 // C-DECISION: a mark of a type and a mark of a property or an edge are one rule over two scopes, so one function decides both, and the store states what the write changes.
 /** Throws for a write or a removal of the `label` record `id` outside the paths that write it, where its type's declaration states `writtenByEngine`, or states it of one of the properties and
  *  edges `changed` names, which the write changes or the removal removes. Where the declaration names the steps that write it, the refusal names each and the remedy calls the first. The remedy
- *  A field that states only the source of a record's name goes with the record, since whoever writes the name again states its source by the same rule. The remedy
- *  otherwise opens the type's records, which a reader reads. Where the write removes the record whole (`removes`) and the type declares a step that removes one, the refusal names that step. */
+ *  otherwise opens the type's records, which a reader reads. Where the write removes the record whole (`removes`) and the type declares a step that removes one, the refusal names that step, and a
+ *  field that states only the source of a record's name goes with the record, since whoever writes the name again states its source by the same rule. */
 export function refuseEngineWrite(declaration: TEngineWritten | undefined, label: string, id: string | undefined, changed: readonly string[], removes = false): void {
 	const kept = removes ? sourceFieldsOf(declaration?.identity ?? []) : [];
 	const field = declaration?.writtenByEngine === undefined ? changed.find((each) => declaration?.engineFields?.[each] !== undefined && !kept.includes(each)) : undefined;
