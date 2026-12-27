@@ -35,8 +35,6 @@ export const BindingSchema = z.union([
 	z.object({ node: z.string(), within: z.array(z.number()) }),
 ]);
 export type TBinding = z.infer<typeof BindingSchema>;
-/** A waypoint's arguments as a binding of its node. */
-export type TArgsBinding = Extract<TBinding, { args: unknown }>;
 /** The positions of the open nodes in whose contexts `bindings` run a call, in the order the bindings state them. */
 export const contextPaths = (bindings: readonly TBinding[]): number[][] => bindings.flatMap((binding) => ("within" in binding ? [binding.within] : []));
 

@@ -117,7 +117,7 @@ export function rulesRemedy(rules: readonly TWaypointRule[], link: TLinkLine): T
 		const linked = source.lineNumber === undefined ? undefined : link({ path: source.path, lineNumber: source.lineNumber });
 		if (linked !== undefined) return { do: OPEN_DECLARATION, source: linked };
 	}
-	return rules.some(({ saved }) => saved) ? typeCollectionRemedy(SAVED_DECLARATION_LABEL) : undefined;
+	return rules.some(({ savedUnder }) => savedUnder !== undefined) ? typeCollectionRemedy(SAVED_DECLARATION_LABEL) : undefined;
 }
 
 /** The statement of a cycle of waypoints: each waypoint of it with where it is stated, each applying the next. */

@@ -165,6 +165,7 @@
 	"WayfareStepper.afterEvery": "WayfareStepper:afterEvery",
 	"WayfareStepper.apply": "WayfareStepper:applyWaypoint",
 	"WayfareStepper.ensure": "WayfareStepper:ensure",
+	"WayfareStepper.removeSavedDeclaration": "WayfareStepper:removeDeclaration",
 	"WayfareStepper.runSavedWaypoint": "WayfareStepper:runSavedWaypoint",
 	"WayfareStepper.saveDeclaration": "WayfareStepper:saveDeclaration",
 	"WayfareStepper.wayfare": "WayfareStepper:wayfare",

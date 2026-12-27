@@ -35,6 +35,8 @@ import {
 	stepAttributedTo,
 	readingAt,
 	WITHOUT_READ_REFUSAL,
+	runAnothersText,
+	startedCall,
 	runAuthorizedWith,
 	RUN_AUTHORITY,
 	runInCall,
@@ -541,6 +543,14 @@ describe("actuality acting as itself", () => {
 			runInvoked({ grant: "Note:g1", actions: [ActionSchema.parse("Issuer:issue")], confirmed: false }, () => [isOwnWork(inCall()), isOwnWork(nestedOf(inCall()))]),
 		);
 		return expect(within).resolves.toEqual([false, false]);
+	});
+
+	it("does none of its own work in text that another party wrote, in a statement, a step beneath it or a tick that it started", async () => {
+		const own = { held: RUN_AUTHORITY, callerKind: CALLER_KIND.instance };
+		for (const call of [undefined, own, nestedOf(own), startedCall(own, [readAction(Access.public)])]) {
+			const within = <T>(read: () => T) => runInCall(call ?? own, () => runAnothersText([readAction(Access.public)], async () => read()));
+			expect(await within(() => [isOwnWork(inCall()), isOwnWork(nestedOf(inCall()))])).toEqual([false, false]);
+		}
 	});
 
 	it("presents its own delegation elsewhere, and an outside caller presents only its own delegation to the instance's key", () => {

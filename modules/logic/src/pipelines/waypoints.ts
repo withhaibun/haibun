@@ -11,7 +11,7 @@ import { DataFactory } from "n3";
 import type { Quad, Term } from "@rdfjs/types";
 import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { RDF } from "@haibun/core/lib/domains/vocabularies.js";
-import type { TArgsBinding, TBinding, TCloseRequest } from "../domains/logic.js";
+import type { TBinding, TCloseRequest } from "../domains/logic.js";
 import { RULE_SET, REASONER_NAMESPACE, type TReasonerValue } from "../domains/reasoning.js";
 import { derive } from "./reason.js";
 import { listItems, quadsOf, termIn } from "../derivations/n3.js";
@@ -29,8 +29,8 @@ export type TWaypointScope = { ancestors: readonly string[]; sessions: number };
 export type TProofLine = { kind: "call"; node: string } | { kind: "apply"; node: string; outcome: string };
 /** Why a verdict isn't proved: the position of the part that gave it or a reason the engine states, as a node's close states it. */
 export type TWhy = TCloseRequest["why"];
-/** An application a proof opened: the arguments it read, as a binding, and its key, its outcome with those arguments. */
-export type TApplied = { binding: TArgsBinding; key: string };
+/** An application a proof opened: what binds its lines, the arguments it read and the context it opened, and its key, its outcome with those arguments. */
+export type TApplied = { bindings: readonly TBinding[]; key: string };
 
 /** What a waypoint session performs through the proof of the line: each outcome's proof lines, the scope of a position, an
  *  application's open and close, and a step's call in its scope. */
@@ -84,7 +84,7 @@ export async function waypointProof(reasoner: TReasoner, host: TWaypointHost, pa
 	if (enclosing.sessions >= MAX_NESTED_SESSIONS) return await refusedNesting(host, path, request, ended);
 	const applications: TApplication[] = [];
 	const applicationOf = (opened: TApplied, at: readonly number[], node: string, outcome: string, bindings: readonly TBinding[], above?: TApplication): TApplication => {
-		const application = { path: [...at], node, outcome, key: opened.key, bindings: [opened.binding, ...bindings], base: above === undefined ? request.base : 0, above };
+		const application = { path: [...at], node, outcome, key: opened.key, bindings: [...opened.bindings, ...bindings], base: above === undefined ? request.base : 0, above };
 		applications.push(application);
 		return application;
 	};

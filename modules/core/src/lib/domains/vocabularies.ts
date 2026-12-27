@@ -421,6 +421,8 @@ export const WAYPOINT_TERMS = {
 } as const;
 /** Where a declaration was made: a module's call, a feature's step or the step of a call. */
 export const DECLARED_IN = "hbn:declaredIn" as const;
+/** The digest of a saved declaration's statements for which its record lists the actions they run under. */
+export const LINES_DIGEST = "hbn:linesDigest" as const;
 
 /** The terms of a feature's trace, the evidence a plan of the features to run reads: a source at a digest is an entity every feature that
  *  read it at that digest used, and a feature's read of a store key is PROV's qualified usage of the key, which states the feature whose

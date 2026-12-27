@@ -16,7 +16,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as z from "zod";
-import { Access, AccessLevelSchema, narrowerAccess, narrowerCeiling, readMoreWidely, type AccessCeiling, type AccessLevel } from "./resources.js";
+import { ACCESS_BROADEST_FIRST, Access, AccessLevelSchema, narrowerAccess, narrowerCeiling, readMoreWidely, type AccessCeiling, type AccessLevel } from "./resources.js";
 import {
 	AllowedActionsSchema,
 	capabilityAllows,
@@ -164,6 +164,8 @@ const CallContextSchema = z
 		/** The signed request the call arrived as, which the request-verification boundary verified and states (`verifiedCallerAt`). An
 		 *  attestation the call writes stores it as its proof. */
 		signedRequest: SignedRequestSchema.optional(),
+		/** Set where the call runs text that another party wrote, as a saved declaration's lines are (`runAnothersText`): the call holds what it may do, and is not the instance's own work. */
+		anothersText: z.literal(true).optional(),
 		/** The controller of the held key each request the call sends to another host is signed with (`runSigningAs`). */
 		signer: z.string().min(1).optional(),
 		/** The actions with which this instance started the work, as its own and for later (`startedCall`). While the call holds that list, no statement narrowed the work (`isOwnWork`). */
@@ -290,6 +292,7 @@ export const CALL_PRIMITIVES = [
 	"callerAt",
 	"startedCall",
 	"runAuthorizedWith",
+	"runAnothersText",
 	"readerAt",
 	"runReadingAsTheInstance",
 	"recordingTheCall",
@@ -517,7 +520,7 @@ export const actsAsItself = (call: TCallContext | undefined): boolean => call?.o
  *  is still its own. */
 export const isOwnWork = (call: TCallContext | undefined): boolean =>
 	call === undefined ||
-	(attributedAgentOf(call) === undefined &&
+	(!isAnothersText(call) &&
 		call.invokedBy === undefined &&
 		(actsAsItself(call) || (call.outside !== true && call.startedHolding !== undefined && call.startedHolding === call.held)));
 
@@ -529,6 +532,20 @@ export const isOwnWork = (call: TCallContext | undefined): boolean =>
  */
 export function runAuthorizedWith<T>(capability: TActions, within: () => Promise<T>): Promise<T> {
 	return runInCall({ ...callInForce(), capabilityAction: capability, held: capability }, within);
+}
+
+/** Runs `within`, text that another party wrote, holding `held` alone, those of the actions recorded for the text that the call in force holds. Its arguments are its writer's, so they are read as widely as `held` reads. */
+export function runAnothersText<T>(held: string[], within: () => Promise<T>): Promise<T> {
+	const { argumentsScope: _author, ...call } = callInForce();
+	return runInCall({ ...call, capabilityAction: held, held, anothersText: true, readScope: heldScope(call.readScope, held) }, within);
+}
+
+/** Returns a read action at each level whose records the call in force reads whole. A call that an audience or a list of types confines reads the records that every reader does, since an action states neither. */
+export function readsHeld(): TAction[] {
+	const scope = inCall()?.readScope;
+	if (scope !== undefined && "refusal" in scope) return [];
+	const reads = readableBy(accessBound(), AccessQuery.all);
+	return ACCESS_BROADEST_FIRST.filter((level) => isReadable(reads, { level }, () => false)).map(readAction);
 }
 
 /** The authority that actuality's own features hold. Actuality acts for the instance itself, so a step that its features
@@ -791,6 +808,9 @@ export function runReadingAsTheInstance<T>(within: () => Promise<T>): Promise<T>
 /** The agent `call` is attributed to, such as the model whose turn made it, which every call derived from it keeps; undefined for a call
  *  that isn't attributed to an agent. */
 export const attributedAgentOf = (call: TCallContext | undefined): string | undefined => call?.attributedTo;
+
+/** Whether the text that `call` runs is another party's than the one that the call is made as: a model's, in a turn, or that of whoever saved the lines (`runAnothersText`). */
+export const isAnothersText = (call: TCallContext | undefined): boolean => attributedAgentOf(call) !== undefined || call?.anothersText === true;
 
 /** The agent the step in flight acts for: the one its call is attributed to, or undefined for a step that isn't attributed to an agent. */
 export const stepAttributedTo = (): string | undefined => attributedAgentOf(inCall());

@@ -8,7 +8,9 @@ import { TEST_VERDICT_OF_OUTCOME } from "../../domains/earl.js";
 import type { TClaimAssertion } from "../../records/domains/correction.js";
 import { phraseParts } from "../../steps/domains/phrase.js";
 import { isUnresolved, type TFeatureStep, type TWaypointRule } from "../../steps/domains/stepper.js";
+import { refusalError } from "../../transport/domains/rpc-wire.js";
 import { heldToDomains } from "./resolver.js";
+import { savedLinesContext } from "./saved-lines.js";
 import { proveStatements, type DispatchContext } from "./step-dispatch.js";
 
 /** A waypoint's verdict, and its cause where it isn't proved. */
@@ -23,7 +25,9 @@ export async function proveWaypoint(ctx: DispatchContext, parent: TFeatureStep, 
 	// A line the loaded steppers don't resolve leaves the waypoint open here, and a config that loads its stepper proves it.
 	const unresolved = proof.find(isUnresolved);
 	if (unresolved !== undefined) return { verdict: VERDICT.unknown, cause: `the steppers loaded here don't resolve \`${unresolved.in}\`` };
-	const proved = await proveStatements(ctx, parent, proof);
+	const context = await savedLinesContext(ctx.world, rule);
+	if ("refused" in context) return { verdict: VERDICT.unknown, cause: refusalError(context).message };
+	const proved = await context(() => proveStatements(ctx, parent, proof));
 	if (proved.ok) return { verdict: VERDICT.proved };
 	const verdict = verdictOf(proved);
 	if (verdict === VERDICT.proved)

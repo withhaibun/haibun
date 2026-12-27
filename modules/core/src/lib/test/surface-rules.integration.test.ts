@@ -73,6 +73,7 @@ describe("the rules over a repository's text", () => {
 			runInCall: boundary,
 			callerAt: boundary,
 			runAuthorizedWith: [],
+			runAnothersText: [],
 			readerAt: [],
 			runReadingAsTheInstance: [],
 			recordingTheCall: [],

@@ -3047,6 +3047,17 @@
 			},
 			"generatedAtTime": {
 				"type": "string"
+			},
+			"allowedAction": {
+				"minItems": 1,
+				"type": "array",
+				"items": {
+					"type": "string",
+					"pattern": "^(\\*|[A-Za-z][\\w.-]*(:[\\w.-]*)?\\*?)$"
+				}
+			},
+			"linesDigest": {
+				"type": "string"
 			}
 		},
 		"required": [
@@ -3060,7 +3071,9 @@
 			"id": "id",
 			"statements": "text",
 			"origin": "text",
-			"sourcePath": "source"
+			"sourcePath": "source",
+			"allowedAction": "text",
+			"linesDigest": "text"
 		},
 		"$defs": {
 			"__schema0": {

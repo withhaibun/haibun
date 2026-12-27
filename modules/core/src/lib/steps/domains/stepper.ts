@@ -2,6 +2,7 @@
  * A stepper as haibun declares it: its steps, its options and its cycles, a step's shape and the feature step a line
  * resolves to, and the cycle methods a stepper may implement.
  */
+import type { TAction } from "../../domains/actions.js";
 import type { TComponentDelegation, TOwnRoot } from "../../domains/authority-types.js";
 import type { FeatureVariables } from "../../actuality/pipelines/feature-variables.js";
 import type { TWorld, TEnvVariables } from "../../actuality/domains/world.js";
@@ -428,7 +429,8 @@ export type TStatedRule = {
 	source: { path: string; lineNumber?: number };
 	library: string;
 	scope?: string;
-	saved?: true;
+	/** The actions that a saved rule's lines run under (`savedLinesContext`), and undefined for a rule that a feature or a background states. */
+	savedUnder?: readonly TAction[];
 	after?: string;
 };
 

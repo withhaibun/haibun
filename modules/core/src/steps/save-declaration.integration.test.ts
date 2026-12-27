@@ -15,7 +15,7 @@ import { StepValidationSchema, VALIDATE_STEP_METHOD } from "../lib/steps/domains
 import Haibun from "./haibun-stepper.js";
 import { StepCalls } from "../lib/steps/pipelines/call-step.js";
 import { STANDING_QUERY_LABEL } from "../lib/records/domains/invalidation.js";
-import { runEngineCopy } from "../lib/records/domains/engine-writes.js";
+import { runEngineCopy, STEPS_WRITE_ISSUE } from "../lib/records/domains/engine-writes.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import WayfareStepper, { savedUnappliedWarning } from "./wayfare-stepper.js";
 import { EventLogger } from "../lib/steps/pipelines/event-logger.js";
@@ -24,7 +24,10 @@ import AuthorityStepper from "./authority-stepper.js";
 import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
 import { WAYFARE_STEPPER } from "../lib/steps/domains/waypoint-call.js";
-import { readAction, requiredAction } from "../lib/domains/actions.js";
+import { EVERY_ACTION, readAction, requiredAction } from "../lib/domains/actions.js";
+import { inCall, isOwnWork } from "../lib/domains/capability-context.js";
+import { READ_FILES_ACTION } from "../lib/domains/storage-port.js";
+import { requireHeld } from "../lib/steps/pipelines/gate.js";
 import { Access } from "../lib/domains/resources.js";
 import VariablesStepper from "./variables-stepper.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
@@ -56,10 +59,41 @@ const seen = { applied: false, ran: false };
 /** What entering a line in the step form came to: its validation, the result of the call the form makes, and the standing queries held after it. */
 const entered: { valid?: boolean; error?: string; ok?: boolean; queries: string[] } = { queries: [] };
 
+/** The call that each `note the call` ran in: whether it was the instance's own work, and the actions it held. */
+let noted: { own: boolean; held: readonly string[] }[] = [];
+const NOTE = "note the call";
+const NOTED = "Note the call twice";
+
 /** Resolves the saved waypoint's outcome as a line and proves it, as a statement resolved after the save is. */
 class SavedWaypointProbe extends AStepper {
 	description = "Resolves a saved waypoint's outcome as a line and proves it.";
 	steps = declareSteps({
+		noteTheCall: {
+			description: TEST_STEP,
+			gwta: NOTE,
+			action: () => {
+				const call = inCall();
+				noted.push({ own: isOwnWork(call), held: [call?.held ?? []].flat() });
+				return actionOK();
+			},
+		},
+		readTheFile: {
+			description: TEST_STEP,
+			gwta: "read a file that an argument names",
+			action: () => {
+				requireHeld(this.getWorld(), READ_FILES_ACTION);
+				return actionOK();
+			},
+		},
+		signAsTheInstance: { description: TEST_STEP, gwta: "act with every action", capability: EVERY_ACTION, action: () => actionOK() },
+		readTheWaypoints: {
+			description: TEST_STEP,
+			gwta: "read the verdict of each waypoint",
+			action: async (_, featureStep) => {
+				for (const stepper of this.getWorld().runtime.steppers as AStepper[]) if (stepper instanceof WayfareStepper) await stepper.waypointEntries(featureStep);
+				return actionOK();
+			},
+		},
 		applyTheSavedWaypoint: {
 			description: TEST_STEP,
 			gwta: "apply the saved waypoint",
@@ -283,6 +317,107 @@ describe("a declaration a step saves", () => {
 		expect(JSON.stringify(saved)).toContain(`applies \\"${door}\\"`);
 		expect(saved?.ok === false && saved.remedy, "the test's feature isn't a file a package holds").toEqual(typeCollectionRemedy(SAVED_DECLARATION_LABEL));
 		expect(await savedIn(refused.world), "the refused save doesn't write its record").toEqual([]);
+	});
+});
+
+describe("the bound of a saved waypoint's lines", () => {
+	const NOTES = requiredAction(SavedWaypointProbe.name, "noteTheCall", {});
+	const savesNote = saving([NOTE, `waypoint ${NOTED}`]);
+	/** The line `line`, which is resolved once the lines before it have run, so it states an outcome that one of them saved. */
+	const later = (line: string) => `prove later ${JSON.stringify(line)}`;
+	const notedBy = async (feature: Parameters<typeof passWithDefaults>[0], steppers: (new () => AStepper)[] = STEPPERS) => {
+		noted = [];
+		const result = await passWithDefaults(feature, steppers);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		return noted;
+	};
+	const saved = (world: TWorld) => savedIn(world).then((records) => records.map((record) => SavedDeclarationSchema.parse(record)));
+
+	it("is the actions that its save recorded, however its lines are reached", async () => {
+		const reached: [string, string][] = [
+			["by its outcome", NOTED],
+			["by the step that runs one", `run the saved waypoint "${NOTED}"`],
+			["within a statement", `reading at private, ${NOTED}`],
+			["within another saved waypoint", "Note through another"],
+		];
+		for (const [how, line] of reached) {
+			const calls = await notedBy([
+				{ path: "/features/save", content: savesNote },
+				{ path: "/features/reach", content: `${saving([NOTED, "waypoint Note through another"])}\n${later(line)}\n` },
+			]);
+			expect(calls.length, how).toBe(1);
+			expect(calls[0], how).toMatchObject({ own: false, held: expect.arrayContaining([NOTES]) as string[] });
+			expect(calls[0]?.held, how).not.toContain(EVERY_ACTION);
+		}
+		const proving = saving([`waypoint ${NOTED} with ${NOTE}`]);
+		for (const line of [NOTED, `ensure ${NOTED}`, "read the verdict of each waypoint"]) {
+			const calls = await notedBy(`${proving}\n${later(line)}\n`);
+			expect(calls.length, line).toBeGreaterThan(0);
+			for (const call of calls) expect(call, line).toMatchObject({ own: false });
+		}
+	});
+
+	it("is what the caller holds of them too", async () => {
+		const [call] = await notedBy(`${savesNote}\nholding only "${[NOTES, RUN, READS_PUBLIC, BINDS].join(",")}", run the saved waypoint "${NOTED}"\n`);
+		expect([...(call?.held ?? [])].sort()).toEqual([NOTES, READS_PUBLIC].sort());
+	});
+
+	it("doesn't reach an action that an argument of a line determines, which its save doesn't record", async () => {
+		const line = "read a file that an argument names";
+		expect((await passWithDefaults(`${line}\n`, STEPPERS)).ok).toBe(true);
+		const refused = await failWithDefaults(`${saving([line, `waypoint ${NOTED}`])}\n${later(NOTED)}\n`, STEPPERS);
+		expect(refused.featureResults[0]?.stepResults.at(-1)).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: READ_FILES_ACTION } });
+	});
+
+	it("isn't every action: a line that requires every action is refused as it is saved", async () => {
+		const refused = await failWithDefaults(`${saving(["act with every action", `waypoint ${NOTED}`])}\n`, STEPPERS);
+		expect(refused.featureResults[0]?.stepResults.at(-1)).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.invalid, field: "statements" } });
+	});
+
+	it("reads no more widely than the call that saved the lines", async () => {
+		const [call] = await notedBy(`reading at public, ${savesNote}\n${later(NOTED)}\n`);
+		expect([...(call?.held ?? [])].sort()).toEqual([NOTES, READS_PUBLIC].sort());
+	});
+
+	it("is written by the steps that save a declaration alone", async () => {
+		const { world } = await passWithDefaults(savesNote, STEPPERS);
+		const [record] = await saved(world);
+		expect(record?.allowedAction).toEqual(expect.arrayContaining([NOTES]));
+		await expect(
+			world.shared.getStore().merge({ ...record, accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, allowedAction: ["Other:action"] }),
+		).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "allowedAction", issue: STEPS_WRITE_ISSUE } });
+	});
+
+	it("ends where the declaration is removed, whose outcome no longer runs and may be saved with other lines", async () => {
+		const removed = await failWithDefaults(`${savesNote}\nremove the saved declaration "${NOTED}"\nrun the saved waypoint "${NOTED}"\n`, STEPPERS);
+		expect(removed.featureResults[0]?.stepResults.at(-1)).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.unheld } });
+		expect(await savedIn(removed.world)).toEqual([]);
+		const other = saving([KNOCK_LINE, `waypoint ${NOTED}`]);
+		expect((await passWithDefaults(`${savesNote}\nremove the saved declaration "${NOTED}"\n${other}\n`, STEPPERS)).ok).toBe(true);
+	});
+
+	it("refuses the save of a proof that reads above its writer's reads, so none is registered as a standing query that reads there", async () => {
+		const refused = await failWithDefaults(`reading at public, ${saving([`waypoint ${OUTCOME} with variable knocks is "2"`])}\n`, STEPPERS);
+		expect(stepOf(refused, "reading at public")).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: readAction(Access.private) } });
+		expect(await savedIn(refused.world)).toEqual([]);
+	});
+
+	it("is none where the store holds no list for the lines, until a save of the same lines records it", async () => {
+		const first = await passWithDefaults(savesNote, STEPPERS);
+		const [record] = await savedIn(first.world);
+		const { allowedAction: _allowed, linesDigest: _digest, ...unlisted } = { ...record } as Record<string, unknown>;
+		const other = (await savedIn((await passWithDefaults(saving([NOTE, "variable knocks is set", `waypoint ${NOTED}`]), STEPPERS)).world))[0];
+		for (const [held, why] of [
+			[unlisted, "a record without a list"],
+			[{ ...record, statements: other?.statements }, "a list saved for other lines"],
+		] as const) {
+			const steppers = [...STEPPERS, holdingSaved([held])];
+			noted = [];
+			const refused = await failWithDefaults(`${later(NOTED)}\n`, steppers);
+			expect(refused.featureResults[0]?.stepResults.at(-1), why).toMatchObject({ ok: false, remedy: { do: "call", step: "WayfareStepper-saveDeclaration" } });
+			expect(noted, why).toEqual([]);
+		}
+		expect(await notedBy(`${savesNote}\n${later(NOTED)}\n`, [...STEPPERS, holdingSaved([unlisted])])).toMatchObject([{ own: false }]);
 	});
 });
 

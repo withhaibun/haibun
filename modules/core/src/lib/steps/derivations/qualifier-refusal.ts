@@ -26,7 +26,8 @@ export function qualifiersReadBy(step: TStepperStep): readonly TQualifierName[] 
 		read.add("atStore");
 	}
 	if (step.readsRecordsAt !== undefined) read.add("atStore");
-	if (step.action !== undefined || step.context !== undefined) {
+	// The context of a step that applies a rule is the rule's own, so what reads a qualifier is the lines of the rule.
+	if (step.action !== undefined || (step.context !== undefined && step.rule === undefined)) {
 		read.add("holdingOnly");
 		read.add("confirming");
 		read.add("readingAt");

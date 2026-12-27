@@ -111,6 +111,7 @@ describeRepositoryRules({
 			"modules/core/src/lib/records/derivations/provenance.ts",
 			"modules/core/src/lib/records/derivations/record-changes.ts",
 			"modules/core/src/lib/records/pipelines/earl-assertions.ts",
+			"modules/core/src/steps/wayfare-stepper.ts",
 			"modules/core/src/lib/records/pipelines/facts.ts",
 			"modules/core/src/lib/records/pipelines/queue.ts",
 			"modules/core/src/lib/records/pipelines/staleness.ts",
@@ -196,6 +197,7 @@ describeRepositoryRules({
 		// A ticker's tick runs as whoever started the ticker.
 		startedCall: ["modules/core/src/lib/pipelines/urakata.ts"],
 		runAuthorizedWith: ["modules/core/src/lib/actuality/pipelines/executor.ts", "modules/core/src/steps/authority-stepper.ts"],
+		runAnothersText: ["modules/core/src/lib/actuality/pipelines/saved-lines.ts"],
 		readerAt: ["modules/core/src/lib/records/root.ts", "modules/web-server-hono/src/adapters/server-hono.ts"],
 		runReadingAsTheInstance: [
 			"modules/core/src/lib/actuality/pipelines/feature-variables.ts",

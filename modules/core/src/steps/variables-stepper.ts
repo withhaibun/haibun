@@ -1,6 +1,7 @@
 import * as z from "zod";
 
 import type { TWorld } from "../lib/actuality/domains/world.js";
+import { SAVED_DECLARATION_UPDATES } from "../lib/records/domains/saved-declaration-updates.js";
 import { HYPERMEDIA, OK, Origin, TActionResult, TStepValue, type TOrigin } from "../lib/domains/protocol.js";
 import {
 	AStepper,
@@ -211,6 +212,7 @@ const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 		variablesStepper.getWorld().shared = await FeatureVariables.carrying(variablesStepper.getWorld(), await scopedVars.carried());
 	},
 	getConcerns: () => ({
+		updates: SAVED_DECLARATION_UPDATES,
 		phrases: {
 			given: "given as",
 			givenProducts: "given as the products of",

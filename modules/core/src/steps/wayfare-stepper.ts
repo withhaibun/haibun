@@ -3,6 +3,8 @@ import {
 	SAVED_DECLARATION_LABEL,
 	SAVED_DECLARATION_LEVEL,
 	SavedDeclarationSchema,
+	actionsOfSaved,
+	linesAllowed,
 	originPath,
 	sameLines,
 	savedDeclarationDomainDefinition,
@@ -59,24 +61,27 @@ import {
 	chainLint,
 	featureEntries,
 	featuresReach,
-	refuseLinesBeyondCaller,
 	heldFeatureWaypoints,
 	type TFeaturesReach,
 	waypointRelations,
 	writeUnheldFeatureWaypoints,
 } from "../lib/actuality/pipelines/feature-chain.js";
+import { actionsToSave, savedLinesContext, STATEMENTS_FIELD } from "../lib/actuality/pipelines/saved-lines.js";
 import { featureWaypointsDomainDefinition } from "../lib/actuality/domains/feature-waypoints.js";
 import { WaypointQueries } from "../lib/actuality/pipelines/waypoint-queries.js";
 import { STANDING_QUERY_LABEL, standingQueryDomainDefinition } from "../lib/records/domains/invalidation.js";
+import { runWritingOf } from "../lib/records/domains/engine-writes.js";
+import { SAVED_DECLARATION_UPDATES } from "../lib/records/domains/saved-declaration-updates.js";
 import { QUEUE_UPDATES } from "../lib/records/domains/queue-updates.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
+import { capabilityAllows } from "../lib/domains/actions.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 
 /** The fields of a saved declaration a refusal of its save names. */
-const SAVED_FIELD = { statements: "statements", origin: "origin" } as const;
+const SAVED_FIELD = { statements: STATEMENTS_FIELD, origin: "origin" } as const;
 
 /** The refusal of a saved declaration's statements, with the remedy that edits them. */
 const statementsRefused = (issue: string): CausedRefusal => refusalError(fieldRefusal(SAVED_FIELD.statements, issue));
@@ -171,10 +176,11 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			domains: [savedDeclarationDomainDefinition, featureWaypointsDomainDefinition, standingQueryDomainDefinition],
-			updates: QUEUE_UPDATES,
+			updates: [...QUEUE_UPDATES, ...SAVED_DECLARATION_UPDATES],
 			phrases: {
 				saveDeclaration: "save declaration",
 				runSavedWaypoint: "run the saved waypoint",
+				removeSavedDeclaration: "remove the saved declaration",
 				wayfare: "Wayfare",
 				waypointWithProof: "waypoint with",
 				waypointLabel: "waypoint",
@@ -239,7 +245,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 
 	/** Removes the backgrounds' rules, so a background's current text states them again. */
 	forgetBackgroundRules(): void {
-		this.rules = this.rules.filter(({ scope, saved }) => scope !== undefined || saved === true);
+		this.rules = this.rules.filter(({ scope, savedUnder }) => scope !== undefined || savedUnder !== undefined);
 	}
 
 	readonly steps = declareSteps(
@@ -247,12 +253,25 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			saveDeclaration: {
 				descriptionMedia: MEDIA_TYPE.markdown,
 				description:
-					"Saves a declaration: its lines as a feature states them, the lines of a waypoint's wayfare and then its waypoint line, with its proof where the line states one. Each line is parsed once, as it is saved, and the waypoint's rule is stated at once and applies in every feature. One list of lines holds every part a feature declares, read through the waypoint line's own pattern, so the step doesn't state a placeholder of its own for the outcome or the proof, and the word `declaration` keeps its pattern apart from other steps whose lines start with `save`. It refuses a line that doesn't resolve to one step, a list whose last line isn't its one waypoint line, a line that requires an action its caller doesn't hold, an outcome that is already a rule's and a rule that applies itself again. Saving the same lines again returns the existing record.",
+					"Saves a declaration: its lines as a feature states them, the lines of a waypoint's wayfare and then its waypoint line, with its proof where the line states one. Each line is parsed once, as it is saved, and the waypoint's rule is stated at once and applies in every feature. One list of lines holds every part a feature declares, read through the waypoint line's own pattern, so the step doesn't state a placeholder of its own for the outcome or the proof, and the word `declaration` keeps its pattern apart from other steps whose lines start with `save`. It refuses a line that doesn't resolve to one step, a list whose last line isn't its one waypoint line, a line that requires an action its caller doesn't hold or every action, an outcome that is already a rule's and a rule that applies itself again. The record lists the actions that the lines require and the writer's reads, and every run of the lines holds those of them that its caller holds, so an action that only an argument of a line determines, such as a read of a `file:` address, isn't among them. The lines go on running under that list after the delegation of whoever saved them ends, until `remove the saved declaration` removes the record. Saving the same lines again returns the existing record where it lists those actions, and records them where it doesn't.",
 				gwta: `save declaration {statements: ${DOMAIN_STATEMENT_LINES}}`,
 				capability: WAYFARE_ACTIONS.saveDeclaration,
 				contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
 				onWritten: (products) => this.#unwritten.apply(products),
 				action: async ({ statements }, featureStep) => actionOKWithProducts(await this.saveDeclaration(statements, originOf(this.getWorld(), featureStep))),
+			},
+			removeSavedDeclaration: {
+				description:
+					"Removes a saved declaration, whoever saved it. A waypoint's outcome no longer resolves, and its lines no longer run. A type that it declared stays registered until the instance starts again.",
+				gwta: `remove the saved declaration {declaration: ${refDomainKey(SAVED_DECLARATION_DOMAIN)}}`,
+				capability: WAYFARE_ACTIONS.removeDeclaration,
+				contract: { changes: [recordChange(SAVED_DECLARATION_LABEL)] },
+				action: async ({ declaration: { id } }) => {
+					await runWritingOf(SAVED_DECLARATION_LABEL, () => this.getWorld().shared.getStore().remove({ label: SAVED_DECLARATION_LABEL, id }));
+					const removed = this.savedRule(id);
+					this.rules = this.rules.filter((rule) => rule !== removed);
+					return OK;
+				},
 			},
 			runSavedWaypoint: {
 				description:
@@ -261,10 +280,13 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				capability: WAYFARE_ACTIONS.runSavedWaypoint,
 				contract: { changes: [] },
 				action: async ({ waypoint }, featureStep): Promise<TActionResult> => {
-					const rule = this.rules.find(({ outcome, saved }) => saved === true && outcome === waypoint.id);
+					const rule = this.savedRule(waypoint.id);
 					if (rule === undefined) return refusedResult(unheldRefusal({ label: SAVED_DECLARATION_LABEL, id: waypoint.id }));
-					const lines = heldToDomains(this.steppers, parsedRule(this.steps.apply, rule).wayfare);
-					const ran = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, lines);
+					const parsed = parsedRule(this.steps.apply, rule);
+					const context = await savedLinesContext(this.getWorld(), parsed);
+					if ("refused" in context) return refusedResult(context);
+					const lines = heldToDomains(this.steppers, parsed.wayfare);
+					const ran = await context(() => proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, lines));
 					return ran.ok ? OK : ran;
 				},
 			},
@@ -335,6 +357,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				fallback: true,
 				capability: WAYFARE_ACTIONS.applyWaypoint,
 				reading: READING.apply,
+				context: async (_, { action: { step } }) => (step.rule === undefined ? <T>(run: () => Promise<T>) => run() : await savedLinesContext(this.getWorld(), step.rule)),
 				// A line that applies a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
 				contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },
 			},
@@ -394,7 +417,10 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	 *  there. */
 	private async registerApplied(featureStep: TFeatureStep): Promise<void> {
 		const queries = new WaypointQueries(this.getWorld(), this.steppers);
-		for (const rule of this.appliedRules(featureStep)) await queries.register(rule);
+		for (const rule of this.appliedRules(featureStep)) {
+			const context = await savedLinesContext(this.getWorld(), rule);
+			if (!("refused" in context)) await context(() => queries.register(rule));
+		}
 	}
 
 	/** The rules of the waypoints a line applies: the rule an `apply` line holds, or the rule of each waypoint an `ensure` line states as its outcome. */
@@ -507,11 +533,12 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			throw statementsRefused(`each line of a saved declaration resolves to one step: ${errorDetail(err)}`);
 		}
 		const parts = this.savedWaypointParts(steps);
-		refuseLinesBeyondCaller([...parts.proof, ...parts.wayfare]);
+		const actions = actionsToSave([...parts.proof, ...parts.wayfare]);
 		const statements = steps.map((step) => ({ statement: statementOf(step, world.domains), line: step.in }));
-		// Saving the same lines again returns the existing record; every other outcome that is already a rule's is refused before the record is written.
+		// Saving the same lines again returns the existing record, or records the actions it doesn't list; every other outcome that is already a rule's is refused before the record is written.
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, parts.outcome, AccessQuery.all);
-		if (held !== undefined && sameLines(held, { statements })) return held;
+		const again = held !== undefined && sameLines(held, { statements });
+		if (again && actions.every((action) => capabilityAllows([...actionsOfSaved(held)], action))) return held;
 		const declaration = {
 			id: parts.outcome,
 			statements,
@@ -519,8 +546,14 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			...originSource(located.data),
 			generatedAtTime: recordTime(world),
 			accessLevel: SAVED_DECLARATION_LEVEL,
+			...linesAllowed(statements, actions),
 		};
-		const state = () => this.stateSavedWaypoints([{ declaration, parts }], ({ in: line, source: at }, names) => resolver.statementOfLine(line, at, [0], names));
+		const state = () =>
+			this.stateSavedWaypoints(
+				[{ declaration, parts }],
+				({ in: line, source: at }, names) => resolver.statementOfLine(line, at, [0], names),
+				again ? this.savedRule(parts.outcome) : undefined,
+			);
 		// A taken outcome and a cycle are refused before the record is written, and the rule applies once it is.
 		state()();
 		return this.#unwritten.hold(declaration, state);
@@ -571,6 +604,11 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		}
 	}
 
+	/** The rule of the saved waypoint of `outcome`, or undefined where none is saved. */
+	private savedRule(outcome: string): TStatedRule | undefined {
+		return this.rules.find((rule) => rule.savedUnder !== undefined && rule.outcome === outcome);
+	}
+
 	/** Whether a saved declaration's steps declare a persisted type: one step, which `declare type` states. */
 	private declaresType(steps: readonly TFeatureStep[]): boolean {
 		return steps.length === 1 && itemAt(steps, 0).action.step.capability === VARIABLES_ACTIONS.declareType;
@@ -594,10 +632,11 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	/** States the rules of saved waypoints, each from its parsed steps, which apply in every feature. Applying one requires
 	 *  WAYFARE_ACTIONS.applyWaypoint, as applying any waypoint does, and running its wayfare WAYFARE_ACTIONS.runSavedWaypoint. `again`
 	 *  parses each line of the rules in scope that didn't resolve, for the cycle check. Throws before it states any rule where a rule
-	 *  already has an outcome, and removes the rules it stated where the cycle check refuses them. Returns the function that removes them. */
-	private stateSavedWaypoints(saved: readonly { declaration: TSavedDeclaration; parts: TSavedWaypointParts }[], again: TParseRuleLine): () => void {
+	 *  already has an outcome, other than `replaced`, whose place the rule takes, and removes the rules it stated where the cycle check refuses them. Returns the function that removes them, and states `replaced` again. */
+	private stateSavedWaypoints(saved: readonly { declaration: TSavedDeclaration; parts: TSavedWaypointParts }[], again: TParseRuleLine, replaced?: TStatedRule): () => void {
+		const others = this.rules.filter((rule) => rule !== replaced);
 		const stating = saved.map(({ declaration, parts }) => {
-			if (this.rules.some(({ outcome }) => outcome === parts.outcome)) throw statementsRefused(`the outcome "${parts.outcome}" is already registered`);
+			if (others.some(({ outcome }) => outcome === parts.outcome)) throw statementsRefused(`the outcome "${parts.outcome}" is already registered`);
 			const source = { path: originPath(declaration.origin) };
 			const lineOf = ({ in: line }: TFeatureStep) => ({ in: line, source });
 			const rule: TStatedRule = {
@@ -607,13 +646,14 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				wayfare: parts.wayfare.map(lineOf),
 				source,
 				library: SAVED,
-				saved: true,
+				savedUnder: actionsOfSaved(declaration),
 			};
 			return { rule, parts };
 		});
 		const withdraw = () => {
-			this.rules = this.rules.filter((rule) => !stating.some((one) => one.rule === rule));
+			this.rules = [...this.rules.filter((rule) => !stating.some((one) => one.rule === rule)), ...(replaced === undefined ? [] : [replaced])];
 		};
+		this.rules = others;
 		for (const { rule, parts } of stating) holdParsedRule(this.steps.apply, this.state(rule), parts.proof, parts.wayfare);
 		try {
 			this.refuseCycles(again);

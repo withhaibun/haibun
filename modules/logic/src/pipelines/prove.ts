@@ -643,7 +643,7 @@ class Proof {
 				// U-DECISION: a negation reads a waypoint's proof as the check session states it, so `not that` holds where the proof is
 				// refuted, while ensure's judge session leaves a refuted proof unknown.
 				if (first.verdict === VERDICT.proved || mode === APPLY_MODE.check || rule.wayfare.length === 0) return first;
-				const wayfare = await this.wayfare(path, rule, [opened.binding, ...bindings], first.used);
+				const wayfare = await this.wayfare(path, rule, [...opened.bindings, ...bindings], first.used);
 				this.judgedBy.delete(keyOf(path));
 				if (mode === APPLY_MODE.run) return wayfare;
 				// A line of the wayfare that doesn't hold, such as a create another caller's write refused, leaves the proof to
@@ -687,7 +687,13 @@ class Proof {
 
 	/** The application a node opened at a position: its key, which the proof then holds by the position, and its arguments. */
 	private applied(path: readonly number[], node: string, outcome: string): TApplied {
-		return { key: this.keyOf(path, outcome), binding: { node, args: this.openedArgsOf(path) } };
+		return {
+			key: this.keyOf(path, outcome),
+			bindings: [
+				{ node, args: this.openedArgsOf(path) },
+				{ node, within: [...path] },
+			],
+		};
 	}
 
 	/** What a waypoint session performs through this proof. */
