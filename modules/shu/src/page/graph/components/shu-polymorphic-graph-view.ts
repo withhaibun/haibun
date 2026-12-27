@@ -311,6 +311,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	#settingOptions = false;
 	/** The refusal of the last reschedule a reader dragged, shown on the status line; null when the last one was written. */
 	private rescheduleRefusal: TPageRefusal | null = null;
+	/** What of the scene's drawing failed, as it states it. */
+	private sceneRefusals: readonly TPageRefusal[] = [];
 
 	constructor() {
 		super(PolymorphicStateSchema, POLYMORPHIC_INITIAL_STATE);
@@ -711,6 +713,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					${this.readRefusalsTpl()}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
+					${this.sceneRefusals.map((refusal) => this.refusalShown(refusal))}
 					${this.#returnStands ? loadRefusalTpl(this.#return, SHU_CONCERNS["polymorphic-scene-error"]) : nothing}
 					${callRefusalTpl(this.#save, SHU_CONCERNS["polymorphic-scene-error"])}
 					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit } }, () => void this.snapshot.refresh()) }) : nothing}
@@ -806,6 +809,10 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// The scene outputs this view takes beyond the ones every host does.
 		this.autoListen(this, GRAPH_SCENE_EVENT.RESCHEDULE_REQUEST, ((e: CustomEvent<{ updates: RescheduleUpdate[] }>) => {
 			void this.applyReschedule(e.detail.updates);
+		}) as EventListener);
+		this.autoListen(this, GRAPH_SCENE_EVENT.REFUSED, ((e: CustomEvent<readonly TPageRefusal[]>) => {
+			this.sceneRefusals = e.detail;
+			this.requestUpdate();
 		}) as EventListener);
 		this.autoListen(this, GRAPH_SCENE_EVENT.SCENE_CHANGED, ((e: CustomEvent<GraphSceneChangedDetail>) => this.onSceneChanged(e.detail)) as EventListener);
 		this.autoListen(this, SHU_EVENT.GRAPH_SEARCH, ((e: CustomEvent<{ words: readonly string[] }>) => this.onSearch(e.detail.words)) as EventListener);

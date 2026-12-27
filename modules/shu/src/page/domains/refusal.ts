@@ -31,8 +31,12 @@ export const FailedReadCallSchema = z.object({ method: StepMethodSchema, params:
 export type TReadAgainCall = z.infer<typeof FailedReadCallSchema>;
 
 /** The read a read again re-calls: the site call that failed, as the step reference that links it, and where the read is the page's own
- *  of what it holds, which no site call names, the words that state what it reads. */
-export const FailedReadSchema = z.union([z.object({ ref: z.object({ kind: z.literal("step"), target: FailedReadCallSchema }) }), z.object({ said: z.string().min(1) })]);
+ *  of what it holds, which no site call names, the words that state what it reads. Work of the page's own that isn't a read states the words of the control that does it again. */
+export const FailedReadSchema = z.union([
+	z.object({ ref: z.object({ kind: z.literal("step"), target: FailedReadCallSchema }) }),
+	z.object({ said: z.string().min(1) }),
+	z.object({ does: z.string().min(1) }),
+]);
 
 /** The remedy that reads `reads` again; its schema rejects a read again that names no read. */
 export const ReadAgainSchema = z.object({ do: z.literal(READ_AGAIN_DO), reads: FailedReadSchema });
@@ -78,6 +82,9 @@ export const readAgain = (call: TReadAgainCall, again?: () => void): TReadAgainR
 
 /** The remedy that reads the page's own read of what `said` states again, where no site call names the read, performed by `again`. */
 export const readPageAgain = (said: string, again: () => void): TReadAgainRemedy => performedBy(ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { said } }), again);
+
+/** The remedy that does the page's own work again, by a control that reads `does`, performed by `again`. */
+export const doPageAgain = (does: string, again: () => void): TReadAgainRemedy => performedBy(ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { does } }), again);
 
 // U-DECISION: a read again performs the read it names, and only the read itself can be made again, so the load path notes the refusal
 // it fails with rather than every view wiring its control to its own read.

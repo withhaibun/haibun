@@ -58,7 +58,12 @@ export type TRepaintDeps = {
 	/** What follows a data feed: the selection, the fresh links' welcome, the focus and the embed scope. */
 	afterFeed: (freshLinks: FGLink[]) => void;
 	beginTween: (from: Map<string, XYZ>, nodes: FGNode[]) => void;
+	/** States that a layout failed, and what lays the graph out again, or that the last one didn't. */
+	laidOut: (failed?: TFailedWork) => void;
 };
+
+/** Work of the scene that failed: why, and what does it again. */
+export type TFailedWork = { cause: unknown; again: () => void };
 
 export class RepaintController {
 	#dataTimer?: () => void;
@@ -139,28 +144,34 @@ export class RepaintController {
 		d.pinPlaced(existing, nodes);
 		// Place before the feed: the placed nodes are pinned, so only newcomers move, from their seeds, damped. The first feed
 		// places from scratch and rests at equilibrium, so a later focus pass moves an at-rest layout by zero.
-		this.#place(nodes, links, !firstFeed && !d.reducedMotion(), () => {
-			d.markDirty("data");
-			d.settle();
-			if (d.rebuildPending()) d.rebuildNodes();
-			d.draw(nodes, links);
-			d.afterFeed(freshLinks);
-		});
+		void this.#place(
+			nodes,
+			links,
+			!firstFeed && !d.reducedMotion(),
+			() => {
+				d.markDirty("data");
+				d.settle();
+				if (d.rebuildPending()) d.rebuildNodes();
+				d.draw(nodes, links);
+				d.afterFeed(freshLinks);
+			},
+			() => this.repaint(),
+		);
 	}
 
-	/** Places the nodes, and then draws them by `draw`. A layout that fails is an error of the page, which leaves the graph as it was drawn and has the next repaint feed it whole. */
-	#place(nodes: FGNode[], links: FGLink[], damped: boolean, draw: () => void): void {
+	/** Places the nodes, and then draws them by `draw`. A layout that fails leaves the graph as it was drawn, and the next repaint, or `again`, which the refusal offers, feeds it whole. */
+	async #place(nodes: FGNode[], links: FGLink[], damped: boolean, draw: () => void, again: () => void): Promise<void> {
 		this.#placing = true;
-		this.deps
-			.place(nodes, links, damped)
-			.finally(() => {
-				this.#placing = false;
-			})
-			.then(draw)
-			.catch((cause: unknown) => {
-				[this.#inputHash, this.#modelHash] = [undefined, undefined];
-				reportError(cause);
-			});
+		try {
+			await this.deps.place(nodes, links, damped);
+		} catch (cause) {
+			[this.#inputHash, this.#modelHash] = [undefined, undefined];
+			return this.deps.laidOut({ cause, again });
+		} finally {
+			this.#placing = false;
+		}
+		this.deps.laidOut();
+		draw();
 	}
 
 	/** A layout change: rebuild the model, solve the final layout apart from the page, then glide every surviving node from where it is to
@@ -183,10 +194,16 @@ export class RepaintController {
 		this.#modelHash = d.hashModel(nodes, links);
 		this.#inputHash = d.inputHash();
 		d.fed(links);
-		this.#place(nodes, links, false, () => {
-			d.beginTween(from, nodes);
-			if (d.rebuildPending()) d.rebuildNodes(); // chip and box on a view switch, or resized gantt bars
-			d.draw(nodes, links);
-		});
+		void this.#place(
+			nodes,
+			links,
+			false,
+			() => {
+				d.beginTween(from, nodes);
+				if (d.rebuildPending()) d.rebuildNodes(); // chip and box on a view switch, or resized gantt bars
+				d.draw(nodes, links);
+			},
+			() => this.repaintLayout(),
+		);
 	}
 }

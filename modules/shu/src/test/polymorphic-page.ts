@@ -387,14 +387,23 @@ const CLEAR_OF_NODES_PX = 48;
 export type TOpenedPage = Pick<TTestPage, "requested"> & { page: Page; errors(): string[]; close(): Promise<void> };
 
 /** Opens the page with the view mounted, and waits for its scene to hold a camera and a sized canvas. Where `adapter` is false, the
- *  browser gives the page no WebGL adapter, so no scene is built to wait for: the wait is for the view's own status line. */
-export async function openPolymorphicPage(opts: { external: boolean; box: TBox; column?: boolean; deviceScaleFactor: number; adapter?: boolean }): Promise<TOpenedPage> {
+ *  browser gives the page no WebGL adapter, so no scene is built to wait for: the wait is for the view's own status line. The site
+ *  doesn't serve the addresses that `withheld` holds at the time of a request. */
+export async function openPolymorphicPage(opts: {
+	external: boolean;
+	box: TBox;
+	column?: boolean;
+	deviceScaleFactor: number;
+	adapter?: boolean;
+	withheld?: ReadonlySet<string>;
+}): Promise<TOpenedPage> {
 	const hasAdapter = opts.adapter !== false;
 	const html = pageWith(opts.external, opts.box, opts.column ?? false);
 	const built = await pageBuild();
 	const opened = await openTestPage(
 		(url, res) => {
 			const output = url.startsWith(SERVED_DIR) ? built[join(BUILT_DIR, url.slice(SERVED_DIR.length))] : undefined;
+			if (opts.withheld?.has(url)) return false;
 			if (url === "/") res.writeHead(200, { "Content-Type": MEDIA_TYPE.html }).end(html);
 			else if (output !== undefined) res.writeHead(200, { "Content-Type": MEDIA_TYPE.javascript }).end(output);
 			else if (url === LABEL_FONT) res.writeHead(200, { "Content-Type": "font/woff" }).end(Buffer.from(bundleFile().labelFont()));
@@ -436,8 +445,9 @@ export async function openPolymorphicPage(opts: { external: boolean; box: TBox; 
 	return { page, requested, errors: () => pageErrors, close };
 }
 
-export async function mountPolymorphicPage({ external = false, column = false, box = BOX }: { external?: boolean; column?: boolean; box?: TBox } = {}): Promise<TMountedPage> {
-	const { page, requested, errors, close } = await openPolymorphicPage({ external, column, box, deviceScaleFactor: 1 });
+type TMountOptions = { external?: boolean; column?: boolean; box?: TBox; withheld?: ReadonlySet<string> };
+export async function mountPolymorphicPage({ external = false, column = false, box = BOX, withheld = new Set() }: TMountOptions = {}): Promise<TMountedPage> {
+	const { page, requested, errors, close } = await openPolymorphicPage({ external, column, box, deviceScaleFactor: 1, withheld });
 
 	const atRest = async (): Promise<void> => {
 		await page.waitForFunction((at) => document.querySelector(`${at.view} ${at.reading}`)?.getAttribute("aria-busy") === "false", IN_PAGE, { timeout: LAYOUT_TIMEOUT_MS });

@@ -18,7 +18,7 @@ import { labelMeasure, type TLabelMeasure } from "./label-measure.js";
  *  that font lacks at `fallbacks`, an absolute address, since troika reads it in a worker. A page that carries a record of
  *  actuality opens from a file, where the two addresses don't resolve, so it holds the label font and the symbols' font as data URLs
  *  with the patterns of the characters each draws. */
-type TLabelFonts = { font: string; fallbacks: string } | TCarriedLabelFont;
+export type TLabelFonts = { font: string; fallbacks: string } | TCarriedLabelFont;
 
 /** The patterns of the characters a page's carried fonts don't draw, and of the symbols its symbols' font draws, with that font, or
  *  undefined on a served page, whose site serves troika's lookup of each character the label font lacks. */

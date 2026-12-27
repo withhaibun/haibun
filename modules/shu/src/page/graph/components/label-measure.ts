@@ -12,11 +12,12 @@ const MEASURED_PX = 1_000;
 
 const measures = new Map<string, Promise<TLabelMeasure>>();
 
-/** Returns what measures a text in the fonts at the addresses `fonts`, each of which draws what those before it lack, once they are loaded. */
+/** Returns what measures a text in the fonts at the addresses `fonts`, each of which draws what those before it lack, once they are loaded. Fonts that can't be read are read again at the next call. */
 export function labelMeasure(fonts: readonly string[]): Promise<TLabelMeasure> {
 	const key = fonts.join(" ");
 	const held = measures.get(key) ?? measureIn(fonts);
 	measures.set(key, held);
+	held.catch(() => measures.delete(key));
 	return held;
 }
 

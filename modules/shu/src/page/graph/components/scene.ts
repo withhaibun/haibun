@@ -37,7 +37,9 @@ import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } fr
 import { LabelController } from "../controllers/label-controller.js";
 import { labelMeasure, type TLabelMeasure } from "./label-measure.js";
 import { SceneLabels } from "./scene-labels.js";
-import { configureLabelFonts, drawnMeasure } from "./troika-label.js";
+import { configureLabelFonts, drawnMeasure, type TLabelFonts } from "./troika-label.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { doPageAgain, type TPageRefusal } from "../../domains/refusal.js";
 import { FULL_BURN, glowColorAt, RESTING_INTENSITY } from "../derivations/highlight.js";
 import { PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
 import { type GroupKeyMode, groupKeyOf, groupRecords, groupTitles } from "../derivations/grouping.js";
@@ -74,7 +76,8 @@ import { InstancedVisual, SceneMarks, type TSceneMarksThree } from "./scene-mark
 import { VisibleModel } from "../controllers/visible-model.js";
 import { nodeVisualOf, type NodeThree } from "./node-visual.js";
 import { DrawingGate } from "../controllers/drawing-gate.js";
-import { RepaintController } from "../controllers/repaint-controller.js";
+import { RepaintController, type TFailedWork } from "../controllers/repaint-controller.js";
+import { LAY_OUT_AGAIN } from "../domains/layout.js";
 import { LayoutTweenDriver } from "../controllers/layout-tween-driver.js";
 import { ViewChange } from "../controllers/view-change.js";
 import { LaserPointer } from "../controllers/laser-pointer.js";
@@ -730,7 +733,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.#viewChange.glides();
 			this.layoutTween.begin(from, nodes);
 		},
+		laidOut: (failed) => this.#states("layout", failed),
 	});
+	/** The refusals that stand of what the graph's drawing needs. */
+	readonly #refusals = new Map<"layout" | "label font", TPageRefusal>();
 	/** The ghost tween of a layout change. */
 	private layoutTween = new LayoutTweenDriver({
 		tween: this.#parts.tween,
@@ -912,14 +918,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// serve, reads the font it carries.
 		const fonts = isOffline() ? carriedLabelFont() : { font: resolvePageAsset(LABEL_FONT_RELATIVE), fallbacks: resolvePageAsset(LABEL_FONT_FALLBACKS_RELATIVE) };
 		configureLabelFonts(fonts);
-		void drawnMeasure(fonts)
-			.catch((cause: unknown) => {
-				reportError(cause); // the page states what it couldn't read, and draws its graph sized by a font it has
-				return labelMeasure([]);
-			})
-			.then((measure) => {
-				this.#measure = measure;
-			});
+		void this.#readMeasure(fonts);
 		const VR = ForceGraphVR as unknown as new (el: HTMLElement) => FGInstance;
 		// The library builds its scene while the canvas holder is out of the page, so A-Frame reads the attributes set here as
 		// it attaches the scene.
@@ -1498,6 +1497,29 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// fits a bounding box barely bigger than one node and leaves the camera right over it. The camera applies a
 		// queued reframe on the settle: the once-only frame, on the laid-out graph.
 		this.cameraCtl.camera.queueFrame(FRAME.front);
+	}
+
+	/** Reads what a text takes in `fonts`, by which a mark is sized. Until a font that can't be read is, the graph is sized by one the page has. */
+	async #readMeasure(fonts: TLabelFonts): Promise<void> {
+		const again = async (): Promise<void> => {
+			await this.#readMeasure(fonts);
+			this.nodeRebuildPending = true;
+			this.repainter.scheduleLayout();
+		};
+		try {
+			this.#measure = await drawnMeasure(fonts);
+			this.#states("label font");
+		} catch (cause) {
+			this.#measure = await labelMeasure([]);
+			this.#states("label font", { cause, again: () => void again() });
+		}
+	}
+
+	/** States to the host that `part` of the graph's drawing failed, with the control that lays the graph out again, or that it is as it should be. */
+	#states(part: "layout" | "label font", failed?: TFailedWork): void {
+		if (failed !== undefined) this.#refusals.set(part, { error: errorDetail(failed.cause), remedy: doPageAgain(LAY_OUT_AGAIN, failed.again) });
+		else if (!this.#refusals.delete(part)) return;
+		this.dispatchEvent(new CustomEvent<readonly TPageRefusal[]>(GRAPH_SCENE_EVENT.REFUSED, { detail: [...this.#refusals.values()], bubbles: true, composed: true }));
 	}
 
 	/** Emit the control-bar inputs the host renders: the group-by axes and paint options derived from the visible model,

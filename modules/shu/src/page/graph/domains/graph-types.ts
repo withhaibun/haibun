@@ -155,6 +155,8 @@ export const GRAPH_SCENE_EVENT = {
 	RESCHEDULE_REQUEST: "graph-reschedule-request",
 	/** Emitted at each repaint end so the host can re-render its control bar. */
 	SCENE_CHANGED: "graph-scene-changed",
+	/** What of the graph's drawing failed changed: the refusals that stand (`TPageRefusal[]`), each with the control that lays the graph out again. */
+	REFUSED: "graph-scene-refused",
 	/** An edge a reader chose: its linkKey, stored predicate, and the type that declares the relation. */
 	EDGE_CHOSEN: "graph-edge-chosen",
 	/** The reader pressed the empty space of the graph. */

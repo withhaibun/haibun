@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RepaintController, type TRepaintDeps } from "./repaint-controller.js";
+import { RepaintController, type TFailedWork, type TRepaintDeps } from "./repaint-controller.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 
 const node = (id: string) => ({ id }) as FGNode;
@@ -44,6 +44,7 @@ function repaintOf(patch: Partial<TRepaintDeps> = {}) {
 		fed: () => void log.push("fed"),
 		afterFeed: () => void log.push("after"),
 		beginTween: () => void log.push("tween"),
+		laidOut: (failed) => void log.push(failed === undefined ? "laid out" : `failed: ${failed.cause}`),
 		...patch,
 	};
 	return { ctl: new RepaintController(deps), log, timers, cancelled, setHash: (h: number) => (hash = h), setInput: (i: number) => (input = i), setRebuild: () => (rebuild = true) };
@@ -138,6 +139,22 @@ describe("RepaintController", () => {
 		await placed();
 		expect(log.filter((l) => l === "draw")).toHaveLength(1);
 		expect(ctl.modelHash).toBe(1);
+	});
+
+	it("leaves the graph as it was drawn where a layout fails, states why with what lays the graph out again, and that it is laid out once it is", async () => {
+		const failed: TFailedWork[] = [];
+		const { ctl, log } = repaintOf({
+			place: () => (failed.length < 2 ? Promise.reject(new Error("out of memory")) : Promise.resolve()),
+			laidOut: (work) => void (work === undefined ? log.push("laid out") : failed.push(work)),
+		});
+		ctl.repaint();
+		await placed();
+		failed.at(-1)?.again();
+		await placed();
+		expect([failed.map(({ cause }) => String(cause)), ctl.pending, log.includes("draw")]).toEqual([["Error: out of memory", "Error: out of memory"], false, false]);
+		failed.at(-1)?.again();
+		await placed();
+		expect(log.slice(log.indexOf("laid out"))).toEqual(["laid out", "dirty:data", "settle", "draw", "after"]);
 	});
 
 	it("waits with a later change, of the data or of the layout, until the nodes of the one before it are placed, and states itself pending until they are drawn", async () => {

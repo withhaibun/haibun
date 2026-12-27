@@ -143,7 +143,9 @@ describe("<shu-refusal>", () => {
 	});
 
 	it("refuses to render a read again of the page's own read without the function that reads it, since no link opens such a read", async () => {
-		await expect(shown({ error: "the database is closed", remedy: { do: READ_AGAIN_DO, reads: { said: DEVICE_READ } } })).rejects.toThrow(unnotedReadRefusal(DEVICE_READ));
+		await expect(shown({ error: "the database is closed", remedy: { do: READ_AGAIN_DO, reads: { said: DEVICE_READ } } })).rejects.toThrow(
+			unnotedReadRefusal(readAgainSaid(DEVICE_READ)),
+		);
 	});
 
 	it("offers a reference as a link to what it names, through the reference component", async () => {

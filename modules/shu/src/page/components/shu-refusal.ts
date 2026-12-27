@@ -49,8 +49,11 @@ export const callStepSaid = (method: string): string => `Call ${method}`;
 export const callAgainSaid = (method: string): string => `${callStepSaid(method)} again`;
 /** The label of the control that reads again the page's own read `said` names. */
 export const readAgainSaid = (said: string): string => `Read ${said} again`;
-/** The refusal of a read again of the page's own read without the function that reads it, since no link opens such a read. */
-export const unnotedReadRefusal = (said: string): string => `<shu-refusal> can't offer to read ${said} again: no function that reads it was given`;
+/** The label of the control that makes the read, or does the work, `reads` names again. */
+const againSaid = (reads: TReadAgainRemedy["reads"]): string =>
+	"ref" in reads ? callAgainSaid(reads.ref.target.method) : "said" in reads ? readAgainSaid(reads.said) : reads.does;
+/** The refusal of a remedy that does the page's own read or work again, whose control reads `label`, without the function that does it, since no link opens it. */
+export const unnotedReadRefusal = (label: string): string => `<shu-refusal> can't offer "${label}": no function that does it was given`;
 /** The detail that names the statement which refused a call, the party that decided it, and the remedy it gives. */
 export const refusedByStatement = (statement: string, decidedBy: string, remedy: string): string => `Refused by ${statement}, determined by ${decidedBy}: ${remedy}`;
 
@@ -153,9 +156,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	private readAgainControl(remedy: TReadAgainRemedy, concern: TPageConcern): TemplateResult {
 		const { reads } = remedy;
 		const again = readAgainOf(remedy);
-		if (again !== undefined)
-			return html`<button type="button" data-concern=${concern.concern} @click=${() => void again()}>${"ref" in reads ? callAgainSaid(reads.ref.target.method) : readAgainSaid(reads.said)}</button>`;
-		if ("said" in reads) throw new Error(unnotedReadRefusal(reads.said));
+		if (again !== undefined) return html`<button type="button" data-concern=${concern.concern} @click=${() => void again()}>${againSaid(reads)}</button>`;
+		if (!("ref" in reads)) throw new Error(unnotedReadRefusal(againSaid(reads)));
 		return refTpl(reads.ref, callStepSaid(reads.ref.target.method), concern);
 	}
 

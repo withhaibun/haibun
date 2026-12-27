@@ -26,3 +26,6 @@ export type TLayoutInput = {
 
 /** The x and y of each node, by its index. */
 export type TPlaces = TNumbers;
+
+/** The control of a refusal that lays the graph out again. */
+export const LAY_OUT_AGAIN = "Lay the graph out again";
