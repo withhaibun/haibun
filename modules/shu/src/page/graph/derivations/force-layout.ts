@@ -29,7 +29,7 @@ export function layoutInput(nodes: readonly FGNode[], links: readonly FGLink[], 
 	// the time axis) doesn't repel or collide, and a link with an end on a lane has no spring.
 	const onLane = given.map(({ lane }) => lane?.z !== undefined);
 	const radius = Float64Array.from(nodes, collideRadius);
-	const numbers = (of: (item: (typeof given)[number], i: number) => number[]): Float64Array => Float64Array.from(given.flatMap(of));
+	const numbers = (of: (item: (typeof given)[number], i: number) => number[]) => Float64Array.from(given.flatMap(of));
 	const joined = links.map((l) => {
 		const [source, target] = [l.source, l.target].map((end) => {
 			const at = indexes.get(linkEndId(end));

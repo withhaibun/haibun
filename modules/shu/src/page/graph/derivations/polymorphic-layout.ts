@@ -6,7 +6,7 @@
  * The graph library runs the same simulation internally, which is why the force views' positions were only ever
  * available inside it. Running it here makes every view's positions the scene's own, computed before anything displays
  * them, so a renderer for another medium draws the force views too and the placing is testable without WebGL. It reads
- * and returns arrays alone, so a page runs it in a worker (`adapters/layout.worker.ts`).
+ * and returns arrays alone, so a page runs it in a worker (`entries/graph-layout.worker.ts`).
  */
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force-3d";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
