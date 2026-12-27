@@ -73,6 +73,7 @@ export interface MarkLabel extends LabelVisual {
 	readonly at: XYZ; // where it stands on what holds it
 	readonly turns: boolean; // it faces the camera itself, rather than lying on a mark that does
 	readonly laying: boolean; // its text is still to be laid out
+	readonly stands: boolean; // what holds it stands in a scene
 	place(at: XYZ): void;
 	show(on: boolean): void; // takes it off the picture with its text kept for its return
 }

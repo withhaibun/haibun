@@ -81,6 +81,13 @@ export class SceneLabel implements MarkLabel {
 		return !this.#laid;
 	}
 
+	/** Whether what holds the label stands in a scene, so the picture may draw it. */
+	get stands(): boolean {
+		let at: { parent?: unknown; isScene?: boolean } | null | undefined = this.look.parent as object;
+		while (at != null && at.isScene !== true) at = at.parent as typeof at;
+		return at != null;
+	}
+
 	/** Places the label at `at` on what holds it. */
 	place(at: XYZ): void {
 		this.#at = at;
@@ -149,7 +156,7 @@ export class SceneLabel implements MarkLabel {
 /** The labels of one scene, and the texts of those it draws. */
 export class SceneLabels {
 	#drawn: ReadonlySet<MarkLabel> = new Set();
-	/** The labels that keep a text without being drawn, the longest so first. */
+	/** The labels that keep a text without being drawn, the longest so first: each may return, since what holds it stands in the scene. */
 	readonly #kept = new Set<MarkLabel>();
 
 	/** `measure` states what a text takes, and `laidOut` is called as a drawn text is laid out, off the main thread, so a resting scene draws it. */
@@ -174,10 +181,7 @@ export class SceneLabels {
 			label.show(false);
 			this.#kept.add(label);
 		}
-		for (const label of this.#kept) {
-			if (this.#kept.size <= KEPT_LABELS) break;
-			this.#release(label);
-		}
+		for (const label of this.#kept) if (this.#kept.size > KEPT_LABELS || !label.stands) this.#release(label);
 		return come.length + gone.length > 0;
 	}
 

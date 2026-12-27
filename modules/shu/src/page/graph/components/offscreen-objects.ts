@@ -28,12 +28,11 @@ import { ABSENT, entering, goes, going, leaving, lightAt, presenceEnded, shareAt
 import { READABLE_LABEL_PX } from "../derivations/readable-labels.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { NodeMark } from "../domains/graph-scene.js";
-import type { DrawnLabel, FGNode, LabelVisual, Obj3D, XYZ } from "../domains/graph-types.js";
-import { disposeGroup } from "./enclosure.js";
+import type { FGNode, MarkLabel, Obj3D, XYZ } from "../domains/graph-types.js";
 import { NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { ChipVisual, type NodeThree } from "./node-visual.js";
-import type { SceneLabels } from "./scene-labels.js";
-import { CHIP_ANCHOR, makeTroikaText } from "./troika-label.js";
+import type { SceneLabel, SceneLabels } from "./scene-labels.js";
+import { CHIP_ANCHOR } from "./troika-label.js";
 import type { TMarkColors } from "./scene-theme.js";
 
 const OFFSCREEN_RENDER_ORDER = 800;
@@ -103,24 +102,24 @@ export type TOffscreenObjectsDeps = {
 	colors: () => { text: string; highlight: string; highlighted: TMarkColors | undefined; accent: string; badge: { surface: string; text: string } };
 	markFor: (node: FGNode) => NodeMark;
 	chipLabelOf: (node: FGNode, mark: NodeMark) => string;
-	/** The scene's labels, which hold those of the chips. */
+	/** The scene's labels, which hold those of the chips and of the spokes. */
 	labels: SceneLabels;
 	markDirty: (cause: TWakeCause) => void;
 	/** Called where the marks change, so the graph's reading states them. */
 	shownChanged: () => void;
 };
 
-type TMark = { placed: TOffscreenPlaced; visual: ChipVisual; corner: XYZ; predicate?: DrawnLabel };
+type TMark = { placed: TOffscreenPlaced; visual: ChipVisual; corner: XYZ; predicate?: SceneLabel };
 
-/** The shown marks: what they were drawn for, their group, the chip of a record the scene never draws, the labels to turn, and what to release. */
+/** The shown marks: what they were drawn for, their group, the chips, that of a record the scene never draws among them, and what to release. */
 type TActive = {
 	content: TOffscreenContent;
 	view: TOffscreenView;
 	group: Obj3D;
 	marks: TMark[];
 	recordChip: ChipVisual | undefined;
-	faced: Array<ChipVisual | LabelVisual>;
-	geometries: Array<{ dispose(): void }>;
+	chips: readonly ChipVisual[];
+	owned: Array<{ dispose(): void }>;
 	spokes: { opacity: number };
 };
 
@@ -152,14 +151,14 @@ export class OffscreenObjects {
 		return this.#moving;
 	}
 
-	/** The chips and labels to turn toward the camera. */
-	labels(): ReadonlyArray<ChipVisual | LabelVisual> {
-		return this.#active === undefined ? [] : this.#active.faced;
+	/** The labels of the chips and of the spokes, all of which the scene draws. */
+	labels(): readonly MarkLabel[] {
+		return [...this.visuals().flatMap(({ labels }) => labels), ...(this.#active?.marks ?? []).flatMap(({ predicate }) => predicate ?? [])];
 	}
 
-	/** The chips, which the scene draws from instances. */
+	/** The chips, which the scene draws from instances and turns toward the camera. */
 	visuals(): readonly ChipVisual[] {
-		return this.labels().flatMap((label) => (label instanceof ChipVisual ? [label] : []));
+		return this.#active?.chips ?? [];
 	}
 
 	/** Marks the objects of `content` that the picture leaves outside, and fades the marks in. Marks of the same record, or of the
@@ -206,10 +205,10 @@ export class OffscreenObjects {
 				depthTest: false,
 			});
 		const [frames, spokes] = [dashed(1), dashed(unit)];
-		const geometries: Array<{ dispose(): void }> = [];
+		const owned: Array<{ dispose(): void }> = [frames, spokes];
 		const lines = (points: number[], material: unknown, renderOrder: number) => {
 			const geometry = new T.BufferGeometry();
-			geometries.push(geometry);
+			owned.push(geometry);
 			geometry.setAttribute("position", new T.Float32BufferAttribute(points, 3));
 			const line = new T.LineSegments(geometry, material);
 			line.computeLineDistances();
@@ -248,16 +247,15 @@ export class OffscreenObjects {
 			const mark = this.deps.markFor(p.node);
 			const drawn = chip(this.deps.chipLabelOf(p.node, mark), mark.color, `${VIRTUAL_BADGE}${typeAvatar(mark.type)}`, p.pos, unit * p.scale);
 			if (p.spoke === undefined) return { placed: p, ...drawn };
-			const predicate = makeTroikaText(p.spoke.predicate, {
-				fontSize: PREDICATE_TEXT_HEIGHT,
+			const predicate = this.deps.labels.label(p.spoke.predicate, {
+				parent: group,
+				fontSize: PREDICATE_TEXT_HEIGHT * unit,
 				color: colors.accent,
 				renderOrder: OFFSCREEN_RENDER_ORDER + 2,
 				anchor: { x: "center", y: "middle" },
 				emphasis: false,
-				laidOut: () => this.deps.markDirty("label"),
+				turns: true,
 			});
-			predicate.object.scale.set(unit, unit, unit);
-			group.add?.(predicate.object);
 			return { placed: p, ...drawn, predicate };
 		});
 		// The spokes, and the links of a record the scene never draws, share one dashed line, and each run drops its first point so segments don't double.
@@ -269,8 +267,8 @@ export class OffscreenObjects {
 		const rise = OFFSCREEN_CHIP_HEIGHT * COUNT_RISE * unit;
 		const above = { x: from.x + basis.up.x * rise, y: from.y + basis.up.y * rise, z: from.z + basis.up.z * rise };
 		const counted = more > 0 ? [chip(`+${more}`, colors.accent, VIRTUAL_BADGE, above, unit).visual] : [];
-		const faced = [...marks.flatMap(({ visual, predicate }) => (predicate ? [visual, predicate] : [visual])), ...counted, ...(recordChip ? [recordChip] : [])];
-		this.#active = { content, view, group, marks, recordChip, faced, geometries, spokes };
+		const chips = [...marks.map(({ visual }) => visual), ...counted, ...(recordChip ? [recordChip] : [])];
+		this.#active = { content, view, group, marks, recordChip, chips, owned, spokes };
 		parent.add?.(group);
 		this.deps.shownChanged();
 		this.#become(presence);
@@ -304,7 +302,7 @@ export class OffscreenObjects {
 			visual.opacity = chip.opacity * CHIP_OPACITY * light;
 			if (predicate === undefined || placed.spoke === undefined) continue;
 			const label = teleportStation(placed.node, placed.spoke.predicatePos, share);
-			predicate.object.position.set(label.pos.x, label.pos.y, label.pos.z);
+			predicate.place(label.pos);
 			predicate.opacity = label.opacity * light;
 		}
 		if (active.recordChip) active.recordChip.opacity = share * light * CHIP_OPACITY;
@@ -313,12 +311,12 @@ export class OffscreenObjects {
 		if (!this.#moving && this.#presence.to === 0) this.hideImmediate();
 	}
 
-	/** Releases the marks at once. */
+	/** Takes the marks out of the scene at once, whose labels then release the texts of theirs. */
 	hideImmediate(): void {
 		const active = this.#active;
 		if (active === undefined) return;
-		disposeGroup(active.group, false);
-		for (const geometry of active.geometries) geometry.dispose();
+		this.deps.parent()?.remove?.(active.group);
+		for (const part of active.owned) part.dispose();
 		this.#active = undefined;
 		[this.#presence, this.#moving] = [ABSENT, false];
 		this.deps.shownChanged();

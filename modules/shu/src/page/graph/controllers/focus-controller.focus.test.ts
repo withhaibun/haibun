@@ -48,6 +48,7 @@ const labelVisual = (text: string): MarkLabel => ({
 	at: { x: 0, y: 0, z: 0 },
 	turns: true,
 	laying: false,
+	stands: true,
 	place: () => undefined,
 	show: () => undefined,
 	faceCamera: () => undefined,

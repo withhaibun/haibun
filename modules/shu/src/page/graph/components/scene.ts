@@ -237,7 +237,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		nodes: () => this.nodeMap.values(),
 		links: () => this.currentLinks,
 		draws: (l) => this.pipeline.drawsLink(l),
-		atEdge: () => this.#offscreenMarks.flatMap((marks) => marks.visuals().flatMap(({ labels }) => labels)),
+		atEdge: () => this.#offscreenMarks.flatMap((marks) => marks.labels()),
 		needs: () => this.focusCtl.labelNeeds(),
 		groupOf: (n) => groupKeyOf(n, this.config.groupBy),
 		screen: () => this.screen(),
@@ -1082,7 +1082,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.labels.faceCamera(q);
 		for (const label of this.enclosureCtl.labels()) label.faceCamera(q);
 		for (const label of this.ganttOverlay.labels()) label.faceCamera(q);
-		for (const label of this.#offscreenMarks.flatMap((marks) => marks.labels())) label.faceCamera(q);
+		for (const chip of this.#offscreenMarks.flatMap((marks) => marks.visuals())) chip.faceCamera(q);
 		for (const label of this.#spatial.labels()) label.faceCamera(q);
 	}
 

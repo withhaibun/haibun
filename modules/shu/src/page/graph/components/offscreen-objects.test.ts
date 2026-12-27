@@ -205,7 +205,9 @@ describe("OffscreenObjects", () => {
 		const { marks, show, advance } = marksOf([node("n1", 400), node("in1", 30)]);
 		show();
 		expect(marks.shown).toEqual({ record: "c1", objects: new Set(["n1"]) });
-		expect(marks.labels()).toHaveLength(2);
+		const [chip, ...others] = marks.visuals();
+		expect(others).toEqual([]);
+		expect(marks.labels()).toHaveLength((chip?.labels.length ?? 0) + 1);
 		expect(marks.moving).toBe(true);
 		advance(EFFECT_MS.comes);
 		expect(marks.moving).toBe(false);
@@ -215,7 +217,8 @@ describe("OffscreenObjects", () => {
 		const many = Array.from({ length: MAX_MARKED + 3 }, (_, i) => node(`n${i}`, 400 + i));
 		const { marks, show } = marksOf(many);
 		show();
-		expect(marks.labels()).toHaveLength(MAX_MARKED * 2 + 1);
+		expect(marks.visuals()).toHaveLength(MAX_MARKED + 1);
+		expect(marks.labels().filter(({ text }) => text === "knows")).toHaveLength(MAX_MARKED);
 	});
 
 	it("marks the neighbours outside the picture, however many it shows", () => {
@@ -339,7 +342,8 @@ describe("OffscreenObjects", () => {
 		marks.show({ objects: [{ node: node("followed", 400) }] });
 		advance(EFFECT_MS.comes);
 		expect(marks.shown).toEqual({ objects: new Set(["followed"]) });
-		expect(marks.labels(), "a chip, without a predicate").toHaveLength(1);
+		expect(marks.labels(), "a chip's labels, without a predicate").toEqual(marks.visuals().flatMap(({ labels }) => labels));
+		expect(marks.visuals()).toHaveLength(1);
 		expect(marks.pick(onFirstChip(marks), "chips")?.id).toBe("followed");
 		marks.show({ objects: [{ node: node("followed", 30) }] });
 		expect(marks.isVisible, "nothing is marked once the picture shows the object").toBe(false);

@@ -27,7 +27,13 @@ import type { Obj3D } from "../domains/graph-types.js";
 import { SceneLabels, type TSceneLabelLook } from "./scene-labels.js";
 
 const measure = (text: string) => ({ w: text.length, h: 1 });
-const holder = () => new THREE.Group();
+const scene = Object.assign(new THREE.Group(), { isScene: true }) as unknown as Required<Pick<Obj3D, "add" | "remove">>;
+/** What holds a label in the scene. */
+const holder = () => {
+	const held = new THREE.Group();
+	scene.add(held);
+	return held;
+};
 const lookOn = (parent: THREE.Object3D, over: Partial<TSceneLabelLook> = {}): TSceneLabelLook => ({
 	parent: parent as unknown as Obj3D,
 	fontSize: 2,
@@ -84,6 +90,21 @@ it("a scene is laying its labels out until each drawn text has landed", () => {
 	expect(labels.laying).toBe(true);
 	for (const land of landings) land();
 	expect([labels.laying, landed.mock.calls.length]).toEqual([false, 1]);
+});
+
+it("a label whose mark left the scene can't return, so its text is released, whether it left while it was drawn or after", () => {
+	const labels = new SceneLabels(measure, () => undefined);
+	const marks = [holder(), holder(), holder()];
+	const [drawn, kept, stays] = marks.map((mark) => labels.label("a", lookOn(mark)));
+	if (drawn === undefined || kept === undefined || stays === undefined) throw new Error("three marks hold three labels");
+	labels.draw(new Set([drawn, kept, stays]));
+	labels.draw(new Set([drawn]));
+	expect(made.disposed).toBe(0);
+	for (const mark of marks.slice(0, 2)) scene.remove(mark);
+	labels.draw(new Set());
+	expect(made.disposed).toBe(2);
+	labels.draw(new Set([stays]));
+	expect(made.count, "the label that stands is drawn from the text it kept").toBe(3);
 });
 
 it("the texts a scene holds don't grow with the labels it has drawn", () => {
